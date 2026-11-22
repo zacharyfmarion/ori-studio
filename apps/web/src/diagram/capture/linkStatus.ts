@@ -42,6 +42,7 @@ import {
   knownCreasesOf,
   type KnownCreases,
   type StepCreaseChoice,
+  type StepCreases,
 } from './captureCreases';
 import { foldsHeld, heldCurrent, sheetHoldOf } from './stepHold';
 
@@ -148,20 +149,47 @@ export function linkStatus(
   heldSpots: readonly HeldSpotEntry[]
 ): DiagramLinkStatus {
   if (!document) return 'unknown';
-  const known = knownCreasesOf(source);
   const scope = source.kind === 'references-step' ? sheetScope(source) : source.scope;
+  const creases = rememberedCreases(scope, knownCreasesOf(source), document, sheets);
+  if (typeof creases === 'string') return creases;
+  if (!drawnLinesMatch(creases, source)) return 'stale';
+  // A References card is a snapshot of its sheet (D6), and only a fold holds a face.
+  if (source.kind === 'references-step' || !foldsHeld(source.render) || !sheets) return 'current';
+  return heldCurrent(source.held, sheetHoldOf(document, sheets, creases, heldSpots))
+    ? 'current'
+    : 'stale';
+}
+
+/**
+ * {@link linkStatus} from a scope and what the step remembers of its creases
+ * alone, as Simulated Pose has them: not the aux lines a fold's picture draws
+ * beside them, nor the face a fold holds. So for a Simulated step, `stale`
+ * here says its folds changed since it was posed.
+ */
+export function stepLinkStatus(
+  scope: DiagramCpScope,
+  known: KnownCreases,
+  document: OristudioCpDocumentSnapshot | null,
+  sheets: CpSheetIndex | null
+): DiagramLinkStatus {
+  if (!document) return 'unknown';
+  const creases = rememberedCreases(scope, known, document, sheets);
+  return typeof creases === 'string' ? creases : 'current';
+}
+
+/** The creases a step's sheet holds now, when they are the ones it remembers; else how its link stands. */
+function rememberedCreases(
+  scope: DiagramCpScope,
+  known: KnownCreases,
+  document: OristudioCpDocumentSnapshot,
+  sheets: CpSheetIndex | null
+): StepCreases | Exclude<DiagramLinkStatus, 'current'> {
   const choice = cachedChoice(document, scope, sheets, known);
   if (choice.status !== 'found') return choice.status;
   // Sent while its sheet matched no region: there were no creases to keep,
   // so nothing to say it changed from.
   if (known.fingerprint === null) return 'unknown';
-  if (!creasesMatch(choice.creases, known) || !drawnLinesMatch(choice.creases, source))
-    return 'stale';
-  // A References card is a snapshot of its sheet (D6), and only a fold holds a face.
-  if (source.kind === 'references-step' || !foldsHeld(source.render) || !sheets) return 'current';
-  return heldCurrent(source.held, sheetHoldOf(document, sheets, choice.creases, heldSpots))
-    ? 'current'
-    : 'stale';
+  return creasesMatch(choice.creases, known) ? choice.creases : 'stale';
 }
 
 /**

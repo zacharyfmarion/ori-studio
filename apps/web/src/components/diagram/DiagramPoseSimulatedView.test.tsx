@@ -42,6 +42,7 @@ beforeEach(() => {
     atStored: true,
     held: false,
     resume: () => undefined,
+    foldAgain: () => undefined,
     playing: false,
     foldPercent: 100,
     togglePlay: () => undefined,

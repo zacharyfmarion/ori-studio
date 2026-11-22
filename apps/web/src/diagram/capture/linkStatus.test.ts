@@ -18,8 +18,13 @@ import {
   twoSquaresIndex,
   type FixtureLine,
 } from './capture.fixtures';
-import { chooseStepCreases, creasesFingerprint, drawnLinesFingerprint } from './captureCreases';
-import { drawnLinesUntracked, linkStatus, refreshKind } from './linkStatus';
+import {
+  chooseStepCreases,
+  creasesFingerprint,
+  drawnLinesFingerprint,
+  knownCreasesOf,
+} from './captureCreases';
+import { drawnLinesUntracked, linkStatus, refreshKind, stepLinkStatus } from './linkStatus';
 import { heldSpotFor, NO_HELD_SPOTS, type HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 
 const sheets = twoSquaresIndex();
@@ -170,6 +175,27 @@ describe('linkStatus', () => {
   it('cannot say with no pattern open, or a sheet before the index is ready', () => {
     expect(linkStatus(linked(regionScope), null, sheets, NO_HELD_SPOTS)).toBe('unknown');
     expect(linkStatus(linked(regionScope), cpDocument(), null, NO_HELD_SPOTS)).toBe('unknown');
+  });
+
+  // Simulated Pose asks it of a step whose saved shape the simulator refused:
+  // whether the step's folds changed since it was posed. An aux line folds
+  // nothing, so moving one leaves the answer current, though the step's
+  // picture is out of date for it.
+  it('reads a step by the creases it remembers alone, as Simulated Pose asks', () => {
+    const simulated: DiagramCpRender = { mode: 'simulated', foldPercent: 60, view: VIEW };
+    const source = linked(regionScope, cpDocument(), simulated);
+    const known = knownCreasesOf(source);
+    const movedAux = cpDocument(
+      TWO_SQUARES.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line))
+    );
+    expect(stepLinkStatus(regionScope, known, cpDocument(), sheets)).toBe('current');
+    expect(stepLinkStatus(regionScope, known, edited(), sheets)).toBe('stale');
+    expect(linkStatus(source, movedAux, sheets, NO_HELD_SPOTS)).toBe('stale');
+    expect(stepLinkStatus(regionScope, known, movedAux, sheets)).toBe('current');
+    expect(stepLinkStatus(regionScope, known, edited(), twoSquaresIndex({ left: false }))).toBe(
+      'missing'
+    );
+    expect(stepLinkStatus(regionScope, known, null, sheets)).toBe('unknown');
   });
 });
 
