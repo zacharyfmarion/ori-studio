@@ -23,6 +23,7 @@ import {
 } from '../../lib/simulatorOrbit';
 import { track } from '../../analytics';
 import { ANALYTICS_EVENTS } from '../../analytics/events';
+import styles from './SimulatorViewCube.module.css';
 
 /**
  * The view cube: a small labelled cube in the corner of a simulation, showing
@@ -45,6 +46,10 @@ import { ANALYTICS_EVENTS } from '../../analytics/events';
  * same reason there is one camera: the surface that owns `viewRef` points it
  * here as the handle is attached, so the cube is turned before its first paint
  * and there is no second answer to where the model is.
+ *
+ * Its parts are found by role and name — the group, a face's button, the roll
+ * slider — or, where a part has neither, by its `data-view-cube-*` attribute;
+ * never by class, which the module hashes.
  */
 
 export interface SimulatorViewCubeHandle {
@@ -52,8 +57,22 @@ export interface SimulatorViewCubeHandle {
   setView: (view: SimulatorOrbitView) => void;
 }
 
+/**
+ * Where the cube sits in its caller's container, which must be positioned.
+ *
+ * A prop rather than a rule another screen writes against the cube's classes
+ * (`docs/styling.md`, rule 3): the surface says which corner, and the cube keeps
+ * how far in from it, which follows from its own size.
+ *
+ * - `bottom-left`: the bottom-left corner, where `SimulatorViewport` puts it on
+ *   every surface that shares it.
+ */
+export type SimulatorViewCubePlacement = 'bottom-left';
+
 export interface SimulatorViewCubeProps {
   ref?: Ref<SimulatorViewCubeHandle>;
+  /** Where the cube sits; see {@link SimulatorViewCubePlacement}. */
+  placement: SimulatorViewCubePlacement;
   /** Whether the faces accept presses (false while loading or errored). */
   interactive: boolean;
   /** A face was chosen: look at the model from here. */
@@ -116,6 +135,7 @@ function faceLabel(t: TFunction, id: ViewCubeFaceId): string {
 
 export function SimulatorViewCube({
   ref,
+  placement,
   interactive,
   onSnap,
   onRoll,
@@ -293,8 +313,6 @@ export function SimulatorViewCube({
    */
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!interactive) return;
-    // The arrows are buttons in their own right; a press on one is not a drag.
-    if ((event.target as HTMLElement).closest('.simulator-view-cube__roll')) return;
     const face = event.target as Element;
     face.setPointerCapture?.(event.pointerId);
     dragRef.current = {
@@ -345,7 +363,8 @@ export function SimulatorViewCube({
   return (
     <div
       ref={rootRef}
-      className="simulator-view-cube"
+      className={styles.cube}
+      data-placement={placement}
       data-interactive={interactive || undefined}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -373,16 +392,17 @@ export function SimulatorViewCube({
       */}
       <svg
         ref={ringRef}
-        className="simulator-view-cube__ring"
+        className={styles.ring}
+        data-view-cube-ring=""
         data-available="false"
         viewBox="-50 -50 100 100"
         aria-hidden={!interactive}
       >
-        <circle className="simulator-view-cube__ring-track" r={RING_RADIUS} />
+        <circle className={styles.ringTrack} r={RING_RADIUS} />
         {/* Rotated rather than repositioned: one attribute per frame, and the
             mark's own shape stays put in its group. */}
-        <g ref={ringMarkRef} transform="rotate(0)">
-          <circle className="simulator-view-cube__ring-mark" cy={-RING_RADIUS} r={4} />
+        <g ref={ringMarkRef} data-view-cube-ring-mark="" transform="rotate(0)">
+          <circle className={styles.ringMark} cy={-RING_RADIUS} r={4} />
         </g>
         {/*
           The hit target, last so it takes the press, and `pointer-events: stroke`
@@ -391,7 +411,7 @@ export function SimulatorViewCube({
         */}
         <circle
           ref={ringHitRef}
-          className="simulator-view-cube__ring-hit"
+          className={styles.ringHit}
           r={RING_RADIUS}
           role="slider"
           tabIndex={interactive ? 0 : -1}
@@ -406,14 +426,15 @@ export function SimulatorViewCube({
           onKeyDown={handleRingKeyDown}
         />
       </svg>
-      <div ref={sceneRef} className="simulator-view-cube__scene">
+      <div ref={sceneRef} className={styles.scene} data-view-cube-scene="">
         {VIEW_CUBE_FACES.map((face, index) => (
           <div
             key={face.id}
             ref={(element) => {
               faceRefs.current[index] = element;
             }}
-            className="simulator-view-cube__face"
+            className={styles.face}
+            data-view-cube-face={face.id}
             style={{ transform: face.transform }}
           >
             {/*
@@ -428,7 +449,7 @@ export function SimulatorViewCube({
               `aria-hidden` because the middle cell now carries the same name;
               the two together would read it twice.
             */}
-            <span className="simulator-view-cube__label" aria-hidden>
+            <span className={styles.label} aria-hidden>
               {faceLabel(t, face.id)}
             </span>
             {face.spots.map((spot, cell) => {
@@ -456,8 +477,9 @@ export function SimulatorViewCube({
                 <button
                   key={cell}
                   type="button"
+                  data-kind={spot.kind}
                   data-viewpoint={spot.viewpoint}
-                  className="simulator-view-cube__spot simulator-view-cube__spot--face"
+                  className={styles.spot}
                   aria-label={faceLabel(t, face.id)}
                   disabled={!interactive}
                   onClick={press}
@@ -470,7 +492,7 @@ export function SimulatorViewCube({
                   tabIndex={-1}
                   data-kind={spot.kind}
                   data-viewpoint={spot.viewpoint}
-                  className="simulator-view-cube__spot"
+                  className={styles.spot}
                   disabled={!interactive}
                   onClick={press}
                 />

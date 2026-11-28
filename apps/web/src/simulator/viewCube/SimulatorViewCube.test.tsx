@@ -22,7 +22,11 @@ import {
  * which a `1fr` track does not guarantee because it will not shrink below its
  * content. jsdom loads no stylesheet at all — `getComputedStyle` returns empty
  * strings — so an assertion about it would pass whatever the rule said. It is
- * checked in the browser instead; see the `minmax(0, 1fr)` note in `theme.css`.
+ * checked in the browser instead; see the `minmax(0, 1fr)` note in
+ * `SimulatorViewCube.module.css`.
+ *
+ * Parts are found by role and name, or by `data-view-cube-*` where they have
+ * neither — never by class, which the module hashes.
  */
 
 type Snap = (direction: SimulatorViewDirection, face: ViewCubeFaceId) => void;
@@ -44,6 +48,7 @@ function render(interactive = true) {
         ref={(value) => {
           handle = value;
         }}
+        placement="bottom-left"
         interactive={interactive}
         onSnap={onSnap}
         onRoll={onRoll}
@@ -56,31 +61,33 @@ function render(interactive = true) {
   act(() => handle?.setView(OPENING));
 }
 
-/** The six face panels, which carry the label and the visibility state. */
-function faces(): HTMLElement[] {
-  return Array.from(host?.querySelectorAll('.simulator-view-cube__face') ?? []);
+/** The cube's root: a group named for what it is. */
+function cube(): HTMLElement | null {
+  return host?.querySelector<HTMLElement>('[role="group"][aria-label="View cube"]') ?? null;
 }
 
+/** The six face panels, which carry the label and the visibility state. */
+function faces(): HTMLElement[] {
+  return Array.from(host?.querySelectorAll<HTMLElement>('[data-view-cube-face]') ?? []);
+}
+
+/** A face by its label: the only text a face holds, as its cells are unlabelled buttons. */
 function face(label: string): HTMLElement {
-  const found = faces().find(
-    (element) => element.querySelector('.simulator-view-cube__label')?.textContent === label
-  );
+  const found = faces().find((element) => element.textContent === label);
   expect(found, `a face labelled ${label}`).toBeDefined();
   return found as HTMLElement;
 }
 
-/** A face's own middle cell — the one that snaps to the face itself. */
+/** A face's own middle cell — the one that snaps to the face itself, and is named for it. */
 function faceButton(label: string): HTMLButtonElement {
-  const button = face(label).querySelector<HTMLButtonElement>(
-    '.simulator-view-cube__spot--face'
-  );
+  const button = face(label).querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
   expect(button, `a button on the ${label} face`).not.toBeNull();
   return button as HTMLButtonElement;
 }
 
 /** A face's nine cells, in reading order from its top-left. */
 function spots(label: string): HTMLButtonElement[] {
-  return Array.from(face(label).querySelectorAll('.simulator-view-cube__spot'));
+  return Array.from(face(label).querySelectorAll<HTMLButtonElement>('button[data-viewpoint]'));
 }
 
 /** Move the pointer onto a cell, as the browser reports it. */
@@ -103,7 +110,7 @@ function expectAngle(actual: number | undefined, expected: number) {
 function litFaces(): string[] {
   return faces()
     .filter((element) => element.querySelector('[data-lit="true"]'))
-    .map((element) => element.querySelector('.simulator-view-cube__label')?.textContent ?? '')
+    .map((element) => element.textContent ?? '')
     .sort();
 }
 
@@ -149,6 +156,14 @@ describe('SimulatorViewCube', () => {
     expect(visibleLabels()).toEqual(['Front', 'Right', 'Top']);
   });
 
+  it('sits where its caller places it', () => {
+    // The caller says which corner; how far in from it is the stylesheet's,
+    // which jsdom cannot lay out, so only the choice is checked here.
+    render();
+
+    expect(cube()?.dataset.placement).toBe('bottom-left');
+  });
+
   it('reports the direction the pressed face looks from', () => {
     render();
 
@@ -159,7 +174,7 @@ describe('SimulatorViewCube', () => {
 
   it('turns when the camera does, without a re-render', () => {
     render();
-    const scene = host?.querySelector('.simulator-view-cube__scene') as HTMLElement;
+    const scene = host?.querySelector('[data-view-cube-scene]') as HTMLElement;
     const before = scene.style.transform;
 
     act(() => handle?.setView(simulatorViewLookingFrom(OPENING, [0, 0, 1])));
@@ -187,7 +202,7 @@ describe('SimulatorViewCube', () => {
     act(() => faceButton('Top').click());
 
     expect(onSnap).not.toHaveBeenCalled();
-    expect(host?.querySelector('.simulator-view-cube')?.getAttribute('data-interactive')).toBeNull();
+    expect(cube()?.getAttribute('data-interactive')).toBeNull();
   });
 
   it('offers a face’s eight neighbours alongside it', () => {
@@ -206,6 +221,24 @@ describe('SimulatorViewCube', () => {
     expect(direction[0]).toBeCloseTo(-root, 12);
     expect(direction[1]).toBeCloseTo(root, 12);
     expect(direction[2]).toBeCloseTo(-root, 12);
+  });
+
+  it('says which kind of viewpoint each cell is', () => {
+    // The middle cell lights its whole face rather than a ninth of it, and the
+    // stylesheet finds it by this attribute, as it does the edges and corners.
+    render();
+
+    expect(spots('Front').map((spot) => spot.dataset.kind)).toEqual([
+      'corner',
+      'edge',
+      'corner',
+      'edge',
+      'face',
+      'edge',
+      'corner',
+      'edge',
+      'corner',
+    ]);
   });
 
   it('keeps the eight out of the keyboard’s way', () => {
@@ -330,19 +363,19 @@ describe('SimulatorViewCube', () => {
 
   /** The roll ring: the circle through the corners of the square face. */
   function ring(): SVGSVGElement {
-    const svg = host?.querySelector<SVGSVGElement>('.simulator-view-cube__ring');
+    const svg = host?.querySelector<SVGSVGElement>('[data-view-cube-ring]');
     expect(svg).not.toBeNull();
     return svg as SVGSVGElement;
   }
 
+  /** The ring's grab handle, which is a slider to assistive tech. */
   function ringHit(): SVGCircleElement {
-    return ring().querySelector('.simulator-view-cube__ring-hit') as SVGCircleElement;
+    return ring().querySelector('[role="slider"]') as SVGCircleElement;
   }
 
   /** How far round the mark is, in degrees clockwise from straight up. */
   function markDegrees(): number {
-    const mark = ring().querySelector('.simulator-view-cube__ring-mark')
-      ?.parentElement as unknown as SVGGElement;
+    const mark = ring().querySelector<SVGGElement>('[data-view-cube-ring-mark]');
     const match = /rotate\(([-\d.]+)\)/.exec(mark?.getAttribute('transform') ?? '');
     return match ? Number(match[1]) : Number.NaN;
   }
@@ -483,7 +516,7 @@ describe('SimulatorViewCube', () => {
     const event = new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, cancelable: true });
 
     act(() => {
-      host?.querySelector('.simulator-view-cube')?.dispatchEvent(event);
+      cube()?.dispatchEvent(event);
     });
 
     expect(event.defaultPrevented).toBe(true);
