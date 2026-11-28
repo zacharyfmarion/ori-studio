@@ -1,0 +1,714 @@
+//! The 3D state (`implementation-plans/fold-3d-folds.md`, "The idea",
+//! "State model" and "Validity"): a crease pattern with fold angles, judged
+//! by Edit's 3D fold (D0).
+//!
+//! A 3D state stores what a flat state stores — sheet, vertices, creases,
+//! faces, marks, view, step — and, in [`SpatialParts`]:
+//!
+//! - `open`: the magnitude of every folded crease that is not at 180°, in
+//!   Edit's 1e-7° unit ([`FoldAngle`]); `Folded(l)` is a non-zero angle and
+//!   `Flat(l)` is 0, so a crease's angle is its kind and this map;
+//! - `order`: a side for every pair of faces lying in one plane and
+//!   overlapping ([`SideOrder`]);
+//! - `root` and `root_pose`: the face whose rigid motion is given
+//!   ([`Pose`]).
+//!
+//! Everything else is derived from Edit, never re-implemented: its admission
+//! (closure at every vertex, path independence, no cut, connected), its
+//! placement of every face, its plane partition and the census of coplanar
+//! overlapping pairs, all re-derived from the integer angles in every state,
+//! so error grows with path depth, not with sequence length. Fold adds its
+//! own per plane: each plane's faces read in its frame, with their order
+//! relative to its up, a folded view and a constraint problem
+//! ([`PlaneView`]), which is what the flat fold code runs on.
+//!
+//! # The gate
+//!
+//! [`SpatialState::make`] is the only constructor, in two halves
+//! ([`Admitted::new`], then [`Admitted::with_order`]) for callers that need
+//! the planes before they can build the order: the 3D fold, Return to a 3D
+//! target, tests. In order:
+//!
+//! 1. The flat gate's sheet checks (`state/gate.rs`): structure, convex
+//!    faces covering the sheet, vertices, borders and crease marks on it; the
+//!    open angles name folded creases; the root's pose is rigid.
+//! 2. Edit's admission (`edit.rs`) on the crease pattern with angles, flat
+//!    creases spelled as coloured creases at `FoldMagnitude::FLAT`. A
+//!    `LocalCrossing` (paper through itself at a vertex) is refused, though
+//!    Edit draws it. The face map is one to one, and Edit's placement is read
+//!    through `S = diag(1, −1, 1)`, anchored at the root.
+//! 3. Edit's plane partition with no tolerance alarm, and no open crease
+//!    with its two faces in one plane (D12).
+//! 4. Hinges: every stored angle is the one Edit's placement measures
+//!    between its two faces. Then the plane views (`plane.rs`), each image
+//!    within [`TOL`] of Edit's placement.
+//! 5. The order's shape on Edit's census: every coplanar overlap Edit counts
+//!    is stored, and every stored pair lies in one plane. A stored pair Edit's
+//!    census drops (an overlap of at most 1e-9 of the span's square) is
+//!    Fold's sliver, held to Fold's own overlap rule by step 6, which keeps a
+//!    pair whose penetration is over [`TOL`].
+//! 6. Per plane, the flat checker: the folded view, the stacking cap and
+//!    `check_problem` (pairs, transitivity per cell, the taco families,
+//!    letters). The only check that sees paper through paper at a 0° crease
+//!    running through another face: Edit's constraints set no rule for an
+//!    unfolded crease through a face. (Two 0° creases on one line, Edit's
+//!    chord check sees too.)
+//! 7. Edit's chord check (`interleavings`) with Fold's order as its `above`.
+//! 8. Face against face (`contact.rs`): faces in two planes may touch but
+//!    not cross.
+//!
+//!    8b. Edit's forward constraints (`build_constraints`) on Fold's order:
+//!    the wall rule, and a crease through a face's inside, which 7 misses.
+//!
+//! Tolerances are Edit's (`Fold3dTolerances::DEFAULT`): what is flat and
+//! what is coplanar is never Fold's call (D12).
+//!
+//! # Flat again
+//!
+//! A state with no open crease is flat: [`SpatialParts::normalise`] makes it
+//! a `State` through `State::make`. When the paper that stayed still (the
+//! root, which a fold keeps among the paper that stays) lies off the table,
+//! the frame is re-based so it keeps its place, its plane becomes the table,
+//! and the side the step records faces up (D5, [`Upward`]).
+
+mod angle;
+mod contact;
+mod edit;
+mod flat;
+mod plane;
+mod pose;
+mod refusal;
+mod sides;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::sync::Arc;
+
+use oristudio_cp::folding3d::Fold3dTolerances;
+use oristudio_geometry::convex;
+use oristudio_layer_order::{FacePair, LayerOrder};
+
+use crate::crease_marks::CreaseMark;
+use crate::isometry::Isometry;
+use crate::numerics::TOL;
+use crate::pattern::{Crease, EdgeId, Face, FaceId};
+use crate::refusal::FoldRefusal;
+use crate::sheet::Sheet;
+use crate::state::{State, StateParts, Topology, sheet_checks};
+use crate::view::View;
+
+pub use angle::{FoldAngle, degrees_of, sign_of, signed_units};
+pub use flat::{Normalised, UpSide, Upward};
+pub use plane::PlaneView;
+pub use pose::{PlaneFrame, Pose, Vec3};
+pub use refusal::SpatialRefusal;
+pub use sides::SideOrder;
+
+use edit::Judgement;
+
+type Point = [f64; 2];
+
+/// Everything a 3D state stores. [`SpatialState::make`] derives and checks
+/// the rest.
+#[derive(Clone, PartialEq)]
+pub struct SpatialParts {
+    pub sheet: Sheet,
+    /// Crease-pattern vertices in sheet coordinates; a vertex's id is its
+    /// index.
+    pub vertices: Vec<Point>,
+    pub creases: Vec<Crease>,
+    pub faces: Vec<Face>,
+    /// Partial creases, beside the face graph (`crate::crease_marks`).
+    pub marks: Vec<CreaseMark>,
+    pub view: View,
+    /// How many operations led here.
+    pub step: u32,
+    /// The magnitude of every folded crease not at 180°. A folded crease not
+    /// here is folded flat; a flat crease is at 0.
+    pub open: BTreeMap<EdgeId, FoldAngle>,
+    /// A side for every pair of faces lying in one plane and overlapping.
+    pub order: SideOrder,
+    /// The face whose pose is given; every other one is placed from it.
+    pub root: FaceId,
+    /// The root's rigid motion, sheet to model frame.
+    pub root_pose: Pose,
+}
+
+/// The fields in a fixed order, no marks printing nothing, as `StateParts`
+/// prints, so a digest of this output is stable.
+impl fmt::Debug for SpatialParts {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut s = f.debug_struct("SpatialParts");
+        s.field("sheet", &self.sheet)
+            .field("vertices", &self.vertices)
+            .field("creases", &self.creases)
+            .field("faces", &self.faces)
+            .field("open", &self.open)
+            .field("order", &self.order)
+            .field("root", &self.root)
+            .field("root_pose", &self.root_pose)
+            .field("view", &self.view)
+            .field("step", &self.step);
+        if !self.marks.is_empty() {
+            s.field("marks", &self.marks);
+        }
+        s.finish()
+    }
+}
+
+impl SpatialParts {
+    /// A flat state's parts as 3D parts: no open crease, its order as sides
+    /// and its root's isometry as the root's pose, exactly.
+    pub fn from_state(state: &State) -> SpatialParts {
+        let parts = state.parts();
+        SpatialParts {
+            sheet: parts.sheet.clone(),
+            vertices: parts.vertices.clone(),
+            creases: parts.creases.clone(),
+            faces: parts.faces.clone(),
+            marks: parts.marks.clone(),
+            view: parts.view,
+            step: parts.step,
+            open: BTreeMap::new(),
+            order: SideOrder::from_above(&parts.order, |id| state.front_up(id)),
+            root: parts.root,
+            root_pose: Pose::embed(&parts.root_isometry),
+        }
+    }
+
+    /// The face at a position, by the parts' face order.
+    pub fn face_position(&self, id: FaceId) -> Option<usize> {
+        self.faces.binary_search_by_key(&id, |f| f.id).ok()
+    }
+
+    /// The crease at a position, by the parts' crease order.
+    pub fn crease_position(&self, id: EdgeId) -> Option<usize> {
+        self.creases.binary_search_by_key(&id, |c| c.id).ok()
+    }
+
+    /// The face whose sheet polygon contains `p` by more than the tolerance;
+    /// none off the sheet or on a crease.
+    pub fn face_at(&self, p: Point) -> Option<FaceId> {
+        let mut hits = (0..self.faces.len())
+            .filter(|&f| convex::contains_point(&self.sheet_polygon(f), p, TOL));
+        let first = hits.next()?;
+        hits.next().is_none().then_some(self.faces[first].id)
+    }
+
+    /// The face's sheet polygon, by position.
+    pub(crate) fn sheet_polygon(&self, f: usize) -> Vec<Point> {
+        self.faces[f]
+            .ring
+            .iter()
+            .map(|v| self.vertices[v.index()])
+            .collect()
+    }
+
+    /// The parts as flat `StateParts` with `root_isometry` and no order: for
+    /// the flat code that reads only the sheet, vertices, creases, faces and
+    /// marks (the sheet checks, the topology), or a flat result's geometry.
+    pub(crate) fn as_flat(&self, root_isometry: Isometry) -> StateParts {
+        StateParts {
+            sheet: self.sheet.clone(),
+            vertices: self.vertices.clone(),
+            creases: self.creases.clone(),
+            faces: self.faces.clone(),
+            root: self.root,
+            root_isometry,
+            order: LayerOrder::new(),
+            view: self.view,
+            step: self.step,
+            marks: self.marks.clone(),
+        }
+    }
+
+    /// The state these parts make, normalised (plan, "A state with no open
+    /// crease is flat"): a [`SpatialState`] while a crease is open, otherwise
+    /// a flat `State` — re-based by `up` when its root lies off the table
+    /// (D5; see [`Upward`]).
+    pub fn normalise(self, up: Option<Upward>) -> Result<Normalised, SpatialRefusal> {
+        if self.open.is_empty() {
+            flat::to_flat(self, up)
+        } else {
+            SpatialState::make(self).map(Normalised::Spatial)
+        }
+    }
+}
+
+/// What the gate derives before the order is read.
+#[derive(Debug)]
+struct Derived {
+    topology: Topology,
+    judgement: Judgement,
+    /// Per plane of Edit's partition: its view.
+    planes: Vec<PlaneView>,
+    /// The plane lying on the table, if paper lies there.
+    table: Option<usize>,
+}
+
+impl Derived {
+    fn poses(&self) -> &[Pose] {
+        &self.judgement.poses
+    }
+
+    fn plane_of(&self) -> &[usize] {
+        &self.judgement.plane_of
+    }
+}
+
+/// A 3D state's parts past validity 1–4: placed by Edit, split into planes,
+/// each plane read in its frame. Its order is not read; [`Admitted::check`]
+/// or [`Admitted::with_order`] runs validity 5–8b on it.
+#[derive(Debug)]
+pub struct Admitted {
+    parts: SpatialParts,
+    derived: Derived,
+}
+
+impl Admitted {
+    /// Validity 1–4 and the plane views (see the module docs). Faces and
+    /// creases are put in id order first.
+    pub fn new(mut parts: SpatialParts) -> Result<Admitted, SpatialRefusal> {
+        parts.faces.sort_by_key(|f| f.id);
+        parts.creases.sort_by_key(|c| c.id);
+
+        // 1. The sheet checks, and the open angles' shape.
+        let (topology, root) = sheet_checks(&parts.as_flat(Isometry::IDENTITY))?;
+        let mut open = Vec::with_capacity(parts.open.len());
+        for &edge in parts.open.keys() {
+            let k = parts
+                .crease_position(edge)
+                .ok_or(SpatialRefusal::OpenUnknownCrease { edge })?;
+            if !parts.creases[k].kind.is_folded() {
+                return Err(SpatialRefusal::OpenNotFolded { edge });
+            }
+            open.push((edge, k));
+        }
+        if parts.root_pose.rigidity_error() > TOL || !parts.root_pose.is_proper() {
+            return Err(FoldRefusal::RootNotRigid { face: parts.root }.into());
+        }
+
+        // 2 and 3. Edit's admission, placement and planes.
+        let judgement = edit::judge(&parts, root)?;
+        for (edge, k) in open {
+            if let [f, g] = topology.crease_faces[k][..]
+                && judgement.plane_of[f] == judgement.plane_of[g]
+            {
+                return Err(SpatialRefusal::OpenInOnePlane {
+                    edge,
+                    faces: [parts.faces[f].id, parts.faces[g].id],
+                });
+            }
+        }
+
+        // 4. Hinges.
+        if let Some(refusal) = edit::hinge_mismatch(&parts, &topology, &judgement.poses) {
+            return Err(refusal);
+        }
+
+        // The plane views: the table in the model frame, from the root's
+        // exact isometry when it lies there; every other plane in Edit's
+        // frame for it.
+        let tolerances = Fold3dTolerances::DEFAULT;
+        let distance_bar = tolerances.distance_relative * judgement.span;
+        let table = (0..judgement.planes.len()).find(|&p| {
+            plane::is_table(
+                &parts,
+                &judgement.poses,
+                &judgement.planes[p],
+                judgement.frames[p].up,
+                tolerances.angle_radians,
+                distance_bar,
+            )
+        });
+        let root_anchor = parts.root_pose.restrict().map(|iso| (root, iso));
+        let mut planes = Vec::with_capacity(judgement.planes.len());
+        for (p, members) in judgement.planes.iter().enumerate() {
+            let (frame, anchor) = if Some(p) == table {
+                (PlaneFrame::TABLE, root_anchor)
+            } else {
+                (judgement.frames[p], None)
+            };
+            planes.push(plane::build(
+                &parts,
+                &topology,
+                &judgement.poses,
+                p,
+                members,
+                frame,
+                anchor,
+            )?);
+        }
+        Ok(Admitted {
+            parts,
+            derived: Derived {
+                topology,
+                judgement,
+                planes,
+                table,
+            },
+        })
+    }
+
+    pub fn parts(&self) -> &SpatialParts {
+        &self.parts
+    }
+
+    /// Per face position: its pose, from Edit's placement.
+    pub fn poses(&self) -> &[Pose] {
+        self.derived.poses()
+    }
+
+    /// Per face position: its plane.
+    pub fn plane_of(&self) -> &[usize] {
+        self.derived.plane_of()
+    }
+
+    /// The planes' views; their orders are empty until the order is given.
+    pub fn planes(&self) -> &[PlaneView] {
+        &self.derived.planes
+    }
+
+    /// The plane lying on the table, if paper lies there.
+    pub fn table(&self) -> Option<usize> {
+        self.derived.table
+    }
+
+    /// The pairs the order must hold a side for: Edit's coplanar overlaps,
+    /// and the pairs each plane's own problem sees overlapping (Fold's
+    /// slivers among them), ascending.
+    pub fn pairs(&self) -> Vec<FacePair> {
+        let mut pairs: BTreeSet<FacePair> = self.derived.judgement.census_pairs.clone();
+        for view in &self.derived.planes {
+            pairs.extend(view.problem().variables().iter().copied());
+        }
+        pairs.into_iter().collect()
+    }
+
+    /// Validity 5–8b on the parts' own order.
+    pub fn check(self) -> Result<SpatialState, SpatialRefusal> {
+        let order = self.parts.order.clone();
+        self.with_order(order)
+    }
+
+    /// Validity 5–8b with `order` in place of the parts' own, which it
+    /// replaces in the state made.
+    pub fn with_order(mut self, order: SideOrder) -> Result<SpatialState, SpatialRefusal> {
+        self.parts.order = order;
+        let Admitted { parts, mut derived } = self;
+
+        // 5. The order's shape on Edit's census.
+        order_shape(&parts, &derived.judgement)?;
+
+        // 6. Per plane, the flat checker.
+        let by_plane = sides_by_plane(&parts, &derived.judgement.plane_of, derived.planes.len());
+        for (p, (view, sides)) in derived.planes.iter_mut().zip(&by_plane).enumerate() {
+            view.set_order(sides);
+            plane::check(view, p)?;
+        }
+
+        // 7. Edit's chord check.
+        let judgement = &derived.judgement;
+        if let Some(refusal) = judgement.chord_check(&parts, &parts.order) {
+            return Err(refusal);
+        }
+
+        // 8. Face against face.
+        if let Some(crossing) = contact::first_crossing(
+            &parts,
+            &judgement.poses,
+            &judgement.plane_of,
+            &derived.topology,
+        ) {
+            return Err(SpatialRefusal::FacesCross {
+                faces: crossing.faces,
+                depth: crossing.depth,
+            });
+        }
+
+        // 8b. Edit's forward constraints.
+        if let Some(refusal) = judgement.forward_check(&parts, &parts.order) {
+            return Err(refusal);
+        }
+
+        Ok(SpatialState {
+            parts,
+            derived: Arc::new(derived),
+        })
+    }
+}
+
+/// Validity 5: every stored pair names faces of the state lying in one plane,
+/// and every coplanar overlap Edit's census counts is stored. Stored pairs
+/// beyond the census are Fold's slivers, which validity 6 holds to Fold's
+/// own overlap rule.
+fn order_shape(parts: &SpatialParts, judgement: &Judgement) -> Result<(), SpatialRefusal> {
+    let plane_of = |id: FaceId| {
+        parts
+            .face_position(id)
+            .map(|f| judgement.plane_of[f])
+            .ok_or(SpatialRefusal::OrderUnknownFace { face: id })
+    };
+    let mut across = Vec::new();
+    for (pair, _) in parts.order.pairs() {
+        if plane_of(pair.lo())? != plane_of(pair.hi())? {
+            across.push(pair);
+        }
+    }
+    if !across.is_empty() {
+        return Err(SpatialRefusal::OrderAcrossPlanes { pairs: across });
+    }
+    let missing: Vec<FacePair> = judgement
+        .census_pairs
+        .iter()
+        .copied()
+        .filter(|&pair| !parts.order.contains(pair))
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(SpatialRefusal::OrderMissingPairs { pairs: missing })
+    }
+}
+
+/// The stored sides grouped by the plane their pair lies in, each with its
+/// `hi` face's position. A pair whose faces are unknown or in two planes is
+/// left out: validity 5 refused those already.
+fn sides_by_plane(
+    parts: &SpatialParts,
+    plane_of: &[usize],
+    planes: usize,
+) -> Vec<Vec<(FacePair, bool, usize)>> {
+    let mut by_plane = vec![Vec::new(); planes];
+    for (pair, side) in parts.order.pairs() {
+        let (Some(lo), Some(hi)) = (
+            parts.face_position(pair.lo()),
+            parts.face_position(pair.hi()),
+        ) else {
+            continue;
+        };
+        if plane_of[lo] == plane_of[hi] {
+            by_plane[plane_of[hi]].push((pair, side, hi));
+        }
+    }
+    by_plane
+}
+
+/// A validated 3D state. Immutable: every operation returns a new one.
+///
+/// One with no open crease is a flat state read in 3D: what Edit's gate says
+/// of a flat state, or the parent a 3D fold of flat paper starts from.
+/// [`SpatialParts::normalise`] makes it a `State`, which is what a sequence
+/// holds.
+#[derive(Debug, Clone)]
+pub struct SpatialState {
+    parts: SpatialParts,
+    derived: Arc<Derived>,
+}
+
+impl SpatialState {
+    /// The only constructor: every check of the module docs.
+    pub fn make(parts: SpatialParts) -> Result<SpatialState, SpatialRefusal> {
+        Admitted::new(parts)?.check()
+    }
+
+    pub fn parts(&self) -> &SpatialParts {
+        &self.parts
+    }
+
+    pub fn into_parts(self) -> SpatialParts {
+        self.parts
+    }
+
+    /// Whether no crease is open.
+    pub fn is_flat(&self) -> bool {
+        self.parts.open.is_empty()
+    }
+
+    pub fn face_position(&self, id: FaceId) -> Option<usize> {
+        self.parts.face_position(id)
+    }
+
+    /// Per face position: its pose, from Edit's placement.
+    pub fn poses(&self) -> &[Pose] {
+        self.derived.poses()
+    }
+
+    /// The face's pose, sheet to model frame.
+    pub fn pose(&self, id: FaceId) -> Option<Pose> {
+        self.face_position(id).map(|f| self.derived.poses()[f])
+    }
+
+    /// Per face position: its plane.
+    pub fn plane_of(&self) -> &[usize] {
+        self.derived.plane_of()
+    }
+
+    /// Every plane's view, its order relative to its up.
+    pub fn planes(&self) -> &[PlaneView] {
+        &self.derived.planes
+    }
+
+    /// The view of the plane the face lies in.
+    pub fn plane_view_of(&self, id: FaceId) -> Option<&PlaneView> {
+        self.face_position(id)
+            .map(|f| &self.derived.planes[self.derived.plane_of()[f]])
+    }
+
+    /// The plane lying on the table, if paper lies there.
+    pub fn table(&self) -> Option<usize> {
+        self.derived.table
+    }
+
+    /// The face whose sheet polygon contains `p` by more than the tolerance.
+    pub fn face_at(&self, p: Point) -> Option<FaceId> {
+        self.parts.face_at(p)
+    }
+
+    /// The model-frame image of a sheet point inside a face.
+    pub fn image_of(&self, p: Point) -> Option<Vec3> {
+        let f = self.face_at(p).and_then(|id| self.face_position(id))?;
+        Some(self.derived.poses()[f].apply2(p))
+    }
+
+    /// Edit's coplanar overlapping pairs: the pairs its census counts.
+    pub fn census_pairs(&self) -> impl Iterator<Item = FacePair> + '_ {
+        self.derived.judgement.census_pairs.iter().copied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use oristudio_geometry::Line;
+
+    use super::*;
+    use crate::fold::PlainFold;
+    use crate::pattern::{CreaseKind, Letter};
+    use crate::refusal::Side;
+    use crate::view::{Direction, StartSide};
+
+    fn line(normal: Point, offset: f64) -> Line {
+        Line::new(normal, offset).unwrap_or_else(|| unreachable!())
+    }
+
+    fn landed(state: &State, op: &PlainFold, precrease: bool) -> State {
+        let folded = if precrease {
+            state.precrease(op)
+        } else {
+            state.fold(op)
+        };
+        folded.unwrap_or_else(|e| panic!("{e}")).state
+    }
+
+    fn square() -> State {
+        State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// Validity 4: every stored angle is the one the placement measures. On
+    /// the square with its right half raised 90° by a valley, Edit's
+    /// placement agrees with the stored angle; placed by the opposite turn
+    /// (a sign slip in a hinge update), the crease is named.
+    #[test]
+    fn a_hinge_placed_by_the_other_turn_is_refused() {
+        let x = line([1.0, 0.0], 0.5);
+        let precreased = landed(
+            &square(),
+            &PlainFold::new(x, Side::Positive, Direction::Valley),
+            true,
+        );
+        let mut parts = SpatialParts::from_state(&precreased);
+        let k = parts
+            .creases
+            .iter()
+            .position(|c| matches!(c.kind, CreaseKind::Flat(_)))
+            .unwrap_or_else(|| unreachable!());
+        parts.creases[k].kind = CreaseKind::Folded(Letter::Valley);
+        let edge = parts.creases[k].id;
+        let right = FoldAngle::from_degrees(90.0).unwrap_or_else(|| unreachable!());
+        parts.open.insert(edge, right);
+        parts.root = parts.face_at([0.25, 0.5]).unwrap_or_else(|| unreachable!());
+        parts.root_pose = Pose::IDENTITY;
+        let admitted = Admitted::new(parts.clone()).unwrap_or_else(|e| panic!("{e}"));
+        let topology = &admitted.derived.topology;
+        let mut poses = admitted.poses().to_vec();
+        assert_eq!(edit::hinge_mismatch(&parts, topology, &poses), None);
+
+        let moved = parts
+            .face_at([0.75, 0.5])
+            .and_then(|id| parts.face_position(id))
+            .unwrap_or_else(|| unreachable!());
+        // Down through the table instead of up toward the viewer.
+        poses[moved] = Pose::about_line([0.5, 0.0, 0.0], [0.0, 1.0, 0.0], 0.0, 1.0);
+        match edit::hinge_mismatch(&parts, topology, &poses) {
+            Some(SpatialRefusal::HingeMismatch {
+                edge: named,
+                stored_degrees,
+                measured_degrees,
+            }) => {
+                assert_eq!(named, edge);
+                assert_eq!(stored_degrees, 90.0);
+                assert!((measured_degrees + 90.0).abs() < 1e-9, "{measured_degrees}");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The plan's claim for validity 6: paper through paper at a 0° crease
+    /// running through another face is seen by Fold's per-plane checker
+    /// alone (Edit's `pierce_constraint` sets no rule for an unfolded crease
+    /// through a face). A corner precreased, then the left edge folded over
+    /// the base: the corner put under the base and the rest of the edge on
+    /// it pass through the base at the corner's crease, and Edit's chord
+    /// check, face against face and Edit's forward constraints all pass that
+    /// order.
+    #[test]
+    fn only_the_per_plane_check_sees_paper_through_paper_at_a_0_degree_crease() {
+        let diagonal = Line::from_points([0.2, 0.0], [0.0, 0.2]).unwrap_or_else(|| unreachable!());
+        let corner = Side::of_point(&diagonal, [0.0, 0.0]).unwrap_or_else(|| unreachable!());
+        let s = landed(
+            &square(),
+            &PlainFold::new(diagonal, corner, Direction::Valley),
+            true,
+        );
+        let s = landed(
+            &s,
+            &PlainFold::new(line([1.0, 0.0], 0.3), Side::Negative, Direction::Valley),
+            false,
+        );
+        let mut parts = SpatialParts::from_state(&s);
+        let pair = FacePair::new(
+            parts
+                .face_at([0.05, 0.05])
+                .unwrap_or_else(|| unreachable!()),
+            parts.face_at([0.5, 0.5]).unwrap_or_else(|| unreachable!()),
+        )
+        .unwrap_or_else(|| unreachable!());
+        let side = parts.order.pair(pair).unwrap_or_else(|| unreachable!());
+        parts.order.set_pair(pair, !side);
+
+        let mut admitted = Admitted::new(parts.clone()).unwrap_or_else(|e| panic!("{e}"));
+        let judgement = &admitted.derived.judgement;
+        assert_eq!(order_shape(&parts, judgement), Ok(()));
+        assert_eq!(judgement.chord_check(&parts, &parts.order), None);
+        assert_eq!(
+            contact::first_crossing(
+                &parts,
+                &judgement.poses,
+                &judgement.plane_of,
+                &admitted.derived.topology
+            ),
+            None
+        );
+        assert_eq!(judgement.forward_check(&parts, &parts.order), None);
+        let by_plane = sides_by_plane(&parts, &judgement.plane_of, 1);
+        let view = &mut admitted.derived.planes[0];
+        view.set_order(&by_plane[0]);
+        assert!(matches!(
+            plane::check(view, 0),
+            Err(SpatialRefusal::Plane {
+                refusal: FoldRefusal::LayerOrder { .. },
+                ..
+            })
+        ));
+    }
+}
