@@ -547,7 +547,7 @@ fn probe_the_worst_subdivision_difference() {
             r / scale
         );
         if let oristudio_fold::spike_motion::Roots::Angles(roots) = closed {
-            for (phi, _) in roots {
+            for (phi, _) in roots.iter() {
                 println!(
                     "  closed {phi:.15}: |T|/scale {:.3e}, |T'|/scale {:.3e}",
                     residual(phi),

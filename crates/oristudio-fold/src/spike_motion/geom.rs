@@ -347,37 +347,59 @@ fn arc_of(pts: &[P3], r: &[f64], axis_tol: f64) -> Arc {
     Some([base + lo, base + hi])
 }
 
-/// The angles φ in `[0, θ]` at which the moving arc, turned by φ, can meet
-/// the stationary one, padded by `pad`: up to three windows, ascending.
-pub fn windows(moving: Arc, stationary: Arc, theta: f64, pad: f64) -> Vec<[f64; 2]> {
+/// Up to two windows of the turn, ascending, held without allocating (every
+/// pair that passes the height and distance tests gets one).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Windows {
+    w: [[f64; 2]; 2],
+    len: usize,
+}
+
+impl Windows {
+    pub fn as_slice(&self) -> &[[f64; 2]] {
+        &self.w[..self.len]
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    fn push(&mut self, w: [f64; 2]) {
+        self.w[self.len] = w;
+        self.len += 1;
+    }
+}
+
+/// The angles φ in `[0, θ]` (θ at most a whole turn) at which the moving
+/// arc, turned by φ, can meet the stationary one, padded by `pad`: the
+/// interval `[s₀ − m₁, s₁ − m₀]` of the turn, taken into one turn, and its
+/// copy one turn back where that reaches past zero.
+pub fn windows(moving: Arc, stationary: Arc, theta: f64, pad: f64) -> Windows {
+    let all = Windows {
+        w: [[0.0, theta], [0.0, 0.0]],
+        len: 1,
+    };
     let (Some(m), Some(s)) = (moving, stationary) else {
-        return vec![[0.0, theta]];
+        return all;
     };
     let lo = s[0] - m[1] - pad;
     let hi = s[1] - m[0] + pad;
     if hi - lo >= TAU {
-        return vec![[0.0, theta]];
+        return all;
     }
-    let mut out = Vec::new();
-    for k in -2..=2 {
-        let a = lo + TAU * k as f64;
-        let b = hi + TAU * k as f64;
-        let a = a.max(0.0);
-        let b = b.min(theta);
-        if a <= b {
-            out.push([a, b]);
-        }
+    let shift = (lo / TAU).floor() * TAU;
+    let (lo, hi) = (lo - shift, hi - shift);
+    let mut out = Windows {
+        w: [[0.0; 2]; 2],
+        len: 0,
+    };
+    if hi - TAU >= 0.0 {
+        out.push([0.0, (hi - TAU).min(theta)]);
     }
-    out.sort_by(|x, y| x[0].total_cmp(&y[0]));
-    // Merge touching windows.
-    let mut merged: Vec<[f64; 2]> = Vec::new();
-    for w in out {
-        match merged.last_mut() {
-            Some(last) if w[0] <= last[1] => last[1] = last[1].max(w[1]),
-            _ => merged.push(w),
-        }
+    if lo <= theta {
+        out.push([lo, hi.min(theta)]);
     }
-    merged
+    out
 }
 
 /// What the static test found between a turned moving polygon and a
@@ -479,6 +501,43 @@ fn chord(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::random::Rng;
+
+    /// Every φ at which the turned moving arc overlaps the stationary one is
+    /// inside the windows, for arcs anywhere in [−2π, 4π] and any turn.
+    #[test]
+    fn windows_hold_every_meeting_angle() {
+        let mut rng = Rng::new(3);
+        let angle_in = |x: f64, a: [f64; 2]| {
+            // x in the arc a, both read about the circle.
+            let d = (x - a[0]).rem_euclid(TAU);
+            d <= a[1] - a[0] + 1e-12
+        };
+        for _ in 0..20_000 {
+            let m0 = -2.0 * PI + 6.0 * PI * rng.next_f64();
+            let m = [m0, m0 + 1.5 * PI * rng.next_f64()];
+            let s0 = -2.0 * PI + 6.0 * PI * rng.next_f64();
+            let s = [s0, s0 + 1.5 * PI * rng.next_f64()];
+            let theta = TAU * (0.01 + 0.99 * rng.next_f64());
+            let ws = windows(Some(m), Some(s), theta, 0.0);
+            for k in 0..=200 {
+                let phi = theta * f64::from(k) / 200.0;
+                // Some point of the turned moving arc in the stationary arc,
+                // or some point of the stationary arc in the turned moving
+                // one (the two meet).
+                let meets = angle_in(m[0] + phi, s) || angle_in(s[0], [m[0] + phi, m[1] + phi]);
+                if meets {
+                    assert!(
+                        ws.as_slice()
+                            .iter()
+                            .any(|w| phi >= w[0] - 1e-9 && phi <= w[1] + 1e-9),
+                        "φ {phi} outside {:?} (m {m:?}, s {s:?}, θ {theta})",
+                        ws.as_slice()
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_frame_turns_about_the_axis_right_handed() {

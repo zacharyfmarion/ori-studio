@@ -183,7 +183,13 @@ fn main() {
         "| family | size | faces | motions | median ms | worst ms | the worst motion | mode |"
     );
     println!("|---|---|---|---|---|---|---|---|");
+    let only: Option<Vec<usize>> = std::env::var("SPIKE_TIMING_SIZES")
+        .ok()
+        .map(|v| v.split(',').filter_map(|s| s.parse().ok()).collect());
     for &size in &SIZES {
+        if only.as_ref().is_some_and(|o| !o.contains(&size)) {
+            continue;
+        }
         let (n, both) = grid_for(size);
         let t = Instant::now();
         let Some(state) = grid_state(n, both) else {
@@ -213,6 +219,23 @@ fn main() {
             if typical.len() >= motions && stress.len() >= motions {
                 break;
             }
+        }
+        if std::env::var("SPIKE_PROFILE").is_ok() {
+            // Check the slowest stress motion over and over, for a profiler
+            // to attach to.
+            let mut timed: Vec<(f64, usize)> = stress
+                .iter()
+                .enumerate()
+                .map(|(i, r)| (time_motion(r, &first).seconds, i))
+                .collect();
+            timed.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some(&(_, i)) = timed.last() {
+                eprintln!("profiling stress motion {i} (pid {})", std::process::id());
+                for _ in 0..env("SPIKE_PROFILE_RUNS", 200) {
+                    std::hint::black_box(check(&stress[i].motion, &first).expect("check"));
+                }
+            }
+            return;
         }
         row("grid typical", size, &typical, &first, "first crossing");
         row(

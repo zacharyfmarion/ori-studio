@@ -40,7 +40,37 @@ pub enum Roots {
     Constant { holds: bool },
     /// Up to two angles in `[0, 2π)`, with whether each is a tangency
     /// (a double root, or a closest approach inside the band).
-    Angles(Vec<(f64, bool)>),
+    Angles(Found),
+}
+
+/// At most two roots, without a heap allocation (millions are solved per
+/// check near the face cap).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Found {
+    at: [(f64, bool); 2],
+    len: usize,
+}
+
+impl Found {
+    pub const NONE: Found = Found {
+        at: [(0.0, false); 2],
+        len: 0,
+    };
+
+    pub fn one(at: f64, tangent: bool) -> Found {
+        Found {
+            at: [(at, tangent), (0.0, false)],
+            len: 1,
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (f64, bool)> + '_ {
+        self.at[..self.len].iter().copied()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
 }
 
 /// Solve `a cos φ + b sin φ + c = 0`. `zero` is the size below which the
@@ -57,15 +87,21 @@ pub fn trig1(a: f64, b: f64, c: f64, zero: f64, band: f64) -> Roots {
     let x = -c / r;
     if x.abs() < 1.0 {
         let w = x.acos();
-        return Roots::Angles(vec![(wrap(delta + w), false), (wrap(delta - w), false)]);
+        return Roots::Angles(Found {
+            at: [(wrap(delta + w), false), (wrap(delta - w), false)],
+            len: 2,
+        });
     }
     // No crossing: the closest approach is at δ (x ≥ 1) or δ + π (x ≤ −1).
     let miss = c.abs() - r;
     if miss <= band {
         let at = if x >= 1.0 { delta } else { delta + PI };
-        return Roots::Angles(vec![(wrap(at), true)]);
+        return Roots::Angles(Found {
+            at: [(wrap(at), true), (0.0, false)],
+            len: 1,
+        });
     }
-    Roots::Angles(Vec::new())
+    Roots::Angles(Found::NONE)
 }
 
 /// The coefficients `(a, b, c)` of a moving vertex against a stationary
@@ -291,7 +327,7 @@ mod tests {
             );
             let (a, b, c, scale) = edges(v0, v1, w0, w1);
             if let Roots::Angles(roots) = trig1(a, b, c, 1e-14 * scale, 0.0) {
-                for (phi, _) in roots {
+                for (phi, _) in roots.iter() {
                     found += 1;
                     assert!(edges_direct(v0, v1, w0, w1, phi).abs() <= 1e-12 * scale);
                 }

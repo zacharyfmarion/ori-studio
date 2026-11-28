@@ -49,7 +49,7 @@ pub mod real;
 pub mod sample;
 pub mod synth;
 
-pub use events::{Roots, edges, edges_degree2, edges_direct, subdivision_roots, trig1};
+pub use events::{Found, Roots, edges, edges_degree2, edges_direct, subdivision_roots, trig1};
 pub use geom::{BadPolygon, P3};
 
 use std::collections::BTreeMap;
@@ -358,9 +358,11 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
     let mut coplanar_pairs = 0;
     let mut coplanar_throughout_pairs = 0;
     let mut pairs = Vec::new();
+    let mut scratch = Scratch::default();
     for a in &moving {
         let list = if a.axial { &off_axis } else { &by_z };
         let pad = tol.contact;
+        let sweep = swept(a.arc, theta);
         for (k, b) in list.iter().copied().enumerate() {
             if b.z[0] > a.z[1] + pad {
                 // Sorted by lowest height: none of the rest reach this one.
@@ -373,14 +375,14 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
             }
             let r_low = a.rad[0].max(b.rad[0]).max(tol.axis);
             let ang_pad = ((tol.contact + tol.axis) / r_low).min(1.0).asin() + 1e-9;
-            let ws = windows(swept(a.arc, theta), b.arc, theta, ang_pad);
+            let ws = windows(sweep, b.arc, theta, ang_pad);
             if ws.is_empty() {
                 stats.bounds_pruned += 1;
                 continue;
             }
             if options.mode == Mode::FirstCrossing
                 && let Some(best) = best
-                && ws[0][0] > best.angle
+                && ws.as_slice()[0][0] > best.angle
             {
                 stats.late_pruned += 1;
                 continue;
@@ -390,7 +392,7 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
                 continue;
             }
             let ws = if options.straddle {
-                let refined = straddle_windows(a, b, &ws, theta, tol);
+                let refined = straddle_windows(a, b, ws.as_slice(), theta, tol, &mut scratch);
                 if refined.is_empty() {
                     stats.plane_pruned += 1;
                     continue;
@@ -404,7 +406,7 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
                 }
                 refined
             } else {
-                ws
+                ws.as_slice().to_vec()
             };
             stats.narrow += 1;
             let (events, coplanar, throughout) =
@@ -531,6 +533,15 @@ fn one_side(a: &Prepared, b: &Prepared, tol: &Tolerances) -> bool {
     side(&mut bv)
 }
 
+/// Buffers the per-pair work reuses, so the broad phase does not allocate.
+#[derive(Debug, Default)]
+struct Scratch {
+    av: Vec<(f64, f64, f64)>,
+    bv: Vec<(f64, f64, f64)>,
+    cuts: Vec<f64>,
+    pts: Vec<f64>,
+}
+
 /// The parts of the windows where each polygon reaches the other's plane
 /// (within the contact band): a contact needs both. Every vertex's distance
 /// from the other plane is `a cos φ + b sin φ + c`; a polygon reaches the
@@ -544,29 +555,34 @@ fn straddle_windows(
     ws: &[[f64; 2]],
     theta: f64,
     tol: &Tolerances,
+    scratch: &mut Scratch,
 ) -> Vec<[f64; 2]> {
-    let av: Vec<(f64, f64, f64)> = a
-        .pts
-        .iter()
-        .map(|&v| events::moving_vertex(b.normal, b.offset, v))
-        .collect();
-    let bv: Vec<(f64, f64, f64)> = b
-        .pts
-        .iter()
-        .map(|&w| events::stationary_vertex(a.normal, a.offset, w))
-        .collect();
-    let mut cuts: Vec<f64> = Vec::new();
-    for &(x, y, c) in av.iter().chain(&bv) {
+    let Scratch { av, bv, cuts, pts } = scratch;
+    av.clear();
+    av.extend(
+        a.pts
+            .iter()
+            .map(|&v| events::moving_vertex(b.normal, b.offset, v)),
+    );
+    bv.clear();
+    bv.extend(
+        b.pts
+            .iter()
+            .map(|&w| events::stationary_vertex(a.normal, a.offset, w)),
+    );
+    cuts.clear();
+    for &(x, y, c) in av.iter().chain(bv.iter()) {
         for shift in [tol.contact, -tol.contact] {
             if let Roots::Angles(roots) = trig1(x, y, c - shift, 1e-15, 0.0) {
                 cuts.extend(
                     roots
-                        .into_iter()
+                        .iter()
                         .filter_map(|(phi, _)| in_turn(phi, theta, tol.angle)),
                 );
             }
         }
     }
+    let (av, bv, cuts) = (&*av, &*bv, &*cuts);
     let reaches = |coefs: &[(f64, f64, f64)], co: f64, s: f64| {
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
         for &(x, y, c) in coefs {
@@ -578,7 +594,7 @@ fn straddle_windows(
     };
     let both = |phi: f64| {
         let (s, co) = phi.sin_cos();
-        reaches(&av, co, s) && reaches(&bv, co, s)
+        reaches(av, co, s) && reaches(bv, co, s)
     };
     let mut out: Vec<[f64; 2]> = Vec::new();
     let mut add = |w: [f64; 2]| match out.last_mut() {
@@ -586,7 +602,8 @@ fn straddle_windows(
         _ => out.push(w),
     };
     for w in ws {
-        let mut pts: Vec<f64> = vec![w[0], w[1]];
+        pts.clear();
+        pts.extend([w[0], w[1]]);
         pts.extend(cuts.iter().copied().filter(|&p| p > w[0] && p < w[1]));
         pts.sort_by(f64::total_cmp);
         pts.dedup();
@@ -701,7 +718,7 @@ fn pair_events(
         }
         let (x, y, c) = events::moving_vertex(b.normal, b.offset, v);
         if let Roots::Angles(roots) = trig1(x, y, c, 1e-15, tol.contact) {
-            for (phi, tangent) in roots {
+            for (phi, tangent) in roots.iter() {
                 stats.roots += 1;
                 let Some(phi) = in_turn(phi, theta, tol.angle) else {
                     continue;
@@ -724,7 +741,7 @@ fn pair_events(
         }
         let (x, y, c) = events::stationary_vertex(a.normal, a.offset, w);
         if let Roots::Angles(roots) = trig1(x, y, c, 1e-15, tol.contact) {
-            for (phi, tangent) in roots {
+            for (phi, tangent) in roots.iter() {
                 stats.roots += 1;
                 let Some(phi) = in_turn(phi, theta, tol.angle) else {
                     continue;
@@ -755,42 +772,36 @@ fn pair_events(
         let (v0, v1) = (a.pts[i], a.pts[(i + 1) % na]);
         for j in 0..nb {
             let (w0, w1) = (b.pts[j], b.pts[(j + 1) % nb]);
-            let roots: Vec<(f64, bool)> = match solver {
+            let handle = |phi: f64, tangent: bool, out: &mut Vec<Event>, stats: &mut Stats| {
+                stats.roots += 1;
+                let Some(phi) = in_turn(phi, theta, tol.angle) else {
+                    return;
+                };
+                if !in_windows(phi, ws, tol.angle) {
+                    return;
+                }
+                if let Some(p) = edge_contact(v0, v1, w0, w1, phi, tol) {
+                    push(out, phi, Feature::Edges(i as u16, j as u16), tangent, p);
+                }
+            };
+            match solver {
                 EdgeSolver::ClosedForm => {
                     let (al, be, ga, scale) = events::edges(v0, v1, w0, w1);
-                    match trig1(al, be, ga, 1e-14 * scale, 0.0) {
-                        Roots::Angles(r) => r,
-                        Roots::Constant { .. } => Vec::new(),
+                    let found = match trig1(al, be, ga, 1e-14 * scale, 0.0) {
+                        Roots::Angles(r) if !r.is_empty() => r,
+                        // A closest approach of the two lines inside the
+                        // band, when they never quite meet.
+                        _ => near_miss(v0, v1, w0, w1, tol),
+                    };
+                    for (phi, tangent) in found.iter() {
+                        handle(phi, tangent, &mut out, stats);
                     }
                 }
                 EdgeSolver::Subdivision { pieces, depth } => {
                     let k = edges_degree2(v0, v1, w0, w1);
-                    subdivision_roots(&k, pieces, depth)
-                }
-            };
-            // A closest approach of the two lines inside the band, when
-            // they never quite meet.
-            let roots = if roots.is_empty() && solver == EdgeSolver::ClosedForm {
-                near_miss(v0, v1, w0, w1, tol)
-            } else {
-                roots
-            };
-            for (phi, tangent) in roots {
-                stats.roots += 1;
-                let Some(phi) = in_turn(phi, theta, tol.angle) else {
-                    continue;
-                };
-                if !in_windows(phi, ws, tol.angle) {
-                    continue;
-                }
-                if let Some(p) = edge_contact(v0, v1, w0, w1, phi, tol) {
-                    push(
-                        &mut out,
-                        phi,
-                        Feature::Edges(i as u16, j as u16),
-                        tangent,
-                        p,
-                    );
+                    for (phi, tangent) in subdivision_roots(&k, pieces, depth) {
+                        handle(phi, tangent, &mut out, stats);
+                    }
                 }
             }
         }
@@ -802,11 +813,11 @@ fn pair_events(
 
 /// The two lines' closest approach angle when it is inside the contact band
 /// but they never meet.
-fn near_miss(v0: P3, v1: P3, w0: P3, w1: P3, tol: &Tolerances) -> Vec<(f64, bool)> {
+fn near_miss(v0: P3, v1: P3, w0: P3, w1: P3, tol: &Tolerances) -> Found {
     let (al, be, ga, _) = events::edges(v0, v1, w0, w1);
     let r = al.hypot(be);
     if r == 0.0 {
-        return Vec::new();
+        return Found::NONE;
     }
     let delta = be.atan2(al);
     let at = if -ga / r >= 1.0 { delta } else { delta + PI };
@@ -816,13 +827,13 @@ fn near_miss(v0: P3, v1: P3, w0: P3, w1: P3, tol: &Tolerances) -> Vec<(f64, bool
     let f = geom::sub(w1, w0);
     let ef = geom::norm(cross(e, f));
     if ef == 0.0 {
-        return Vec::new();
+        return Found::NONE;
     }
     let distance = (al * c + be * s + ga).abs() / ef;
     if distance <= tol.contact {
-        vec![(at, true)]
+        Found::one(at, true)
     } else {
-        Vec::new()
+        Found::NONE
     }
 }
 
