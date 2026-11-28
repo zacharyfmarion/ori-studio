@@ -43,6 +43,15 @@ kernel = ["dep:oristudio-cp", "dep:treemaker-fold", "dep:serde_json"]
 # property tests make, for crates that check the engine from outside it (the
 # oracles in crates/oracle-tests). Test support; nothing that ships enables it.
 random-sequences = []
+# SPIKE (implementation-plans/fold-3d-folds.md, Phase 0, exit criterion 5):
+# exact first-contact checking for a fold's motion, compared with sampling and
+# timed. Reference only, never merged; off by default, so nothing else builds
+# it.
+spike_motion = ["random-sequences"]
+
+[[example]]
+name = "spike_motion_timing"
+required-features = ["spike_motion"]
 
 [dependencies]
 oristudio-geometry = { path = "../oristudio-geometry" }

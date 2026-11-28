@@ -101,6 +101,8 @@ pub mod reversal;
 pub mod scene;
 pub mod sheet;
 pub mod silhouette;
+#[cfg(feature = "spike_motion")]
+pub mod spike_motion;
 pub mod state;
 #[cfg(feature = "kernel")]
 pub mod steer;
