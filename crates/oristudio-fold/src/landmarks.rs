@@ -54,6 +54,14 @@
 //! sides under the front layer, and a diagram folds the stack along them.
 //! Where a feature at the point is seen by the probe, only that one is: a
 //! stacked twin is still under it.
+//!
+//! # Layers
+//!
+//! Landmarks are read on [`Layers`] seen with a [`View`] of their frame: a
+//! flat state with its own view, or one plane of a 3D state
+//! (`fold-3d-folds.md`, "landmarks": scoped to a plane). Only the faces the
+//! layers hold have features, and only they cover one another; a crease to a
+//! face they do not hold is a bend along their edge.
 
 use std::f64::consts::TAU;
 
@@ -62,10 +70,12 @@ use oristudio_geometry::{Line, LineIndex, PointGrid};
 use serde::Serialize;
 
 use crate::anchor::SheetSegment;
+use crate::fold::layers::Layers;
 use crate::index::BoxIndex;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{CreaseKind, EdgeId, FaceId, Letter, VertexId};
 use crate::state::State;
+use crate::view::View;
 
 type Point = [f64; 2];
 
@@ -234,238 +244,7 @@ impl State {
     /// Every landmark of this state, with `marks` (sheet points; plan D6)
     /// among the points. A mark off the paper is left out.
     pub fn landmarks(&self, marks: &[Point]) -> Landmarks {
-        let cover = Cover::new(self);
-        let mut lines = LineIndex::new(TOL);
-        let mut line_segments: Vec<Vec<usize>> = Vec::new();
-        let mut segments = Vec::new();
-        for (mut segment, line) in self.segment_landmarks(&cover) {
-            let (id, inserted) = lines.insert(line);
-            if inserted {
-                line_segments.push(Vec::new());
-            }
-            line_segments[id].push(segments.len());
-            segment.line = id;
-            segments.push(segment);
-        }
-        let lines: Vec<LineLandmark> = line_segments
-            .into_iter()
-            .enumerate()
-            .map(|(id, members)| LineLandmark {
-                line: *lines.get(id),
-                visible: members.iter().any(|&i| !segments[i].visible.is_empty()),
-                segments: members,
-            })
-            .collect();
-
-        let mut points = Points::default();
-        let geometry = self.geometry();
-        let mut vertex_faces: Vec<Vec<usize>> = vec![Vec::new(); self.vertices().len()];
-        for (f, face) in self.faces().iter().enumerate() {
-            for v in &face.ring {
-                vertex_faces[v.index()].push(f);
-            }
-        }
-        for (v, holders) in vertex_faces.iter().enumerate() {
-            if holders.is_empty() {
-                continue;
-            }
-            let at = geometry.vertex_images[v];
-            points.add(
-                at,
-                PointSource {
-                    sheet: self.vertices()[v],
-                    visible: cover.point_visible(at, holders),
-                    kind: PointKind::Vertex {
-                        vertex: VertexId(v as u32),
-                    },
-                },
-            );
-        }
-        for (i, j, at, [ui, uj]) in crossings(&segments) {
-            let (si, sj) = (&segments[i], &segments[j]);
-            let visible = crossing_seen((si.at, &si.visible, ui), (sj.at, &sj.visible, uj));
-            for (segment, other, u) in [(i, j, ui), (j, i, uj)] {
-                points.add(
-                    at,
-                    PointSource {
-                        sheet: segments[segment].sheet.at(u),
-                        visible,
-                        kind: PointKind::Crossing { segment, other },
-                    },
-                );
-            }
-        }
-        for (mark, &sheet) in marks.iter().enumerate() {
-            let holders = self.holding_positions(sheet);
-            let Some(&f) = holders.first() else {
-                continue;
-            };
-            let at = geometry.isometries[f].apply(sheet);
-            points.add(
-                at,
-                PointSource {
-                    sheet,
-                    visible: cover.point_visible(at, &holders),
-                    kind: PointKind::Mark { mark },
-                },
-            );
-        }
-        let crease_marks = self.crease_mark_landmarks(&cover, &segments, &mut points);
-
-        Landmarks {
-            points: points.finish(&cover),
-            lines,
-            segments,
-            crease_marks,
-        }
-    }
-
-    /// The crease marks' parts, and among the points their ends and their
-    /// crossings with `segments` and with one another.
-    ///
-    /// A mark crosses a crease of its own layer where its part on one face
-    /// ends and its part on the next begins, so a crossing at the end of a
-    /// part counts, once per mark and feature, and is seen when either part
-    /// sees it (the bend at a strip's edge, where the part on top turns
-    /// under); at the mark's own ends it is the end. A crease mark lies on
-    /// one layer like any crease, so its visibility is a crease's, and one on
-    /// a hidden layer is not seen.
-    fn crease_mark_landmarks(
-        &self,
-        cover: &Cover<'_>,
-        segments: &[SegmentLandmark],
-        points: &mut Points,
-    ) -> Vec<CreaseMarkLandmark> {
-        let marks = self.crease_marks();
-        if marks.is_empty() {
-            return Vec::new();
-        }
-        let geometry = self.geometry();
-        // Each piece, and the span of its mark it covers.
-        let mut pieces: Vec<(CreaseMarkLandmark, [f64; 2])> = Vec::new();
-        for piece in self.mark_pieces() {
-            let mark = &marks[piece.mark];
-            let [u0, u1] = piece.span;
-            let sheet = SheetSegment::new(mark.at(u0), mark.at(u1));
-            let t = geometry.isometries[piece.face];
-            let at = [t.apply(sheet.a), t.apply(sheet.b)];
-            pieces.push((
-                CreaseMarkLandmark {
-                    crease_mark: piece.mark,
-                    letter: mark.letter,
-                    sheet,
-                    at,
-                    visible: cover.visible_spans(at, &[piece.face]),
-                },
-                piece.span,
-            ));
-        }
-
-        for (k, mark) in marks.iter().enumerate() {
-            for end in [mark.a, mark.b] {
-                let holders = self.holding_positions(end);
-                let Some(&f) = holders.first() else {
-                    continue;
-                };
-                let at = geometry.isometries[f].apply(end);
-                points.add(
-                    at,
-                    PointSource {
-                        sheet: end,
-                        visible: cover.point_visible(at, &holders),
-                        kind: PointKind::CreaseMarkEnd { crease_mark: k },
-                    },
-                );
-            }
-        }
-
-        // Crossings, one per mark, feature and fraction along the mark. One
-        // at the end of a part is found from the parts on both sides of it,
-        // one of which may be hidden under the other: it is seen from either.
-        let mut found: Vec<MarkCrossing> = Vec::new();
-        for (piece, span) in &pieces {
-            let mark = piece.crease_mark;
-            // Another mark's parts are taken from the lower-numbered mark of
-            // the two, so each crossing of two marks is found from one side.
-            let others = segments
-                .iter()
-                .enumerate()
-                .map(|(j, s)| (Feature::Segment(j), s.at, &s.visible, s.sheet))
-                .chain(
-                    pieces
-                        .iter()
-                        .filter(|(other, _)| other.crease_mark > mark)
-                        .map(|(other, _)| {
-                            (
-                                Feature::CreaseMark(other.crease_mark),
-                                other.at,
-                                &other.visible,
-                                other.sheet,
-                            )
-                        }),
-                );
-            let piece_slack = TOL / distance(piece.at[0], piece.at[1]).max(f64::MIN_POSITIVE);
-            let mark_slack = TOL / marks[mark].length().max(f64::MIN_POSITIVE);
-            for (feature, other_at, other_visible, other_sheet) in others {
-                let Some((x, u, v)) = crossing(piece.at, other_at) else {
-                    continue;
-                };
-                // On this part, and along the mark short of its ends; along
-                // the other, short of a segment's ends (its vertices), or
-                // anywhere on another mark's part.
-                if u < -piece_slack || u > 1.0 + piece_slack {
-                    continue;
-                }
-                let s = span[0] + u * (span[1] - span[0]);
-                if s <= mark_slack || s >= 1.0 - mark_slack {
-                    continue;
-                }
-                let other_slack = TOL / distance(other_at[0], other_at[1]).max(f64::MIN_POSITIVE);
-                let other_inside = match feature {
-                    Feature::Segment(_) => v > other_slack && v < 1.0 - other_slack,
-                    Feature::CreaseMark(_) => v >= -other_slack && v <= 1.0 + other_slack,
-                };
-                if !other_inside {
-                    continue;
-                }
-                let visible =
-                    crossing_seen((piece.at, &piece.visible, u), (other_at, other_visible, v));
-                let same = |c: &&mut MarkCrossing| {
-                    c.mark == mark && c.feature == feature && (c.s - s).abs() <= mark_slack
-                };
-                match found.iter_mut().find(same) {
-                    Some(crossing) => crossing.visible |= visible,
-                    None => found.push(MarkCrossing {
-                        mark,
-                        feature,
-                        s,
-                        at: x,
-                        sheet: [piece.sheet.at(u), other_sheet.at(v)],
-                        visible,
-                    }),
-                }
-            }
-        }
-        for crossing in found {
-            let on = Feature::CreaseMark(crossing.mark);
-            for (where_, crossed, sheet) in [
-                (on, crossing.feature, crossing.sheet[0]),
-                (crossing.feature, on, crossing.sheet[1]),
-            ] {
-                points.add(
-                    crossing.at,
-                    PointSource {
-                        sheet,
-                        visible: crossing.visible,
-                        kind: PointKind::CreaseMarkCrossing {
-                            on: where_,
-                            other: crossed,
-                        },
-                    },
-                );
-            }
-        }
-        pieces.into_iter().map(|(piece, _)| piece).collect()
+        landmarks_in(self, self.view(), marks)
     }
 
     /// The face the viewer sees at a model-frame point inside a face, and the
@@ -473,56 +252,306 @@ impl State {
     /// visible layer at the pick", plan D6). None off the paper or on a
     /// crease.
     pub fn top_visible_at(&self, at: Point) -> Option<(FaceId, Point)> {
-        let stack = self.stack_at(at)?;
-        let top = if self.view().flipped {
-            stack.last()
-        } else {
-            stack.first()
-        }?;
-        let t = self.isometry(*top)?;
-        Some((*top, t.inverse().apply(at)))
+        top_visible_in(self, self.view(), at)
+    }
+}
+
+/// [`State::landmarks`] of `layers` seen with `view`: points, lines and
+/// segments in the layers' frame.
+pub(crate) fn landmarks_in<L: Layers>(layers: &L, view: View, marks: &[Point]) -> Landmarks {
+    let cover = Cover::new(layers, view);
+    let mut lines = LineIndex::new(TOL);
+    let mut line_segments: Vec<Vec<usize>> = Vec::new();
+    let mut segments = Vec::new();
+    for (mut segment, line) in segment_landmarks(layers, &cover) {
+        let (id, inserted) = lines.insert(line);
+        if inserted {
+            line_segments.push(Vec::new());
+        }
+        line_segments[id].push(segments.len());
+        segment.line = id;
+        segments.push(segment);
+    }
+    let lines: Vec<LineLandmark> = line_segments
+        .into_iter()
+        .enumerate()
+        .map(|(id, members)| LineLandmark {
+            line: *lines.get(id),
+            visible: members.iter().any(|&i| !segments[i].visible.is_empty()),
+            segments: members,
+        })
+        .collect();
+
+    let mut points = Points::default();
+    let isometries = layers.isometries();
+    let mut vertex_faces: Vec<Vec<usize>> = vec![Vec::new(); layers.vertices().len()];
+    for (f, face) in layers.faces().iter().enumerate() {
+        if !layers.contains(f) {
+            continue;
+        }
+        for v in &face.ring {
+            vertex_faces[v.index()].push(f);
+        }
+    }
+    for (v, holders) in vertex_faces.iter().enumerate() {
+        if holders.is_empty() {
+            continue;
+        }
+        let vertex = VertexId(v as u32);
+        let Some(at) = layers.vertex_image(vertex) else {
+            continue;
+        };
+        points.add(
+            at,
+            PointSource {
+                sheet: layers.vertices()[v],
+                visible: cover.point_visible(at, holders),
+                kind: PointKind::Vertex { vertex },
+            },
+        );
+    }
+    for (i, j, at, [ui, uj]) in crossings(&segments) {
+        let (si, sj) = (&segments[i], &segments[j]);
+        let visible = crossing_seen((si.at, &si.visible, ui), (sj.at, &sj.visible, uj));
+        for (segment, other, u) in [(i, j, ui), (j, i, uj)] {
+            points.add(
+                at,
+                PointSource {
+                    sheet: segments[segment].sheet.at(u),
+                    visible,
+                    kind: PointKind::Crossing { segment, other },
+                },
+            );
+        }
+    }
+    for (mark, &sheet) in marks.iter().enumerate() {
+        let holders = layers.holding(sheet);
+        let Some(&f) = holders.first() else {
+            continue;
+        };
+        let at = isometries[f].apply(sheet);
+        points.add(
+            at,
+            PointSource {
+                sheet,
+                visible: cover.point_visible(at, &holders),
+                kind: PointKind::Mark { mark },
+            },
+        );
+    }
+    let crease_marks = crease_mark_landmarks(layers, &cover, &segments, &mut points);
+
+    Landmarks {
+        points: points.finish(&cover),
+        lines,
+        segments,
+        crease_marks,
+    }
+}
+
+/// The crease marks' parts, and among the points their ends and their
+/// crossings with `segments` and with one another.
+///
+/// A mark crosses a crease of its own layer where its part on one face
+/// ends and its part on the next begins, so a crossing at the end of a
+/// part counts, once per mark and feature, and is seen when either part
+/// sees it (the bend at a strip's edge, where the part on top turns
+/// under); at the mark's own ends it is the end. A crease mark lies on
+/// one layer like any crease, so its visibility is a crease's, and one on
+/// a hidden layer is not seen.
+fn crease_mark_landmarks<L: Layers>(
+    layers: &L,
+    cover: &Cover<'_, L>,
+    segments: &[SegmentLandmark],
+    points: &mut Points,
+) -> Vec<CreaseMarkLandmark> {
+    let marks = layers.crease_marks();
+    if marks.is_empty() {
+        return Vec::new();
+    }
+    let isometries = layers.isometries();
+    // Each piece, and the span of its mark it covers.
+    let mut pieces: Vec<(CreaseMarkLandmark, [f64; 2])> = Vec::new();
+    for piece in layers.mark_pieces() {
+        let mark = &marks[piece.mark];
+        let [u0, u1] = piece.span;
+        let sheet = SheetSegment::new(mark.at(u0), mark.at(u1));
+        let t = isometries[piece.face];
+        let at = [t.apply(sheet.a), t.apply(sheet.b)];
+        pieces.push((
+            CreaseMarkLandmark {
+                crease_mark: piece.mark,
+                letter: mark.letter,
+                sheet,
+                at,
+                visible: cover.visible_spans(at, &[piece.face]),
+            },
+            piece.span,
+        ));
     }
 
-    /// A segment landmark per raw edge and bend, and per flat crease with a
-    /// visible part, in crease id order, with the line each lies on (whose
-    /// index the caller sets).
-    fn segment_landmarks(&self, cover: &Cover<'_>) -> Vec<(SegmentLandmark, Line)> {
-        let geometry = self.geometry();
-        let topology = self.topology();
-        let mut out = Vec::new();
-        for (k, crease) in self.creases().iter().enumerate() {
-            let holders = &topology.crease_faces[k];
+    for (k, mark) in marks.iter().enumerate() {
+        for end in [mark.a, mark.b] {
+            let holders = layers.holding(end);
             let Some(&f) = holders.first() else {
                 continue;
             };
-            let kind = match crease.kind {
-                CreaseKind::Border => SegmentKind::RawEdge,
-                CreaseKind::Folded(_) => SegmentKind::Bend,
-                CreaseKind::Flat(_) => SegmentKind::Crease,
-            };
-            let [a, b] = crease.vertices.map(|v| self.vertices()[v.index()]);
-            let t = geometry.isometries[f];
-            let at = [t.apply(a), t.apply(b)];
-            // Creases are at least the minimum feature long, so this holds.
-            let Some(line) = Line::from_points(at[0], at[1]) else {
+            let at = isometries[f].apply(end);
+            points.add(
+                at,
+                PointSource {
+                    sheet: end,
+                    visible: cover.point_visible(at, &holders),
+                    kind: PointKind::CreaseMarkEnd { crease_mark: k },
+                },
+            );
+        }
+    }
+
+    // Crossings, one per mark, feature and fraction along the mark. One
+    // at the end of a part is found from the parts on both sides of it,
+    // one of which may be hidden under the other: it is seen from either.
+    let mut found: Vec<MarkCrossing> = Vec::new();
+    for (piece, span) in &pieces {
+        let mark = piece.crease_mark;
+        // Another mark's parts are taken from the lower-numbered mark of
+        // the two, so each crossing of two marks is found from one side.
+        let others = segments
+            .iter()
+            .enumerate()
+            .map(|(j, s)| (Feature::Segment(j), s.at, &s.visible, s.sheet))
+            .chain(
+                pieces
+                    .iter()
+                    .filter(|(other, _)| other.crease_mark > mark)
+                    .map(|(other, _)| {
+                        (
+                            Feature::CreaseMark(other.crease_mark),
+                            other.at,
+                            &other.visible,
+                            other.sheet,
+                        )
+                    }),
+            );
+        let piece_slack = TOL / distance(piece.at[0], piece.at[1]).max(f64::MIN_POSITIVE);
+        let mark_slack = TOL / marks[mark].length().max(f64::MIN_POSITIVE);
+        for (feature, other_at, other_visible, other_sheet) in others {
+            let Some((x, u, v)) = crossing(piece.at, other_at) else {
                 continue;
             };
-            let visible = cover.visible_spans(at, holders);
-            if kind == SegmentKind::Crease && visible.is_empty() {
+            // On this part, and along the mark short of its ends; along
+            // the other, short of a segment's ends (its vertices), or
+            // anywhere on another mark's part.
+            if u < -piece_slack || u > 1.0 + piece_slack {
                 continue;
             }
-            let segment = SegmentLandmark {
-                edge: crease.id,
-                kind,
-                sheet: SheetSegment::new(a, b),
-                at,
-                line: 0,
-                visible,
+            let s = span[0] + u * (span[1] - span[0]);
+            if s <= mark_slack || s >= 1.0 - mark_slack {
+                continue;
+            }
+            let other_slack = TOL / distance(other_at[0], other_at[1]).max(f64::MIN_POSITIVE);
+            let other_inside = match feature {
+                Feature::Segment(_) => v > other_slack && v < 1.0 - other_slack,
+                Feature::CreaseMark(_) => v >= -other_slack && v <= 1.0 + other_slack,
             };
-            out.push((segment, line));
+            if !other_inside {
+                continue;
+            }
+            let visible =
+                crossing_seen((piece.at, &piece.visible, u), (other_at, other_visible, v));
+            let same = |c: &&mut MarkCrossing| {
+                c.mark == mark && c.feature == feature && (c.s - s).abs() <= mark_slack
+            };
+            match found.iter_mut().find(same) {
+                Some(crossing) => crossing.visible |= visible,
+                None => found.push(MarkCrossing {
+                    mark,
+                    feature,
+                    s,
+                    at: x,
+                    sheet: [piece.sheet.at(u), other_sheet.at(v)],
+                    visible,
+                }),
+            }
         }
-        out
     }
+    for crossing in found {
+        let on = Feature::CreaseMark(crossing.mark);
+        for (where_, crossed, sheet) in [
+            (on, crossing.feature, crossing.sheet[0]),
+            (crossing.feature, on, crossing.sheet[1]),
+        ] {
+            points.add(
+                crossing.at,
+                PointSource {
+                    sheet,
+                    visible: crossing.visible,
+                    kind: PointKind::CreaseMarkCrossing {
+                        on: where_,
+                        other: crossed,
+                    },
+                },
+            );
+        }
+    }
+    pieces.into_iter().map(|(piece, _)| piece).collect()
+}
+
+/// [`State::top_visible_at`] in `layers` seen with `view`, at a point of
+/// their frame.
+pub(crate) fn top_visible_in<L: Layers>(
+    layers: &L,
+    view: View,
+    at: Point,
+) -> Option<(FaceId, Point)> {
+    let stack = layers.stack_at(at)?;
+    let top = if view.flipped {
+        stack.last()
+    } else {
+        stack.first()
+    }?;
+    let t = layers.isometries()[layers.face_position(*top)?];
+    Some((*top, t.inverse().apply(at)))
+}
+
+/// A segment landmark per raw edge and bend of the layers, and per flat
+/// crease with a visible part, in crease id order, with the line each lies
+/// on (whose index the caller sets).
+fn segment_landmarks<L: Layers>(layers: &L, cover: &Cover<'_, L>) -> Vec<(SegmentLandmark, Line)> {
+    let isometries = layers.isometries();
+    let mut out = Vec::new();
+    for (k, crease) in layers.creases().iter().enumerate() {
+        let holders = layers.crease_faces(k);
+        let Some(&f) = holders.first() else {
+            continue;
+        };
+        let kind = match crease.kind {
+            CreaseKind::Border => SegmentKind::RawEdge,
+            CreaseKind::Folded(_) => SegmentKind::Bend,
+            CreaseKind::Flat(_) => SegmentKind::Crease,
+        };
+        let [a, b] = crease.vertices.map(|v| layers.vertices()[v.index()]);
+        let t = isometries[f];
+        let at = [t.apply(a), t.apply(b)];
+        // Creases are at least the minimum feature long, so this holds.
+        let Some(line) = Line::from_points(at[0], at[1]) else {
+            continue;
+        };
+        let visible = cover.visible_spans(at, holders);
+        if kind == SegmentKind::Crease && visible.is_empty() {
+            continue;
+        }
+        let segment = SegmentLandmark {
+            edge: crease.id,
+            kind,
+            sheet: SheetSegment::new(a, b),
+            at,
+            line: 0,
+            visible,
+        };
+        out.push((segment, line));
+    }
+    out
 }
 
 /// Where a crease mark crosses a feature, before it joins the points.
@@ -564,7 +593,7 @@ impl Points {
 
     /// The landmarks, each seen where one of its features is; one on the
     /// outline where none is has every feature seen ([`Cover::on_outline`]).
-    fn finish(self, cover: &Cover<'_>) -> Vec<PointLandmark> {
+    fn finish<L: Layers>(self, cover: &Cover<'_, L>) -> Vec<PointLandmark> {
         let grid = self.grid;
         self.sources
             .into_iter()
@@ -586,39 +615,44 @@ impl Points {
     }
 }
 
-/// Which faces the viewer sees above which, and where they cover the paper.
-struct Cover<'s> {
-    state: &'s State,
+/// Which faces of the layers the viewer sees above which, and where they
+/// cover the paper.
+struct Cover<'s, L> {
+    layers: &'s L,
+    view: View,
     index: BoxIndex,
     /// Per face position, an interior point of its image.
     centres: Vec<Point>,
 }
 
-impl<'s> Cover<'s> {
-    fn new(state: &'s State) -> Cover<'s> {
-        let geometry = state.geometry();
-        let centres = geometry
-            .images
+impl<'s, L: Layers> Cover<'s, L> {
+    fn new(layers: &'s L, view: View) -> Cover<'s, L> {
+        let centres = layers
+            .images()
             .iter()
             .map(|image| convex::centroid(image).unwrap_or_else(|| mean(image)))
             .collect();
         Cover {
-            state,
-            index: BoxIndex::new(geometry.boxes.clone()),
+            layers,
+            view,
+            index: BoxIndex::new(layers.boxes().to_vec()),
             centres,
         }
     }
 
     /// Whether the viewer sees the face at position `g` above the one at `f`.
     fn seen_above(&self, g: usize, f: usize) -> bool {
-        let faces = self.state.faces();
-        self.state.seen_above(faces[g].id, faces[f].id) == Some(true)
+        let faces = self.layers.faces();
+        self.layers
+            .above(faces[g].id, faces[f].id)
+            .map(|above| self.view.seen_above(above))
+            == Some(true)
     }
 
     /// Whether a feature at `at` on the faces at positions `holders` is seen:
     /// a probe into one of them is held by no face seen above it.
     fn point_visible(&self, at: Point, holders: &[usize]) -> bool {
-        let images = &self.state.geometry().images;
+        let images = self.layers.images();
         holders.iter().any(|&f| {
             let probe = toward(at, self.centres[f], PROBE);
             !self
@@ -644,7 +678,7 @@ impl<'s> Cover<'s> {
     /// says whether paper is there. One a face holds within the tolerance is
     /// paper: a notch too narrow to tell is no way out.
     fn on_outline(&self, at: Point) -> bool {
-        let images = &self.state.geometry().images;
+        let images = self.layers.images();
         let point = [at[0], at[1], at[0], at[1]];
         let mut ways: Vec<f64> = Vec::new();
         for g in self.index.query(&point, TOL) {
@@ -684,7 +718,7 @@ impl<'s> Cover<'s> {
     /// sees: where, for one of the holders, the segment moved [`PROBE`] into
     /// it is held by no face seen above it.
     fn visible_spans(&self, at: [Point; 2], holders: &[usize]) -> Vec<[f64; 2]> {
-        let images = &self.state.geometry().images;
+        let images = self.layers.images();
         let mut hidden: Option<Vec<[f64; 2]>> = None;
         for &f in holders {
             let shift = into(at, self.centres[f], PROBE);
