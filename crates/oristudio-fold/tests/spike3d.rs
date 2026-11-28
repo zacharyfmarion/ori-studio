@@ -763,6 +763,47 @@ fn a_fold_toward_a_flap_standing_on_its_line_stops_at_the_flap() {
     assert!(state.fold3d(&op(60.0)).is_ok());
 }
 
+/// Why the gate's crease pattern spells a flat crease as a coloured crease
+/// at 0° rather than `fold_cp_to_model`'s unassigned line: Edit's 3D fold
+/// folds folding colours only (`session.rs`, `selected_folding_segments`),
+/// so with the unassigned spelling Edit traces fewer faces than Fold has on
+/// every state with a precrease, and the face map cannot be one to one.
+#[test]
+#[ignore = "spike: a campaign"]
+fn an_unassigned_flat_crease_merges_faces_in_edits_fold() {
+    let (mut with_flat, mut merged, mut admitted) = (0usize, 0usize, 0usize);
+    campaign(|_, _, step| {
+        let Outcome::Landed(folded) = &step.outcome else {
+            return;
+        };
+        let state = &folded.state;
+        if !state
+            .creases()
+            .iter()
+            .any(|c| matches!(c.kind, oristudio_fold::CreaseKind::Flat(_)))
+        {
+            return;
+        }
+        with_flat += 1;
+        let segments: Vec<_> = oristudio_fold::kernel::fold_cp_to_model(state)
+            .line_segments
+            .into_iter()
+            .filter(|s| s.color.is_folding_line())
+            .collect();
+        let Ok(admission) = oristudio_cp::folding3d::admit(&segments, 1) else {
+            return;
+        };
+        admitted += 1;
+        if admission.placement.rings.len() < state.faces().len() {
+            merged += 1;
+        }
+    });
+    eprintln!(
+        "{with_flat} landed states with a flat crease; {admitted} admitted with flat creases as \
+         unassigned lines; {merged} of them with fewer faces in Edit than in Fold"
+    );
+}
+
 /// One campaign fold raised, for debugging: `SPIKE_CASE=seed,sequence,step,degrees`.
 #[test]
 #[ignore = "spike: debugging"]
