@@ -245,6 +245,11 @@ impl Prepared {
         self.pts.len()
     }
 
+    /// Never true for a prepared polygon (three corners at least).
+    pub fn is_empty(&self) -> bool {
+        self.pts.is_empty()
+    }
+
     /// The point is in the polygon, `margin` included, given that it is in
     /// its plane. `c, s` turn the polygon first.
     pub fn contains_turned(&self, p: P3, c: f64, s: f64, margin: f64) -> bool {

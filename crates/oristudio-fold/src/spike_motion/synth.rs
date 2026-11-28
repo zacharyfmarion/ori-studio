@@ -216,7 +216,7 @@ impl Rigid {
 
 /// Draw a motion of the family from `seed`.
 pub fn motion(family: Family, seed: u64) -> (Motion, Built) {
-    let mut rng = Rng::new(seed ^ 0x5eed_0f_3d_f01d);
+    let mut rng = Rng::new(seed ^ 0x5eed_0f3d_f01d);
     loop {
         if let Some(found) = attempt(family, &mut rng) {
             return found;
@@ -311,7 +311,7 @@ fn corner_on_axis(rng: &mut Rng) -> Vec<P3> {
     let mid = 0.5 * (a0 + a1);
     let rm = 0.5 * (r0 + r1) / ((a1 - a0) * 0.5).cos().max(0.2) * uniform(rng, 0.5, 1.0);
     let at = |a: f64, r: f64| add(corner, add(scale(p1, r * a.cos()), scale(p2, r * a.sin())));
-    let pts = vec![corner, at(a0, r0), at(mid, rm), at(a1, r1)];
+    let pts = [corner, at(a0, r0), at(mid, rm), at(a1, r1)];
     // Keep it convex in its own plane.
     let flat: Vec<[f64; 2]> = pts
         .iter()

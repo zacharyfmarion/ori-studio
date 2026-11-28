@@ -474,7 +474,7 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
             }
         }
     }
-    pairs.sort_by(|x, y| (x.moving, x.stationary).cmp(&(y.moving, y.stationary)));
+    pairs.sort_by_key(|p| (p.moving, p.stationary));
     Ok(Report {
         first_crossing: best,
         first_touch: touch.filter(|t| best.is_none_or(|b| t.angle <= b.angle)),
