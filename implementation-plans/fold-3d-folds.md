@@ -1,0 +1,1093 @@
+# Fold: 3D Valley and Mountain folds
+
+## Goal
+
+A Valley or Mountain fold in the Fold workspace can stop part way: a flap
+raised to 90° before a squash, a wall stood up, wings spread, a model
+opened a little so it stands. Faces stay rigid. When the state on screen has
+such a fold, the folded pane draws it in 3D and you can turn it like a model in
+your hands. When the paper is flat again, the pane is flat again.
+
+Owner, 2026-11-26: "as soon as there is a 3d fold, the view becomes 3d and you
+can orbit". And: "I dont want this to make the normal usage more complicated
+(so like if you are only flat-folding something)."
+
+**What a flat-only user sees.** One new row, **Fold angle**, in the Valley and
+Mountain tool window: a slider set to 180°, whose readout opens an exact field
+when clicked. It can be ignored. Keys, gestures,
+panes, the step strip, files, fingerprints and the engine's flat code path are
+unchanged.
+
+**First release, from the user's side:**
+
+- Valley and Mountain take a fold angle. A fold short of 180° turns the
+  moving paper rigidly about the fold line.
+- A state with any fold short of flat is drawn in 3D. Drag turns it, the view
+  cube and Top view bring it back face on, and the pane returns to 2D when the
+  paper is flat again.
+- **Full 3D folding** (owner, 2026-11-26: "Need full 3D folding"). A Valley or
+  Mountain fold can be made on any flat region of a 3D model, raised or not:
+  - fold a standing flap;
+  - raise a flap from a raised flap;
+  - fold a flap's base and carry the flap along;
+  - set any fold to another angle, fold it flat, or unfold it;
+  - let paper land against paper that moved differently (two edges folded
+    in from facing walls, meeting in one plane).
+- **Only what paper can do** (owner, 2026-11-26: "It must produce a valid
+  crease pattern that folds in the edit workspace"). Every 3D state is the
+  step's crease pattern with a fold angle on each crease, and Edit's 3D fold
+  accepts it: the creases close around every vertex, and Edit draws the same
+  shape. A fold rigid paper can't make is refused with the reason. Rigid paper
+  turns about a line only when everything that turns is joined to the rest
+  along that line alone. So a line across a standing flap that is joined along
+  its whole edge is refused: both halves are still joined to the base. So is a
+  box corner whose gusset would have to fold while the wall rises, because
+  that is several creases moving at once ("Later").
+- **The motion is checked** (owner, D1′: "the idea of the fold space is to
+  basically have a digital version of the paper that folds like paper
+  would"). A fold that would pass paper through paper on the way is refused
+  even if it ends clean, and the angle stops where paper first touches.
+- The compound tools (reverse folds, crimp, pleat, squash, petal, rabbit ear,
+  swivel, sinks) still need flat paper and say so.
+- The step strip, sentences, crease-pattern pane, Send to Edit, the Diagram
+  and analytics know about 3D steps.
+
+**Not in this plan:**
+
+- Curved paper and folds that need a solver. That is
+  `solved-fold-steps.md` (uncommitted, in worktree
+  `origami-3d-fold-computation-5ecea5`). This plan is the rigid `placed` kind
+  that plan names; the two share the 3D pane.
+- Compound tools, Adjust order and Repeat on 3D states (D6: the compound
+  tools and Adjust order later on paper lying in one plane); folds that move
+  several creases at once;
+  tucking paper between the layers of a plane other than the one being
+  folded; pushing paper that stands on the fold line along with the fold. All
+  come after this plan ("Later").
+- Animation between steps. Fold's step animation was removed before launch.
+
+This plan lifts two lines of `fold-workspace.md`: "Every state in this plan
+is flat-foldable" and "Non-flat states as state" among the non-goals. That
+plan gets a note pointing here when Phase 1 lands.
+
+**Status (2026-11-28).** Planned only; nothing is built. Every decision is
+made. The owner has decided:
+
+- full 3D folding (D1);
+- only what paper can do (D0);
+- the motion is checked (D1′);
+- a fold stops where it meets paper standing on its line (D2);
+- files store the turn of the moving paper (D3);
+- every 3D step saves its letter on the paper, not the view (D4);
+- when the model comes back flat, the paper that stayed still keeps its place
+  (D5);
+- on a 3D model the first release greys out the compound folds, Adjust order
+  and Repeat; Unfold to step and Import CP work there (D6);
+- the angle is set with one slider whose readout opens an exact field (D7,
+  revised 2026-11-28);
+- the camera tilts toward the raised flap once, then keeps the user's orbit,
+  and a plain drag turns a 3D model (D9);
+- the first release waits until 3D steps import properly into Diagram (D10);
+- Send to Edit carries each crease's fold angle (D11);
+- 3D states are lit by the paper style's light, drawn in Edit's perspective,
+  crossfaded at the 2D ⇄ 3D switch, and can be spread (D14 to D17);
+- one 3D paper core is shared by Edit's 3D view, Diagram's Pose view and Fold
+  (D8), and Fold uses Edit's tolerances (D12, settled by D0);
+- the view cube's shared CSS block moves in its own PR first (D13);
+- all of it lands on one feature branch, through PRs that I merge, and reaches
+  `main` as one PR after the owner's QA pass ("Branch and pull requests").
+
+The UX comes from six read-only
+code maps and three independent designs (flat-first, a folder's hands,
+exactness). Those designs all chose a flat state with folds left open, which
+cannot fold raised paper, so after D1 the engine was
+redesigned as a plane-aware state (one more read-only design pass). The owner
+then caught the first mockup turning paper that was still joined to the base;
+that is D0, and the engine now takes its placement and closure check from
+Edit's 3D fold instead of building its own. Mockup:
+<https://claude.ai/artifact/Y3TbH2w8M6Feacdbn7vDYH> (private; a toy sheet whose
+states are placed and closure-checked the way Edit does, with a refused line,
+a fold that stops where paper touches, and the D7 angle control: a slider
+whose readout opens an exact field).
+
+## Approach
+
+### The idea
+
+**A 3D state is a crease pattern with fold angles, and Edit's 3D fold is its
+judge.** Edit already folds any crease pattern whose creases carry angles
+(`crates/oristudio-cp/src/folding3d.rs`). It places every face by composing
+one quaternion rotation per crease along a spanning tree (`placement.rs`). It
+checks that the creases close around every vertex (`checks_spatial.rs`,
+Wong's quaternion closure, which at full folds also covers Maekawa) and that
+every route to a face puts it in the same place. Then it groups the faces into
+planes and orders their layers. Fold's browser engine already links that
+kernel (the `kernel` feature, `crates/oristudio-fold-wasm/Cargo.toml:40`), so
+Fold calls it rather than building a second one.
+
+- **A 3D state stores** what a flat state stores (sheet, vertices, creases,
+  faces, marks, view, step), the angle of every crease that is neither flat
+  nor folded flat, and a layer order for paper lying in the same plane. The
+  order is stored as sides: "f lies on g's front side", fs1's existing sign
+  (`crates/oristudio-fold-wasm/src/canonical.rs:18-23`). Turning paper never
+  changes a side, so carrying the order needs no reversal, and planes can
+  merge, split or change their up without reinterpreting anything.
+- **It derives from Edit:** its crease pattern with angles (`fold_cp_to_model`,
+  `crates/oristudio-fold/src/kernel.rs:140`, which Send to Edit already uses,
+  plus `LineSegment::with_fold_magnitude`) goes through Edit's admission gate
+  (`folding3d/admit.rs`). The gate's placement is the state's 3D geometry, and
+  its plane partition is the state's planes. A state the gate refuses is never
+  made. So "it folds in Edit" holds by construction, and Send to Edit opens
+  the same shape in Edit's 3D figure.
+- **Fold adds** what Edit's figure never has to answer: which paper a fold
+  moves and where its layers land (Fold's history knows the order; Edit
+  searches for one), faces crossing away from any vertex (Edit checks
+  crossings at vertices only), and the motion between states (D1′).
+- **The flat engine never changes.** A flat parent folded flat goes through
+  today's code byte for byte, and the campaign digests
+  (`crates/oristudio-fold/tests/random.rs:388-415`, which hash the `Debug`
+  output of every landed state and report) prove it.
+- **A state with no open crease is flat.** It is converted to a flat `State`
+  through `State::make`, and every flat tool works again. "Is this state 3D?"
+  is just which type it is. If the paper that stayed still lies off the table,
+  the frame is re-based: its plane becomes the table, and the side the step
+  records faces up (D5, `up` below).
+
+**What paper can't do.** Rigid paper turns about a line only when everything
+that turns is joined to the rest along that line alone. The first mockup broke
+this. It raised the right flap, then turned the flap's top about a line across
+it, although the top was still joined to the base along the rest of the
+hinge. Three creases meet where that line meets the hinge, and their rotations
+can't close, so Edit's gate refuses the state (`Fold3dRefusal::VertexClosure`).
+Fold refuses the line earlier, while working out what moves (drag-along,
+below), so it can name the crease that holds the paper.
+
+### UX
+
+#### 1. Setting the angle
+
+- **Where.** Valley and Mountain, preview phase only (once the line is located),
+  in the slot directly under the Fold row that Extent fills for Precrease
+  (`apps/web/src/fold/tools/foldToolWindow.ts`, `extent` view;
+  `components/fold/FoldToolWindow.tsx`). Switching V ⇄ P swaps one for the
+  other, so the Fold row and everything above it never move. The row is
+  hidden for Precrease and while locating.
+- **Control** (D7, owner, 2026-11-28: "lets start with the slider, i don't
+  want to clutter up the UI. But there needs to be an input, so idk maybe some
+  way to expand and enter an exact fold value?"). One `SliderRow`, **Fold
+  angle**, 0–180° in 1° steps (`components/ui/fieldRows/SliderRow.tsx`), whose
+  readout opens into a field for an exact angle.
+  - Dragging snaps at 0, 45, 90, 135 and 180, and at the angle where the
+    moving paper first meets other paper ("until it touches").
+  - Only the angles the fold can reach have a track. Past them the track is a
+    hairline, and hovering it names what is in the way ("The base is in the
+    way"). The thumb stops where paper touches.
+  - **Exact angle.** The readout ("90°") is a button. Clicking it, or Enter on
+    it, opens a field in its place, the same size, with the value selected.
+    Enter sets the typed angle and Esc puts the readout back. A typed angle
+    past what the fold can reach is clamped, as a drag is. Nothing else in the
+    row moves. This is my design for the owner's "some way to expand", and the
+    mockup shows it. `SliderRow` gains the editable readout as a prop, styled
+    in its own module.
+  - Arrow keys step 1°, Shift+arrow 15°, Home/End give 0° and 180° (End stops
+    where paper touches). Enter commits the fold.
+  - Tried and set aside (2026-11-27): presets 45°, 90°, 135°, 180° and Touch
+    over an exact field, as Rotate has. They added two rows to every Valley
+    and Mountain window, which cluttered the flat-only case.
+- **Meaning.** How far the fold goes: for a new fold, the angle its crease ends
+  at, as Edit and FOLD measure it (180° folded flat, 0° open). For a fold that
+  already stands, the slider shows that crease's angle and you set the new one.
+  The file stores the turn of the moving paper (D3, owner, 2026-11-27: "Store
+  the turn"); on fresh paper that is the same number.
+- **Default.** Today's result, so a flat-only user's steps are unchanged:
+  - 180° for a new fold or a refold of a precrease;
+  - 0° when Existing crease unfolds a bend (`fold/tools/foldStepBuilder.ts`,
+    today's unfold);
+  - the current angle on a crease that stands.
+- **One-shot.** The angle resets after every commit, after Esc and when the line
+  changes. A forgotten 90° must never make the next fold 3D. Switching V ⇄ M
+  keeps it. The angle joins `foldToolInputKey` but not `foldToolLineKey`
+  (`fold/tools/foldToolState.ts`), so Layers and the held answer stay on
+  screen while it moves.
+- **Live preview.** On a flat state at 180° (or 0° on a bend) the preview is
+  today's: the current state with the line, arrow and moving set. Otherwise
+  the folded pane shows the **result**: the moving paper turned to the angle,
+  its faces lit, and the pane tilts into 3D (§2). While the slider moves, the
+  client re-poses the moving paper from the last answer. On release, or when a
+  typed angle is set, the engine is asked once (the held-preview pattern), and
+  Enter commits the engine's state, never the client's.
+- **Nothing to choose at a partial angle.** A partial fold does not land, so it
+  has no tuck landing, no layer-order chooser and no placement search. Enter
+  commits it directly.
+- **Words.** The badge reads "Valley 90°" and the Step pane gets a Fold angle
+  row. Sentences: see §4.
+
+#### 2. The pane turns 3D
+
+- **When.** The folded pane is 3D exactly while the state it shows is a
+  `SpatialState`: the cursor's state, or a tool's posed preview. One
+  predicate, `isPlacedFoldState(summary)`, decides it, and every consumer asks
+  that one (AGENTS.md: one predicate per question). A pending node whose path
+  holds an angled op counts as 3D, so a file never flashes flat while it
+  replays. Once a preview has gone 3D it stays 3D until the tool commits or is
+  cancelled, so a slider dragged back and forth past 180° doesn't flip the
+  camera.
+- **Drawer** (D8, decided 2026-11-28, after a research pass). One
+  3D paper core, shared with what already draws paper in 3D: Edit's folded
+  figure, Diagram's Pose view, the Diagram's 3D capture and Edit's export all
+  work from one `Folded3dMesh` (`cp-workspace/Folded3dWindowLayer.tsx:194-213`,
+  `components/diagram/DiagramPose3dView.tsx:70-89`,
+  `diagram/capture/captureFolded.ts:331-355`). Fold draws its 3D states with
+  that core's GPU renderer, picks through its CPU queries
+  (`projectSpatialMesh`, `pickSpatialMesh`,
+  `cp-workspace/folded/folded3dSpatialScene.ts:45, 127`) and builds card
+  pictures with its picture builder, and keeps its own pane shell for pan,
+  zoom, Fit, click picks and overlays. "The 3D paper core" below has the
+  boundaries and the order of work. It replaces the earlier recommendation, a
+  CPU placed drawing in Fold's render worker generalising
+  `layer-spread/perspective.ts`: that would have been a second 3D projector
+  beside `projectSpatialMesh`, rebuilt on the CPU every orbit frame, and one
+  Fold state would have been drawn by two renderers. What sharing costs is
+  pixel parity at the 2D ⇄ 3D switch: the GPU inks creases differently from
+  Fold's 2D painter, so geometry and colours match there but pixels may not.
+  The entry tween crossfades, and tests pin vertices, not pixels (D16). 3D
+  states use Edit's perspective, with a zoom correction so paper on the table
+  holds its place at the top view (D15), and the paper style's light; flat
+  steps stay unlit (D14).
+- **Camera** (D9, decided). The 2D camera stays (`useCpSurface`: pan, zoom, Fit,
+  keep-in-view) and gains an orbit rotation. The orbit is view state: a
+  per-sequence module store in the pattern of `fold/canvas/foldPaneDisplay.ts`,
+  updated outside React, never in the document or undo.
+  - **Entering 3D** for the first time in a sequence, the camera tweens (about
+    250 ms) from the top view to the state's *default view*: a 35–40° tilt
+    about the newest raised fold's hinge, toward the side that flap came from.
+    You see the face of the flap you just lifted, and nothing spins in the
+    plane. A pitch-only tilt is wrong: it shows a flap hinged on a vertical
+    line edge on.
+  - **After that** the user's orbit is kept: across 3D steps, and when coming
+    back to a 3D step from a flat one. The camera never re-aims by itself.
+  - **Fit** frames the bounding sphere, so turning never refits.
+- **Gestures (3D states only; D9, decided).** These are an opt-in mode of
+  `cp-workspace/surface/cpSurfaceInput.ts`, so References and the Layer order
+  dialog are untouched.
+  - A drag past the 4 px click slop orbits, through the shared
+    `nextSimulatorOrbitView` (`lib/simulatorOrbit.ts`), so it turns as far as
+    the simulator, Edit and Pose do for the same drag.
+  - A click inside the slop still picks, on release.
+  - ⌘-drag and middle-drag pan (Edit's rule); wheel and pinch zoom.
+  - Touch: one finger orbits, two fingers pan and pinch, a tap picks.
+  - Overlays hide while orbiting and rebuild once it settles.
+  - Flat states keep today's drag-to-pan.
+- **View controls.** On wide panes, the app's `SimulatorViewCube` sits in the
+  folded pane's bottom-left corner on 3D states only. Top is the step's
+  face-on view; Bottom is the back. Its CSS block is shared (other components'
+  tests find it by class), so it moves into a module with a placement prop in
+  a pre-work PR of its own (D13). On a phone there is no cube: the tool window
+  owns the bottom and nothing floats at the top. **Top view** and **Reset
+  view** go in the viewport toolbar's ⋯ menu and the shortcut registry.
+- **Turn over and Rotate** stay stored view steps. On a 3D state they turn the
+  home camera, as you turn a model over in your hands, and the orbit is kept
+  relative to it. Orbiting never changes what a step means.
+- **Back to 2D.** When the shown state is flat, the camera tweens to the top
+  view and hands over to today's flat painter, which draws the same picture
+  there.
+- **Spread** (D17, decided). Layer spread works on 3D states in the first
+  release: with the shared core it is a uniform on the same mesh, as Pose
+  already uses it (`DiagramPose3dView.tsx:74-87`). Adjust spread's drag stays
+  unavailable on 3D states, where a plain drag orbits, with the existing
+  "Spread unavailable" readout (`components/fold/canvas/FoldViewportToolbar.tsx`).
+
+#### The 3D paper core (D8, decided 2026-11-28)
+
+A read-only research pass over Edit's folded figure, Pose, the Diagram's
+capture, the simulator and Fold's pane recommended this, and the owner took it
+(D8):
+
+- **What exists is two cores, not none.** A true-3D GPU core: one
+  `Folded3dMesh`, whose spatial variant is "one mesh used by ordered GPU
+  rendering, picking and settled capture"
+  (`implementation-plans/ordered-3d-spread-rendering.md:12-17`), used by Edit's
+  window, Pose, the Diagram's 3D capture and Edit's export. And a 2.5D spread
+  core: the regl worker behind Fold's spread pane and the Diagram's spread view
+  (`fold/canvas/render.worker.ts:8-27`). The first already orders layers within
+  each plane and uses real depth between planes; stretching the second to true
+  3D would duplicate it.
+- **Where the shared code goes:** a new `apps/web/src/paper3d/`, as
+  `layer-spread/` is (`lib/` is for code with no CP dependency). Pure maths
+  stays in `packages/origami-simulator` and `packages/layer-spread`.
+  - Scene: render model to mesh (`folded3dMaterial.ts`; the skins mesh
+    `folded3dMesh.ts` as the fallback).
+  - Camera: `CameraUniforms`, plus a projection option and a principal-point
+    offset, so a pane that pans can drive it.
+  - Queries (CPU): `projectSpatialMesh` and `pickSpatialMesh`, which return the
+    face and its sheet point. New: where a sheet point is drawn, and whether it
+    is visible, behind a screen index.
+  - Picture: the paper-scene builders, for cards, Diagram, Edit's export and
+    the no-GPU fallback.
+  - GPU runtime: `useFolded3dMeshRuntime`, plus per-face fills (tints, refused
+    ink) and the camera returned with every frame, so overlays and picks use
+    the frame on screen (`useFolded3dMeshRuntime.ts:21-28, 62-63, 154`).
+  - Style: `resolvePaperStyle`, already shared. Orbit: `simulatorOrbit`,
+    `SimulatorViewCube`, and a `useOrbitCamera` hook extracted from
+    `SimulatorViewport`.
+- **Fold's side** (`fold/canvas/` hooks; the panel stays a composition site):
+  the orbit store, a camera adapter (the CP frame with the orbit, to
+  `CameraUniforms`), the 3D paper as `PaperPane`'s external layer, and the
+  placed `FoldPaneSpreadMap`. That contract generalises: its consumers use
+  `under`, `sheet` and `segment` (`fold/canvas/foldPaneSpreadMap.ts:57-70`).
+  `onFace` becomes flat-only, `planeOf` and `visible` join it, and it is built
+  in projected sheet units at the on-screen frame's camera, so pan and zoom
+  never rebuild it.
+- **Scene input:** the plan's own `spatial` payload, Edit's
+  `Folded3dRenderModel` with Fold's order as `cell_stack`. The core already
+  reads per-plane order from the cell stacks (`folded3dMaterial.ts:155-175`).
+- **No-GPU paths:** WebKitGTK paints the core's CPU scene on `PaperPane`'s
+  main-thread canvas; the worker-GPU probe decides at runtime
+  (`simulator/workerGpuSupport.ts:8-27`).
+- **Order of work,** one PR each: (1) move the core to `paper3d/`, no
+  behaviour change; (2) extract `useOrbitCamera` (the view cube CSS move stays
+  its own PR, D13); (3) core options (projection, principal point, per-face
+  fills, camera per frame, a rest-pose mesh with no spread solve) with CPU/GPU
+  parity tests; (4) core queries and the screen index; (5) Fold's 3D layer,
+  orbit mode, entry tween, cube and the hand-back to 2D; (6) the placed map,
+  plane-scoped snapping, per-camera landmarks, overlays, the hover echo, the
+  no-GPU path and timings at 4,096 faces; (7) client re-posing, tints, cards;
+  (8) Diagram wiring, which already uses the core.
+- **Risks it names:** the spatial budgets refuse more than 5,000 faces, 250k
+  ordered pairs or 2M triangle draws (`folded3dMaterial.ts:74-80`), so deep
+  stacks may fall back to the skins mesh; one draw call per face, unmeasured
+  near 4,096 faces (`simulator/spatialMeshRenderer.ts:113-136`); Fold's mesh
+  shares the simulator worker and can be evicted (a reload path exists); and
+  moving files under `cp-workspace/folded/` collides with work in flight.
+
+#### 3. Folding a 3D model
+
+One rule shapes the rest: **a fold happens in one plane**, the plane of the
+paper its line is picked on. Raised or flat makes no difference to the tool.
+
+- **Picking the line.** On the 3D pane or the crease-pattern pane, in every
+  line mode (axioms, free line, existing crease). Every input is still a sheet
+  point.
+  - In 3D, the frontmost paper under the pointer gives the face and its sheet
+    point, through a `FoldPaneSpreadMap` built from the drawn vertices.
+  - Snap targets are that plane's landmarks that no nearer paper covers,
+    rebuilt when an orbit settles and compared in screen pixels.
+  - After the first pick the plane is fixed: only targets on it light up, and
+    paper in other planes dims a little. Alt drops a point on the frontmost
+    face.
+  - Lines the engine would refuse are not offered as snap lines. A line
+    across a standing flap that is joined along its whole edge never lights:
+    both of its halves are still joined to the base. A line picked anyway
+    previews as refused ("Held paper", below).
+  - On the crease-pattern pane the plane is the one of the face under the
+    point. The hover echo runs both ways: 3D → CP as today, and CP → 3D by
+    placing the sheet point through its face.
+- **Valley means towards you.** Valley and Mountain are read on the picked
+  paper as you see it when you pick the line. The side is fixed at the first
+  pick, so turning the model afterwards doesn't flip the preview. The step is
+  stored relative to the paper's front (D4), so it replays the same whatever
+  the camera. On a flat state this is exactly today's meaning, because there you
+  see the paper from the step's view. The mockup shows it: the same Valley on
+  a standing flap folds inwards when picked from inside and outwards when
+  picked from outside.
+- **Changing a fold that stands** is a fold along its hinge: click the flap, or
+  its crease in either pane (Existing crease mode).
+  - The window shows the Fold row and Fold angle only. Moving side and Layers
+    are hidden, because there is no choice (`fold/tools/reverse/reverseToolWindow.ts`
+    hides rows the same way). Precrease is disabled.
+  - The slider starts at the fold's angle, with a mark there. 180° folds it
+    flat, 0° unfolds it, any other value re-poses it. The other letter swings it through flat to the other side, where that
+    is valid.
+  - Each change is a new step, so the tree stays append-only. It reads as an
+    ordinary diagram step ("Open the flap to 45°").
+- **Which layers fold.** The Layers picker shows the picked plane's stack along
+  the line, top meaning nearest you. The default stays the top flap at the
+  line. Paper stacked on the side the movers leave from joins them, as today's
+  closure does.
+- **Carried paper.** Paper attached to what moves, raised or not, moves with it
+  rigidly. The preview tints it with the moving set; no message.
+- **Held paper.** If paper that would move is still joined to paper that stays,
+  along a crease off the fold line, rigid paper can't make the fold. The line
+  is drawn in refused ink, the crease that holds the paper is marked, and the
+  tool window says "This part is still joined along the marked crease, so it
+  can't fold on this line." There is no angle to set and nothing to commit.
+- **Collisions** (D1′). For a located fold the engine answers the range of
+  angles it can reach before paper would pass through paper. The slider's
+  track ends there, with a detent at the contact angle ("until it touches",
+  §1), and hovering the rest names what is in the way. Paper that stands on the same fold
+  line inside the sweep stops the fold there (D2, owner, 2026-11-27: "Stop at
+  contact"); pushing it along is "Later". A fold blocked at every angle gets
+  one message in the docked refusal
+  place naming what is in the way ("The standing flap is in the way"), with
+  those faces in refused ink and a fix where the engine has one.
+- **Landing on other paper.** Paper that ends flat against other paper lies on
+  the side it arrived from, outermost there. A fold that lands flat in its own
+  plane keeps today's landing: the order chooser and tucks.
+- **Face this paper.** A command (a key, and the ⋯ menu) that turns the camera
+  to look straight at the plane under the pointer, so picks on a standing flap
+  are as easy as on the table. Optional, recommended.
+- **Unavailable on a 3D state**, with the reason "Needs flat paper. Fold or
+  unfold every flap until the model lies flat": the compound tools (reverse
+  folds, crimp, pleat, squash, petal, rabbit ear, swivel, sinks), Adjust order
+  and Repeat (D6). This goes through the rail's `available` / `reason`
+  (`fold/tools/foldRailGroups.ts`) and must also be enforced in `selectTool`,
+  because tool keys bypass the rail today
+  (`fold/canvas/useFoldCanvasShortcuts.ts:44-48`). Valley, Mountain, Precrease,
+  Turn over, Rotate, Divide line, Unfold to step and Import CP keep working
+  (D6).
+
+#### 4. Crease-pattern pane, strip, sentences
+
+- **Crease-pattern pane.** Edit's crease look, including its fold-angle colour
+  ramp and badges, once `fold/canvas/foldCreasePatternLines.ts` passes each
+  crease's angle (`useFoldCreasePatternStrokes.ts` already draws through
+  Edit's `cpPatternStrokes`). The folded pane keeps the diagram pens.
+- **Strip cards.** A 3D state's card is drawn by the 3D paper core's picture
+  builder (D8) at that state's default view. The view is a function of the state alone, so the
+  card key `fs1|look#spread` still names exactly one picture
+  (`fold/sequence/useFoldCardPictures.ts`). Cards never follow the live orbit.
+  A 3D state never reaches the flat painter (see "Scene payload").
+- **Sentences** (`fold/stepSentence.ts`, `stepSentenceCatalog.ts`):
+  - A new fold short of flat gets today's sentence plus one appended whole
+    sentence from one key, the way a precrease's extent is added: "Stop at
+    90°." Axiom sentences that assert a landing ("bringing the top corner onto
+    the bottom corner", "in half") are false at a partial angle, so they get a
+    partial variant per axiom family ("Valley fold the top corner towards the
+    bottom corner, to 90°.").
+  - Changing a fold that stands: "Fold the flap to 135°.", "Open the flap to
+    45°.", "Fold the flap flat.", and at 0° today's "Unfold the flap."
+  - Nothing reads "in half" or a compass name off a 3D frame
+    (`fold/sequence/foldSentenceStep.ts`).
+  - The Diagram's terse words gain "Valley fold to 90°." and "Mountain fold to
+    90°." (`diagram/fold/foldDiagramSentence.ts`).
+  - All 8 locales; `i18n:check` must pass.
+
+### Engine
+
+TS paths are under `apps/web/src/`, Rust paths under `crates/`.
+
+#### State model
+
+- **A separate type.** `State`'s contract is "a validated flat folded state"
+  (`oristudio-fold/src/state/mod.rs:1-14`). Its gate needs whole-sheet
+  coverage and two faces per crease (`state/gate.rs:191-211`), which a plane's
+  subset of faces breaks, and 43 engine and bridge files read its 2D geometry.
+  (The name `Placed` is taken: `oristudio-fold/src/import/arrangement.rs:70`.)
+- **`SpatialParts`:**
+  - shared with `StateParts`: sheet, vertices, creases (`CreaseKind` reused:
+    `Folded(l)` is a non-zero angle, `Flat(l)` is 0), faces, marks, view, step;
+  - `open: BTreeMap<EdgeId, FoldAngle>`: the magnitude of every folded crease
+    that is not at 180, in Edit's 1e-7° unit
+    (`oristudio-cp/src/geometry/line_segment.rs:61-68`; 180° is 1.8e9 and fits
+    a `u32`), so every hinge update is integer arithmetic;
+  - `order`: coplanar overlapping pairs only, as side bits;
+  - `root` and `root_pose`.
+- **Derived from Edit, never re-implemented:**
+  - the admission (`admit_with`): closure at every vertex, path independence
+    on offset and rotation (`placement.rs:155-201`), cuts and connectivity. A
+    `LocalCrossing` outcome (paper through itself at a vertex) is a refusal
+    here, though Edit draws it;
+  - the `Placement3d`: every face's rigid motion, its own image of its own
+    ring (never averaged), and its normal;
+  - the `PlaneIndex`, with its frames and tolerance alarms, the census of
+    coplanar overlapping pairs, and the `FoldedLineIndex`.
+
+  All of it is re-derived from the integer angles in every state, so error
+  grows with path depth, not with sequence length.
+- **The face map.** Edit re-traces the arrangement from the segments, so each
+  Fold face is matched to Edit's by one interior point, and any mismatch
+  refuses. Edit merges endpoints within 2.5e-4 of its 400-unit paper
+  (`Epsilon::POINT`), which is 6.25e-7 of the span. That is finer than Fold's
+  `TOL` of 1e-6, so Edit never merges vertices Fold keeps apart.
+  `tests/kernel_scene.rs` already pins the flat case; the 3D case gets the
+  same test.
+- **Fold's own, per plane:** the faces' 2D images in the plane's frame (Edit's
+  placement read in Edit's `Plane3d` frame), a `LayerOrder` relative to the
+  plane's up, a `FoldedView` and a `ConstraintProblem`. This *plane view* is
+  what the flat fold code runs on.
+- **Tolerances are Edit's** (`Fold3dTolerances::DEFAULT`): its flat snap, its
+  plane grouping and its near-coplanar refusal. So Fold and Edit can't
+  disagree about what is flat or coplanar (D12).
+- **The root plane's up is +z of the model frame**; every other plane's up is
+  Edit's (`planes.rs:75-89`). Because the order is stored as sides, an up
+  changing never changes what is stored.
+
+#### The 3D fold
+
+Inputs: a target plane Π (named by a reference face), a line ℓ in Π, a
+direction relative to Π, a seed in Π, and the turn θ. A **plane view** of Π
+(its faces with 2D images in Π's frame, and Π's order) lets the flat code run
+on one plane. What reuses, what needs a seam, what is new:
+
+| Step | Existing code | Verdict |
+|---|---|---|
+| Resolve anchors, lines, axioms | `anchor.rs:13-17`, `wire.rs:290-304` | Reused; Π from the reference face |
+| Snap and classify | `line::classify_for_selection` (`line.rs:160-252`) | Seam: takes an image per vertex; off-plane vertices become `None`, never snapped through |
+| Pieces, rule (i), flaps, witness | `closure.rs:355-457` | Seam: generic over a `Layers` trait that `State` implements by borrowing, so compound callers compile unchanged |
+| Seed, rule (ii), refusals | `closure.rs:218-304, 460-525` | Seam on the plane view; `NothingStays` moves to the whole-state closure |
+| Tuck | `closure.rs:556-604` | Unchanged, for flat landings in Π |
+| Moving set (drag-along) and held paper | none | New, small: a walk over the face graph (below) |
+| Motion | none | New (D1′, below) |
+| Topology, split, marks | `derive.rs:36-108`, `score.rs:82-94`, `apply.rs:136` | Logic unchanged, on slices instead of `&StateParts` |
+| Hinges | `apply.rs:151-179` (a 0 ↔ 180 toggle) | Replaced: integer angle update |
+| Order carry and placement | `carry_and_place` (`apply.rs:248-385`) | Carry replaced (no reversal with side bits); placement and sliver guard reused on the arrival plane |
+| Letters | `apply.rs:443-486`, `partial.rs:147-151` | Reused per plane |
+| Gate | `gate.rs:56-270` | Split: sheet checks reused, then Edit's admission and the per-plane checks (Validity) |
+| Cross-section, depth picker, partial precrease, landmarks | `section.rs`, `partial.rs`, `landmarks.rs` | Seams, scoped to a plane |
+
+`oristudio-layer-order` runs unchanged on a subset of faces: `FoldedView::new`
+takes any faces and edges with no coverage rule
+(`oristudio-layer-order/src/view.rs:104-159`), and the overlay and checker work
+per plane. What it cannot see is paper outside the plane; Edit found per-plane
+checks alone "wrong half the time, silently" on coupled lines
+(`implementation-plans/3d-folded-state.md:758-777`). The chord check below
+covers that.
+
+**Closure in 3D.**
+
+- **Drag-along.** The moving set is every piece connected to the movers through
+  creases off ℓ, across planes. Faces of Π reached through raised paper join,
+  and rule (ii) runs again until nothing changes (all rules only add).
+- **Held paper.** If the walk reaches paper that stays (a piece of Π on the
+  stationary side of ℓ, or paper joined to one), the fold is refused
+  (`fold_paper_held`), naming the first crease off ℓ that joins the movers to
+  it. This is today's `DegenerateSplit` (`apply.rs:173-177`) in 3D, and covers
+  what the earlier draft split into a tear and a raised-hinge refusal. Edit's
+  gate would refuse the same state (a vertex or a loop that doesn't close);
+  Fold answers first because "this crease holds it" is a reason a person can
+  act on.
+- **Departure rule.** For each coplanar overlapping pair (mover, stayer) in any
+  plane: if the mover's velocity points into the stayer anywhere over their
+  overlap, the stayer joins. In Π this is exactly today's rule (ii).
+- **Angular rule.** Paper hinged on ℓ, or lying in a plane through ℓ, inside
+  the sweep cannot join (it would turn by less than θ). It stops the fold at
+  its angle (D2; `fold_sweeps_through_paper`, fix "fold to φ"). Exact: in a plane
+  through ℓ the footprint test is 2D.
+
+**Motion (D1′, decided: check it).** Faces in general position (moving or
+carried) can pass through paper mid-fold while the end state looks clean, and
+paper can't do that.
+
+- **Exact collision detection for a rotation about a fixed axis.** Two convex
+  polygons start to cross only when a vertex meets a face (closed form) or an
+  edge meets an edge (a degree-2 trigonometric polynomial, roots isolated by
+  fixed subdivision). Contact on the axis and coplanar moments are left to the
+  layer rules. Never sampling: deterministic but incomplete.
+- **The first contact angle** gives the slider its valid range and the "until
+  it touches" detent.
+- **Cost.** The owner's condition is "when feasible from a performance
+  perspective". The check runs once per located line and angle (the
+  held-preview pattern), never per drawn frame, behind broad phases (planes,
+  then bounds swept about ℓ). Phase 0 times it from 50 to 4,096 faces, and the
+  numbers go to the owner before Phase 1. If some size is out of reach, what
+  happens there is his call; the check is never skipped silently.
+
+Determinism: `BTreeMap`s, fixed subdivision, no clocks, every verdict decided
+at `TOL` with refusal bands. Replay runs in wasm, where the maths is
+deterministic.
+
+**Landing and ordering.**
+
+- **Hinges.** Every crease from mover to stayer lies on ℓ (anything else was a
+  tear). The new angle is ρ′ = ρ + s·θ in integer units, s the sign under
+  Edit's convention. |ρ′| > 180 is refused (`folds_past_flat`); |ρ′| = 180 is a
+  flat landing; ρ′ = 0 becomes `Flat`, remembering the letter. Re-deriving the
+  placement and comparing it with the prediction catches a sign slip. Because
+  the turn is the same for every layer, a line crossing both fresh paper and
+  bends needs no refusal: new creases end at θ, bends at 180 − θ (D3).
+- **Arrival side.** Each new coplanar overlapping pair is ordered by the side
+  the mover arrives from, outermost on that side. Movers in planes through ℓ
+  always arrive face on. A carried face whose arrival side changes over the
+  overlap, or that slides in edge on, is refused (`edge_on_contact`). At θ =
+  180 from a flat parent, arriving from above is today's "valley lands on top"
+  (`apply.rs:342, 373-376`): the equivalence test.
+- **Planes merge** automatically (they are derived). The merged order is checked
+  by validity below; a pocket that opens toward the movers fails taco-tortilla
+  and is refused, with the tuck offered as a fix.
+- **Tucks and the order chooser** only when every mover lands flat in one
+  plane, through `carry_and_place`'s tuck branch on that plane's view. A
+  partial angle with a tuck is invalid input.
+
+#### Validity (`SpatialState::make`)
+
+1. Sheet checks (reused).
+2. **Edit's admission** on the state's crease pattern with angles: every
+   vertex closes, every route puts a face in the same place, no cut, the faces
+   connected. `LocalCrossing` is refused.
+3. Edit's plane partition, with no tolerance refusal
+   (`census::tolerance_refusal`).
+4. Hinges: every stored angle is the one Edit's placement measures between the
+   two faces, so a sign slip in the hinge update can't survive.
+5. The order's shape, on Edit's census: every stored pair coplanar and
+   overlapping, every coplanar overlap stored.
+6. Per plane: `FoldedView`, `build_within`, `check_problem` (transitivity per
+   cell, the taco families, letters) and the stacking cap.
+7. **Chord check.** Edit's `interleavings` (`folding3d/constraints.rs:1020`,
+   over `slot_winding` and `arcs_interleave` at 505 and 739) with Fold's order
+   as its `above` predicate returns nothing. So Fold's order is one that Edit's
+   own ordering accepts, evaluated rather than searched. It covers the taco
+   families along lines, the wall rule, shared slots, cross-plane coupling
+   (which every Edit model above six faces has, `3d-folded-state.md:804-806`)
+   and Edit's crossing kinds.
+8. **Face against face (new).** Non-coplanar faces may touch but not cross away
+   from any crease line (`faces_cross`). Edit's crossing checks stop at
+   vertices.
+
+2, 3 and 7 are Edit's own checks; 4 and 5 hold Fold's record against Edit's
+placement and census; 6 is Fold's flat checker per plane; 8 is the one new
+state check. The motion is the fold's check, not the state's. Together they
+are believed complete for rigid, zero-thickness states (inferred; Phase 0's
+thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
+
+#### Scene payload
+
+- A 3D state's scene carries a `spatial` block: Edit's `Folded3dRenderModel`
+  (`oristudio-cp/src/folding3d/model.rs:161`), built by Edit's own
+  `render_model` (`model.rs:380`) from the state's `Placement3d`, `PlaneIndex`
+  and cells. That gives 3D face rings, facing, normals, plane frames, each
+  plane's cells stacked top first and edges with signed degrees. Fold adds
+  `material` (sheet coordinates), aux lines for crease marks
+  (`folded3d_aux_lines`) and its own ids for picking, then calls `validate()`.
+  The one seam: `render_model` takes Edit's search result (`Fold3dOrdering`)
+  for the order, so Fold needs a constructor that builds one from its own
+  relations, or a variant that takes relations.
+- Emitted in `KernelFrame` (y down, `oristudio-fold/src/kernel.rs:85-91`), so
+  Edit's renderer, the Diagram's 3D capture (`diagram/capture/captureFolded.ts`)
+  and Pose (`components/diagram/DiagramPose3dView.tsx`) draw it as they draw
+  Edit's figures. Two chirality pins: the top view against Fold's flat scene,
+  and each face against Edit's `place_segments`.
+- The flat fields (`faces`, `subfaces`, `face_transforms`, `aux_lines`) stay
+  **empty**, so flat painters, `foldStateFrame`, sentences and Diagram capture
+  fail closed. In TypeScript the scene becomes a discriminated union, so every
+  flat consumer fails to compile until it narrows.
+
+#### Bridge, wire, fingerprints
+
+- **Routing:** a flat parent with no angle, or 180, takes today's path byte for
+  byte; a flat parent with 0 < θ < 180 converts, then folds in 3D; a 3D parent
+  folds in 3D. Results are always normalised. `Held::state()` returns `&State`
+  today (`oristudio-fold-wasm/src/bridge.rs:76-87`), so it becomes an enum and
+  the compiler lists every call site. Compound ops and Adjust order refuse on
+  3D parents (`placed_parent`); Repeat is greyed out in the client, which
+  runs it (`fold/repeat/repeatExecution.ts`).
+- **Unfold to step and Import CP on 3D states** (D6). Both need little of the
+  state they start from:
+  - Return (`oristudio-fold/src/reversal.rs:79-260`) reads only the creases,
+    faces and marks of the current and history states, which a 3D state shares
+    with a flat one, and the target's pose. A flat target lands as today. A 3D
+    target goes through the 3D state constructor: its crease angles, newer
+    creases at 0°, its per-plane order carried onto the refined faces, then
+    Edit's gate.
+  - Import CP after a state (`oristudio-fold/src/import/mod.rs:163-206`) takes
+    its sheet, view, step and root pose. After a 3D state the root keeps its
+    place and its plane becomes the table, as D5 says, with `up` recorded on
+    the `cp-jump` op; the imported pattern folds flat as today.
+- **Wire:** `Valley(PlainOp)` and `Mountain(PlainOp)` with
+  `PlainOp { #[serde(flatten)] along: AlongLine, angle, on }`, not on
+  `AlongLine` (shared by Precrease, reverse folds and sinks, `wire.rs:73-80,
+  219-242`). serde skips unknown keys, so a stale `.wasm` would fold an angled
+  step flat without a word: the bridge checks op keys explicitly
+  (`invalid_input`).
+- **Summary:** a `spatial` flag (omitted when flat, as `crease_marks` is,
+  `wire.rs:917`) and open-crease counts.
+- **fs1** for 3D states: `s:` and `m:` unchanged; `c:` unchanged at 0 or 180
+  and `c:a;b:V@<units>` for an open crease; `o:` per coplanar pair with the
+  existing FOLD-sign definition; `v:` the 3×3 linear part of home camera ∘
+  M_ref. Flat states never reach this code, so every flat fs1, saved `expect`,
+  card cache and Diagram link stays valid.
+- `FOLD_ENGINE_VERSION` stays 8: no existing input lands differently.
+
+### Document and compatibility
+
+- `FoldPlainOp` (`fold/document/foldSequenceDocument.ts:226`) gains, on valley
+  and mountain only, in their own key sets (`fold/document/foldSequenceFile.ts:360-361`):
+  - `angle?: number`, the turn of the moving paper (D3), in the 1e-7°
+    normalisation of `lib/foldAngle.ts`, one canonical spelling per value.
+    With the crease line input it is the angle a fold that stands is set to
+    (below);
+  - `on?: SheetPoint`, a point inside the reference face. With `on`, `kind` is
+    the front-relative letter on that face, so the op means the same on any
+    parent. Every op with an angle or a 3D parent carries it, a fold off a
+    flat parent included (D4, owner, 2026-11-27: "Every 3D step"). Without it,
+    today's "as seen in the view" meaning, valid on flat parents only;
+  - `up?: 'front' | 'back'`, only on an op whose result is flat and off the
+    table: which side of the face at `on` faces up once the frame is re-based.
+    It is the side that faced the camera when the step was made (D5). Replay
+    has no camera, so the step records it. Without it the engine would need a
+    fixed rule, such as the moving paper ending on top, which shows a Mountain
+    fold's result from the far side.
+- On 3D parents lines come from anchors only (the `model` line input is
+  refused), axiom roots are stored in Π's frame, and seeds must lie in Π.
+  Changing a fold that stands uses the crease line input plus a target angle,
+  resolved to a turn on replay.
+- Absent fields mean today's op, written byte for byte, so flat steps keep
+  their fh1 and fs1. fh1 picks up new fields through `writeFoldOp` with no
+  digest change.
+- **No version bumps.** `formatVersion` stays 2 and the project reader version
+  stays 11. An older build locks the angled step and its subtree, writes them
+  back verbatim and shows "A step made with a newer Ori Studio": the
+  established path for new optional op fields. Cost: in an older build every
+  step after the first 3D one is locked, flat ones included.
+- Repeat spreads the whole op when it mirrors (`fold/repeat/repeatOperation.ts`).
+  A 3D op mirrors simply: `on` maps through the sheet reflection, and the
+  letter, `angle` and `up` stay, since a mirror of the sheet keeps each
+  crease's letter on the paper (`fold/repeat/repeatGeometry.ts:37-43`). Its
+  checks are flat, though: the symmetry test and the check of each mirrored
+  result (`repeatGeometry.ts:198-239`, `repeatVerification.ts`). So in the
+  first release Repeat runs only from a flat state, over a range whose states
+  are all flat; a range that passes through a 3D state is refused with a
+  reason that says so. Repeat on 3D states is "Later" (D6).
+
+### Downstream
+
+- **Diagram.** A 3D fold made from a flat state is pictured on its flat parent
+  with its line and arrow, as today; only its words change. Every step whose
+  *shown* state is 3D needs a 3D picture. Diagram already pictures 3D for
+  crease-pattern sources: the `folded-3d` render with camera, side and spread
+  (`diagram/document/diagramFile.ts:883`, `diagram/capture/captureFolded.ts`,
+  the Pose view). Fold-step sources take only `crease-pattern` and
+  `folded-flat` today (`FOLD_RENDER_MODES`, `diagramFile.ts:857`), so a
+  `folded-3d` fold step reads as a newer build's. Phase 4 lets fold-step
+  sources take `folded-3d` through that same path rather than a new one,
+  captured through
+  `capture3dPicture` from the `spatial` payload, with Pose through
+  `DiagramPose3dView`. Until then `readFoldStepCapture`
+  (`diagram/fold/foldStepCapture.ts`) returns `{status: 'unknown', why:
+  'placed'}` and the pull's toast says which steps were left out; never a flat
+  picture.
+- **FOLD export.** Today's step frames claim `2D` and `nonSelfIntersecting`
+  (`oristudio-fold/src/fold_file.rs:92-101`). Phase 4 writes 3D step frames in
+  `folding3d/interchange.rs`'s conventions: `3D`, `[x,y,z]`, signed
+  `edges_foldAngle`, `faceOrders` for coplanar pairs only, a 3×4 matrix key,
+  marker schema 2, never `nonSelfIntersecting`. Until then export is disabled
+  with a hint on a path holding a 3D state (`fold/foldActions.ts`).
+- **Send to Edit.** The crease pattern Fold's gate admitted: open creases go
+  as Red1/Blue2 `with_fold_magnitude` (`oristudio-cp/src/geometry/line_segment.rs:378`,
+  beside `kernel_segment`, `oristudio-fold/src/kernel.rs:167-177`), through
+  their own entry point so Adjust order keeps the flat conversion. 180° normalises to classic, so flat
+  sends stay byte-identical. Edit then opens the send in its own 3D figure.
+  Cost: a pattern with creases short of flat folds through Edit's 3D folder
+  rather than its flat one (`cp-workspace/folded/foldRoute.ts`), Edit blocks
+  exporting it to `.cp`, `.ori`, `.orh`, `.dxf` and `.obj`
+  (`lib/supersetFeatures.ts:141, 209-216`), and Edit re-solves the order (D11). Import CP keeps reading angles by
+  colour, so a 3D state does not come back as 3D.
+- **Title block.** Unchanged: it draws M/V solid.
+- **Analytics** (`analytics/trackFold.ts`, `events.ts`). `fold step added`
+  gains `fold_angle: 'flat' | 'open' | 'deg45' | 'deg90' | 'deg135' | 'other'`,
+  `fold_angle_input: 'slider' | 'typed'` (which part of the control set it,
+  D7) and `fold_plane: 'table' | 'raised'`, on 3D steps only, never the number
+  (Rotate's `amount` precedent). `fold 3d view shown` fires from the 3D view
+  component (a tested hook); `fold view orbited` once per drag, after Edit's
+  `folded figure orbited`. New refusal codes reuse `fold refused`.
+
+### Later (after this plan)
+
+- Compound tools and Adjust order on a 3D state, on paper lying in one plane
+  ("raise to 90°, then squash"). Owner, 2026-11-27: "we will eventually
+  support all of them on coplanar faces even in 3d mode".
+- Repeat on 3D states and over ranges that pass through them (owner,
+  2026-11-27: "Repeat later"): its symmetry test and its check of each
+  mirrored result in 3D placements and per-plane orders. Mirroring a 3D op is
+  already simple (see Document and compatibility). The everyday case is
+  "raise the other wing to 90°".
+- Pushing paper that stands on the fold line along with the fold ("close the
+  book" with pages standing): a motion of several groups.
+- Tucking paper between the layers of another plane, with an order choice.
+- A drag handle on a raised flap's grip; rebuilding a childless step in place
+  (`FoldToolRebuild`).
+- Adjust spread's drag on 3D states, behind a modifier, since a plain drag
+  orbits there (layer spread itself is in the first release, D17).
+- Folds that move several creases at once: a box corner whose gusset folds
+  as the wall rises, opening a squash part way. Edit's three-angle solver
+  (`oristudio-cp/src/solve_fold_angles.rs`) closes one vertex; a whole
+  mechanism belongs with `solved-fold-steps.md`.
+- Curved paper: `solved-fold-steps.md`.
+
+### Branch and pull requests
+
+Owner, 2026-11-28: "ideally we can do all of this inside a feature branch so
+that you can handle merging, and then i do the final QA pass and we merge one
+large PR into main". This overrides AGENTS.md's default of pull requests
+against `main` for this feature.
+
+- **One feature branch,** `claude/fold-3d-folds`, cut from `main`, with this
+  plan as its first commit.
+- **Every step is its own PR into that branch:** D13's view cube move first,
+  then the 3D paper core's moves in the research's order, then each phase in
+  the PR-sized pieces "The 3D paper core" and the checklist name. Each opens as
+  a draft, and I merge it once its CI is green and its own checks pass. CI
+  runs on pull requests into any branch (`.github/workflows/ci.yml` has no
+  branch filter), so every PR gets the full `web-client` and `native-oracle`
+  jobs.
+- **No previews until the end:** `deploy-pr-preview.yml` builds only pull
+  requests into `main`, so browser checks on the way run locally (the dev
+  server and the Browser pane), and the final PR's preview is what the owner
+  QAs.
+- **The branch takes `main` by merging it in,** never by rebasing or
+  force-pushing a branch other PRs build on. Merge `main` in whenever a step
+  needs it, and before the final PR.
+- **Spikes stay off the branch:** Phase 0's engine spike lives on a throwaway
+  branch cut from the feature branch, and is never merged (spike code is
+  reference only).
+- **The end:** the owner does the final QA pass on the final PR's preview, then
+  one PR merges `claude/fold-3d-folds` into `main`.
+
+### Phases
+
+Each phase lands as PRs into the feature branch (above), not into `main`.
+
+- **Phase 0 — spike and pre-work.**
+  - Engine spike in Rust on a throwaway branch: a cfg-gated module plus ignored
+    tests, copying the closure code rather than refactoring it (spike code is
+    reference only). Exit criteria:
+    1. Every random-campaign fold through the 3D path at θ = 180 gives the
+       flat kernel's `parts`, bit for bit.
+    2. Raise to 15°, 90°, 165° or a random angle, then finish to 180 → the fs1
+       of folding flat directly; raise and return → the precrease's parts.
+    3. Named cases give the right verdict:
+       - a flap raised to 90°;
+       - an edge folded along the top of a standing flap, from inside and
+         from outside;
+       - the corner of a standing flap folded;
+       - a line across a standing flap joined along its whole edge (held,
+         naming the hinge: the first mockup's mistake);
+       - a carried flap at 90° and at 180° (which must refuse: it pierces the
+         paper that stays);
+       - a flap raised on a raised flap;
+       - two edges folded in from facing walls, meeting in one plane
+         (arrival, plane merging);
+       - a standing flap with its edge folded in, folded down until that edge
+         touches the base (contact at 135° in the mockup's sheet);
+       - a flap folded over towards a flap standing on the same hinge (stops
+         at the standing flap's angle, D2);
+       - Edit's 1×4 strip at (−90, +180, +90) and its M/V variants, half of
+         which have no valid order;
+       - a carried flap that sweeps through a standing wall while the end
+         state looks clean (only motion checking sees it).
+    4. Every state the spike makes passes Edit's gate, Edit places every face
+       within 1e-9 of the spike's predicted hinge update, and `interleavings`
+       accepts Fold's order. A thick-layer realisation agrees: the one oracle
+       that is not Edit.
+    5. Exact motion checking against 3,600-pose sampling on random motions,
+       disagreeing only at tangencies, timed from 50 to 4,096 faces; the
+       timings go to the owner (D1′).
+  - Move `SimulatorViewCube`'s CSS block into a module with a placement prop
+    (a shared block, so its own PR; D13).
+  - Lift the non-goal in `fold-workspace.md`.
+- **Phase 1 — engine and file, no UI.** The `Layers` seam refactor with the
+  flat digests unchanged, then `SpatialState` on Edit's gate, the 3D fold,
+  drag-along, landing, validity, motion, payload, summary, fs1, wire and the
+  document fields.
+  Tests: the campaign digests; the equivalence property as a test; a random
+  3D campaign whose states are rebuilt from scratch through the full gate
+  (Edit's included), with the thick-layer oracle and its own ignored digest;
+  `validate()` and the chirality pins.
+- **Phase 2 — the 3D pane.** The shared 3D paper core (D8: moved, then given
+  a projection option, per-face fills and its queries), the 3D layer, orbit mode,
+  camera tween, view cube, Top view and Reset view, back to 2D, picks on the
+  3D model (placed `FoldPaneSpreadMap`, per-camera visible landmarks,
+  plane-scoped snapping), the WebKitGTK fallback, frame-rate measurement near
+  the face cap.
+- **Phase 3 — making 3D folds.** Fold angle row, posed preview with the valid
+  range, changing folds that stand, picks fixed to a plane and read from the
+  side seen, tool gating in the rail and `selectTool`, refusals and fixes,
+  CP-pane angle look, strip cards, sentences and words, Send to Edit with
+  magnitudes, analytics.
+- **Phase 4 — Diagram and FOLD in 3D.** `folded-3d` fold-step pictures, Pose
+  orbit, 3D FOLD frames.
+
+Release line: after Phase 4 (D10, decided: "the first release should wait until
+we can import 3d steps properly into the diagram workspace"). 3D steps are
+mostly a model's last steps, which are exactly a diagram's last steps and its
+Finished picture.
+
+Size: the seam refactor, landing and exact motion checking are each large; the
+state model, plane view, drag-along, face-face test, payload and bridge are
+each medium. The placement, closure check, plane partition and chord check are
+Edit's, so there is less new code than the earlier draft's own walk and
+planes. It is still the largest piece of engine work since the Fold kernel
+itself, and Phase 0 is there to find out early whether it holds.
+
+### Decisions
+
+Every decision is made. D12 is settled by D0 (my call, which the owner can
+overrule). "Size" was how much the answer changed the plan.
+
+| # | Question | Recommendation | Size |
+|---|---|---|---|
+| D0 | What counts as a valid 3D state? | **Decided (owner, 2026-11-26): "It must produce a valid crease pattern that folds in the edit workspace."** Edit's 3D gate is the test, run on every state. | — |
+| D1 | What may follow a 3D state? | **Decided (owner, 2026-11-26): "Need full 3D folding."** Valley and Mountain on any plane, carried paper, coplanar contact. | — |
+| D1′ | Must a fold's motion be collision-free, or is a clean end state enough (as for compound folds)? | **Decided (owner, 2026-11-26): check the motion,** "when feasible from a performance perspective, as the idea of the fold space is to basically have a digital version of the paper that folds like paper would." Exact checking, never sampling; Phase 0's timings go to him. | — |
+| D2 | Paper standing on the fold line inside the sweep: stop the fold at contact, or push it along? | **Decided (owner, 2026-11-27): "Stop at contact."** The fold stops where it meets the standing paper ("until it touches"), and that paper is folded first. Pushing it along is "Later". | — |
+| D3 | What does the file store for a line fold: the turn of the moving paper, or the angle the new crease ends at? | **Decided (owner, 2026-11-27): "Store the turn."** The same for every layer, so a line through both fresh paper and bends needs no refusal. Today's flat fold is this turn at 180°: one fold folds fresh paper and opens a bend on the line (`oristudio-fold/src/fold/apply.rs:163-172`). A fold that stands is changed by a target angle, resolved to a turn on replay. The angle control still shows the crease's angle. Fixed in files once shipped. | — |
+| D4 | Store every 3D op with a reference face and a front-relative letter? | **Decided (owner, 2026-11-27): "Every 3D step."** Every op with an angle or a 3D parent stores a point in its reference face and the letter read from that face's front, the side the crease pattern is read from, so it means the same on any parent. A standing flap is edge on in the step's view, so "as seen in the view" has no answer for it, and the camera can't be the answer, since orbiting never changes a step. Flat ops keep today's bytes. | — |
+| D5 | When a 3D model lies flat again, does the paper that stayed still keep its place, or is the root face pinned for good? | **Decided (owner, 2026-11-27): "Keep what stayed."** The paper that stayed still keeps its place (today's convention: the flat engine keeps a root that stays, `oristudio-fold/src/fold/apply.rs:125-134`), and the plane it lies in becomes the table. Its top is the side that faced the camera when the fold was made; replay has no camera, so the step records it (`up`). The camera follows the re-base so nothing jumps, then eases to the top view. Example: fold the rest of the model up flat against a flap standing at 90°; the flat model stands where the flap stood and becomes the new table. | — |
+| D6 | First-release scope on 3D parents beyond Valley/Mountain | **Decided (owner, 2026-11-27), across two answers:** the compound tools and Adjust order are greyed out on 3D states ("Im okay with graying out the others to descope"), and come later on paper lying in one plane ("we will eventually support all of them on coplanar faces even in 3d mode"); Unfold to step and Import CP work on 3D states; Repeat is greyed out there ("Repeat later"). Precrease (storing `on`, D4), Divide line, tucks at flat landings, Turn over and Rotate keep working: that was the recommended set he answered, and he questioned only the greyed-out tools. Sizes: Import CP small (`oristudio-fold/src/import/mod.rs:163-206`, re-based as D5 says); Unfold to step back to a flat step small, back to a 3D step medium (`oristudio-fold/src/reversal.rs:79-260`). Repeat later: its symmetry test and its check of each mirrored result are flat (`fold/repeat/repeatGeometry.ts:198-239`, `repeatVerification.ts`). | — |
+| D7 | What control sets the angle? | **Decided (owner, 2026-11-28), revised:** "lets start with the slider, i don't want to clutter up the UI. But there needs to be an input, so idk maybe some way to expand and enter an exact fold value?" One Fold angle slider with detents (0, 45, 90, 135, 180 and where paper touches); its readout opens a field for an exact angle (my design for "some way to expand", shown in the mockup). His first answer (2026-11-27) was "Presets and a field"; it cost two more rows in every Valley and Mountain window. | — |
+| D8 | What draws the 3D pane? | **Decided (owner, 2026-11-28), by his answers:** "It feels like there is enough similarity between the functionality (panning, rendering, lighting, etc) that it makes sense to share. what about the pose view in diagram? … I want a clean architecture", then, after the research, "D14-17 all look good", which assume the shared core. One shared 3D paper core in `apps/web/src/paper3d/`, extracted from the GPU stack Edit's folded figure, Pose, the Diagram's 3D capture and Edit's export already share; Fold composes it with its own pane shell ("The 3D paper core"). The earlier "Edit's stack has no picks" was wrong: `pickSpatialMesh` exists, tested, with no production caller yet (`folded3dSpatialScene.ts:127`). | — |
+| D9 | Starting camera and gestures | **Decided (owner, 2026-11-28): "As planned."** The first time a sequence goes 3D the camera tweens to a 35–40° tilt about the newest raised hinge, then keeps the user's orbit and never re-aims by itself. A plain drag orbits on 3D steps and pans on flat ones; ⌘-drag and middle-drag pan on both; a click inside 4 px picks; touch: one finger orbits, two pan and pinch, a tap picks. | — |
+| D10 | Diagram 3D in the first release? | **Decided (owner, 2026-11-28):** "diagram can already picture 3d steps, so it shouldn't be too hard, but yes, the first release should wait until we can import 3d steps properly into the diagram workspace." Release after Phase 4. Diagram's `folded-3d` render already serves crease-pattern sources (`diagramFile.ts:883`); fold-step sources gain it (`FOLD_RENDER_MODES`, `diagramFile.ts:857`), with 3D FOLD export alongside. | — |
+| D11 | Send to Edit with fold angles? | **Decided (owner, 2026-11-28): "definitely send the angles".** Edit opens the same shape in its 3D figure; flat sends stay byte-identical. Edit blocks exporting such a pattern to `.cp`, `.ori`, `.orh`, `.dxf` and `.obj` until its creases are flat (`lib/supersetFeatures.ts:141, 209-216`) and solves the layer order itself. | — |
+| D12 | Thresholds for flat and coplanar | **Settled by D0 (my call, 2026-11-28; the owner can overrule):** Edit's (`Fold3dTolerances::DEFAULT`). Edit's gate judges every state, so any other threshold could let Fold call a state flat or coplanar that Edit's gate does not. A near-coplanar refusal offers the exact contact angle as a fix. | — |
+| D13 | Moving the view cube's shared CSS block | **Decided (owner, 2026-11-28): "Its own PR first."** The first PR into the feature branch, before Phase 2 (AGENTS.md: a shared block moves only in its own PR). `SimulatorViewCube`'s block lives in `styles/theme.css` and other components' tests find it by class (`SimulatorPanel.test.tsx`, `SimulatorViewport.test.tsx`); the move gives it a placement prop in its own module, used by `SimulatorViewport` (the simulator panel and Pose) and by Fold's pane. | — |
+| D14 | Light on 3D states | **Decided (owner, 2026-11-28): "D14-17 all look good."** Use the paper style's light, as Edit's folded figure and the Diagram's `folded-3d` do (`lib/paper/paperStyleResolve.ts:70-74`: "the flat figure's pens under the light"). Fold's flat steps keep no light (step diagrams, D7 of that plan). The earlier "shade by tilt, table keeps its flat colour" was a third lighting model that nothing implements. | — |
+| D15 | Projection on 3D states | **Decided (owner, 2026-11-28): "D14-17 all look good."** Edit's perspective: the spatial path forces perspective depth (`simulator/foldedMeshSource.ts:129`) and Edit chose it on purpose. At the top view, paper on the table is only scaled, so a zoom correction keeps it in place (inferred). Alternative: orthographic, as the plan had, a new camera option in the core. | — |
+| D16 | Parity at the 2D ⇄ 3D switch | **Decided (owner, 2026-11-28): "D14-17 all look good."** Geometry and colours identical, with a crossfade during the entry tween; tests pin the vertices, not the pixels. Alternative: pixel parity, by painting resting frames with the core's CPU picture. | — |
+| D17 | Layer spread on 3D states in the first release | **Decided (owner, 2026-11-28): "D14-17 all look good."** Yes: with the shared core it is a uniform on the same mesh, as Pose uses it. Adjust spread's drag still yields to the orbit. | — |
+
+### Risks
+
+- **Flat regression.** Any change to flat `Debug` output, fs1, fh1, file bytes
+  or summaries is a bug. The seam refactor is where it could happen; the
+  ignored campaigns must print identical digests, and the equivalence test
+  pins the 3D path against the flat one at 180°.
+- **Sign and winding slips.** Mirrored stacks and arrival sides look plausible;
+  Edit hit exactly this (`3d-folded-state.md`, risk R20). Mitigated by the
+  hinge check against Edit's placement and two chirality pins.
+- **Exact motion checking.** Tangencies, degenerate roots, and cost near the
+  face cap. The owner wants the motion checked wherever performance allows
+  (D1′); Phase 0's timings decide with him what happens past that. Never a
+  silent fallback.
+- **Edit's gate on every answer.** Closure is linear in vertices; the census
+  and the chord check are the unmeasured part at the face cap, and Phase 0
+  times them.
+- **Edit's re-trace.** If Edit traced a Fold crease pattern into different
+  faces, every check would speak about the wrong faces. The face map refuses on
+  any mismatch, and the 3D kernel-scene test pins it.
+- **Band refusals.** Real models folded at arbitrary angles may hit the
+  near-coplanar band or the ambiguity alarm. Fixes offer exact contact angles.
+- **The shared core's budgets** (D8): more than 5,000 faces, 250k ordered
+  pairs or 2M triangle draws are refused, and the spatial renderer draws once
+  per face, unmeasured near 4,096 faces. Deep stacks may fall back to the skins
+  mesh. Phase 2 measures it.
+- **Cost near 4,096 faces.** Per-plane problems and O(F²) crossing tests need
+  broad phases; CPU projection per orbit frame is unmeasured, with Edit's GPU
+  mesh as the fallback and a main-thread path for WebKitGTK.
+- **Re-basing the frame** when a 3D model flattens off the table (D5) could
+  make the camera jump. The camera takes the re-base into its orbit at the
+  switch, so the picture is unchanged, and a test pins that.
+- **Plausible wrong pictures.** A flat consumer reading a 3D state draws
+  nonsense: empty flat fields, the union type and one predicate.
+- **Two meanings of drag.** A drag pans on flat steps and orbits on 3D steps;
+  ⌘-drag pans on both.
+- **Near-flat angles** (1°, 179°) put two planes almost together: snaps and the
+  band, plus detents in the UI.
+- **Older builds** lock every step from the first 3D one on.
+- **i18n.** New whole sentences and partial axiom variants in 8 locales.
+
+## Affected Areas
+
+- `crates/oristudio-fold/src/state/` — `SpatialState`, `SpatialParts`,
+  normalisation, the face map, plane views, validity.
+- `crates/oristudio-fold/src/fold/` — the `Layers` seam (closure, line, seed),
+  the 3D fold, drag-along and held paper, landing, motion, refusal codes.
+- `crates/oristudio-fold/src/` `score.rs`, `section.rs`, `partial.rs`,
+  `landmarks.rs`, `scene.rs`, `summary.rs`, `kernel.rs`, `fold_file.rs`.
+- `crates/oristudio-layer-order/` — used per plane; no change expected.
+- `crates/oristudio-cp/src/folding3d/` — called by Fold: admission, placement,
+  planes, census, `interleavings`, `render_model`. One seam: `render_model`
+  with an order Fold supplies.
+- `crates/oristudio-fold-wasm/src/` — `Held` as an enum, routing, wire
+  (`PlainOp`, key check), `canonical.rs` (fs1), Send to Edit entry point.
+- `apps/web/src/fold/document/` — `angle` and `on`, reader, writer, digests.
+- `apps/web/src/fold/engine/foldEngineWire.ts` — scene union, summary, wire.
+- `apps/web/src/fold/session/`, `fold/canvas/useFoldStateView.ts` — the 3D
+  predicate and the pending-node hint.
+- `apps/web/src/fold/tools/`, `components/fold/FoldToolWindow.tsx` — Fold
+  angle row, valid range, plane-fixed picks, fold-that-stands mode, gating,
+  `selectTool`.
+- `apps/web/src/fold/canvas/` — the 3D layer and camera adapter (D8), orbit
+  store, placed `FoldPaneSpreadMap`, 3D snapping, overlays, CP-pane angle strokes.
+- `apps/web/src/cp-workspace/surface/cpSurfaceInput.ts` — opt-in orbit mode.
+- `apps/web/src/simulator/`, `cp-workspace/folded/` — the 3D paper core's
+  current home, moved to `paper3d/` (D8); `useOrbitCamera` extracted from
+  `SimulatorViewport`.
+- `apps/web/src/simulator/viewCube/` — placement prop, CSS module.
+- `apps/web/src/components/fold/canvas/` — 3D pane mounting, view cube, ⋯ menu.
+- `apps/web/src/paper3d/` (new, if D8 is accepted) — the 3D paper core moved
+  from `cp-workspace/folded/` and `simulator/`; its callers in Edit, Pose and
+  the Diagram's capture follow the move.
+- `apps/web/src/components/ui/fieldRows/SliderRow.tsx` and its module — the
+  editable readout prop for exact angles (D7).
+- `apps/web/src/fold/sequence/`, `fold/stepSentence*.ts`, `stepWords.ts`,
+  `i18n/` — cards, frames, sentences, Step pane.
+- `apps/web/src/diagram/fold/`, `diagram/document/` — capture gate, then
+  `folded-3d` fold-step pictures.
+- `apps/web/src/keyboard/` — Top view, Reset view, Face this paper.
+- `apps/web/src/analytics/` — `fold_angle`, `fold_plane`, view events.
+- `implementation-plans/fold-workspace.md` — the lifted non-goal.
+
+## Checklist
+
+### Phase 0 — spike and pre-work
+- [x] D1 answered: full 3D folding
+- [x] D0 answered: every state is a crease pattern Edit's 3D fold accepts
+- [x] D1′ answered: check the motion, where performance allows
+- [x] D2 answered: stop at contact
+- [x] D3 answered: store the turn
+- [x] D4 answered: every 3D step stores its face and the paper-side letter
+- [x] D5 answered: the paper that stayed still keeps its place
+- [x] D6 answered: compound tools, Adjust order and Repeat greyed out on 3D
+  states; Unfold to step and Import CP work there
+- [x] D7 answered: a slider whose readout opens an exact field (revised from
+  presets and a field, 2026-11-28)
+- [x] D8 researched: one shared 3D paper core (report in "The 3D paper core")
+- [x] D8 decided: the shared 3D paper core
+- [x] D9 answered: camera and gestures as planned
+- [x] D10 answered: the first release waits for Phase 4 (3D steps in Diagram)
+- [x] D11 answered: send the angles
+- [x] D14 to D17 answered: light, perspective, crossfade, spread on 3D states
+- [x] D12 settled by D0: Edit's tolerances
+- [x] D13 answered: the view cube's CSS block moves in its own PR first
+- [ ] Feature branch `claude/fold-3d-folds` cut from `main`, this plan its
+  first commit
+- [ ] Spike: equivalence at θ = 180 against the flat kernel, bit for bit
+- [ ] Spike: round trips (raise and finish, raise and return)
+- [ ] Spike: named cases, each with the right verdict
+- [ ] Spike: every state passes Edit's gate; the thick-layer oracle agrees
+- [ ] Spike: exact motion checking against sampling; timings to the owner
+- [ ] `SimulatorViewCube` CSS block into a module with a placement prop (own PR)
+- [ ] `fold-workspace.md` non-goal lifted, pointing here
+
+### Phase 1 — engine and file
+- [ ] `Layers` seam; campaign digests unchanged
+- [ ] `SpatialState`, `SpatialParts`, normalisation to flat, re-based per D5
+- [ ] Edit's admission, placement, planes and census on every 3D state; face map
+- [ ] 3D fold: drag-along, held paper, departure and angular rules
+- [ ] Landing: integer hinges, prediction, arrival side, tucks at flat landings
+- [ ] Validity 1–8, refusal codes
+- [ ] Motion (per D1′) and first contact angle
+- [ ] `spatial` payload in `KernelFrame`, `validate()`d; flat fields empty
+- [ ] Bridge routing, `Held` enum, wire with key check, summary, fs1
+- [ ] Document `angle`, `on` and `up`: reader, writer, locking, fh1
+- [ ] Return from and to 3D states; Import CP after a 3D state, re-based (D6)
+- [ ] Equivalence test; random 3D campaign through Edit's gate and the thick-layer oracle; chirality pins
+
+### Phase 2 — the 3D pane
+- [ ] (D8) Core moved to `paper3d/`; `useOrbitCamera` extracted; core options
+  (projection, principal point, per-face fills, camera per frame, rest-pose
+  mesh) with CPU/GPU parity tests; core queries and screen index
+- [ ] 3D paper layer in `PaperPane`; the switch per D16 (test)
+- [ ] Orbit store; opt-in orbit mode in `cpSurfaceInput`
+- [ ] Entry tween and default view; back to 2D, following a re-base (D5)
+- [ ] View cube; Top view, Reset view, Face this paper (bar, ⋯ menu, shortcuts)
+- [ ] Picks on the 3D model: placed map, visible landmarks, plane-scoped snapping
+- [ ] Layer spread on 3D states through the core's spatial spread (D17)
+- [ ] Main-thread fallback; frame rate measured near 4,096 faces
+
+### Phase 3 — making 3D folds
+- [ ] Fold angle slider in Extent's slot: detents, valid range, editable
+  readout (a `SliderRow` prop); one-shot; defaults
+- [ ] Posed preview and held answer
+- [ ] Picks fixed to a plane; valley read from the side seen
+- [ ] Changing a fold that stands (click in 3D or CP pane)
+- [ ] Tool gating in the rail and `selectTool`; refusals with fixes; Repeat
+  refuses a range through a 3D state
+- [ ] CP-pane angle strokes; strip cards; badges, Step pane, sentences (8 locales)
+- [ ] Send to Edit with magnitudes
+- [ ] Analytics: `fold_angle`, `fold_plane`, `fold 3d view shown`, `fold view orbited`
+
+### Phase 4 — Diagram and FOLD in 3D
+- [ ] `folded-3d` fold-step renders; capture from the `spatial` payload
+- [ ] Pose orbit through `DiagramPose3dView`
+- [ ] 3D FOLD step frames
