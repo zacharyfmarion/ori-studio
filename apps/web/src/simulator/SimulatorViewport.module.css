@@ -1,6 +1,7 @@
 /*
- * The simulator viewport's own layers (SimulatorViewport.tsx). The canvas and
- * the view cube still wear their global classes; see the plan's styling note.
+ * The simulator viewport's own layers (SimulatorViewport.tsx). The canvas
+ * takes its class from the caller, and the view cube has a module of its own
+ * (viewCube/SimulatorViewCube.module.css).
  */
 
 /* A box being dragged by a tool: positioned against the same container as the

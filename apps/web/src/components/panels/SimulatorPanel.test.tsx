@@ -65,6 +65,10 @@ async function flushSimulator(): Promise<void> {
   }
 }
 
+/** The view cube, by role and name; its scene by the attribute it carries for lookups. */
+const VIEW_CUBE = '[role="group"][aria-label="View cube"]';
+const VIEW_CUBE_SCENE = `${VIEW_CUBE} [data-view-cube-scene]`;
+
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 let canvasContext: CanvasRenderingContext2D;
@@ -187,12 +191,12 @@ describe('SimulatorPanel', () => {
     const rendered = renderPanel({ foldArtifacts: { fold: simpleFold() } });
     await flushSimulator();
 
-    const cube = rendered.querySelector('.simulator-view-cube');
+    const cube = rendered.querySelector(VIEW_CUBE);
     expect(cube).not.toBeNull();
     // The cube has no opening view of its own — the viewport points it at the
     // live camera as the handle attaches — so an unset transform here would mean
     // the cube renders square-on until the user drags.
-    const scene = cube?.querySelector<HTMLElement>('.simulator-view-cube__scene');
+    const scene = rendered.querySelector<HTMLElement>(VIEW_CUBE_SCENE);
     expect(scene?.style.transform).toMatch(/^matrix3d\(/);
     expect(cube?.getAttribute('data-interactive')).toBe('true');
   });
@@ -200,20 +204,22 @@ describe('SimulatorPanel', () => {
   it('drops the cube when the options pane turns it off', async () => {
     const rendered = renderPanel({ foldArtifacts: { fold: simpleFold() } });
     await flushSimulator();
-    expect(rendered.querySelector('.simulator-view-cube')).not.toBeNull();
+    expect(rendered.querySelector(VIEW_CUBE)).not.toBeNull();
 
     act(() => {
       useWorkspaceStore.getState().setSimulatorSetting('showViewCube', false);
     });
 
-    expect(rendered.querySelector('.simulator-view-cube')).toBeNull();
+    expect(rendered.querySelector(VIEW_CUBE)).toBeNull();
   });
 
   it('keeps the cube out of the way while there is nothing to look at', () => {
     const rendered = renderPanel({});
 
-    expect(rendered.querySelector('.simulator-view-cube')?.getAttribute('data-interactive')).toBeNull();
-    const spots = rendered.querySelectorAll<HTMLButtonElement>('.simulator-view-cube__spot');
+    const cube = rendered.querySelector(VIEW_CUBE);
+    expect(cube).not.toBeNull();
+    expect(cube?.getAttribute('data-interactive')).toBeNull();
+    const spots = cube?.querySelectorAll<HTMLButtonElement>('button[data-viewpoint]') ?? [];
     expect(spots).toHaveLength(54);
     expect(Array.from(spots).every((spot) => spot.disabled)).toBe(true);
   });
@@ -447,8 +453,7 @@ describe('SimulatorPanel restart', () => {
       await flushSimulator();
       // The view cube is turned by the camera, so its transform is the camera as
       // far as the DOM can see it.
-      const cube = () =>
-        rendered.querySelector<HTMLElement>('.simulator-view-cube__scene')?.style.transform;
+      const cube = () => rendered.querySelector<HTMLElement>(VIEW_CUBE_SCENE)?.style.transform;
       const opening = cube();
       expect(opening).toMatch(/^matrix3d\(/);
 

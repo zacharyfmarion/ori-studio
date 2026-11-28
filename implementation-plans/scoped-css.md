@@ -193,6 +193,15 @@ lookups: the Properties pane's tests found the sheet, its title and its
 subtitle by class, and find them now by `data-property-sheet`, the header's
 heading and `data-property-sheet-subtitle`.
 
+Moved by `implementation-plans/fold-3d-folds.md` (D13, that feature's first
+PR): `simulator-view-cube`, into `simulator/viewCube/SimulatorViewCube.module.css`.
+It was shared by lookups: the simulator panel's and the viewport's tests found
+the cube, its scene and its face buttons by class. They find them now by the
+group's role and name, a face button's name and `data-view-cube-scene`; the
+cube's own test finds its faces and ring by `data-view-cube-*` too. A face's
+own cell is `data-kind="face"`, as its edges and corners already were, rather
+than a modifier class.
+
 Still shared:
 
 - **Panel frame**: `panel-shell`, `panel-toolbar`, `panel-body`,
