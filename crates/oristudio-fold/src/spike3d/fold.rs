@@ -191,7 +191,7 @@ pub struct Unchecked {
 impl Unchecked {
     /// The thick-layer oracle on these parts (`thick.rs`).
     pub fn thick(&self) -> super::thick::Realised {
-        super::thick::realise(&self.parts, &self.derived, super::thick::Thickness::DEFAULT)
+        super::thick::realise(&self.parts, &self.derived, super::thick::Bars::DEFAULT)
     }
 }
 

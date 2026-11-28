@@ -15,7 +15,13 @@
 //!   [`SpatialState::fold3d_unchecked`] stops it before the order checks,
 //!   so the oracle can judge what the spike refuses.
 //! - A result with no open crease is a flat `State`, through `State::make`.
-//! - `thick.rs`: exit criterion 4's thick-layer oracle.
+//! - `thick.rs`: exit criterion 4's thick-layer oracle, which reads only the
+//!   crease pattern, the stored sides and the poses: stacks per plane, chords
+//!   about every line (bends, steps, hinges and the faces a line runs
+//!   through), and faces of two planes as zero-thickness paper.
+//! - `edit.rs`'s `edit_rules`: Fold's order held to every rule Edit's own
+//!   layer-order search holds a solution to, for the states that search
+//!   gives up on.
 //!
 //! Flat code it needs is copied, not refactored: the flat engine and its
 //! campaign digests are untouched. Its ignored tests are

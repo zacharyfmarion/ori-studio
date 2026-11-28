@@ -1,102 +1,107 @@
 //! The thick-layer oracle (spike only): exit criterion 4's "one oracle that
 //! is not Edit".
 //!
-//! A state is realised with a thickness, by its order, and the realisation is
-//! searched for paper passing through paper:
+//! It asks whether paper with a thickness can lie as the state says, in the
+//! limit where the thickness goes to zero, and builds that realisation in
+//! three parts, each of which it tests exactly:
 //!
-//! - **Heights.** In every plane, a face's *level* is the longest chain of
-//!   faces below it in the plane's order (`above` relative to the plane's
-//!   up), and the face is lifted off the plane by `(level + 1) · layer` along
-//!   that up. A plane whose order has a cycle has no levels, and is reported
-//!   as one: a face here is one planar slab, so this oracle cannot realise a
-//!   cyclic order that holds cell by cell (thin paper bends to make one),
-//!   which Fold's flat checker, checking transitivity per cell, admits.
-//! - **Connectors** keep the paper whole at every crease, so a layer cannot
-//!   slip between two faces the paper joins:
-//!   - a crease folded flat in a plane (both faces on one side) gets a
-//!     *bend*, a strip standing between the two faces' heights just inside
-//!     the line, further inside the more levels it spans, so nested bends
-//!     nest and interleaved ones cross;
-//!   - a crease lying open in a plane (one face on each side) gets a *step*,
-//!     a strip slanting across the line from one face's height to the
-//!     other's;
-//!   - a crease between two planes gets a *hinge*, a strip from one face's
-//!     edge to the other's.
-//! - **Pulled back.** Faces are pulled back by `inset` off their free edges
-//!   and off creases to another plane, and to their bend off a crease folded
-//!   flat, so paper that only touches in the zero-thickness state does not
-//!   touch here: a raw edge tucked into a fold ends short of the bend, an
-//!   edge resting on a face lies above it.
-//! - **Letters.** A bend turns the way the levels say (valley when the face
-//!   whose front looks up lies below), which must be its crease's letter.
-//! - **The test.** Every pair of pieces: two in one plane may not overlap;
-//!   two in two planes may not cross (the line they meet in may not run
-//!   through the inside of both). Two faces are compared as the
-//!   zero-thickness paper, at Fold's [`TOL`], since heights of a few
-//!   `layer`s change nothing there; every pair involving a connector is
-//!   compared in the thick realisation at `tol`.
-//! - **Vertices.** Around a vertex several connectors meet and the
-//!   realisation is not resolved, so a crossing that lies wholly within
-//!   `vertex_clearance` of a vertex is not counted. That is the ground of
-//!   Edit's local link test.
+//! - **Planes and stacks.** Faces are grouped into planes from their placed
+//!   rings alone, and that partition must be Edit's. In a plane, the order
+//!   (the stored sides read as `above` relative to the plane's up, through the
+//!   faces' normals) must hold a side for every two faces that overlap by more
+//!   than [`TOL`], and the faces over any one patch must stack: no three faces
+//!   whose common part is wider than `TOL` may run round in a cycle. Then
+//!   each face can be lifted, patch by patch, by its place in that patch's
+//!   stack, and two faces of a plane never meet. A cycle over faces that share
+//!   no patch is allowed: thin paper is lifted patch by patch, not face by face
+//!   (He and Guest's square twist).
+//! - **Lines.** Wherever creases, or a crease and a face, meet along a line,
+//!   the paper is routed through a small disc about the line. Each strand of
+//!   paper runs from where its face meets the disc, at its place in the
+//!   face's stack, straight across the disc as a chord. A crease is a strand
+//!   from one of its faces to the other: a *bend* when both lie on one side of
+//!   the line in one plane (folded flat), a *step* when they lie on its two
+//!   sides (lying open), a *hinge* when they lie in two planes. A face whose
+//!   inside the line runs through (by more than `TOL`, for longer than `TOL`)
+//!   is a strand from one side of the line to the other, the *tortilla*. Two
+//!   chords of a disc cross exactly when their ends interleave around it, and
+//!   the ends' order around the disc is the arms' angles about the line, then
+//!   the stacks along each arm. So this part is exact: nothing is sampled, and
+//!   nothing near a vertex on the line is left out, because two strands are
+//!   compared over the stretch of the line they share, where the picture
+//!   across the line does not change.
+//! - **Faces away from lines.** Faces of two planes may touch but not cross:
+//!   the line their planes meet in may not run through the inside of both
+//!   (`section_cross`), as zero-thickness paper, which the lifted paper lies
+//!   within a vanishing distance of. A crossing wholly within the clearance of
+//!   a vertex is not counted: there several discs meet and the realisation is
+//!   not resolved, which is the ground of Edit's local link test.
 //!
-//! Nothing here calls Edit's gate or Fold's layer-order checker. The order is
-//! read only as heights, and every verdict is an intersection of polygons,
-//! computed by plane sections (each polygon cut by the other's plane), not by
-//! the half-plane clip validity 8 uses.
+//! Each crease is also held to its kind: a bend's stack must turn the way its
+//! letter says (valley when the face whose front looks up lies below), a step
+//! must lie open, and a crease between planes must be at its stored angle and
+//! turn toward the side its letter says (valley: each face on the other's
+//! front side).
+//!
+//! It reads the crease pattern, the stored sides and the placed faces (the
+//! poses: the geometry being judged), and nothing else that was derived: not
+//! Edit's census, folded lines, chord check or forward constraints, nor Fold's
+//! plane views, topology or layer-order checker. Edit's plane partition is
+//! read once, to be compared with its own.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use oristudio_geometry::convex;
-
 use crate::numerics::TOL;
-use crate::pattern::{CreaseKind, EdgeId, FaceId};
+use crate::pattern::{CreaseKind, EdgeId, FaceId, Letter};
 
-use super::geom::{Vec3, add, cross, dot, norm, scale, sub, unit};
+use super::angle;
+use super::geom::{Pose, Vec3, add, cross, dot, norm, scale, sub, unit};
 use super::parts::SpatialParts;
 use super::state::Derived;
 
 type Point = [f64; 2];
 
-/// The realisation's scales, in sheet units (longer side 1).
+/// The oracle's own bars, in sheet units (the longer side is 1) unless named
+/// otherwise.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Thickness {
-    /// One layer's thickness.
-    pub layer: f64,
-    /// How far faces are pulled back off their free edges and off creases
-    /// to another plane.
+pub struct Bars {
+    /// Two faces lie in one plane when their normals are within this angle
+    /// (radians, either way round)...
+    pub plane_angle: f64,
+    /// ...and every corner of one lies this close to the other's plane.
+    pub plane_distance: f64,
+    /// Two creases lie on one line when each one's ends lie this close to the
+    /// other's line; a line lies in a plane when its ends lie this close to
+    /// it.
+    pub line: f64,
+    /// A crease between planes is at its stored angle to within this
+    /// (degrees).
+    pub hinge_degrees: f64,
+    /// The scale of a vertex's clearance for face against face: two edges
+    /// leaving a vertex at an angle α part by more than `4 · inset` only
+    /// beyond `4 · inset / sin(α/2)` of it (capped at 0.02).
     pub inset: f64,
-    /// How far inside its line the widest bend stands (the narrowest stands
-    /// at twice this); a face is pulled back off a flat-folded crease to its
-    /// bend, and off a crease lying open in its plane by a tenth of this.
-    pub bend: f64,
-    /// The depth a crossing involving a connector must reach.
-    pub tol: f64,
-    /// Crossings wholly this close to a vertex are not counted.
+    /// The least clearance about a vertex for face against face.
     pub vertex_clearance: f64,
 }
 
-impl Thickness {
-    /// `layer` ≪ `bend` ≪ `inset` ≤ `TOL`.
-    ///
-    /// - The deepest stack in the digest campaign has 170 levels, 3.4e-8
-    ///   thick, so paper pulled back by the inset off a line it leaves at
-    ///   more than 2° clears any stack there, and no stack lifts a face into
-    ///   paper resting on it.
-    /// - Bends stand within 4e-8 of their lines, a hundredth of the inset:
-    ///   a raw edge tucked into a fold, pulled back by the inset, ends well
-    ///   short of the bend; every overlap Fold counts (more than TOL) reaches
-    ///   it; and two fold lines in different layers only meet in the
-    ///   realisation where they are within 8e-8 of each other, which for
-    ///   lines fanning out from one point at more than 0.1° is inside the
-    ///   vertex clearance.
-    /// - `tol` is far below one layer and far above rounding (the
-    ///   placements agree with Edit's to 6e-12).
-    pub const DEFAULT: Thickness = Thickness {
-        layer: 2e-10,
+impl Bars {
+    /// - The placements agree with the fold's own prediction to 2e-11
+    ///   (exit criteria 1, 2 and 4), so faces that lie in one plane do so to
+    ///   far better than the plane bars, which are a hundredth of Edit's
+    ///   (1e-7 rad, 1e-6 of the span) and so never merge two planes Edit
+    ///   keeps apart.
+    /// - Creases on one line and lines in a plane are judged at Fold's
+    ///   [`TOL`], the bar its flat checker and Edit's folded lines use for
+    ///   the same question.
+    /// - A crease's measured angle is good to 1e-9° here; Edit's own bar for
+    ///   it is 1e-7 rad, 5.7e-6°.
+    pub const DEFAULT: Bars = Bars {
+        plane_angle: 1e-9,
+        plane_distance: 1e-8,
+        line: TOL,
+        hinge_degrees: 1e-6,
         inset: 1e-6,
-        bend: 2e-8,
-        tol: 1e-11,
         vertex_clearance: 5e-5,
     };
 }
@@ -104,6 +109,7 @@ impl Thickness {
 /// A piece of the realisation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Piece {
+    /// A face: against a face of another plane, or as the tortilla of a line.
     Face(FaceId),
     Bend(EdgeId),
     Step(EdgeId),
@@ -112,35 +118,57 @@ pub enum Piece {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Problem {
-    /// The plane's order has a cycle among these faces: no heights exist.
-    Cycle { plane: usize, faces: Vec<FaceId> },
-    /// Two faces of one plane overlap at one height (the order does not
-    /// separate them).
-    Overlap {
+    /// The oracle's planes are not Edit's: this face is grouped otherwise.
+    Planes { face: FaceId },
+    /// Two faces of one plane overlap by `depth` and the order holds no side
+    /// for them.
+    Unordered {
         plane: usize,
         faces: (FaceId, FaceId),
         depth: f64,
     },
-    /// Two pieces pass through each other, by `depth`, at `at` (model
-    /// frame).
+    /// Three faces of one plane share a patch wider than [`TOL`] and the order
+    /// runs round them: no stack exists there.
+    Cycle { plane: usize, faces: Vec<FaceId> },
+    /// Two pieces pass through each other at `at` (model frame): two strands
+    /// whose ends interleave about the line they share, over `depth` of it;
+    /// or two faces of two planes whose inside the planes' line runs through,
+    /// by `depth`.
     Cross {
         pieces: (Piece, Piece),
         depth: f64,
         at: Vec3,
     },
-    /// A crease folded flat whose bend turns the other way from its letter:
-    /// valley means the face whose front looks up lies below.
+    /// A crease folded flat whose stack turns the other way from its letter.
     Letter { edge: EdgeId },
+    /// A crease whose faces are not placed as its kind says.
+    Hinge { edge: EdgeId, detail: String },
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Realised {
+    /// Faces, and strands at lines.
     pub pieces: usize,
-    /// Pairs whose boxes met and were tested.
+    /// Pairs compared: strands sharing a stretch of a line, and faces of two
+    /// planes whose boxes meet.
     pub tested: usize,
+    /// Lines carrying two strands or more.
+    pub lines: usize,
+    /// The deepest stack, as a level, over the planes whose order is acyclic.
     pub max_level: usize,
-    /// Per face position, its level in its plane.
+    /// Per face position: its level in its plane (the longest chain of faces
+    /// below it), or 0 in a plane whose order has a cycle.
     pub levels: Vec<usize>,
+    /// Planes whose order has a cycle but no cycle over a shared patch:
+    /// realised patch by patch.
+    pub cyclic_planes: usize,
+    /// Pairs of strands whose crossing could not be decided: two of their
+    /// faces on one arm hold no side. None in an order that holds every
+    /// overlap.
+    pub undecided: usize,
+    /// Crossings found at lines (at most `MOST_CROSSINGS`), apart from the
+    /// faces crossing away from them.
+    pub line_crossings: usize,
     pub problems: Vec<Problem>,
 }
 
@@ -153,9 +181,11 @@ impl Realised {
     pub fn kind(&self) -> &'static str {
         match self.problems.first() {
             None => "clean",
+            Some(Problem::Planes { .. }) => "planes",
+            Some(Problem::Unordered { .. }) => "unordered",
             Some(Problem::Cycle { .. }) => "cycle",
-            Some(Problem::Overlap { .. }) => "overlap",
             Some(Problem::Letter { .. }) => "letter",
+            Some(Problem::Hinge { .. }) => "hinge",
             Some(Problem::Cross { pieces, .. }) => match pieces {
                 (Piece::Face(_), Piece::Face(_)) => "cross_face_face",
                 (_, Piece::Bend(_)) | (Piece::Bend(_), _) => "cross_bend",
@@ -166,488 +196,923 @@ impl Realised {
     }
 }
 
-/// A convex planar polygon of the realisation.
+/// The most crossings reported at lines before the oracle stops looking: a
+/// wrong order in a deep stack crosses at every line through it, and one is
+/// enough.
+const MOST_CROSSINGS: usize = 64;
+
+/// One plane of the oracle's own partition.
 #[derive(Debug, Clone)]
-struct Poly {
-    piece: Piece,
-    ring: Vec<Vec3>,
-    normal: Vec3,
-    lo: Vec3,
-    hi: Vec3,
-    /// The faces (positions) it belongs to or joins.
-    owners: [usize; 2],
+struct Plane {
+    /// The first member's front: the up the plane's stacks are read against.
+    up: Vec3,
+    origin: Vec3,
+    u: Vec3,
+    v: Vec3,
+    members: Vec<usize>,
 }
 
-/// A piece with its unit normal, the ring counter-clockwise about it.
-///
-/// A face's normal is its plane's up (`face_up`). A connector is a quad a
-/// crease long and a few layers wide: Newell's sum over corners near 1 in
-/// size cancels to its area, about 1e-10, and loses six digits, which turns
-/// the strip's plane about the crease's perpendicular by 1e-6 — enough, along
-/// a 0.1 crease, to swing it into paper 1e-8 away. So its normal is the long
-/// side crossed with the short one: an error in the short side, a few layers
-/// long, only rolls the plane about the crease, which moves it by a layer
-/// times that error. Newell's sum only orients it.
-fn poly(piece: Piece, ring: Vec<Vec3>, owners: [usize; 2], face_up: Option<Vec3>) -> Option<Poly> {
-    let n = ring.len();
-    if n < 3 {
-        return None;
+impl Plane {
+    fn new(origin: Vec3, up: Vec3) -> Plane {
+        let seed = if up[0].abs() < 0.9 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        let u = unit(sub(seed, scale(up, dot(seed, up)))).unwrap_or([1.0, 0.0, 0.0]);
+        let v = cross(up, u);
+        Plane {
+            up,
+            origin,
+            u,
+            v,
+            members: Vec::new(),
+        }
     }
-    let mut newell = [0.0; 3];
+
+    fn to_2d(&self, x: Vec3) -> Point {
+        let d = sub(x, self.origin);
+        [dot(d, self.u), dot(d, self.v)]
+    }
+
+    /// Signed distance from the plane.
+    fn off(&self, x: Vec3) -> f64 {
+        dot(sub(x, self.origin), self.up)
+    }
+}
+
+/// Faces grouped into planes from their placed rings and normals.
+fn group_planes(rings: &[Vec<Vec3>], normals: &[Vec3], bars: Bars) -> (Vec<Plane>, Vec<usize>) {
+    let mut planes: Vec<Plane> = Vec::new();
+    let mut plane_of = vec![0; rings.len()];
+    for (f, ring) in rings.iter().enumerate() {
+        let n = normals[f];
+        let found = planes.iter().position(|p| {
+            norm(cross(n, p.up)) <= bars.plane_angle
+                && ring.iter().all(|&x| p.off(x).abs() <= bars.plane_distance)
+        });
+        let p = match found {
+            Some(p) => p,
+            None => {
+                planes.push(Plane::new(ring[0], n));
+                planes.len() - 1
+            }
+        };
+        planes[p].members.push(f);
+        plane_of[f] = p;
+    }
+    (planes, plane_of)
+}
+
+/// Per crease position, the face positions whose rings run along it.
+fn joins(parts: &SpatialParts) -> Vec<Vec<usize>> {
+    let mut by_ends: BTreeMap<(u32, u32), usize> = BTreeMap::new();
+    for (k, crease) in parts.creases.iter().enumerate() {
+        let [a, b] = crease.vertices;
+        by_ends.insert((a.0.min(b.0), a.0.max(b.0)), k);
+    }
+    let mut out = vec![Vec::new(); parts.creases.len()];
+    for (f, face) in parts.faces.iter().enumerate() {
+        let n = face.ring.len();
+        for i in 0..n {
+            let (a, b) = (face.ring[i], face.ring[(i + 1) % n]);
+            if let Some(&k) = by_ends.get(&(a.0.min(b.0), a.0.max(b.0))) {
+                out[k].push(f);
+            }
+        }
+    }
+    out
+}
+
+/// How far `other` reaches past the line of each edge of `own` longer than
+/// `1e-12` (counter-clockwise convex polygons), and the least of those.
+fn reach(own: &[Point], other: &[Point]) -> f64 {
+    let n = own.len();
+    let mut least = f64::INFINITY;
+    for i in 0..n {
+        let (a, b) = (own[i], own[(i + 1) % n]);
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = dx.hypot(dy);
+        if len <= 1e-12 {
+            continue;
+        }
+        let far = other
+            .iter()
+            .map(|x| (dx * (x[1] - a[1]) - dy * (x[0] - a[0])) / len)
+            .fold(f64::NEG_INFINITY, f64::max);
+        least = least.min(far);
+    }
+    least
+}
+
+/// How deeply two counter-clockwise convex polygons overlap, by the
+/// separating-axis test over both one's edges: positive with an overlap.
+fn penetration(p: &[Point], q: &[Point]) -> f64 {
+    let depth = reach(p, q).min(reach(q, p));
+    if depth.is_finite() { depth } else { 0.0 }
+}
+
+/// The least width of a counter-clockwise convex polygon across its edges;
+/// 0 for fewer than three corners.
+fn width(p: &[Point]) -> f64 {
+    if p.len() < 3 {
+        return 0.0;
+    }
+    let w = reach(p, p);
+    if w.is_finite() { w } else { 0.0 }
+}
+
+/// Sutherland–Hodgman: `subject` clipped to the counter-clockwise convex
+/// `window`, with no edge skipped for being short.
+fn clip_ccw(subject: &[Point], window: &[Point]) -> Vec<Point> {
+    let mut out: Vec<Point> = subject.to_vec();
+    let m = window.len();
+    for i in 0..m {
+        if out.is_empty() {
+            break;
+        }
+        let (a, b) = (window[i], window[(i + 1) % m]);
+        let side = |x: Point| (b[0] - a[0]) * (x[1] - a[1]) - (b[1] - a[1]) * (x[0] - a[0]);
+        let input = std::mem::take(&mut out);
+        let k = input.len();
+        for j in 0..k {
+            let (p, q) = (input[j], input[(j + 1) % k]);
+            let (sp, sq) = (side(p), side(q));
+            if sp >= 0.0 {
+                out.push(p);
+            }
+            if (sp >= 0.0) != (sq >= 0.0) {
+                let s = sp / (sp - sq);
+                out.push([p[0] + s * (q[0] - p[0]), p[1] + s * (q[1] - p[1])]);
+            }
+        }
+    }
+    out
+}
+
+/// A set of a plane's members, by their index in the plane.
+#[derive(Clone)]
+struct Bits(Vec<u64>);
+
+impl Bits {
+    fn new(n: usize) -> Bits {
+        Bits(vec![0; n.div_ceil(64)])
+    }
+
+    fn insert(&mut self, i: usize) {
+        self.0[i / 64] |= 1 << (i % 64);
+    }
+
+    /// The members of both sets, ascending.
+    fn both<'a>(&'a self, other: &'a Bits) -> impl Iterator<Item = usize> + 'a {
+        self.0
+            .iter()
+            .zip(&other.0)
+            .enumerate()
+            .flat_map(|(w, (&a, &b))| {
+                let mut word = a & b;
+                std::iter::from_fn(move || {
+                    (word != 0).then(|| {
+                        let bit = word.trailing_zeros() as usize;
+                        word &= word - 1;
+                        w * 64 + bit
+                    })
+                })
+            })
+    }
+
+    fn iter(&self) -> impl Iterator<Item = usize> + '_ {
+        self.both(self)
+    }
+}
+
+/// One end of a strand: its face, the plane and side of the line it lies on
+/// (`along`: on the side `up × d`, for the line's direction `d` and the
+/// plane's up), and that arm's angle about the line.
+#[derive(Debug, Clone, Copy)]
+struct End {
+    face: usize,
+    plane: usize,
+    along: bool,
+    theta: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Strand {
+    piece: Piece,
+    ends: [End; 2],
+    /// Where it runs along the line, as the line's parameter.
+    from: f64,
+    to: f64,
+}
+
+/// A crease of the state as a segment in the model frame.
+#[derive(Debug, Clone, Copy)]
+struct Segment {
+    k: usize,
+    faces: [usize; 2],
+    a: Vec3,
+    b: Vec3,
+    /// Unit direction, its largest component positive.
+    d: Vec3,
+    /// The line's point nearest the origin.
+    foot: Vec3,
+}
+
+fn segment(k: usize, faces: [usize; 2], a: Vec3, b: Vec3) -> Option<Segment> {
+    let mut d = unit(sub(b, a))?;
+    let big = (0..3).max_by(|&i, &j| d[i].abs().total_cmp(&d[j].abs()))?;
+    if d[big] < 0.0 {
+        d = scale(d, -1.0);
+    }
+    let foot = sub(a, scale(d, dot(a, d)));
+    Some(Segment {
+        k,
+        faces,
+        a,
+        b,
+        d,
+        foot,
+    })
+}
+
+/// How far `x` lies from the line through `p` along unit `d`.
+fn off_line(x: Vec3, p: Vec3, d: Vec3) -> f64 {
+    let r = sub(x, p);
+    norm(sub(r, scale(d, dot(r, d))))
+}
+
+/// Union–find over creases, rooted at the least index.
+fn find(parent: &mut [usize], mut i: usize) -> usize {
+    while parent[i] != i {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    i
+}
+
+/// The parameter interval of the line `p + t d` inside a convex ring
+/// (counter-clockwise about `normal`) shrunk by `margin`; none when it misses.
+fn clip_inside(ring: &[Vec3], normal: Vec3, p: Vec3, d: Vec3, margin: f64) -> Option<(f64, f64)> {
+    let n = ring.len();
+    let (mut t0, mut t1) = (f64::NEG_INFINITY, f64::INFINITY);
     for i in 0..n {
         let (a, b) = (ring[i], ring[(i + 1) % n]);
-        newell[0] += (a[1] - b[1]) * (a[2] + b[2]);
-        newell[1] += (a[2] - b[2]) * (a[0] + b[0]);
-        newell[2] += (a[0] - b[0]) * (a[1] + b[1]);
+        let m = cross(normal, sub(b, a));
+        let len = norm(m);
+        if len <= 0.0 {
+            continue;
+        }
+        let m = scale(m, 1.0 / len);
+        // dot(m, p - a) + t dot(m, d) >= margin inside.
+        let c = dot(m, sub(p, a)) - margin;
+        let k = dot(m, d);
+        if k.abs() < 1e-15 {
+            if c < 0.0 {
+                return None;
+            }
+            continue;
+        }
+        let t = -c / k;
+        if k > 0.0 {
+            t0 = t0.max(t);
+        } else {
+            t1 = t1.min(t);
+        }
+        if t0 > t1 {
+            return None;
+        }
     }
-    let direction = match face_up {
-        Some(up) => up,
-        // One side along the crease, one across it.
-        None if n == 4 => cross(sub(ring[1], ring[0]), sub(ring[3], ring[0])),
-        None => newell,
-    };
-    let mut normal = unit(direction)?;
-    if dot(normal, newell) < 0.0 {
-        normal = scale(normal, -1.0);
-    }
+    (t0.is_finite() && t1.is_finite()).then_some((t0, t1))
+}
+
+/// A box in the model frame.
+type Box3 = (Vec3, Vec3);
+
+fn box_of(points: &[Vec3]) -> Box3 {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
-    for x in &ring {
+    for x in points {
         for k in 0..3 {
             lo[k] = lo[k].min(x[k]);
             hi[k] = hi[k].max(x[k]);
         }
     }
-    Some(Poly {
-        piece,
-        ring,
-        normal,
-        lo,
-        hi,
-        owners,
-    })
+    (lo, hi)
 }
 
-/// The levels of one plane's members by its `above` order, or the faces
-/// left on a cycle.
-fn levels(
-    members: &[usize],
-    ids: &[FaceId],
-    order: &oristudio_layer_order::LayerOrder,
-) -> Result<BTreeMap<usize, usize>, Vec<FaceId>> {
-    let position: BTreeMap<FaceId, usize> = members.iter().map(|&f| (ids[f], f)).collect();
-    let mut up: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    let mut below: BTreeMap<usize, usize> = members.iter().map(|&f| (f, 0)).collect();
-    for (pair, lo_above) in order.pairs() {
-        let Some(lo_above) = lo_above else { continue };
-        let (Some(&a), Some(&b)) = (position.get(&pair.lo()), position.get(&pair.hi())) else {
-            continue;
-        };
-        let (upper, lower) = if lo_above { (a, b) } else { (b, a) };
-        up.entry(lower).or_default().push(upper);
-        *below.entry(upper).or_default() += 1;
-    }
-    let mut level: BTreeMap<usize, usize> = members.iter().map(|&f| (f, 0)).collect();
-    let mut queue: VecDeque<usize> = members.iter().copied().filter(|f| below[f] == 0).collect();
-    let mut done = 0;
-    while let Some(f) = queue.pop_front() {
-        done += 1;
-        let next = level[&f] + 1;
-        for &g in up.get(&f).map_or(&[][..], Vec::as_slice) {
-            let l = level.entry(g).or_default();
-            *l = (*l).max(next);
-            let b = below.entry(g).or_default();
-            *b -= 1;
-            if *b == 0 {
-                queue.push_back(g);
-            }
-        }
-    }
-    if done < members.len() {
-        let left: Vec<FaceId> = members
-            .iter()
-            .filter(|f| below[f] > 0)
-            .map(|&f| ids[f])
-            .collect();
-        return Err(left);
-    }
-    Ok(level)
+fn boxes_meet3(a: &Box3, b: &Box3, margin: f64) -> bool {
+    (0..3).all(|k| a.0[k] <= b.1[k] + margin && b.0[k] <= a.1[k] + margin)
 }
 
-/// How one edge of a face meets the rest of the paper.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Join {
-    Border,
-    /// To a face of another plane.
-    Hinge,
-    /// To a face of the plane on the same side: folded flat.
-    Bend,
-    /// To a face of the plane on the other side: lying open.
-    Step,
+/// What the state's faces are, placed.
+struct Placed<'a> {
+    parts: &'a SpatialParts,
+    poses: &'a [Pose],
+    ids: Vec<FaceId>,
+    rings: Vec<Vec<Vec3>>,
+    normals: Vec<Vec3>,
+    centroids: Vec<Vec3>,
+    boxes: Vec<Box3>,
+    joins: Vec<Vec<usize>>,
+    planes: Vec<Plane>,
+    plane_of: Vec<usize>,
+    /// Per face: whether its front looks along its plane's up.
+    facing: Vec<bool>,
 }
 
-/// One face's ring in its plane, counter-clockwise, with each edge's crease.
-struct Ring {
-    points: Vec<Point>,
-    /// Per edge `i` (from point `i` to `i + 1`): the crease position.
-    creases: Vec<usize>,
-}
-
-fn plane_ring(parts: &SpatialParts, derived: &Derived, f: usize) -> Ring {
-    let view = &derived.views[derived.plane_of[f]];
-    let iso = view.isometries[f];
-    let ring = &parts.faces[f].ring;
-    let n = ring.len();
-    let points: Vec<Point> = ring
-        .iter()
-        .map(|v| iso.apply(parts.vertices[v.index()]))
-        .collect();
-    let creases = derived.topology.face_creases[f].clone();
-    if iso.front_up() {
-        return Ring { points, creases };
-    }
-    // Reversed: edge j of the reversed ring runs from point n-1-j to n-2-j,
-    // which is the sheet ring's edge n-2-j.
-    let rev_points: Vec<Point> = (0..n).map(|j| points[n - 1 - j]).collect();
-    let rev_creases: Vec<usize> = (0..n).map(|j| creases[(2 * n - 2 - j) % n]).collect();
-    Ring {
-        points: rev_points,
-        creases: rev_creases,
-    }
-}
-
-/// The inward unit normal of the edge from `a` to `b` of a counter-clockwise
-/// ring.
-fn inward(a: Point, b: Point) -> Option<Point> {
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    let len = dx.hypot(dy);
-    (len > 0.0).then(|| [-dy / len, dx / len])
-}
-
-/// A counter-clockwise ring with each edge's line moved inward by its own
-/// amount; collinear neighbours keep the smaller amount, so no notch opens.
-fn shrink(points: &[Point], amounts: &[f64]) -> Option<Vec<Point>> {
-    let n = points.len();
-    // Corners only: merge runs of collinear edges.
-    let mut corners: Vec<usize> = Vec::new();
-    for i in 0..n {
-        let (p, q, r) = (points[(i + n - 1) % n], points[i], points[(i + 1) % n]);
-        let turn = (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]);
-        let scale_ = ((q[0] - p[0]).hypot(q[1] - p[1])) * ((r[0] - q[0]).hypot(r[1] - q[1]));
-        if turn.abs() > 1e-12 * scale_ {
-            corners.push(i);
-        }
-    }
-    let m = corners.len();
-    if m < 3 {
-        return None;
-    }
-    // Edge from corner c to the next corner, with the least amount of the
-    // sheet edges it covers.
-    let mut lines: Vec<(Point, Point)> = Vec::with_capacity(m);
-    for c in 0..m {
-        let (start, end) = (corners[c], corners[(c + 1) % m]);
-        let mut amount = f64::INFINITY;
-        let mut i = start;
-        loop {
-            amount = amount.min(amounts[i]);
-            i = (i + 1) % n;
-            if i == end {
-                break;
-            }
-        }
-        let (a, b) = (points[start], points[end]);
-        let nrm = inward(a, b)?;
-        let shift = [nrm[0] * amount, nrm[1] * amount];
-        lines.push((
-            [a[0] + shift[0], a[1] + shift[1]],
-            [b[0] + shift[0], b[1] + shift[1]],
-        ));
-    }
-    let mut out = Vec::with_capacity(m);
-    for c in 0..m {
-        let (a0, a1) = lines[(c + m - 1) % m];
-        let (b0, b1) = lines[c];
-        let (d1, d2) = (sub2(a1, a0), sub2(b1, b0));
-        let den = d1[0] * d2[1] - d1[1] * d2[0];
-        if den.abs() < 1e-18 {
+impl Placed<'_> {
+    /// Whether `f` lies above `g` in their plane, relative to its up; none
+    /// for faces in two planes or a pair the order holds no side for.
+    fn above(&self, f: usize, g: usize) -> Option<bool> {
+        if self.plane_of[f] != self.plane_of[g] {
             return None;
         }
-        let w = sub2(b0, a0);
-        let t = (w[0] * d2[1] - w[1] * d2[0]) / den;
-        out.push([a0[0] + t * d1[0], a0[1] + t * d1[1]]);
+        let (lo, hi) = if self.ids[f] < self.ids[g] {
+            (f, g)
+        } else {
+            (g, f)
+        };
+        let lo_on_hi_front = *self.parts.order.get(&(self.ids[lo], self.ids[hi]))?;
+        let lo_above = lo_on_hi_front == self.facing[hi];
+        Some(if lo == f { lo_above } else { !lo_above })
     }
-    (convex::signed_area(&out) > 0.0).then_some(out)
 }
 
-fn sub2(a: Point, b: Point) -> Point {
-    [a[0] - b[0], a[1] - b[1]]
-}
-
-/// Realise `parts` (with what was derived for them) and test it.
-pub fn realise(parts: &SpatialParts, derived: &Derived, t: Thickness) -> Realised {
+/// Realise `parts` (on the poses derived for them) and test it.
+pub fn realise(parts: &SpatialParts, derived: &Derived, bars: Bars) -> Realised {
     let nf = parts.faces.len();
-    let ids: Vec<FaceId> = parts.faces.iter().map(|f| f.id).collect();
-    let topology = &derived.topology;
-    let mut out = Realised::default();
+    let mut out = Realised {
+        levels: vec![0; nf],
+        ..Realised::default()
+    };
+    let rings: Vec<Vec<Vec3>> = (0..nf)
+        .map(|f| {
+            parts.faces[f]
+                .ring
+                .iter()
+                .map(|v| derived.poses[f].apply2(parts.vertices[v.index()]))
+                .collect()
+        })
+        .collect();
+    let normals: Vec<Vec3> = derived.poses.iter().map(Pose::normal).collect();
+    let (planes, plane_of) = group_planes(&rings, &normals, bars);
+    let facing: Vec<bool> = (0..nf)
+        .map(|f| dot(normals[f], planes[plane_of[f]].up) > 0.0)
+        .collect();
+    let placed = Placed {
+        parts,
+        poses: &derived.poses,
+        ids: parts.faces.iter().map(|f| f.id).collect(),
+        centroids: rings
+            .iter()
+            .map(|r| {
+                scale(
+                    r.iter().fold([0.0; 3], |s, &x| add(s, x)),
+                    1.0 / r.len() as f64,
+                )
+            })
+            .collect(),
+        boxes: rings.iter().map(|r| box_of(r)).collect(),
+        joins: joins(parts),
+        rings,
+        normals,
+        planes,
+        plane_of,
+        facing,
+    };
 
-    // Levels, plane by plane.
-    let mut level = vec![0usize; nf];
-    let mut top = vec![0usize; derived.views.len()];
-    for (p, view) in derived.views.iter().enumerate() {
-        match levels(&view.members, &ids, &view.order) {
-            Ok(found) => {
-                for (f, l) in found {
-                    level[f] = l;
-                    top[p] = top[p].max(l);
-                }
-            }
-            Err(faces) => {
-                // No levels, so no overlap at one level to look for.
-                out.problems.push(Problem::Cycle { plane: p, faces });
-                continue;
-            }
+    // Edit's partition held to the oracle's.
+    let mut to_edit: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut to_own: BTreeMap<usize, usize> = BTreeMap::new();
+    for f in 0..nf {
+        let own = placed.plane_of[f];
+        let edit = derived.plane_of.get(f).copied().unwrap_or(0);
+        let a = *to_edit.entry(own).or_insert(edit);
+        let b = *to_own.entry(edit).or_insert(own);
+        if a != edit || b != own {
+            out.problems.push(Problem::Planes {
+                face: placed.ids[f],
+            });
         }
-        // Two faces of the plane at one level that overlap.
-        for (i, &f) in view.members.iter().enumerate() {
-            for &g in &view.members[i + 1..] {
-                if level[f] != level[g]
-                    || !convex::boxes_overlap(&view.boxes[f], &view.boxes[g], 0.0)
+    }
+
+    stacks(&placed, &mut out);
+    creases(&placed, bars, &mut out);
+    lines(&placed, bars, &mut out);
+    faces_apart(&placed, bars, &mut out);
+    out
+}
+
+/// Every plane's stacks: every overlap held by a side, the levels when the
+/// order is acyclic, and otherwise a cycle over a shared patch.
+fn stacks(placed: &Placed<'_>, out: &mut Realised) {
+    let nf = placed.ids.len();
+    let mut index = vec![0usize; nf];
+    for plane in &placed.planes {
+        for (i, &f) in plane.members.iter().enumerate() {
+            index[f] = i;
+        }
+    }
+    // The stored sides, as (lower, upper) by index in the plane.
+    let mut relations: Vec<Vec<(usize, usize)>> = vec![Vec::new(); placed.planes.len()];
+    for &(lo, hi) in placed.parts.order.keys() {
+        let (Some(f), Some(g)) = (
+            placed.parts.face_position(lo),
+            placed.parts.face_position(hi),
+        ) else {
+            continue;
+        };
+        let Some(f_above) = placed.above(f, g) else {
+            continue;
+        };
+        let (upper, lower) = if f_above { (f, g) } else { (g, f) };
+        relations[placed.plane_of[f]].push((index[lower], index[upper]));
+    }
+    // Images in each plane, counter-clockwise.
+    let images: Vec<Vec<Point>> = (0..nf)
+        .map(|f| {
+            let plane = &placed.planes[placed.plane_of[f]];
+            let mut image: Vec<Point> = placed.rings[f].iter().map(|&x| plane.to_2d(x)).collect();
+            if !placed.facing[f] {
+                image.reverse();
+            }
+            image
+        })
+        .collect();
+    let boxes: Vec<[f64; 4]> = images
+        .iter()
+        .map(|p| {
+            p.iter().fold(
+                [
+                    f64::INFINITY,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::NEG_INFINITY,
+                ],
+                |b, q| {
+                    [
+                        b[0].min(q[0]),
+                        b[1].min(q[1]),
+                        b[2].max(q[0]),
+                        b[3].max(q[1]),
+                    ]
+                },
+            )
+        })
+        .collect();
+    for (p, plane) in placed.planes.iter().enumerate() {
+        let members = &plane.members;
+        let n = members.len();
+        let mut ups = vec![Bits::new(n); n];
+        let mut downs = vec![Bits::new(n); n];
+        let mut below = vec![0usize; n];
+        for &(lower, upper) in &relations[p] {
+            ups[lower].insert(upper);
+            downs[upper].insert(lower);
+            below[upper] += 1;
+        }
+        // Every overlap holds a side: a sweep on the boxes' x.
+        let mut by_x: Vec<usize> = (0..n).collect();
+        by_x.sort_by(|&i, &j| boxes[members[i]][0].total_cmp(&boxes[members[j]][0]));
+        for (rank, &i) in by_x.iter().enumerate() {
+            let f = members[i];
+            for &j in &by_x[rank + 1..] {
+                let g = members[j];
+                if boxes[g][0] > boxes[f][2] {
+                    break;
+                }
+                if boxes[g][1] > boxes[f][3]
+                    || boxes[f][1] > boxes[g][3]
+                    || placed.above(f, g).is_some()
                 {
                     continue;
                 }
-                let depth = convex::penetration(&view.images[f], &view.images[g]);
+                let depth = penetration(&images[f], &images[g]);
                 if depth > TOL {
-                    out.problems.push(Problem::Overlap {
+                    out.problems.push(Problem::Unordered {
                         plane: p,
-                        faces: (ids[f], ids[g]),
+                        faces: (placed.ids[f], placed.ids[g]),
                         depth,
                     });
                 }
             }
         }
-    }
-    if out
-        .problems
-        .iter()
-        .any(|p| matches!(p, Problem::Cycle { .. }))
-    {
-        return out;
-    }
-    out.max_level = top.iter().copied().max().unwrap_or(0);
-    out.levels = level.clone();
-    let height = |f: usize| (level[f] + 1) as f64 * t.layer;
-    let lift = |f: usize, q: Point, off: f64| -> Vec3 {
-        let view = &derived.views[derived.plane_of[f]];
-        add(view.frame.to_3d(q), scale(view.frame.up, off))
-    };
-
-    // Each face's ring and how each of its edges meets the paper.
-    let rings: Vec<Ring> = (0..nf).map(|f| plane_ring(parts, derived, f)).collect();
-    let centroid = |f: usize| -> Point {
-        let r = &rings[f].points;
-        let n = r.len() as f64;
-        let s = r.iter().fold([0.0, 0.0], |s, p| [s[0] + p[0], s[1] + p[1]]);
-        [s[0] / n, s[1] / n]
-    };
-    let join_of = |f: usize, k: usize, a: Point, b: Point| -> (Join, Option<usize>) {
-        if parts.creases[k].kind == CreaseKind::Border {
-            return (Join::Border, None);
-        }
-        let Some(g) = topology.across(k, f) else {
-            return (Join::Border, None);
-        };
-        if derived.plane_of[g] != derived.plane_of[f] {
-            return (Join::Hinge, Some(g));
-        }
-        let Some(m) = inward(a, b) else {
-            return (Join::Border, None);
-        };
-        let side = |c: Point| (c[0] - a[0]) * m[0] + (c[1] - a[1]) * m[1];
-        if side(centroid(f)) * side(centroid(g)) > 0.0 {
-            (Join::Bend, Some(g))
-        } else {
-            (Join::Step, Some(g))
-        }
-    };
-    // A bend's distance inside its line, by the levels it spans: the more
-    // it wraps, the nearer the line.
-    let bend_at = |f: usize, g: usize| -> f64 {
-        let p = derived.plane_of[f];
-        let span = level[f].abs_diff(level[g]) as f64;
-        2.0 * t.bend - t.bend * span / (top[p] + 1) as f64
-    };
-    let step_at = 0.1 * t.bend;
-
-    let mut polys: Vec<Poly> = Vec::new();
-    // The zero-thickness faces, for face against face.
-    let mut flat_faces: Vec<Option<Poly>> = Vec::with_capacity(nf);
-    // Every corner of every face: where it is, and its two neighbours.
-    let mut corners: Vec<(Vec3, Vec3, Vec3)> = Vec::new();
-    for f in 0..nf {
-        let ring = &rings[f];
-        let n = ring.points.len();
-        let up = derived.views[derived.plane_of[f]].frame.up;
-        let flat: Vec<Vec3> = ring.points.iter().map(|&q| lift(f, q, 0.0)).collect();
-        for (i, &x) in flat.iter().enumerate() {
-            corners.push((x, flat[(i + n - 1) % n], flat[(i + 1) % n]));
-        }
-        flat_faces.push(poly(Piece::Face(ids[f]), flat, [f, f], Some(up)));
-        let amounts: Vec<f64> = (0..n)
-            .map(|i| {
-                let (a, b) = (ring.points[i], ring.points[(i + 1) % n]);
-                match join_of(f, ring.creases[i], a, b) {
-                    (Join::Bend, Some(g)) => bend_at(f, g),
-                    (Join::Step, _) => step_at,
-                    _ => t.inset,
+        // Levels: the longest chain below.
+        let mut level = vec![0usize; n];
+        let mut left = below;
+        let mut queue: VecDeque<usize> = (0..n).filter(|&i| left[i] == 0).collect();
+        let mut done = 0;
+        while let Some(i) = queue.pop_front() {
+            done += 1;
+            let next = level[i] + 1;
+            for j in ups[i].iter() {
+                level[j] = level[j].max(next);
+                left[j] -= 1;
+                if left[j] == 0 {
+                    queue.push_back(j);
                 }
-            })
-            .collect();
-        if let Some(shrunk) = shrink(&ring.points, &amounts) {
-            let lifted: Vec<Vec3> = shrunk.iter().map(|&q| lift(f, q, height(f))).collect();
-            if let Some(face) = poly(Piece::Face(ids[f]), lifted, [f, f], Some(up)) {
-                polys.push(face);
             }
         }
-    }
-
-    // Connectors, one per crease.
-    for (k, crease) in parts.creases.iter().enumerate() {
-        let [f, g] = match topology.crease_faces[k][..] {
-            [f, g] => [f, g],
-            _ => continue,
+        if done == n {
+            for (i, &f) in members.iter().enumerate() {
+                out.levels[f] = level[i];
+                out.max_level = out.max_level.max(level[i]);
+            }
+            continue;
+        }
+        // A cycle: is there one over a shared patch? Within one patch every
+        // two faces overlap, so their sides form a tournament, and a cyclic
+        // tournament has a cyclic triple: three faces sharing the patch.
+        let shared_cycle = 'search: {
+            for a in (0..n).filter(|&i| left[i] > 0) {
+                for b in ups[a].iter().filter(|&b| b > a && left[b] > 0) {
+                    // c above b and below a.
+                    for c in ups[b].both(&downs[a]).filter(|&c| c > a) {
+                        let (fa, fb, fc) = (members[a], members[b], members[c]);
+                        let shared = clip_ccw(&clip_ccw(&images[fa], &images[fb]), &images[fc]);
+                        if width(&shared) > TOL {
+                            break 'search Some(vec![
+                                placed.ids[fa],
+                                placed.ids[fb],
+                                placed.ids[fc],
+                            ]);
+                        }
+                    }
+                }
+            }
+            None
         };
+        match shared_cycle {
+            Some(faces) => out.problems.push(Problem::Cycle { plane: p, faces }),
+            None => out.cyclic_planes += 1,
+        }
+    }
+}
+
+/// Each crease held to its kind.
+fn creases(placed: &Placed<'_>, bars: Bars, out: &mut Realised) {
+    let parts = placed.parts;
+    for (k, crease) in parts.creases.iter().enumerate() {
         if crease.kind == CreaseKind::Border {
             continue;
         }
-        // The crease's ends in a face's plane, and the inward normal there.
-        let ends = |h: usize| -> Option<(Point, Point, Point)> {
-            let iso = derived.views[derived.plane_of[h]].isometries[h];
-            let [a, b] = crease
-                .vertices
-                .map(|v| iso.apply(parts.vertices[v.index()]));
-            // Inward for h: toward its centroid.
-            let m = inward(a, b)?;
-            let c = centroid(h);
-            let sign = if (c[0] - a[0]) * m[0] + (c[1] - a[1]) * m[1] >= 0.0 {
-                1.0
-            } else {
-                -1.0
-            };
-            Some((a, b, [m[0] * sign, m[1] * sign]))
+        let [f, g] = match placed.joins[k][..] {
+            [f, g] => [f, g],
+            _ => continue,
         };
-        let (Some((fa, fb, fm)), Some((ga, gb, gm))) = (ends(f), ends(g)) else {
+        let edge = crease.id;
+        let open = parts.open.get(&edge).copied();
+        let a = placed.poses[f].apply2(parts.vertices[crease.vertices[0].index()]);
+        let b = placed.poses[f].apply2(parts.vertices[crease.vertices[1].index()]);
+        let Some(d) = unit(sub(b, a)) else { continue };
+        let side = |h: usize| {
+            let q = cross(placed.planes[placed.plane_of[h]].up, d);
+            dot(q, sub(placed.centroids[h], a)) > 0.0
+        };
+        let problem = |detail: String| Problem::Hinge { edge, detail };
+        if placed.plane_of[f] == placed.plane_of[g] {
+            match (crease.kind, open) {
+                (_, Some(m)) => out.problems.push(problem(format!(
+                    "open at {}° but its faces lie in one plane",
+                    angle::degrees(i64::from(m))
+                ))),
+                (CreaseKind::Flat(_), None) => {
+                    if side(f) == side(g) || placed.facing[f] != placed.facing[g] {
+                        out.problems
+                            .push(problem("flat, but its faces lie folded together".into()));
+                    }
+                }
+                (CreaseKind::Folded(letter), None) => {
+                    if side(f) != side(g) || placed.facing[f] == placed.facing[g] {
+                        out.problems
+                            .push(problem("folded flat, but its faces lie open".into()));
+                    } else if let Some(f_above) = placed.above(f, g) {
+                        // Valley when the face whose front looks up lies below.
+                        let up_below = if placed.facing[f] { !f_above } else { f_above };
+                        let turned = if up_below {
+                            Letter::Valley
+                        } else {
+                            Letter::Mountain
+                        };
+                        if letter != turned {
+                            out.problems.push(Problem::Letter { edge });
+                        }
+                    }
+                }
+                (CreaseKind::Border, None) => {}
+            }
+            continue;
+        }
+        let (CreaseKind::Folded(letter), Some(m)) = (crease.kind, open) else {
+            out.problems.push(problem(format!(
+                "{:?} with no open angle, but its faces lie in two planes",
+                crease.kind
+            )));
             continue;
         };
-        let at = |q: Point, m: Point, d: f64| [q[0] + m[0] * d, q[1] + m[1] * d];
-        let (fa_, fb_) = (fa, fb);
-        let (join, _) = join_of(f, k, fa_, fb_);
-        let id = crease.id;
-        let built = match join {
-            // A straight strip between the two pulled-back edges. Real paper
-            // runs on at its face's height to the line and turns there; the
-            // strip cuts that corner, so it crosses paper of its faces'
-            // planes that folds or ends on the same line near it — a
-            // limitation, counted apart by `exit4_random_3d_folds_on_3d_parents`.
-            // (Running each face on to the line instead stacks a stack's
-            // hinges up at the line, where they then cross each other: a
-            // hinge turn needs a bend's nesting offsets, not built here.)
-            Join::Hinge => poly(
-                Piece::Hinge(id),
-                vec![
-                    lift(f, at(fa, fm, t.inset), height(f)),
-                    lift(f, at(fb, fm, t.inset), height(f)),
-                    lift(g, at(gb, gm, t.inset), height(g)),
-                    lift(g, at(ga, gm, t.inset), height(g)),
-                ],
-                [f, g],
-                None,
-            ),
-            Join::Bend => {
-                // The letter the bend turns by: valley when the face whose
-                // front looks up lies below.
-                let view = &derived.views[derived.plane_of[f]];
-                let (up, other) = if view.isometries[f].front_up() {
-                    (f, g)
-                } else {
-                    (g, f)
-                };
-                let turned = if level[up] < level[other] {
-                    crate::pattern::Letter::Valley
-                } else {
-                    crate::pattern::Letter::Mountain
-                };
-                if crease.kind != CreaseKind::Folded(turned) {
-                    out.problems.push(Problem::Letter { edge: id });
-                }
-                let d = bend_at(f, g);
-                poly(
-                    Piece::Bend(id),
-                    vec![
-                        lift(f, at(fa, fm, d), height(f)),
-                        lift(f, at(fb, fm, d), height(f)),
-                        lift(f, at(fb, fm, d), height(g)),
-                        lift(f, at(fa, fm, d), height(g)),
-                    ],
-                    [f, g],
-                    None,
-                )
-            }
-            Join::Step => poly(
-                Piece::Step(id),
-                vec![
-                    lift(f, at(fa, fm, step_at), height(f)),
-                    lift(f, at(fb, fm, step_at), height(f)),
-                    lift(f, at(fb, gm, step_at), height(g)),
-                    lift(f, at(fa, gm, step_at), height(g)),
-                ],
-                [f, g],
-                None,
-            ),
-            Join::Border => None,
+        let (nf_, ng) = (placed.normals[f], placed.normals[g]);
+        let measured = norm(cross(nf_, ng)).atan2(dot(nf_, ng)).to_degrees();
+        let stored = angle::degrees(i64::from(m));
+        if (measured - stored).abs() > bars.hinge_degrees {
+            out.problems.push(problem(format!(
+                "open at {stored}°, but its faces are {measured}° apart"
+            )));
+        }
+        // Valley: g lies on f's front side.
+        let toward = dot(nf_, sub(placed.centroids[g], a));
+        let turned = if toward > 0.0 {
+            Letter::Valley
+        } else {
+            Letter::Mountain
         };
-        if let Some(c) = built {
-            polys.push(c);
+        if toward.abs() > 1e-9 && letter != turned {
+            out.problems
+                .push(problem(format!("{letter:?}, but it turns {turned:?}")));
         }
     }
-    out.pieces = polys.len();
-    // Debugging: `SPIKE3D_PIECES=e77,f39` prints those pieces' rings.
-    if let Ok(wanted) = std::env::var("SPIKE3D_PIECES") {
-        for p in &polys {
-            let name = match p.piece {
-                Piece::Face(id) => format!("f{}", id.0),
-                Piece::Bend(e) | Piece::Step(e) | Piece::Hinge(e) => format!("e{}", e.0),
+}
+
+/// The strands at every line, and every two that share a stretch of one,
+/// compared.
+fn lines(placed: &Placed<'_>, bars: Bars, out: &mut Realised) {
+    let parts = placed.parts;
+    let mut segments: Vec<Segment> = Vec::new();
+    for (k, crease) in parts.creases.iter().enumerate() {
+        if crease.kind == CreaseKind::Border {
+            continue;
+        }
+        let [f, g] = match placed.joins[k][..] {
+            [f, g] => [f, g],
+            _ => continue,
+        };
+        let [a, b] = crease
+            .vertices
+            .map(|v| placed.poses[f].apply2(parts.vertices[v.index()]));
+        if let Some(s) = segment(k, [f, g], a, b) {
+            segments.push(s);
+        }
+    }
+    let m = segments.len();
+    // One line per group of creases on it: a sweep on the feet, then each
+    // pair's ends held to the other's line.
+    let key = |s: &Segment| dot(s.foot, [0.6, 0.48, 0.64]);
+    let mut by_key: Vec<usize> = (0..m).collect();
+    by_key.sort_by(|&i, &j| key(&segments[i]).total_cmp(&key(&segments[j])));
+    let mut parent: Vec<usize> = (0..m).collect();
+    for (rank, &i) in by_key.iter().enumerate() {
+        for &j in &by_key[rank + 1..] {
+            if key(&segments[j]) - key(&segments[i]) > 0.01 {
+                break;
+            }
+            let (s, t) = (&segments[i], &segments[j]);
+            let on = |x: &Segment, y: &Segment| {
+                off_line(y.a, x.a, x.d) <= bars.line && off_line(y.b, x.a, x.d) <= bars.line
             };
-            if wanted.split(',').any(|w| w == name) {
-                eprintln!(
-                    "piece {:?} normal {:?} ring {:?}",
-                    p.piece, p.normal, p.ring
-                );
+            if on(s, t) && on(t, s) {
+                let (ri, rj) = (find(&mut parent, i), find(&mut parent, j));
+                if ri != rj {
+                    parent[ri.max(rj)] = ri.min(rj);
+                }
             }
         }
     }
+    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for i in 0..m {
+        let r = find(&mut parent, i);
+        groups.entry(r).or_default().push(i);
+    }
+    let mut crossings = 0usize;
+    for members in groups.values() {
+        // The longest crease gives the line.
+        let Some(&longest) = members.iter().max_by(|&&i, &&j| {
+            let len = |s: &Segment| norm(sub(s.b, s.a));
+            len(&segments[i]).total_cmp(&len(&segments[j]))
+        }) else {
+            continue;
+        };
+        let (p, d) = (segments[longest].a, segments[longest].d);
+        let seed = if d[0].abs() < 0.9 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        let Some(e1) = unit(sub(seed, scale(d, dot(seed, d)))) else {
+            continue;
+        };
+        let e2 = cross(d, e1);
+        let param = |x: Vec3| dot(sub(x, p), d);
+        // The end of a strand on face `h`'s plane, on the side `along` says.
+        let end = |h: usize, along: bool| -> Option<End> {
+            let plane = placed.plane_of[h];
+            let q = unit(cross(placed.planes[plane].up, d))?;
+            let arm = if along { q } else { scale(q, -1.0) };
+            Some(End {
+                face: h,
+                plane,
+                along,
+                theta: dot(arm, e2).atan2(dot(arm, e1)),
+            })
+        };
+        let along = |h: usize| {
+            let q = cross(placed.planes[placed.plane_of[h]].up, d);
+            dot(q, sub(placed.centroids[h], p)) > 0.0
+        };
+        let mut strands: Vec<Strand> = Vec::new();
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        let mut on_line: BTreeSet<usize> = BTreeSet::new();
+        for &i in members {
+            let s = &segments[i];
+            let [f, g] = s.faces;
+            on_line.insert(f);
+            on_line.insert(g);
+            let (Some(ef), Some(eg)) = (end(f, along(f)), end(g, along(g))) else {
+                continue;
+            };
+            let edge = parts.creases[s.k].id;
+            let piece = if ef.plane != eg.plane {
+                Piece::Hinge(edge)
+            } else if ef.along == eg.along {
+                Piece::Bend(edge)
+            } else {
+                Piece::Step(edge)
+            };
+            let (t0, t1) = (param(s.a), param(s.b));
+            lo = lo.min(t0.min(t1));
+            hi = hi.max(t0.max(t1));
+            strands.push(Strand {
+                piece,
+                ends: [ef, eg],
+                from: t0.min(t1),
+                to: t0.max(t1),
+            });
+        }
+        if strands.is_empty() {
+            continue;
+        }
+        // Tortillas: faces of a plane holding the line whose inside it runs
+        // through.
+        let (x0, x1) = (add(p, scale(d, lo)), add(p, scale(d, hi)));
+        let extent = box_of(&[x0, x1]);
+        for plane in &placed.planes {
+            if dot(plane.up, d).abs() > 1e-6
+                || plane.off(x0).abs() > bars.line
+                || plane.off(x1).abs() > bars.line
+            {
+                continue;
+            }
+            for &h in &plane.members {
+                if on_line.contains(&h) || !boxes_meet3(&placed.boxes[h], &extent, TOL) {
+                    continue;
+                }
+                let Some((t0, t1)) = clip_inside(&placed.rings[h], placed.normals[h], p, d, TOL)
+                else {
+                    continue;
+                };
+                if t1 - t0 <= TOL || t1 <= lo || t0 >= hi {
+                    continue;
+                }
+                let (Some(e0), Some(e1_)) = (end(h, true), end(h, false)) else {
+                    continue;
+                };
+                strands.push(Strand {
+                    piece: Piece::Face(placed.ids[h]),
+                    ends: [e0, e1_],
+                    from: t0,
+                    to: t1,
+                });
+            }
+        }
+        out.pieces += strands.len();
+        if strands.len() < 2 {
+            continue;
+        }
+        out.lines += 1;
+        // Every two strands sharing a stretch of the line.
+        let mut by_from: Vec<usize> = (0..strands.len()).collect();
+        by_from.sort_by(|&i, &j| strands[i].from.total_cmp(&strands[j].from));
+        for (rank, &i) in by_from.iter().enumerate() {
+            for &j in &by_from[rank + 1..] {
+                let (a, b) = (&strands[i], &strands[j]);
+                if b.from >= a.to - TOL {
+                    break;
+                }
+                let (s, e) = (a.from.max(b.from), a.to.min(b.to));
+                if e - s <= TOL {
+                    continue;
+                }
+                out.tested += 1;
+                match interleave(a, b, &|f, g| placed.above(f, g)) {
+                    None => out.undecided += 1,
+                    Some(false) => {}
+                    Some(true) => {
+                        crossings += 1;
+                        out.line_crossings += 1;
+                        out.problems.push(Problem::Cross {
+                            pieces: (a.piece, b.piece),
+                            depth: e - s,
+                            at: add(p, scale(d, 0.5 * (s + e))),
+                        });
+                        if crossings >= MOST_CROSSINGS {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
-    let adjacent: BTreeSet<(usize, usize)> = topology
-        .crease_faces
+/// Whether two strands' chords cross: their ends, ordered around the line by
+/// arm angle and then along each arm by the stack, alternate. `None` when two
+/// ends on one arm belong to faces that hold no side.
+fn interleave(
+    a: &Strand,
+    b: &Strand,
+    above: &dyn Fn(usize, usize) -> Option<bool>,
+) -> Option<bool> {
+    use std::cmp::Ordering;
+    // Counter-clockwise about the line (from `e1` toward `e2 = d × e1`): by
+    // the arms' angles, and on one arm by height, which runs
+    // counter-clockwise on the arm `up × d` (its up is a quarter turn on) and
+    // clockwise on the other.
+    let order = |x: &End, y: &End| -> Option<Ordering> {
+        if x.plane == y.plane && x.along == y.along {
+            if x.face == y.face {
+                return Some(Ordering::Equal);
+            }
+            let x_above = above(x.face, y.face)?;
+            Some(if x_above == x.along {
+                Ordering::Greater
+            } else {
+                Ordering::Less
+            })
+        } else {
+            Some(x.theta.total_cmp(&y.theta))
+        }
+    };
+    let ends = [
+        (0u8, a.ends[0]),
+        (0, a.ends[1]),
+        (1, b.ends[0]),
+        (1, b.ends[1]),
+    ];
+    let mut sorted: Vec<(u8, End)> = Vec::with_capacity(4);
+    for item in ends {
+        let mut at = sorted.len();
+        for (i, other) in sorted.iter().enumerate() {
+            match order(&item.1, &other.1)? {
+                Ordering::Less => {
+                    at = i;
+                    break;
+                }
+                // Two strands with an end in common touch there; they do not
+                // cross.
+                Ordering::Equal if item.0 != other.0 => return Some(false),
+                _ => {}
+            }
+        }
+        sorted.insert(at, item);
+    }
+    Some(sorted[0].0 == sorted[2].0 && sorted[1].0 == sorted[3].0 && sorted[0].0 != sorted[1].0)
+}
+
+/// Faces of two planes that do not share a crease, compared as
+/// zero-thickness paper.
+fn faces_apart(placed: &Placed<'_>, bars: Bars, out: &mut Realised) {
+    let nf = placed.ids.len();
+    let mut corners: Vec<(Vec3, Vec3, Vec3)> = Vec::new();
+    let mut polys: Vec<Poly> = Vec::with_capacity(nf);
+    for f in 0..nf {
+        let ring = &placed.rings[f];
+        let n = ring.len();
+        for (i, &x) in ring.iter().enumerate() {
+            corners.push((x, ring[(i + n - 1) % n], ring[(i + 1) % n]));
+        }
+        polys.push(Poly {
+            piece: Piece::Face(placed.ids[f]),
+            ring: ring.clone(),
+            normal: placed.normals[f],
+            lo: placed.boxes[f].0,
+            hi: placed.boxes[f].1,
+        });
+    }
+    let adjacent: BTreeSet<(usize, usize)> = placed
+        .joins
         .iter()
         .filter_map(|pair| match pair[..] {
             [f, g] => Some((f.min(g), f.max(g))),
             _ => None,
         })
         .collect();
-    let vertices = vertex_clearances(&corners, t);
+    let vertices = vertex_clearances(&corners, bars);
     let clear = |from: Vec3, to: Vec3| outside_vertices(&vertices, from, to);
-    let far = |x: Vec3| vertices.iter().all(|&(c, r)| norm(sub(x, c)) > r);
-
-    // Face against face, as zero-thickness paper, in two planes.
     for f in 0..nf {
         for g in f + 1..nf {
-            if derived.plane_of[f] == derived.plane_of[g] || adjacent.contains(&(f, g)) {
+            if placed.plane_of[f] == placed.plane_of[g] || adjacent.contains(&(f, g)) {
                 continue;
             }
-            let (Some(a), Some(b)) = (&flat_faces[f], &flat_faces[g]) else {
-                continue;
-            };
+            let (a, b) = (&polys[f], &polys[g]);
             if !boxes_meet(a, b, TOL) {
                 continue;
             }
@@ -661,56 +1126,27 @@ pub fn realise(parts: &SpatialParts, derived: &Derived, t: Thickness) -> Realise
             }
         }
     }
+    out.pieces += nf;
+}
 
-    // Every pair with a connector, in the thick realisation: sweep on x.
-    let mut by_x: Vec<usize> = (0..polys.len()).collect();
-    by_x.sort_by(|&i, &j| polys[i].lo[0].total_cmp(&polys[j].lo[0]));
-    for (rank, &i) in by_x.iter().enumerate() {
-        for &j in &by_x[rank + 1..] {
-            let (a, b) = (&polys[i], &polys[j]);
-            if b.lo[0] > a.hi[0] + t.tol {
-                break;
-            }
-            let (a_face, b_face) = (
-                matches!(a.piece, Piece::Face(_)),
-                matches!(b.piece, Piece::Face(_)),
-            );
-            if a_face && b_face {
-                continue;
-            }
-            // A piece and the faces it joins meet along an edge by
-            // construction. Two connectors of one face's edges meet only
-            // at the edges' common vertex in real paper, since a face is
-            // convex and each bend wraps its own edge; here they stand just
-            // inside their lines, which inside a thin face run close beside
-            // each other for a long way, so they are not compared.
-            let shares = a.owners.iter().any(|o| b.owners.contains(o));
-            if shares {
-                continue;
-            }
-            if !boxes_meet(a, b, t.tol) {
-                continue;
-            }
-            out.tested += 1;
-            if let Some((depth, at)) = thick_meet(a, b, t, &clear, &far) {
-                out.problems.push(Problem::Cross {
-                    pieces: (a.piece, b.piece),
-                    depth,
-                    at,
-                });
-            }
-        }
-    }
-    out
+/// A convex planar polygon in the model frame, counter-clockwise about its
+/// unit normal.
+#[derive(Debug, Clone)]
+struct Poly {
+    piece: Piece,
+    ring: Vec<Vec3>,
+    normal: Vec3,
+    lo: Vec3,
+    hi: Vec3,
 }
 
 /// Each point where face corners meet (corners within 1e-9 are one point,
 /// whatever face or layer they belong to), with how far from it the
 /// realisation is not resolved: the clearance, or more where two edges
-/// leave it at a small angle α, since strips pulled back by the inset beside
-/// them only part at 4·inset/sin(α/2) (capped at 0.02). Edges along one line
-/// (α under 1e-6) are not a fan.
-fn vertex_clearances(corners: &[(Vec3, Vec3, Vec3)], t: Thickness) -> Vec<(Vec3, f64)> {
+/// leave it at a small angle α, since paper beside them only parts at
+/// 4·inset/sin(α/2) (capped at 0.02). Edges along one line (α under 1e-6)
+/// are not a fan.
+fn vertex_clearances(corners: &[(Vec3, Vec3, Vec3)], bars: Bars) -> Vec<(Vec3, f64)> {
     let mut order: Vec<usize> = (0..corners.len()).collect();
     order.sort_by(|&i, &j| corners[i].0[0].total_cmp(&corners[j].0[0]));
     let mut done = vec![false; corners.len()];
@@ -743,9 +1179,9 @@ fn vertex_clearances(corners: &[(Vec3, Vec3, Vec3)], t: Thickness) -> Vec<(Vec3,
         }
         let half = (0.5 * least).sin();
         let radius = if half > 0.0 {
-            (4.0 * t.inset / half).clamp(t.vertex_clearance, 0.02)
+            (4.0 * bars.inset / half).clamp(bars.vertex_clearance, 0.02)
         } else {
-            t.vertex_clearance
+            bars.vertex_clearance
         };
         out.push((at, radius));
     }
@@ -861,8 +1297,7 @@ fn inside_by(ring: &[Vec3], normal: Vec3, x: Vec3) -> f64 {
 
 /// Two polygons in two planes cross: each straddles the other's plane, the
 /// two sections overlap, and the overlap's middle (away from vertices) is
-/// inside both by more than `tol`. Parallel polygons are left to the
-/// coplanar test.
+/// inside both by more than `tol`. Parallel polygons are never compared here.
 fn section_cross(
     a: &Poly,
     b: &Poly,
@@ -898,171 +1333,87 @@ fn section_cross(
     (depth > tol).then_some((depth, mid))
 }
 
-/// Two pieces of the thick realisation meet: coplanar ones overlap, others
-/// cross.
-fn thick_meet(
-    a: &Poly,
-    b: &Poly,
-    t: Thickness,
-    clear: &dyn Fn(Vec3, Vec3) -> Option<(f64, f64)>,
-    far: &dyn Fn(Vec3) -> bool,
-) -> Option<(f64, Vec3)> {
-    let along = cross(a.normal, b.normal);
-    if norm(along) > 1e-9 {
-        return section_cross(a, b, t.tol, clear);
-    }
-    // Parallel: apart, or in one plane. In one plane only when every corner
-    // of each lies within `tol` of the other's plane: a strip's normal can
-    // tilt by its rounding over its few-layer width, which measured at a
-    // far corner of a face would hide a gap of a layer; a face's is exact.
-    let off = |p: &Poly, q: &Poly| {
-        q.ring
-            .iter()
-            .map(|&x| dot(p.normal, sub(x, p.ring[0])).abs())
-            .fold(0.0, f64::max)
-    };
-    if off(a, b) > t.tol || off(b, a) > t.tol {
-        return None;
-    }
-    let seed = if a.normal[0].abs() < 0.9 {
-        [1.0, 0.0, 0.0]
-    } else {
-        [0.0, 1.0, 0.0]
-    };
-    let e1 = unit(sub(seed, scale(a.normal, dot(seed, a.normal))))?;
-    let e2 = cross(a.normal, e1);
-    let flat = |ring: &[Vec3]| -> Vec<Point> {
-        let mut out: Vec<Point> = ring
-            .iter()
-            .map(|&x| [dot(sub(x, a.ring[0]), e1), dot(sub(x, a.ring[0]), e2)])
-            .collect();
-        if convex::signed_area(&out) < 0.0 {
-            out.reverse();
-        }
-        out
-    };
-    let (pa, pb) = (flat(&a.ring), flat(&b.ring));
-    // The pieces are a few layers thin, below the edge length the shared 2D
-    // helpers skip, so the overlap is measured here with no such filter.
-    let depth = sat_depth(&pa, &pb);
-    if depth <= t.tol {
-        return None;
-    }
-    // Not counted when the overlap lies wholly near vertices: its corners,
-    // the middles of its sides and its middle (a long strip between two
-    // vertices has its corners at both ends and its middle far from both).
-    let overlap = clip_ccw(&pa, &pb);
-    let back = |q: Point| add(a.ring[0], add(scale(e1, q[0]), scale(e2, q[1])));
-    let n = overlap.len();
-    let mut probes: Vec<Point> = overlap.clone();
-    for i in 0..n {
-        let (p, q) = (overlap[i], overlap[(i + 1) % n]);
-        probes.push([0.5 * (p[0] + q[0]), 0.5 * (p[1] + q[1])]);
-    }
-    if n > 0 {
-        let s = overlap
-            .iter()
-            .fold([0.0, 0.0], |s, p| [s[0] + p[0], s[1] + p[1]]);
-        probes.push([s[0] / n as f64, s[1] / n as f64]);
-    }
-    probes
-        .iter()
-        .map(|&q| back(q))
-        .find(|&x| far(x))
-        .map(|x| (depth, x))
-}
-
-/// The least overlap of two counter-clockwise convex polygons' projections
-/// over every edge normal of both: positive when they overlap, by about the
-/// depth. No edge is skipped for being short.
-fn sat_depth(p: &[Point], q: &[Point]) -> f64 {
-    let mut depth = f64::INFINITY;
-    for poly in [p, q] {
-        let n = poly.len();
-        for i in 0..n {
-            let (a, b) = (poly[i], poly[(i + 1) % n]);
-            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-            let len = dx.hypot(dy);
-            if len <= 0.0 {
-                continue;
-            }
-            let axis = [-dy / len, dx / len];
-            let span = |r: &[Point]| {
-                r.iter()
-                    .map(|x| x[0] * axis[0] + x[1] * axis[1])
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
-                        (lo.min(v), hi.max(v))
-                    })
-            };
-            let ((p0, p1), (q0, q1)) = (span(p), span(q));
-            depth = depth.min(p1.min(q1) - p0.max(q0));
-        }
-    }
-    if depth.is_finite() { depth } else { 0.0 }
-}
-
-/// Sutherland–Hodgman: `subject` clipped to the counter-clockwise convex
-/// `window`, with no edge skipped for being short.
-fn clip_ccw(subject: &[Point], window: &[Point]) -> Vec<Point> {
-    let mut out: Vec<Point> = subject.to_vec();
-    let m = window.len();
-    for i in 0..m {
-        if out.is_empty() {
-            break;
-        }
-        let (a, b) = (window[i], window[(i + 1) % m]);
-        let side = |x: Point| (b[0] - a[0]) * (x[1] - a[1]) - (b[1] - a[1]) * (x[0] - a[0]);
-        let input = std::mem::take(&mut out);
-        let k = input.len();
-        for j in 0..k {
-            let (p, q) = (input[j], input[(j + 1) % k]);
-            let (sp, sq) = (side(p), side(q));
-            if sp >= 0.0 {
-                out.push(p);
-            }
-            if (sp >= 0.0) != (sq >= 0.0) {
-                let s = sp / (sp - sq);
-                out.push([p[0] + s * (q[0] - p[0]), p[1] + s * (q[1] - p[1])]);
-            }
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_ring_shrinks_by_each_edges_amount() {
-        let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-        let shrunk = shrink(&square, &[0.1, 0.2, 0.1, 0.0]).unwrap_or_default();
-        assert_eq!(shrunk.len(), 4);
-        let want = [[0.0, 0.1], [0.8, 0.1], [0.8, 0.9], [0.0, 0.9]];
-        for (p, q) in shrunk.iter().zip(want) {
-            assert!(
-                (p[0] - q[0]).abs() < 1e-12 && (p[1] - q[1]).abs() < 1e-12,
-                "{shrunk:?}"
-            );
+    fn end(face: usize, plane: usize, along: bool, theta: f64) -> End {
+        End {
+            face,
+            plane,
+            along,
+            theta,
         }
-        // A vertex on a straight side is not a corner.
-        let five = [[0.0, 0.0], [0.5, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-        let shrunk = shrink(&five, &[0.1, 0.3, 0.1, 0.1, 0.1]).unwrap_or_default();
-        assert_eq!(shrunk.len(), 4);
-        assert!((shrunk[0][1] - 0.1).abs() < 1e-12, "{shrunk:?}");
+    }
+
+    fn strand(ends: [End; 2]) -> Strand {
+        Strand {
+            piece: Piece::Bend(EdgeId(0)),
+            ends,
+            from: 0.0,
+            to: 1.0,
+        }
     }
 
     #[test]
-    fn a_cycle_has_no_levels() {
-        let ids = [FaceId(0), FaceId(1), FaceId(2)];
-        let mut order = oristudio_layer_order::LayerOrder::new();
-        let _ = order.set_above(ids[0], ids[1]);
-        let _ = order.set_above(ids[1], ids[2]);
+    fn two_tacos_on_one_side_cross_when_their_layers_interleave() {
+        // Four faces of one plane on one arm, stacked 0 < 1 < 2 < 3.
+        let above = |f: usize, g: usize| Some(f > g);
+        let on = |f| end(f, 0, true, 0.0);
+        let nested = (strand([on(0), on(3)]), strand([on(1), on(2)]));
+        let stacked = (strand([on(0), on(1)]), strand([on(2), on(3)]));
+        let crossed = (strand([on(0), on(2)]), strand([on(1), on(3)]));
+        assert_eq!(interleave(&nested.0, &nested.1, &above), Some(false));
+        assert_eq!(interleave(&stacked.0, &stacked.1, &above), Some(false));
+        assert_eq!(interleave(&crossed.0, &crossed.1, &above), Some(true));
+        // A face the line runs through, between a taco's layers, crosses it;
+        // one above both does not.
+        let pi = std::f64::consts::PI;
+        let tortilla = |f| strand([end(f, 0, true, 0.0), end(f, 0, false, pi)]);
+        let taco = strand([on(0), on(2)]);
+        assert_eq!(interleave(&taco, &tortilla(1), &above), Some(true));
+        assert_eq!(interleave(&taco, &tortilla(3), &above), Some(false));
+        // Two steps stacked the same way on both sides, and crossed.
+        let other = |f| end(f, 0, false, pi);
+        let steps = (strand([on(0), other(4)]), strand([on(1), other(5)]));
+        assert_eq!(interleave(&steps.0, &steps.1, &above), Some(false));
+        let swapped = (strand([on(0), other(5)]), strand([on(1), other(4)]));
+        assert_eq!(interleave(&swapped.0, &swapped.1, &above), Some(true));
+        // Faces on one arm with no side between them: undecided.
+        let none = |_: usize, _: usize| None;
+        assert_eq!(interleave(&crossed.0, &crossed.1, &none), None);
+    }
+
+    #[test]
+    fn a_hinge_wraps_a_taco_inside_its_corner_and_crosses_one_it_splits() {
+        // Plane 0's arm at angle 0, its up a quarter turn on (`along`): faces
+        // 0 < 1 < 2 < 3 there. A hinge from face 0 to plane 1's arm at 45°
+        // (inside the corner, up the stack) wraps a taco of 1 and 2; a hinge
+        // from face 1 splits a taco of 0 and 2.
+        let above = |f: usize, g: usize| (f < 10 && g < 10).then_some(f > g);
+        let on = |f| end(f, 0, true, 0.0);
+        let wall = end(10, 1, true, std::f64::consts::FRAC_PI_4);
+        let taco = strand([on(1), on(2)]);
         assert_eq!(
-            levels(&[0, 1, 2], &ids, &order).map(|l| l.values().copied().collect::<Vec<_>>()),
-            Ok(vec![2, 1, 0])
+            interleave(&strand([on(0), wall]), &taco, &above),
+            Some(false)
         );
-        let _ = order.set_above(ids[2], ids[0]);
-        assert!(levels(&[0, 1, 2], &ids, &order).is_err());
+        let split = strand([on(0), on(2)]);
+        assert_eq!(
+            interleave(&strand([on(1), wall]), &split, &above),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn the_least_width_and_the_overlap_depth_are_the_polygon_s() {
+        let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        assert!((width(&square) - 1.0).abs() < 1e-15);
+        let shifted = [[0.75, 0.0], [1.75, 0.0], [1.75, 1.0], [0.75, 1.0]];
+        assert!((penetration(&square, &shifted) - 0.25).abs() < 1e-15);
+        let apart = [[1.5, 0.0], [2.5, 0.0], [2.5, 1.0], [1.5, 1.0]];
+        assert!(penetration(&square, &apart) < 0.0);
+        let both = clip_ccw(&square, &shifted);
+        assert!((width(&both) - 0.25).abs() < 1e-15);
     }
 }

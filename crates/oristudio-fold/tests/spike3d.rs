@@ -7,6 +7,11 @@
 //! - Part 2: the named cases of criterion 3 (`exit3_*`, each asserting the
 //!   plan's verdict), the thick-layer half of criterion 4 (`exit4_*`, the
 //!   oracle in `src/spike3d/thick.rs`), and 3D folds on 3D parents.
+//! - Part 3: the oracle rebuilt so it excuses nothing, and held to the gate
+//!   on wrong 3D orders too (`exit4_thick_oracle_on_flipped_3d_orders`);
+//!   Edit's own 3D fold on the states made
+//!   (`exit4_edits_own_fold_of_the_states_made`); Edit's half asserted, not
+//!   only printed, census slivers included.
 //!
 //! The campaign is `campaign_digest`'s (`tests/random.rs`): seeds 2..6, 400
 //! sequences each, 12 steps, at most 160 faces. `SPIKE_SEQUENCES` limits the
@@ -70,6 +75,12 @@ struct EditTally {
     census_missing: usize,
     census_extra: usize,
     states_with_census_mismatch: usize,
+    /// Over the pairs of Fold's order Edit's census does not count: the
+    /// largest overlap area and the least penetration, in Fold's own flat
+    /// geometry (Edit's census bar is an area of 1e-9 of the span squared,
+    /// Fold's a penetration of `TOL`).
+    census_extra_worst_area: f64,
+    census_extra_least_penetration: f64,
     states_with_interleavings: usize,
     /// Validity 8b: states where Fold's order breaks a seed of Edit's
     /// forward constraints, leaves one unordered, or Edit finds a crossing.
@@ -79,6 +90,63 @@ struct EditTally {
 }
 
 impl EditTally {
+    fn new() -> EditTally {
+        EditTally {
+            census_extra_least_penetration: f64::INFINITY,
+            ..EditTally::default()
+        }
+    }
+
+    /// Edit's half of exit criterion 4 on every flat result judged, as
+    /// asserts: Edit's gate admits each, places every face within 1e-9 of
+    /// the fold's prediction and of the flat state's own isometries, measures
+    /// every crease at its angle, and its chord check and forward constraints
+    /// find nothing in Fold's order. Edit's census and Fold's order disagree
+    /// only on pairs Fold holds and Edit does not count, and each of those is
+    /// a sliver: Fold's penetration above `TOL`, Edit's area at most its bar
+    /// (1e-9 of the span squared, the span being 1).
+    fn assert_edit_half(&self, what: &str) {
+        let hinge_bar = oristudio_cp::folding3d::Fold3dTolerances::DEFAULT
+            .angle_radians
+            .to_degrees();
+        assert!(self.judged > 0, "{what}: nothing judged");
+        assert!(self.refused.is_empty(), "{what}: {:?}", self.refused);
+        assert!(
+            self.worst_prediction <= 1e-9,
+            "{what}: {:e}",
+            self.worst_prediction
+        );
+        assert!(
+            self.worst_placement <= 1e-9,
+            "{what}: {:e}",
+            self.worst_placement
+        );
+        assert!(
+            self.worst_hinge_degrees <= hinge_bar,
+            "{what}: {:e}",
+            self.worst_hinge_degrees
+        );
+        assert_eq!((self.crossings, self.unordered), (0, 0), "{what}");
+        assert_eq!(
+            self.states_forward_broken, 0,
+            "{what}: {:?}",
+            self.forward_examples
+        );
+        assert_eq!(self.census_missing, 0, "{what}");
+        if self.census_extra > 0 {
+            assert!(
+                self.census_extra_worst_area <= 1e-9,
+                "{what}: {:e}",
+                self.census_extra_worst_area
+            );
+            assert!(
+                self.census_extra_least_penetration > oristudio_fold::numerics::TOL,
+                "{what}: {:e}",
+                self.census_extra_least_penetration
+            );
+        }
+    }
+
     /// Edit's half of exit criterion 4 on one flat result.
     fn judge(&mut self, state: &State, predicted: &[Pose]) {
         match judge_flat(state) {
@@ -101,6 +169,17 @@ impl EditTally {
                 self.census_extra += judged.census_extra;
                 if judged.census_missing + judged.census_extra > 0 {
                     self.states_with_census_mismatch += 1;
+                }
+                for &(f, g) in &judged.census_extra_pairs {
+                    let (Some(p), Some(q)) = (state.face_image(f), state.face_image(g)) else {
+                        continue;
+                    };
+                    self.census_extra_worst_area = self
+                        .census_extra_worst_area
+                        .max(convex::signed_area(&convex::clip(p, q)).abs());
+                    self.census_extra_least_penetration = self
+                        .census_extra_least_penetration
+                        .min(convex::penetration(p, q));
                 }
                 if judged.crossings + judged.unordered > 0 {
                     self.states_with_interleavings += 1;
@@ -137,7 +216,7 @@ fn exit1_every_campaign_fold_at_180_is_the_flat_kernels() {
     let mut refused_same_code = 0usize;
     let mut mismatches: Vec<String> = Vec::new();
     let mut refusal_codes: BTreeMap<(String, String), usize> = BTreeMap::new();
-    let mut edit = EditTally::default();
+    let mut edit = EditTally::new();
     let started = std::time::Instant::now();
     campaign(|seed, sequence, step| {
         steps += 1;
@@ -225,7 +304,8 @@ fn exit1_every_campaign_fold_at_180_is_the_flat_kernels() {
     eprintln!(
         "exit 4 (Edit's half) on the {} flat results: refused {:?}; worst prediction vs Edit {:e}; \
          worst Edit vs the flat isometries {:e}; worst hinge {:e}°; \
-         interleavings {} crossings + {} unordered on {} states; census {} missing + {} extra on {} states",
+         interleavings {} crossings + {} unordered on {} states; census {} missing + {} extra on {} states \
+         (the extra pairs: overlap area at most {:e}, penetration at least {:e})",
         edit.judged,
         edit.refused,
         edit.worst_prediction,
@@ -237,13 +317,19 @@ fn exit1_every_campaign_fold_at_180_is_the_flat_kernels() {
         edit.census_missing,
         edit.census_extra,
         edit.states_with_census_mismatch,
+        edit.census_extra_worst_area,
+        edit.census_extra_least_penetration,
     );
     eprintln!(
         "validity 8b (Edit's forward constraints) on the same: {} seeds held against Fold's order; {} states broken {:?}",
         edit.forward_seeds, edit.states_forward_broken, edit.forward_examples
     );
     assert!(mismatches.is_empty(), "{} mismatches", mismatches.len());
-    assert_eq!(edit.states_forward_broken, 0);
+    // Every plain fold either lands bit for bit or is refused by both, with
+    // the flat kernel's code.
+    assert_eq!(landed_equal + both_refused, compared);
+    assert_eq!(refused_same_code, both_refused, "{refusal_codes:?}");
+    edit.assert_edit_half("exit 1");
 }
 
 /// The fold along a raised state's hinge: Π is the moved paper's plane,
@@ -319,6 +405,12 @@ struct RoundTrips {
     worst_raise_hinge: f64,
     most_faces: usize,
     most_planes: usize,
+    /// Over the pairs an `order_shape` refusal names (Fold's order holds
+    /// them, Edit's census does not): how many, the largest overlap area and
+    /// the least penetration, in the raised state's plane views.
+    sliver_pairs: usize,
+    sliver_worst_area: f64,
+    sliver_least_penetration: f64,
     examples: Vec<String>,
 }
 
@@ -329,14 +421,15 @@ struct RoundTrips {
 #[test]
 #[ignore = "spike: a campaign; run with --features spike3d --release --ignored"]
 fn exit2_raise_then_finish_or_return() {
-    let mut tally = RoundTrips::default();
+    let mut tally = RoundTrips {
+        sliver_least_penetration: f64::INFINITY,
+        ..RoundTrips::default()
+    };
     let mut rng = Rng::new(0x3d_f01d);
-    let mut edit = EditTally::default();
+    let mut edit = EditTally::new();
     // Exit 4's thick-layer half on every state this makes, and on the
     // raises the spike refuses.
     let mut thick_raised = OracleTally::default();
-    let mut thick_raised_hinge_strip = 0usize;
-    let mut raised_unexplained: Vec<String> = Vec::new();
     let mut thick_refused = OracleTally::default();
     let mut thick_flat = OracleTally::default();
     let started = std::time::Instant::now();
@@ -383,31 +476,15 @@ fn exit2_raise_then_finish_or_return() {
                     tally.most_faces = tally.most_faces.max(raised.parts().faces.len());
                     tally.most_planes = tally.most_planes.max(derived.views.len());
                     let realised = raised.thick();
-                    let hinge_strip = !realised.is_clean()
-                        && realised
-                            .problems
-                            .iter()
-                            .all(|p| hinge_strip_across_paper_at_its_line(&raised, p));
-                    if !realised.is_clean() && !hinge_strip {
-                        if raised_unexplained.len() < 3
-                            && std::env::var_os("SPIKE_DESCRIBE").is_some()
-                        {
-                            eprintln!(
-                                "{}{}",
-                                at("raised, flagged"),
-                                describe(raised.parts(), raised.derived(), &realised)
-                            );
-                        }
-                        if raised_unexplained.len() < 20 {
-                            raised_unexplained.push(format!(
-                                "{}: {:?}",
-                                at("raised"),
-                                realised.problems.first()
-                            ));
-                        }
-                    }
-                    if hinge_strip {
-                        thick_raised_hinge_strip += 1;
+                    if !realised.is_clean()
+                        && thick_raised.examples.len() < 3
+                        && std::env::var_os("SPIKE_DESCRIBE").is_some()
+                    {
+                        eprintln!(
+                            "{}{}",
+                            at("raised, flagged"),
+                            describe(raised.parts(), raised.derived(), &realised)
+                        );
                     }
                     thick_raised.add(&realised, || at("raised"));
                     (raised, report)
@@ -417,11 +494,32 @@ fn exit2_raise_then_finish_or_return() {
                     continue;
                 }
                 Err(refusal) => {
-                    if let Refusal3d::OrderShape { missing, .. } = &refusal {
-                        // Only ever pairs Edit's census does not count.
+                    let unchecked = spatial.fold3d_unchecked(&op3).ok();
+                    if let Refusal3d::OrderShape { missing, extra } = &refusal {
+                        // Only ever pairs Edit's census does not count, each a
+                        // sliver in the raised state's own plane views.
                         assert!(missing.is_empty(), "{}", at(&format!("{refusal}")));
+                        let Some(u) = &unchecked else {
+                            panic!("{}", at("no unchecked state"));
+                        };
+                        for &(f, g) in extra {
+                            let (Some(i), Some(j)) =
+                                (u.parts.face_position(f), u.parts.face_position(g))
+                            else {
+                                continue;
+                            };
+                            let view = &u.derived.views[u.derived.plane_of[i]];
+                            let (p, q) = (&view.images[i], &view.images[j]);
+                            tally.sliver_pairs += 1;
+                            tally.sliver_worst_area = tally
+                                .sliver_worst_area
+                                .max(convex::signed_area(&convex::clip(p, q)).abs());
+                            tally.sliver_least_penetration = tally
+                                .sliver_least_penetration
+                                .min(convex::penetration(p, q));
+                        }
                     }
-                    if let Ok(unchecked) = spatial.fold3d_unchecked(&op3) {
+                    if let Some(unchecked) = &unchecked {
                         thick_refused.add(&unchecked.thick(), || at("refused raise"));
                     }
                     *tally
@@ -542,7 +640,8 @@ fn exit2_raise_then_finish_or_return() {
     );
     eprintln!(
         "exit 4 (Edit's half): worst raise prediction vs Edit {:e}; worst finish/return prediction vs Edit {:e}; \
-         flat results judged {} refused {:?}, interleavings {} + {} on {} states, census {} + {} on {} states, worst hinge {:e}°",
+         flat results judged {} refused {:?}, interleavings {} + {} on {} states, census {} + {} on {} states \
+         (the extra pairs: overlap area at most {:e}, penetration at least {:e}), worst hinge {:e}°",
         tally.worst_raise_prediction,
         edit.worst_prediction,
         edit.judged,
@@ -553,7 +652,13 @@ fn exit2_raise_then_finish_or_return() {
         edit.census_missing,
         edit.census_extra,
         edit.states_with_census_mismatch,
+        edit.census_extra_worst_area,
+        edit.census_extra_least_penetration,
         edit.worst_hinge_degrees,
+    );
+    eprintln!(
+        "the raises refused as order_shape name {} pairs, all Fold's and not Edit's: overlap area at most {:e}, penetration at least {:e}",
+        tally.sliver_pairs, tally.sliver_worst_area, tally.sliver_least_penetration
     );
     eprintln!(
         "validity 8b on the finish/return results: {} seeds; {} states broken {:?}",
@@ -571,33 +676,53 @@ fn exit2_raise_then_finish_or_return() {
         ),
     ] {
         eprintln!(
-            "exit 4 (thick-layer oracle) on {name}: {} states, {} clean, problems {:?}; up to level {}, {} pieces, {} pairs tested",
-            t.states, t.clean, t.kinds, t.max_level, t.most_pieces, t.pairs_tested
+            "exit 4 (thick-layer oracle) on {name}: {} states, {} clean, problems {:?}; up to level {}, {} pieces, \
+             {} pairs tested, {} lines, {} undecided",
+            t.states,
+            t.clean,
+            t.kinds,
+            t.max_level,
+            t.most_pieces,
+            t.pairs_tested,
+            t.lines,
+            t.undecided
         );
         for e in &t.examples {
             eprintln!("    {e}");
         }
     }
-    eprintln!(
-        "  raised states flagged only as a hinge strip across paper of its plane folded or ending at its line (the oracle's limitation, `thick.rs`): {thick_raised_hinge_strip}"
-    );
-    for u in &raised_unexplained {
-        eprintln!("  raised and flagged otherwise: {u}");
-    }
-    eprintln!(
-        "  raised states flagged and not explained: {} of {}",
-        thick_raised.states - thick_raised.clean - thick_raised_hinge_strip,
-        thick_raised.states
+    // The oracle realises every state this makes, with nothing excused.
+    assert_eq!(
+        thick_raised.clean, thick_raised.states,
+        "{:?}",
+        thick_raised.examples
     );
     assert_eq!(
-        thick_raised.clean + thick_raised_hinge_strip,
-        thick_raised.states
+        thick_flat.clean, thick_flat.states,
+        "{:?}",
+        thick_flat.examples
     );
-    assert_eq!(thick_flat.clean, thick_flat.states);
+    assert_eq!(thick_raised.undecided + thick_flat.undecided, 0);
     // The criterion: every raise that is admitted finishes and returns to
     // the flat kernel's parts.
     assert_eq!(tally.finish_differ + tally.return_differ, 0);
     assert!(tally.finish_refused.is_empty() && tally.return_refused.is_empty());
+    // Edit's half on every raised state (each exists, so it passed Edit's
+    // gate and the hinges at Edit's bar) and on every finish and return.
+    assert!(
+        tally.worst_raise_prediction <= 1e-9,
+        "{:e}",
+        tally.worst_raise_prediction
+    );
+    assert!(
+        tally.worst_raise_hinge
+            <= oristudio_cp::folding3d::Fold3dTolerances::DEFAULT
+                .angle_radians
+                .to_degrees(),
+        "{:e}",
+        tally.worst_raise_hinge
+    );
+    edit.assert_edit_half("exit 2's finish and return results");
     // The one refusal of a raise the spike makes on this campaign is the
     // plan's validity 5 on a sliver pair: Fold's flat order holds pairs
     // (penetration above Fold's 1e-6) that Edit's census counts as touching
@@ -609,6 +734,18 @@ fn exit2_raise_then_finish_or_return() {
         "{:?}",
         tally.raise_refused
     );
+    if tally.sliver_pairs > 0 {
+        assert!(
+            tally.sliver_worst_area <= 1e-9,
+            "{:e}",
+            tally.sliver_worst_area
+        );
+        assert!(
+            tally.sliver_least_penetration > oristudio_fold::numerics::TOL,
+            "{:e}",
+            tally.sliver_least_penetration
+        );
+    }
 }
 
 fn square() -> State {
@@ -731,6 +868,7 @@ fn census_disagreements_on_flat_states() {
     let mut disagreeing = 0usize;
     let mut worst_extra_area: f64 = 0.0;
     let mut least_extra_penetration = f64::INFINITY;
+    let (mut extra, mut missing) = (0usize, 0usize);
     let mut printed = 0usize;
     campaign(|seed, sequence, step| {
         let Outcome::Landed(folded) = &step.outcome else {
@@ -745,6 +883,8 @@ fn census_disagreements_on_flat_states() {
             return;
         }
         disagreeing += 1;
+        extra += judged.census_extra_pairs.len();
+        missing += judged.census_missing_pairs.len();
         for (kind, pairs) in [
             (
                 "in Fold's order, not Edit's census",
@@ -778,9 +918,19 @@ fn census_disagreements_on_flat_states() {
         }
     });
     eprintln!(
-        "{states} landed flat states judged; {disagreeing} with a census disagreement; \
-         pairs only in Fold's order: largest overlap area {worst_extra_area:e}, least penetration {least_extra_penetration:e}"
+        "{states} landed flat states judged; {disagreeing} with a census disagreement ({extra} pairs only in Fold's order, \
+         {missing} only in Edit's census); pairs only in Fold's order: largest overlap area {worst_extra_area:e}, least penetration {least_extra_penetration:e}"
     );
+    // One cause only: slivers, which Fold's penetration bar (TOL) holds and
+    // Edit's area bar (1e-9 of the span squared) drops; never the reverse.
+    assert_eq!(missing, 0);
+    if extra > 0 {
+        assert!(worst_extra_area <= 1e-9, "{worst_extra_area:e}");
+        assert!(
+            least_extra_penetration > oristudio_fold::numerics::TOL,
+            "{least_extra_penetration:e}"
+        );
+    }
 }
 
 /// D5: folding the rest of the sheet up flat against a flap standing at
@@ -1019,6 +1169,105 @@ fn debug_thick_one() {
                 );
             }
         }
+        break;
+    }
+}
+
+/// One campaign fold raised, its order flipped at one pair and given to the
+/// oracle, for debugging: `SPIKE_CASE=seed,sequence,step,degrees` and
+/// `SPIKE_FLIP=lo,hi`; `SPIKE_FACES=a,b,...` describes those faces and the
+/// creases between them.
+#[test]
+#[ignore = "spike: debugging"]
+fn debug_flipped_raise() {
+    let Some(case) = std::env::var("SPIKE_CASE").ok() else {
+        return;
+    };
+    let v: Vec<f64> = case.split(',').filter_map(|s| s.parse().ok()).collect();
+    let (seed, sequence, at, degrees) = (v[0] as u64, v[1] as u64, v[2] as u32, v[3]);
+    let flip: Vec<u32> = std::env::var("SPIKE_FLIP")
+        .ok()
+        .map(|s| s.split(',').filter_map(|x| x.parse().ok()).collect())
+        .unwrap_or_default();
+    let named = seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ sequence;
+    for step in Sequence::new(named, 12, 160).unwrap_or_else(|e| panic!("{e}")) {
+        if step.parent.step() + 1 != at {
+            continue;
+        }
+        let Op::Fold(op) = &step.op else { continue };
+        let op3 = Fold3d::from_plain(&step.parent, op, angle::units(degrees) as u32)
+            .unwrap_or_else(|| unreachable!());
+        let Ok(Landed3d {
+            made: Made::Spatial(state),
+            ..
+        }) = SpatialState::from_flat(&step.parent).fold3d(&op3)
+        else {
+            panic!("not raised");
+        };
+        let mut parts = state.parts().clone();
+        if let [lo, hi] = flip[..] {
+            let key = (oristudio_fold::FaceId(lo), oristudio_fold::FaceId(hi));
+            if let Some(side) = parts.order.get_mut(&key) {
+                *side = !*side;
+                eprintln!("flipped {key:?}");
+            }
+        }
+        let realised = state.thick_with_order(&parts.order);
+        eprintln!("oracle: {:?}", realised.problems);
+        eprintln!(
+            "gate: {:?}",
+            SpatialState::make(parts.clone()).map(|_| "admits")
+        );
+        let derived = state.derived();
+        let wanted: Vec<u32> = std::env::var("SPIKE_FACES")
+            .ok()
+            .map(|s| s.split(',').filter_map(|x| x.parse().ok()).collect())
+            .unwrap_or_default();
+        for &id in &wanted {
+            let Some(f) = parts.face_position(oristudio_fold::FaceId(id)) else {
+                continue;
+            };
+            let view = &derived.views[derived.plane_of[f]];
+            eprintln!(
+                "face {id}: plane {} level {:?} front_up {} image {:?}",
+                derived.plane_of[f],
+                realised.levels.get(f),
+                view.front_up(f),
+                view.images[f]
+            );
+        }
+        for c in &parts.creases {
+            let faces: Vec<u32> = (0..parts.faces.len())
+                .filter(|&f| {
+                    let r = &parts.faces[f].ring;
+                    (0..r.len()).any(|i| {
+                        let (a, b) = (r[i], r[(i + 1) % r.len()]);
+                        (a == c.vertices[0] && b == c.vertices[1])
+                            || (a == c.vertices[1] && b == c.vertices[0])
+                    })
+                })
+                .map(|f| parts.faces[f].id.0)
+                .collect();
+            if faces.iter().filter(|id| wanted.contains(id)).count() >= 1 && faces.len() == 2 {
+                let f = parts
+                    .face_position(oristudio_fold::FaceId(faces[0]))
+                    .unwrap_or(0);
+                let iso = derived.views[derived.plane_of[f]].isometries[f];
+                let ends = c.vertices.map(|v| iso.apply(parts.vertices[v.0 as usize]));
+                eprintln!(
+                    "crease {} {:?} open {:?} faces {faces:?} in plane {ends:?}",
+                    c.id,
+                    c.kind,
+                    parts.open.get(&c.id)
+                );
+            }
+        }
+        let pairs: Vec<_> = parts
+            .order
+            .iter()
+            .filter(|((a, b), _)| wanted.contains(&a.0) && wanted.contains(&b.0))
+            .collect();
+        eprintln!("order among them: {pairs:?}");
         break;
     }
 }
@@ -1756,11 +2005,12 @@ fn exit3_a_standing_flap_with_its_edge_folded_in_folds_down_until_the_edge_touch
 }
 
 /// Named case: a carried flap that sweeps through a standing wall while the
-/// end state looks clean. Verdict: the end state passes every end-state
-/// check (Edit's gate, validity 1–8, the forward constraints) and the
-/// oracle; only checking the motion sees the collision, which the motion
-/// spike (exit criterion 5) covers. Shown here by the same fold stopped part
-/// way: at 70° the flap is inside the wall.
+/// end state looks clean. The plan's verdict is a refusal by the motion
+/// check, which this spike does not build (exit criterion 5, the motion
+/// spike): here the fold is **made**, and what is shown is only that no
+/// end-state check can refuse it. The end state passes every one (Edit's
+/// gate, validity 1–8, the forward constraints) and the oracle, while the
+/// same fold stopped part way, at 70°, has the flap inside the wall.
 ///
 /// The sheet: the left edge folded flat to x = 0.1; the stack left of
 /// x = 0.35 raised 143.13°, so it leans over the base at 36.87° (3-4-5)
@@ -2192,89 +2442,6 @@ fn describe(
     out
 }
 
-/// Whether an oracle crossing is the case its straight hinge strips cannot
-/// model (`thick.rs`): a hinge's strip against paper of one of its faces'
-/// planes with an edge on the hinge's own line — paper folded or ending at
-/// that line, which real paper running on to the line and turning there
-/// goes around (inside a hinge folded back over its own side, or under or
-/// over the hinge's face in its stack). Whether such paper may sit there is
-/// what Edit's chord check judges of coincident creases (validity 7), which
-/// every state counted here passed. Every piece is read off the state;
-/// nothing of the oracle's.
-fn hinge_strip_across_paper_at_its_line(
-    state: &SpatialState,
-    problem: &oristudio_fold::spike3d::thick::Problem,
-) -> bool {
-    use oristudio_fold::spike3d::thick::{Piece, Problem};
-    let Problem::Cross { pieces, .. } = problem else {
-        return false;
-    };
-    let parts = state.parts();
-    let sheet = |v: oristudio_fold::VertexId| parts.vertices[v.0 as usize];
-    let faces_of = |e: oristudio_fold::EdgeId| -> Vec<usize> {
-        let Some(k) = parts.crease_position(e) else {
-            return Vec::new();
-        };
-        let c = &parts.creases[k];
-        (0..parts.faces.len())
-            .filter(|&f| {
-                let r = &parts.faces[f].ring;
-                (0..r.len()).any(|i| {
-                    let (a, b) = (r[i], r[(i + 1) % r.len()]);
-                    (a == c.vertices[0] && b == c.vertices[1])
-                        || (a == c.vertices[1] && b == c.vertices[0])
-                })
-            })
-            .collect()
-    };
-    let pose = |f: usize| state.pose(parts.faces[f].id).unwrap_or(Pose::IDENTITY);
-    // A crease's line in the model frame, and its faces.
-    let hinge = |e: oristudio_fold::EdgeId| -> Option<(Vec3, Vec3, Vec<usize>)> {
-        let k = parts.crease_position(e)?;
-        let c = &parts.creases[k];
-        let faces = faces_of(e);
-        let [f, g] = faces[..] else { return None };
-        let (a, b) = (
-            pose(f).apply2(sheet(c.vertices[0])),
-            pose(f).apply2(sheet(c.vertices[1])),
-        );
-        let along = unit(sub(b, a))?;
-        Some((a, along, vec![f, g]))
-    };
-    let on_line = |x: Vec3, a: Vec3, along: Vec3| {
-        let r = sub(x, a);
-        let off = sub(r, scale(along, dot(r, along)));
-        dot(off, off).sqrt() < 1e-7
-    };
-    let plane_of = |f: usize| state.derived().plane_of[f];
-    let check = |e: oristudio_fold::EdgeId, other: Piece| -> bool {
-        let Some((a, along, hf)) = hinge(e) else {
-            return false;
-        };
-        let other_faces: Vec<usize> = match other {
-            Piece::Face(id) => state.face_position(id).into_iter().collect(),
-            Piece::Bend(e2) | Piece::Step(e2) | Piece::Hinge(e2) => faces_of(e2),
-        };
-        other_faces.iter().any(|&x| {
-            hf.iter().any(|&h| plane_of(h) == plane_of(x)) && {
-                let r = &parts.faces[x].ring;
-                (0..r.len()).any(|i| {
-                    let (p, q) = (r[i], r[(i + 1) % r.len()]);
-                    on_line(pose(x).apply2(sheet(p)), a, along)
-                        && on_line(pose(x).apply2(sheet(q)), a, along)
-                })
-            }
-        }) || matches!(other, Piece::Hinge(e2) if hinge(e2).is_some_and(|(b, d, _)| {
-            on_line(b, a, along) && dot(d, along).abs() > 1.0 - 1e-9
-        }))
-    };
-    match *pieces {
-        (Piece::Hinge(e), other) => check(e, other),
-        (other, Piece::Hinge(e)) => check(e, other),
-        _ => false,
-    }
-}
-
 // ---------------------------------------------------------------------------
 // 3D folds on 3D parents.
 // ---------------------------------------------------------------------------
@@ -2350,7 +2517,6 @@ fn exit4_random_3d_folds_on_3d_parents() {
     let (mut most_planes, mut most_faces) = (0usize, 0usize);
     let mut worst_prediction: f64 = 0.0;
     let mut disagreements: Vec<String> = Vec::new();
-    let mut nested_folded_back = 0usize;
     let started = std::time::Instant::now();
     campaign(|seed, sequence, step| {
         let (Op::Fold(op), Outcome::Landed(_)) = (&step.op, &step.outcome) else {
@@ -2392,14 +2558,7 @@ fn exit4_random_3d_folds_on_3d_parents() {
                             most_planes = most_planes.max(next.derived().views.len());
                             most_faces = most_faces.max(next.parts().faces.len());
                             let realised = next.thick();
-                            let nested = !realised.is_clean()
-                                && realised
-                                    .problems
-                                    .iter()
-                                    .all(|p| hinge_strip_across_paper_at_its_line(&next, p));
-                            if nested {
-                                nested_folded_back += 1;
-                            } else if !realised.is_clean() && disagreements.len() < 20 {
+                            if !realised.is_clean() && disagreements.len() < 20 {
                                 let detail = if disagreements.len() < 3
                                     && std::env::var_os("SPIKE_DESCRIBE").is_some()
                                 {
@@ -2468,24 +2627,29 @@ fn exit4_random_3d_folds_on_3d_parents() {
         ),
     ] {
         eprintln!(
-            "  oracle on {name}: {} states, {} clean, problems {:?}; up to level {}",
-            t.states, t.clean, t.kinds, t.max_level
+            "  oracle on {name}: {} states, {} clean, problems {:?}; up to level {}, {} lines, {} undecided",
+            t.states, t.clean, t.kinds, t.max_level, t.lines, t.undecided
         );
         for e in &t.examples {
             eprintln!("    {e}");
         }
     }
-    eprintln!(
-        "  made, and flagged by the oracle only as a hinge strip across paper of its plane folded or ending at its line (the oracle's limitation, `thick.rs`): {nested_folded_back}"
-    );
     for d in &disagreements {
         eprintln!("  disagreement: {d}");
     }
+    // Every state made is realised, with nothing excused, and every state
+    // refused as paper through paper is not.
     assert!(
         disagreements.is_empty(),
         "{} disagreements",
         disagreements.len()
     );
+    assert_eq!(made.clean, made.states);
+    assert_eq!(crossing.clean, 0);
+    assert_eq!(made.undecided, 0);
+    // Edit places every face of every state made within 1e-9 of the fold's
+    // prediction.
+    assert!(worst_prediction <= 1e-9, "{worst_prediction:e}");
 }
 
 // ---------------------------------------------------------------------------
@@ -2500,6 +2664,11 @@ struct OracleTally {
     max_level: usize,
     most_pieces: usize,
     pairs_tested: usize,
+    /// Lines with two strands or more, over every state.
+    lines: usize,
+    /// Strand pairs the oracle could not decide (two faces on one arm with
+    /// no side between them), over every state.
+    undecided: usize,
     examples: Vec<String>,
 }
 
@@ -2513,6 +2682,8 @@ impl OracleTally {
         self.max_level = self.max_level.max(realised.max_level);
         self.most_pieces = self.most_pieces.max(realised.pieces);
         self.pairs_tested += realised.tested;
+        self.lines += realised.lines;
+        self.undecided += realised.undecided;
         if realised.is_clean() {
             self.clean += 1;
         } else {
@@ -2532,13 +2703,8 @@ fn realise_with_order(
     order: &oristudio_layer_order::LayerOrder,
 ) -> oristudio_fold::spike3d::thick::Realised {
     use oristudio_fold::spike3d::plane::sides_from_above;
-    use oristudio_fold::spike3d::thick::{Thickness, realise};
     let spatial = SpatialState::from_flat(state);
-    let mut parts = spatial.parts().clone();
-    parts.order = sides_from_above(order, |id| state.front_up(id));
-    let mut derived = spatial.derived().clone();
-    derived.views[0].order = order.clone();
-    realise(&parts, &derived, Thickness::DEFAULT)
+    spatial.thick_with_order(&sides_from_above(order, |id| state.front_up(id)))
 }
 
 /// Exit criterion 4, the thick-layer oracle on the campaign: every landed
@@ -2554,6 +2720,7 @@ fn exit4_thick_oracle_on_the_campaign_and_flipped_orders() {
     let mut agree = BTreeMap::<(bool, bool), usize>::new();
     let mut disagreements: Vec<String> = Vec::new();
     let mut cyclic_admitted: Vec<String> = Vec::new();
+    let mut refused_crossing_at_a_line = 0usize;
     let started = std::time::Instant::now();
     campaign(|seed, sequence, step| {
         let Outcome::Landed(folded) = &step.outcome else {
@@ -2588,15 +2755,14 @@ fn exit4_thick_oracle_on_the_campaign_and_flipped_orders() {
         let realised = realise_with_order(state, &order);
         flipped.add(&realised, at);
         *agree.entry((gate, realised.is_clean())).or_default() += 1;
-        // The one thing this oracle cannot realise (module docs): a cyclic
-        // order that holds cell by cell, which the gate rightly admits.
-        let cyclic = realised
-            .problems
-            .iter()
-            .all(|p| matches!(p, oristudio_fold::spike3d::thick::Problem::Cycle { .. }));
-        if gate && !realised.is_clean() && cyclic {
+        if !gate && realised.line_crossings > 0 {
+            refused_crossing_at_a_line += 1;
+        }
+        // A cyclic order that holds patch by patch (He and Guest's square
+        // twist), which the gate rightly admits: the oracle lifts thin paper
+        // patch by patch, so it realises one too.
+        if gate && realised.cyclic_planes > 0 {
             cyclic_admitted.push(at());
-            return;
         }
         if gate != realised.is_clean() && disagreements.len() < 20 {
             disagreements.push(format!(
@@ -2625,15 +2791,585 @@ fn exit4_thick_oracle_on_the_campaign_and_flipped_orders() {
         eprintln!("  landed but not realised: {e}");
     }
     eprintln!(
-        "one pair flipped: {} states; (gate admits, oracle clean) -> count: {agree:?}; oracle problems {:?}",
+        "one pair flipped: {} states; (gate admits, oracle clean) -> count: {agree:?}; oracle problems {:?}; \
+         of the flips the gate refuses, {refused_crossing_at_a_line} have a crossing at a line in the oracle",
         flipped.states, flipped.kinds
     );
     for d in &disagreements {
         eprintln!("  disagreement: {d}");
     }
     eprintln!(
-        "  admitted by the gate with a cyclic order the oracle's planar slabs cannot realise: {cyclic_admitted:?}"
+        "  admitted by the gate with an order cyclic over faces that share no patch, which the oracle realises patch by patch: {cyclic_admitted:?}"
     );
     assert_eq!(landed.clean, landed.states, "{:?}", landed.examples);
+    assert_eq!(landed.undecided, 0);
     assert!(disagreements.is_empty(), "{disagreements:?}");
+}
+
+/// What Edit's own 3D fold made of the states the spike made.
+#[derive(Default, Debug)]
+struct EditFolds {
+    states: usize,
+    /// Edit's verdict, by kind.
+    verdicts: BTreeMap<String, usize>,
+    seconds: f64,
+    slowest: (f64, String),
+    /// Every state Edit's fold took more than 5 s on, with its verdict.
+    slow: Vec<String>,
+    /// States whose layer order Edit's own search did not find, with why,
+    /// how long it took, and Fold's order held to Edit's rules there.
+    stopped: Vec<String>,
+    /// Fold's order held to Edit's rules, on every state.
+    rules_hold: usize,
+    rules_fail: Vec<String>,
+    arrangement_refused: usize,
+    /// Edit's own solved order where it found one, read as Fold's sides and
+    /// judged by Fold's gate and by the oracle: (gate admits, oracle clean)
+    /// → count. What Send to Edit would stack if Edit solved the order
+    /// itself (D11).
+    edit_order: BTreeMap<(bool, bool), usize>,
+    /// Where Edit's solution leaves pairs undetermined.
+    edit_order_undetermined: usize,
+    edit_order_examples: Vec<String>,
+}
+
+impl EditFolds {
+    fn fold(&mut self, state: &SpatialState, at: impl Fn() -> String) {
+        use oristudio_cp::folding3d::{Fold3dSession, Fold3dVerdict};
+        let parts = state.parts();
+        let segments = oristudio_fold::spike3d::edit::segments(
+            &parts.sheet,
+            &parts.vertices,
+            &parts.creases,
+            &parts.open,
+        );
+        let started = std::time::Instant::now();
+        let session = Fold3dSession::new(
+            &segments,
+            1,
+            oristudio_cp::folding::FoldedFigureModel::default(),
+        );
+        let seconds = started.elapsed().as_secs_f64();
+        self.states += 1;
+        self.seconds += seconds;
+        if seconds > self.slowest.0 {
+            self.slowest = (seconds, at());
+        }
+        let verdict = match &session {
+            Ok(session) => session.snapshot().verdict,
+            Err(e) => {
+                *self
+                    .verdicts
+                    .entry(format!("session refused {e:?}"))
+                    .or_default() += 1;
+                return;
+            }
+        };
+        let key = match &verdict {
+            Fold3dVerdict::Folded => "folded".to_string(),
+            Fold3dVerdict::NoLayerOrder { reason } => {
+                format!(
+                    "no layer order: {}",
+                    format!("{reason:?}").split([' ', '{']).next().unwrap_or("")
+                )
+            }
+            other => format!("{other:?}"),
+        };
+        if seconds > 5.0 {
+            self.slow.push(format!(
+                "{} ({} faces): {seconds:.1}s, {key}",
+                at(),
+                parts.faces.len()
+            ));
+        }
+        *self.verdicts.entry(key).or_default() += 1;
+        let Some(judgement) = state.derived().judgement.as_ref() else {
+            return;
+        };
+        let rules = judgement.edit_rules(&parts.order, &parts.faces);
+        if rules.cells_refused.is_some() {
+            self.arrangement_refused += 1;
+        }
+        if rules.holds() {
+            self.rules_hold += 1;
+        } else if self.rules_fail.len() < 12 {
+            self.rules_fail.push(format!("{}: {rules:?}", at()));
+        }
+        if matches!(verdict, Fold3dVerdict::Folded)
+            && let Ok(ordering) = oristudio_cp::folding3d::order_placement(
+                &judgement.admission.placement,
+                &judgement.index,
+                &judgement.census,
+                oristudio_cp::folding3d::Fold3dTolerances::DEFAULT,
+            )
+        {
+            if !ordering.undetermined.is_empty() {
+                self.edit_order_undetermined += 1;
+            }
+            let sides = judgement.sides_from_edit(&ordering, &parts.faces);
+            let realised = state.thick_with_order(&sides);
+            let mut edit_parts = parts.clone();
+            edit_parts.order = sides;
+            let gate = SpatialState::make(edit_parts);
+            *self
+                .edit_order
+                .entry((gate.is_ok(), realised.is_clean()))
+                .or_default() += 1;
+            if (gate.is_err() || !realised.is_clean()) && self.edit_order_examples.len() < 12 {
+                self.edit_order_examples.push(format!(
+                    "{} ({} faces): Edit's own order: Fold's gate {}; the oracle {:?}",
+                    at(),
+                    parts.faces.len(),
+                    match &gate {
+                        Ok(_) => "admits it".to_string(),
+                        Err(e) => format!("refuses it, {e}"),
+                    },
+                    realised.problems.first()
+                ));
+            }
+        }
+        if !matches!(verdict, Fold3dVerdict::Folded) {
+            self.stopped.push(format!(
+                "{} ({} faces): Edit says {verdict:?} after {seconds:.1}s; \
+                 Fold's order by Edit's rules: {} seeds, {} conditions, {} couplings, subfaces {:?} \
+                 ({} broken or unordered, {} cyclic), arrangement {}",
+                at(),
+                parts.faces.len(),
+                rules.seeds,
+                rules.conditions,
+                rules.couplings,
+                rules.subfaces,
+                rules.seeds_broken
+                    + rules.seeds_unordered
+                    + rules.conditions_broken
+                    + rules.conditions_unordered
+                    + rules.couplings_broken
+                    + rules.couplings_unordered
+                    + rules.subfaces_unordered,
+                rules.subfaces_cyclic,
+                rules
+                    .cells_refused
+                    .as_deref()
+                    .unwrap_or("traced"),
+            ));
+        }
+    }
+
+    fn print(&self, name: &str) {
+        eprintln!(
+            "{name}: Edit's own 3D fold (Fold3dSession) on {} states: verdicts {:?}; {:.1}s, slowest {:.1}s ({}); \
+             Fold's order holds every rule of Edit's search on {} ({} where Edit's arrangement did not trace)",
+            self.states,
+            self.verdicts,
+            self.seconds,
+            self.slowest.0,
+            self.slowest.1,
+            self.rules_hold,
+            self.arrangement_refused
+        );
+        eprintln!(
+            "  Edit's own order where it found one, judged by Fold's gate and the oracle: \
+             (gate admits, oracle clean) -> {:?}; {} with pairs left undetermined",
+            self.edit_order, self.edit_order_undetermined
+        );
+        for e in &self.edit_order_examples {
+            eprintln!("    {e}");
+        }
+        for s in &self.slow {
+            eprintln!("  slow: {s}");
+        }
+        for s in &self.stopped {
+            eprintln!("  {s}");
+        }
+        for f in &self.rules_fail {
+            eprintln!("  Fold's order breaks Edit's rules: {f}");
+        }
+    }
+}
+
+/// D0 taken literally, "a valid crease pattern that folds in the edit
+/// workspace": Edit's own 3D fold (`Fold3dSession`: its gate, arrangement,
+/// layer-order search and render model, as Send to Edit would run it, D11)
+/// on every 3D state the 3D-on-3D campaign makes and on every tenth state
+/// exit 2 raises to each of its four angles, with the gate's spelling (a
+/// flat crease as a coloured crease at 0°).
+///
+/// - Where Edit's own search stops looking (`SearchExhausted`,
+///   `Cells(ArrangementRefused)`: Edit's words for "we stopped", not "no
+///   order exists"), the session still opens and draws the shape, without a
+///   layer order.
+/// - On every state, Fold's order is held to every rule Edit's search holds a
+///   solution to (`edit_rules`), and holds them all.
+/// - Where Edit finds an order, that order is read back as Fold's sides and
+///   judged by Fold's gate and by the oracle, which must agree on it. Edit's
+///   rules have none for a crease at 0° through a face or two on one line
+///   (`constraints.rs`, `pierce_constraint`: "two diameters in one plane
+///   nest"), so its own order can stack paper through paper there
+///   (tortilla-tortilla); both refuse those.
+#[test]
+#[ignore = "spike: a campaign"]
+fn exit4_edits_own_fold_of_the_states_made() {
+    let mut deep = EditFolds::default();
+    let mut rng = Rng::new(0x3d_3d_3d);
+    campaign(|seed, sequence, step| {
+        let (Op::Fold(op), Outcome::Landed(_)) = (&step.op, &step.outcome) else {
+            return;
+        };
+        if !rng.chance(0.25) {
+            return;
+        }
+        let degrees = 1.0 + 178.0 * rng.next_f64();
+        let Some(raise) = Fold3d::from_plain(&step.parent, op, deg(degrees)) else {
+            return;
+        };
+        let Ok(Landed3d {
+            made: Made::Spatial(mut state),
+            ..
+        }) = SpatialState::from_flat(&step.parent).fold3d(&raise)
+        else {
+            return;
+        };
+        for depth in 1..=3 {
+            let Some(op3) = random_fold3d(&state, &mut rng) else {
+                break;
+            };
+            let Ok(Landed3d {
+                made: Made::Spatial(next),
+                ..
+            }) = state.fold3d(&op3)
+            else {
+                break;
+            };
+            deep.fold(&next, || {
+                format!(
+                    "seed {seed} sequence {sequence} step {} + {depth}",
+                    step.parent.step() + 1
+                )
+            });
+            state = next;
+        }
+    });
+    deep.print("3D folds on 3D parents");
+    let mut raised = EditFolds::default();
+    let mut rng = Rng::new(0x3d_f01d);
+    // Per angle, so the 90° sample is the verifier's (`av1`): every tenth
+    // state raised to 90°. `SPIKE_EDIT_EVERY` samples more or less thinly
+    // (Edit's search spent 594 s on one state of a tenth).
+    let every: usize = std::env::var("SPIKE_EDIT_EVERY")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(10);
+    let mut nth = [0usize; 4];
+    campaign(|seed, sequence, step| {
+        let (Op::Fold(op), Outcome::Landed(_)) = (&step.op, &step.outcome) else {
+            return;
+        };
+        let random = angle::units(1.0 + 178.0 * rng.next_f64());
+        let spatial = SpatialState::from_flat(&step.parent);
+        for (i, degrees) in [
+            angle::units(15.0),
+            angle::units(90.0),
+            angle::units(165.0),
+            random,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let Some(op3) = Fold3d::from_plain(&step.parent, op, degrees as u32) else {
+                continue;
+            };
+            let Ok(Landed3d {
+                made: Made::Spatial(state),
+                ..
+            }) = spatial.fold3d(&op3)
+            else {
+                continue;
+            };
+            nth[i] += 1;
+            if nth[i] % every != 0 {
+                continue;
+            }
+            raised.fold(&state, || {
+                format!(
+                    "seed {seed} sequence {sequence} step {} at {}°",
+                    step.parent.step() + 1,
+                    angle::degrees(degrees)
+                )
+            });
+        }
+    });
+    raised.print("every tenth state raised to each angle");
+    // Edit's gate admits every one and draws it (Folded or NoLayerOrder,
+    // never a refusal or a crossing), Fold's order is a solution by every
+    // rule of Edit's search on every one, and on Edit's own orders Fold's
+    // gate and the oracle agree.
+    for t in [&deep, &raised] {
+        assert!(
+            t.verdicts
+                .keys()
+                .all(|k| k == "folded" || k.starts_with("no layer order")),
+            "{:?}",
+            t.verdicts
+        );
+        assert!(t.rules_fail.is_empty(), "{:?}", t.rules_fail);
+        assert_eq!(t.rules_hold, t.states);
+        assert!(
+            t.edit_order.keys().all(|&(gate, oracle)| gate == oracle),
+            "{:?}",
+            t.edit_order
+        );
+    }
+}
+
+/// Wrong orders on 3D states: one coplanar pair of a made state's order
+/// flipped, judged by the gate (`SpatialState::make`, validity 1–9) and by
+/// the oracle. The flat test above has a 3D twin here, on the states exit 2
+/// raises and on the 3D folds of 3D parents.
+#[derive(Default, Debug)]
+struct Flips {
+    states: usize,
+    /// (gate admits, oracle clean) → count.
+    agree: BTreeMap<(bool, bool), usize>,
+    /// Gate refuses, oracle clean: by the gate's code.
+    missed: BTreeMap<&'static str, usize>,
+    /// Gate admits, oracle flags: by the oracle's first problem.
+    flagged: BTreeMap<&'static str, usize>,
+    /// When asked for: (gate admits, the flipped order holds every rule of
+    /// Edit's own search, `edit_rules`) → count. A check that
+    /// `exit4_edits_own_fold_of_the_states_made`'s rules can fail.
+    edit_rules: Option<BTreeMap<(bool, bool), usize>>,
+    /// Flips Edit's rules hold but the gate refuses: by the gate's code.
+    edit_rules_hold_gate_refuses: BTreeMap<&'static str, usize>,
+    /// Flips the gate refuses where the oracle finds a crossing at a line
+    /// (chords interleaving), whatever else it finds.
+    refused_crossing_at_a_line: usize,
+    examples: Vec<String>,
+}
+
+impl Flips {
+    fn with_edit_rules() -> Flips {
+        Flips {
+            edit_rules: Some(BTreeMap::new()),
+            ..Flips::default()
+        }
+    }
+
+    fn flip(&mut self, state: &SpatialState, pick: usize, at: impl Fn() -> String) {
+        let pairs: Vec<_> = state.parts().order.keys().copied().collect();
+        if pairs.is_empty() {
+            return;
+        }
+        let pair = pairs[pick % pairs.len()];
+        let mut parts = state.parts().clone();
+        if let Some(side) = parts.order.get_mut(&pair) {
+            *side = !*side;
+        }
+        let realised = state.thick_with_order(&parts.order);
+        let judgement = state.derived().judgement.as_ref();
+        let rules = match (&self.edit_rules, judgement) {
+            (Some(_), Some(judgement)) => {
+                Some(judgement.edit_rules(&parts.order, &parts.faces).holds())
+            }
+            _ => None,
+        };
+        // Edit's own checks of the flipped order, for where its search's
+        // rules hold: the chord check (validity 7) and the forward
+        // constraints (7b).
+        let edit_checks = judgement.map(|j| {
+            let (crossings, unordered, _) = j.chord_check(&parts.order, &parts.faces);
+            let forward = j.constraint_check(&parts.order, &parts.faces);
+            (crossings + unordered, forward.is_clean())
+        });
+        let gate = SpatialState::make(parts);
+        if let (Some(table), Some(holds)) = (&mut self.edit_rules, rules) {
+            *table.entry((gate.is_ok(), holds)).or_default() += 1;
+            if let (Err(refusal), true) = (&gate, holds) {
+                // Only ever the rule Edit's search does not have: a crease
+                // at 0° through a face, or two on one line.
+                let tortillas = matches!(refusal, Refusal3d::PlaneOrder { violations, .. }
+                if violations.iter().all(|v| matches!(
+                    v,
+                    oristudio_layer_order::Violation::TortillaTortilla { .. }
+                )));
+                *self
+                    .edit_rules_hold_gate_refuses
+                    .entry(if tortillas {
+                        "plane_order, tortilla-tortilla only"
+                    } else {
+                        refusal.code()
+                    })
+                    .or_default() += 1;
+                if self.examples.len() < 12 {
+                    self.examples.push(format!(
+                        "{}: pair {pair:?} flipped; Edit's search rules hold; Edit's chord check finds {} \
+                         and its forward constraints are {}; the gate refuses {refusal}",
+                        at(),
+                        edit_checks.map_or(0, |c| c.0),
+                        if edit_checks.is_some_and(|c| c.1) {
+                            "clean"
+                        } else {
+                            "broken"
+                        }
+                    ));
+                }
+            }
+        }
+        if gate.is_err() && realised.line_crossings > 0 {
+            self.refused_crossing_at_a_line += 1;
+        }
+        self.states += 1;
+        *self
+            .agree
+            .entry((gate.is_ok(), realised.is_clean()))
+            .or_default() += 1;
+        match (&gate, realised.is_clean()) {
+            (Err(refusal), true) => {
+                *self.missed.entry(refusal.code()).or_default() += 1;
+                if self.examples.len() < 12 {
+                    self.examples.push(format!(
+                        "{}: pair {pair:?} flipped; gate refuses {refusal}, oracle clean",
+                        at()
+                    ));
+                }
+            }
+            (Ok(_), false) => {
+                *self.flagged.entry(realised.kind()).or_default() += 1;
+                if self.examples.len() < 12 {
+                    self.examples.push(format!(
+                        "{}: pair {pair:?} flipped; gate admits, oracle {:?}",
+                        at(),
+                        realised.problems.first()
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn print(&self, name: &str) {
+        eprintln!(
+            "{name}, one coplanar pair flipped: {} states; (gate admits, oracle clean) -> {:?}; \
+             gate refuses and oracle clean, by code {:?}; gate admits and oracle flags, by kind {:?}",
+            self.states, self.agree, self.missed, self.flagged
+        );
+        eprintln!(
+            "  of the flips the gate refuses, {} have a crossing at a line in the oracle",
+            self.refused_crossing_at_a_line
+        );
+        if let Some(table) = &self.edit_rules {
+            eprintln!(
+                "  the same flips held to Edit's own search's rules: (gate admits, rules hold) -> {table:?}; \
+                 where the rules hold and the gate refuses, the gate's code: {:?}",
+                self.edit_rules_hold_gate_refuses
+            );
+        }
+        for e in &self.examples {
+            eprintln!("  {e}");
+        }
+    }
+
+    fn disagreements(&self) -> usize {
+        self.missed.values().sum::<usize>() + self.flagged.values().sum::<usize>()
+    }
+}
+
+/// Exit criterion 4, the thick-layer half, on wrong 3D orders: the flat
+/// test's flip on every state exit 2 raises (the same campaign, the same
+/// angles) and on every 3D state the 3D-on-3D campaign makes (the same
+/// draws). The gate and the oracle must agree on every flipped order.
+#[test]
+#[ignore = "spike: a campaign"]
+fn exit4_thick_oracle_on_flipped_3d_orders() {
+    let started = std::time::Instant::now();
+    let mut raised = Flips::default();
+    let mut rng = Rng::new(0x3d_f01d);
+    campaign(|seed, sequence, step| {
+        let (Op::Fold(op), Outcome::Landed(_)) = (&step.op, &step.outcome) else {
+            return;
+        };
+        let random = angle::units(1.0 + 178.0 * rng.next_f64());
+        let spatial = SpatialState::from_flat(&step.parent);
+        for (i, degrees) in [
+            angle::units(15.0),
+            angle::units(90.0),
+            angle::units(165.0),
+            random,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let Some(op3) = Fold3d::from_plain(&step.parent, op, degrees as u32) else {
+                continue;
+            };
+            let Ok(Landed3d {
+                made: Made::Spatial(state),
+                ..
+            }) = spatial.fold3d(&op3)
+            else {
+                continue;
+            };
+            let pick = (seed * 31 + sequence * 7 + u64::from(step.parent.step())) as usize + i;
+            raised.flip(&state, pick, || {
+                format!(
+                    "seed {seed} sequence {sequence} step {} at {}°",
+                    step.parent.step() + 1,
+                    angle::degrees(degrees)
+                )
+            });
+        }
+    });
+    let mut deep = Flips::with_edit_rules();
+    let mut rng = Rng::new(0x3d_3d_3d);
+    campaign(|seed, sequence, step| {
+        let (Op::Fold(op), Outcome::Landed(_)) = (&step.op, &step.outcome) else {
+            return;
+        };
+        if !rng.chance(0.25) {
+            return;
+        }
+        let degrees = 1.0 + 178.0 * rng.next_f64();
+        let Some(raise) = Fold3d::from_plain(&step.parent, op, deg(degrees)) else {
+            return;
+        };
+        let Ok(Landed3d {
+            made: Made::Spatial(mut state),
+            ..
+        }) = SpatialState::from_flat(&step.parent).fold3d(&raise)
+        else {
+            return;
+        };
+        for depth in 1..=3 {
+            let Some(op3) = random_fold3d(&state, &mut rng) else {
+                break;
+            };
+            let Ok(Landed3d {
+                made: Made::Spatial(next),
+                ..
+            }) = state.fold3d(&op3)
+            else {
+                break;
+            };
+            let pick = (seed * 31 + sequence * 7 + u64::from(step.parent.step())) as usize + depth;
+            deep.flip(&next, pick, || {
+                format!(
+                    "seed {seed} sequence {sequence} step {} + {depth}",
+                    step.parent.step() + 1
+                )
+            });
+            state = next;
+        }
+    });
+    raised.print("raised states");
+    deep.print("3D folds on 3D parents");
+    eprintln!("{:.1}s", started.elapsed().as_secs_f64());
+    assert_eq!(raised.disagreements() + deep.disagreements(), 0);
+    // Edit's search's rules fail every wrong order the gate refuses but
+    // those that only break the rule they do not have.
+    assert!(
+        deep.edit_rules_hold_gate_refuses
+            .keys()
+            .all(|&k| k == "plane_order, tortilla-tortilla only"),
+        "{:?}",
+        deep.edit_rules_hold_gate_refuses
+    );
 }

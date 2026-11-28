@@ -184,7 +184,17 @@ impl SpatialState {
 
     /// The thick-layer oracle on this state (`thick.rs`).
     pub fn thick(&self) -> super::thick::Realised {
-        super::thick::realise(&self.parts, &self.derived, super::thick::Thickness::DEFAULT)
+        super::thick::realise(&self.parts, &self.derived, super::thick::Bars::DEFAULT)
+    }
+
+    /// The thick-layer oracle on this state's crease pattern and placement
+    /// with `order` in place of its own, checking nothing else: what the
+    /// oracle says of an order the gate may refuse. (The oracle reads the
+    /// stored sides and the poses, never a plane view's order.)
+    pub fn thick_with_order(&self, order: &SideOrder) -> super::thick::Realised {
+        let mut parts = self.parts.clone();
+        parts.order = order.clone();
+        super::thick::realise(&parts, &self.derived, super::thick::Bars::DEFAULT)
     }
 
     /// Validity 8 on this state's own placement.

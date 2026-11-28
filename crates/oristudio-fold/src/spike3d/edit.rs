@@ -30,8 +30,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use oristudio_cp::folding3d::{
     Admission, Fold3dCensus, Fold3dOutcome, Fold3dPlacementError, Fold3dTolerances, Interleaving,
-    PlaneIndex, admit_with, build_constraints, census_placement, folded_line_index, interleavings,
-    tolerance_refusal,
+    PlaneIndex, admit_with, build_constraints, cell_index, census_placement, folded_line_index,
+    interleavings, tolerance_refusal,
 };
 use oristudio_cp::geometry::{FoldMagnitude, LineColor, LineSegment, Point as KernelPoint};
 use oristudio_geometry::convex;
@@ -60,6 +60,46 @@ pub(crate) struct Judged<'a> {
     /// The root's position and pose.
     pub(crate) root: usize,
     pub(crate) root_pose: Pose,
+}
+
+/// [`Judgement::edit_rules`]: Fold's order against the constraints Edit's
+/// own layer-order search holds a solution to.
+#[derive(Debug, Clone, Default)]
+pub struct EditRules {
+    pub seeds: usize,
+    pub seeds_broken: usize,
+    pub seeds_unordered: usize,
+    /// Triple and quadruple conditions.
+    pub conditions: usize,
+    pub conditions_broken: usize,
+    pub conditions_unordered: usize,
+    pub couplings: usize,
+    pub couplings_broken: usize,
+    pub couplings_unordered: usize,
+    /// Edit's subfaces, when its arrangement traced.
+    pub subfaces: Option<usize>,
+    pub subfaces_cyclic: usize,
+    pub subfaces_unordered: usize,
+    /// Why Edit's arrangement did not trace.
+    pub cells_refused: Option<String>,
+    /// Crossings Edit says no order repairs.
+    pub crossings: usize,
+}
+
+impl EditRules {
+    /// Whether Fold's order is a solution by every rule that could be read.
+    pub fn holds(&self) -> bool {
+        self.seeds_broken
+            + self.seeds_unordered
+            + self.conditions_broken
+            + self.conditions_unordered
+            + self.couplings_broken
+            + self.couplings_unordered
+            + self.subfaces_cyclic
+            + self.subfaces_unordered
+            + self.crossings
+            == 0
+    }
 }
 
 /// What Edit's gate made of a state, on Fold's faces.
@@ -425,6 +465,34 @@ impl Judgement {
         Some(if id1 == lo { lo_above } else { !lo_above })
     }
 
+    /// Edit's own solved order (`order_placement`) as Fold's sides: the
+    /// inverse of [`Judgement::above_edit`], for every coplanar relation the
+    /// search decided. Pairs it left undetermined are left out.
+    pub fn sides_from_edit(
+        &self,
+        ordering: &oristudio_cp::folding3d::Fold3dOrdering,
+        faces: &[Face],
+    ) -> SideOrder {
+        let placement = &self.admission.placement;
+        let mut sides = SideOrder::new();
+        for relation in &ordering.relations {
+            let (eu, el) = (relation.upper_face, relation.lower_face);
+            let plane = self.index.plane_of[eu];
+            if self.index.plane_of[el] != plane {
+                continue;
+            }
+            let (iu, il) = (
+                faces[self.face_of_edit[eu]].id,
+                faces[self.face_of_edit[el]].id,
+            );
+            let (lo, hi, e_hi) = if iu < il { (iu, il, el) } else { (il, iu, eu) };
+            let lo_above = lo == iu;
+            let hi_looks_up = dot(placement.face_normals[e_hi], self.index.planes[plane].up) > 0.0;
+            sides.insert((lo, hi), lo_above == hi_looks_up);
+        }
+        sides
+    }
+
     /// Edit's chord check with Fold's order as its `above` (validity 7):
     /// how many crossings and unordered chord pairs it reports.
     pub fn chord_check(
@@ -439,6 +507,124 @@ impl Judgement {
         let found = interleavings(placement, &self.index, &lines, &above, tolerances);
         let crossings = found.iter().filter(|i| i.is_crossing()).count();
         (crossings, found.len() - crossings, found)
+    }
+
+    /// Fold's order held to everything Edit's own layer-order search
+    /// (`order::plan`, `folding/permutation.rs`) holds a solution to, so that a
+    /// state Edit's search gives up on can still be judged by Edit's rules:
+    ///
+    /// - every seed of `build_constraints` (the full folds, the wall rule,
+    ///   shared slots) holds;
+    /// - no triple condition's face lies between its taco's two faces
+    ///   (`penetration_condition_digit`), and no quadruple condition's two
+    ///   tacos interleave (`u_penetration_condition_digit`);
+    /// - every cross-plane coupling's two pairs agree or differ as it says;
+    /// - every subface of Edit's arrangement (`cell_index`) is stacked: each
+    ///   two of its faces hold a side and the sides have no cycle.
+    ///
+    /// Read off Edit's own constraint set, evaluated rather than searched.
+    pub fn edit_rules(&self, order: &SideOrder, faces: &[Face]) -> EditRules {
+        let tolerances = Fold3dTolerances::DEFAULT;
+        let placement = &self.admission.placement;
+        let lines = folded_line_index(placement, &self.index, tolerances);
+        let constraints = build_constraints(placement, &self.index, &lines, tolerances);
+        let above = |e1: usize, e2: usize| self.above_edit(order, faces, e1, e2);
+        let mut out = EditRules {
+            crossings: constraints.crossing_count,
+            ..EditRules::default()
+        };
+        let tally = |held: Option<bool>, broken: &mut usize, unordered: &mut usize| match held {
+            Some(true) => {}
+            Some(false) => *broken += 1,
+            None => *unordered += 1,
+        };
+        for seed in &constraints.seeds {
+            out.seeds += 1;
+            let held = above(seed.relation.upper_face, seed.relation.lower_face);
+            tally(held, &mut out.seeds_broken, &mut out.seeds_unordered);
+        }
+        // `x` strictly between `a` and `b`: above one, below the other.
+        let between = |x: usize, a: usize, b: usize| Some(above(x, a)? != above(x, b)?);
+        for c in &constraints.conditions.triple_conditions {
+            out.conditions += 1;
+            let held = between(c.a, c.b, c.d).map(|inside| !inside);
+            tally(
+                held,
+                &mut out.conditions_broken,
+                &mut out.conditions_unordered,
+            );
+        }
+        for c in &constraints.conditions.quadruple_conditions {
+            out.conditions += 1;
+            // Interleaved: exactly one of the second taco's faces between the
+            // first's.
+            let held = between(c.c, c.a, c.b)
+                .zip(between(c.d, c.a, c.b))
+                .map(|(x, y)| x == y);
+            tally(
+                held,
+                &mut out.conditions_broken,
+                &mut out.conditions_unordered,
+            );
+        }
+        for k in &constraints.couplings {
+            out.couplings += 1;
+            let held = above(k.first.0, k.first.1)
+                .zip(above(k.second.0, k.second.1))
+                .map(|(x, y)| (x == y) == k.same);
+            tally(
+                held,
+                &mut out.couplings_broken,
+                &mut out.couplings_unordered,
+            );
+        }
+        match cell_index(&self.index, &self.census, placement.span, tolerances) {
+            Ok(cells) => {
+                out.subfaces = Some(cells.subfaces.len());
+                for subface in &cells.subfaces {
+                    let members = &subface.face_ids;
+                    let n = members.len();
+                    let mut below = vec![0usize; n];
+                    let mut ups: Vec<Vec<usize>> = vec![Vec::new(); n];
+                    let mut unordered = false;
+                    for i in 0..n {
+                        for j in i + 1..n {
+                            match above(members[i], members[j]) {
+                                Some(true) => {
+                                    ups[j].push(i);
+                                    below[i] += 1;
+                                }
+                                Some(false) => {
+                                    ups[i].push(j);
+                                    below[j] += 1;
+                                }
+                                None => unordered = true,
+                            }
+                        }
+                    }
+                    if unordered {
+                        out.subfaces_unordered += 1;
+                        continue;
+                    }
+                    let mut queue: Vec<usize> = (0..n).filter(|&i| below[i] == 0).collect();
+                    let mut done = 0;
+                    while let Some(i) = queue.pop() {
+                        done += 1;
+                        for &j in &ups[i] {
+                            below[j] -= 1;
+                            if below[j] == 0 {
+                                queue.push(j);
+                            }
+                        }
+                    }
+                    if done < n {
+                        out.subfaces_cyclic += 1;
+                    }
+                }
+            }
+            Err(e) => out.cells_refused = Some(format!("{e:?}")),
+        }
+        out
     }
 
     /// Edit's forward constraints held against Fold's order (validity 7b,
