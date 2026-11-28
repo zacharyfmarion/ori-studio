@@ -136,7 +136,10 @@ fn row(family: &str, size: usize, built: &[RealMotion], options: &Options, mode:
         worst
             .report
             .first_crossing
-            .map_or("none".to_string(), |h| format!("{:.2}°", h.angle.to_degrees())),
+            .map_or("none".to_string(), |h| format!(
+                "{:.2}°",
+                h.angle.to_degrees()
+            )),
     );
 }
 
@@ -166,7 +169,11 @@ fn main() {
     };
     let campaign_sizes: Vec<usize> = SIZES.iter().copied().filter(|&s| s <= 1000).collect();
     let t = Instant::now();
-    let campaign = campaign_states(&campaign_sizes, env("SPIKE_TIMING_SEQUENCES", 24) as u64, 220);
+    let campaign = campaign_states(
+        &campaign_sizes,
+        env("SPIKE_TIMING_SEQUENCES", 24) as u64,
+        220,
+    );
     eprintln!(
         "campaign states in {:.1} s: {:?}",
         t.elapsed().as_secs_f64(),
@@ -208,7 +215,13 @@ fn main() {
             }
         }
         row("grid typical", size, &typical, &first, "first crossing");
-        row("grid typical", size, &typical, &subdivision, "plan's subdivision");
+        row(
+            "grid typical",
+            size,
+            &typical,
+            &subdivision,
+            "plan's subdivision",
+        );
         row("grid stress", size, &stress, &first, "first crossing");
         row(
             "grid stress",

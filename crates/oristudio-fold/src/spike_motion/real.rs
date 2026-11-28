@@ -190,7 +190,8 @@ fn flap_candidate(parent: &State, rng: &mut Rng) -> Option<Candidate> {
     let stack = parent.stack_at(at)?.len().max(1);
     let layers = 1 + rng.below(stack.min(2));
     let sheet = parent.isometry(face.id)?.inverse().apply(at);
-    let op = PlainFold::new(base.line, side, direction).with_seed(Seed::Depth { at: sheet, layers });
+    let op =
+        PlainFold::new(base.line, side, direction).with_seed(Seed::Depth { at: sheet, layers });
     landed(parent, &op)
 }
 
@@ -231,7 +232,11 @@ fn parallel_flap_within(
     all: bool,
     within: f64,
 ) -> Option<Candidate> {
-    let moving_sign = if fold.side == Side::Positive { 1.0 } else { -1.0 };
+    let moving_sign = if fold.side == Side::Positive {
+        1.0
+    } else {
+        -1.0
+    };
     let images: Vec<Point> = (0..parent.vertices().len())
         .filter_map(|v| parent.vertex_image(VertexId(v as u32)))
         .filter(|&p| {
@@ -504,7 +509,10 @@ pub fn stress_motion(parent: &State, rng: &mut Rng, draws: usize) -> Option<Real
         let Some(base) = plain_fold(parent, rng) else {
             continue;
         };
-        fold = landed(parent, &PlainFold::new(base.line, base.side, base.direction));
+        fold = landed(
+            parent,
+            &PlainFold::new(base.line, base.side, base.direction),
+        );
         if fold.is_some() {
             break;
         }
@@ -512,7 +520,11 @@ pub fn stress_motion(parent: &State, rng: &mut Rng, draws: usize) -> Option<Real
     let fold = fold?;
     // How far the fold's moving paper reaches from its line: a standing
     // stack nearer than that is in its sweep.
-    let moving_sign = if fold.side == Side::Positive { 1.0 } else { -1.0 };
+    let moving_sign = if fold.side == Side::Positive {
+        1.0
+    } else {
+        -1.0
+    };
     let mut reach: f64 = 0.0;
     for (f, pieces) in &fold.cuts {
         let isometry = parent.isometry(*f)?;
@@ -566,7 +578,10 @@ pub fn grid_for(faces: usize) -> (usize, bool) {
     if faces >= 4000 {
         (((faces as f64 / 4.0).sqrt()).round() as usize, true)
     } else {
-        (((faces as f64 / 2.0).sqrt()).round().max(2.0) as usize, false)
+        (
+            ((faces as f64 / 2.0).sqrt()).round().max(2.0) as usize,
+            false,
+        )
     }
 }
 
@@ -595,7 +610,8 @@ fn folded_along(state: State, line: Option<Line>, direction: Direction) -> State
 /// through the engine: the box-pleating shape of real models near the face
 /// cap. Precreases or folds the engine refuses are skipped.
 pub fn grid_state(n: usize, both: bool) -> Option<State> {
-    let mut state = State::flat(crate::sheet::Sheet::square(), crate::view::StartSide::Front).ok()?;
+    let mut state =
+        State::flat(crate::sheet::Sheet::square(), crate::view::StartSide::Front).ok()?;
     let step = 1.0 / n as f64;
     for k in 1..n {
         let t = k as f64 * step;

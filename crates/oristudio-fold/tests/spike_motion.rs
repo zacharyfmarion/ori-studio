@@ -83,7 +83,9 @@ fn first(motion: &Motion) -> Option<oristudio_fold::spike_motion::Hit> {
 fn assert_samples_agree(motion: &Motion, label: &str) -> Tally {
     let (tally, _, _) = compare(motion, POSES, label).expect("compare");
     assert!(
-        tally.sampled_only.is_empty() && tally.unsampled.is_empty() && tally.first_disagree.is_empty(),
+        tally.sampled_only.is_empty()
+            && tally.unsampled.is_empty()
+            && tally.first_disagree.is_empty(),
         "{label}: {}\n{:#?}\n{:#?}\n{:#?}",
         tally.summary(),
         tally.sampled_only,
@@ -115,7 +117,10 @@ fn a_carried_flap_folded_flat_pierces_the_table() {
     let motion = carried_flap(PI, vec![table()]);
     let expected = PI - (0.3f64).atan2(0.8);
     let hit = first(&motion).expect("a crossing");
-    assert!((hit.angle - expected).abs() < 1e-12, "{hit:?} vs {expected}");
+    assert!(
+        (hit.angle - expected).abs() < 1e-12,
+        "{hit:?} vs {expected}"
+    );
     assert_eq!((hit.moving, hit.stationary), (1, 10));
     assert_eq!(hit.how, Start::Contact(Class::Genuine));
     assert_samples_agree(&motion, "carried 180");
@@ -141,7 +146,10 @@ fn a_carried_flap_sweeps_through_a_standing_wall_that_the_end_state_clears() {
     let r = 0.8f64.hypot(0.3);
     let expected = (-0.5 / r).acos() - (0.3f64).atan2(0.8);
     let hit = first(&motion).expect("a crossing");
-    assert!((hit.angle - expected).abs() < 1e-12, "{hit:?} vs {expected}");
+    assert!(
+        (hit.angle - expected).abs() < 1e-12,
+        "{hit:?} vs {expected}"
+    );
     assert_eq!((hit.moving, hit.stationary), (1, 20));
     // The end state on its own: the turned flap and the wall do not cross.
     let end = carried_flap(PI, vec![wall]);
@@ -236,9 +244,14 @@ fn synthetic_motions_agree_with_sampling() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(2000);
     let mut total = Tally::default();
-    for (k, family) in [Family::General, Family::Hinged, Family::Carried, Family::Tangent]
-        .into_iter()
-        .enumerate()
+    for (k, family) in [
+        Family::General,
+        Family::Hinged,
+        Family::Carried,
+        Family::Tangent,
+    ]
+    .into_iter()
+    .enumerate()
     {
         let tally = synthetic(family, count, k as u64 + 1);
         print_problems(&tally);
@@ -386,8 +399,8 @@ fn grid_motions_agree_with_sampling() {
             if t_built < per
                 && let Some(real) = real_motion(&state, &mut rng, &options)
             {
-                let (t, _, _) =
-                    compare(&real.motion, POSES, &format!("grid {size} typical {i}")).expect("compare");
+                let (t, _, _) = compare(&real.motion, POSES, &format!("grid {size} typical {i}"))
+                    .expect("compare");
                 typical.merge(t);
                 t_built += 1;
             }
@@ -395,14 +408,22 @@ fn grid_motions_agree_with_sampling() {
                 && let Some(real) = stress_motion(&state, &mut rng, 200)
             {
                 let (t, report, _) =
-                    compare(&real.motion, POSES, &format!("grid {size} stress {i}")).expect("compare");
+                    compare(&real.motion, POSES, &format!("grid {size} stress {i}"))
+                        .expect("compare");
                 s_crossing += usize::from(report.first_crossing.is_some());
                 stress.merge(t);
                 s_built += 1;
             }
         }
-        println!("grid {size} ({} faces) typical: {}", state.faces().len(), typical.summary());
-        println!("grid {size} stress ({s_crossing} of {s_built} crossing): {}", stress.summary());
+        println!(
+            "grid {size} ({} faces) typical: {}",
+            state.faces().len(),
+            typical.summary()
+        );
+        println!(
+            "grid {size} stress ({s_crossing} of {s_built} crossing): {}",
+            stress.summary()
+        );
         print_problems(&typical);
         print_problems(&stress);
         total.merge(typical);
@@ -422,38 +443,121 @@ fn folds_band_moves_the_stop_angle_little() {
         carried: 2,
         turn: Turn::Random,
     };
-    let mut motions: Vec<Motion> = Vec::new();
-    for family in [Family::General, Family::Hinged, Family::Carried, Family::Tangent] {
+    let mut motions: Vec<(String, Motion)> = Vec::new();
+    for family in [
+        Family::General,
+        Family::Hinged,
+        Family::Carried,
+        Family::Tangent,
+    ] {
         for i in 0..2000u64 {
-            motions.push(synth::motion(family, 40_000 + i).0);
+            motions.push((format!("{family:?}"), synth::motion(family, 40_000 + i).0));
         }
     }
     for (i, parent) in campaign_parents(60, 14, 96).iter().enumerate() {
         let mut rng = Rng::new(0xba2d ^ i as u64);
         if let Some(real) = real_motion(parent, &mut rng, &options) {
-            motions.push(real.motion);
+            motions.push(("campaign".to_string(), real.motion));
         }
     }
-    let (mut same, mut changed, mut worst): (usize, Vec<String>, f64) = (0, Vec::new(), 0.0);
-    for (i, motion) in motions.iter().enumerate() {
+    // Per source: motions, same verdict, crossing only near-exactly, only in
+    // Fold's band, and the worst shift of a stop angle both see.
+    let mut by: std::collections::BTreeMap<String, (usize, usize, usize, usize, f64)> =
+        std::collections::BTreeMap::new();
+    let mut examples = Vec::new();
+    for (i, (source, motion)) in motions.iter().enumerate() {
         let exact = check(motion, &Options::first(Tolerances::COMPARE)).expect("compare");
         let fold = check(motion, &Options::first(Tolerances::FOLD)).expect("fold");
+        let e = by.entry(source.clone()).or_default();
+        e.0 += 1;
         match (exact.first_crossing, fold.first_crossing) {
-            (None, None) => same += 1,
+            (None, None) => e.1 += 1,
             (Some(a), Some(b)) => {
-                same += 1;
-                worst = worst.max((a.angle - b.angle).abs());
+                e.1 += 1;
+                e.4 = e.4.max((a.angle - b.angle).abs());
             }
-            (a, b) => changed.push(format!("{i}: near-exact {a:?}, Fold's band {b:?}")),
+            (Some(a), None) => {
+                e.2 += 1;
+                examples.push(format!("{i} {source}: near-exact {a:?}, Fold's band none"));
+            }
+            (None, Some(b)) => {
+                e.3 += 1;
+                examples.push(format!("{i} {source}: near-exact none, Fold's band {b:?}"));
+            }
         }
     }
-    println!(
-        "{} motions: {same} same verdict, worst stop-angle shift {worst:.3e} rad; {} changed",
-        motions.len(),
-        changed.len()
-    );
-    for c in changed.iter().take(10) {
+    for (source, (n, same, exact_only, fold_only, worst)) in &by {
+        println!(
+            "{source}: {n} motions, {same} same verdict (worst stop-angle shift {worst:.3e} rad), \
+             {exact_only} cross only near-exactly, {fold_only} only in Fold's band"
+        );
+    }
+    for c in examples.iter().take(5) {
         println!("  {c}");
+    }
+}
+
+/// The subdivision test's worst case (General motion 3): which root is
+/// right, and how well-posed the edge equation is there.
+#[test]
+#[ignore]
+fn probe_the_worst_subdivision_difference() {
+    use oristudio_fold::spike_motion::geom::AxisFrame;
+    use oristudio_fold::spike_motion::{Feature, edges, edges_degree2, subdivision_roots, trig1};
+    let (motion, _) = synth::motion(Family::General, 80);
+    let report = check(&motion, &Options::diagnostic(Tolerances::COMPARE)).expect("check");
+    let hit = report.first_crossing.expect("a crossing");
+    let pair = report
+        .pairs
+        .iter()
+        .find(|p| {
+            motion.moving[p.moving].id == hit.moving
+                && motion.stationary[p.stationary].id == hit.stationary
+        })
+        .expect("the pair");
+    let frame = AxisFrame::new(&motion.axis).expect("frame");
+    for e in pair.events.iter().filter(|e| e.angle == hit.angle) {
+        let Feature::Edges(i, j) = e.feature else {
+            continue;
+        };
+        let a: Vec<_> = motion.moving[pair.moving]
+            .points
+            .iter()
+            .map(|&p| frame.to_frame(p))
+            .collect();
+        let b: Vec<_> = motion.stationary[pair.stationary]
+            .points
+            .iter()
+            .map(|&p| frame.to_frame(p))
+            .collect();
+        let (i, j) = (i as usize, j as usize);
+        let (v0, v1) = (a[i], a[(i + 1) % a.len()]);
+        let (w0, w1) = (b[j], b[(j + 1) % b.len()]);
+        let (al, be, ga, scale) = edges(v0, v1, w0, w1);
+        let r = al.hypot(be);
+        let closed = trig1(al, be, ga, 1e-14 * scale, 0.0);
+        let sub = subdivision_roots(&edges_degree2(v0, v1, w0, w1), 64, 24);
+        let residual = |phi: f64| {
+            oristudio_fold::spike_motion::edges_direct(v0, v1, w0, w1, phi).abs() / scale
+        };
+        let slope = |phi: f64| (-al * phi.sin() + be * phi.cos()).abs() / scale;
+        println!(
+            "edge {i} × {j}: −γ/R = {:.15}, R/scale = {:.3e}; closed {closed:?}; subdivision {sub:?}",
+            -ga / r,
+            r / scale
+        );
+        if let oristudio_fold::spike_motion::Roots::Angles(roots) = closed {
+            for (phi, _) in roots {
+                println!(
+                    "  closed {phi:.15}: |T|/scale {:.3e}, |T'|/scale {:.3e}",
+                    residual(phi),
+                    slope(phi)
+                );
+            }
+        }
+        for (phi, _) in sub {
+            println!("  subdivision {phi:.15}: |T|/scale {:.3e}", residual(phi));
+        }
     }
 }
 
@@ -464,7 +568,11 @@ fn folds_band_moves_the_stop_angle_little() {
 fn leaving_a_contact_class_out_is_caught() {
     use oristudio_fold::spike_motion::Ablate;
     use oristudio_fold::spike_motion::compare::compare_with;
-    for ablate in [Ablate::MovingVertices, Ablate::StationaryVertices, Ablate::Edges] {
+    for ablate in [
+        Ablate::MovingVertices,
+        Ablate::StationaryVertices,
+        Ablate::Edges,
+    ] {
         let options = Options {
             ablate,
             ..Options::diagnostic(Tolerances::COMPARE)
@@ -478,7 +586,11 @@ fn leaving_a_contact_class_out_is_caught() {
                 tally.merge(t);
             }
         }
-        println!("without {ablate:?}: {} bugs; {}", tally.bugs(), tally.summary());
+        println!(
+            "without {ablate:?}: {} bugs; {}",
+            tally.bugs(),
+            tally.summary()
+        );
         assert!(tally.bugs() > 0, "{ablate:?} left out and nothing noticed");
     }
 }
@@ -487,9 +599,15 @@ fn leaving_a_contact_class_out_is_caught() {
 #[ignore]
 fn the_plans_subdivision_finds_the_closed_form_answer() {
     let mut worst: f64 = 0.0;
+    let mut worst_at = String::new();
     let mut checked = 0;
     let (mut t_closed, mut t_sub) = (0.0, 0.0);
-    for family in [Family::General, Family::Hinged, Family::Carried, Family::Tangent] {
+    for family in [
+        Family::General,
+        Family::Hinged,
+        Family::Carried,
+        Family::Tangent,
+    ] {
         for i in 0..500u64 {
             let (motion, _) = synth::motion(family, 77 + i);
             let closed = Options {
@@ -513,7 +631,19 @@ fn the_plans_subdivision_finds_the_closed_form_answer() {
             match (a.first_crossing, b.first_crossing) {
                 (None, None) => {}
                 (Some(x), Some(y)) => {
-                    worst = worst.max((x.angle - y.angle).abs());
+                    let d = (x.angle - y.angle).abs();
+                    if d > worst {
+                        worst = d;
+                        // The contacts that start the closed form's span.
+                        let starts: Vec<String> = a
+                            .pairs
+                            .iter()
+                            .flat_map(|p| p.events.iter())
+                            .filter(|e| e.angle == x.angle)
+                            .map(|e| format!("{:?} tangent {}", e.feature, e.tangent))
+                            .collect();
+                        worst_at = format!("{family:?} {i} at {:.9}: {starts:?}", x.angle);
+                    }
                     assert_eq!((x.moving, x.stationary), (y.moving, y.stationary));
                 }
                 (x, y) => panic!("{family:?} {i}: {x:?} vs {y:?}"),
@@ -522,12 +652,15 @@ fn the_plans_subdivision_finds_the_closed_form_answer() {
         }
     }
     println!(
-        "{checked} motions: first crossings agree, worst difference {worst:.3e} rad; \
+        "{checked} motions: first crossings agree, worst difference {worst:.3e} rad ({worst_at}); \
          closed form {:.1} ms, subdivision {:.1} ms in all",
         t_closed * 1e3,
         t_sub * 1e3
     );
-    assert!(worst < 1e-9);
+    // Both routes find the same roots to the rounding. (Before the
+    // subdivision checked the derivative at full depth, it reported phantom
+    // tangencies beside simple roots and differed by 5e-9 rad.)
+    assert!(worst < 1e-12);
 }
 
 #[test]

@@ -367,10 +367,7 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
                 stats.bounds_pruned += (list.len() - k) as u64;
                 break;
             }
-            if b.z[1] < a.z[0] - pad
-                || b.rad[0] > a.rad[1] + pad
-                || a.rad[0] > b.rad[1] + pad
-            {
+            if b.z[1] < a.z[0] - pad || b.rad[0] > a.rad[1] + pad || a.rad[0] > b.rad[1] + pad {
                 stats.bounds_pruned += 1;
                 continue;
             }
@@ -738,7 +735,13 @@ fn pair_events(
                 let (s, co) = phi.sin_cos();
                 let q = rot(w, co, -s);
                 if a.contains(q, tol.contact) {
-                    push(&mut out, phi, Feature::StationaryVertex(j as u16), tangent, w);
+                    push(
+                        &mut out,
+                        phi,
+                        Feature::StationaryVertex(j as u16),
+                        tangent,
+                        w,
+                    );
                 }
             }
         }
@@ -781,17 +784,19 @@ fn pair_events(
                     continue;
                 }
                 if let Some(p) = edge_contact(v0, v1, w0, w1, phi, tol) {
-                    push(&mut out, phi, Feature::Edges(i as u16, j as u16), tangent, p);
+                    push(
+                        &mut out,
+                        phi,
+                        Feature::Edges(i as u16, j as u16),
+                        tangent,
+                        p,
+                    );
                 }
             }
         }
     }
     stats.contacts += out.len() as u64;
-    out.sort_by(|x, y| {
-        x.angle
-            .total_cmp(&y.angle)
-            .then(x.feature.cmp(&y.feature))
-    });
+    out.sort_by(|x, y| x.angle.total_cmp(&y.angle).then(x.feature.cmp(&y.feature)));
     (out, coplanar, throughout)
 }
 

@@ -68,7 +68,15 @@ fn basis(n: P3) -> (P3, P3) {
 
 /// `count` corners on an ellipse about `center` in the plane spanned by
 /// `p1, p2`, in angular order (so convex), at least 0.2 rad apart.
-fn ellipse_polygon(rng: &mut Rng, center: P3, p1: P3, p2: P3, count: usize, a: f64, b: f64) -> Vec<P3> {
+fn ellipse_polygon(
+    rng: &mut Rng,
+    center: P3,
+    p1: P3,
+    p2: P3,
+    count: usize,
+    a: f64,
+    b: f64,
+) -> Vec<P3> {
     loop {
         let mut angles: Vec<f64> = (0..count).map(|_| uniform(rng, 0.0, TAU)).collect();
         angles.sort_by(f64::total_cmp);
@@ -234,9 +242,7 @@ fn attempt(family: Family, rng: &mut Rng) -> Option<(Motion, Built)> {
         }
         Family::Hinged => {
             let m = 1 + rng.below(2);
-            let moving = (0..m)
-                .map(|_| hinged_any(rng, 0.8))
-                .collect();
+            let moving = (0..m).map(|_| hinged_any(rng, 0.8)).collect();
             let s = 1 + rng.below(4);
             let stationary = (0..s)
                 .map(|_| match rng.below(3) {
@@ -251,9 +257,7 @@ fn attempt(family: Family, rng: &mut Rng) -> Option<(Motion, Built)> {
             let m = 1 + rng.below(2);
             let moving = (0..m).map(|_| general_polygon(rng, 0.6)).collect();
             let s = 1 + rng.below(3);
-            let stationary = (0..s)
-                .map(|_| hinged_any(rng, 0.9))
-                .collect();
+            let stationary = (0..s).map(|_| hinged_any(rng, 0.9)).collect();
             (moving, stationary)
         }
         Family::Tangent => {
@@ -369,10 +373,16 @@ fn tangent_pair(rng: &mut Rng, theta: f64) -> Option<(Vec<P3>, Vec<P3>, f64, f64
     let inward = [-start.cos(), -start.sin(), 0.0];
     let along = [-start.sin(), start.cos(), 0.0];
     let dz = -tilt.signum() * uniform(rng, 0.05, 0.2);
-    let w1 = add(v, add(scale(inward, uniform(rng, 0.1, 0.3)), [0.0, 0.0, dz]));
+    let w1 = add(
+        v,
+        add(scale(inward, uniform(rng, 0.1, 0.3)), [0.0, 0.0, dz]),
+    );
     let w2 = add(
         v,
-        add(scale(inward, uniform(rng, 0.1, 0.3)), scale(along, uniform(rng, -0.2, 0.2))),
+        add(
+            scale(inward, uniform(rng, 0.1, 0.3)),
+            scale(along, uniform(rng, -0.2, 0.2)),
+        ),
     );
     let tri = vec![v, w1, w2];
     Some((tri, quad, at, depth))

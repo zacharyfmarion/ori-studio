@@ -167,10 +167,7 @@ impl Prepared {
         }
         let pts: Vec<P3> = polygon.points.iter().map(|&p| frame.to_frame(p)).collect();
         let n = pts.len();
-        let centroid = scale(
-            pts.iter().fold([0.0; 3], |s, &p| add(s, p)),
-            1.0 / n as f64,
-        );
+        let centroid = scale(pts.iter().fold([0.0; 3], |s, &p| add(s, p)), 1.0 / n as f64);
         let mut newell = [0.0; 3];
         for i in 0..n {
             let a = sub(pts[i], centroid);
@@ -416,10 +413,7 @@ pub fn crossing(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Tolerances) ->
     // the foot of the stationary polygon's first vertex, so the chords are
     // measured from nearby.
     let x0 = scale(
-        add(
-            scale(cross(n2, l), a.offset),
-            scale(cross(l, n1), b.offset),
-        ),
+        add(scale(cross(n2, l), a.offset), scale(cross(l, n1), b.offset)),
         1.0 / ll,
     );
     let dir = scale(l, 1.0 / ll.sqrt());

@@ -222,7 +222,10 @@ pub fn compare_with(
             }
             for &k in poses_hit {
                 let phi = sampled.angle(theta, k);
-                if !spans.iter().any(|sp| phi >= sp.start - EPS && phi <= sp.end + EPS) {
+                if !spans
+                    .iter()
+                    .any(|sp| phi >= sp.start - EPS && phi <= sp.end + EPS)
+                {
                     agree = false;
                     tally.sampled_only.push(disagreement(
                         motion,
@@ -268,8 +271,7 @@ pub fn compare_with(
                         || band_at(m, s, mid)
                     {
                         tally.short_spans += 1;
-                        tally.longest_short_span =
-                            tally.longest_short_span.max(sp.end - sp.start);
+                        tally.longest_short_span = tally.longest_short_span.max(sp.end - sp.start);
                     } else {
                         tally.short_spans_unconfirmed += 1;
                         agree = false;
@@ -303,10 +305,7 @@ pub fn compare_with(
                     .collect();
                 touches.sort_by(f64::total_cmp);
                 touches.dedup_by(|x, y| (*x - *y).abs() <= 1e-12);
-                if let Some(&a) = touches
-                    .iter()
-                    .find(|&&a| a > 1e-12 && a < theta - 1e-12)
-                {
+                if let Some(&a) = touches.iter().find(|&&a| a > 1e-12 && a < theta - 1e-12) {
                     mid_touch = Some(mid_touch.map_or(a, |m: f64| m.min(a)));
                 }
                 for angle in touches {
@@ -372,10 +371,9 @@ pub fn compare_with(
                             ));
                         }
                     }
-                    None => tally.first_disagree.push(format!(
-                        "{label}: detector {:.12} has no span",
-                        hit.angle
-                    )),
+                    None => tally
+                        .first_disagree
+                        .push(format!("{label}: detector {:.12} has no span", hit.angle)),
                 }
             } else {
                 tally.first_disagree.push(format!(

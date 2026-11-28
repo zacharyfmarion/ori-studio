@@ -149,8 +149,14 @@ fn crosses(a: &[P3], b: &[P3], tol: &SampleTolerances) -> Option<bool> {
     let Some((nb, db)) = plane_of(b) else {
         return Some(false);
     };
-    let off_a = a.iter().map(|&p| (dot(nb, p) - db).abs()).fold(0.0, f64::max);
-    let off_b = b.iter().map(|&p| (dot(na, p) - da).abs()).fold(0.0, f64::max);
+    let off_a = a
+        .iter()
+        .map(|&p| (dot(nb, p) - db).abs())
+        .fold(0.0, f64::max);
+    let off_b = b
+        .iter()
+        .map(|&p| (dot(na, p) - da).abs())
+        .fold(0.0, f64::max);
     if off_a <= tol.coplanar && off_b <= tol.coplanar {
         return None;
     }
@@ -250,8 +256,11 @@ pub fn crosses_at(
     let a = shape(motion.moving.get(moving)?, &frame, tol.shrink)?;
     let b = shape(motion.stationary.get(stationary)?, &frame, tol.shrink)?;
     let (s, c) = phi.sin_cos();
-    let turned: Vec<P3> =
-        a.pts.iter().map(|p| [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]]).collect();
+    let turned: Vec<P3> = a
+        .pts
+        .iter()
+        .map(|p| [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]])
+        .collect();
     crosses(&turned, &b.pts, tol)
 }
 

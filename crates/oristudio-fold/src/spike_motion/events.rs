@@ -122,11 +122,7 @@ pub fn edges_degree2(v0: P3, v1: P3, w0: P3, w1: P3) -> [f64; 5] {
     let e = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
     let f = [w1[0] - w0[0], w1[1] - w0[1], w1[2] - w0[2]];
     // R e = E0 + E1 cos + E2 sin; w0 − R v0 = G0 + G1 cos + G2 sin.
-    let ee = [
-        [0.0, 0.0, e[2]],
-        [e[0], e[1], 0.0],
-        [-e[1], e[0], 0.0],
-    ];
+    let ee = [[0.0, 0.0, e[2]], [e[0], e[1], 0.0], [-e[1], e[0], 0.0]];
     let gg = [
         [w0[0], w0[1], w0[2] - v0[2]],
         [-v0[0], -v0[1], 0.0],
@@ -153,7 +149,11 @@ fn trig2(k: &[f64; 5], phi: f64) -> f64 {
 /// plan's route: a fixed split into `pieces`, each piece kept only when the
 /// derivative bound cannot exclude a root, bisected to `depth`, and every
 /// sign change refined by bisection. A piece at full depth with no sign
-/// change but a value inside the bound is reported as a tangency.
+/// change is a tangency only when the derivative changes sign in it and the
+/// extremum there reaches zero (to 1e-12 of the bound). Without that test
+/// the pieces beside every simple root, which the bound cannot exclude at
+/// any finite depth, come back as phantom tangencies (seen: four within
+/// 1.1e-8 rad of one root, one of them starting a span 5e-9 rad early).
 pub fn subdivision_roots(k: &[f64; 5], pieces: usize, depth: u32) -> Vec<(f64, bool)> {
     let lip = k[1].hypot(k[2]) + 2.0 * k[3].hypot(k[4]);
     let mut out = Vec::new();
@@ -182,12 +182,44 @@ fn isolate(k: &[f64; 5], lip: f64, lo: f64, hi: f64, depth: u32, out: &mut Vec<(
         } else if (fl < 0.0) != (fh < 0.0) {
             out.push((bisect(k, lo, hi, fl), false));
         } else {
-            out.push((mid, true));
+            let (dl, dh) = (trig2_slope(k, lo), trig2_slope(k, hi));
+            if (dl < 0.0) != (dh < 0.0) {
+                let at = bisect_slope(k, lo, hi, dl);
+                if trig2(k, at).abs() <= 1e-12 * lip {
+                    out.push((at, true));
+                }
+            }
         }
         return;
     }
     isolate(k, lip, lo, mid, depth - 1, out);
     isolate(k, lip, mid, hi, depth - 1, out);
+}
+
+fn trig2_slope(k: &[f64; 5], phi: f64) -> f64 {
+    let (s, c) = phi.sin_cos();
+    let (s2, c2) = (2.0 * phi).sin_cos();
+    -k[1] * s + k[2] * c - 2.0 * k[3] * s2 + 2.0 * k[4] * c2
+}
+
+fn bisect_slope(k: &[f64; 5], mut lo: f64, mut hi: f64, mut dlo: f64) -> f64 {
+    for _ in 0..80 {
+        let mid = 0.5 * (lo + hi);
+        let dm = trig2_slope(k, mid);
+        if dm == 0.0 {
+            return mid;
+        }
+        if (dm < 0.0) == (dlo < 0.0) {
+            lo = mid;
+            dlo = dm;
+        } else {
+            hi = mid;
+        }
+        if hi - lo < 1e-15 {
+            break;
+        }
+    }
+    0.5 * (lo + hi)
 }
 
 fn bisect(k: &[f64; 5], mut lo: f64, mut hi: f64, mut flo: f64) -> f64 {
@@ -227,7 +259,12 @@ mod tests {
     fn the_edge_equation_is_linear_in_the_turn() {
         let mut rng = Rng::new(7);
         for _ in 0..1000 {
-            let (v0, v1, w0, w1) = (point(&mut rng), point(&mut rng), point(&mut rng), point(&mut rng));
+            let (v0, v1, w0, w1) = (
+                point(&mut rng),
+                point(&mut rng),
+                point(&mut rng),
+                point(&mut rng),
+            );
             let (a, b, c, scale) = edges(v0, v1, w0, w1);
             let k = edges_degree2(v0, v1, w0, w1);
             assert!(k[3].abs() <= 1e-14 * scale && k[4].abs() <= 1e-14 * scale);
@@ -246,7 +283,12 @@ mod tests {
         let mut rng = Rng::new(11);
         let mut found = 0;
         for _ in 0..1000 {
-            let (v0, v1, w0, w1) = (point(&mut rng), point(&mut rng), point(&mut rng), point(&mut rng));
+            let (v0, v1, w0, w1) = (
+                point(&mut rng),
+                point(&mut rng),
+                point(&mut rng),
+                point(&mut rng),
+            );
             let (a, b, c, scale) = edges(v0, v1, w0, w1);
             if let Roots::Angles(roots) = trig1(a, b, c, 1e-14 * scale, 0.0) {
                 for (phi, _) in roots {
