@@ -1,5 +1,6 @@
 //! Vectors, the axis frame, prepared polygons, the bounds swept about the
-//! axis, and the detector's static crossing test.
+//! axis, the detector's static crossing test, Edit's coplanarity, and the
+//! footprint test for paper lying in one plane.
 //!
 //! Everything after [`AxisFrame`] works in the axis frame: the axis is the z
 //! axis through the origin, so turning by φ is `(x, y, z) → (x c − y s,
@@ -11,6 +12,7 @@ use std::f64::consts::{PI, TAU};
 use super::{Axis, Polygon, Tolerances};
 
 pub type P3 = [f64; 3];
+pub type P2 = [f64; 2];
 
 #[inline]
 pub fn add(a: P3, b: P3) -> P3 {
@@ -143,6 +145,19 @@ pub struct Prepared {
     pub axial: bool,
     /// The polygon's diameter, for scales.
     pub size: f64,
+    /// The mean of its corners: where Edit measures a face's offset from.
+    pub centroid: P3,
+    /// Where each edge of the polygon shrunk by `tol.shrink` passes at
+    /// exactly `tol.axis` from the axis. A crossing's chord ends on those
+    /// edges, so the chord can only leave or enter the axis band where one of
+    /// these points lies in the other polygon's plane.
+    pub band: Vec<P3>,
+    /// For a polygon whose plane contains the axis: the angle about the axis
+    /// of the plane's horizontal direction `d`, and the polygon drawn in
+    /// `(s, z)` with `s` along `d` (counter-clockwise). A turn keeps `(s, z)`
+    /// of every point, so two such planes coincide only when their
+    /// directions do, and then these images are their footprints.
+    pub axial_image: Option<(f64, Vec<P2>)>,
 }
 
 /// Why a polygon could not be prepared.
@@ -224,6 +239,15 @@ impl Prepared {
         } else {
             arc_of(&pts, &r, tol.axis)
         };
+        let band = axis_band_points(&pts, &edge_n, tol.shrink, tol.axis);
+        let axial_image = if axial {
+            let h = normal[0].hypot(normal[1]);
+            let d = [-normal[1] / h, normal[0] / h, 0.0];
+            let image: Vec<P2> = pts.iter().map(|&p| [dot(p, d), p[2]]).collect();
+            Some((d[1].atan2(d[0]), ccw(image)))
+        } else {
+            None
+        };
         Ok(Prepared {
             index,
             id,
@@ -238,6 +262,9 @@ impl Prepared {
             arc,
             axial,
             size,
+            centroid,
+            band,
+            axial_image,
         })
     }
 
@@ -411,29 +438,86 @@ pub fn windows(moving: Arc, stationary: Arc, theta: f64, pad: f64) -> Windows {
 /// stationary one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Static {
-    /// Their interiors share a point off the axis: paper through paper.
+    /// Their interiors share a point off the axis, and each reaches farther
+    /// than `tol.depth` beyond the other's plane on both sides: paper
+    /// through paper.
     Crossing,
-    /// Their planes coincide: the layer rules' business.
+    /// Their interiors share a point off the axis, but one of them reaches
+    /// no farther than `tol.depth` beyond the other's plane on some side: a
+    /// crossing shallower than the band. On its own it is a touch; next to
+    /// a deeper crossing it is where that crossing starts.
+    Shallow,
+    /// Their planes coincide, by Edit's test ([`coplanar`]): the footprint
+    /// test's business.
     Coplanar,
-    /// Neither: apart, touching, or meeting only on the axis.
+    /// None of these: apart, touching, or meeting only on the axis.
     Clear,
+}
+
+/// Edit's coplanarity (`same_plane` in `oristudio-cp/src/folding3d/planes.rs`):
+/// the normals within `tol.parallel` as an angle, the sign resolved against
+/// each other, and the centroids' offset along the normals' bisector within
+/// `tol.contact`. Here for the moving polygon turned by φ (`c, s`).
+pub fn coplanar(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Tolerances) -> bool {
+    let n1 = rot(a.normal, c, s);
+    let n2 = if dot(n1, b.normal) < 0.0 {
+        scale(b.normal, -1.0)
+    } else {
+        b.normal
+    };
+    let angle = norm(cross(n1, n2)).atan2(dot(n1, n2));
+    if angle > tol.parallel {
+        return false;
+    }
+    let Some(bisector) = unit(add(n1, n2)) else {
+        return false;
+    };
+    dot(bisector, sub(rot(a.centroid, c, s), b.centroid)).abs() <= tol.contact
+}
+
+/// How far each polygon reaches on either side of the other's plane, the
+/// moving one turned by φ: `([lowest, highest] of the moving corners from
+/// the stationary plane, the same for the stationary corners from the
+/// turned moving plane)`. Every one of these distances is
+/// `a cos φ + b sin φ + c`, so where one crosses `±tol.depth` is exact.
+pub fn reach(a: &Prepared, b: &Prepared, c: f64, s: f64) -> ([f64; 2], [f64; 2]) {
+    let n1 = rot(a.normal, c, s);
+    let mut ra = [f64::INFINITY, f64::NEG_INFINITY];
+    for &v in &a.pts {
+        let d = dot(b.normal, rot(v, c, s)) - b.offset;
+        ra = [ra[0].min(d), ra[1].max(d)];
+    }
+    let mut rb = [f64::INFINITY, f64::NEG_INFINITY];
+    for &w in &b.pts {
+        let d = dot(n1, w) - a.offset;
+        rb = [rb[0].min(d), rb[1].max(d)];
+    }
+    (ra, rb)
+}
+
+/// Each polygon reaches farther than `depth` beyond the other's plane on
+/// both sides.
+pub fn deep(a: &Prepared, b: &Prepared, c: f64, s: f64, depth: f64) -> bool {
+    let (ra, rb) = reach(a, b, c, s);
+    ra[0] < -depth && ra[1] > depth && rb[0] < -depth && rb[1] > depth
 }
 
 /// The detector's static test: do the moving polygon turned by φ (`c, s`)
 /// and the stationary one cross? Interiors are the polygons shrunk by
-/// `tol.shrink`; a crossing must reach farther than `tol.axis` from the axis.
+/// `tol.shrink`; a crossing must reach farther than `tol.axis` from the axis,
+/// and is [`Static::Shallow`] unless each polygon reaches farther than
+/// `tol.depth` beyond the other's plane on both sides.
 pub fn crossing(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Tolerances) -> Static {
+    if coplanar(a, b, c, s, tol) {
+        return Static::Coplanar;
+    }
     let n1 = rot(a.normal, c, s);
     let n2 = b.normal;
     let l = cross(n1, n2);
     let ll = dot(l, l);
-    if ll <= tol.parallel * tol.parallel {
-        let sigma = if dot(n1, n2) >= 0.0 { 1.0 } else { -1.0 };
-        return if (a.offset - sigma * b.offset).abs() <= tol.contact {
-            Static::Coplanar
-        } else {
-            Static::Clear
-        };
+    if ll <= 1e-30 {
+        // Parallel and apart (they are not coplanar).
+        return Static::Clear;
     }
     // A point on both planes, and the line's unit direction. For nearly
     // parallel planes that point is far away; slide it along the line to
@@ -461,7 +545,174 @@ pub fn crossing(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Tolerances) ->
     if radius(p).max(radius(q)) <= tol.axis {
         return Static::Clear;
     }
-    Static::Crossing
+    if deep(a, b, c, s, tol.depth) {
+        Static::Crossing
+    } else {
+        Static::Shallow
+    }
+}
+
+/// Where each edge of a polygon shrunk by `shrink` (its corners `pts`, the
+/// inward unit normals of its edges `edge_n`) passes at exactly `axis`
+/// from the z axis: up to two points per edge, none for an edge parallel to
+/// the axis (its distance never changes along it).
+///
+/// Measured from the line's closest approach to the axis, never as the
+/// roots of `|p₀ + t e|² = axis²`: for an edge that starts far from the axis
+/// that quadratic cancels to about 1e-3 of its 1e-7 answer.
+fn axis_band_points(pts: &[P3], edge_n: &[P3], shrink: f64, axis: f64) -> Vec<P3> {
+    let n = pts.len();
+    let mut out = Vec::new();
+    for i in 0..n {
+        let p0 = add(pts[i], scale(edge_n[i], shrink));
+        let e = sub(pts[(i + 1) % n], pts[i]);
+        let flat = e[0].hypot(e[1]);
+        if flat <= 1e-12 * norm(e) {
+            continue;
+        }
+        // The line's distance from the axis (in the plane across it), and
+        // where along it that is.
+        let miss = (p0[0] * e[1] - p0[1] * e[0]).abs() / flat;
+        if miss > axis {
+            continue;
+        }
+        let closest = -(p0[0] * e[0] + p0[1] * e[1]) / (flat * flat);
+        let half = (axis * axis - miss * miss).sqrt() / flat;
+        for t in [closest - half, closest + half] {
+            // The shrunk edge lies inside the original one's span.
+            if (-0.01..=1.01).contains(&t) {
+                out.push(add(p0, scale(e, t)));
+            }
+        }
+    }
+    out
+}
+
+/// The signed area of a ring in the plane, positive counter-clockwise.
+pub fn area2(ring: &[P2]) -> f64 {
+    let n = ring.len();
+    let mut sum = 0.0;
+    for i in 0..n {
+        let (p, q) = (ring[i], ring[(i + 1) % n]);
+        sum += p[0] * q[1] - p[1] * q[0];
+    }
+    0.5 * sum
+}
+
+/// The ring counter-clockwise.
+pub fn ccw(mut ring: Vec<P2>) -> Vec<P2> {
+    if area2(&ring) < 0.0 {
+        ring.reverse();
+    }
+    ring
+}
+
+/// The part of a convex ring where `n · x ≥ d` (Sutherland–Hodgman).
+fn keep_side(ring: &[P2], n: P2, d: f64) -> Vec<P2> {
+    let m = ring.len();
+    let mut out = Vec::with_capacity(m + 1);
+    for i in 0..m {
+        let (p, q) = (ring[i], ring[(i + 1) % m]);
+        let (fp, fq) = (n[0] * p[0] + n[1] * p[1] - d, n[0] * q[0] + n[1] * q[1] - d);
+        if fp >= 0.0 {
+            out.push(p);
+        }
+        if (fp >= 0.0) != (fq >= 0.0) {
+            let t = fp / (fp - fq);
+            out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
+        }
+    }
+    out
+}
+
+/// The paper two convex counter-clockwise rings share once each is shrunk
+/// by `shrink`: `a` cut by every edge of both, moved inwards.
+pub fn shared2(a: &[P2], b: &[P2], shrink: f64) -> Vec<P2> {
+    let mut out = a.to_vec();
+    for ring in [a, b] {
+        let m = ring.len();
+        for i in 0..m {
+            let (p, q) = (ring[i], ring[(i + 1) % m]);
+            let e = [q[0] - p[0], q[1] - p[1]];
+            let len = e[0].hypot(e[1]);
+            if len == 0.0 {
+                continue;
+            }
+            let n = [-e[1] / len, e[0] / len];
+            out = keep_side(&out, n, n[0] * p[0] + n[1] * p[1] + shrink);
+            if out.is_empty() {
+                return out;
+            }
+        }
+    }
+    out
+}
+
+/// A right-handed basis `(e1, e2)` of the plane with normal `n`
+/// (`e1 × e2 = n`).
+pub fn plane_basis(n: P3) -> (P3, P3) {
+    let k = (0..3)
+        .min_by(|&i, &j| n[i].abs().total_cmp(&n[j].abs()))
+        .unwrap_or(0);
+    let mut seed = [0.0; 3];
+    seed[k] = 1.0;
+    let e1 = unit(cross(n, seed)).unwrap_or([1.0, 0.0, 0.0]);
+    (e1, cross(n, e1))
+}
+
+/// Two convex polygons lying in one plane (unit normal `n`, within the
+/// bands) share paper: shrunk by `tol.shrink`, they overlap by more than
+/// `tol.area` (Edit's touching-against-stacked bar), somewhere farther than
+/// `tol.axis` from the axis.
+pub fn footprints_overlap(a: &[P3], b: &[P3], n: P3, tol: &Tolerances) -> bool {
+    let (e1, e2) = plane_basis(n);
+    let h = b.iter().map(|&p| dot(p, n)).sum::<f64>() / b.len() as f64;
+    let flat = |list: &[P3]| ccw(list.iter().map(|&p| [dot(p, e1), dot(p, e2)]).collect());
+    let shared = shared2(&flat(a), &flat(b), tol.shrink);
+    shared.len() >= 3
+        && area2(&shared) > tol.area
+        && shared
+            .iter()
+            .any(|&[u, v]| radius(add(add(scale(e1, u), scale(e2, v)), scale(n, h))) > tol.axis)
+}
+
+/// Which side of the stationary plane the moving polygon, turned by φ,
+/// lies on over the stationary paper its projection covers: the sign of
+/// the moving plane's height above the stationary plane (along its normal)
+/// at the corner of that covered paper where the height is largest. None
+/// when it covers none of it, or stands edge on to it. No band: a sweep
+/// through nearly coplanar paper is shallower than every band, and only
+/// the sign says which side it is on.
+pub fn side_over(a: &Prepared, b: &Prepared, c: f64, s: f64) -> Option<f64> {
+    let n1 = rot(a.normal, c, s);
+    let tilt = dot(n1, b.normal);
+    if tilt.abs() < 1e-12 {
+        return None;
+    }
+    let (e1, e2) = plane_basis(b.normal);
+    let flat = |p: P3| [dot(p, e1), dot(p, e2)];
+    let fa = ccw(a.pts.iter().map(|&p| flat(rot(p, c, s))).collect());
+    let fb = ccw(b.pts.iter().map(|&p| flat(p)).collect());
+    let covered = shared2(&fb, &fa, 0.0);
+    if covered.len() < 3 || area2(&covered) <= 0.0 {
+        return None;
+    }
+    let lift = |[u, v]: P2| add(add(scale(e1, u), scale(e2, v)), scale(b.normal, b.offset));
+    let mut extreme: f64 = 0.0;
+    for q in covered {
+        let h = (a.offset - dot(n1, lift(q))) / tilt;
+        if h.abs() > extreme.abs() {
+            extreme = h;
+        }
+    }
+    (extreme != 0.0).then_some(extreme.signum())
+}
+
+/// [`footprints_overlap`] for two footprints drawn in one plane through the
+/// axis, in `(s, z)`: the axis is `s = 0`.
+pub fn images_overlap(a: &[P2], b: &[P2], tol: &Tolerances) -> bool {
+    let shared = shared2(a, b, tol.shrink);
+    shared.len() >= 3 && area2(&shared) > tol.area && shared.iter().any(|p| p[0].abs() > tol.axis)
 }
 
 /// The interval of `x0 + t·dir` (a line in the polygon's plane) inside the
@@ -542,6 +793,59 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn axis_band_points_lie_on_the_band() {
+        let tol = Tolerances::COMPARE;
+        let frame = AxisFrame::new(&Axis {
+            point: [0.0; 3],
+            direction: [0.0, 0.0, 1.0],
+        })
+        .expect("frame");
+        // A card hinged on the axis (each edge leaving the axis passes the
+        // band once inside the card and once just short of its corner), and
+        // one whose edges pass 3e-8 from the axis having started 0.4 away.
+        for (points, count) in [
+            (
+                vec![
+                    [0.0, 0.0, 0.1],
+                    [0.4, 0.0, 0.1],
+                    [0.4, 0.0, 0.9],
+                    [0.0, 0.0, 0.9],
+                ],
+                4,
+            ),
+            (
+                vec![
+                    [0.4, 3e-8, 0.0],
+                    [-0.3, 3e-8, 0.0],
+                    [-0.3, 3e-8, 0.5],
+                    [0.4, 3e-8, 0.5],
+                ],
+                4,
+            ),
+        ] {
+            let prepared = Prepared::new(0, &Polygon { id: 0, points }, &frame, &tol).expect("p");
+            assert_eq!(prepared.band.len(), count, "{:?}", prepared.band);
+            for q in &prepared.band {
+                assert!(
+                    (radius(*q) - tol.axis).abs() <= 1e-9 * tol.axis,
+                    "{q:?} at {}",
+                    radius(*q)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shared_paper_of_two_squares() {
+        let a = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
+        let b = [[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]];
+        assert!((area2(&shared2(&a, &b, 0.0)) - 1.0).abs() < 1e-12);
+        assert!((area2(&shared2(&a, &b, 0.25)) - 0.25).abs() < 1e-12);
+        // Shrunk by half a unit each they only touch at a corner.
+        assert!(area2(&shared2(&a, &b, 0.5)).abs() < 1e-12);
     }
 
     #[test]

@@ -81,16 +81,27 @@ fn first(motion: &Motion) -> Option<oristudio_fold::spike_motion::Hit> {
 }
 
 fn assert_samples_agree(motion: &Motion, label: &str) -> Tally {
-    let (tally, _, _) = compare(motion, POSES, label).expect("compare");
-    assert!(
-        tally.sampled_only.is_empty()
-            && tally.unsampled.is_empty()
-            && tally.first_disagree.is_empty(),
-        "{label}: {}\n{:#?}\n{:#?}\n{:#?}",
+    let (tally, report, _) = compare(motion, POSES, label).expect("compare");
+    assert_eq!(
+        tally.bugs(),
+        0,
+        "{label}: {}\n{:#?}\n{:#?}\n{:#?}\n{:#?}",
         tally.summary(),
         tally.sampled_only,
         tally.unsampled,
-        tally.first_disagree
+        tally.first_disagree,
+        report.pairs
+    );
+    // First-crossing mode, the one that is timed, gives diagnostic mode's
+    // answer.
+    let first = check(motion, &Options::first(Tolerances::COMPARE)).expect("first");
+    assert_eq!(
+        first.first_crossing, report.first_crossing,
+        "{label}: modes"
+    );
+    assert_eq!(
+        first.first_touch, report.first_touch,
+        "{label}: modes (touch)"
     );
     tally
 }
@@ -160,15 +171,21 @@ fn a_carried_flap_sweeps_through_a_standing_wall_that_the_end_state_clears() {
         PI,
         &Tolerances::COMPARE,
     );
-    assert_eq!(at_end, Some(false));
+    assert_eq!(
+        at_end,
+        Some(oristudio_fold::spike_motion::geom::Static::Clear)
+    );
     assert_samples_agree(&motion, "carried wall");
 }
 
 #[test]
 #[ignore]
-fn a_flap_folding_onto_a_flap_standing_on_its_hinge_is_a_coplanar_moment() {
+fn a_flap_folding_onto_a_flap_standing_on_its_hinge_stops_there() {
     // Both hinged on the axis: they can only meet on it or when their planes
-    // coincide, which is the angular rule's (D2), never a collision here.
+    // coincide. At 135° the moving flap lies flat on the standing one, and
+    // past it would pass through it face on: the fold stops at the standing
+    // flap's angle (D2, the angular rule's footprint test). The table, met
+    // at 180°, is the landing.
     let standing = quad(
         30,
         [
@@ -195,17 +212,32 @@ fn a_flap_folding_onto_a_flap_standing_on_its_hinge_is_a_coplanar_moment() {
         )],
         stationary: vec![standing, table()],
     };
-    let report = check(&motion, &Options::diagnostic(Tolerances::COMPARE)).expect("check");
-    assert_eq!(report.first_crossing, None);
-    let at = report
-        .coplanar_moments
-        .iter()
-        .map(|m| m.angle)
-        .collect::<Vec<_>>();
-    assert!(at.iter().any(|&a| (a - 0.75 * PI).abs() < 1e-9), "{at:?}");
-    assert!(at.iter().any(|&a| (a - PI).abs() < 1e-9), "{at:?}");
-    assert_eq!(report.stats.axial_pairs, 2);
+    for tol in [Tolerances::COMPARE, Tolerances::FOLD] {
+        let report = check(&motion, &Options::diagnostic(tol)).expect("check");
+        let hit = report.first_crossing.expect("the standing flap stops it");
+        assert!((hit.angle - 0.75 * PI).abs() < 1e-12, "{hit:?}");
+        assert_eq!(
+            (hit.moving, hit.stationary, hit.how),
+            (0, 30, Start::PassThrough)
+        );
+        let at = report
+            .coplanar_moments
+            .iter()
+            .map(|m| m.angle)
+            .collect::<Vec<_>>();
+        assert!(at.iter().any(|&a| (a - 0.75 * PI).abs() < 1e-9), "{at:?}");
+        assert!(at.iter().any(|&a| (a - PI).abs() < 1e-9), "{at:?}");
+        assert_eq!(report.stats.axial_pairs, 2);
+    }
     assert_samples_agree(&motion, "standing hinge");
+    // Folded only to 120° it never reaches the standing flap.
+    let short = Motion {
+        turn: 2.0 * PI / 3.0,
+        ..motion
+    };
+    let report = check(&short, &Options::first(Tolerances::FOLD)).expect("check");
+    assert_eq!(report.first_crossing, None);
+    assert_samples_agree(&short, "standing hinge, 120°");
 }
 
 fn synthetic(family: Family, count: u64, seed: u64) -> Tally {
@@ -474,7 +506,15 @@ fn folds_band_moves_the_stop_angle_little() {
             (None, None) => e.1 += 1,
             (Some(a), Some(b)) => {
                 e.1 += 1;
-                e.4 = e.4.max((a.angle - b.angle).abs());
+                let shift = (a.angle - b.angle).abs();
+                if shift > e.4 {
+                    e.4 = shift;
+                    if shift > 1e-4 {
+                        examples.push(format!(
+                            "{i} {source}: near-exact {a:?}, Fold's band {b:?} (shift {shift:.3e})"
+                        ));
+                    }
+                }
             }
             (Some(a), None) => {
                 e.2 += 1;
@@ -495,6 +535,65 @@ fn folds_band_moves_the_stop_angle_little() {
     for c in examples.iter().take(5) {
         println!("  {c}");
     }
+}
+
+/// The detector in Fold's band (`Tolerances::FOLD`, Edit's tolerances)
+/// against an oracle in the same band, on the synthetic families and the
+/// raised-flap campaign.
+#[test]
+#[ignore]
+fn folds_band_agrees_with_sampling_in_folds_band() {
+    use oristudio_fold::spike_motion::compare::compare_with;
+    let count: u64 = std::env::var("SPIKE_MOTIONS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2000);
+    let options = Options::diagnostic(Tolerances::FOLD);
+    let mut total = Tally::default();
+    for (k, family) in [
+        Family::General,
+        Family::Hinged,
+        Family::Carried,
+        Family::Tangent,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut tally = Tally::default();
+        for i in 0..count {
+            let (motion, _) = synth::motion(family, (k as u64 + 1) * 1_000_003 + i);
+            let (t, _, _) = compare_with(&motion, POSES, &format!("{family:?} {i}"), &options)
+                .expect("compare");
+            tally.merge(t);
+        }
+        println!("{family:?} in Fold's band: {}", tally.summary());
+        print_problems(&tally);
+        total.merge(tally);
+    }
+    let sequences: u64 = std::env::var("SPIKE_SEQUENCES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(60);
+    let raised = RealOptions {
+        draws: 160,
+        standing: 3,
+        carried: 2,
+        turn: Turn::Random,
+    };
+    let mut campaign = Tally::default();
+    for (i, parent) in campaign_parents(sequences, 14, 96).iter().enumerate() {
+        let mut rng = Rng::new(0xf01d_3d00 ^ i as u64);
+        if let Some(real) = real_motion(parent, &mut rng, &raised) {
+            let (t, _, _) = compare_with(&real.motion, POSES, &format!("campaign {i}"), &options)
+                .expect("compare");
+            campaign.merge(t);
+        }
+    }
+    println!("raised flaps in Fold's band: {}", campaign.summary());
+    print_problems(&campaign);
+    total.merge(campaign);
+    println!("all in Fold's band: {}", total.summary());
+    assert_eq!(total.bugs(), 0, "{}", total.summary());
 }
 
 /// The subdivision test's worst case (General motion 3): which root is
@@ -562,7 +661,13 @@ fn probe_the_worst_subdivision_difference() {
 }
 
 /// The comparison has teeth: leave one class of contacts out and it reports
-/// bugs, on the same motions that agree in full.
+/// bugs, on the same motions that agree in full. Not all of them come from
+/// sampling: a span the missing contact should have started then starts at
+/// the edge of the window where the polygons reach each other's planes,
+/// which for a vertex contact is that vertex's own ±band cut, within 1e-10
+/// of the contact, so its poses still agree and only the detector's own
+/// check (a span starting at no contact, "unexplained") sees it. Sampling
+/// catches the edge contacts left out, and some of the stationary vertices.
 #[test]
 #[ignore]
 fn leaving_a_contact_class_out_is_caught() {
@@ -718,6 +823,658 @@ fn the_answer_does_not_depend_on_the_order_of_the_polygons() {
     println!(
         "{compared} motions ({crossing} crossing) repeat exactly and give the same first \
          crossing and touch under three shuffles each"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// The verifier's cases (bv1): each was missed or misjudged at 1269d3cbf.
+
+fn z_motion(turn: f64, moving: Vec<Polygon>, stationary: Vec<Polygon>) -> Motion {
+    Motion {
+        axis: Axis {
+            point: [0.0, 0.0, 0.0],
+            direction: [0.0, 0.0, 1.0],
+        },
+        turn,
+        moving,
+        stationary,
+    }
+}
+
+fn poly(id: u32, points: &[[f64; 3]]) -> Polygon {
+    Polygon {
+        id,
+        points: points.to_vec(),
+    }
+}
+
+/// A rigid motion of space from a seed, to run each case in a general frame.
+fn rigidly_moved(motion: &Motion, seed: u64) -> Motion {
+    let mut rng = Rng::new(seed);
+    let (u1, u2, u3) = (rng.next_f64(), rng.next_f64(), rng.next_f64());
+    let tau = 2.0 * PI;
+    let (x, y) = (
+        (1.0 - u1).sqrt() * (tau * u2).sin(),
+        (1.0 - u1).sqrt() * (tau * u2).cos(),
+    );
+    let (z, w) = (u1.sqrt() * (tau * u3).sin(), u1.sqrt() * (tau * u3).cos());
+    let r = [
+        [
+            1.0 - 2.0 * (y * y + z * z),
+            2.0 * (x * y - z * w),
+            2.0 * (x * z + y * w),
+        ],
+        [
+            2.0 * (x * y + z * w),
+            1.0 - 2.0 * (x * x + z * z),
+            2.0 * (y * z - x * w),
+        ],
+        [
+            2.0 * (x * z - y * w),
+            2.0 * (y * z + x * w),
+            1.0 - 2.0 * (x * x + y * y),
+        ],
+    ];
+    let t = [
+        rng.next_f64() * 4.0 - 2.0,
+        rng.next_f64() * 4.0 - 2.0,
+        rng.next_f64() * 4.0 - 2.0,
+    ];
+    let vector = |v: [f64; 3]| {
+        [
+            r[0][0] * v[0] + r[0][1] * v[1] + r[0][2] * v[2],
+            r[1][0] * v[0] + r[1][1] * v[1] + r[1][2] * v[2],
+            r[2][0] * v[0] + r[2][1] * v[1] + r[2][2] * v[2],
+        ]
+    };
+    let point = |p: [f64; 3]| {
+        let q = vector(p);
+        [q[0] + t[0], q[1] + t[1], q[2] + t[2]]
+    };
+    let move_all = |list: &[Polygon]| -> Vec<Polygon> {
+        list.iter()
+            .map(|p| Polygon {
+                id: p.id,
+                points: p.points.iter().map(|&q| point(q)).collect(),
+            })
+            .collect()
+    };
+    Motion {
+        axis: Axis {
+            point: point(motion.axis.point),
+            direction: vector(motion.axis.direction),
+        },
+        turn: motion.turn,
+        moving: move_all(&motion.moving),
+        stationary: move_all(&motion.stationary),
+    }
+}
+
+/// A carried card in the plane x = 0.5 and a stationary roof in y = 0.5:
+/// at a quarter turn the card lies flat inside the roof, and every point of
+/// it passes from one side of the roof to the other at that instant. No
+/// crossing span exists on either side of it (bv1's blocker).
+fn card_through_a_roof(turn: f64) -> Motion {
+    z_motion(
+        turn,
+        vec![poly(
+            0,
+            &[
+                [0.5, 0.1, 0.0],
+                [0.5, 0.4, 0.0],
+                [0.5, 0.4, 0.3],
+                [0.5, 0.1, 0.3],
+            ],
+        )],
+        vec![poly(
+            100,
+            &[
+                [-0.45, 0.5, -0.05],
+                [-0.05, 0.5, -0.05],
+                [-0.05, 0.5, 0.35],
+                [-0.45, 0.5, 0.35],
+            ],
+        )],
+    )
+}
+
+#[test]
+#[ignore]
+fn a_carried_card_passing_through_a_roof_face_on_stops_there() {
+    for (label, motion) in [
+        ("plain", card_through_a_roof(PI)),
+        ("rigidly moved", rigidly_moved(&card_through_a_roof(PI), 23)),
+    ] {
+        for tol in [Tolerances::COMPARE, Tolerances::FOLD] {
+            let hit = check(&motion, &Options::first(tol))
+                .expect("check")
+                .first_crossing
+                .unwrap_or_else(|| panic!("{label}: the card passes through the roof"));
+            assert!(
+                (hit.angle - PI / 2.0).abs() < 1e-9,
+                "{label}: stops at {} not π/2",
+                hit.angle
+            );
+        }
+        assert_samples_agree(&motion, label);
+    }
+    // Landing on the roof is not passing through it.
+    let landing = card_through_a_roof(PI / 2.0);
+    let report = check(&landing, &Options::first(Tolerances::FOLD)).expect("check");
+    assert_eq!(report.first_crossing, None);
+}
+
+/// The roof tilted by `tau` about a horizontal line through its middle, so
+/// the card never lies exactly in it: the planes come within `tau` of each
+/// other, and the line where they cross sweeps across the card's footprint
+/// while no crossing is ever deeper than about `0.15 tau`.
+fn card_through_a_tilted_roof(tau: f64) -> Motion {
+    let y = |z: f64| 0.5 - tau * (z - 0.15);
+    let mut motion = card_through_a_roof(PI);
+    motion.stationary = vec![poly(
+        100,
+        &[
+            [-0.45, y(-0.05), -0.05],
+            [-0.05, y(-0.05), -0.05],
+            [-0.05, y(0.35), 0.35],
+            [-0.45, y(0.35), 0.35],
+        ],
+    )];
+    motion
+}
+
+#[test]
+#[ignore]
+fn a_card_sweeping_through_nearly_coplanar_paper_stops_there() {
+    // Outside Edit's coplanar band (5e-11 and 1e-7 rad), shallower than the
+    // depth band throughout (1e-10 and 1e-6), and still through the roof.
+    for (tol, tau) in [(Tolerances::COMPARE, 5e-10), (Tolerances::FOLD, 3e-7)] {
+        for (label, motion) in [
+            ("plain", card_through_a_tilted_roof(tau)),
+            (
+                "rigidly moved",
+                rigidly_moved(&card_through_a_tilted_roof(tau), 67),
+            ),
+        ] {
+            let hit = check(&motion, &Options::first(tol))
+                .expect("check")
+                .first_crossing
+                .unwrap_or_else(|| panic!("{label}, τ {tau:e}: the card sweeps through"));
+            assert!(
+                (hit.angle - PI / 2.0).abs() < 1e-5,
+                "{label}, τ {tau:e}: stops at {}",
+                hit.angle
+            );
+        }
+    }
+    for tau in [5e-10, 1e-9, 3e-7] {
+        assert_samples_agree(&card_through_a_tilted_roof(tau), &format!("τ {tau:e}"));
+    }
+}
+
+/// A card turning in its own plane (perpendicular to the axis) into a
+/// stationary card in the same plane, edge on (bv1's last coplanar case).
+fn card_sliding_into_a_card(turn: f64) -> Motion {
+    z_motion(
+        turn,
+        vec![poly(
+            0,
+            &[
+                [0.3, -0.1, 0.2],
+                [0.6, -0.1, 0.2],
+                [0.6, 0.1, 0.2],
+                [0.3, 0.1, 0.2],
+            ],
+        )],
+        vec![poly(
+            100,
+            &[
+                [-0.15, 0.3, 0.2],
+                [0.15, 0.3, 0.2],
+                [0.15, 0.6, 0.2],
+                [-0.15, 0.6, 0.2],
+            ],
+        )],
+    )
+}
+
+#[test]
+#[ignore]
+fn a_card_turning_in_its_plane_into_coplanar_paper_stops_at_the_edge() {
+    // The stationary corner (0.15, 0.3) meets the moving card's leading edge
+    // (y = 0.1 in its own frame) at atan2(0.3, 0.15) − asin(0.1 / |(0.15, 0.3)|).
+    let expected = 0.3f64.atan2(0.15) - (0.1 / 0.15f64.hypot(0.3)).asin();
+    for (label, motion) in [
+        ("plain", card_sliding_into_a_card(PI)),
+        (
+            "rigidly moved",
+            rigidly_moved(&card_sliding_into_a_card(PI), 41),
+        ),
+    ] {
+        for tol in [Tolerances::COMPARE, Tolerances::FOLD] {
+            let hit = check(&motion, &Options::first(tol))
+                .expect("check")
+                .first_crossing
+                .unwrap_or_else(|| panic!("{label}: the card slides into the other"));
+            assert!(
+                (hit.angle - expected).abs() < 1e-5,
+                "{label}: stops at {} not {expected}",
+                hit.angle
+            );
+        }
+        assert_samples_agree(&motion, label);
+    }
+}
+
+#[test]
+#[ignore]
+fn a_layer_stacked_on_paper_in_its_own_plane_slides_over_it() {
+    // The moving card overlaps the stationary one from the start, in a plane
+    // perpendicular to the axis: a stacked layer sliding over another, which
+    // the layer order decides. Reported, never a stop.
+    let motion = z_motion(
+        PI,
+        vec![poly(
+            0,
+            &[
+                [0.3, -0.1, 0.2],
+                [0.6, -0.1, 0.2],
+                [0.6, 0.1, 0.2],
+                [0.3, 0.1, 0.2],
+            ],
+        )],
+        vec![poly(
+            100,
+            &[
+                [0.4, -0.3, 0.2],
+                [0.7, -0.3, 0.2],
+                [0.7, 0.3, 0.2],
+                [0.4, 0.3, 0.2],
+            ],
+        )],
+    );
+    for tol in [Tolerances::COMPARE, Tolerances::FOLD] {
+        let report = check(&motion, &Options::first(tol)).expect("check");
+        assert_eq!(report.first_crossing, None);
+        assert_eq!(report.sliding_pairs, 1);
+    }
+    let tally = assert_samples_agree(&motion, "sliding");
+    assert_eq!(tally.sliding_pairs, 1);
+}
+
+/// bv1's grazing case A1: a moving corner whose circle about the axis
+/// touches a stationary face at φ = 1, the face moved in by `dip`.
+fn corner_dipping(dip: f64) -> Motion {
+    let psi: f64 = 1.0;
+    let n = [psi.cos(), psi.sin(), 0.0];
+    let t = [-psi.sin(), psi.cos(), 0.0];
+    let c = [
+        0.5 * psi.cos() - n[0] * dip,
+        0.5 * psi.sin() - n[1] * dip,
+        0.1,
+    ];
+    let at = |x: f64, z: f64| [c[0] + t[0] * x, c[1] + t[1] * x, c[2] + z];
+    z_motion(
+        2.0,
+        vec![poly(
+            0,
+            &[[0.5, 0.0, 0.1], [0.25, 0.05, 0.25], [0.25, -0.05, -0.05]],
+        )],
+        vec![poly(
+            100,
+            &[at(-0.2, -0.2), at(0.2, -0.2), at(0.2, 0.2), at(-0.2, 0.2)],
+        )],
+    )
+}
+
+#[test]
+#[ignore]
+fn a_corner_dipping_less_than_the_band_only_touches() {
+    // In and out again on the same side: well under the bands a touch, well
+    // over them a crossing. Between (2e-10) the corner shrunk by 1e-10 is
+    // pulled back about 3e-10 along its edges, so it is a touch too; there
+    // only agreement with sampling is asked.
+    for dip in [1e-11, 5e-11, 2e-10, 1e-9, 1e-7] {
+        let motion = corner_dipping(dip);
+        let report = check(&motion, &Options::first(Tolerances::COMPARE)).expect("check");
+        if dip < Tolerances::COMPARE.depth {
+            assert_eq!(report.first_crossing, None, "dip {dip:e}");
+            let touch = report.first_touch.expect("it touches");
+            assert!((touch.angle - 1.0).abs() < 1e-4, "dip {dip:e}: {touch:?}");
+        } else if dip >= 1e-9 {
+            let hit = report.first_crossing.expect("it crosses");
+            assert!((hit.angle - 1.0).abs() < 1e-3, "dip {dip:e}: {hit:?}");
+        }
+        assert_samples_agree(&motion, &format!("dip {dip:e}"));
+    }
+}
+
+/// bv1's E2 to E4: a card hinged on the axis turning through a card standing
+/// at a quarter turn, one of the two hinges moved off the axis by a little.
+fn near_axis(stationary_offset: f64, stationary_tilt: f64, moving_offset: f64) -> Motion {
+    let d = moving_offset;
+    let (xb, xt) = (-stationary_offset, -stationary_offset - stationary_tilt);
+    z_motion(
+        PI,
+        vec![poly(
+            0,
+            &[[0.0, d, 0.1], [0.4, d, 0.1], [0.4, d, 0.9], [0.0, d, 0.9]],
+        )],
+        vec![poly(
+            100,
+            &[
+                [xb, 0.0, 0.0],
+                [xb, 0.5, 0.0],
+                [xt, 0.5, 1.0],
+                [xt, 0.0, 1.0],
+            ],
+        )],
+    )
+}
+
+#[test]
+#[ignore]
+fn hinges_near_the_fold_line_agree_with_sampling() {
+    let mut cases: Vec<(String, Motion)> = vec![("on the axis".into(), near_axis(0.0, 0.0, 0.0))];
+    for d in [5e-10, 2e-9, 1e-8, 1e-7, 1e-6] {
+        cases.push((
+            format!("stationary hinge {d:e} off"),
+            near_axis(d, 0.0, 0.0),
+        ));
+    }
+    for t in [5e-10, 3e-9, 1e-8, 1e-7] {
+        cases.push((
+            format!("stationary hinge tilted {t:e}"),
+            near_axis(0.0, t, 0.0),
+        ));
+    }
+    for d in [5e-10, 2e-9, 1e-8] {
+        cases.push((format!("moving hinge {d:e} off"), near_axis(0.0, 0.0, d)));
+    }
+    let mut worst: f64 = 0.0;
+    for (label, motion) in &cases {
+        assert_samples_agree(motion, label);
+        assert_samples_agree(&rigidly_moved(motion, 59), &format!("{label}, moved"));
+        // In Fold's band the standing card is on the fold line: the fold stops
+        // at its angle (D2), give or take the offset.
+        let hit = check(motion, &Options::first(Tolerances::FOLD))
+            .expect("check")
+            .first_crossing
+            .unwrap_or_else(|| panic!("{label}: the standing card is in the way"));
+        println!(
+            "{label}: Fold's band stops at π/2 {:+.3e} ({:?})",
+            hit.angle - PI / 2.0,
+            hit.how
+        );
+        worst = worst.max((hit.angle - PI / 2.0).abs());
+    }
+    // Within TOL of the fold line every one of these is on it: the
+    // coincidence's footprint test, at exactly the standing card's angle.
+    assert!(worst < 1e-12, "{worst:e}");
+}
+
+/// bv1's D2: a carried card landing flat at a quarter turn on a card tilted
+/// by τ about a vertical line through their overlap.
+fn landing_on_a_tilted_card(tau: f64, turn: f64) -> Motion {
+    let yb = |x: f64| 0.5 + tau * (x + 0.25);
+    z_motion(
+        turn,
+        vec![poly(
+            0,
+            &[
+                [0.5, 0.1, 0.0],
+                [0.5, 0.4, 0.0],
+                [0.5, 0.4, 0.3],
+                [0.5, 0.1, 0.3],
+            ],
+        )],
+        vec![poly(
+            100,
+            &[
+                [-0.45, yb(-0.45), -0.05],
+                [-0.05, yb(-0.05), -0.05],
+                [-0.05, yb(-0.05), 0.35],
+                [-0.45, yb(-0.45), 0.35],
+            ],
+        )],
+    )
+}
+
+/// bv1's D1: a card spinning in a plane perpendicular to the axis over a card
+/// tilted by τ about the line y = 0.45.
+fn spinning_over_a_tilted_card(tau: f64) -> Motion {
+    let zb = |y: f64| 0.2 + tau * (y - 0.45);
+    z_motion(
+        PI,
+        vec![poly(
+            0,
+            &[
+                [0.3, -0.1, 0.2],
+                [0.6, -0.1, 0.2],
+                [0.6, 0.1, 0.2],
+                [0.3, 0.1, 0.2],
+            ],
+        )],
+        vec![poly(
+            100,
+            &[
+                [-0.15, 0.3, zb(0.3)],
+                [0.15, 0.3, zb(0.3)],
+                [0.15, 0.6, zb(0.6)],
+                [-0.15, 0.6, zb(0.6)],
+            ],
+        )],
+    )
+}
+
+#[test]
+#[ignore]
+fn nearly_parallel_paper_uses_edits_bands() {
+    // Fold's band: a landing on paper Edit calls coplanar (normals within
+    // 1e-7 rad) is a landing, and a grazing crossing shallower than TOL is a
+    // touch, so none of these stop short.
+    for tau in [0.0, 1e-10, 5e-10, 2e-9, 1e-8, 5e-8, 1e-7, 1e-6] {
+        let motion = landing_on_a_tilted_card(tau, PI / 2.0);
+        let report = check(&motion, &Options::first(Tolerances::FOLD)).expect("check");
+        assert_eq!(report.first_crossing, None, "τ {tau:e}");
+    }
+    // The near-exact band agrees with sampling, landing or spinning.
+    for tau in [0.0, 1e-10, 5e-10, 2e-9, 1e-8, 5e-8, 1e-6] {
+        assert_samples_agree(
+            &landing_on_a_tilted_card(tau, PI / 2.0),
+            &format!("landing τ {tau:e}"),
+        );
+    }
+    for tau in [5e-10, 8e-10, 3e-9, 1e-7] {
+        assert_samples_agree(
+            &spinning_over_a_tilted_card(tau),
+            &format!("spinning τ {tau:e}"),
+        );
+    }
+}
+
+/// bv1's slot: a thin card passing through a wall where only edges meet,
+/// turned to just past the contact. The harness once called a crossing that
+/// starts within 1e-9 before a pose "oracle earlier".
+fn slot_motion(theta: f64, tilt: f64) -> Motion {
+    let a0: f64 = -1.2;
+    let (u, up) = ([a0.cos(), a0.sin()], [-a0.sin(), a0.cos()]);
+    let corner = |s: f64, l: f64| {
+        [
+            u[0] * s + up[0] * l,
+            u[1] * s + up[1] * l,
+            0.2 + l * tilt.tan(),
+        ]
+    };
+    z_motion(
+        theta,
+        vec![poly(
+            0,
+            &[
+                corner(0.2, -0.05),
+                corner(1.0, -0.05),
+                corner(1.0, 0.05),
+                corner(0.2, 0.05),
+            ],
+        )],
+        vec![poly(
+            100,
+            &[
+                [0.6, -0.3, 0.0],
+                [0.6, 0.3, 0.0],
+                [0.6, 0.3, 0.4],
+                [0.6, -0.3, 0.4],
+            ],
+        )],
+    )
+}
+
+#[test]
+#[ignore]
+fn a_crossing_starting_just_before_a_pose_agrees() {
+    let contact = first(&slot_motion(2.0, 0.1))
+        .expect("the slot crosses")
+        .angle;
+    for off in [-1e-9, 0.0, 1e-12, 1e-10, 1e-9, 1e-8, 1e-6, 1e-3] {
+        let motion = slot_motion(contact + off, 0.1);
+        assert_samples_agree(&motion, &format!("slot, θ = contact {off:+e}"));
+        let report = check(&motion, &Options::first(Tolerances::COMPARE)).expect("check");
+        // Past the band's depth the slot stops at the contact; short of it
+        // the card has only touched.
+        match report.first_crossing {
+            Some(hit) => assert!(off >= 1e-9 && (hit.angle - contact).abs() < 1e-15),
+            None => assert!(off < 1e-8, "θ = contact {off:+e}"),
+        }
+    }
+}
+
+/// The first hinged motions whose pass-throughs the oracle confirms only at
+/// the detector's instant: what the oracle sees on either side.
+#[test]
+#[ignore]
+fn probe_hinged_pass_throughs() {
+    use oristudio_fold::spike_motion::sample::{SampleTolerances, seen_at};
+    let mut shown = 0;
+    for i in 0..500u64 {
+        let (motion, _) = synth::motion(Family::Hinged, 2 * 1_000_003 + i);
+        let (tally, report, sampled) = compare(&motion, POSES, "h").expect("compare");
+        if tally.pass_throughs_instant == 0 {
+            continue;
+        }
+        let step = motion.turn / f64::from(POSES);
+        for p in &report.pairs {
+            for sp in p.spans.iter().filter(|sp| sp.how == Start::PassThrough) {
+                let k = (sp.start / step).floor() as u32;
+                let near = |j: u32| {
+                    seen_at(
+                        &motion,
+                        p.moving,
+                        p.stationary,
+                        f64::from(j) * step,
+                        &SampleTolerances::COMPARE,
+                    )
+                };
+                println!(
+                    "motion {i} pair {}×{} at {:.12}: poses {k}: {:?}, {}: {:?}; between {:?}; \
+                     stacked {:?}",
+                    p.moving,
+                    p.stationary,
+                    sp.start,
+                    near(k),
+                    k + 1,
+                    near(k + 1),
+                    sampled.between.get(&(p.moving, p.stationary)),
+                    sampled.stacked.get(&(p.moving, p.stationary)),
+                );
+            }
+        }
+        shown += 1;
+        if shown >= 4 {
+            break;
+        }
+    }
+}
+
+/// Hinged motion 40,871: the pass-through the near-exact band stops at and
+/// Fold's band does not, and the footprints' overlap there.
+#[test]
+#[ignore]
+fn probe_a_band_dependent_pass_through() {
+    use oristudio_fold::spike_motion::geom::{AxisFrame, Prepared, area2, shared2};
+    let (motion, _) = synth::motion(Family::Hinged, 40_871);
+    for tol in [Tolerances::COMPARE, Tolerances::FOLD] {
+        let report = check(&motion, &Options::diagnostic(tol)).expect("check");
+        println!("{:?}", report.first_crossing);
+        let frame = AxisFrame::new(&motion.axis).expect("frame");
+        for p in report.pairs.iter().filter(|p| p.windows.is_empty()) {
+            let a = Prepared::new(p.moving, &motion.moving[p.moving], &frame, &tol).expect("a");
+            let b = Prepared::new(p.stationary, &motion.stationary[p.stationary], &frame, &tol)
+                .expect("b");
+            let (Some((_, ia)), Some((_, ib))) = (&a.axial_image, &b.axial_image) else {
+                continue;
+            };
+            let mirrored: Vec<[f64; 2]> = ia.iter().rev().map(|&[s, z]| [-s, z]).collect();
+            for (label, image) in [("as drawn", ia.clone()), ("mirrored", mirrored)] {
+                let shared = shared2(&image, ib, tol.shrink);
+                let far = shared.iter().map(|q| q[0].abs()).fold(0.0, f64::max);
+                println!(
+                    "  pair {}×{} coplanar {:?} spans {:?}: {label}: shared area {:.3e}, reaches \
+                     {far:.3e} from the axis",
+                    p.moving,
+                    p.stationary,
+                    p.coplanar,
+                    p.spans.iter().map(|s| s.start).collect::<Vec<_>>(),
+                    if shared.len() >= 3 {
+                        area2(&shared)
+                    } else {
+                        0.0
+                    }
+                );
+            }
+        }
+    }
+}
+
+/// Prints the detector's full answer for one of the verifier's cases.
+#[test]
+#[ignore]
+fn probe_a_case() {
+    let which = std::env::var("SPIKE_CASE").unwrap_or_default();
+    let motion = match which.as_str() {
+        "roof" => card_through_a_roof(PI),
+        "slide" => card_sliding_into_a_card(PI),
+        "tilt" => rigidly_moved(&near_axis(0.0, 1e-7, 0.0), 59),
+        _ => return,
+    };
+    for tol in [Tolerances::COMPARE, Tolerances::FOLD] {
+        let report = check(&motion, &Options::diagnostic(tol)).expect("check");
+        println!(
+            "first {:?} touch {:?} coplanar pairs {} throughout {} sliding {}\nstats {:?}",
+            report.first_crossing,
+            report.first_touch,
+            report.coplanar_pairs,
+            report.coplanar_throughout_pairs,
+            report.sliding_pairs,
+            report.stats
+        );
+        for p in &report.pairs {
+            println!("  {p:?}");
+        }
+    }
+    let (tally, _, sampled) = compare(&motion, POSES, &which).expect("compare");
+    println!("{}", tally.summary());
+    for d in tally.sampled_only.iter().chain(&tally.unsampled).take(6) {
+        println!("  {d:?}");
+    }
+    println!(
+        "oracle: crossings {:?}\n stacked {:?}\n between {:?}",
+        sampled
+            .crossings
+            .iter()
+            .map(|(k, v)| (k, v.len(), v.first(), v.last()))
+            .collect::<Vec<_>>(),
+        sampled.stacked,
+        sampled.between
     );
 }
 

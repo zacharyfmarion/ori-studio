@@ -163,10 +163,6 @@ fn main() {
         },
         ..first
     };
-    let whole_turn_planes = Options {
-        straddle: false,
-        ..first
-    };
     let campaign_sizes: Vec<usize> = SIZES.iter().copied().filter(|&s| s <= 1000).collect();
     let t = Instant::now();
     let campaign = campaign_states(
@@ -246,13 +242,6 @@ fn main() {
             "plan's subdivision",
         );
         row("grid stress", size, &stress, &first, "first crossing");
-        row(
-            "grid stress",
-            size,
-            &stress,
-            &whole_turn_planes,
-            "first crossing, no straddle windows",
-        );
         row("grid stress", size, &stress, &diagnostic, "diagnostic");
         if let Some(k) = campaign_sizes.iter().position(|&s| s == size) {
             let mut built = Vec::new();

@@ -286,10 +286,11 @@ fn attempt(family: Family, rng: &mut Rng) -> Option<(Motion, Built)> {
         stationary: to_polygons(stationary, 100),
     };
     // The start must be clean: no moving polygon already through a
-    // stationary one.
+    // stationary one. (The spike's first static test, so the seeded motions
+    // stay as they were.)
     for m in 0..motion.moving.len() {
         for s in 0..motion.stationary.len() {
-            if sample::crosses_at(&motion, m, s, 0.0, &sample::SampleTolerances::COMPARE)? {
+            if sample::legacy_crosses_at(&motion, m, s, 0.0)? {
                 return None;
             }
         }

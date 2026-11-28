@@ -6,38 +6,55 @@
 //!
 //! Convex polygons turn rigidly about a fixed axis through an angle `0..θ`;
 //! others stay put. At what angle does moving paper first pass through
-//! stationary paper? Contact on the axis (the hinge) and moments when two
-//! planes coincide are the layer rules' business: they are reported
-//! separately and never as collisions.
+//! stationary paper? Contact on the axis (the hinge), the start (the
+//! departure rule's) and the landing (the arrival rule's) are reported, never
+//! stops. Everything in between is decided here, including the moments when
+//! two planes coincide.
 //!
 //! # The algorithm
 //!
 //! 1. **Axis frame.** Everything is moved rigidly so the axis is the z axis
 //!    through the origin; a turn by φ is then linear in `(cos φ, sin φ)`.
-//! 2. **Planes.** A moving and a stationary polygon whose planes both
-//!    contain the axis can only meet on the axis or when the planes coincide,
-//!    so such pairs are never tested face by face; their coincidences are
-//!    listed per pair of planes ([`CoplanarMoment`]).
+//! 2. **Planes through the axis.** A moving and a stationary polygon whose
+//!    planes both contain the axis can only meet on the axis or when the
+//!    planes coincide. Each coincidence strictly inside the turn is a
+//!    footprint test in the common plane ([`geom::images_overlap`]): paper
+//!    of both on the same side of the axis that overlaps passes through
+//!    there, face on, at that instant (D2's angular rule).
 //! 3. **Bounds swept about the axis.** A turn keeps every point's height
 //!    along the axis and its distance from it, and adds φ to its angle about
 //!    it. A pair whose heights or distances do not overlap is skipped; for
 //!    the rest the overlap of their angular arcs gives the windows of φ in
 //!    which they can meet. The windows are then narrowed to where each
-//!    polygon reaches the other's plane (the planes again, per angle: every
-//!    vertex's distance is one more `a cos φ + b sin φ + c`), and a pair
-//!    with nothing left is skipped.
+//!    polygon reaches the other's plane (every vertex's distance from the
+//!    other plane is one more `a cos φ + b sin φ + c`).
 //! 4. **Contacts in closed form** ([`events`]): two convex polygons start to
 //!    meet only when a vertex of one meets the other or an edge meets an
 //!    edge. Both are `a cos φ + b sin φ + c = 0` (the edge equation's
 //!    quadratic terms cancel), so every candidate angle is exact. Each
 //!    root is kept when the meeting point lies on both polygons, and
 //!    classed as on the axis, at a coplanar moment, or genuine.
-//! 5. **Between contacts the answer cannot change.** The candidate angles
-//!    cut each window into pieces; one static test at the middle of each
-//!    piece ([`geom::crossing`]: the two chords along the planes' common
-//!    line overlap inside both polygons, off the axis) says whether the paper
-//!    crosses there. The first crossing piece's left end is where paper first
-//!    passes through paper: the angle the fold stops at.
+//! 5. **Between cuts the answer cannot change.** The static test
+//!    ([`geom::crossing`]) has three bands, and each band's edge is a cut of
+//!    its own, so that it too is exact: contacts (where the chords start and
+//!    stop overlapping), the angles where a point at `tol.axis` from the axis
+//!    on a shrunk edge reaches the other plane (where a chord leaves the axis
+//!    band), and the angles where a vertex is `tol.depth` from the other
+//!    plane (where a crossing gets deeper than the depth band). One static
+//!    test per piece. A crossing is a run of crossing pieces at least one of
+//!    which is deeper than the band; it starts where the run starts, at the
+//!    contact. A run that never gets deeper is a touch (a dip), unless it
+//!    takes the moving paper from one side of the stationary paper to the
+//!    other ([`geom::side_over`] before and after it): a sweep through
+//!    nearly coplanar paper is shallower than every band and still through.
+//! 6. **Coplanar moments.** Where the planes coincide by Edit's test (normals
+//!    within `tol.parallel`, offsets within `tol.contact`) strictly inside
+//!    the turn, paper that overlaps there passes through face on: a stop,
+//!    at that instant. A moving plane perpendicular to the axis coincides
+//!    with a stationary one throughout and turns within it; where its
+//!    footprint first comes to overlap the other's it slides into it edge on
+//!    (the plan's `edge_on_contact`), unless the two overlap from the start
+//!    (a stacked layer sliding over another: reported, the layer rules').
 //!
 //! No sampling, no clocks, no randomness: pairs are taken in a fixed order,
 //! ties broken by angle then ids, so the answer is a function of the input.
@@ -55,7 +72,7 @@ pub use geom::{BadPolygon, P3};
 use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
 
-use geom::{AxisFrame, Prepared, Static, cross, dot, radius, rot, windows, wrap};
+use geom::{AxisFrame, P2, Prepared, Static, area2, ccw, cross, dot, radius, rot, windows, wrap};
 
 /// A convex planar polygon in 3D, counter-clockwise about either normal.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,17 +103,26 @@ pub struct Motion {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tolerances {
     /// A contact: a vertex this close to a face (and inside it, this
-    /// included), or two edges this close.
+    /// included), or two edges this close. Also the offset bar of Edit's
+    /// coplanarity (`distance_relative` times the span).
     pub contact: f64,
     /// Interiors are the polygons shrunk by this.
     pub shrink: f64,
-    /// A contact within this of the axis is on the axis.
+    /// A crossing must take each polygon farther than this beyond the
+    /// other's plane on both sides; one that never does is a touch.
+    pub depth: f64,
+    /// A contact within this of the axis is on the axis, and a crossing must
+    /// reach farther than this from it.
     pub axis: f64,
     /// A plane within this of the axis (normal and offset) contains it.
     pub axial: f64,
-    /// Planes whose normals' cross product is shorter than this are
-    /// parallel.
+    /// Planes whose normals differ by at most this angle (radians) are
+    /// parallel: Edit's `angle_radians`.
     pub parallel: f64,
+    /// Paper lying in one plane overlaps when the shared area of the two
+    /// footprints, each shrunk by `shrink`, exceeds this: Edit's
+    /// `overlap_area_relative` times the span squared.
+    pub area: f64,
     /// Input check: vertices off their plane, or outside an edge, by more.
     pub planar: f64,
     /// Candidate angles closer than this are one.
@@ -104,27 +130,35 @@ pub struct Tolerances {
 }
 
 impl Tolerances {
-    /// For comparing with sampling: as exact as double precision allows,
-    /// with the axis band wide enough for snapped hinges (vertices within
-    /// `numerics::EXACT` = 1e-9 of the fold line).
+    /// For comparing with sampling: as exact as double precision allows.
+    /// `parallel` times the largest polygon (1.5) stays under `depth`, so a
+    /// crossing between planes Edit's test would call parallel is never
+    /// deeper than the depth band, whatever the plane's tilt.
     pub const COMPARE: Tolerances = Tolerances {
         contact: 1e-10,
         shrink: 1e-10,
+        depth: 1e-10,
         axis: 1e-7,
-        axial: 1e-9,
-        parallel: 1e-9,
+        axial: 1e-12,
+        parallel: 5e-11,
+        area: 1e-20,
         planar: 1e-7,
         angle: 1e-12,
     };
 
-    /// Fold's own band (`numerics::TOL`): a near miss within 1e-6 is a
-    /// contact, refused rather than squeezed past.
+    /// Fold's band (`numerics::TOL`, 1e-6 of the sheet) and Edit's 3D
+    /// tolerances (`Fold3dTolerances::DEFAULT`: 1e-7 rad, 1e-6 of the span,
+    /// 1e-9 of the span squared), per D12. A near miss within TOL is a
+    /// contact; a crossing shallower than TOL is a touch; a plane within TOL
+    /// of the fold line contains it.
     pub const FOLD: Tolerances = Tolerances {
         contact: 1e-6,
         shrink: 1e-6,
+        depth: 1e-6,
         axis: 1e-6,
-        axial: 1e-9,
-        parallel: 1e-9,
+        axial: 1e-6,
+        parallel: 1e-7,
+        area: 1e-9,
         planar: 1e-6,
         angle: 1e-12,
     };
@@ -164,9 +198,6 @@ pub struct Options {
     pub mode: Mode,
     pub edges: EdgeSolver,
     pub ablate: Ablate,
-    /// Narrow each pair's windows to where each polygon reaches the other's
-    /// plane before solving the edge contacts (a plane broad phase per angle).
-    pub straddle: bool,
 }
 
 impl Options {
@@ -176,7 +207,6 @@ impl Options {
             mode: Mode::FirstCrossing,
             edges: EdgeSolver::ClosedForm,
             ablate: Ablate::Nothing,
-            straddle: true,
         }
     }
 
@@ -206,7 +236,7 @@ pub enum Class {
     Genuine,
     /// On the axis: the layer rules'.
     Axis,
-    /// The planes coincide: the layer rules'.
+    /// The planes coincide (Edit's test).
     Coplanar,
 }
 
@@ -229,6 +259,14 @@ pub enum Start {
     Contact(Class),
     /// Already crossing when the motion starts.
     AtStart,
+    /// Where the crossing's chord reaches out of the axis band: it grew from
+    /// the hinge (a cut from [`Prepared::band`]).
+    AxisBand,
+    /// Face on through paper at a moment the planes coincide: an instant.
+    PassThrough,
+    /// Edge on into paper in the same plane (a moving plane perpendicular to
+    /// the axis).
+    EdgeOn,
     /// At a window's edge with no contact there: the bounds or the roots
     /// are wrong.
     Unexplained,
@@ -240,6 +278,12 @@ pub struct Span {
     pub start: f64,
     pub end: f64,
     pub how: Start,
+    /// An angle inside the span where the crossing is deeper than the depth
+    /// band (for a pass-through, the instant; edge on, inside the overlap).
+    /// None for a crossing that never gets deeper than the band but takes
+    /// the moving paper from one side of the other to the other: a sweep
+    /// through nearly coplanar paper.
+    pub deep_at: Option<f64>,
 }
 
 /// One pair's full answer (diagnostic mode).
@@ -250,10 +294,14 @@ pub struct PairReport {
     pub stationary: usize,
     pub windows: Vec<[f64; 2]>,
     pub events: Vec<Event>,
+    /// Angles strictly inside the turn at which the planes coincide.
     pub coplanar: Vec<f64>,
     /// The moving plane is perpendicular to the axis and is the stationary
     /// plane at every angle.
     pub coplanar_throughout: bool,
+    /// Coplanar throughout and overlapping from the start: a stacked layer
+    /// sliding over another (the layer rules').
+    pub sliding: bool,
     pub spans: Vec<Span>,
 }
 
@@ -294,6 +342,8 @@ pub struct Stats {
     pub roots: u64,
     pub contacts: u64,
     pub static_tests: u64,
+    /// Footprint tests at coplanar moments, and in-plane sweeps.
+    pub footprint_tests: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -311,9 +361,42 @@ pub struct Report {
     /// Pairs not both through the axis whose planes coincide at some angle.
     pub coplanar_pairs: u64,
     pub coplanar_throughout_pairs: u64,
+    /// Of those, overlapping from the start (stacked layers sliding).
+    pub sliding_pairs: u64,
     pub stats: Stats,
-    /// Diagnostic mode: every pair that reached the narrow phase.
+    /// Diagnostic mode: every pair that reached the narrow phase, or whose
+    /// planes both contain the axis and coincide inside the turn.
     pub pairs: Vec<PairReport>,
+}
+
+/// The running answer over the pairs.
+struct Search {
+    first: bool,
+    best: Option<Hit>,
+    touch: Option<Hit>,
+    pairs: Vec<PairReport>,
+}
+
+impl Search {
+    /// The best crossing so far, which a pair must reach to matter.
+    fn limit(&self, theta: f64) -> f64 {
+        match (self.first, self.best) {
+            (true, Some(best)) => best.angle,
+            _ => theta,
+        }
+    }
+
+    fn offer(&mut self, a: &Prepared, b: &Prepared, span: &Span) {
+        let hit = Hit {
+            angle: span.start,
+            moving: a.id,
+            stationary: b.id,
+            how: span.how,
+        };
+        if earlier(&hit, self.best.as_ref()) {
+            self.best = Some(hit);
+        }
+    }
 }
 
 /// Check a motion.
@@ -344,6 +427,13 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
     let axial_s = stationary.iter().filter(|p| p.axial).count() as u64;
     stats.axial_pairs = axial_m * axial_s;
     let coplanar_moments = axial_moments(&moving, &stationary, theta, tol);
+    let mut search = Search {
+        first: options.mode == Mode::FirstCrossing,
+        best: None,
+        touch: None,
+        pairs: Vec::new(),
+    };
+    axial_pairs(&moving, &stationary, theta, tol, &mut search, &mut stats);
 
     // Stationary polygons by their lowest height, all of them and those not
     // through the axis (the only ones an axial moving polygon is tested
@@ -352,17 +442,14 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
     by_z.sort_by(|a, b| a.z[0].total_cmp(&b.z[0]).then(a.index.cmp(&b.index)));
     let off_axis: Vec<&Prepared> = by_z.iter().copied().filter(|p| !p.axial).collect();
 
-    let mut best: Option<Hit> = None;
-    let mut touch: Option<Hit> = None;
     let mut axis_pairs = 0;
     let mut coplanar_pairs = 0;
     let mut coplanar_throughout_pairs = 0;
-    let mut pairs = Vec::new();
+    let mut sliding_pairs = 0;
     let mut scratch = Scratch::default();
     for a in &moving {
         let list = if a.axial { &off_axis } else { &by_z };
         let pad = tol.contact;
-        let sweep = swept(a.arc, theta);
         for (k, b) in list.iter().copied().enumerate() {
             if b.z[0] > a.z[1] + pad {
                 // Sorted by lowest height: none of the rest reach this one.
@@ -375,15 +462,14 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
             }
             let r_low = a.rad[0].max(b.rad[0]).max(tol.axis);
             let ang_pad = ((tol.contact + tol.axis) / r_low).min(1.0).asin() + 1e-9;
-            let ws = windows(sweep, b.arc, theta, ang_pad);
+            // The moving arc at rest: `windows` turns it by φ itself.
+            let ws = windows(a.arc, b.arc, theta, ang_pad);
             if ws.is_empty() {
                 stats.bounds_pruned += 1;
                 continue;
             }
-            if options.mode == Mode::FirstCrossing
-                && let Some(best) = best
-                && ws.as_slice()[0][0] > best.angle
-            {
+            let limit = search.limit(theta);
+            if search.first && ws.as_slice()[0][0] > limit {
                 stats.late_pruned += 1;
                 continue;
             }
@@ -391,30 +477,26 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
                 stats.plane_pruned += 1;
                 continue;
             }
-            let ws = if options.straddle {
-                let refined = straddle_windows(a, b, ws.as_slice(), theta, tol, &mut scratch);
-                if refined.is_empty() {
-                    stats.plane_pruned += 1;
-                    continue;
-                }
-                if options.mode == Mode::FirstCrossing
-                    && let Some(best) = best
-                    && refined[0][0] > best.angle
-                {
-                    stats.late_pruned += 1;
-                    continue;
-                }
-                refined
-            } else {
-                ws.as_slice().to_vec()
-            };
+            let near = near_windows(a, b, ws.as_slice(), theta, tol, &mut scratch);
+            if near.is_empty() {
+                stats.plane_pruned += 1;
+                continue;
+            }
+            if search.first && near[0][0] > limit {
+                stats.late_pruned += 1;
+                continue;
+            }
             stats.narrow += 1;
-            let (events, coplanar, throughout) =
-                pair_events(a, b, &ws, theta, tol, options, &mut stats);
+            let (moments, throughout) = coplanar_angles(a, b, theta, tol);
+            let moments: Vec<f64> = moments
+                .into_iter()
+                .filter(|&m| in_windows(m, &near, tol.angle))
+                .collect();
+            let events = pair_events(a, b, &near, theta, tol, options, &mut stats);
             if events.iter().any(|e| e.class == Class::Axis) {
                 axis_pairs += 1;
             }
-            if !coplanar.is_empty() {
+            if !moments.is_empty() {
                 coplanar_pairs += 1;
             }
             if throughout {
@@ -431,49 +513,65 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
                     stationary: b.id,
                     how: Start::Contact(Class::Genuine),
                 };
-                if earlier(&hit, touch.as_ref()) {
-                    touch = Some(hit);
+                if earlier(&hit, search.touch.as_ref()) {
+                    search.touch = Some(hit);
                 }
             }
-            let limit = match (options.mode, best) {
-                (Mode::FirstCrossing, Some(best)) => best.angle,
-                _ => theta,
+            let cuts = Cuts {
+                events: &events,
+                moments: &moments,
+                band: band_cuts(a, b, theta, tol),
+                depth: &scratch.depth_cuts,
+                theta,
             };
-            let spans = walk(
-                a,
-                b,
-                &ws,
-                &events,
-                &coplanar,
-                limit,
-                options.mode == Mode::FirstCrossing,
-                tol,
-                &mut stats,
-            );
-            if let Some(span) = spans.first() {
-                let hit = Hit {
-                    angle: span.start,
-                    moving: a.id,
-                    stationary: b.id,
-                    how: span.how,
-                };
-                if earlier(&hit, best.as_ref()) {
-                    best = Some(hit);
+            let mut spans = walk(a, b, &near, &cuts, limit, search.first, tol, &mut stats);
+            for &m in &moments {
+                if m > limit {
+                    continue;
+                }
+                stats.footprint_tests += 1;
+                if passes_through(a, b, m, tol) {
+                    spans.push(Span {
+                        start: m,
+                        end: m,
+                        how: Start::PassThrough,
+                        deep_at: Some(m),
+                    });
                 }
             }
-            if options.mode == Mode::Diagnostic {
-                pairs.push(PairReport {
+            let mut sliding = false;
+            if throughout {
+                stats.footprint_tests += 1;
+                match in_plane(a, b, theta, tol, &mut stats) {
+                    InPlane::Sliding => sliding = true,
+                    InPlane::EdgeOn(found) => spans.extend(found),
+                }
+            }
+            sliding_pairs += u64::from(sliding);
+            spans.sort_by(|x, y| x.start.total_cmp(&y.start));
+            if let Some(span) = spans.first() {
+                search.offer(a, b, span);
+            }
+            if !search.first {
+                search.pairs.push(PairReport {
                     moving: a.index,
                     stationary: b.index,
-                    windows: ws,
+                    windows: near,
                     events,
-                    coplanar,
+                    coplanar: moments,
                     coplanar_throughout: throughout,
+                    sliding,
                     spans,
                 });
             }
         }
     }
+    let Search {
+        best,
+        touch,
+        mut pairs,
+        ..
+    } = search;
     pairs.sort_by_key(|p| (p.moving, p.stationary));
     Ok(Report {
         first_crossing: best,
@@ -482,6 +580,7 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
         coplanar_moments,
         coplanar_pairs,
         coplanar_throughout_pairs,
+        sliding_pairs,
         stats,
         pairs,
     })
@@ -499,10 +598,128 @@ fn earlier(hit: &Hit, than: Option<&Hit>) -> bool {
     }
 }
 
-/// The arc a moving polygon sweeps over the turn.
-fn swept(arc: geom::Arc, theta: f64) -> geom::Arc {
-    let a = arc?;
-    (a[1] - a[0] + theta < TAU).then_some([a[0], a[1] + theta])
+/// A coincidence of two planes counts when its band (the angles at which
+/// the normals stay within `tol.parallel`) lies strictly inside the turn:
+/// coplanar at the start is the departure rule's, at the end the arrival
+/// rule's.
+fn inside_turn(at: f64, half_width: f64, theta: f64) -> bool {
+    at - half_width > 0.0 && at + half_width < theta
+}
+
+/// Pairs whose planes both contain the axis: a footprint test at each
+/// coincidence strictly inside the turn. The moving plane at direction `α`
+/// meets the stationary one at `β` when turned by `β − α` (footprints as
+/// drawn) or by `β − α + π` (the moving one mirrored in `s`). Stationary
+/// planes are sorted by their direction mod π, so only those a coincidence
+/// inside the turn can reach are visited (none on a flat parent, where every
+/// plane is the table).
+fn axial_pairs(
+    moving: &[Prepared],
+    stationary: &[Prepared],
+    theta: f64,
+    tol: &Tolerances,
+    search: &mut Search,
+    stats: &mut Stats,
+) {
+    let margin = tol.parallel;
+    let mut sorted: Vec<(f64, &Prepared, &[P2])> = stationary
+        .iter()
+        .filter_map(|p| {
+            p.axial_image
+                .as_ref()
+                .map(|(dir, image)| (dir.rem_euclid(PI), p, image.as_slice()))
+        })
+        .collect();
+    sorted.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.index.cmp(&y.1.index)));
+    let keys: Vec<f64> = sorted.iter().map(|e| e.0).collect();
+    // Offsets of the stationary direction mod π that put a coincidence
+    // inside the turn: (margin, θ − margin) itself, and past a half turn
+    // also [0, θ − π − margin). Widened by a little: each pair is then
+    // tested exactly.
+    let slack = 1e-9;
+    let mut ranges = vec![[margin - slack, (theta - margin).min(PI) + slack]];
+    if theta - PI - margin > 0.0 {
+        ranges.push([-slack, theta - PI - margin + slack]);
+    }
+    for a in moving {
+        let Some((alpha, image_a)) = a.axial_image.as_ref() else {
+            continue;
+        };
+        let mirrored: Vec<P2> = ccw(image_a.iter().map(|&[s, z]| [-s, z]).collect());
+        let base = alpha.rem_euclid(PI);
+        let mut candidates: Vec<usize> = Vec::new();
+        for r in &ranges {
+            for (lo, hi) in arc_ranges(base + r[0], base + r[1]) {
+                let from = keys.partition_point(|&k| k < lo);
+                let to = keys.partition_point(|&k| k <= hi);
+                candidates.extend(from..to);
+            }
+        }
+        candidates.sort_unstable();
+        candidates.dedup();
+        for i in candidates {
+            let (_, b, image_b) = sorted[i];
+            let Some((beta, _)) = b.axial_image.as_ref() else {
+                continue;
+            };
+            let at = wrap(beta - alpha);
+            let mut coplanar = Vec::new();
+            let mut spans = Vec::new();
+            for (phi, image) in [(at, image_a.as_slice()), (wrap(at + PI), &mirrored[..])] {
+                if !inside_turn(phi, margin, theta) {
+                    continue;
+                }
+                coplanar.push(phi);
+                if phi > search.limit(theta) {
+                    continue;
+                }
+                stats.footprint_tests += 1;
+                if geom::images_overlap(image, image_b, tol) {
+                    spans.push(Span {
+                        start: phi,
+                        end: phi,
+                        how: Start::PassThrough,
+                        deep_at: Some(phi),
+                    });
+                }
+            }
+            if coplanar.is_empty() {
+                continue;
+            }
+            spans.sort_by(|x, y| x.start.total_cmp(&y.start));
+            coplanar.sort_by(f64::total_cmp);
+            if let Some(span) = spans.first() {
+                search.offer(a, b, span);
+            }
+            if !search.first {
+                search.pairs.push(PairReport {
+                    moving: a.index,
+                    stationary: b.index,
+                    windows: Vec::new(),
+                    events: Vec::new(),
+                    coplanar,
+                    coplanar_throughout: false,
+                    sliding: false,
+                    spans,
+                });
+            }
+        }
+    }
+}
+
+/// `[lo, hi]`, an arc of the circle of directions mod π, as one or two
+/// ranges in `[0, π)`.
+fn arc_ranges(lo: f64, hi: f64) -> Vec<(f64, f64)> {
+    if hi - lo >= PI {
+        return vec![(0.0, PI)];
+    }
+    let lo_w = lo.rem_euclid(PI);
+    let hi_w = lo_w + (hi - lo);
+    if hi_w < PI {
+        vec![(lo_w, hi_w)]
+    } else {
+        vec![(lo_w, PI), (0.0, hi_w - PI)]
+    }
 }
 
 /// One polygon stays strictly on one side of the other's plane at every
@@ -539,6 +756,9 @@ struct Scratch {
     av: Vec<(f64, f64, f64)>,
     bv: Vec<(f64, f64, f64)>,
     cuts: Vec<f64>,
+    /// Where some vertex is exactly `tol.depth` from the other plane, sorted:
+    /// the only angles at which the depth band's verdict can change.
+    depth_cuts: Vec<f64>,
     pts: Vec<f64>,
 }
 
@@ -548,8 +768,9 @@ struct Scratch {
 /// plane where the least of them is at most the band and the greatest at
 /// least minus it. That can only change where some distance crosses ±band,
 /// so one evaluation per piece between those angles decides the piece, and
-/// a cut angle where it holds alone is kept as a window of its own.
-fn straddle_windows(
+/// a cut angle where it holds alone is kept as a window of its own. Leaves
+/// the depth band's cuts in `scratch.depth_cuts`.
+fn near_windows(
     a: &Prepared,
     b: &Prepared,
     ws: &[[f64; 2]],
@@ -557,7 +778,13 @@ fn straddle_windows(
     tol: &Tolerances,
     scratch: &mut Scratch,
 ) -> Vec<[f64; 2]> {
-    let Scratch { av, bv, cuts, pts } = scratch;
+    let Scratch {
+        av,
+        bv,
+        cuts,
+        depth_cuts,
+        pts,
+    } = scratch;
     av.clear();
     av.extend(
         a.pts
@@ -570,18 +797,29 @@ fn straddle_windows(
             .iter()
             .map(|&w| events::stationary_vertex(a.normal, a.offset, w)),
     );
-    cuts.clear();
-    for &(x, y, c) in av.iter().chain(bv.iter()) {
-        for shift in [tol.contact, -tol.contact] {
-            if let Roots::Angles(roots) = trig1(x, y, c - shift, 1e-15, 0.0) {
-                cuts.extend(
-                    roots
-                        .iter()
-                        .filter_map(|(phi, _)| in_turn(phi, theta, tol.angle)),
-                );
+    let roots_at = |out: &mut Vec<f64>, band: f64| {
+        for &(x, y, c) in av.iter().chain(bv.iter()) {
+            for shift in [band, -band] {
+                if let Roots::Angles(roots) = trig1(x, y, c - shift, 1e-15, 0.0) {
+                    out.extend(
+                        roots
+                            .iter()
+                            .filter_map(|(phi, _)| in_turn(phi, theta, tol.angle)),
+                    );
+                }
             }
         }
+    };
+    cuts.clear();
+    roots_at(cuts, tol.contact);
+    depth_cuts.clear();
+    if tol.depth == tol.contact {
+        depth_cuts.extend_from_slice(cuts);
+    } else {
+        roots_at(depth_cuts, tol.depth);
     }
+    depth_cuts.sort_by(f64::total_cmp);
+    depth_cuts.dedup();
     let (av, bv, cuts) = (&*av, &*bv, &*cuts);
     let reaches = |coefs: &[(f64, f64, f64)], co: f64, s: f64| {
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
@@ -635,46 +873,155 @@ fn in_windows(phi: f64, ws: &[[f64; 2]], eps: f64) -> bool {
     ws.iter().any(|w| phi >= w[0] - eps && phi <= w[1] + eps)
 }
 
-/// The planes coincide at this turn.
-fn coplanar_at(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Tolerances) -> bool {
-    let n1 = rot(a.normal, c, s);
-    let x = cross(n1, b.normal);
-    if dot(x, x) > tol.parallel * tol.parallel {
-        return false;
-    }
-    let sigma = if dot(n1, b.normal) >= 0.0 { 1.0 } else { -1.0 };
-    (a.offset - sigma * b.offset).abs() <= tol.contact
-}
-
-/// The angles at which the two planes coincide, and whether they coincide
-/// throughout (the moving plane perpendicular to the axis).
+/// The angles in the turn at which the two planes coincide by Edit's test,
+/// each strictly inside the turn with its band, and whether they coincide
+/// throughout (the moving normal stays within `tol.parallel` of the
+/// stationary one at every angle: a moving plane perpendicular to the axis).
+///
+/// `R(φ) n_a · n_b = r cos(φ − δ) + C` with `r = |n_a,xy| |n_b,xy|`, so the
+/// normals align best at `δ` and oppose best at `δ + π`. Every angle here is
+/// measured as Edit measures it, `atan2(|n × n'|, |n · n'|)`, never as a
+/// dot-product deficit: `cos(5e-11)` is exactly 1 in double precision. Near
+/// a best alignment at angle `α` the normals' angle is
+/// `√(α² + r (φ − δ)²)`, which gives the band.
 fn coplanar_angles(a: &Prepared, b: &Prepared, theta: f64, tol: &Tolerances) -> (Vec<f64>, bool) {
+    let (na, nb) = (a.normal, b.normal);
+    // How far each normal leans from the axis line: the turn keeps it.
+    let lean = |n: P3| n[0].hypot(n[1]).atan2(n[2].abs());
+    if lean(na) + lean(nb) <= tol.parallel {
+        return (Vec::new(), geom::coplanar(a, b, 1.0, 0.0, tol));
+    }
+    let aa = na[0] * nb[0] + na[1] * nb[1];
+    let bb = na[0] * nb[1] - na[1] * nb[0];
+    let r = aa.hypot(bb);
+    if r == 0.0 {
+        return (Vec::new(), false);
+    }
+    let delta = bb.atan2(aa);
     let mut out = Vec::new();
-    let mut throughout = false;
-    let na = a.normal;
-    let nb = b.normal;
-    for sigma in [1.0, -1.0] {
-        if (na[2] - sigma * nb[2]).abs() > tol.parallel
-            || (a.offset - sigma * b.offset).abs() > tol.contact
-        {
+    for at in [wrap(delta), wrap(delta + PI)] {
+        let (s, c) = at.sin_cos();
+        let n1 = rot(na, c, s);
+        let alpha = geom::norm(cross(n1, nb)).atan2(dot(n1, nb).abs());
+        if alpha > tol.parallel {
             continue;
         }
-        let ra = na[0].hypot(na[1]);
-        let rb = nb[0].hypot(nb[1]);
-        if ra <= tol.parallel && rb <= tol.parallel {
-            throughout = true;
-            continue;
-        }
-        if (ra - rb).abs() > tol.parallel {
-            continue;
-        }
-        let phi = wrap((sigma * nb[1]).atan2(sigma * nb[0]) - na[1].atan2(na[0]));
-        if let Some(phi) = in_turn(phi, theta, tol.angle) {
-            out.push(phi);
+        let half = ((tol.parallel * tol.parallel - alpha * alpha).max(0.0) / r).sqrt();
+        if inside_turn(at, half, theta) && geom::coplanar(a, b, c, s, tol) {
+            out.push(at);
         }
     }
     out.sort_by(f64::total_cmp);
-    (out, throughout)
+    (out, false)
+}
+
+/// At a coincidence of the planes, the moving polygon turned onto the
+/// stationary one shares paper with it: it passes through face on.
+fn passes_through(a: &Prepared, b: &Prepared, at: f64, tol: &Tolerances) -> bool {
+    let (s, c) = at.sin_cos();
+    let turned: Vec<P3> = a.pts.iter().map(|&p| rot(p, c, s)).collect();
+    geom::footprints_overlap(&turned, &b.pts, b.normal, tol)
+}
+
+/// What a moving polygon turning in a stationary one's plane does.
+enum InPlane {
+    /// They overlap from the start: a stacked layer sliding over another,
+    /// which the layer order decides (the layer rules').
+    Sliding,
+    /// Where its footprint overlaps the other's: it slides in edge on.
+    EdgeOn(Vec<Span>),
+}
+
+/// A moving plane perpendicular to the axis that is the stationary plane
+/// throughout: the polygons are drawn in `(x, y)` of the axis frame, the
+/// moving one turning about the origin. Their footprints, each shrunk by
+/// `tol.shrink`, can only start or stop overlapping where a corner of one
+/// meets an edge line of the other, `a cos φ + b sin φ + c = 0` again.
+fn in_plane(
+    a: &Prepared,
+    b: &Prepared,
+    theta: f64,
+    tol: &Tolerances,
+    stats: &mut Stats,
+) -> InPlane {
+    let flat = |p: &Prepared| -> Vec<P2> {
+        let ring = ccw(p.pts.iter().map(|q| [q[0], q[1]]).collect());
+        geom::shared2(&ring, &ring, tol.shrink)
+    };
+    let (sa, sb) = (flat(a), flat(b));
+    if sa.len() < 3 || sb.len() < 3 {
+        return InPlane::EdgeOn(Vec::new());
+    }
+    let overlaps = |phi: f64| {
+        let (s, c) = phi.sin_cos();
+        let turned: Vec<P2> = sa
+            .iter()
+            .map(|p| [p[0] * c - p[1] * s, p[0] * s + p[1] * c])
+            .collect();
+        let shared = geom::shared2(&turned, &sb, 0.0);
+        shared.len() >= 3
+            && area2(&shared) > tol.area
+            && shared.iter().any(|p| p[0].hypot(p[1]) > tol.axis)
+    };
+    if overlaps(0.0) {
+        return InPlane::Sliding;
+    }
+    let edges = |ring: &[P2]| -> Vec<(P2, f64)> {
+        (0..ring.len())
+            .filter_map(|i| {
+                let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
+                let e = [q[0] - p[0], q[1] - p[1]];
+                let len = e[0].hypot(e[1]);
+                (len > 0.0).then(|| {
+                    let n = [-e[1] / len, e[0] / len];
+                    (n, n[0] * p[0] + n[1] * p[1])
+                })
+            })
+            .collect()
+    };
+    let mut cuts = vec![0.0, theta];
+    let mut add = |x: f64, y: f64, c: f64| {
+        if let Roots::Angles(roots) = trig1(x, y, c, 1e-15, 0.0) {
+            cuts.extend(
+                roots
+                    .iter()
+                    .filter_map(|(phi, _)| in_turn(phi, theta, tol.angle)),
+            );
+        }
+    };
+    for (n, d) in edges(&sb) {
+        for v in &sa {
+            add(n[0] * v[0] + n[1] * v[1], n[1] * v[0] - n[0] * v[1], -d);
+        }
+    }
+    for (n, d) in edges(&sa) {
+        for w in &sb {
+            add(n[0] * w[0] + n[1] * w[1], n[0] * w[1] - n[1] * w[0], -d);
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|x, y| (*x - *y).abs() <= tol.angle);
+    let mut spans: Vec<Span> = Vec::new();
+    let mut open: Option<Span> = None;
+    for k in 0..cuts.len().saturating_sub(1) {
+        let (lo, hi) = (cuts[k], cuts[k + 1]);
+        let mid = 0.5 * (lo + hi);
+        stats.static_tests += 1;
+        match (overlaps(mid), open.as_mut()) {
+            (true, Some(span)) => span.end = hi,
+            (true, None) => {
+                open = Some(Span {
+                    start: lo,
+                    end: hi,
+                    how: Start::EdgeOn,
+                    deep_at: Some(mid),
+                })
+            }
+            (false, _) => spans.extend(open.take()),
+        }
+    }
+    spans.extend(open.take());
+    InPlane::EdgeOn(spans)
 }
 
 /// Every contact of the pair inside its windows.
@@ -686,12 +1033,11 @@ fn pair_events(
     tol: &Tolerances,
     options: &Options,
     stats: &mut Stats,
-) -> (Vec<Event>, Vec<f64>, bool) {
+) -> Vec<Event> {
     let solver = options.edges;
-    let (coplanar, throughout) = coplanar_angles(a, b, theta, tol);
     let mut out = Vec::new();
     let classify = |c: f64, s: f64, r: f64| {
-        if coplanar_at(a, b, c, s, tol) {
+        if geom::coplanar(a, b, c, s, tol) {
             Class::Coplanar
         } else if r <= tol.axis {
             Class::Axis
@@ -808,7 +1154,7 @@ fn pair_events(
     }
     stats.contacts += out.len() as u64;
     out.sort_by(|x, y| x.angle.total_cmp(&y.angle).then(x.feature.cmp(&y.feature)));
-    (out, coplanar, throughout)
+    out
 }
 
 /// The two lines' closest approach angle when it is inside the contact band
@@ -869,71 +1215,114 @@ fn edge_contact(v0: P3, v1: P3, w0: P3, w1: P3, phi: f64, tol: &Tolerances) -> O
     Some(geom::scale(geom::add(q1, q2), 0.5))
 }
 
-/// The crossing spans of a pair: the windows cut at every contact and
-/// coplanar moment, one static test per piece. Pieces starting after
-/// `limit` are not tested; with `first`, the walk stops at the first span.
+/// The angles at which a chord can leave or enter the axis band: a point of
+/// either polygon's [`Prepared::band`] lying in the other's plane.
+fn band_cuts(a: &Prepared, b: &Prepared, theta: f64, tol: &Tolerances) -> Vec<f64> {
+    let mut out = Vec::new();
+    let mut add = |(x, y, c): (f64, f64, f64)| {
+        if let Roots::Angles(roots) = trig1(x, y, c, 1e-15, 0.0) {
+            out.extend(
+                roots
+                    .iter()
+                    .filter_map(|(phi, _)| in_turn(phi, theta, tol.angle)),
+            );
+        }
+    };
+    for &q in &a.band {
+        add(events::moving_vertex(b.normal, b.offset, q));
+    }
+    for &q in &b.band {
+        add(events::stationary_vertex(a.normal, a.offset, q));
+    }
+    out
+}
+
+/// Everything that cuts a pair's windows into pieces.
+struct Cuts<'a> {
+    events: &'a [Event],
+    moments: &'a [f64],
+    band: Vec<f64>,
+    /// Sorted.
+    depth: &'a [f64],
+    /// The turn.
+    theta: f64,
+}
+
+/// The crossing spans of a pair: the windows cut at every contact, coplanar
+/// moment and axis-band cut, one static test per piece. A span is a run of
+/// crossing pieces in which some piece is deeper than the depth band
+/// (decided between the depth cuts inside a shallow piece); it starts where
+/// the run does. Runs starting after `limit` are not tested; with `first`,
+/// the walk stops at the first span.
 #[allow(clippy::too_many_arguments)]
 fn walk(
     a: &Prepared,
     b: &Prepared,
     ws: &[[f64; 2]],
-    events: &[Event],
-    coplanar: &[f64],
+    cuts: &Cuts,
     limit: f64,
     first: bool,
     tol: &Tolerances,
     stats: &mut Stats,
 ) -> Vec<Span> {
     let mut spans: Vec<Span> = Vec::new();
+    let mut points: Vec<f64> = Vec::new();
     for w in ws {
-        let mut cuts: Vec<f64> = vec![w[0], w[1]];
-        cuts.extend(
-            events
-                .iter()
-                .map(|e| e.angle)
-                .filter(|&x| x > w[0] && x < w[1]),
-        );
-        cuts.extend(coplanar.iter().copied().filter(|&x| x > w[0] && x < w[1]));
-        cuts.sort_by(f64::total_cmp);
-        cuts.dedup_by(|x, y| (*x - *y).abs() <= tol.angle);
-        let mut open: Option<Span> = None;
-        for k in 0..cuts.len().saturating_sub(1) {
-            let (lo, hi) = (cuts[k], cuts[k + 1]);
-            // A piece starting exactly at the best crossing so far is still
-            // tested: a tie is then broken by ids, not by which pair came
-            // first.
-            if lo > limit {
+        points.clear();
+        points.extend([w[0], w[1]]);
+        let inside = |x: &f64| *x > w[0] && *x < w[1];
+        points.extend(cuts.events.iter().map(|e| e.angle).filter(inside));
+        points.extend(cuts.moments.iter().copied().filter(inside));
+        points.extend(cuts.band.iter().copied().filter(inside));
+        points.sort_by(f64::total_cmp);
+        points.dedup_by(|x, y| (*x - *y).abs() <= tol.angle);
+        let mut run: Option<Run> = None;
+        let mut done = false;
+        for k in 0..points.len().saturating_sub(1) {
+            let (lo, hi) = (points[k], points[k + 1]);
+            // A piece starting after the best crossing so far can still
+            // finish a run that started before it. A piece starting exactly
+            // at the best is tested: a tie is then broken by ids.
+            if run.is_none() && lo > limit {
                 break;
             }
             let mid = 0.5 * (lo + hi);
             let (s, c) = mid.sin_cos();
             stats.static_tests += 1;
-            let crossing = geom::crossing(a, b, c, s, tol) == Static::Crossing;
-            match (crossing, open.as_mut()) {
-                (true, Some(span)) => span.end = hi,
-                (true, None) => {
-                    let how = start_of(lo, w[0], events, tol);
-                    open = Some(Span {
-                        start: lo,
-                        end: hi,
-                        how,
-                    });
-                    if first {
-                        break;
-                    }
+            let verdict = geom::crossing(a, b, c, s, tol);
+            if matches!(verdict, Static::Crossing | Static::Shallow) {
+                let deep_here = if verdict == Static::Crossing {
+                    Some(mid)
+                } else {
+                    deeper_inside(a, b, lo, hi, cuts.depth, tol, stats)
+                };
+                let r = run.get_or_insert(Run {
+                    start: lo,
+                    end: hi,
+                    deep: None,
+                    first: k,
+                });
+                r.end = hi;
+                r.deep = r.deep.or(deep_here);
+                if first && r.deep.is_some() {
+                    done = true;
+                    break;
                 }
-                (false, Some(_)) => {
-                    if let Some(span) = open.take() {
-                        spans.push(span);
-                    }
+            } else if let Some(r) = run.take()
+                && let Some(span) = close(a, b, &r, &points, w, Some(mid), cuts, tol, stats)
+            {
+                spans.push(span);
+                if first {
+                    done = true;
+                    break;
                 }
-                (false, None) => {}
             }
         }
-        if let Some(span) = open.take() {
-            spans.push(span);
+        if let Some(r) = run {
+            let after = (w[1] < cuts.theta - tol.angle).then_some(w[1]);
+            spans.extend(close(a, b, &r, &points, w, after, cuts, tol, stats));
         }
-        if first && !spans.is_empty() {
+        if done || (first && !spans.is_empty()) {
             break;
         }
     }
@@ -941,20 +1330,123 @@ fn walk(
     spans
 }
 
+/// A run of crossing pieces: where it starts, where it has got to, a point
+/// deeper than the band if one was found, and the index of its first piece.
+#[derive(Debug, Clone, Copy)]
+struct Run {
+    start: f64,
+    end: f64,
+    deep: Option<f64>,
+    first: usize,
+}
+
+/// A finished run as a span, or none when it is a touch. A run deeper than
+/// the band somewhere is a crossing. One that never is, a crossing
+/// shallower than every band throughout, is a crossing only when it takes
+/// the moving paper from one side of the stationary paper to the other
+/// ([`geom::side_over`] just before and just after it): a sweep through
+/// nearly coplanar paper. Otherwise it dipped in and came back. At the
+/// start of the turn (the departure rule's) and its end (the arrival rule's)
+/// there is no other side to compare.
+#[allow(clippy::too_many_arguments)]
+fn close(
+    a: &Prepared,
+    b: &Prepared,
+    r: &Run,
+    points: &[f64],
+    w: &[f64; 2],
+    after: Option<f64>,
+    cuts: &Cuts,
+    tol: &Tolerances,
+    stats: &mut Stats,
+) -> Option<Span> {
+    if let Some(deep) = r.deep {
+        return Some(span_of(r.start, r.end, Some(deep), cuts, tol));
+    }
+    let before = if r.first > 0 {
+        Some(0.5 * (points[r.first - 1] + points[r.first]))
+    } else {
+        (w[0] > tol.angle).then_some(w[0])
+    };
+    let (Some(x), Some(y)) = (before, after) else {
+        return None;
+    };
+    let side = |phi: f64| {
+        let (s, c) = phi.sin_cos();
+        geom::side_over(a, b, c, s)
+    };
+    stats.footprint_tests += 2;
+    match (side(x), side(y)) {
+        (Some(p), Some(q)) if p != q => Some(span_of(r.start, r.end, None, cuts, tol)),
+        _ => None,
+    }
+}
+
+/// Inside a piece that crosses only shallowly at its middle, the first
+/// stretch between depth cuts where the crossing is deeper than the band.
+fn deeper_inside(
+    a: &Prepared,
+    b: &Prepared,
+    lo: f64,
+    hi: f64,
+    depth: &[f64],
+    tol: &Tolerances,
+    stats: &mut Stats,
+) -> Option<f64> {
+    let from = depth.partition_point(|&x| x <= lo);
+    let to = depth.partition_point(|&x| x < hi);
+    if from >= to {
+        return None;
+    }
+    let mut prev = lo;
+    for &cut in depth[from..to].iter().chain(std::iter::once(&hi)) {
+        if cut - prev > 0.0 {
+            let mid = 0.5 * (prev + cut);
+            let (s, c) = mid.sin_cos();
+            stats.static_tests += 1;
+            if geom::crossing(a, b, c, s, tol) == Static::Crossing {
+                return Some(mid);
+            }
+        }
+        prev = cut;
+    }
+    None
+}
+
+fn span_of(start: f64, end: f64, deep_at: Option<f64>, cuts: &Cuts, tol: &Tolerances) -> Span {
+    Span {
+        start,
+        end,
+        how: start_of(start, cuts, tol),
+        deep_at,
+    }
+}
+
 /// What starts a crossing at `at`: the best class among the contacts there,
-/// the motion's start, or nothing (a bug in the bounds or the roots).
-fn start_of(at: f64, window_start: f64, events: &[Event], tol: &Tolerances) -> Start {
-    let here = events
+/// the motion's start, the chord leaving the axis band, a coincidence of the
+/// planes, or nothing: a window's edge, where no crossing can start unless
+/// the bounds or the roots are wrong.
+fn start_of(at: f64, cuts: &Cuts, tol: &Tolerances) -> Start {
+    let near = |x: f64| (x - at).abs() <= tol.angle;
+    let here = cuts
+        .events
         .iter()
-        .filter(|e| (e.angle - at).abs() <= tol.angle)
+        .filter(|e| near(e.angle))
         .map(|e| e.class)
         .min();
-    match here {
-        Some(class) => Start::Contact(class),
-        None if at <= tol.angle => Start::AtStart,
-        None if (at - window_start).abs() <= tol.angle => Start::Unexplained,
-        None => Start::Unexplained,
+    if let Some(class) = here {
+        return Start::Contact(class);
     }
+    if at <= tol.angle {
+        return Start::AtStart;
+    }
+    if cuts.band.iter().any(|&x| near(x)) {
+        return Start::AxisBand;
+    }
+    if cuts.moments.iter().any(|&x| near(x)) {
+        return Start::Contact(Class::Coplanar);
+    }
+    Start::Unexplained
 }
 
 /// Coincidences of the planes through the axis: moving paper on one side of
@@ -1012,4 +1504,53 @@ fn axial_moments(
     }
     out.sort_by(|x, y| x.angle.total_cmp(&y.angle));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prepared(points: &[P3], tol: &Tolerances) -> Prepared {
+        let frame = AxisFrame::new(&Axis {
+            point: [0.0; 3],
+            direction: [0.0, 0.0, 1.0],
+        })
+        .expect("frame");
+        let polygon = Polygon {
+            id: 0,
+            points: points.to_vec(),
+        };
+        Prepared::new(0, &polygon, &frame, tol).expect("prepared")
+    }
+
+    #[test]
+    fn a_card_turning_onto_a_roof_coincides_with_it_at_a_quarter_turn() {
+        for tol in [Tolerances::COMPARE, Tolerances::FOLD] {
+            let card = prepared(
+                &[
+                    [0.5, 0.1, 0.0],
+                    [0.5, 0.4, 0.0],
+                    [0.5, 0.4, 0.3],
+                    [0.5, 0.1, 0.3],
+                ],
+                &tol,
+            );
+            let roof = prepared(
+                &[
+                    [-0.45, 0.5, -0.05],
+                    [-0.05, 0.5, -0.05],
+                    [-0.05, 0.5, 0.35],
+                    [-0.45, 0.5, 0.35],
+                ],
+                &tol,
+            );
+            // The card's Newell normal is 0.9999999999999999 long: a test on
+            // `cos(tol.parallel)` (exactly 1 here) would never see this.
+            let (at, throughout) = coplanar_angles(&card, &roof, PI, &tol);
+            assert!(!throughout);
+            assert_eq!(at.len(), 1, "{at:?} ({tol:?})");
+            assert!((at[0] - PI / 2.0).abs() < 1e-15);
+            assert!(passes_through(&card, &roof, at[0], &tol));
+        }
+    }
 }
