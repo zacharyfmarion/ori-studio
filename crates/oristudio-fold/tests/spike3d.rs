@@ -288,6 +288,11 @@ struct RoundTrips {
     return_refused: BTreeMap<String, usize>,
     no_precrease: usize,
     worst_raise_prediction: f64,
+    /// Over the raised states: the worst stored angle against Edit's
+    /// placement, the most faces and the most planes.
+    worst_raise_hinge: f64,
+    most_faces: usize,
+    most_planes: usize,
     examples: Vec<String>,
 }
 
@@ -337,6 +342,13 @@ fn exit2_raise_then_finish_or_return() {
                     tally.raised += 1;
                     tally.worst_raise_prediction =
                         tally.worst_raise_prediction.max(report.prediction_residual);
+                    let derived = raised.derived();
+                    if let Some(judgement) = &derived.judgement {
+                        tally.worst_raise_hinge =
+                            tally.worst_raise_hinge.max(judgement.hinge_error_degrees);
+                    }
+                    tally.most_faces = tally.most_faces.max(raised.parts().faces.len());
+                    tally.most_planes = tally.most_planes.max(derived.views.len());
                     (raised, report)
                 }
                 Ok(_) => {
@@ -457,6 +469,10 @@ fn exit2_raise_then_finish_or_return() {
         tally.return_refused,
         tally.no_precrease,
         started.elapsed().as_secs_f64(),
+    );
+    eprintln!(
+        "raised states: worst hinge vs Edit's placement {:e}°, up to {} faces, up to {} planes",
+        tally.worst_raise_hinge, tally.most_faces, tally.most_planes,
     );
     eprintln!(
         "exit 4 (Edit's half): worst raise prediction vs Edit {:e}; worst finish/return prediction vs Edit {:e}; \
