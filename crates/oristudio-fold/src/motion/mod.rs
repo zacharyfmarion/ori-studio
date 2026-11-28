@@ -1,0 +1,780 @@
+//! The motion check for a 3D fold (`implementation-plans/fold-3d-folds.md`,
+//! "Motion", D1′): paper turning rigidly about a fold line, past paper that
+//! stays, and the angle at which it would first pass through paper.
+//!
+//! Bare geometry, so the 3D fold can call it with whatever it moves: convex
+//! polygons in one 3D frame, each with an id, some turning about an
+//! [`Axis`], the rest staying put. [`check`] answers with the
+//! [`Crossing`] the fold stops at (or none) and the first [`Touch`];
+//! [`trace`] answers every pair's contacts and crossing spans over the whole
+//! turn, for diagnostics and for the comparison with sampling.
+//!
+//! # The rules (the plan's, decided in Phase 0)
+//!
+//! - **The fold stops at the first crossing.** Paper may touch paper; the
+//!   fold stops where paper would start to pass through paper. Stopping at the
+//!   first touch would freeze common folds at 0°: a carried hinge often
+//!   starts out resting on paper.
+//! - **A dip is a touch.** A crossing that never gets deeper than the depth
+//!   band and returns to the side it came from touched; one that ends on the
+//!   other side crossed, however shallow (a sweep through nearly coplanar
+//!   paper).
+//! - **Face on.** A moment strictly inside the turn when the two planes
+//!   coincide (Edit's same-plane test) and their paper overlaps is paper
+//!   passing through paper face on, and stops the fold there: the angular
+//!   rule's footprint test for paper in a plane through the fold line.
+//! - **Edge on.** Paper in a plane perpendicular to the axis turns within
+//!   its own plane, and stops where it first slides onto coplanar paper edge
+//!   on (`edge_on_contact`). Paper overlapping it from the start slides over
+//!   it, which the layer order decides.
+//! - **Through the axis.** A plane within `tol.axial` of the axis contains
+//!   it. Contact on the axis is judged by the contact point (within
+//!   `tol.axis` of the axis), never by a pair touching the axis somewhere.
+//! - **The ends are reported, not judged.** Contacts and coincidences of
+//!   planes at the start (the departure rule's) and at the end of the turn
+//!   (the arrival rule's) never stop the fold: a contact there shows in the
+//!   trace, and as the touch when it is the first genuine one, and the layer
+//!   rules judge the coincidences. Paper already passing through as the turn
+//!   starts stops it at 0.
+//!
+//! # The algorithm
+//!
+//! 1. **Axis frame.** Everything is moved rigidly so the axis is the z axis
+//!    through the origin; a turn by φ is then linear in `(cos φ, sin φ)`.
+//! 2. **Planes through the axis** (`axial`). A moving and a stationary
+//!    polygon whose planes both contain the axis meet only on it or when the
+//!    planes coincide; each coincidence strictly inside the turn is a
+//!    footprint test in the common plane.
+//! 3. **Bounds swept about the axis.** A turn keeps every point's height
+//!    along the axis and its distance from it, and adds φ to its angle about
+//!    it. Pairs whose heights or distances do not overlap are skipped; for the
+//!    rest the overlap of their angular extents gives the windows of φ in
+//!    which they can meet, narrowed to where each polygon reaches the other's
+//!    plane.
+//! 4. **Contacts in closed form** (`roots`). Two convex polygons start to
+//!    meet only where a vertex of one meets the other or an edge meets an
+//!    edge; both equations are `a cos φ + b sin φ + c = 0`, so every
+//!    candidate angle is exact. Each root is kept where the meeting point lies
+//!    on both polygons, and classed as on the axis, at a coincidence of the
+//!    planes, or genuine.
+//! 5. **Between cuts the answer cannot change.** The static test has three
+//!    bands, and each band's edge is a cut of its own: the contacts, the
+//!    angles where a chord leaves the axis band, and the angles where a
+//!    corner is the depth band from the other plane. One static test per
+//!    piece between cuts decides it. A crossing is a run of crossing pieces
+//!    at least one of which is deeper than the band, and it starts where the
+//!    run starts.
+//!
+//! # Determinism
+//!
+//! The answer is a function of the input alone: no clocks, no randomness, no
+//! hash-map order. Pairs are visited in a fixed order, every sort is total
+//! and breaks ties by position, and ties between pairs are broken by ids, so
+//! permuting the polygons changes nothing. Native and wasm builds can differ
+//! in the last bits of `sin`, `cos` and `atan2`, which is why engine digests
+//! that include motion are taken in one of them (the plan's "Determinism").
+
+mod axial;
+mod frame;
+mod pair;
+mod planar;
+mod polygon;
+mod roots;
+mod statics;
+mod vector;
+
+use std::collections::BTreeSet;
+use std::f64::consts::{PI, TAU};
+
+use thiserror::Error;
+
+use frame::AxisFrame;
+use pair::Scratch;
+use polygon::Prepared;
+
+/// A convex planar polygon in 3D, its corners in order (either way round).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Polygon {
+    /// The caller's name for it, reported back in every answer. Unique among
+    /// a motion's polygons, moving and stationary.
+    pub id: u32,
+    /// Its corners, at least three, in the motion's frame.
+    pub points: Vec<[f64; 3]>,
+}
+
+/// The fold line: a point on it and its direction (any length; normalised).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Axis {
+    pub point: [f64; 3],
+    pub direction: [f64; 3],
+}
+
+/// Which way the moving paper turns about the axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sense {
+    /// Right-handed about the axis direction: counter-clockwise seen from its
+    /// tip.
+    Positive,
+    /// The other way.
+    Negative,
+}
+
+/// Moving polygons turning rigidly about an axis through `extent` radians,
+/// past stationary ones.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Motion {
+    pub axis: Axis,
+    pub sense: Sense,
+    /// How far the turn goes, in radians: strictly between 0 and a whole
+    /// turn. A new fold can turn a half turn either way
+    /// ([`Motion::half_turn`], the plan's one check per located line and
+    /// direction); a crease already standing at ρ can turn by π − ρ one way
+    /// and π + ρ the other before it lies flat.
+    pub extent: f64,
+    pub moving: Vec<Polygon>,
+    pub stationary: Vec<Polygon>,
+}
+
+impl Motion {
+    /// A half turn (180°): the whole range of a new fold in one direction.
+    pub fn half_turn(
+        axis: Axis,
+        sense: Sense,
+        moving: Vec<Polygon>,
+        stationary: Vec<Polygon>,
+    ) -> Motion {
+        Motion {
+            axis,
+            sense,
+            extent: PI,
+            moving,
+            stationary,
+        }
+    }
+}
+
+/// The bands every verdict is decided at. Lengths are in the motion's units:
+/// for Fold, the sheet's, whose longer side is 1.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tolerances {
+    /// A contact: a vertex this close to a face (and inside it, this
+    /// included), or two edges this close. Also the offset bar of Edit's
+    /// same-plane test.
+    pub contact: f64,
+    /// Interiors are the polygons shrunk by this.
+    pub shrink: f64,
+    /// A crossing must take each polygon farther than this beyond the other's
+    /// plane on both sides; one that never does is shallow, and a touch unless
+    /// it ends on the other side.
+    pub depth: f64,
+    /// A contact within this of the axis is on the axis, and a crossing must
+    /// reach farther than this from it.
+    pub axis: f64,
+    /// A plane within this of the axis (normal and offset) contains it.
+    pub axial: f64,
+    /// Planes whose normals differ by at most this angle (radians) are
+    /// parallel: Edit's `angle_radians`.
+    pub parallel: f64,
+    /// Paper lying in one plane overlaps when the shared area of the two
+    /// footprints, each shrunk by `shrink`, exceeds this: Edit's
+    /// `overlap_area_relative` (times the unit span squared).
+    pub area: f64,
+    /// The input check: a corner farther than this off its polygon's plane,
+    /// or outside one of its edges, is refused.
+    pub planar: f64,
+    /// Candidate angles closer than this (radians) are one, and crossings this
+    /// close to the first are reported with it.
+    pub angle: f64,
+}
+
+impl Tolerances {
+    /// Fold's band (`numerics::TOL`, 1e-6 of the sheet) and Edit's 3D
+    /// tolerances (`Fold3dTolerances::DEFAULT`: 1e-7 rad, 1e-6 of the span,
+    /// 1e-9 of the span squared), as D12 decides. A near miss within TOL is a
+    /// contact, a crossing shallower than TOL is a touch, and a plane within
+    /// TOL of the fold line contains it.
+    pub const FOLD: Tolerances = Tolerances {
+        contact: 1e-6,
+        shrink: 1e-6,
+        depth: 1e-6,
+        axis: 1e-6,
+        axial: 1e-6,
+        parallel: 1e-7,
+        area: 1e-9,
+        planar: 1e-6,
+        angle: 1e-12,
+    };
+
+    fn valid(&self) -> bool {
+        [
+            self.contact,
+            self.shrink,
+            self.depth,
+            self.axis,
+            self.axial,
+            self.parallel,
+            self.area,
+            self.planar,
+            self.angle,
+        ]
+        .iter()
+        .all(|t| t.is_finite() && *t > 0.0)
+    }
+}
+
+impl Default for Tolerances {
+    fn default() -> Self {
+        Tolerances::FOLD
+    }
+}
+
+/// Why a motion could not be checked.
+#[derive(Debug, Clone, PartialEq, Error)]
+pub enum MotionError {
+    #[error("the axis has no direction or is not finite")]
+    Axis,
+    #[error("the turn's extent {extent} is not strictly between 0 and a whole turn")]
+    Extent { extent: f64 },
+    #[error("a tolerance is not positive and finite")]
+    Tolerances,
+    #[error("polygon id {id} is used twice")]
+    DuplicateId { id: u32 },
+    #[error("polygon {id}: {problem}")]
+    Polygon { id: u32, problem: PolygonProblem },
+    /// Two planes Edit calls parallel can still cross by the parallel bar
+    /// times a polygon's size, which must stay within the depth band, or a
+    /// crossing deeper than it could hide inside the coplanar band (D12).
+    #[error("polygon {id} is {size} across, more than the {limit} the bands allow")]
+    TooLarge { id: u32, size: f64, limit: f64 },
+}
+
+/// What is wrong with a polygon.
+#[derive(Debug, Clone, Copy, PartialEq, Error)]
+pub enum PolygonProblem {
+    #[error("it has fewer than three corners")]
+    TooFewPoints,
+    #[error("a coordinate is not finite")]
+    NotFinite,
+    #[error("it has no area, or two consecutive corners in one place")]
+    Degenerate,
+    #[error("a corner lies {residual} off its plane")]
+    NotPlanar { residual: f64 },
+    #[error("a corner lies {residual} outside one of its edges")]
+    NotConvex { residual: f64 },
+}
+
+/// How a crossing starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Start {
+    /// Paper meets paper away from the axis, a vertex on a face or an edge on
+    /// an edge, and goes on through.
+    Contact,
+    /// The crossing grows out of the fold line: it starts at a contact on the
+    /// axis, or where its chord reaches out of the axis band.
+    FromAxis,
+    /// Already passing through as the turn starts.
+    AtStart,
+    /// The planes coincide strictly inside the turn and the paper overlaps
+    /// there: it passes through face on. A span that is one instant
+    /// (`start == end`) is the coincidence itself.
+    FaceOn,
+    /// Paper turning in its own plane, perpendicular to the axis, slides into
+    /// coplanar paper edge on.
+    EdgeOn,
+    /// At the edge of a window with nothing there to start it. Never seen in
+    /// the comparison with sampling; reported as a stop so paper never passes
+    /// through paper unremarked.
+    Unexplained,
+}
+
+/// One pair whose paper starts to pass through at the stop angle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CrossingPair {
+    pub moving: u32,
+    pub stationary: u32,
+    pub start: Start,
+}
+
+/// Where the fold stops: the first angle at which moving paper would start to
+/// pass through stationary paper.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Crossing {
+    /// Radians into the turn, in `[0, extent]`. The fold reaches it (paper
+    /// touches there) and goes no further.
+    pub angle: f64,
+    /// Every pair that starts to cross there (within `tol.angle`), sorted by
+    /// moving then stationary id.
+    pub pairs: Vec<CrossingPair>,
+}
+
+/// The first genuine contact of moving paper with stationary paper (away from
+/// the axis, their planes apart), whether or not it goes on to cross: a
+/// tangency touches without crossing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Touch {
+    /// Radians into the turn; at most the crossing's angle.
+    pub angle: f64,
+    pub moving: u32,
+    pub stationary: u32,
+}
+
+/// Where the work went.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Stats {
+    pub moving: usize,
+    pub stationary: usize,
+    pub pairs: u64,
+    /// Both planes through the axis.
+    pub axial_pairs: u64,
+    /// Skipped by heights, distances or angles about the axis.
+    pub bounds_pruned: u64,
+    /// Skipped because one stays on one side of the other's plane.
+    pub plane_pruned: u64,
+    /// Skipped because they cannot meet before the first crossing so far.
+    pub late_pruned: u64,
+    /// Pairs whose contacts were solved.
+    pub narrow: u64,
+    pub roots: u64,
+    pub contacts: u64,
+    pub static_tests: u64,
+    /// Footprint tests at coincidences of planes, and in-plane sweeps.
+    pub footprint_tests: u64,
+}
+
+/// The answer to [`check`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Verdict {
+    /// Where the fold stops; none when the whole turn is clear.
+    pub crossing: Option<Crossing>,
+    /// The first genuine contact, for diagnostics: exact up to the crossing.
+    pub touch: Option<Touch>,
+    pub stats: Stats,
+}
+
+/// The features that met.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Feature {
+    /// A moving corner met the stationary face.
+    MovingVertex(u32),
+    /// A stationary corner met the moving face.
+    StationaryVertex(u32),
+    /// Moving edge `i` (from corner `i`) met stationary edge `j`.
+    Edges(u32, u32),
+}
+
+/// What kind of contact a candidate angle is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ContactClass {
+    /// Off the axis, the planes apart: paper touching paper.
+    Genuine,
+    /// On the axis: the layer rules'.
+    Axis,
+    /// The planes coincide there (Edit's test).
+    Coplanar,
+}
+
+/// A contact at one angle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Contact {
+    /// Radians into the turn.
+    pub angle: f64,
+    pub feature: Feature,
+    pub class: ContactClass,
+    /// A double root, or a closest approach inside the contact band.
+    pub tangent: bool,
+    /// The contact point's distance from the axis.
+    pub radius: f64,
+}
+
+/// An interval of the turn over which a pair's paper crosses.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Span {
+    pub start: f64,
+    pub end: f64,
+    pub how: Start,
+    /// An angle inside the span where the crossing is deeper than the depth
+    /// band (for a coincidence, the instant; edge on, inside the overlap).
+    /// None for a crossing never deeper than the band that takes the moving
+    /// paper from one side of the other to the other: a sweep through nearly
+    /// coplanar paper.
+    pub deep_at: Option<f64>,
+}
+
+/// One pair's whole turn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PairTrace {
+    pub moving: u32,
+    pub stationary: u32,
+    /// The windows of the turn in which they can meet (empty for two planes
+    /// through the axis, which meet only on it or face on).
+    pub windows: Vec<[f64; 2]>,
+    /// Every contact in the windows, by angle.
+    pub contacts: Vec<Contact>,
+    /// The angles strictly inside the turn at which the planes coincide.
+    pub coplanar: Vec<f64>,
+    /// The moving plane is perpendicular to the axis and is the stationary
+    /// plane at every angle.
+    pub coplanar_throughout: bool,
+    /// Coplanar throughout and overlapping from the start: a stacked layer
+    /// sliding over another, which the layer order decides.
+    pub sliding: bool,
+    /// Where the paper crosses, by start.
+    pub spans: Vec<Span>,
+}
+
+/// The answer to [`trace`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Trace {
+    /// The same crossing and touch as [`check`]'s.
+    pub verdict: Verdict,
+    /// Every pair that reached the narrow phase, and every pair of planes
+    /// through the axis that coincide inside the turn, by moving then
+    /// stationary position in the motion's lists.
+    pub pairs: Vec<PairTrace>,
+}
+
+/// Where the fold stops, if anywhere, and its first touch.
+pub fn check(motion: &Motion, tol: &Tolerances) -> Result<Verdict, MotionError> {
+    sweep(motion, tol, Mode::First).map(|(verdict, _)| verdict)
+}
+
+/// Every pair's contacts and crossing spans over the whole turn, with no
+/// pruning by the first crossing; the verdict is [`check`]'s.
+pub fn trace(motion: &Motion, tol: &Tolerances) -> Result<Trace, MotionError> {
+    sweep(motion, tol, Mode::Trace).map(|(verdict, pairs)| Trace { verdict, pairs })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// The first crossing only: pairs that cannot beat it are skipped.
+    First,
+    /// Every pair over the whole turn.
+    Trace,
+}
+
+/// A pair's earliest crossing, offered to the search.
+#[derive(Debug, Clone, Copy)]
+struct Hit {
+    angle: f64,
+    pair: CrossingPair,
+}
+
+/// The running answer over the pairs.
+struct Search {
+    first: bool,
+    theta: f64,
+    tie: f64,
+    /// The earliest crossing so far.
+    best: Option<f64>,
+    /// Every pair crossing within `tie` of it.
+    hits: Vec<Hit>,
+    touch: Option<Touch>,
+    pairs: Vec<(usize, usize, PairTrace)>,
+}
+
+impl Search {
+    /// The latest start that can still matter: crossings starting later can
+    /// neither be the first nor tie with it.
+    fn limit(&self) -> f64 {
+        match (self.first, self.best) {
+            (true, Some(best)) => best + self.tie,
+            _ => self.theta,
+        }
+    }
+
+    fn offer(&mut self, a: &Prepared, b: &Prepared, span: &Span) {
+        let hit = Hit {
+            angle: span.start,
+            pair: CrossingPair {
+                moving: a.id,
+                stationary: b.id,
+                start: span.how,
+            },
+        };
+        if self.best.is_none_or(|best| hit.angle < best) {
+            self.best = Some(hit.angle);
+        }
+        let limit = self.best.map_or(self.theta, |best| best + self.tie);
+        if hit.angle <= limit {
+            self.hits.push(hit);
+        }
+        self.hits.retain(|h| h.angle <= limit);
+    }
+
+    fn touched(&mut self, angle: f64, a: &Prepared, b: &Prepared) {
+        let touch = Touch {
+            angle,
+            moving: a.id,
+            stationary: b.id,
+        };
+        let earlier = match &self.touch {
+            None => true,
+            Some(t) => touch
+                .angle
+                .total_cmp(&t.angle)
+                .then(touch.moving.cmp(&t.moving))
+                .then(touch.stationary.cmp(&t.stationary))
+                .is_lt(),
+        };
+        if earlier {
+            self.touch = Some(touch);
+        }
+    }
+
+    fn record(&mut self, a: &Prepared, b: &Prepared, pair: PairTrace) {
+        if !self.first {
+            self.pairs.push((a.index, b.index, pair));
+        }
+    }
+
+    fn finish(self, stats: Stats) -> (Verdict, Vec<PairTrace>) {
+        let Search {
+            best,
+            mut hits,
+            touch,
+            mut pairs,
+            ..
+        } = self;
+        let crossing = best.map(|angle| {
+            hits.sort_by(|x, y| {
+                (x.pair.moving, x.pair.stationary).cmp(&(y.pair.moving, y.pair.stationary))
+            });
+            Crossing {
+                angle,
+                pairs: hits.into_iter().map(|h| h.pair).collect(),
+            }
+        });
+        pairs.sort_by_key(|&(m, s, _)| (m, s));
+        let verdict = Verdict {
+            touch: touch.filter(|t| crossing.as_ref().is_none_or(|c| t.angle <= c.angle)),
+            crossing,
+            stats,
+        };
+        (verdict, pairs.into_iter().map(|(_, _, p)| p).collect())
+    }
+}
+
+fn prepare_all(
+    list: &[Polygon],
+    frame: &AxisFrame,
+    tol: &Tolerances,
+) -> Result<Vec<Prepared>, MotionError> {
+    let limit = tol.depth / tol.parallel;
+    list.iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let prepared = Prepared::new(i, p, frame, tol)
+                .map_err(|problem| MotionError::Polygon { id: p.id, problem })?;
+            if prepared.size > limit {
+                return Err(MotionError::TooLarge {
+                    id: p.id,
+                    size: prepared.size,
+                    limit,
+                });
+            }
+            Ok(prepared)
+        })
+        .collect()
+}
+
+fn sweep(
+    motion: &Motion,
+    tol: &Tolerances,
+    mode: Mode,
+) -> Result<(Verdict, Vec<PairTrace>), MotionError> {
+    if !tol.valid() {
+        return Err(MotionError::Tolerances);
+    }
+    let theta = motion.extent;
+    if !(theta > 0.0 && theta < TAU) {
+        return Err(MotionError::Extent { extent: theta });
+    }
+    if motion.axis.point.iter().any(|c| !c.is_finite()) {
+        return Err(MotionError::Axis);
+    }
+    let direction = match motion.sense {
+        Sense::Positive => motion.axis.direction,
+        Sense::Negative => vector::scale(motion.axis.direction, -1.0),
+    };
+    let frame = AxisFrame::new(motion.axis.point, direction).ok_or(MotionError::Axis)?;
+    let mut ids = BTreeSet::new();
+    for p in motion.moving.iter().chain(&motion.stationary) {
+        if !ids.insert(p.id) {
+            return Err(MotionError::DuplicateId { id: p.id });
+        }
+    }
+    let moving = prepare_all(&motion.moving, &frame, tol)?;
+    let stationary = prepare_all(&motion.stationary, &frame, tol)?;
+
+    let mut stats = Stats {
+        moving: moving.len(),
+        stationary: stationary.len(),
+        pairs: moving.len() as u64 * stationary.len() as u64,
+        ..Stats::default()
+    };
+    let axial_m = moving.iter().filter(|p| p.axial).count() as u64;
+    let axial_s = stationary.iter().filter(|p| p.axial).count() as u64;
+    stats.axial_pairs = axial_m * axial_s;
+    let mut search = Search {
+        first: mode == Mode::First,
+        theta,
+        tie: tol.angle,
+        best: None,
+        hits: Vec::new(),
+        touch: None,
+        pairs: Vec::new(),
+    };
+    axial::axial_pairs(&moving, &stationary, theta, tol, &mut search, &mut stats);
+
+    // Stationary polygons by their lowest height, all of them and those not
+    // through the axis (the only ones a moving polygon through the axis is
+    // tested against here: two planes through it are `axial`'s).
+    let mut by_z: Vec<&Prepared> = stationary.iter().collect();
+    by_z.sort_by(|a, b| a.z[0].total_cmp(&b.z[0]).then(a.index.cmp(&b.index)));
+    let off_axis: Vec<&Prepared> = by_z.iter().copied().filter(|p| !p.axial).collect();
+
+    let mut scratch = Scratch::default();
+    for a in &moving {
+        let list = if a.axial { &off_axis } else { &by_z };
+        let pad = tol.contact;
+        for (k, b) in list.iter().copied().enumerate() {
+            if b.z[0] > a.z[1] + pad {
+                // Sorted by lowest height: none of the rest reach this one.
+                stats.bounds_pruned += (list.len() - k) as u64;
+                break;
+            }
+            if b.z[1] < a.z[0] - pad || b.rad[0] > a.rad[1] + pad || a.rad[0] > b.rad[1] + pad {
+                stats.bounds_pruned += 1;
+                continue;
+            }
+            pair::narrow(a, b, theta, tol, &mut search, &mut stats, &mut scratch);
+        }
+    }
+    Ok(search.finish(stats))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(id: u32, x: f64) -> Polygon {
+        Polygon {
+            id,
+            points: vec![[x, 0.0, 0.0], [x, 1.0, 0.0], [x, 1.0, 0.3], [x, 0.0, 0.3]],
+        }
+    }
+
+    fn about_y(moving: Vec<Polygon>, stationary: Vec<Polygon>) -> Motion {
+        Motion::half_turn(
+            Axis {
+                point: [0.0; 3],
+                direction: [0.0, 1.0, 0.0],
+            },
+            Sense::Positive,
+            moving,
+            stationary,
+        )
+    }
+
+    #[test]
+    fn bad_input_is_refused_with_a_reason() {
+        let tol = Tolerances::FOLD;
+        let ok = about_y(vec![card(1, 0.5)], vec![card(2, -0.5)]);
+        assert!(check(&ok, &tol).is_ok());
+        let mut m = ok.clone();
+        m.axis.direction = [0.0; 3];
+        assert_eq!(check(&m, &tol), Err(MotionError::Axis));
+        let mut m = ok.clone();
+        m.axis.point = [f64::NAN, 0.0, 0.0];
+        assert_eq!(check(&m, &tol), Err(MotionError::Axis));
+        for extent in [0.0, -1.0, TAU, f64::NAN] {
+            let m = Motion {
+                extent,
+                ..ok.clone()
+            };
+            assert!(matches!(check(&m, &tol), Err(MotionError::Extent { .. })));
+        }
+        let m = about_y(vec![card(1, 0.5)], vec![card(1, -0.5)]);
+        assert_eq!(check(&m, &tol), Err(MotionError::DuplicateId { id: 1 }));
+        let bad = Tolerances {
+            depth: 0.0,
+            ..Tolerances::FOLD
+        };
+        assert_eq!(check(&ok, &bad), Err(MotionError::Tolerances));
+        let mut m = ok.clone();
+        m.stationary[0].points.truncate(2);
+        assert_eq!(
+            check(&m, &tol),
+            Err(MotionError::Polygon {
+                id: 2,
+                problem: PolygonProblem::TooFewPoints
+            })
+        );
+        // Larger than the bands hold for: 1e-6 / 1e-7 = 10 across.
+        let m = about_y(
+            vec![Polygon {
+                id: 1,
+                points: vec![[0.5, 0.0, 0.0], [0.5, 20.0, 0.0], [0.5, 0.0, 1.0]],
+            }],
+            vec![],
+        );
+        assert!(matches!(
+            check(&m, &tol),
+            Err(MotionError::TooLarge { id: 1, .. })
+        ));
+    }
+
+    #[test]
+    fn the_two_senses_mirror_each_other() {
+        // A card standing at x = 0.5, carried about the y axis. A right-handed
+        // turn about +y takes +x towards −z, down into a floor card at
+        // z = −0.2, which its bottom edge reaches when sin φ = 0.4; the other
+        // way it swings up and over, clear.
+        let floor = Polygon {
+            id: 3,
+            points: vec![
+                [0.1, 0.2, -0.2],
+                [0.9, 0.2, -0.2],
+                [0.9, 0.8, -0.2],
+                [0.1, 0.8, -0.2],
+            ],
+        };
+        let tol = Tolerances::FOLD;
+        let down = about_y(vec![card(1, 0.5)], vec![floor]);
+        let up = Motion {
+            sense: Sense::Negative,
+            ..down.clone()
+        };
+        let flipped = |m: &Motion| Motion {
+            axis: Axis {
+                point: [0.0; 3],
+                direction: [0.0, -1.0, 0.0],
+            },
+            sense: match m.sense {
+                Sense::Positive => Sense::Negative,
+                Sense::Negative => Sense::Positive,
+            },
+            ..m.clone()
+        };
+        let stop = check(&down, &tol)
+            .expect("checked")
+            .crossing
+            .expect("the floor is in the way");
+        assert!((stop.angle - 0.4f64.asin()).abs() < 1e-12, "{stop:?}");
+        assert_eq!(
+            stop.pairs,
+            vec![CrossingPair {
+                moving: 1,
+                stationary: 3,
+                start: Start::Contact
+            }]
+        );
+        assert_eq!(check(&up, &tol).expect("checked").crossing, None);
+        for m in [&down, &up] {
+            assert_eq!(
+                check(m, &tol).expect("checked").crossing,
+                check(&flipped(m), &tol).expect("checked").crossing
+            );
+        }
+    }
+}
