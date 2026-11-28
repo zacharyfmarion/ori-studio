@@ -25,8 +25,9 @@ import {
  * checked in the browser instead; see the `minmax(0, 1fr)` note in
  * `SimulatorViewCube.module.css`.
  *
- * Parts are found by role and name, or by `data-view-cube-*` where they have
- * neither — never by class, which the module hashes.
+ * Parts are found by role and name, or by `data-view-cube-*` (and the edge and
+ * corner cells by `data-viewpoint`) where they have neither — never by class,
+ * which the module hashes.
  */
 
 type Snap = (direction: SimulatorViewDirection, face: ViewCubeFaceId) => void;

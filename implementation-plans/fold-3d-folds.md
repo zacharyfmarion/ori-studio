@@ -70,8 +70,9 @@ This plan lifts two lines of `fold-workspace.md`: "Every state in this plan
 is flat-foldable" and "Non-flat states as state" among the non-goals. That
 plan gets a note pointing here when Phase 1 lands.
 
-**Status (2026-11-28).** Planned only; nothing is built. Every decision is
-made. The owner has decided:
+**Status (2026-11-28).** Every decision is made, and Phase 0 is done: the view
+cube PR (#663) is merged into the feature branch, and both spikes met their
+exit criteria apart from what "Phase 0 results" lists. The owner has decided:
 
 - full 3D folding (D1);
 - only what paper can do (D0);
@@ -482,6 +483,13 @@ TS paths are under `apps/web/src/`, Rust paths under `crates/`.
     a `u32`), so every hinge update is integer arithmetic;
   - `order`: coplanar overlapping pairs only, as side bits;
   - `root` and `root_pose`.
+- **How the state reaches Edit's gate** (Phase 0): flat creases go as coloured
+  creases at `FoldMagnitude::FLAT`, Edit's own spelling of a crease that does
+  not fold. `fold_cp_to_model` writes them as unassigned lines, which Edit's 3D
+  fold merges into one face: all 3,341 such campaign states had fewer faces in
+  Edit than in Fold, so the face map needs the coloured spelling. Edit's
+  placement and plane ups are in Edit's frame (its first face at the identity,
+  y down); Fold reads both through S = diag(1, −1, 1), anchored at the root.
 - **Derived from Edit, never re-implemented:**
   - the admission (`admit_with`): closure at every vertex, path independence
     on offset and rotation (`placement.rs:155-201`), cuts and connectivity. A
@@ -564,27 +572,57 @@ covers that.
   its angle (D2; `fold_sweeps_through_paper`, fix "fold to φ"). Exact: in a plane
   through ℓ the footprint test is 2D.
 
-**Motion (D1′, decided: check it).** Faces in general position (moving or
-carried) can pass through paper mid-fold while the end state looks clean, and
-paper can't do that.
+**Motion (D1′, decided: check it; measured in Phase 0).** Faces in general
+position (moving or carried) can pass through paper mid-fold while the end
+state looks clean, and paper can't do that.
 
-- **Exact collision detection for a rotation about a fixed axis.** Two convex
-  polygons start to cross only when a vertex meets a face (closed form) or an
-  edge meets an edge (a degree-2 trigonometric polynomial, roots isolated by
-  fixed subdivision). Contact on the axis and coplanar moments are left to the
-  layer rules. Never sampling: deterministic but incomplete.
-- **The first contact angle** gives the slider its valid range and the "until
-  it touches" detent.
-- **Cost.** The owner's condition is "when feasible from a performance
-  perspective". The check runs once per located line and angle (the
-  held-preview pattern), never per drawn frame, behind broad phases (planes,
-  then bounds swept about ℓ). Phase 0 times it from 50 to 4,096 faces, and the
-  numbers go to the owner before Phase 1. If some size is out of reach, what
-  happens there is his call; the check is never skipped silently.
+- **Exact first-crossing detection for a rotation about a fixed axis**
+  (reference: `spike/fold-3d-motion`, 7c69951f9). With the axis moved to z, a
+  turn by φ is linear in (cos φ, sin φ). Two convex polygons start to meet
+  only where a vertex meets a face or an edge meets an edge, and both
+  equations have the form a cos φ + b sin φ + c (for edges through the Plücker
+  product, since Re × Rv₀ = R(e × v₀)), so every root is closed form. No
+  subdivision and no sampling (the earlier "degree-2 polynomial, roots by
+  subdivision" was wrong and needed a derivative test to avoid phantom
+  tangencies). Broad phases: axial pairs, then bounds swept about ℓ, then
+  planes. f64 throughout.
+- **The fold stops at the first crossing** (a call from Phase 0's evidence):
+  paper may touch paper, and the fold stops where paper would start to pass
+  through paper. Stopping at the first touch would freeze common folds at 0°:
+  1,206 raised-flap campaign folds start with a carried hinge resting on
+  paper. D2's "stop at contact" is this rule for paper standing on ℓ: the fold
+  reaches the touch and goes no further.
+  - A crossing that never gets deeper than TOL and returns to the same side is
+    a touch (a dip); one that ends on the other side is a crossing.
+  - A coplanar moment strictly inside the turn, where the two pieces of paper
+    overlap, is a pass-through face on and stops the fold (a 2D footprint
+    test, with Edit's same-plane test). Moments at the start and at the
+    landing are the departure and arrival rules'.
+  - Paper in a plane perpendicular to ℓ turns within its own plane, and stops
+    where it first slides onto coplanar paper edge on (`edge_on_contact`).
+  - "A plane through ℓ" means within TOL of ℓ, and the angular rule's
+    footprint test stops the fold at that paper's angle. "Contact on the axis"
+    is judged by the contact point, not by a pair touching the axis.
+- **One run per located line.** One check at θ = 180° gives the first-crossing
+  angle each way, and with it the slider's whole valid range and the "until it
+  touches" detent; moving the slider never re-runs it.
+- **Cost, measured in Phase 0** (the owner's condition: "when feasible from a
+  performance perspective"). On a flat parent the check can never find a
+  crossing, since every face lies in a plane through ℓ, so flat-only use costs
+  nothing. Worst cases at the 4,096-face cap, single thread: native 52 ms for
+  a stress fold (every layer on one side through 180° past every stack in
+  reach) and 26 ms for a typical one; in wasm, V8 87 and 44 ms,
+  JavaScriptCore 75 and 38 ms. At 1,000 faces or fewer every case is under
+  24 ms natively. Measured on an M1 Max under load, so upper bounds. No size
+  is out of reach for a check that runs once per located line.
 
-Determinism: `BTreeMap`s, fixed subdivision, no clocks, every verdict decided
-at `TOL` with refusal bands. Replay runs in wasm, where the maths is
-deterministic.
+Determinism: no clocks, a fixed pair order, total-order sorts, every verdict
+decided at TOL with refusal bands. Native and wasm differ in the last bits (37
+of 140 motions), while V8 and JavaScriptCore agree on all of them; replay runs
+in wasm, so engine digests that include motion are taken in wasm, or the
+engine moves to a shared libm. D12 carries a constraint the motion relies on:
+Edit's angle bar times the largest face (1.4 × 1e-7) must stay below TOL
+(1e-6), or crossings deeper than TOL could hide inside Edit's coplanar band.
 
 **Landing and ordering.**
 
@@ -598,7 +636,10 @@ deterministic.
 - **Arrival side.** Each new coplanar overlapping pair is ordered by the side
   the mover arrives from, outermost on that side. Movers in planes through ℓ
   always arrive face on. A carried face whose arrival side changes over the
-  overlap, or that slides in edge on, is refused (`edge_on_contact`). At θ =
+  overlap, or that slides in edge on, is refused (`edge_on_contact`). Paper
+  that lands flat across the hinge line of paper standing up from that plane
+  is refused: at zero thickness it only touches, but the standing paper would
+  pierce it, and only this rule sees that (Phase 0). At θ =
   180 from a flat parent, arriving from above is today's "valley lands on top"
   (`apply.rs:342, 373-376`): the equivalence test.
 - **Planes merge** automatically (they are derived). The merged order is checked
@@ -619,23 +660,36 @@ deterministic.
 4. Hinges: every stored angle is the one Edit's placement measures between the
    two faces, so a sign slip in the hinge update can't survive.
 5. The order's shape, on Edit's census: every stored pair coplanar and
-   overlapping, every coplanar overlap stored.
+   overlapping, every coplanar overlap stored. Fold's extra sliver pairs are
+   accepted: pairs Edit's census drops (overlap area at most 1e-9 of the span)
+   that Fold's order keeps (penetration over TOL). In Phase 0 they caused all
+   56 of 34,076 refused raises, and the thick-layer oracle realised every one
+   of those states clean (a call from that evidence).
 6. Per plane: `FoldedView`, `build_within`, `check_problem` (transitivity per
-   cell, the taco families, letters) and the stacking cap.
+   cell, the taco families, letters) and the stacking cap. It is the only
+   check that catches paper through paper at a 0° crease: Edit's
+   `pierce_constraint` sets no rule for an unfolded crease through a face
+   (`folding3d/constraints.rs:851-853`), and Edit's own search returned such
+   orders on 658 of 4,083 sampled states in Phase 0.
 7. **Chord check.** Edit's `interleavings` (`folding3d/constraints.rs:1020`,
    over `slot_winding` and `arcs_interleave` at 505 and 739) with Fold's order
    as its `above` predicate returns nothing. So Fold's order is one that Edit's
    own ordering accepts, evaluated rather than searched. It covers the taco
-   families along lines, the wall rule, shared slots, cross-plane coupling
-   (which every Edit model above six faces has, `3d-folded-state.md:804-806`)
-   and Edit's crossing kinds.
+   families along one folded line, shared slots, cross-plane coupling (which
+   every Edit model above six faces has, `3d-folded-state.md:804-806`) and
+   Edit's crossing kinds. It does not cover the wall rule: it compares only
+   pairs of creases on one folded line (Phase 0).
 8. **Face against face (new).** Non-coplanar faces may touch but not cross away
    from any crease line (`faces_cross`). Edit's crossing checks stop at
    vertices.
+8b. **Edit's forward constraints** (`build_constraints` and its tortilla
+   rules) on Fold's order: a crease whose folded line runs through another
+   face's interior, the wall rule that 7 misses.
 
-2, 3 and 7 are Edit's own checks; 4 and 5 hold Fold's record against Edit's
-placement and census; 6 is Fold's flat checker per plane; 8 is the one new
-state check. The motion is the fold's check, not the state's. Together they
+2, 3, 7 and 8b are Edit's own checks; 4 and 5 hold Fold's record against
+Edit's placement and census; 6 is Fold's flat checker per plane; 8 is the one
+new state check. In Phase 0 the thick-layer oracle agreed with these checks on
+every campaign state and every flipped order. The motion is the fold's check, not the state's. Together they
 are believed complete for rigid, zero-thickness states (inferred; Phase 0's
 thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
 
@@ -769,7 +823,13 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
   Cost: a pattern with creases short of flat folds through Edit's 3D folder
   rather than its flat one (`cp-workspace/folded/foldRoute.ts`), Edit blocks
   exporting it to `.cp`, `.ori`, `.orh`, `.dxf` and `.obj`
-  (`lib/supersetFeatures.ts:141, 209-216`), and Edit re-solves the order (D11). Import CP keeps reading angles by
+  (`lib/supersetFeatures.ts:141, 209-216`). Edit takes Fold's layer order with
+  the send, through the `render_model` seam, rather than searching (D11, as
+  amended after Phase 0): Edit's own search gave up on 6 of 4,089 sampled
+  states (after 16–25 s, once 286 s), and where it found an order, Fold's gate
+  and the thick-layer oracle refused it on 658 of 4,083, every one paper
+  through paper at a 0° crease. Edit needs a way to take a given order for its
+  3D figure; that is part of this work. Import CP keeps reading angles by
   colour, so a 3D state does not come back as 3D.
 - **Title block.** Unchanged: it draws M/V solid.
 - **Analytics** (`analytics/trackFold.ts`, `events.ts`). `fold step added`
@@ -860,8 +920,9 @@ Each phase lands as PRs into the feature branch (above), not into `main`.
          touches the base (contact at 135° in the mockup's sheet);
        - a flap folded over towards a flap standing on the same hinge (stops
          at the standing flap's angle, D2);
-       - Edit's 1×4 strip at (−90, +180, +90) and its M/V variants, half of
-         which have no valid order;
+       - Edit's 1×4 strip at (−90, +180, +90) and its M/V variants: Edit's
+         solver finds an order for 6 of 8 ((−90, −180, −90) and (+90, +180,
+         +90) have none), and Fold's fold sequence reaches 4 of 8;
        - a carried flap that sweeps through a standing wall while the end
          state looks clean (only motion checking sees it).
     4. Every state the spike makes passes Edit's gate, Edit places every face
@@ -927,7 +988,7 @@ overrule). "Size" was how much the answer changed the plan.
 | D8 | What draws the 3D pane? | **Decided (owner, 2026-11-28), by his answers:** "It feels like there is enough similarity between the functionality (panning, rendering, lighting, etc) that it makes sense to share. what about the pose view in diagram? … I want a clean architecture", then, after the research, "D14-17 all look good", which assume the shared core. One shared 3D paper core in `apps/web/src/paper3d/`, extracted from the GPU stack Edit's folded figure, Pose, the Diagram's 3D capture and Edit's export already share; Fold composes it with its own pane shell ("The 3D paper core"). The earlier "Edit's stack has no picks" was wrong: `pickSpatialMesh` exists, tested, with no production caller yet (`folded3dSpatialScene.ts:127`). | — |
 | D9 | Starting camera and gestures | **Decided (owner, 2026-11-28): "As planned."** The first time a sequence goes 3D the camera tweens to a 35–40° tilt about the newest raised hinge, then keeps the user's orbit and never re-aims by itself. A plain drag orbits on 3D steps and pans on flat ones; ⌘-drag and middle-drag pan on both; a click inside 4 px picks; touch: one finger orbits, two pan and pinch, a tap picks. | — |
 | D10 | Diagram 3D in the first release? | **Decided (owner, 2026-11-28):** "diagram can already picture 3d steps, so it shouldn't be too hard, but yes, the first release should wait until we can import 3d steps properly into the diagram workspace." Release after Phase 4. Diagram's `folded-3d` render already serves crease-pattern sources (`diagramFile.ts:883`); fold-step sources gain it (`FOLD_RENDER_MODES`, `diagramFile.ts:857`), with 3D FOLD export alongside. | — |
-| D11 | Send to Edit with fold angles? | **Decided (owner, 2026-11-28): "definitely send the angles".** Edit opens the same shape in its 3D figure; flat sends stay byte-identical. Edit blocks exporting such a pattern to `.cp`, `.ori`, `.orh`, `.dxf` and `.obj` until its creases are flat (`lib/supersetFeatures.ts:141, 209-216`) and solves the layer order itself. | — |
+| D11 | Send to Edit with fold angles? | **Decided (owner, 2026-11-28): "definitely send the angles".** Edit opens the same shape in its 3D figure; flat sends stay byte-identical. Edit blocks exporting such a pattern to `.cp`, `.ori`, `.orh`, `.dxf` and `.obj` until its creases are flat (`lib/supersetFeatures.ts:141, 209-216`) and solves the layer order itself. Amended after Phase 0 (my call; the owner can overrule): the send also carries Fold's layer order, since Edit's own search gives up or returns paper through paper on some states ("Send to Edit"). | — |
 | D12 | Thresholds for flat and coplanar | **Settled by D0 (my call, 2026-11-28; the owner can overrule):** Edit's (`Fold3dTolerances::DEFAULT`). Edit's gate judges every state, so any other threshold could let Fold call a state flat or coplanar that Edit's gate does not. A near-coplanar refusal offers the exact contact angle as a fix. | — |
 | D13 | Moving the view cube's shared CSS block | **Decided (owner, 2026-11-28): "Its own PR first."** The first PR into the feature branch, before Phase 2 (AGENTS.md: a shared block moves only in its own PR). `SimulatorViewCube`'s block lives in `styles/theme.css` and other components' tests find it by class (`SimulatorPanel.test.tsx`, `SimulatorViewport.test.tsx`); the move gives it a placement prop in its own module, used by `SimulatorViewport` (the simulator panel and Pose) and by Fold's pane. | — |
 | D14 | Light on 3D states | **Decided (owner, 2026-11-28): "D14-17 all look good."** Use the paper style's light, as Edit's folded figure and the Diagram's `folded-3d` do (`lib/paper/paperStyleResolve.ts:70-74`: "the flat figure's pens under the light"). Fold's flat steps keep no light (step diagrams, D7 of that plan). The earlier "shade by tilt, table keeps its flat colour" was a third lighting model that nothing implements. | — |
@@ -1041,11 +1102,15 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] D13 answered: the view cube's CSS block moves in its own PR first
 - [ ] Feature branch `claude/fold-3d-folds` cut from `main`, this plan its
   first commit
-- [ ] Spike: equivalence at θ = 180 against the flat kernel, bit for bit
-- [ ] Spike: round trips (raise and finish, raise and return)
-- [ ] Spike: named cases, each with the right verdict
-- [ ] Spike: every state passes Edit's gate; the thick-layer oracle agrees
-- [ ] Spike: exact motion checking against sampling; timings to the owner
+- [x] Spike: equivalence at θ = 180 against the flat kernel, bit for bit
+  (`spike/fold-3d-engine` 1cb7de18a: 8,519 landed folds, 0 mismatches)
+- [x] Spike: round trips (34,020 of 34,076 raises exact; the 56 slivers are
+  now accepted by validity 5)
+- [x] Spike: named cases, each with the right verdict (case 11 needs the motion
+  check, wired in Phase 1)
+- [x] Spike: every state passes Edit's gate; the thick-layer oracle agrees
+- [x] Spike: exact motion checking against sampling; timings to the owner
+  (`spike/fold-3d-motion` 7c69951f9)
 - [x] `SimulatorViewCube` CSS block into a module with a placement prop (own PR)
 - [ ] `fold-workspace.md` non-goal lifted, pointing here
 

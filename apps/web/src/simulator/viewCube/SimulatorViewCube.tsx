@@ -48,8 +48,9 @@ import styles from './SimulatorViewCube.module.css';
  * and there is no second answer to where the model is.
  *
  * Its parts are found by role and name — the group, a face's button, the roll
- * slider — or, where a part has neither, by its `data-view-cube-*` attribute;
- * never by class, which the module hashes.
+ * slider — or, where a part has neither, by its `data-view-cube-*` attribute,
+ * or `data-viewpoint` for the unnamed edge and corner cells; never by class,
+ * which the module hashes.
  */
 
 export interface SimulatorViewCubeHandle {
