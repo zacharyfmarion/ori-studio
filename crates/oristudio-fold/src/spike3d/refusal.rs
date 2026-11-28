@@ -53,6 +53,23 @@ pub enum Refusal3d {
         crossings: usize,
         unordered: usize,
     },
+    /// Validity 7b: a seed of Edit's forward constraints that Fold's order
+    /// breaks (`wall` for the wall rule), or one it does not hold.
+    EditSeed {
+        seed: super::contact::SeedBreak,
+        unordered: bool,
+    },
+    /// Validity 7b: a crossing Edit's forward constraints say no order
+    /// repairs (a crease through a face from both sides, two sheets).
+    EditCrossing {
+        count: usize,
+        first: String,
+    },
+    /// Validity 8: two faces in two planes whose interiors cross.
+    FacesCross {
+        faces: (FaceId, FaceId),
+        depth: f64,
+    },
     /// Paper that would move is joined to paper that stays along this crease,
     /// off the fold line.
     PaperHeld {
@@ -109,6 +126,13 @@ impl Refusal3d {
             Refusal3d::PlaneOrder { .. } => "plane_order",
             Refusal3d::PlaneView { .. } => "plane_view",
             Refusal3d::Interleaving { .. } => "interleaving",
+            Refusal3d::EditSeed { seed, unordered } => match (seed.kind, unordered) {
+                (_, true) => "edit_seed_unordered",
+                (oristudio_cp::folding3d::SeedKind::Wall, false) => "wall",
+                _ => "edit_seed",
+            },
+            Refusal3d::EditCrossing { .. } => "edit_crossing",
+            Refusal3d::FacesCross { .. } => "faces_cross",
             Refusal3d::PaperHeld { .. } => "fold_paper_held",
             Refusal3d::FoldsPastFlat { .. } => "folds_past_flat",
             Refusal3d::SweepsThroughPaper { .. } => "fold_sweeps_through_paper",

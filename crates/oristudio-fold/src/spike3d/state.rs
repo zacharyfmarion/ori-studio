@@ -15,9 +15,12 @@
 //!    overlapping, every coplanar overlap stored;
 //! 7. per plane, the flat layer-order checker (`FoldedView`, `build_within`,
 //!    `check_problem`);
-//! 8. Edit's chord check (`interleavings`) with Fold's order as its `above`.
-//!
-//! Validity step 8 of the plan (face against face) is not in this spike.
+//! 8. Edit's chord check (`interleavings`) with Fold's order as its `above`,
+//!    then Edit's forward constraints (`build_constraints`): Fold's order
+//!    holds every seed (the wall rule among them) and Edit finds no crossing
+//!    at a line through a face, which the chord check never reads
+//!    (`contact.rs`; part 2, "8b", not in the plan's list);
+//! 9. face against face, the plan's validity 8 (`contact.rs`).
 //!
 //! A flat `State` converts with [`SpatialState::from_flat`]: one plane, the
 //! table, whose view is the flat geometry; Edit's gate is not re-run on it
@@ -39,6 +42,7 @@ use crate::refusal::FoldRefusal;
 use crate::state::{Geometry, State, StateParts, Topology};
 
 use super::angle;
+use super::contact;
 use super::edit::{self, Judged, Judgement};
 use super::geom::{PlaneFrame, Pose, Vec3, distance};
 use super::parts::{SideOrder, SpatialParts};
@@ -63,6 +67,13 @@ pub struct Derived {
     /// The worst disagreement between a plane view's image and Edit's
     /// placement of the same face.
     pub view_residual: f64,
+}
+
+impl Derived {
+    /// Validity 8 on these parts: faces in two planes whose interiors cross.
+    pub fn face_crossings(&self, parts: &SpatialParts) -> Vec<contact::FaceCrossing> {
+        contact::faces_cross(parts, &self.poses, &self.plane_of, &self.topology)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -169,6 +180,16 @@ impl SpatialState {
 
     pub fn face_position(&self, id: FaceId) -> Option<usize> {
         self.parts.face_position(id)
+    }
+
+    /// The thick-layer oracle on this state (`thick.rs`).
+    pub fn thick(&self) -> super::thick::Realised {
+        super::thick::realise(&self.parts, &self.derived, super::thick::Thickness::DEFAULT)
+    }
+
+    /// Validity 8 on this state's own placement.
+    pub fn face_crossings(&self) -> Vec<contact::FaceCrossing> {
+        self.derived.face_crossings(&self.parts)
     }
 
     pub fn pose(&self, id: FaceId) -> Option<Pose> {
@@ -492,8 +513,8 @@ fn derive(mut parts: SpatialParts) -> Result<(SpatialParts, Derived), Refusal3d>
     ))
 }
 
-/// Steps 6–8 of the module docs.
-fn check_order(parts: &SpatialParts, derived: &Derived) -> Result<(), Refusal3d> {
+/// Steps 6–9 of the module docs.
+pub(crate) fn check_order(parts: &SpatialParts, derived: &Derived) -> Result<(), Refusal3d> {
     let Some(judgement) = &derived.judgement else {
         return Ok(());
     };
@@ -521,6 +542,35 @@ fn check_order(parts: &SpatialParts, derived: &Derived) -> Result<(), Refusal3d>
         return Err(Refusal3d::Interleaving {
             crossings,
             unordered,
+        });
+    }
+    // 8b. Edit's forward constraints: the wall rule and the crossings at
+    // lines through faces, which the chord check never reads (`contact.rs`).
+    let forward = judgement.constraint_check(&parts.order, &parts.faces);
+    if forward.crossing_count > 0 {
+        return Err(Refusal3d::EditCrossing {
+            count: forward.crossing_count,
+            first: forward.crossings.first().cloned().unwrap_or_default(),
+        });
+    }
+    if let Some(seed) = forward.contradicted.first() {
+        return Err(Refusal3d::EditSeed {
+            seed: seed.clone(),
+            unordered: false,
+        });
+    }
+    if let Some(seed) = forward.unordered.first() {
+        return Err(Refusal3d::EditSeed {
+            seed: seed.clone(),
+            unordered: true,
+        });
+    }
+    // 9. Face against face (the plan's validity 8).
+    let crossed = contact::faces_cross(parts, &derived.poses, &derived.plane_of, &derived.topology);
+    if let Some(c) = crossed.first() {
+        return Err(Refusal3d::FacesCross {
+            faces: c.faces,
+            depth: c.depth,
         });
     }
     Ok(())
@@ -634,6 +684,7 @@ pub fn judge_flat(state: &State) -> Result<FlatJudgement, Refusal3d> {
         .collect();
     let census_missing = census_missing_pairs.len();
     let census_extra = census_extra_pairs.len();
+    let forward = judgement.constraint_check(&sides, &p.faces);
     // How far Edit's placement is from the flat state's own isometries.
     let mut placement_residual: f64 = 0.0;
     for (f, face) in p.faces.iter().enumerate() {
@@ -650,6 +701,7 @@ pub fn judge_flat(state: &State) -> Result<FlatJudgement, Refusal3d> {
         census_missing_pairs,
         census_extra_pairs,
         placement_residual,
+        forward,
     })
 }
 
@@ -668,6 +720,8 @@ pub struct FlatJudgement {
     /// The largest distance between Edit's placement of a face and the flat
     /// state's own isometry of it.
     pub placement_residual: f64,
+    /// Validity 8b, Edit's forward constraints, on the flat order.
+    pub forward: contact::Forward,
 }
 
 /// The largest distance between a face's points under `predicted` and

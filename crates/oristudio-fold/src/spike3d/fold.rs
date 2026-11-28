@@ -27,9 +27,12 @@
 //!    (through `State::make`), the paper that stayed keeping its place (D5);
 //!    otherwise a [`SpatialState`] through its own gate.
 //!
-//! Not in this spike: the motion check (D1′, exit criterion 5) — a carried
-//! face in general position is not tested against paper mid-turn; tucks on
-//! 3D results; the face-against-face state check.
+//! Not in this spike: the motion check (D1′, exit criterion 5, a spike of
+//! its own) — a carried face in general position is not tested against paper
+//! mid-turn, so a fold whose end state is clean is made even if it swept
+//! through paper on the way
+//! (`exit3_a_carried_flap_sweeps_through_a_standing_wall_while_the_end_state_looks_clean`);
+//! tucks on 3D results.
 
 use std::collections::{BTreeSet, VecDeque};
 
@@ -174,6 +177,32 @@ pub struct Landed3d {
     pub report: Report3d,
 }
 
+/// A 3D fold's result with an open crease, before the order checks
+/// (validity 5 to 9): the parts it would make, what Edit's gate derived for
+/// them, and what the order checks say. For the thick-layer oracle, which
+/// judges the states the spike refuses as well as the ones it makes.
+#[derive(Debug, Clone)]
+pub struct Unchecked {
+    pub parts: SpatialParts,
+    pub derived: Derived,
+    pub verdict: Result<(), Refusal3d>,
+}
+
+impl Unchecked {
+    /// The thick-layer oracle on these parts (`thick.rs`).
+    pub fn thick(&self) -> super::thick::Realised {
+        super::thick::realise(&self.parts, &self.derived, super::thick::Thickness::DEFAULT)
+    }
+}
+
+/// Where `land` stops. Built once per fold and taken apart at once, so its
+/// size does not matter.
+#[allow(clippy::large_enum_variant)]
+enum Stop {
+    Landed(Landed3d),
+    Unchecked(Box<Unchecked>),
+}
+
 /// The fold line in 3D and the turn about it.
 #[derive(Debug, Clone, Copy)]
 struct Turn {
@@ -226,6 +255,33 @@ impl Turn {
 impl SpatialState {
     /// A 3D Valley or Mountain fold.
     pub fn fold3d(&self, op: &Fold3d) -> Result<Landed3d, Refusal3d> {
+        match self.fold3d_until(op, false)? {
+            Stop::Landed(landed) => Ok(landed),
+            Stop::Unchecked(_) => Err(Refusal3d::Invalid("stopped before the checks".into())),
+        }
+    }
+
+    /// [`SpatialState::fold3d`] up to the order checks, for a result with an
+    /// open crease; a flat result is checked as usual and returned with its
+    /// table view.
+    pub fn fold3d_unchecked(&self, op: &Fold3d) -> Result<Unchecked, Refusal3d> {
+        match self.fold3d_until(op, true)? {
+            Stop::Unchecked(unchecked) => Ok(*unchecked),
+            Stop::Landed(landed) => {
+                let state = match &landed.made {
+                    Made::Spatial(state) => state.clone(),
+                    Made::Flat(state) => SpatialState::from_flat(state),
+                };
+                Ok(Unchecked {
+                    parts: state.parts().clone(),
+                    derived: state.derived().clone(),
+                    verdict: Ok(()),
+                })
+            }
+        }
+    }
+
+    fn fold3d_until(&self, op: &Fold3d, unchecked: bool) -> Result<Stop, Refusal3d> {
         if op.turn == 0 || i64::from(op.turn) > angle::FULL {
             return Err(Refusal3d::Invalid(format!("a turn of {} units", op.turn)));
         }
@@ -334,7 +390,9 @@ impl SpatialState {
             }));
         }
         self.angular_rule(&analysis, &moving, &turn, plane)?;
-        self.land(op, &analysis, &moving, &on_axis, &turn, plane, carried)
+        self.land(
+            op, &analysis, &moving, &on_axis, &turn, plane, carried, unchecked,
+        )
     }
 
     /// Drag-along, held paper and the departure rule, to a fixed point.
@@ -627,7 +685,8 @@ impl SpatialState {
         turn: &Turn,
         plane: usize,
         carried: Vec<FaceId>,
-    ) -> Result<Landed3d, Refusal3d> {
+        unchecked: bool,
+    ) -> Result<Stop, Refusal3d> {
         let parent = self.parts();
         let derived = self.derived();
         let view = &derived.views[plane];
@@ -867,10 +926,10 @@ impl SpatialState {
                 &mut report,
                 turn,
             )?;
-            return Ok(Landed3d {
+            return Ok(Stop::Landed(Landed3d {
                 made: Made::Flat(state),
                 report,
-            });
+            }));
         }
         if analysis.tuck.is_some() {
             return Err(Refusal3d::Unsupported("a tuck at a partial angle"));
@@ -895,11 +954,23 @@ impl SpatialState {
         }
         let mut child = child;
         child.order = self.order_3d(&new_faces, &child_of, &child, &landed, turn)?;
+        if unchecked {
+            let mut derived = landed;
+            for view in &mut derived.views {
+                view.refresh_order(&child);
+            }
+            let verdict = super::state::check_order(&child, &derived);
+            return Ok(Stop::Unchecked(Box::new(Unchecked {
+                parts: child,
+                derived,
+                verdict,
+            })));
+        }
         let state = SpatialState::finish(child, landed)?;
-        Ok(Landed3d {
+        Ok(Stop::Landed(Landed3d {
             made: Made::Spatial(state),
             report,
-        })
+        }))
     }
 
     /// The order of a 3D result: carried sides, and arrivals.

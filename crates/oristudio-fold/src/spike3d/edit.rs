@@ -30,7 +30,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use oristudio_cp::folding3d::{
     Admission, Fold3dCensus, Fold3dOutcome, Fold3dPlacementError, Fold3dTolerances, Interleaving,
-    PlaneIndex, admit_with, census_placement, folded_line_index, interleavings, tolerance_refusal,
+    PlaneIndex, admit_with, build_constraints, census_placement, folded_line_index, interleavings,
+    tolerance_refusal,
 };
 use oristudio_cp::geometry::{FoldMagnitude, LineColor, LineSegment, Point as KernelPoint};
 use oristudio_geometry::convex;
@@ -395,6 +396,35 @@ pub(crate) fn judge(input: &Judged<'_>) -> Result<Judgement, Refusal3d> {
 }
 
 impl Judgement {
+    /// Fold's order as Edit's `above`: whether Edit face `e1` lies above Edit
+    /// face `e2` in their plane, relative to Edit's up for it; none for faces
+    /// in two planes or a pair the order does not hold.
+    pub fn above_edit(
+        &self,
+        order: &SideOrder,
+        faces: &[Face],
+        e1: usize,
+        e2: usize,
+    ) -> Option<bool> {
+        let placement = &self.admission.placement;
+        let (f1, f2) = (self.face_of_edit[e1], self.face_of_edit[e2]);
+        let plane = self.index.plane_of[e1];
+        if self.index.plane_of[e2] != plane {
+            return None;
+        }
+        let (id1, id2) = (faces[f1].id, faces[f2].id);
+        let (lo, hi, e_hi) = if id1 < id2 {
+            (id1, id2, e2)
+        } else {
+            (id2, id1, e1)
+        };
+        let lo_on_hi_front = *order.get(&(lo, hi))?;
+        let up = self.index.planes[plane].up;
+        let hi_looks_up = dot(placement.face_normals[e_hi], up) > 0.0;
+        let lo_above = lo_on_hi_front == hi_looks_up;
+        Some(if id1 == lo { lo_above } else { !lo_above })
+    }
+
     /// Edit's chord check with Fold's order as its `above` (validity 7):
     /// how many crossings and unordered chord pairs it reports.
     pub fn chord_check(
@@ -405,26 +435,44 @@ impl Judgement {
         let tolerances = Fold3dTolerances::DEFAULT;
         let placement = &self.admission.placement;
         let lines = folded_line_index(placement, &self.index, tolerances);
-        let above = |e1: usize, e2: usize| -> Option<bool> {
-            let (f1, f2) = (self.face_of_edit[e1], self.face_of_edit[e2]);
-            let plane = self.index.plane_of[e1];
-            if self.index.plane_of[e2] != plane {
-                return None;
-            }
-            let (id1, id2) = (faces[f1].id, faces[f2].id);
-            let (lo, hi, e_hi) = if id1 < id2 {
-                (id1, id2, e2)
-            } else {
-                (id2, id1, e1)
-            };
-            let lo_on_hi_front = *order.get(&(lo, hi))?;
-            let up = self.index.planes[plane].up;
-            let hi_looks_up = dot(placement.face_normals[e_hi], up) > 0.0;
-            let lo_above = lo_on_hi_front == hi_looks_up;
-            Some(if id1 == lo { lo_above } else { !lo_above })
-        };
+        let above = |e1: usize, e2: usize| self.above_edit(order, faces, e1, e2);
         let found = interleavings(placement, &self.index, &lines, &above, tolerances);
         let crossings = found.iter().filter(|i| i.is_crossing()).count();
         (crossings, found.len() - crossings, found)
+    }
+
+    /// Edit's forward constraints held against Fold's order (validity 7b,
+    /// `contact.rs`): every seed `build_constraints` derives from the placed
+    /// geometry, and every crossing it finds no order repairs.
+    pub fn constraint_check(&self, order: &SideOrder, faces: &[Face]) -> super::contact::Forward {
+        let tolerances = Fold3dTolerances::DEFAULT;
+        let placement = &self.admission.placement;
+        let lines = folded_line_index(placement, &self.index, tolerances);
+        let constraints = build_constraints(placement, &self.index, &lines, tolerances);
+        let mut forward = super::contact::Forward {
+            seeds: constraints.seeds.len(),
+            crossings: constraints
+                .crossings
+                .iter()
+                .map(|c| format!("{c:?}"))
+                .collect(),
+            crossing_count: constraints.crossing_count,
+            ..Default::default()
+        };
+        for seed in &constraints.seeds {
+            let (upper, lower) = (seed.relation.upper_face, seed.relation.lower_face);
+            let named = super::contact::SeedBreak {
+                kind: seed.kind,
+                line: seed.line,
+                upper: faces[self.face_of_edit[upper]].id,
+                lower: faces[self.face_of_edit[lower]].id,
+            };
+            match self.above_edit(order, faces, upper, lower) {
+                Some(true) => {}
+                Some(false) => forward.contradicted.push(named),
+                None => forward.unordered.push(named),
+            }
+        }
+        forward
     }
 }
