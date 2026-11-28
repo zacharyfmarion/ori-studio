@@ -81,7 +81,7 @@ fn first(motion: &Motion) -> Option<oristudio_fold::spike_motion::Hit> {
 }
 
 fn assert_samples_agree(motion: &Motion, label: &str) -> Tally {
-    let (tally, report, _) = compare(motion, POSES, label).expect("compare");
+    let (tally, report) = compared(motion, label);
     assert_eq!(
         tally.bugs(),
         0,
@@ -91,17 +91,6 @@ fn assert_samples_agree(motion: &Motion, label: &str) -> Tally {
         tally.unsampled,
         tally.first_disagree,
         report.pairs
-    );
-    // First-crossing mode, the one that is timed, gives diagnostic mode's
-    // answer.
-    let first = check(motion, &Options::first(Tolerances::COMPARE)).expect("first");
-    assert_eq!(
-        first.first_crossing, report.first_crossing,
-        "{label}: modes"
-    );
-    assert_eq!(
-        first.first_touch, report.first_touch,
-        "{label}: modes (touch)"
     );
     tally
 }
@@ -240,6 +229,22 @@ fn a_flap_folding_onto_a_flap_standing_on_its_hinge_stops_there() {
     assert_samples_agree(&short, "standing hinge, 120°");
 }
 
+/// [`compare`], and first-crossing mode (the one that is timed) must give
+/// diagnostic mode's first crossing and first touch.
+fn compared(motion: &Motion, label: &str) -> (Tally, oristudio_fold::spike_motion::Report) {
+    let (tally, report, _) = compare(motion, POSES, label).expect("compare");
+    let first = check(motion, &Options::first(Tolerances::COMPARE)).expect("first");
+    assert_eq!(
+        first.first_crossing, report.first_crossing,
+        "{label}: modes"
+    );
+    assert_eq!(
+        first.first_touch, report.first_touch,
+        "{label}: modes (touch)"
+    );
+    (tally, report)
+}
+
 fn synthetic(family: Family, count: u64, seed: u64) -> Tally {
     let mut tally = Tally::default();
     let mut tangents = 0;
@@ -249,7 +254,7 @@ fn synthetic(family: Family, count: u64, seed: u64) -> Tally {
             tangents += 1;
         }
         let label = format!("{family:?} {i}");
-        let (t, _, _) = compare(&motion, POSES, &label).expect("compare");
+        let (t, _) = compared(&motion, &label);
         tally.merge(t);
     }
     println!("{family:?} ({tangents} built tangent): {}", tally.summary());
@@ -343,8 +348,7 @@ fn campaign(label: &str, options: RealOptions, sequences: u64, every: usize) -> 
         carried += real.carried;
         raised_motions += usize::from(real.standing + real.carried > 0);
         faces += real.motion.moving.len() + real.motion.stationary.len();
-        let (t, report, _) =
-            compare(&real.motion, POSES, &format!("{label} {i}")).expect("compare");
+        let (t, report) = compared(&real.motion, &format!("{label} {i}"));
         crossing += usize::from(report.first_crossing.is_some());
         touching += usize::from(report.first_touch.is_some());
         tally.merge(t);
@@ -431,17 +435,14 @@ fn grid_motions_agree_with_sampling() {
             if t_built < per
                 && let Some(real) = real_motion(&state, &mut rng, &options)
             {
-                let (t, _, _) = compare(&real.motion, POSES, &format!("grid {size} typical {i}"))
-                    .expect("compare");
+                let (t, _) = compared(&real.motion, &format!("grid {size} typical {i}"));
                 typical.merge(t);
                 t_built += 1;
             }
             if s_built < per
                 && let Some(real) = stress_motion(&state, &mut rng, 200)
             {
-                let (t, report, _) =
-                    compare(&real.motion, POSES, &format!("grid {size} stress {i}"))
-                        .expect("compare");
+                let (t, report) = compared(&real.motion, &format!("grid {size} stress {i}"));
                 s_crossing += usize::from(report.first_crossing.is_some());
                 stress.merge(t);
                 s_built += 1;
@@ -562,8 +563,13 @@ fn folds_band_agrees_with_sampling_in_folds_band() {
         let mut tally = Tally::default();
         for i in 0..count {
             let (motion, _) = synth::motion(family, (k as u64 + 1) * 1_000_003 + i);
-            let (t, _, _) = compare_with(&motion, POSES, &format!("{family:?} {i}"), &options)
-                .expect("compare");
+            let label = format!("{family:?} {i}");
+            let (t, report, _) = compare_with(&motion, POSES, &label, &options).expect("compare");
+            let first = check(&motion, &Options::first(Tolerances::FOLD)).expect("first");
+            assert_eq!(
+                first.first_crossing, report.first_crossing,
+                "{label}: modes"
+            );
             tally.merge(t);
         }
         println!("{family:?} in Fold's band: {}", tally.summary());
@@ -584,8 +590,14 @@ fn folds_band_agrees_with_sampling_in_folds_band() {
     for (i, parent) in campaign_parents(sequences, 14, 96).iter().enumerate() {
         let mut rng = Rng::new(0xf01d_3d00 ^ i as u64);
         if let Some(real) = real_motion(parent, &mut rng, &raised) {
-            let (t, _, _) = compare_with(&real.motion, POSES, &format!("campaign {i}"), &options)
-                .expect("compare");
+            let label = format!("campaign {i}");
+            let (t, report, _) =
+                compare_with(&real.motion, POSES, &label, &options).expect("compare");
+            let first = check(&real.motion, &Options::first(Tolerances::FOLD)).expect("first");
+            assert_eq!(
+                first.first_crossing, report.first_crossing,
+                "{label}: modes"
+            );
             campaign.merge(t);
         }
     }
