@@ -198,7 +198,8 @@ PR): `simulator-view-cube`, into `simulator/viewCube/SimulatorViewCube.module.cs
 It was shared by lookups: the simulator panel's and the viewport's tests found
 the cube, its scene and its face buttons by class. They find them now by the
 group's role and name, a face button's name and `data-view-cube-scene`; the
-cube's own test finds its faces and ring by `data-view-cube-*` too. A face's
+cube's own test finds its faces and ring by `data-view-cube-*` too, and the
+unnamed edge and corner cells by `data-viewpoint`. A face's
 own cell is `data-kind="face"`, as its edges and corners already were, rather
 than a modifier class. Which corner it sits in is its `placement` prop
 (`bottom-left`, where `SimulatorViewport` has always put it), so Fold's pane
