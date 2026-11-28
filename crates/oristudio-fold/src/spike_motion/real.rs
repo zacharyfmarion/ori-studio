@@ -194,12 +194,55 @@ fn flap_candidate(parent: &State, rng: &mut Rng) -> Option<Candidate> {
     landed(parent, &op)
 }
 
+/// Where a parallel flap's line goes, relative to the fold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Beside {
+    Anywhere,
+    /// On the fold's stationary side: a flap standing beside it.
+    Stationary,
+    /// On the fold's moving side: a flap it carries.
+    Moving,
+}
+
+fn parallel_candidate(parent: &State, fold: &Candidate, rng: &mut Rng) -> Option<Candidate> {
+    let all = rng.chance(0.5);
+    parallel_flap(parent, fold, rng, Beside::Anywhere, all)
+}
+
 /// A flap on a line parallel to the fold's, through a vertex image off it,
 /// folding the paper beyond (away from the fold line): all layers, or the
 /// top one or two at a face centre there.
-fn parallel_candidate(parent: &State, fold: &Candidate, rng: &mut Rng) -> Option<Candidate> {
+fn parallel_flap(
+    parent: &State,
+    fold: &Candidate,
+    rng: &mut Rng,
+    beside: Beside,
+    all: bool,
+) -> Option<Candidate> {
+    parallel_flap_within(parent, fold, rng, beside, all, f64::INFINITY)
+}
+
+/// [`parallel_flap`] with its line at most `within` from the fold line.
+fn parallel_flap_within(
+    parent: &State,
+    fold: &Candidate,
+    rng: &mut Rng,
+    beside: Beside,
+    all: bool,
+    within: f64,
+) -> Option<Candidate> {
+    let moving_sign = if fold.side == Side::Positive { 1.0 } else { -1.0 };
     let images: Vec<Point> = (0..parent.vertices().len())
         .filter_map(|v| parent.vertex_image(VertexId(v as u32)))
+        .filter(|&p| {
+            let d = fold.line.signed_distance(p) * moving_sign;
+            d.abs() <= within
+                && match beside {
+                    Beside::Anywhere => true,
+                    Beside::Stationary => d < 0.0,
+                    Beside::Moving => d > 0.0,
+                }
+        })
         .collect();
     let p = *images.get(rng.below(images.len()))?;
     if fold.line.signed_distance(p).abs() < 4.0 * MIN_FEATURE {
@@ -218,7 +261,7 @@ fn parallel_candidate(parent: &State, fold: &Candidate, rng: &mut Rng) -> Option
         Direction::Mountain
     };
     let op = PlainFold::new(line, side, direction);
-    let op = if rng.chance(0.5) {
+    let op = if all {
         op
     } else {
         let beyond: Vec<(FaceId, Point)> = parent
@@ -447,6 +490,144 @@ pub fn real_motion(parent: &State, rng: &mut Rng, options: &RealOptions) -> Opti
         }
     }
     assemble(parent, &fold, &standing, &carried, turn).map(|b| note(b, dropped))
+}
+
+/// A heavy motion, for timing: the fold takes every layer on its side; a
+/// standing flap is every layer beyond a line parallel to it on its
+/// stationary side, a carried flap every layer beyond one on its moving
+/// side, each raised to a drawn angle; the fold turns through π, so its
+/// whole stack and the carried one sweep past the standing stack. None when
+/// no such fold or flap lands in the draws.
+pub fn stress_motion(parent: &State, rng: &mut Rng, draws: usize) -> Option<RealMotion> {
+    let mut fold = None;
+    for _ in 0..draws {
+        let Some(base) = plain_fold(parent, rng) else {
+            continue;
+        };
+        fold = landed(parent, &PlainFold::new(base.line, base.side, base.direction));
+        if fold.is_some() {
+            break;
+        }
+    }
+    let fold = fold?;
+    // How far the fold's moving paper reaches from its line: a standing
+    // stack nearer than that is in its sweep.
+    let moving_sign = if fold.side == Side::Positive { 1.0 } else { -1.0 };
+    let mut reach: f64 = 0.0;
+    for (f, pieces) in &fold.cuts {
+        let isometry = parent.isometry(*f)?;
+        for (ring, moving) in pieces {
+            if *moving {
+                for &q in ring {
+                    reach = reach.max(fold.line.signed_distance(isometry.apply(q)) * moving_sign);
+                }
+            }
+        }
+    }
+    let mut standing: Vec<(Candidate, f64)> = Vec::new();
+    let mut carried: Vec<(Candidate, f64)> = Vec::new();
+    for _ in 0..draws {
+        if standing.is_empty()
+            && let Some(c) =
+                parallel_flap_within(parent, &fold, rng, Beside::Stationary, true, 0.8 * reach)
+            && independent(&c, &fold)
+        {
+            standing.push((c, (0.3 + 0.4 * rng.next_f64()) * PI));
+        }
+        if carried.is_empty()
+            && let Some(c) = parallel_flap(parent, &fold, rng, Beside::Moving, true)
+            && rides_on(&c, &fold)
+            && standing.iter().all(|(s, _)| independent(s, &c))
+        {
+            carried.push((c, (0.2 + 0.6 * rng.next_f64()) * PI));
+        }
+        if !standing.is_empty() && !carried.is_empty() {
+            break;
+        }
+    }
+    if standing.is_empty() {
+        return None;
+    }
+    for _ in 0..8 {
+        let built = assemble(parent, &fold, &standing, &carried, PI)?;
+        if start_is_clean(&built) {
+            return Some(built);
+        }
+        for (_, a) in standing.iter_mut().chain(carried.iter_mut()) {
+            *a = (0.2 + 0.6 * rng.next_f64()) * PI;
+        }
+    }
+    None
+}
+
+/// The grid that gives about `faces` faces: `n × n` squares cut by one
+/// diagonal family (2n² triangles), or by both (4n²) from 4,000 up.
+pub fn grid_for(faces: usize) -> (usize, bool) {
+    if faces >= 4000 {
+        (((faces as f64 / 4.0).sqrt()).round() as usize, true)
+    } else {
+        (((faces as f64 / 2.0).sqrt()).round().max(2.0) as usize, false)
+    }
+}
+
+fn precreased(state: State, line: Option<Line>) -> State {
+    let Some(line) = line else {
+        return state;
+    };
+    match state.precrease(&PlainFold::new(line, Side::Positive, Direction::Valley)) {
+        Ok(folded) => folded.state,
+        Err(_) => state,
+    }
+}
+
+fn folded_along(state: State, line: Option<Line>, direction: Direction) -> State {
+    let Some(line) = line else {
+        return state;
+    };
+    match state.fold(&PlainFold::new(line, Side::Positive, direction)) {
+        Ok(folded) => folded.state,
+        Err(_) => state,
+    }
+}
+
+/// A square precreased along an `n × n` grid and one diagonal family (both
+/// with `both`), then folded in half twice and along a diagonal, all
+/// through the engine: the box-pleating shape of real models near the face
+/// cap. Precreases or folds the engine refuses are skipped.
+pub fn grid_state(n: usize, both: bool) -> Option<State> {
+    let mut state = State::flat(crate::sheet::Sheet::square(), crate::view::StartSide::Front).ok()?;
+    let step = 1.0 / n as f64;
+    for k in 1..n {
+        let t = k as f64 * step;
+        state = precreased(state, Line::from_point_direction([t, 0.0], [0.0, 1.0]));
+        state = precreased(state, Line::from_point_direction([0.0, t], [1.0, 0.0]));
+    }
+    let span = n as i64 - 1;
+    for k in -span..=span {
+        let t = k as f64 * step;
+        state = precreased(state, Line::from_point_direction([t, 0.0], [1.0, 1.0]));
+    }
+    if both {
+        for k in 1..=(2 * span + 1) {
+            let t = k as f64 * step;
+            state = precreased(state, Line::from_point_direction([t, 0.0], [1.0, -1.0]));
+        }
+    }
+    state = folded_along(
+        state,
+        Line::from_point_direction([0.5, 0.0], [0.0, 1.0]),
+        Direction::Valley,
+    );
+    state = folded_along(
+        state,
+        Line::from_point_direction([0.0, 0.5], [1.0, 0.0]),
+        Direction::Mountain,
+    );
+    Some(folded_along(
+        state,
+        Line::from_point_direction([0.0, 0.0], [1.0, 1.0]),
+        Direction::Valley,
+    ))
 }
 
 /// Raised polygons must not cross each other at the start.

@@ -17,14 +17,15 @@
 //! 2. **Planes.** A moving and a stationary polygon whose planes both
 //!    contain the axis can only meet on the axis or when the planes coincide,
 //!    so such pairs are never tested face by face; their coincidences are
-//!    listed per pair of planes ([`CoplanarMoment`]). A pair is also skipped
-//!    when one polygon's vertices stay strictly on one side of the other's
-//!    plane at every turn.
+//!    listed per pair of planes ([`CoplanarMoment`]).
 //! 3. **Bounds swept about the axis.** A turn keeps every point's height
 //!    along the axis and its distance from it, and adds φ to its angle about
 //!    it. A pair whose heights or distances do not overlap is skipped; for
 //!    the rest the overlap of their angular arcs gives the windows of φ in
-//!    which they can meet.
+//!    which they can meet. The windows are then narrowed to where each
+//!    polygon reaches the other's plane (the planes again, per angle: every
+//!    vertex's distance is one more `a cos φ + b sin φ + c`), and a pair
+//!    with nothing left is skipped.
 //! 4. **Contacts in closed form** ([`events`]): two convex polygons start to
 //!    meet only when a vertex of one meets the other or an edge meets an
 //!    edge. Both are `a cos φ + b sin φ + c = 0` (the edge equation's
@@ -147,11 +148,25 @@ pub enum Mode {
     Diagnostic,
 }
 
+/// A class of contacts left out on purpose, to show the comparison catches
+/// the hole (never for a real check).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ablate {
+    Nothing,
+    MovingVertices,
+    StationaryVertices,
+    Edges,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Options {
     pub tol: Tolerances,
     pub mode: Mode,
     pub edges: EdgeSolver,
+    pub ablate: Ablate,
+    /// Narrow each pair's windows to where each polygon reaches the other's
+    /// plane before solving the edge contacts (a plane broad phase per angle).
+    pub straddle: bool,
 }
 
 impl Options {
@@ -160,14 +175,15 @@ impl Options {
             tol,
             mode: Mode::FirstCrossing,
             edges: EdgeSolver::ClosedForm,
+            ablate: Ablate::Nothing,
+            straddle: true,
         }
     }
 
     pub fn diagnostic(tol: Tolerances) -> Options {
         Options {
-            tol,
             mode: Mode::Diagnostic,
-            edges: EdgeSolver::ClosedForm,
+            ..Options::first(tol)
         }
     }
 }
@@ -345,8 +361,10 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
     for a in &moving {
         let list = if a.axial { &off_axis } else { &by_z };
         let pad = tol.contact;
-        for b in list.iter().copied() {
+        for (k, b) in list.iter().copied().enumerate() {
             if b.z[0] > a.z[1] + pad {
+                // Sorted by lowest height: none of the rest reach this one.
+                stats.bounds_pruned += (list.len() - k) as u64;
                 break;
             }
             if b.z[1] < a.z[0] - pad
@@ -374,9 +392,26 @@ pub fn check(motion: &Motion, options: &Options) -> Result<Report, BadPolygon> {
                 stats.plane_pruned += 1;
                 continue;
             }
+            let ws = if options.straddle {
+                let refined = straddle_windows(a, b, &ws, theta, tol);
+                if refined.is_empty() {
+                    stats.plane_pruned += 1;
+                    continue;
+                }
+                if options.mode == Mode::FirstCrossing
+                    && let Some(best) = best
+                    && refined[0][0] > best.angle
+                {
+                    stats.late_pruned += 1;
+                    continue;
+                }
+                refined
+            } else {
+                ws
+            };
             stats.narrow += 1;
             let (events, coplanar, throughout) =
-                pair_events(a, b, &ws, theta, tol, options.edges, &mut stats);
+                pair_events(a, b, &ws, theta, tol, options, &mut stats);
             if events.iter().any(|e| e.class == Class::Axis) {
                 axis_pairs += 1;
             }
@@ -499,6 +534,77 @@ fn one_side(a: &Prepared, b: &Prepared, tol: &Tolerances) -> bool {
     side(&mut bv)
 }
 
+/// The parts of the windows where each polygon reaches the other's plane
+/// (within the contact band): a contact needs both. Every vertex's distance
+/// from the other plane is `a cos φ + b sin φ + c`; a polygon reaches the
+/// plane where the least of them is at most the band and the greatest at
+/// least minus it. That can only change where some distance crosses ±band,
+/// so one evaluation per piece between those angles decides the piece, and
+/// a cut angle where it holds alone is kept as a window of its own.
+fn straddle_windows(
+    a: &Prepared,
+    b: &Prepared,
+    ws: &[[f64; 2]],
+    theta: f64,
+    tol: &Tolerances,
+) -> Vec<[f64; 2]> {
+    let av: Vec<(f64, f64, f64)> = a
+        .pts
+        .iter()
+        .map(|&v| events::moving_vertex(b.normal, b.offset, v))
+        .collect();
+    let bv: Vec<(f64, f64, f64)> = b
+        .pts
+        .iter()
+        .map(|&w| events::stationary_vertex(a.normal, a.offset, w))
+        .collect();
+    let mut cuts: Vec<f64> = Vec::new();
+    for &(x, y, c) in av.iter().chain(&bv) {
+        for shift in [tol.contact, -tol.contact] {
+            if let Roots::Angles(roots) = trig1(x, y, c - shift, 1e-15, 0.0) {
+                cuts.extend(
+                    roots
+                        .into_iter()
+                        .filter_map(|(phi, _)| in_turn(phi, theta, tol.angle)),
+                );
+            }
+        }
+    }
+    let reaches = |coefs: &[(f64, f64, f64)], co: f64, s: f64| {
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for &(x, y, c) in coefs {
+            let d = x * co + y * s + c;
+            lo = lo.min(d);
+            hi = hi.max(d);
+        }
+        lo <= tol.contact && hi >= -tol.contact
+    };
+    let both = |phi: f64| {
+        let (s, co) = phi.sin_cos();
+        reaches(&av, co, s) && reaches(&bv, co, s)
+    };
+    let mut out: Vec<[f64; 2]> = Vec::new();
+    let mut add = |w: [f64; 2]| match out.last_mut() {
+        Some(last) if w[0] <= last[1] + tol.angle => last[1] = last[1].max(w[1]),
+        _ => out.push(w),
+    };
+    for w in ws {
+        let mut pts: Vec<f64> = vec![w[0], w[1]];
+        pts.extend(cuts.iter().copied().filter(|&p| p > w[0] && p < w[1]));
+        pts.sort_by(f64::total_cmp);
+        pts.dedup();
+        for k in 0..pts.len() {
+            if both(pts[k]) {
+                add([pts[k], pts[k]]);
+            }
+            if k + 1 < pts.len() && both(0.5 * (pts[k] + pts[k + 1])) {
+                add([pts[k], pts[k + 1]]);
+            }
+        }
+    }
+    out
+}
+
 /// A root in `[0, 2π)` as an angle of the turn, or none outside it: a root
 /// just below 2π is the start.
 fn in_turn(phi: f64, theta: f64, eps: f64) -> Option<f64> {
@@ -564,9 +670,10 @@ fn pair_events(
     ws: &[[f64; 2]],
     theta: f64,
     tol: &Tolerances,
-    solver: EdgeSolver,
+    options: &Options,
     stats: &mut Stats,
 ) -> (Vec<Event>, Vec<f64>, bool) {
+    let solver = options.edges;
     let (coplanar, throughout) = coplanar_angles(a, b, theta, tol);
     let mut out = Vec::new();
     let classify = |c: f64, s: f64, r: f64| {
@@ -589,8 +696,12 @@ fn pair_events(
             radius: r,
         });
     };
+    let skip = |what: Ablate| options.ablate == what;
     // Moving vertices against the stationary face.
     for (i, &v) in a.pts.iter().enumerate() {
+        if skip(Ablate::MovingVertices) {
+            break;
+        }
         let (x, y, c) = events::moving_vertex(b.normal, b.offset, v);
         if let Roots::Angles(roots) = trig1(x, y, c, 1e-15, tol.contact) {
             for (phi, tangent) in roots {
@@ -611,6 +722,9 @@ fn pair_events(
     }
     // Stationary vertices against the moving face.
     for (j, &w) in b.pts.iter().enumerate() {
+        if skip(Ablate::StationaryVertices) {
+            break;
+        }
         let (x, y, c) = events::stationary_vertex(a.normal, a.offset, w);
         if let Roots::Angles(roots) = trig1(x, y, c, 1e-15, tol.contact) {
             for (phi, tangent) in roots {
@@ -632,6 +746,9 @@ fn pair_events(
     // Edges against edges.
     let (na, nb) = (a.len(), b.len());
     for i in 0..na {
+        if skip(Ablate::Edges) {
+            break;
+        }
         let (v0, v1) = (a.pts[i], a.pts[(i + 1) % na]);
         for j in 0..nb {
             let (w0, w1) = (b.pts[j], b.pts[(j + 1) % nb]);
@@ -737,7 +854,7 @@ fn edge_contact(v0: P3, v1: P3, w0: P3, w1: P3, phi: f64, tol: &Tolerances) -> O
 }
 
 /// The crossing spans of a pair: the windows cut at every contact and
-/// coplanar moment, one static test per piece. Pieces starting at or after
+/// coplanar moment, one static test per piece. Pieces starting after
 /// `limit` are not tested; with `first`, the walk stops at the first span.
 #[allow(clippy::too_many_arguments)]
 fn walk(
@@ -766,7 +883,10 @@ fn walk(
         let mut open: Option<Span> = None;
         for k in 0..cuts.len().saturating_sub(1) {
             let (lo, hi) = (cuts[k], cuts[k + 1]);
-            if lo >= limit {
+            // A piece starting exactly at the best crossing so far is still
+            // tested: a tie is then broken by ids, not by which pair came
+            // first.
+            if lo > limit {
                 break;
             }
             let mid = 0.5 * (lo + hi);

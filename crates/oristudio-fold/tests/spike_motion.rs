@@ -279,7 +279,11 @@ fn campaign_parents(sequences: u64, steps: usize, max_faces: usize) -> Vec<orist
 }
 
 fn campaign(label: &str, options: RealOptions, sequences: u64, every: usize) -> Tally {
-    let parents = campaign_parents(sequences, 12, 96);
+    let max_faces: usize = std::env::var("SPIKE_MAX_FACES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(96);
+    let parents = campaign_parents(sequences, 14, max_faces);
     let mut tally = Tally::default();
     let mut built = 0;
     let (mut standing, mut carried, mut faces, mut crossing, mut touching) = (0, 0, 0, 0, 0);
@@ -314,6 +318,10 @@ fn campaign(label: &str, options: RealOptions, sequences: u64, every: usize) -> 
 #[test]
 #[ignore]
 fn campaign_folds_agree_with_sampling() {
+    let sequences: u64 = std::env::var("SPIKE_SEQUENCES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(60);
     // The fold alone: every face on the table, which contains the axis.
     let flat = campaign(
         "flat parent, fold to π",
@@ -323,8 +331,8 @@ fn campaign_folds_agree_with_sampling() {
             carried: 0,
             turn: Turn::Flat,
         },
-        40,
-        3,
+        sequences,
+        1,
     );
     // Raised flaps standing and carried, the fold to a random angle.
     let raised = campaign(
@@ -335,7 +343,7 @@ fn campaign_folds_agree_with_sampling() {
             carried: 2,
             turn: Turn::Random,
         },
-        60,
+        sequences,
         1,
     );
     for tally in [&flat, &raised] {
@@ -350,6 +358,131 @@ fn campaign_folds_agree_with_sampling() {
     assert_eq!(flat.spans, 0);
 }
 
+/// The timing example's motions on grid states (typical and stress), at
+/// sizes sampling can still afford, against sampling.
+#[test]
+#[ignore]
+fn grid_motions_agree_with_sampling() {
+    use oristudio_fold::spike_motion::real::{grid_for, grid_state, stress_motion};
+    let options = RealOptions {
+        draws: 200,
+        standing: 3,
+        carried: 2,
+        turn: Turn::Random,
+    };
+    let sizes: Vec<usize> = std::env::var("SPIKE_GRID_SIZES")
+        .ok()
+        .map(|v| v.split(',').filter_map(|s| s.parse().ok()).collect())
+        .unwrap_or_else(|| vec![50, 100, 250]);
+    let per = 6;
+    let mut total = Tally::default();
+    for size in sizes {
+        let (n, both) = grid_for(size);
+        let state = grid_state(n, both).expect("grid");
+        let (mut typical, mut stress) = (Tally::default(), Tally::default());
+        let (mut t_built, mut s_built, mut s_crossing) = (0, 0, 0);
+        for i in 0..(per * 6) as u64 {
+            let mut rng = Rng::new(0x7133_0000 ^ ((size as u64) << 12) ^ i);
+            if t_built < per
+                && let Some(real) = real_motion(&state, &mut rng, &options)
+            {
+                let (t, _, _) =
+                    compare(&real.motion, POSES, &format!("grid {size} typical {i}")).expect("compare");
+                typical.merge(t);
+                t_built += 1;
+            }
+            if s_built < per
+                && let Some(real) = stress_motion(&state, &mut rng, 200)
+            {
+                let (t, report, _) =
+                    compare(&real.motion, POSES, &format!("grid {size} stress {i}")).expect("compare");
+                s_crossing += usize::from(report.first_crossing.is_some());
+                stress.merge(t);
+                s_built += 1;
+            }
+        }
+        println!("grid {size} ({} faces) typical: {}", state.faces().len(), typical.summary());
+        println!("grid {size} stress ({s_crossing} of {s_built} crossing): {}", stress.summary());
+        print_problems(&typical);
+        print_problems(&stress);
+        total.merge(typical);
+        total.merge(stress);
+    }
+    assert_eq!(total.bugs(), 0, "{}", total.summary());
+}
+
+/// Fold's band (`TOL`, 1e-6) against the near-exact one the comparison
+/// uses: how far the stop angle moves, and how often the verdict changes.
+#[test]
+#[ignore]
+fn folds_band_moves_the_stop_angle_little() {
+    let options = RealOptions {
+        draws: 160,
+        standing: 3,
+        carried: 2,
+        turn: Turn::Random,
+    };
+    let mut motions: Vec<Motion> = Vec::new();
+    for family in [Family::General, Family::Hinged, Family::Carried, Family::Tangent] {
+        for i in 0..2000u64 {
+            motions.push(synth::motion(family, 40_000 + i).0);
+        }
+    }
+    for (i, parent) in campaign_parents(60, 14, 96).iter().enumerate() {
+        let mut rng = Rng::new(0xba2d ^ i as u64);
+        if let Some(real) = real_motion(parent, &mut rng, &options) {
+            motions.push(real.motion);
+        }
+    }
+    let (mut same, mut changed, mut worst): (usize, Vec<String>, f64) = (0, Vec::new(), 0.0);
+    for (i, motion) in motions.iter().enumerate() {
+        let exact = check(motion, &Options::first(Tolerances::COMPARE)).expect("compare");
+        let fold = check(motion, &Options::first(Tolerances::FOLD)).expect("fold");
+        match (exact.first_crossing, fold.first_crossing) {
+            (None, None) => same += 1,
+            (Some(a), Some(b)) => {
+                same += 1;
+                worst = worst.max((a.angle - b.angle).abs());
+            }
+            (a, b) => changed.push(format!("{i}: near-exact {a:?}, Fold's band {b:?}")),
+        }
+    }
+    println!(
+        "{} motions: {same} same verdict, worst stop-angle shift {worst:.3e} rad; {} changed",
+        motions.len(),
+        changed.len()
+    );
+    for c in changed.iter().take(10) {
+        println!("  {c}");
+    }
+}
+
+/// The comparison has teeth: leave one class of contacts out and it reports
+/// bugs, on the same motions that agree in full.
+#[test]
+#[ignore]
+fn leaving_a_contact_class_out_is_caught() {
+    use oristudio_fold::spike_motion::Ablate;
+    use oristudio_fold::spike_motion::compare::compare_with;
+    for ablate in [Ablate::MovingVertices, Ablate::StationaryVertices, Ablate::Edges] {
+        let options = Options {
+            ablate,
+            ..Options::diagnostic(Tolerances::COMPARE)
+        };
+        let mut tally = Tally::default();
+        for family in [Family::General, Family::Hinged, Family::Carried] {
+            for i in 0..400u64 {
+                let (motion, _) = synth::motion(family, 9_000 + i);
+                let (t, _, _) = compare_with(&motion, POSES, &format!("{family:?} {i}"), &options)
+                    .expect("compare");
+                tally.merge(t);
+            }
+        }
+        println!("without {ablate:?}: {} bugs; {}", tally.bugs(), tally.summary());
+        assert!(tally.bugs() > 0, "{ablate:?} left out and nothing noticed");
+    }
+}
+
 #[test]
 #[ignore]
 fn the_plans_subdivision_finds_the_closed_form_answer() {
@@ -360,9 +493,9 @@ fn the_plans_subdivision_finds_the_closed_form_answer() {
         for i in 0..500u64 {
             let (motion, _) = synth::motion(family, 77 + i);
             let closed = Options {
-                tol: Tolerances::COMPARE,
                 mode: Mode::Diagnostic,
                 edges: EdgeSolver::ClosedForm,
+                ..Options::first(Tolerances::COMPARE)
             };
             let sub = Options {
                 edges: EdgeSolver::Subdivision {
@@ -406,25 +539,53 @@ fn the_answer_does_not_depend_on_the_order_of_the_polygons() {
         carried: 2,
         turn: Turn::Random,
     };
-    let parents = campaign_parents(10, 12, 96);
-    let mut compared = 0;
-    for (i, parent) in parents.iter().enumerate() {
+    use oristudio_fold::spike_motion::real::{grid_for, grid_state, stress_motion};
+    let mut motions: Vec<Motion> = Vec::new();
+    for (i, parent) in campaign_parents(60, 14, 96).iter().enumerate() {
         let mut rng = Rng::new(0xabc ^ i as u64);
-        let Some(real) = real_motion(parent, &mut rng, &options) else {
-            continue;
-        };
-        let mut reversed = real.motion.clone();
-        reversed.moving.reverse();
-        reversed.stationary.reverse();
+        if let Some(real) = real_motion(parent, &mut rng, &options) {
+            motions.push(real.motion);
+        }
+    }
+    // Stacks of coincident layers: many exact ties.
+    for size in [50, 100, 250] {
+        let (n, both) = grid_for(size);
+        let state = grid_state(n, both).expect("grid");
+        for i in 0..12u64 {
+            let mut rng = Rng::new(0x0d3e ^ ((size as u64) << 8) ^ i);
+            if let Some(real) = stress_motion(&state, &mut rng, 200) {
+                motions.push(real.motion);
+            }
+        }
+    }
+    let shuffle = |list: &mut Vec<Polygon>, rng: &mut Rng| {
+        for k in (1..list.len()).rev() {
+            list.swap(k, rng.below(k + 1));
+        }
+    };
+    let mut compared = 0;
+    let mut crossing = 0;
+    for (i, motion) in motions.iter().enumerate() {
         let o = Options::first(Tolerances::COMPARE);
-        let a = check(&real.motion, &o).expect("a");
-        let b = check(&reversed, &o).expect("b");
-        let again = check(&real.motion, &o).expect("again");
+        let a = check(motion, &o).expect("a");
+        let again = check(motion, &o).expect("again");
         assert_eq!(a, again, "{i}: not repeatable");
-        assert_eq!(a.first_crossing, b.first_crossing, "{i}: order");
+        let mut rng = Rng::new(0x5_4ff1e ^ i as u64);
+        for _ in 0..3 {
+            let mut shuffled = motion.clone();
+            shuffle(&mut shuffled.moving, &mut rng);
+            shuffle(&mut shuffled.stationary, &mut rng);
+            let b = check(&shuffled, &o).expect("b");
+            assert_eq!(a.first_crossing, b.first_crossing, "{i}: order");
+            assert_eq!(a.first_touch, b.first_touch, "{i}: order (touch)");
+        }
+        crossing += usize::from(a.first_crossing.is_some());
         compared += 1;
     }
-    println!("{compared} motions repeat exactly and ignore polygon order");
+    println!(
+        "{compared} motions ({crossing} crossing) repeat exactly and give the same first \
+         crossing and touch under three shuffles each"
+    );
 }
 
 #[test]

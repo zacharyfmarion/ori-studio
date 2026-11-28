@@ -7,30 +7,32 @@
 //!     --example spike_motion_timing
 //! ```
 //!
-//! Two families of real flat states, each made into motions by
-//! `spike_motion::real` (a fold drawn for the state, up to three standing
-//! flaps and two carried ones raised beside it, the fold turned through a
-//! random angle):
+//! Real flat states made into motions by `spike_motion::real`:
 //!
-//! - **campaign**: states of the flat random campaign
-//!   (`random::Sequence`), the first one of each sequence with at least the
-//!   size's faces; the campaign stalls near a thousand faces (most draws
-//!   are refused there), so it stops at 1,000.
-//! - **grid**: a square precreased along a grid (and its diagonals), then
-//!   folded in half twice and along a diagonal, all through the engine: the
-//!   box-pleating shape real models near the face cap have.
+//! - **grid**: a square precreased along a grid and its diagonals, folded in
+//!   half twice and along a diagonal, all through the engine (the
+//!   box-pleating shape real models near the face cap have). Two kinds of
+//!   motion on it: *typical* (a fold drawn as the campaign draws it, up to
+//!   three standing and two carried flaps beside it, a random turn) and
+//!   *stress* (every layer on a side folding through π past a standing
+//!   stack of every layer beyond a parallel line, carrying another).
+//! - **campaign**: the first state of each flat-campaign sequence
+//!   (`random::Sequence`) with at least the size's faces, typical motions;
+//!   the campaign stalls near a thousand faces, so it stops at 1,000.
 //!
-//! Each motion is checked with Fold's tolerances for its first crossing (the
-//! stop angle), on this thread, `REPEAT` times; its time is the fastest. Per
-//! size: the median and the worst motion, and where the work went.
+//! Each motion is checked with Fold's tolerances, on this thread, `REPEAT`
+//! times, and keeps its fastest time. Per size: the median and the worst
+//! motion, and where the worst one's work went. `SPIKE_TIMING_MOTIONS` sets
+//! the motions per row (8).
 
 use std::time::Instant;
 
+use oristudio_fold::State;
 use oristudio_fold::random::{Outcome, Rng, Sequence};
-use oristudio_fold::spike_motion::real::{RealMotion, RealOptions, Turn, real_motion};
+use oristudio_fold::spike_motion::real::{
+    RealMotion, RealOptions, Turn, grid_for, grid_state, real_motion, stress_motion,
+};
 use oristudio_fold::spike_motion::{EdgeSolver, Mode, Options, Report, Tolerances, check};
-use oristudio_fold::{Direction, PlainFold, Sheet, Side, StartSide, State};
-use oristudio_geometry::Line;
 
 const SIZES: [usize; 7] = [50, 100, 250, 500, 1000, 2000, 4096];
 const REPEAT: usize = 3;
@@ -42,95 +44,28 @@ fn env(name: &str, default: usize) -> usize {
         .unwrap_or(default)
 }
 
-/// The grid that gives about `faces` faces: `n × n` squares, cut by one
-/// diagonal family (2n² triangles) or both (4n²).
-fn grid_for(faces: usize) -> (usize, bool) {
-    let one = ((faces as f64 / 2.0).sqrt()).round() as usize;
-    if faces >= 4000 {
-        (((faces as f64 / 4.0).sqrt()).round() as usize, true)
-    } else {
-        (one.max(2), false)
-    }
-}
-
-fn precrease(state: State, line: Option<Line>) -> State {
-    let Some(line) = line else {
-        return state;
-    };
-    match state.precrease(&PlainFold::new(line, Side::Positive, Direction::Valley)) {
-        Ok(folded) => folded.state,
-        Err(_) => state,
-    }
-}
-
-fn fold_all(state: State, line: Option<Line>, direction: Direction) -> State {
-    let Some(line) = line else {
-        return state;
-    };
-    match state.fold(&PlainFold::new(line, Side::Positive, direction)) {
-        Ok(folded) => folded.state,
-        Err(_) => state,
-    }
-}
-
-fn grid_state(n: usize, both: bool) -> State {
-    let mut state = State::flat(Sheet::square(), StartSide::Front).expect("flat sheet");
-    let step = 1.0 / n as f64;
-    for k in 1..n {
-        let t = k as f64 * step;
-        state = precrease(state, Line::from_point_direction([t, 0.0], [0.0, 1.0]));
-        state = precrease(state, Line::from_point_direction([0.0, t], [1.0, 0.0]));
-    }
-    let span = n as i64 - 1;
-    for k in -span..=span {
-        let t = k as f64 * step;
-        state = precrease(state, Line::from_point_direction([t, 0.0], [1.0, 1.0]));
-        if both {
-            state = precrease(state, Line::from_point_direction([t, 0.0], [1.0, -1.0]));
-        }
-    }
-    if both {
-        // x + y = 2t lines past the main diagonal family's range.
-        for k in (span + 1)..=(2 * span + 1) {
-            let t = k as f64 * step;
-            state = precrease(state, Line::from_point_direction([t, 0.0], [1.0, -1.0]));
-        }
-    }
-    // Layers: in half, in half again, and along a diagonal.
-    state = fold_all(
-        state,
-        Line::from_point_direction([0.5, 0.0], [0.0, 1.0]),
-        Direction::Valley,
-    );
-    state = fold_all(
-        state,
-        Line::from_point_direction([0.0, 0.5], [1.0, 0.0]),
-        Direction::Mountain,
-    );
-    fold_all(
-        state,
-        Line::from_point_direction([0.0, 0.0], [1.0, 1.0]),
-        Direction::Valley,
-    )
-}
-
-/// The first state of each campaign sequence with at least `faces` faces.
-fn campaign_states(faces: usize, want: usize) -> Vec<State> {
-    let mut out = Vec::new();
-    for seed in 0..200u64 {
-        if out.len() >= want {
-            break;
-        }
+/// Per size, the first state of each of `sequences` campaign sequences
+/// (`steps` draws each) with at least that many faces. Sequences that stall
+/// short of a size give nothing for it.
+fn campaign_states(sizes: &[usize], sequences: u64, steps: usize) -> Vec<Vec<State>> {
+    let mut out: Vec<Vec<State>> = vec![Vec::new(); sizes.len()];
+    let top = sizes.iter().copied().max().unwrap_or(0);
+    for seed in 0..sequences {
         let named = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x71_3d;
-        let Ok(sequence) = Sequence::new(named, 400, faces + faces / 2) else {
+        let Ok(sequence) = Sequence::new(named, steps, top + top / 2) else {
             continue;
         };
+        let mut next = 0;
         for step in sequence {
-            if let Outcome::Landed(folded) = &step.outcome
-                && folded.state.faces().len() >= faces
-            {
-                out.push(folded.state.clone());
-                break;
+            if let Outcome::Landed(folded) = &step.outcome {
+                let faces = folded.state.faces().len();
+                while next < sizes.len() && faces >= sizes[next] {
+                    out[next].push(folded.state.clone());
+                    next += 1;
+                }
+                if next == sizes.len() {
+                    break;
+                }
             }
         }
     }
@@ -163,24 +98,31 @@ fn time_motion(real: &RealMotion, options: &Options) -> Timed {
     }
 }
 
-fn row(family: &str, size: usize, timed: &mut [Timed], label: &str) {
-    if timed.is_empty() {
-        println!("| {family} | {size} | — | no motion built |");
+fn row(family: &str, size: usize, built: &[RealMotion], options: &Options, mode: &str) {
+    if built.is_empty() {
+        println!("| {family} | {size} | — | 0 | — | — | no motion built | {mode} |");
         return;
     }
+    let mut timed: Vec<Timed> = built.iter().map(|r| time_motion(r, options)).collect();
     timed.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
     let median = &timed[timed.len() / 2];
     let worst = &timed[timed.len() - 1];
     let faces: Vec<usize> = timed.iter().map(|t| t.faces).collect();
-    let (fmin, fmax) = (faces.iter().min().unwrap_or(&0), faces.iter().max().unwrap_or(&0));
+    let fmin = faces.iter().min().copied().unwrap_or(0);
+    let fmax = faces.iter().max().copied().unwrap_or(0);
+    let crossing = timed
+        .iter()
+        .filter(|t| t.report.first_crossing.is_some())
+        .count();
     let s = &worst.report.stats;
     println!(
-        "| {family} | {size} | {fmin}–{fmax} | {} | {:.3} | {:.3} | worst: {} moving, {} raised, \
-         {} pairs, {} axial, {} bounds-pruned, {} plane-pruned, {} late, {} narrow, {} contacts, \
-         {} static; stop {} | {label}",
+        "| {family} | {size} | {fmin}–{fmax} | {} ({crossing} stop) | {:.2} | {:.2} | {} faces \
+         ({} moving, {} raised): {} pairs, {} axial, {} bounds, {} plane, {} late, {} narrow, \
+         {} contacts, {} static tests; stop {} | {mode} |",
         timed.len(),
         median.seconds * 1e3,
         worst.seconds * 1e3,
+        worst.faces,
         worst.moving,
         worst.raised,
         s.pairs,
@@ -218,51 +160,73 @@ fn main() {
         },
         ..first
     };
+    let whole_turn_planes = Options {
+        straddle: false,
+        ..first
+    };
+    let campaign_sizes: Vec<usize> = SIZES.iter().copied().filter(|&s| s <= 1000).collect();
+    let t = Instant::now();
+    let campaign = campaign_states(&campaign_sizes, env("SPIKE_TIMING_SEQUENCES", 24) as u64, 220);
+    eprintln!(
+        "campaign states in {:.1} s: {:?}",
+        t.elapsed().as_secs_f64(),
+        campaign.iter().map(Vec::len).collect::<Vec<_>>()
+    );
     println!(
-        "| family | size | faces | motions | median ms | worst ms | where the worst one's work went | mode |"
+        "| family | size | faces | motions | median ms | worst ms | the worst motion | mode |"
     );
     println!("|---|---|---|---|---|---|---|---|");
     for &size in &SIZES {
-        // Grid states.
         let (n, both) = grid_for(size);
         let t = Instant::now();
-        let state = grid_state(n, both);
+        let Some(state) = grid_state(n, both) else {
+            println!("| grid | {size} | — | 0 | — | — | no state | — |");
+            continue;
+        };
         eprintln!(
-            "grid {n}{}: {} faces built in {:.1} s",
-            if both { " both diagonals" } else { "" },
+            "grid {n}{}: {} faces in {:.1} s",
+            if both { ", both diagonals" } else { "" },
             state.faces().len(),
             t.elapsed().as_secs_f64()
         );
-        let mut built = Vec::new();
-        for i in 0..(motions * 4) {
-            if built.len() >= motions {
+        let mut typical = Vec::new();
+        let mut stress = Vec::new();
+        for i in 0..(motions * 6) as u64 {
+            let mut rng = Rng::new(0x7133_0000 ^ ((size as u64) << 12) ^ i);
+            if typical.len() < motions
+                && let Some(real) = real_motion(&state, &mut rng, &options)
+            {
+                typical.push(real);
+            }
+            if stress.len() < motions
+                && let Some(real) = stress_motion(&state, &mut rng, 200)
+            {
+                stress.push(real);
+            }
+            if typical.len() >= motions && stress.len() >= motions {
                 break;
             }
-            let mut rng = Rng::new(0x7133_0000 ^ (size as u64) << 8 ^ i as u64);
-            if let Some(real) = real_motion(&state, &mut rng, &options) {
-                built.push(real);
-            }
         }
-        for (label, opts) in [
-            ("first crossing", &first),
-            ("diagnostic", &diagnostic),
-            ("plan's subdivision", &subdivision),
-        ] {
-            let mut timed: Vec<Timed> = built.iter().map(|r| time_motion(r, opts)).collect();
-            row("grid", size, &mut timed, label);
-        }
-        // Campaign states.
-        if size <= 1000 {
-            let states = campaign_states(size, motions);
+        row("grid typical", size, &typical, &first, "first crossing");
+        row("grid typical", size, &typical, &subdivision, "plan's subdivision");
+        row("grid stress", size, &stress, &first, "first crossing");
+        row(
+            "grid stress",
+            size,
+            &stress,
+            &whole_turn_planes,
+            "first crossing, no straddle windows",
+        );
+        row("grid stress", size, &stress, &diagnostic, "diagnostic");
+        if let Some(k) = campaign_sizes.iter().position(|&s| s == size) {
             let mut built = Vec::new();
-            for (i, s) in states.iter().enumerate() {
-                let mut rng = Rng::new(0xca3a_0000 ^ (size as u64) << 8 ^ i as u64);
+            for (i, s) in campaign[k].iter().enumerate().take(motions) {
+                let mut rng = Rng::new(0xca3a_0000 ^ ((size as u64) << 12) ^ i as u64);
                 if let Some(real) = real_motion(s, &mut rng, &options) {
                     built.push(real);
                 }
             }
-            let mut timed: Vec<Timed> = built.iter().map(|r| time_motion(r, &first)).collect();
-            row("campaign", size, &mut timed, "first crossing");
+            row("campaign typical", size, &built, &first, "first crossing");
         }
     }
 }

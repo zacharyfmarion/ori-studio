@@ -57,6 +57,13 @@ pub struct Tally {
     pub band_poses: u64,
     /// Genuine contacts with no crossing through them.
     pub tangencies: u64,
+    /// Of those, at the start and at the end of the turn.
+    pub tangencies_at_start: u64,
+    pub tangencies_at_end: u64,
+    /// Motions whose paper touches mid-turn before it first crosses (or
+    /// touches and never crosses): where "stop at first touch" and "stop at
+    /// first crossing" differ.
+    pub touch_before_crossing: u64,
     /// Of those, with a brute-force gap above 1e-9 at the contact.
     pub tangencies_unconfirmed: u64,
     pub sampled_only: Vec<Disagreement>,
@@ -88,6 +95,9 @@ impl Tally {
         self.longest_short_span = self.longest_short_span.max(other.longest_short_span);
         self.band_poses += other.band_poses;
         self.tangencies += other.tangencies;
+        self.tangencies_at_start += other.tangencies_at_start;
+        self.tangencies_at_end += other.tangencies_at_end;
+        self.touch_before_crossing += other.touch_before_crossing;
         self.tangencies_unconfirmed += other.tangencies_unconfirmed;
         self.sampled_only.extend(other.sampled_only);
         self.unsampled.extend(other.unsampled);
@@ -114,7 +124,8 @@ impl Tally {
     pub fn summary(&self) -> String {
         format!(
             "motions {}, pairs {} ({} crossing, {} agreeing), spans {}; near-tangencies: \
-             {} short spans (longest {:.3e} rad), {} band poses; tangencies {}; first crossing: \
+             {} short spans (longest {:.3e} rad), {} band poses; tangencies {} ({} at the start, \
+             {} at the end; {} motions touch mid-turn before crossing); first crossing: \
              {} agree, {} short, {} band, {} disagree; bugs: {} sampled-only, {} unsampled, \
              {} unexplained starts, {} unconfirmed short spans, {} unconfirmed tangencies; \
              axis pairs {}, coplanar pairs {}, axial coplanar moments {}",
@@ -127,6 +138,9 @@ impl Tally {
             self.longest_short_span,
             self.band_poses,
             self.tangencies,
+            self.tangencies_at_start,
+            self.tangencies_at_end,
+            self.touch_before_crossing,
             self.first_agree,
             self.first_short,
             self.first_band,
@@ -157,9 +171,24 @@ fn poses_inside(span: &Span, step: f64, poses: u32) -> Range<u32> {
 
 /// Compare one motion. `poses` is 3,600 for exit criterion 5.
 pub fn compare(motion: &Motion, poses: u32, label: &str) -> Option<(Tally, Report, Sampled)> {
-    let tol = Tolerances::COMPARE;
+    compare_with(
+        motion,
+        poses,
+        label,
+        &Options::diagnostic(Tolerances::COMPARE),
+    )
+}
+
+/// [`compare`] with the detector's options given (diagnostic mode).
+pub fn compare_with(
+    motion: &Motion,
+    poses: u32,
+    label: &str,
+    options: &Options,
+) -> Option<(Tally, Report, Sampled)> {
+    let tol = options.tol;
     let stol = SampleTolerances::COMPARE;
-    let report = check(motion, &Options::diagnostic(tol)).ok()?;
+    let report = check(motion, options).ok()?;
     let sampled = sample::sample(motion, poses, &stol)?;
     let theta = motion.turn;
     let step = theta / f64::from(poses);
@@ -174,6 +203,7 @@ pub fn compare(motion: &Motion, poses: u32, label: &str) -> Option<(Tally, Repor
     let band_at = |m: usize, s: usize, phi: f64| {
         sample::crosses_unshrunk_at(motion, m, s, phi, &stol) == Some(true)
     };
+    let mut mid_touch: Option<f64> = None;
     for m in 0..motion.moving.len() {
         for s in 0..motion.stationary.len() {
             let pair = report
@@ -258,15 +288,35 @@ pub fn compare(motion: &Motion, poses: u32, label: &str) -> Option<(Tally, Repor
                 }
             }
             if let Some(p) = pair {
-                for e in p.events.iter().filter(|e| e.class == Class::Genuine) {
-                    let in_span = spans
-                        .iter()
-                        .any(|sp| e.angle >= sp.start - EPS && e.angle <= sp.end + EPS);
-                    if in_span {
-                        continue;
-                    }
+                // One touch per pair and angle, however many features met
+                // there.
+                let mut touches: Vec<f64> = p
+                    .events
+                    .iter()
+                    .filter(|e| e.class == Class::Genuine)
+                    .map(|e| e.angle)
+                    .filter(|&a| {
+                        !spans
+                            .iter()
+                            .any(|sp| a >= sp.start - EPS && a <= sp.end + EPS)
+                    })
+                    .collect();
+                touches.sort_by(f64::total_cmp);
+                touches.dedup_by(|x, y| (*x - *y).abs() <= 1e-12);
+                if let Some(&a) = touches
+                    .iter()
+                    .find(|&&a| a > 1e-12 && a < theta - 1e-12)
+                {
+                    mid_touch = Some(mid_touch.map_or(a, |m: f64| m.min(a)));
+                }
+                for angle in touches {
                     tally.tangencies += 1;
-                    let gap = sample::gap_at(motion, m, s, e.angle).unwrap_or(f64::INFINITY);
+                    if angle <= 1e-12 {
+                        tally.tangencies_at_start += 1;
+                    } else if angle >= theta - 1e-12 {
+                        tally.tangencies_at_end += 1;
+                    }
+                    let gap = sample::gap_at(motion, m, s, angle).unwrap_or(f64::INFINITY);
                     if gap > 1e-9 {
                         tally.tangencies_unconfirmed += 1;
                     }
@@ -276,6 +326,11 @@ pub fn compare(motion: &Motion, poses: u32, label: &str) -> Option<(Tally, Repor
                 tally.agreeing_pairs += 1;
             }
         }
+    }
+    if let Some(t) = mid_touch
+        && report.first_crossing.is_none_or(|c| t < c.angle - 1e-12)
+    {
+        tally.touch_before_crossing += 1;
     }
     // The first crossing over all pairs.
     let first_span = report.first_crossing.and_then(|hit| {

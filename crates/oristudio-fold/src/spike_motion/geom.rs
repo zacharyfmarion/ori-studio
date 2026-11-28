@@ -411,7 +411,10 @@ pub fn crossing(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Tolerances) ->
             Static::Clear
         };
     }
-    // A point on both planes, and the line's unit direction.
+    // A point on both planes, and the line's unit direction. For nearly
+    // parallel planes that point is far away; slide it along the line to
+    // the foot of the stationary polygon's first vertex, so the chords are
+    // measured from nearby.
     let x0 = scale(
         add(
             scale(cross(n2, l), a.offset),
@@ -420,6 +423,7 @@ pub fn crossing(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Tolerances) ->
         1.0 / ll,
     );
     let dir = scale(l, 1.0 / ll.sqrt());
+    let x0 = add(x0, scale(dir, dot(sub(b.pts[0], x0), dir)));
     let Some([a0, a1]) = chord(&a.edge_n, &a.edge_d, x0, dir, Some((c, s)), tol.shrink) else {
         return Static::Clear;
     };
