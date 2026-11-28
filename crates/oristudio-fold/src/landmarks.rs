@@ -57,11 +57,11 @@
 //!
 //! # Layers
 //!
-//! Landmarks are read on [`Layers`] seen with a [`View`] of their frame: a
-//! flat state with its own view, or one plane of a 3D state
-//! (`fold-3d-folds.md`, "landmarks": scoped to a plane). Only the faces the
-//! layers hold have features, and only they cover one another; a crease to a
-//! face they do not hold is a bend along their edge.
+//! Landmarks are read on layers (the crate's `fold::layers::Layers`) seen
+//! with a [`View`] of their frame: a flat state with its own view, or one
+//! plane of a 3D state (`fold-3d-folds.md`, "landmarks": scoped to a plane).
+//! Only the faces the layers hold have features, and only they cover one
+//! another; a crease to a face they do not hold is a bend along their edge.
 
 use std::f64::consts::TAU;
 
