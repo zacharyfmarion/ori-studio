@@ -48,6 +48,7 @@ function render(interactive = true) {
         ref={(value) => {
           handle = value;
         }}
+        placement="bottom-left"
         interactive={interactive}
         onSnap={onSnap}
         onRoll={onRoll}
@@ -153,6 +154,14 @@ describe('SimulatorViewCube', () => {
 
     expect(faces()).toHaveLength(6);
     expect(visibleLabels()).toEqual(['Front', 'Right', 'Top']);
+  });
+
+  it('sits where its caller places it', () => {
+    // The caller says which corner; how far in from it is the stylesheet's,
+    // which jsdom cannot lay out, so only the choice is checked here.
+    render();
+
+    expect(cube()?.dataset.placement).toBe('bottom-left');
   });
 
   it('reports the direction the pressed face looks from', () => {

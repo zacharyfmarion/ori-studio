@@ -1046,7 +1046,7 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] Spike: named cases, each with the right verdict
 - [ ] Spike: every state passes Edit's gate; the thick-layer oracle agrees
 - [ ] Spike: exact motion checking against sampling; timings to the owner
-- [ ] `SimulatorViewCube` CSS block into a module with a placement prop (own PR)
+- [x] `SimulatorViewCube` CSS block into a module with a placement prop (own PR)
 - [ ] `fold-workspace.md` non-goal lifted, pointing here
 
 ### Phase 1 — engine and file

@@ -200,7 +200,9 @@ the cube, its scene and its face buttons by class. They find them now by the
 group's role and name, a face button's name and `data-view-cube-scene`; the
 cube's own test finds its faces and ring by `data-view-cube-*` too. A face's
 own cell is `data-kind="face"`, as its edges and corners already were, rather
-than a modifier class.
+than a modifier class. Which corner it sits in is its `placement` prop
+(`bottom-left`, where `SimulatorViewport` has always put it), so Fold's pane
+can place its own cube without a rule against the cube's classes.
 
 Still shared:
 

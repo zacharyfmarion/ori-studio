@@ -14,6 +14,16 @@
   --view-cube-size: 62px;
   --view-cube-half: calc(var(--view-cube-size) / 2);
   position: absolute;
+  width: var(--view-cube-size);
+  height: var(--view-cube-size);
+  /* The cube's box is square; only its faces are the cube. Everything else in
+     the corner has to reach the canvas behind. */
+  pointer-events: none;
+}
+
+/* Which corner is the caller's call, through the `placement` prop; how far in
+   from it is the cube's own. */
+.cube[data-placement='bottom-left'] {
   /*
     Inset far enough that a *turned* cube still clears the pane.
 
@@ -25,11 +35,6 @@
   */
   bottom: 34px;
   left: 30px;
-  width: var(--view-cube-size);
-  height: var(--view-cube-size);
-  /* The cube's box is square; only its faces are the cube. Everything else in
-     the corner has to reach the canvas behind. */
-  pointer-events: none;
 }
 
 .scene {

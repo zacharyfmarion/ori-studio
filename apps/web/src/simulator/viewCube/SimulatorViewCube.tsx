@@ -57,8 +57,22 @@ export interface SimulatorViewCubeHandle {
   setView: (view: SimulatorOrbitView) => void;
 }
 
+/**
+ * Where the cube sits in its caller's container, which must be positioned.
+ *
+ * A prop rather than a rule another screen writes against the cube's classes
+ * (`docs/styling.md`, rule 3): the surface says which corner, and the cube keeps
+ * how far in from it, which follows from its own size.
+ *
+ * - `bottom-left`: the bottom-left corner, where `SimulatorViewport` puts it on
+ *   every surface that shares it.
+ */
+export type SimulatorViewCubePlacement = 'bottom-left';
+
 export interface SimulatorViewCubeProps {
   ref?: Ref<SimulatorViewCubeHandle>;
+  /** Where the cube sits; see {@link SimulatorViewCubePlacement}. */
+  placement: SimulatorViewCubePlacement;
   /** Whether the faces accept presses (false while loading or errored). */
   interactive: boolean;
   /** A face was chosen: look at the model from here. */
@@ -121,6 +135,7 @@ function faceLabel(t: TFunction, id: ViewCubeFaceId): string {
 
 export function SimulatorViewCube({
   ref,
+  placement,
   interactive,
   onSnap,
   onRoll,
@@ -349,6 +364,7 @@ export function SimulatorViewCube({
     <div
       ref={rootRef}
       className={styles.cube}
+      data-placement={placement}
       data-interactive={interactive || undefined}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}

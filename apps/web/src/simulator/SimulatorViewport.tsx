@@ -1150,6 +1150,7 @@ export function SimulatorViewport({
       {viewCube && (
         <SimulatorViewCube
           ref={attachViewCube}
+          placement="bottom-left"
           interactive={interactive}
           onSnap={snapToDirection}
           onRoll={setRoll}

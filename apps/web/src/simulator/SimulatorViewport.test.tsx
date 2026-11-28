@@ -339,6 +339,12 @@ describe('SimulatorViewport view cube', () => {
     expect(lastView().yaw).toBeCloseTo(DEFAULT_SIMULATOR_VIEW.yaw - 0.6, 12);
   });
 
+  it('puts the cube in the bottom-left corner', () => {
+    render(true, undefined, true);
+
+    expect(host?.querySelector<HTMLElement>(VIEW_CUBE)?.dataset.placement).toBe('bottom-left');
+  });
+
   it('is off unless a surface asks for it', () => {
     render(true);
 
