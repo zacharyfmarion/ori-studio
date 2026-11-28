@@ -110,6 +110,14 @@ tuck and the vertex folds (squash, petal fold, rabbit ear, swivel) on it.
   the root's orientation; Import CP's `orderJson` and a compound fold's pick.
   Replay resolves the witnesses and completes: exactly one order, or the node
   is broken.
+- `motion`: the motion check for a 3D fold (`fold-3d-folds.md`, D1′), on bare
+  geometry: convex polygons turning rigidly about a line past others, and the
+  first angle at which paper would pass through paper, exact (closed-form
+  vertex-face and edge-edge contacts, no sampling), with the first touch.
+  Dips shallower than TOL touch; a coincidence of planes inside the turn
+  where paper overlaps stops the fold face on; paper turning in its own plane
+  stops edge on; the turn's ends are the layer rules'. `check` gives the
+  stop, `trace` every pair's contacts and crossing spans.
 
 Compound folds (plan D4, D15, Phases 9 and 11):
 
@@ -591,6 +599,29 @@ Flat-Folder's search is called through `treemaker-flatfold`, not copied.
   the three fixtures, with and without constraints, whole and in slices;
   the stepper's order across Add and remove; `explain`'s sets minimal
   against every layer order of the fixture.
+- `tests/motion/`: the motion check. Named cases, each in Fold's band, in a
+  general frame and against sampling: a carried flap at 90° and folded flat
+  (it pierces the table), a carried flap sweeping through a standing wall the
+  end state clears, a flap folding onto one standing on its hinge (stops face
+  on at its angle), hinges within TOL of the fold line, a card passing
+  through a roof face on mid-turn, nearly parallel planes (landings and a
+  sweep through), paper turning in its own plane into coplanar paper (edge
+  on) and stacked on it (sliding), a vertex grazing a face, dips shallower
+  and deeper than TOL, a face sweeping through another with only edges
+  meeting, edges meeting exactly at the end of the turn, and a flat parent's
+  fold. Then Phase 0's comparison with 3,600-pose sampling (an oracle written
+  apart from the detector, `tests/motion/oracle.rs`), every pair's crossing
+  spans against what sampling sees, disagreeing only at tangencies: on every
+  run 160 synthetic motions in each of the near-exact band and Fold's, and
+  campaign states of 10 to 32 faces with raised flaps; the answer under
+  permutations of the polygons; and the comparison catching altered traces.
+  Ignored, in release: the whole Phase 0 campaign (16,808 motions and 1.3
+  million pairs, 0 disagreements beyond tangencies, about 4 minutes) and the
+  timing table from 50 to 4,096 faces:
+
+  ```sh
+  cargo test -p oristudio-fold --release --test motion -- --ignored --nocapture
+  ```
 
 ## The Layer order dialog's engine (`steer`, feature `kernel`)
 
@@ -846,5 +877,28 @@ same way. 2026-10-08, one run at load average 138, so pessimistic:
 
 Landmarks are once per state, cached with it (plan D14 tier 2); a candidate
 list is once per set of picked inputs.
+
+`cargo test -p oristudio-fold --release --test motion motion_timing --
+--ignored --nocapture`: the motion check (`motion::check`, Fold's band) on
+grid states made through the engine and on campaign states, 8 motions per
+row, each the fastest of three runs, one thread. *Typical*: a drawn fold
+beside up to three standing and two carried flaps, a random turn. *Stress*:
+every layer on a side turning through 180° past a standing stack, carrying
+another. Apple M1 Max, native release build, 2026-11-28, load average 6–8.
+Median / worst, ms:
+
+| Faces | Grid typical | Grid stress | Campaign typical |
+|---|---|---|---|
+| 50 | 0.09 / 0.52 | 1.21 / 3.59 | 0.05 / 0.11 |
+| 100 | 0.17 / 2.10 | 0.98 / 2.01 | 0.15 / 0.43 |
+| 250 | 0.23 / 6.96 | 2.33 / 6.59 | 0.28 / 3.81 |
+| 500 | 0.58 / 1.21 | 2.56 / 21.2 | 0.58 / 5.14 |
+| 1,000 | 0.94 / 7.42 | 4.99 / 16.3 | 0.66 / 0.66 (2 motions) |
+| 2,000 | 7.49 / 18.6 | 4.47 / 23.4 | — |
+| 4,096 | 6.33 / 33.0 | 26.8 / 47.9 | — |
+
+It runs once per located line and direction, so no size is out of reach; a
+flat parent's fold never reaches the narrow phase (every face is in a plane
+through the fold line).
 
 Original work under `MIT OR Apache-2.0`.
