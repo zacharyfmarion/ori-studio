@@ -43,6 +43,10 @@ kernel = ["dep:oristudio-cp", "dep:treemaker-fold", "dep:serde_json"]
 # property tests make, for crates that check the engine from outside it (the
 # oracles in crates/oracle-tests). Test support; nothing that ships enables it.
 random-sequences = []
+# Phase 0 engine spike of `implementation-plans/fold-3d-folds.md`: the 3D state
+# and the 3D fold, judged by Edit's 3D gate. Reference only, never merged;
+# nothing that ships enables it.
+spike3d = ["kernel"]
 
 [dependencies]
 oristudio-geometry = { path = "../oristudio-geometry" }
