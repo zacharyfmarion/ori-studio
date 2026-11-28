@@ -1447,6 +1447,53 @@ fn probe_a_band_dependent_pass_through() {
     }
 }
 
+/// The timing example's grid motions (its seeds, ten of each kind per size)
+/// and their stop angles in Fold's band, bit for bit, in the lines bv1's
+/// wasm harness prints: for comparing native with wasm.
+#[test]
+#[ignore]
+fn probe_grid_stop_angles() {
+    use oristudio_fold::spike_motion::real::{grid_for, grid_state, stress_motion};
+    let options = RealOptions {
+        draws: 200,
+        standing: 3,
+        carried: 2,
+        turn: Turn::Random,
+    };
+    for size in [50usize, 100, 250, 500, 1000, 2000, 4096] {
+        let (n, both) = grid_for(size);
+        let state = grid_state(n, both).expect("grid");
+        let (mut typical, mut stress) = (Vec::new(), Vec::new());
+        for i in 0..60u64 {
+            let mut rng = Rng::new(0x7133_0000 ^ ((size as u64) << 12) ^ i);
+            if typical.len() < 10
+                && let Some(real) = real_motion(&state, &mut rng, &options)
+            {
+                typical.push(real.motion);
+            }
+            if stress.len() < 10
+                && let Some(real) = stress_motion(&state, &mut rng, 200)
+            {
+                stress.push(real.motion);
+            }
+            if typical.len() >= 10 && stress.len() >= 10 {
+                break;
+            }
+        }
+        for (kind, list) in [("typical", &typical), ("stress", &stress)] {
+            for (i, m) in list.iter().enumerate() {
+                let r = check(m, &Options::first(Tolerances::FOLD)).expect("check");
+                let a = r.first_crossing.map_or(-1.0, |h| h.angle);
+                println!(
+                    "ANGLE {size} {kind} {i} faces {} angle {:016x}",
+                    m.moving.len() + m.stationary.len(),
+                    a.to_bits()
+                );
+            }
+        }
+    }
+}
+
 /// Prints the detector's full answer for one of the verifier's cases.
 #[test]
 #[ignore]
