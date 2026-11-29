@@ -19,7 +19,7 @@ import { noteFoldedFigureSpreadSet } from './foldedFigureSpreadStarts';
 import { foldedFigureCurrentCase, foldedFigureFrontier } from './foldedFigureState';
 import { withSpreadField, type LayerSpreadEdit } from './layerSpreadSettings';
 import { openFoldedFigureExport } from './openFoldedFigureExport';
-import { clampSpatialSpreadAmount } from './spatialSpreadSettings';
+import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
 
 /**
  * The folded-figure layer's one-entry setters as React-free functions over the

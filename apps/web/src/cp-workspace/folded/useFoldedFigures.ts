@@ -26,7 +26,7 @@ import {
 } from './foldedFigureActions';
 import { foldedFigureStyleOptions } from './foldedFigureStyleEvent';
 import { isFolded3dFigure } from './foldedFigureCapabilities';
-import { canWindowFolded3dFigure, folded3dWindowIds } from '../../paper3d/folded3dWindow';
+import { canWindowFolded3dFigure, folded3dWindowIds } from './folded3dWindowFigures';
 import { useWorkerGpuSupport } from '../../simulator/workerGpuSupport';
 import {
   DEFAULT_FOLDED_3D_CAMERA,

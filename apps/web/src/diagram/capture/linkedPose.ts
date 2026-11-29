@@ -1,7 +1,7 @@
 import {withSpreadCamera} from '../../layer-spread/presentation';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
-import { clampSpatialSpreadAmount } from '../../cp-workspace/folded/spatialSpreadSettings';
+import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
 import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 /**
  * What a Pose verb does to a linked step's picture (D5): the new render, and

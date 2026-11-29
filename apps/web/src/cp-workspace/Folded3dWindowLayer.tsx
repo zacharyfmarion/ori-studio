@@ -19,11 +19,11 @@ import { foldedFigureBox } from './adapters/cpFoldedToScene';
 import { useFolded3dAuxLines } from './folded/folded3dAuxLines';
 import { folded3dMesh } from '../paper3d/folded3dMesh';
 import {
-  folded3dFigureModel,
   folded3dFrameFillZoom,
   folded3dWindowRenderSettings,
   folded3dWindowView,
 } from '../paper3d/folded3dWindow';
+import { folded3dFigureModel } from './folded/folded3dWindowFigures';
 import { subscribeFolded3dOrbitCamera } from './folded/folded3dRuntime';
 import { useObjectPaperStyle } from './paper/objectPaperStyle';
 import { useFolded3dMeshRuntime } from '../paper3d/useFolded3dMeshRuntime';

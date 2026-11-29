@@ -41,10 +41,11 @@ import type { PaperStyle } from '../../lib/paper/paperStyle';
 import {
   FOLDED_3D_LOCAL_CENTER,
   folded3dLocalFrameSide,
+  foldedFigureBox,
   type FoldedFigureDrawing,
 } from '../adapters/cpFoldedToScene';
 import { folded3dMesh, type Folded3dMeshResult } from '../../paper3d/folded3dMesh';
-import { folded3dFigureBoxCssPx, folded3dPaperScene, folded3dSceneCamera } from '../../paper3d/folded3dScene';
+import { folded3dPaperScene, folded3dSceneCamera } from '../../paper3d/folded3dScene';
 import { folded3dFrameRadius, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { ensureSpatialSpread, posedSpatialMesh, spatialAmount } from './folded3dSpread';
 import { captureSpatialScene } from '../../layer-spread/spatialCapture';
@@ -157,6 +158,23 @@ function sceneBox(
     side,
     shift: [FOLDED_3D_LOCAL_CENTER.x - side / 2, FOLDED_3D_LOCAL_CENTER.y - side / 2],
   };
+}
+
+/**
+ * The side of a figure's box in CSS px at a crease-pattern camera whose user
+ * space is `cssPerUserUnit` px per unit — 1 at the canvas's 100%, which is the
+ * box at zoom 1 when no canvas is mounted. The same box the window is sized
+ * from (`foldedFigureBox`, the frame from the figure's `frameRadius`); null
+ * when the figure has none.
+ */
+export function folded3dFigureBoxCssPx(
+  figure: FoldedFigureDrawing,
+  cssPerUserUnit = 1
+): number | null {
+  const box = foldedFigureBox(figure);
+  if (!box) return null;
+  const side = Math.min(box.width, box.height) * cssPerUserUnit;
+  return Number.isFinite(side) && side > 0 ? side : null;
 }
 
 /**

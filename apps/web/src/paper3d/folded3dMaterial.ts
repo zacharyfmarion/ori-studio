@@ -24,7 +24,7 @@ import {
   type Folded3dRange,
 } from './folded3dMesh';
 import { modelCentroid, modelRadius } from './folded3dModelReader';
-import { clampSpatialSpreadAmount } from '../cp-workspace/folded/spatialSpreadSettings';
+import { clampSpatialSpreadAmount } from './spatialSpreadAmount';
 
 export interface SpatialSpreadInput {
   positions: Point3[];

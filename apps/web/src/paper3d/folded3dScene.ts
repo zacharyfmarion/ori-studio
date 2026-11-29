@@ -72,7 +72,6 @@ import {
   surfacePaperStyle,
 } from '../lib/paper/paperStyleResolve';
 import { widestPenCssPx } from '../lib/paper/paperSvg';
-import { foldedFigureBox, type FoldedFigureDrawing } from '../cp-workspace/adapters/cpFoldedToScene';
 import { toSimBasis, type Folded3dMesh } from './folded3dMesh';
 import { planeFrame } from './folded3dModelReader';
 import { folded3dStylePlan } from './folded3dStyle';
@@ -167,8 +166,8 @@ export function folded3dSceneStyleKey(effective: PaperStyle): string {
  * So the scene's orientation and framing are the window's, and its px are the
  * window's CSS px whatever the display's ratio.
  *
- * `boxCssPx` is the figure's on-screen box ({@link folded3dFigureBoxCssPx}),
- * square by construction.
+ * `boxCssPx` is the figure's on-screen box (`folded3dFigureBoxCssPx` in
+ * `cp-workspace/folded/folded3dStoredScene.ts`), square by construction.
  */
 export function folded3dSceneCamera(
   camera: FoldedFigureCamera | null | undefined,
@@ -184,23 +183,6 @@ export function folded3dSceneCamera(
     side,
     side
   );
-}
-
-/**
- * The side of a figure's box in CSS px at a crease-pattern camera whose user
- * space is `cssPerUserUnit` px per unit — 1 at the canvas's 100%, which is the
- * box at zoom 1 when no canvas is mounted. The same box the window is sized
- * from (`foldedFigureBox`, the frame from the figure's `frameRadius`); null
- * when the figure has none.
- */
-export function folded3dFigureBoxCssPx(
-  figure: FoldedFigureDrawing,
-  cssPerUserUnit = 1
-): number | null {
-  const box = foldedFigureBox(figure);
-  if (!box) return null;
-  const side = Math.min(box.width, box.height) * cssPerUserUnit;
-  return Number.isFinite(side) && side > 0 ? side : null;
 }
 
 /** Which end of every stack the eye is on, and where each slot sits from it. */

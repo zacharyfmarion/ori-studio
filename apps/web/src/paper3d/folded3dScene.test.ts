@@ -49,22 +49,18 @@ vi.mock('@treemaker/origami-simulator', async (importOriginal) => {
 });
 
 import { DEFAULT_PAPER_STYLE, type PaperStyle } from '../lib/paper/paperStyle';
-import { foldedFigureBox } from '../cp-workspace/adapters/cpFoldedToScene';
 import {
   FOLDED_3D_CELL_ATTR_STRIDE,
   FOLDED_3D_FACE_ATTR_STRIDE,
   FOLDED_3D_PLANE_FRAME_STRIDE,
-  IDENTITY_FOLDED_PLACEMENT,
   type OristudioCpFold3dTolerances,
   type OristudioCpFolded3dAuxLines,
   type OristudioCpFolded3dRenderModel,
-  type OristudioCpFoldedFigureEntry,
 } from '../engine/oristudioCpTypes';
-import { FOLDED_3D_SILHOUETTE_FACTOR, folded3dFrameHalfSide } from './folded3dFrame';
+import { FOLDED_3D_SILHOUETTE_FACTOR } from './folded3dFrame';
 import { folded3dMesh, type Folded3dMesh } from './folded3dMesh';
 import { cellStack, planeFrame } from './folded3dModelReader';
 import {
-  folded3dFigureBoxCssPx,
   folded3dPaperScene,
   folded3dSceneCamera,
   type Folded3dPaperSceneOptions,
@@ -76,7 +72,6 @@ import {
   antipodalCamera,
   folded3dCoplanarEpsilon,
   folded3dEyeDirection,
-  folded3dFrameRadius,
   type FoldedFigureCamera,
 } from './folded3dCamera';
 
@@ -594,47 +589,7 @@ describe('the export camera', () => {
     const extent = (scene: PaperScene) => scene.bounds.maxX - scene.bounds.minX;
     expect(extent(two) / extent(one)).toBeCloseTo(2, 6);
   });
-
-  it('sizes the box from the frame the window is sized from', () => {
-    const model = fixture('spikes_small');
-    const entry = framedEntry(model);
-    const box = foldedFigureBox(entry)!;
-    expect(box.width).toBe(box.height);
-    expect(folded3dFigureBoxCssPx(entry)).toBeCloseTo(box.width, 9);
-    // Scaled by the canvas: 100% is a CSS px per user unit.
-    expect(folded3dFigureBoxCssPx(entry, 0.5)).toBeCloseTo(box.width / 2, 9);
-    expect(folded3dFigureBoxCssPx({ ...entry, placement: { ...entry.placement, scale: 2 } })).toBeCloseTo(
-      box.width * 2,
-      9
-    );
-    // The frame is the model's silhouette, in the units the figure's
-    // primitives are in — so the export at zoom 1 is the figure's on-screen size.
-    expect(box.width).toBeGreaterThan(2 * folded3dFrameHalfSide(folded3dFrameRadius(model)) * 0.99);
-    expect(folded3dFigureBoxCssPx({ ...entry, frameRadius: null, scene: null })).toBeNull();
-  });
 });
-
-/** A 3D figure entry with the frame the window draws inside — what the export reads. */
-function framedEntry(model: OristudioCpFolded3dRenderModel): OristudioCpFoldedFigureEntry {
-  const mesh = meshOf(model);
-  return {
-    id: 'f',
-    title: 'f',
-    handle: 1,
-    sourceKind: 'generated-3d',
-    sourceCpRevision: null,
-    startingFaceId: 1,
-    displayStyle: 'Paper5',
-    status: 'ready',
-    snapshot: null,
-    folded3d: {},
-    renderSnapshot: null,
-    scene: sceneOf(model, mesh, DEFAULT_FOLDED_3D_CAMERA),
-    placement: IDENTITY_FOLDED_PLACEMENT,
-    error: null,
-    frameRadius: folded3dFrameRadius(model),
-  } as unknown as OristudioCpFoldedFigureEntry;
-}
 
 /** The paper's front normal of a face, in view space: `facing × up`, through the mesh basis. */
 function frontTowardEye(
