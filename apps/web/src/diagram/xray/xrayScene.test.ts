@@ -8,7 +8,7 @@ import { DEFAULT_DIAGRAM_STYLE, type DiagramStep } from '../document/diagramDocu
 import { diagramScenePaintStyle } from '../pictures/diagramPaperStyle';
 import { storedScene } from '../pictures/storedScene';
 import { craneStep } from '../zoom/zoom.fixtures';
-import { FLAPS, flapsStep, handFold, knotStep, rect } from './xray.fixtures';
+import { CLIPPED_DRAWN, clippedSpreadStep, FLAPS, flapsStep, handFold, knotStep, rect } from './xray.fixtures';
 import { pickedAnchor } from '../zoom/zoomAnchor';
 import {
   XRAY_SLIVER,
@@ -148,6 +148,25 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
     expect([...removal.removed]).toEqual([cover]);
     const inside = xrayInsideScene(xray, removal.removed).items.map((item) => (item as PaperFaceItem).face);
     expect(inside.indexOf(back)).toBeLessThan(inside.indexOf(buried));
+  });
+
+  it('draws a Default spread’s faces whole and by level, though its stored scene keeps only the pieces of each that show, in no painter’s order', () => {
+    const xray = faces(clippedSpreadStep());
+    const [bottom, top] = [0, 1];
+    // Each face whole, where the spread draws it, on its own side, outlined as a dropped face is.
+    expect(xray.items.map((item) => item && { side: item.side, rings: item.rings, outline: item.outline })).toEqual([
+      { side: 'front', rings: [CLIPPED_DRAWN.bottom], outline: 'edge' },
+      { side: 'back', rings: [CLIPPED_DRAWN.top], outline: 'edge' },
+    ]);
+    // Back to front, though the stored scene draws the top face's pieces first.
+    expect(xray.paint).toEqual([bottom, top]);
+    // A window on the top face, clear of every piece of the bottom one that shows: one deep, the bottom face shows.
+    const window = { centre: inPicture(xray, [25, 25]), radius: 0.15 };
+    expect(peel(xray, window)).toEqual([[top]]);
+    const inside = xrayInside(xray, { ...window, depth: 1 });
+    expect([...inside.removal.removed]).toEqual([top]);
+    expect(inside.scene.items.map((item) => (item as PaperFaceItem).face)).toEqual([bottom]);
+    expect(inside.ground.items.map((item) => (item as PaperFaceItem).face)).toEqual([top]);
   });
 
   it('skips a face the kernel could not name, which has no ring', () => {

@@ -64,6 +64,13 @@ export interface StepFaces {
   levels: number[];
   /** Whether the picture is spread; with none, off and onto the spread are the identity. */
   spread: boolean;
+  /**
+   * Whether the stored scene keeps each face only as the pieces of it that
+   * show, cut apart where other paper covers them: a Default spread's capture,
+   * whose faces' whole rings are stored beside it (`DiagramPaperFaces.drawn`).
+   * None of those pieces is its face, and they come in no painter's order.
+   */
+  clipped: boolean;
   /** Whole faces, back to front, in the stored scene's paint order. */
   order: number[];
   /** Every one-ring face item the stored scene paints, back to front — woven patches too — each by its face. */
@@ -143,6 +150,7 @@ function flatFaces(scene: PaperScene, stored: string | undefined, spread: boolea
     }),
     levels: [...levels],
     spread,
+    clipped: spread && read.faces.drawn !== undefined,
     order,
     pieces,
     bounds: scene.bounds,
@@ -181,6 +189,7 @@ function creasePatternFaces(scene: PaperScene, rotationDeg: number, turnedOver: 
     drawn: [ring],
     levels: [0],
     spread: false,
+    clipped: false,
     order: [0],
     pieces: [{ face: 0, ring }],
     bounds: scene.bounds,

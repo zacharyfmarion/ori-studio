@@ -28,6 +28,11 @@
  * 4. **The stored places.** With a spread every face is in the stored scene
  *    whole, and drawn from it; with none, a dropped face is drawn on its
  *    unspread ring, which is where the picture has it.
+ * 5. **A Default spread's pieces.** Its stored scene keeps each face only as
+ *    the pieces of it that show (`StepFaces.clipped`): none is the face, and
+ *    they come in no painter's order. There every face is drawn as a dropped
+ *    one is — whole, on the ring the picture draws it on, by its level — and
+ *    a piece gives only its face's side.
  *
  * Each face is filled in its side's colour and outlined in the edges' pen,
  * with no creases (R3-16b A). A face the stored scene draws keeps its own item
@@ -90,7 +95,7 @@ export interface XRayFaces {
   frame: Pick<PaperScene, 'bounds' | 'sheet'>;
   /** Per face, the item its inside paints for it; null for a face the kernel could not name, which has no ring. */
   items: readonly (PaperFaceItem | null)[];
-  /** Every face with a ring, back to front: the stored order, a face it dropped placed among them by level. */
+  /** Every face with a ring, back to front: the stored order, a face it dropped placed among them by level; by level alone for a Default spread's pieces. */
   paint: readonly number[];
   /** The faces on the unspread picture, in picture units: where they are stacked. */
   layers: Omit<PictureLayers, 'covers'> & { covers: readonly XRayCover[] };
@@ -124,7 +129,7 @@ export function readXRayFaces(faces: StepFaces, scene: PaperScene): XRayFaces | 
   const unit = Math.max(maxX - minX, maxY - minY);
   if (!(unit > 0)) return null;
   const toPicture = ([x, y]: Pt): Pt => [(x - minX) / unit, (y - minY) / unit];
-  // The stored scene's whole face items, by face, in its order.
+  // The stored scene's whole face items, by face, in its order. A Default spread's are pieces, read for their side.
   const stored = new Map<number, PaperFaceItem>();
   const order: number[] = [];
   for (const item of scene.items) {
@@ -143,7 +148,7 @@ export function readXRayFaces(faces: StepFaces, scene: PaperScene): XRayFaces | 
   const coverOf = new Map(covers.map((cover) => [cover.face, cover]));
   const sides = facesSides(faces, stored);
   const items = faces.unspread.map((ring, face): PaperFaceItem | null => {
-    const own = stored.get(face);
+    const own = faces.clipped ? undefined : stored.get(face);
     if (own) {
       const { group: _group, ...item } = own;
       return { ...item, hidden: false };
@@ -166,7 +171,7 @@ export function readXRayFaces(faces: StepFaces, scene: PaperScene): XRayFaces | 
     faces,
     frame: { bounds: scene.bounds, sheet: scene.sheet },
     items,
-    paint: paintOrder(order, covers, coverOf, faces.levels),
+    paint: paintOrder(faces.clipped ? [] : order, covers, coverOf, faces.levels),
     layers: { orders: [], covers },
     drawn,
   };

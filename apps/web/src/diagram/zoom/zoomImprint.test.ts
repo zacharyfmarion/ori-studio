@@ -362,6 +362,7 @@ describe('the default anchor (Z9)', () => {
       drawn: rings,
       levels,
       spread: false,
+      clipped: false,
       order: [0, 1],
       pieces: rings.map((ring, face) => ({ face, ring })),
       bounds: { minX: 0, minY: 0, maxX: 20, maxY: 10 },
