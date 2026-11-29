@@ -573,9 +573,9 @@ fn a_stop_that_lies_flat_off_the_table_is_offered_only_with_up() {
 }
 
 /// A refused fold that stands carries the fold's own fixes, each naming the
-/// angle its op stores (`to`): its other direction turns the flap as far the
-/// other way from where it stands, to 2ρ − target, read from the parent's
-/// crease. What each fix stores lands.
+/// angle its op stores (`to`): its stop at ρ + turn, and its other direction
+/// turning the flap as far the other way from where it stands, to
+/// 2ρ − target, read from the parent's crease. What each fix stores lands.
 #[test]
 fn a_refused_fold_that_stands_turns_the_other_way_as_far_back() {
     let mut bridge = Bridge::new();
@@ -630,31 +630,33 @@ fn a_refused_fold_that_stands_turns_the_other_way_as_far_back() {
             "on": [0.8, 0.5]
         })
     };
-    // Leant over the base to 150°, its folded-in half crosses the base; the
-    // other way, as far back from 90°, is 30°.
-    let crossing = refused(&mut bridge, edged, set(150.0));
-    assert_eq!(
-        crossing["refusal"]["code"],
-        json!("faces_cross"),
-        "{crossing}"
-    );
-    assert_eq!(
-        crossing["fixes"],
-        json!([{ "fix": "opposite_direction", "to": { "kind": "valley", "angle": 30.0 } }])
-    );
-    // Laid on the base, its folded-in half pierces the base; the other way
-    // lays it open, at 0°, with the letter it stands with.
-    let piercing = refused(&mut bridge, edged, set(180.0));
-    assert_eq!(
-        piercing["refusal"]["code"],
-        json!("standing_paper_pierces"),
-        "{piercing}"
-    );
-    assert_eq!(
-        piercing["fixes"],
-        json!([{ "fix": "opposite_direction", "to": { "kind": "valley", "angle": 0.0 } }])
-    );
-    for angle in [30.0, 0.0] {
+    // Leant over the base, its folded-in half meets the base when the flap
+    // stands at 135°: a turn of 45°, stopped one unit short (the detent), so
+    // the stop stores 134.9999999°. Set to 150°, the other way, as far back
+    // from 90°, is 30°; laid on the base at 180°, the other way lays it open,
+    // at 0°, with the letter it stands with.
+    for (target, other) in [(150.0, 30.0), (180.0, 0.0)] {
+        let refusal = refused(&mut bridge, edged, set(target));
+        assert_eq!(
+            refusal["refusal"],
+            json!({ "code": "fold_sweeps_through_paper", "turn": 449_999_999 }),
+            "{refusal}"
+        );
+        assert_eq!(refusal["faces"], json!([4, 5]), "{refusal}");
+        assert_eq!(
+            refusal["fixes"],
+            json!([
+                {
+                    "fix": "stop_at",
+                    "turn": 449_999_999,
+                    "to": { "kind": "valley", "angle": 134.9999999 }
+                },
+                { "fix": "opposite_direction", "to": { "kind": "valley", "angle": other } }
+            ]),
+            "{refusal}"
+        );
+    }
+    for angle in [134.9999999, 30.0, 0.0] {
         land(&mut bridge, edged, set(angle));
     }
 }
