@@ -12,7 +12,13 @@
 //!   `coplanar`. Coplanar paper **shares paper** when the footprints, each
 //!   shrunk by `shrink` (miter offsets, in the stationary plane), overlap by
 //!   more than `area`, farther than `axis` from the axis; the stationary one
-//!   is clipped by the moving one (the detector clips the other way);
+//!   is clipped by the moving one (the detector clips the other way). The
+//!   poses at which they overlap at all, with no `area` bar, are kept apart;
+//! - coplanar paper **overlaps by Fold's test** when the footprints, unshrunk
+//!   and in the stationary plane, reach more than `shrink` into each other
+//!   by the separating-axis test (each edge of either, how far the other
+//!   reaches past its line, the least of those): the pairs Fold's layer
+//!   order holds, which slide;
 //! - a **crossing**: each shrunk polygon is cut by the other's plane where its
 //!   boundary changes side, and the two cut segments overlap along their
 //!   common line, by any length, farther than `axis` from the axis. It is
@@ -105,6 +111,10 @@ pub struct Sampled {
     pub through: BTreeMap<(usize, usize), Vec<u32>>,
     /// The poses `k ≥ 0` at which the pair was coplanar and shared paper.
     pub stacked: BTreeMap<(usize, usize), Vec<u32>>,
+    /// The poses `k ≥ 0` at which the pair was coplanar and its shrunk
+    /// footprints shared paper of any area, past `area` or not: `stacked`
+    /// and the poses under the bar.
+    pub shared: BTreeMap<(usize, usize), Vec<u32>>,
     /// What bisection found between poses, and where.
     pub between: BTreeMap<(usize, usize), Vec<(f64, Between)>>,
     /// Pair tests made.
@@ -595,6 +605,7 @@ pub fn sample(motion: &Motion, poses: u32, tol: &SampleTolerances) -> Option<Sam
     };
     let theta = motion.extent;
     let step = theta / f64::from(poses);
+    let unbarred = SampleTolerances { area: 0.0, ..*tol };
     let ns = stationary.len();
     let mut prev: Vec<Option<Prev>> = vec![None; moving.len() * ns];
     let mut runs: Vec<Option<Crossings>> = vec![None; moving.len() * ns];
@@ -658,6 +669,11 @@ pub fn sample(motion: &Motion, poses: u32, tol: &SampleTolerances) -> Option<Sam
                 }
                 if seen == Seen::Stacked {
                     out.stacked.entry(key).or_default().push(k);
+                }
+                if seen == Seen::Stacked
+                    || (seen == Seen::Flush && shares_paper(&a, shape_s, &unbarred))
+                {
+                    out.shared.entry(key).or_default().push(k);
                 }
                 let open = match seen {
                     Seen::Open { side } => Some(side),
@@ -804,6 +820,54 @@ pub fn seen_unbarred_at(
     seen_at(motion, moving, stationary, phi, &bare)
 }
 
+/// How far two counter-clockwise convex rings reach into each other by the
+/// separating-axis test: for each edge of either, the farthest the other
+/// reaches past its line inwards, and the least of those (negative: apart).
+fn reach2(p: &[[f64; 2]], q: &[[f64; 2]]) -> f64 {
+    let mut least = f64::INFINITY;
+    for (own, other) in [(p, q), (q, p)] {
+        let n = own.len();
+        for i in 0..n {
+            let (a, b) = (own[i], own[(i + 1) % n]);
+            let (ex, ey) = (b[0] - a[0], b[1] - a[1]);
+            let len = ex.hypot(ey);
+            if len == 0.0 {
+                continue;
+            }
+            let farthest = other
+                .iter()
+                .map(|x| (ex * (x[1] - a[1]) - ey * (x[0] - a[0])) / len)
+                .fold(f64::NEG_INFINITY, f64::max);
+            least = least.min(farthest);
+        }
+    }
+    least
+}
+
+/// At one angle, whether the pair is coplanar (Edit's test, as
+/// [`seen_at`] reads it) and overlaps by Fold's test: their footprints,
+/// unshrunk, in the stationary plane, reach more than `shrink` into each
+/// other ([`reach2`]). None when a polygon is degenerate.
+pub fn overlapping_at(
+    motion: &Motion,
+    moving: usize,
+    stationary: usize,
+    phi: f64,
+    tol: &SampleTolerances,
+) -> Option<bool> {
+    let frame = Frame::of(motion)?;
+    let a = shape(motion.moving.get(moving)?, &frame, tol.shrink)?;
+    let b = shape(motion.stationary.get(stationary)?, &frame, tol.shrink)?;
+    let (s, c) = phi.sin_cos();
+    let pts = turned(&a.raw, c, s);
+    let seen = classify(&pts, &turned(&a.shrunk, c, s), &b, tol)?;
+    if !matches!(seen, Seen::Stacked | Seen::Flush) {
+        return Some(false);
+    }
+    let (fa, fb) = (ccw2(project(&pts, b.frame)), ccw2(project(&b.raw, b.frame)));
+    Some(reach2(&fa, &fb) > tol.shrink)
+}
+
 /// The spike's first static test at one angle (the seeded motions are drawn
 /// with it): `Some(true)` crossing, `None` coplanar.
 pub fn legacy_crosses_at(
@@ -944,4 +1008,14 @@ fn a_clip_keeps_the_shared_square() {
     let small = shrink2(&a, 0.5);
     assert!((signed_area2(&small) - 1.0).abs() < 1e-12);
     assert!(shrink2(&a, 1.5).is_empty());
+}
+
+#[test]
+fn the_separating_axis_reach_is_the_overlap_or_minus_the_gap() {
+    let square = |x: f64, y: f64| vec![[x, y], [x + 2.0, y], [x + 2.0, y + 2.0], [x, y + 2.0]];
+    let a = square(0.0, 0.0);
+    assert!((reach2(&a, &square(1.0, 1.0)) - 1.0).abs() < 1e-12);
+    assert!((reach2(&square(1.0, 1.0), &a) - 1.0).abs() < 1e-12);
+    assert!((reach2(&a, &square(0.0, 1.75)) - 0.25).abs() < 1e-12);
+    assert!((reach2(&a, &square(2.5, 0.0)) + 0.5).abs() < 1e-12);
 }

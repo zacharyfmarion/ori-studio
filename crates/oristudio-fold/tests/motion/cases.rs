@@ -8,6 +8,7 @@ use oristudio_fold::motion::{
     Touch, check, trace,
 };
 use oristudio_fold::random::Rng;
+use oristudio_geometry::convex;
 
 use crate::oracle::{self, Seen};
 use crate::real::{FLAT_PARENT, campaign_parents, real_motion};
@@ -940,6 +941,100 @@ fn a_layer_stacked_in_its_own_plane_slides_over_paper() {
     }
     let tally = assert_samples_agree(&motion, "sliding");
     assert_eq!(tally.sliding_pairs, 1);
+}
+
+/// A card turning in the plane z = 0.2 over a card in that plane that it
+/// overlaps along a strip `w` wide as the turn starts: the moving card is
+/// [0.3, 0.6] × [−0.1, 0.1], the stationary one [0.3, 0.6] × [0.1 − w, 0.4].
+/// Turned the positive way the moving card slides further onto the other;
+/// the other way, off it.
+fn strip_stacked_in_its_plane(w: f64, sense: Sense) -> Motion {
+    let card = |y0: f64, y1: f64| {
+        [
+            [0.3, y0, 0.2],
+            [0.6, y0, 0.2],
+            [0.6, y1, 0.2],
+            [0.3, y1, 0.2],
+        ]
+    };
+    Motion {
+        sense,
+        ..z_motion(
+            PI,
+            vec![poly(0, &card(-0.1, 0.1))],
+            vec![poly(100, &card(0.1 - w, 0.4))],
+        )
+    }
+}
+
+/// Where the moving card of [`strip_stacked_in_its_plane`], turned the
+/// positive way, first shares paper with the stationary one once each is
+/// shrunk by Fold's band: its shrunk corner `(0.6 − TOL, 0.1 − TOL)` reaches
+/// the stationary card's shrunk bottom edge, `y = 0.1 − w + TOL`.
+fn strip_onset(w: f64) -> f64 {
+    let s = FOLD.shrink;
+    let (x, y) = (0.6 - s, 0.1 - s);
+    ((0.1 - w + s) / x.hypot(y)).asin() - y.atan2(x)
+}
+
+#[test]
+fn a_layer_folds_order_holds_slides_however_thin_the_overlap() {
+    // Fold's layer order holds two faces in one plane whose images reach more
+    // than TOL into each other (`convex::overlaps`), and a layer it holds as
+    // the turn starts slides over its stack, which the order decides. A strip
+    // is held once it is wider than TOL, but the shrunk footprints share paper
+    // only past 2 TOL: a strip held between the two used to stop the fold edge
+    // on where the moving card slid further onto it, about (2 TOL − w) / 0.6
+    // into the turn. Paper the order does not hold, a strip of 0.8 TOL,
+    // slides in edge on and stops there.
+    let footprint = |y0: f64, y1: f64| vec![[0.3, y0], [0.6, y0], [0.6, y1], [0.3, y1]];
+    let tol = crate::compare::sample_tolerances(&FOLD);
+    let stacked = |yes: bool| Some(if yes { Seen::Stacked } else { Seen::Flush });
+    for k in [0.8, 1.2, 1.5, 1.9, 2.002, 3.0] {
+        let w = k * FOLD.shrink;
+        let held = convex::overlaps(&footprint(-0.1, 0.1), &footprint(0.1 - w, 0.4));
+        assert_eq!(held, k > 1.0, "{k} TOL");
+        for sense in [Sense::Positive, Sense::Negative] {
+            let label = format!("strip {k} TOL wide, {sense:?}");
+            for (label, motion) in framed(&label, strip_stacked_in_its_plane(w, sense), 89) {
+                let traced = trace(&motion, &FOLD).expect("traced");
+                assert_eq!(traced.pairs[0].in_plane, vec![[0.0, PI]], "{label}");
+                assert_eq!(traced.pairs[0].sliding, held, "{label}");
+                if held || sense == Sense::Negative {
+                    assert_eq!(crossing(&motion, &FOLD), None, "{label}");
+                } else {
+                    let stop = assert_stops(&motion, &FOLD, strip_onset(w), 1e-9, &label);
+                    let pair = CrossingPair {
+                        moving: 0,
+                        stationary: 100,
+                        start: Start::EdgeOn,
+                    };
+                    assert_eq!(stop.pairs, vec![pair], "{label}");
+                }
+                crate::assert_samples_agree_in(&motion, &label, &FOLD);
+                assert_samples_agree(&motion, &label);
+            }
+        }
+        // Sampling's own views at the start: overlapping by Fold's test past
+        // TOL; the shrunk footprints sharing paper only past 2 TOL, and at
+        // 2.002 TOL less of it than Edit's area bar (6e-10), which slides too.
+        let motion = strip_stacked_in_its_plane(w, Sense::Positive);
+        let at_start =
+            |bands: &oracle::SampleTolerances| oracle::seen_at(&motion, 0, 0, 0.0, bands);
+        assert_eq!(
+            oracle::overlapping_at(&motion, 0, 0, 0.0, &tol),
+            Some(held),
+            "{k} TOL"
+        );
+        let shrunk_shared = (w - 2.0 * FOLD.shrink) * (0.3 - 2.0 * FOLD.shrink);
+        let unbarred = oracle::SampleTolerances { area: 0.0, ..tol };
+        assert_eq!(at_start(&unbarred), stacked(k > 2.0), "{k} TOL");
+        assert_eq!(
+            at_start(&tol),
+            stacked(shrunk_shared > FOLD.area),
+            "{k} TOL"
+        );
+    }
 }
 
 // --- Contacts that touch without crossing ---

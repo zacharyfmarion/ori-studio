@@ -10,6 +10,12 @@
 //! - **Agreement**: every pose of a deep run lies in a span, every pose inside
 //!   a span crossed, every face-on instant the detector reports the oracle saw
 //!   (a flip between poses, or stacked at a pose), and the other way round.
+//!   Every coplanar pose sharing paper lies in a span too, whatever its area
+//!   (in a plane the paper shares, the detector takes paper of any area as a
+//!   crossing), but for a layer sliding across the stretch it starts the
+//!   turn in and paper under Edit's area bar beside an instant, which reads
+//!   the bar. A pair the detector has sliding is one the oracle sees
+//!   coplanar at the start and overlapping by Fold's test.
 //! - **Short span**: a span with no pose inside it, confirmed by the oracle at
 //!   its middle and at its deep point. Split by whether its start and end are
 //!   one feature's two roots (a dip: a near-tangency) or two features (a brief
@@ -22,8 +28,9 @@
 //!   stretch where the planes coincide), a pose the oracle sees flush but
 //!   stacked once its area bar is taken away: the detector takes shared
 //!   paper of any area there as a crossing, and the oracle's stacked paper is
-//!   Edit's, over the bar. For the same reason a pair the detector has
-//!   sliding is compared with the oracle's start read without its bar.
+//!   Edit's, over the bar. Also a pose beside an instant at which the oracle
+//!   sees paper shared under the bar, outside every span: the instant reads
+//!   Edit's bar at its turn ("under the bar at instants").
 //! - **Shallow run**: poses the oracle sees crossing, all shallower than the
 //!   depth band, with no span: a touch both call a touch.
 //! - **Tangency**: a genuine contact with no span through it (touches, does
@@ -73,6 +80,10 @@ pub struct Tally {
     /// (confirmed at their deep point).
     pub deep_between_poses: u64,
     pub band_poses: u64,
+    /// Coplanar poses beside an instant, outside every span, whose shrunk
+    /// footprints share paper under Edit's area bar: the instant reads the
+    /// bar at its turn.
+    pub under_bar_at_instants: u64,
     pub shallow_runs: u64,
     pub tangencies: u64,
     pub tangencies_at_start: u64,
@@ -131,6 +142,7 @@ impl Tally {
         self.longest_short_span = self.longest_short_span.max(other.longest_short_span);
         self.deep_between_poses += other.deep_between_poses;
         self.band_poses += other.band_poses;
+        self.under_bar_at_instants += other.under_bar_at_instants;
         self.shallow_runs += other.shallow_runs;
         self.tangencies += other.tangencies;
         self.tangencies_at_start += other.tangencies_at_start;
@@ -172,7 +184,8 @@ impl Tally {
         format!(
             "motions {}, pairs {} ({} crossing, {} agreeing), spans {}; near-tangencies: {} short \
              spans ({} one feature's dip, longest {:.3e} rad), {} deep only between poses, {} \
-             band poses, {} shallow runs; tangencies {} ({} at the start, {} at the end; {} \
+             band poses, {} under the bar at instants, {} shallow runs; tangencies {} ({} at \
+             the start, {} at the end; {} \
              motions touch mid-turn before crossing); coplanar: {} face-on instants ({} flipped, \
              {} stacked at a pose, {} at the instant only), {} edge-on spans, {} face-on \
              stretches, {} in-plane spans no pose falls in, {} sliding pairs; {} stepped \
@@ -189,6 +202,7 @@ impl Tally {
             self.longest_short_span,
             self.deep_between_poses,
             self.band_poses,
+            self.under_bar_at_instants,
             self.shallow_runs,
             self.tangencies,
             self.tangencies_at_start,
@@ -365,6 +379,7 @@ pub fn tally(
             let deep: &[u32] = sampled.deep.get(&key).map_or(&[], Vec::as_slice);
             let through: &[u32] = sampled.through.get(&key).map_or(&[], Vec::as_slice);
             let stacked: &[u32] = sampled.stacked.get(&key).map_or(&[], Vec::as_slice);
+            let shared: &[u32] = sampled.shared.get(&key).map_or(&[], Vec::as_slice);
             let between: &[(f64, Between)] = sampled.between.get(&key).map_or(&[], Vec::as_slice);
             // A coincidence of planes is Edit's band wide: an oracle pose or
             // bisection inside it is evidence of the detector's instant.
@@ -426,25 +441,27 @@ pub fn tally(
                     tally.stepped_crossings += 1;
                 }
             }
-            // Coplanar poses sharing paper, strictly inside the turn. Across a
-            // stretch the detector takes shared paper of any area, so whether
-            // the paper is stacked at the start is read without the area bar.
+            // In a stretch that starts the turn, the paper slides exactly when
+            // it overlaps there by Fold's own test, the test of the pairs
+            // Fold's layer order holds.
             if opening.is_some() {
-                let start_shares = stacked.first() == Some(&0) || stacked_unbarred_at(m, s, 0.0);
-                if sliding != start_shares {
+                let start_overlaps = oracle::overlapping_at(motion, m, s, 0.0, &stol) == Some(true);
+                if sliding != start_overlaps {
                     agree = false;
                     tally.sampled_only.push(disagreement(
                         m,
                         s,
                         0.0,
                         format!(
-                            "{label}: detector sliding {sliding}, oracle sharing paper at the \
-                             start {start_shares}"
+                            "{label}: detector sliding {sliding}, oracle overlapping by Fold's \
+                             test at the start {start_overlaps}"
                         ),
                     ));
                 }
-                tally.sliding_pairs += u64::from(sliding && start_shares);
+                tally.sliding_pairs += u64::from(sliding && start_overlaps);
             }
+            // Coplanar poses sharing paper past Edit's area bar, strictly
+            // inside the turn.
             for &k in stacked.iter().filter(|&&k| k > 0 && k < poses) {
                 let phi = sampled.angle(theta, k);
                 // A layer sliding across the stretch it starts the turn in:
@@ -460,6 +477,40 @@ pub fn tally(
                         s,
                         phi,
                         format!("{label}: oracle stacked at pose {k} outside every span"),
+                    ));
+                }
+            }
+            // And those sharing paper under the bar: in a plane the paper
+            // shares, a crossing however little it shares. Only an instant
+            // reads Edit's bar, at its turn.
+            let under_bar = shared
+                .iter()
+                .filter(|&&k| k > 0 && k < poses && stacked.binary_search(&k).is_err());
+            for &k in under_bar {
+                let phi = sampled.angle(theta, k);
+                if sliding && opening.is_some_and(|o| phi <= o[1] + EPS) {
+                    continue;
+                }
+                if in_any(phi) {
+                    see_first(phi);
+                    continue;
+                }
+                let beside_instant = pair.is_some_and(|p| {
+                    let reach = coplanar_window(motion, m, s, tol);
+                    p.coplanar.iter().any(|&at| (at - phi).abs() <= reach)
+                });
+                if beside_instant {
+                    tally.under_bar_at_instants += 1;
+                } else {
+                    agree = false;
+                    tally.sampled_only.push(disagreement(
+                        m,
+                        s,
+                        phi,
+                        format!(
+                            "{label}: oracle sharing paper under Edit's bar at pose {k} outside \
+                             every span"
+                        ),
                     ));
                 }
             }

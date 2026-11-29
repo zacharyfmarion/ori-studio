@@ -17,12 +17,13 @@
 //! wider arc is a *stretch*, which needs both planes nearly perpendicular to
 //! the axis: the moving paper turns in their common plane, and its footprint
 //! is swept across each part of the stretch where the offset bar holds too
-//! ([`in_plane`]).
+//! ([`in_plane`]), unless the paper overlaps by Fold's own test as the turn
+//! starts, a stacked layer sliding over another.
 
 use std::f64::consts::{PI, TAU};
 
 use super::pair::inside_turn;
-use super::planar::{footprints_overlap, shared_area};
+use super::planar::{fold_overlap, footprints_overlap, shared_area};
 use super::polygon::Prepared;
 use super::roots::{self, trig1};
 use super::statics;
@@ -328,8 +329,9 @@ pub(super) fn passes_through(a: &Prepared, b: &Prepared, at: f64, tol: &Toleranc
 /// their planes coincide.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum InPlane {
-    /// The shrunk footprints share paper as the turn starts: a stacked layer
-    /// sliding over another, which the layer order decides.
+    /// The paper overlaps by Fold's own test as the turn starts
+    /// ([`fold_overlap`]): a stacked layer sliding over another, which the
+    /// layer order decides.
     Sliding,
     /// Where it comes to share paper, by start: edge on where the footprints
     /// meet inside the stretch, face on where the planes come to coincide
@@ -341,16 +343,27 @@ pub(super) enum InPlane {
 /// their planes coincide, judged by their footprints in `b`'s plane, each
 /// shrunk by `tol.shrink`.
 ///
-/// Paper crosses paper here where the shrunk footprints share paper, of any
-/// area: the interiors' rule in a plane the paper shares, as a crossing
-/// elsewhere takes a shared chord of any length. The paper they share can
-/// appear, vanish or change shape only where a corner of one shrunk
-/// footprint crosses an edge line of the other's: a moving corner meeting the
-/// plane through a stationary edge across its polygon, or a stationary corner
-/// meeting the turned plane through a moving edge, `a cos φ + b sin φ + c = 0`
-/// once more. So one footprint test per piece between those turns decides the
-/// piece, exactly. The lines are the polygons' own edges moved in by the
-/// shrink, never the edges of a ring already cut (see `planar`).
+/// A stretch that starts the turn over paper already overlapping by Fold's
+/// own test ([`fold_overlap`]: the footprints, unshrunk, reach more than
+/// `tol.shrink` into each other) is a stacked layer sliding over another,
+/// which the layer order decides ([`InPlane::Sliding`]). That test finds the
+/// pairs Fold's order holds, strips too thin for the shrunk footprints to
+/// share (up to twice `tol.shrink` wide) among them; the order has put one
+/// layer above the other, and a stop where the layer slides further onto
+/// its own stack would overrule it (the named test
+/// `a_layer_folds_order_holds_slides_however_thin_the_overlap`).
+///
+/// Otherwise paper crosses paper here where the shrunk footprints share
+/// paper, of any area: the interiors' rule in a plane the paper shares, as a
+/// crossing elsewhere takes a shared chord of any length. The paper they
+/// share can appear, vanish or change shape only where a corner of one
+/// shrunk footprint crosses an edge line of the other's: a moving corner
+/// meeting the plane through a stationary edge across its polygon, or a
+/// stationary corner meeting the turned plane through a moving edge,
+/// `a cos φ + b sin φ + c = 0` once more. So one footprint test per piece
+/// between those turns decides the piece, exactly. The lines are the
+/// polygons' own edges moved in by the shrink, never the edges of a ring
+/// already cut (see `planar`).
 ///
 /// Edit's area bar is not asked here. Whether the shared paper passes it has
 /// no such root, and read at the tests' turns it missed a graze whose shared
@@ -368,19 +381,18 @@ pub(super) fn in_plane(
     stats: &mut Stats,
 ) -> InPlane {
     let [lo, hi] = stretch;
-    // Edit's test holds across the whole stretch ([`coincidences`]); it is
-    // asked again here only so that a turn rounding puts past the stretch's
-    // end is never judged as coplanar paper.
-    let shares = |phi: f64| {
+    // The moving paper turned by φ, where Edit's test holds. It holds across
+    // the whole stretch ([`coincidences`]); it is asked again here only so
+    // that a turn rounding puts past the stretch's end is never judged as
+    // coplanar paper.
+    let turned = |phi: f64| -> Option<Vec<P3>> {
         let (s, c) = phi.sin_cos();
-        if !statics::coplanar(a, b, c, s, tol) {
-            return false;
-        }
-        let turned: Vec<P3> = a.pts.iter().map(|&p| rot(p, c, s)).collect();
-        shared_area(&turned, &b.pts, b.normal, tol) > 0.0
+        statics::coplanar(a, b, c, s, tol).then(|| a.pts.iter().map(|&p| rot(p, c, s)).collect())
     };
+    let shares =
+        |phi: f64| turned(phi).is_some_and(|pts| shared_area(&pts, &b.pts, b.normal, tol) > 0.0);
     stats.footprint_tests += 1;
-    if lo <= 0.0 && shares(0.0) {
+    if lo <= 0.0 && turned(0.0).is_some_and(|pts| fold_overlap(&pts, &b.pts, b.normal, tol)) {
         return InPlane::Sliding;
     }
     let mut cuts = vec![lo, hi];

@@ -62,15 +62,22 @@
 //!   on (`edge_on_contact`): where the two footprints, each shrunk by
 //!   `tol.shrink`, first share paper, of any area. That is the interiors'
 //!   rule in a plane the paper shares (see "Exactness"), so Edit's area bar
-//!   is not asked there. Paper whose shrunk footprint shares paper with it
-//!   from the start slides over it, which the layer order decides: such
-//!   footprints reach more than `tol.shrink` into each other, so in Fold's
-//!   band the paper overlaps by Fold's own test too (a penetration over
-//!   TOL), whose pairs its order holds. Planes that lean off perpendicular,
-//!   or sit about the contact band apart, coincide (Edit's test) only over
-//!   stretches of the turn, found exactly, and the rule holds across each
-//!   stretch: the turns at which Edit's angle bar and its offset bar both
-//!   hold, not a worst case over the whole circle.
+//!   is not asked there. Paper that overlaps it as the turn starts, by Fold's
+//!   own test, slides over it, which the layer order decides: the two
+//!   footprints, unshrunk, reach more than `tol.shrink` into each other by
+//!   the separating-axis test (`oristudio_geometry::convex::penetration`; in
+//!   Fold's band a penetration over TOL, the test by which a plane's layer
+//!   order holds a pair). So a layer the order holds slides however thinly
+//!   it overlaps: shrunk footprints that share paper reach at least
+//!   `2 tol.shrink` into each other, but a strip between `tol.shrink` and
+//!   twice it wide is held by the order and shares no shrunk paper, and a
+//!   stop where it slid further onto its stack would overrule the order (the
+//!   named test `a_layer_folds_order_holds_slides_however_thin_the_overlap`).
+//!   Planes that lean off perpendicular, or sit about the contact band apart,
+//!   coincide (Edit's test) only over stretches of the turn, found exactly,
+//!   and the rule holds across each stretch: the turns at which Edit's angle
+//!   bar and its offset bar both hold, not a worst case over the whole
+//!   circle.
 //! - **Through the axis.** A plane contains the axis when it is within
 //!   `tol.axial` of it at every height of the polygon, measured along the
 //!   polygon rather than from the point that names the axis. So a plane that
@@ -271,7 +278,9 @@ pub struct Tolerances {
     /// same-plane test.
     pub contact: f64,
     /// Interiors are the polygons shrunk by this, and cross where they share
-    /// a chord, of any length.
+    /// a chord, of any length. Also the bar of Fold's own overlap test, by
+    /// which paper stacked in one plane as the turn starts slides (the
+    /// module's "Edge on").
     pub shrink: f64,
     /// A crossing must take each polygon farther than this beyond the other's
     /// plane on both sides; one that never does is shallow, and a touch unless
@@ -585,9 +594,9 @@ pub struct PairTrace {
     /// plane: the whole turn when the moving plane is perpendicular to the
     /// axis and is the stationary one's.
     pub in_plane: Vec<[f64; 2]>,
-    /// In a stretch that starts the turn, the shrunk footprints share paper
-    /// from the start: a stacked layer sliding over another, which the layer
-    /// order decides.
+    /// In a stretch that starts the turn, the paper overlaps by Fold's own
+    /// test from the start (the module's "Edge on"): a stacked layer sliding
+    /// over another, which the layer order decides.
     pub sliding: bool,
     /// Where the paper crosses, by start.
     pub spans: Vec<Span>,
