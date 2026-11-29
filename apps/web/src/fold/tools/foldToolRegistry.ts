@@ -32,7 +32,12 @@ import { lineModeAxiom, type FoldLineModeId, type FoldSecondLineModeId, type Fol
 import { FOLD_VERTEX_LINES_DEFAULT, locatesWithLineModes, vertexToolInput, type FoldVertexLines } from './vertex/vertexInputs';
 
 /** How one click snaps: Edit's vocabulary, and the raw point a free line takes. */
-export type FoldStepSnap = CpStepSnap | 'free';
+/**
+ * Fold's step snaps. `'point-required'` is Edit's restricted-draw gate and has
+ * no place here: a Fold `'point'` step already takes only a snapped landmark
+ * unless the free modifier is held.
+ */
+export type FoldStepSnap = Exclude<CpStepSnap, 'point-required'> | 'free';
 
 /** One click of a tool's sequence. */
 export interface FoldLocateStep {
@@ -76,7 +81,7 @@ const AXIOM_CLICK_SLOTS: Readonly<Record<FoldAxiom, readonly number[]>> = {
   7: [0, 1, 2],
 };
 
-const snapFor = (kind: ReferenceKind): CpStepSnap => (kind === 'point' ? 'point' : 'crease-required');
+const snapFor = (kind: ReferenceKind): FoldStepSnap => (kind === 'point' ? 'point' : 'crease-required');
 
 function axiomModel(axiom: FoldAxiom): FoldInputModel {
   const kinds = AXIOM_SLOTS[axiom];
