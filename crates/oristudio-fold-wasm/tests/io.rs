@@ -1361,7 +1361,7 @@ fn send_to_edit_divides_crease_marks_where_they_cross() {
                 "{s:?} and {t:?} cross with no vertex"
             );
             assert!(
-                !(interior(u) && aux(s)) && !(interior(v) && aux(t)),
+                !(interior(u) && aux(s) || interior(v) && aux(t)),
                 "an auxiliary line runs through a vertex: {s:?} / {t:?}"
             );
         }
