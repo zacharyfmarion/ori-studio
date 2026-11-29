@@ -16,10 +16,12 @@
 //! | 10 | Edit's 1×4 strip at (−90, +180, +90) and its M/V variants | Edit's solver orders 6 of 8; Fold's folds reach 4 of 8 | `case_10_…` |
 //! | 11 | A carried flap sweeping through a standing wall while the end state looks clean | Refused with the stop at the contact; the fold to the stop made; the end state passes every end-state check (only the motion sees it) | `case_11_…` |
 //!
-//! Cases 5, 8 and 10 used to be refused by the end state (the flap piercing
-//! the base, or crossing it); the motion check (D1′) now stops each where the
-//! paper first meets, with that stop's detent as the fix. Case 11 is the
-//! motion check's alone. Case 7's walls also carry the departure rule's test.
+//! Cases 5, 8 and 10 used to be refused by the end state past the contact
+//! (the flap piercing the base, or crossing it); the motion check (D1′) now
+//! stops each where the paper first meets, with that stop's detent as the
+//! fix, so case 8's turn to exactly the touching angle, made before, is
+//! refused there too. Case 11 is the motion check's alone. Case 7's walls
+//! also carry the departure rule's test.
 //!
 //! Every 3D state a fold makes here is realised by the thick-layer oracle
 //! (`thick`), the one judge that is not Edit.
