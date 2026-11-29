@@ -32,6 +32,7 @@ use oristudio_geometry::convex;
 use serde::{Deserialize, Serialize};
 
 use crate::anchor::SheetSegment;
+use crate::fold::layers::Layers;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{Crease, CreaseKind, Letter};
 use crate::refusal::FoldRefusal;
@@ -132,27 +133,7 @@ impl State {
     /// face position: a later fold that split a face under a mark leaves it
     /// one part per face, each mapped by its own face's isometry.
     pub(crate) fn mark_pieces(&self) -> Vec<MarkPiece> {
-        let marks = self.crease_marks();
-        if marks.is_empty() {
-            return Vec::new();
-        }
-        let polygons: Vec<Vec<Point>> = (0..self.faces().len())
-            .map(|f| self.sheet_polygon(f))
-            .collect();
-        let boxes: Vec<[f64; 4]> = polygons.iter().map(|p| convex::bounding_box(p)).collect();
-        let mut out = Vec::new();
-        for (mark, m) in marks.iter().enumerate() {
-            let bounds = convex::bounding_box(&[m.a, m.b]);
-            for (face, polygon) in polygons.iter().enumerate() {
-                if !convex::boxes_overlap(&bounds, &boxes[face], TOL) {
-                    continue;
-                }
-                if let Some(span) = span_inside(m.a, m.b, polygon) {
-                    out.push(MarkPiece { mark, face, span });
-                }
-            }
-        }
-        out
+        Layers::mark_pieces(self)
     }
 }
 
