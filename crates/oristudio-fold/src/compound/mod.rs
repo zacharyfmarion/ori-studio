@@ -248,7 +248,7 @@ pub(crate) fn prepare(state: &State, m: &Macro) -> Result<Prepared, FoldRefusal>
         .map(|f| m.block_of[f].is_some() && has(f, -1))
         .collect();
     let scored = score::score(
-        parts,
+        parts.pattern(),
         state.topology(),
         classes,
         &m.line.distances,

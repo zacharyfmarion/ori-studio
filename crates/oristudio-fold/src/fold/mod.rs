@@ -27,6 +27,7 @@
 mod action;
 pub(crate) mod apply;
 pub(crate) mod closure;
+pub(crate) mod layers;
 pub(crate) mod line;
 mod partial;
 mod partial_existing;

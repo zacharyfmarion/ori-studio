@@ -19,6 +19,7 @@
 use oristudio_geometry::{Line, convex};
 use serde::{Deserialize, Serialize};
 
+use crate::fold::layers::Layers;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::FaceId;
 use crate::state::State;
@@ -68,8 +69,7 @@ impl State {
     /// The model-frame image of a sheet point anywhere on the paper: inside a
     /// face, on a crease or at a vertex.
     pub fn resolve_point(&self, p: Point) -> Option<Point> {
-        let f = *self.holding_positions(p).first()?;
-        Some(self.geometry().isometries[f].apply(p))
+        Layers::resolve(self, p)
     }
 
     /// The faces holding the segment, in id order (see the module docs): one
@@ -97,9 +97,7 @@ impl State {
 
     /// Positions of the faces holding `p`.
     pub(crate) fn holding_positions(&self, p: Point) -> Vec<usize> {
-        (0..self.faces().len())
-            .filter(|&f| holds(&self.sheet_polygon(f), p))
-            .collect()
+        Layers::holding(self, p)
     }
 
     /// Positions of the faces holding `segment` as one rigid piece of paper:

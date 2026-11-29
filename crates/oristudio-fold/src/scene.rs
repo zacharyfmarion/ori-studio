@@ -63,6 +63,7 @@ use oristudio_layer_order::OrderTable;
 use serde::{Deserialize, Serialize};
 
 use crate::conforming::conforming;
+use crate::fold::layers::Layers;
 use crate::isometry::Isometry;
 use crate::pattern::{CreaseKind, EdgeId, FaceId, Letter, VertexId, opposite};
 use crate::state::{State, sort_top_first};
@@ -426,8 +427,11 @@ fn top_first_at(table: &OrderTable, positions: &[usize]) -> Vec<usize> {
 /// pair and transitivity in every cell. Should a pair be missing all the
 /// same, the faces are ranked by how many of the others each lies above,
 /// ties by id, so a picture is still drawn rather than refused.
-pub(crate) fn top_first(state: &State, faces: &[FaceId]) -> Vec<FaceId> {
-    if let Some(stack) = sort_top_first(faces, state.order()) {
+///
+/// On [`Layers`], top first is toward their up: for a flat state, the model
+/// frame's.
+pub(crate) fn top_first<L: Layers>(layers: &L, faces: &[FaceId]) -> Vec<FaceId> {
+    if let Some(stack) = sort_top_first(faces, layers.order()) {
         return stack;
     }
     let mut ranked: Vec<(usize, FaceId)> = faces
@@ -435,7 +439,7 @@ pub(crate) fn top_first(state: &State, faces: &[FaceId]) -> Vec<FaceId> {
         .map(|&f| {
             let below = faces
                 .iter()
-                .filter(|&&g| g != f && state.above(f, g) == Some(true))
+                .filter(|&&g| g != f && layers.above(f, g) == Some(true))
                 .count();
             (below, f)
         })
