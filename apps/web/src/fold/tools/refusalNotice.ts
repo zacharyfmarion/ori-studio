@@ -169,7 +169,11 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
           'The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.'
         ),
       };
+    // A pick on no layer of the moving side. A 3D fold's pick on paper
+    // outside the plane it folds in shares these words: no 3D fold reaches
+    // the tools yet.
     case 'witness_not_in_face':
+    case 'not_in_plane':
     case 'seed_not_on_moving_side':
       return {
         title: t('tools:fold.refusal.pickAgain.title', 'Pick again'),
