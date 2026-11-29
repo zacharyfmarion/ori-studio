@@ -78,6 +78,7 @@ import {
   isCreaseStep,
   loneCandidateAutoPick,
   requiresCreaseInRange,
+  requiresPointSnap,
 } from './tools/sequenceSteps';
 import {
   createTransformGhost,
@@ -2679,6 +2680,10 @@ export function CreasePatternWebglCanvas({
         const resolved = liveRef.current.resolveDrawPoint(raw, tol);
         point = resolved.point;
         liveRef.current.onToolSnapKind(resolved.snapped ? (resolved.kind ?? null) : null);
+        // A restricted point step takes only a pick that locked onto an existing
+        // point; upstream drops any other, so the press is ignored and the step
+        // stays where it is (the same silence as a crease-required miss above).
+        if (requiresPointSnap(stepKind) && kind === 'down' && !resolved.snapped) return;
       }
       // On a crease step, highlight the single line under the snapped point — so a
       // crease the point lands on lights up even when it snapped to a grid point on

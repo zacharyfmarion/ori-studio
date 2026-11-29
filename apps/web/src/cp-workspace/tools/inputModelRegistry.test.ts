@@ -15,7 +15,7 @@ import {
 } from './inputModelRegistry';
 
 const POINT_MODELS: CpInputModel[] = ['point-sequence', 'axis-from-line'];
-const SNAP_KINDS: CpStepSnap[] = ['point', 'crease', 'crease-required', 'candidate'];
+const SNAP_KINDS: CpStepSnap[] = ['point', 'point-required', 'crease', 'crease-required', 'candidate'];
 
 // Only `ready()` commands drive the pointer-tool dispatch; `not-implemented` /
 // `porting` stubs (Fold, ImportFold, FoldingEstimate, …) never do, so the registry

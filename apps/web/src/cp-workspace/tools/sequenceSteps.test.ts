@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cpInputModel } from './inputModelRegistry';
-import { isCreaseStep, loneCandidateAutoPick, requiresCreaseInRange } from './sequenceSteps';
+import { isCreaseStep, loneCandidateAutoPick, requiresCreaseInRange, requiresPointSnap } from './sequenceSteps';
 
 const RAY = { a: { x: 0, y: 0 }, b: { x: 10, y: 20 } };
 
@@ -11,6 +11,24 @@ describe('isCreaseStep', () => {
     expect(isCreaseStep('point')).toBe(false);
     expect(isCreaseStep('candidate')).toBe(false);
     expect(isCreaseStep(undefined)).toBe(false);
+  });
+});
+
+describe('requiresPointSnap', () => {
+  it('gates only the restricted point flavour', () => {
+    expect(requiresPointSnap('point-required')).toBe(true);
+    expect(requiresPointSnap('point')).toBe(false);
+    expect(requiresPointSnap('crease-required')).toBe(false);
+    expect(requiresPointSnap(undefined)).toBe(false);
+    expect(isCreaseStep('point-required')).toBe(false);
+  });
+
+  it('separates Draw circle, which needs existing points, from Free circle, which does not', () => {
+    const restricted = cpInputModel('CircleDraw')?.snapPerStep ?? [];
+    const free = cpInputModel('CircleDrawFree')?.snapPerStep ?? [];
+    expect([...restricted]).toEqual(['point-required', 'point-required']);
+    expect([...free]).toEqual(['point', 'point']);
+    expect(free.some(requiresPointSnap)).toBe(false);
   });
 });
 

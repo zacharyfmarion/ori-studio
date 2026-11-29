@@ -41,7 +41,12 @@ export type CpInputModel =
 
 /**
  * Per-step snap mode for point/axis tools. The canvas `StepKind` is this type:
- * `point` → free grid/vertex snap; `crease` → onto an existing crease when one is
+ * `point` → free grid/vertex snap (the raw point when nothing is near);
+ * `point-required` → the same snap, but a pick that locks onto no vertex, point,
+ * circle centre or grid point is *ignored* rather than committed — Oriedita's
+ * restricted tools only take `getClosestPoint` within selection distance (e.g.
+ * `MouseHandlerCircleDraw`, against `MouseHandlerCircleDrawFree` which falls back
+ * to the raw cursor); `crease` → onto an existing crease when one is
  * near, else the raw point (a step the kernel is happy to resolve from free
  * geometry, e.g. FoldableLineDraw's "draw anywhere to free draw"); `crease-required`
  * → the same snap, but a pick with no crease inside the kernel's selection distance
@@ -49,7 +54,7 @@ export type CpInputModel =
  * "select a destination line" steps simply stay on the step); `candidate` → onto the
  * nearest kernel-previewed candidate ray (flat-foldable middle step).
  */
-export type CpStepSnap = 'point' | 'crease' | 'crease-required' | 'candidate';
+export type CpStepSnap = 'point' | 'point-required' | 'crease' | 'crease-required' | 'candidate';
 
 export interface CpInputModelEntry {
   model: CpInputModel;
@@ -76,7 +81,10 @@ export const CP_INPUT_MODELS: Partial<Record<OristudioCpOperationId, CpInputMode
   AngleSystem: { model: 'point-sequence', pointCount: 3, snapPerStep: ['point', 'point', 'crease'] },
   Axiom5: { model: 'point-sequence', pointCount: 4, snapPerStep: ['point', 'crease', 'point', 'crease'] },
   Axiom7: { model: 'point-sequence', pointCount: 4, snapPerStep: ['point', 'crease', 'crease', 'crease'] },
-  CircleDraw: { model: 'point-sequence', pointCount: 2, snapPerStep: ['point', 'point'] },
+  // Draw circle and Free circle differ only in snapping: upstream's restricted
+  // `MouseHandlerCircleDraw` drops a center or radius point that is not on an
+  // existing point, where `MouseHandlerCircleDrawFree` keeps the raw position.
+  CircleDraw: { model: 'point-sequence', pointCount: 2, snapPerStep: ['point-required', 'point-required'] },
   CircleDrawConcentric: { model: 'point-sequence', pointCount: 2, snapPerStep: ['point', 'point'] },
   CircleDrawFree: { model: 'point-sequence', pointCount: 2, snapPerStep: ['point', 'point'] },
   CircleDrawSeparate: { model: 'point-sequence', pointCount: 3, snapPerStep: ['point', 'point', 'point'] },

@@ -22,6 +22,16 @@ export function requiresCreaseInRange(kind: CpStepSnap | undefined): boolean {
 }
 
 /**
+ * Point steps that only accept a pick that snapped onto an existing point (vertex,
+ * bare point, circle centre or grid point). A miss is ignored and the step stays
+ * put, matching the click-to-place restricted draw: upstream's restricted
+ * handlers never take an unsnapped coordinate.
+ */
+export function requiresPointSnap(kind: CpStepSnap | undefined): boolean {
+  return kind === 'point-required';
+}
+
+/**
  * The point a candidate step resolves to with no pick, or null when it still needs
  * one. Oriedita skips the pick when a candidate step has exactly one option
  * (`MouseHandlerVertexMakeAngularlyFlatFoldable`: `if (candidates.size() == 1)`
