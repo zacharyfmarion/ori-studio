@@ -16,7 +16,7 @@ import { cameraDegrees } from '../../diagram/pictures/cameraDegrees';
 import { poseGhostMarkup } from '../../diagram/zoom/paintZoomed';
 import { folded3dCaptureFrame } from '../../diagram/pictures/folded3dCaptureFrame';
 import { poseCreaseReferenceEdge } from '../../diagram/pictures/poseLineWeight';
-import { withRollAbsorbed } from '../../lib/simulatorOrbit';
+import { withRollAbsorbed } from '../../paper3d/orbit/simulatorOrbit';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../../lib/simulatorSettings';
 import { SimulatorViewport, type SimulatorViewportHandle } from '../../simulator/SimulatorViewport';
 import { simulatorDevicePixelRatio } from '../../simulator/simulatorDevicePixelRatio';

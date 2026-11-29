@@ -9,7 +9,7 @@ import {
 } from './SimulatorViewport';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../lib/simulatorSettings';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
-import type { SimulatorOrbitView } from '../lib/simulatorOrbit';
+import type { SimulatorOrbitView } from '../paper3d/orbit/simulatorOrbit';
 
 /**
  * The viewport's tool input: which presses reach the tool, what a drag and a

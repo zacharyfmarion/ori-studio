@@ -29,7 +29,7 @@ import type {
 import type { Folded3dMeshPayload } from '../../simulator/foldedMeshSource';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES, resolvePaperStyle } from '../../lib/paper/paperStyleResolve';
-import { clampSimulatorZoom } from '../../lib/simulatorOrbit';
+import { clampSimulatorZoom } from '../../paper3d/orbit/simulatorOrbit';
 import { isFolded3dFigure } from './foldedFigureCapabilities';
 import { folded3dRenderModel } from './folded3dRenderModels';
 import {

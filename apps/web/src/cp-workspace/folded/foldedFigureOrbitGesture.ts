@@ -40,7 +40,7 @@ import {
   nextSimulatorOrbitView,
   type SimulatorOrbitDrag,
   type SimulatorOrbitPoint,
-} from '../../lib/simulatorOrbit';
+} from '../../paper3d/orbit/simulatorOrbit';
 import type { FoldedFigureCamera } from './folded3dCamera';
 
 /**

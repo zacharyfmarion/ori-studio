@@ -15,7 +15,7 @@ import type {
   OristudioCpFolded3dRenderModel,
   OristudioCpFoldedFigureEntry,
 } from '../../engine/oristudioCpTypes';
-import { SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../../lib/simulatorOrbit';
+import { SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../../paper3d/orbit/simulatorOrbit';
 import {
   resetFolded3dRenderModels,
   setFolded3dRenderModel,

@@ -57,14 +57,14 @@ import {
   type SimulatorOrbitMode,
   type SimulatorOrbitView as SimulatorView,
   type SimulatorViewDirection,
-} from "../lib/simulatorOrbit";
+} from "../paper3d/orbit/simulatorOrbit";
 import type { SimulatorSettings as SimulatorViewSettings } from "../lib/simulatorSettings";
 import type { PaperStyle } from "../lib/paper/paperStyle";
 import {
   SimulatorViewCube,
   type SimulatorViewCubeHandle,
-} from "./viewCube/SimulatorViewCube";
-import { viewCubeSnapAt, viewCubeSnapDurationMs } from "./viewCube/viewCubeTween";
+} from "../paper3d/orbit/viewCube/SimulatorViewCube";
+import { viewCubeSnapAt, viewCubeSnapDurationMs } from "../paper3d/orbit/viewCube/viewCubeTween";
 import { simulatorDevicePixelRatio } from "./simulatorDevicePixelRatio";
 
 /**

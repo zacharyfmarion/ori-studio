@@ -7,7 +7,7 @@ import {
   simulatorViewLookingFrom,
   type SimulatorOrbitGesture,
   type SimulatorViewDirection,
-} from '../../lib/simulatorOrbit';
+} from '../simulatorOrbit';
 
 /**
  * The cube's DOM contract.

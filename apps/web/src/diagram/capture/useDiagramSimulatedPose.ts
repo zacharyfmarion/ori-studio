@@ -3,7 +3,7 @@ import type { FoldDocument as SimulatorFoldDocument } from '@treemaker/origami-s
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
 import type { KnownCreases } from './captureCreases';
 import { stepSheet } from './linkStatus';
-import { withRollAbsorbed, type SimulatorOrbitView } from '../../lib/simulatorOrbit';
+import { withRollAbsorbed, type SimulatorOrbitView } from '../../paper3d/orbit/simulatorOrbit';
 import { DEFAULT_SIMULATOR_SETTINGS, simulatorMaterialOptions } from '../../lib/simulatorSettings';
 import { FoldPlayhead } from '../../simulator/foldPlayhead';
 import type { SimulatorViewportHandle } from '../../simulator/SimulatorViewport';
