@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PicturePoint } from '../annotate/annotationModel';
 import type { DiagramZoomOutline } from '../document/diagramDocument';
-import { IMPRINT_CASES, craneStep, imprintCase } from './zoom.fixtures';
+import { IMPRINT_CASES, craneStep, defaultSpreadStep, imprintCase } from './zoom.fixtures';
 import {
   anchorPoint,
   defaultAnchor,
@@ -228,6 +228,53 @@ describe('off and onto the spread', () => {
       });
       expect(checked, key).toBeGreaterThan(50);
     }
+  });
+});
+
+describe('off and onto a Default spread, whose stored scene keeps only the pieces of each face that show', () => {
+  // Face 0 is folded over face 1; the stored scene draws its pieces first, by number, not back to front.
+  const [top, bottom] = [0, 1];
+  const spread = () => paperFacesOf(defaultSpreadStep())!;
+  const middle: PicturePoint = [50, 25];
+  // Where the spread draws the top face's point there: 2 px right of it and below.
+  const drawnOnTop: PicturePoint = [52, 27];
+
+  it('finds the face on top unspread by level, whatever order the stored scene draws the pieces in', () => {
+    const s = spread();
+    expect(s.pieces.map(({ face }) => face)).toEqual([top, top, bottom, bottom]);
+    expect(s.order).toEqual([bottom, top]);
+    expect(topUnspread(s, middle)).toBe(top);
+  });
+
+  it('take a point onto the spread and back off it by the move of the face on top there', () => {
+    const s = spread();
+    expect(distance(ontoSpread(s, middle), drawnOnTop)).toBeLessThan(1e-9);
+    expect(distance(offSpread(s, drawnOnTop), middle)).toBeLessThan(1e-9);
+  });
+
+  it('keep a centre dropped where the top face alone is drawn, and settle one in a strip the spread opened on the top face', () => {
+    const s = spread();
+    // The top face's far corner, past the bottom face's drawn ring: it stays.
+    const corner: PicturePoint = [98, 48];
+    expect(distance(ontoSpread(s, offSpread(s, corner)), corner)).toBeLessThan(1e-9);
+    // In the strip along the left where the bottom face shows: on the top face, by the gap the spread opened, 4 px each way.
+    const strip: PicturePoint = [2, 25];
+    expect(topDrawn(s, strip)).toBe(bottom);
+    const settled = ontoSpread(s, offSpread(s, strip));
+    expect(topDrawn(s, settled)).toBe(top);
+    expect(distance(settled, [6, 29])).toBeLessThan(1e-9);
+  });
+
+  it('lands a frame drawn over the top face on that face’s paper, on the same fold unspread, and back', () => {
+    const [s, unspread] = [spread(), paperFacesOf(defaultSpreadStep({ spread: false }))!];
+    const across = (from: StepFaces, to: StepFaces, frame: DiagramZoomOutline) => {
+      const anchor = defaultAnchor(from, frame)!;
+      return landFrame(to, imprintFrame(from, anchor, frame)!, anchorPoint(from, anchor)!)!;
+    };
+    // Anchored on the bottom face, the backmost, which reaches outside the frame.
+    expect(defaultAnchor(s, { centre: drawnOnTop, radius: 10 })).toBe(bottom);
+    expect(distance(across(s, unspread, { centre: drawnOnTop, radius: 10 }).centre, middle)).toBeLessThan(1e-9);
+    expect(distance(across(unspread, s, { centre: middle, radius: 10 }).centre, drawnOnTop)).toBeLessThan(1e-9);
   });
 });
 

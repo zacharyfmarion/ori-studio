@@ -64,7 +64,11 @@ export interface StepFaces {
   levels: number[];
   /** Whether the picture is spread; with none, off and onto the spread are the identity. */
   spread: boolean;
-  /** Whole faces, back to front, in the stored scene's paint order. */
+  /**
+   * Whole faces, back to front: in the stored scene's paint order, or by level
+   * ({@link rankedFaces}) for a Default spread's, whose stored scene paints
+   * only the pieces of them that show, in no painter's order.
+   */
   order: number[];
   /** Every one-ring face item the stored scene paints, back to front — woven patches too — each by its face. */
   pieces: { face: number; ring: Pt[] }[];
@@ -124,17 +128,21 @@ function flatFaces(scene: PaperScene, stored: string | undefined, spread: boolea
   const { points, rings, levels } = read.faces;
   const pieces = piecesOf(scene);
   const whole = new Map<number, Pt[]>();
-  const order: number[] = [];
+  const painted: number[] = [];
   for (const { face, ring } of pieces) {
     if (whole.has(face)) continue;
     whole.set(face, ring);
-    order.push(face);
+    painted.push(face);
   }
+  const paper = rings.map((ring) => ring.map((index): Pt => [points[index]![0], points[index]![1]]));
   const unspread = rings.map((ring) => ring.map((index): Pt => [points[index]![2], points[index]![3]]));
+  // A Default spread keeps each face only as the pieces of it that show, its whole drawn rings beside them, and
+  // stores those face by face, by number (`visibleFragments`): in no painter's order, so its faces go by level.
+  const order = spread && read.faces.drawn !== undefined ? rankedFaces({ paper, levels }) : painted;
   return {
     kind: 'flat',
     triangles: read.faces.triangles,
-    paper: rings.map((ring) => ring.map((index): Pt => [points[index]![0], points[index]![1]])),
+    paper,
     unspread,
     drawn: unspread.map((ring, face) => {
       if (!spread) return ring;
@@ -455,7 +463,7 @@ function affineFit(from: readonly Pt[], to: readonly Pt[]): ((point: Pt) => Pt) 
   return ([x, y]) => [t[0] + l[0] * (x - f[0]) + l[1] * (y - f[1]), t[1] + l[2] * (x - f[0]) + l[3] * (y - f[1])];
 }
 
-/** The face on top at an unspread point: the last whole face, in paint order, whose unspread ring holds it. */
+/** The face on top at an unspread point: the frontmost whole face ({@link StepFaces.order}) whose unspread ring holds it. */
 export function topUnspread(faces: StepFaces, point: Pt): number | null {
   for (let i = faces.order.length - 1; i >= 0; i -= 1) {
     const face = faces.order[i]!;
@@ -491,7 +499,7 @@ export function ontoSpread(faces: StepFaces, point: Pt): Pt {
 
 /**
  * A drawn point off the spread: the unspread point onto the spread takes to
- * it. Of the faces whose drawn ring holds it, the last painted whose move,
+ * it. Of the faces whose drawn ring holds it, the frontmost whose move,
  * undone there, lands where that face is on top unspread. Where none does, it
  * lies in a strip the spread opened, where a lower layer shows: the face drawn
  * on top there is used, and onto the spread takes the point back to the layer
@@ -578,7 +586,7 @@ export function faceAt(faces: StepFaces, point: Pt): number | null {
 }
 
 /** The faces with a ring, backmost first: by level, a tie to the larger on the paper (within 0.1%), then the lower index. */
-export function rankedFaces(faces: StepFaces): number[] {
+export function rankedFaces(faces: Pick<StepFaces, 'paper' | 'levels'>): number[] {
   const area = faces.paper.map((ring) => Math.abs(ringArea(ring)));
   const named = faces.paper.map((_, face) => face).filter((face) => faces.paper[face]!.length >= 3);
   return named.sort((a, b) => {
