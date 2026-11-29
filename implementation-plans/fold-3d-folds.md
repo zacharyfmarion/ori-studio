@@ -98,6 +98,8 @@ exit criteria apart from what "Phase 0 results" lists. The owner has decided:
 - all of it lands on one feature branch, through PRs that I merge, and reaches
   `main` as one PR after the owner's QA pass ("Branch and pull requests").
 
+Phase 1 is under way; the checklist says what has landed.
+
 The UX comes from six read-only
 code maps and three independent designs (flat-first, a folder's hands,
 exactness). Those designs all chose a flat state with folds left open, which
@@ -581,11 +583,18 @@ covers that.
   act on.
 - **Departure rule.** For each coplanar overlapping pair (mover, stayer) in any
   plane: if the mover's velocity points into the stayer anywhere over their
-  overlap, the stayer joins. In Π this is exactly today's rule (ii).
+  overlap, the stayer joins. In Π this is exactly today's rule (ii). A pair
+  stacked in a plane perpendicular to ℓ slides over itself as the paper turns,
+  and the order keeps it apart, so it belongs to the motion check (a sliding
+  pair, below). Until the motion check is wired in, the fold refuses it as
+  `edge_on_contact`; no test has reached that branch yet (#673).
 - **Angular rule.** Paper hinged on ℓ, or lying in a plane through ℓ, inside
   the sweep cannot join (it would turn by less than θ). It stops the fold at
   its angle (D2; `fold_sweeps_through_paper`, fix "fold to φ"). Exact: in a plane
-  through ℓ the footprint test is 2D.
+  through ℓ the footprint test is 2D. Π's own staying paper lies in such a
+  plane, so it counts too: a carried mover lying at angle a from Π's moving
+  side meets Π's stationary side after a turn of 180° − a, long before a half
+  turn (wave 2 review).
 
 **Motion (D1′, decided: check it; measured in Phase 0).** Faces in general
 position (moving or carried) can pass through paper mid-fold while the end
@@ -618,10 +627,22 @@ state looks clean, and paper can't do that.
   - "A plane through ℓ" means within TOL of ℓ, and the angular rule's
     footprint test stops the fold at that paper's angle. "Contact on the axis"
     is judged by the contact point, not by a pair touching the axis.
-  - Depth is measured on the interiors shrunk by TOL, the convention Fold and
-    Edit already use for overlap. So a sharp corner can dip deeper than TOL
-    and still touch: about TOL / sin(α/2), 86 TOL at a 2° corner (wave 1
-    review). A call inside D1′; at these sizes it is physically nothing.
+  - Between planes, depth is measured on the interiors shrunk by TOL, the
+    check's own convention. So a sharp corner can dip deeper than TOL and
+    still touch: about TOL / sin(α/2), 57 TOL at a 2° corner (wave 1 review).
+    A call inside D1′; at these sizes it is physically nothing.
+  - In one plane, overlap is the landing's own test, `convex::overlaps`
+    (`oristudio-geometry/src/convex.rs:414`): a penetration over TOL, which
+    holds when every edge line of each piece has a corner of the other more
+    than TOL inside it. Along the turn each corner's distance to an edge line
+    has the form a cos φ + b sin φ + c, so this test is exact too. A pair that
+    overlaps at the start slides and the order decides (the departure rule
+    owns the start). A pair that comes to overlap, edge on or at a coplanar
+    moment, stops the fold where its penetration reaches TOL, so the stopped
+    fold lands touching, which the landing accepts; a sliding pair that comes
+    apart and meets again stops there. One test for every in-plane question
+    (wave 2 review: interiors shrunk by TOL share paper only past twice TOL,
+    so a stop read on them came after the landing would see an overlap).
   - A coincidence of planes is an instant when the moving paper moves no
     farther than the contact band across Edit's angular band (its half width
     times the moving polygon's largest radius at most the contact tolerance);
@@ -630,7 +651,7 @@ state looks clean, and paper can't do that.
     closed form.
   - A stacked pair within TOL but outside Edit's bar at the start is not yet
     coplanar, so the face-on rule applies: the fold stops where they come to
-    coincide over shared paper (sampling agrees).
+    coincide while they overlap (sampling agrees).
   - A crease already standing at ρ can turn by 180° − ρ one way and 180° + ρ
     the other, so the check takes the turn's extent as input.
 - **One run per located line.** One check at θ = 180° gives the first-crossing
@@ -663,21 +684,38 @@ Edit's angle bar times the largest face (1.4 × 1e-7) must stay below TOL
   placement and comparing it with the prediction catches a sign slip. Because
   the turn is the same for every layer, a line crossing both fresh paper and
   bends needs no refusal: new creases end at θ, bends at 180 − θ (D3).
+- **A full fold's letter comes from the order**, as in the flat kernel
+  (validity 4). So a Valley tucked under its own stationary piece lands the
+  Mountain fold's state, its hinge going 0 → −180 against the op's positive
+  turn. The motion check sweeps such a fold the way its hinge ended. A call
+  from wave 2: refusing it instead would make a 3D parent refuse a fold that
+  a flat parent lands.
 - **Arrival side.** Each new coplanar overlapping pair is ordered by the side
   the mover arrives from, outermost on that side. Movers in planes through ℓ
   always arrive face on. A carried face whose arrival side changes over the
   overlap, or that slides in edge on, is refused (`edge_on_contact`). Paper
   that lands flat across the hinge line of paper standing up from that plane
-  is refused: at zero thickness it only touches, but the standing paper would
-  pierce it, and only this rule sees that (Phase 0). At θ =
+  is refused (`standing_paper_pierces`): at zero thickness it only touches,
+  but the standing paper would pierce it. Validity 8b refuses the same end
+  states as `wall`; this rule names them first (wave 2 review; Phase 0 had
+  thought it the only check that sees them). At θ =
   180 from a flat parent, arriving from above is today's "valley lands on top"
   (`apply.rs:342, 373-376`): the equivalence test.
 - **Planes merge** automatically (they are derived). The merged order is checked
   by validity below; a pocket that opens toward the movers fails taco-tortilla
-  and is refused, with the tuck offered as a fix.
+  and is refused, as on a flat parent: the plain fold's fixes are the opposite
+  direction and the closure's, and `Fix::TuckTarget` comes only from the
+  compound tuck (`compound/tuck.rs:1159`).
 - **Tucks and the order chooser** only when every mover lands flat in one
-  plane, through `carry_and_place`'s tuck branch on that plane's view. A
-  partial angle with a tuck is invalid input.
+  plane at a full turn: a tuck with a partial turn is invalid input
+  (`tuck_needs_full_turn`), and a full-turn tuck that carries paper off Π is
+  refused (`tuck_needs_flat_landing`). A tuck at one target runs through
+  `carry_and_place`'s tuck branch on that plane's view (#673). The order
+  chooser is `FoldPlacementSearch` (`fold/placements.rs`, the plain fold's
+  "Find more orders"), which is built on the compound tuck over a flat
+  `State`. On a 3D parent it needs that tuck's placement on the plane view:
+  its own checklist item. Until it lands, a 3D parent's flat landing takes
+  the outermost order.
 
 #### Validity (`SpatialState::make`)
 
@@ -770,6 +808,19 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
     its sheet, view, step and root pose. After a 3D state the root keeps its
     place and its plane becomes the table, as D5 says, with `up` recorded on
     the `cp-jump` op; the imported pattern folds flat as today.
+  - Both landed in #672. A return lands in the target's own frame and reports
+    no re-base, so when a D5 re-base lies between the target and the current
+    step the client composes the steps' `rebase` values for the camera
+    (Phase 2).
+- **From the 3D fold (#673), for the bridge:**
+  - `up` goes with every partial op the bridge asks fixes for: a stop that
+    lies flat off the table lands, and is offered as `StopAt`, only with `up`.
+  - A refused fold that stands carries the fold's own fixes, so its opposite
+    direction turns the flap to 2ρ − target, not to the target.
+  - `crease_not_found` is already a bridge code with the same meaning, so the
+    web list holds it once; `stop_at` joins the TypeScript fix union.
+  - Unfold to step's 3D gate refusal reaches the wire as its own refusal, not
+    as `return_invalid_state` (`reversal.rs:67`, `wire.rs:961-967`).
 - **Wire:** `Valley(PlainOp)` and `Mountain(PlainOp)` with
   `PlainOp { #[serde(flatten)] along: AlongLine, angle, on }`, not on
   `AlongLine` (shared by Precrease, reverse folds and sinks, `wire.rs:73-80,
@@ -811,7 +862,9 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
 - On 3D parents lines come from anchors only (the `model` line input is
   refused), axiom roots are stored in Π's frame, and seeds must lie in Π.
   Changing a fold that stands uses the crease line input plus a target angle,
-  resolved to a turn on replay.
+  resolved to a turn on replay. It turns the crease's face in the flap that
+  was clicked; a crease that is not that flap's hinge, or whose other face the
+  fold would carry along, is refused (`crease_not_hinge`, #673).
 - Absent fields mean today's op, written byte for byte, so flat steps keep
   their fh1 and fs1. fh1 picks up new fields through `writeFoldOp` with no
   digest change.
@@ -1138,8 +1191,8 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] D14 to D17 answered: light, perspective, crossfade, spread on 3D states
 - [x] D12 settled by D0: Edit's tolerances
 - [x] D13 answered: the view cube's CSS block moves in its own PR first
-- [ ] Feature branch `claude/fold-3d-folds` cut from `main`, this plan its
-  first commit
+- [x] Feature branch `claude/fold-3d-folds` cut from `main`, this plan its
+  first commit (674306ce3)
 - [x] Spike: equivalence at θ = 180 against the flat kernel, bit for bit
   (`spike/fold-3d-engine` 1cb7de18a: 8,519 landed folds, 0 mismatches)
 - [x] Spike: round trips (34,020 of 34,076 raises exact; the 56 slivers are
@@ -1155,17 +1208,27 @@ overrule). "Size" was how much the answer changed the plan.
 ### Phase 1 — engine and file
 - [x] `Layers` seam; campaign digests unchanged (#667: four digests and a new
   queries digest identical)
-- [ ] `SpatialState`, `SpatialParts`, normalisation to flat, re-based per D5
-- [ ] Edit's admission, placement, planes and census on every 3D state; face map
-- [ ] 3D fold: drag-along, held paper, departure and angular rules
+- [x] `SpatialState`, `SpatialParts`, normalisation to flat, re-based per D5
+  (#669)
+- [x] Edit's admission, placement, planes and census on every 3D state; face map
+  (#669)
+- [ ] 3D fold: drag-along, held paper, departure and angular rules (#673)
 - [ ] Landing: integer hinges, prediction, arrival side, tucks at flat landings
-- [ ] Validity 1–8, refusal codes
-- [ ] Motion (per D1′) and first contact angle
-- [ ] `spatial` payload in `KernelFrame`, `validate()`d; flat fields empty
+  (#673)
+- [x] Validity 1–8b, the 3D state's refusal codes (#669); the fold's codes come
+  with #673
+- [ ] Motion (per D1′) and first contact angle: the check (#668), then wired
+  into the fold with named case 11
+- [ ] Order chooser on 3D parents: the placement search on a flat landing's
+  plane view, and the bridge's order selection taking a 3D parent
+- [ ] `spatial` payload in `KernelFrame`, `validate()`d; flat fields empty;
+  the two chirality pins (top view, `place_segments`)
 - [ ] Bridge routing, `Held` enum, wire with key check, summary, fs1
 - [x] Document `angle`, `on` and `up`: reader, writer, locking, fh1 (#666)
-- [ ] Return from and to 3D states; Import CP after a 3D state, re-based (D6)
-- [ ] Equivalence test; random 3D campaign through Edit's gate and the thick-layer oracle; chirality pins
+- [x] Return from and to 3D states; Import CP after a 3D state, re-based (D6)
+  (#672)
+- [ ] Equivalence test; random 3D campaign through Edit's gate and the
+  thick-layer oracle (#673)
 
 ### Phase 2 — the 3D pane
 - [ ] (D8) Core moved to `paper3d/`; `useOrbitCamera` extracted; core options
@@ -1173,7 +1236,9 @@ overrule). "Size" was how much the answer changed the plan.
   mesh) with CPU/GPU parity tests; core queries and screen index
 - [ ] 3D paper layer in `PaperPane`; the switch per D16 (test)
 - [ ] Orbit store; opt-in orbit mode in `cpSurfaceInput`
-- [ ] Entry tween and default view; back to 2D, following a re-base (D5)
+- [ ] Entry tween and default view; back to 2D, following a re-base (D5),
+  Unfold to step across a re-base included (a return reports none, so the
+  client composes the steps' `rebase`)
 - [ ] View cube; Top view, Reset view, Face this paper (bar, ⋯ menu, shortcuts)
 - [ ] Picks on the 3D model: placed map, visible landmarks, plane-scoped snapping
 - [ ] Layer spread on 3D states through the core's spatial spread (D17)
