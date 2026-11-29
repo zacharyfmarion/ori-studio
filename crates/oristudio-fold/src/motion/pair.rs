@@ -8,6 +8,7 @@ use std::f64::consts::{PI, TAU};
 use super::coincide::{self, InPlane};
 use super::polygon::{Prepared, windows};
 use super::roots::{self, Found, trig1};
+use super::sheets::Deferred;
 use super::statics::{self, Static};
 use super::vector::{P3, cross, dot, norm, radius, rot, wrap};
 use super::{Contact, ContactClass, Feature, PairTrace, Search, Span, Start, Stats, Tolerances};
@@ -159,21 +160,26 @@ pub(super) fn narrow(
             });
         }
     }
+    // Stable: at a tie the walk's crossing comes first.
+    spans.sort_by(|x, y| x.start.total_cmp(&y.start));
     let mut sliding = false;
+    let mut opening = false;
+    let mut runs = Vec::new();
     for &stretch in &stretches {
         let InPlane {
             sliding: stacked,
-            spans: found,
+            runs: found,
+            opening: first,
         } = coincide::in_plane(a, b, stretch, tol, stats);
         sliding |= stacked;
-        spans.extend(found);
+        // Only a stretch that starts the turn opens over a stacked layer, and
+        // it is the first.
+        opening |= first && runs.is_empty();
+        runs.extend(found);
     }
-    // Stable: at a tie the walk's crossing comes first.
-    spans.sort_by(|x, y| x.start.total_cmp(&y.start));
-    if let Some(span) = spans.first() {
-        search.offer(a, b, span);
-    }
-    search.record(
+    let first = spans.first().copied();
+    let in_plane = !stretches.is_empty();
+    let trace = search.record(
         a,
         b,
         PairTrace {
@@ -187,6 +193,22 @@ pub(super) fn narrow(
             spans,
         },
     );
+    if !in_plane {
+        if let Some(span) = first {
+            search.offer(a, b, &span);
+        }
+    } else {
+        // Paper in a plane both share: judged per sheet once every pair is
+        // known (`super::sheets`), its trace's spans with it.
+        search.defer(Deferred {
+            moving: a.id,
+            stationary: b.id,
+            first,
+            runs,
+            opening,
+            trace,
+        });
+    }
 }
 
 /// How far one polygon stays on one side of the other's plane at every turn,

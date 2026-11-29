@@ -23,6 +23,7 @@ mod compare;
 mod geometry;
 mod oracle;
 mod real;
+mod sheets;
 mod synth;
 
 use std::collections::BTreeMap;

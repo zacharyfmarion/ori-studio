@@ -16,8 +16,9 @@
 //! - **Departure rule.** For each coplanar overlapping pair of a mover and a
 //!   face that stays, in a plane other than Π (in Π this is rule (ii)): if
 //!   the mover's velocity points into it anywhere over their overlap, it
-//!   joins. A mover that only slides across it in their plane is refused
-//!   ([`SpatialRefusal::EdgeOnContact`]).
+//!   joins. A mover that only slides across it in their plane (a plane
+//!   perpendicular to ℓ) leaves it where it is: the motion check judges the
+//!   slide, per sheet (`super::sheets`, plan "Sliding is per sheet").
 //!
 //! Vertices of Π are on ℓ by their class; the rest by their distance from ℓ
 //! in the model frame ([`on_axis`]).
@@ -144,7 +145,7 @@ pub(super) fn moving_set<L: Layers>(
             }
             continue;
         }
-        let joins = departures(parent, plane, &moving, turn)?;
+        let joins = departures(parent, plane, &moving, turn);
         if joins.is_empty() {
             return Ok(moving);
         }
@@ -156,12 +157,8 @@ pub(super) fn moving_set<L: Layers>(
 
 /// The departure rule: the faces that stay, in planes other than Π, that a
 /// coplanar mover overlapping them would move into (see the module docs).
-fn departures(
-    parent: &Parent<'_>,
-    plane: usize,
-    moving: &[bool],
-    turn: &TurnLine,
-) -> Result<Vec<usize>, SpatialRefused> {
+/// A mover sliding across one in their plane leaves it to the motion check.
+fn departures(parent: &Parent<'_>, plane: usize, moving: &[bool], turn: &TurnLine) -> Vec<usize> {
     let parts = &parent.parts;
     let mut joins = BTreeSet::new();
     for (pair, _) in parts.order.pairs() {
@@ -196,17 +193,12 @@ fn departures(
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), w| {
                 (lo.min(w), hi.max(w))
             });
-        if hi <= TOL && lo >= -TOL {
-            // It turns within their plane: it would slide across it.
-            return Err(SpatialRefusal::EdgeOnContact {
-                faces: [parts.faces[m].id, parts.faces[s].id],
-            }
-            .into());
-        }
+        // Turning within their plane (both within the tolerance), it slides
+        // across it: the motion check's, per sheet.
         let into = if m_above { lo < -TOL } else { hi > TOL };
         if into {
             joins.insert(s);
         }
     }
-    Ok(joins.into_iter().collect())
+    joins.into_iter().collect()
 }
