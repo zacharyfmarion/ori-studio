@@ -17,7 +17,7 @@
  * only the two alphas the kernel's own semantics fix.
  */
 
-import type { OristudioCpFoldedFigureDisplayStyle } from '../../engine/oristudioCpTypes';
+import type { OristudioCpFoldedFigureDisplayStyle } from '../engine/oristudioCpTypes';
 
 /** Alpha a cell's fills drop to when the solver could not order it. */
 export const UNDETERMINED_FACE_ALPHA = 0.45;

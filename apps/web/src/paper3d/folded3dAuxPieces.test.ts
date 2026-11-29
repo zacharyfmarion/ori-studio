@@ -12,8 +12,8 @@ import type {
   OristudioCpFold3dTolerances,
   OristudioCpFolded3dAuxLines,
   OristudioCpFolded3dRenderModel,
-} from '../../engine/oristudioCpTypes';
-import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
+} from '../engine/oristudioCpTypes';
+import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
 import { clipToRing, folded3dAuxSlots, ringSegmentsAt } from './folded3dAuxPieces';
 import { DEFAULT_FOLDED_3D_CAMERA } from './folded3dCamera';
 import { folded3dMesh, type Folded3dMesh } from './folded3dMesh';

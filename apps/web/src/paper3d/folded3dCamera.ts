@@ -27,7 +27,7 @@ import type {
   OristudioCpFold3dTolerances,
   OristudioCpFolded3dRenderModel,
   OristudioCpFoldedFigureState,
-} from '../../engine/oristudioCpTypes';
+} from '../engine/oristudioCpTypes';
 import { modelRadius } from './folded3dModelReader';
 
 /**

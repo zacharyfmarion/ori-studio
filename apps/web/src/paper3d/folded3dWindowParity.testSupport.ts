@@ -8,7 +8,7 @@
  * Test support: imported by tests only.
  */
 import { projectVertices, type CameraUniforms, type PaperLineRole, type PaperScene } from '@treemaker/origami-simulator';
-import { folded3dDrawPasses } from '../../simulator/foldedMeshSource';
+import { folded3dDrawPasses } from './foldedMeshSource';
 import type { Folded3dMesh } from './folded3dMesh';
 import { FOLDED_3D_CREASE_DEPTH_BIAS } from './folded3dWindow';
 

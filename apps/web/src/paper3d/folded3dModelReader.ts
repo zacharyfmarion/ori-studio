@@ -23,7 +23,7 @@ import {
   FOLDED_3D_FACE_ATTR_STRIDE,
   FOLDED_3D_PLANE_FRAME_STRIDE,
   type OristudioCpFolded3dRenderModel,
-} from '../../engine/oristudioCpTypes';
+} from '../engine/oristudioCpTypes';
 
 /**
  * A plane's emitted frame.

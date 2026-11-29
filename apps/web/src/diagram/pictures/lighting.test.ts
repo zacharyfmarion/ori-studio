@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folded3dSceneStyleKey } from '../../cp-workspace/folded/folded3dScene';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import { createStep, type DiagramStep, type DiagramStyle } from '../document/diagramDocument';
 import { cpSource, scenePicture } from '../document/diagramSteps.fixtures';
 import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';

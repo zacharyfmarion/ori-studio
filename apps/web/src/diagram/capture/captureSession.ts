@@ -47,7 +47,7 @@ import {
 } from './captureLayerOrder';
 import { foldedMirrorAxes } from './mirrorAxes';
 import type { SanitizeEnv } from '../upload/svgSanitize';
-import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import {
   capture3dPicture,
   captureModel,

@@ -4,7 +4,7 @@ import type {
   CameraUniforms,
   RenderSettings,
 } from '@treemaker/origami-simulator';
-import type { SpatialMeshOrder } from '../cp-workspace/folded/folded3dMaterial';
+import type { SpatialMeshOrder } from './folded3dMaterial';
 import type { SpatialDrawPlane } from './spatialDrawPlan';
 import type { SpatialInkGroup } from './spatialInkPlan';
 

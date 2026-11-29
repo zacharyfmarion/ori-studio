@@ -6,7 +6,7 @@ import {
   type SpatialPlane,
 } from '@oristudio/layer-spread';
 import { prepareSpatialDrawPlan } from './spatialDrawPlan';
-import type { SpatialMeshOrder } from '../cp-workspace/folded/folded3dMaterial';
+import type { SpatialMeshOrder } from './folded3dMaterial';
 
 const plane = (faces: number[], orders: [number, number][]): SpatialPlane => ({
   faces,

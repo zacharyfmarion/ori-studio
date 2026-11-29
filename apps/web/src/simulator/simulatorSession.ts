@@ -11,7 +11,7 @@ import {
   FOLDED_3D_REQUIRED_DEPTH_BITS,
   FoldedMeshSource,
   type Folded3dMeshPayload,
-} from './foldedMeshSource';
+} from '../paper3d/foldedMeshSource';
 import {
   createFramingFollow,
   followFraming,

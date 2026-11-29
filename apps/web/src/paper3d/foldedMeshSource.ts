@@ -9,8 +9,8 @@ import type {
   Folded3dHingeGroup,
   Folded3dRange,
   Folded3dSkin,
-} from '../cp-workspace/folded/folded3dMesh';
-import type { SpatialMeshOrder } from '../cp-workspace/folded/folded3dMaterial';
+} from './folded3dMesh';
+import type { SpatialMeshOrder } from './folded3dMaterial';
 import { renderSpatialMesh } from './spatialMeshRenderer';
 import { prepareSpatialDrawPlan, type SpatialDrawPlane } from './spatialDrawPlan';
 import { prepareSpatialInkPlan, type SpatialInkGroup } from './spatialInkPlan';

@@ -37,9 +37,9 @@ import {
   FOLDED_3D_CREASE_DEPTH_BIAS,
   folded3dFrameFillZoom,
 } from './folded3dWindow';
-import { folded3dDrawPasses } from '../../simulator/foldedMeshSource';
+import { folded3dDrawPasses } from './foldedMeshSource';
 import { UNDETERMINED_FACE_ALPHA } from './folded3dStyle';
-import type { OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
+import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
 

@@ -36,11 +36,11 @@ const mock = vi.hoisted(() => ({
     ),
   },
 }));
-vi.mock('../../store/workspaceStore/simulatorRuntime', () => ({
+vi.mock('../store/workspaceStore/simulatorRuntime', () => ({
   retainSimulatorClient: () => mock.client,
   releaseSimulatorClient: () => {},
 }));
-vi.mock('../../simulator/useSimulatorPerfLog', () => ({
+vi.mock('../simulator/useSimulatorPerfLog', () => ({
   useSimulatorPerfLog: () => {},
 }));
 vi.mock('./folded3dWindow', () => ({

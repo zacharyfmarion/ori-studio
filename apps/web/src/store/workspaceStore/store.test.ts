@@ -142,7 +142,7 @@ import { buildFoldedFigureActions, layerOrderCommand } from '../../cp-workspace/
 import { buildFoldedFigureProperties } from '../../cp-workspace/folded/foldedFigureProperties';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { toast } from 'sonner';
-import { foldedFigureOtherSideCamera } from '../../cp-workspace/folded/folded3dCamera';
+import { foldedFigureOtherSideCamera } from '../../paper3d/folded3dCamera';
 import {
   foldedFigureHandleRefCount,
   releaseFoldedFigureHandle,

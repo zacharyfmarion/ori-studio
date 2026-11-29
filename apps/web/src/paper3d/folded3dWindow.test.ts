@@ -9,17 +9,17 @@ import {
   ORIEDITA_PAPER_FRONT,
   ptToDevicePx,
   type PaperStyle,
-} from '../../lib/paper/paperStyle';
-import { lightVector } from '../../lib/paper/paperStyleResolve';
+} from '../lib/paper/paperStyle';
+import { lightVector } from '../lib/paper/paperStyleResolve';
 import type {
   OristudioCpFolded3dRenderModel,
   OristudioCpFoldedFigureEntry,
-} from '../../engine/oristudioCpTypes';
-import { SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../../lib/simulatorOrbit';
+} from '../engine/oristudioCpTypes';
+import { SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../lib/simulatorOrbit';
 import {
   resetFolded3dRenderModels,
   setFolded3dRenderModel,
-} from './folded3dRenderModels';
+} from '../cp-workspace/folded/folded3dRenderModels';
 import {
   FOLDED_3D_CREASE_DEPTH_BIAS,
   canWindowFolded3dFigure,

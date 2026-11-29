@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FOLDED_3D_CAMERA } from '../../cp-workspace/folded/folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { DEFAULT_DIAGRAM_STYLE, type DiagramCpRender, type DiagramCpScope, type DiagramStep } from '../document/diagramDocument';

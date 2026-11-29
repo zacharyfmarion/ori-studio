@@ -2,7 +2,7 @@ import type { Point as Pair, SpreadInput, Triangle } from '@oristudio/layer-spre
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { foldedDisplayLayers, namedFaces } from './foldedDisplayLayers';
-import { triangulateSpreadFace } from './triangulateSpreadFace';
+import { triangulateSpreadFace } from '../../paper3d/triangulateSpreadFace';
 
 export interface ConnectedSpreadSource {
   input: SpreadInput;

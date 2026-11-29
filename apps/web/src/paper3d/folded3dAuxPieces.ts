@@ -23,7 +23,7 @@ import {
   FOLDED_3D_FACE_ATTR_STRIDE,
   type OristudioCpFolded3dAuxLines,
   type OristudioCpFolded3dRenderModel,
-} from '../../engine/oristudioCpTypes';
+} from '../engine/oristudioCpTypes';
 import type { Vec3 } from '@treemaker/origami-simulator';
 import { cellRing, cellStack, planeFrame } from './folded3dModelReader';
 

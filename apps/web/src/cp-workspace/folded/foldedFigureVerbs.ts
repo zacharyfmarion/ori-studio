@@ -9,7 +9,7 @@ import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, track, trackSpatialSpread
 import { layerOrderOffline, layerOrderReloadAction } from '../../layer-order/engine/layerOrderLoadFailure';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { OristudioCpFigureSolutionStep } from '../../store/workspaceStore/types';
-import type { FoldedFigureCamera } from './folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { foldedFigureCapabilities } from './foldedFigureCapabilities';
 import { foldedFigureGesture } from './foldedFigureGesture';
 import { foldedFigureLayerOrderHold } from './foldedFigureLayerOrderState';

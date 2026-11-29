@@ -1,4 +1,4 @@
-import { DEFAULT_FOLDED_3D_CAMERA } from '../../cp-workspace/folded/folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import { queueStepPoseEdit } from '../capture/stepPoseQueue';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 /**

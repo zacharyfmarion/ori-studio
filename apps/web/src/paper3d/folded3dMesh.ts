@@ -111,7 +111,7 @@ import {
   FOLDED_3D_FACE_ATTR_STRIDE,
   type OristudioCpFolded3dAuxLines,
   type OristudioCpFolded3dRenderModel,
-} from '../../engine/oristudioCpTypes';
+} from '../engine/oristudioCpTypes';
 import { folded3dAuxSlots } from './folded3dAuxPieces';
 import {
   buildFolded3dInk,

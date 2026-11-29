@@ -39,10 +39,10 @@ import {
 import type {
   OristudioCpFold3dTolerances,
   OristudioCpFolded3dRenderModel,
-} from '../../engine/oristudioCpTypes';
-import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
-import { widestPenCssPx } from '../../lib/paper/paperSvg';
-import { folded3dDrawPasses } from '../../simulator/foldedMeshSource';
+} from '../engine/oristudioCpTypes';
+import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
+import { widestPenCssPx } from '../lib/paper/paperSvg';
+import { folded3dDrawPasses } from './foldedMeshSource';
 import { folded3dMesh, type Folded3dMesh } from './folded3dMesh';
 import { folded3dPaperScene, folded3dSceneCamera } from './folded3dScene';
 import { FOLDED_3D_CREASE_DEPTH_BIAS } from './folded3dWindow';

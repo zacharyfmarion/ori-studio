@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cameraUniforms, type CameraUniforms } from '@treemaker/origami-simulator';
 import { folded3dDrawPasses } from './foldedMeshSource';
-import type { Folded3dSkin } from '../cp-workspace/folded/folded3dMesh';
+import type { Folded3dSkin } from './folded3dMesh';
 
 const OPAQUE = { showFaces: true, showEdges: true, faceAlpha: 1 };
 

@@ -64,15 +64,15 @@ import {
   type OristudioCpFold3dTolerances,
   type OristudioCpFolded3dRenderModel,
   type OristudioCpFoldedFigureDisplayStyle,
-} from '../../engine/oristudioCpTypes';
-import type { PaperStyle } from '../../lib/paper/paperStyle';
+} from '../engine/oristudioCpTypes';
+import type { PaperStyle } from '../lib/paper/paperStyle';
 import {
   PAPER_STYLE_POLICIES,
   lightVector,
   surfacePaperStyle,
-} from '../../lib/paper/paperStyleResolve';
-import { widestPenCssPx } from '../../lib/paper/paperSvg';
-import { foldedFigureBox, type FoldedFigureDrawing } from '../adapters/cpFoldedToScene';
+} from '../lib/paper/paperStyleResolve';
+import { widestPenCssPx } from '../lib/paper/paperSvg';
+import { foldedFigureBox, type FoldedFigureDrawing } from '../cp-workspace/adapters/cpFoldedToScene';
 import { toSimBasis, type Folded3dMesh } from './folded3dMesh';
 import { planeFrame } from './folded3dModelReader';
 import { folded3dStylePlan } from './folded3dStyle';

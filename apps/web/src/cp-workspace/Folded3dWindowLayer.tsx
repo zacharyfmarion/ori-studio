@@ -17,16 +17,16 @@ import {
 import { useSettledScale } from './canvasObjects/useSettledScale';
 import { foldedFigureBox } from './adapters/cpFoldedToScene';
 import { useFolded3dAuxLines } from './folded/folded3dAuxLines';
-import { folded3dMesh } from './folded/folded3dMesh';
+import { folded3dMesh } from '../paper3d/folded3dMesh';
 import {
   folded3dFigureModel,
   folded3dFrameFillZoom,
   folded3dWindowRenderSettings,
   folded3dWindowView,
-} from './folded/folded3dWindow';
+} from '../paper3d/folded3dWindow';
 import { subscribeFolded3dOrbitCamera } from './folded/folded3dRuntime';
 import { useObjectPaperStyle } from './paper/objectPaperStyle';
-import { useFolded3dMeshRuntime } from './folded/useFolded3dMeshRuntime';
+import { useFolded3dMeshRuntime } from '../paper3d/useFolded3dMeshRuntime';
 import { useSpatialFoldedMesh } from './folded/useSpatialFoldedMesh';
 import { spatialAmount } from './folded/folded3dSpread';
 import {

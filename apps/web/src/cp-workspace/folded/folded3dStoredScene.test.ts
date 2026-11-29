@@ -26,9 +26,9 @@ import {
   type OristudioCpFoldedFigureEntry,
 } from '../../engine/oristudioCpTypes';
 import { folded3dFigureScene } from './folded3dStoredScene';
-import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from './folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../paper3d/__fixtures__');
 const MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
   readFileSync(join(FIXTURES, 'box_90.rendermodel.json'), 'utf8')
 );

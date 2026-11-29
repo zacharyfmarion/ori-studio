@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   OristudioCpFold3dTolerances,
   OristudioCpFolded3dRenderModel,
-} from '../../engine/oristudioCpTypes';
+} from '../engine/oristudioCpTypes';
 import {
   DEFAULT_FOLDED_3D_CAMERA,
   antipodalCamera,

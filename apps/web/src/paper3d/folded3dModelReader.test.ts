@@ -18,7 +18,7 @@ import {
   FOLDED_3D_CELL_ATTR_STRIDE,
   FOLDED_3D_EDGE_ATTR_STRIDE,
   type OristudioCpFolded3dRenderModel,
-} from '../../engine/oristudioCpTypes';
+} from '../engine/oristudioCpTypes';
 import {
   FOLDED_3D_INK_TOLERANCE_RELATIVE,
   buildFolded3dInk,

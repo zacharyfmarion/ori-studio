@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import fixture from '../../../../../tests/fixtures/fold-angle-3d/spread-strip.render.json';
-import type { OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
+import fixture from '../../../../tests/fixtures/fold-angle-3d/spread-strip.render.json';
+import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import {
   prepareSpatialMaterial,
   spatialMaterialMesh,
@@ -13,7 +13,7 @@ import {
 } from './folded3dSpatialScene';
 import { modelCentroid } from './folded3dModelReader';
 import { toSimBasis } from './folded3dMesh';
-import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
+import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 
 const model = fixture as OristudioCpFolded3dRenderModel;

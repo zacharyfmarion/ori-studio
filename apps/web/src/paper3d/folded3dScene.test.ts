@@ -48,8 +48,8 @@ vi.mock('@treemaker/origami-simulator', async (importOriginal) => {
   };
 });
 
-import { DEFAULT_PAPER_STYLE, type PaperStyle } from '../../lib/paper/paperStyle';
-import { foldedFigureBox } from '../adapters/cpFoldedToScene';
+import { DEFAULT_PAPER_STYLE, type PaperStyle } from '../lib/paper/paperStyle';
+import { foldedFigureBox } from '../cp-workspace/adapters/cpFoldedToScene';
 import {
   FOLDED_3D_CELL_ATTR_STRIDE,
   FOLDED_3D_FACE_ATTR_STRIDE,
@@ -59,7 +59,7 @@ import {
   type OristudioCpFolded3dAuxLines,
   type OristudioCpFolded3dRenderModel,
   type OristudioCpFoldedFigureEntry,
-} from '../../engine/oristudioCpTypes';
+} from '../engine/oristudioCpTypes';
 import { FOLDED_3D_SILHOUETTE_FACTOR, folded3dFrameHalfSide } from './folded3dFrame';
 import { folded3dMesh, type Folded3dMesh } from './folded3dMesh';
 import { cellStack, planeFrame } from './folded3dModelReader';

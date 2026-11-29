@@ -43,9 +43,9 @@ import {
   folded3dLocalFrameSide,
   type FoldedFigureDrawing,
 } from '../adapters/cpFoldedToScene';
-import { folded3dMesh, type Folded3dMeshResult } from './folded3dMesh';
-import { folded3dFigureBoxCssPx, folded3dPaperScene, folded3dSceneCamera } from './folded3dScene';
-import { folded3dFrameRadius, type FoldedFigureCamera } from './folded3dCamera';
+import { folded3dMesh, type Folded3dMeshResult } from '../../paper3d/folded3dMesh';
+import { folded3dFigureBoxCssPx, folded3dPaperScene, folded3dSceneCamera } from '../../paper3d/folded3dScene';
+import { folded3dFrameRadius, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { ensureSpatialSpread, posedSpatialMesh, spatialAmount } from './folded3dSpread';
 import { captureSpatialScene } from '../../layer-spread/spatialCapture';
 import { PAPER_STYLE_POLICIES, surfacePaperStyle } from '../../lib/paper/paperStyleResolve';

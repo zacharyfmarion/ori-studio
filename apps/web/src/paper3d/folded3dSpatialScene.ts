@@ -22,8 +22,8 @@ import {
   type PaperLineRole,
 } from '@treemaker/origami-simulator';
 import type { Folded3dMesh } from './folded3dMesh';
-import type { PaperStyle } from '../../lib/paper/paperStyle';
-import { lightVector } from '../../lib/paper/paperStyleResolve';
+import type { PaperStyle } from '../lib/paper/paperStyle';
+import { lightVector } from '../lib/paper/paperStyleResolve';
 import { intersectInkIntervals, spatialInkOwnership } from './spatialInkOwnership';
 
 interface Corner {

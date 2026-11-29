@@ -27,7 +27,7 @@ import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } fro
 /** The harness: copied from the working copy into the "before" checkout, so both sides check alike. */
 const HARNESS = [
   'apps/web/src/diagram/dataset',
-  'apps/web/src/cp-workspace/folded/folded3dWindowParity.testSupport.ts',
+  'apps/web/src/paper3d/folded3dWindowParity.testSupport.ts',
   'apps/web/src/layer-spread/captureWorker.testSupport.ts',
 ];
 /** App modules the harness needs that a commit older than it lacks. */

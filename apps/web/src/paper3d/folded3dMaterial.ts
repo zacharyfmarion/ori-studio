@@ -16,7 +16,7 @@ import {
 import type {
   OristudioCpFolded3dRenderModel,
   OristudioCpFolded3dAuxLines,
-} from '../../engine/oristudioCpTypes';
+} from '../engine/oristudioCpTypes';
 import { triangulateSpreadFace } from './triangulateSpreadFace';
 import {
   toSimBasis,
@@ -24,7 +24,7 @@ import {
   type Folded3dRange,
 } from './folded3dMesh';
 import { modelCentroid, modelRadius } from './folded3dModelReader';
-import { clampSpatialSpreadAmount } from './spatialSpreadSettings';
+import { clampSpatialSpreadAmount } from '../cp-workspace/folded/spatialSpreadSettings';
 
 export interface SpatialSpreadInput {
   positions: Point3[];

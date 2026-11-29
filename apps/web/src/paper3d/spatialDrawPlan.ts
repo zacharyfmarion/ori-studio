@@ -3,8 +3,8 @@ import {
   spatialVisibility,
   type SpatialPlane,
 } from '@oristudio/layer-spread';
-import type { SpatialMeshOrder } from '../cp-workspace/folded/folded3dMaterial';
-import type { Folded3dRange } from '../cp-workspace/folded/folded3dMesh';
+import type { SpatialMeshOrder } from './folded3dMaterial';
+import type { Folded3dRange } from './folded3dMesh';
 
 export interface SpatialDrawGroup {
   faces: number[];

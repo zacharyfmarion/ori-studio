@@ -5,13 +5,13 @@ import {
   releaseSimulatorClient,
   retainSimulatorClient,
   type SimulatorClient,
-} from '../../store/workspaceStore/simulatorRuntime';
+} from '../store/workspaceStore/simulatorRuntime';
 import {
   beginCameraMessage,
   endCameraMessage,
   recordSimulatorProbe,
-} from '../../simulator/simulatorPerfProbe';
-import { useSimulatorPerfLog } from '../../simulator/useSimulatorPerfLog';
+} from '../simulator/simulatorPerfProbe';
+import { useSimulatorPerfLog } from '../simulator/useSimulatorPerfLog';
 import { folded3dMeshPayload } from './folded3dWindow';
 import type { Folded3dMesh } from './folded3dMesh';
 

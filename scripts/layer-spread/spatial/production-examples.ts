@@ -2,17 +2,17 @@ import {
   ensureSpatialSpread,
   posedSpatialMesh,
 } from '../../../apps/web/src/cp-workspace/folded/folded3dSpread';
-import { folded3dMesh } from '../../../apps/web/src/cp-workspace/folded/folded3dMesh';
+import { folded3dMesh } from '../../../apps/web/src/paper3d/folded3dMesh';
 import { spatialSpreadFromPercent, spatialSpreadPercent } from '../../../apps/web/src/cp-workspace/folded/spatialSpreadSettings';
 import {
   folded3dSceneCamera,
   folded3dPaperScene,
-} from '../../../apps/web/src/cp-workspace/folded/folded3dScene';
+} from '../../../apps/web/src/paper3d/folded3dScene';
 import {
   folded3dMeshPayload,
   folded3dWindowRenderSettings,
-} from '../../../apps/web/src/cp-workspace/folded/folded3dWindow';
-import { FoldedMeshSource } from '../../../apps/web/src/simulator/foldedMeshSource';
+} from '../../../apps/web/src/paper3d/folded3dWindow';
+import { FoldedMeshSource } from '../../../apps/web/src/paper3d/foldedMeshSource';
 import { captureSpatialScene } from '../../../apps/web/src/layer-spread/spatialCapture';
 import {
   surfacePaperStyle,
@@ -23,9 +23,9 @@ import { paperSceneSvgBody } from '../../../apps/web/src/lib/paper/paperSvg';
 import {
   DEFAULT_FOLDED_3D_CAMERA,
   antipodalCamera,
-} from '../../../apps/web/src/cp-workspace/folded/folded3dCamera';
+} from '../../../apps/web/src/paper3d/folded3dCamera';
 import type { OristudioCpFold3dStepResult } from '../../../apps/web/src/engine/oristudioCpTypes';
-import type { Folded3dMesh } from '../../../apps/web/src/cp-workspace/folded/folded3dMesh';
+import type { Folded3dMesh } from '../../../apps/web/src/paper3d/folded3dMesh';
 
 const params = new URLSearchParams(location.search);
 const size = Math.max(128, Math.min(1600, Number(params.get('size')) || 480));
@@ -220,7 +220,7 @@ safely(load(initialModel));
 Object.assign(window, {
   checkSpatialPixels: async () => {
     const { projectSpatialMesh } =
-      await import('../../../apps/web/src/cp-workspace/folded/folded3dSpatialScene');
+      await import('../../../apps/web/src/paper3d/folded3dSpatialScene');
     const { pickSpread, barycentric } = await import('@oristudio/layer-spread');
     const mesh = posedSpatialMesh(figure(), data.render, null)!;
     const view = folded3dSceneCamera(camera, mesh, size);

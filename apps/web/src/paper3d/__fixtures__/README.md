@@ -15,7 +15,7 @@ in what the kernel emits.
 
 ```sh
 cargo run -p oristudio-cp --release --example fold3d_render_model -- \
-    --out apps/web/src/cp-workspace/folded/__fixtures__
+    --out apps/web/src/paper3d/__fixtures__
 ```
 
 The example is the only producer. It reads the committed `.fold` fixtures

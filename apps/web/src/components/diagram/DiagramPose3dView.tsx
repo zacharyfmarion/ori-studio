@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OrbitView } from '@treemaker/origami-simulator';
-import { folded3dFrameRadius, type FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
-import { folded3dMesh } from '../../cp-workspace/folded/folded3dMesh';
+import { folded3dFrameRadius, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import { folded3dMesh } from '../../paper3d/folded3dMesh';
 import {
   folded3dFrameFillZoom,
   folded3dWindowRenderSettings,
   folded3dWindowView,
-} from '../../cp-workspace/folded/folded3dWindow';
-import { useFolded3dMeshRuntime } from '../../cp-workspace/folded/useFolded3dMeshRuntime';
+} from '../../paper3d/folded3dWindow';
+import { useFolded3dMeshRuntime } from '../../paper3d/useFolded3dMeshRuntime';
 import type { DiagramPoseSpatialView } from '../../diagram/capture/useDiagramLinkedPose';
 import type { DiagramStyle } from '../../diagram/document/diagramDocument';
 import { diagramPaperStyle } from '../../diagram/pictures/diagramPaperStyle';

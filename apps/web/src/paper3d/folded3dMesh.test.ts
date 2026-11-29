@@ -64,7 +64,7 @@ import {
   FOLDED_3D_EDGE_UNKNOWN,
   FOLDED_3D_FACE_ATTR_STRIDE,
   type OristudioCpFolded3dRenderModel,
-} from '../../engine/oristudioCpTypes';
+} from '../engine/oristudioCpTypes';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
 

@@ -35,7 +35,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { resetFolded3dAuxLinesSync } from '../../store/workspaceStore/folded3dAuxLinesSync';
 import { cpOverlayViewStore } from '../cpOverlayViewStore';
 import { resetFolded3dAuxLines, setFolded3dAuxLines } from './folded3dAuxLines';
-import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from './folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
 import { resetFolded3dRenderModels, setFolded3dRenderModel } from './folded3dRenderModels';
 import { folded3dFigureScene, folded3dStoredSceneInCssPx } from './folded3dStoredScene';
 import { foldedFigureExportDocument } from './foldedFigureExport';
@@ -78,7 +78,7 @@ type Entry = OristudioCpFoldedFigureEntry;
 const t = ((_key: string, fallback: string, options?: Record<string, unknown>) =>
   fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name]))) as unknown as TFunction;
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../paper3d/__fixtures__');
 const RENDER_MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
   readFileSync(join(FIXTURES, 'hinge_90.rendermodel.json'), 'utf8')
 );

@@ -4,8 +4,8 @@ import {
   spatialInkOwnership,
 } from './spatialInkOwnership';
 import type { SpatialMeshOrder } from './folded3dMaterial';
-import { prepareSpatialDrawPlan } from '../../simulator/spatialDrawPlan';
-import { prepareSpatialInkPlan } from '../../simulator/spatialInkPlan';
+import { prepareSpatialDrawPlan } from './spatialDrawPlan';
+import { prepareSpatialInkPlan } from './spatialInkPlan';
 
 const order: SpatialMeshOrder = {
   planes: [[0, 1], [2]].map((faces) => ({

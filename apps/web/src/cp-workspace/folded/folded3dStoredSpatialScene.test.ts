@@ -7,8 +7,8 @@ import {
   FOLDED_3D_LOCAL_CENTER,
   folded3dLocalFrameSide,
 } from '../adapters/cpFoldedToScene';
-import { folded3dFrameRadius } from './folded3dCamera';
-import { folded3dMesh } from './folded3dMesh';
+import { folded3dFrameRadius } from '../../paper3d/folded3dCamera';
+import { folded3dMesh } from '../../paper3d/folded3dMesh';
 import {
   folded3dFigureScene,
   folded3dStoredSceneInCssPx,

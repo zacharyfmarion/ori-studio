@@ -1,6 +1,6 @@
-import type { SpatialMeshOrder } from '../cp-workspace/folded/folded3dMaterial';
+import type { SpatialMeshOrder } from './folded3dMaterial';
 import type { SpatialDrawPlane } from './spatialDrawPlan';
-import { spatialInkOwnership } from '../cp-workspace/folded/spatialInkOwnership';
+import { spatialInkOwnership } from './spatialInkOwnership';
 
 type Range = { start: number; count: number };
 export interface SpatialInkOwner {
