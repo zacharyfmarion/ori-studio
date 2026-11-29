@@ -186,7 +186,7 @@ pub(crate) fn before_order(
         .binary_search_by_key(&parts.root, |f| f.id)
         .map_err(|_| FoldRefusal::UnknownRoot { face: parts.root })?;
 
-    let topology = Topology::build(parts)?;
+    let topology = Topology::build(parts.pattern())?;
 
     on_the_sheet(parts)?;
     crate::crease_marks::check(parts)?;

@@ -20,13 +20,14 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
 
-use oristudio_geometry::{Line, convex};
+use oristudio_geometry::Line;
 use oristudio_layer_order::{CheckReport, ConstraintProblem, FoldedView, LayerOrder, check};
 
 use crate::crease_marks::{self, CreaseMark};
+use crate::fold::layers::Layers;
 use crate::isometry::Isometry;
 use crate::numerics::TOL;
-use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, VertexId};
+use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, Pattern, VertexId};
 use crate::refusal::FoldRefusal;
 use crate::sheet::Sheet;
 use crate::view::{StartSide, View};
@@ -57,6 +58,17 @@ pub struct StateParts {
     /// Partial creases (`crate::crease_marks`): beside the face graph, not
     /// in it.
     pub marks: Vec<CreaseMark>,
+}
+
+impl StateParts {
+    /// The crease pattern these parts hold, borrowed.
+    pub(crate) fn pattern(&self) -> Pattern<'_> {
+        Pattern {
+            vertices: &self.vertices,
+            creases: &self.creases,
+            faces: &self.faces,
+        }
+    }
 }
 
 /// The derived `Debug`, except that no marks print nothing: a state without
@@ -332,10 +344,7 @@ impl State {
     /// The face whose sheet polygon contains `p` by more than the tolerance;
     /// none off the sheet or on a crease.
     pub fn face_at(&self, p: Point) -> Option<FaceId> {
-        let mut hits = (0..self.parts.faces.len())
-            .filter(|&f| convex::contains_point(&self.sheet_polygon(f), p, TOL));
-        let first = hits.next()?;
-        hits.next().is_none().then_some(self.parts.faces[first].id)
+        Layers::face_position_at(self, p).map(|f| self.parts.faces[f].id)
     }
 
     /// The model-frame image of a sheet point inside a face.
@@ -348,15 +357,7 @@ impl State {
     /// the tolerance, top first (in the model frame). None when the order
     /// does not stack them strictly, which a valid state never does.
     pub fn stack_at(&self, p: Point) -> Option<Vec<FaceId>> {
-        let faces: Vec<FaceId> = self
-            .parts
-            .faces
-            .iter()
-            .zip(&self.derived.geometry.images)
-            .filter(|(_, image)| convex::contains_point(image, p, TOL))
-            .map(|(face, _)| face.id)
-            .collect();
-        sort_top_first(&faces, &self.parts.order)
+        Layers::stack_at(self, p)
     }
 
     /// The crease whose sheet segment passes through `p`.
@@ -387,7 +388,7 @@ impl State {
     }
 
     pub(crate) fn face_position(&self, id: FaceId) -> Option<usize> {
-        self.parts.faces.binary_search_by_key(&id, |f| f.id).ok()
+        Layers::face_position(self, id)
     }
 
     pub(crate) fn topology(&self) -> &Topology {
@@ -400,11 +401,7 @@ impl State {
 
     /// The face's sheet polygon.
     pub(crate) fn sheet_polygon(&self, f: usize) -> Vec<Point> {
-        self.parts.faces[f]
-            .ring
-            .iter()
-            .map(|v| self.parts.vertices[v.index()])
-            .collect()
+        Layers::sheet_polygon(self, f)
     }
 
     /// The next free face and crease ids.
@@ -442,6 +439,7 @@ pub(crate) fn sort_top_first(faces: &[FaceId], order: &LayerOrder) -> Option<Vec
 mod tests {
     use super::*;
     use crate::sheet::Sheet;
+    use oristudio_geometry::convex;
 
     #[test]
     fn the_flat_sheet_passes_the_gate() {
