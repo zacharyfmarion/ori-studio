@@ -12,13 +12,19 @@
 //! names faces the viewer ([`Upward`], the op's `up`). The view is kept, so
 //! that side faces +z, or −z when the step's view is turned over. Replay has
 //! no camera, so the step records that side; there is no default.
+//!
+//! Import CP after a 3D state lands its root the same way (plan D6,
+//! [`SpatialState::root_laid`]): the imported pattern replaces the model, the
+//! root keeps its place, and its plane becomes the table, by this re-base.
 
 use oristudio_layer_order::LayerOrderBuilder;
 
 use crate::isometry::Isometry;
 use crate::numerics::TOL;
+use crate::pattern::FaceId;
 use crate::refusal::FoldRefusal;
 use crate::state::{Geometry, State, sheet_checks};
+use crate::view::View;
 
 use super::plane::Table;
 use super::pose::{Pose, cross, dot, norm, scale, unit};
@@ -121,57 +127,63 @@ pub(crate) fn landed_root(
             .map(|&p| parts.root_pose.apply2(p)),
     );
     if on_table {
-        Ok((laid(parts, &parts.root_pose)?, None))
-    } else {
-        let up = up.ok_or(SpatialRefusal::NeedsUp)?;
-        let (iso, rebase) = re_base(parts, relative, &table, up)?;
-        Ok((iso, Some(rebase)))
+        return Ok((laid(parts.root, &parts.root_pose)?, None));
     }
+    let up = up.ok_or(SpatialRefusal::NeedsUp)?;
+    let reference = parts
+        .face_at(up.on)
+        .and_then(|id| parts.face_position(id))
+        .ok_or(SpatialRefusal::UpNotInFace { point: up.on })?;
+    let (iso, rebase) = re_base(
+        parts.root,
+        &parts.root_pose,
+        parts.view,
+        &table,
+        relative.isometries[reference].front_up(),
+        up.side,
+    )?;
+    Ok((iso, Some(rebase)))
 }
 
 /// The root's isometry once its pose, on the table within Edit's bars, is
 /// laid exactly on it: what is left of z is rounding.
-fn laid(parts: &SpatialParts, pose: &Pose) -> Result<Isometry, SpatialRefusal> {
+fn laid(root: FaceId, pose: &Pose) -> Result<Isometry, SpatialRefusal> {
     pose.laid_on_table()
         .restrict()
         .filter(|iso| iso.is_rigid(TOL))
-        .ok_or_else(|| FoldRefusal::RootNotRigid { face: parts.root }.into())
+        .ok_or_else(|| FoldRefusal::RootNotRigid { face: root }.into())
 }
 
-/// D5's re-base: the rotation that brings the `up` side of the face at
-/// `up.on` to face the viewer, the least that does, then the lift that puts
-/// the root's plane on z = 0. The viewer looks from +z, or from −z when the
-/// step's view (`parts.view`, which the flat result keeps) is turned over.
-/// Returns the root's isometry in the re-based frame and the re-base itself.
-/// `geometry` is the flat geometry relative to the root.
+/// D5's re-base: the rotation that brings the recorded side of a face lying
+/// in the plane of the root (`root`, at `root_pose`) to face the viewer, the
+/// least that does, then the lift that puts the root's plane on z = 0. The
+/// face shows the root's side when `shows_root_front` (its front looks where
+/// the root's does), and `side` names its side to bring up. The viewer looks
+/// from +z, or from −z when the step's view (`view`, which the flat result
+/// keeps) is turned over. Returns the root's isometry in the re-based frame
+/// and the re-base itself.
 ///
 /// Paper lying level by Edit's bar (`table`) is read as lying exactly level:
 /// it is lifted, or turned over by the half-turn about x when the recorded
 /// side faces away from the viewer, so the turn never comes from rounding in
 /// its normal.
 fn re_base(
-    parts: &SpatialParts,
-    geometry: &Geometry,
+    root: FaceId,
+    root_pose: &Pose,
+    view: View,
     table: &Table,
-    up: Upward,
+    shows_root_front: bool,
+    side: UpSide,
 ) -> Result<(Isometry, Pose), SpatialRefusal> {
-    let reference = parts
-        .face_at(up.on)
-        .and_then(|id| parts.face_position(id))
-        .ok_or(SpatialRefusal::UpNotInFace { point: up.on })?;
-    let turned = if geometry.isometries[reference].front_up() {
-        1.0
-    } else {
-        -1.0
-    };
-    let front = parts.root_pose.rotate([0.0, 0.0, turned]);
-    let recorded = match up.side {
+    let turned = if shows_root_front { 1.0 } else { -1.0 };
+    let front = root_pose.rotate([0.0, 0.0, turned]);
+    let recorded = match side {
         UpSide::Front => front,
         UpSide::Back => scale(front, -1.0),
     };
     // What must come to +z: the recorded side's normal, or, with the view
     // turned over, its opposite, so the recorded side comes to −z.
-    let target = if parts.view.flipped {
+    let target = if view.flipped {
         scale(recorded, -1.0)
     } else {
         recorded
@@ -188,15 +200,48 @@ fn re_base(
         // Not level, so not along z: the axis is zero only for a normal that
         // is not finite.
         let (sin, cos) = (norm(axis), dot(target, z));
-        let axis = unit(axis).ok_or(FoldRefusal::RootNotRigid { face: parts.root })?;
+        let axis = unit(axis).ok_or(FoldRefusal::RootNotRigid { face: root })?;
         Pose::about_line([0.0; 3], axis, cos, sin)
     };
-    let turned_root = rotation.compose(&parts.root_pose);
+    let turned_root = rotation.compose(root_pose);
     let lift = Pose {
         t: [0.0, 0.0, -turned_root.t[2]],
         ..Pose::IDENTITY
     };
     let rebase = lift.compose(&rotation);
-    let iso = laid(parts, &rebase.compose(&parts.root_pose))?;
+    let iso = laid(root, &rebase.compose(root_pose))?;
     Ok((iso, rebase))
+}
+
+impl SpatialState {
+    /// Where the root lies once the model it carries lies flat in the root's
+    /// plane: Import CP after this state (plan D6), whose pattern replaces the
+    /// model while the root keeps its place and its plane becomes the table
+    /// (D5). When the root lies on the table — its plane is the state's
+    /// table plane, by Edit's bars ([`SpatialState::table`]) — its pose is
+    /// laid exactly on it and `up` is not read. Otherwise the frame is
+    /// re-based as the return to flat re-bases it: the side of the root face
+    /// that `up` names comes to face the viewer, +z, or −z when the view is
+    /// turned over; with no `up` it is refused ([`SpatialRefusal::NeedsUp`]).
+    ///
+    /// Returns the root's isometry in the landed frame and the re-base, model
+    /// frame to model frame, when there was one.
+    pub(crate) fn root_laid(
+        &self,
+        up: Option<UpSide>,
+    ) -> Result<(Isometry, Option<Pose>), SpatialRefusal> {
+        let parts = self.parts();
+        let root = self
+            .face_position(parts.root)
+            .ok_or(FoldRefusal::UnknownRoot { face: parts.root })?;
+        let table = self.table();
+        if table.is_some() && table == self.plane_of().get(root).copied() {
+            return Ok((laid(parts.root, &parts.root_pose)?, None));
+        }
+        let side = up.ok_or(SpatialRefusal::NeedsUp)?;
+        let table = Table::of(&parts.vertices);
+        // The side `up` names is the root's own.
+        let (iso, rebase) = re_base(parts.root, &parts.root_pose, parts.view, &table, true, side)?;
+        Ok((iso, Some(rebase)))
+    }
 }
