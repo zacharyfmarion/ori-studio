@@ -796,6 +796,28 @@ fn a_graze_in_its_own_plane_crosses_however_little_paper_it_shares() {
         let stacked = |yes: bool| Some(if yes { Seen::Stacked } else { Seen::Flush });
         assert_eq!(seen(1.0), stacked(depth > 1e-5), "{depth:e}");
         assert_eq!(shared(1.0), stacked(depth > 0.0), "{depth:e}");
+        // A check that missed the graze would not pass the comparison in
+        // Fold's band either: with its spans dropped, the poses sharing paper
+        // under Edit's bar lie outside every span. For the graze that never
+        // shares as much as the bar, nothing else gives it away.
+        if stops {
+            let (mut traced, sampled) =
+                crate::compare::run(&motion, crate::POSES, &FOLD).expect("ran");
+            for pair in &mut traced.pairs {
+                pair.spans.clear();
+            }
+            traced.verdict.crossing = None;
+            let tally = crate::compare::tally(&motion, &traced, &sampled, &label, &FOLD);
+            let under_bar = tally
+                .sampled_only
+                .iter()
+                .filter(|d| d.note.contains("under Edit's bar"))
+                .count();
+            assert!(under_bar > 0, "{label}: {}", tally.summary());
+            if depth < 1e-5 {
+                assert_eq!(tally.bugs(), under_bar, "{label}: {}", tally.summary());
+            }
+        }
     }
 }
 
