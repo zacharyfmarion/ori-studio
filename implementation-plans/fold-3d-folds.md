@@ -690,7 +690,17 @@ state looks clean, and paper can't do that.
   landing never sees the overlap: rounding to the nearest unit could land up
   to 8.7e-10 rad past an edge-on stop, which the arrival rule refuses
   (#668's review). Short of contact by under 2 units, the paper still
-  touches within TOL.
+  touches within TOL. So a contact that is not face on stops one unit short
+  of it: case 8's turn of exactly 45°, the flap standing at 135° with its edge
+  on the base, used to be made and is now refused, its fix one unit back
+  (#677). A stop within a thousandth of a unit counts as on it (`ON_A_UNIT`),
+  since stops on a whole unit (a hinge's limit, a half turn) come out of the
+  closed form a few ulps either side, and native and wasm differed there.
+- **No fold has reached an edge-on stop** (#677): that needs carried paper
+  turning in a plane perpendicular to ℓ beside staying paper in that plane,
+  and no campaign, search or hand-built layout produced one. The mapping
+  (edge on is `edge_on_contact`, one unit back) is pinned by a unit test fed
+  real crossings, not through a fold.
 - **Cost, measured in Phase 0** (the owner's condition: "when feasible from a
   performance perspective"). On a flat parent the check can never find a
   crossing, since every face lies in a plane through ℓ, so flat-only use costs
@@ -706,11 +716,13 @@ decided at TOL with refusal bands. Native and wasm differ in the last bits (37
 of 140 motions), while V8 and JavaScriptCore agree on all of them; replay runs
 in wasm, so engine digests that include motion are taken in wasm, or the
 engine moves to a shared libm. The random 3D campaign's digest is native so
-far; when the motion joins the fold, a sample of that campaign runs in wasm
-too and every verdict must match native's. D12 carries a constraint the
-motion relies on: Edit's angle bar times the largest face (1.4 × 1e-7) must
-stay below TOL (1e-6), or crossings deeper than TOL could hide inside Edit's
-coplanar band.
+far. With the motion in the fold, a sample of that campaign runs in wasm too
+and every verdict must match native's (#677: `wasm-pack test --node --release
+crates/oristudio-fold --features kernel --test spatial_fold_campaigns`, by
+hand; no CI job runs it, so it runs again before the final PR). D12 carries
+a constraint the motion relies on: Edit's angle bar times the largest face
+(1.4 × 1e-7) must stay below TOL (1e-6), or crossings deeper than TOL could
+hide inside Edit's coplanar band.
 
 **Landing and ordering.**
 
@@ -896,6 +908,37 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
   M_ref. Flat states never reach this code, so every flat fs1, saved `expect`,
   card cache and Diagram link stays valid.
 - `FOLD_ENGINE_VERSION` stays 8: no existing input lands differently.
+- **As built (#676):**
+  - The engine's scene is `FoldStateScene = FoldScene | FoldPlacedScene`,
+    tagged by `spatial`; `FoldScene` keeps meaning the flat scene, and its
+    flat consumers fail closed on a 3D one.
+  - `opposite_direction` and `stop_at` carry an optional `to: {kind, angle}`
+    for a fold that stands: the op the fix stores (its other direction at
+    2ρ − target, its stop at ρ ± turn). A line fold stores `stop_at.turn` as
+    its angle. Neither has a button until the fold angle control (D7,
+    Phase 3): today's other-way verb keeps the angle, which for a fold that
+    stands would store the wrong one.
+  - The key check covers every op kind's top-level keys; nested values
+    (`line`, `seed`, `landing`, `extent`) are still read by serde unchecked.
+  - Along a crease, an angle makes a fold that stands, 180° included: it
+    turns the flap at `on` and reads `landing` (outer or tucked, as the
+    order chooser offered), not the stored `moving`, `seed`, `closure` or
+    `placement`. "No angle, or 180, takes today's path" holds for line folds.
+    Checking that a stored `moving` agrees with `on` needs the flap
+    `crease_fold_on` computes in `spatial/fold/` (checklist).
+  - Until the plane view (Phase 2), a 3D parent also refuses tucks
+    (`landing: against`, and a partial-turn tuck), axiom lines, Unfold and
+    Refold as `placed_parent`, and a model line or `side` as
+    `invalid_input`. Unfold and Refold are flat ops along a crease; a fold
+    that stands set to 0° or 180° should do their work on a 3D state, which
+    no test shows yet. Analyse, action, depth choices, cross-section and
+    axiom candidates refuse a 3D parent until `spatial/fold/` answers them.
+  - Repeat's preparation refuses a 3D scene (`repeat_placed`) until the
+    client greys it out. A fold short of flat on a flat parent has one order
+    (`OrderSelection::unique(None)`); on a 3D parent the chooser refuses as
+    `placed_parent` until its port.
+  - The engine's `ReturnRefusal::code()` still says `return_invalid_state`
+    for the 3D refusal; the wire maps it to its own code (`wire.rs:1171`).
 
 ### Document and compatibility
 
@@ -960,13 +1003,21 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
   `DiagramPose3dView`. Until then `readFoldStepCapture`
   (`diagram/fold/foldStepCapture.ts`) returns `{status: 'unknown', why:
   'placed'}` and the pull's toast says which steps were left out; never a flat
-  picture.
+  picture. As built (#676) it answers `placed` when either side is 3D: the
+  "before" of a 3D fold made from a flat state too (its words need the
+  child's frame, and partial-fold sentences come in Phase 3), and the "after"
+  of a flat step folded from a 3D state. The pull still counts 3D steps among
+  its generic failures; only the single-step notice names the reason.
 - **FOLD export.** Today's step frames claim `2D` and `nonSelfIntersecting`
   (`oristudio-fold/src/fold_file.rs:92-101`). Phase 4 writes 3D step frames in
   `folding3d/interchange.rs`'s conventions: `3D`, `[x,y,z]`, signed
   `edges_foldAngle`, `faceOrders` for coplanar pairs only, a 3×4 matrix key,
   marker schema 2, never `nonSelfIntersecting`. Until then export is disabled
-  with a hint on a path holding a 3D state (`fold/foldActions.ts`).
+  with a hint on a path holding a 3D state (`fold/foldActions.ts`). That hint
+  is not built yet: the bridge throws `placed_parent` for the FOLD export and
+  Send to Edit on a 3D state, and the hand-offs (`fold/io/foldHandOffs.ts`)
+  do not catch it, so the rejection likely goes unhandled (read, not run;
+  reachable today only by opening a file with angled steps).
 - **Send to Edit.** The crease pattern Fold's gate admitted: open creases go
   as Red1/Blue2 `with_fold_magnitude` (`oristudio-cp/src/geometry/line_segment.rs:378`,
   beside `kernel_segment`, `oristudio-fold/src/kernel.rs:167-177`), through
@@ -1031,6 +1082,12 @@ against `main` for this feature.
   runs on pull requests into any branch (`.github/workflows/ci.yml` has no
   branch filter), so every PR gets the full `web-client` and `native-oracle`
   jobs.
+- **One review and one fix per PR** (owner, 2026-11-29: "can we only do one
+  round of reviewing and fixing going forward? This is eating up an
+  inordinate amount of tokens"). After the fix I read it against the review's
+  findings and merge on green CI; PRs that land together are first tested
+  merged, locally. What the fix leaves open goes on this checklist, not into
+  another round.
 - **No previews until the end:** `deploy-pr-preview.yml` builds only pull
   requests into `main`, so browser checks on the way run locally (the dev
   server and the Browser pane), and the final PR's preview is what the owner
@@ -1281,9 +1338,9 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] Validity 1–8b, the 3D state's refusal codes (#669); the fold's codes
   (#673)
 - [x] Motion (per D1′): the exact check (#668)
-- [ ] Motion wired into the fold: named case 11, one stop rule shared with
+- [x] Motion wired into the fold: named case 11, one stop rule shared with
   the angular rule, the reach each way, the detent, the turn swept the way
-  its hinge ended, a campaign sample in wasm
+  its hinge ended, a campaign sample in wasm (#677; `angular.rs` deleted)
 - [ ] Sliding per sheet: the departure rule's sliding pairs move into the
   motion check
 - [ ] Order chooser on 3D parents: the placement search on a flat landing's
@@ -1291,19 +1348,22 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] Precrease and Divide line on 3D parents, on the plane view (D6)
 - [x] `spatial` payload in `KernelFrame`, `validate()`d; flat fields empty;
   the two chirality pins (#675)
-- [ ] Bridge routing, `Held` enum, wire with key check, summary, fs1; Turn
-  over and Rotate on 3D states; the scene union in TypeScript
+- [x] Bridge routing, `Held` enum, wire with key check, summary, fs1; Turn
+  over and Rotate on 3D states; the scene union in TypeScript (#676)
 - [ ] The reach each way and the detent across the wire
 - [x] Document `angle`, `on` and `up`: reader, writer, locking, fh1 (#666)
 - [x] Return from and to 3D states; Import CP after a 3D state, re-based (D6)
   (#672)
 - [x] Equivalence test; random 3D campaign through Edit's gate and the
   thick-layer oracle (#673)
-- [ ] From the wave 2 reviews: a campaign draw with carried paper in a plane
+- [x] From the wave 2 reviews: a campaign draw with carried paper in a plane
   through ℓ (the random campaign never builds one); the plane's own movers
   past a half turn; a carried face straddling ℓ; #673's states through
   `payload::checked`; pin 1 with a stored root pose; #668's three loose
-  edge-on tests tightened
+  edge-on tests tightened (#677)
+- [ ] From wave 3: a fold that stands checks its stored `moving` against the
+  flap at `on`; Unfold and Refold's work on a 3D state shown through a fold
+  that stands (or ported)
 
 ### Phase 2 — the 3D pane
 - [ ] (D8) Core moved to `paper3d/`; `useOrbitCamera` extracted; core options
@@ -1318,7 +1378,10 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] Picks on the 3D model: placed map, visible landmarks, plane-scoped snapping
 - [ ] Layer spread on 3D states through the core's spatial spread (D17)
 - [ ] Main-thread fallback; frame rate measured near 4,096 faces
-- [ ] A 3D scene of a deep stack measured in wasm against the core's budgets
+- [ ] A 3D scene of a deep stack measured in wasm against the core's budgets;
+  the 3D fold at the face cap measured in wasm (0.55 s natively, nearly all
+  of it the landing and Edit's gate)
+- [ ] Tucks and axiom lines on 3D parents, on the plane view
   (1.49M stacked pairs on one digest-sample state); Edit's `stack_of` made
   faster with the same output if it shows
 
@@ -1331,10 +1394,14 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] Tool gating in the rail and `selectTool`; refusals with fixes; Repeat
   refuses a range through a 3D state
 - [ ] CP-pane angle strokes; strip cards; badges, Step pane, sentences (8 locales)
-- [ ] Send to Edit with magnitudes
+- [ ] Send to Edit with magnitudes; until then, Send to Edit and FOLD export
+  on a 3D state answer with the hint, never an unhandled rejection
 - [ ] Analytics: `fold_angle`, `fold_plane`, `fold 3d view shown`, `fold view orbited`
 
 ### Phase 4 — Diagram and FOLD in 3D
-- [ ] `folded-3d` fold-step renders; capture from the `spatial` payload
+- [ ] `folded-3d` fold-step renders; capture from the `spatial` payload; a
+  pull's notice names the 3D steps it left out
 - [ ] Pose orbit through `DiagramPose3dView`
 - [ ] 3D FOLD step frames
+- [ ] Before the final PR: the native-against-wasm campaign comparison, run
+  by hand
