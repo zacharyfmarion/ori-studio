@@ -11,10 +11,12 @@
 //! placement (validity 1 to 4, inside `Admitted::new`), and those of the
 //! record itself (an order naming a face that is not there, a pair across
 //! planes, a pair of faces that do not overlap), which say nothing about
-//! where the paper is.
+//! where the paper is. Every state the gate makes has its scene's payload
+//! built and checked too (`payload`).
 
 #![cfg(feature = "kernel")]
 
+mod payload;
 mod support;
 mod thick;
 
@@ -195,7 +197,8 @@ fn oracle(parts: &SpatialParts, poses: &[Pose], planes: &[usize]) -> thick::Real
     thick::realise(parts, poses, planes)
 }
 
-/// A state the gate must make; the oracle realises it too.
+/// A state the gate must make; the oracle realises it too, and its scene's
+/// payload holds.
 fn admitted(parts: SpatialParts, case: &str) -> SpatialState {
     let state = SpatialState::make(parts)
         .unwrap_or_else(|e| panic!("{case}: refused as {}: {e}", e.code()));
@@ -205,6 +208,7 @@ fn admitted(parts: SpatialParts, case: &str) -> SpatialState {
         "{case}: the oracle disagrees: {:?}",
         realised.problems
     );
+    payload::checked(&state, case);
     state
 }
 
@@ -230,12 +234,17 @@ fn refused_placed(parts: SpatialParts, case: &str) -> SpatialRefusal {
 }
 
 /// The gate's verdict on a state it places: made, or the code it is refused
-/// with. The oracle agrees either way.
+/// with. The oracle agrees either way, and a state made has its scene's
+/// payload checked.
 fn verdict(parts: SpatialParts, case: &str) -> Result<(), &'static str> {
     let placed = Admitted::new(parts.clone())
         .unwrap_or_else(|e| panic!("{case}: refused before its order: {e}"));
     let realised = oracle(placed.parts(), placed.poses(), placed.plane_of());
-    let made = SpatialState::make(parts).map(|_| ()).map_err(|e| e.code());
+    let made = SpatialState::make(parts)
+        .map(|state| {
+            payload::checked(&state, case);
+        })
+        .map_err(|e| e.code());
     assert_eq!(
         made.is_ok(),
         realised.is_clean(),
@@ -1513,6 +1522,7 @@ fn a_raised_flap_set_back_flat_is_the_flat_state() {
             Ok(Normalised::Spatial(state)) => {
                 let realised = oracle(state.parts(), state.poses(), state.plane_of());
                 assert!(realised.is_clean(), "{:?}", realised.problems);
+                payload::checked(&state, "raised, normalised");
             }
             other => panic!("{letter:?}: {other:?}"),
         }
