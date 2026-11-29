@@ -547,10 +547,8 @@ fn case_08_a_standing_flap_with_its_edge_folded_in_folds_down_until_the_edge_tou
     let stop = the_stop(parent, &down(90.0), 45f64.to_radians(), "down");
     assert!(!stop.edge_on);
     assert_eq!(stop.faces, [strip, face(&state, [0.5, 0.5])]);
-    assert!(
-        [units(45.0) - 2, units(45.0) - 1].contains(&i64::from(stop.detent)),
-        "{stop:?}"
-    );
+    // On a whole unit, so one unit back from it, whatever its last bits.
+    assert_eq!(i64::from(stop.detent), units(45.0) - 1, "{stop:?}");
 
     let landed = folded(parent, &at_detent(&down(90.0), &stop), "down to the detent");
     assert_eq!(landed.report.carried, vec![strip]);
@@ -809,10 +807,8 @@ fn case_10_edits_strip_and_its_variants() {
                 let SpatialRefusal::SweepsThroughPaper { turn, .. } = refused.refusal else {
                     unreachable!()
                 };
-                assert!(
-                    [units(135.0) - 2, units(135.0) - 1].contains(&i64::from(turn)),
-                    "{name}: {turn}"
-                );
+                // A contact on a whole unit: one unit back from it.
+                assert_eq!(i64::from(turn), units(135.0) - 1, "{name}");
                 assert!(
                     refused.fixes.contains(&Fix::StopAt { turn }),
                     "{name}: {:?}",
@@ -982,14 +978,15 @@ fn case_11_a_carried_flap_sweeping_through_a_standing_wall_is_stopped_where_it_m
 
 /// The detent of a contact (plan, "The detent"): rounded toward the start,
 /// then one unit further back, so a stop just past a unit boundary has its
-/// detent one unit short of the boundary and a stop just short of one two
-/// units short. Case 11's sheet with the base folded on x = c, c moved by
-/// parts in 10¹² so that the strip meets the wall a thousandth of a unit past,
-/// then short of, the unit nearest case 11's stop (the contact in closed form:
+/// detent one unit short of the boundary, a stop just short of one two units
+/// short, and a stop on one, give or take rounding (`ON_A_UNIT`), one unit
+/// short. Case 11's sheet with the base folded on x = c, c moved by parts in
+/// 10¹¹ so that the strip meets the wall a hundredth of a unit past, short of
+/// and on the unit nearest case 11's stop (the contact in closed form:
 /// a cos φ + b sin φ = 0.75 − c, for (a, b) the wall's top edge less (c, 0)).
 /// Each way the fold to the detent is made and realised by the oracle, and
-/// every turn past it is refused at it: the unit between the detent and the
-/// stop, and the first unit past the stop.
+/// every turn past it is refused at it: the unit after the detent, and the
+/// first unit past the stop.
 #[test]
 fn a_contact_stop_just_past_or_just_short_of_a_unit_has_its_detent_back_from_it() {
     let lean = std::f64::consts::PI
@@ -1022,7 +1019,11 @@ fn a_contact_stop_just_past_or_just_short_of_a_unit_has_its_detent_back_from_it(
     let state = leaning_wall_on(square());
     let parent = FoldParent::Spatial(&state);
     let nearest = units_of(contact(0.7)).round();
-    for (case, offset, back) in [("just past", 0.001, 1.0), ("just short", -0.001, 2.0)] {
+    for (case, offset, back) in [
+        ("just past", 0.01, 1.0),
+        ("just short", -0.01, 2.0),
+        ("on it", 0.0, 1.0),
+    ] {
         let target = nearest + offset;
         let c = line_for(target);
         let op = SpatialFold::new([0.5, 0.5], x_eq(c), Side::Positive, Valley, turn(90.0));

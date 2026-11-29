@@ -1141,3 +1141,132 @@ fn the_fold_by_any_turn_agrees_with_the_reach_each_way_on_a_sample() {
 fn the_fold_by_any_turn_agrees_with_the_reach_each_way_on_the_campaign() {
     assert_reach(&reach_property(400));
 }
+
+// ---------------------------------------------------------------------------
+// Native against wasm (plan, "Determinism")
+// ---------------------------------------------------------------------------
+
+/// How many sequences per seed the wasm comparison folds: about 600 folds.
+const WASM_SAMPLE: u64 = 24;
+
+/// The random 3D campaign's kind of folds over the first `sequences`
+/// sequences per seed (the same draws as `random_3d`, none of its checks),
+/// each chain drawn from a generator of its own, so that a chain that goes
+/// another way in one build leaves the rest as they were: one line each,
+/// where, the draw, its line's bits, the outcome (its code, or a digest of
+/// the state made), and the reach the fold's way has, its stop's exact angle
+/// in bits, its detent and its faces. Native and wasm print the same lines
+/// when every state, verdict and stop angle agrees, to the bit.
+fn verdict_lines(sequences: u64) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut chain = 0u64;
+    campaign(sequences, |seed, sequence, step| {
+        let (Op::Fold(op), Outcome::Landed(_)) = (&step.op, &step.outcome) else {
+            return;
+        };
+        chain += 1;
+        let mut rng = Rng::new(0x3d_3d_3d ^ chain.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        if !rng.chance(0.25) {
+            return;
+        }
+        let Some(raise) =
+            SpatialFold::from_plain(&step.parent, op, drawn_turn(&mut rng, 1.0, 179.0))
+        else {
+            return;
+        };
+        let Ok(landed) = FoldParent::Flat(&step.parent).fold(&raise) else {
+            return;
+        };
+        let Normalised::Spatial(mut state) = landed.state else {
+            return;
+        };
+        let mut depth = 0;
+        for draw in 1..=8 {
+            if depth == 3 {
+                break;
+            }
+            let Some(Drawn { kind, op, .. }) = drawn_fold(&state, &mut rng) else {
+                continue;
+            };
+            let at = format!("{seed} {sequence} {} {draw} {kind}", step.parent.step() + 1);
+            let Ok(op) = op else {
+                lines.push(format!("{at}: not a fold"));
+                continue;
+            };
+            let at = format!(
+                "{at} line {:016x} {:016x} {:016x}",
+                op.line.n[0].to_bits(),
+                op.line.n[1].to_bits(),
+                op.line.d.to_bits()
+            );
+            let parent = FoldParent::Spatial(&state);
+            let reach = match parent.reach(&op).way(op.letter) {
+                Ok(way) => match &way.stop {
+                    Some(stop) => format!(
+                        "extent {} stop {:016x} detent {} faces {:?} edge on {}",
+                        way.extent,
+                        stop.angle.to_bits(),
+                        stop.detent,
+                        stop.faces,
+                        stop.edge_on
+                    ),
+                    None => format!("extent {} whole", way.extent),
+                },
+                Err(refused) => format!("refused {}", refused.code()),
+            };
+            match parent.fold(&op) {
+                Ok(landed) => {
+                    depth += 1;
+                    let mut hasher = DefaultHasher::new();
+                    format!("{:?}", landed.report).hash(&mut hasher);
+                    match landed.state {
+                        Normalised::Spatial(next) => {
+                            format!("{:?}", next.parts()).hash(&mut hasher);
+                            lines.push(format!("{at}: made 3D {:016x}; {reach}", hasher.finish()));
+                            state = next;
+                        }
+                        Normalised::Flat {
+                            state: flat,
+                            rebase,
+                        } => {
+                            format!("{:?} {rebase:?}", flat.parts()).hash(&mut hasher);
+                            lines
+                                .push(format!("{at}: made flat {:016x}; {reach}", hasher.finish()));
+                            break;
+                        }
+                    }
+                }
+                Err(refused) => lines.push(format!("{at}: {refused:?}; {reach}")),
+            }
+        }
+    });
+    lines
+}
+
+/// The native side of the wasm comparison: its lines, to diff against the
+/// wasm side's (`wasm-pack test --node --release crates/oristudio-fold
+/// --features kernel --test spatial_fold_campaigns`).
+#[test]
+#[ignore = "the native side of the wasm comparison; run with --release --ignored --nocapture"]
+fn the_random_3d_campaigns_verdicts_native() {
+    let lines = verdict_lines(WASM_SAMPLE);
+    for line in &lines {
+        println!("VERDICT {line}");
+    }
+    println!("VERDICTS {}", lines.len());
+}
+
+/// The wasm side of the comparison, the same lines as the native side's.
+#[cfg(target_arch = "wasm32")]
+mod in_wasm {
+    use wasm_bindgen_test::{console_log, wasm_bindgen_test};
+
+    #[wasm_bindgen_test]
+    fn the_random_3d_campaigns_verdicts_in_wasm() {
+        let lines = super::verdict_lines(super::WASM_SAMPLE);
+        for line in &lines {
+            console_log!("VERDICT {line}");
+        }
+        console_log!("VERDICTS {}", lines.len());
+    }
+}

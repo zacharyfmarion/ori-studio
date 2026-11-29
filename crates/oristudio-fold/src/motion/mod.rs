@@ -55,10 +55,13 @@
 //!   paper may dip into paper and still only touch, which the landing never
 //!   asks; in one plane it is whether the landing would see the paper
 //!   overlap. So an in-plane stop is where the landing would first see an
-//!   overlap, its penetration TOL there (up to rounding), and a fold stopped
-//!   there lands touching, which the landing accepts. Interiors shrunk by
-//!   TOL would share paper only past twice TOL, so a stop read on them came
-//!   after the landing would see an overlap. Every in-plane question asks
+//!   overlap, its penetration TOL there up to rounding: a few ulps either
+//!   side, so the landing can see paper landed exactly at the stop overlap
+//!   by an ulp. The 3D fold lands no further than its stop's detent, a unit
+//!   or two short of the stop, where the paper touches and the landing
+//!   accepts it (`spatial::fold::sweep`). Interiors shrunk by TOL would share
+//!   paper only past twice TOL, so a stop read on them came after the landing
+//!   would see an overlap. Every in-plane question asks
 //!   this one test (`overlap`): the next two rules, and a layer stacked as
 //!   the turn starts. Like the landing's, it asks nothing of the axis. It is
 //!   found exactly across the turn, with no area bar (see "Exactness").
@@ -422,8 +425,9 @@ pub enum Start {
     FaceOn,
     /// Paper turning in the plane it shares with other paper (a plane
     /// perpendicular to the axis, within Edit's bands) slides onto it edge
-    /// on: the overlap test starts to hold there, the penetration exactly
-    /// `tol.shrink`.
+    /// on: the overlap test starts to hold there, the penetration
+    /// `tol.shrink` up to rounding (a few ulps either side; the module's "In
+    /// one plane").
     EdgeOn,
     /// At the edge of a window with nothing there to start it. Never seen in
     /// the comparison with sampling; reported as a stop so paper never passes

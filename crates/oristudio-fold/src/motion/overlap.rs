@@ -22,8 +22,13 @@
 //! area bar.
 //!
 //! Where the test starts to hold, the atom that bound it is zero: the
-//! penetration is the bar there. So a fold stopped at that turn lands with
-//! its paper touching, which the landing accepts.
+//! penetration is the bar there, up to rounding. At the double-precision
+//! stop the landing's own `convex::penetration` comes out within about 1e-16
+//! of the bar either side (TOL − 1.1e-14 to TOL + 1.3e-16 measured), so the
+//! landing can see paper landed exactly there overlap by an ulp. The 3D fold
+//! never lands there: it lands at most at its stop's detent, rounded back
+//! from the stop by a unit or two (`spatial::fold::sweep::detent`), where the
+//! paper touches and the landing accepts it.
 
 use oristudio_geometry::convex::{self, MIN_EDGE};
 

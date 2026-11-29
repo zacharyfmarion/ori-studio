@@ -127,7 +127,13 @@ tuck and the vertex folds (squash, petal fold, rabbit ear, swivel) on it.
   comes apart, a later meeting stopping the fold. A plane within TOL of the
   fold line at every height of its paper is on it; the turn's ends are the
   layer rules'. `check` gives the stop, `trace` every pair's contacts,
-  coincidences and crossing spans.
+  coincidences and crossing spans. The 3D fold (`spatial::fold::sweep`) runs
+  it on every fold, once per located line and direction, over the whole room
+  the fold's hinges allow that way, on the fold's split (Π's moving faces cut
+  along ℓ); it is the fold's one source of stops, and `FoldParent::reach`
+  answers it for both directions of a located line. A stop's detent is the
+  largest turn the fold makes: the coplanar moment to the nearest 1e-7° unit
+  for a face-on stop, otherwise rounded toward the start and one unit back.
 
 Compound folds (plan D4, D15, Phases 9 and 11):
 
@@ -938,20 +944,24 @@ to 7.7. Median / worst, ms:
 | 2,000 | 7.88 / 18.4 | 4.40 / 22.4 | — |
 | 4,096 | 6.60 / 31.0 | 28.3 / 50.4 | — |
 
-Cutting a piece where paper meets at the interiors' own contacts costs up
-to 40% more static tests on the worst motions (and none on the worst stress
-one at 4,096 faces); the same table on the code before that change, run
-minutes earlier at load 2.9–3.4, gave 5.88 / 28.9 and 24.9 / 44.4 at 4,096
-faces. Taking a shared chord of any length as a crossing, rather than one
-longer than TOL, changed no worst motion's static tests or stop, and nor
-did taking shared paper of any area as a crossing in a shared plane,
-naming a tied touch by its ids, or deciding a layer stacked at the start
-by Fold's own overlap test. Nor did asking the landing's own overlap test
-for every in-plane question: the code before it, run straight after this
-table at load 7.7 to 9.4, gave 6.68 / 31.0 and 26.9 / 49.4 at 4,096 faces,
-and every row's worst motion was the same in both runs, with the same
-static tests and stop, but for the stress row at 4,096 faces, whose
-slowest motion was another in each run.
+How the rules now in force came to cost what they do, in the order they
+replaced earlier ones. Cutting a piece where paper meets at the interiors'
+own contacts costs up to 40% more static tests on the worst motions (and
+none on the worst stress one at 4,096 faces); the same table on the code
+before that change, run minutes earlier at load 2.9–3.4, gave 5.88 / 28.9
+and 24.9 / 44.4 at 4,096 faces. Taking a shared chord of any length as a
+crossing between planes, rather than one longer than TOL, changed no worst
+motion's static tests or stop, and nor did naming a tied touch by its ids.
+In one plane every question now asks the landing's own overlap test (a
+penetration past TOL; the module's "In one plane"), which replaced two
+earlier rounds' rules, a crossing in a shared plane taken as shared paper
+of any area and a layer stacked at the start judged by Fold's own overlap
+test; neither those rules nor their replacement changed a worst motion's
+static tests or stop. The code before the landing's test, run straight
+after this table at load 7.7 to 9.4, gave 6.68 / 31.0 and 26.9 / 49.4 at
+4,096 faces, and every row's worst motion was the same in both runs, with
+the same static tests and stop, but for the stress row at 4,096 faces,
+whose slowest motion was another in each run.
 
 It runs once per located line and direction, so no size is out of reach; a
 flat parent's fold never reaches the narrow phase (every face is in a plane

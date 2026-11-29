@@ -95,8 +95,21 @@ impl Stop {
 /// (`face_on`), where the fold lands face on and stacked; otherwise the unit
 /// at or before it, and one unit further back, so the landing never sees the
 /// overlap a stop rounded past it would. Never below 0.
+///
+/// A stop within [`ON_A_UNIT`] of a whole unit is taken to be on it: stops
+/// that lie on one exactly (at a hinge's own limit, at a half turn, among
+/// paper turned by whole units) come out of the closed form a few ulps to
+/// either side, and native and wasm builds differ there in the last bits of
+/// `sin` and `cos`, so the unit at or before the stop would otherwise be one
+/// build's and not the other's (plan, "Determinism").
 pub fn detent(angle: f64, face_on: bool) -> u32 {
     let units = angle.to_degrees() * f64::from(FoldAngle::UNITS_PER_DEGREE);
+    let whole = units.round();
+    let units = if (units - whole).abs() < ON_A_UNIT {
+        whole
+    } else {
+        units
+    };
     let detent = if face_on {
         units.round()
     } else {
@@ -109,6 +122,13 @@ pub fn detent(angle: f64, face_on: bool) -> u32 {
         0
     }
 }
+
+/// How near a whole unit (1e-7°) a stop is taken to be on it, in units: a
+/// thousandth, 1.7e-12 rad. Native and wasm put one stop's angle up to 1.6e-4
+/// units apart on the random 3D campaign's sample (a stop is a closed-form
+/// root of trigonometric terms), so this is six times that, and a
+/// thousandth of the unit the fold rounds to.
+pub const ON_A_UNIT: f64 = 1e-3;
 
 /// The motion of the split `way` about ℓ over `extent` units.
 fn motion_of(split: &Split, parent: &Parent<'_>, turn: &TurnLine, way: Way, extent: u32) -> Motion {
@@ -261,7 +281,8 @@ mod tests {
 
     /// The plan's "The detent": a face-on stop at exactly 135° is
     /// 1_350_000_000; any other is rounded toward the start and one unit
-    /// further back, just past a unit boundary and just short of one alike.
+    /// further back, just past a unit boundary and just short of one alike;
+    /// a stop on a unit, to within rounding either side, is on it.
     #[test]
     fn the_detent_rounds_a_face_on_stop_to_the_nearest_unit_and_any_other_back() {
         let unit = (1e-7f64).to_radians();
@@ -272,13 +293,25 @@ mod tests {
         assert_eq!(detent(at(right - 0.4), true), 1_350_000_000);
         assert_eq!(detent(at(right + 0.6), true), 1_350_000_001);
         // Just past a unit boundary: the boundary, then one back.
-        assert_eq!(detent(at(right + 0.001), false), 1_349_999_999);
+        assert_eq!(detent(at(right + 0.01), false), 1_349_999_999);
         // Just short of one: the unit before it, then one back.
-        assert_eq!(detent(at(right - 0.001), false), 1_349_999_998);
-        // 135° in radians is 135° only up to its last bit, which decides
-        // the unit it rounds back to.
-        let back = detent(0.75 * std::f64::consts::PI, false);
-        assert!([1_349_999_998, 1_349_999_999].contains(&back), "{back}");
+        assert_eq!(detent(at(right - 0.01), false), 1_349_999_998);
+        // On one, give or take rounding: that unit, then one back, whichever
+        // side of it the last bits put the stop.
+        assert_eq!(detent(0.75 * std::f64::consts::PI, false), 1_349_999_999);
+        for off in [-0.5, -1e-4, 1e-4, 0.5] {
+            assert_eq!(
+                detent(at(right + off * ON_A_UNIT), false),
+                1_349_999_999,
+                "{off}"
+            );
+        }
+        let pi = std::f64::consts::PI;
+        for ulps in [-40i64, 40] {
+            let near = f64::from_bits((pi.to_bits() as i64 + ulps) as u64);
+            assert_eq!(detent(near, false), 1_799_999_999, "{ulps} ulps");
+            assert_eq!(detent(near, true), 1_800_000_000, "{ulps} ulps");
+        }
         // At the start, or within a unit of it: no turn is clear.
         assert_eq!(detent(0.0, false), 0);
         assert_eq!(detent(at(0.5), false), 0);

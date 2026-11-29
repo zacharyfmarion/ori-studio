@@ -63,7 +63,7 @@ mod parent;
 mod sweep;
 mod turn;
 
-pub use sweep::{Stop, detent};
+pub use sweep::{ON_A_UNIT, Stop, detent};
 
 use oristudio_geometry::{Line, convex};
 use serde::Serialize;
