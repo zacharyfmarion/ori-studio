@@ -529,7 +529,7 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       if (turnDeg !== undefined && (typeof turnDeg !== 'number' || !Number.isFinite(turnDeg) || Math.abs(turnDeg) > 180)) {
         return null;
       }
-      // After a 3D state, the side of the root face that faces up.
+      // After a 3D state, the side of the root face that faces the viewer.
       const up = value.up === undefined ? undefined : readPaperSide(value.up);
       if (up === null) return null;
       return origin && typeof cpJson === 'string' && typeof orderJson === 'string'
