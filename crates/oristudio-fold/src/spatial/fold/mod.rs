@@ -29,15 +29,36 @@
 //!    [`crate::fold::layers::Layers`]).
 //! 3. What else moves: drag-along across planes, held paper and the
 //!    departure rule (`moving`), and the whole state's "nothing stays".
-//! 4. The angular rule: paper hinged on ℓ, or lying in a plane through it
-//!    (Π's own paper that stays included), inside the sweep stops the fold at
-//!    its angle (`angular`, D2).
-//! 5. The landing: split, integer hinges, prediction, sides carried and new
-//!    pairs placed by arrival, standing paper, and the gate or the return to
-//!    flat (`land`).
+//! 4. The split along ℓ and the hinges' own limit, judged before the motion
+//!    over the turn (`land`): a turn that would take a hinge past flat is
+//!    refused where the motion meets paper at the limit, when it does (a
+//!    flap standing on the hinge, a second layer that stays:
+//!    `fold_sweeps_through_paper`, with the stop's detent as the fix), and
+//!    otherwise as the hinge folding past flat (`folds_past_flat`).
+//! 5. The motion check (D1′, D2; `sweep`): the split's moving paper turned
+//!    about ℓ past the paper that stays, over the whole room its hinges allow
+//!    that way. The fold stops at the first crossing: a turn past the stop's
+//!    detent is refused, edge on (`edge_on_contact`) or not
+//!    (`fold_sweeps_through_paper`), with the detent as the fix. It is the
+//!    one source of every stop in the sweep, paper standing on ℓ or lying in
+//!    a plane through it (Π's own paper that stays among it) included.
+//! 6. The landing: integer hinges, prediction, sides carried and new pairs
+//!    placed by arrival, standing paper, and the gate or the return to flat
+//!    (`land`).
 //!
-//! The motion check (D1′) is not here: a carried face in general position
-//! is not yet tested against paper mid-turn.
+//! The motion sweeps a fold the way its hinges end (plan, "A full fold's
+//! letter comes from the order"). That is the way its turn goes, except for
+//! a tuck, whose full folds take their letters from where it puts its paper:
+//! a valley tucked under its own stationary piece lands the mountain fold's
+//! state, its hinge turned back. So a tuck lands first, and the motion then
+//! judges it each way its hinges ended (back by its turn, with no shorter
+//! turn as a fix, since that would be a partial fold turning the other way).
+//! Every other fold is judged by step 5 before it lands, so that where its
+//! paper meets paper is what refuses it, and again back should the landing
+//! say its hinges ended turned back.
+//!
+//! [`FoldParent::reach`] answers step 5 for both directions of a located
+//! line at once: how far each can turn, and what stops it.
 //!
 //! # Routing
 //!
@@ -49,11 +70,13 @@
 //! lands the flat kernel's state bit for bit (`tests/spatial_fold.rs`, the
 //! equivalence campaign), which is what lets one trust it everywhere else.
 
-mod angular;
 mod land;
 mod moving;
 mod parent;
+mod sweep;
 mod turn;
+
+pub use sweep::{ON_A_UNIT, Stop, detent};
 
 use oristudio_geometry::{Line, convex};
 use serde::Serialize;
@@ -75,8 +98,9 @@ use super::pose::{Vec3, dot, lift};
 use super::refusal::{SpatialRefusal, SpatialRefused};
 use super::{SpatialParts, SpatialState};
 
-use land::Plan;
+use land::{Plan, Split, Swept};
 use parent::Parent;
+use sweep::Way;
 use turn::TurnLine;
 
 type Point = [f64; 2];
@@ -258,6 +282,49 @@ pub struct Hinge {
     pub to: i64,
 }
 
+/// How far the fold of a located line can turn each way (plan, "Motion":
+/// one run per located line, which gives the slider its whole valid range and
+/// its "until it touches" detent), from [`FoldParent::reach`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reach {
+    /// The valley, read on the reference face's front (D4).
+    pub valley: Result<WayReach, SpatialRefused>,
+    /// The mountain.
+    pub mountain: Result<WayReach, SpatialRefused>,
+}
+
+impl Reach {
+    /// The answer for the fold of `letter`.
+    pub fn way(&self, letter: Letter) -> &Result<WayReach, SpatialRefused> {
+        match letter {
+            Letter::Valley => &self.valley,
+            Letter::Mountain => &self.mountain,
+        }
+    }
+}
+
+/// How far one direction of a located fold can turn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WayReach {
+    /// The hinges' own limit, in 1e-7° units: the largest turn before a hinge
+    /// on ℓ would fold past flat. A half turn for a new fold; a crease
+    /// standing at ρ turns at most 180° − ρ one way and 180° + ρ the other.
+    pub extent: u32,
+    /// The motion check's first crossing within the extent, if there is one:
+    /// where the paper would first pass through paper, its detent and the
+    /// faces in the way.
+    pub stop: Option<Stop>,
+}
+
+impl WayReach {
+    /// The largest turn this way makes, in units: the stop's detent, or the
+    /// whole extent when nothing is in the way. The fold by any turn up to it
+    /// is made when its landing accepts it, and by any turn past it refused.
+    pub fn limit(&self) -> u32 {
+        self.stop.as_ref().map_or(self.extent, |stop| stop.detent)
+    }
+}
+
 /// The state a 3D fold starts from, of either type.
 #[derive(Debug, Clone, Copy)]
 pub enum FoldParent<'a> {
@@ -267,14 +334,74 @@ pub enum FoldParent<'a> {
     Spatial(&'a SpatialState),
 }
 
+/// A refused attempt at a fold: the refusal, and the detent of the motion's
+/// stop when the motion stopped the fold the way its turn goes, which is
+/// then the fix to try.
+#[derive(Debug)]
+struct Failed {
+    refused: SpatialRefused,
+    detent: Option<u32>,
+}
+
+impl Failed {
+    fn stopped(stop: &Stop) -> Failed {
+        Failed {
+            refused: stop.refusal().into(),
+            detent: Some(stop.detent),
+        }
+    }
+}
+
+impl From<SpatialRefused> for Failed {
+    fn from(refused: SpatialRefused) -> Failed {
+        Failed {
+            refused,
+            detent: None,
+        }
+    }
+}
+
 impl FoldParent<'_> {
     /// The 3D fold (see the module docs). A refusal comes with the fixes
     /// that would work: the flat code's (a flap to pick, flaps to include, a
-    /// landmark line), the turn that stops at paper standing in the sweep,
-    /// and the other direction when it lands.
+    /// landmark line), the turn that stops where the motion meets paper (the
+    /// stop's detent), and the other direction when it lands.
     pub fn fold(self, op: &SpatialFold) -> Result<SpatialFolded, SpatialRefused> {
         self.fold_once(op)
-            .map_err(|refused| self.with_fixes(op, refused))
+            .map_err(|failed| self.with_fixes(op, failed))
+    }
+
+    /// How far the fold of `op`'s located line (its plane, line, moving side,
+    /// seed and closure; neither its letter, its turn nor a tuck's placement)
+    /// can turn, each way (plan, "Motion": one run per located line): the
+    /// motion check once each way, over the whole extent the hinges allow,
+    /// answering the whole extent or the first crossing with its detent and
+    /// the faces in the way ([`WayReach`]). A way whose moving paper cannot
+    /// fold at all is that refusal. The fold of either letter by any turn,
+    /// landing on top, agrees with it: made exactly when the turn is at most
+    /// [`WayReach::limit`] and the landing accepts it. A tuck is judged the
+    /// way its hinges end, which can be the other letter's way (see the
+    /// module docs).
+    pub fn reach(self, op: &SpatialFold) -> Reach {
+        let way = |letter: Letter| -> Result<WayReach, SpatialRefused> {
+            let located = SpatialFold {
+                letter,
+                turn: Turn::FULL,
+                placement: Placement::OnTop,
+                ..op.clone()
+            };
+            match self {
+                FoldParent::Flat(state) => reach_on(&Parent::flat(state), 0, state, &located),
+                FoldParent::Spatial(state) => {
+                    let (plane, layers) = plane_at(state, located.on)?;
+                    reach_on(&Parent::spatial(state), plane, &layers, &located)
+                }
+            }
+        };
+        Reach {
+            valley: way(Letter::Valley),
+            mountain: way(Letter::Mountain),
+        }
     }
 
     /// The image in Π, the plane of the face at `on`, of a sheet point on
@@ -325,7 +452,7 @@ impl FoldParent<'_> {
     }
 
     /// One attempt at the fold, with no fixes.
-    fn fold_once(self, op: &SpatialFold) -> Result<SpatialFolded, SpatialRefused> {
+    fn fold_once(self, op: &SpatialFold) -> Result<SpatialFolded, Failed> {
         match self {
             FoldParent::Flat(state) => fold_on(&Parent::flat(state), 0, state, op),
             FoldParent::Spatial(state) => {
@@ -335,19 +462,21 @@ impl FoldParent<'_> {
         }
     }
 
-    /// The fixes for a refused fold: the turn that stops where the sweep
-    /// meets standing paper, when it lands, and the other direction, when it
-    /// lands and the refusal depends on the direction.
-    fn with_fixes(self, op: &SpatialFold, mut refused: SpatialRefused) -> SpatialRefused {
-        if let SpatialRefusal::SweepsThroughPaper { turn, .. } = refused.refusal
-            && let Some(stop) = Turn::from_units(turn)
-        {
+    /// The fixes for a refused fold: the turn that stops where the motion
+    /// meets paper (the stop's detent), when it lands, and the other
+    /// direction, when it lands and the refusal depends on the direction.
+    fn with_fixes(self, op: &SpatialFold, failed: Failed) -> SpatialRefused {
+        let Failed {
+            mut refused,
+            detent,
+        } = failed;
+        if let Some(stop) = detent.and_then(Turn::from_units) {
             let stopped = SpatialFold {
                 turn: stop,
                 ..op.clone()
             };
             if self.fold_once(&stopped).is_ok() {
-                refused.fixes.push(Fix::StopAt { turn });
+                refused.fixes.push(Fix::StopAt { turn: stop.units() });
             }
         }
         let depends_on_direction = !matches!(
@@ -522,33 +651,20 @@ fn crease_through(parts: &SpatialParts, p: Point) -> Option<usize> {
 }
 
 /// The 3D fold of `op` on `parent`, made in plane `plane`, whose layers are
-/// `layers` (steps 1 to 5 of the module docs).
+/// `layers` (steps 1 to 6 of the module docs).
 fn fold_on<L: Layers>(
     parent: &Parent<'_>,
     plane: usize,
     layers: &L,
     op: &SpatialFold,
-) -> Result<SpatialFolded, SpatialRefused> {
+) -> Result<SpatialFolded, Failed> {
     let Moves {
         analysis,
         moving,
         on_axis,
         turn,
     } = moves(parent, plane, layers, op)?;
-
-    // 4. The angular rule.
-    if let Some((stop, faces)) =
-        angular::first_stop(parent, plane, layers, &analysis, &moving, &turn)
-    {
-        return Err(SpatialRefusal::SweepsThroughPaper {
-            turn: stop.units(),
-            faces,
-        }
-        .into());
-    }
-
-    // 5. The landing.
-    land::land(&Plan {
+    let plan = Plan {
         parent,
         plane,
         analysis: &analysis,
@@ -556,7 +672,103 @@ fn fold_on<L: Layers>(
         on_axis: &on_axis,
         turn: &turn,
         op,
-    })
+    };
+    let split = Split::new(&plan)?;
+
+    // 4. The hinges' own limit, before the motion. A turn past it is refused
+    // where the motion meets paper at the limit, when it does (a flap
+    // standing on the hinge, a second layer that stays), and otherwise as
+    // the hinge that would fold past flat.
+    let room = split.room(Way::Forward);
+    let (child, turned) = match split.turn(op.turn) {
+        Ok(turned) => turned,
+        Err(refused) => {
+            if let (SpatialRefusal::FoldsPastFlat { .. }, Ok(extent)) = (&refused.refusal, &room)
+                && let Some(stop) = split.stop_at_limit(&plan, *extent)?
+            {
+                return Err(Failed::stopped(&stop));
+            }
+            return Err(refused.into());
+        }
+    };
+
+    // 5. The motion, the way the hinges end: the way the turn goes, unless
+    // a tuck's placement turns a full fold's letters back (plan, "A full
+    // fold's letter comes from the order"), which only the landing says. So
+    // a fold that is no tuck is stopped before it lands, where its paper
+    // meets paper, and a tuck once its landing says which way it went.
+    let extent = room?;
+    let forward_first = plan.analysis.tuck.is_none();
+    if forward_first {
+        stopped_forward(&split, &plan, extent, op.turn)?;
+    }
+
+    // 6. The landing, then the motion each way its hinges ended that the
+    // motion has not judged.
+    let landed = split.land(&plan, child, turned)?;
+    if landed.swept != Swept::Back && !forward_first {
+        stopped_forward(&split, &plan, extent, op.turn)?;
+    }
+    if landed.swept != Swept::Forward {
+        stopped_back(&split, &plan, op.turn)?;
+    }
+    Ok(landed.folded)
+}
+
+/// The motion check the way the turn goes, over the whole room the hinges
+/// allow that way (`extent`): a turn past the first crossing's detent is
+/// refused there, with the detent as the fix to try.
+fn stopped_forward(
+    split: &Split,
+    plan: &Plan<'_, '_>,
+    extent: u32,
+    turn: Turn,
+) -> Result<(), Failed> {
+    match split.sweep(plan, Way::Forward, extent)? {
+        Some(stop) if turn.units() > stop.detent => Err(Failed::stopped(&stop)),
+        _ => Ok(()),
+    }
+}
+
+/// The motion check back about ℓ, by the turn its hinges made, for a full
+/// fold whose letters the order turned back. A shorter turn of the same op
+/// is a partial fold, which turns the other way, so the stop is no fix.
+fn stopped_back(split: &Split, plan: &Plan<'_, '_>, turn: Turn) -> Result<(), Failed> {
+    match split.sweep(plan, Way::Back, turn.units())? {
+        Some(stop) if turn.units() > stop.detent => {
+            Err(SpatialRefused::from(stop.refusal()).into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// [`FoldParent::reach`] one way: the fold `op` (its turn and placement set
+/// aside) on `parent` in plane `plane`, whose layers are `layers`.
+fn reach_on<L: Layers>(
+    parent: &Parent<'_>,
+    plane: usize,
+    layers: &L,
+    op: &SpatialFold,
+) -> Result<WayReach, SpatialRefused> {
+    let Moves {
+        analysis,
+        moving,
+        on_axis,
+        turn,
+    } = moves(parent, plane, layers, op)?;
+    let plan = Plan {
+        parent,
+        plane,
+        analysis: &analysis,
+        moving: &moving,
+        on_axis: &on_axis,
+        turn: &turn,
+        op,
+    };
+    let split = Split::new(&plan)?;
+    let extent = split.room(Way::Forward)?;
+    let stop = split.sweep(&plan, Way::Forward, extent)?;
+    Ok(WayReach { extent, stop })
 }
 
 /// What a fold moves (steps 1 to 3 of the module docs): Π's closure, every

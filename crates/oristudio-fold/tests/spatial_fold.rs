@@ -12,6 +12,7 @@
 
 #![cfg(feature = "kernel")]
 
+mod payload;
 mod spatial_support;
 mod support;
 mod thick;
@@ -19,6 +20,7 @@ mod thick;
 use std::collections::BTreeMap;
 
 use oristudio_fold::random::{Op, Outcome, Sequence};
+use oristudio_fold::spatial::detent;
 use oristudio_fold::{
     ClosurePolicy, CreaseKind, Direction, Fix, FoldParent, FoldRefusal, Hinge, Normalised,
     Placement, PlainFold, Seed, Sheet, Side, SpatialFold, SpatialRefusal, SpatialRefused,
@@ -581,19 +583,24 @@ fn a_full_fold_on_the_table_of_a_3d_state_lands_flat_in_its_plane() {
     );
 }
 
-/// The arrival side (plan, "Arrival side"): a carried face whose arrival
-/// side changes over its overlap is refused, edge on. The strip beyond
-/// x = 0.75 leans over the base at 135°; a wall stands on x = 0.36 with its
-/// top folded in level at h = 0.25·sin 45°, out to x = 0.543. Turning the
-/// base beyond x = 0.5 up by 45° carries the strip until it lies level at h
-/// too, from x = 0.427 to 0.677, over the wall's top. But it swings in about
-/// ℓ, under which it straddles x = 0.5: its part short of 0.5 comes down onto
-/// the wall's top and its part beyond comes up into it, so paper would pass
-/// through paper: refused, naming the strip and the wall's top. The strip
-/// itself lands there in other company: turned 45° with nothing at h, it is
-/// made.
+/// Paper that would arrive from both sides of the paper it lands on (plan,
+/// "Arrival side") is stopped by the motion where it first meets it, before
+/// the landing could see it. The strip beyond x = 0.75 leans over the base at
+/// 135°; a wall stands on x = 0.36 with its top folded in level at
+/// h = 0.25·sin 45°, out to x = 0.543. Turning the base beyond x = 0.5 up by
+/// 45° would carry the strip until it lies level at h too, from x = 0.427 to
+/// 0.677, over the wall's top: its part short of 0.5 coming down onto the
+/// wall's top and its part beyond up into it. But on the way the strip sweeps
+/// through the wall top's free edge, (0.5 + u, h) with u = 0.22 − h: the edge
+/// meets the strip's face at the turn φ with sin(φ + 135° − β) = 0.25·sin
+/// 135° / r, for (u, h) at radius r and angle β about ℓ, 17.52°. So the fold
+/// is refused there (`fold_sweeps_through_paper`), naming the strip and the
+/// wall's top, with that stop's detent as the fix, and the fold to the detent
+/// is made. The strip itself lands at 45° in other company, with nothing at
+/// h. The arrival rule's own edge-on refusal is what the landing would have
+/// said; the motion now says it first, where the paper meets.
 #[test]
-fn paper_arriving_from_both_sides_of_the_paper_it_lands_on_is_refused_edge_on() {
+fn paper_that_would_arrive_from_both_sides_of_paper_is_stopped_where_it_meets_it() {
     let h = 0.25 * 45f64.to_radians().sin();
     let leaning = raised_strip(0.75, true, Valley, 135.0);
     let wall = SpatialFold::new([0.1, 0.5], x_eq(0.36), Side::Negative, Valley, turn(90.0));
@@ -613,14 +620,41 @@ fn paper_arriving_from_both_sides_of_the_paper_it_lands_on_is_refused_edge_on() 
     ));
 
     let base = SpatialFold::new([0.6, 0.5], x_eq(0.5), Side::Positive, Valley, turn(45.0));
-    let refusal = refused(FoldParent::Spatial(&topped), &base, "the base turned 45°");
+    let parent = FoldParent::Spatial(&topped);
+    let (u, r) = (0.22 - h, (0.22 - h).hypot(h));
+    let met = h.atan2(u) + (0.25 * 135f64.to_radians().sin() / r).asin() - 135f64.to_radians();
+    assert!(
+        (met.to_degrees() - 17.52).abs() < 0.01,
+        "{}",
+        met.to_degrees()
+    );
+    let reach = parent.reach(&base);
+    let way = reach.valley.as_ref().unwrap_or_else(|e| panic!("{e}"));
+    let stop = way
+        .stop
+        .clone()
+        .unwrap_or_else(|| panic!("nothing in the way"));
+    assert!((stop.angle - met).abs() < 1e-12, "{} vs {met}", stop.angle);
+    assert!(!stop.edge_on);
+    assert_eq!(stop.detent, detent(stop.angle, false));
+    let (strip, top) = (face(&topped, [0.9, 0.5]), face(&topped, [0.1, 0.5]));
+    let refusal = refused(parent, &base, "the base turned 45°");
     assert_eq!(
         refusal.refusal,
-        SpatialRefusal::EdgeOnContact {
-            faces: [face(&topped, [0.9, 0.5]), face(&topped, [0.1, 0.5])],
+        SpatialRefusal::SweepsThroughPaper {
+            turn: stop.detent,
+            faces: [strip, top],
         }
     );
-    assert_eq!(refusal.code(), "edge_on_contact");
+    assert_eq!(
+        refusal.fixes,
+        vec![Fix::StopAt { turn: stop.detent }, Fix::OppositeDirection]
+    );
+    let to_detent = SpatialFold {
+        turn: Turn::from_units(stop.detent).unwrap_or_else(|| unreachable!()),
+        ..base.clone()
+    };
+    spatial(folded(parent, &to_detent, "to the detent"), "to the detent");
     let landed = folded(FoldParent::Spatial(&leaning), &base, "with no wall");
     assert_eq!(landed.report.carried, vec![face(&leaning, [0.9, 0.5])]);
     let state = spatial(landed, "with no wall");
@@ -632,7 +666,8 @@ fn paper_arriving_from_both_sides_of_the_paper_it_lands_on_is_refused_edge_on() 
 }
 
 // ---------------------------------------------------------------------------
-// The angular rule on the fold's plane's own paper
+// The motion on paper lying in a plane through the line, the fold's plane's
+// own paper among it (the angular rule, which the motion's face-on rule is)
 // ---------------------------------------------------------------------------
 
 /// The middle of the 4 × 1 strip, the sheet [0, 1] × [0, 0.25].
@@ -663,15 +698,18 @@ fn leaning_strip(precreased: bool) -> SpatialState {
 }
 
 /// The angular rule counts the fold's plane's own staying paper (plan,
-/// "Angular rule"; the wave 2 review). On the leaning strip, turning the
-/// table beyond x = 0.25 up carries A and B, and B, at 45° from the table's
-/// moving side, reaches its stationary side after a turn of 135°, lying
-/// over the paper that stays there (x in [0, 0.146] of it). Past that it
-/// would pass through it: 136°, 150°, 170° and 180° are refused at 135°,
-/// with the stop as a fix. 134° lands, and so does 135°, B on the side of
-/// the staying paper it arrived from, above it. The same with or without
-/// the precrease: the paper that stays is a face of its own, or the piece
-/// of the table's face that the fold splits off.
+/// "Angular rule"; the wave 2 review), and it is the motion's face-on rule.
+/// On the leaning strip, turning the table beyond x = 0.25 up carries A and
+/// B, and B, at 45° from the table's moving side, reaches its stationary side
+/// after a turn of 135°, lying over the paper that stays there (x in
+/// [0, 0.146] of it). Past that it would pass through it: 136°, 150°, 170°
+/// and 180° are refused at 135°, with the stop as a fix. The stop is face on,
+/// so its detent is the coplanar moment to the nearest unit, exactly
+/// 1_350_000_000 (plan, "The detent"): one unit past it is refused too. 134°
+/// lands, and so does 135°, B on the side of the staying paper it arrived
+/// from, above it. The same with or without the precrease: the paper that
+/// stays is a face of its own, or the piece of the table's face that the fold
+/// splits off.
 #[test]
 fn carried_paper_in_a_plane_through_the_line_stops_at_the_planes_staying_paper() {
     let stop = 1_350_000_000;
@@ -688,6 +726,23 @@ fn carried_paper_in_a_plane_through_the_line_stops_at_the_planes_staying_paper()
             )
         };
         let (b, staying) = (face(&leaning, [0.9, MID]), face(&leaning, [0.1, MID]));
+        let reach = parent.reach(&fold(90.0));
+        let way = reach.valley.as_ref().unwrap_or_else(|e| panic!("{e}"));
+        let found = way
+            .stop
+            .clone()
+            .unwrap_or_else(|| panic!("nothing in the way"));
+        assert!(!found.edge_on);
+        assert_eq!((found.detent, found.faces), (stop, [b, staying]));
+        assert!((found.angle - 0.75 * std::f64::consts::PI).abs() < 1e-12);
+        let one_past = SpatialFold {
+            turn: Turn::from_units(stop + 1).unwrap_or_else(|| unreachable!()),
+            ..fold(90.0)
+        };
+        assert_eq!(
+            refused(parent, &one_past, "one unit past").refusal,
+            found.refusal()
+        );
         for degrees in [136.0, 150.0, 170.0, 180.0] {
             let case = format!("precreased {precreased}, {degrees}°");
             let refusal = refused(parent, &fold(degrees), &case);
@@ -802,6 +857,418 @@ fn carried_paper_stops_at_the_planes_staying_paper_on_the_moving_side() {
     );
 }
 
+/// The fold's plane's own movers past a half turn (plan, "Past a half turn";
+/// #673's review, the bend probe). The square folded in half on x = 0.5, the
+/// right half over the left, then the top layer's part short of x = 0.25
+/// folded flat onto it: a bend on x = 0.25 with the left half under it.
+///
+/// - Turned back by more than 180°, the bend unfolds through flat and the
+///   flap comes down onto the left half, the paper of the fold's plane that
+///   stays on its stationary side, at 180° exactly: 181°, 200°, 270° and 359°
+///   are refused there (`fold_sweeps_through_paper` at 1_800_000_000, face on,
+///   the detent its nearest unit), naming the flap and the left half, with
+///   the stop as the fix; 180° unfolds it, the precrease's state.
+/// - The top layer's part short of x = 0.25 turned up by more than a half
+///   turn would fold its new crease past flat, but over the left half, which
+///   stays: the motion meets the left half at the hinge's own limit, 180°, so
+///   it is refused there, with the stop as the fix (a stop at 180° over a
+///   second layer that stays), and 180° lands.
+/// - Over single paper, the same past a half turn meets only the face's own
+///   split-off piece, the hinge's own limit: `folds_past_flat`
+///   (`a_fresh_fold_past_a_half_turn_folds_past_flat`).
+#[test]
+fn the_planes_own_movers_past_a_half_turn_stop_at_its_paper_that_stays() {
+    let halved = support::fold(
+        &square(),
+        &PlainFold::new(x_eq(0.5), Side::Positive, Direction::Valley),
+    )
+    .state;
+    // The top layer, the right half, faces down: its sheet x = 0.9 lies at
+    // x = 0.1.
+    let top = [0.9, 0.5];
+    let left = support::face(&halved, [0.25, 0.5]);
+    let bent = support::fold(
+        &halved,
+        &PlainFold::new(x_eq(0.25), Side::Negative, Direction::Valley)
+            .with_seed(Seed::Flaps { at: vec![top] }),
+    )
+    .state;
+    let bend = bent
+        .creases()
+        .iter()
+        .find(|c| {
+            c.kind.is_folded()
+                && c.vertices
+                    .iter()
+                    .all(|v| (bent.vertices()[v.0 as usize][0] - 0.75).abs() < 1e-12)
+        })
+        .unwrap_or_else(|| panic!("no bend at sheet x = 0.75"));
+    let rho = oristudio_fold::spatial::signed_units(bend, &std::collections::BTreeMap::new())
+        .unwrap_or_else(|| unreachable!());
+    let parent = FoldParent::Flat(&bent);
+    let flap = support::face(&bent, top);
+    let half = i64::from(Turn::FULL.units());
+    for degrees in [181.0, 200.0, 270.0, 359.0] {
+        let case = format!("the bend turned back {degrees}°");
+        let past = units(degrees) - half;
+        let op = parent
+            .crease_fold(top, [0.75, 0.5], -rho.signum() * past)
+            .unwrap_or_else(|e| panic!("{case}: {e}"));
+        assert_eq!(op.turn, turn(degrees), "{case}");
+        let refusal = refused(parent, &op, &case);
+        assert_eq!(
+            refusal.refusal,
+            SpatialRefusal::SweepsThroughPaper {
+                turn: Turn::FULL.units(),
+                faces: [flap, left],
+            },
+            "{case}"
+        );
+        assert!(
+            refusal.fixes.contains(&Fix::StopAt {
+                turn: Turn::FULL.units()
+            }),
+            "{case}: {:?}",
+            refusal.fixes
+        );
+    }
+    let unfolded = parent
+        .crease_fold(top, [0.75, 0.5], 0)
+        .unwrap_or_else(|e| panic!("unfolded: {e}"));
+    let (state, _) = flat(folded(parent, &unfolded, "unfolded"), "unfolded");
+    assert_eq!(state.faces().len(), 3, "the precrease's state");
+
+    // A fresh crease past a half turn over a second layer that stays.
+    let parent = FoldParent::Flat(&halved);
+    let up = |degrees: f64| {
+        SpatialFold::new(top, x_eq(0.25), Side::Negative, Mountain, turn(degrees))
+            .with_seed(Seed::Flaps { at: vec![top] })
+    };
+    for degrees in [181.0, 200.0] {
+        let case = format!("the top layer up {degrees}°");
+        let refusal = refused(parent, &up(degrees), &case);
+        assert_eq!(
+            refusal.refusal,
+            SpatialRefusal::SweepsThroughPaper {
+                turn: Turn::FULL.units(),
+                faces: [support::face(&halved, top), left],
+            },
+            "{case}"
+        );
+        assert!(
+            refusal.fixes.contains(&Fix::StopAt {
+                turn: Turn::FULL.units()
+            }),
+            "{case}: {:?}",
+            refusal.fixes
+        );
+    }
+    flat(folded(parent, &up(180.0), "up 180°"), "up 180°");
+}
+
+/// The random 3D campaign's state with a carried face lying in a plane
+/// through ℓ across ℓ (#673's review; seed 3, sequence 86, step 3 of the
+/// digest campaign, raised and folded twice), rebuilt from its ops, and the
+/// fold the campaign drew there: the line, every layer, a valley.
+fn across_the_line() -> (SpatialState, SpatialFold) {
+    let named = 3u64.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 86;
+    let step = Sequence::new(named, 12, 160)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .find(|step| step.parent.step() + 1 == 3)
+        .unwrap_or_else(|| panic!("no step 3"));
+    let line = |n: [f64; 2], d: f64| Line::new(n, d).unwrap_or_else(|| unreachable!());
+    let ops = [
+        SpatialFold::new(
+            [0.6666666666666666, 0.47720511386471753],
+            line([0.946597252817325, 0.3224184252779197], 0.946597252817325),
+            Side::Negative,
+            Mountain,
+            Turn::from_units(180_361_251).unwrap_or_else(|| unreachable!()),
+        ),
+        SpatialFold::new(
+            [0.33333333333333337, 0.23860255693235866],
+            line(
+                [0.32241842527791964, -0.9465972528173249],
+                0.16167269625894232,
+            ),
+            Side::Positive,
+            Mountain,
+            Turn::from_units(212_372_302).unwrap_or_else(|| unreachable!()),
+        )
+        .with_up(UpSide::Front),
+        SpatialFold::new(
+            [0.08126989640467752, 0.2386025569323587],
+            line(
+                [0.992195178616189, -0.12469453689231469],
+                -0.0769298606734164,
+            ),
+            Side::Positive,
+            Valley,
+            Turn::from_units(164_453_214).unwrap_or_else(|| unreachable!()),
+        )
+        .with_up(UpSide::Front),
+    ];
+    let mut state = spatial(
+        folded(FoldParent::Flat(&step.parent), &ops[0], "raised"),
+        "raised",
+    );
+    for (k, op) in ops.iter().enumerate().skip(1) {
+        let case = format!("fold {k}");
+        state = spatial(folded(FoldParent::Spatial(&state), op, &case), &case);
+    }
+    let fold = SpatialFold::new(
+        [0.9187301035953226, 0.4772051138647173],
+        line([0.8469042873517901, 0.5317453601726643], 1.021048223980866),
+        Side::Negative,
+        Valley,
+        Turn::FULL,
+    )
+    .with_up(UpSide::Front);
+    (state, fold)
+}
+
+/// A carried face lying in a plane through ℓ and across it (plan, "Arrival
+/// side": its two parts would arrive from opposite sides) is reached: the
+/// random 3D campaign's `through` draw made one, in 1 of its 1,263 draws.
+/// On that state the fold carries face 5, whose plane holds ℓ with corners on
+/// both sides of it (its large part 20° below Π's moving side, its small
+/// part 20° above Π's stationary side), and lands with face 5 lying on no
+/// paper: the order holds no pair of it. Neither way does the motion bring
+/// it onto paper that stays (the valley way is clear; the mountain way stops
+/// at 165° where faces 3 and 4 meet), so no fold of this line reads its
+/// arrival. The landing reads every mover's arrival over its overlap with
+/// the paper it lands on (`arrives_on_front`), so a face across ℓ would lie
+/// on the side its overlap comes from, or be refused edge on were that
+/// overlap across ℓ.
+#[test]
+fn a_carried_face_across_the_line_is_reached_and_lands_on_no_paper() {
+    let (state, fold) = across_the_line();
+    let parent = FoldParent::Spatial(&state);
+    let across = oristudio_fold::FaceId(5);
+    let landed = folded(parent, &fold, "the campaign's fold");
+    let report = &landed.report;
+    assert!(report.carried.contains(&across), "{:?}", report.carried);
+    // Face 5's corners, square to ℓ in its plane, and that plane through ℓ.
+    let pose = state.pose(across).unwrap_or_else(|| unreachable!());
+    let f = state
+        .face_position(across)
+        .unwrap_or_else(|| unreachable!());
+    let corners: Vec<[f64; 3]> = state.parts().faces[f]
+        .ring
+        .iter()
+        .map(|v| pose.apply2(state.parts().vertices[v.0 as usize]))
+        .collect();
+    let normal = pose.normal();
+    assert!(thick::dot(normal, report.axis).abs() < 1e-9);
+    let across_line = thick::cross(normal, report.axis);
+    let sides: Vec<f64> = corners
+        .iter()
+        .map(|&x| {
+            assert!(thick::dot(normal, thick::sub(x, report.pivot)).abs() < 1e-9);
+            thick::dot(thick::sub(x, report.pivot), across_line)
+        })
+        .collect();
+    assert!(
+        sides.iter().any(|&s| s > 0.01) && sides.iter().any(|&s| s < -0.01),
+        "{sides:?}"
+    );
+    // Its large part, across ℓ from its small one, lies 20° below Π's moving
+    // side: from ℓ toward Π's moving side (`out`), tipped away from Π's up.
+    let large = sides.iter().copied().fold(f64::INFINITY, f64::min);
+    let small = sides.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    assert!(large < -0.5 && small < 0.1, "{sides:?}");
+    let id = state.face_at(fold.on).unwrap_or_else(|| unreachable!());
+    let frame = state
+        .plane_view_of(id)
+        .unwrap_or_else(|| unreachable!())
+        .frame();
+    let [nx, ny] = report.fold.analysis.line.n;
+    let sign = match report.fold.analysis.side {
+        Side::Positive => 1.0,
+        Side::Negative => -1.0,
+    };
+    let out = thick::add(
+        thick::scale(frame.u, sign * nx),
+        thick::scale(frame.v, sign * ny),
+    );
+    let toward_large = thick::scale(across_line, -1.0);
+    let tipped = thick::dot(toward_large, out)
+        .clamp(-1.0, 1.0)
+        .acos()
+        .to_degrees();
+    assert!((tipped - 20.0).abs() < 0.1, "{tipped}");
+    assert!(thick::dot(toward_large, frame.up) < 0.0);
+    let landed = spatial(landed, "the campaign's fold");
+    assert!(
+        landed
+            .parts()
+            .order
+            .pairs()
+            .all(|(pair, _)| pair.lo() != across && pair.hi() != across),
+        "face 5 lies on paper"
+    );
+    let reach = parent.reach(&fold);
+    let valley = reach.valley.as_ref().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(valley.stop, None);
+    let mountain = reach.mountain.as_ref().unwrap_or_else(|e| panic!("{e}"));
+    let stop = mountain
+        .stop
+        .clone()
+        .unwrap_or_else(|| panic!("nothing in the way"));
+    assert!(!stop.faces.contains(&across), "{stop:?}");
+    assert!((stop.angle.to_degrees() - 165.0).abs() < 0.1, "{stop:?}");
+}
+
+/// A carried face lying in a plane through ℓ and across it lands on paper
+/// that stays, and lies on the side its overlap with that paper arrives
+/// from (plan, "Arrival side"; #673's review). The square folded by three
+/// valleys along nested chords in turn: the paper beyond L1, from (1, 0.5154)
+/// to (0, 0.0681), by 144.8988971°; beyond L2, from (1, 0.9226) to
+/// (0, 0.3194), by 64.7553765°; and the corner beyond L3, from (0.8408, 1)
+/// to (0, 0.8526), by 125.8269004° (a search over random chains of three
+/// folds found it; the random campaign never lands such a face on paper).
+/// That corner, F, then lies across the table's plane beside the table's
+/// paper: one corner above it beyond the sheet's right edge, two below it
+/// beyond its bottom edge. ℓ is where F's plane meets the table, a line
+/// across the table's paper with L1 on one side.
+///
+/// Turning L1's side up about ℓ carries F. Its part on the side of ℓ that
+/// stays comes down from above onto the table's paper there, and its larger
+/// part, across ℓ, comes up from below. The motion stops the fold face on
+/// where F comes to lie on the table, after the angle between their planes
+/// (the detent is that moment to the nearest unit), and one unit past is
+/// refused. The fold to the detent lands F on the table's paper that stays,
+/// above it, the side its overlap arrives from. F's centroid lies across ℓ
+/// from that overlap, where F arrives from below, so a reading at the
+/// centroid would have put F under the paper: a state Edit's gate and the
+/// thick-layer oracle accept as well, so only the arrival rule tells the two
+/// apart. No paper lies where the other part lands, so nothing judges its
+/// arrival; and an overlap across ℓ cannot happen, since it would hold a
+/// point of ℓ inside both faces, where they would already pass through each
+/// other before the turn.
+#[test]
+fn a_carried_face_across_the_line_lies_on_the_side_its_overlap_arrives_from() {
+    use oristudio_geometry::convex;
+    let chord = |a: Point, b: Point, t: f64| [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+    let by = |units: u32| Turn::from_units(units).unwrap_or_else(|| unreachable!());
+    // A point inside each region between the chords: the table's, between
+    // L1 and L2, between L2 and L3, and F's.
+    let (table, f1, f2, beyond_l3) = ([0.5, 0.1], [0.5, 0.45], [0.3, 0.7], [0.1, 0.95]);
+    let l1 = support::through([1.0, 0.5154], [0.0, 0.0681]);
+    let first = SpatialFold::new(table, l1, support::side(&l1, f1), Valley, by(1_448_988_971));
+    let mut state = spatial(folded(FoldParent::Flat(&square()), &first, "L1"), "L1");
+    for (k, (on, a, b, beyond, units)) in [
+        (f1, [1.0, 0.9226], [0.0, 0.3194], f2, 647_553_765),
+        (f2, [0.8408, 1.0], [0.0, 0.8526], beyond_l3, 1_258_269_004),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let case = format!("L{}", k + 2);
+        let parent = FoldParent::Spatial(&state);
+        let (line, side) = plane_line(parent, on, chord(a, b, 0.1), chord(a, b, 0.9), beyond);
+        let op = SpatialFold::new(on, line, side, Valley, by(units));
+        state = spatial(folded(parent, &op, &case), &case);
+    }
+
+    // F across the table's plane, and ℓ where its plane meets the table.
+    let across = face(&state, beyond_l3);
+    let corners_of = |state: &SpatialState, id| -> Vec<[f64; 3]> {
+        let pose = state.pose(id).unwrap_or_else(|| unreachable!());
+        let f = state.face_position(id).unwrap_or_else(|| unreachable!());
+        state.parts().faces[f]
+            .ring
+            .iter()
+            .map(|v| pose.apply2(state.parts().vertices[v.0 as usize]))
+            .collect()
+    };
+    let corners = corners_of(&state, across);
+    let mut heights: Vec<f64> = corners.iter().map(|x| x[2]).collect();
+    heights.sort_by(f64::total_cmp);
+    assert!(
+        heights.len() == 3 && heights[0] < -0.05 && heights[1] < -0.05 && heights[2] > 0.1,
+        "{corners:?}"
+    );
+    assert!(
+        corners.iter().all(|x| x[0] > 1.0 || x[1] < 0.0),
+        "{corners:?}"
+    );
+    let n = normal(&state, beyond_l3);
+    let length = n[0].hypot(n[1]);
+    let line = Line::new(
+        [n[0] / length, n[1] / length],
+        thick::dot(n, corners[0]) / length,
+    )
+    .unwrap_or_else(|| unreachable!());
+    let moving = support::side(&line, [1.0, 0.5154]);
+    let fold = |turn: Turn| SpatialFold::new(table, line, moving, Valley, turn);
+    let parent = FoldParent::Spatial(&state);
+
+    let reach = parent.reach(&fold(Turn::FULL));
+    let valley = reach.valley.as_ref().unwrap_or_else(|e| panic!("{e}"));
+    let stop = valley
+        .stop
+        .clone()
+        .unwrap_or_else(|| panic!("nothing in the valley way"));
+    let laid = n[2].abs().acos();
+    assert!(
+        (stop.angle - laid).abs() < 1e-12,
+        "{} vs {laid}",
+        stop.angle
+    );
+    assert_eq!(stop.detent, detent(stop.angle, true), "face on");
+    assert_eq!(
+        (stop.faces, stop.edge_on),
+        ([across, face(&state, table)], false)
+    );
+    let mountain = reach.mountain.as_ref().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(mountain.stop, None);
+    let one_past = refused(parent, &fold(by(stop.detent + 1)), "one unit past");
+    assert_eq!(one_past.refusal, stop.refusal());
+    assert!(
+        one_past.fixes.contains(&Fix::StopAt { turn: stop.detent }),
+        "{:?}",
+        one_past.fixes
+    );
+
+    let landed = spatial(
+        folded(parent, &fold(by(stop.detent)), "to the detent"),
+        "to the detent",
+    );
+    let corners = corners_of(&landed, across);
+    assert!(corners.iter().all(|x| x[2].abs() < 1e-6), "{corners:?}");
+    // The table's paper that stays: the corner of it ℓ cuts off.
+    let staying = face(&landed, [0.95, 0.05]);
+    assert_ne!(support::side(&line, [0.95, 0.05]), moving);
+    assert!(
+        lies_toward(&landed, across, staying, [0.0, 0.0, 1.0]),
+        "F lies above the paper that stays, the side its overlap arrives from"
+    );
+    // Its overlap with that paper lies on the side of ℓ that stays, and its
+    // centroid across ℓ, where F arrives from below.
+    let toward_staying = |p: Point| {
+        let s = line.n[0] * p[0] + line.n[1] * p[1] - line.d;
+        if moving == Side::Positive { -s } else { s }
+    };
+    let plan = |corners: Vec<[f64; 3]>| {
+        let mut ring: Vec<Point> = corners.iter().map(|x| [x[0], x[1]]).collect();
+        if convex::signed_area(&ring) < 0.0 {
+            ring.reverse();
+        }
+        ring
+    };
+    let (f, s) = (plan(corners), plan(corners_of(&landed, staying)));
+    let overlap = convex::clip(&f, &s);
+    assert!(overlap.len() >= 3, "{overlap:?}");
+    assert!(
+        overlap.iter().all(|&p| toward_staying(p) > -1e-9)
+            && overlap.iter().any(|&p| toward_staying(p) > 0.05),
+        "{overlap:?}"
+    );
+    let centroid = convex::centroid(&f).unwrap_or_else(|| unreachable!());
+    assert!(toward_staying(centroid) < -0.02, "{centroid:?}");
+}
+
 // ---------------------------------------------------------------------------
 // Tucks
 // ---------------------------------------------------------------------------
@@ -840,6 +1307,78 @@ fn a_tuck_under_the_layer_it_lands_on_lands_the_mountain_folds_state() {
         .find(|c| c.id == hinges[0].edge)
         .unwrap_or_else(|| unreachable!());
     assert_eq!(chord.kind, CreaseKind::Folded(Mountain));
+}
+
+/// A tuck is swept the way its hinges end (plan, "A full fold's letter
+/// comes from the order": the motion check sweeps such a fold the way its
+/// hinge ended). The square with the paper beyond x = 0.6 leaning back over
+/// the table at 135°, so that its face lies on the plane x + z = 0.6. The
+/// paper short of x = 0.25 folded over by a valley turns its free edge, a
+/// quarter out from the line, into that face at the turn φ with
+/// sin φ − cos φ = 1.4, φ = 45° + asin(1.4/√2) = 126.87°: the valley way
+/// stops there. The mountain way, under the table, is clear.
+///
+/// - A valley tucked under the table's paper it lands on ends under its own
+///   stationary piece: the mountain fold's state, its hinge going 0 → −180°.
+///   It turned the mountain way, which is clear: made, the mountain fold's
+///   state exactly, whatever is in the valley way.
+/// - A mountain tucked over that paper ends over it: the valley fold's
+///   state, its hinge going 0 → +180°. It turned the valley way, so it is
+///   refused at the valley way's stop, though the way its own turn goes is
+///   clear, and with no fix: a tuck needs a full turn, and the valley tucked
+///   over is the valley fold.
+#[test]
+fn a_tuck_is_swept_the_way_its_hinges_end() {
+    let leaning = raised_strip(0.6, true, Valley, 135.0);
+    let parent = FoldParent::Spatial(&leaning);
+    let fold =
+        |letter| SpatialFold::new([0.1, 0.5], x_eq(0.25), Side::Negative, letter, Turn::FULL);
+    let (moving, flap) = (face(&leaning, [0.1, 0.5]), face(&leaning, [0.9, 0.5]));
+    let met = 45f64.to_radians() + (1.4 / 2f64.sqrt()).asin();
+    assert!(
+        (met.to_degrees() - 126.87).abs() < 0.01,
+        "{}",
+        met.to_degrees()
+    );
+    let reach = parent.reach(&fold(Valley));
+    let valley = reach.valley.as_ref().unwrap_or_else(|e| panic!("{e}"));
+    let stop = valley
+        .stop
+        .clone()
+        .unwrap_or_else(|| panic!("nothing in the valley way"));
+    assert!((stop.angle - met).abs() < 1e-12, "{} vs {met}", stop.angle);
+    assert_eq!((stop.faces, stop.edge_on), ([moving, flap], false));
+    assert_eq!(stop.detent, detent(met, false));
+    let mountain = reach.mountain.as_ref().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(mountain.stop, None);
+    let swept_valley = SpatialRefusal::SweepsThroughPaper {
+        turn: stop.detent,
+        faces: [moving, flap],
+    };
+    assert_eq!(
+        refused(parent, &fold(Valley), "the valley").refusal,
+        swept_valley
+    );
+
+    let under = fold(Valley).with_placement(Placement::Under { at: [0.4, 0.5] });
+    let tucked = folded(parent, &under, "the valley tucked under");
+    let hinges = tucked.report.hinges.clone();
+    let tucked = spatial(tucked, "the valley tucked under");
+    let direct = spatial(
+        folded(parent, &fold(Mountain), "the mountain"),
+        "the mountain",
+    );
+    assert_eq!(
+        format!("{:?}", tucked.parts()),
+        format!("{:?}", direct.parts())
+    );
+    assert_eq!(hinges.len(), 1);
+    assert_eq!((hinges[0].from, hinges[0].to), (0, -units(180.0)));
+
+    let over = fold(Mountain).with_placement(Placement::Over { at: [0.4, 0.5] });
+    let refusal = refused(parent, &over, "the mountain tucked over");
+    assert_eq!(refusal.refusal, swept_valley);
+    assert!(refusal.fixes.is_empty(), "{:?}", refusal.fixes);
 }
 
 /// A tuck needs the moving paper to land flat in its own plane. A tuck

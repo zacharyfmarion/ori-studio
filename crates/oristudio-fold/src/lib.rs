@@ -126,9 +126,9 @@ pub use fold_file::{FoldExportError, export_fold_sequence, export_fold_sequence_
 pub use kernel::{KernelFrame, fold_cp_to_model};
 #[cfg(feature = "kernel")]
 pub use spatial::{
-    Admitted, FoldAngle, FoldParent, Hinge, Normalised, SideOrder, SpatialFold, SpatialFoldReport,
-    SpatialFolded, SpatialParts, SpatialRefusal, SpatialRefused, SpatialState, Turn, UpSide,
-    Upward,
+    Admitted, FoldAngle, FoldParent, Hinge, Normalised, Reach, SideOrder, SpatialFold,
+    SpatialFoldReport, SpatialFolded, SpatialParts, SpatialRefusal, SpatialRefused, SpatialState,
+    Turn, UpSide, Upward, WayReach,
 };
 
 pub use anchor::SheetSegment;

@@ -3602,6 +3602,7 @@ dependencies = [
  "thiserror 2.0.18",
  "treemaker-flatfold",
  "treemaker-fold",
+ "wasm-bindgen-test",
 ]
 
 [[package]]

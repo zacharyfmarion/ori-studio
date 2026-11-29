@@ -6,12 +6,7 @@
 //! [`TurnLine::axis`]: toward Π's up for a fold toward it, so that the moving
 //! side's direction in Π (`out`) turns toward the up.
 
-use std::f64::consts::TAU;
-
-use oristudio_cp::folding3d::Fold3dTolerances;
-
 use crate::fold::line::Axis;
-use crate::numerics::TOL;
 
 use super::super::angle::{Turn, cos_sin};
 use super::super::pose::{PlaneFrame, Pose, Vec3, add, cross, dot, norm, scale, sub, unit};
@@ -88,28 +83,6 @@ impl TurnLine {
     pub(super) fn distance(&self, x: Vec3) -> f64 {
         norm(self.off_line(x))
     }
-
-    /// How far along ℓ a point lies, from the pivot.
-    pub(super) fn along_of(&self, x: Vec3) -> f64 {
-        dot(sub(x, self.pivot), self.along)
-    }
-
-    /// The angle of the half-plane bounded by ℓ in `direction` (square to
-    /// ℓ), from Π's moving side in the sense of the turn, in `[0, 2π)`: where
-    /// the moving paper of Π lies after turning by it.
-    pub(super) fn angle_of(&self, direction: Vec3) -> f64 {
-        let second = cross(self.axis, self.out);
-        let a = dot(direction, second).atan2(dot(direction, self.out));
-        if a < 0.0 { a + TAU } else { a }
-    }
-
-    /// Whether the plane with unit normal `normal` through `point` holds ℓ:
-    /// parallel to it within Edit's angle bar, and through its pivot within
-    /// the tolerance.
-    pub(super) fn plane_holds(&self, normal: Vec3, point: Vec3) -> bool {
-        dot(normal, self.along).abs() <= Fold3dTolerances::DEFAULT.angle_radians.sin()
-            && dot(normal, sub(point, self.pivot)).abs() <= TOL
-    }
 }
 
 #[cfg(test)]
@@ -150,25 +123,22 @@ mod tests {
         assert!(super::super::super::pose::distance(v, [0.0, 0.0, 0.5]) < 1e-15);
     }
 
-    /// Angles are read from Π's moving side in the sense of the turn: the
-    /// up at a quarter, the stationary side at a half.
+    /// ℓ runs along its moving side's normal turned a quarter
+    /// counter-clockwise; a turn toward the up carries the moving side's
+    /// direction to the up at a quarter turn and to the stationary side at a
+    /// half; distances are measured square to ℓ.
     #[test]
-    fn half_planes_are_measured_in_the_sense_of_the_turn() {
+    fn the_line_runs_square_to_its_moving_side() {
         let x = line([1.0, 0.0], 0.5, Side::Negative);
         let turn = TurnLine::new(&PlaneFrame::TABLE, &x, true, Turn::FULL)
             .unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(turn.angle_of([-1.0, 0.0, 0.0]), 0.0);
-        assert!((turn.angle_of([0.0, 0.0, 1.0]) - TAU / 4.0).abs() < 1e-15);
-        assert!((turn.angle_of([1.0, 0.0, 0.0]) - TAU / 2.0).abs() < 1e-15);
-        assert!((turn.angle_of([0.0, 0.0, -1.0]) - 3.0 * TAU / 4.0).abs() < 1e-15);
-        assert!(turn.plane_holds([0.0, 0.0, 1.0], [0.2, 0.7, 0.0]));
-        assert!(turn.plane_holds([1.0, 0.0, 0.0], [0.5, 0.7, 0.3]));
-        assert!(!turn.plane_holds([0.0, 1.0, 0.0], [0.5, 0.7, 0.0]));
-        assert!(!turn.plane_holds([0.0, 0.0, 1.0], [0.2, 0.7, 0.1]));
-        assert!((turn.distance([0.5, 0.3, 0.25]) - 0.25).abs() < 1e-15);
-        // ℓ runs along −y here: its moving side's normal, (−1, 0), turned
-        // a quarter counter-clockwise.
+        assert_eq!(turn.out, [-1.0, 0.0, 0.0]);
         assert_eq!(turn.along, [0.0, -1.0, 0.0]);
-        assert!((turn.along_of([0.5, 0.3, 0.25]) + 0.3).abs() < 1e-15);
+        let quarter = Pose::about_line(turn.pivot, turn.axis, 0.0, 1.0);
+        let up = quarter.rotate(turn.out);
+        assert!(super::super::super::pose::distance(up, [0.0, 0.0, 1.0]) < 1e-15);
+        let half = turn.rotation().rotate(turn.out);
+        assert!(super::super::super::pose::distance(half, [1.0, 0.0, 0.0]) < 1e-15);
+        assert!((turn.distance([0.5, 0.3, 0.25]) - 0.25).abs() < 1e-15);
     }
 }

@@ -8,8 +8,8 @@
 //! (`oristudio_cp::folding3d::wire`).
 //!
 //! The 3D fold (`super::fold`) refuses with the same enum: its own rules
-//! have arms of their own (held paper, past flat, the sweep, contact edge
-//! on, standing paper, the turn, the tuck, and a fold that stands on a
+//! have arms of their own (held paper, past flat, the motion's stops, contact
+//! edge on, standing paper, the turn, the tuck, and a fold that stands on a
 //! crease that is not its flap's hinge), the flat code it runs on a
 //! plane keeps its codes, and the state it lands is refused by the gate's.
 //! [`SpatialRefused`] carries such a refusal with the fixes that would work.
@@ -162,16 +162,20 @@ pub enum SpatialRefusal {
     /// positive), beyond ±180°.
     #[error("crease {edge} would fold past flat")]
     FoldsPastFlat { edge: EdgeId, from: i64, to: i64 },
-    /// The angular rule (D2): face `faces[1]` stands on the fold line, or
-    /// lies in a plane through it, inside the sweep of the moving face
-    /// `faces[0]`. The fold stops where they meet, `turn` (1e-7° units)
-    /// into the turn; that turn is the fix.
+    /// The motion check (D1′, D2): the moving face `faces[0]` would pass
+    /// through face `faces[1]` on the way, face on, at a contact or from the
+    /// fold line: paper standing on the fold line or lying in a plane through
+    /// it, or paper in general position, in the sweep. The fold stops where
+    /// they first meet; `turn` is the stop's detent, the largest turn the fold
+    /// makes (1e-7° units), which is the fix when the paper swept the way the
+    /// fold's turn goes.
     #[error("face {} stands in the way of the fold, {turn} units into its turn", .faces[1])]
     SweepsThroughPaper { turn: u32, faces: [FaceId; 2] },
     /// Moving face `faces[0]` meets face `faces[1]`, which stays, in their
-    /// own plane edge on: it slides across it in that plane, or arrives
-    /// against it from no one side over their overlap (plan, "Arrival
-    /// side").
+    /// own plane edge on: it would slide across it in that plane as the fold
+    /// starts (the departure rule), slides onto it as the turn goes on (the
+    /// motion check, whose stop's detent is then the fix), or arrives against
+    /// it from no one side over their overlap (plan, "Arrival side").
     #[error("face {} meets face {} edge on", .faces[0], .faces[1])]
     EdgeOnContact { faces: [FaceId; 2] },
     /// The 3D fold's landing (plan, "Arrival side"): paper lies flat across
