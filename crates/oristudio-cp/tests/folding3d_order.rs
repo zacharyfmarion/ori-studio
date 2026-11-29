@@ -791,6 +791,30 @@ fn every_ordering(segments: &[LineSegment]) -> Vec<BTreeMap<(usize, usize), bool
     orderings
 }
 
+/// What the engine reports for a shape with an unfolded crease, at both of its
+/// doors.
+///
+/// Through the enumerator: how many couplings the rules emitted, and that the
+/// cut they are read against — relations between faces that share no paper —
+/// never reaches the reported relations. Through [`Fold3dSession`], the entry
+/// the wasm bridge calls: a `Folded` verdict, and as many stackings in its
+/// stream as the enumerator offers.
+fn the_engine_reports(segments: &[LineSegment], couplings: usize, stackings: usize, label: &str) {
+    let solved = solve(segments).unwrap_or_else(|error| panic!("{label} did not order: {error}"));
+    assert_eq!(solved.couplings, couplings, "{label} couplings");
+    only_variables_are_reported(&solved, label);
+
+    let mut session =
+        Fold3dSession::new(segments, 1, FoldedFigureModel::default()).expect("a 3D session");
+    assert_eq!(session.snapshot().verdict, Fold3dVerdict::Folded, "{label}");
+    let mut seen = 1;
+    while session.advance().expect("advance") == Advance::Next {
+        seen += 1;
+        assert!(seen <= 16, "{label}: the session's stream never wrapped");
+    }
+    assert_eq!(seen, stackings, "{label}: the session's stream");
+}
+
 /// The two faces an input segment joins as a crease.
 fn faces_across(placement: &oristudio_cp::folding3d::Placement3d, line: usize) -> (usize, usize) {
     placement
@@ -845,6 +869,8 @@ fn an_unfolded_crease_keeps_the_flap_over_it_on_one_side() {
         // The full fold decides which side the flap is on, so the open crease
         // leaves exactly one stacking.
         assert_eq!(orderings.len(), 1, "({flat}): {orderings:?}");
+        // One coupling, over the flap and the open crease's two faces.
+        the_engine_reports(&segments, 1, 1, &format!("({flat})"));
     }
 }
 
@@ -937,6 +963,8 @@ fn two_unfolded_creases_on_one_line_keep_their_sheets_apart() {
     // Inside and outside, and nothing else.
     assert_eq!(orderings.len(), 2, "{orderings:?}");
     every_ordering_survives_the_chord_check(&segments, &orderings);
+    // One coupling, between the flap's open crease and the panel's.
+    the_engine_reports(&segments, 1, 2, "creased tube");
 }
 
 /// Edit's own backward chord check, [`interleavings`], on every ordering.
@@ -1056,6 +1084,9 @@ fn a_crease_left_open_through_a_folded_stack_keeps_every_layer_whole() {
         }
         assert_eq!(orderings.len(), stackings, "{label}: {orderings:?}");
         every_ordering_survives_the_chord_check(&segments, &orderings);
+        // Three couplings: each open crease through the cover, and the two open
+        // creases on each other.
+        the_engine_reports(&segments, 3, stackings, &label);
     }
 }
 
