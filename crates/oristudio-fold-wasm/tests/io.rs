@@ -301,6 +301,99 @@ fn send_to_edit_then_import_cp_gives_random_polygon_states_back() {
     assert!(listed * 2 >= states.len(), "{listed} listed in full");
 }
 
+/// Send to Edit hands Edit lines that meet at vertices, as Edit's own tools
+/// leave them. Crease marks sit beside the face graph, so nothing in the
+/// state splits a mark where it crosses another mark or a crease, nor a
+/// crease where a mark crosses it. Edit shows marks and precreases alike as
+/// auxiliary lines, and divides those at every crossing.
+#[test]
+fn send_to_edit_divides_lines_where_crease_marks_cross_them() {
+    let flat = State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+    let line = oristudio_geometry::Line::new([1.0, 0.0], 0.5).unwrap_or_else(|| unreachable!());
+    let side = oristudio_fold::Side::of_point(&line, [0.75, 0.5]).unwrap_or_else(|| unreachable!());
+    let op = PlainFold::new(line, side, oristudio_fold::Direction::Valley);
+    let precreased = flat.precrease(&op).unwrap_or_else(|e| panic!("{e}")).state;
+    let mut parts = precreased.into_parts();
+    let step = parts.step;
+    let mark = |a: Point, b: Point| oristudio_fold::CreaseMark {
+        a,
+        b,
+        // Valley: an aux line carries no letter, and Import CP reads a mark's
+        // as valley.
+        letter: Letter::Valley,
+        made_at: step,
+    };
+    // A full-width mark across the precrease x = 0.5, and a full-height mark
+    // across that one.
+    parts.marks = vec![
+        mark([0.0, 0.25], [1.0, 0.25]),
+        mark([0.25, 0.0], [0.25, 1.0]),
+    ];
+    let marked = State::make(parts).unwrap_or_else(|e| panic!("{e}"));
+
+    let text = send_to_edit_text(&marked, None).unwrap_or_else(|e| panic!("{e}"));
+    let model = load(CpFormat::Fold, text.as_bytes()).unwrap_or_else(|e| panic!("{e}"));
+    let segments = &model.line_segments;
+
+    // The kernel's frame: sheet (x, y) is model (400x - 200, 200 - 400y).
+    // (0.25, 0.25) is where the marks cross; (0.5, 0.25) is where the
+    // horizontal mark crosses the precrease. Two lines cross at each.
+    for crossing in [[-100.0, 100.0], [0.0, 100.0]] {
+        let near =
+            |p: oristudio_cp::geometry::Point| (p.x - crossing[0]).hypot(p.y - crossing[1]) < 1e-6;
+        for s in segments {
+            let [dx, dy] = [s.b.x - s.a.x, s.b.y - s.a.y];
+            let length = dx.hypot(dy);
+            let [px, py] = [crossing[0] - s.a.x, crossing[1] - s.a.y];
+            let off = (px * dy - py * dx).abs() / length;
+            let along = (px * dx + py * dy) / length;
+            let interior = off < 1e-6 && along > 1e-6 && along < length - 1e-6;
+            assert!(
+                !interior,
+                "a {:?} line from {:?} to {:?} runs through the crossing {crossing:?} with no vertex",
+                s.color, s.a, s.b
+            );
+        }
+        let ending = segments.iter().filter(|s| near(s.a) || near(s.b)).count();
+        assert_eq!(ending, 4, "line ends at {crossing:?}");
+    }
+    // The precrease's pieces stay unassigned, remembering their letter, and
+    // the marks' pieces stay auxiliary lines.
+    use oristudio_cp::geometry::LineColor;
+    let unassigned: Vec<_> = segments
+        .iter()
+        .filter(|s| s.color == LineColor::None)
+        .collect();
+    assert_eq!(unassigned.len(), 2, "the precrease in two");
+    assert!(unassigned.iter().all(|s| s.fold_direction_hint.is_some()));
+    assert_eq!(
+        segments
+            .iter()
+            .filter(|s| s.color == LineColor::Cyan3)
+            .count(),
+        5,
+        "the vertical mark in two, the horizontal one in three"
+    );
+    // Import CP joins the pieces again: the same state, the same marks.
+    let jumped = round_trip(&marked);
+    assert_eq!(keys(&jumped), keys(&marked));
+    assert_eq!(jumped.creases().len(), marked.creases().len());
+    let ends = |state: &State| {
+        let mut ends: Vec<String> = state
+            .crease_marks()
+            .iter()
+            .map(|m| {
+                let mut e = [m.a, m.b];
+                e.sort_by(|p, q| p[0].total_cmp(&q[0]).then(p[1].total_cmp(&q[1])));
+                format!("{:.6?} {:?}", e, m.letter)
+            })
+            .collect();
+        ends.sort();
+        ends
+    };
+    assert_eq!(ends(&jumped), ends(&marked));
+}
+
 #[test]
 fn a_cp_json_is_a_fraction_of_the_kernel_models_own_serde() {
     // What `cpJson` saves over storing the kernel's model as its serde
