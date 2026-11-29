@@ -18,32 +18,53 @@
 //! - **A dip is a touch.** A crossing that never gets deeper than the depth
 //!   band and returns to the side it came from touched; one that ends on the
 //!   other side crossed, however shallow (a sweep through nearly coplanar
-//!   paper). Depth is measured on the paper's interiors, each polygon shrunk
-//!   by `tol.shrink`, as Fold's and Edit's static tests are: a corner that
-//!   dips into a face crosses only once its shrunk tip, `tol.shrink /
-//!   sin(α/2)` inside a corner of angle α, is through the face and shares a
-//!   chord longer than `tol.shrink` with it. So a corner touches until
-//!   somewhat deeper than the band, the sharper the deeper: the named case's
-//!   65° corner touches 2e-6 deep and crosses 5e-6 deep.
+//!   paper).
+//! - **Crossing is the interiors'.** Paper crosses paper where their
+//!   interiors, each polygon shrunk by `tol.shrink`, share a chord longer than
+//!   `tol.shrink`: the shrunk-interior convention Fold's and Edit's overlap
+//!   tests already use, kept on purpose. So a corner of angle α dipping into a
+//!   face crosses only once its shrunk tip, `tol.shrink / sin(α/2)` inside the
+//!   corner, is through the face by enough for that chord, `tol.shrink /
+//!   (2 tan(α/2))` more, and a sharp corner may dip deeper than the band and
+//!   still touch. The deepest dip that touches, in Fold's band (TOL = 1e-6),
+//!   for a triangle whose tip circles the axis and dips into a face tangent to
+//!   its circle, is `TOL (1/sin(α/2) + 1/(2 tan(α/2)))`:
+//!
+//!   | Corner | 90° | 65° | 30° | 22.5° | 10° | 5° | 2° |
+//!   |---|---|---|---|---|---|---|---|
+//!   | Deepest touch | 1.9 TOL | 2.6 TOL | 5.7 TOL | 7.6 TOL | 17.2 TOL | 34.4 TOL | 85.9 TOL |
+//!
+//!   That is the convention, not a defect: a dip that deep is a touch the
+//!   fold goes on past. The named test
+//!   `a_dip_shallower_than_tol_is_a_touch_and_a_deeper_one_a_crossing`
+//!   (`tests/motion/cases.rs`) pins every column within 1%. A dip that does
+//!   cross stops the fold where its corner first meets the face.
 //! - **Face on.** A moment strictly inside the turn when the two planes
-//!   coincide (Edit's same-plane test) and their paper overlaps is paper
-//!   passing through paper face on, and stops the fold there: the angular
-//!   rule's footprint test for paper in a plane through the fold line. Where
-//!   the planes coincide for more than an instant (both nearly perpendicular
-//!   to the axis, see the next rule), the fold stops where they come to
-//!   coincide over paper they already share.
+//!   coincide (Edit's same-plane test, both its halves) and their paper
+//!   overlaps is paper passing through paper face on, and stops the fold
+//!   there: the angular rule's footprint test for paper in a plane through
+//!   the fold line. Where the planes coincide for more than an instant (both
+//!   nearly perpendicular to the axis, see the next rule), the fold stops
+//!   where they come to coincide over paper they already share.
 //! - **Edge on.** Paper in a plane perpendicular to the axis turns within
 //!   its own plane, and stops where it first slides onto coplanar paper edge
 //!   on (`edge_on_contact`). Paper overlapping it from the start slides over
-//!   it, which the layer order decides. Planes that lean off perpendicular
-//!   coincide (Edit's test) only over a stretch of the turn, found exactly,
-//!   and the rule holds across that stretch: the turns at which Edit's test
-//!   holds, not a worst case over the whole circle.
+//!   it, which the layer order decides. Planes that lean off perpendicular,
+//!   or sit about the contact band apart, coincide (Edit's test) only over
+//!   stretches of the turn, found exactly, and the rule holds across each
+//!   stretch: the turns at which Edit's angle bar and its offset bar both
+//!   hold, not a worst case over the whole circle.
 //! - **Through the axis.** A plane contains the axis when it is within
 //!   `tol.axial` of it at every height of the polygon, measured along the
-//!   polygon rather than from the point that names the axis. Contact on the
-//!   axis is judged by the contact point (within `tol.axis` of the axis),
-//!   never by a pair touching the axis somewhere.
+//!   polygon rather than from the point that names the axis. Two such planes
+//!   meet only on the axis or face on, wherever within the band each lies:
+//!   two hinges 9e-7 off the axis on opposite sides are both on the fold
+//!   line, although their paper crosses beside it, up to 1.8e-6 deep and
+//!   1e-5 from it, and Edit's offset test sees them 1.8e-6 apart where they
+//!   coincide (the named test
+//!   `hinges_within_tol_on_opposite_sides_of_the_fold_line_are_both_on_it`).
+//!   Contact on the axis is judged by the contact point (within `tol.axis` of
+//!   the axis), never by a pair touching the axis somewhere.
 //! - **The ends are reported, not judged.** Contacts and coincidences of
 //!   planes at the start (the departure rule's) and at the end of the turn
 //!   (the arrival rule's) never stop the fold: a contact there shows in the
@@ -59,8 +80,9 @@
 //!    polygon whose planes both contain the axis meet only on it or when the
 //!    planes coincide; each coincidence strictly inside the turn is a
 //!    footprint test in the common plane. For other pairs the turns at which
-//!    the planes coincide are found exactly (`coincide`): instants, each one
-//!    footprint test, or stretches, across which the footprints are swept.
+//!    the planes coincide are found exactly, both halves of Edit's test
+//!    (`coincide`): instants, each one footprint test, or stretches, across
+//!    which the footprints are swept.
 //! 3. **Bounds swept about the axis.** A turn keeps every point's height
 //!    along the axis and its distance from it, and adds φ to its angle about
 //!    it. Pairs whose heights or distances do not overlap are skipped; for the
@@ -73,22 +95,47 @@
 //!    candidate angle is exact. Each root is kept where the meeting point lies
 //!    on both polygons, and classed as on the axis, at a coincidence of the
 //!    planes, or genuine.
-//! 5. **Between cuts the answer cannot change.** The static test has three
-//!    bands, and each band's edge is a cut of its own: the contacts, the
-//!    angles where a chord leaves the axis band, and the angles where a
-//!    corner is the depth band from the other plane. One static test per
-//!    piece between cuts decides it. A crossing is a run of crossing pieces
-//!    at least one of which is deeper than the band, and it starts where the
-//!    run starts.
+//! 5. **Between cuts the answer cannot change.** Whether the polygons meet
+//!    at all changes only at their contacts, so the contacts, the planes'
+//!    coincidences and the angles where an interior's chord leaves the axis
+//!    band cut each window into pieces, one static test per piece. Where the
+//!    polygons meet, the interiors' own contacts (the same equations on the
+//!    shrunk corners) and the angles where a corner is the depth band from the
+//!    other plane cut the piece into sub-pieces, one static test each. A piece
+//!    crosses when its interiors cross anywhere in it. A crossing is a run of
+//!    crossing pieces whose interiors cross deeper than the band somewhere,
+//!    and it starts where the run starts: where the paper first meets.
+//!
+//! # Exactness
+//!
+//! Every cut is a root of `a cos φ + b sin φ + c = 0` (or the closed-form edge
+//! of one of Edit's bars), and every band edge but one is a cut: the paper's
+//! contacts, the interiors' contacts, the axis band, the depth band, and the
+//! angle and offset halves of Edit's same-plane test. The one that is not is
+//! the chord bar, a shared chord longer than `tol.shrink`: the length of the
+//! chord two turning polygons share is a ratio of such terms with a square
+//! root in it, not one of them, so it is read where the sub-pieces are tested,
+//! at their middles. Within a sub-piece the interiors share paper throughout,
+//! so the bar is misread only where their chord passes `tol.shrink` and falls
+//! back on one side of the middle, or passes it after the middle of a piece's
+//! last sub-piece (the crossing then starts a piece late). Both sit in the
+//! shrink band, and none showed against sampling at 36,000 poses on the
+//! families built to put an interior's contact inside a dip (the named test
+//! and the full comparison).
 //!
 //! # Determinism
 //!
 //! The answer is a function of the input alone: no clocks, no randomness, no
 //! hash-map order. Pairs are visited in a fixed order, every sort is total
 //! and breaks ties by position, and ties between pairs are broken by ids, so
-//! permuting the polygons changes nothing. Native and wasm builds can differ
-//! in the last bits of `sin`, `cos` and `atan2`, which is why engine digests
-//! that include motion are taken in one of them (the plan's "Determinism").
+//! permuting the polygons changes neither the crossing nor the touch. The
+//! stats say where the work went, which depends on the order pairs are met
+//! in (a pair met after the first crossing is skipped), and a trace lists
+//! pairs by their positions; so a [`Verdict`]'s equality compares the
+//! crossing and the touch alone, and a digest of a verdict takes those two
+//! and never its stats. Native and wasm builds can differ in the last bits
+//! of `sin`, `cos` and `atan2`, which is why engine digests that include
+//! motion are taken in one of them (the plan's "Determinism").
 
 mod axial;
 mod coincide;
@@ -186,13 +233,15 @@ pub struct Tolerances {
     /// included), or two edges this close. Also the offset bar of Edit's
     /// same-plane test.
     pub contact: f64,
-    /// Interiors are the polygons shrunk by this.
+    /// Interiors are the polygons shrunk by this, and cross only where they
+    /// share a chord longer than it.
     pub shrink: f64,
     /// A crossing must take each polygon farther than this beyond the other's
     /// plane on both sides; one that never does is shallow, and a touch unless
     /// it ends on the other side. The crossing is of the interiors (shrunk by
     /// `shrink`), so a corner dipping into a face touches until it is
-    /// somewhat deeper than this: see the module's "A dip is a touch".
+    /// somewhat deeper than this: see the module's "Crossing is the
+    /// interiors'".
     pub depth: f64,
     /// A contact within this of the axis is on the axis, and a crossing must
     /// reach farther than this from it.
@@ -358,7 +407,9 @@ pub struct Touch {
     pub stationary: u32,
 }
 
-/// Where the work went.
+/// Where the work went. It depends on the order the polygons are given in (a
+/// pair met after the first crossing is skipped), so it is no part of a
+/// [`Verdict`]'s equality.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Stats {
     /// Moving polygons.
@@ -381,7 +432,7 @@ pub struct Stats {
     pub roots: u64,
     /// Of those, the contacts: inside the windows and on both polygons.
     pub contacts: u64,
-    /// Static tests of the pieces between cuts.
+    /// Static tests of the pieces between cuts and of their sub-pieces.
     pub static_tests: u64,
     /// Footprint tests: one per coincidence of planes, and one per stretch
     /// and per piece of it in which the planes coincide.
@@ -389,7 +440,12 @@ pub struct Stats {
 }
 
 /// The answer to [`check`].
-#[derive(Debug, Clone, PartialEq)]
+///
+/// Two verdicts are equal when their crossing and touch are: that is the
+/// answer, the same whatever order the polygons come in. The stats are not
+/// compared (they depend on that order), and a digest of verdicts takes the
+/// crossing and the touch alone.
+#[derive(Debug, Clone)]
 pub struct Verdict {
     /// Where the fold stops; none when the whole turn is clear.
     pub crossing: Option<Crossing>,
@@ -397,6 +453,12 @@ pub struct Verdict {
     pub touch: Option<Touch>,
     /// Where the work went.
     pub stats: Stats,
+}
+
+impl PartialEq for Verdict {
+    fn eq(&self, other: &Verdict) -> bool {
+        self.crossing == other.crossing && self.touch == other.touch
+    }
 }
 
 /// The features that met.
@@ -697,10 +759,14 @@ fn sweep(
     by_z.sort_by(|a, b| a.z[0].total_cmp(&b.z[0]).then(a.index.cmp(&b.index)));
     let off_axis: Vec<&Prepared> = by_z.iter().copied().filter(|p| !p.axial).collect();
 
+    // Paper that shares a plane by Edit's test can lie a little farther apart
+    // than the contact band (`pair::coplanar_slack`), so the bounds allow for
+    // it too, against the largest stationary polygon.
+    let largest = stationary.iter().map(|p| p.size).fold(0.0, f64::max);
     let mut scratch = Scratch::default();
     for a in &moving {
         let list = if a.axial { &off_axis } else { &by_z };
-        let pad = tol.contact;
+        let pad = tol.contact + pair::coplanar_slack(a.size, largest, tol);
         for (k, b) in list.iter().copied().enumerate() {
             if b.z[0] > a.z[1] + pad {
                 // Sorted by lowest height: none of the rest reach this one.
@@ -840,5 +906,37 @@ mod tests {
                 check(&flipped(m), &tol).expect("checked").crossing
             );
         }
+    }
+
+    #[test]
+    fn verdicts_are_equal_when_their_crossing_and_touch_are() {
+        let tol = Tolerances::FOLD;
+        let verdict =
+            check(&about_y(vec![card(1, 0.5)], vec![card(2, -0.5)]), &tol).expect("checked");
+        let busier = Verdict {
+            stats: Stats {
+                static_tests: verdict.stats.static_tests + 7,
+                ..verdict.stats
+            },
+            ..verdict.clone()
+        };
+        assert_eq!(verdict, busier);
+        let touched = Verdict {
+            touch: Some(Touch {
+                angle: 1.0,
+                moving: 1,
+                stationary: 2,
+            }),
+            ..verdict.clone()
+        };
+        assert_ne!(verdict, touched);
+        let stopped = Verdict {
+            crossing: Some(Crossing {
+                angle: 1.0,
+                pairs: Vec::new(),
+            }),
+            ..verdict.clone()
+        };
+        assert_ne!(verdict, stopped);
     }
 }

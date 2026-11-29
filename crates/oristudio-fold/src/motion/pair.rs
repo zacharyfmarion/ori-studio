@@ -49,9 +49,23 @@ fn in_windows(phi: f64, ws: &[[f64; 2]], eps: f64) -> bool {
     ws.iter().any(|w| phi >= w[0] - eps && phi <= w[1] + eps)
 }
 
+/// How far apart, besides the contact band, two polygons' paper can lie where
+/// Edit's same-plane test holds and they share paper: Edit measures the
+/// offset at the centroids, along the normals' bisector, and normals up to
+/// the parallel bar apart part by at most half of it times the distance from
+/// a centroid to the shared paper, which is within each polygon.
+pub(super) fn coplanar_slack(a_size: f64, b_size: f64, tol: &Tolerances) -> f64 {
+    0.5 * tol.parallel * (a_size + b_size)
+}
+
 /// The narrow phase of one pair that passed the bounds along and from the
 /// axis: offers its earliest crossing to the search and, when tracing,
 /// records its whole turn.
+///
+/// The planes' coincidences are found before the pair is pruned by its
+/// planes: where Edit's test holds, the polygons can each lie a little
+/// farther than the contact band from the other's plane ([`coplanar_slack`]),
+/// which the plane prunes, measured at the corners, do not allow for.
 pub(super) fn narrow(
     a: &Prepared,
     b: &Prepared,
@@ -62,7 +76,8 @@ pub(super) fn narrow(
     scratch: &mut Scratch,
 ) {
     let r_low = a.rad[0].max(b.rad[0]).max(tol.axis);
-    let ang_pad = ((tol.contact + tol.axis) / r_low).min(1.0).asin() + 1e-9;
+    let reach = tol.contact + tol.axis + coplanar_slack(a.size, b.size, tol);
+    let ang_pad = (reach / r_low).min(1.0).asin() + 1e-9;
     // The moving extent at rest: `windows` turns it by φ itself.
     let ws = windows(a.arc, b.arc, theta, ang_pad);
     if ws.is_empty() {
@@ -74,28 +89,37 @@ pub(super) fn narrow(
         stats.late_pruned += 1;
         return;
     }
-    if one_side(a, b, tol) {
-        stats.plane_pruned += 1;
-        return;
-    }
-    let near = near_windows(a, b, ws.as_slice(), theta, tol, scratch);
-    if near.is_empty() {
-        stats.plane_pruned += 1;
-        return;
-    }
-    if search.first && near[0][0] > limit {
-        stats.late_pruned += 1;
-        return;
-    }
-    stats.narrow += 1;
     let coincide::Coincidences {
         instants,
         stretches,
     } = coincide::coincidences(a, b, theta, tol);
+    let near = if one_side(a, b, tol) {
+        scratch.depth_cuts.clear();
+        Vec::new()
+    } else {
+        near_windows(a, b, ws.as_slice(), theta, tol, scratch)
+    };
     let moments: Vec<f64> = instants
         .into_iter()
-        .filter(|&m| in_windows(m, &near, tol.angle))
+        .filter(|&m| in_windows(m, ws.as_slice(), tol.angle))
         .collect();
+    let earliest = [
+        near.first().map(|w| w[0]),
+        moments.first().copied(),
+        stretches.first().map(|s| s[0]),
+    ]
+    .into_iter()
+    .flatten()
+    .reduce(f64::min);
+    let Some(earliest) = earliest else {
+        stats.plane_pruned += 1;
+        return;
+    };
+    if search.first && earliest > limit {
+        stats.late_pruned += 1;
+        return;
+    }
+    stats.narrow += 1;
     let contacts = pair_contacts(a, b, &near, theta, tol, stats);
     if let Some(first) = contacts
         .iter()
@@ -432,6 +456,66 @@ fn edge_contact(v0: P3, v1: P3, w0: P3, w1: P3, phi: f64, tol: &Tolerances) -> O
     Some(scale(add(q1, q2), 0.5))
 }
 
+/// The contacts of the two interiors (each polygon shrunk by `tol.shrink`,
+/// [`Prepared::shrunk`]) in `[0, θ]`, sorted: a shrunk corner of one meeting
+/// the other's plane inside the other polygon, or a shrunk edge meeting a
+/// shrunk edge, the contact equations of [`pair_contacts`] on the shrunk
+/// corners. Where the interiors start or stop sharing paper, so they cut a
+/// piece in which the polygons meet into sub-pieces in each of which one
+/// static test decides the interiors ([`walk`]). An edge of a shrunk ring
+/// shorter than `1e-12` (two corners the shrink left within rounding of each
+/// other) is skipped: its corners' own contacts stand for it.
+fn interior_cuts(a: &Prepared, b: &Prepared, theta: f64, tol: &Tolerances) -> Vec<f64> {
+    let mut out = Vec::new();
+    for &v in &a.shrunk {
+        let (x, y, c) = roots::moving_vertex(b.normal, b.offset, v);
+        for (phi, _) in trig1(x, y, c, 1e-15, 0.0).iter() {
+            let Some(phi) = in_turn(phi, theta, tol.angle) else {
+                continue;
+            };
+            let (s, co) = phi.sin_cos();
+            if b.contains(rot(v, co, s), tol.contact) {
+                out.push(phi);
+            }
+        }
+    }
+    for &w in &b.shrunk {
+        let (x, y, c) = roots::stationary_vertex(a.normal, a.offset, w);
+        for (phi, _) in trig1(x, y, c, 1e-15, 0.0).iter() {
+            let Some(phi) = in_turn(phi, theta, tol.angle) else {
+                continue;
+            };
+            let (s, co) = phi.sin_cos();
+            if a.contains(rot(w, co, -s), tol.contact) {
+                out.push(phi);
+            }
+        }
+    }
+    let edges_of = |ring: &[P3]| -> Vec<(P3, P3)> {
+        (0..ring.len())
+            .map(|i| (ring[i], ring[(i + 1) % ring.len()]))
+            .filter(|&(p, q)| norm(super::vector::sub(q, p)) > 1e-12)
+            .collect()
+    };
+    let (edges_a, edges_b) = (edges_of(&a.shrunk), edges_of(&b.shrunk));
+    for &(v0, v1) in &edges_a {
+        for &(w0, w1) in &edges_b {
+            let (al, be, ga, scale) = roots::edges(v0, v1, w0, w1);
+            for (phi, _) in trig1(al, be, ga, 1e-14 * scale, 0.0).iter() {
+                let Some(phi) = in_turn(phi, theta, tol.angle) else {
+                    continue;
+                };
+                if edge_contact(v0, v1, w0, w1, phi, tol).is_some() {
+                    out.push(phi);
+                }
+            }
+        }
+    }
+    out.sort_by(f64::total_cmp);
+    out.dedup();
+    out
+}
+
 /// The angles at which a chord can leave or enter the axis band: a point of
 /// either polygon's [`Prepared::band`] lying in the other's plane.
 fn band_cuts(a: &Prepared, b: &Prepared, theta: f64, tol: &Tolerances) -> Vec<f64> {
@@ -477,12 +561,30 @@ struct Run {
     first: usize,
 }
 
-/// The crossing spans of a pair: its windows cut at every contact, coplanar
-/// moment and axis-band cut, one static test per piece. A span is a run of
-/// crossing pieces in which some piece is deeper than the depth band (decided
-/// between the depth cuts inside a shallow piece); it starts where the run
-/// does. Runs starting after `limit` are not tested; with `first`, the walk
-/// stops at the first span.
+/// What a piece between cuts does, decided over its sub-pieces.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Piece {
+    /// The interiors cross nowhere in it.
+    Apart,
+    /// They cross somewhere in it; `deep` is a turn at which they cross
+    /// deeper than the depth band, when they do anywhere in it.
+    Crosses { deep: Option<f64> },
+}
+
+/// The crossing spans of a pair.
+///
+/// Its windows are cut into pieces at every contact of the polygons, coplanar
+/// moment, stretch end and axis-band cut, and a piece crosses when the
+/// interiors cross anywhere in it. Whether the polygons meet at all can change
+/// only at their contacts, so it is one test per piece; where they meet, the
+/// interiors' own contacts and the depth band's cuts ([`interior_cuts`], found
+/// once per pair, when first needed) cut the piece into sub-pieces, one test
+/// each ([`sub_pieces`]). A span is a run of crossing pieces in which the
+/// interiors cross deeper than the depth band somewhere, and starts where
+/// the run does: where the paper first meets, which is where a crossing grows
+/// out of a touch, not where its interiors first share a chord. Runs starting
+/// after `limit` are not tested; with `first`, the walk stops at the first
+/// span.
 #[allow(clippy::too_many_arguments)]
 fn walk(
     a: &Prepared,
@@ -496,6 +598,8 @@ fn walk(
 ) -> Vec<Span> {
     let mut spans: Vec<Span> = Vec::new();
     let mut points: Vec<f64> = Vec::new();
+    // The interiors' contacts and the depth band's cuts, sorted.
+    let mut interior: Option<Vec<f64>> = None;
     for w in ws {
         points.clear();
         points.extend([w[0], w[1]]);
@@ -519,13 +623,21 @@ fn walk(
             let mid = 0.5 * (lo + hi);
             let (s, c) = mid.sin_cos();
             stats.static_tests += 1;
-            let verdict = statics::crossing(a, b, c, s, tol);
-            if matches!(verdict, Static::Crossing | Static::Shallow) {
-                let deep_here = if verdict == Static::Crossing {
-                    Some(mid)
-                } else {
-                    deeper_inside(a, b, lo, hi, cuts.depth, tol, stats)
-                };
+            let piece = match statics::crossing(a, b, c, s, tol) {
+                Static::Crossing => Piece::Crosses { deep: Some(mid) },
+                verdict @ (Static::Shallow | Static::Touching) => {
+                    let interior = interior.get_or_insert_with(|| {
+                        let mut all = interior_cuts(a, b, cuts.theta, tol);
+                        all.extend_from_slice(cuts.depth);
+                        all.sort_by(f64::total_cmp);
+                        all.dedup();
+                        all
+                    });
+                    sub_pieces(a, b, [lo, hi], mid, verdict, interior, tol, stats)
+                }
+                Static::Coplanar | Static::Clear => Piece::Apart,
+            };
+            if let Piece::Crosses { deep: deep_here } = piece {
                 let r = run.get_or_insert(Run {
                     start: lo,
                     end: hi,
@@ -615,35 +727,52 @@ fn close(
     }
 }
 
-/// Inside a piece that crosses only shallowly at its middle, the first
-/// stretch between depth cuts where the crossing is deeper than the band.
-fn deeper_inside(
+/// A piece `[lo, hi]` whose middle showed the polygons meeting
+/// (`at_mid` [`Static::Touching`]) or their interiors crossing only shallowly
+/// ([`Static::Shallow`]): what the interiors do anywhere in it.
+///
+/// The `interior` cuts inside the piece (sorted) cut it into sub-pieces. In
+/// each, the interiors share paper throughout or nowhere (they start or stop
+/// only at their own contacts), every corner stays on its side of the depth
+/// band, and the chord stays inside or outside the axis band (the piece's own
+/// cuts), so one static test at its middle decides it; the sub-piece holding
+/// the piece's middle is decided already. The one band edge without a cut is
+/// the chord bar, a shared chord longer than `tol.shrink`: its length is no
+/// `a cos φ + b sin φ + c`, so it is read at those same middles (the module's
+/// "Exactness"). The first sub-piece deeper than the band ends the search.
+#[allow(clippy::too_many_arguments)]
+fn sub_pieces(
     a: &Prepared,
     b: &Prepared,
-    lo: f64,
-    hi: f64,
-    depth: &[f64],
+    [lo, hi]: [f64; 2],
+    mid: f64,
+    at_mid: Static,
+    interior: &[f64],
     tol: &Tolerances,
     stats: &mut Stats,
-) -> Option<f64> {
-    let from = depth.partition_point(|&x| x <= lo);
-    let to = depth.partition_point(|&x| x < hi);
-    if from >= to {
-        return None;
-    }
+) -> Piece {
+    let mut crosses = at_mid == Static::Shallow;
+    let from = interior.partition_point(|&x| x <= lo);
+    let to = interior.partition_point(|&x| x < hi);
     let mut prev = lo;
-    for &cut in depth[from..to].iter().chain(std::iter::once(&hi)) {
-        if cut - prev > 0.0 {
-            let mid = 0.5 * (prev + cut);
-            let (s, c) = mid.sin_cos();
+    for &cut in interior[from..to].iter().chain(std::iter::once(&hi)) {
+        if cut > prev && !(prev < mid && mid < cut) {
+            let middle = 0.5 * (prev + cut);
+            let (s, c) = middle.sin_cos();
             stats.static_tests += 1;
-            if statics::crossing(a, b, c, s, tol) == Static::Crossing {
-                return Some(mid);
+            match statics::crossing(a, b, c, s, tol) {
+                Static::Crossing => return Piece::Crosses { deep: Some(middle) },
+                Static::Shallow => crosses = true,
+                _ => {}
             }
         }
         prev = cut;
     }
-    None
+    if crosses {
+        Piece::Crosses { deep: None }
+    } else {
+        Piece::Apart
+    }
 }
 
 fn span_of(start: f64, end: f64, deep_at: Option<f64>, cuts: &Cuts, tol: &Tolerances) -> Span {

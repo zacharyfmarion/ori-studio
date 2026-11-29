@@ -895,14 +895,45 @@ fn a_vertex_grazing_a_face_only_touches() {
     }
 }
 
+/// A moving triangle whose tip, a corner of angle `alpha` bisected by the line
+/// from the axis, circles the axis at radius 0.5 in the plane z = 0.1, its
+/// plane turned by `chi` about that line, and dips `dip` into a square tangent
+/// to the circle at φ = 1 (the review's corner family).
+fn corner_of_angle_dipping(alpha: f64, chi: f64, dip: f64) -> Motion {
+    let tip = [0.5, 0.0, 0.1];
+    let half = 0.5 * alpha;
+    let w = [0.0, chi.sin(), chi.cos()];
+    let side = 0.3;
+    let corner = |sign: f64| {
+        [
+            tip[0] - side * half.cos(),
+            tip[1] + sign * side * half.sin() * w[1],
+            tip[2] + sign * side * half.sin() * w[2],
+        ]
+    };
+    let mut motion = corner_dipping(dip);
+    motion.moving = vec![poly(0, &[tip, corner(1.0), corner(-1.0)])];
+    motion
+}
+
+/// The deepest dip a corner of angle `alpha` makes into a face and still only
+/// touches, in Fold's band: its interior's tip, `TOL / sin(α/2)` inside it,
+/// must be through, and by enough for a chord of `TOL`, `TOL / (2 tan(α/2))`
+/// more (the module's "Crossing is the interiors'").
+fn deepest_touch(alpha: f64) -> f64 {
+    let half = 0.5 * alpha;
+    FOLD.shrink * (1.0 / half.sin() + 1.0 / (2.0 * half.tan()))
+}
+
 #[test]
 fn a_dip_shallower_than_tol_is_a_touch_and_a_deeper_one_a_crossing() {
     // In and out again on the same side: shallower than TOL a touch, deeper a
     // crossing from where the corner first reaches the face's plane. Depth is
     // the interiors' (each shrunk by TOL), so this 65° corner touches until
-    // its shrunk tip is through the face and shares a chord with it: still a
-    // touch 2e-6 deep, a crossing 5e-6 deep (the module's "A dip is a
-    // touch").
+    // its shrunk tip is through the face and shares a chord of TOL with it,
+    // 2.66e-6 deep: still a touch 2e-6 deep, a crossing 5e-6 deep (the
+    // module's "Crossing is the interiors'").
+    assert!((deepest_touch(0.4286f64.acos()) - 2.66e-6).abs() < 1e-8);
     for dip in [1e-8, 5e-7, 1.5e-6, 2e-6] {
         for (label, motion) in framed(&format!("dip {dip:e}"), corner_dipping(dip), 17) {
             assert_eq!(crossing(&motion, &FOLD), None, "{label}");
@@ -917,9 +948,258 @@ fn a_dip_shallower_than_tol_is_a_touch_and_a_deeper_one_a_crossing() {
             assert_eq!(stop.pairs[0].start, Start::Contact, "{label}");
         }
     }
+    // The module's table: for each corner, 1% shallower than its deepest
+    // touch touches, and 1% deeper crosses, stopping where the corner first
+    // meets the face. The table's entries in TOL, to its one decimal.
+    for (degrees, in_tol) in [
+        (90.0f64, 1.9),
+        (65.0, 2.6),
+        (30.0, 5.7),
+        (22.5, 7.6),
+        (10.0, 17.2),
+        (5.0, 34.4),
+        (2.0, 85.9),
+    ] {
+        let alpha = degrees.to_radians();
+        let deepest = deepest_touch(alpha);
+        assert!(
+            (deepest / FOLD.shrink - in_tol).abs() < 0.051,
+            "{degrees}°: {deepest:e}"
+        );
+        let label = format!("{degrees}° corner");
+        let touching = corner_of_angle_dipping(alpha, 0.7, 0.99 * deepest);
+        assert_eq!(
+            crossing(&touching, &FOLD),
+            None,
+            "{label}, 0.99 × its deepest"
+        );
+        let crossing_dip = 1.01 * deepest;
+        let expected = 1.0 - (1.0 - 2.0 * crossing_dip).acos();
+        let stop = assert_stops(
+            &corner_of_angle_dipping(alpha, 0.7, crossing_dip),
+            &FOLD,
+            expected,
+            1e-9,
+            &format!("{label}, 1.01 × its deepest"),
+        );
+        assert_eq!(stop.pairs[0].start, Start::Contact, "{label}");
+    }
     // Near-exact, every one of them against sampling.
     for dip in [1e-11, 5e-11, 2e-10, 1e-9, 1e-7, 1e-5, 1e-3] {
         assert_samples_agree(&corner_dipping(dip), &format!("dip {dip:e}"));
+    }
+}
+
+/// A quadrilateral whose tip A circles the axis at radius 0.5 and dips `dip`
+/// into the square of [`corner_dipping`], with a second corner B trailing it
+/// by `delta` at radius 0.5 − `inset`, so that B's contacts fall inside A's
+/// dip; its plane slopes by `slope` (the review's family E5). None when the
+/// four corners are not a convex polygon the check takes.
+pub fn trailing_corner_dip(dip: f64, delta: f64, inset: f64, slope: f64) -> Option<Motion> {
+    let height = |x: f64| 0.1 + (0.5 - x) * slope.tan();
+    let rb = 0.5 - inset;
+    let corners = [
+        [0.5, 0.0],
+        [0.2, 0.12],
+        [0.2, -0.15],
+        [rb * delta.cos(), -rb * delta.sin()],
+    ];
+    let mut motion = corner_dipping(dip);
+    motion.moving = vec![poly(0, &corners.map(|[x, y]| [x, y, height(x)]))];
+    check(&motion, &FOLD).ok().map(|_| motion)
+}
+
+/// The review's family E5: dips of 2e-6 to 2e-5, the trailing corner a sixth
+/// to two whole dips behind, on A's circle or up to 3e-6 inside it, the plane
+/// sloping 0.3 or 1 rad.
+pub fn trailing_corner_family() -> Vec<(String, Motion)> {
+    let mut out = Vec::new();
+    for dip in [2e-6f64, 3e-6, 4e-6, 5e-6, 7e-6, 1e-5, 2e-5] {
+        // A's half dip, as an angle of the turn.
+        let window = (1.0 - 2.0 * dip).acos();
+        for k in 1..=12 {
+            let delta = window * f64::from(k) / 6.0;
+            for inset in [0.0, 1e-7, 1e-6, 3e-6] {
+                for slope in [0.3, 1.0] {
+                    if let Some(motion) = trailing_corner_dip(dip, delta, inset, slope) {
+                        out.push((
+                            format!(
+                                "dip {dip:e}, B {delta:.3e} behind, {inset:e} in, slope {slope}"
+                            ),
+                            motion,
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_corner_trailing_inside_a_dip_does_not_delay_the_stop() {
+    // A's tip meets the face at 0.99717 and its interior crosses deep from
+    // about 0.998; B, 1.4e-3 behind, meets the face only at 0.99859. The
+    // piece between the two contacts crosses in its later part only, which the
+    // interiors' own contacts find: the fold stops where A first meets the
+    // face, not at B.
+    let motion = trailing_corner_dip(2e-6, 1.414_213_562e-3, 0.0, 0.3).expect("a motion");
+    let a_meets = 1.0 - (1.0 - 2.0 * 2e-6f64).acos();
+    for (label, motion) in framed("trailing corner", motion.clone(), 79) {
+        let stop = assert_stops(&motion, &FOLD, a_meets, 1e-9, &label);
+        assert_eq!(stop.pairs[0].start, Start::Contact, "{label}");
+    }
+    crate::assert_samples_agree_at(&motion, "trailing corner", &FOLD, 36_000);
+    // Every eighth of the family at 36,000 poses; the ignored comparison runs
+    // all of it.
+    let family = trailing_corner_family();
+    assert!(family.len() > 600, "{} motions", family.len());
+    for (label, motion) in family.iter().step_by(8) {
+        crate::assert_samples_agree_at(motion, label, &FOLD, 36_000);
+    }
+}
+
+/// A card in the plane z = 0.2 turning in it past a card leaning `lean`
+/// towards `towards` and lifted `lift` (the review's family E3). Edit's angle
+/// bar holds at every turn; its offset bar holds where the leaning card's
+/// height under the moving card's centroid stays within the contact band.
+pub fn at_the_offset_bar(lean: f64, towards: f64, lift: f64) -> Motion {
+    let (s, c) = towards.sin_cos();
+    let stationary = |x: f64, y: f64| [x, y, 0.2 + lift + lean * (c * x + s * y)];
+    z_motion(
+        PI,
+        vec![poly(
+            0,
+            &[
+                [0.3, -0.1, 0.2],
+                [0.6, -0.1, 0.2],
+                [0.6, 0.1, 0.2],
+                [0.3, 0.1, 0.2],
+            ],
+        )],
+        vec![poly(
+            100,
+            &[
+                stationary(-0.15, 0.3),
+                stationary(0.15, 0.3),
+                stationary(0.15, 0.6),
+                stationary(-0.15, 0.6),
+            ],
+        )],
+    )
+}
+
+/// The review's family E3: leans of 0, 5e-8 and 9e-8 towards eight
+/// directions, lifted 1e-6 ± 3e-8 above or below in steps of 2.5e-9 (every
+/// `stride`-th of the 25 steps).
+pub fn offset_bar_family(stride: usize) -> Vec<(String, Motion)> {
+    let mut out = Vec::new();
+    for towards in [0.0, 0.8, 1.6, 2.4, 3.2, 4.0, 4.8, 5.6] {
+        for k in (-12..=12).step_by(stride) {
+            let lift = FOLD.contact + f64::from(k) * 2.5e-9;
+            for lean in [0.0, 5e-8, 9e-8] {
+                for side in [1.0, -1.0] {
+                    out.push((
+                        format!("lean {lean:e} towards {towards}, lift {:+e}", side * lift),
+                        at_the_offset_bar(lean, towards, side * lift),
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn paper_at_edits_offset_bar_is_judged_where_edits_test_holds() {
+    // The offset of a leaning card from the moving one's plane crosses Edit's
+    // bar as the moving card turns, so the planes coincide over parts of the
+    // turn only. Every part is found exactly, and the edge-on and face-on
+    // rules hold across it: sampling agrees in Fold's band on all 1,200 of
+    // the review's motions.
+    let (mut partial, mut edge_on, mut face_on) = (0, 0, 0);
+    for (label, motion) in offset_bar_family(1) {
+        let (tally, traced) = crate::compared(&motion, &label, &FOLD);
+        assert_eq!(tally.bugs(), 0, "{label}: {}", tally.summary());
+        let pair = traced.pairs.first();
+        partial +=
+            usize::from(pair.is_some_and(|p| p.in_plane.iter().any(|s| s[0] > 0.0 || s[1] < PI)));
+        match traced.verdict.crossing.map(|c| c.pairs[0].start) {
+            Some(Start::EdgeOn) => edge_on += 1,
+            Some(Start::FaceOn) => face_on += 1,
+            _ => {}
+        }
+    }
+    println!(
+        "at Edit's offset bar: {partial} motions coincide over part of the turn; {edge_on} stop \
+         edge on, {face_on} face on"
+    );
+    assert!(
+        partial > 50 && edge_on > 20 && face_on > 5,
+        "{partial} motions coincide over part of the turn; {edge_on} stop edge on, {face_on} face on"
+    );
+    // Leaning 5e-8 towards +x and 1.005e-6 below: the centroids' offset along
+    // the bisector is 1.005e-6 − 1.125e-8 cos φ, within the bar from the start
+    // until cos φ = 4/9. The card slides in edge on at 0.8044, inside it.
+    let motion = at_the_offset_bar(5e-8, 0.0, -1.005e-6);
+    let traced = trace(&motion, &FOLD).expect("traced");
+    let stretch = traced.pairs[0].in_plane[0];
+    let leaves = (4.0f64 / 9.0).acos();
+    assert!(
+        stretch[0] == 0.0 && (stretch[1] - leaves).abs() < 1e-6,
+        "{stretch:?}, not [0, {leaves}]"
+    );
+    let stop = traced.verdict.crossing.expect("it slides in");
+    let slide_in = 0.3f64.atan2(0.15) - (0.1 / 0.15f64.hypot(0.3)).asin();
+    assert_eq!(stop.pairs[0].start, Start::EdgeOn);
+    assert!((stop.angle - slide_in).abs() < 2e-5, "{stop:?}");
+}
+
+/// [`near_axis`] with both hinges `d` off the axis on opposite sides of it.
+fn hinges_on_opposite_sides(d: f64) -> Motion {
+    near_axis(-d, 0.0, d, 0.0)
+}
+
+#[test]
+fn hinges_within_tol_on_opposite_sides_of_the_fold_line_are_both_on_it() {
+    // The plan: "a plane through ℓ means within TOL of ℓ". Both hinges 9e-7
+    // off the axis, on opposite sides, are then both on the fold line, and
+    // two planes through it meet only on it or face on: the fold stops at the
+    // standing card's angle, π/2, by the angular rule's footprint test.
+    let motion = hinges_on_opposite_sides(9e-7);
+    let traced = trace(&motion, &FOLD).expect("traced");
+    assert_eq!(traced.verdict.stats.axial_pairs, 1);
+    let stop = traced
+        .verdict
+        .crossing
+        .expect("the standing card is in the way");
+    assert!((stop.angle - PI / 2.0).abs() < 1e-12, "{stop:?}");
+    assert_eq!(stop.pairs[0].start, Start::FaceOn);
+    // What the rule decides there, which sampling (which does not know it)
+    // sees otherwise. Each card's hinge is 9e-7 (1 + sin φ) beyond the other's
+    // plane, so from a turn of about 0.11 their paper crosses beside the axis
+    // deeper than the depth band: 1.4e-6 from the axis at 0.2 (past the axis
+    // band), 1e-5 by 1.4. And at π/2 Edit's test sees the planes 1.8e-6
+    // apart, past its 1e-6 offset bar.
+    let tol = crate::compare::sample_tolerances(&FOLD);
+    let seen = |phi: f64| oracle::seen_at(&motion, 0, 0, phi, &tol);
+    assert_eq!(seen(0.2), Some(Seen::Deep));
+    assert_eq!(seen(1.4), Some(Seen::Deep));
+    assert!(matches!(seen(PI / 2.0), Some(Seen::Open { .. })));
+    // Near-exact, neither plane is through the axis: their paper crosses from
+    // the start.
+    let near = crossing(&motion, &COMPARE).expect("crossing at once");
+    assert_eq!((near.angle, near.pairs[0].start), (0.0, Start::AtStart));
+    // Within the band on one side, or each at most half the band off on
+    // opposite sides (their paper then crossing within the axis band), the
+    // rule and sampling agree.
+    for (label, motion) in [
+        ("opposite, 5e-7 off", hinges_on_opposite_sides(5e-7)),
+        ("same side, 9e-7 off", near_axis(9e-7, 0.0, 9e-7, 0.0)),
+    ] {
+        let stop = assert_stops(&motion, &FOLD, PI / 2.0, 1e-12, label);
+        assert_eq!(stop.pairs[0].start, Start::FaceOn, "{label}");
+        crate::assert_samples_agree_in(&motion, label, &FOLD);
     }
 }
 

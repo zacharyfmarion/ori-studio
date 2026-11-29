@@ -9,9 +9,10 @@
 //!   criterion 5) at a size every `cargo test` affords: every pair's crossing
 //!   spans against what sampling sees, disagreeing only at tangencies, in the
 //!   near-exact band and in Fold's.
-//! - Ignored, in release: the whole campaign Phase 0 ran
-//!   (`full_comparison_campaign`) and the timing table from 50 to 4,096 faces
-//!   (`motion_timing`):
+//! - Ignored, in release: the whole campaign Phase 0 ran, with the review's
+//!   families at Edit's offset bar and with a corner trailing inside a dip
+//!   (`full_comparison_campaign`), and the timing table from 50 to 4,096
+//!   faces (`motion_timing`):
 //!
 //! ```sh
 //! cargo test -p oristudio-fold --release --test motion -- --ignored --nocapture
@@ -62,7 +63,12 @@ const FOLD: Tolerances = Tolerances::FOLD;
 /// The comparison of one motion, and `check` (the pruned search) must give
 /// `trace`'s crossing and touch.
 pub fn compared(motion: &Motion, label: &str, tol: &Tolerances) -> (Tally, Trace) {
-    let (tally, traced) = compare::compare(motion, POSES, label, tol);
+    compared_at(motion, label, tol, POSES)
+}
+
+/// [`compared`] at `poses` poses.
+pub fn compared_at(motion: &Motion, label: &str, tol: &Tolerances, poses: u32) -> (Tally, Trace) {
+    let (tally, traced) = compare::compare(motion, poses, label, tol);
     let checked = check(motion, tol).unwrap_or_else(|e| panic!("{label}: {e}"));
     assert_eq!(
         checked.crossing, traced.verdict.crossing,
@@ -101,7 +107,17 @@ pub fn assert_samples_agree(motion: &Motion, label: &str) -> Tally {
 
 /// In the given band, the motion agrees with sampling.
 pub fn assert_samples_agree_in(motion: &Motion, label: &str, tol: &Tolerances) -> Tally {
-    let (tally, _) = compared(motion, label, tol);
+    assert_samples_agree_at(motion, label, tol, POSES)
+}
+
+/// In the given band, the motion agrees with sampling at `poses` poses.
+pub fn assert_samples_agree_at(
+    motion: &Motion,
+    label: &str,
+    tol: &Tolerances,
+    poses: u32,
+) -> Tally {
+    let (tally, _) = compared_at(motion, label, tol, poses);
     assert_no_bugs(&tally, label);
     tally
 }
@@ -202,28 +218,30 @@ fn shuffled(motion: &Motion, rng: &mut Rng) -> Motion {
     out
 }
 
-fn same_answer(a: &Verdict, b: &Verdict) -> bool {
-    a.crossing == b.crossing && a.touch == b.touch
-}
-
-/// Repeated, and with the polygons in three other orders, the answer is the
-/// same, bit for bit.
-fn order_independent(motions: &[Motion], tol: &Tolerances) -> (usize, usize) {
+/// What the module's "Determinism" promises: repeated, the verdict and its
+/// stats are the same, bit for bit; with the polygons in three other orders,
+/// the verdict is (its crossing and touch, which is what a verdict's equality
+/// compares), however its stats change. Returns how many cross, how many with
+/// tied pairs, and how many orders changed the stats.
+fn order_independent(motions: &[Motion], tol: &Tolerances) -> (usize, usize, usize) {
     let mut crossing = 0;
     let mut tied = 0;
+    let mut stats_moved = 0;
     for (i, motion) in motions.iter().enumerate() {
         let a = check(motion, tol).expect("a");
         let again = check(motion, tol).expect("again");
         assert_eq!(a, again, "{i}: not repeatable");
+        assert_eq!(a.stats, again.stats, "{i}: stats not repeatable");
         let mut rng = Rng::new(0x5_4ff1e ^ i as u64);
         for _ in 0..3 {
             let b = check(&shuffled(motion, &mut rng), tol).expect("b");
-            assert!(same_answer(&a, &b), "{i}: order: {a:?} vs {b:?}");
+            assert_eq!(a, b, "{i}: order");
+            stats_moved += usize::from(a.stats != b.stats);
         }
         crossing += usize::from(a.crossing.is_some());
         tied += usize::from(a.crossing.as_ref().is_some_and(|c| c.pairs.len() > 1));
     }
-    (crossing, tied)
+    (crossing, tied, stats_moved)
 }
 
 #[test]
@@ -241,15 +259,18 @@ fn the_answer_does_not_depend_on_the_order_of_the_polygons() {
         }
     }
     for tol in [FOLD, COMPARE] {
-        let (crossing, tied) = order_independent(&motions, &tol);
+        let (crossing, tied, stats_moved) = order_independent(&motions, &tol);
         println!(
             "{} motions ({crossing} crossing, {tied} with tied pairs) repeat exactly and give the \
-             same crossing and touch under three shuffles each",
+             same crossing and touch under three shuffles each ({stats_moved} shuffles changed \
+             the stats)",
             motions.len()
         );
+        // The stats do move with the order, which is why they are no part of
+        // the answer.
         assert!(
-            crossing > 10 && tied > 0,
-            "{crossing} crossing, {tied} tied"
+            crossing > 10 && tied > 0 && stats_moved > 0,
+            "{crossing} crossing, {tied} tied, {stats_moved} with other stats"
         );
     }
 }
@@ -312,8 +333,11 @@ fn the_comparison_has_teeth() {
 
 /// Phase 0's whole comparison, in release: 2,000 motions of each family and
 /// 60 campaign sequences (flat parents, and raised flaps), in both bands;
-/// grid motions at the sizes sampling can still afford; order independence;
-/// and how far Fold's band moves the stop from the near-exact one.
+/// grid motions at the sizes sampling can still afford; the review's families
+/// at Edit's offset bar (all 1,200, at 3,600 poses) and with a corner
+/// trailing inside a dip (all of them, at 36,000 poses), in Fold's band;
+/// order independence; and how far Fold's band moves the stop from the
+/// near-exact one.
 #[test]
 #[ignore = "the full campaign: run in release with --ignored --nocapture"]
 fn full_comparison_campaign() {
@@ -377,6 +401,27 @@ fn full_comparison_campaign() {
         all.merge(typical);
         all.merge(stress);
     }
+    // The review's families, in Fold's band.
+    let mut offset_bar = Tally::default();
+    for (label, motion) in cases::offset_bar_family(1) {
+        offset_bar.merge(compared(&motion, &label, &FOLD).0);
+    }
+    println!(
+        "Fold's band, paper at Edit's offset bar: {}",
+        offset_bar.summary()
+    );
+    print_problems(&offset_bar);
+    all.merge(offset_bar);
+    let mut trailing = Tally::default();
+    for (label, motion) in cases::trailing_corner_family() {
+        trailing.merge(compared_at(&motion, &label, &FOLD, 36_000).0);
+    }
+    println!(
+        "Fold's band, a corner trailing inside a dip, at 36,000 poses: {}",
+        trailing.summary()
+    );
+    print_problems(&trailing);
+    all.merge(trailing);
     println!("everything: {}", all.summary());
     assert_eq!(all.bugs(), 0, "{}", all.summary());
 
@@ -406,9 +451,10 @@ fn full_comparison_campaign() {
         }
     }
     for tol in [FOLD, COMPARE] {
-        let (crossing, tied) = order_independent(&motions, &tol);
+        let (crossing, tied, stats_moved) = order_independent(&motions, &tol);
         println!(
-            "order: {} motions ({crossing} crossing, {tied} tied) give one answer",
+            "order: {} motions ({crossing} crossing, {tied} tied) give one answer ({stats_moved} \
+             shuffles changed the stats)",
             motions.len()
         );
     }

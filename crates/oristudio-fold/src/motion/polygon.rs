@@ -5,7 +5,7 @@
 use std::f64::consts::{PI, TAU};
 
 use super::frame::AxisFrame;
-use super::planar::ccw;
+use super::planar::{ccw, plane_basis, shrunk2};
 use super::vector::{P2, P3, add, cross, dot, norm, radius, scale, sub, unit};
 use super::{Polygon, PolygonProblem, Tolerances};
 
@@ -41,6 +41,9 @@ pub(super) struct Prepared {
     pub(super) size: f64,
     /// The mean of its corners: where Edit measures a face's offset from.
     pub(super) centroid: P3,
+    /// The corners of its interior, the polygon shrunk by `tol.shrink` in its
+    /// own plane ([`shrunk_corners`]): the static tests' paper.
+    pub(super) shrunk: Vec<P3>,
     /// Where each edge of the polygon shrunk by `tol.shrink` passes exactly
     /// `tol.axis` from the axis. A crossing's chord ends on those edges, so a
     /// chord can leave or enter the axis band only where one of these points
@@ -129,6 +132,7 @@ impl Prepared {
             arc_of(&pts, &r, tol.axis)
         };
         let band = axis_band_points(&pts, &edge_n, tol.shrink, tol.axis);
+        let shrunk = shrunk_corners(&pts, normal, offset, tol.shrink);
         let axial_image = axial.then(|| {
             let h = normal[0].hypot(normal[1]);
             let d = [-normal[1] / h, normal[0] / h, 0.0];
@@ -149,6 +153,7 @@ impl Prepared {
             axial,
             size,
             centroid,
+            shrunk,
             band,
             axial_image,
         })
@@ -264,6 +269,21 @@ fn arc_of(pts: &[P3], r: &[f64], axis_tol: f64) -> Arc {
         return None;
     }
     Some([base + lo, base + hi])
+}
+
+/// The corners of a polygon (in the plane `normal · x = offset`) shrunk by
+/// `shrink` in that plane, each edge moved in by it as the static tests'
+/// interiors are ([`shrunk2`]), lifted back into the plane. Two of them can
+/// lie within rounding of each other, and there are none when the polygon is
+/// too thin to keep an interior.
+fn shrunk_corners(pts: &[P3], normal: P3, offset: f64, shrink: f64) -> Vec<P3> {
+    let (e1, e2) = plane_basis(normal);
+    let ring = ccw(pts.iter().map(|&q| [dot(q, e1), dot(q, e2)]).collect());
+    let base = scale(normal, offset);
+    shrunk2(&ring, shrink)
+        .into_iter()
+        .map(|[u, v]| add(base, add(scale(e1, u), scale(e2, v))))
+        .collect()
 }
 
 /// Where each edge of a polygon shrunk by `shrink` (its corners `pts`, the

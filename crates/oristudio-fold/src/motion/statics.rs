@@ -23,10 +23,15 @@ pub(super) enum Static {
     /// crossing shallower than the band. On its own a touch; next to a deeper
     /// crossing, where that crossing starts.
     Shallow,
+    /// The polygons themselves meet, but their interiors do not cross: they
+    /// share no chord longer than `tol.shrink`, or share one only within
+    /// `tol.axis` of the axis. Paper within the bands of a crossing, which
+    /// can still cross elsewhere in the piece of the turn it was tested in.
+    Touching,
     /// Their planes coincide by Edit's test ([`coplanar`]): the footprint
     /// test's business.
     Coplanar,
-    /// None of these: apart, touching, or meeting only on the axis.
+    /// The polygons do not meet at all.
     Clear,
 }
 
@@ -79,10 +84,11 @@ fn deep(a: &Prepared, b: &Prepared, c: f64, s: f64, depth: f64) -> bool {
 }
 
 /// The static test: do the moving polygon turned by φ and the stationary one
-/// cross? Interiors are the polygons shrunk by `tol.shrink`; a crossing must
-/// reach farther than `tol.axis` from the axis, and is [`Static::Shallow`]
-/// unless each polygon reaches farther than `tol.depth` beyond the other's
-/// plane on both sides.
+/// cross? Interiors are the polygons shrunk by `tol.shrink`, and must share a
+/// chord longer than `tol.shrink`; a crossing must reach farther than
+/// `tol.axis` from the axis, and is [`Static::Shallow`] unless each polygon
+/// reaches farther than `tol.depth` beyond the other's plane on both sides.
+/// Polygons that meet without crossing are [`Static::Touching`].
 pub(super) fn crossing(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Tolerances) -> Static {
     if coplanar(a, b, c, s, tol) {
         return Static::Coplanar;
@@ -105,21 +111,29 @@ pub(super) fn crossing(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Toleran
     );
     let dir = scale(l, 1.0 / ll.sqrt());
     let x0 = add(x0, scale(dir, dot(sub(b.pts[0], x0), dir)));
-    let Some([a0, a1]) = chord(&a.edge_n, &a.edge_d, x0, dir, Some((c, s)), tol.shrink) else {
+    let turned = Some((c, s));
+    let (Some(whole_a), inner_a) = chords(&a.edge_n, &a.edge_d, x0, dir, turned, tol.shrink) else {
         return Static::Clear;
     };
-    let Some([b0, b1]) = chord(&b.edge_n, &b.edge_d, x0, dir, None, tol.shrink) else {
+    let (Some(whole_b), inner_b) = chords(&b.edge_n, &b.edge_d, x0, dir, None, tol.shrink) else {
         return Static::Clear;
+    };
+    if whole_a[1].min(whole_b[1]) < whole_a[0].max(whole_b[0]) {
+        return Static::Clear;
+    }
+    // The paper meets; do the interiors cross?
+    let (Some([a0, a1]), Some([b0, b1])) = (inner_a, inner_b) else {
+        return Static::Touching;
     };
     let lo = a0.max(b0);
     let hi = a1.min(b1);
     if hi - lo <= tol.shrink {
-        return Static::Clear;
+        return Static::Touching;
     }
     let p = add(x0, scale(dir, lo));
     let q = add(x0, scale(dir, hi));
     if radius(p).max(radius(q)) <= tol.axis {
-        return Static::Clear;
+        return Static::Touching;
     }
     if deep(a, b, c, s, tol.depth) {
         Static::Crossing
@@ -128,44 +142,56 @@ pub(super) fn crossing(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Toleran
     }
 }
 
-/// The interval of `x0 + t·dir` (a line in the polygon's plane) inside the
-/// polygon shrunk by `shrink`; none when it misses. `turn` turns the polygon
-/// first.
-fn chord(
+/// The intervals of `x0 + t·dir` (a line in the polygon's plane) inside the
+/// polygon, and inside it shrunk by `shrink`; none for one the line misses.
+/// `turn` turns the polygon first. The interior's is the polygon's with each
+/// edge moved in, so it lies inside the polygon's.
+fn chords(
     edge_n: &[P3],
     edge_d: &[f64],
     x0: P3,
     dir: P3,
     turn: Option<(f64, f64)>,
     shrink: f64,
-) -> Option<[f64; 2]> {
-    let mut lo = f64::NEG_INFINITY;
-    let mut hi = f64::INFINITY;
+) -> (Option<[f64; 2]>, Option<[f64; 2]>) {
+    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+    let (mut inner_lo, mut inner_hi) = (f64::NEG_INFINITY, f64::INFINITY);
+    let mut inner_misses = false;
     for (&en, &ed) in edge_n.iter().zip(edge_d) {
         let en = match turn {
             Some((c, s)) => rot(en, c, s),
             None => en,
         };
-        // en · (x0 + t dir) − ed − shrink ≥ 0.
-        let g0 = dot(en, x0) - ed - shrink;
+        // en · (x0 + t dir) − ed ≥ 0, and ≥ shrink inside.
+        let g0 = dot(en, x0) - ed;
         let g1 = dot(en, dir);
         if g1.abs() <= 1e-15 {
             if g0 < 0.0 {
-                return None;
+                return (None, None);
             }
+            inner_misses |= g0 - shrink < 0.0;
             continue;
         }
-        let t = -g0 / g1;
+        let (t, inner_t) = (-g0 / g1, -(g0 - shrink) / g1);
         if g1 > 0.0 {
             lo = lo.max(t);
+            inner_lo = inner_lo.max(inner_t);
         } else {
             hi = hi.min(t);
+            inner_hi = inner_hi.min(inner_t);
         }
         if lo > hi {
-            return None;
+            return (None, None);
         }
     }
-    (lo <= hi && lo.is_finite() && hi.is_finite()).then_some([lo, hi])
+    let interval =
+        |lo: f64, hi: f64| (lo <= hi && lo.is_finite() && hi.is_finite()).then_some([lo, hi]);
+    let inner = if inner_misses {
+        None
+    } else {
+        interval(inner_lo, inner_hi)
+    };
+    (interval(lo, hi), inner)
 }
 
 /// Which side of the stationary plane the turned moving polygon lies on over
@@ -336,6 +362,32 @@ mod tests {
         );
         assert_eq!(
             crossing(&tilted(1e-3), &table, 1.0, 0.0, &tol),
+            Static::Crossing
+        );
+        // A card standing on the table, its foot through it by `dip`: inside
+        // the shrink band the paper meets but the interiors do not cross;
+        // lifted off, it does not meet at all.
+        let standing = |dip: f64| {
+            prepared(
+                4,
+                vec![
+                    [0.2, 0.3, -dip],
+                    [0.8, 0.3, -dip],
+                    [0.8, 0.3, 0.5],
+                    [0.2, 0.3, 0.5],
+                ],
+            )
+        };
+        assert_eq!(
+            crossing(&standing(5e-7), &table, 1.0, 0.0, &tol),
+            Static::Touching
+        );
+        assert_eq!(
+            crossing(&standing(-1e-3), &table, 1.0, 0.0, &tol),
+            Static::Clear
+        );
+        assert_eq!(
+            crossing(&standing(1e-2), &table, 1.0, 0.0, &tol),
             Static::Crossing
         );
         // Lifted clear of the table, it lies over it on its front side.
