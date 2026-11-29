@@ -38,6 +38,7 @@ use oristudio_fold::{
     CreaseKind, Direction, FaceId, Fix, FoldAngle, FoldParent, Letter, PlainFold, Sheet, Side,
     SpatialFold, SpatialParts, SpatialRefusal, SpatialState, StartSide, State, Turn,
 };
+use oristudio_layer_order::{FacePair, Violation};
 use spatial_support::*;
 use support::{Point, through};
 
@@ -160,6 +161,13 @@ impl FoldBack {
 /// The parent of `layout`, built by hand on the precreased strip; Edit's
 /// gate refuses it with the refusal's code.
 fn parent_or(layout: Layout) -> Result<SpatialState, String> {
+    parent_parts(layout, &[])
+        .and_then(|parts| SpatialState::make(parts).map_err(|e| format!("{}: {e}", e.code())))
+}
+
+/// The parts of [`parent_or`]'s parent, the strip also precreased across at
+/// each sheet x of `cuts`, before Edit's gate.
+fn parent_parts(layout: Layout, cuts: &[f64]) -> Result<SpatialParts, String> {
     let sheet = Sheet::rectangle(20.0, 1.0).unwrap_or_else(|e| panic!("{e}"));
     let mut state = State::flat(sheet, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
     let extra: Vec<(Point, Point)> = layout
@@ -168,6 +176,7 @@ fn parent_or(layout: Layout) -> Result<SpatialState, String> {
         .chain(layout.fold_back.map(|back| back.at))
         .chain(layout.hanging)
         .chain(layout.c_pocket)
+        .chain(cuts.iter().copied())
         .map(across)
         .collect();
     for &(a, b) in chords().iter().chain(&extra) {
@@ -235,7 +244,7 @@ fn parent_or(layout: Layout) -> Result<SpatialState, String> {
         r: [[-s, s, 0.0], [0.0, 0.0, 1.0], [s, s, 0.0]],
         t: [(P + X0 * r2) / 2.0, 0.0, (P - X0 * r2) / 2.0],
     };
-    SpatialState::make(parts).map_err(|e| format!("{}: {e}", e.code()))
+    Ok(parts)
 }
 
 /// The parent of `layout`: it passes Edit's gate, and the oracle realises
@@ -905,4 +914,145 @@ fn in_this_chain_the_slider_comes_off_the_paper_under_it_once_and_never_meets_it
         "C lies on D from 1° to {off}°, and off it from {}° to 45°",
         off + 1
     );
+}
+
+/// S1 with C and D each precreased across every `spacing` of sheet x (C
+/// short of the chord k, D past c2, none within twice the spacing of a
+/// crease the layout has): C and D each one sheet of many faces, every
+/// overlapping pair of them stacked as S1 stacks C on D. Its gate admits
+/// it, and its paper is the oracle's to realise.
+fn s1_cut(spacing: f64) -> SpatialState {
+    let [(k, _), _, _, (c2, _)] = chords();
+    let (c_end, c2) = (k[0] - W, c2[0]);
+    // Clear of the layout's crease and of the panels' sample points.
+    let kept = [PRECREASE, C[0], D1[0], D2[0]];
+    let cuts: Vec<f64> = (0..)
+        .map(|i| (f64::from(i) + 0.5) * spacing)
+        .take_while(|&x| x < 1.0)
+        .filter(|&x| x < c_end - 2.0 * spacing || x > c2 + 2.0 * spacing)
+        .filter(|&x| x > 2.0 * spacing && x < 1.0 - 2.0 * spacing)
+        .filter(|&x| kept.iter().all(|&y| (x - y).abs() > 2.0 * spacing))
+        .collect();
+    let mut parts = parent_parts(Layout::S1, &cuts).unwrap_or_else(|e| panic!("{e}"));
+    // Every pair of C's and D's faces that the gate counts, stacked as C on
+    // D1; the layout's own pair of C and D1 dropped when the cuts leave the
+    // faces at those points apart.
+    let stack = |parts: &mut SpatialParts, pair: FacePair| {
+        let x = |id: FaceId| {
+            let f = parts.face_position(id).unwrap_or_else(|| unreachable!());
+            let ring = &parts.faces[f].ring;
+            ring.iter()
+                .map(|v| parts.vertices[v.0 as usize][0])
+                .sum::<f64>()
+                / ring.len() as f64
+        };
+        let (lo, hi) = (x(pair.lo()), x(pair.hi()));
+        let (c, d, xc, xd) = if lo < hi {
+            (pair.lo(), pair.hi(), lo, hi)
+        } else {
+            (pair.hi(), pair.lo(), hi, lo)
+        };
+        // C lies short of the chord k, D past c2 (each a chord across the
+        // strip, W wide along it).
+        assert!(
+            xc < c_end + W && xd > c2 - W,
+            "{pair:?} at sheet x {xc} and {xd}"
+        );
+        parts.order.set(c, d, false, true);
+    };
+    for _ in 0..8 {
+        match SpatialState::make(parts.clone()) {
+            Ok(state) => return state,
+            Err(SpatialRefusal::OrderMissingPairs { pairs }) => {
+                for pair in pairs {
+                    stack(&mut parts, pair);
+                }
+            }
+            Err(SpatialRefusal::Plane {
+                refusal: oristudio_fold::FoldRefusal::LayerOrder { violations },
+                ..
+            }) if violations.iter().all(|v| {
+                matches!(
+                    v,
+                    Violation::ExtraPair { .. } | Violation::MissingPair { .. }
+                )
+            }) =>
+            {
+                for violation in violations {
+                    match violation {
+                        Violation::ExtraPair { pair } => {
+                            parts.order.remove(pair);
+                        }
+                        Violation::MissingPair { pair } => stack(&mut parts, pair),
+                        _ => unreachable!(),
+                    }
+                }
+            }
+            Err(e) => panic!("{}: {e} {e:?}", e.code()),
+        }
+    }
+    panic!("the cut strip's order did not close");
+}
+
+/// The fastest of three runs of `f`, in milliseconds, and its last result.
+fn fastest<T>(mut f: impl FnMut() -> T) -> (f64, T) {
+    let mut best = f64::INFINITY;
+    let mut last = None;
+    for _ in 0..3 {
+        let start = std::time::Instant::now();
+        let out = f();
+        best = best.min(start.elapsed().as_secs_f64() * 1e3);
+        last = Some(out);
+    }
+    (best, last.unwrap_or_else(|| unreachable!()))
+}
+
+/// The cost of many sliding faces (the plan's "Cost", for sliding per
+/// sheet): S1 with C and D precreased across as finely as the thin-piece
+/// rule allows, so C slides over D as two sheets of hundreds of faces, its
+/// faces sweeping across D's the whole 45° Wm's hinge allows toward Ws, and
+/// meeting G's wall the other way. Timed, the fastest of three runs, single
+/// thread, as the reach (the motion check both ways, with the closure and
+/// the split it needs) and as the whole fold by 45° toward Ws (the landing
+/// and Edit's gate besides); its result is realised by the oracle. To set
+/// beside the face cap's figures (`spatial_fold_campaigns.rs`,
+/// `the_3d_fold_with_the_motion_at_the_face_cap`).
+#[test]
+#[ignore = "a timing; run with --release --ignored --nocapture --test-threads=1"]
+fn the_cost_of_many_sliding_faces() {
+    for spacing in [0.01, 0.004, 0.002, 0.0012] {
+        let state = s1_cut(spacing);
+        let parent = FoldParent::Spatial(&state);
+        let faces = state.parts().faces.len();
+        let in_table = state
+            .table()
+            .map_or(0, |t| state.plane_of().iter().filter(|&&p| p == t).count());
+        let stacked = state.parts().order.len();
+        let op = about_e1(&state, Mountain, 45.0);
+        let (reach_ms, reach) = fastest(|| parent.reach(&op));
+        let (fold_ms, folded) = fastest(|| parent.fold(&op));
+        let read =
+            |way: &Result<oristudio_fold::WayReach, oristudio_fold::SpatialRefused>| match way {
+                Ok(way) => match &way.stop {
+                    Some(stop) => {
+                        format!("stop at {:.4}° ({:?})", stop.angle.to_degrees(), stop.start)
+                    }
+                    None => format!("clear through {}°", f64::from(way.extent) / 1e7),
+                },
+                Err(e) => e.code().to_string(),
+            };
+        let made = match folded {
+            Ok(landed) => {
+                let next = spatial(landed, "the cut strip turned 45°");
+                format!("made, {} pairs stacked", next.parts().order.len())
+            }
+            Err(e) => format!("refused as {}", e.code()),
+        };
+        eprintln!(
+            "spacing {spacing}: {faces} faces ({in_table} in the table), {stacked} pairs stacked; \
+             reach {reach_ms:.2} ms (toward Ws {}; away {}), fold {fold_ms:.2} ms ({made})",
+            read(&reach.mountain),
+            read(&reach.valley),
+        );
+    }
 }
