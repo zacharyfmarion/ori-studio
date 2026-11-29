@@ -612,8 +612,10 @@ Flat-Folder's search is called through `treemaker-flatfold`, not copied.
   face on mid-turn, nearly parallel planes (landings and a sweep through),
   paper turning in its own plane into coplanar paper (edge on) and stacked on
   it (sliding), a hexagon sliding into a triangle in its plane (shrunk paper
-  is cut only by the polygons' own edges), planes leaning off perpendicular
-  (judged over the stretch in which Edit's test holds), paper at Edit's
+  is cut only by the polygons' own edges), a corner grazing a card in its
+  own plane (a crossing however little paper the shrunk footprints share,
+  past Edit's area bar or not), planes leaning off perpendicular (judged
+  over the stretch in which Edit's test holds), paper at Edit's
   offset bar (all 1,200 of the review's in-plane motions, the planes
   coinciding over the parts of the turn where both halves of Edit's test
   hold), a vertex grazing a face, dips around TOL and the deepest touch of
@@ -634,12 +636,13 @@ Flat-Folder's search is called through `treemaker-flatfold`, not copied.
   planes leaning by drawn amounts), and campaign states of 10 to 32 faces
   with raised flaps; the crossing and touch under permutations of the
   polygons (the stats move with the order, so a verdict's equality leaves
-  them out); and the comparison catching altered traces. Ignored, in release:
-  the whole Phase 0 campaign with the in-plane family and the review's
-  families, every corner-trailing and skewed-corner motion at 36,000 poses
-  and the review's skewed corner at 360,000 (22,906 motions and 1.3 million
-  pairs, 0 disagreements beyond tangencies, about 4 minutes), and the timing
-  table from 50 to 4,096 faces:
+  them out); a touch tied up to rounding named by the smallest ids, on grid
+  states shuffled, renamed and rigidly moved; and the comparison catching
+  altered traces. Ignored, in release: the whole Phase 0 campaign with the
+  in-plane family and the review's families, every corner-trailing and
+  skewed-corner motion at 36,000 poses and the review's skewed corner at
+  360,000 (22,906 motions and 1.3 million pairs, 0 disagreements beyond
+  tangencies, about 4 minutes), and the timing table from 50 to 4,096 faces:
 
   ```sh
   cargo test -p oristudio-fold --release --test motion -- --ignored --nocapture
@@ -906,25 +909,27 @@ grid states made through the engine and on campaign states, 8 motions per
 row, each the fastest of three runs, one thread. *Typical*: a drawn fold
 beside up to three standing and two carried flaps, a random turn. *Stress*:
 every layer on a side turning through 180° past a standing stack, carrying
-another. Apple M1 Max, native release build, 2026-11-28, load average 3–5.
-Median / worst, ms:
+another. Apple M1 Max, native release build, 2026-11-28, load average 2
+rising to 8. Median / worst, ms:
 
 | Faces | Grid typical | Grid stress | Campaign typical |
 |---|---|---|---|
-| 50 | 0.10 / 0.58 | 1.39 / 4.25 | 0.05 / 0.12 |
-| 100 | 0.18 / 2.29 | 1.18 / 2.42 | 0.16 / 0.48 |
-| 250 | 0.25 / 7.93 | 2.56 / 7.22 | 0.28 / 4.08 |
-| 500 | 0.60 / 1.61 | 2.76 / 23.6 | 0.58 / 4.89 |
-| 1,000 | 0.95 / 7.78 | 5.27 / 16.7 | 0.64 / 0.64 (2 motions) |
-| 2,000 | 7.60 / 19.0 | 4.43 / 23.9 | — |
-| 4,096 | 6.30 / 32.1 | 26.3 / 46.6 | — |
+| 50 | 0.09 / 0.55 | 1.36 / 4.03 | 0.05 / 0.12 |
+| 100 | 0.18 / 2.30 | 1.19 / 2.41 | 0.17 / 0.46 |
+| 250 | 0.24 / 7.80 | 2.62 / 7.22 | 0.30 / 4.30 |
+| 500 | 0.63 / 1.75 | 2.79 / 24.1 | 0.60 / 5.13 |
+| 1,000 | 1.00 / 8.07 | 5.55 / 16.1 | 0.67 / 0.67 (2 motions) |
+| 2,000 | 8.07 / 18.6 | 4.62 / 23.4 | — |
+| 4,096 | 6.61 / 30.9 | 28.1 / 49.8 | — |
 
 Cutting a piece where paper meets at the interiors' own contacts costs up
 to 40% more static tests on the worst motions (and none on the worst stress
 one at 4,096 faces); the same table on the code before that change, run
 minutes earlier at load 2.9–3.4, gave 5.88 / 28.9 and 24.9 / 44.4 at 4,096
 faces. Taking a shared chord of any length as a crossing, rather than one
-longer than TOL, changed no worst motion's static tests or stop.
+longer than TOL, changed no worst motion's static tests or stop, and nor
+did taking shared paper of any area as a crossing in a shared plane or
+naming a tied touch by its ids.
 
 It runs once per located line and direction, so no size is out of reach; a
 flat parent's fold never reaches the narrow phase (every face is in a plane
