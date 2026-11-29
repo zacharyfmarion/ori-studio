@@ -6,7 +6,7 @@
 //! states, which a 3D state shares with a flat one, and the target's pose
 //! (`implementation-plans/fold-3d-folds.md`, "Unfold to step and Import CP on
 //! 3D states", D6). So with the `kernel` feature any of them may be 3D
-//! ([`StateRef`], [`restore`]):
+//! ([`StateRef`], and `restore`, which only that feature builds):
 //!
 //! - a flat target lands as it always has ([`restore_pose`]);
 //! - a 3D target lands through the 3D state's constructor
@@ -89,7 +89,12 @@ pub struct Returned {
 #[cfg(feature = "kernel")]
 #[derive(Debug)]
 pub struct Restored {
+    /// The landed state, [`Normalised::Spatial`] or [`Normalised::Flat`]. A
+    /// flat one is never re-based: a 3D target that lands flat is normalised
+    /// with no `up`, so one whose root lies off the table is refused.
     pub state: Normalised,
+    /// Each landed face's target material and what the history retained, as
+    /// a flat return reports them.
     pub report: ReturnReport,
 }
 
@@ -99,6 +104,7 @@ pub struct Restored {
 /// current state's step); of the target, its pose as well.
 #[derive(Debug, Clone, Copy)]
 pub enum StateRef<'a> {
+    /// A flat state.
     Flat(&'a State),
     /// A 3D state (`crate::spatial`).
     #[cfg(feature = "kernel")]

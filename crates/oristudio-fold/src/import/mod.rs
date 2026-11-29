@@ -45,12 +45,13 @@
 //! - The state keeps the current view. Its root is the face containing the
 //!   previous root's witness, at the previous root's isometry, so the model
 //!   does not jump.
-//! - After a 3D state (`implementation-plans/fold-3d-folds.md`, D6) the
-//!   previous root keeps its place too, and its plane becomes the table, as
-//!   the return to flat lands a root (D5): laid on the table when it lies
-//!   there, otherwise re-based so the side of it the step records (`up`)
-//!   faces the viewer. The pattern then folds flat as after a flat state,
-//!   and [`ImportedPattern::rebase`] says how the frame moved.
+//! - With the `kernel` feature, after a 3D state
+//!   (`implementation-plans/fold-3d-folds.md`, D6) the previous root keeps
+//!   its place too, and its plane becomes the table, as the return to flat
+//!   lands a root (D5): laid on the table when it lies there, otherwise
+//!   re-based so the side of it the step records (`up`) faces the viewer.
+//!   The pattern then folds flat as after a flat state, and
+//!   `ImportedPattern::rebase` says how the frame moved.
 //!
 //! Refusals name points in the input's coordinates, so they can be marked on
 //! the pattern as its file draws it.
