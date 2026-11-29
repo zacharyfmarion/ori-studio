@@ -632,6 +632,177 @@ fn paper_arriving_from_both_sides_of_the_paper_it_lands_on_is_refused_edge_on() 
 }
 
 // ---------------------------------------------------------------------------
+// The angular rule on the fold's plane's own paper
+// ---------------------------------------------------------------------------
+
+/// The middle of the 4 × 1 strip, the sheet [0, 1] × [0, 0.25].
+const MID: f64 = 0.125;
+
+/// A 4 × 1 strip, precreased at x = 0.25 when `precreased`, with paper
+/// lying in a plane through the table line x = 0.25: A, the paper beyond
+/// x = 0.5, raised 90°, and on A, B, the paper beyond sheet x = 0.75,
+/// turned 135° toward A's front. So B lies in the plane z = x − 0.25, on its
+/// half above the table, from 0.104 to 0.354 out from the line.
+fn leaning_strip(precreased: bool) -> SpatialState {
+    let sheet = Sheet::rectangle(4.0, 1.0).unwrap_or_else(|e| panic!("{e}"));
+    let mut strip = State::flat(sheet, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+    if precreased {
+        strip = support::precrease(
+            &strip,
+            &PlainFold::new(x_eq(0.25), Side::Positive, Direction::Valley),
+        )
+        .state;
+    }
+    let up = SpatialFold::new([0.9, MID], x_eq(0.5), Side::Positive, Valley, turn(90.0));
+    let a = spatial(folded(FoldParent::Flat(&strip), &up, "A up"), "A up");
+    let parent = FoldParent::Spatial(&a);
+    let on = [0.6, MID];
+    let line = plane_line(parent, on, [0.75, 0.05], [0.75, 0.2], [0.9, MID]);
+    let op = op_in(on, line, letter_toward(&a, on, [-1.0, 0.0, 0.0]), 135.0);
+    spatial(folded(parent, &op, "B over"), "B over")
+}
+
+/// The angular rule counts the fold's plane's own staying paper (plan,
+/// "Angular rule"; the wave 2 review). On the leaning strip, turning the
+/// table beyond x = 0.25 up carries A and B, and B, at 45° from the table's
+/// moving side, reaches its stationary side after a turn of 135°, lying
+/// over the paper that stays there (x in [0, 0.146] of it). Past that it
+/// would pass through it: 136°, 150°, 170° and 180° are refused at 135°,
+/// with the stop as a fix. 134° lands, and so does 135°, B on the side of
+/// the staying paper it arrived from, above it. The same with or without
+/// the precrease: the paper that stays is a face of its own, or the piece
+/// of the table's face that the fold splits off.
+#[test]
+fn carried_paper_in_a_plane_through_the_line_stops_at_the_planes_staying_paper() {
+    let stop = 1_350_000_000;
+    for precreased in [true, false] {
+        let leaning = leaning_strip(precreased);
+        let parent = FoldParent::Spatial(&leaning);
+        let fold = |degrees: f64| {
+            SpatialFold::new(
+                [0.4, MID],
+                x_eq(0.25),
+                Side::Positive,
+                Valley,
+                turn(degrees),
+            )
+        };
+        let (b, staying) = (face(&leaning, [0.9, MID]), face(&leaning, [0.1, MID]));
+        for degrees in [136.0, 150.0, 170.0, 180.0] {
+            let case = format!("precreased {precreased}, {degrees}°");
+            let refusal = refused(parent, &fold(degrees), &case);
+            assert_eq!(
+                refusal.refusal,
+                SpatialRefusal::SweepsThroughPaper {
+                    turn: stop,
+                    faces: [b, staying],
+                },
+                "{case}"
+            );
+            assert_eq!(refusal.code(), "fold_sweeps_through_paper", "{case}");
+            assert!(
+                refusal.fixes.contains(&Fix::StopAt { turn: stop }),
+                "{case}: {:?}",
+                refusal.fixes
+            );
+        }
+        let case = format!("precreased {precreased}, 134°");
+        let before = spatial(folded(parent, &fold(134.0), &case), &case);
+        assert!(at(&before, [0.99, MID])[2] > 0.0, "{case}: B is above");
+
+        let case = format!("precreased {precreased}, 135°");
+        let stopped = spatial(folded(parent, &fold(135.0), &case), &case);
+        for x in [0.76, 0.99] {
+            let p = at(&stopped, [x, MID]);
+            assert!(p[2].abs() < 1e-12, "{case}: B lies on the table: {p:?}");
+        }
+        let (b, staying) = (face(&stopped, [0.9, MID]), face(&stopped, [0.1, MID]));
+        assert!(
+            lies_toward(&stopped, b, staying, [0.0, 0.0, 1.0]),
+            "{case}: B lies above the paper that stayed"
+        );
+        assert_eq!(above_in_plane(&stopped, b, staying), Some(true), "{case}");
+    }
+}
+
+/// The fold's plane's own staying paper on its moving side counts too, at
+/// 0° (360°). A 4 × 1 strip, its end beyond x = 0.8 folded under, so that
+/// on the table short of the bend lie T, the paper from x = 0.55, on top,
+/// and under it the end, from x = 0.6. The paper short of x = 0.55 hangs
+/// from T's edge, and its part short of x = 0.3, H, is turned 135° toward
+/// the bend, so that it lies in the plane through the bend at 45° below the
+/// table, from 0.054 to 0.354 out from it. Turning T up about the bend
+/// carries H, which comes up onto the table's moving side after 45°, under
+/// the end, which stays. Past that it would pass through it: 60° is refused
+/// at 45°, with the stop as a fix; 44° lands, and so does 45°, H under the
+/// end, the side it arrived from.
+#[test]
+fn carried_paper_stops_at_the_planes_staying_paper_on_the_moving_side() {
+    let sheet = Sheet::rectangle(4.0, 1.0).unwrap_or_else(|e| panic!("{e}"));
+    let strip = State::flat(sheet, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+    let under = support::fold(
+        &strip,
+        &PlainFold::new(x_eq(0.8), Side::Positive, Direction::Mountain),
+    )
+    .state;
+    let hang = SpatialFold::new([0.4, MID], x_eq(0.55), Side::Negative, Mountain, turn(90.0));
+    let hanging = spatial(
+        folded(FoldParent::Flat(&under), &hang, "the paper hung"),
+        "the paper hung",
+    );
+    let parent = FoldParent::Spatial(&hanging);
+    let on = [0.4, MID];
+    let line = plane_line(parent, on, [0.3, 0.05], [0.3, 0.2], [0.2, MID]);
+    let op = op_in(
+        on,
+        line,
+        letter_toward(&hanging, on, [1.0, 0.0, 0.0]),
+        135.0,
+    );
+    let turned = spatial(folded(parent, &op, "H turned in"), "H turned in");
+    // H lies in the plane through the bend, x − 0.8 = z.
+    for x in [0.01, 0.29] {
+        let p = at(&turned, [x, MID]);
+        assert!((p[0] - 0.8 - p[2]).abs() < 1e-12, "{p:?}");
+    }
+
+    let parent = FoldParent::Spatial(&turned);
+    let t = [0.7, MID];
+    let fold = |degrees: f64| {
+        SpatialFold::new(t, x_eq(0.8), Side::Negative, Valley, turn(degrees))
+            .with_seed(Seed::Flaps { at: vec![t] })
+    };
+    let (h, end) = (face(&turned, [0.1, MID]), face(&turned, [0.9, MID]));
+    let stop = 450_000_000;
+    let refusal = refused(parent, &fold(60.0), "60°");
+    assert_eq!(
+        refusal.refusal,
+        SpatialRefusal::SweepsThroughPaper {
+            turn: stop,
+            faces: [h, end],
+        }
+    );
+    assert!(
+        refusal.fixes.contains(&Fix::StopAt { turn: stop }),
+        "{:?}",
+        refusal.fixes
+    );
+    let before = spatial(folded(parent, &fold(44.0), "44°"), "44°");
+    assert!(at(&before, [0.1, MID])[2] < 0.0, "H is below the table");
+
+    let stopped = spatial(folded(parent, &fold(45.0), "45°"), "45°");
+    for x in [0.01, 0.29] {
+        let p = at(&stopped, [x, MID]);
+        assert!(p[2].abs() < 1e-12, "H lies on the table: {p:?}");
+    }
+    let (h, end) = (face(&stopped, [0.1, MID]), face(&stopped, [0.9, MID]));
+    assert!(
+        lies_toward(&stopped, h, end, [0.0, 0.0, -1.0]),
+        "H lies under the end"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // Tucks
 // ---------------------------------------------------------------------------
 

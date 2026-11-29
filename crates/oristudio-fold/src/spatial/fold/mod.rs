@@ -29,8 +29,9 @@
 //!    [`crate::fold::layers::Layers`]).
 //! 3. What else moves: drag-along across planes, held paper and the
 //!    departure rule (`moving`), and the whole state's "nothing stays".
-//! 4. The angular rule: paper standing on ℓ inside the sweep stops the fold
-//!    at its angle (`angular`, D2).
+//! 4. The angular rule: paper hinged on ℓ, or lying in a plane through it
+//!    (Π's own paper that stays included), inside the sweep stops the fold at
+//!    its angle (`angular`, D2).
 //! 5. The landing: split, integer hinges, prediction, sides carried and new
 //!    pairs placed by arrival, standing paper, and the gate or the return to
 //!    flat (`land`).
