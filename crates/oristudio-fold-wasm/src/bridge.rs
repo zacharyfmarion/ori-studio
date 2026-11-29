@@ -744,8 +744,9 @@ fn land_flat(
 }
 
 /// One step from the 3D `parent`, held at `handle` (`crate::spatial`): a
-/// valley or mountain folds in 3D; Turn over and Rotate turn the home
-/// camera; Import CP lands after it; every other op needs flat paper (D6).
+/// valley or mountain folds in 3D; a precrease creases the plane of its
+/// reference face; Turn over and Rotate turn the home camera; Import CP
+/// lands after it; every other op needs flat paper (D6).
 fn apply_placed(
     parent: &SpatialState,
     handle: u32,
@@ -784,6 +785,13 @@ fn apply_placed(
                 Err(refusal) => Err(refusal),
             }
         }
+        // On the plane of its reference face (`crate::spatial`).
+        Op::Precrease(_) => {
+            settle(crate::spatial::placed_precrease(parent, op))?.map(|folded| Held::Spatial {
+                folded: Box::new(folded),
+                parent: handle,
+            })
+        }
         Op::Turn { axis } => view(parent.turn_over_about(*axis)),
         Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
         Op::CpJump(jump) => crate::io::jump::land_after(StateRef::Spatial(parent), jump)
@@ -792,8 +800,7 @@ fn apply_placed(
                 rebase: rebase.map(RigidMotion::from),
             })
             .map_err(|refusal| crate::wire::BridgeRefusal::Io(refusal).into()),
-        Op::Precrease(_)
-        | Op::Unfold(_)
+        Op::Unfold(_)
         | Op::Refold(_)
         | Op::AdjustOrder(_)
         | Op::Collapse(_)

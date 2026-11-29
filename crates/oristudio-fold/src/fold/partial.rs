@@ -33,8 +33,12 @@
 //!
 //! The extent and the marks are read on [`Layers`]: a flat state, or one
 //! plane of a 3D state (`fold-3d-folds.md`, "partial precrease": scoped to a
-//! plane), whose faces alone get marks. Landing them is the state's.
+//! plane), whose faces alone get marks. An extent's point on paper the
+//! layers do not hold is off the plane ([`FoldRefusal::NotInPlane`]), not off
+//! the paper; a flat state holds all of its paper. Landing them is the
+//! state's.
 
+use crate::anchor::holds;
 use crate::crease_marks::{self, CreaseMark, Extent};
 use crate::fold::layers::Layers;
 use crate::fold::section::clip_line;
@@ -98,10 +102,11 @@ pub(crate) fn extent_along<L: Layers>(
     extent: &Extent,
 ) -> Result<[f64; 2], Refused> {
     let along = |point: Point| -> Result<f64, Refused> {
-        layers
-            .resolve(point)
-            .map(|image| line.parameter(image))
-            .ok_or_else(|| FoldRefusal::ExtentOffPaper { point }.into())
+        match layers.resolve(point) {
+            Some(image) => Ok(line.parameter(image)),
+            None if off_the_layers(layers, point) => Err(FoldRefusal::NotInPlane { point }.into()),
+            None => Err(FoldRefusal::ExtentOffPaper { point }.into()),
+        }
     };
     let [lo, hi] = match *extent {
         Extent::Whole => [f64::NEG_INFINITY, f64::INFINITY],
@@ -121,6 +126,13 @@ pub(crate) fn extent_along<L: Layers>(
         return Err(FoldRefusal::ExtentTooShort { length: hi - lo }.into());
     }
     Ok([lo, hi])
+}
+
+/// Whether the sheet point lies on paper of the state that `layers` do not
+/// hold (boundaries included): one plane of a 3D state's other paper. Never
+/// on a flat state, which holds every face.
+fn off_the_layers<L: Layers>(layers: &L, point: Point) -> bool {
+    (0..layers.faces().len()).any(|f| !layers.contains(f) && holds(&layers.sheet_polygon(f), point))
 }
 
 /// The marks the faces of U (an analysis on `layers`) that ℓ crosses get

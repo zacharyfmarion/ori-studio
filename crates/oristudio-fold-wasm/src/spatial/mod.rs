@@ -29,9 +29,9 @@
 //! - **A 3D parent** folds in 3D. The op must name its reference face; its
 //!   line comes from anchors read in that face's plane (a free line through
 //!   two sheet points, or a crease), never from the model frame or an axiom
-//!   yet. Turn over and Rotate turn its home camera; Import CP lands after
-//!   it with its `up`; everything else needs flat paper
-//!   (`placed_parent`, D6).
+//!   yet. A precrease creases that plane (`precrease`). Turn over and Rotate
+//!   turn its home camera; Import CP lands after it with its `up`;
+//!   everything else needs flat paper (`placed_parent`, D6).
 //!
 //! Results are always normalised by the engine: a 3D result that lies flat
 //! is a flat `State`, re-based by `up` when the paper that stayed still lay
@@ -53,10 +53,12 @@
 //! terms.
 
 mod body;
+mod precrease;
 pub mod reach;
 mod standing;
 
 pub use body::SpatialBody;
+pub(crate) use precrease::placed_precrease;
 
 use std::collections::BTreeMap;
 

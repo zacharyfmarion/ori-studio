@@ -1138,6 +1138,11 @@ pub enum BridgeError {
     /// never the state's fault, under the scene error's own code.
     #[error("{message}")]
     Scene { code: &'static str, message: String },
+    /// An engine fault met by a query that answers no refusal (a plane's
+    /// landmarks, `spatial::precrease`): a defect, never the caller's
+    /// mistake, under the engine refusal's own code (`internal`).
+    #[error("{message}")]
+    Engine { code: &'static str, message: String },
 }
 
 impl BridgeError {
@@ -1147,7 +1152,7 @@ impl BridgeError {
             BridgeError::UnknownState(_) => "unknown_state",
             BridgeError::ParentReleased { .. } => "parent_released",
             BridgeError::Placed { .. } => "placed_parent",
-            BridgeError::Scene { code, .. } => code,
+            BridgeError::Scene { code, .. } | BridgeError::Engine { code, .. } => code,
         }
     }
 }

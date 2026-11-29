@@ -237,7 +237,7 @@ impl Pose {
 /// with `u × v = up`. A point's 2D coordinates in it are
 /// `((x − o)·u, (x − o)·v)`, so a face whose front looks along `up` has a
 /// counter-clockwise image there.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct PlaneFrame {
     pub origin: Vec3,
     pub u: Vec3,
