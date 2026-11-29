@@ -9,8 +9,10 @@ import { storedSceneJson } from '../document/diagramFile';
 import { cpStep } from '../document/diagramSteps.fixtures';
 import { CAPTURE_PX_PER_UNIT, sceneBoundsOf } from '../capture/captureGeometry';
 import { storedScene } from '../pictures/storedScene';
+import { rect } from '../xray/xray.fixtures';
 import { turnClockwise } from '../../lib/geometry';
 import type { PaperItem, PaperScene, ScenePoint } from '../../lib/paper/paperScene';
+import { face, sceneOf } from '../../lib/paper/paperScene.fixtures';
 import type { PicturePoint } from '../annotate/annotationModel';
 import imprints from './__fixtures__/zoomImprint.json';
 
@@ -106,4 +108,68 @@ export function turnedCapture(step: DiagramStep, degrees: number): DiagramStep {
     source: { ...step.source, render },
     picture: { ...step.picture, sceneJson: storedSceneJson(turned)!, key: `${step.picture.key}-turned`, ...(paperFaces ? { paperFaces } : {}) },
   };
+}
+
+/**
+ * A hand-built fold in half, spread by Default, as its capture stores it
+ * (`flatScenePicture`), in its fixture sheet's 100 px: the stored scene keeps
+ * each face only as the pieces of it that show, cut apart where other paper
+ * covers them, in the order of the faces' triangles — face by face, by number
+ * (`visibleFragments`) — and each face's whole drawn ring is kept beside it
+ * (`DiagramPaperFaces.drawn`). The half folded over (face 0, level 0, its back
+ * up) is numbered before the half under it (face 1, level 1): so the stored
+ * scene draws the top face first, its two triangles whole, then the strips of
+ * the bottom one that show along its top and left edges. Unspread, the two lie
+ * on one rectangle; the spread draws the top one 2 px right of and below it,
+ * the bottom one as far left and up. With `spread: false`, the same fold with
+ * no spread, as its capture stores it: the top face alone, the bottom one
+ * buried under it.
+ */
+export function defaultSpreadStep({ spread = true }: { spread?: boolean } = {}): DiagramStep {
+  const unspread = rect(2, 2, 98, 48);
+  const [top, bottom] = [rect(4, 4, 100, 50), rect(0, 0, 96, 46)];
+  const scene = sceneOf(
+    spread
+      ? [
+          face([[top[0]!, top[1]!, top[2]!]], { face: 0, side: 'back' }),
+          face([[top[0]!, top[2]!, top[3]!]], { face: 0, side: 'back' }),
+          face([rect(0, 0, 96, 4)], { face: 1, side: 'front' }),
+          face([rect(0, 4, 4, 46)], { face: 1, side: 'front' }),
+        ]
+      : [face([unspread], { face: 0, side: 'back' })]
+  );
+  const points: [number, number, number, number][] = [];
+  const ring = (mirrored: boolean) =>
+    unspread.map(([x, y]) => {
+      points.push([mirrored ? -x / 100 : x / 100, y / 100, x, y]);
+      return points.length - 1;
+    });
+  const halves: [number, number, number][] = [
+    [0, 1, 2],
+    [0, 2, 3],
+  ];
+  const faces: DiagramPaperFaces = {
+    points,
+    rings: [ring(true), ring(false)],
+    levels: [0, 1],
+    ...(spread ? { triangles: [halves, halves], drawn: [top, bottom] } : {}),
+  };
+  const sceneJson = storedSceneJson(scene);
+  if (sceneJson === null) throw new Error('a scene the file refuses');
+  const key = spread ? 'default-spread' : 'default-spread-off';
+  const render: DiagramCpRender = {
+    mode: 'folded-flat',
+    side: 'front',
+    rotationDeg: 0,
+    foldCase: 1,
+    ...(spread ? { spread: { kind: 'connected', version: 1, amount: 0.14, reveal: [0.8, 0.6] } } : {}),
+  };
+  return cpStep(`step-${key}`, render, {
+    kind: 'scene',
+    sceneJson,
+    paperScale: 1,
+    styleKey: null,
+    key: `scene-${key}`,
+    paperFaces: JSON.stringify(faces),
+  });
 }
