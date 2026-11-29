@@ -66,9 +66,6 @@ pub(crate) struct Judgement {
     pub(crate) frames: Vec<PlaneFrame>,
     /// Edit's coplanar overlapping pairs, as Fold faces.
     pub(crate) census_pairs: BTreeSet<FacePair>,
-    /// The paper's span (its bounding box's longer side) in sheet units:
-    /// what Edit's relative tolerances are relative to.
-    pub(crate) span: f64,
 }
 
 /// Run Edit's gate on a state's crease pattern with angles (validity 2 and
@@ -76,11 +73,17 @@ pub(crate) struct Judgement {
 pub(crate) fn judge(parts: &SpatialParts, root: usize) -> Result<Judgement, SpatialRefusal> {
     let tolerances = Fold3dTolerances::DEFAULT;
     let frame = KernelFrame::of(&parts.sheet);
-    let segments = gate_segments(&parts.sheet, &parts.vertices, &parts.creases, &parts.open);
+    let segments = gate_segments(&parts.sheet, &parts.vertices, &parts.creases, &parts.open)
+        .ok_or_else(|| SpatialRefusal::Internal {
+            message: "a crease names a vertex the sheet checks did not see".to_string(),
+        })?;
     let admission = admit_with(&segments, 1, tolerances).map_err(|e| match e {
         Fold3dPlacementError::Refused(refusal) => SpatialRefusal::Edit {
             refusal,
             at: refusal_point(&refusal).map(|p| frame.to_sheet([p.x, p.y])),
+            edge: refusal_line(&refusal)
+                .and_then(|k| parts.creases.get(k))
+                .map(|crease| crease.id),
         },
         Fold3dPlacementError::Cancelled => SpatialRefusal::Internal {
             message: "Edit's 3D fold was cancelled with no cancel requested".to_string(),
@@ -96,13 +99,25 @@ pub(crate) fn judge(parts: &SpatialParts, root: usize) -> Result<Judgement, Spat
                 .collect(),
         });
     }
+    let (face_of_edit, edit_of_face) = face_map(parts, &admission, &frame)?;
+    let fold_face = |e: usize| {
+        face_of_edit
+            .get(e)
+            .and_then(|&f| parts.faces.get(f))
+            .map(|face| face.id)
+    };
+
     let placement = &admission.placement;
     let (index, census) = census_placement(placement, tolerances);
     if let Some(refusal) = tolerance_refusal(&index, placement.span) {
-        return Err(SpatialRefusal::Tolerance { refusal });
+        let faces = match refusal {
+            Fold3dRefusal::ToleranceWindowClosed { faces: (a, b), .. } => {
+                [a, b].into_iter().filter_map(fold_face).collect()
+            }
+            _ => Vec::new(),
+        };
+        return Err(SpatialRefusal::Tolerance { refusal, faces });
     }
-
-    let (face_of_edit, edit_of_face) = face_map(parts, &admission, &frame)?;
 
     // Edit's model space to the sheet's, before the anchor: x and y through
     // the frame, z scaled as they are (the sheet's height to the paper's).
@@ -148,14 +163,8 @@ pub(crate) fn judge(parts: &SpatialParts, root: usize) -> Result<Judgement, Spat
     let census_pairs: BTreeSet<FacePair> = census
         .pairs
         .iter()
-        .filter_map(|pair| {
-            FacePair::new(
-                parts.faces[face_of_edit[pair.faces.0]].id,
-                parts.faces[face_of_edit[pair.faces.1]].id,
-            )
-        })
+        .filter_map(|pair| FacePair::new(fold_face(pair.faces.0)?, fold_face(pair.faces.1)?))
         .collect();
-    let span = placement.span * scale_down;
     Ok(Judgement {
         admission,
         index,
@@ -165,7 +174,6 @@ pub(crate) fn judge(parts: &SpatialParts, root: usize) -> Result<Judgement, Spat
         planes,
         frames,
         census_pairs,
-        span,
     })
 }
 
@@ -181,6 +189,24 @@ fn refusal_point(refusal: &Fold3dRefusal) -> Option<KernelPoint> {
         | Fold3dRefusal::Disconnected { .. }
         | Fold3dRefusal::NonCreaseJoin { .. }
         | Fold3dRefusal::LoopNotClosed { .. }
+        | Fold3dRefusal::ToleranceWindowClosed { .. } => None,
+    }
+}
+
+/// The segment an Edit refusal names, if it names one: a crease position,
+/// since `gate_segments` writes one segment per crease, in order.
+fn refusal_line(refusal: &Fold3dRefusal) -> Option<usize> {
+    match *refusal {
+        Fold3dRefusal::NonCreaseJoin { line } | Fold3dRefusal::InteriorCut { line, .. } => {
+            Some(line)
+        }
+        Fold3dRefusal::LoopNotClosed { worst_edge, .. } => worst_edge,
+        Fold3dRefusal::NoFaces
+        | Fold3dRefusal::FacesUnresolved
+        | Fold3dRefusal::Disconnected { .. }
+        | Fold3dRefusal::FlatFoldability { .. }
+        | Fold3dRefusal::VertexIndeterminate { .. }
+        | Fold3dRefusal::VertexClosure { .. }
         | Fold3dRefusal::ToleranceWindowClosed { .. } => None,
     }
 }
@@ -214,8 +240,10 @@ fn face_map(
     let mut edit_of_face = vec![usize::MAX; nf];
     let mut face_of_edit = vec![usize::MAX; nf];
     for (f, face) in parts.faces.iter().enumerate() {
-        let polygon = parts.sheet_polygon(f);
-        let Some(centroid) = convex::centroid(&polygon) else {
+        let Some(centroid) = parts
+            .sheet_polygon(f)
+            .and_then(|polygon| convex::centroid(&polygon))
+        else {
             return Err(SpatialRefusal::FaceMap {
                 face: Some(face.id),
                 detail: "the face has no centroid",
@@ -522,6 +550,63 @@ mod tests {
         assert_eq!(wrapped(180.0), 180.0);
         assert_eq!(wrapped(270.0), -90.0);
         assert_eq!(wrapped(-10.0), -10.0);
+    }
+
+    /// The face map is one to one or refused: each Fold face is matched to
+    /// the one face of Edit's its centroid lies inside. Asked to match Fold's
+    /// faces with Edit's tracing of another crease pattern, it refuses one of
+    /// another face count, one whose creases run through Fold's centroids,
+    /// and one with a face that holds two of them.
+    #[test]
+    fn a_face_map_that_is_not_one_to_one_is_refused() {
+        use crate::fold::PlainFold;
+        use crate::refusal::Side;
+        use crate::sheet::Sheet;
+        use crate::state::State;
+        use crate::view::{Direction, StartSide};
+        use oristudio_geometry::Line;
+
+        let square =
+            State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+        let creased = |normal: Point, offset: f64| {
+            let line = Line::new(normal, offset).unwrap_or_else(|| unreachable!());
+            let op = PlainFold::new(line, Side::Positive, Direction::Valley);
+            let state = square
+                .precrease(&op)
+                .unwrap_or_else(|e| panic!("{e}"))
+                .state;
+            SpatialParts::from_state(&state)
+        };
+        let traced = |parts: &SpatialParts| {
+            let segments =
+                gate_segments(&parts.sheet, &parts.vertices, &parts.creases, &parts.open)
+                    .unwrap_or_else(|| unreachable!());
+            admit_with(&segments, 1, Fold3dTolerances::DEFAULT).unwrap_or_else(|e| panic!("{e}"))
+        };
+        let frame = KernelFrame::of(&Sheet::square());
+        let refused = |parts: &SpatialParts, traced_from: &SpatialParts| match face_map(
+            parts,
+            &traced(traced_from),
+            &frame,
+        ) {
+            Err(SpatialRefusal::FaceMap { detail, .. }) => detail,
+            other => panic!("{other:?}"),
+        };
+
+        let halves = creased([1.0, 0.0], 0.5);
+        assert!(face_map(&halves, &traced(&halves), &frame).is_ok());
+        assert_eq!(
+            refused(&halves, &SpatialParts::from_state(&square)),
+            "Edit traced another number of faces"
+        );
+        assert_eq!(
+            refused(&creased([0.0, 1.0], 0.5), &halves),
+            "its centroid is in no one of Edit's faces"
+        );
+        assert_eq!(
+            refused(&creased([1.0, 0.0], 0.25), &creased([1.0, 0.0], 0.75)),
+            "two faces match one of Edit's"
+        );
     }
 
     #[test]

@@ -31,11 +31,13 @@ pub enum SpatialRefusal {
     OpenNotFolded { edge: EdgeId },
     /// Validity 2: Edit's admission refused the crease pattern with angles
     /// (a vertex whose creases do not close, a placement that is not path
-    /// independent, …). `at` is the sheet point it names, if any.
+    /// independent, …). `at` is the sheet point it names, if any, and `edge`
+    /// the crease, when it names a segment.
     #[error("Edit's 3D fold refuses the crease pattern: {refusal}")]
     Edit {
         refusal: Fold3dRefusal,
         at: Option<Point>,
+        edge: Option<EdgeId>,
     },
     /// Validity 2: Edit placed the paper, but it passes through itself at
     /// these vertices (sheet points). Edit draws such a state; Fold refuses
@@ -44,9 +46,13 @@ pub enum SpatialRefusal {
     LocalCrossing { points: Vec<Point> },
     /// Validity 3: Edit's plane partition raised a tolerance alarm: faces
     /// near enough one plane that the partition depends on how it was
-    /// computed (D12's near-coplanar refusal).
-    #[error("faces lie too near one plane to tell apart: {refusal}")]
-    Tolerance { refusal: Fold3dRefusal },
+    /// computed (D12's near-coplanar refusal). `faces` are the two faces the
+    /// alarm names; `refusal` is Edit's, with Edit's own face numbers.
+    #[error("faces {faces:?} lie too near one plane to tell apart")]
+    Tolerance {
+        refusal: Fold3dRefusal,
+        faces: Vec<FaceId>,
+    },
     /// Validity 3: an open crease whose two faces Edit's partition puts in
     /// one plane: an angle too near 0° or 180° to be told from it.
     #[error("crease {edge} is open, but its faces {faces:?} lie in one plane")]
@@ -181,6 +187,7 @@ impl SpatialRefusal {
                 refusal.faces()
             }
             SpatialRefusal::OpenInOnePlane { faces, .. } => faces.to_vec(),
+            SpatialRefusal::Tolerance { faces, .. } => faces.clone(),
             SpatialRefusal::FaceMap { face, .. } => face.iter().copied().collect(),
             SpatialRefusal::PlaneOffPlacement { face, .. }
             | SpatialRefusal::OrderUnknownFace { face } => vec![*face],
@@ -207,6 +214,7 @@ impl SpatialRefusal {
             | SpatialRefusal::OpenInOnePlane { edge, .. }
             | SpatialRefusal::HingeMismatch { edge, .. }
             | SpatialRefusal::Seed { edge, .. } => vec![*edge],
+            SpatialRefusal::Edit { edge, .. } => edge.iter().copied().collect(),
             SpatialRefusal::Interleaving { edges, .. } => edges.to_vec(),
             SpatialRefusal::Crossing { edges, .. } => edges.clone(),
             _ => Vec::new(),
@@ -253,8 +261,23 @@ mod tests {
                 residual_degrees: 3.0,
             },
             at: Some([0.5, 0.5]),
+            edge: None,
         };
         assert_eq!(closure.code(), "vertex_closure");
+        let cut = SpatialRefusal::Edit {
+            refusal: Fold3dRefusal::InteriorCut {
+                line: 3,
+                point: KernelPoint::new(0.0, 0.0),
+            },
+            at: None,
+            edge: Some(EdgeId(7)),
+        };
+        assert_eq!(cut.code(), "interior_cut");
+        assert_eq!(
+            cut.edges(),
+            vec![EdgeId(7)],
+            "Fold's crease, not Edit's segment"
+        );
         let flat = SpatialRefusal::from(FoldRefusal::UnknownRoot { face: FaceId(4) });
         assert_eq!(flat.code(), "unknown_root");
         assert_eq!(flat.faces(), vec![FaceId(4)]);

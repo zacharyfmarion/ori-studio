@@ -69,7 +69,9 @@
 //! a `State` through `State::make`. When the paper that stayed still (the
 //! root, which a fold keeps among the paper that stays) lies off the table,
 //! the frame is re-based so it keeps its place, its plane becomes the table,
-//! and the side the step records faces up (D5, [`Upward`]).
+//! and the side the step records faces up (D5, [`Upward`]). Whether it lies
+//! on the table is asked by Edit's bars, as the 3D state asks it to find its
+//! table plane (`plane::Table`), so the two never disagree (D12).
 
 mod angle;
 mod contact;
@@ -84,7 +86,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use oristudio_cp::folding3d::Fold3dTolerances;
 use oristudio_geometry::convex;
 use oristudio_layer_order::{FacePair, LayerOrder};
 
@@ -105,6 +106,7 @@ pub use refusal::SpatialRefusal;
 pub use sides::SideOrder;
 
 use edit::Judgement;
+use plane::Table;
 
 type Point = [f64; 2];
 
@@ -176,31 +178,44 @@ impl SpatialParts {
         }
     }
 
-    /// The face at a position, by the parts' face order.
+    /// The face's position in the parts' face order. The gate keeps faces in
+    /// id order, where this is a binary search; on parts kept otherwise it
+    /// falls back to a scan, so a face that is there is never missed.
     pub fn face_position(&self, id: FaceId) -> Option<usize> {
-        self.faces.binary_search_by_key(&id, |f| f.id).ok()
+        self.faces
+            .binary_search_by_key(&id, |f| f.id)
+            .ok()
+            .or_else(|| self.faces.iter().position(|f| f.id == id))
     }
 
-    /// The crease at a position, by the parts' crease order.
+    /// The crease's position in the parts' crease order, as
+    /// [`SpatialParts::face_position`] finds a face's.
     pub fn crease_position(&self, id: EdgeId) -> Option<usize> {
-        self.creases.binary_search_by_key(&id, |c| c.id).ok()
+        self.creases
+            .binary_search_by_key(&id, |c| c.id)
+            .ok()
+            .or_else(|| self.creases.iter().position(|c| c.id == id))
     }
 
     /// The face whose sheet polygon contains `p` by more than the tolerance;
     /// none off the sheet or on a crease.
     pub fn face_at(&self, p: Point) -> Option<FaceId> {
-        let mut hits = (0..self.faces.len())
-            .filter(|&f| convex::contains_point(&self.sheet_polygon(f), p, TOL));
+        let mut hits = (0..self.faces.len()).filter(|&f| {
+            self.sheet_polygon(f)
+                .is_some_and(|polygon| convex::contains_point(&polygon, p, TOL))
+        });
         let first = hits.next()?;
         hits.next().is_none().then_some(self.faces[first].id)
     }
 
-    /// The face's sheet polygon, by position.
-    pub(crate) fn sheet_polygon(&self, f: usize) -> Vec<Point> {
-        self.faces[f]
+    /// The face's sheet polygon, by position; none for a position past the
+    /// faces or a ring that names a vertex that is not there.
+    pub(crate) fn sheet_polygon(&self, f: usize) -> Option<Vec<Point>> {
+        self.faces
+            .get(f)?
             .ring
             .iter()
-            .map(|v| self.vertices[v.index()])
+            .map(|v| self.vertices.get(v.index()).copied())
             .collect()
     }
 
@@ -307,21 +322,22 @@ impl Admitted {
         }
 
         // The plane views: the table in the model frame, from the root's
-        // exact isometry when it lies there; every other plane in Edit's
-        // frame for it.
-        let tolerances = Fold3dTolerances::DEFAULT;
-        let distance_bar = tolerances.distance_relative * judgement.span;
+        // isometry when it lies there (its pose laid on the table, which
+        // changes nothing for a root that never left it), as the return to
+        // flat reads it; every other plane in Edit's frame for it.
+        let bars = Table::of(&parts.vertices);
         let table = (0..judgement.planes.len()).find(|&p| {
-            plane::is_table(
+            bars.holds_plane(
                 &parts,
                 &judgement.poses,
                 &judgement.planes[p],
                 judgement.frames[p].up,
-                tolerances.angle_radians,
-                distance_bar,
             )
         });
-        let root_anchor = parts.root_pose.restrict().map(|iso| (root, iso));
+        let root_anchor = table
+            .filter(|&p| judgement.plane_of[root] == p)
+            .and_then(|_| parts.root_pose.laid_on_table().restrict())
+            .map(|iso| (root, iso));
         let mut planes = Vec::with_capacity(judgement.planes.len());
         for (p, members) in judgement.planes.iter().enumerate() {
             let (frame, anchor) = if Some(p) == table {
@@ -404,7 +420,7 @@ impl Admitted {
         let by_plane = sides_by_plane(&parts, &derived.judgement.plane_of, derived.planes.len());
         for (p, (view, sides)) in derived.planes.iter_mut().zip(&by_plane).enumerate() {
             view.set_order(sides);
-            plane::check(view, p)?;
+            plane::check(view, p, &parts, &derived.topology)?;
         }
 
         // 7. Edit's chord check.
@@ -701,10 +717,14 @@ mod tests {
         );
         assert_eq!(judgement.forward_check(&parts, &parts.order), None);
         let by_plane = sides_by_plane(&parts, &judgement.plane_of, 1);
-        let view = &mut admitted.derived.planes[0];
-        view.set_order(&by_plane[0]);
+        admitted.derived.planes[0].set_order(&by_plane[0]);
         assert!(matches!(
-            plane::check(view, 0),
+            plane::check(
+                &admitted.derived.planes[0],
+                0,
+                &parts,
+                &admitted.derived.topology
+            ),
             Err(SpatialRefusal::Plane {
                 refusal: FoldRefusal::LayerOrder { .. },
                 ..

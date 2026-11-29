@@ -1321,10 +1321,12 @@ mod tests {
     }
 
     /// The oracle's own primitive: two tacos on one side cross when their
-    /// layers interleave, a tortilla between a taco's layers crosses it, and
-    /// a pair with no side is undecided.
+    /// layers interleave, a tortilla between a taco's layers crosses it, two
+    /// steps cross when their layers swap sides, and a pair with no side is
+    /// undecided.
     #[test]
     fn two_tacos_on_one_side_cross_when_their_layers_interleave() {
+        // Four faces of one plane on one arm, stacked 0 < 1 < 2 < 3.
         let above = |f: usize, g: usize| Some(f > g);
         let on = |f| end(f, 0, true, 0.0);
         let nested = (strand([on(0), on(3)]), strand([on(1), on(2)]));
@@ -1333,12 +1335,60 @@ mod tests {
         assert_eq!(interleave(&nested.0, &nested.1, &above), Some(false));
         assert_eq!(interleave(&stacked.0, &stacked.1, &above), Some(false));
         assert_eq!(interleave(&crossed.0, &crossed.1, &above), Some(true));
+        // A face the line runs through, between a taco's layers, crosses it;
+        // one above both does not.
         let pi = std::f64::consts::PI;
         let tortilla = |f| strand([end(f, 0, true, 0.0), end(f, 0, false, pi)]);
         let taco = strand([on(0), on(2)]);
         assert_eq!(interleave(&taco, &tortilla(1), &above), Some(true));
         assert_eq!(interleave(&taco, &tortilla(3), &above), Some(false));
+        // Two steps stacked the same way on both sides, and crossed.
+        let other = |f| end(f, 0, false, pi);
+        let steps = (strand([on(0), other(4)]), strand([on(1), other(5)]));
+        assert_eq!(interleave(&steps.0, &steps.1, &above), Some(false));
+        let swapped = (strand([on(0), other(5)]), strand([on(1), other(4)]));
+        assert_eq!(interleave(&swapped.0, &swapped.1, &above), Some(true));
+        // Faces on one arm with no side between them: undecided.
         let none = |_: usize, _: usize| None;
         assert_eq!(interleave(&crossed.0, &crossed.1, &none), None);
+    }
+
+    /// A hinge between two planes: from the bottom face to an arm inside the
+    /// stack's corner it wraps a taco above it, and from a face inside a
+    /// taco it splits the taco.
+    #[test]
+    fn a_hinge_wraps_a_taco_inside_its_corner_and_crosses_one_it_splits() {
+        // Plane 0's arm at angle 0, its up a quarter turn on (`along`): faces
+        // 0 < 1 < 2 < 3 there. A hinge from face 0 to plane 1's arm at 45°
+        // (inside the corner, up the stack) wraps a taco of 1 and 2; a hinge
+        // from face 1 splits a taco of 0 and 2.
+        let above = |f: usize, g: usize| (f < 10 && g < 10).then_some(f > g);
+        let on = |f| end(f, 0, true, 0.0);
+        let wall = end(10, 1, true, std::f64::consts::FRAC_PI_4);
+        let taco = strand([on(1), on(2)]);
+        assert_eq!(
+            interleave(&strand([on(0), wall]), &taco, &above),
+            Some(false)
+        );
+        let split = strand([on(0), on(2)]);
+        assert_eq!(
+            interleave(&strand([on(1), wall]), &split, &above),
+            Some(true)
+        );
+    }
+
+    /// The polygon measures the stacks are judged by: a polygon's least
+    /// width, two polygons' overlap depth (negative apart), and their common
+    /// part.
+    #[test]
+    fn the_least_width_and_the_overlap_depth_are_the_polygon_s() {
+        let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        assert!((width(&square) - 1.0).abs() < 1e-15);
+        let shifted = [[0.75, 0.0], [1.75, 0.0], [1.75, 1.0], [0.75, 1.0]];
+        assert!((penetration(&square, &shifted) - 0.25).abs() < 1e-15);
+        let apart = [[1.5, 0.0], [2.5, 0.0], [2.5, 1.0], [1.5, 1.0]];
+        assert!(penetration(&square, &apart) < 0.0);
+        let both = clip_ccw(&square, &shifted);
+        assert!((width(&both) - 0.25).abs() < 1e-15);
     }
 }

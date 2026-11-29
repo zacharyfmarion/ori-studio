@@ -155,6 +155,22 @@ impl Pose {
         on_table.then(|| Isometry([r[0][0], r[0][1], self.t[0], r[1][0], r[1][1], self.t[1]]))
     }
 
+    /// The pose laid exactly on the table: its z row and column cleared, its
+    /// z axis `±z` and no z offset. For a pose that lies on the table within
+    /// Edit's bars (`plane::Table`), what is cleared is rounding; for one
+    /// that lies exactly on it nothing changes, so its [`Pose::restrict`] is
+    /// the same bit for bit.
+    pub(crate) fn laid_on_table(&self) -> Pose {
+        let mut laid = *self;
+        laid.r[0][2] = 0.0;
+        laid.r[1][2] = 0.0;
+        laid.r[2][0] = 0.0;
+        laid.r[2][1] = 0.0;
+        laid.r[2][2] = laid.r[2][2].signum();
+        laid.t[2] = 0.0;
+        laid
+    }
+
     /// The rotation about the line through `point` along the unit direction
     /// `axis`, by the angle whose cosine and sine are given (right hand).
     pub fn about_line(point: Vec3, axis: Vec3, cos: f64, sin: f64) -> Pose {
@@ -318,6 +334,18 @@ mod tests {
             ..pose
         };
         assert_eq!(lifted.restrict(), None);
+        // Laid back on the table it is the same isometry, and a pose exactly
+        // on the table is laid as it is.
+        assert_eq!(lifted.laid_on_table().restrict(), Some(iso));
+        assert_eq!(pose.laid_on_table(), pose);
+        // Tilted by rounding, laid it is level and on z = 0.
+        let tilt = Pose::about_line([0.3, 0.1, 0.0], [0.6, 0.8, 0.0], 1.0, 1e-12);
+        let laid = tilt.compose(&pose).laid_on_table();
+        assert_eq!(laid.normal(), [0.0, 0.0, pose.normal()[2]]);
+        assert!(
+            laid.restrict()
+                .is_some_and(|t| t.distance_on(&iso, [p]) < 1e-11)
+        );
     }
 
     #[test]

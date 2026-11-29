@@ -3,12 +3,14 @@
 //! flat tool works on it again.
 //!
 //! The root is the paper that stayed still: a fold keeps a root among the
-//! paper that stays (the flat engine's rule, `fold/apply.rs`). When it lies
-//! on the table, its pose restricts to its isometry exactly and nothing
-//! moves. When it lies off the table, the frame is re-based: the paper that
-//! stayed keeps its place, its plane becomes the table, and the side of the
-//! face the step names faces up ([`Upward`], the op's `up`). Replay has no
-//! camera, so the step records that side; there is no default.
+//! paper that stays (the flat engine's rule, `fold/apply.rs`). Whether it
+//! lies on the table is asked as the 3D state asks it of its planes, by
+//! Edit's bars ([`Table`]). When it does, its pose is laid on the table
+//! (exactly as it is, for a root that never left it) and nothing moves. When
+//! it lies off the table, the frame is re-based: the paper that stayed keeps
+//! its place, its plane becomes the table, and the side of the face the step
+//! names faces up ([`Upward`], the op's `up`). Replay has no camera, so the
+//! step records that side; there is no default.
 
 use oristudio_layer_order::LayerOrderBuilder;
 
@@ -17,6 +19,7 @@ use crate::numerics::TOL;
 use crate::refusal::FoldRefusal;
 use crate::state::{Geometry, State, sheet_checks};
 
+use super::plane::Table;
 use super::pose::{Pose, cross, dot, norm, scale, unit};
 use super::refusal::SpatialRefusal;
 use super::{SpatialParts, SpatialState};
@@ -66,13 +69,20 @@ pub(crate) fn to_flat(
     let relative = parts.as_flat(Isometry::IDENTITY);
     let (topology, root) = sheet_checks(&relative)?;
     let geometry = Geometry::derive(&relative, &topology, root, TOL)?;
-    let (root_isometry, rebase) = match parts.root_pose.restrict() {
-        Some(iso) => (iso, None),
-        None => {
-            let up = up.ok_or(SpatialRefusal::NeedsUp)?;
-            let (iso, rebase) = re_base(&parts, &geometry, up)?;
-            (iso, Some(rebase))
-        }
+    let table = Table::of(&parts.vertices);
+    let on_table = table.holds(
+        parts.root_pose.normal(),
+        geometry
+            .vertex_images
+            .iter()
+            .map(|&p| parts.root_pose.apply2(p)),
+    );
+    let (root_isometry, rebase) = if on_table {
+        (laid(&parts, &parts.root_pose)?, None)
+    } else {
+        let up = up.ok_or(SpatialRefusal::NeedsUp)?;
+        let (iso, rebase) = re_base(&parts, &geometry, &table, up)?;
+        (iso, Some(rebase))
     };
 
     // The sides read as `above` in the landed frame, where a face shows its
@@ -101,14 +111,28 @@ pub(crate) fn to_flat(
     Ok(Normalised::Flat { state, rebase })
 }
 
+/// The root's isometry once its pose, on the table within Edit's bars, is
+/// laid exactly on it: what is left of z is rounding.
+fn laid(parts: &SpatialParts, pose: &Pose) -> Result<Isometry, SpatialRefusal> {
+    pose.laid_on_table()
+        .restrict()
+        .filter(|iso| iso.is_rigid(TOL))
+        .ok_or_else(|| FoldRefusal::RootNotRigid { face: parts.root }.into())
+}
+
 /// D5's re-base: the rotation that brings the `up` side of the face at
 /// `up.on` to face +z, the least that does, then the lift that puts the
 /// root's plane on z = 0. Returns the root's isometry in the re-based frame
 /// and the re-base itself. `geometry` is the flat geometry relative to the
 /// root.
+///
+/// Paper lying level by Edit's bar (`table`) is read as lying exactly level:
+/// it is lifted, or turned over by the half-turn about x, so the turn never
+/// comes from rounding in its normal.
 fn re_base(
     parts: &SpatialParts,
     geometry: &Geometry,
+    table: &Table,
     up: Upward,
 ) -> Result<(Isometry, Pose), SpatialRefusal> {
     let reference = parts
@@ -125,13 +149,20 @@ fn re_base(
         UpSide::Front => normal,
         UpSide::Back => scale(normal, -1.0),
     };
-    let z = [0.0, 0.0, 1.0];
-    let axis = cross(target, z);
-    let (sin, cos) = (norm(axis), dot(target, z));
-    let rotation = match unit(axis) {
-        Some(axis) => Pose::about_line([0.0; 3], axis, cos, sin),
-        None if cos > 0.0 => Pose::IDENTITY,
-        None => Pose::about_line([0.0; 3], [1.0, 0.0, 0.0], -1.0, 0.0),
+    let rotation = if table.level(target) {
+        if target[2] > 0.0 {
+            Pose::IDENTITY
+        } else {
+            Pose::about_line([0.0; 3], [1.0, 0.0, 0.0], -1.0, 0.0)
+        }
+    } else {
+        let z = [0.0, 0.0, 1.0];
+        let axis = cross(target, z);
+        // Not level, so not along z: the axis is zero only for a normal that
+        // is not finite.
+        let (sin, cos) = (norm(axis), dot(target, z));
+        let axis = unit(axis).ok_or(FoldRefusal::RootNotRigid { face: parts.root })?;
+        Pose::about_line([0.0; 3], axis, cos, sin)
     };
     let turned_root = rotation.compose(&parts.root_pose);
     let lift = Pose {
@@ -139,17 +170,6 @@ fn re_base(
         ..Pose::IDENTITY
     };
     let rebase = lift.compose(&rotation);
-    let mut on_table = rebase.compose(&parts.root_pose);
-    // Exactly on the table: what is left of z is rounding.
-    on_table.r[0][2] = 0.0;
-    on_table.r[1][2] = 0.0;
-    on_table.r[2][0] = 0.0;
-    on_table.r[2][1] = 0.0;
-    on_table.r[2][2] = on_table.r[2][2].signum();
-    on_table.t[2] = 0.0;
-    let iso = on_table
-        .restrict()
-        .filter(|iso| iso.is_rigid(TOL))
-        .ok_or(FoldRefusal::RootNotRigid { face: parts.root })?;
+    let iso = laid(parts, &rebase.compose(&parts.root_pose))?;
     Ok((iso, rebase))
 }

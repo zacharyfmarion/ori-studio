@@ -7,13 +7,14 @@
 //! (`state/derive.rs`): within a plane, faces joined across a crease at 0° or
 //! 180° are one *patch*, and the walk crosses a folded crease by reflecting
 //! across its sheet line and a flat one by keeping the isometry. A patch
-//! starts from an anchor: the root, with its exact isometry, when the plane
-//! is the table and the root lies in it; otherwise the patch's first face,
-//! with Edit's placement of it read in the plane's frame. So the table's view
-//! of a state with no open crease is that state's flat geometry bit for bit,
-//! and every image is checked against Edit's placement
-//! ([`SpatialRefusal::PlaneOffPlacement`]): Edit's placement, read in the
-//! plane's frame, never averaged.
+//! starts from an anchor: the root, with its pose laid on the table (its
+//! exact isometry, for a root that never left it), when the plane is the
+//! table ([`Table`]) and the root lies in it; otherwise the patch's first
+//! face, with Edit's placement of it read in the plane's frame. So the
+//! table's view of a state with no open crease is the geometry of the flat
+//! state it normalises to, bit for bit, and every image is checked against
+//! Edit's placement ([`SpatialRefusal::PlaneOffPlacement`]): Edit's
+//! placement, read in the plane's frame, never averaged.
 //!
 //! A view holds its members only (faces by their position in the state,
 //! ascending, and the vertices they use), so a state of many planes costs no
@@ -22,9 +23,11 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
+use oristudio_cp::folding3d::Fold3dTolerances;
+use oristudio_geometry::convex;
 use oristudio_layer_order::{
     ConstraintProblem, Edge, EdgeKind, Face as ViewFace, FacePair, FoldedView, LayerOrder,
-    LayerOrderBuilder, MAX_STACKED_TRIPLES, Scope, check_problem,
+    LayerOrderBuilder, LayerOrderError, MAX_STACKED_TRIPLES, Scope, check_problem,
 };
 
 use crate::isometry::Isometry;
@@ -34,7 +37,7 @@ use crate::refusal::FoldRefusal;
 use crate::state::{Topology, folded_image, reflection_through};
 
 use super::SpatialParts;
-use super::pose::{PlaneFrame, Pose, distance};
+use super::pose::{PlaneFrame, Pose, Vec3, distance};
 use super::refusal::SpatialRefusal;
 
 type Point = [f64; 2];
@@ -58,6 +61,9 @@ pub struct PlaneView {
     order: LayerOrder,
     /// The members as the layer order sees them.
     view: FoldedView,
+    /// The folded view's edges as crease positions, to name a refusal's
+    /// faces as the flat gate does.
+    edge_creases: Vec<usize>,
     problem: Arc<ConstraintProblem>,
 }
 
@@ -298,7 +304,8 @@ pub(crate) fn build(
         images.push(image);
     }
 
-    let (view, problem) = flat_problem(parts, topology, plane, members, &isometries, &images)?;
+    let (view, edge_creases, problem) =
+        flat_problem(parts, topology, plane, members, &isometries, &images)?;
     Ok(PlaneView {
         frame,
         members: members.to_vec(),
@@ -308,14 +315,16 @@ pub(crate) fn build(
         residual,
         order: LayerOrder::new(),
         view,
+        edge_creases,
         problem: Arc::new(problem),
     })
 }
 
 /// The members' folded view, as the flat gate builds a state's
-/// (`state/gate.rs`, step 5), and its constraint problem within the stacking
-/// cap (step 6). Every crease between two members is at 0° or 180°: an open
-/// one was refused with [`SpatialRefusal::OpenInOnePlane`].
+/// (`state/gate.rs`, step 5), its edges' crease positions, and its
+/// constraint problem within the stacking cap (step 6). Every crease between
+/// two members is at 0° or 180°: an open one was refused with
+/// [`SpatialRefusal::OpenInOnePlane`].
 fn flat_problem(
     parts: &SpatialParts,
     topology: &Topology,
@@ -323,7 +332,7 @@ fn flat_problem(
     members: &[usize],
     isometries: &[Isometry],
     images: &[Vec<Point>],
-) -> Result<(FoldedView, ConstraintProblem), SpatialRefusal> {
+) -> Result<(FoldedView, Vec<usize>, ConstraintProblem), SpatialRefusal> {
     let member = |f: usize| members.binary_search(&f).ok();
     let mut edges = Vec::new();
     let mut edge_creases = Vec::new();
@@ -376,58 +385,119 @@ fn flat_problem(
             front_up: isometries[m].front_up(),
         })
         .collect();
-    let refused = |e: &oristudio_layer_order::LayerOrderError| SpatialRefusal::Plane {
-        plane,
-        refusal: folded_image(
-            e,
-            &parts.as_flat(Isometry::IDENTITY),
-            topology,
-            &edge_creases,
-        ),
-    };
+    let refused = |e: &LayerOrderError| image_refused(e, plane, parts, topology, &edge_creases);
     let view = FoldedView::new(faces, edges).map_err(|e| refused(&e))?;
     let problem =
         ConstraintProblem::build_within(&view, MAX_STACKED_TRIPLES).map_err(|e| refused(&e))?;
-    Ok((view, problem))
+    Ok((view, edge_creases, problem))
 }
 
-/// Whether a plane is the table: its up along ±z and every face of it on
-/// z = 0, within Edit's bars (D12). The table is read in the model frame
-/// itself, its up +z (plan, "The root plane's up"), and when the root lies
-/// in it the walk starts from the root's exact isometry.
-pub(crate) fn is_table(
+/// A layer-order error on one plane, its faces named as the flat gate names
+/// them (`state::folded_image`).
+fn image_refused(
+    error: &LayerOrderError,
+    plane: usize,
     parts: &SpatialParts,
-    poses: &[Pose],
-    members: &[usize],
-    up: [f64; 3],
-    angle_bar: f64,
-    distance_bar: f64,
-) -> bool {
-    up[0].hypot(up[1]) <= angle_bar.sin()
-        && members.iter().all(|&f| {
-            parts.faces[f]
-                .ring
-                .iter()
-                .all(|v| poses[f].apply2(parts.vertices[v.index()])[2].abs() <= distance_bar)
-        })
+    topology: &Topology,
+    edge_creases: &[usize],
+) -> SpatialRefusal {
+    SpatialRefusal::Plane {
+        plane,
+        refusal: folded_image(
+            error,
+            &parts.as_flat(Isometry::IDENTITY),
+            topology,
+            edge_creases,
+        ),
+    }
 }
 
-/// Validity 6 on one plane: the flat checker on its members and its order,
-/// with the problem built once.
-pub(crate) fn check(view: &PlaneView, plane: usize) -> Result<(), SpatialRefusal> {
-    let refused = |refusal: FoldRefusal| SpatialRefusal::Plane { plane, refusal };
-    let report =
-        check_problem(&view.problem, &view.view, &view.order, Scope::All).map_err(|e| {
-            refused(FoldRefusal::FoldedImage {
-                message: e.to_string(),
-                faces: Vec::new(),
-            })
-        })?;
+/// What lies on the table, by Edit's bars (D12). Edit's figure has no table,
+/// so the question is Fold's, but its bars are Edit's: paper lies on the
+/// table when it is level (its up within Edit's angle bar of ±z) and every
+/// vertex of it lies within Edit's distance bar of z = 0.
+///
+/// This is the one answer to the question. The 3D state finds its table
+/// plane with it ([`super::Admitted::new`]), and the return to flat asks it of
+/// the root (`flat.rs`), so a root on the table is laid on it, not re-based,
+/// and `up` is not read for it. The two ask it of the same paper placed two
+/// ways (Edit's placement; the flat geometry from the root's pose), which
+/// agree to rounding, so they can differ only for paper within rounding of a
+/// bar. The table is read in the model frame itself, its up +z (plan, "The
+/// root plane's up").
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Table {
+    /// The sine of Edit's angle bar.
+    sin_angle: f64,
+    /// Edit's distance bar, in sheet units.
+    distance: f64,
+}
+
+impl Table {
+    /// The bars for paper whose crease pattern has these vertices: Edit's
+    /// distance bar is relative to their span, the longer side of their
+    /// bounding box, which is how Edit's `paper_span` measures its own
+    /// points.
+    pub(crate) fn of(vertices: &[Point]) -> Table {
+        let [x0, y0, x1, y1] = convex::bounding_box(vertices);
+        let span = (x1 - x0).max(y1 - y0).max(f64::MIN_POSITIVE);
+        let tolerances = Fold3dTolerances::DEFAULT;
+        Table {
+            sin_angle: tolerances.angle_radians.sin(),
+            distance: tolerances.distance_relative * span,
+        }
+    }
+
+    /// Whether paper whose faces look along `up` (either way) lies level.
+    pub(crate) fn level(&self, up: Vec3) -> bool {
+        up[0].hypot(up[1]) <= self.sin_angle
+    }
+
+    /// Whether paper whose faces look along `up` (either way), with these
+    /// vertices placed in the model frame, lies on the table.
+    pub(crate) fn holds(&self, up: Vec3, mut vertices: impl Iterator<Item = Vec3>) -> bool {
+        self.level(up) && vertices.all(|x| x[2].abs() <= self.distance)
+    }
+
+    /// Whether the plane whose faces are `members` (positions), looking
+    /// along `up`, is the table.
+    pub(crate) fn holds_plane(
+        &self,
+        parts: &SpatialParts,
+        poses: &[Pose],
+        members: &[usize],
+        up: Vec3,
+    ) -> bool {
+        self.holds(
+            up,
+            members.iter().flat_map(|&f| {
+                parts.faces[f]
+                    .ring
+                    .iter()
+                    .map(move |v| poses[f].apply2(parts.vertices[v.index()]))
+            }),
+        )
+    }
+}
+
+/// Validity 6 on one plane (`plane`, of `parts` with `topology`): the flat
+/// checker on its members and its order, with the problem built once.
+pub(crate) fn check(
+    view: &PlaneView,
+    plane: usize,
+    parts: &SpatialParts,
+    topology: &Topology,
+) -> Result<(), SpatialRefusal> {
+    let report = check_problem(&view.problem, &view.view, &view.order, Scope::All)
+        .map_err(|e| image_refused(&e, plane, parts, topology, &view.edge_creases))?;
     if report.violations.is_empty() {
         Ok(())
     } else {
-        Err(refused(FoldRefusal::LayerOrder {
-            violations: report.violations,
-        }))
+        Err(SpatialRefusal::Plane {
+            plane,
+            refusal: FoldRefusal::LayerOrder {
+                violations: report.violations,
+            },
+        })
     }
 }

@@ -2,21 +2,32 @@
 //! "Validity" and D5), built from small crease patterns with angles: every
 //! validity rule with a state it refuses and one it admits, the gate's
 //! spelling of flat creases, Edit's frame and the root's anchoring, and the
-//! return to flat with the re-base. Every state made is checked against the
-//! thick-layer oracle (`thick`), the one judge that is not Edit.
+//! return to flat with the re-base.
+//!
+//! Every state the gate makes is checked against the thick-layer oracle
+//! (`thick`), the one judge that is not Edit, and so is every state the gate
+//! places and then refuses for how its paper lies. The other refusals leave
+//! the oracle nothing to judge: those made before the gate hands out a
+//! placement (validity 1 to 4, inside `Admitted::new`), and those of the
+//! record itself (an order naming a face that is not there, a pair across
+//! planes, a pair of faces that do not overlap), which say nothing about
+//! where the paper is.
 
 #![cfg(feature = "kernel")]
 
 mod support;
 mod thick;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use oristudio_cp::folding3d::{Fold3dTolerances, admit, admit_with, order_segments};
 use oristudio_fold::isometry::Isometry;
 use oristudio_fold::kernel::gate_segments;
 use oristudio_fold::spatial::{PlaneFrame, Pose, Vec3};
 use oristudio_fold::{
-    Admitted, CreaseKind, Direction, FaceId, FoldAngle, Letter, Normalised, Sheet, SideOrder,
-    SpatialParts, SpatialRefusal, SpatialState, StartSide, State, UpSide, Upward, fold_cp_to_model,
+    Admitted, CreaseKind, Direction, FaceId, FoldAngle, FoldRefusal, Letter, Normalised, Sheet,
+    SideOrder, SpatialParts, SpatialRefusal, SpatialState, StartSide, State, UpSide, Upward,
+    fold_cp_to_model,
 };
 use oristudio_geometry::Line;
 use oristudio_layer_order::{FacePair, Violation};
@@ -45,6 +56,54 @@ fn creased(xs: &[f64], ys: &[f64]) -> State {
         state = precrease(&state, &all(y_eq(c), [0.5, 1.0], Valley)).state;
     }
     state
+}
+
+/// How a test's crease pattern is drawn: as written, or mirrored through
+/// x = y, which turns every crease along y into one along x. Edit's frame
+/// S = diag(1, −1, 1) changes nothing of a turn about y and reverses one
+/// about x, so the mirror is where reading Edit through S can go wrong. A
+/// mirror image of paper is paper: a state and its mirror image get the same
+/// verdict.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Drawn {
+    AsWritten,
+    Mirrored,
+}
+
+impl Drawn {
+    const BOTH: [Drawn; 2] = [Drawn::AsWritten, Drawn::Mirrored];
+
+    /// A sheet point, as drawn.
+    fn at(self, p: Point) -> Point {
+        match self {
+            Drawn::AsWritten => p,
+            Drawn::Mirrored => [p[1], p[0]],
+        }
+    }
+
+    /// A model-frame point, as drawn: the mirror keeps z.
+    fn image(self, x: Vec3) -> Vec3 {
+        match self {
+            Drawn::AsWritten => x,
+            Drawn::Mirrored => [x[1], x[0], x[2]],
+        }
+    }
+
+    /// The line x = `c`, as drawn.
+    fn line(self, c: f64) -> Line {
+        match self {
+            Drawn::AsWritten => x_eq(c),
+            Drawn::Mirrored => y_eq(c),
+        }
+    }
+
+    /// The square precreased on x = `c` for each offset, as drawn.
+    fn creased(self, offsets: &[f64]) -> State {
+        match self {
+            Drawn::AsWritten => creased(offsets, &[]),
+            Drawn::Mirrored => creased(&[], offsets),
+        }
+    }
 }
 
 /// The crease whose sheet segment runs through `p`, by position.
@@ -155,9 +214,9 @@ fn refused(parts: SpatialParts, case: &str) -> SpatialRefusal {
     }
 }
 
-/// A state the gate places and then refuses for its paper passing through
-/// paper; the oracle must find a problem with it too.
-fn refused_crossing(parts: SpatialParts, case: &str) -> SpatialRefusal {
+/// A state the gate places and then refuses for how its paper lies; the
+/// oracle must find a problem with it too.
+fn refused_placed(parts: SpatialParts, case: &str) -> SpatialRefusal {
     let placed = Admitted::new(parts.clone())
         .unwrap_or_else(|e| panic!("{case}: refused before its order: {e}"));
     let realised = oracle(placed.parts(), placed.poses(), placed.plane_of());
@@ -166,6 +225,37 @@ fn refused_crossing(parts: SpatialParts, case: &str) -> SpatialRefusal {
         "{case}: the oracle realises a state the gate refuses"
     );
     refused(parts, case)
+}
+
+/// The gate's verdict on a state it places: made, or the code it is refused
+/// with. The oracle agrees either way.
+fn verdict(parts: SpatialParts, case: &str) -> Result<(), &'static str> {
+    let placed = Admitted::new(parts.clone())
+        .unwrap_or_else(|e| panic!("{case}: refused before its order: {e}"));
+    let realised = oracle(placed.parts(), placed.poses(), placed.plane_of());
+    let made = SpatialState::make(parts).map(|_| ()).map_err(|e| e.code());
+    assert_eq!(
+        made.is_ok(),
+        realised.is_clean(),
+        "{case}: the gate says {made:?}, the oracle {:?}",
+        realised.problems
+    );
+    made
+}
+
+/// `parts` with every order of `pairs`: the bits of each number below 2ⁿ
+/// are the pairs' sides.
+fn every_order<'a>(
+    parts: &'a SpatialParts,
+    pairs: &'a [FacePair],
+) -> impl Iterator<Item = SpatialParts> + 'a {
+    (0..1u32 << pairs.len()).map(move |bits| {
+        let mut candidate = parts.clone();
+        for (i, &pair) in pairs.iter().enumerate() {
+            candidate.order.set_pair(pair, bits & (1 << i) != 0);
+        }
+        candidate
+    })
 }
 
 fn near(a: Vec3, b: Vec3, tol: f64) -> bool {
@@ -305,6 +395,217 @@ fn the_root_keeps_its_stored_pose_and_the_rest_is_placed_from_it() {
     assert!(near(after, tilt.rotate(before), 1e-12), "{after:?}");
 }
 
+/// [`raised_half`] mirrored through x = y: the top half raised about
+/// y = 0.5, the bottom half on the table as the root.
+fn raised_top(letter: Letter, degrees: f64) -> SpatialParts {
+    let drawn = Drawn::Mirrored;
+    let mut parts = parts_of(&drawn.creased(&[0.5]), drawn.at([0.25, 0.5]));
+    set_angle(&mut parts, drawn.at([0.5, 0.5]), letter, degrees);
+    parts
+}
+
+/// The face at `inside`, alone in its plane: `corner` is placed at `to`, and
+/// the face's front looks along `normal`, and so does its plane's up, which
+/// Edit takes from the plane's lowest face (here the face itself) and Fold
+/// reads through S. The plane's axes make its up (u × v = up), and the
+/// face's image in them is Edit's placement of it.
+fn assert_raised(state: &SpatialState, inside: Point, corner: Point, to: Vec3, normal: Vec3) {
+    let parts = state.parts();
+    let id = face_of(parts, inside);
+    let f = parts.face_position(id).unwrap_or_else(|| unreachable!());
+    let placed = at(state, corner);
+    assert!(
+        near(placed, to, 1e-12),
+        "{corner:?} is placed at {placed:?}, not {to:?}"
+    );
+    let pose = state.pose(id).unwrap_or_else(|| unreachable!());
+    assert!(near(pose.normal(), normal, 1e-12), "{:?}", pose.normal());
+    let view = state.plane_view_of(id).unwrap_or_else(|| unreachable!());
+    assert_eq!(view.members(), &[f], "the face alone in its plane");
+    let frame = view.frame();
+    assert!(near(frame.up, normal, 1e-12), "{frame:?}");
+    assert!(near(cross(frame.u, frame.v), frame.up, 1e-12), "{frame:?}");
+    assert_eq!(view.front_up(f), Some(true));
+    let iso = view.isometry(f).unwrap_or_else(|| unreachable!());
+    for p in [inside, corner] {
+        assert!(
+            near(frame.to_3d(iso.apply(p)), pose.apply2(p), 1e-12),
+            "{p:?}"
+        );
+    }
+}
+
+/// Edit's frame S where it changes what is read: a crease along x. S
+/// reverses a turn about x (S R(x, θ) S = R(x, −θ)) and the y of every up,
+/// so a reading without it would hang a valley's paper through the table and
+/// give the raised plane the opposite up; about y, where the other tests'
+/// creases run, it changes nothing. A valley raises the top half toward the
+/// viewer and a mountain hangs it, at 90° and at 45°, whichever half is the
+/// root.
+#[test]
+fn a_flap_raised_about_a_crease_along_x_turns_toward_its_letter() {
+    let h = 0.5f64.sqrt();
+    for (letter, sign) in [(V, 1.0), (Mountain, -1.0)] {
+        let state = admitted(raised_top(letter, 90.0), "the top half raised to 90°");
+        let standing = |state: &SpatialState| {
+            assert_raised(
+                state,
+                [0.5, 0.75],
+                [0.3, 0.9],
+                [0.3, 0.5, sign * 0.4],
+                [0.0, -sign, 0.0],
+            );
+        };
+        standing(&state);
+        let bottom = face_of(state.parts(), [0.5, 0.25]);
+        assert_eq!(state.pose(bottom), Some(Pose::IDENTITY));
+        assert_eq!(
+            state.table(),
+            state
+                .plane_of()
+                .get(state.face_position(bottom).unwrap_or(0))
+                .copied()
+        );
+
+        // The raised half as the root, at the pose it had.
+        let top = face_of(state.parts(), [0.5, 0.75]);
+        let mut other = state.parts().clone();
+        other.root = top;
+        other.root_pose = state.pose(top).unwrap_or_else(|| unreachable!());
+        standing(&admitted(other, "the raised half as the root"));
+
+        let state = admitted(raised_top(letter, 45.0), "the top half raised to 45°");
+        assert_raised(
+            &state,
+            [0.5, 0.75],
+            [0.3, 0.99],
+            [0.3, 0.5 + 0.49 * h, sign * 0.49 * h],
+            [0.0, -sign * h, h],
+        );
+    }
+}
+
+/// And about the diagonal x + y = 1, a line S does not keep: the top-right
+/// corner stands over the diagonal's middle.
+#[test]
+fn a_corner_raised_about_a_diagonal_turns_toward_its_letter() {
+    let creased = precrease(
+        &square(),
+        &all(through([1.0, 0.0], [0.0, 1.0]), [0.9, 0.9], Valley),
+    )
+    .state;
+    let h = 0.5f64.sqrt();
+    for (letter, sign) in [(V, 1.0), (Mountain, -1.0)] {
+        let mut parts = parts_of(&creased, [0.2, 0.2]);
+        set_angle(&mut parts, [0.5, 0.5], letter, 90.0);
+        let state = admitted(parts, "the corner raised to 90°");
+        assert_raised(
+            &state,
+            [0.8, 0.8],
+            [0.99, 0.99],
+            [0.5, 0.5, sign * 0.98 * h],
+            [-sign * h, -sign * h, 0.0],
+        );
+    }
+}
+
+/// Each face of `parts` and the face of its mirror image `image` at its
+/// centroid's mirror.
+fn mirror_faces(parts: &SpatialParts, image: &SpatialParts) -> BTreeMap<FaceId, FaceId> {
+    parts
+        .faces
+        .iter()
+        .map(|face| {
+            let ring: Vec<Point> = face
+                .ring
+                .iter()
+                .map(|v| parts.vertices[v.0 as usize])
+                .collect();
+            let inside = oristudio_geometry::convex::centroid(&ring)
+                .unwrap_or_else(|| panic!("face {} has no centroid", face.id));
+            (face.id, face_of(image, Drawn::Mirrored.at(inside)))
+        })
+        .collect()
+}
+
+/// An order of `parts` read on its mirror image, faces matched by
+/// [`mirror_faces`]. A side is the paper's (a face lies on another's front
+/// side or its back), and the mirror keeps it, as it keeps which faces look
+/// the same way (`same_facing`).
+fn mirrored_order(
+    order: &SideOrder,
+    faces: &BTreeMap<FaceId, FaceId>,
+    same_facing: impl Fn(FaceId, FaceId) -> bool,
+) -> SideOrder {
+    let mut image = SideOrder::new();
+    for (pair, lo_on_hi_front) in order.pairs() {
+        image.set(
+            faces[&pair.lo()],
+            faces[&pair.hi()],
+            lo_on_hi_front,
+            same_facing(pair.lo(), pair.hi()),
+        );
+    }
+    image
+}
+
+/// Edit's frame S through the whole gate: the mockup and Edit's strip,
+/// mirrored through x = y, get every verdict they get as written, down to
+/// the refusal's code. The mockup at each angle from 90° to 180° (its
+/// strip's edge where the mirror puts it), and every order of the strip's
+/// eight variants, the sides read on the mirror image. The oracle agrees
+/// with the gate on each, both ways.
+#[test]
+fn a_state_mirrored_through_x_eq_y_gets_the_same_verdicts() {
+    let mirrored = admitted(mockup(90.0, Drawn::Mirrored), "the mirrored mockup");
+    let edge = at(&mirrored, Drawn::Mirrored.at([0.99, 0.5]));
+    let expected = Drawn::Mirrored.image([0.635, 0.5, 0.125]);
+    assert!(near(edge, expected, 1e-9), "{edge:?}");
+    for degrees in [90.0, 120.0, 135.0, 150.0, 170.0, 180.0] {
+        let [written, mirrored] = Drawn::BOTH.map(|drawn| {
+            verdict(
+                mockup(degrees, drawn),
+                &format!("the mockup at {degrees}°, {drawn:?}"),
+            )
+        });
+        assert_eq!(written, mirrored, "the mockup at {degrees}°");
+    }
+
+    for signs in STRIP_SIGNS {
+        let name = format!("{signs:?}");
+        let [written, mirrored] = Drawn::BOTH.map(|drawn| strip(signs, drawn));
+        let faces = mirror_faces(&written, &mirrored);
+        let placed = Admitted::new(written.clone()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let image = Admitted::new(mirrored.clone()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let pairs = placed.pairs();
+        let mapped: BTreeSet<FacePair> = pairs
+            .iter()
+            .filter_map(|pair| FacePair::new(faces[&pair.lo()], faces[&pair.hi()]))
+            .collect();
+        assert_eq!(
+            mapped,
+            image.pairs().into_iter().collect(),
+            "{name}: the mirror image's pairs"
+        );
+        let normal = |f: FaceId| {
+            let k = written.face_position(f).unwrap_or_else(|| unreachable!());
+            placed.poses()[k].normal()
+        };
+        for candidate in every_order(&written, &pairs) {
+            let mut reflected = mirrored.clone();
+            reflected.order = mirrored_order(&candidate.order, &faces, |f, g| {
+                dot(normal(f), normal(g)) > 0.0
+            });
+            let as_written = verdict(candidate, &name);
+            let as_mirrored = verdict(reflected, &format!("{name}, mirrored"));
+            assert_eq!(
+                as_written, as_mirrored,
+                "{name}: {as_written:?} as written, {as_mirrored:?} mirrored"
+            );
+        }
+    }
+}
+
 /// The kite base: precreased, folded flat. Read as a 3D state with no open
 /// crease, its one plane is the table, and the table's view is the flat
 /// state's geometry to the bit: Fold's walk from the root's exact isometry.
@@ -422,6 +723,7 @@ fn validity_2_creases_that_do_not_close_are_refused() {
         SpatialRefusal::Edit {
             refusal: oristudio_cp::folding3d::Fold3dRefusal::VertexClosure { .. },
             at: Some(at),
+            edge: None,
         } => assert!(
             (at[0] - 0.5).abs() < 1e-9 && (at[1] - 0.5).abs() < 1e-9,
             "{at:?}"
@@ -580,18 +882,20 @@ fn validity_2_paper_through_itself_at_a_vertex_is_refused() {
 
 /// Validity 3: Edit's plane partition, with Edit's tolerances (D12). Three
 /// strips each turned 34 units (5.9e-8 rad) from the last are pairwise in one
-/// plane but the outer two are not: a ladder, refused. One crease open by as
-/// little, or within Edit's flat snap of 180°, puts its faces in one plane:
-/// refused. Open by a degree, it stands.
+/// plane but the outer two are not: a ladder, refused, naming the outer two
+/// as Fold's faces. One crease open by as little, or within Edit's flat snap
+/// of 180°, puts its faces in one plane: refused. Open by a degree, it
+/// stands.
 #[test]
 fn validity_3_faces_too_near_one_plane_are_refused() {
     let mut ladder = parts_of(&creased(&[1.0 / 3.0, 2.0 / 3.0], &[]), [0.1, 0.5]);
     set_units(&mut ladder, [1.0 / 3.0, 0.5], V, 34);
     set_units(&mut ladder, [2.0 / 3.0, 0.5], V, 34);
-    assert_eq!(
-        refused(ladder, "a plane ladder").code(),
-        "tolerance_window_closed"
-    );
+    let mut outer = [face_of(&ladder, [0.1, 0.5]), face_of(&ladder, [0.9, 0.5])];
+    outer.sort();
+    let refusal = refused(ladder, "a plane ladder");
+    assert_eq!(refusal.code(), "tolerance_window_closed");
+    assert_eq!(refusal.faces(), outer, "{refusal:?}");
 
     let mut nearly_flat = parts_of(&creased(&[0.5], &[]), [0.25, 0.5]);
     set_units(&mut nearly_flat, [0.5, 0.5], V, 34);
@@ -612,12 +916,13 @@ fn validity_3_faces_too_near_one_plane_are_refused() {
 }
 
 /// Validity 5: the order's shape on Edit's census. Folded flat, the two
-/// halves overlap and must be ordered; raised, they lie in two planes and
-/// must not be; a pair of a face the state lacks is refused.
+/// halves overlap and must be ordered (the oracle finds them unordered too);
+/// raised, they lie in two planes and must not be; a pair of a face the
+/// state lacks is refused.
 #[test]
 fn validity_5_the_order_holds_every_coplanar_overlap_and_nothing_else() {
     let mut folded = raised_half(V, 180.0);
-    match refused(folded.clone(), "no order") {
+    match refused_placed(folded.clone(), "no order") {
         SpatialRefusal::OrderMissingPairs { pairs } => assert_eq!(pairs.len(), 1),
         other => panic!("{other:?}"),
     }
@@ -678,6 +983,27 @@ fn validity_5_accepts_folds_sliver_pairs() {
     );
 }
 
+/// Validity 5 and 6 between them: a stored pair beyond Edit's census is
+/// taken for one of Fold's slivers, and Fold's own overlap rule (validity 6)
+/// refuses it when its faces do not overlap at all. The creased square's two
+/// halves lie side by side; a side stored for them is extra.
+#[test]
+fn validity_6_refuses_a_side_for_faces_that_do_not_overlap() {
+    let mut parts = parts_of(&creased(&[0.5], &[]), [0.25, 0.5]);
+    let state = admitted(parts.clone(), "side by side, unordered");
+    assert_eq!(state.census_pairs().count(), 0);
+    let pair = FacePair::new(face_of(&parts, [0.25, 0.5]), face_of(&parts, [0.75, 0.5]))
+        .unwrap_or_else(|| unreachable!());
+    parts.order.set_pair(pair, true);
+    match refused(parts, "a side for faces side by side") {
+        SpatialRefusal::Plane {
+            refusal: FoldRefusal::LayerOrder { violations },
+            ..
+        } => assert_eq!(violations, [Violation::ExtraPair { pair }]),
+        other => panic!("{other:?}"),
+    }
+}
+
 /// The square creased flat along x = 0.9 and across its bottom-left corner
 /// (x + y = 0.2), then its left edge (x < 0.3) folded over the base, and the
 /// strip right of x = 0.9 stood up at 90°. The corner's crease, which does
@@ -712,7 +1038,7 @@ fn validity_6_catches_paper_through_paper_at_a_0_degree_crease() {
     let mut through = parts.clone();
     let side = through.order.pair(pair).unwrap_or_else(|| unreachable!());
     through.order.set_pair(pair, !side);
-    match refused_crossing(through, "the corner under the base") {
+    match refused_placed(through, "the corner under the base") {
         SpatialRefusal::Plane {
             refusal: oristudio_fold::FoldRefusal::LayerOrder { violations },
             ..
@@ -730,9 +1056,9 @@ fn validity_6_catches_paper_through_paper_at_a_0_degree_crease() {
 /// lies on top of the base; ordered underneath, its letter fails.
 #[test]
 fn validity_6_holds_a_3d_states_letters_to_its_order() {
-    let mut parts = mockup(90.0);
+    let mut parts = mockup(90.0, Drawn::AsWritten);
     parts.order = sides(&parts, &[([0.4, 0.5], [0.1, 0.5], UP)]);
-    match refused_crossing(parts, "the left edge under the base") {
+    match refused_placed(parts, "the left edge under the base") {
         SpatialRefusal::Plane {
             refusal: oristudio_fold::FoldRefusal::LayerOrder { violations },
             ..
@@ -748,23 +1074,37 @@ fn validity_6_holds_a_3d_states_letters_to_its_order() {
 
 /// Edit's 1×4 strip (`oristudio-cp/tests/folding3d_order.rs`) at (±90,
 /// ±180, ±90): creases at x = 0.25, 0.5, 0.75 of a 4:1 strip, the first and
-/// last at 90°, the middle folded flat, the letters by sign.
-fn strip(signs: [f64; 3]) -> SpatialParts {
-    let sheet = Sheet::rectangle(4.0, 1.0).unwrap_or_else(|e| panic!("{e}"));
+/// last at 90°, the middle folded flat, the letters by sign; as drawn.
+fn strip(signs: [f64; 3], drawn: Drawn) -> SpatialParts {
+    // 4:1 as written, 1:4 mirrored.
+    let [width, height] = drawn.at([4.0, 1.0]);
+    let sheet = Sheet::rectangle(width, height).unwrap_or_else(|e| panic!("{e}"));
     let mut state = State::flat(sheet, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
     for c in [0.25, 0.5, 0.75] {
-        state = precrease(&state, &all(x_eq(c), [1.0, 0.1], Valley)).state;
+        state = precrease(&state, &all(drawn.line(c), drawn.at([1.0, 0.1]), Valley)).state;
     }
-    let mut parts = parts_of(&state, [0.1, 0.1]);
+    let mut parts = parts_of(&state, drawn.at([0.1, 0.1]));
     for (c, (sign, degrees)) in [0.25, 0.5, 0.75]
         .into_iter()
         .zip(signs.into_iter().zip([90.0, 180.0, 90.0]))
     {
         let letter = if sign > 0.0 { V } else { Mountain };
-        set_angle(&mut parts, [c, 0.1], letter, degrees);
+        set_angle(&mut parts, drawn.at([c, 0.1]), letter, degrees);
     }
     parts
 }
+
+/// The strip's eight M/V variants, by the sign of each crease's angle.
+const STRIP_SIGNS: [[f64; 3]; 8] = [
+    [-1.0, 1.0, 1.0],
+    [-1.0, 1.0, -1.0],
+    [-1.0, -1.0, 1.0],
+    [-1.0, -1.0, -1.0],
+    [1.0, -1.0, -1.0],
+    [1.0, -1.0, 1.0],
+    [1.0, 1.0, -1.0],
+    [1.0, 1.0, 1.0],
+];
 
 /// Validity 7, Edit's chord check, on Edit's strip and its M/V variants:
 /// for every order of every variant, Fold's gate admits it exactly when the
@@ -773,51 +1113,21 @@ fn strip(signs: [f64; 3]) -> SpatialParts {
 /// chord check is what refuses an order of the coupled strip.
 #[test]
 fn validity_7_and_edits_strip_with_its_variants() {
-    let mut codes = std::collections::BTreeSet::new();
+    let mut codes = BTreeSet::new();
     let mut without = 0;
-    for signs in [
-        [-1.0, 1.0, 1.0],
-        [-1.0, 1.0, -1.0],
-        [-1.0, -1.0, 1.0],
-        [-1.0, -1.0, -1.0],
-        [1.0, -1.0, -1.0],
-        [1.0, -1.0, 1.0],
-        [1.0, 1.0, -1.0],
-        [1.0, 1.0, 1.0],
-    ] {
+    for signs in STRIP_SIGNS {
         let name = format!("{signs:?}");
-        let parts = strip(signs);
+        let parts = strip(signs, Drawn::AsWritten);
         let placed = Admitted::new(parts.clone()).unwrap_or_else(|e| panic!("{name}: {e}"));
         let pairs = placed.pairs();
-        let mut admits = 0;
-        let mut refusals = Vec::new();
-        for bits in 0..(1u32 << pairs.len()) {
-            let mut candidate = parts.clone();
-            for (i, &pair) in pairs.iter().enumerate() {
-                candidate.order.set_pair(pair, bits & (1 << i) != 0);
-            }
-            let realised = oracle(&candidate, placed.poses(), placed.plane_of());
-            match SpatialState::make(candidate) {
-                Ok(_) => {
-                    assert!(
-                        realised.is_clean(),
-                        "{name} {bits}: {:?}",
-                        realised.problems
-                    );
-                    admits += 1;
-                }
-                Err(refusal) => {
-                    assert!(
-                        !realised.is_clean(),
-                        "{name} {bits}: the oracle realises what the gate refuses as {}",
-                        refusal.code()
-                    );
-                    codes.insert(refusal.code());
-                    refusals.push(refusal.code());
-                }
-            }
-        }
-        let segments = gate_segments(&parts.sheet, &parts.vertices, &parts.creases, &parts.open);
+        let verdicts: Vec<Result<(), &str>> = every_order(&parts, &pairs)
+            .map(|candidate| verdict(candidate, &name))
+            .collect();
+        let admits = verdicts.iter().filter(|v| v.is_ok()).count();
+        let refusals: Vec<&str> = verdicts.iter().filter_map(|v| v.err()).collect();
+        codes.extend(refusals.iter().copied());
+        let segments = gate_segments(&parts.sheet, &parts.vertices, &parts.creases, &parts.open)
+            .unwrap_or_else(|| panic!("{name}: a crease with no vertex"));
         let admission = admit_with(&segments, 1, Fold3dTolerances::DEFAULT)
             .unwrap_or_else(|e| panic!("{name}: {e}"));
         let edit_valid = order_segments(&admission.placement, Fold3dTolerances::DEFAULT)
@@ -843,15 +1153,16 @@ fn validity_7_and_edits_strip_with_its_variants() {
 
 /// The mockup's sheet (plan, Phase 0): the left edge folded flat to x =
 /// 0.25 over the base, a flap standing on x = 0.75 at `degrees`, and its
-/// edge strip hinged on x = 0.875 folded in 90° toward the base.
-fn mockup(degrees: f64) -> SpatialParts {
-    let mut parts = parts_of(&creased(&[0.25, 0.75, 0.875], &[]), [0.5, 0.5]);
-    set_angle(&mut parts, [0.25, 0.5], V, 180.0);
-    set_angle(&mut parts, [0.75, 0.5], V, degrees);
-    set_angle(&mut parts, [0.875, 0.5], V, 90.0);
-    let mut stacks = vec![([0.1, 0.5], [0.4, 0.5], UP)];
+/// edge strip hinged on x = 0.875 folded in 90° toward the base; as drawn.
+fn mockup(degrees: f64, drawn: Drawn) -> SpatialParts {
+    let at = |p: Point| drawn.at(p);
+    let mut parts = parts_of(&drawn.creased(&[0.25, 0.75, 0.875]), at([0.5, 0.5]));
+    set_angle(&mut parts, at([0.25, 0.5]), V, 180.0);
+    set_angle(&mut parts, at([0.75, 0.5]), V, degrees);
+    set_angle(&mut parts, at([0.875, 0.5]), V, 90.0);
+    let mut stacks = vec![(at([0.1, 0.5]), at([0.4, 0.5]), UP)];
     if degrees == 180.0 {
-        stacks.push(([0.8, 0.5], [0.7, 0.5], UP));
+        stacks.push((at([0.8, 0.5]), at([0.7, 0.5]), UP));
     }
     parts.order = sides(&parts, &stacks);
     parts
@@ -862,6 +1173,7 @@ fn mockup(degrees: f64) -> SpatialParts {
 /// crossing. At 150° the strip crosses the base away from any crease.
 #[test]
 fn validity_8_faces_may_touch_but_not_cross() {
+    let mockup = |degrees| mockup(degrees, Drawn::AsWritten);
     let state = admitted(mockup(90.0), "the strip folded in");
     let edge = at(&state, [0.99, 0.5]);
     assert!(near(edge, [0.635, 0.5, 0.125], 1e-9), "{edge:?}");
@@ -873,7 +1185,7 @@ fn validity_8_faces_may_touch_but_not_cross() {
         assert!(p[2].abs() < 1e-5 && (p[0] - x).abs() < 1e-4, "{y}: {p:?}");
     }
 
-    let crossing = refused_crossing(mockup(150.0), "down to 150°");
+    let crossing = refused_placed(mockup(150.0), "down to 150°");
     let parts = mockup(150.0);
     let (base, strip) = (face_of(&parts, [0.5, 0.5]), face_of(&parts, [0.95, 0.5]));
     match crossing {
@@ -906,9 +1218,13 @@ fn validity_8b_the_wall_rule() {
 
     set_angle(&mut carried, [0.5, 0.5], V, 180.0);
     carried.order = sides(&carried, &[([0.6, 0.5], [0.4, 0.5], UP)]);
-    assert_eq!(refused_crossing(carried, "carried to 180°").code(), "wall");
+    assert_eq!(refused_placed(carried, "carried to 180°").code(), "wall");
     assert_eq!(
-        refused_crossing(mockup(180.0), "the mockup's flap folded flat").code(),
+        refused_placed(
+            mockup(180.0, Drawn::AsWritten),
+            "the mockup's flap folded flat"
+        )
+        .code(),
         "wall"
     );
 }
@@ -934,7 +1250,8 @@ fn the_gates_spelling_keeps_the_face_map_one_to_one() {
     assert_eq!(merged.placement.rings.len(), 1);
 
     let parts = SpatialParts::from_state(&flat);
-    let segments = gate_segments(&parts.sheet, &parts.vertices, &parts.creases, &parts.open);
+    let segments = gate_segments(&parts.sheet, &parts.vertices, &parts.creases, &parts.open)
+        .unwrap_or_else(|| panic!("a crease with no vertex"));
     let traced = admit(&segments, 1).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(traced.placement.rings.len(), 4);
     let state = admitted(parts, "the creased square");
@@ -1035,9 +1352,10 @@ fn a_flat_state_normalises_to_itself() {
     }
 }
 
-/// Every face's isometry in `a` is `shift` after its isometry in `b`,
-/// matched by sheet point, and the two orders agree on every pair.
-fn same_up_to(a: &State, b: &State, shift: Isometry) {
+/// Every face's isometry in `a` is `shift` after its isometry in `b`, within
+/// `tolerance` on its ring, matched by sheet point, and the two orders agree
+/// on every pair.
+fn same_up_to(a: &State, b: &State, shift: Isometry, tolerance: f64) {
     assert_eq!(a.faces().len(), b.faces().len());
     for face in a.faces() {
         let ring: Vec<Point> = face
@@ -1050,7 +1368,8 @@ fn same_up_to(a: &State, b: &State, shift: Isometry) {
         let (Some(ta), Some(tb)) = (a.isometry(face.id), b.isometry(other)) else {
             unreachable!()
         };
-        assert!(ta.distance_on(&shift.after(&tb), ring.iter().copied()) < 1e-12);
+        let off = ta.distance_on(&shift.after(&tb), ring.iter().copied());
+        assert!(off < tolerance, "face {}: {off}", face.id);
         for g in a.faces() {
             let g_inside = a.face_witness(g.id).unwrap_or_else(|| unreachable!());
             let g_other = b.face_at(g_inside).unwrap_or_else(|| unreachable!());
@@ -1125,6 +1444,90 @@ fn when_the_paper_that_stayed_lies_off_the_table_its_plane_becomes_the_table() {
         let points = [[0.6, 0.1], [0.9, 0.8], [0.5, 1.0]];
         assert!(rebase.compose(&standing).distance_on(&new, points) < 1e-15);
         let direct = fold(&square(), &all(x_eq(0.5), moving, Valley)).state;
-        same_up_to(&flat, &direct, shift);
+        same_up_to(&flat, &direct, shift, 1e-12);
+    }
+}
+
+/// D12: whether paper lies on the table is one question, asked by Edit's
+/// bars, of the 3D state's planes and of the root on its way back to flat.
+/// The kite read in 3D and re-rooted at each face with the pose the 3D state
+/// gives it, which is Edit's placement and not exact even on flat paper: the
+/// 3D state finds the root on the table, and so does the return to flat,
+/// which needs no `up`, reads none it is given, and makes the kite rooted at
+/// that face, whose geometry is the 3D state's table view to the bit.
+#[test]
+fn a_root_edit_places_on_the_table_lies_on_it_flat_again() {
+    let flat = kite();
+    let spatial = admitted(SpatialParts::from_state(&flat), "the kite in 3D");
+    let mut inexact = 0;
+    for face in flat.faces() {
+        let pose = spatial.pose(face.id).unwrap_or_else(|| unreachable!());
+        inexact += usize::from(pose.restrict().is_none());
+        let mut parts = SpatialParts::from_state(&flat);
+        parts.root = face.id;
+        parts.root_pose = pose;
+        let again = admitted(parts.clone(), "re-rooted");
+        assert_eq!(again.table(), Some(0));
+        let table = &again.planes()[0];
+        let on = flat.face_witness(face.id).unwrap_or_else(|| unreachable!());
+        for side in [None, Some(UpSide::Front), Some(UpSide::Back)] {
+            let up = side.map(|side| Upward { on, side });
+            let case = format!("rooted at face {}, up {side:?}", face.id);
+            let normalised = parts
+                .clone()
+                .normalise(up)
+                .unwrap_or_else(|e| panic!("{case}: refused as {}: {e}", e.code()));
+            let (state, rebase) = flat_of(normalised, &case);
+            assert_eq!(rebase, None, "{case}");
+            assert_eq!(state.root(), face.id, "{case}");
+            same_up_to(&state, &flat, Isometry::IDENTITY, 1e-12);
+            for g in state.faces() {
+                let k = again.face_position(g.id).unwrap_or_else(|| unreachable!());
+                assert_eq!(table.isometry(k), state.isometry(g.id), "{case}: {}", g.id);
+            }
+        }
+    }
+    assert!(inexact > 0, "Edit's placement of the kite is exact");
+}
+
+/// D5's re-base of paper lying level off the table: within Edit's angle bar,
+/// level is level, so the turn that brings the recorded side up is the
+/// half-turn about x however rounding tilts the paper, never a turn about an
+/// axis the rounding picks. The square folded in half, lifted 0.5 and turned
+/// face down, its root's front recorded up: tilted by 1e-9 rad about y or
+/// not, it lands where it was folded, its front up.
+#[test]
+fn paper_lying_level_off_the_table_is_turned_over_about_x() {
+    let folded = fold(&square(), &all(x_eq(0.5), [1.0, 0.5], Valley)).state;
+    let face_down = Pose {
+        t: [0.0, 0.0, 0.5],
+        ..Pose::about_line([0.0; 3], [1.0, 0.0, 0.0], -1.0, 0.0)
+    };
+    let (sin, cos) = 1e-9f64.sin_cos();
+    let tilt = Pose::about_line([0.0, 0.0, 0.5], [0.0, 1.0, 0.0], cos, sin);
+    let up = Upward {
+        on: folded
+            .face_witness(folded.root())
+            .unwrap_or_else(|| unreachable!()),
+        side: UpSide::Front,
+    };
+    for (root_pose, case) in [
+        (face_down, "face down"),
+        (tilt.compose(&face_down), "face down, tilted by 1e-9 rad"),
+    ] {
+        let mut parts = SpatialParts::from_state(&folded);
+        parts.root_pose = root_pose;
+        let normalised = parts
+            .normalise(Some(up))
+            .unwrap_or_else(|e| panic!("{case}: {e}"));
+        let (state, rebase) = flat_of(normalised, case);
+        let rebase = rebase.unwrap_or_else(|| panic!("{case}: not re-based"));
+        let points = [[0.1, 0.1], [0.4, 0.9]];
+        let back = rebase.compose(&root_pose);
+        assert!(
+            back.distance_on(&Pose::IDENTITY, points) < 1e-8,
+            "{case}: {rebase:?}"
+        );
+        same_up_to(&state, &folded, Isometry::IDENTITY, 1e-8);
     }
 }
