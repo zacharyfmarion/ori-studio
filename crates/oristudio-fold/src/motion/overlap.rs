@@ -133,8 +133,8 @@ mod tests {
         Prepared::new(0, &polygon, &frame, &Tolerances::FOLD).expect("a polygon")
     }
 
-    /// Fold's own test on the two polygons drawn in their plane z = const,
-    /// the moving one turned by φ.
+    /// The landing's own test on the two polygons drawn in their plane
+    /// z = const, the moving one turned by φ.
     fn drawn_overlaps(a: &Prepared, b: &Prepared, phi: f64) -> (bool, f64) {
         let (s, c) = phi.sin_cos();
         let flat = |pts: &[P3]| -> Vec<P2> { ccw(pts.iter().map(|p| [p[0], p[1]]).collect()) };

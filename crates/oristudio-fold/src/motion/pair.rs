@@ -50,7 +50,7 @@ fn in_windows(phi: f64, ws: &[[f64; 2]], eps: f64) -> bool {
 }
 
 /// How far apart, besides the contact band, two polygons' paper can lie where
-/// Edit's same-plane test holds and they share paper. Edit measures the
+/// Edit's same-plane test holds and the paper overlaps. Edit measures the
 /// offset at the centroids, along the normals' bisector; over the shared
 /// paper, normals up to the parallel bar apart add at most half the bar times
 /// its distance from the two centroids, which is within the two polygons'

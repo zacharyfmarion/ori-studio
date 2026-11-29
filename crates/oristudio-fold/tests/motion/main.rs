@@ -89,6 +89,9 @@ fn print_problems(tally: &Tally) {
     for d in tally.unsampled.iter().take(10) {
         println!("  unsampled: {d:?}");
     }
+    for d in tally.overlap_before_stop.iter().take(10) {
+        println!("  overlapping before the stop: {d:?}");
+    }
     for d in tally.first_disagree.iter().take(10) {
         println!("  first: {d}");
     }

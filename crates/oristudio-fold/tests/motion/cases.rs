@@ -1060,7 +1060,7 @@ fn leaning_stretch(lean: f64, bar: f64) -> Option<f64> {
 #[test]
 fn planes_leaning_off_perpendicular_are_judged_where_edits_test_holds() {
     let slide_in = 0.3f64.atan2(0.15) - (0.1 / 0.15f64.hypot(0.3)).asin();
-    // Per lean: whether the stacked cards still share paper where their planes
+    // Per lean: whether the stacked cards still overlap where their planes
     // come to coincide (they part at about 0.9).
     for (lean, shared_at_entry) in [
         (3e-8, false),

@@ -333,7 +333,7 @@ pub(super) struct InPlane {
     pub(super) sliding: bool,
     /// Where paper comes to overlap paper, by start: edge on inside the
     /// stretch (a sliding layer's too, once its first overlap has ended),
-    /// face on where a stretch that starts inside the turn starts over paper
+    /// face on where a stretch beginning inside the turn begins over paper
     /// that already overlaps.
     pub(super) spans: Vec<Span>,
 }
@@ -355,7 +355,7 @@ pub(super) struct InPlane {
 /// The test can start or stop holding only at a root of one of its atoms
 /// ([`Overlap::cuts`]), so one test per piece between them decides the
 /// piece, exactly. A run of pieces in which it holds is a span, and starts
-/// where the run does: where the penetration reaches the bar, which a fold
+/// where the run does: where the penetration reaches the bar, so a fold
 /// stopped there lands touching.
 pub(super) fn in_plane(
     a: &Prepared,

@@ -55,13 +55,13 @@
 //!   paper may dip into paper and still only touch, which the landing never
 //!   asks; in one plane it is whether the landing would see the paper
 //!   overlap. So an in-plane stop is where the landing would first see an
-//!   overlap, its penetration exactly TOL there, and a fold stopped there
-//!   lands touching, which the landing accepts. Interiors shrunk by TOL would
-//!   share paper only past twice TOL, so a stop read on them came after the
-//!   landing would see an overlap. Every in-plane question asks this one
-//!   test (`overlap`): the next two rules, and a layer stacked as the turn
-//!   starts. It is found exactly across the turn, with no area bar (see
-//!   "Exactness").
+//!   overlap, its penetration TOL there (up to rounding), and a fold stopped
+//!   there lands touching, which the landing accepts. Interiors shrunk by
+//!   TOL would share paper only past twice TOL, so a stop read on them came
+//!   after the landing would see an overlap. Every in-plane question asks
+//!   this one test (`overlap`): the next two rules, and a layer stacked as
+//!   the turn starts. Like the landing's, it asks nothing of the axis. It is
+//!   found exactly across the turn, with no area bar (see "Exactness").
 //! - **Face on.** A moment strictly inside the turn when the two planes
 //!   coincide (Edit's same-plane test, both its halves) and their paper
 //!   overlaps is paper passing through paper face on, and stops the fold

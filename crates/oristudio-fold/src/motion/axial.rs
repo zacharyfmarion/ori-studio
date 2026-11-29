@@ -18,7 +18,8 @@ use super::vector::{P2, wrap};
 use super::{PairTrace, Search, Span, Start, Stats, Tolerances};
 
 /// The coincidences of every moving plane through the axis with every
-/// stationary one strictly inside the turn, each tested for shared paper.
+/// stationary one strictly inside the turn, each tested for overlapping
+/// paper.
 ///
 /// The moving plane at direction `α` meets the stationary one at `β` when
 /// turned by `β − α` (footprints as drawn) or by `β − α + π` (the moving one
