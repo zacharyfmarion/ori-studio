@@ -73,9 +73,12 @@
 mod land;
 mod moving;
 mod parent;
+mod precrease;
+mod queries;
 mod sweep;
 mod turn;
 
+pub use queries::PlaneLandmarks;
 pub use sweep::{ON_A_UNIT, Stop, detent};
 
 use oristudio_geometry::{Line, convex};

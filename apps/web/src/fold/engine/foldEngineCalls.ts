@@ -93,7 +93,7 @@ function requireChoices(choices: FoldChoices | undefined): FoldChoices | undefin
   return choices === undefined ? undefined : requireObject('choices', choices);
 }
 
-function requirePoint<T extends readonly [number, number]>(name: string, value: T): T {
+export function requirePoint<T extends readonly [number, number]>(name: string, value: T): T {
   if (
     !Array.isArray(value) ||
     value.length !== 2 ||

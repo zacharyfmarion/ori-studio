@@ -13,8 +13,8 @@
 //! - Turn over and Rotate turn a 3D state's home camera;
 //! - what needs flat paper refuses a 3D parent as `placed_parent`, a refusal
 //!   or, for a plain-value query, thrown: the compound tools, Adjust order,
-//!   the order chooser, Precrease, Divide line's landmarks and every tool's
-//!   query;
+//!   the order chooser, the flat landmarks and every tool's query (a
+//!   precrease, and a plane's landmarks, are `spatial_precrease.rs`'s);
 //! - a refused 3D fold carries its own fixes: a stop that lies flat off the
 //!   table is offered only with `up`, and a fold that stands turns the other
 //!   way as far back, to 2ρ − target; what each fix stores lands;
@@ -370,10 +370,6 @@ fn what_needs_flat_paper_refuses_a_3d_parent() {
         (
             json!({ "kind": "valley", "line": line, "moving": [0.25, 0.1], "seed": { "scope": "all" } }),
             "valley",
-        ),
-        (
-            json!({ "kind": "precrease", "line": line, "direction": "valley", "moving": [0.25, 0.1], "seed": { "scope": "all" }, "on": [0.25, 0.1] }),
-            "precrease",
         ),
         (
             json!({ "kind": "inside-reverse", "line": line, "moving": [0.25, 0.1], "seed": { "scope": "all" } }),
