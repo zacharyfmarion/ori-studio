@@ -31,7 +31,7 @@ const HARNESS = [
   'apps/web/src/layer-spread/captureWorker.testSupport.ts',
 ];
 /** App modules the harness needs that a commit older than it lacks. */
-const HARNESS_NEEDS = ['apps/web/src/workers/oristudioCpWorkerApi.ts'];
+const HARNESS_NEEDS = ['apps/web/src/workers/oristudioCpWorkerApi.ts', 'apps/web/src/paper3d/folded3dMesh.ts'];
 /** The wasm bridges the harness runs, by crate and the npm script that builds each. */
 const BRIDGES = [
   { crate: 'oristudio-cp-wasm', script: 'build:oristudio-cp-wasm' },
