@@ -19,11 +19,12 @@
 //!   band and returns to the side it came from touched; one that ends on the
 //!   other side crossed, however shallow (a sweep through nearly coplanar
 //!   paper). Depth is measured on the paper's interiors, each polygon shrunk
-//!   by `tol.shrink`, as Fold's and Edit's static tests are: a corner of
-//!   angle α that dips into a face must reach `tol.shrink / sin(α/2)` past
-//!   the face before its shrunk tip does, and then share a chord longer than
-//!   `tol.shrink` with it, so it touches until somewhat deeper than the band
-//!   (about 2.7 × TOL for a 65° corner, 7.6 × TOL for a 22.5° one).
+//!   by `tol.shrink`, as Fold's and Edit's static tests are: a corner that
+//!   dips into a face crosses only once its shrunk tip, `tol.shrink /
+//!   sin(α/2)` inside a corner of angle α, is through the face and shares a
+//!   chord longer than `tol.shrink` with it. So a corner touches until
+//!   somewhat deeper than the band, the sharper the deeper: the named case's
+//!   65° corner touches 2e-6 deep and crosses 5e-6 deep.
 //! - **Face on.** A moment strictly inside the turn when the two planes
 //!   coincide (Edit's same-plane test) and their paper overlaps is paper
 //!   passing through paper face on, and stops the fold there: the angular

@@ -759,41 +759,53 @@ fn planes_leaning_off_perpendicular_are_judged_where_edits_test_holds() {
         (2e-7, false),
     ] {
         // Where Edit's test starts to hold: at the start for the three
-        // smallest leans (it holds over the whole turn).
+        // smallest leans (it holds over the whole turn). Planes this near
+        // perpendicular make it touchy: a normal's last bit moves it by about
+        // 1e-9 rad here, so a rigid move of the whole motion does too.
         let entry = leaning_stretch(lean, FOLD.parallel).map_or(0.0, |h| (PI / 2.0 - h).max(0.0));
+        let near_entry = |angle: f64| (angle - entry).abs() < 1e-7;
         // Sliding in edge on where the footprints meet, when Edit's test holds
         // there; otherwise stopped where the planes come to coincide over the
         // paper the footprints already share.
         let label = format!("slide-in, lean {lean:e}");
-        let motion = leaning_cards(lean, false);
-        let stop = crossing(&motion, &FOLD).unwrap_or_else(|| panic!("{label}: no stop"));
-        if entry < slide_in {
-            assert!((stop.angle - slide_in).abs() < 2e-5, "{label}: {stop:?}");
-            assert_eq!(stop.pairs[0].start, Start::EdgeOn, "{label}");
-        } else {
-            assert!(
-                (stop.angle - entry).abs() < 1e-9,
-                "{label}: {stop:?} not {entry}"
-            );
-            assert_eq!(stop.pairs[0].start, Start::FaceOn, "{label}");
-        }
-        crate::assert_samples_agree_in(&motion, &label, &FOLD);
-        // Stacked from the start: coplanar there, a layer sliding over another
-        // (no stop); coplanar only later, stopped where the planes come to
-        // coincide if the paper still overlaps there.
-        let label = format!("stacked, lean {lean:e}");
-        let motion = leaning_cards(lean, true);
-        let traced = trace(&motion, &FOLD).expect("traced");
-        match traced.verdict.crossing {
-            None => assert!(entry == 0.0 || !shared_at_entry, "{label}: no stop"),
-            Some(stop) => {
-                assert!(entry > 0.0 && shared_at_entry, "{label}: {stop:?}");
-                assert!((stop.angle - entry).abs() < 1e-9, "{label}: {stop:?}");
+        for (label, motion) in framed(&label, leaning_cards(lean, false), 71) {
+            let stop = crossing(&motion, &FOLD).unwrap_or_else(|| panic!("{label}: no stop"));
+            if entry < slide_in {
+                assert!((stop.angle - slide_in).abs() < 2e-5, "{label}: {stop:?}");
+                assert_eq!(stop.pairs[0].start, Start::EdgeOn, "{label}");
+            } else {
+                assert!(near_entry(stop.angle), "{label}: {stop:?} not {entry}");
                 assert_eq!(stop.pairs[0].start, Start::FaceOn, "{label}");
             }
+            crate::assert_samples_agree_in(&motion, &label, &FOLD);
         }
-        assert_eq!(traced.pairs[0].sliding, entry == 0.0, "{label}");
-        crate::assert_samples_agree_in(&motion, &label, &FOLD);
+        // Stacked from the start: coplanar there, a layer sliding over another
+        // (no stop); coplanar only later, stopped where the planes come to
+        // coincide if the paper still overlaps there. Sampling sees the same:
+        // stacked at the start exactly when Edit's test holds there, and,
+        // where the fold stops, stacked just after the stretch starts and not
+        // just before.
+        let label = format!("stacked, lean {lean:e}");
+        for (label, motion) in framed(&label, leaning_cards(lean, true), 73) {
+            let traced = trace(&motion, &FOLD).expect("traced");
+            let seen = |phi: f64| {
+                let tol = crate::compare::sample_tolerances(&FOLD);
+                oracle::seen_at(&motion, 0, 0, phi, &tol)
+            };
+            assert_eq!(seen(0.0) == Some(Seen::Stacked), entry == 0.0, "{label}");
+            match traced.verdict.crossing {
+                None => assert!(entry == 0.0 || !shared_at_entry, "{label}: no stop"),
+                Some(stop) => {
+                    assert!(entry > 0.0 && shared_at_entry, "{label}: {stop:?}");
+                    assert!(near_entry(stop.angle), "{label}: {stop:?} not {entry}");
+                    assert_eq!(stop.pairs[0].start, Start::FaceOn, "{label}");
+                    assert_ne!(seen(entry - 1e-4), Some(Seen::Stacked), "{label}");
+                    assert_eq!(seen(entry + 1e-4), Some(Seen::Stacked), "{label}");
+                }
+            }
+            assert_eq!(traced.pairs[0].sliding, entry == 0.0, "{label}");
+            crate::assert_samples_agree_in(&motion, &label, &FOLD);
+        }
     }
 }
 
@@ -888,8 +900,9 @@ fn a_dip_shallower_than_tol_is_a_touch_and_a_deeper_one_a_crossing() {
     // In and out again on the same side: shallower than TOL a touch, deeper a
     // crossing from where the corner first reaches the face's plane. Depth is
     // the interiors' (each shrunk by TOL), so this 65° corner touches until
-    // its shrunk tip is through the face and shares a chord with it: about
-    // 2.7e-6 deep (the module's "A dip is a touch").
+    // its shrunk tip is through the face and shares a chord with it: still a
+    // touch 2e-6 deep, a crossing 5e-6 deep (the module's "A dip is a
+    // touch").
     for dip in [1e-8, 5e-7, 1.5e-6, 2e-6] {
         for (label, motion) in framed(&format!("dip {dip:e}"), corner_dipping(dip), 17) {
             assert_eq!(crossing(&motion, &FOLD), None, "{label}");
