@@ -20,7 +20,9 @@ mod thick;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use oristudio_cp::folding3d::{Fold3dTolerances, admit, admit_with, order_segments};
+use oristudio_cp::folding3d::{
+    Fold3dTolerances, admit, admit_with, census_placement, folded_line_index, order_segments,
+};
 use oristudio_fold::isometry::Isometry;
 use oristudio_fold::kernel::gate_segments;
 use oristudio_fold::spatial::{PlaneFrame, Pose, Vec3};
@@ -915,10 +917,10 @@ fn validity_3_faces_too_near_one_plane_are_refused() {
     admitted(raised_half(V, 179.0), "a crease open by 179°");
 }
 
-/// Validity 5: the order's shape on Edit's census. Folded flat, the two
-/// halves overlap and must be ordered (the oracle finds them unordered too);
-/// raised, they lie in two planes and must not be; a pair of a face the
-/// state lacks is refused.
+/// Validity 5: the order's shape, on the pairs both Edit's census and Fold's
+/// planes count. Folded flat, the two halves overlap and must be ordered
+/// (the oracle finds them unordered too); raised, they lie in two planes and
+/// must not be; a pair of a face the state lacks is refused.
 #[test]
 fn validity_5_the_order_holds_every_coplanar_overlap_and_nothing_else() {
     let mut folded = raised_half(V, 180.0);
@@ -952,7 +954,9 @@ fn validity_5_the_order_holds_every_coplanar_overlap_and_nothing_else() {
 /// Validity 5 accepts Fold's slivers: pairs whose overlap Edit's census
 /// drops (an area of at most 1e-9 of the span's square) and Fold's order
 /// keeps (a penetration over TOL). Two corners folded in so their tips
-/// overlap in a square 1e-5 on a side: area 1e-10, penetration 1e-5.
+/// overlap in a square 1e-5 on a side: area 1e-10, penetration 1e-5. Fold
+/// counts the pair, so the order must hold it: unordered, validity 6
+/// refuses it.
 #[test]
 fn validity_5_accepts_folds_sliver_pairs() {
     let d = 1e-5;
@@ -975,16 +979,75 @@ fn validity_5_accepts_folds_sliver_pairs() {
     let parts = SpatialParts::from_state(&s);
     let (low, high) = (face_of(&parts, [0.05, 0.05]), face_of(&parts, [0.95, 0.95]));
     let tips = FacePair::new(low, high).unwrap_or_else(|| unreachable!());
-    let state = admitted(parts, "two corners whose tips overlap");
+    let placed = Admitted::new(parts.clone()).unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        placed.pairs().contains(&tips),
+        "Fold does not count the tips"
+    );
+    let state = admitted(parts.clone(), "two corners whose tips overlap");
     assert!(state.parts().order.contains(tips), "Fold orders the tips");
     assert!(
         state.census_pairs().all(|pair| pair != tips),
         "Edit's census counts the tips"
     );
+    let mut unordered = parts;
+    unordered.order.remove(tips);
+    match refused_placed(unordered, "the tips unordered") {
+        SpatialRefusal::Plane {
+            refusal: FoldRefusal::LayerOrder { violations },
+            ..
+        } => assert_eq!(violations, [Violation::MissingPair { pair: tips }]),
+        other => panic!("{other:?}"),
+    }
 }
 
-/// Validity 5 and 6 between them: a stored pair beyond Edit's census is
-/// taken for one of Fold's slivers, and Fold's own overlap rule (validity 6)
+/// Validity 5 accepts Edit's touching strips too, the other way a pair can
+/// be counted by one system alone: two flaps folded in from either side to
+/// touch along a strip of width `w`, under TOL. Edit's census counts the
+/// strip (its area, `w`, is over 1e-9 of the span's square) and Fold's
+/// overlap rule does not (its penetration, `w`, is under TOL), so the flat
+/// engine's order holds no side for it, and the state is made. The order
+/// holds exactly the pairs Fold counts: a side stored for the strip is
+/// refused by validity 6.
+#[test]
+fn validity_5_accepts_edits_touching_strips() {
+    for w in [5e-7, 1e-7, 2e-8] {
+        let case = format!("flaps touching along a strip {w} wide");
+        let s = fold(&square(), &all(x_eq(0.25), [0.1, 0.5], Valley)).state;
+        let s = fold(&s, &all(x_eq(0.75 - w / 2.0), [0.9, 0.5], Valley)).state;
+        assert_eq!(s.faces().len(), 3, "{case}");
+        let parts = SpatialParts::from_state(&s);
+        let strip = FacePair::new(face_of(&parts, [0.1, 0.5]), face_of(&parts, [0.9, 0.5]))
+            .unwrap_or_else(|| unreachable!());
+        let placed = Admitted::new(parts.clone()).unwrap_or_else(|e| panic!("{case}: {e}"));
+        assert!(!placed.pairs().contains(&strip), "{case}: Fold counts it");
+        assert_eq!(placed.pairs().len(), 2, "{case}: each flap on the base");
+        let state = admitted(parts.clone(), &case);
+        assert!(
+            state.census_pairs().any(|pair| pair == strip),
+            "{case}: Edit's census does not count it"
+        );
+        assert!(
+            !state.parts().order.contains(strip),
+            "{case}: the flat engine orders it"
+        );
+
+        // A record defect, which says nothing of where the paper lies: the
+        // oracle has nothing to judge.
+        let mut stored = parts;
+        stored.order.set_pair(strip, true);
+        match refused(stored, &format!("{case}, a side stored for it")) {
+            SpatialRefusal::Plane {
+                refusal: FoldRefusal::LayerOrder { violations },
+                ..
+            } => assert_eq!(violations, [Violation::ExtraPair { pair: strip }], "{case}"),
+            other => panic!("{case}: {other:?}"),
+        }
+    }
+}
+
+/// Validity 5 and 6 between them: validity 5 leaves a stored pair that
+/// Edit's census does not count to Fold's own overlap rule, and validity 6
 /// refuses it when its faces do not overlap at all. The creased square's two
 /// halves lie side by side; a side stored for them is extra.
 #[test]
@@ -1109,12 +1172,17 @@ const STRIP_SIGNS: [[f64; 3]; 8] = [
 /// Validity 7, Edit's chord check, on Edit's strip and its M/V variants:
 /// for every order of every variant, Fold's gate admits it exactly when the
 /// oracle realises it, the gate finds a valid order exactly when Edit's own
-/// solver does (two of the eight have none, as Edit's solver says), and the
-/// chord check is what refuses an order of the coupled strip.
+/// solver does, and the chord check is what refuses an order of the coupled
+/// strip. Two of the eight have no valid order, as Edit's solver says:
+/// (−90, −180, −90) and (+90, +180, +90). With every crease turning the same
+/// way, the last panel comes down on the table beside the first, its crease
+/// on the first crease's folded line: one order of the standing pair breaks
+/// the middle crease's letter, and the other crosses the two creases' chords
+/// at that line.
 #[test]
 fn validity_7_and_edits_strip_with_its_variants() {
     let mut codes = BTreeSet::new();
-    let mut without = 0;
+    let mut without = Vec::new();
     for signs in STRIP_SIGNS {
         let name = format!("{signs:?}");
         let parts = strip(signs, Drawn::AsWritten);
@@ -1144,10 +1212,53 @@ fn validity_7_and_edits_strip_with_its_variants() {
             "{name}: Fold's gate and Edit's solver"
         );
         if admits == 0 {
-            without += 1;
+            let pose = |p: Point| {
+                let f = parts
+                    .face_position(face_of(&parts, p))
+                    .unwrap_or_else(|| unreachable!());
+                placed.poses()[f]
+            };
+            let last = pose([0.875, 0.1]);
+            let landed = last.apply2([0.875, 0.1]);
+            assert!(near(landed, [0.375, 0.1, 0.0], 1e-9), "{name}: {landed:?}");
+            let first_line = pose([0.1, 0.1]).apply2([0.25, 0.1]);
+            assert!(
+                near(last.apply2([0.75, 0.1]), first_line, 1e-9),
+                "{name}: the last crease off the first's line"
+            );
+            let mut lines =
+                [0.25, 0.75].map(|c| parts.creases[crease_through(&parts, [c, 0.1])].id);
+            lines.sort();
+            let (mut letter, mut crossed) = (false, false);
+            for candidate in every_order(&parts, &pairs) {
+                match SpatialState::make(candidate) {
+                    Err(SpatialRefusal::Plane {
+                        refusal: FoldRefusal::LayerOrder { violations },
+                        ..
+                    }) => {
+                        letter |= violations
+                            .iter()
+                            .any(|v| matches!(v, Violation::LetterMismatch { .. }));
+                    }
+                    Err(SpatialRefusal::Interleaving {
+                        crossings, edges, ..
+                    }) => {
+                        let mut edges = edges;
+                        edges.sort();
+                        crossed |= crossings > 0 && edges == lines;
+                    }
+                    other => panic!("{name}: {other:?}"),
+                }
+            }
+            assert!(letter && crossed, "{name}: {refusals:?}");
+            without.push(signs);
         }
     }
-    assert_eq!(without, 2, "two variants have no valid order");
+    assert_eq!(
+        without,
+        [[-1.0, -1.0, -1.0], [1.0, 1.0, 1.0]],
+        "the variants with no valid order"
+    );
     assert!(codes.contains("interleaving"), "{codes:?}");
 }
 
@@ -1227,6 +1338,105 @@ fn validity_8b_the_wall_rule() {
         .code(),
         "wall"
     );
+}
+
+/// A 4:1 strip whose paper passes through its own root at a crease: the
+/// root on the table left of x = 0.4, a wall standing on x = 0.4 (90°), a
+/// panel coming back down from the wall's top (135°) to land its far crease
+/// across the root's inside at x = 0.3, and the last panel hanging from that
+/// crease straight down (45°); as drawn. Every crease is a valley.
+fn through_the_root(drawn: Drawn) -> SpatialParts {
+    let [width, height] = drawn.at([4.0, 1.0]);
+    let sheet = Sheet::rectangle(width, height).unwrap_or_else(|e| panic!("{e}"));
+    let mut state = State::flat(sheet, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+    // The panel off the wall's top is the wall's width (0.1) times √2 long,
+    // so at 45° below level it comes down 0.1 to the table.
+    let last = 0.5 + 0.1 * 2f64.sqrt();
+    for c in [0.4, 0.5, last] {
+        state = precrease(&state, &all(drawn.line(c), drawn.at([1.0, 0.1]), Valley)).state;
+    }
+    let mut parts = parts_of(&state, drawn.at([0.1, 0.1]));
+    for (c, degrees) in [(0.4, 90.0), (0.5, 135.0), (last, 45.0)] {
+        set_angle(&mut parts, drawn.at([c, 0.1]), V, degrees);
+    }
+    parts
+}
+
+/// Validity 8b's other arm: paper through paper that no order repairs
+/// (Edit's `Fold3dCrossing`, here its `Transversal`: a crease through a
+/// face). The last crease of [`through_the_root`] lies across the root's
+/// inside, and neither of its two panels lies in the root's plane: one comes
+/// down onto it from above, the other hangs on through it. No two faces lie
+/// in one plane, so the empty order is the state's only one. Validity 1 to 8
+/// pass it: no two creases share a folded line, so the chord check has no
+/// chords to compare, and each panel meets the root only along its own
+/// edge, so face against face sees a touch. Edit's forward constraints
+/// refuse it, naming the crease and the root, and the oracle sees that
+/// crease pass through the root.
+#[test]
+fn validity_8b_paper_through_paper_that_no_order_repairs() {
+    for drawn in Drawn::BOTH {
+        let case = format!("through the root, {drawn:?}");
+        let parts = through_the_root(drawn);
+        let placed = Admitted::new(parts.clone()).unwrap_or_else(|e| panic!("{case}: {e}"));
+        assert_eq!(placed.planes().len(), 4, "{case}");
+        assert!(placed.pairs().is_empty(), "{case}");
+        let segments = gate_segments(&parts.sheet, &parts.vertices, &parts.creases, &parts.open)
+            .unwrap_or_else(|| panic!("{case}: a crease with no vertex"));
+        let admission = admit_with(&segments, 1, Fold3dTolerances::DEFAULT)
+            .unwrap_or_else(|e| panic!("{case}: {e}"));
+        let (index, _) = census_placement(&admission.placement, Fold3dTolerances::DEFAULT);
+        let lines = folded_line_index(&admission.placement, &index, Fold3dTolerances::DEFAULT);
+        assert_eq!(lines.coincident_groups, 0, "{case}: {lines:?}");
+        let pose = |p: Point| {
+            let f = parts
+                .face_position(face_of(&parts, drawn.at(p)))
+                .unwrap_or_else(|| unreachable!());
+            placed.poses()[f]
+        };
+        // The last crease lands across the root at x = 0.3, and the last
+        // panel hangs straight down from it, its front toward +x.
+        let last = drawn.at([0.5 + 0.1 * 2f64.sqrt(), 0.1]);
+        let hanging = pose([0.9, 0.1]);
+        let on_root = hanging.apply2(last);
+        assert!(
+            near(on_root, drawn.image([0.3, 0.1, 0.0]), 1e-9),
+            "{case}: {on_root:?}"
+        );
+        let normal = hanging.normal();
+        assert!(
+            near(normal, drawn.image([1.0, 0.0, 0.0]), 1e-9),
+            "{case}: {normal:?}"
+        );
+
+        // The oracle sees the crease pass through the root, and nothing else.
+        let crease = parts.creases[crease_through(&parts, last)].id;
+        let root = face_of(&parts, drawn.at([0.1, 0.1]));
+        let realised = oracle(placed.parts(), placed.poses(), placed.plane_of());
+        assert!(
+            matches!(
+                realised.problems[..],
+                [thick::Problem::Cross {
+                    pieces: (thick::Piece::Hinge(e), thick::Piece::Face(f)),
+                    ..
+                }] if e == crease && f == root
+            ),
+            "{case}: {:?}",
+            realised.problems
+        );
+        match refused_placed(parts, &case) {
+            SpatialRefusal::Crossing {
+                count,
+                edges,
+                faces,
+            } => {
+                assert_eq!(count, 1, "{case}");
+                assert_eq!(edges, [crease], "{case}");
+                assert_eq!(faces, [root], "{case}");
+            }
+            other => panic!("{case}: {other:?}"),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

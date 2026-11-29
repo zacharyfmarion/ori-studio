@@ -26,9 +26,9 @@
 use std::collections::BTreeSet;
 
 use oristudio_cp::folding3d::{
-    Admission, Fold3dOutcome, Fold3dPlacementError, Fold3dRefusal, Fold3dTolerances, PlaneIndex,
-    Rigid, admit_with, build_constraints, census_placement, folded_line_index, interleavings,
-    tolerance_refusal,
+    Admission, Fold3dOutcome, Fold3dPlacementError, Fold3dRefusal, Fold3dTolerances,
+    FoldedLineIndex, Interleaving, PlaneIndex, Rigid, admit_with, build_constraints,
+    census_placement, folded_line_index, interleavings, tolerance_refusal,
 };
 use oristudio_cp::geometry::Point as KernelPoint;
 use oristudio_geometry::convex;
@@ -431,44 +431,58 @@ impl Judgement {
         Some(if e_hi == e2 { lo_above } else { !lo_above })
     }
 
-    /// Validity 7: Edit's chord check (`interleavings`) with Fold's order as
-    /// its `above`. The first interleaving found, with the counts.
+    /// Edit's folded-line index on its placement (`folded_line_index`): which
+    /// creases land on one folded line. Validity 7 and 8b both read it, so
+    /// the gate builds it once per state and hands it to each.
+    pub(crate) fn folded_lines(&self) -> FoldedLineIndex {
+        folded_line_index(
+            &self.admission.placement,
+            &self.index,
+            Fold3dTolerances::DEFAULT,
+        )
+    }
+
+    /// Validity 7: Edit's chord check (`interleavings`) on the folded lines
+    /// `lines` ([`Judgement::folded_lines`]), with Fold's order as its
+    /// `above`. The first interleaving found, with the counts.
     pub(crate) fn chord_check(
         &self,
         parts: &SpatialParts,
         order: &SideOrder,
+        lines: &FoldedLineIndex,
     ) -> Option<SpatialRefusal> {
         let tolerances = Fold3dTolerances::DEFAULT;
         let placement = &self.admission.placement;
-        let lines = folded_line_index(placement, &self.index, tolerances);
         let above = |e1: usize, e2: usize| self.above_edit(order, &parts.faces, e1, e2);
-        let found = interleavings(placement, &self.index, &lines, &above, tolerances);
+        let found = interleavings(placement, &self.index, lines, &above, tolerances);
         let first = found.first()?;
         let crossings = found.iter().filter(|i| i.is_crossing()).count();
-        let (lines, faces) = match *first {
-            oristudio_cp::folding3d::Interleaving::Crossing { lines, faces }
-            | oristudio_cp::folding3d::Interleaving::Unordered { lines, faces } => (lines, faces),
+        let (segments, faces) = match *first {
+            Interleaving::Crossing { lines, faces } | Interleaving::Unordered { lines, faces } => {
+                (lines, faces)
+            }
         };
         Some(SpatialRefusal::Interleaving {
             crossings,
             unordered: found.len() - crossings,
-            edges: [lines.0, lines.1].map(|line| self.edge(parts, line)),
+            edges: [segments.0, segments.1].map(|line| self.edge(parts, line)),
             faces: faces.map(|e| self.face(parts, e)),
         })
     }
 
-    /// Validity 8b: Edit's forward constraints (`build_constraints`) held
-    /// against Fold's order: every crossing they say no order repairs, then
-    /// every seed (the full folds, the wall rule, shared slots).
+    /// Validity 8b: Edit's forward constraints (`build_constraints`) on the
+    /// folded lines `lines` ([`Judgement::folded_lines`]), held against
+    /// Fold's order: every crossing they say no order repairs, then every
+    /// seed (the full folds, the wall rule, shared slots).
     pub(crate) fn forward_check(
         &self,
         parts: &SpatialParts,
         order: &SideOrder,
+        lines: &FoldedLineIndex,
     ) -> Option<SpatialRefusal> {
         let tolerances = Fold3dTolerances::DEFAULT;
         let placement = &self.admission.placement;
-        let lines = folded_line_index(placement, &self.index, tolerances);
-        let constraints = build_constraints(placement, &self.index, &lines, tolerances);
+        let constraints = build_constraints(placement, &self.index, lines, tolerances);
         if let Some(crossing) = constraints.crossings.first() {
             use oristudio_cp::folding3d::Fold3dCrossing;
             let (edges, faces): (Vec<usize>, Vec<usize>) = match *crossing {

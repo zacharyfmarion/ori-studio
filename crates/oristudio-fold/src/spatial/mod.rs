@@ -42,11 +42,14 @@
 //! 4. Hinges: every stored angle is the one Edit's placement measures
 //!    between its two faces. Then the plane views (`plane.rs`), each image
 //!    within [`TOL`] of Edit's placement.
-//! 5. The order's shape on Edit's census: every coplanar overlap Edit counts
-//!    is stored, and every stored pair lies in one plane. A stored pair Edit's
-//!    census drops (an overlap of at most 1e-9 of the span's square) is
-//!    Fold's sliver, held to Fold's own overlap rule by step 6, which keeps a
-//!    pair whose penetration is over [`TOL`].
+//! 5. The order's shape: every stored pair lies in one plane, and every
+//!    coplanar overlap that both Edit's census and Fold's per-plane problem
+//!    count is stored. A pair only one of them counts is accepted here either
+//!    way: Fold's sliver (an overlap area of at most 1e-9 of the span's
+//!    square, which Edit's census drops, and a penetration over [`TOL`],
+//!    which Fold keeps) and Edit's touching strip (an area over Edit's bar,
+//!    and a penetration of at most [`TOL`]). Step 6 holds the order to exactly
+//!    the pairs Fold counts ([`Admitted::pairs`]).
 //! 6. Per plane, the flat checker: the folded view, the stacking cap and
 //!    `check_problem` (pairs, transitivity per cell, the taco families,
 //!    letters). The only check that sees paper through paper at a 0° crease
@@ -82,7 +85,7 @@ mod pose;
 mod refusal;
 mod sides;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -390,15 +393,21 @@ impl Admitted {
         self.derived.table
     }
 
-    /// The pairs the order must hold a side for: Edit's coplanar overlaps,
-    /// and the pairs each plane's own problem sees overlapping (Fold's
-    /// slivers among them), ascending.
+    /// The pairs the order must hold a side for, ascending: exactly the pairs
+    /// each plane's own problem sees overlapping, which validity 6 holds it
+    /// to. Fold's slivers are among them and Edit's touching strips are not
+    /// (validity 5, in the module docs).
     pub fn pairs(&self) -> Vec<FacePair> {
-        let mut pairs: BTreeSet<FacePair> = self.derived.judgement.census_pairs.clone();
-        for view in &self.derived.planes {
-            pairs.extend(view.problem().variables().iter().copied());
-        }
-        pairs.into_iter().collect()
+        let mut pairs: Vec<FacePair> = self
+            .derived
+            .planes
+            .iter()
+            .flat_map(|view| view.problem().variables().iter().copied())
+            .collect();
+        // Each plane lists its own ascending; a pair lies in one plane, so
+        // sorting them all repeats none.
+        pairs.sort_unstable();
+        pairs
     }
 
     /// Validity 5–8b on the parts' own order.
@@ -413,8 +422,9 @@ impl Admitted {
         self.parts.order = order;
         let Admitted { parts, mut derived } = self;
 
-        // 5. The order's shape on Edit's census.
-        order_shape(&parts, &derived.judgement)?;
+        // 5. The order's shape, on the pairs Edit's census and Fold's planes
+        // both count.
+        order_shape(&parts, &derived.judgement, &derived.planes)?;
 
         // 6. Per plane, the flat checker.
         let by_plane = sides_by_plane(&parts, &derived.judgement.plane_of, derived.planes.len());
@@ -423,9 +433,12 @@ impl Admitted {
             plane::check(view, p, &parts, &derived.topology)?;
         }
 
-        // 7. Edit's chord check.
+        // Edit's folded lines, built once: 7 and 8b both read them.
         let judgement = &derived.judgement;
-        if let Some(refusal) = judgement.chord_check(&parts, &parts.order) {
+        let lines = judgement.folded_lines();
+
+        // 7. Edit's chord check.
+        if let Some(refusal) = judgement.chord_check(&parts, &parts.order, &lines) {
             return Err(refusal);
         }
 
@@ -443,7 +456,7 @@ impl Admitted {
         }
 
         // 8b. Edit's forward constraints.
-        if let Some(refusal) = judgement.forward_check(&parts, &parts.order) {
+        if let Some(refusal) = judgement.forward_check(&parts, &parts.order, &lines) {
             return Err(refusal);
         }
 
@@ -455,10 +468,26 @@ impl Admitted {
 }
 
 /// Validity 5: every stored pair names faces of the state lying in one plane,
-/// and every coplanar overlap Edit's census counts is stored. Stored pairs
-/// beyond the census are Fold's slivers, which validity 6 holds to Fold's
-/// own overlap rule.
-fn order_shape(parts: &SpatialParts, judgement: &Judgement) -> Result<(), SpatialRefusal> {
+/// and every pair that Edit's census and Fold's per-plane problem both count
+/// is stored.
+///
+/// A pair only one of them counts is accepted here either way. Two kinds
+/// occur, both from narrow overlaps the two measure differently:
+///
+/// - Fold's slivers: Edit's census drops the pair (an overlap area of at
+///   most 1e-9 of the span's square) and Fold keeps it (a penetration over
+///   [`TOL`]).
+/// - Edit's touching strips: Edit's census counts the pair (an area over its
+///   bar) and Fold's rule finds the faces only touching (a penetration of at
+///   most [`TOL`]).
+///
+/// Validity 6 then holds the order to exactly the pairs Fold's per-plane
+/// problem counts: a sliver must be stored and a strip must not.
+fn order_shape(
+    parts: &SpatialParts,
+    judgement: &Judgement,
+    planes: &[PlaneView],
+) -> Result<(), SpatialRefusal> {
     let plane_of = |id: FaceId| {
         parts
             .face_position(id)
@@ -474,11 +503,20 @@ fn order_shape(parts: &SpatialParts, judgement: &Judgement) -> Result<(), Spatia
     if !across.is_empty() {
         return Err(SpatialRefusal::OrderAcrossPlanes { pairs: across });
     }
+    // A census pair lies in one plane of Edit's partition, which is the
+    // planes' own: `planes[p]` is plane `p`.
+    let fold_counts = |pair: FacePair| {
+        plane_of(pair.lo()).ok().is_some_and(|p| {
+            planes
+                .get(p)
+                .is_some_and(|view| view.problem().variables().binary_search(&pair).is_ok())
+        })
+    };
     let missing: Vec<FacePair> = judgement
         .census_pairs
         .iter()
         .copied()
-        .filter(|&pair| !parts.order.contains(pair))
+        .filter(|&pair| !parts.order.contains(pair) && fold_counts(pair))
         .collect();
     if missing.is_empty() {
         Ok(())
@@ -595,6 +633,7 @@ impl SpatialState {
 
 #[cfg(test)]
 mod tests {
+    use oristudio_cp::folding3d::FoldedLineIndex;
     use oristudio_geometry::Line;
 
     use super::*;
@@ -618,6 +657,112 @@ mod tests {
 
     fn square() -> State {
         State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// Edit's 1×4 strip at (+90, +180, +90), every crease a valley: creases
+    /// at x = 0.25, 0.5 and 0.75, the panel left of the first on the table
+    /// as the root, the order empty.
+    fn strip_of_valleys() -> SpatialParts {
+        let sheet = Sheet::rectangle(4.0, 1.0).unwrap_or_else(|e| panic!("{e}"));
+        let mut state = State::flat(sheet, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+        for c in [0.25, 0.5, 0.75] {
+            let x = line([1.0, 0.0], c);
+            let side = Side::of_point(&x, [1.0, 0.1]).unwrap_or_else(|| unreachable!());
+            state = landed(&state, &PlainFold::new(x, side, Direction::Valley), true);
+        }
+        let mut parts = SpatialParts::from_state(&state);
+        for (c, degrees) in [(0.25, 90.0), (0.5, 180.0), (0.75, 90.0)] {
+            let k = parts
+                .creases
+                .iter()
+                .position(|crease| {
+                    crease.kind != CreaseKind::Border
+                        && crease
+                            .vertices
+                            .iter()
+                            .all(|v| parts.vertices[v.index()][0] == c)
+                })
+                .unwrap_or_else(|| unreachable!());
+            parts.creases[k].kind = CreaseKind::Folded(Letter::Valley);
+            if let Some(angle) = FoldAngle::from_degrees(degrees) {
+                parts.open.insert(parts.creases[k].id, angle);
+            }
+        }
+        parts.root = parts.face_at([0.1, 0.1]).unwrap_or_else(|| unreachable!());
+        parts.root_pose = Pose::IDENTITY;
+        parts.order = SideOrder::new();
+        parts
+    }
+
+    /// Validity 7 and 8b read one folded-line index, built once per state
+    /// ([`Judgement::folded_lines`]) and handed to each. On the strip of
+    /// valleys, the first and last creases land on one folded line. With the
+    /// standing pair in the order the middle crease's letter allows, the
+    /// chord check finds those two creases' chords crossing on the index the
+    /// gate builds, and the forward constraints a shared slot the order
+    /// breaks; on an index of no folded lines neither finds anything, so each
+    /// reads the index it is handed. Built twice, the index is the same, so
+    /// sharing it changes no verdict.
+    #[test]
+    fn the_chord_check_and_the_forward_constraints_share_the_folded_lines() {
+        let parts = strip_of_valleys();
+        let admitted = Admitted::new(parts.clone()).unwrap_or_else(|e| panic!("{e}"));
+        let judgement = &admitted.derived.judgement;
+        let lines = judgement.folded_lines();
+        assert_eq!(lines, judgement.folded_lines());
+        assert_eq!(lines.cross_plane_groups, 1);
+        let none = FoldedLineIndex {
+            groups: Vec::new(),
+            coincident_groups: 0,
+            cross_plane_groups: 0,
+        };
+        let pairs = admitted.pairs();
+        let [pair] = pairs[..] else {
+            panic!("{pairs:?}")
+        };
+        let mut crossing = Vec::new();
+        for side in [false, true] {
+            let mut order = SideOrder::new();
+            order.set_pair(pair, side);
+            // The middle crease's letter is a full-fold seed, which reads no
+            // folded line.
+            let letter = judgement.forward_check(&parts, &order, &none);
+            if letter.is_some() {
+                assert!(
+                    matches!(
+                        letter,
+                        Some(SpatialRefusal::Seed {
+                            kind: oristudio_cp::folding3d::SeedKind::FullFold,
+                            held: true,
+                            ..
+                        })
+                    ),
+                    "{letter:?}"
+                );
+                continue;
+            }
+            assert!(
+                matches!(
+                    judgement.chord_check(&parts, &order, &lines),
+                    Some(SpatialRefusal::Interleaving { crossings: 1, .. })
+                ),
+                "{side}"
+            );
+            assert_eq!(judgement.chord_check(&parts, &order, &none), None);
+            assert!(
+                matches!(
+                    judgement.forward_check(&parts, &order, &lines),
+                    Some(SpatialRefusal::Seed {
+                        kind: oristudio_cp::folding3d::SeedKind::SharedSlot,
+                        held: true,
+                        ..
+                    })
+                ),
+                "{side}"
+            );
+            crossing.push(side);
+        }
+        assert_eq!(crossing.len(), 1, "one order keeps the letter");
     }
 
     /// Validity 4: every stored angle is the one the placement measures. On
@@ -704,8 +849,12 @@ mod tests {
 
         let mut admitted = Admitted::new(parts.clone()).unwrap_or_else(|e| panic!("{e}"));
         let judgement = &admitted.derived.judgement;
-        assert_eq!(order_shape(&parts, judgement), Ok(()));
-        assert_eq!(judgement.chord_check(&parts, &parts.order), None);
+        let lines = judgement.folded_lines();
+        assert_eq!(
+            order_shape(&parts, judgement, &admitted.derived.planes),
+            Ok(())
+        );
+        assert_eq!(judgement.chord_check(&parts, &parts.order, &lines), None);
         assert_eq!(
             contact::first_crossing(
                 &parts,
@@ -715,7 +864,7 @@ mod tests {
             ),
             None
         );
-        assert_eq!(judgement.forward_check(&parts, &parts.order), None);
+        assert_eq!(judgement.forward_check(&parts, &parts.order, &lines), None);
         let by_plane = sides_by_plane(&parts, &judgement.plane_of, 1);
         admitted.derived.planes[0].set_order(&by_plane[0]);
         assert!(matches!(

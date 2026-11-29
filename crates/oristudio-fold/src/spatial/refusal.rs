@@ -84,16 +84,19 @@ pub enum SpatialRefusal {
     /// Validity 5: the order names a face the state does not have.
     #[error("the order names face {face}, which does not exist")]
     OrderUnknownFace { face: FaceId },
-    /// Validity 5: Edit's census has coplanar overlapping pairs the order
-    /// does not hold.
+    /// Validity 5: Edit's census and Fold's per-plane problem both count
+    /// these coplanar overlapping pairs, and the order does not hold them.
     #[error("the order holds no side for {} overlapping pairs", pairs.len())]
     OrderMissingPairs { pairs: Vec<FacePair> },
     /// Validity 5: the order holds pairs of faces that lie in two planes.
     #[error("the order holds {} pairs of faces in two planes", pairs.len())]
     OrderAcrossPlanes { pairs: Vec<FacePair> },
-    /// Validity 6: one plane's own check, the flat engine's on that plane's
-    /// faces: its folded view, the stacking cap, or its layer order
-    /// (transitivity per cell, the taco families, letters, pairs).
+    /// One plane's own check, the flat engine's on that plane's faces: its
+    /// walk's vertex residual, its folded view and the stacking cap (with the
+    /// plane views, before the order), or its layer order (validity 6:
+    /// transitivity per cell, the taco families, letters, pairs). A broken
+    /// layer order is coded `plane_order`; every other refusal keeps the flat
+    /// engine's own code.
     #[error("plane {plane}: {refusal}")]
     Plane { plane: usize, refusal: FoldRefusal },
     /// Validity 7: Edit's chord check, with Fold's order as its `above`,
@@ -163,7 +166,11 @@ impl SpatialRefusal {
             SpatialRefusal::OrderUnknownFace { .. } => "order_unknown_face",
             SpatialRefusal::OrderMissingPairs { .. } => "order_missing_pairs",
             SpatialRefusal::OrderAcrossPlanes { .. } => "order_across_planes",
-            SpatialRefusal::Plane { .. } => "plane_order",
+            SpatialRefusal::Plane {
+                refusal: FoldRefusal::LayerOrder { .. },
+                ..
+            } => "plane_order",
+            SpatialRefusal::Plane { refusal, .. } => refusal.code(),
             SpatialRefusal::Interleaving { .. } => "interleaving",
             SpatialRefusal::FacesCross { .. } => "faces_cross",
             SpatialRefusal::Seed {
@@ -296,5 +303,41 @@ mod tests {
             vec![FaceId(1), FaceId(5)]
         );
         assert_eq!(seed(SeedKind::Wall, true).edges(), vec![EdgeId(2)]);
+    }
+
+    /// A plane's refusal is `plane_order` only when its layer order breaks a
+    /// rule; the flat engine's other checks on a plane keep their own codes,
+    /// and name the faces they name.
+    #[test]
+    fn a_plane_keeps_the_flat_engines_code_unless_its_order_breaks() {
+        let on_plane = |refusal| SpatialRefusal::Plane { plane: 2, refusal };
+        let broken = on_plane(FoldRefusal::LayerOrder {
+            violations: Vec::new(),
+        });
+        assert_eq!(broken.code(), "plane_order");
+        let residual = on_plane(FoldRefusal::Residual {
+            vertex: crate::pattern::VertexId(3),
+            face: FaceId(6),
+            residual: 1e-3,
+        });
+        assert_eq!(residual.code(), "residual");
+        assert_eq!(residual.faces(), vec![FaceId(6)]);
+        let deep = on_plane(FoldRefusal::StackedTooDeep {
+            deepest: 90,
+            triples: 1 << 40,
+            limit: 1 << 30,
+        });
+        assert_eq!(deep.code(), "stacked_too_deep");
+        let many = on_plane(FoldRefusal::TooManyFaces {
+            face_count: 5000,
+            limit: 4096,
+        });
+        assert_eq!(many.code(), "too_many_faces");
+        let image = on_plane(FoldRefusal::FoldedImage {
+            message: "face 4 is not convex".to_string(),
+            faces: vec![FaceId(4)],
+        });
+        assert_eq!(image.code(), "folded_image");
+        assert_eq!(image.faces(), vec![FaceId(4)]);
     }
 }
