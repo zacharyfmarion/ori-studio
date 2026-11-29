@@ -27,12 +27,13 @@
 //!   corner along its bisector, is through the face, and a sharp corner may
 //!   dip deeper than the band and still touch. `tol.shrink / sin(α/2)` is the
 //!   most a corner of angle α can dip into a face, away from the face's
-//!   edges, and still touch, and it touches that deep only in a face square
-//!   to its bisector: a triangle whose tip circles the axis, its bisector on
-//!   the line from the axis, dipping into a face tangent to the circle. Any
-//!   other way its interior trails its tip by less, measured square to the
-//!   face, and it touches only less deep (39.9 TOL for a 2° corner whose
-//!   bisector is 0.8 rad off that line). In Fold's band (TOL = 1e-6):
+//!   edges, and still touch: 57 TOL at a 2° corner. It touches that deep
+//!   only in a face square to its bisector: a triangle whose tip circles the
+//!   axis, its bisector on the line from the axis, dipping into a face
+//!   tangent to the circle. Any other way its interior trails its tip by
+//!   less, measured square to the face, and it touches only less deep (39.9
+//!   TOL for a 2° corner whose bisector is 0.8 rad off that line). In Fold's
+//!   band (TOL = 1e-6):
 //!
 //!   | Corner | 90° | 65° | 30° | 22.5° | 10° | 5° | 2° |
 //!   |---|---|---|---|---|---|---|---|
@@ -47,23 +48,37 @@
 //!   meets the face.
 //! - **Face on.** A moment strictly inside the turn when the two planes
 //!   coincide (Edit's same-plane test, both its halves) and their paper
-//!   overlaps is paper passing through paper face on, and stops the fold
-//!   there: the angular rule's footprint test for paper in a plane through
-//!   the fold line. Where the planes coincide for more than an instant (both
-//!   nearly perpendicular to the axis, see the next rule), the fold stops
-//!   where they come to coincide over paper they already share.
+//!   overlaps (by more than Edit's area bar) is paper passing through paper
+//!   face on, and stops the fold there: the angular rule's footprint test for
+//!   paper in a plane through the fold line. The moment of planes that
+//!   coincide for an instant is a turn at which Edit's whole test holds: the
+//!   normals' best alignment when it holds there, otherwise the middle of the
+//!   part of the instant's arc nearest it where the offset bar holds too.
+//!   Where the planes coincide for more than an instant (both nearly
+//!   perpendicular to the axis, see the next rule), the fold stops where they
+//!   come to coincide over paper they already share.
 //! - **Edge on.** Paper in a plane perpendicular to the axis turns within
 //!   its own plane, and stops where it first slides onto coplanar paper edge
-//!   on (`edge_on_contact`). Paper overlapping it from the start slides over
-//!   it, which the layer order decides. Planes that lean off perpendicular,
-//!   or sit about the contact band apart, coincide (Edit's test) only over
-//!   stretches of the turn, found exactly, and the rule holds across each
-//!   stretch: the turns at which Edit's angle bar and its offset bar both
-//!   hold, not a worst case over the whole circle.
+//!   on (`edge_on_contact`): where the two footprints, each shrunk by
+//!   `tol.shrink`, first share paper, of any area. That is the interiors'
+//!   rule in a plane the paper shares (see "Exactness"), so Edit's area bar
+//!   is not asked there. Paper whose shrunk footprint shares paper with it
+//!   from the start slides over it, which the layer order decides: such
+//!   footprints reach more than `tol.shrink` into each other, so in Fold's
+//!   band Fold's own overlap test (a penetration over TOL) counts the pair,
+//!   and its order holds it. Planes that lean off perpendicular, or sit about
+//!   the contact band apart, coincide (Edit's test) only over stretches of
+//!   the turn, found exactly, and the rule holds across each stretch: the
+//!   turns at which Edit's angle bar and its offset bar both hold, not a
+//!   worst case over the whole circle.
 //! - **Through the axis.** A plane contains the axis when it is within
 //!   `tol.axial` of it at every height of the polygon, measured along the
-//!   polygon rather than from the point that names the axis. Two such planes
-//!   meet only on the axis or face on, wherever within the band each lies:
+//!   polygon rather than from the point that names the axis. So a plane that
+//!   meets the axis at the polygon's middle height may tilt off the axis's
+//!   direction by about `2 tol.axial` over the polygon's height (2.5e-6 rad
+//!   for a polygon 0.8 high in Fold's band) and still contain it, and one
+//!   that meets it elsewhere by less. Two such planes meet only on the axis
+//!   or face on, wherever within the band each lies:
 //!   two hinges 9e-7 off the axis on opposite sides are both on the fold
 //!   line, although their paper crosses beside it, up to 1.8e-6 deep and
 //!   1e-5 from it, and Edit's offset test sees them 1.8e-6 apart where they
@@ -127,24 +142,36 @@
 //! crossing whose chord passed it between them (the named test
 //! `a_skewed_corner_crosses_once_its_interior_is_through`).
 //!
-//! In a stretch in which the planes coincide, the footprints start and stop
-//! sharing paper at cuts too (`coincide::in_plane`). Edit's area bar on the
-//! paper they share, which a run must pass somewhere to count, is the one
-//! bar read rather than cut: at each piece's footprint test.
+//! In a stretch in which the planes coincide, a crossing is the same rule in
+//! the plane the paper shares: the footprints, each shrunk by `tol.shrink`,
+//! share paper of any area, and they start and stop sharing it only at cuts
+//! (`coincide::in_plane`: a shrunk corner of one crossing an edge line of the
+//! other). A bar on the area they share would have no such root, and read
+//! only at the footprint tests, Edit's bar of 1e-9 missed a graze whose
+//! shared paper passed it between two of them (the named test
+//! `a_graze_in_its_own_plane_crosses_however_little_paper_it_shares`). Edit's
+//! area bar is kept only where it is read at the coincidence itself: an
+//! instant, and two planes through the axis.
 //!
 //! # Determinism
 //!
 //! The answer is a function of the input alone: no clocks, no randomness, no
 //! hash-map order. Pairs are visited in a fixed order, every sort is total
 //! and breaks ties by position, and ties between pairs are broken by ids, so
-//! permuting the polygons changes neither the crossing nor the touch. The
-//! stats say where the work went, which depends on the order pairs are met
-//! in (a pair met after the first crossing is skipped), and a trace lists
-//! pairs by their positions; so a [`Verdict`]'s equality compares the
-//! crossing and the touch alone, and a digest of a verdict takes those two
-//! and never its stats. Native and wasm builds can differ in the last bits
-//! of `sin`, `cos` and `atan2`, which is why engine digests that include
-//! motion are taken in one of them (the plan's "Determinism").
+//! permuting the polygons changes neither the crossing nor the touch. Two
+//! angles within `tol.angle` of each other are one: the crossing lists every
+//! pair that starts to cross within it of the first, and the touch is, of the
+//! pairs that first touch within it of the first touch, the one with the
+//! smallest ids. So the pairs reported never hang on the last bits of their
+//! angles, which pairs touching together (layers stacked in one place) share
+//! only up to rounding. The stats say where the work went, which depends on
+//! the order pairs are met in (a pair met after the first crossing is
+//! skipped), and a trace lists pairs by their positions; so a [`Verdict`]'s
+//! equality compares the crossing and the touch alone, and a digest of a
+//! verdict takes those two and never its stats. Native and wasm builds can
+//! differ in the last bits of `sin`, `cos` and `atan2`, which is why engine
+//! digests that include motion are taken in one of them (the plan's
+//! "Determinism").
 
 mod axial;
 mod coincide;
@@ -249,22 +276,27 @@ pub struct Tolerances {
     /// A crossing must take each polygon farther than this beyond the other's
     /// plane on both sides; one that never does is shallow, and a touch unless
     /// it ends on the other side. The crossing is of the interiors (shrunk by
-    /// `shrink`), so a corner dipping into a face touches until it is
-    /// somewhat deeper than this: see the module's "Crossing is the
-    /// interiors'".
+    /// `shrink`), so a corner of angle α dipping into a face can touch as deep
+    /// as `shrink / sin(α/2)` (57 times `shrink` at 2°): see the module's
+    /// "Crossing is the interiors'".
     pub depth: f64,
     /// A contact within this of the axis is on the axis, and a crossing must
     /// reach farther than this from it.
     pub axis: f64,
     /// A polygon's plane within this of the axis at every height of the
-    /// polygon contains it.
+    /// polygon contains it. A plane meeting the axis at the polygon's middle
+    /// height may then tilt off the axis's direction by about twice this over
+    /// the polygon's height.
     pub axial: f64,
     /// Planes whose normals differ by at most this angle (radians) are
     /// parallel: Edit's `angle_radians`.
     pub parallel: f64,
-    /// Paper lying in one plane overlaps when the shared area of the two
+    /// Where planes coincide for an instant, or two planes through the axis
+    /// coincide, their paper overlaps when the shared area of the two
     /// footprints, each shrunk by `shrink`, exceeds this: Edit's
-    /// `overlap_area_relative` (times the unit span squared).
+    /// `overlap_area_relative` (times the unit span squared). Across a
+    /// stretch of the turn in which the planes coincide, any shared area
+    /// overlaps: see the module's "Edge on".
     pub area: f64,
     /// The input check: a corner farther than this off its polygon's plane,
     /// or outside one of its edges, is refused.
@@ -405,11 +437,14 @@ pub struct Crossing {
 
 /// The first genuine contact of moving paper with stationary paper (away from
 /// the axis, their planes apart), whether or not it goes on to cross: a
-/// tangency touches without crossing.
+/// tangency touches without crossing. Of the pairs whose first contacts lie
+/// within `tol.angle` of the first of all (two angles that close are one), it
+/// is the one with the smallest ids, moving then stationary, never the one
+/// whose angle the last bits put first.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Touch {
-    /// Radians into the turn; at most the crossing's angle (give or take
-    /// `tol.angle`, within which two angles are one).
+    /// Radians into the turn, this pair's own; at most the crossing's angle
+    /// (give or take `tol.angle`, within which two angles are one).
     pub angle: f64,
     /// The moving polygon's id.
     pub moving: u32,
@@ -519,10 +554,10 @@ pub struct Span {
     /// How it starts.
     pub how: Start,
     /// An angle inside the span where the crossing is deeper than the depth
-    /// band (for a coincidence, the instant; in a plane the paper shares,
-    /// where the shared paper passes the area bar). None for a crossing never
-    /// deeper than the band that takes the moving paper from one side of the
-    /// other to the other: a sweep through nearly coplanar paper.
+    /// band (for a coincidence, the instant; in a plane the paper shares, a
+    /// turn at which the shrunk footprints share paper). None for a crossing
+    /// never deeper than the band that takes the moving paper from one side
+    /// of the other to the other: a sweep through nearly coplanar paper.
     pub deep_at: Option<f64>,
 }
 
@@ -539,7 +574,9 @@ pub struct PairTrace {
     /// Every contact in the windows, by angle.
     pub contacts: Vec<Contact>,
     /// The instants strictly inside the turn at which the planes coincide:
-    /// they pass through each other there.
+    /// they pass through each other there. Each is a turn at which Edit's
+    /// whole same-plane test holds, angle and offset (see the module's "Face
+    /// on").
     pub coplanar: Vec<f64>,
     /// The stretches of the turn, ascending, over which the planes coincide
     /// for longer than an instant (Edit's test holds while the moving paper
@@ -548,8 +585,9 @@ pub struct PairTrace {
     /// plane: the whole turn when the moving plane is perpendicular to the
     /// axis and is the stationary one's.
     pub in_plane: Vec<[f64; 2]>,
-    /// In a stretch that starts the turn, the paper overlaps from the start:
-    /// a stacked layer sliding over another, which the layer order decides.
+    /// In a stretch that starts the turn, the shrunk footprints share paper
+    /// from the start: a stacked layer sliding over another, which the layer
+    /// order decides.
     pub sliding: bool,
     /// Where the paper crosses, by start.
     pub spans: Vec<Span>,
@@ -585,11 +623,34 @@ enum Mode {
     Trace,
 }
 
-/// A pair's earliest crossing, offered to the search.
-#[derive(Debug, Clone, Copy)]
-struct Hit {
-    angle: f64,
-    pair: CrossingPair,
+/// The earliest angle offered so far, and everything offered within `tie` of
+/// it: two angles that close are one, so which of them the last bits put
+/// first never decides what is kept.
+#[derive(Debug)]
+struct Earliest<T> {
+    angle: Option<f64>,
+    items: Vec<(f64, T)>,
+}
+
+impl<T> Earliest<T> {
+    fn new() -> Earliest<T> {
+        Earliest {
+            angle: None,
+            items: Vec::new(),
+        }
+    }
+
+    fn offer(&mut self, angle: f64, item: T, tie: f64) {
+        match self.angle {
+            Some(best) if angle > best + tie => return,
+            Some(best) if angle >= best => {}
+            _ => {
+                self.angle = Some(angle);
+                self.items.retain(|&(kept, _)| kept <= angle + tie);
+            }
+        }
+        self.items.push((angle, item));
+    }
 }
 
 /// The running answer over the pairs.
@@ -597,11 +658,12 @@ struct Search {
     first: bool,
     theta: f64,
     tie: f64,
-    /// The earliest crossing so far.
-    best: Option<f64>,
-    /// Every pair crossing within `tie` of it.
-    hits: Vec<Hit>,
-    touch: Option<Touch>,
+    /// The earliest crossing so far, and every pair crossing within `tie` of
+    /// it.
+    hits: Earliest<CrossingPair>,
+    /// The earliest of the pairs' first genuine contacts, and every pair
+    /// whose first contact is within `tie` of it, by ids.
+    touches: Earliest<(u32, u32)>,
     pairs: Vec<(usize, usize, PairTrace)>,
 }
 
@@ -609,49 +671,24 @@ impl Search {
     /// The latest start that can still matter: crossings starting later can
     /// neither be the first nor tie with it.
     fn limit(&self) -> f64 {
-        match (self.first, self.best) {
+        match (self.first, self.hits.angle) {
             (true, Some(best)) => best + self.tie,
             _ => self.theta,
         }
     }
 
     fn offer(&mut self, a: &Prepared, b: &Prepared, span: &Span) {
-        let hit = Hit {
-            angle: span.start,
-            pair: CrossingPair {
-                moving: a.id,
-                stationary: b.id,
-                start: span.how,
-            },
-        };
-        if self.best.is_none_or(|best| hit.angle < best) {
-            self.best = Some(hit.angle);
-        }
-        let limit = self.best.map_or(self.theta, |best| best + self.tie);
-        if hit.angle <= limit {
-            self.hits.push(hit);
-        }
-        self.hits.retain(|h| h.angle <= limit);
-    }
-
-    fn touched(&mut self, angle: f64, a: &Prepared, b: &Prepared) {
-        let touch = Touch {
-            angle,
+        let pair = CrossingPair {
             moving: a.id,
             stationary: b.id,
+            start: span.how,
         };
-        let earlier = match &self.touch {
-            None => true,
-            Some(t) => touch
-                .angle
-                .total_cmp(&t.angle)
-                .then(touch.moving.cmp(&t.moving))
-                .then(touch.stationary.cmp(&t.stationary))
-                .is_lt(),
-        };
-        if earlier {
-            self.touch = Some(touch);
-        }
+        self.hits.offer(span.start, pair, self.tie);
+    }
+
+    /// The pair's first genuine contact.
+    fn touched(&mut self, angle: f64, a: &Prepared, b: &Prepared) {
+        self.touches.offer(angle, (a.id, b.id), self.tie);
     }
 
     fn record(&mut self, a: &Prepared, b: &Prepared, pair: PairTrace) {
@@ -663,26 +700,33 @@ impl Search {
     fn finish(self, stats: Stats) -> (Verdict, Vec<PairTrace>) {
         let Search {
             tie,
-            best,
-            mut hits,
-            touch,
+            hits,
+            touches,
             mut pairs,
             ..
         } = self;
-        let crossing = best.map(|angle| {
-            hits.sort_by(|x, y| {
-                (x.pair.moving, x.pair.stationary).cmp(&(y.pair.moving, y.pair.stationary))
-            });
-            Crossing {
-                angle,
-                pairs: hits.into_iter().map(|h| h.pair).collect(),
-            }
+        let crossing = hits.angle.map(|angle| {
+            let mut tied: Vec<CrossingPair> = hits.items.into_iter().map(|(_, p)| p).collect();
+            tied.sort_by_key(|p| (p.moving, p.stationary));
+            Crossing { angle, pairs: tied }
         });
         pairs.sort_by_key(|&(m, s, _)| (m, s));
         // A touch counts up to the crossing, within the angle two candidates
-        // are one at: a stop at 0 on a contact solved at 2e-16 keeps it.
+        // are one at: a stop at 0 on a contact solved at 2e-16 keeps it. Of
+        // the pairs touching first, the smallest ids.
+        let until = crossing.as_ref().map_or(f64::INFINITY, |c| c.angle + tie);
+        let touch = touches
+            .items
+            .into_iter()
+            .filter(|&(angle, _)| angle <= until)
+            .min_by_key(|&(_, ids)| ids)
+            .map(|(angle, (moving, stationary))| Touch {
+                angle,
+                moving,
+                stationary,
+            });
         let verdict = Verdict {
-            touch: touch.filter(|t| crossing.as_ref().is_none_or(|c| t.angle <= c.angle + tie)),
+            touch,
             crossing,
             stats,
         };
@@ -755,9 +799,8 @@ fn sweep(
         first: mode == Mode::First,
         theta,
         tie: tol.angle,
-        best: None,
-        hits: Vec::new(),
-        touch: None,
+        hits: Earliest::new(),
+        touches: Earliest::new(),
         pairs: Vec::new(),
     };
     axial::axial_pairs(&moving, &stationary, theta, tol, &mut search, &mut stats);
@@ -915,6 +958,37 @@ mod tests {
                 check(m, &tol).expect("checked").crossing,
                 check(&flipped(m), &tol).expect("checked").crossing
             );
+        }
+    }
+
+    /// Whatever order the angles come in, what is kept is the earliest and
+    /// everything within the tie of it, never what ties with a later one.
+    #[test]
+    fn the_earliest_keeps_what_ties_with_it_in_any_order() {
+        let tie = 1e-12;
+        let offers = [
+            (1.0 + 3e-13, 'b'),
+            (2.0, 'x'),
+            (1.0, 'a'),
+            (1.0 + 1.5e-12, 'y'),
+            (1.0 + 9e-13, 'c'),
+            (1.0 + 2.2e-12, 'z'),
+        ];
+        let mut orders = vec![offers.to_vec(), offers.iter().rev().copied().collect()];
+        for k in 1..offers.len() {
+            let mut turned = offers.to_vec();
+            turned.rotate_left(k);
+            orders.push(turned);
+        }
+        for order in orders {
+            let mut earliest = Earliest::new();
+            for &(angle, item) in &order {
+                earliest.offer(angle, item, tie);
+            }
+            assert_eq!(earliest.angle, Some(1.0), "{order:?}");
+            let mut kept: Vec<char> = earliest.items.iter().map(|&(_, c)| c).collect();
+            kept.sort_unstable();
+            assert_eq!(kept, vec!['a', 'b', 'c'], "{order:?}");
         }
     }
 

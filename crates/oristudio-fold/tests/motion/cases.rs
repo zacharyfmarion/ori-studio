@@ -47,7 +47,7 @@ fn touch(motion: &Motion, tol: &Tolerances) -> Option<Touch> {
 }
 
 /// A rigid motion of space from a seed, to run each case in a general frame.
-fn rigidly_moved(motion: &Motion, seed: u64) -> Motion {
+pub fn rigidly_moved(motion: &Motion, seed: u64) -> Motion {
     let mut rng = Rng::new(seed);
     let (u1, u2, u3) = (rng.next_f64(), rng.next_f64(), rng.next_f64());
     let tau = 2.0 * PI;
@@ -699,6 +699,103 @@ fn paper_turning_in_its_own_plane_is_cut_only_by_its_own_edges() {
         .fold(0.0f64, |w, &s| w.max((s - stops[0]).abs()));
     assert!(spread < 1e-9, "{stops:?}");
     assert_samples_agree(&base, "hexagon");
+}
+
+/// A right-angled corner turning in the plane z = 0.2, its tip 0.5 from the
+/// axis and its bisector on the line from it, that dips across the bottom
+/// edge of a card in that plane and back out. At φ = 1 its tip, shrunk by
+/// Fold's band (`√2 TOL` back along the bisector), is `depth` past the card's
+/// bottom edge shrunk by it, and the paper the two shrunk footprints share is
+/// a right triangle of area `depth²`, its most.
+///
+/// The card's left edge is placed so that the corner's far shrunk corner
+/// crosses its shrunk line at φ = 1 too: that corner is (−0.1, 0.4) at φ = 1,
+/// and shrunk by `TOL (cot 22.5°, 1)`, as its angle is 45°. So φ = 1 is a cut
+/// of the in-plane walk, and its footprint tests read the dip at a quarter
+/// and three quarters of the way through, where the shrunk tip is 0.75 as
+/// deep and the shared paper 0.56 as large.
+fn corner_grazing_in_its_plane(depth: f64) -> Motion {
+    let s = FOLD.shrink;
+    let at_one = |x: f64, y: f64| {
+        let (sin, cos) = (-1.0f64).sin_cos();
+        [x * cos - y * sin, x * sin + y * cos, 0.2]
+    };
+    let bottom = 0.5 - s * std::f64::consts::SQRT_2 - s - depth;
+    let left = -0.1 + s * ((PI / 8.0).tan().recip() - 1.0);
+    let card = |x: f64, y: f64| [x, y, 0.2];
+    z_motion(
+        PI,
+        vec![poly(
+            0,
+            &[at_one(0.0, 0.5), at_one(-0.1, 0.4), at_one(0.1, 0.4)],
+        )],
+        vec![poly(
+            100,
+            &[
+                card(left, bottom),
+                card(left + 0.37, bottom),
+                card(left + 0.37, bottom + 0.25),
+                card(left, bottom + 0.25),
+            ],
+        )],
+    )
+}
+
+/// Where the shrunk tip of [`corner_grazing_in_its_plane`] crosses the card's
+/// shrunk bottom edge, going in and coming out.
+fn graze_ends(depth: f64) -> [f64; 2] {
+    let tip = 0.5 - FOLD.shrink * std::f64::consts::SQRT_2;
+    let half = PI / 2.0 - (1.0 - depth / tip).asin();
+    [1.0 - half, 1.0 + half]
+}
+
+#[test]
+fn a_graze_in_its_own_plane_crosses_however_little_paper_it_shares() {
+    // In a plane the paper shares, paper crosses where the shrunk footprints
+    // share paper of any area: the fold stops where the shrunk tip first
+    // meets the card's shrunk edge, edge on. A tip that stops short of it,
+    // shrunk, does not cross.
+    let tol = crate::compare::sample_tolerances(&FOLD);
+    for (depth, stops) in [(1.3e-9f64.sqrt(), true), (1e-6, true), (-1e-7, false)] {
+        let [enter, leave] = graze_ends(depth);
+        let label = format!("graze {depth:e} deep");
+        for (label, motion) in framed(&label, corner_grazing_in_its_plane(depth), 79) {
+            if stops {
+                let stop = assert_stops(&motion, &FOLD, enter, 1e-9, &label);
+                let pair = CrossingPair {
+                    moving: 0,
+                    stationary: 100,
+                    start: Start::EdgeOn,
+                };
+                assert_eq!(stop.pairs, vec![pair], "{label}");
+            } else {
+                assert_eq!(crossing(&motion, &FOLD), None, "{label}");
+            }
+            // Paper in one plane never touches genuinely.
+            assert_eq!(touch(&motion, &FOLD), None, "{label}");
+            crate::assert_samples_agree_in(&motion, &label, &FOLD);
+            assert_samples_agree(&motion, &label);
+        }
+        let motion = corner_grazing_in_its_plane(depth);
+        let seen = |phi: f64| oracle::seen_at(&motion, 0, 0, phi, &tol);
+        let shared = |phi: f64| oracle::seen_unbarred_at(&motion, 0, 0, phi, &tol);
+        let quarters = [0.5 * (enter + 1.0), 0.5 * (1.0 + leave)];
+        if depth > 0.0 {
+            // Sampling (its own shrink and clip) sees the paper shared at the
+            // quarters, under Edit's area bar of 1e-9 there (flush with it).
+            for phi in quarters {
+                assert_eq!(seen(phi), Some(Seen::Flush), "{depth:e} at {phi}");
+                assert_eq!(shared(phi), Some(Seen::Stacked), "{depth:e} at {phi}");
+            }
+        }
+        // The deepest graze shares 1.3e-9 at φ = 1, past the bar, but only
+        // between the quarters, where a bar read at the walk's footprint
+        // tests saw 0.56 of that and found no crossing. The next shares at
+        // most 1e-12, a thousandth of the bar.
+        let stacked = |yes: bool| Some(if yes { Seen::Stacked } else { Seen::Flush });
+        assert_eq!(seen(1.0), stacked(depth > 1e-5), "{depth:e}");
+        assert_eq!(shared(1.0), stacked(depth > 0.0), "{depth:e}");
+    }
 }
 
 /// Two cards in planes each leaning `lean` off perpendicular to the axis, in

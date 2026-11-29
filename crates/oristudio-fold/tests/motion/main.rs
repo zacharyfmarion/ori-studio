@@ -29,7 +29,9 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use oristudio_fold::State;
-use oristudio_fold::motion::{Motion, Polygon, Span, Start, Tolerances, Trace, Verdict, check};
+use oristudio_fold::motion::{
+    ContactClass, Motion, Polygon, Span, Start, Tolerances, Trace, Verdict, check, trace,
+};
 use oristudio_fold::random::{Outcome, Rng, Sequence};
 
 use compare::Tally;
@@ -216,6 +218,125 @@ fn shuffled(motion: &Motion, rng: &mut Rng) -> Motion {
     shuffle(&mut out.moving, rng);
     shuffle(&mut out.stationary, rng);
     out
+}
+
+/// The same paper under other names, met in another order: the ids renamed
+/// by a permutation drawn from `rng`, then the lists shuffled.
+fn renamed(motion: &Motion, rng: &mut Rng) -> Motion {
+    let mut ids: Vec<u32> = motion
+        .moving
+        .iter()
+        .chain(&motion.stationary)
+        .map(|p| p.id)
+        .collect();
+    for k in (1..ids.len()).rev() {
+        ids.swap(k, rng.below(k + 1));
+    }
+    let mut out = motion.clone();
+    for (p, id) in out
+        .moving
+        .iter_mut()
+        .chain(out.stationary.iter_mut())
+        .zip(ids)
+    {
+        p.id = id;
+    }
+    shuffled(&out, rng)
+}
+
+/// The touch by [`oristudio_fold::motion::Touch`]'s rule, read off a trace:
+/// every pair's first genuine contact up to the crossing, those within
+/// `tol.angle` of the first of them, and of those the smallest ids. Also how
+/// many tie, and whether the earliest of them by its bits has other ids.
+fn touch_by_the_rule(traced: &Trace, tol: &Tolerances) -> (Option<(u32, u32)>, usize, bool) {
+    let until = traced
+        .verdict
+        .crossing
+        .as_ref()
+        .map_or(f64::INFINITY, |c| c.angle + tol.angle);
+    let firsts: Vec<(f64, (u32, u32))> = traced
+        .pairs
+        .iter()
+        .filter_map(|p| {
+            p.contacts
+                .iter()
+                .filter(|c| c.class == ContactClass::Genuine)
+                .map(|c| c.angle)
+                .min_by(f64::total_cmp)
+                .map(|angle| (angle, (p.moving, p.stationary)))
+        })
+        .filter(|&(angle, _)| angle <= until)
+        .collect();
+    let Some(first) = firsts.iter().map(|f| f.0).min_by(f64::total_cmp) else {
+        return (None, 0, false);
+    };
+    let tied: Vec<(f64, (u32, u32))> = firsts
+        .into_iter()
+        .filter(|f| f.0 <= first + tol.angle)
+        .collect();
+    let by_ids = tied.iter().map(|f| f.1).min();
+    let by_bits = tied
+        .iter()
+        .min_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)))
+        .map(|f| f.1);
+    (by_ids, tied.len(), by_bits != by_ids)
+}
+
+#[test]
+fn pairs_touching_together_report_the_smallest_ids_whatever_the_last_bits() {
+    // A grid state stacks coincident layers, each its own isometry's image of
+    // the same paper, so a fold of every layer on a side past a standing
+    // stack first touches many pairs at one angle, apart in the last bits
+    // only. The touch is the pair with the smallest ids among them: as built,
+    // shuffled, rigidly moved (other last bits), and with the polygons
+    // renamed and reordered, as a permuted state would give them.
+    let mut motions: Vec<Motion> = Vec::new();
+    for (n, both) in [(4, false), grid_for(100)] {
+        let state = grid_state(n, both).expect("a grid");
+        for i in 0..8u64 {
+            let mut rng = Rng::new(0x70c4 ^ ((n as u64) << 8) ^ i);
+            if let Some(real) = stress_motion(&state, &mut rng, 200) {
+                motions.push(real.motion);
+            }
+        }
+    }
+    let (mut tied, mut by_bits) = (0, 0);
+    for (i, motion) in motions.iter().enumerate() {
+        let mut rng = Rng::new(0x5eed ^ i as u64);
+        let other_names = renamed(motion, &mut rng);
+        let variants = [
+            motion.clone(),
+            shuffled(motion, &mut rng),
+            cases::rigidly_moved(motion, 0x3d00 ^ i as u64),
+            other_names.clone(),
+            cases::rigidly_moved(&other_names, 0x3e00 ^ i as u64),
+        ];
+        let mut found = Vec::new();
+        for (v, variant) in variants.iter().enumerate() {
+            let traced = trace(variant, &FOLD).expect("traced");
+            let checked = check(variant, &FOLD).expect("checked");
+            assert_eq!(
+                checked.touch, traced.verdict.touch,
+                "{i}/{v}: check and trace"
+            );
+            let (rule, count, bits_differ) = touch_by_the_rule(&traced, &FOLD);
+            let reported = traced.verdict.touch.map(|t| (t.moving, t.stationary));
+            assert_eq!(reported, rule, "{i}/{v}: {count} tied");
+            tied += usize::from(count > 1);
+            by_bits += usize::from(bits_differ);
+            found.push(reported);
+        }
+        // One set of names gives one pair, in any order and any frame.
+        assert_eq!(found[0], found[1], "{i}: shuffled");
+        assert_eq!(found[0], found[2], "{i}: moved");
+        assert_eq!(found[3], found[4], "{i}: renamed and moved");
+    }
+    println!(
+        "{} motions in five forms each: {tied} with tied touches, {by_bits} whose earliest touch \
+         by its bits is another pair",
+        motions.len()
+    );
+    assert!(tied > 0 && by_bits > 0, "{tied} tied, {by_bits} by bits");
 }
 
 /// What the module's "Determinism" promises: repeated, the verdict and its

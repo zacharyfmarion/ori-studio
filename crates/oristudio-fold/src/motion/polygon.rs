@@ -185,7 +185,9 @@ impl Prepared {
 /// line where it cuts the plane perpendicular to the axis) passes within
 /// `band` of the axis. That distance is `|n_z z − offset| / |n_xy|`, linear in
 /// `z` up to the common factor, so the polygon's lowest and highest heights
-/// decide it.
+/// decide it, and a plane meeting the axis at the polygon's middle height may
+/// tilt off the axis's direction by about `2 band` over the polygon's height
+/// (`|n_z| / |n_xy|` at most that) and still contain it.
 ///
 /// Measured along the polygon, never from the point that names the axis: a
 /// plane tilted off the axis's direction is a distance from the axis that

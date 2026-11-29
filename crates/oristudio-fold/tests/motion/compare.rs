@@ -13,13 +13,17 @@
 //! - **Short span**: a span with no pose inside it, confirmed by the oracle at
 //!   its middle and at its deep point. Split by whether its start and end are
 //!   one feature's two roots (a dip: a near-tangency) or two features (a brief
-//!   real crossing the poses step over).
+//!   real crossing the poses step over). In a plane the paper shares, a span
+//!   no pose falls in is confirmed at its deep point, the oracle seeing the
+//!   paper shared once its area bar is taken away.
 //! - **Band**: a pose inside a span that the oracle sees clear, but crossing
 //!   once its shrink is taken away: the paper crosses by less than the band
 //!   there, near a span's end. In a plane the paper shares (a span in a
 //!   stretch where the planes coincide), a pose the oracle sees flush but
-//!   stacked once its area bar is taken away: the span starts where the
-//!   footprints meet, and the paper they share passes the bar a little later.
+//!   stacked once its area bar is taken away: the detector takes shared
+//!   paper of any area there as a crossing, and the oracle's stacked paper is
+//!   Edit's, over the bar. For the same reason a pair the detector has
+//!   sliding is compared with the oracle's start read without its bar.
 //! - **Shallow run**: poses the oracle sees crossing, all shallower than the
 //!   depth band, with no span: a touch both call a touch.
 //! - **Tangency**: a genuine contact with no span through it (touches, does
@@ -91,6 +95,9 @@ pub struct Tally {
     /// Spans where planes come to coincide, across a stretch, over paper the
     /// footprints already share.
     pub face_on_stretches: u64,
+    /// Spans in a plane the paper shares that no pose falls in, confirmed at
+    /// their deep point with no area bar.
+    pub short_in_plane: u64,
     pub sliding_pairs: u64,
     /// Crossings the oracle found between poses by bisection, inside spans.
     pub stepped_crossings: u64,
@@ -137,6 +144,7 @@ impl Tally {
         self.pass_throughs_unconfirmed += other.pass_throughs_unconfirmed;
         self.edge_on_spans += other.edge_on_spans;
         self.face_on_stretches += other.face_on_stretches;
+        self.short_in_plane += other.short_in_plane;
         self.sliding_pairs += other.sliding_pairs;
         self.stepped_crossings += other.stepped_crossings;
         self.shallow_through += other.shallow_through;
@@ -167,8 +175,8 @@ impl Tally {
              band poses, {} shallow runs; tangencies {} ({} at the start, {} at the end; {} \
              motions touch mid-turn before crossing); coplanar: {} face-on instants ({} flipped, \
              {} stacked at a pose, {} at the instant only), {} edge-on spans, {} face-on \
-             stretches, {} sliding pairs; {} stepped crossings, {} shallow sweeps through; first \
-             crossing: {} agree, {} short, \
+             stretches, {} in-plane spans no pose falls in, {} sliding pairs; {} stepped \
+             crossings, {} shallow sweeps through; first crossing: {} agree, {} short, \
              {} band, {} disagree; bugs: {} sampled-only, {} unsampled, {} unexplained starts, \
              {} unconfirmed short spans, {} unconfirmed tangencies, {} unconfirmed instants",
             self.motions,
@@ -192,6 +200,7 @@ impl Tally {
             self.pass_throughs_instant,
             self.edge_on_spans,
             self.face_on_stretches,
+            self.short_in_plane,
             self.sliding_pairs,
             self.stepped_crossings,
             self.shallow_through,
@@ -417,22 +426,24 @@ pub fn tally(
                     tally.stepped_crossings += 1;
                 }
             }
-            // Coplanar poses sharing paper, strictly inside the turn.
-            let start_stacked = stacked.first() == Some(&0);
+            // Coplanar poses sharing paper, strictly inside the turn. Across a
+            // stretch the detector takes shared paper of any area, so whether
+            // the paper is stacked at the start is read without the area bar.
             if opening.is_some() {
-                if sliding != start_stacked {
+                let start_shares = stacked.first() == Some(&0) || stacked_unbarred_at(m, s, 0.0);
+                if sliding != start_shares {
                     agree = false;
                     tally.sampled_only.push(disagreement(
                         m,
                         s,
                         0.0,
                         format!(
-                            "{label}: detector sliding {sliding}, oracle stacked at the start \
-                             {start_stacked}"
+                            "{label}: detector sliding {sliding}, oracle sharing paper at the \
+                             start {start_shares}"
                         ),
                     ));
                 }
-                tally.sliding_pairs += u64::from(sliding && start_stacked);
+                tally.sliding_pairs += u64::from(sliding && start_shares);
             }
             for &k in stacked.iter().filter(|&&k| k > 0 && k < poses) {
                 let phi = sampled.angle(theta, k);
@@ -522,6 +533,27 @@ pub fn tally(
                     }
                 }
                 if !crosses_here {
+                    // In a plane the paper shares, a span no pose falls in:
+                    // the oracle must see the paper shared at its deep point
+                    // (where the detector found it shared), with no area bar.
+                    if inside.is_empty() {
+                        let at = sp.deep_at.unwrap_or(0.5 * (sp.start + sp.end));
+                        if stacked_unbarred_at(m, s, at) {
+                            tally.short_in_plane += 1;
+                        } else {
+                            agree = false;
+                            tally.unsampled.push(disagreement(
+                                m,
+                                s,
+                                at,
+                                format!(
+                                    "{label}: span [{:.12}, {:.12}] ({:?}) in a shared plane, \
+                                     where the oracle sees no paper shared",
+                                    sp.start, sp.end, sp.how
+                                ),
+                            ));
+                        }
+                    }
                     continue;
                 }
                 // A crossing that never got deeper than the band must have

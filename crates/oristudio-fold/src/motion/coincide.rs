@@ -12,10 +12,11 @@
 //!
 //! An arc across which the moving paper moves no farther than the contact
 //! band is an *instant*: the planes pass through each other there, and paper
-//! they share at it passes through face on ([`passes_through`]). A wider arc
-//! is a *stretch*, which needs both planes nearly perpendicular to the axis:
-//! the moving paper turns in their common plane, and its footprint is swept
-//! across each part of the stretch where the offset bar holds too
+//! they share at it passes through face on ([`passes_through`]). It stands at
+//! a turn of its arc at which Edit's whole test holds ([`instant_in`]). A
+//! wider arc is a *stretch*, which needs both planes nearly perpendicular to
+//! the axis: the moving paper turns in their common plane, and its footprint
+//! is swept across each part of the stretch where the offset bar holds too
 //! ([`in_plane`]).
 
 use std::f64::consts::{PI, TAU};
@@ -314,7 +315,9 @@ fn instant_in(
 }
 
 /// At a coincidence of the planes, the moving polygon turned onto the
-/// stationary one shares paper with it: it passes through face on.
+/// stationary one shares paper with it, more than Edit's area bar: it passes
+/// through face on. One footprint test at the instant itself, so the bar is
+/// read where it applies, never between readings.
 pub(super) fn passes_through(a: &Prepared, b: &Prepared, at: f64, tol: &Tolerances) -> bool {
     let (s, c) = at.sin_cos();
     let turned: Vec<P3> = a.pts.iter().map(|&p| rot(p, c, s)).collect();
@@ -325,8 +328,8 @@ pub(super) fn passes_through(a: &Prepared, b: &Prepared, at: f64, tol: &Toleranc
 /// their planes coincide.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum InPlane {
-    /// Sharing paper as the turn starts: a stacked layer sliding over
-    /// another, which the layer order decides.
+    /// The shrunk footprints share paper as the turn starts: a stacked layer
+    /// sliding over another, which the layer order decides.
     Sliding,
     /// Where it comes to share paper, by start: edge on where the footprints
     /// meet inside the stretch, face on where the planes come to coincide
@@ -338,19 +341,25 @@ pub(super) enum InPlane {
 /// their planes coincide, judged by their footprints in `b`'s plane, each
 /// shrunk by `tol.shrink`.
 ///
-/// The paper they share can appear, vanish or change shape only where a
-/// corner of one shrunk footprint crosses an edge line of the other's: a
-/// moving corner meeting the plane through a stationary edge across its
-/// polygon, or a stationary corner meeting the turned plane through a moving
-/// edge, `a cos φ + b sin φ + c = 0` once more. One footprint test per piece
-/// between those turns decides the piece. The lines are the polygons' own
-/// edges moved in by the shrink, never the edges of a ring already cut (see
-/// `planar`).
+/// Paper crosses paper here where the shrunk footprints share paper, of any
+/// area: the interiors' rule in a plane the paper shares, as a crossing
+/// elsewhere takes a shared chord of any length. The paper they share can
+/// appear, vanish or change shape only where a corner of one shrunk
+/// footprint crosses an edge line of the other's: a moving corner meeting the
+/// plane through a stationary edge across its polygon, or a stationary corner
+/// meeting the turned plane through a moving edge, `a cos φ + b sin φ + c = 0`
+/// once more. So one footprint test per piece between those turns decides the
+/// piece, exactly. The lines are the polygons' own edges moved in by the
+/// shrink, never the edges of a ring already cut (see `planar`).
 ///
-/// A run of pieces sharing paper is a span when somewhere it shares more than
-/// `tol.area` (Edit's touching-against-stacked bar), and starts where the run
-/// does: where the footprints meet, not where the paper they share passes
-/// the bar.
+/// Edit's area bar is not asked here. Whether the shared paper passes it has
+/// no such root, and read at the tests' turns it missed a graze whose shared
+/// paper passed the bar only between two of them (the named test
+/// `a_graze_in_its_own_plane_crosses_however_little_paper_it_shares`).
+///
+/// A run of pieces sharing paper is a span, and starts where the run does:
+/// where the footprints meet, or where the stretch starts over paper they
+/// already share.
 pub(super) fn in_plane(
     a: &Prepared,
     b: &Prepared,
@@ -362,16 +371,16 @@ pub(super) fn in_plane(
     // Edit's test holds across the whole stretch ([`coincidences`]); it is
     // asked again here only so that a turn rounding puts past the stretch's
     // end is never judged as coplanar paper.
-    let shared = |phi: f64| {
+    let shares = |phi: f64| {
         let (s, c) = phi.sin_cos();
         if !statics::coplanar(a, b, c, s, tol) {
-            return 0.0;
+            return false;
         }
         let turned: Vec<P3> = a.pts.iter().map(|&p| rot(p, c, s)).collect();
-        shared_area(&turned, &b.pts, b.normal, tol)
+        shared_area(&turned, &b.pts, b.normal, tol) > 0.0
     };
     stats.footprint_tests += 1;
-    if lo <= 0.0 && shared(0.0) > tol.area {
+    if lo <= 0.0 && shares(0.0) {
         return InPlane::Sliding;
     }
     let mut cuts = vec![lo, hi];
@@ -401,9 +410,8 @@ pub(super) fn in_plane(
         let (from, to) = (cuts[k], cuts[k + 1]);
         let mid = 0.5 * (from + to);
         stats.footprint_tests += 1;
-        let area = shared(mid);
-        if area > 0.0 {
-            let span = run.get_or_insert(Span {
+        if shares(mid) {
+            run.get_or_insert(Span {
                 start: from,
                 end: to,
                 how: if from == lo && lo > 0.0 {
@@ -411,17 +419,14 @@ pub(super) fn in_plane(
                 } else {
                     Start::EdgeOn
                 },
-                deep_at: None,
-            });
-            span.end = to;
-            if area > tol.area && span.deep_at.is_none() {
-                span.deep_at = Some(mid);
-            }
+                deep_at: Some(mid),
+            })
+            .end = to;
         } else {
-            spans.extend(run.take().filter(|s| s.deep_at.is_some()));
+            spans.extend(run.take());
         }
     }
-    spans.extend(run.take().filter(|s| s.deep_at.is_some()));
+    spans.extend(run.take());
     InPlane::Spans(spans)
 }
 
