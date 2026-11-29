@@ -409,6 +409,87 @@ mod tests {
         assert_eq!(seed(SeedKind::Wall, true).edges(), vec![EdgeId(2)]);
     }
 
+    /// The 3D fold's own refusals have the plan's codes and name what they
+    /// fail on; the flat code's, with their fixes, keep theirs.
+    #[test]
+    fn the_folds_refusals_have_the_plans_codes() {
+        let (e, f, g) = (EdgeId(9), FaceId(4), FaceId(2));
+        let cases = [
+            (
+                SpatialRefusal::PaperHeld {
+                    edge: e,
+                    faces: [f, g],
+                },
+                "fold_paper_held",
+            ),
+            (
+                SpatialRefusal::FoldsPastFlat {
+                    edge: e,
+                    from: 900_000_000,
+                    to: 2_000_000_000,
+                },
+                "folds_past_flat",
+            ),
+            (
+                SpatialRefusal::SweepsThroughPaper {
+                    turn: 900_000_000,
+                    faces: [f, g],
+                },
+                "fold_sweeps_through_paper",
+            ),
+            (
+                SpatialRefusal::EdgeOnContact { faces: [f, g] },
+                "edge_on_contact",
+            ),
+            (
+                SpatialRefusal::StandingPaperPierces {
+                    edge: e,
+                    faces: [f, g],
+                },
+                "standing_paper_pierces",
+            ),
+            (SpatialRefusal::InvalidTurn { units: 0 }, "invalid_turn"),
+            (
+                SpatialRefusal::TuckNeedsFlatLanding,
+                "tuck_needs_flat_landing",
+            ),
+            (
+                SpatialRefusal::CreaseNotFound { point: [0.5, 0.5] },
+                "crease_not_found",
+            ),
+        ];
+        for (refusal, code) in cases {
+            assert_eq!(refusal.code(), code);
+            let named_faces = !matches!(
+                refusal,
+                SpatialRefusal::FoldsPastFlat { .. }
+                    | SpatialRefusal::InvalidTurn { .. }
+                    | SpatialRefusal::TuckNeedsFlatLanding
+                    | SpatialRefusal::CreaseNotFound { .. }
+            );
+            let faces = if named_faces { vec![g, f] } else { Vec::new() };
+            assert_eq!(refusal.faces(), faces, "{code}");
+            let named_edge = matches!(
+                refusal,
+                SpatialRefusal::PaperHeld { .. }
+                    | SpatialRefusal::FoldsPastFlat { .. }
+                    | SpatialRefusal::StandingPaperPierces { .. }
+            );
+            let edges = if named_edge { vec![e] } else { Vec::new() };
+            assert_eq!(refusal.edges(), edges, "{code}");
+        }
+        let flat = Refused {
+            refusal: FoldRefusal::NothingStays,
+            fixes: vec![Fix::OppositeDirection],
+        };
+        let refused = SpatialRefused::from(flat);
+        assert_eq!(refused.code(), "nothing_stays");
+        assert_eq!(refused.fixes, vec![Fix::OppositeDirection]);
+        let not_in_plane = SpatialRefused::from(FoldRefusal::NotInPlane { point: [0.1, 0.2] });
+        assert_eq!(not_in_plane.code(), "not_in_plane");
+        assert!(not_in_plane.fixes.is_empty());
+    }
+
     /// A plane's refusal is `plane_order` only when its layer order breaks a
     /// rule; the flat engine's other checks on a plane keep their own codes,
     /// and name the faces they name.

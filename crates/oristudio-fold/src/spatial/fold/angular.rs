@@ -130,8 +130,8 @@ pub(super) fn first_stop<L: Layers>(
 }
 
 /// The footprint of the face of Π at position `f` on Π's moving side
-/// (`moving_side`) or its stationary side: its image there, from the
-/// closure's pieces or clipped to that side, in `(t, r)`.
+/// (`moving_side`) or its stationary side: its image clipped to that side,
+/// in `(t, r)`.
 fn plane_footprint<L: Layers>(
     layers: &L,
     analysis: &Analysis,

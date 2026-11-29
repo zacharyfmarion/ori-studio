@@ -55,6 +55,7 @@ mod parent;
 mod turn;
 
 use oristudio_geometry::{Line, convex};
+use serde::Serialize;
 
 use crate::fold::closure::{self, Closure};
 use crate::fold::layers::Layers;
@@ -209,7 +210,7 @@ pub struct SpatialFolded {
 }
 
 /// What a 3D fold did.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SpatialFoldReport {
     /// What the flat kernel reports of a fold, read in Π: the line folded
     /// along after snapping, in Π's frame, and its moving side; the direction
@@ -237,7 +238,7 @@ pub struct SpatialFoldReport {
 /// A hinge a 3D fold turned: its crease in the landed state, and its signed
 /// angle before and after, in 1e-7° units, valley positive (Edit's and
 /// FOLD's sign). A crease the fold made starts at 0.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Hinge {
     pub edge: EdgeId,
     pub from: i64,
@@ -274,11 +275,11 @@ impl FoldParent<'_> {
 
     /// Changing a fold that stands (plan, "Changing a fold that stands"):
     /// the fold along the crease whose sheet segment holds `at`, moving the
-    /// paper on the side of it where the face at `on` lies, in that face's
-    /// plane, until the crease's signed angle is `target` (1e-7° units,
-    /// valley positive, as Edit and FOLD measure it; 0 unfolds it). The
-    /// turn it takes is the difference, so a fold stored this way is
-    /// resolved to a turn on replay.
+    /// flap the face at `on` belongs to (the flap clicked, with what its
+    /// closure takes along), until the crease's signed angle is `target`
+    /// (1e-7° units, valley positive, as Edit and FOLD measure it; 0
+    /// unfolds it). The turn it takes is the difference, so a fold stored
+    /// this way is resolved to a turn on replay.
     pub fn crease_fold(
         self,
         on: Point,
@@ -358,7 +359,8 @@ impl FoldParent<'_> {
             } else {
                 Letter::Mountain
             };
-            Ok(SpatialFold::new(on, line, side, letter, turn))
+            Ok(SpatialFold::new(on, line, side, letter, turn)
+                .with_seed(Seed::Flaps { at: vec![on] }))
         })
     }
 

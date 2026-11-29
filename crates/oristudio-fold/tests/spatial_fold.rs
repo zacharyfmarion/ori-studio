@@ -278,6 +278,28 @@ fn a_fold_that_stands_is_set_to_a_target_angle() {
     }
 }
 
+/// A fresh fold turns its new crease by the whole turn, so past a half turn
+/// it would fold past flat: refused, naming the crease and the angles. The
+/// paper it would sweep through is the moving face's own stationary piece,
+/// which only the hinge sees.
+#[test]
+fn a_fresh_fold_past_a_half_turn_folds_past_flat() {
+    let flat = square();
+    let op = SpatialFold::new([0.75, 0.5], x_eq(0.5), Side::Positive, Valley, turn(200.0));
+    let refusal = refused(FoldParent::Flat(&flat), &op, "200°");
+    let SpatialRefusal::FoldsPastFlat { edge, from, to } = refusal.refusal else {
+        panic!("{refusal:?}");
+    };
+    assert_eq!((from, to), (0, units(200.0)));
+    assert!(
+        flat.crease(edge).is_none(),
+        "the crease the fold would make"
+    );
+    assert_eq!(refusal.code(), "folds_past_flat");
+    // The other way it folds past flat just as far.
+    assert!(refusal.fixes.is_empty(), "{:?}", refusal.fixes);
+}
+
 /// D4: the letter is read on the reference face's front. Seen turned over,
 /// a valley the viewer makes turns the paper toward the viewer, at −z, and
 /// is a mountain on a front that looks up; a full turn of it routes back to
@@ -600,6 +622,51 @@ fn two_edges_folded_in_from_facing_walls_meet_in_one_plane() {
         .side(r, l, dot(nl, nr) > 0.0)
         .unwrap_or_else(|| panic!("the tops are not ordered"));
     assert_eq!(r_on_l_front, nl[2] > 0.0, "the right top lies above");
+}
+
+/// "Everything would move" is the whole state's to refuse: a line beside a
+/// standing flap, off its paper, with the flap on its moving side, drags the
+/// base along across the hinge, and nothing stays.
+#[test]
+fn a_fold_that_moves_everything_is_refused_over_the_whole_state() {
+    let raised = raised_half(Valley, 90.0);
+    let parent = FoldParent::Spatial(&raised);
+    let on = [0.75, 0.5];
+    let (hinge, side) = plane_line(parent, on, [0.5, 0.2], [0.5, 0.8], on);
+    // Moved off the flap by 0.1, the flap still on its moving side.
+    let shift = if side == Side::Positive { -0.1 } else { 0.1 };
+    let beside = Line::new(hinge.n, hinge.d + shift).unwrap_or_else(|| unreachable!());
+    let refusal = refused(parent, &op_in(on, (beside, side), Valley, 30.0), "beside");
+    assert_eq!(refusal.code(), "nothing_stays");
+}
+
+/// A full fold on the table of a 3D state lands flat in its plane while the
+/// strip still stands: its new crease's letter is the order's, its paper
+/// lies on the base, and a tuck over the layer it lands on lands the same
+/// state.
+#[test]
+fn a_full_fold_on_the_table_of_a_3d_state_lands_flat_in_its_plane() {
+    let standing = raised_strip(0.75, true, Valley, 90.0);
+    let parent = FoldParent::Spatial(&standing);
+    let op = SpatialFold::new([0.1, 0.5], x_eq(0.25), Side::Negative, Valley, Turn::FULL);
+    let landed = folded(parent, &op, "a full fold on the table");
+    let created = landed.report.fold.created.clone();
+    let state = spatial(landed, "a full fold on the table");
+    assert!(near(at(&state, [0.1, 0.5]), [0.4, 0.5, 0.0], 1e-12));
+    let chord = state
+        .parts()
+        .creases
+        .iter()
+        .find(|c| created.contains(&c.id))
+        .unwrap_or_else(|| unreachable!());
+    assert_eq!(chord.kind, CreaseKind::Folded(Valley));
+    assert_eq!(state.parts().open.len(), 1, "the strip still stands");
+    let tucked = op.with_placement(Placement::Over { at: [0.5, 0.5] });
+    let tucked = spatial(folded(parent, &tucked, "tucked"), "tucked");
+    assert_eq!(
+        format!("{:?}", tucked.parts()),
+        format!("{:?}", state.parts())
+    );
 }
 
 // ---------------------------------------------------------------------------
