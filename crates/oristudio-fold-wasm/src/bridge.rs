@@ -295,6 +295,19 @@ impl Bridge {
             .into())
     }
 
+    /// How far a valley or mountain op's located fold can turn each way, on
+    /// a flat or a 3D state: the slider's whole range, its detent and what
+    /// is in the way, one run of the motion check per way
+    /// (`crate::spatial::reach`).
+    pub fn reach(
+        &self,
+        state: u32,
+        op: &Op,
+        choices: &Choices,
+    ) -> Result<Outcome<crate::spatial::reach::Reached>, BridgeError> {
+        crate::spatial::reach::reach(self.state(state)?, op, choices)
+    }
+
     /// One step from the state `state`, landing a new one under a new
     /// handle. The parent stays held. See `crate::spatial` for what a
     /// valley or mountain short of flat, and every op on a 3D parent, does.

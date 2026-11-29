@@ -66,6 +66,8 @@ import {
 } from '../fold/engine/foldEngineCrimpTuckCalls';
 import type { FoldEngineCrimpOp, FoldEngineTuckOp } from '../fold/engine/foldEngineCrimpTuckWire';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from '../fold/engine/foldEngineIoCalls';
+import { createFoldEngineReachCalls, type FoldEngineReachCalls } from '../fold/engine/foldEngineReachCalls';
+import type { FoldReached } from '../fold/engine/foldEngineReachWire';
 import { createFoldEngineSinkCalls, type FoldEngineSinkCalls } from '../fold/engine/foldEngineSinkCalls';
 import type {
   FoldEngineSinkOp,
@@ -115,8 +117,9 @@ import type {
 } from '../fold/engine/foldEngineWire';
 import { flatSceneOf } from '../fold/engine/foldEngineWire';
 
-/** The step calls, the io calls, the compound question and each compound family's own calls, over one engine. */
+/** The step calls, the reach, the io calls, the compound question and each compound family's own calls, over one engine. */
 type FoldWorkerCalls = FoldEngineCalls &
+  FoldEngineReachCalls &
   FoldEngineIoCalls &
   FoldEngineCompoundCalls &
   FoldEngineCrimpTuckCalls &
@@ -137,6 +140,7 @@ function ensureReady(): Promise<FoldWorkerCalls> {
     const engine = new FoldEngine();
     return {
       ...createFoldEngineCalls(engine),
+      ...createFoldEngineReachCalls(engine),
       ...createFoldEngineIoCalls(engine),
       ...createFoldEngineCompoundCalls(engine),
       ...createFoldEngineCrimpTuckCalls(engine),
@@ -387,6 +391,15 @@ const api = {
   /** The pinch length a partial precrease's tool offers on the state's sheet. */
   async defaultPinchLength(state: number): Promise<number> {
     return call((calls) => calls.defaultPinchLength(state));
+  },
+
+  /**
+   * How far a valley or mountain fold can turn each way from `state`
+   * (`fold/engine/foldEngineReachCalls.ts`): the fold angle control's range,
+   * its detent and what is in the way, one run of the motion check per way.
+   */
+  async reach(state: number, op: FoldEngineOp, choices?: FoldChoices): Promise<FoldEngineOutcome<FoldReached>> {
+    return call((calls) => calls.reach(state, op, choices));
   },
 
   // Import CP, Edit's folded figure, Send to Edit and the FOLD export
