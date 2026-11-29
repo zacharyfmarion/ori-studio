@@ -20,8 +20,9 @@ use std::collections::BTreeMap;
 
 use oristudio_fold::random::{Op, Outcome, Sequence};
 use oristudio_fold::{
-    CreaseKind, Direction, FoldParent, FoldRefusal, Normalised, Placement, PlainFold, Seed, Sheet,
-    Side, SpatialFold, SpatialRefusal, SpatialRefused, StartSide, State, Turn, UpSide,
+    ClosurePolicy, CreaseKind, Direction, Fix, FoldParent, FoldRefusal, Hinge, Normalised,
+    Placement, PlainFold, Seed, Sheet, Side, SpatialFold, SpatialRefusal, SpatialRefused,
+    SpatialState, StartSide, State, Turn, UpSide,
 };
 use oristudio_geometry::Line;
 use spatial_support::*;
@@ -102,6 +103,175 @@ fn a_fold_that_stands_is_set_to_a_target_angle() {
     }
 }
 
+/// A fold that stands turns the flap clicked, from whichever of its faces:
+/// the crease's face in that flap reads the turn's sign. The square,
+/// precreased at x = 0.25, with its right half folded flat over its left:
+/// the bend at x = 0.5 set to 90° from either face of the left half swings
+/// the left half down off the right one, the same fold both times, and from
+/// the right half it lifts the right half. Each sets the bend to 90°.
+#[test]
+fn a_fold_that_stands_turns_the_flap_clicked_from_any_of_its_faces() {
+    let creased = square()
+        .precrease(&PlainFold::new(
+            x_eq(0.25),
+            Side::Positive,
+            Direction::Valley,
+        ))
+        .unwrap_or_else(|e| panic!("{e}"))
+        .state;
+    let bent = creased
+        .fold(&PlainFold::new(
+            x_eq(0.5),
+            Side::Positive,
+            Direction::Valley,
+        ))
+        .unwrap_or_else(|e| panic!("{e}"))
+        .state;
+    let bend = bent
+        .creases()
+        .iter()
+        .find(|c| c.kind.is_folded())
+        .map(|c| c.id)
+        .unwrap_or_else(|| unreachable!());
+    let parent = FoldParent::Flat(&bent);
+    let left = vec![
+        support::face(&bent, [0.1, 0.5]),
+        support::face(&bent, [0.4, 0.5]),
+    ];
+    let right = vec![support::face(&bent, [0.75, 0.5])];
+    let mut swung = Vec::new();
+    for (on, moves, rises) in [
+        ([0.1, 0.5], &left, false),
+        ([0.4, 0.5], &left, false),
+        ([0.75, 0.5], &right, true),
+    ] {
+        let case = format!("clicked at {on:?}");
+        let op = parent
+            .crease_fold(on, [0.5, 0.5], units(90.0))
+            .unwrap_or_else(|e| panic!("{case}: refused as {}: {e}", e.code()));
+        let landed = folded(parent, &op, &case);
+        let mut moved = landed.report.fold.analysis.moving.clone();
+        moved.sort_unstable();
+        assert_eq!(&moved, moves, "{case}");
+        assert_eq!(
+            landed.report.hinges,
+            vec![Hinge {
+                edge: bend,
+                from: units(180.0),
+                to: units(90.0),
+            }],
+            "{case}"
+        );
+        let state = spatial(landed, &case);
+        assert_eq!(at(&state, on)[2] > 0.0, rises, "{case}");
+        swung.push(format!("{:?}", state.parts()));
+    }
+    assert_eq!(swung[0], swung[1], "the left half's faces fold it alike");
+}
+
+/// A fold that stands is refused when what its flap takes along moves the
+/// crease's other face too, so the crease would be carried and not turned.
+/// A 4 × 1 strip rolled up: the paper beyond x = 0.3 folded over the paper
+/// short of it, and its end, beyond that paper's far edge, wrapped under it
+/// and out past the bend. Opening the bend from the paper short of it
+/// pushes that paper down into the wrapped end, which takes the paper on
+/// top along; opening it from the paper on top pulls the wrapped end up
+/// into the paper short of the bend. Both are refused, naming the bend.
+#[test]
+fn a_fold_that_stands_is_refused_when_its_flap_takes_the_creases_other_face_along() {
+    let sheet = Sheet::rectangle(4.0, 1.0).unwrap_or_else(|e| panic!("{e}"));
+    let strip = State::flat(sheet, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+    let over = support::fold(
+        &strip,
+        &PlainFold::new(x_eq(0.3), Side::Positive, Direction::Valley),
+    );
+    let rolled = support::fold(
+        &over.state,
+        &PlainFold::new(x_eq(0.0), Side::Negative, Direction::Mountain),
+    )
+    .state;
+    let y = 0.125;
+    let bend = [0.3, y];
+    let edge = rolled
+        .creases()
+        .iter()
+        .find(|c| {
+            c.kind.is_folded()
+                && c.vertices
+                    .iter()
+                    .all(|v| (rolled.vertices()[v.0 as usize][0] - 0.3).abs() < 1e-12)
+        })
+        .map(|c| c.id)
+        .unwrap_or_else(|| unreachable!());
+    let parent = FoldParent::Flat(&rolled);
+    for on in [[0.15, y], [0.45, y]] {
+        let refusal = parent.crease_fold(on, bend, units(90.0)).err();
+        assert_eq!(
+            refusal.map(|e| e.refusal),
+            Some(SpatialRefusal::CreaseNotHinge { edge, point: on }),
+            "clicked at {on:?}"
+        );
+    }
+}
+
+/// A fold that stands is refused on a flap its crease is not a hinge of:
+/// the strip short of x = 0.25 folded over, its tip beyond x = 0.4 raised
+/// 90°. Clicked on the base beside the tip, the flap that would turn is the
+/// base's, which the tip's crease does not join to anything that stays, so
+/// the crease would keep its angle: refused, naming it. Clicked on the tip,
+/// the crease unfolds and the model lies flat again where it was.
+#[test]
+fn a_fold_that_stands_is_refused_on_a_flap_its_crease_does_not_hinge() {
+    let strip = square()
+        .fold(&PlainFold::new(
+            x_eq(0.25),
+            Side::Negative,
+            Direction::Valley,
+        ))
+        .unwrap_or_else(|e| panic!("{e}"))
+        .state;
+    let tip = [0.05, 0.5];
+    // The tip's front faces down, so up is a mountain on it.
+    let raise = SpatialFold::new(tip, x_eq(0.4), Side::Positive, Mountain, turn(90.0))
+        .with_seed(Seed::Flaps { at: vec![tip] });
+    let raised = spatial(
+        folded(FoldParent::Flat(&strip), &raise, "the tip raised"),
+        "the tip raised",
+    );
+    assert!(at(&raised, tip)[2] > 0.0, "the tip stands up");
+    let hinge = the_open_crease(&raised);
+    let parent = FoldParent::Spatial(&raised);
+    let beside = [0.45, 0.5];
+    let refusal = parent.crease_fold(beside, [0.1, 0.5], 0).err();
+    assert_eq!(
+        refusal.as_ref().map(|e| &e.refusal),
+        Some(&SpatialRefusal::CreaseNotHinge {
+            edge: hinge,
+            point: beside,
+        })
+    );
+    assert_eq!(refusal.map(|e| e.code()), Some("crease_not_hinge"));
+
+    let op = parent
+        .crease_fold(tip, [0.1, 0.5], 0)
+        .unwrap_or_else(|e| panic!("refused as {}: {e}", e.code()));
+    let landed = folded(parent, &op, "the tip unfolded");
+    let [unfolded] = landed.report.hinges[..] else {
+        panic!("{:?}", landed.report.hinges);
+    };
+    assert_eq!(
+        (unfolded.edge, unfolded.from.abs(), unfolded.to),
+        (hinge, units(90.0), 0)
+    );
+    let (state, rebase) = flat(landed, "the tip unfolded");
+    assert_eq!(rebase, None);
+    assert_eq!(
+        state.crease(hinge).map(|c| c.kind.is_folded()),
+        Some(false),
+        "the tip's crease is flat"
+    );
+}
+
 /// A fresh fold turns its new crease by the whole turn, so past a half turn
 /// it would fold past flat: refused, naming the crease and the angles. The
 /// paper it would sweep through is the moving face's own stationary piece,
@@ -177,8 +347,9 @@ fn the_paper_that_stayed_keeps_its_place_when_the_model_lies_flat_again() {
     }
 }
 
-/// A seed or a tuck's target on paper off the fold's plane names none of
-/// its paper: `not_in_plane`.
+/// A seed, a tuck's target or a depth pick on paper off the fold's plane
+/// names none of its paper: `not_in_plane`, with no fix. On the flap
+/// standing beyond x = 0.75, each names the base.
 #[test]
 fn a_seed_off_the_folds_plane_is_not_in_it() {
     let standing = raised_strip(0.75, true, Valley, 90.0);
@@ -186,13 +357,33 @@ fn a_seed_off_the_folds_plane_is_not_in_it() {
     let on = [0.8, 0.5];
     let line = plane_line(parent, on, [0.875, 0.2], [0.875, 0.8], [0.95, 0.5]);
     let base = [0.25, 0.5];
-    let op = op_in(on, line, Valley, 90.0).with_seed(Seed::Flaps { at: vec![base] });
-    let refusal = refused(parent, &op, "a seed on the base");
-    assert_eq!(
-        refusal.refusal,
-        SpatialRefusal::Flat(FoldRefusal::NotInPlane { point: base })
-    );
-    assert_eq!(refusal.code(), "not_in_plane");
+    let picks = [
+        (
+            "a seed on the base",
+            op_in(on, line, Valley, 90.0).with_seed(Seed::Flaps { at: vec![base] }),
+        ),
+        (
+            "a tuck over the base",
+            op_in(on, line, Valley, 180.0).with_placement(Placement::Over { at: base }),
+        ),
+        (
+            "a depth pick on the base",
+            op_in(on, line, Valley, 90.0).with_seed(Seed::Depth {
+                at: base,
+                layers: 1,
+            }),
+        ),
+    ];
+    for (case, op) in picks {
+        let refusal = refused(parent, &op, case);
+        assert_eq!(
+            refusal.refusal,
+            SpatialRefusal::Flat(FoldRefusal::NotInPlane { point: base }),
+            "{case}"
+        );
+        assert_eq!(refusal.code(), "not_in_plane", "{case}");
+        assert!(refusal.fixes.is_empty(), "{case}: {:?}", refusal.fixes);
+    }
     assert_eq!(
         parent.plane_image(on, base).err().map(|e| e.code()),
         Some("not_in_plane")
@@ -256,6 +447,93 @@ fn raised_paper_joined_to_the_piece_of_a_split_face_that_stays_is_held() {
             "{letter:?}"
         );
     }
+}
+
+/// Drag-along's admitting half (plan, "Closure in 3D": "Faces of Π reached
+/// through raised paper join, and rule (ii) runs again"). A box on a 4 × 1
+/// strip: a wall up at x = 0.3, a roof at height 0.15, a wall down at
+/// x = 0.45 and a foot on the table from x = 0.45 to 0.7, beside the base.
+/// Turning the base's paper beyond x = 0.2 up by 30°, the walls and the roof
+/// are carried, and the foot, on the table but reached only through them,
+/// joins the table's closure as a flap it added: the whole box turns with
+/// the base. A closure that may add no flap is refused, naming the foot's.
+#[test]
+fn paper_of_the_folds_plane_reached_through_raised_paper_joins_its_closure() {
+    let sheet = Sheet::rectangle(4.0, 1.0).unwrap_or_else(|e| panic!("{e}"));
+    let strip = State::flat(sheet, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+    let y = 0.125;
+    let up = SpatialFold::new([0.1, y], x_eq(0.3), Side::Positive, Valley, turn(90.0));
+    let mut boxed = spatial(
+        folded(FoldParent::Flat(&strip), &up, "the wall up"),
+        "the wall up",
+    );
+    // Each in the plane of the paper it turns from, at a sheet x.
+    for (case, on, x, toward) in [
+        ("the roof", [0.4, y], 0.45, [1.0, 0.0, 0.0]),
+        ("the wall down", [0.5, y], 0.6, [0.0, 0.0, -1.0]),
+        ("the foot", [0.7, y], 0.75, [1.0, 0.0, 0.0]),
+    ] {
+        let parent = FoldParent::Spatial(&boxed);
+        let line = plane_line(parent, on, [x, 0.05], [x, 0.2], [x + 0.05, y]);
+        let op = op_in(on, line, letter_toward(&boxed, on, toward), 90.0);
+        boxed = spatial(folded(parent, &op, case), case);
+    }
+    let foot = [0.8, y];
+    assert!(
+        near(at(&boxed, foot), [0.5, y, 0.0], 1e-12),
+        "the foot is on the table"
+    );
+    let base = [0.1, y];
+    assert_eq!(
+        position_plane(&boxed, foot),
+        position_plane(&boxed, base),
+        "the foot and the base share the table"
+    );
+
+    let parent = FoldParent::Spatial(&boxed);
+    let line = plane_line(parent, base, [0.2, 0.05], [0.2, 0.2], [0.25, y]);
+    let op = op_in(base, line, Valley, 30.0).with_seed(Seed::Flaps {
+        at: vec![[0.25, y]],
+    });
+    let landed = folded(parent, &op, "the box turned");
+    let analysis = &landed.report.fold.analysis;
+    assert_eq!(
+        (analysis.picked.clone(), analysis.added.clone()),
+        (vec![0], vec![1])
+    );
+    assert_eq!(analysis.flaps[1].faces, vec![face(&boxed, foot)]);
+    let mut carried = vec![
+        face(&boxed, [0.4, y]),
+        face(&boxed, [0.5, y]),
+        face(&boxed, [0.7, y]),
+    ];
+    carried.sort_unstable();
+    assert_eq!(landed.report.carried, carried);
+    let turned = spatial(landed, "the box turned");
+    let (s, c) = 30f64.to_radians().sin_cos();
+    assert!(near(at(&turned, foot), [0.2 + 0.3 * c, y, 0.3 * s], 1e-12));
+
+    let refusal = refused(
+        parent,
+        &op.with_closure(ClosurePolicy::Refuse),
+        "no flap added",
+    );
+    assert_eq!(
+        refusal.refusal,
+        SpatialRefusal::Flat(FoldRefusal::ClosureAddsFlaps { added: vec![1] })
+    );
+    assert!(
+        refusal
+            .fixes
+            .contains(&Fix::IncludeFlaps { flaps: vec![1] }),
+        "{:?}",
+        refusal.fixes
+    );
+}
+
+/// The plane of the face strictly containing the sheet point.
+fn position_plane(state: &SpatialState, p: Point) -> usize {
+    state.plane_of()[position(state, p)]
 }
 
 /// "Everything would move" is the whole state's to refuse: a line beside a
@@ -393,18 +671,24 @@ fn a_tuck_under_the_layer_it_lands_on_lands_the_mountain_folds_state() {
     assert_eq!(chord.kind, CreaseKind::Folded(Mountain));
 }
 
-/// A tuck needs the moving paper to land flat in its own plane: a partial
-/// turn, or paper off the plane carried along, is refused.
+/// A tuck needs the moving paper to land flat in its own plane. A tuck
+/// asked for at any turn but a full one is invalid input, with a code of its
+/// own; a full one that carries paper off the plane along is refused.
 #[test]
 fn a_tuck_needs_the_moving_paper_to_land_flat_in_its_plane() {
     let flat = square();
     let tuck = Placement::Over { at: [0.25, 0.5] };
     let op = SpatialFold::new([0.75, 0.5], x_eq(0.5), Side::Positive, Valley, turn(90.0))
         .with_placement(tuck.clone());
+    let partial = refused(FoldParent::Flat(&flat), &op, "a partial tuck");
     assert_eq!(
-        refused(FoldParent::Flat(&flat), &op, "a partial tuck").code(),
-        "tuck_needs_flat_landing"
+        partial.refusal,
+        SpatialRefusal::TuckNeedsFullTurn {
+            turn: turn(90.0).units()
+        }
     );
+    assert_eq!(partial.code(), "tuck_needs_full_turn");
+    assert!(partial.fixes.is_empty(), "{:?}", partial.fixes);
     let standing = raised_strip(0.75, true, Valley, 90.0);
     let op = SpatialFold::new([0.25, 0.5], x_eq(0.5), Side::Positive, Valley, Turn::FULL)
         .with_placement(tuck);

@@ -57,7 +57,7 @@ mod turn;
 use oristudio_geometry::{Line, convex};
 use serde::Serialize;
 
-use crate::fold::closure::{self, Closure};
+use crate::fold::closure::{self, Analysis, Closure};
 use crate::fold::layers::Layers;
 use crate::fold::line::{self, Axis};
 use crate::fold::{ClosurePolicy, FoldReport, Placement, PlainFold, ResolvedSeed, Seed};
@@ -280,11 +280,14 @@ impl FoldParent<'_> {
     /// Π's paper (inside a face, on a crease or at a vertex): what a line
     /// through anchors passes through, and what names its moving side.
     pub fn plane_image(self, on: Point, p: Point) -> Result<Point, SpatialRefused> {
-        self.with_plane(on, |_, _, layers| {
-            layers
-                .resolve(p)
-                .ok_or_else(|| FoldRefusal::NotInPlane { point: p }.into())
-        })
+        let image = match self {
+            FoldParent::Flat(state) => {
+                state.face_named(on)?;
+                state.resolve(p)
+            }
+            FoldParent::Spatial(state) => plane_at(state, on)?.1.resolve(p),
+        };
+        image.ok_or_else(|| FoldRefusal::NotInPlane { point: p }.into())
     }
 
     /// Changing a fold that stands (plan, "Changing a fold that stands"):
@@ -294,112 +297,28 @@ impl FoldParent<'_> {
     /// (1e-7° units, valley positive, as Edit and FOLD measure it; 0
     /// unfolds it). The turn it takes is the difference, so a fold stored
     /// this way is resolved to a turn on replay.
+    ///
+    /// The crease must be a hinge of that flap: one of its faces in the
+    /// flap, and the other staying when the flap turns. Otherwise turning
+    /// the flap would leave the crease as it is, and the fold is refused
+    /// ([`SpatialRefusal::CreaseNotHinge`]). The fold this returns, when it
+    /// lands, leaves the crease at `target` (at a full fold, if Edit's flat
+    /// snap takes `target` there); when it cannot be made,
+    /// [`FoldParent::fold`] refuses it with the fold's own fixes, whose
+    /// other direction turns the flap the other way, to another angle.
     pub fn crease_fold(
         self,
         on: Point,
         at: Point,
         target: i64,
     ) -> Result<SpatialFold, SpatialRefused> {
-        self.with_plane(on, |parent, reference, layers| {
-            let parts: &SpatialParts = &parent.parts;
-            let k =
-                crease_through(parts, at).ok_or(SpatialRefusal::CreaseNotFound { point: at })?;
-            let crease = &parts.creases[k];
-            // The crease's line in Π, through its faces in Π.
-            let m = parent.topology.crease_faces[k]
-                .iter()
-                .copied()
-                .find(|&f| layers.contains(f))
-                .ok_or(FoldRefusal::NotInPlane { point: at })?;
-            let iso = layers.isometries()[m];
-            let [a, b] = crease
-                .vertices
-                .map(|v| iso.apply(parts.vertices[v.index()]));
-            let line = Line::from_points(a, b)
-                .ok_or_else(|| internal(format!("crease {} has no length", crease.id)))?;
-            let on_image = layers.isometries()[reference].apply(on);
-            let side = Side::of_point(&line, on_image)
-                .ok_or(FoldRefusal::SeedNotOnMovingSide { point: on })?;
-            let full = i64::from(FoldAngle::FULL_UNITS);
-            let from = signed_units(crease, &parts.open)
-                .ok_or(SpatialRefusal::CreaseNotFound { point: at })?;
-            let delta = target - from;
-            if target.abs() > full {
-                return Err(SpatialRefusal::FoldsPastFlat {
-                    edge: crease.id,
-                    from,
-                    to: target,
-                }
-                .into());
-            }
-            let turn = u32::try_from(delta.unsigned_abs())
-                .ok()
-                .and_then(Turn::from_units)
-                .ok_or(SpatialRefusal::InvalidTurn { units: delta })?;
-            // The turn toward Π's up moves the crease's angle by s·θ, s the
-            // sign of the up-turn's axis along the crease as its face on the
-            // moving side runs along it (`land`'s hinge rule).
-            let frame = parent
-                .frame(parent.plane_of[reference])
-                .ok_or_else(|| internal("Π has no frame".to_string()))?;
-            let axis = Axis::new(&line, side);
-            let up_turn = TurnLine::new(&frame, &axis, true, turn)?;
-            // The crease's face that moves: the reference face when it is
-            // one of the two (the flap clicked), else the one of Π on the
-            // moving side.
-            let faces = &parent.topology.crease_faces[k];
-            let mover = if faces.contains(&reference) {
-                reference
-            } else {
-                faces
-                    .iter()
-                    .copied()
-                    .find(|&f| {
-                        layers.contains(f)
-                            && convex::centroid(&layers.images()[f])
-                                .is_some_and(|c| axis.distance(c) > 0.0)
-                    })
-                    .unwrap_or(m)
-            };
-            let d = ring_direction(&parts.faces, &parts.vertices, crease, mover)
-                .ok_or_else(|| internal(format!("crease {} is on no ring", crease.id)))?;
-            let along = dot(up_turn.axis, parent.poses[mover].rotate(lift(d)));
-            let toward_up = (along > 0.0) == (delta > 0);
-            let front_up = parent
-                .front_up(reference)
-                .ok_or_else(|| internal("the reference face is not in Π".to_string()))?;
-            let letter = if toward_up == front_up {
-                Letter::Valley
-            } else {
-                Letter::Mountain
-            };
-            Ok(SpatialFold::new(on, line, side, letter, turn)
-                .with_seed(Seed::Flaps { at: vec![on] }))
-        })
-    }
-
-    /// Run `then` on the parent, the reference face's position and Π's
-    /// layers.
-    fn with_plane<T>(
-        self,
-        on: Point,
-        then: impl FnOnce(&Parent<'_>, usize, &dyn PlaneRead) -> Result<T, SpatialRefused>,
-    ) -> Result<T, SpatialRefused> {
         match self {
             FoldParent::Flat(state) => {
-                let parent = Parent::flat(state);
-                let reference = state.face_named(on)?;
-                then(&parent, reference, state)
+                crease_fold_on(&Parent::flat(state), 0, state, on, at, target)
             }
             FoldParent::Spatial(state) => {
-                let parent = Parent::spatial(state);
-                let reference = state
-                    .face_at(on)
-                    .and_then(|id| state.face_position(id))
-                    .ok_or(FoldRefusal::WitnessNotInFace { point: on })?;
-                let view = &state.planes()[state.plane_of()[reference]];
-                let layers = PlaneLayers::new(state.parts(), &state.derived.topology, view);
-                then(&parent, reference, &layers)
+                let (plane, layers) = plane_at(state, on)?;
+                crease_fold_on(&Parent::spatial(state), plane, &layers, on, at, target)
             }
         }
     }
@@ -409,16 +328,7 @@ impl FoldParent<'_> {
         match self {
             FoldParent::Flat(state) => fold_on(&Parent::flat(state), 0, state, op),
             FoldParent::Spatial(state) => {
-                let reference = state
-                    .face_at(op.on)
-                    .and_then(|id| state.face_position(id))
-                    .ok_or(FoldRefusal::WitnessNotInFace { point: op.on })?;
-                let plane = state.plane_of()[reference];
-                let layers = PlaneLayers::new(
-                    state.parts(),
-                    &state.derived.topology,
-                    &state.planes()[plane],
-                );
+                let (plane, layers) = plane_at(state, op.on)?;
                 fold_on(&Parent::spatial(state), plane, &layers, op)
             }
         }
@@ -449,7 +359,9 @@ impl FoldParent<'_> {
                     | FoldRefusal::NotInPlane { .. }
             ) | SpatialRefusal::InvalidTurn { .. }
                 | SpatialRefusal::TuckNeedsFlatLanding
+                | SpatialRefusal::TuckNeedsFullTurn { .. }
                 | SpatialRefusal::CreaseNotFound { .. }
+                | SpatialRefusal::CreaseNotHinge { .. }
         );
         if depends_on_direction {
             let other = SpatialFold {
@@ -464,29 +376,130 @@ impl FoldParent<'_> {
     }
 }
 
-/// What the crease-line resolver reads of Π's layers.
-trait PlaneRead {
-    fn contains(&self, f: usize) -> bool;
-    fn images(&self) -> &[Vec<Point>];
-    fn isometries(&self) -> &[crate::isometry::Isometry];
-    fn resolve(&self, p: Point) -> Option<Point>;
+/// Π on a 3D parent, for a fold whose reference face is at `on`: its index
+/// among the planes and its layers.
+fn plane_at(state: &SpatialState, on: Point) -> Result<(usize, PlaneLayers<'_>), SpatialRefused> {
+    let reference = state
+        .face_at(on)
+        .and_then(|id| state.face_position(id))
+        .ok_or(FoldRefusal::WitnessNotInFace { point: on })?;
+    let plane = state
+        .plane_of()
+        .get(reference)
+        .copied()
+        .ok_or_else(|| internal(format!("face {reference} has no plane")))?;
+    let view = state
+        .planes()
+        .get(plane)
+        .ok_or_else(|| internal(format!("plane {plane} has no view")))?;
+    let layers = PlaneLayers::new(state.parts(), &state.derived.topology, view);
+    Ok((plane, layers))
 }
 
-impl<L: Layers> PlaneRead for L {
-    fn contains(&self, f: usize) -> bool {
-        Layers::contains(self, f)
+/// [`FoldParent::crease_fold`] in plane `plane` of `parent`, the plane of
+/// the face at `on`, whose layers are `layers`.
+fn crease_fold_on<L: Layers>(
+    parent: &Parent<'_>,
+    plane: usize,
+    layers: &L,
+    on: Point,
+    at: Point,
+    target: i64,
+) -> Result<SpatialFold, SpatialRefused> {
+    let parts: &SpatialParts = &parent.parts;
+    let reference = layers.face_named(on)?;
+    let k = crease_through(parts, at).ok_or(SpatialRefusal::CreaseNotFound { point: at })?;
+    let crease = &parts.creases[k];
+    let faces = parent
+        .topology
+        .crease_faces
+        .get(k)
+        .ok_or_else(|| internal(format!("crease {} has no faces", crease.id)))?;
+    // The crease's line in Π, through its faces in Π.
+    let m = faces
+        .iter()
+        .copied()
+        .find(|&f| layers.contains(f))
+        .ok_or(FoldRefusal::NotInPlane { point: at })?;
+    let iso = layers.isometries()[m];
+    let [a, b] = crease
+        .vertices
+        .map(|v| iso.apply(parts.vertices[v.index()]));
+    let line = Line::from_points(a, b)
+        .ok_or_else(|| internal(format!("crease {} has no length", crease.id)))?;
+    let on_image = layers.isometries()[reference].apply(on);
+    let side =
+        Side::of_point(&line, on_image).ok_or(FoldRefusal::SeedNotOnMovingSide { point: on })?;
+    let full = i64::from(FoldAngle::FULL_UNITS);
+    let from =
+        signed_units(crease, &parts.open).ok_or(SpatialRefusal::CreaseNotFound { point: at })?;
+    let delta = target - from;
+    if target.abs() > full {
+        return Err(SpatialRefusal::FoldsPastFlat {
+            edge: crease.id,
+            from,
+            to: target,
+        }
+        .into());
     }
+    let turn = u32::try_from(delta.unsigned_abs())
+        .ok()
+        .and_then(Turn::from_units)
+        .ok_or(SpatialRefusal::InvalidTurn { units: delta })?;
 
-    fn images(&self) -> &[Vec<Point>] {
-        Layers::images(self)
-    }
+    // The flap clicked: the flap of Π's moving side that holds the reference
+    // face, rule (i)'s component, which no direction changes. The crease's
+    // face in it is the one that turns.
+    let images: Vec<Option<Point>> = (0..parts.vertices.len())
+        .map(|v| layers.vertex_image(VertexId(v as u32)))
+        .collect();
+    let classified = line::classify_in_plane(&images, Axis::new(&line, side))?;
+    let flaps = closure::moving_side(layers, &classified)?;
+    let flap_of = |f: usize| flaps.flap_of.get(f).copied().flatten();
+    let flap = flap_of(reference).ok_or(FoldRefusal::SeedNotOnMovingSide { point: on })?;
+    let not_hinge = || SpatialRefusal::CreaseNotHinge {
+        edge: crease.id,
+        point: on,
+    };
+    let in_flap: Vec<usize> = faces
+        .iter()
+        .copied()
+        .filter(|&f| flap_of(f) == Some(flap))
+        .collect();
+    let [mover] = in_flap[..] else {
+        return Err(not_hinge().into());
+    };
 
-    fn isometries(&self) -> &[crate::isometry::Isometry] {
-        Layers::isometries(self)
-    }
+    // The turn toward Π's up moves the crease's angle by s·θ, s the sign of
+    // the up-turn's axis along the crease as the mover's ring runs along it
+    // (`land`'s hinge rule).
+    let frame = parent
+        .frame(plane)
+        .ok_or_else(|| internal(format!("plane {plane} has no frame")))?;
+    let up_turn = TurnLine::new(&frame, &classified.axis, true, turn)?;
+    let d = ring_direction(&parts.faces, &parts.vertices, crease, mover)
+        .ok_or_else(|| internal(format!("crease {} is on no ring", crease.id)))?;
+    let along = dot(up_turn.axis, parent.poses[mover].rotate(lift(d)));
+    let toward_up = (along > 0.0) == (delta > 0);
+    let front_up = parent
+        .front_up(reference)
+        .ok_or_else(|| internal("the reference face is not in Π".to_string()))?;
+    let letter = if toward_up == front_up {
+        Letter::Valley
+    } else {
+        Letter::Mountain
+    };
+    let op = SpatialFold::new(on, line, side, letter, turn).with_seed(Seed::Flaps { at: vec![on] });
 
-    fn resolve(&self, p: Point) -> Option<Point> {
-        Layers::resolve(self, p)
+    // What else the fold moves must leave the crease's other face where it
+    // is: rule (ii), drag-along or the departure rule taking it along would
+    // carry the crease rather than turn it. A fold refused here is the
+    // fold's to refuse, with its fixes.
+    match moves(parent, plane, layers, &op) {
+        Ok(moves) if faces.iter().any(|&f| f != mover && moves.moving[f]) => {
+            Err(not_hinge().into())
+        }
+        _ => Ok(op),
     }
 }
 
@@ -515,9 +528,61 @@ fn fold_on<L: Layers>(
     layers: &L,
     op: &SpatialFold,
 ) -> Result<SpatialFolded, SpatialRefused> {
+    let Moves {
+        analysis,
+        moving,
+        on_axis,
+        turn,
+    } = moves(parent, plane, layers, op)?;
+
+    // 4. The angular rule.
+    if let Some((stop, faces)) =
+        angular::first_stop(parent, plane, layers, &analysis, &moving, &turn)
+    {
+        return Err(SpatialRefusal::SweepsThroughPaper {
+            turn: stop.units(),
+            faces,
+        }
+        .into());
+    }
+
+    // 5. The landing.
+    land::land(&Plan {
+        parent,
+        plane,
+        analysis: &analysis,
+        moving: &moving,
+        on_axis: &on_axis,
+        turn: &turn,
+        op,
+    })
+}
+
+/// What a fold moves (steps 1 to 3 of the module docs): Π's closure, every
+/// face of the parent that moves, the vertices on ℓ and the turn.
+struct Moves {
+    analysis: Analysis,
+    /// Per face position of the parent.
+    moving: Vec<bool>,
+    /// Per vertex.
+    on_axis: Vec<bool>,
+    turn: TurnLine,
+}
+
+/// Steps 1 to 3 of the fold of `op` on `parent` in plane `plane`, whose
+/// layers are `layers`.
+fn moves<L: Layers>(
+    parent: &Parent<'_>,
+    plane: usize,
+    layers: &L,
+    op: &SpatialFold,
+) -> Result<Moves, SpatialRefused> {
     let tuck = !matches!(op.placement, Placement::OnTop);
     if tuck && !op.turn.is_full() {
-        return Err(SpatialRefusal::TuckNeedsFlatLanding.into());
+        return Err(SpatialRefusal::TuckNeedsFullTurn {
+            turn: op.turn.units(),
+        }
+        .into());
     }
     let reference = layers.face_named(op.on)?;
     let front_up = parent
@@ -576,27 +641,11 @@ fn fold_on<L: Layers>(
     if tuck && (0..moving.len()).any(|f| moving[f] && !analysis.moving[f]) {
         return Err(SpatialRefusal::TuckNeedsFlatLanding.into());
     }
-
-    // 4. The angular rule.
-    if let Some((stop, faces)) =
-        angular::first_stop(parent, plane, layers, &analysis, &moving, &turn)
-    {
-        return Err(SpatialRefusal::SweepsThroughPaper {
-            turn: stop.units(),
-            faces,
-        }
-        .into());
-    }
-
-    // 5. The landing.
-    land::land(&Plan {
-        parent,
-        plane,
-        analysis: &analysis,
-        moving: &moving,
-        on_axis: &on_axis,
-        turn: &turn,
-        op,
+    Ok(Moves {
+        analysis,
+        moving,
+        on_axis,
+        turn,
     })
 }
 

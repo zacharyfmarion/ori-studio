@@ -10,12 +10,14 @@
 //! - **3D folds on 3D parents**: from a quarter of the campaign's landed
 //!   plain folds, raised to a random angle, up to three drawn 3D folds in
 //!   turn: on the plane of a random face along a line through two of its
-//!   vertex images, or a fold that stands set to a random angle. Every state
-//!   made is rebuilt from its parts through the full gate (Edit's included;
-//!   a flat one through the flat gate, and Edit's on its parts read in 3D)
-//!   and realised by the thick-layer oracle; every refusal is one of the
-//!   engine's typed refusals, never a defect; and a digest of every op and
-//!   outcome is printed to compare between builds.
+//!   vertex images, or a fold that stands set to a random angle from a flap
+//!   clicked in its crease's planes. Every state made is rebuilt from its
+//!   parts through the full gate (Edit's included; a flat one through the
+//!   flat gate, and Edit's on its parts read in 3D) and realised by the
+//!   thick-layer oracle; every fold that stands it makes sets its crease to
+//!   the angle asked for; every refusal is one of the engine's typed
+//!   refusals, never a defect; and a digest of every op and outcome is
+//!   printed to compare between builds.
 //!
 //! Both run on the digest campaign's sequences (`tests/random.rs`,
 //! `campaign_digest`: seeds 2 to 5, 12 steps, at most 160 faces): a sample
@@ -311,30 +313,51 @@ fn raised_then_finished_or_returned_is_the_flat_fold_or_the_precrease_on_the_cam
 /// degenerate split is a crease between moving and staying paper off the
 /// fold line, a tear, which the held-paper rule must have named first (plan,
 /// "Held paper"); the flat campaign holds the flat kernel to the same
-/// (`tests/random.rs`, `random_campaign`).
-const DEFECTS: [&str; 6] = [
+/// (`tests/random.rs`, `random_campaign`). The rest are checks of the gates
+/// that only a landing gone wrong fails: the order's shape (validity 5),
+/// the open angles, a full fold's hinge, a crease's faces, and Edit's
+/// closure of the landed angles, which held paper and the hinge update must
+/// keep.
+const DEFECTS: [&str; 15] = [
     "internal",
     "prediction_mismatch",
     "hinge_mismatch",
     "face_map",
     "plane_off_placement",
     "degenerate_split",
+    "order_missing_pairs",
+    "order_across_planes",
+    "order_unknown_face",
+    "open_unknown_crease",
+    "open_not_folded",
+    "hinge_orientation",
+    "crease_face_count",
+    "vertex_closure",
+    "loop_not_closed",
 ];
 
+/// A drawn fold of a 3D state.
+struct Drawn {
+    /// `line`, or a fold that stands clicked beside its crease (`stands
+    /// beside`) or on any face of the crease's planes (`stands clicked`).
+    kind: &'static str,
+    /// A fold that stands can be refused before it is a fold.
+    op: Result<SpatialFold, SpatialRefused>,
+    /// For a fold that stands: its crease, and the angle it sets it to.
+    sets: Option<(EdgeId, i64)>,
+}
+
 /// A drawn fold of a 3D state: one time in five, a fold that stands (an
-/// open crease, moving the flap on one of its faces, set to a random signed
-/// angle, ±180° or 0 one time in five); otherwise a fold in the plane of a
-/// random face along a line through two of that plane's vertex images (so
-/// it is snapped through them, as the flat campaign's lines through landmarks
-/// are), a random side and letter, and a turn that is 180° three times in
-/// ten, otherwise uniform in [1°, 179°]. Every fold carries `up`, for one
-/// that lies flat off the table (D5). Returns the kind drawn, `stands` or
-/// `line`, with the fold; none when the draw has nothing to fold along. A
-/// fold that stands can be refused before it is a fold.
-fn drawn_fold(
-    state: &SpatialState,
-    rng: &mut Rng,
-) -> Option<(&'static str, Result<SpatialFold, SpatialRefused>)> {
+/// open crease, set to a random signed angle, ±180° or 0 one time in five,
+/// moving the flap clicked: half the time on one of the crease's faces, the
+/// other half on any face of a plane one of them lies in); otherwise a fold
+/// in the plane of a random face along a line through two of that plane's
+/// vertex images (so it is snapped through them, as the flat campaign's
+/// lines through landmarks are), a random side and letter, and a turn that
+/// is 180° three times in ten, otherwise uniform in [1°, 179°]. Every fold
+/// carries `up`, for one that lies flat off the table (D5). None when the
+/// draw has nothing to fold along.
+fn drawn_fold(state: &SpatialState, rng: &mut Rng) -> Option<Drawn> {
     let parts = state.parts();
     let open: Vec<EdgeId> = parts.open.keys().copied().collect();
     if rng.chance(0.2)
@@ -343,24 +366,57 @@ fn drawn_fold(
         let crease = parts.creases.iter().find(|c| c.id == edge)?;
         let [a, b] = crease.vertices.map(|v| parts.vertices[v.0 as usize]);
         let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-        // A point just off the crease's middle, on either side.
-        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-        let length = dx.hypot(dy);
-        let sign = if rng.chance(0.5) { 1.0 } else { -1.0 };
-        let off = 1e-3 * sign / length;
-        let on = [mid[0] - dy * off, mid[1] + dx * off];
+        let beside = rng.chance(0.5);
+        let on = if beside {
+            // A point just off the crease's middle, on either side.
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let length = dx.hypot(dy);
+            let sign = if rng.chance(0.5) { 1.0 } else { -1.0 };
+            let off = 1e-3 * sign / length;
+            [mid[0] - dy * off, mid[1] + dx * off]
+        } else {
+            // Inside a face of a plane one of the crease's faces lies in.
+            let planes: Vec<usize> = parts
+                .faces
+                .iter()
+                .enumerate()
+                .filter(|(_, face)| {
+                    let n = face.ring.len();
+                    (0..n).any(|i| {
+                        let side = [face.ring[i], face.ring[(i + 1) % n]];
+                        side == crease.vertices || side == [crease.vertices[1], crease.vertices[0]]
+                    })
+                })
+                .map(|(f, _)| state.plane_of()[f])
+                .collect();
+            let near: Vec<usize> = (0..parts.faces.len())
+                .filter(|&f| planes.contains(&state.plane_of()[f]))
+                .collect();
+            let f = rng.pick(&near)?;
+            let ring: Vec<Point> = parts.faces[f]
+                .ring
+                .iter()
+                .map(|v| parts.vertices[v.0 as usize])
+                .collect();
+            convex::centroid(&ring)?
+        };
         let full = i64::from(FoldAngle::FULL_UNITS);
         let target = if rng.chance(0.2) {
             [-full, 0, full][rng.below(3)]
         } else {
             ((rng.next_f64() * 2.0 - 1.0) * full as f64).round() as i64
         };
-        return Some((
-            "stands",
-            FoldParent::Spatial(state)
+        return Some(Drawn {
+            kind: if beside {
+                "stands beside"
+            } else {
+                "stands clicked"
+            },
+            op: FoldParent::Spatial(state)
                 .crease_fold(on, mid, target)
                 .map(|op| op.with_up(UpSide::Front)),
-        ));
+            sets: Some((edge, target)),
+        });
     }
     let f = rng.below(parts.faces.len());
     let view = state.plane_view_of(parts.faces[f].id)?;
@@ -391,12 +447,29 @@ fn drawn_fold(
     } else {
         drawn_turn(rng, 1.0, 179.0)
     };
-    Some((
-        "line",
-        Ok(SpatialFold::new(on, line, side, letter, by)
+    Some(Drawn {
+        kind: "line",
+        op: Ok(SpatialFold::new(on, line, side, letter, by)
             .with_seed(Seed::All)
             .with_up(UpSide::Front)),
-    ))
+        sets: None,
+    })
+}
+
+/// Whether a landed fold set crease `edge` to `target`: its hinge ends at
+/// it, or at the full fold Edit's flat snap takes it to.
+fn sets_crease(report: &SpatialFoldReport, edge: EdgeId, target: i64) -> bool {
+    let full = i64::from(FoldAngle::FULL_UNITS);
+    let snapped = target != 0 && FoldAngle::snaps_to_full(target.unsigned_abs() as u32);
+    let wanted = if snapped {
+        target.signum() * full
+    } else {
+        target
+    };
+    report
+        .hinges
+        .iter()
+        .any(|hinge| hinge.edge == edge && hinge.to == wanted)
 }
 
 /// What the random 3D campaign found.
@@ -407,7 +480,7 @@ struct Campaign3d {
     folds: usize,
     made_spatial: usize,
     made_flat: usize,
-    /// Every outcome by the kind of fold drawn (`line` or `stands`) and its
+    /// Every outcome by the kind of fold drawn ([`Drawn::kind`]) and its
     /// code: `made` or the refusal's.
     outcomes: BTreeMap<(&'static str, &'static str), usize>,
     /// The most 3D folds one chain made in turn on 3D parents.
@@ -453,7 +526,7 @@ fn random_3d(sequences: u64) -> Campaign3d {
             if depth == 3 {
                 break;
             }
-            let Some((kind, drawn)) = drawn_fold(&state, &mut rng) else {
+            let Some(Drawn { kind, op, sets }) = drawn_fold(&state, &mut rng) else {
                 continue;
             };
             tally.folds += 1;
@@ -461,13 +534,21 @@ fn random_3d(sequences: u64) -> Campaign3d {
                 "seed {seed} sequence {sequence} step {} draw {draw}",
                 step.parent.step() + 1
             );
-            let outcome = drawn.and_then(|op| {
+            let outcome = op.and_then(|op| {
                 format!("{op:?}").hash(&mut hasher);
                 FoldParent::Spatial(&state).fold(&op)
             });
             match outcome {
                 Ok(landed) => {
                     *tally.outcomes.entry((kind, "made")).or_default() += 1;
+                    if let Some((edge, target)) = sets
+                        && !sets_crease(&landed.report, edge, target)
+                    {
+                        tally.failures.push(format!(
+                            "{at}: crease {edge} is not set to {target}: {:?}",
+                            landed.report.hinges
+                        ));
+                    }
                     depth += 1;
                     tally.deepest = tally.deepest.max(depth);
                     format!("{:?}", landed.report).hash(&mut hasher);

@@ -9,7 +9,8 @@
 //!
 //! The 3D fold (`super::fold`) refuses with the same enum: its own rules
 //! have arms of their own (held paper, past flat, the sweep, contact edge
-//! on, standing paper, the turn and the tuck), the flat code it runs on a
+//! on, standing paper, the turn, the tuck, and a fold that stands on a
+//! crease that is not its flap's hinge), the flat code it runs on a
 //! plane keeps its codes, and the state it lands is refused by the gate's.
 //! [`SpatialRefused`] carries such a refusal with the fixes that would work.
 
@@ -182,14 +183,25 @@ pub enum SpatialRefusal {
     /// turn of `units` (1e-7°), not strictly between 0° and 360°.
     #[error("a turn of {units} units is no fold")]
     InvalidTurn { units: i64 },
-    /// A tuck whose moving paper does not land flat in its own plane: a turn
-    /// short of 180°, or paper off that plane carried along (plan, "Tucks
-    /// and the order chooser").
+    /// A tuck whose moving paper does not land flat in its own plane: it
+    /// carries paper off that plane along (plan, "Tucks and the order
+    /// chooser").
     #[error("a tuck needs the moving paper to land flat in its own plane")]
     TuckNeedsFlatLanding,
+    /// A tuck asked for with a turn other than a full one, 180°: invalid
+    /// input, since a tuck lands flat (plan, "A partial angle with a tuck is
+    /// invalid input"). `turn` is the turn asked for, in 1e-7° units.
+    #[error("a tuck turns its paper by 180°, not by {turn} units")]
+    TuckNeedsFullTurn { turn: u32 },
     /// The sheet point naming a crease (a fold that stands) is on none.
     #[error("no crease passes through the sheet point {point:?}")]
     CreaseNotFound { point: Point },
+    /// A fold that stands: crease `edge` is not a hinge of the flap clicked
+    /// at the sheet point `point`. Neither of its faces is in that flap, or
+    /// both move with it, so turning the flap about the crease's line would
+    /// leave the crease's angle as it is.
+    #[error("crease {edge} is not a hinge of the flap at {point:?}")]
+    CreaseNotHinge { edge: EdgeId, point: Point },
     /// A defect, never the input's fault.
     #[error("internal error: {message}")]
     Internal { message: String },
@@ -236,7 +248,9 @@ impl SpatialRefusal {
             SpatialRefusal::StandingPaperPierces { .. } => "standing_paper_pierces",
             SpatialRefusal::InvalidTurn { .. } => "invalid_turn",
             SpatialRefusal::TuckNeedsFlatLanding => "tuck_needs_flat_landing",
+            SpatialRefusal::TuckNeedsFullTurn { .. } => "tuck_needs_full_turn",
             SpatialRefusal::CreaseNotFound { .. } => "crease_not_found",
+            SpatialRefusal::CreaseNotHinge { .. } => "crease_not_hinge",
             SpatialRefusal::Internal { .. } => "internal",
         }
     }
@@ -281,7 +295,8 @@ impl SpatialRefusal {
             | SpatialRefusal::Seed { edge, .. }
             | SpatialRefusal::PaperHeld { edge, .. }
             | SpatialRefusal::FoldsPastFlat { edge, .. }
-            | SpatialRefusal::StandingPaperPierces { edge, .. } => vec![*edge],
+            | SpatialRefusal::StandingPaperPierces { edge, .. }
+            | SpatialRefusal::CreaseNotHinge { edge, .. } => vec![*edge],
             SpatialRefusal::Edit { edge, .. } => edge.iter().copied().collect(),
             SpatialRefusal::Interleaving { edges, .. } => edges.to_vec(),
             SpatialRefusal::Crossing { edges, .. } => edges.clone(),
@@ -454,8 +469,19 @@ mod tests {
                 "tuck_needs_flat_landing",
             ),
             (
+                SpatialRefusal::TuckNeedsFullTurn { turn: 900_000_000 },
+                "tuck_needs_full_turn",
+            ),
+            (
                 SpatialRefusal::CreaseNotFound { point: [0.5, 0.5] },
                 "crease_not_found",
+            ),
+            (
+                SpatialRefusal::CreaseNotHinge {
+                    edge: e,
+                    point: [0.5, 0.5],
+                },
+                "crease_not_hinge",
             ),
         ];
         for (refusal, code) in cases {
@@ -465,7 +491,9 @@ mod tests {
                 SpatialRefusal::FoldsPastFlat { .. }
                     | SpatialRefusal::InvalidTurn { .. }
                     | SpatialRefusal::TuckNeedsFlatLanding
+                    | SpatialRefusal::TuckNeedsFullTurn { .. }
                     | SpatialRefusal::CreaseNotFound { .. }
+                    | SpatialRefusal::CreaseNotHinge { .. }
             );
             let faces = if named_faces { vec![g, f] } else { Vec::new() };
             assert_eq!(refusal.faces(), faces, "{code}");
@@ -474,6 +502,7 @@ mod tests {
                 SpatialRefusal::PaperHeld { .. }
                     | SpatialRefusal::FoldsPastFlat { .. }
                     | SpatialRefusal::StandingPaperPierces { .. }
+                    | SpatialRefusal::CreaseNotHinge { .. }
             );
             let edges = if named_edge { vec![e] } else { Vec::new() };
             assert_eq!(refusal.edges(), edges, "{code}");
