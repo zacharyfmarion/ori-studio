@@ -4,8 +4,8 @@
 use std::f64::consts::PI;
 
 use oristudio_fold::motion::{
-    Axis, ContactClass, Crossing, Feature, Motion, Polygon, Sense, Start, Tolerances, Touch, check,
-    trace,
+    Axis, ContactClass, Crossing, CrossingPair, Feature, Motion, Polygon, Sense, Start, Tolerances,
+    Touch, check, trace,
 };
 use oristudio_fold::random::Rng;
 
@@ -895,34 +895,41 @@ fn a_vertex_grazing_a_face_only_touches() {
     }
 }
 
-/// A moving triangle whose tip, a corner of angle `alpha` bisected by the line
-/// from the axis, circles the axis at radius 0.5 in the plane z = 0.1, its
-/// plane turned by `chi` about that line, and dips `dip` into a square tangent
-/// to the circle at φ = 1 (the review's corner family).
-fn corner_of_angle_dipping(alpha: f64, chi: f64, dip: f64) -> Motion {
+/// A moving triangle whose tip, a corner of angle `alpha`, circles the axis at
+/// radius 0.5 in the plane z = 0.1 and dips `dip` into a square tangent to
+/// the circle at φ = 1 (the review's corner families). Its bisector is
+/// horizontal, turned `skew` off the line from the tip to the axis, and its
+/// plane is turned `chi` about the bisector from the vertical: square to the
+/// axis at `chi` = π/2.
+fn corner_of_angle_dipping(alpha: f64, skew: f64, chi: f64, dip: f64) -> Motion {
     let tip = [0.5, 0.0, 0.1];
     let half = 0.5 * alpha;
-    let w = [0.0, chi.sin(), chi.cos()];
+    let (s, c) = skew.sin_cos();
+    let bisector = [-c, -s, 0.0];
+    let across = [s * chi.sin(), -c * chi.sin(), chi.cos()];
     let side = 0.3;
-    let corner = |sign: f64| {
-        [
-            tip[0] - side * half.cos(),
-            tip[1] + sign * side * half.sin() * w[1],
-            tip[2] + sign * side * half.sin() * w[2],
-        ]
+    let corner = |sign: f64| -> [f64; 3] {
+        std::array::from_fn(|k| {
+            tip[k] + side * (half.cos() * bisector[k] + sign * half.sin() * across[k])
+        })
     };
     let mut motion = corner_dipping(dip);
     motion.moving = vec![poly(0, &[tip, corner(1.0), corner(-1.0)])];
     motion
 }
 
-/// The deepest dip a corner of angle `alpha` makes into a face and still only
-/// touches, in Fold's band: its interior's tip, `TOL / sin(α/2)` inside it,
-/// must be through, and by enough for a chord of `TOL`, `TOL / (2 tan(α/2))`
-/// more (the module's "Crossing is the interiors'").
-fn deepest_touch(alpha: f64) -> f64 {
-    let half = 0.5 * alpha;
-    FOLD.shrink * (1.0 / half.sin() + 1.0 / (2.0 * half.tan()))
+/// The deepest dip of [`corner_of_angle_dipping`]'s tip that still only
+/// touches, in Fold's band: crossing is the interiors' (each polygon shrunk
+/// by TOL), and the triangle's interior has its tip `TOL / sin(α/2)` inside
+/// the corner along the bisector, so the paper crosses once that point's
+/// circle about the axis reaches the face. With the bisector on the line
+/// from the axis (no skew) that is a dip of `TOL / sin(α/2)`, the module's
+/// table; skewed, the interior's tip is nearer the axis by less than that,
+/// and the corner touches only less deep.
+fn deepest_touch(alpha: f64, skew: f64) -> f64 {
+    let inside = FOLD.shrink / (0.5 * alpha).sin();
+    let (s, c) = skew.sin_cos();
+    0.5 - (0.5 - inside * c).hypot(inside * s)
 }
 
 #[test]
@@ -930,44 +937,45 @@ fn a_dip_shallower_than_tol_is_a_touch_and_a_deeper_one_a_crossing() {
     // In and out again on the same side: shallower than TOL a touch, deeper a
     // crossing from where the corner first reaches the face's plane. Depth is
     // the interiors' (each shrunk by TOL), so this 65° corner touches until
-    // its shrunk tip is through the face and shares a chord of TOL with it,
-    // 2.66e-6 deep: still a touch 2e-6 deep, a crossing 5e-6 deep (the
-    // module's "Crossing is the interiors'").
-    assert!((deepest_touch(0.4286f64.acos()) - 2.66e-6).abs() < 1e-8);
-    for dip in [1e-8, 5e-7, 1.5e-6, 2e-6] {
+    // its shrunk tip, 1.87e-6 inside it, is through the face: still a touch
+    // 1.8e-6 deep, a crossing 2e-6 deep (the module's "Crossing is the
+    // interiors'").
+    assert!((deepest_touch(0.4286f64.acos(), 0.0) - 1.87e-6).abs() < 1e-8);
+    for dip in [1e-8, 5e-7, 1.5e-6, 1.8e-6] {
         for (label, motion) in framed(&format!("dip {dip:e}"), corner_dipping(dip), 17) {
             assert_eq!(crossing(&motion, &FOLD), None, "{label}");
             let t = touch(&motion, &FOLD).unwrap_or_else(|| panic!("{label}: it touches"));
             assert!((t.angle - 1.0).abs() < 3e-3, "{label}: {t:?}");
         }
     }
-    for dip in [5e-6, 1e-5f64, 1e-3] {
+    for dip in [2e-6, 5e-6, 1e-5f64, 1e-3] {
         let expected = 1.0 - (1.0 - 2.0 * dip).acos();
         for (label, motion) in framed(&format!("dip {dip:e}"), corner_dipping(dip), 19) {
             let stop = assert_stops(&motion, &FOLD, expected, 1e-9, &label);
             assert_eq!(stop.pairs[0].start, Start::Contact, "{label}");
         }
     }
-    // The module's table: for each corner, 1% shallower than its deepest
-    // touch touches, and 1% deeper crosses, stopping where the corner first
-    // meets the face. The table's entries in TOL, to its one decimal.
+    // The module's table, `TOL / sin(α/2)`: for each corner, its plane turned
+    // 0.7 off the vertical, 1% shallower than its deepest touch touches, and
+    // 1% deeper crosses, stopping where the corner first meets the face. The
+    // table's entries in TOL, to its one decimal.
     for (degrees, in_tol) in [
-        (90.0f64, 1.9),
-        (65.0, 2.6),
-        (30.0, 5.7),
-        (22.5, 7.6),
-        (10.0, 17.2),
-        (5.0, 34.4),
-        (2.0, 85.9),
+        (90.0f64, 1.4),
+        (65.0, 1.9),
+        (30.0, 3.9),
+        (22.5, 5.1),
+        (10.0, 11.5),
+        (5.0, 22.9),
+        (2.0, 57.3),
     ] {
         let alpha = degrees.to_radians();
-        let deepest = deepest_touch(alpha);
+        let deepest = deepest_touch(alpha, 0.0);
         assert!(
             (deepest / FOLD.shrink - in_tol).abs() < 0.051,
             "{degrees}°: {deepest:e}"
         );
         let label = format!("{degrees}° corner");
-        let touching = corner_of_angle_dipping(alpha, 0.7, 0.99 * deepest);
+        let touching = corner_of_angle_dipping(alpha, 0.0, 0.7, 0.99 * deepest);
         assert_eq!(
             crossing(&touching, &FOLD),
             None,
@@ -976,7 +984,7 @@ fn a_dip_shallower_than_tol_is_a_touch_and_a_deeper_one_a_crossing() {
         let crossing_dip = 1.01 * deepest;
         let expected = 1.0 - (1.0 - 2.0 * crossing_dip).acos();
         let stop = assert_stops(
-            &corner_of_angle_dipping(alpha, 0.7, crossing_dip),
+            &corner_of_angle_dipping(alpha, 0.0, 0.7, crossing_dip),
             &FOLD,
             expected,
             1e-9,
@@ -987,6 +995,167 @@ fn a_dip_shallower_than_tol_is_a_touch_and_a_deeper_one_a_crossing() {
     // Near-exact, every one of them against sampling.
     for dip in [1e-11, 5e-11, 2e-10, 1e-9, 1e-7, 1e-5, 1e-3] {
         assert_samples_agree(&corner_dipping(dip), &format!("dip {dip:e}"));
+    }
+}
+
+/// One of [`skewed_corner_family`].
+pub struct SkewedCorner {
+    pub label: String,
+    pub motion: Motion,
+    /// How far the tip dips into the face.
+    pub dip: f64,
+    /// That dip over the deepest that only touches ([`deepest_touch`]).
+    pub times: f64,
+}
+
+/// The review's skewed corners: corners of 2°, 4°, 10° and 30° whose bisector
+/// is up to 1.1 rad off the line from the axis, square to the axis or turned
+/// 0.7 off the vertical, each dipping 0.9 to 2.2 times as deep as it can and
+/// still only touch. Skewed, the depth of the dip and the length of the chord
+/// the interiors share peak at different turns.
+pub fn skewed_corner_family() -> Vec<SkewedCorner> {
+    let mut out = Vec::new();
+    for (degrees, skews) in [
+        (2.0f64, [0.0, 0.4, 0.8, 1.1]),
+        (4.0, [0.0, 0.4, 0.8, 1.1]),
+        (10.0, [0.0, 0.4, 0.8, 1.1]),
+        // Skewed farther, the 30° corner's far corner circles outside the
+        // tip's circle and meets the face first.
+        (30.0, [0.0, 0.4, 0.8, 0.9]),
+    ] {
+        let alpha = degrees.to_radians();
+        for skew in skews {
+            let deepest = deepest_touch(alpha, skew);
+            for chi in [PI / 2.0, 0.7] {
+                for times in [0.9, 0.99, 1.01, 1.1, 1.3, 1.6, 2.2] {
+                    let dip = times * deepest;
+                    out.push(SkewedCorner {
+                        label: format!(
+                            "{degrees}° corner, skew {skew}, χ {chi:.3}, {times} × its deepest"
+                        ),
+                        motion: corner_of_angle_dipping(alpha, skew, chi, dip),
+                        dip,
+                        times,
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The review's motion r1d, as it gave it: a 2° corner square to the axis,
+/// its bisector 0.8 rad off the line from the axis, dipping 5.381773769e-5
+/// into the square of [`corner_dipping`]. With `card`, also the motion r1late:
+/// a card hinged on the axis below them, and a wall through the axis that it
+/// meets face on at 1.0714.
+pub fn skewed_corner_review(card: bool) -> Motion {
+    let mut motion = corner_dipping(5.381773769e-5);
+    motion.moving = vec![poly(
+        0,
+        &[
+            [0.5, 0.0, 0.1],
+            [0.2947756977553647, -0.21882181282541868, 0.1],
+            [0.28726394372018105, -0.21152628762995324, 0.1],
+        ],
+    )];
+    if card {
+        let at = |r: f64, z: f64| {
+            let wall: f64 = 1.0714;
+            [r * wall.cos(), r * wall.sin(), z]
+        };
+        motion.moving.push(poly(
+            1,
+            &[
+                [0.2, 0.0, -0.5],
+                [0.4, 0.0, -0.5],
+                [0.4, 0.0, -0.3],
+                [0.2, 0.0, -0.3],
+            ],
+        ));
+        motion.stationary.push(poly(
+            101,
+            &[
+                at(0.25, -0.5),
+                at(0.45, -0.5),
+                at(0.45, -0.3),
+                at(0.25, -0.3),
+            ],
+        ));
+    }
+    motion
+}
+
+#[test]
+fn a_skewed_corner_crosses_once_its_interior_is_through() {
+    // The review's motion. Its interior's tip, 57.3 TOL inside the corner
+    // along the bisector, is 39.9 TOL nearer the axis than the tip, so with
+    // the tip 53.8 TOL through the face the interiors cross from 0.9926 to
+    // 1.0075, and the fold stops where the tip first meets the face. The
+    // review found that a bar on the length of the chord the interiors share
+    // (longer than TOL) held only from 1.00004 to 1.00024, where the check
+    // never read it: it found no crossing, and with the card it stopped at
+    // the wall instead.
+    let dip = 5.381773769e-5f64;
+    let tip_meets = 1.0 - (1.0 - 2.0 * dip).acos();
+    let deepest = deepest_touch(2f64.to_radians(), 0.8);
+    assert!((deepest / FOLD.shrink - 39.9).abs() < 0.05, "{deepest:e}");
+    let tol = crate::compare::sample_tolerances(&FOLD);
+    let seen = |phi: f64| oracle::seen_at(&skewed_corner_review(false), 0, 0, phi, &tol);
+    assert!(matches!(seen(0.992), Some(Seen::Open { .. })));
+    assert_eq!(seen(0.993), Some(Seen::Deep));
+    assert_eq!(seen(1.0), Some(Seen::Deep));
+    assert_eq!(seen(1.0075), Some(Seen::Deep));
+    assert!(matches!(seen(1.0076), Some(Seen::Open { .. })));
+    for card in [false, true] {
+        let motion = skewed_corner_review(card);
+        let label = if card { "r1late" } else { "r1d" };
+        for (label, motion) in framed(label, motion.clone(), 83) {
+            let stop = assert_stops(&motion, &FOLD, tip_meets, 1e-9, &label);
+            assert_eq!(
+                stop.pairs,
+                vec![CrossingPair {
+                    moving: 0,
+                    stationary: 100,
+                    start: Start::Contact
+                }],
+                "{label}"
+            );
+        }
+        if card {
+            // The card alone stops at the wall, face on.
+            let traced = trace(&motion, &FOLD).expect("traced");
+            let wall = traced
+                .pairs
+                .iter()
+                .find(|p| (p.moving, p.stationary) == (1, 101))
+                .and_then(|p| p.spans.first())
+                .expect("the card meets the wall");
+            assert!((wall.start - 1.0714).abs() < 1e-12, "{wall:?}");
+            assert_eq!(wall.how, Start::FaceOn);
+        }
+        crate::assert_samples_agree_at(&motion, label, &FOLD, 36_000);
+    }
+    // The family: a dip deeper than its deepest touch stops where the tip
+    // first meets the face, a shallower one only touches there, and every
+    // fourth one agrees with sampling at 36,000 poses (the ignored comparison
+    // runs all of them).
+    let family = skewed_corner_family();
+    assert_eq!(family.len(), 224);
+    for (k, corner) in family.iter().enumerate() {
+        let (label, motion) = (&corner.label, &corner.motion);
+        let tip_meets = 1.0 - (1.0 - 2.0 * corner.dip).acos();
+        if corner.times > 1.0 {
+            let stop = assert_stops(motion, &FOLD, tip_meets, 1e-9, label);
+            assert_eq!(stop.pairs[0].start, Start::Contact, "{label}");
+        } else {
+            assert_eq!(crossing(motion, &FOLD), None, "{label}");
+            let t = touch(motion, &FOLD).unwrap_or_else(|| panic!("{label}: it touches"));
+            assert!((t.angle - tip_meets).abs() < 1e-9, "{label}: {t:?}");
+        }
+        if k % 4 == 0 {
+            crate::assert_samples_agree_at(motion, label, &FOLD, 36_000);
+        }
     }
 }
 

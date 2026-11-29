@@ -739,14 +739,12 @@ fn close(
 /// ([`Static::Shallow`]): what the interiors do anywhere in it.
 ///
 /// The `interior` cuts inside the piece (sorted) cut it into sub-pieces. In
-/// each, the interiors share paper throughout or nowhere (they start or stop
-/// only at their own contacts), every corner stays on its side of the depth
-/// band, and the chord stays inside or outside the axis band (the piece's own
-/// cuts), so one static test at its middle decides it; the sub-piece holding
-/// the piece's middle is decided already. The one band edge without a cut is
-/// the chord bar, a shared chord longer than `tol.shrink`: its length is no
-/// `a cos φ + b sin φ + c`, so it is read at those same middles (the module's
-/// "Exactness"). The first sub-piece deeper than the band ends the search.
+/// each, the interiors share a chord throughout or nowhere (they start or
+/// stop only at their own contacts), every corner stays on its side of the
+/// depth band, and the chord stays inside or outside the axis band (the
+/// piece's own cuts), so one static test at its middle decides it (the
+/// module's "Exactness"); the sub-piece holding the piece's middle is decided
+/// already. The first sub-piece deeper than the band ends the search.
 #[allow(clippy::too_many_arguments)]
 fn sub_pieces(
     a: &Prepared,

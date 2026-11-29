@@ -10,9 +10,9 @@
 //!   spans against what sampling sees, disagreeing only at tangencies, in the
 //!   near-exact band and in Fold's.
 //! - Ignored, in release: the whole campaign Phase 0 ran, with the review's
-//!   families at Edit's offset bar and with a corner trailing inside a dip
-//!   (`full_comparison_campaign`), and the timing table from 50 to 4,096
-//!   faces (`motion_timing`):
+//!   families at Edit's offset bar, with a corner trailing inside a dip and
+//!   with skewed corners dipping (`full_comparison_campaign`), and the timing
+//!   table from 50 to 4,096 faces (`motion_timing`):
 //!
 //! ```sh
 //! cargo test -p oristudio-fold --release --test motion -- --ignored --nocapture
@@ -334,10 +334,11 @@ fn the_comparison_has_teeth() {
 /// Phase 0's whole comparison, in release: 2,000 motions of each family and
 /// 60 campaign sequences (flat parents, and raised flaps), in both bands;
 /// grid motions at the sizes sampling can still afford; the review's families
-/// at Edit's offset bar (all 1,200, at 3,600 poses) and with a corner
-/// trailing inside a dip (all of them, at 36,000 poses), in Fold's band;
-/// order independence; and how far Fold's band moves the stop from the
-/// near-exact one.
+/// at Edit's offset bar (all 1,200, at 3,600 poses), with a corner trailing
+/// inside a dip and with skewed corners dipping (all of them, at 36,000
+/// poses, and the review's skewed corner at 360,000), in Fold's band; order
+/// independence; and how far Fold's band moves the stop from the near-exact
+/// one.
 #[test]
 #[ignore = "the full campaign: run in release with --ignored --nocapture"]
 fn full_comparison_campaign() {
@@ -422,6 +423,21 @@ fn full_comparison_campaign() {
     );
     print_problems(&trailing);
     all.merge(trailing);
+    let mut skewed = Tally::default();
+    for corner in cases::skewed_corner_family() {
+        skewed.merge(compared_at(&corner.motion, &corner.label, &FOLD, 36_000).0);
+    }
+    for card in [false, true] {
+        let motion = cases::skewed_corner_review(card);
+        skewed.merge(compared_at(&motion, "the review's skewed corner", &FOLD, 360_000).0);
+    }
+    println!(
+        "Fold's band, skewed corners dipping, at 36,000 poses (the review's motions at \
+         360,000): {}",
+        skewed.summary()
+    );
+    print_problems(&skewed);
+    all.merge(skewed);
     println!("everything: {}", all.summary());
     assert_eq!(all.bugs(), 0, "{}", all.summary());
 

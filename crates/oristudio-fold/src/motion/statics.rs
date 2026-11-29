@@ -24,9 +24,9 @@ pub(super) enum Static {
     /// crossing, where that crossing starts.
     Shallow,
     /// The polygons themselves meet, but their interiors do not cross: they
-    /// share no chord longer than `tol.shrink`, or share one only within
-    /// `tol.axis` of the axis. Paper within the bands of a crossing, which
-    /// can still cross elsewhere in the piece of the turn it was tested in.
+    /// share no chord, or share one only within `tol.axis` of the axis. Paper
+    /// within the bands of a crossing, which can still cross elsewhere in the
+    /// piece of the turn it was tested in.
     Touching,
     /// Their planes coincide by Edit's test ([`coplanar`]): the footprint
     /// test's business.
@@ -84,11 +84,19 @@ fn deep(a: &Prepared, b: &Prepared, c: f64, s: f64, depth: f64) -> bool {
 }
 
 /// The static test: do the moving polygon turned by φ and the stationary one
-/// cross? Interiors are the polygons shrunk by `tol.shrink`, and must share a
-/// chord longer than `tol.shrink`; a crossing must reach farther than
+/// cross? Interiors are the polygons shrunk by `tol.shrink`, and cross where
+/// they share a chord, of any length; a crossing must reach farther than
 /// `tol.axis` from the axis, and is [`Static::Shallow`] unless each polygon
 /// reaches farther than `tol.depth` beyond the other's plane on both sides.
 /// Polygons that meet without crossing are [`Static::Touching`].
+///
+/// Every band here changes its answer only at a root of
+/// `a cos φ + b sin φ + c`: the interiors start or stop sharing a chord at
+/// their own contacts, a chord leaves the axis band where a point of an
+/// interior's edge at `tol.axis` from the axis lies in the other plane, and a
+/// corner passes the depth band where its distance is `±tol.depth`. So
+/// between those angles one test decides (the module's "Exactness"). A bar on
+/// the chord's length would have no such root.
 pub(super) fn crossing(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Tolerances) -> Static {
     if coplanar(a, b, c, s, tol) {
         return Static::Coplanar;
@@ -127,7 +135,7 @@ pub(super) fn crossing(a: &Prepared, b: &Prepared, c: f64, s: f64, tol: &Toleran
     };
     let lo = a0.max(b0);
     let hi = a1.min(b1);
-    if hi - lo <= tol.shrink {
+    if hi <= lo {
         return Static::Touching;
     }
     let p = add(x0, scale(dir, lo));

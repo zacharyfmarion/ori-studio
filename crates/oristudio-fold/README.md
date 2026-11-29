@@ -618,7 +618,9 @@ Flat-Folder's search is called through `treemaker-flatfold`, not copied.
   coinciding over the parts of the turn where both halves of Edit's test
   hold), a vertex grazing a face, dips around TOL and the deepest touch of
   corners from 90° to 2° (the module's table of the shrunk-interior
-  convention), a corner trailing inside another's dip (every eighth of the
+  convention, `TOL / sin(α/2)`), corners skewed off the line from the axis
+  (the review's motion, and every fourth of a family of 224 at 36,000
+  poses), a corner trailing inside another's dip (every eighth of the
   review's family at 36,000 poses), hinges within TOL on opposite sides of
   the fold line (both on it, as the plan says), a stop at the start that
   keeps its touch, contact on the axis judged by its point, coincidences at

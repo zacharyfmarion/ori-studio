@@ -20,25 +20,31 @@
 //!   other side crossed, however shallow (a sweep through nearly coplanar
 //!   paper).
 //! - **Crossing is the interiors'.** Paper crosses paper where their
-//!   interiors, each polygon shrunk by `tol.shrink`, share a chord longer than
-//!   `tol.shrink`: the shrunk-interior convention Fold's and Edit's overlap
-//!   tests already use, kept on purpose. So a corner of angle α dipping into a
-//!   face crosses only once its shrunk tip, `tol.shrink / sin(α/2)` inside the
-//!   corner, is through the face by enough for that chord, `tol.shrink /
-//!   (2 tan(α/2))` more, and a sharp corner may dip deeper than the band and
-//!   still touch. The deepest dip that touches, in Fold's band (TOL = 1e-6),
-//!   for a triangle whose tip circles the axis and dips into a face tangent to
-//!   its circle, is `TOL (1/sin(α/2) + 1/(2 tan(α/2)))`:
+//!   interiors, each polygon shrunk by `tol.shrink`, share a chord, of any
+//!   length: the shrunk-interior convention Fold's and Edit's overlap tests
+//!   already use, kept on purpose. So a corner of angle α dipping into a face
+//!   crosses only once its shrunk tip, `tol.shrink / sin(α/2)` inside the
+//!   corner along its bisector, is through the face, and a sharp corner may
+//!   dip deeper than the band and still touch. `tol.shrink / sin(α/2)` is the
+//!   most a corner of angle α can dip into a face, away from the face's
+//!   edges, and still touch, and it touches that deep only in a face square
+//!   to its bisector: a triangle whose tip circles the axis, its bisector on
+//!   the line from the axis, dipping into a face tangent to the circle. Any
+//!   other way its interior trails its tip by less, measured square to the
+//!   face, and it touches only less deep (39.9 TOL for a 2° corner whose
+//!   bisector is 0.8 rad off that line). In Fold's band (TOL = 1e-6):
 //!
 //!   | Corner | 90° | 65° | 30° | 22.5° | 10° | 5° | 2° |
 //!   |---|---|---|---|---|---|---|---|
-//!   | Deepest touch | 1.9 TOL | 2.6 TOL | 5.7 TOL | 7.6 TOL | 17.2 TOL | 34.4 TOL | 85.9 TOL |
+//!   | Deepest touch | 1.4 TOL | 1.9 TOL | 3.9 TOL | 5.1 TOL | 11.5 TOL | 22.9 TOL | 57.3 TOL |
 //!
 //!   That is the convention, not a defect: a dip that deep is a touch the
 //!   fold goes on past. The named test
 //!   `a_dip_shallower_than_tol_is_a_touch_and_a_deeper_one_a_crossing`
-//!   (`tests/motion/cases.rs`) pins every column within 1%. A dip that does
-//!   cross stops the fold where its corner first meets the face.
+//!   (`tests/motion/cases.rs`) pins every column within 1%, and
+//!   `a_skewed_corner_crosses_once_its_interior_is_through` the skewed
+//!   corners. A dip that does cross stops the fold where its corner first
+//!   meets the face.
 //! - **Face on.** A moment strictly inside the turn when the two planes
 //!   coincide (Edit's same-plane test, both its halves) and their paper
 //!   overlaps is paper passing through paper face on, and stops the fold
@@ -109,19 +115,22 @@
 //! # Exactness
 //!
 //! Every cut is a root of `a cos φ + b sin φ + c = 0` (or the closed-form edge
-//! of one of Edit's bars), and every band edge but one is a cut: the paper's
-//! contacts, the interiors' contacts, the axis band, the depth band, and the
-//! angle and offset halves of Edit's same-plane test. The one that is not is
-//! the chord bar, a shared chord longer than `tol.shrink`: the length of the
-//! chord two turning polygons share is a ratio of such terms with a square
-//! root in it, not one of them, so it is read where the sub-pieces are tested,
-//! at their middles. Within a sub-piece the interiors share paper throughout,
-//! so a crossing is missed only where their chord is longer than the bar
-//! nowhere a middle is read (it passes the bar and falls back between a
-//! middle and the sub-piece's end), and found a piece late only where it
-//! first passes the bar after the middle of a piece's last sub-piece. Neither
-//! showed against sampling at 36,000 poses on the families built to put an
-//! interior's contact inside a dip (the named test and the full comparison).
+//! of one of Edit's bars), and every band edge of a crossing is a cut: the
+//! paper's contacts, the interiors' contacts, the axis band, the depth band,
+//! and the angle and offset halves of Edit's same-plane test. So between two
+//! cuts the static test's verdict cannot change, and one test per piece (per
+//! sub-piece where the paper meets) decides it, up to rounding at the cuts
+//! themselves. That is why a crossing takes a shared chord of any length: a
+//! bar on the chord's length has no such root (the length of the chord two
+//! turning polygons share is a ratio of those terms with a square root in
+//! it), and read only at the tests' turns, a bar of `tol.shrink` missed a
+//! crossing whose chord passed it between them (the named test
+//! `a_skewed_corner_crosses_once_its_interior_is_through`).
+//!
+//! In a stretch in which the planes coincide, the footprints start and stop
+//! sharing paper at cuts too (`coincide::in_plane`). Edit's area bar on the
+//! paper they share, which a run must pass somewhere to count, is the one
+//! bar read rather than cut: at each piece's footprint test.
 //!
 //! # Determinism
 //!
@@ -152,6 +161,7 @@ use std::f64::consts::{PI, TAU};
 
 use thiserror::Error;
 
+use crate::numerics::TOL;
 use frame::AxisFrame;
 use pair::Scratch;
 use polygon::Prepared;
@@ -233,8 +243,8 @@ pub struct Tolerances {
     /// included), or two edges this close. Also the offset bar of Edit's
     /// same-plane test.
     pub contact: f64,
-    /// Interiors are the polygons shrunk by this, and cross only where they
-    /// share a chord longer than it.
+    /// Interiors are the polygons shrunk by this, and cross where they share
+    /// a chord, of any length.
     pub shrink: f64,
     /// A crossing must take each polygon farther than this beyond the other's
     /// plane on both sides; one that never does is shallow, and a touch unless
@@ -265,20 +275,20 @@ pub struct Tolerances {
 }
 
 impl Tolerances {
-    /// Fold's band (`numerics::TOL`, 1e-6 of the sheet) and Edit's 3D
-    /// tolerances (`Fold3dTolerances::DEFAULT`: 1e-7 rad, 1e-6 of the span,
-    /// 1e-9 of the span squared), as D12 decides. A near miss within TOL is a
-    /// contact, a crossing shallower than TOL is a touch, and a plane within
-    /// TOL of the fold line contains it.
+    /// Fold's band ([`TOL`], 1e-6 of the sheet) and Edit's 3D tolerances
+    /// (`Fold3dTolerances::DEFAULT`: 1e-7 rad, 1e-6 of the span, 1e-9 of the
+    /// span squared), as D12 decides. A near miss within TOL is a contact, a
+    /// crossing shallower than TOL is a touch, and a plane within TOL of the
+    /// fold line contains it.
     pub const FOLD: Tolerances = Tolerances {
-        contact: 1e-6,
-        shrink: 1e-6,
-        depth: 1e-6,
-        axis: 1e-6,
-        axial: 1e-6,
+        contact: TOL,
+        shrink: TOL,
+        depth: TOL,
+        axis: TOL,
+        axial: TOL,
         parallel: 1e-7,
         area: 1e-9,
-        planar: 1e-6,
+        planar: TOL,
         angle: 1e-12,
     };
 

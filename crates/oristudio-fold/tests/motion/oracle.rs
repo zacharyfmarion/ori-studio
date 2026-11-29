@@ -14,10 +14,10 @@
 //!   more than `area`, farther than `axis` from the axis; the stationary one
 //!   is clipped by the moving one (the detector clips the other way);
 //! - a **crossing**: each shrunk polygon is cut by the other's plane where its
-//!   boundary changes side, and the two cut segments overlap by more than
-//!   `shrink` along their common line, farther than `axis` from the axis. It
-//!   is **deep** when each polygon's corners reach farther than `depth`
-//!   beyond the other's plane on both sides, **shallow** otherwise;
+//!   boundary changes side, and the two cut segments overlap along their
+//!   common line, by any length, farther than `axis` from the axis. It is
+//!   **deep** when each polygon's corners reach farther than `depth` beyond
+//!   the other's plane on both sides, **shallow** otherwise;
 //! - **between poses**: when the moving polygon lies over the stationary
 //!   one's paper (its projection overlapping it) on one side at a pose and on
 //!   the other side at the next, with no crossing at either, the step is
@@ -366,12 +366,15 @@ fn legacy_crosses(a: &[P3], b: &[P3], shrink: f64, axis: f64, coplanar: f64) -> 
     if off_a <= coplanar && off_b <= coplanar {
         return None;
     }
+    // The spike's bar: an overlap longer than the shrink.
     Some(chords_overlap(a, &pa, b, &pb, shrink, axis))
 }
 
 /// The two (shrunk) polygons' cuts by each other's planes overlap by more
-/// than `shrink` along their common line, farther than `axis` from the axis.
-fn chords_overlap(a: &[P3], pa: &Planar, b: &[P3], pb: &Planar, shrink: f64, axis: f64) -> bool {
+/// than `bar` along their common line, farther than `axis` from the axis.
+/// The oracle's crossing takes any overlap (`bar` 0); the spike's first test
+/// took one longer than its shrink.
+fn chords_overlap(a: &[P3], pa: &Planar, b: &[P3], pb: &Planar, bar: f64, axis: f64) -> bool {
     let Some(sa) = cut(a, pb.normal, pb.offset) else {
         return false;
     };
@@ -387,7 +390,7 @@ fn chords_overlap(a: &[P3], pa: &Planar, b: &[P3], pb: &Planar, shrink: f64, axi
     let (b0, b1) = minmax(along(sb[0]), along(sb[1]));
     let lo = a0.max(b0);
     let hi = a1.min(b1);
-    if hi - lo <= shrink {
+    if hi - lo <= bar {
         return false;
     }
     let p = add(o, scale(dir, lo));
@@ -434,7 +437,7 @@ fn classify(a: &[P3], a_s: &[P3], b: &Shape, tol: &SampleTolerances) -> Option<S
     }
     let da = spread(a.iter().map(|&p| dot(pb.normal, p) - pb.offset));
     let db = spread(b.raw.iter().map(|&p| dot(pa.normal, p) - pa.offset));
-    if chords_overlap(a_s, &pa, &b.shrunk, &pb, tol.shrink, tol.axis) {
+    if chords_overlap(a_s, &pa, &b.shrunk, &pb, 0.0, tol.axis) {
         let deep =
             da[0] < -tol.depth && da[1] > tol.depth && db[0] < -tol.depth && db[1] > tol.depth;
         return Some(if deep { Seen::Deep } else { Seen::Shallow });
