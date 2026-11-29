@@ -59,6 +59,10 @@
 //!   constructions fold; [`axioms`] O1–O7 with who moves and replay;
 //!   [`anchored`] folds along an axiom, an existing crease or a free line;
 //!   and the sliver [`remedy`].
+//! - [`motion`]: the motion check for a 3D fold
+//!   (`implementation-plans/fold-3d-folds.md`, D1′): convex polygons turning
+//!   rigidly about a line past others, and the exact first angle at which
+//!   paper would pass through paper.
 //!
 //! The layer order, its constraint problem and the checker are
 //! `oristudio-layer-order`'s; the tolerance and the convex-polygon primitives
@@ -93,6 +97,7 @@ pub mod isometry;
 #[cfg(feature = "kernel")]
 pub mod kernel;
 pub mod landmarks;
+pub mod motion;
 pub mod numerics;
 pub mod pattern;
 #[cfg(feature = "random-sequences")]
