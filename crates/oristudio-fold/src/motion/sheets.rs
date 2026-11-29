@@ -30,11 +30,17 @@
 //!   Edit's own reading of a crease running through a face would see it
 //!   there (validity 8b's wall rule), so a fold stopped short of there
 //!   lands. A hinge on the sliding sheet's edge standing toward the other is
-//!   a wall the same way, turning with it. Which sheet a wall blocks is the
-//!   caller's to say ([`Wall::blocks`]): the fold says so for sheets stacked
-//!   on the side the paper stands toward, and for sheets in one plane not
-//!   stacked at all, which stop where they meet anyway, so that a meeting at
-//!   a hinge stops where the hinge is first covered.
+//!   a wall the same way, turning with it. A folded edge is a wall too: a
+//!   crease folded flat between paper of one sheet and paper folded back over
+//!   it closes a pocket, and a sheet lying inside, between the two, would
+//!   pass through the paper folded around it there. No pair stops that
+//!   either (the sheet inside slides across both layers, each in a sheet of
+//!   its own), and validity 6 refuses it lying across the folded edge. Which
+//!   sheet a wall blocks is the caller's to say ([`Wall::blocks`]): the fold
+//!   says so for sheets stacked on the side a hinge's paper stands toward,
+//!   for sheets stacked inside a pocket, and for sheets in one plane not
+//!   stacked at all at a hinge, which stop where they meet anyway, so that a
+//!   meeting at a hinge stops where the hinge is first covered.
 //!
 //! A polygon [`Sheets`] does not name is a sheet of its own, so with no
 //! sheets every pair is judged by itself ([`super::check`]).
@@ -69,14 +75,16 @@ pub struct Sheets {
 }
 
 /// A hinge on the edge of a polygon of one sheet, where paper stands out of
-/// the sheet's plane toward the side another sheet lies stacked on: that
-/// other sheet may not slide across it (the module's "Walls").
+/// the sheet's plane toward the side another sheet lies stacked on, or the
+/// folded edge of a pocket another sheet lies inside: that other sheet may
+/// not slide across it (the module's "Walls").
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Wall {
     /// The polygon the hinge is an edge of.
     pub on: u32,
-    /// The polygon standing on the hinge: what the sliding paper would pass
-    /// through. Moving with `on`, or stationary with it.
+    /// The polygon on the hinge's other side, standing on it or folded back
+    /// over `on`: what the sliding paper would pass through. Moving with
+    /// `on`, or stationary with it.
     pub standing: u32,
     /// The hinge's two ends, in the motion's frame, as the turn starts.
     pub segment: [[f64; 3]; 2],
@@ -111,11 +119,6 @@ impl Sheets {
     /// while it slides over the sheet of `wall.on`.
     pub fn add_wall(&mut self, wall: Wall) {
         self.walls.push(wall);
-    }
-
-    /// Whether no polygon is put in a sheet and no side or wall is given.
-    pub fn is_empty(&self) -> bool {
-        self.of.is_empty() && self.sides.is_empty() && self.walls.is_empty()
     }
 
     /// The sheet of the polygon `id`: its own, above every sheet given, when

@@ -16,7 +16,10 @@
 //! staying faces of the planes nearly perpendicular to ℓ, joined through
 //! their 0° creases) and the side each pair of sheets stacked at the start
 //! lies on, read from the parent's order as "the moving face lies on the
-//! staying one's front" (the faces of one sheet all face one way). Every
+//! staying one's front" (the faces of one sheet all face one way); and from
+//! those, the walls a sliding sheet may not cross ([`Sheets::walls`]): the
+//! hinges of paper standing toward it, and the folded edges of pockets it
+//! lies inside, both of which no pair of faces stops. Every
 //! other face is a sheet of its own, so a fold with no paper in such a plane,
 //! which is nearly every fold and every fold of a flat parent, gives the
 //! motion check no sheets at all.
@@ -169,16 +172,22 @@ impl Sheets {
     }
 
     /// The walls (`crate::motion::Wall`) between each moving and each
-    /// staying sheet of one plane perpendicular to ℓ: every crease left open
-    /// on a face of one, whose other face stands toward the side the other
-    /// sheet lies on, blocks that sheet, when the two are stacked at the
-    /// start; when they are not, whichever way it stands, since they stop
-    /// where they meet anyway and a meeting at a hinge should stop where the
-    /// hinge is first covered. Sheets stacked out of order stop as the turn
-    /// starts and get none. A valley's other face rises toward this one's
-    /// front, a mountain's toward its back (Edit's measure,
-    /// `super::super::edit`), as the landing's own test of paper lying
-    /// across a standing hinge reads it.
+    /// staying sheet of one plane perpendicular to ℓ, of two kinds.
+    ///
+    /// - **Hinges.** Every crease left open on a face of one, whose other
+    ///   face stands toward the side the other sheet lies on, blocks that
+    ///   sheet, when the two are stacked at the start; when they are not,
+    ///   whichever way it stands, since they stop where they meet anyway and
+    ///   a meeting at a hinge should stop where the hinge is first covered.
+    /// - **Folded edges** ([`Sheets::folded_edges`]). A crease folded flat
+    ///   on a face of one, whose other face lies folded back over it in the
+    ///   plane, closes a pocket: it blocks every sheet of the other motion
+    ///   stacked between the two at the start.
+    ///
+    /// Sheets stacked out of order stop as the turn starts and get none. A
+    /// valley's other face rises toward this one's front, a mountain's
+    /// toward its back (Edit's measure, `super::super::edit`), as the
+    /// landing's own test of paper lying across a standing hinge reads it.
     #[allow(clippy::too_many_arguments)]
     fn walls(
         &mut self,
@@ -248,18 +257,93 @@ impl Sheets {
                     {
                         continue;
                     }
-                    let pose = parent.poses[old[f]];
-                    let segment = crease
-                        .vertices
-                        .map(|v| pose.apply2(child.vertices[v.index()]));
-                    self.motion.add_wall(motion::Wall {
-                        on: f as u32,
-                        standing: standing as u32,
-                        segment,
-                        blocks: wall.blocks as u32,
-                    });
+                    let hinge = wall_of(parent, child, old, k, f, standing, wall.blocks);
+                    self.motion.add_wall(hinge);
                 }
             }
+        }
+        for (k, f, g, t) in self.folded_edges(child, topology, moving, members, planes, &sheets_of)
+        {
+            let edge = wall_of(parent, child, old, k, f, g, t);
+            self.motion.add_wall(edge);
+        }
+    }
+
+    /// The folded edges' walls (see [`Sheets::walls`]), as `(k, f, g, t)`:
+    /// the crease `k`, folded flat (180°) between the faces `f` and `g` of
+    /// one plane perpendicular to ℓ, which move alike, blocks the sheet `t`
+    /// of the other motion. `g` lies folded back over `f`, on its front for
+    /// a valley, on its back for a mountain, and `f` the same way on `g`'s.
+    /// A sheet stacked at the start between the two, on the side of each
+    /// that the other lies on, is inside the pocket the fold closes: sliding
+    /// across the crease, it would pass through the paper folded around it
+    /// there. No pair of faces stops it (it slides across both, each in a
+    /// sheet of its own, since a 180° crease joins them), and validity 6
+    /// refuses it lying across the crease (Edit's taco-tortilla), so the
+    /// crease blocks it. A sheet stacked over both, or with one only, slides
+    /// on or meets the other, and a sheet stacked with neither meets them,
+    /// so none of those is blocked here.
+    fn folded_edges(
+        &self,
+        child: &SpatialParts,
+        topology: &Topology,
+        moving: &[bool],
+        members: &[usize],
+        planes: &[usize],
+        sheets_of: &BTreeMap<usize, (BTreeSet<usize>, BTreeSet<usize>)>,
+    ) -> Vec<(usize, usize, usize, usize)> {
+        let plane_of: BTreeMap<usize, usize> = members
+            .iter()
+            .copied()
+            .zip(planes.iter().copied())
+            .collect();
+        let mut found = Vec::new();
+        for (&f, &plane) in members.iter().zip(planes) {
+            let Some(creases) = topology.face_creases.get(f) else {
+                continue;
+            };
+            for &k in creases {
+                let crease = &child.creases[k];
+                if !matches!(crease.kind, CreaseKind::Folded(_))
+                    || child.open.contains_key(&crease.id)
+                {
+                    continue;
+                }
+                let Some(g) = topology.across(k, f) else {
+                    continue;
+                };
+                // Once per crease, between faces of the plane moving alike.
+                if g < f || moving[g] != moving[f] || plane_of.get(&g) != Some(&plane) {
+                    continue;
+                }
+                let toward_front = signed_units(crease, &child.open).is_some_and(|r| r > 0);
+                let Some((movers, stayers)) = sheets_of.get(&plane) else {
+                    continue;
+                };
+                let others = if moving[f] { stayers } else { movers };
+                for &t in others {
+                    let inside = [f, g].iter().all(|&h| {
+                        self.lies_on_front(t, self.of[h], moving[h]) == Some(toward_front)
+                    });
+                    if inside {
+                        found.push((k, f, g, t));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether the sheet `t` lies on the front of the sheet `s` of the other
+    /// motion (`s_moves` saying which moves), read from the side their
+    /// stacked pairs had at the start; none when they were not stacked then
+    /// or their pairs disagreed.
+    fn lies_on_front(&self, t: usize, s: usize, s_moves: bool) -> Option<bool> {
+        if s_moves {
+            let &(s_on_t_front, same_facing) = self.stacked.get(&(s, t))?;
+            s_on_t_front.map(|side| if same_facing { !side } else { side })
+        } else {
+            self.stacked.get(&(t, s))?.0
         }
     }
 
@@ -275,6 +359,30 @@ impl Sheets {
     pub(super) fn stacked_side(&self, a: usize, b: usize) -> Option<bool> {
         let (sa, sb) = (*self.of.get(a)?, *self.of.get(b)?);
         self.stacked.get(&(sa, sb)).and_then(|&(side, _)| side)
+    }
+}
+
+/// The wall of the crease `k` of `child`, an edge of the landed face `f`,
+/// with the face `standing` on its other side, blocking the sheet `blocks`:
+/// its two ends where `f`'s pose puts them as the turn starts.
+fn wall_of(
+    parent: &Parent<'_>,
+    child: &SpatialParts,
+    old: &[usize],
+    k: usize,
+    f: usize,
+    standing: usize,
+    blocks: usize,
+) -> motion::Wall {
+    let pose = parent.poses[old[f]];
+    let segment = child.creases[k]
+        .vertices
+        .map(|v| pose.apply2(child.vertices[v.index()]));
+    motion::Wall {
+        on: f as u32,
+        standing: standing as u32,
+        segment,
+        blocks: blocks as u32,
     }
 }
 
