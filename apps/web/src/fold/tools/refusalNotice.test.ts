@@ -152,6 +152,23 @@ describe('foldRefusalNotice', () => {
     expect(calls.foldOtherWay).toHaveBeenCalledTimes(1);
   });
 
+  it('offers no other-way button for a fold that stands, whose fix stores an angle the button would not', () => {
+    const calls = verbs();
+    // Set to 150° from 90°, the other way is 30°: folding the other way at the same angle would store 150° again.
+    const refused: FoldRefused = {
+      refusal: { code: 'faces_cross' } as FoldRefusalBody,
+      fixes: [{ fix: 'opposite_direction', to: { kind: 'valley', angle: 30 } }],
+    };
+    const notice = foldRefusalNotice(t, refused, context(), calls);
+    expect(notice.actions).toEqual([]);
+    // A fold along a line names no angle, and keeps its button.
+    const along: FoldRefused = { ...refused, fixes: [{ fix: 'opposite_direction' }] };
+    expect(foldRefusalNotice(t, along, context(), calls).actions.map((action) => action.label)).toEqual([
+      'Mountain fold instead',
+    ]);
+    expect(calls.foldOtherWay).not.toHaveBeenCalled();
+  });
+
   it('offers each flap to fold alone when everything would move', () => {
     const calls = verbs();
     const flaps = [

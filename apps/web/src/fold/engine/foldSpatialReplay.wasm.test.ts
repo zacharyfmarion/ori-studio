@@ -6,8 +6,15 @@ import type { FoldOp, FoldPaper, FoldPlainOp, FoldSequenceDocument } from '../do
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
+import { createFoldEngineIoCalls, type FoldEngineIoCalls } from './foldEngineIoCalls';
 import { createFoldEnginePort, type FoldEngineSource, type FoldEngineStateHandle } from './foldEnginePort';
-import { isPlacedFoldScene, isPlacedFoldState, type FoldEngineOp, type FoldEngineOutcome } from './foldEngineWire';
+import {
+  isPlacedFoldScene,
+  isPlacedFoldState,
+  type FoldEngineOp,
+  type FoldEngineOutcome,
+  type FoldEngineRefused,
+} from './foldEngineWire';
 
 /**
  * 3D folds as a document stores them, replayed over the real bridge
@@ -58,10 +65,11 @@ function setCrease(angle: number, on: readonly [number, number], extra: Partial<
   };
 }
 
-async function engine(): Promise<{ calls: FoldEngineCalls; version: number }> {
+async function engine(): Promise<{ calls: FoldEngineCalls; io: FoldEngineIoCalls; version: number }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return { calls: createFoldEngineCalls(new wasm.FoldEngine()), version: wasm.fold_engine_version() };
+  const fold = new wasm.FoldEngine();
+  return { calls: createFoldEngineCalls(fold), io: createFoldEngineIoCalls(fold), version: wasm.fold_engine_version() };
 }
 
 function sourceOf(calls: FoldEngineCalls): FoldEngineSource {
@@ -75,6 +83,11 @@ function sourceOf(calls: FoldEngineCalls): FoldEngineSource {
 
 function landed<T>(outcome: FoldEngineOutcome<T>): T {
   if (outcome.status !== 'ok') throw new Error(`refused: ${JSON.stringify(outcome.refusal)}`);
+  return outcome;
+}
+
+function refused<T>(outcome: FoldEngineOutcome<T>): FoldEngineRefused {
+  if (outcome.status !== 'refused') throw new Error('landed');
   return outcome;
 }
 
@@ -171,5 +184,26 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
 
     const steps = await replay(calls, version, sequenceOf([step('fstep-1', null, twisted as unknown as FoldOp)]));
     expect(steps.get('fstep-1')).toMatchObject({ status: 'broken', refusal: { at: 'fstep-1', code: 'invalid_input' } });
+  });
+
+  it('imports a crease pattern after a 3D state whose root stands off the table with the up its step stores', async () => {
+    const { calls, io } = await engine();
+    const sheet = landed(calls.sheet(SQUARE)).state;
+    const raised = landed(calls.step(sheet, RAISE)).state;
+    // The half on the table folded part way up toward the standing half: the
+    // half that stayed, which holds the root, stands off the table.
+    const lifted = landed(calls.step(raised, { ...BOOK, moving: [0.25, 0.5], angle: 45, on: [0.25, 0.5] })).state;
+    expect(isPlacedFoldState(calls.summary(lifted))).toBe(true);
+    const source = { format: 'fold' as const, text: io.sendToEdit(sheet) };
+    expect(refused(io.importCp(source, { kind: 'after', state: lifted })).refusal.code).toBe('import_needs_up');
+    const opened = landed(io.importCp(source, { kind: 'after', state: lifted, up: 'front' }));
+    const picked = landed(io.importPick(opened.import, opened.components.map(() => 0)));
+    // The step stores its up, lands flat, and says how its root's plane came to the table (D5).
+    expect(picked.op.up).toBe('front');
+    expect(isPlacedFoldState(picked.summary)).toBe(false);
+    expect(picked.rebase?.r).toHaveLength(3);
+    expect(picked.rebase?.t).toHaveLength(3);
+    // Stored, the op replays to the same state.
+    expect(landed(calls.step(lifted, picked.op)).fingerprint).toBe(picked.fingerprint);
   });
 });

@@ -12,7 +12,13 @@
 //!   does, `fs1` and all; turning it back to 0° lands the precrease;
 //! - Turn over and Rotate turn a 3D state's home camera;
 //! - what needs flat paper refuses a 3D parent as `placed_parent`, a refusal
-//!   or, for a plain-value query, thrown;
+//!   or, for a plain-value query, thrown: the compound tools, Adjust order,
+//!   the order chooser, Precrease, Divide line's landmarks and every tool's
+//!   query;
+//! - a refused 3D fold carries its own fixes: a stop that lies flat off the
+//!   table is offered only with `up`, and a fold that stands turns the other
+//!   way as far back, to 2ρ − target; what each fix stores lands;
+//! - short of flat the order chooser has nothing to choose;
 //! - a 3D state's scene carries its `spatial` block and no flat picture; a
 //!   flat state's scene and summary have no 3D field at all;
 //! - a 3D state's `fs1` spells its open crease and its 3×3 view;
@@ -24,9 +30,13 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
+use oristudio_fold::Side;
 use oristudio_fold_wasm::bridge::Bridge;
+use oristudio_fold_wasm::io::{self, reorder};
 use oristudio_fold_wasm::keys::op_from_json;
-use oristudio_fold_wasm::wire::{Applied, BridgeError, Choices, Op, Outcome, Paper};
+use oristudio_fold_wasm::order_selection::OrderQuery;
+use oristudio_fold_wasm::wire::{Applied, BridgeError, Choices, LineInput, Op, Outcome, Paper};
+use oristudio_geometry::Line;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -406,6 +416,307 @@ fn what_needs_flat_paper_refuses_a_3d_parent() {
     assert!(bridge.flat_state(raised).is_err());
     // What answers for both kinds does.
     assert!(bridge.default_pinch_length(raised).is_ok());
+}
+
+/// Adjust order, the order chooser and the tools' queries need flat paper
+/// (D6; the order chooser's port to a plane's view is the next wave's): each
+/// refuses a 3D parent as `placed_parent`, naming what asked, and a call
+/// answering a plain value throws it.
+#[test]
+fn adjust_order_the_order_chooser_and_the_tools_queries_refuse_a_3d_parent() {
+    let mut bridge = Bridge::new();
+    let (sheet, raised) = raised(&mut bridge);
+    let none = Choices::default();
+    let placed = |answer: Value, named: &str| {
+        assert_eq!(answer["status"], json!("refused"), "{named}: {answer}");
+        assert_eq!(
+            answer["refusal"]["code"],
+            json!("placed_parent"),
+            "{named}: {answer}"
+        );
+        assert_eq!(answer["refusal"]["op"], json!(named), "{answer}");
+    };
+    // Adjust order: the dialog's opening, its pick, and the step it stores.
+    placed(
+        json_of(&reorder::held_opening(&bridge, raised).unwrap_or_else(|e| panic!("{e}"))),
+        "adjust-order",
+    );
+    placed(
+        json_of(&reorder::pick(&mut bridge, raised, "f1:x", &[]).unwrap_or_else(|e| panic!("{e}"))),
+        "adjust-order",
+    );
+    let adjust = op(json!({ "kind": "adjust-order", "orderJson": "[]" }));
+    placed(
+        json_of(
+            &bridge
+                .apply(raised, &adjust, &none)
+                .unwrap_or_else(|e| panic!("{e}")),
+        ),
+        "adjust-order",
+    );
+    // Its opening on flat paper still opens.
+    let opened = json_of(&reorder::held_opening(&bridge, sheet).unwrap_or_else(|e| panic!("{e}")));
+    assert_eq!(opened["status"], json!("ok"), "{opened}");
+
+    // The order chooser: a plain fold's placements, and a compound fold's orders.
+    let line = json!({ "via": "free", "through": [[0.0, 0.25], [1.0, 0.25]] });
+    let valley = op(
+        json!({ "kind": "valley", "line": line, "moving": [0.25, 0.1], "seed": { "scope": "all" }, "on": [0.25, 0.1] }),
+    );
+    let reverse = op(
+        json!({ "kind": "inside-reverse", "line": line, "moving": [0.25, 0.1], "seed": { "scope": "all" } }),
+    );
+    let query = OrderQuery::default();
+    for (asked, named) in [(&valley, "valley"), (&reverse, "inside-reverse")] {
+        placed(
+            json_of(
+                &bridge
+                    .order_selection(raised, asked, &none, &query)
+                    .unwrap_or_else(|e| panic!("{e}")),
+            ),
+            named,
+        );
+    }
+
+    // The tools' queries.
+    let answered = |answer: Result<Value, BridgeError>| answer.unwrap_or_else(|e| panic!("{e}"));
+    placed(
+        answered(
+            bridge
+                .compound_analysis(raised, &reverse, &none)
+                .map(|a| json_of(&a)),
+        ),
+        "inside-reverse",
+    );
+    placed(
+        answered(bridge.action(raised, &valley, &none).map(|a| json_of(&a))),
+        "valley",
+    );
+    placed(
+        answered(
+            bridge
+                .depth_choices(raised, &valley, &none, [0.25, 0.1])
+                .map(|a| json_of(&a)),
+        ),
+        "valley",
+    );
+    let model = Line::new([0.0, 1.0], 0.25).unwrap_or_else(|| panic!("a line"));
+    placed(
+        answered(
+            bridge
+                .cross_section(raised, &model, Side::Positive)
+                .map(|a| json_of(&a)),
+        ),
+        "cross_section",
+    );
+    let axiom: LineInput = serde_json::from_value(json!({
+        "via": "axiom", "axiom": 1,
+        "inputs": [{ "kind": "point", "at": [0.0, 0.25] }, { "kind": "point", "at": [0.4, 0.25] }]
+    }))
+    .unwrap_or_else(|e| panic!("{e}"));
+    placed(
+        answered(bridge.axiom_candidates(raised, &axiom).map(|a| json_of(&a))),
+        "axiom_candidates",
+    );
+
+    // Send to Edit and the FOLD export answer plain values: thrown.
+    let thrown = io::send_to_edit(&bridge, raised, None).err();
+    assert_eq!(thrown.as_ref().map(|e| e.code()), Some("placed_parent"));
+    let thrown = io::export_fold(&bridge, &[sheet, raised], None).err();
+    assert_eq!(thrown.as_ref().map(|e| e.code()), Some("placed_parent"));
+}
+
+/// A 3D fold that meets paper standing on its line is refused with the
+/// fold's own fixes, asked with the op's `up` (plan, "From the 3D fold"):
+/// the stop lies flat off the table, so it lands, and is offered as
+/// `stop_at`, only with `up`. What each fix stores lands.
+#[test]
+fn a_stop_that_lies_flat_off_the_table_is_offered_only_with_up() {
+    let mut bridge = Bridge::new();
+    let (_, raised) = raised(&mut bridge);
+    // The left half folded up toward the half standing at 90°, by 135°: it
+    // meets that half at 90°, where both stand in one plane.
+    let toward = |kind: &str, angle: f64, up: Option<&str>| {
+        let mut step = book(
+            kind,
+            json!({ "moving": [0.25, 0.5], "angle": angle, "on": [0.25, 0.5] }),
+        );
+        if let Some(up) = up {
+            step["up"] = json!(up);
+        }
+        step
+    };
+    let without = refused(&mut bridge, raised, toward("valley", 135.0, None));
+    assert_eq!(
+        without["refusal"]["code"],
+        json!("fold_sweeps_through_paper"),
+        "{without}"
+    );
+    assert_eq!(without["refusal"]["turn"], json!(900_000_000));
+    assert_eq!(without["fixes"], json!([{ "fix": "opposite_direction" }]));
+    let with = refused(&mut bridge, raised, toward("valley", 135.0, Some("front")));
+    assert_eq!(
+        with["fixes"],
+        json!([{ "fix": "stop_at", "turn": 900_000_000 }, { "fix": "opposite_direction" }]),
+        "{with}"
+    );
+    // The stop, stored as its turn, lies flat in the standing half's plane,
+    // which becomes the table (D5).
+    let stopped = applied(&mut bridge, raised, toward("valley", 90.0, Some("front")));
+    assert!(json_of(&stopped)["rebase"]["r"].is_array());
+    assert!(summary(&bridge, stopped.state).get("spatial").is_none());
+    // The other way turns the left half down, away from the standing half.
+    let other = land(&mut bridge, raised, toward("mountain", 135.0, None));
+    assert_eq!(summary(&bridge, other)["spatial"], json!(true));
+}
+
+/// A refused fold that stands carries the fold's own fixes, each naming the
+/// angle its op stores (`to`): its other direction turns the flap as far the
+/// other way from where it stands, to 2ρ − target, read from the parent's
+/// crease. What each fix stores lands.
+#[test]
+fn a_refused_fold_that_stands_turns_the_other_way_as_far_back() {
+    let mut bridge = Bridge::new();
+    let sheet = square(&mut bridge);
+    // A valley along the vertical line x through these two heights.
+    let along = |x: f64, [low, high]: [f64; 2], moving: [f64; 2], extra: Value| {
+        let mut step = json!({
+            "kind": "valley",
+            "line": { "via": "free", "through": [[x, low], [x, high]] },
+            "moving": moving,
+            "seed": { "scope": "all" }
+        });
+        if let (Some(step), Some(extra)) = (step.as_object_mut(), extra.as_object()) {
+            step.extend(extra.clone());
+        }
+        step
+    };
+    // The left quarter folded flat, the right quarter raised to 90°, and that
+    // flap's outer half folded in by 90° in its own plane.
+    let quartered = land(
+        &mut bridge,
+        sheet,
+        along(0.25, [0.0, 1.0], [0.1, 0.5], json!({})),
+    );
+    let standing = land(
+        &mut bridge,
+        quartered,
+        along(
+            0.75,
+            [0.0, 1.0],
+            [0.9, 0.5],
+            json!({ "angle": 90.0, "on": [0.9, 0.5] }),
+        ),
+    );
+    let edged = land(
+        &mut bridge,
+        standing,
+        along(
+            0.875,
+            [0.2, 0.8],
+            [0.95, 0.5],
+            json!({ "angle": 90.0, "on": [0.8, 0.5] }),
+        ),
+    );
+    // The flap's crease, x = 0.75, standing at 90°, set to an angle.
+    let set = |angle: f64| {
+        json!({
+            "kind": "valley",
+            "line": { "via": "crease", "at": [0.75, 0.5] },
+            "seed": { "scope": "all" },
+            "angle": angle,
+            "on": [0.8, 0.5]
+        })
+    };
+    // Leant over the base to 150°, its folded-in half crosses the base; the
+    // other way, as far back from 90°, is 30°.
+    let crossing = refused(&mut bridge, edged, set(150.0));
+    assert_eq!(
+        crossing["refusal"]["code"],
+        json!("faces_cross"),
+        "{crossing}"
+    );
+    assert_eq!(
+        crossing["fixes"],
+        json!([{ "fix": "opposite_direction", "to": { "kind": "valley", "angle": 30.0 } }])
+    );
+    // Laid on the base, its folded-in half pierces the base; the other way
+    // lays it open, at 0°, with the letter it stands with.
+    let piercing = refused(&mut bridge, edged, set(180.0));
+    assert_eq!(
+        piercing["refusal"]["code"],
+        json!("standing_paper_pierces"),
+        "{piercing}"
+    );
+    assert_eq!(
+        piercing["fixes"],
+        json!([{ "fix": "opposite_direction", "to": { "kind": "valley", "angle": 0.0 } }])
+    );
+    for angle in [30.0, 0.0] {
+        land(&mut bridge, edged, set(angle));
+    }
+}
+
+/// Short of flat a fold does not land, so it has no layer-order chooser and
+/// no placement search (plan, "Setting the angle"): the chooser answers one
+/// order and nothing to choose, never the full turn's placements.
+#[test]
+fn the_order_chooser_has_nothing_to_choose_short_of_flat() {
+    let mut bridge = Bridge::new();
+    let sheet = square(&mut bridge);
+    let precreased = land(
+        &mut bridge,
+        sheet,
+        json!({
+            "kind": "precrease",
+            "line": { "via": "free", "through": [[0.5, 0.0], [0.5, 1.0]] },
+            "direction": "valley",
+            "moving": [0.75, 0.5],
+            "seed": { "scope": "all" }
+        }),
+    );
+    let ask = |bridge: &mut Bridge, state: u32, step: Value| {
+        json_of(
+            &bridge
+                .order_selection(
+                    state,
+                    &op(step),
+                    &Choices::default(),
+                    &OrderQuery::default(),
+                )
+                .unwrap_or_else(|e| panic!("{e}")),
+        )
+    };
+    for (state, short, flat) in [
+        (
+            sheet,
+            book("valley", json!({ "angle": 90.0, "on": [0.75, 0.5] })),
+            book("valley", json!({ "angle": 180.0, "on": [0.75, 0.5] })),
+        ),
+        // A fold that stands, set part way and all the way.
+        (
+            precreased,
+            stands("valley", [0.75, 0.5], 90.0),
+            stands("valley", [0.75, 0.5], 180.0),
+        ),
+    ] {
+        let partial = ask(&mut bridge, state, short.clone());
+        assert_eq!(partial["status"], json!("ok"), "{short}: {partial}");
+        assert_eq!(
+            partial["count"],
+            json!({ "orders": 1, "exact": true }),
+            "{short}"
+        );
+        assert_eq!(partial["completion"], Value::Null, "{short}");
+        assert!(
+            partial.get("landing").is_none() && partial.get("searching").is_none(),
+            "{short}: {partial}"
+        );
+        // Folded flat, the placement search answers with where it lands.
+        let full = ask(&mut bridge, state, flat.clone());
+        assert_eq!(full["status"], json!("ok"), "{flat}: {full}");
+        assert!(full.get("landing").is_some(), "{flat}: {full}");
+    }
 }
 
 #[test]

@@ -2,9 +2,9 @@
  * Small Fold scenes for the sequence chrome's tests, in the bridge's shape
  * (`FoldScene`): the flat unit square, and the square folded in half along its
  * bottom-left to top-right diagonal, the top-left half valley-folded onto the
- * bottom-right.
+ * bottom-right; and a 3D state's (`FoldPlacedScene`), that half standing.
  */
-import type { FoldIsometry, FoldScene, FoldSceneCrease } from '../engine/foldEngineWire';
+import type { FoldIsometry, FoldPlacedScene, FoldScene, FoldSceneCrease } from '../engine/foldEngineWire';
 
 const IDENTITY: FoldIsometry = [1, 0, 0, 0, 1, 0];
 
@@ -108,5 +108,65 @@ export function diagonalHalfScene(): FoldScene {
       { id: 0, parent: null, born: 0 },
       { id: 1, parent: 0, born: 1 },
     ],
+  };
+}
+
+/**
+ * A 3D state's scene: the square with its top-left half raised along the
+ * diagonal to stand at 90°. Every field a flat scene shares with it, and in
+ * place of the flat picture a `spatial` block, whose 3D picture is empty
+ * here: what these tests hand a flat consumer, which reads only that it is
+ * 3D, and refuses it.
+ */
+export function diagonalStandingScene(): FoldPlacedScene {
+  return {
+    schema_version: 3,
+    flipped: false,
+    sheet: 1,
+    sheet_points: CORNERS.map(point),
+    fold_schema: 1,
+    view: { flipped: false, rotation: 0 },
+    view_transform: IDENTITY,
+    creases: [
+      crease(0, [0, 0], [1, 0]),
+      crease(1, [1, 0], [1, 1]),
+      crease(2, [1, 1], [0, 1]),
+      crease(3, [0, 1], [0, 0]),
+      crease(4, [0, 0], [1, 1], { kind: 'fold', letter: 'valley', made_at: 1 }),
+    ],
+    lineage: [
+      { id: 0, parent: null, born: 0 },
+      { id: 1, parent: 0, born: 1 },
+    ],
+    spatial: {
+      render: {
+        schema_version: 1,
+        span: 1,
+        face_count: 0,
+        plane_count: 0,
+        cell_count: 0,
+        edge_count: 0,
+        ring_points: [],
+        face_attr: [],
+        face_normals: [],
+        plane_frames: [],
+        cell_points: [],
+        cell_attr: [],
+        cell_stack: [],
+        edge_points: [],
+        edge_attr: [],
+        edge_fold_degrees: [],
+        undetermined_cells: 0,
+      },
+      face_ids: [],
+      edge_ids: [],
+      aux_lines: { faces: [], points: [] },
+      aux_marks: [],
+      model_to_kernel: [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+      ],
+    },
   };
 }

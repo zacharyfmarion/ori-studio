@@ -27,8 +27,15 @@
 
 import type { OristudioCpFoldedPaperScene, OristudioCpFoldSource } from '../../engine/oristudioCpTypes';
 import type { FoldStateFingerprint } from '../document/foldDigest';
-import type { FoldAdjustOrderOp, FoldCollapseOp, FoldCpJumpOp, SheetPoint } from '../document/foldSequenceDocument';
+import type {
+  FoldAdjustOrderOp,
+  FoldCollapseOp,
+  FoldCpJumpOp,
+  FoldPaperSide,
+  SheetPoint,
+} from '../document/foldSequenceDocument';
 import type { ImportedCreasePatternFormat } from '../../lib/fileFormats';
+import type { FoldRigidMotion } from './foldEngineSpatialWire';
 import type { FoldStateSummary } from './foldEngineWire';
 
 // ---------------------------------------------------------------------------
@@ -55,11 +62,15 @@ export type FoldImportSource = { format: FoldImportFormat; sample?: boolean } & 
  *   absent);
  * - `after`: after the state this handle names, which must fit the pattern's
  *   sheet and still be held when an order is picked. The view is kept and the
- *   root continues.
+ *   root continues. After a 3D state the root keeps its place and its plane
+ *   becomes the table (`implementation-plans/fold-3d-folds.md`, D5 and D6):
+ *   when it lies off the table, `up` names the side of the root face that
+ *   faces the viewer, which the step stores (`FoldCpJumpOp.up`), refused as
+ *   `import_needs_up` without one. Not read after a flat state.
  */
 export type FoldImportTarget =
   | { kind: 'empty'; startSide?: 'front' | 'back' }
-  | { kind: 'after'; state: number };
+  | { kind: 'after'; state: number; up?: FoldPaperSide };
 
 /**
  * What the completion may spend: orders listed per independent component (at
@@ -150,6 +161,12 @@ export interface FoldImportLanded {
   state: number;
   summary: FoldStateSummary;
   op: FoldCpJumpOp;
+  /**
+   * After a 3D state whose root lay off the table: how its plane was brought
+   * to the table (D5), as a landed step carries it (`FoldStepLanded.rebase`).
+   * Absent for every other import.
+   */
+  rebase?: FoldRigidMotion;
 }
 
 /** A landed import with its state's `fs1` fingerprint: what a commit takes. */

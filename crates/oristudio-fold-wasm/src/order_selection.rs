@@ -192,6 +192,11 @@ impl Bridge {
             Ok(parent) => parent,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
         };
+        // A fold short of flat does not land: one order, nothing to choose
+        // (plan, "Setting the angle"), never the full turn's placements.
+        if crate::spatial::stops_short_of_flat(parent, &outer, &choices) {
+            return Ok(Outcome::Ok(OrderSelection::unique(None)));
+        }
         let resolved = match settle(resolve(parent, &outer, &choices))? {
             Ok(value) => value,
             Err(refused) => return Ok(Outcome::Refused(refused)),

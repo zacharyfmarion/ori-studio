@@ -99,6 +99,16 @@ pub fn opening(state: &State) -> Outcome<LayerOpening> {
     }
 }
 
+/// [`opening`] for the held state `state`: what `adjust_order_opening`
+/// answers. Adjust order needs flat paper (plan D6), so a 3D state is
+/// refused as `placed_parent`; a handle not held is thrown.
+pub fn held_opening(bridge: &Bridge, state: u32) -> Result<Outcome<LayerOpening>, IoCallError> {
+    Ok(match bridge.flat_parent(state, "adjust-order")? {
+        Ok(parent) => opening(parent),
+        Err(refusal) => Outcome::Refused(refusal),
+    })
+}
+
 /// Land the order the dialog's Apply chose for the held state `parent`:
 /// `relations`, flat `[upper, lower, …]` over the faces of the opening whose
 /// source has `digest`, in Oriedita's convention. With the letters they must

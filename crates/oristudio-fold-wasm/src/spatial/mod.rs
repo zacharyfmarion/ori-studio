@@ -268,6 +268,21 @@ pub(crate) fn flat_plan(
     }
 }
 
+/// Whether a valley or mountain op stops short of flat on the flat `parent`
+/// ([`FlatPlan::turned`]). Such a fold does not land, so it has no tuck
+/// landing, no layer-order chooser and no placement search (plan, "Setting
+/// the angle"). Not for an op with no angle, any other op, or one that does
+/// not resolve, whose refusal the caller's own resolution gives.
+pub(crate) fn stops_short_of_flat(parent: &State, op: &Op, choices: &Choices) -> bool {
+    let (plain, letter) = match op {
+        Op::Valley(plain) => (plain, Letter::Valley),
+        Op::Mountain(plain) => (plain, Letter::Mountain),
+        _ => return false,
+    };
+    plain.angle.is_some()
+        && flat_plan(parent, plain, letter, choices).is_ok_and(|plan| plan.turned.is_some())
+}
+
 /// A fold that stands, set to `target` (1e-7° units, signed), on `parent`:
 /// the engine's resolution of it to a turn of the flap at `on`, with the
 /// op's `up`.

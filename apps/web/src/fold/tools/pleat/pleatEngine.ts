@@ -13,15 +13,17 @@ import type {
   FoldOrderSelection,
   FoldWasmCompoundEngine,
 } from '../../engine/foldEngineCompoundCalls';
-import type {
-  FoldActed,
-  FoldAxiomCandidates,
-  FoldAnalysed,
-  FoldEngineOp,
-  FoldEngineOutcome,
-  FoldEngineRefused,
-  FoldScene,
-  FoldStepLanded,
+import {
+  flatSceneOf,
+  type FoldActed,
+  type FoldAxiomCandidates,
+  type FoldAnalysed,
+  type FoldEngineOp,
+  type FoldEngineOutcome,
+  type FoldEngineRefused,
+  type FoldScene,
+  type FoldStateScene,
+  type FoldStepLanded,
 } from '../../engine/foldEngineWire';
 import {
   applyIsometry,
@@ -56,6 +58,25 @@ class Refused extends Error {
   constructor(readonly result: FoldEngineRefused) {
     super(result.refusal.code);
   }
+}
+/**
+ * A state's scene as a pleat reads it: flat, since a pleat is a compound
+ * fold, which needs flat paper (`implementation-plans/fold-3d-folds.md`,
+ * D6). The engine refuses a 3D parent first, and a pleat's first fold lands
+ * flat, so a 3D scene here is refused as the engine refuses its parent.
+ */
+function flatScene(raw: Raw, state: number): FoldScene {
+  const scene = flatSceneOf(raw.scene(state) as FoldStateScene);
+  if (!scene) {
+    throw new Refused({
+      status: 'refused',
+      refusal: { code: 'placed_parent', op: 'pleat' },
+      fixes: [],
+      faces: [],
+      vertices: [],
+    });
+  }
+  return scene;
 }
 const take = <T>(value: FoldEngineOutcome<T>): T => {
   if (value.status !== 'ok') throw new Refused(value);
@@ -160,7 +181,7 @@ function geometry(
   const analysis = take(
     raw.analyse(parent, first, rooted) as FoldEngineOutcome<FoldAnalysed>,
   ).analysis;
-  const source = raw.scene(parent) as FoldScene;
+  const source = flatScene(raw, parent);
   const second = mountainEnd
       ? secondLine(raw, parent, source, choices?.root, op.line)
       : secondLine(raw, parent, source, op.secondRoot, op.second),
@@ -193,7 +214,7 @@ function returnFold(
   first: FoldStepLanded,
 ) {
   const g = geometry(raw, parent, op, choices),
-    scene = raw.scene(first.state) as FoldScene;
+    scene = flatScene(raw, first.state);
   const line = transformLine(reflection(g.analysis.line), g.second);
   const witnesses: SheetPoint[] = [],
     allowed = new Set<number>();

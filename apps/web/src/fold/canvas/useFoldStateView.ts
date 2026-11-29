@@ -51,6 +51,11 @@ export interface FoldStateView {
    * (`implementation-plans/fold-3d-folds.md`; the 3D pane is Phase 2's).
    */
   scene: FoldScene | null;
+  /**
+   * What the canvas picks among on the state shown: null until they are in,
+   * and for a 3D state, whose landmarks are its planes' (Phase 2's plane
+   * view), so a flat pane has nothing to pick on it.
+   */
   landmarks: FoldLandmarks | null;
   /** The Divide-line marks a reader sees there (plan D6). */
   marks: readonly FoldMark[];
@@ -126,7 +131,7 @@ export function useFoldStateView(): FoldStateView {
   // The landmarks with the marks as point landmarks: a new call when the
   // marks change, the same call (and no new ask) while they stay.
   const pointsKey = points.map(({ at }) => `${at[0]},${at[1]}`).join(';');
-  const landmarksQuery = useMemo<FoldStateCall<FoldLandmarks>>(
+  const landmarksQuery = useMemo<FoldStateCall<FoldLandmarks | null>>(
     () => foldLandmarksQuery(points.map(({ at }) => at)),
     // `points` is read through its key: an equal list must not ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps

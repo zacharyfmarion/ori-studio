@@ -1040,6 +1040,10 @@ function fixActions(
       ];
     }
     case 'opposite_direction':
+      // A fold that stands stores `to`, the angle as far the other way:
+      // `foldOtherWay` keeps the angle, so it would store the wrong one. The
+      // fold angle's control takes it (plan D7, Phase 3), as it takes a stop.
+      if (fix.to) return [];
       return [{ id: `other-way-${position}`, label: otherWayLabel(t, context.kind), run: verbs.foldOtherWay, disabled }];
     case 'pick_flap':
       // The engine may list only some of the section's flaps — those that

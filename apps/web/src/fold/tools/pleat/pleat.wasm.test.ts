@@ -418,3 +418,28 @@ describe('a pleat whose mountain end moves', () => {
       .toMatchObject({ status: 'refused', refusal: { code: 'pleat_failed', reason: 'lines' } });
   });
 });
+
+describe('Pleat from paper that stands out of flat', () => {
+  it('is refused, its orders and its step, as every compound fold on a 3D state', async () => {
+    const e = await engine();
+    const s = e.sheet({ shape: { kind: 'square' }, startSide: 'front' });
+    if (s.status !== 'ok') throw Error('sheet');
+    // The left quarter raised to stand at 90°; the pleat's lines cross the paper on the table.
+    const raised = e.step(s.state, {
+      kind: 'valley',
+      line: { via: 'free', through: [[0.25, 0], [0.25, 1]] },
+      moving: [0.1, 0.5],
+      seed: { scope: 'all' },
+      angle: 90,
+      on: [0.1, 0.5],
+    });
+    if (raised.status !== 'ok') throw Error(JSON.stringify(raised));
+    expect(raised.summary.spatial).toBe(true);
+    const count = e.live();
+    // A pleat is composed of plain folds: the first the engine refuses is named.
+    const refused = { status: 'refused', refusal: { code: 'placed_parent' } };
+    expect(e.orderSelection(raised.state, op, undefined, { index: 0 })).toMatchObject(refused);
+    expect(e.step(raised.state, op)).toMatchObject(refused);
+    expect(e.live()).toBe(count);
+  });
+});

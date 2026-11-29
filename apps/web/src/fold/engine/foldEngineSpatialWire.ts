@@ -15,7 +15,8 @@
  */
 
 import type { OristudioCpFolded3dAuxLines, OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
-import type { FoldModelLine } from '../document/foldSequenceDocument';
+// Types only: `foldEngineWire.ts` imports this module's lists, so nothing here runs from it.
+import type { FoldReport } from './foldEngineWire';
 
 /**
  * A 3D state's and a 3D fold's own refusals, in `SpatialRefusal::code`'s
@@ -143,23 +144,16 @@ export interface FoldHinge {
   to: number;
 }
 
-/** The flat kernel's report of a fold, read in the plane it folded in: the shape `FoldReport` has. */
-export interface FoldPlaneReport {
-  /** In the plane's frame: the model frame for paper on the table. */
-  line: FoldModelLine;
-  side: 'positive' | 'negative';
-  direction: 'valley' | 'mountain';
-  moving: number[];
-  moving_faces: number[];
-  created: number[];
-  unfolded: number[];
-  split: number;
-  readonly [field: string]: unknown;
-}
-
 /** What a 3D fold did (`SpatialFoldReport`): its plane's report, and what turned. */
 export interface FoldSpatialFoldReport {
-  fold: FoldPlaneReport;
+  /**
+   * The flat kernel's report of the fold, read in the plane it folded in:
+   * its line (after snapping) in that plane's frame, which is the model
+   * frame for paper on the table, its direction toward that plane's up, and
+   * every face that moved, carried faces included. On a flat parent at a
+   * full turn it is the flat fold's own report.
+   */
+  fold: FoldReport;
   /** The plane it folded in, by its index among the parent's planes; 0 on flat paper. */
   plane: number;
   /** The parent's faces off that plane that moved with it. */

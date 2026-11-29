@@ -19,10 +19,19 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   },
 }));
 
+// What the canvas and the session's queries report as a crash.
+const monitoring = vi.hoisted(() => ({ reportError: vi.fn() }));
+vi.mock('../../monitoring', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../monitoring')>()),
+  reportError: monitoring.reportError,
+}));
+
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
+import type { FoldPlainOp } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
-import { diagonalHalfScene, squareScene } from '../sequence/foldScene.fixtures';
+import type { FoldEngineOp, FoldEngineOutcome, FoldStateSummary, FoldStepLanded } from '../engine/foldEngineWire';
+import { diagonalHalfScene, diagonalStandingScene, squareScene } from '../sequence/foldScene.fixtures';
 import { createFoldSession } from '../session/foldSession';
 import {
   fakeFoldEngine,
@@ -36,23 +45,56 @@ import { useFoldStateView, type FoldStateView } from './useFoldStateView';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** sheet → a → b, and b's sibling c, which no longer folds. */
+/** A fold raised part way, to 90°, read on the half it raises: it lands a 3D state. */
+const RAISE: FoldPlainOp = { ...valleyAt(0.5), angle: 90, on: [0.5, 0.75] };
+
+/** sheet → a → b, b's sibling c, which no longer folds, and d, which stands out of flat. */
 const document = sequenceOf([
   step('a', null, valleyAt(0.5)),
   step('b', 'a', valleyAt(0.25)),
   step('c', 'a', { ...valleyAt(0.75), kind: 'mountain' }),
+  step('d', 'a', RAISE),
 ]);
 
 /** Every landmarks call the engine answers. */
 const landmarks = vi.fn(() => ({ points: [], lines: [], segments: [] }));
 
-/** A scene per state, each its own object: the sheet's flat, every fold's a half. */
+/** Every landmarks call of a 3D state, which the engine throws as the bridge does. */
+const placedLandmarks = vi.fn();
+
+const isPartial = (op: FoldEngineOp) => (op.kind === 'valley' || op.kind === 'mountain') && op.angle !== undefined;
+
+/**
+ * A scene per state, each its own object: the sheet's flat, every fold's a
+ * half. A fold with an angle lands a 3D state, as the bridge lands one short
+ * of flat: its summary says so, its scene is 3D, and its landmarks throw
+ * `placed_parent`.
+ */
 function engine(): FoldEngineCalls {
   const fake = fakeFoldEngine({ refuse: (op) => (op.kind === 'mountain' ? 'layer_order' : null) });
+  const placed = new Set<number>();
+  const spatial = (summary: FoldStateSummary): FoldStateSummary => ({
+    ...summary,
+    spatial: true,
+    open: { mountain: 0, valley: 1, planes: 2 },
+  });
+  const raised = <T extends FoldStepLanded>(op: FoldEngineOp, landed: FoldEngineOutcome<T>): FoldEngineOutcome<T> => {
+    if (landed.status !== 'ok' || !isPartial(op)) return landed;
+    placed.add(landed.state);
+    return { ...landed, summary: spatial(landed.summary) };
+  };
   return {
     ...fake,
-    scene: (state) => (fake.trail(state)?.length === 1 ? squareScene() : diagonalHalfScene()),
-    landmarks,
+    apply: (state, op, choices) => raised(op, fake.apply(state, op, choices)),
+    step: (state, op, choices) => raised(op, fake.step(state, op, choices)),
+    summary: (state) => (placed.has(state) ? spatial(fake.summary(state)) : fake.summary(state)),
+    scene: (state) =>
+      placed.has(state) ? diagonalStandingScene() : fake.trail(state)?.length === 1 ? squareScene() : diagonalHalfScene(),
+    landmarks: (state, marks) => {
+      if (!placed.has(state)) return landmarks();
+      placedLandmarks(state, marks);
+      throw { code: 'placed_parent', message: `state ${state} is 3D, and landmarks needs flat paper` };
+    },
   };
 }
 
@@ -185,5 +227,33 @@ describe('the Fold canvas’s state view', () => {
       await settle();
     });
     expect(view()).toMatchObject({ cursorId: 'c', scene: null, index: null });
+  });
+
+  it('draws nothing flat of a 3D step and has nothing to pick on it, reporting nothing', async () => {
+    monitoring.reportError.mockClear();
+    const asked = placedLandmarks.mock.calls.length;
+    await act(async () => {
+      moveTo('d');
+      await settle();
+    });
+    expect(view().cursorId).toBe('d');
+    expect(view().summary?.spatial).toBe(true);
+    // The engine was asked, and has no landmarks for 3D paper: that is the answer, not a crash.
+    expect(placedLandmarks.mock.calls.length).toBeGreaterThan(asked);
+    expect(view()).toMatchObject({ scene: null, landmarks: null, index: null });
+    expect(monitoring.reportError).not.toHaveBeenCalled();
+  });
+
+  it('asks a landed 3D preview’s landmarks ahead as any preview’s, reporting nothing', async () => {
+    monitoring.reportError.mockClear();
+    const session = app.session!;
+    const asked = placedLandmarks.mock.calls.length;
+    await act(async () => {
+      await session.preview(RAISE);
+      await settle();
+    });
+    expect(session.store.getState().pending).toMatchObject({ status: 'landed', summary: { spatial: true } });
+    expect(placedLandmarks.mock.calls.length).toBeGreaterThan(asked);
+    expect(monitoring.reportError).not.toHaveBeenCalled();
   });
 });
