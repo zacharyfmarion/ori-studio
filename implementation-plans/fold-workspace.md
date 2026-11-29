@@ -43,7 +43,9 @@ Later phases add:
 - open and closed sinks, and unsink;
 - links from Fold steps into the Diagram workspace.
 
-Every state in this plan is flat-foldable; non-flat states are a non-goal.
+Every state in this plan is flat-foldable. Non-flat states were a non-goal
+here; [`fold-3d-folds.md`](fold-3d-folds.md) adds them: Valley and Mountain
+folds that stop short of flat, checked by Edit's 3D gate.
 
 **Evidence.** The research behind every decision is
 [`research/2026-10-08-fold-workspace.md`](../research/2026-10-08-fold-workspace.md),
@@ -64,7 +66,8 @@ or third user of a shared piece, never the author of a parallel copy. The
 
 - Planning a sequence from a crease pattern. That is NP-hard in general (§1,
   §2.1), and it was the removed `treemaker-sequence` attempt.
-- Non-flat states as state. Animation frames are pictures only.
+- Non-flat states as state, in this plan; [`fold-3d-folds.md`](fold-3d-folds.md)
+  adds them. Animation frames are pictures only.
 - Physical simulation.
 - Proving that a compound fold's motion is performable. Only its end state is
   validated.

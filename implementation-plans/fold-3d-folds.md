@@ -591,10 +591,20 @@ covers that.
 - **Angular rule.** Paper hinged on ℓ, or lying in a plane through ℓ, inside
   the sweep cannot join (it would turn by less than θ). It stops the fold at
   its angle (D2; `fold_sweeps_through_paper`, fix "fold to φ"). Exact: in a plane
-  through ℓ the footprint test is 2D. Π's own staying paper lies in such a
-  plane, so it counts too: a carried mover lying at angle a from Π's moving
-  side meets Π's stationary side after a turn of 180° − a, long before a half
-  turn (wave 2 review).
+  through ℓ the footprint test is 2D, `convex::overlaps`. Π's own staying
+  paper lies in such a plane, so it counts too. With angles about ℓ measured
+  from Π's moving side the way the fold turns, a carried mover at angle a
+  meets staying paper at angle b after a turn of (b − a) mod 360°: Π's
+  stationary side (180°) after 180° − a when a is under 180°, and Π's own
+  staying paper on the moving side (360°) after 360° − a when a is over it,
+  before a half turn either way (wave 2 review; #673).
+- **Past a half turn.** The plane's own movers, hinged on ℓ, meet the paper ℓ
+  splits off their own faces: that is the hinge's own limit,
+  `folds_past_flat`. Any other staying paper of Π on the stationary side
+  stops the fold at 180° (`fold_sweeps_through_paper`, with "fold to 180°").
+  So a fresh crease turned past a half turn is `folds_past_flat` over single
+  paper and stops at 180° over a second layer that stays (#673, kept). No
+  test pins the second case yet (#673's review).
 
 **Motion (D1′, decided: check it; measured in Phase 0).** Faces in general
 position (moving or carried) can pass through paper mid-fold while the end
@@ -637,18 +647,33 @@ state looks clean, and paper can't do that.
     than TOL inside it. Along the turn each corner's distance to an edge line
     has the form a cos φ + b sin φ + c, so this test is exact too. A pair that
     overlaps at the start slides and the order decides (the departure rule
-    owns the start). A pair that comes to overlap, edge on or at a coplanar
-    moment, stops the fold where its penetration reaches TOL, so the stopped
-    fold lands touching, which the landing accepts; a sliding pair that comes
+    owns the start). A pair that comes to overlap edge on stops the fold
+    where its penetration reaches TOL, so a fold stopped there lands
+    touching, up to rounding (#668 measured TOL − 1.1e-14 to TOL + 1.3e-16 at
+    its stops; the detent below keeps the landing short of them). At a
+    coplanar moment the stop is the moment itself: the fold lands there face
+    on and stacked, which the arrival rule orders. A sliding pair that comes
     apart and meets again stops there. One test for every in-plane question
     (wave 2 review: interiors shrunk by TOL share paper only past twice TOL,
     so a stop read on them came after the landing would see an overlap).
+  - **Sliding is per sheet** (my call, from #668's review). In one plane,
+    faces joined through open creases are one flat sheet. A pair that comes
+    to overlap while its two sheets slide over each other goes on sliding,
+    in the order its sheets had at the start, as validity 6's rule for a 0°
+    crease requires. Sheets that meet for the first time, or again after
+    coming apart, or whose pairs at the start disagree, stop the fold. Judged
+    per face, a layer sliding over precreased paper stopped at the first
+    crease of the paper under it, since Fold splits faces at every crease
+    (the review's probe S1).
   - A coincidence of planes is an instant when the moving paper moves no
     farther than the contact band across Edit's angular band (its half width
     times the moving polygon's largest radius at most the contact tolerance);
     wider bands, which need both planes nearly perpendicular to ℓ, are swept.
     Both halves of Edit's same-plane test, angle and offset, are found in
-    closed form.
+    closed form. An instant stands at a turn where both halves hold (the
+    normals' best alignment when they hold there). Just before it, inside the
+    band, the paper can already be coplanar and overlapping, so a fold set
+    there arrives face on, which the arrival rule orders (#668).
   - A stacked pair within TOL but outside Edit's bar at the start is not yet
     coplanar, so the face-on rule applies: the fold stops where they come to
     coincide while they overlap (sampling agrees).
@@ -657,6 +682,15 @@ state looks clean, and paper can't do that.
 - **One run per located line.** One check at θ = 180° gives the first-crossing
   angle each way, and with it the slider's whole valid range and the "until it
   touches" detent; moving the slider never re-runs it.
+- **The detent** is a turn the landing accepts, in whole units of the file's
+  1e-7° (`lib/foldAngle.ts`; a unit is 1.7e-9 rad). A face-on stop is the
+  coplanar moment to the nearest unit, well inside Edit's angular band, so
+  135° stays 135° and the paper lands stacked there. Any other stop is
+  rounded toward the start and then taken one unit further back, so the
+  landing never sees the overlap: rounding to the nearest unit could land up
+  to 8.7e-10 rad past an edge-on stop, which the arrival rule refuses
+  (#668's review). Short of contact by under 2 units, the paper still
+  touches within TOL.
 - **Cost, measured in Phase 0** (the owner's condition: "when feasible from a
   performance perspective"). On a flat parent the check can never find a
   crossing, since every face lies in a plane through ℓ, so flat-only use costs
@@ -671,9 +705,12 @@ Determinism: no clocks, a fixed pair order, total-order sorts, every verdict
 decided at TOL with refusal bands. Native and wasm differ in the last bits (37
 of 140 motions), while V8 and JavaScriptCore agree on all of them; replay runs
 in wasm, so engine digests that include motion are taken in wasm, or the
-engine moves to a shared libm. D12 carries a constraint the motion relies on:
-Edit's angle bar times the largest face (1.4 × 1e-7) must stay below TOL
-(1e-6), or crossings deeper than TOL could hide inside Edit's coplanar band.
+engine moves to a shared libm. The random 3D campaign's digest is native so
+far; when the motion joins the fold, a sample of that campaign runs in wasm
+too and every verdict must match native's. D12 carries a constraint the
+motion relies on: Edit's angle bar times the largest face (1.4 × 1e-7) must
+stay below TOL (1e-6), or crossings deeper than TOL could hide inside Edit's
+coplanar band.
 
 **Landing and ordering.**
 
@@ -692,8 +729,12 @@ Edit's angle bar times the largest face (1.4 × 1e-7) must stay below TOL
   a flat parent lands.
 - **Arrival side.** Each new coplanar overlapping pair is ordered by the side
   the mover arrives from, outermost on that side. Movers in planes through ℓ
-  always arrive face on. A carried face whose arrival side changes over the
-  overlap, or that slides in edge on, is refused (`edge_on_contact`). Paper
+  always arrive face on. A carried face in a plane through ℓ that straddles
+  ℓ arrives from both sides at once, but `arrives_on_front` reads it at its
+  image's centroid (`land.rs`); not yet reproduced (#673's review), so build
+  it first, then judge each side or refuse it. A carried face whose arrival
+  side changes over the overlap, or that slides in edge on, is refused
+  (`edge_on_contact`). Paper
   that lands flat across the hinge line of paper standing up from that plane
   is refused (`standing_paper_pierces`): at zero thickness it only touches,
   but the standing paper would pierce it. Validity 8b refuses the same end
@@ -767,25 +808,41 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
 
 #### Scene payload
 
-- A 3D state's scene carries a `spatial` block: Edit's `Folded3dRenderModel`
-  (`oristudio-cp/src/folding3d/model.rs:161`), built by Edit's own
-  `render_model` (`model.rs:380`) from the state's `Placement3d`, `PlaneIndex`
-  and cells. That gives 3D face rings, facing, normals, plane frames, each
-  plane's cells stacked top first and edges with signed degrees. Fold adds
-  `material` (sheet coordinates), aux lines for crease marks
-  (`folded3d_aux_lines`) and its own ids for picking, then calls `validate()`.
-  The one seam: `render_model` takes Edit's search result (`Fold3dOrdering`)
-  for the order, so Fold needs a constructor that builds one from its own
-  relations, or a variant that takes relations.
+- A 3D state's scene carries a `spatial` block (#675): Edit's
+  `Folded3dRenderModel` (`oristudio-cp/src/folding3d/model.rs:161`), built by
+  Edit's own `render_model` (`model.rs:380`) from the gate's `Placement3d` and
+  `PlaneIndex` and the state's own per-plane overlay cells. Edit's
+  `cell_index` is not used: it refuses touching-strip states that validity 5
+  admits (tested), and the 3D core refuses any cell it cannot order. That
+  gives 3D face rings, facing, normals, plane frames, each plane's cells
+  stacked top first and edges with signed degrees. `render_model` already
+  emits `material` (sheet coordinates, since 359c7d4d4); Fold adds aux lines
+  for crease marks (`folded3d_aux_lines`) and its own ids for picking, then
+  calls `validate()`. The one seam: Fold's order reaches `render_model`
+  through `Fold3dOrdering::given` (`folding3d/order.rs`), built from Fold's
+  relations.
 - Emitted in `KernelFrame` (y down, `oristudio-fold/src/kernel.rs:85-91`), so
   Edit's renderer, the Diagram's 3D capture (`diagram/capture/captureFolded.ts`)
   and Pose (`components/diagram/DiagramPose3dView.tsx`) draw it as they draw
-  Edit's figures. Two chirality pins: the top view against Fold's flat scene,
-  and each face against Edit's `place_segments`.
+  Edit's figures. `KernelFrame::affine` is its 3D form: z is Fold's z scaled
+  by 400 / height with its sign kept, as `edit.rs` reads Edit's placement.
+  Two chirality pins: the top view against Fold's flat scene (every campaign
+  state), and each face against Edit's placement, up to the one proper rigid
+  motion that anchors the payload at Fold's root.
 - The flat fields (`faces`, `subfaces`, `face_transforms`, `aux_lines`) stay
   **empty**, so flat painters, `foldStateFrame`, sentences and Diagram capture
-  fail closed. In TypeScript the scene becomes a discriminated union, so every
-  flat consumer fails to compile until it narrows.
+  fail closed. `crease_marks` keeps its records but not their flat pieces,
+  since which side is seen depends on the camera; the 3D pieces are
+  `spatial.aux_lines` with `aux_marks`. `view` and `view_transform` are filled
+  as for a flat state. In TypeScript the scene becomes a discriminated union,
+  so every flat consumer fails to compile until it narrows.
+- **Cost on deep stacks** (#675's review, native, rough): over the 11,531
+  digest-sample states, 3D scenes took 4.15 s against 0.69 s flat; the worst
+  took 151.6 ms against 6.4 ms (121 faces, 1.49M stacked pairs, six times the
+  core's 250k ordered-pair budget). Consistent with Edit's `stack_of`, which
+  looks up n² pairs per cell where the flat scene uses an `OrderTable`;
+  not profiled. Phase 2 measures it in wasm and gives `stack_of` a faster
+  form with the same output if it shows.
 
 #### Bridge, wire, fingerprints
 
@@ -795,7 +852,11 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
   today (`oristudio-fold-wasm/src/bridge.rs:76-87`), so it becomes an enum and
   the compiler lists every call site. Compound ops and Adjust order refuse on
   3D parents (`placed_parent`); Repeat is greyed out in the client, which
-  runs it (`fold/repeat/repeatExecution.ts`).
+  runs it (`fold/repeat/repeatExecution.ts`). Turn over and Rotate on a 3D
+  state are view steps that turn its home camera. Precrease and Divide line
+  need the plane view (the fold table's "partial precrease, landmarks" row),
+  so until they run there the bridge refuses them on 3D parents too, and the
+  checklist keeps them open.
 - **Unfold to step and Import CP on 3D states** (D6). Both need little of the
   state they start from:
   - Return (`oristudio-fold/src/reversal.rs:79-260`) reads only the creases,
@@ -1111,7 +1172,9 @@ overrule). "Size" was how much the answer changed the plan.
 - **The shared core's budgets** (D8): more than 5,000 faces, 250k ordered
   pairs or 2M triangle draws are refused, and the spatial renderer draws once
   per face, unmeasured near 4,096 faces. Deep stacks may fall back to the skins
-  mesh. Phase 2 measures it.
+  mesh. Phase 2 measures it. One digest-sample state already has 1.49M
+  stacked pairs (Scene payload, "Cost on deep stacks"), so a deep flat model
+  with one flap raised is the case to measure first.
 - **Cost near 4,096 faces.** Per-plane problems and O(F²) crossing tests need
   broad phases; CPU projection per orbit frame is unmeasured, with Edit's GPU
   mesh as the fallback and a main-thread path for WebKitGTK.
@@ -1203,7 +1266,7 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] Spike: exact motion checking against sampling; timings to the owner
   (`spike/fold-3d-motion` 7c69951f9)
 - [x] `SimulatorViewCube` CSS block into a module with a placement prop (own PR)
-- [ ] `fold-workspace.md` non-goal lifted, pointing here
+- [x] `fold-workspace.md` non-goal lifted, pointing here
 
 ### Phase 1 — engine and file
 - [x] `Layers` seam; campaign digests unchanged (#667: four digests and a new
@@ -1212,23 +1275,35 @@ overrule). "Size" was how much the answer changed the plan.
   (#669)
 - [x] Edit's admission, placement, planes and census on every 3D state; face map
   (#669)
-- [ ] 3D fold: drag-along, held paper, departure and angular rules (#673)
-- [ ] Landing: integer hinges, prediction, arrival side, tucks at flat landings
+- [x] 3D fold: drag-along, held paper, departure and angular rules (#673)
+- [x] Landing: integer hinges, prediction, arrival side, tucks at flat landings
   (#673)
-- [x] Validity 1–8b, the 3D state's refusal codes (#669); the fold's codes come
-  with #673
-- [ ] Motion (per D1′) and first contact angle: the check (#668), then wired
-  into the fold with named case 11
+- [x] Validity 1–8b, the 3D state's refusal codes (#669); the fold's codes
+  (#673)
+- [x] Motion (per D1′): the exact check (#668)
+- [ ] Motion wired into the fold: named case 11, one stop rule shared with
+  the angular rule, the reach each way, the detent, the turn swept the way
+  its hinge ended, a campaign sample in wasm
+- [ ] Sliding per sheet: the departure rule's sliding pairs move into the
+  motion check
 - [ ] Order chooser on 3D parents: the placement search on a flat landing's
   plane view, and the bridge's order selection taking a 3D parent
-- [ ] `spatial` payload in `KernelFrame`, `validate()`d; flat fields empty;
-  the two chirality pins (top view, `place_segments`)
-- [ ] Bridge routing, `Held` enum, wire with key check, summary, fs1
+- [ ] Precrease and Divide line on 3D parents, on the plane view (D6)
+- [x] `spatial` payload in `KernelFrame`, `validate()`d; flat fields empty;
+  the two chirality pins (#675)
+- [ ] Bridge routing, `Held` enum, wire with key check, summary, fs1; Turn
+  over and Rotate on 3D states; the scene union in TypeScript
+- [ ] The reach each way and the detent across the wire
 - [x] Document `angle`, `on` and `up`: reader, writer, locking, fh1 (#666)
 - [x] Return from and to 3D states; Import CP after a 3D state, re-based (D6)
   (#672)
-- [ ] Equivalence test; random 3D campaign through Edit's gate and the
+- [x] Equivalence test; random 3D campaign through Edit's gate and the
   thick-layer oracle (#673)
+- [ ] From the wave 2 reviews: a campaign draw with carried paper in a plane
+  through ℓ (the random campaign never builds one); the plane's own movers
+  past a half turn; a carried face straddling ℓ; #673's states through
+  `payload::checked`; pin 1 with a stored root pose; #668's three loose
+  edge-on tests tightened
 
 ### Phase 2 — the 3D pane
 - [ ] (D8) Core moved to `paper3d/`; `useOrbitCamera` extracted; core options
@@ -1243,6 +1318,9 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] Picks on the 3D model: placed map, visible landmarks, plane-scoped snapping
 - [ ] Layer spread on 3D states through the core's spatial spread (D17)
 - [ ] Main-thread fallback; frame rate measured near 4,096 faces
+- [ ] A 3D scene of a deep stack measured in wasm against the core's budgets
+  (1.49M stacked pairs on one digest-sample state); Edit's `stack_of` made
+  faster with the same output if it shows
 
 ### Phase 3 — making 3D folds
 - [ ] Fold angle slider in Extent's slot: detents, valid range, editable
