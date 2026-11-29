@@ -50,22 +50,24 @@ fn in_windows(phi: f64, ws: &[[f64; 2]], eps: f64) -> bool {
 }
 
 /// How far apart, besides the contact band, two polygons' paper can lie where
-/// Edit's same-plane test holds and they share paper: Edit measures the
-/// offset at the centroids, along the normals' bisector, and normals up to
-/// the parallel bar apart part by at most half of it times the distance from
-/// a centroid to the shared paper, which is within each polygon.
+/// Edit's same-plane test holds and they share paper. Edit measures the
+/// offset at the centroids, along the normals' bisector; over the shared
+/// paper, normals up to the parallel bar apart add at most half the bar times
+/// its distance from the two centroids, which is within the two polygons'
+/// sizes. The whole bar times the sizes bounds that with room for rounding
+/// and for the bar's own second-order terms.
 pub(super) fn coplanar_slack(a_size: f64, b_size: f64, tol: &Tolerances) -> f64 {
-    0.5 * tol.parallel * (a_size + b_size)
+    tol.parallel * (a_size + b_size)
 }
 
 /// The narrow phase of one pair that passed the bounds along and from the
 /// axis: offers its earliest crossing to the search and, when tracing,
 /// records its whole turn.
 ///
-/// The planes' coincidences are found before the pair is pruned by its
-/// planes: where Edit's test holds, the polygons can each lie a little
-/// farther than the contact band from the other's plane ([`coplanar_slack`]),
-/// which the plane prunes, measured at the corners, do not allow for.
+/// The planes' coincidences are looked for before the pair is pruned by its
+/// planes at the contact band: where Edit's test holds, polygons sharing
+/// paper can each lie a little farther than the band from the other's plane
+/// ([`coplanar_slack`]). Only a pair farther apart than both is pruned first.
 pub(super) fn narrow(
     a: &Prepared,
     b: &Prepared,
@@ -75,8 +77,9 @@ pub(super) fn narrow(
     stats: &mut Stats,
     scratch: &mut Scratch,
 ) {
+    let slack = coplanar_slack(a.size, b.size, tol);
     let r_low = a.rad[0].max(b.rad[0]).max(tol.axis);
-    let reach = tol.contact + tol.axis + coplanar_slack(a.size, b.size, tol);
+    let reach = tol.contact + tol.axis + slack;
     let ang_pad = (reach / r_low).min(1.0).asin() + 1e-9;
     // The moving extent at rest: `windows` turns it by φ itself.
     let ws = windows(a.arc, b.arc, theta, ang_pad);
@@ -89,11 +92,16 @@ pub(super) fn narrow(
         stats.late_pruned += 1;
         return;
     }
+    let clear = clearance(a, b);
+    if clear > tol.contact + slack {
+        stats.plane_pruned += 1;
+        return;
+    }
     let coincide::Coincidences {
         instants,
         stretches,
     } = coincide::coincidences(a, b, theta, tol);
-    let near = if one_side(a, b, tol) {
+    let near = if clear > tol.contact {
         scratch.depth_cuts.clear();
         Vec::new()
     } else {
@@ -179,31 +187,30 @@ pub(super) fn narrow(
     );
 }
 
-/// One polygon stays strictly on one side of the other's plane at every turn:
-/// each corner's distance is `a cos φ + b sin φ + c`, within `c ± √(a² + b²)`.
-fn one_side(a: &Prepared, b: &Prepared, tol: &Tolerances) -> bool {
+/// How far one polygon stays on one side of the other's plane at every turn,
+/// whichever stays farther (negative when neither stays on one side): each
+/// corner's distance is `a cos φ + b sin φ + c`, within `c ± √(a² + b²)`.
+/// Farther than the contact band, they cannot touch.
+fn clearance(a: &Prepared, b: &Prepared) -> f64 {
     let side = |ranges: &mut dyn Iterator<Item = (f64, f64)>| {
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
         for (l, h) in ranges {
             lo = lo.min(l);
             hi = hi.max(h);
         }
-        lo > tol.contact || hi < -tol.contact
+        lo.max(-hi)
     };
     let mut av = a.pts.iter().map(|&v| {
         let (x, y, c) = roots::moving_vertex(b.normal, b.offset, v);
         let r = x.hypot(y);
         (c - r, c + r)
     });
-    if side(&mut av) {
-        return true;
-    }
     let mut bv = b.pts.iter().map(|&w| {
         let (x, y, c) = roots::stationary_vertex(a.normal, a.offset, w);
         let r = x.hypot(y);
         (c - r, c + r)
     });
-    side(&mut bv)
+    side(&mut av).max(side(&mut bv))
 }
 
 /// The parts of the windows where each polygon reaches the other's plane
@@ -467,7 +474,7 @@ fn edge_contact(v0: P3, v1: P3, w0: P3, w1: P3, phi: f64, tol: &Tolerances) -> O
 /// other) is skipped: its corners' own contacts stand for it.
 fn interior_cuts(a: &Prepared, b: &Prepared, theta: f64, tol: &Tolerances) -> Vec<f64> {
     let mut out = Vec::new();
-    for &v in &a.shrunk {
+    for &v in a.shrunk() {
         let (x, y, c) = roots::moving_vertex(b.normal, b.offset, v);
         for (phi, _) in trig1(x, y, c, 1e-15, 0.0).iter() {
             let Some(phi) = in_turn(phi, theta, tol.angle) else {
@@ -479,7 +486,7 @@ fn interior_cuts(a: &Prepared, b: &Prepared, theta: f64, tol: &Tolerances) -> Ve
             }
         }
     }
-    for &w in &b.shrunk {
+    for &w in b.shrunk() {
         let (x, y, c) = roots::stationary_vertex(a.normal, a.offset, w);
         for (phi, _) in trig1(x, y, c, 1e-15, 0.0).iter() {
             let Some(phi) = in_turn(phi, theta, tol.angle) else {
@@ -497,7 +504,7 @@ fn interior_cuts(a: &Prepared, b: &Prepared, theta: f64, tol: &Tolerances) -> Ve
             .filter(|&(p, q)| norm(super::vector::sub(q, p)) > 1e-12)
             .collect()
     };
-    let (edges_a, edges_b) = (edges_of(&a.shrunk), edges_of(&b.shrunk));
+    let (edges_a, edges_b) = (edges_of(a.shrunk()), edges_of(b.shrunk()));
     for &(v0, v1) in &edges_a {
         for &(w0, w1) in &edges_b {
             let (al, be, ga, scale) = roots::edges(v0, v1, w0, w1);

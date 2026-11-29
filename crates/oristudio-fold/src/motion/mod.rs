@@ -116,12 +116,12 @@
 //! chord two turning polygons share is a ratio of such terms with a square
 //! root in it, not one of them, so it is read where the sub-pieces are tested,
 //! at their middles. Within a sub-piece the interiors share paper throughout,
-//! so the bar is misread only where their chord passes `tol.shrink` and falls
-//! back on one side of the middle, or passes it after the middle of a piece's
-//! last sub-piece (the crossing then starts a piece late). Both sit in the
-//! shrink band, and none showed against sampling at 36,000 poses on the
-//! families built to put an interior's contact inside a dip (the named test
-//! and the full comparison).
+//! so a crossing is missed only where their chord is longer than the bar
+//! nowhere a middle is read (it passes the bar and falls back between a
+//! middle and the sub-piece's end), and found a piece late only where it
+//! first passes the bar after the middle of a piece's last sub-piece. Neither
+//! showed against sampling at 36,000 poses on the families built to put an
+//! interior's contact inside a dip (the named test and the full comparison).
 //!
 //! # Determinism
 //!

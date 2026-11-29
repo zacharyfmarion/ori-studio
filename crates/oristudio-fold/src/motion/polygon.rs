@@ -2,6 +2,7 @@
 //! bounds a turn about the axis keeps, and the windows of the turn in which
 //! two polygons' angular extents about the axis can meet.
 
+use std::cell::OnceCell;
 use std::f64::consts::{PI, TAU};
 
 use super::frame::AxisFrame;
@@ -41,9 +42,11 @@ pub(super) struct Prepared {
     pub(super) size: f64,
     /// The mean of its corners: where Edit measures a face's offset from.
     pub(super) centroid: P3,
-    /// The corners of its interior, the polygon shrunk by `tol.shrink` in its
-    /// own plane ([`shrunk_corners`]): the static tests' paper.
-    pub(super) shrunk: Vec<P3>,
+    /// The corners of its interior, once a pair needs them
+    /// ([`Prepared::shrunk`]).
+    shrunk: OnceCell<Vec<P3>>,
+    /// `tol.shrink`, which the interior is shrunk by.
+    shrink: f64,
     /// Where each edge of the polygon shrunk by `tol.shrink` passes exactly
     /// `tol.axis` from the axis. A crossing's chord ends on those edges, so a
     /// chord can leave or enter the axis band only where one of these points
@@ -132,7 +135,6 @@ impl Prepared {
             arc_of(&pts, &r, tol.axis)
         };
         let band = axis_band_points(&pts, &edge_n, tol.shrink, tol.axis);
-        let shrunk = shrunk_corners(&pts, normal, offset, tol.shrink);
         let axial_image = axial.then(|| {
             let h = normal[0].hypot(normal[1]);
             let d = [-normal[1] / h, normal[0] / h, 0.0];
@@ -153,10 +155,19 @@ impl Prepared {
             axial,
             size,
             centroid,
-            shrunk,
+            shrunk: OnceCell::new(),
+            shrink: tol.shrink,
             band,
             axial_image,
         })
+    }
+
+    /// The corners of its interior, the polygon shrunk by `tol.shrink` in its
+    /// own plane ([`shrunk_corners`]): the static tests' paper. Found the
+    /// first time a pair asks, since most pairs never do.
+    pub(super) fn shrunk(&self) -> &[P3] {
+        self.shrunk
+            .get_or_init(|| shrunk_corners(&self.pts, self.normal, self.offset, self.shrink))
     }
 
     /// The point, given that it lies in the (unturned) polygon's plane, is in

@@ -383,12 +383,12 @@ pub(super) fn in_plane(
                 .filter(|&phi| phi > lo && phi < hi),
         );
     };
-    for &v in &a.shrunk {
+    for &v in a.shrunk() {
         for (&m, &d) in b.edge_n.iter().zip(&b.edge_d) {
             add_roots(roots::moving_vertex(m, d + tol.shrink, v));
         }
     }
-    for &w in &b.shrunk {
+    for &w in b.shrunk() {
         for (&m, &d) in a.edge_n.iter().zip(&a.edge_d) {
             add_roots(roots::stationary_vertex(m, d + tol.shrink, w));
         }
