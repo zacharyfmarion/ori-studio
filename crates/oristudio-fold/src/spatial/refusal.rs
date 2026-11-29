@@ -172,10 +172,12 @@ pub enum SpatialRefusal {
     #[error("face {} stands in the way of the fold, {turn} units into its turn", .faces[1])]
     SweepsThroughPaper { turn: u32, faces: [FaceId; 2] },
     /// Moving face `faces[0]` meets face `faces[1]`, which stays, in their
-    /// own plane edge on: it would slide across it in that plane as the fold
-    /// starts (the departure rule), slides onto it as the turn goes on (the
-    /// motion check, whose stop's detent is then the fix), or arrives against
-    /// it from no one side over their overlap (plan, "Arrival side").
+    /// own plane edge on: it slides onto it as the turn goes on, its sheet
+    /// meeting the other's for the first time or again after coming apart
+    /// (the motion check, whose stop's detent is then the fix); their sheets
+    /// lie stacked out of order as the fold starts, so no turn slides them
+    /// (plan, "Sliding is per sheet"); or it arrives against it from no one
+    /// side over their overlap (plan, "Arrival side").
     #[error("face {} meets face {} edge on", .faces[0], .faces[1])]
     EdgeOnContact { faces: [FaceId; 2] },
     /// The 3D fold's landing (plan, "Arrival side"): paper lies flat across

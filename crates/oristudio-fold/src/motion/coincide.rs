@@ -331,11 +331,26 @@ pub(super) struct InPlane {
     /// own test ([`Overlap`]): a stacked layer sliding over another, which
     /// the layer order decides for as long as that first overlap lasts.
     pub(super) sliding: bool,
-    /// Where paper comes to overlap paper, by start: edge on inside the
-    /// stretch (a sliding layer's too, once its first overlap has ended),
-    /// face on where a stretch beginning inside the turn begins over paper
-    /// that already overlaps.
-    pub(super) spans: Vec<Span>,
+    /// Every run of the stretch over which the paper overlaps, by start:
+    /// where paper comes to overlap paper, edge on inside the stretch, face
+    /// on where a stretch beginning inside the turn begins over paper that
+    /// already overlaps; and first, when [`InPlane::opening`], the first
+    /// overlap of a stacked layer, from the start.
+    pub(super) runs: Vec<Span>,
+    /// The first run is a stacked layer's first overlap, from the start of
+    /// the turn: the layer order's, never a stop of its own.
+    pub(super) opening: bool,
+}
+
+impl InPlane {
+    /// The runs that stop the fold when the pair is a sheet of its own
+    /// against another (the module's caller judges sheets, `super::sheets`):
+    /// every run but a stacked layer's first overlap.
+    #[cfg(test)]
+    pub(super) fn spans(&self) -> &[Span] {
+        let skip = usize::from(self.opening);
+        self.runs.get(skip..).unwrap_or(&[])
+    }
 }
 
 /// The paper of `a` turning past `b` across a stretch of the turn in which
@@ -345,19 +360,21 @@ pub(super) struct InPlane {
 /// Paper that overlaps as the turn starts is a stacked layer sliding over
 /// another, which the layer order decides ([`InPlane::sliding`]): the test
 /// finds exactly the pairs Fold's order holds (validity 5), however thin
-/// the overlap. That is the departure rule's, and so is the rest of that
-/// first overlap. Every other turn at which the test starts to hold for the
-/// pair stops the fold: paper sliding onto paper edge on, a sliding layer
-/// meeting its stack again once it has come apart from it, or a stretch
-/// that starts inside the turn over paper that already overlaps (face on,
-/// where the planes come to coincide).
+/// the overlap. That first overlap is the layer order's
+/// ([`InPlane::opening`]). Every other turn at which the test starts to hold
+/// for the pair starts a run: paper sliding onto paper edge on, a sliding
+/// layer meeting its stack again once it has come apart from it, or a
+/// stretch that starts inside the turn over paper that already overlaps
+/// (face on, where the planes come to coincide). Which of those runs stop the
+/// fold is judged per sheet, over every pair of the two sheets
+/// (`super::sheets`): judged alone, every one does.
 ///
 /// The test can start or stop holding only at a root of one of its atoms
 /// ([`Overlap::cuts`]), so one test per piece between them decides the
-/// piece, exactly. A run of pieces in which it holds is a span, and starts
-/// where the run does: where the penetration reaches the bar, up to rounding
-/// (so the 3D fold lands at its stop's detent, a unit or two short of it,
-/// where the paper only touches).
+/// piece, exactly. A run of pieces in which it holds starts where the run
+/// does: where the penetration reaches the bar, up to rounding (so the 3D
+/// fold lands at its stop's detent, a unit or two short of it, where the
+/// paper only touches).
 pub(super) fn in_plane(
     a: &Prepared,
     b: &Prepared,
@@ -382,33 +399,39 @@ pub(super) fn in_plane(
     overlap.cuts(lo, hi, &mut cuts);
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|x, y| (*x - *y).abs() <= tol.angle);
-    let mut spans = Vec::new();
+    let mut runs = Vec::new();
     let mut run: Option<Span> = None;
     // A sliding layer's first overlap, from the start: the layer order's.
-    let mut opening = sliding;
+    let mut opening = false;
     for piece in cuts.windows(2) {
         let (from, to) = (piece[0], piece[1]);
         let mid = 0.5 * (from + to);
         stats.footprint_tests += 1;
         if !overlaps(mid) {
-            opening = false;
-            spans.extend(run.take());
-        } else if !opening {
-            run.get_or_insert(Span {
-                start: from,
-                end: to,
-                how: if from == lo && lo > 0.0 {
-                    Start::FaceOn
-                } else {
-                    Start::EdgeOn
-                },
-                deep_at: Some(mid),
-            })
-            .end = to;
+            runs.extend(run.take());
+            continue;
         }
+        if run.is_none() && runs.is_empty() && from == lo && sliding {
+            opening = true;
+        }
+        run.get_or_insert(Span {
+            start: from,
+            end: to,
+            how: if from == lo && lo > 0.0 {
+                Start::FaceOn
+            } else {
+                Start::EdgeOn
+            },
+            deep_at: Some(mid),
+        })
+        .end = to;
     }
-    spans.extend(run.take());
-    InPlane { sliding, spans }
+    runs.extend(run.take());
+    InPlane {
+        sliding,
+        runs,
+        opening,
+    }
 }
 
 #[cfg(test)]
@@ -610,7 +633,7 @@ mod tests {
             let mut stats = Stats::default();
             let found = in_plane(&card, &other, stretch, &tol, &mut stats);
             assert!(!found.sliding, "lean {lean:e}: stacked at the start");
-            let first = found.spans.first().expect("it slides in");
+            let first = found.spans().first().expect("it slides in");
             if stretch[0] < slide_in {
                 assert_eq!(first.how, Start::EdgeOn, "lean {lean:e}");
                 assert!(

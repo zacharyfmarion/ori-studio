@@ -13,10 +13,15 @@
 //!   whatever the turn asked for (plan, "One run per located line"). So the
 //!   fold at any turn agrees with the reach: it is stopped exactly when its
 //!   turn passes the stop's detent.
+//! - **The sheets.** Paper in a plane perpendicular to ℓ slides there, judged
+//!   per sheet ([`super::sheets`], plan "Sliding is per sheet"): the check is
+//!   given the split's sheets and the sides of those stacked at the start.
 //! - **The stop** ([`Stop`]). The check's first crossing, named by its first
-//!   pair: an edge-on start is `edge_on_contact`, every other
-//!   `fold_sweeps_through_paper`. Paper already passing through as the turn
-//!   starts means the parent is not a valid state, a defect, never a fold.
+//!   pair: an edge-on start (sheets meeting in their plane, for the first
+//!   time or again) and sheets stacked out of order as the turn starts are
+//!   `edge_on_contact`, every other `fold_sweeps_through_paper`. Paper
+//!   already passing through as the turn starts means the parent is not a
+//!   valid state, a defect, never a fold.
 //! - **The detent** ([`detent`]): a face-on stop is the coplanar moment to
 //!   the nearest unit; every other stop is rounded toward the start, then one
 //!   unit further back, so the landing never sees the overlap (plan, "The
@@ -65,7 +70,8 @@ pub struct Stop {
     /// (a face the fold splits names its parent face).
     pub faces: [FaceId; 2],
     /// It starts edge on: paper turning in a plane it shares with other
-    /// paper slides onto it (`edge_on_contact`). Otherwise the paper meets
+    /// paper slides onto it, or the two sheets stacked there as the turn
+    /// starts lie out of order (`edge_on_contact`). Otherwise the paper meets
     /// face on, at a contact, or from the axis (`fold_sweeps_through_paper`).
     pub edge_on: bool,
 }
@@ -160,7 +166,7 @@ pub(super) fn verdict(
         return Ok(None);
     }
     let motion = motion_of(split, plan.parent, plan.turn, way, extent);
-    motion::check(&motion, &Tolerances::FOLD)
+    motion::check_with(&motion, split.sheets().motion(), &Tolerances::FOLD)
         .map(Some)
         .map_err(|e| internal(format!("the motion check refused the fold's paper: {e}")))
 }
@@ -267,7 +273,7 @@ fn stop_of(
         detent: detent(crossing.angle, face_on),
         angle: crossing.angle,
         faces: [named(first.moving)?, named(first.stationary)?],
-        edge_on: first.start == Start::EdgeOn,
+        edge_on: matches!(first.start, Start::EdgeOn | Start::OutOfOrder),
     }))
 }
 
@@ -441,6 +447,102 @@ mod tests {
             .err()
             .unwrap_or_else(|| panic!("paper passing through at the start made a stop"));
         assert_eq!(defect.code(), "internal");
+    }
+
+    /// How the per-sheet starts map to the fold's stop (plan, "Sliding is per
+    /// sheet", "The detent"): sheets stacked out of order as the turn starts
+    /// are `edge_on_contact` at once, detent 0, so no turn is clear and no
+    /// `StopAt` can be offered (`Stop::turn` is none); a slide into a hinge
+    /// of paper standing toward it is paper in the way
+    /// (`fold_sweeps_through_paper`), one unit back from where the hinge is
+    /// first covered. No fold reaches sheets out of order (validity 6 holds a
+    /// face across a 0° crease to one side, `tests/spatial_fold_sliding.rs`),
+    /// so the mapping is held here, on crossings given to it over a real
+    /// split, as for the edge-on start above.
+    #[test]
+    fn sheets_out_of_order_stop_at_once_and_a_slide_into_a_hinge_is_paper_in_the_way() {
+        use crate::fold::PlainFold;
+        use crate::motion::CrossingPair;
+        use crate::pattern::Letter;
+        use crate::refusal::Side;
+        use crate::sheet::Sheet;
+        use crate::view::{Direction, StartSide};
+        use oristudio_geometry::Line;
+
+        let x = |c: f64| Line::new([1.0, 0.0], c).unwrap_or_else(|| unreachable!());
+        let square =
+            State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+        let halved = square
+            .fold(&PlainFold::new(x(0.5), Side::Positive, Direction::Valley))
+            .unwrap_or_else(|e| panic!("{e}"))
+            .state;
+        let turn = Turn::from_degrees(90.0).unwrap_or_else(|| unreachable!());
+        let op = super::super::SpatialFold::new(
+            [0.1, 0.1],
+            x(0.25),
+            Side::Negative,
+            Letter::Valley,
+            turn,
+        );
+        let parent = Parent::flat(&halved);
+        let moves = super::super::moves(&parent, 0, &halved, &op).unwrap_or_else(|e| panic!("{e}"));
+        let plan = Plan {
+            parent: &parent,
+            plane: 0,
+            analysis: &moves.analysis,
+            moving: &moves.moving,
+            on_axis: &moves.on_axis,
+            turn: &moves.turn,
+            op: &op,
+        };
+        let split = Split::new(&plan).unwrap_or_else(|e| panic!("{e}"));
+        let (moving, staying) = split.polygons(&parent);
+        let (m, s, other) = (moving[0].id, staying[0].id, staying[1].id);
+        let named = |id: u32| {
+            split
+                .parent_face(&parent, id as usize)
+                .unwrap_or_else(|| unreachable!())
+        };
+        let stop = |angle: f64, pairs: Vec<CrossingPair>| {
+            stop_of(&split, &plan, &Crossing { angle, pairs }, false)
+                .unwrap_or_else(|e| panic!("{e}"))
+                .unwrap_or_else(|| panic!("no stop"))
+        };
+        let pair = |stationary: u32, start: Start| CrossingPair {
+            moving: m,
+            stationary,
+            start,
+        };
+
+        let out_of_order = stop(
+            0.0,
+            vec![pair(s, Start::OutOfOrder), pair(other, Start::OutOfOrder)],
+        );
+        assert_eq!(
+            (out_of_order.detent, out_of_order.edge_on),
+            (0, true),
+            "{out_of_order:?}"
+        );
+        assert_eq!(out_of_order.turn(), None);
+        assert_eq!(
+            out_of_order.refusal(),
+            SpatialRefusal::EdgeOnContact {
+                faces: [named(m), named(s)]
+            }
+        );
+
+        // 60° and four tenths of a unit into the turn.
+        let angle = (600_000_000.4 / f64::from(FoldAngle::UNITS_PER_DEGREE)).to_radians();
+        let wall = stop(angle, vec![pair(other, Start::IntoWall)]);
+        assert_eq!((wall.detent, wall.edge_on), (599_999_999, false));
+        assert_eq!(
+            wall.refusal(),
+            SpatialRefusal::SweepsThroughPaper {
+                turn: 599_999_999,
+                faces: [named(m), named(other)]
+            }
+        );
+        assert_eq!(wall.refusal().code(), "fold_sweeps_through_paper");
     }
 
     /// A flat parent's fold costs the motion check next to nothing (plan,

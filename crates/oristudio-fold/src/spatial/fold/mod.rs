@@ -41,7 +41,9 @@
 //!    detent is refused, edge on (`edge_on_contact`) or not
 //!    (`fold_sweeps_through_paper`), with the detent as the fix. It is the
 //!    one source of every stop in the sweep, paper standing on ℓ or lying in
-//!    a plane through it (Π's own paper that stays among it) included.
+//!    a plane through it (Π's own paper that stays among it) included. Paper
+//!    in a plane perpendicular to ℓ slides there, judged per sheet
+//!    (`sheets`).
 //! 6. The landing: integer hinges, prediction, sides carried and new pairs
 //!    placed by arrival, standing paper, and the gate or the return to flat
 //!    (`land`).
@@ -76,6 +78,7 @@ mod parent;
 mod placements;
 mod precrease;
 mod queries;
+mod sheets;
 mod standing;
 mod sweep;
 mod turn;
