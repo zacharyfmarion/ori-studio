@@ -18,18 +18,31 @@
 //! - **A dip is a touch.** A crossing that never gets deeper than the depth
 //!   band and returns to the side it came from touched; one that ends on the
 //!   other side crossed, however shallow (a sweep through nearly coplanar
-//!   paper).
+//!   paper). Depth is measured on the paper's interiors, each polygon shrunk
+//!   by `tol.shrink`, as Fold's and Edit's static tests are: a corner of
+//!   angle α that dips into a face must reach `tol.shrink / sin(α/2)` past
+//!   the face before its shrunk tip does, and then share a chord longer than
+//!   `tol.shrink` with it, so it touches until somewhat deeper than the band
+//!   (about 2.7 × TOL for a 65° corner, 7.6 × TOL for a 22.5° one).
 //! - **Face on.** A moment strictly inside the turn when the two planes
 //!   coincide (Edit's same-plane test) and their paper overlaps is paper
 //!   passing through paper face on, and stops the fold there: the angular
-//!   rule's footprint test for paper in a plane through the fold line.
+//!   rule's footprint test for paper in a plane through the fold line. Where
+//!   the planes coincide for more than an instant (both nearly perpendicular
+//!   to the axis, see the next rule), the fold stops where they come to
+//!   coincide over paper they already share.
 //! - **Edge on.** Paper in a plane perpendicular to the axis turns within
 //!   its own plane, and stops where it first slides onto coplanar paper edge
 //!   on (`edge_on_contact`). Paper overlapping it from the start slides over
-//!   it, which the layer order decides.
-//! - **Through the axis.** A plane within `tol.axial` of the axis contains
-//!   it. Contact on the axis is judged by the contact point (within
-//!   `tol.axis` of the axis), never by a pair touching the axis somewhere.
+//!   it, which the layer order decides. Planes that lean off perpendicular
+//!   coincide (Edit's test) only over a stretch of the turn, found exactly,
+//!   and the rule holds across that stretch: the turns at which Edit's test
+//!   holds, not a worst case over the whole circle.
+//! - **Through the axis.** A plane contains the axis when it is within
+//!   `tol.axial` of it at every height of the polygon, measured along the
+//!   polygon rather than from the point that names the axis. Contact on the
+//!   axis is judged by the contact point (within `tol.axis` of the axis),
+//!   never by a pair touching the axis somewhere.
 //! - **The ends are reported, not judged.** Contacts and coincidences of
 //!   planes at the start (the departure rule's) and at the end of the turn
 //!   (the arrival rule's) never stop the fold: a contact there shows in the
@@ -44,7 +57,9 @@
 //! 2. **Planes through the axis** (`axial`). A moving and a stationary
 //!    polygon whose planes both contain the axis meet only on it or when the
 //!    planes coincide; each coincidence strictly inside the turn is a
-//!    footprint test in the common plane.
+//!    footprint test in the common plane. For other pairs the turns at which
+//!    the planes coincide are found exactly (`coincide`): instants, each one
+//!    footprint test, or stretches, across which the footprints are swept.
 //! 3. **Bounds swept about the axis.** A turn keeps every point's height
 //!    along the axis and its distance from it, and adds φ to its angle about
 //!    it. Pairs whose heights or distances do not overlap are skipped; for the
@@ -75,6 +90,7 @@
 //! that include motion are taken in one of them (the plan's "Determinism").
 
 mod axial;
+mod coincide;
 mod frame;
 mod pair;
 mod planar;
@@ -105,7 +121,11 @@ pub struct Polygon {
 /// The fold line: a point on it and its direction (any length; normalised).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Axis {
+    /// Any point of the line: another point of the same line gives the same
+    /// answer, up to rounding.
     pub point: [f64; 3],
+    /// Its direction, any length but none. With [`Sense::Positive`] the
+    /// moving paper turns right-handed about it.
     pub direction: [f64; 3],
 }
 
@@ -123,7 +143,9 @@ pub enum Sense {
 /// past stationary ones.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Motion {
+    /// The line the moving paper turns about.
     pub axis: Axis,
+    /// Which way it turns.
     pub sense: Sense,
     /// How far the turn goes, in radians: strictly between 0 and a whole
     /// turn. A new fold can turn a half turn either way
@@ -131,7 +153,9 @@ pub struct Motion {
     /// direction); a crease already standing at ρ can turn by π − ρ one way
     /// and π + ρ the other before it lies flat.
     pub extent: f64,
+    /// The paper that turns, as it is at the start of the turn.
     pub moving: Vec<Polygon>,
+    /// The paper that stays.
     pub stationary: Vec<Polygon>,
 }
 
@@ -165,12 +189,15 @@ pub struct Tolerances {
     pub shrink: f64,
     /// A crossing must take each polygon farther than this beyond the other's
     /// plane on both sides; one that never does is shallow, and a touch unless
-    /// it ends on the other side.
+    /// it ends on the other side. The crossing is of the interiors (shrunk by
+    /// `shrink`), so a corner dipping into a face touches until it is
+    /// somewhat deeper than this: see the module's "A dip is a touch".
     pub depth: f64,
     /// A contact within this of the axis is on the axis, and a crossing must
     /// reach farther than this from it.
     pub axis: f64,
-    /// A plane within this of the axis (normal and offset) contains it.
+    /// A polygon's plane within this of the axis at every height of the
+    /// polygon contains it.
     pub axial: f64,
     /// Planes whose normals differ by at most this angle (radians) are
     /// parallel: Edit's `angle_radians`.
@@ -276,10 +303,16 @@ pub enum Start {
     AtStart,
     /// The planes coincide strictly inside the turn and the paper overlaps
     /// there: it passes through face on. A span that is one instant
-    /// (`start == end`) is the coincidence itself.
+    /// (`start == end`) is the coincidence itself; one inside a stretch in
+    /// which the planes coincide ([`PairTrace::in_plane`]) starts where they
+    /// come to coincide over paper they already share. Also a crossing that
+    /// grows out of a coincidence: at an instant, at a stretch's end, or at
+    /// the start of the turn for coplanar paper that the turn takes through
+    /// as it departs.
     FaceOn,
-    /// Paper turning in its own plane, perpendicular to the axis, slides into
-    /// coplanar paper edge on.
+    /// Paper turning in the plane it shares with other paper (a plane
+    /// perpendicular to the axis, within Edit's bands) slides onto it edge
+    /// on.
     EdgeOn,
     /// At the edge of a window with nothing there to start it. Never seen in
     /// the comparison with sampling; reported as a stop so paper never passes
@@ -290,8 +323,11 @@ pub enum Start {
 /// One pair whose paper starts to pass through at the stop angle.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CrossingPair {
+    /// The moving polygon's id.
     pub moving: u32,
+    /// The stationary polygon's id.
     pub stationary: u32,
+    /// How their crossing starts.
     pub start: Start,
 }
 
@@ -312,17 +348,23 @@ pub struct Crossing {
 /// tangency touches without crossing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Touch {
-    /// Radians into the turn; at most the crossing's angle.
+    /// Radians into the turn; at most the crossing's angle (give or take
+    /// `tol.angle`, within which two angles are one).
     pub angle: f64,
+    /// The moving polygon's id.
     pub moving: u32,
+    /// The stationary polygon's id.
     pub stationary: u32,
 }
 
 /// Where the work went.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Stats {
+    /// Moving polygons.
     pub moving: usize,
+    /// Stationary polygons.
     pub stationary: usize,
+    /// Moving × stationary pairs.
     pub pairs: u64,
     /// Both planes through the axis.
     pub axial_pairs: u64,
@@ -334,10 +376,14 @@ pub struct Stats {
     pub late_pruned: u64,
     /// Pairs whose contacts were solved.
     pub narrow: u64,
+    /// Roots of contact equations found.
     pub roots: u64,
+    /// Of those, the contacts: inside the windows and on both polygons.
     pub contacts: u64,
+    /// Static tests of the pieces between cuts.
     pub static_tests: u64,
-    /// Footprint tests at coincidences of planes, and in-plane sweeps.
+    /// Footprint tests: one per coincidence of planes, and one per stretch
+    /// and per piece of it in which the planes coincide.
     pub footprint_tests: u64,
 }
 
@@ -348,6 +394,7 @@ pub struct Verdict {
     pub crossing: Option<Crossing>,
     /// The first genuine contact, for diagnostics: exact up to the crossing.
     pub touch: Option<Touch>,
+    /// Where the work went.
     pub stats: Stats,
 }
 
@@ -378,7 +425,9 @@ pub enum ContactClass {
 pub struct Contact {
     /// Radians into the turn.
     pub angle: f64,
+    /// What met.
     pub feature: Feature,
+    /// Where: away from the axis, on it, or at a coincidence of the planes.
     pub class: ContactClass,
     /// A double root, or a closest approach inside the contact band.
     pub tangent: bool,
@@ -389,34 +438,45 @@ pub struct Contact {
 /// An interval of the turn over which a pair's paper crosses.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Span {
+    /// Where the crossing starts, radians into the turn: where the paper
+    /// first meets, not where the crossing first passes a band.
     pub start: f64,
+    /// Where it ends (at most the turn's extent).
     pub end: f64,
+    /// How it starts.
     pub how: Start,
     /// An angle inside the span where the crossing is deeper than the depth
-    /// band (for a coincidence, the instant; edge on, inside the overlap).
-    /// None for a crossing never deeper than the band that takes the moving
-    /// paper from one side of the other to the other: a sweep through nearly
-    /// coplanar paper.
+    /// band (for a coincidence, the instant; in a plane the paper shares,
+    /// where the shared paper passes the area bar). None for a crossing never
+    /// deeper than the band that takes the moving paper from one side of the
+    /// other to the other: a sweep through nearly coplanar paper.
     pub deep_at: Option<f64>,
 }
 
 /// One pair's whole turn.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PairTrace {
+    /// The moving polygon's id.
     pub moving: u32,
+    /// The stationary polygon's id.
     pub stationary: u32,
     /// The windows of the turn in which they can meet (empty for two planes
     /// through the axis, which meet only on it or face on).
     pub windows: Vec<[f64; 2]>,
     /// Every contact in the windows, by angle.
     pub contacts: Vec<Contact>,
-    /// The angles strictly inside the turn at which the planes coincide.
+    /// The instants strictly inside the turn at which the planes coincide:
+    /// they pass through each other there.
     pub coplanar: Vec<f64>,
-    /// The moving plane is perpendicular to the axis and is the stationary
-    /// plane at every angle.
-    pub coplanar_throughout: bool,
-    /// Coplanar throughout and overlapping from the start: a stacked layer
-    /// sliding over another, which the layer order decides.
+    /// The stretches of the turn, ascending, over which the planes coincide
+    /// for longer than an instant (Edit's test holds while the moving paper
+    /// moves farther than the contact band). Both planes are then nearly
+    /// perpendicular to the axis, and the moving paper turns in their common
+    /// plane: the whole turn when the moving plane is perpendicular to the
+    /// axis and is the stationary one's.
+    pub in_plane: Vec<[f64; 2]>,
+    /// In a stretch that starts the turn, the paper overlaps from the start:
+    /// a stacked layer sliding over another, which the layer order decides.
     pub sliding: bool,
     /// Where the paper crosses, by start.
     pub spans: Vec<Span>,
@@ -529,6 +589,7 @@ impl Search {
 
     fn finish(self, stats: Stats) -> (Verdict, Vec<PairTrace>) {
         let Search {
+            tie,
             best,
             mut hits,
             touch,
@@ -545,8 +606,10 @@ impl Search {
             }
         });
         pairs.sort_by_key(|&(m, s, _)| (m, s));
+        // A touch counts up to the crossing, within the angle two candidates
+        // are one at: a stop at 0 on a contact solved at 2e-16 keeps it.
         let verdict = Verdict {
-            touch: touch.filter(|t| crossing.as_ref().is_none_or(|c| t.angle <= c.angle)),
+            touch: touch.filter(|t| crossing.as_ref().is_none_or(|c| t.angle <= c.angle + tie)),
             crossing,
             stats,
         };

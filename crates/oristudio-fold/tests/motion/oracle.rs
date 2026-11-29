@@ -787,6 +787,20 @@ pub fn seen_unshrunk_at(
     seen_at(motion, moving, stationary, phi, &bare)
 }
 
+/// [`seen_at`] with no area bar: coplanar paper shares paper when the shrunk
+/// footprints overlap at all. Separates paper just coming to share a plane
+/// (inside the bar) from a real disagreement.
+pub fn seen_unbarred_at(
+    motion: &Motion,
+    moving: usize,
+    stationary: usize,
+    phi: f64,
+    tol: &SampleTolerances,
+) -> Option<Seen> {
+    let bare = SampleTolerances { area: 0.0, ..*tol };
+    seen_at(motion, moving, stationary, phi, &bare)
+}
+
 /// The spike's first static test at one angle (the seeded motions are drawn
 /// with it): `Some(true)` crossing, `None` coplanar.
 pub fn legacy_crosses_at(

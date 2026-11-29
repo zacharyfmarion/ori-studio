@@ -317,15 +317,26 @@ fn polygons_sharing_the_axis_meet_face_on_or_not_at_all() {
 }
 
 /// A card hinged on the axis turning through a card standing at a quarter
-/// turn, one of the two hinges moved off the axis by a little.
-fn near_axis(stationary_offset: f64, stationary_tilt: f64, moving_offset: f64) -> Motion {
-    let d = moving_offset;
+/// turn, one of the two hinges moved off the axis by a little, or tilted (the
+/// stationary one from its foot, the moving one about its middle).
+fn near_axis(
+    stationary_offset: f64,
+    stationary_tilt: f64,
+    moving_offset: f64,
+    moving_tilt: f64,
+) -> Motion {
+    let y = |z: f64| moving_offset + moving_tilt * (z - 0.5);
     let (xb, xt) = (-stationary_offset, -stationary_offset - stationary_tilt);
     z_motion(
         PI,
         vec![poly(
             0,
-            &[[0.0, d, 0.1], [0.4, d, 0.1], [0.4, d, 0.9], [0.0, d, 0.9]],
+            &[
+                [0.0, y(0.1), 0.1],
+                [0.4, y(0.1), 0.1],
+                [0.4, y(0.9), 0.9],
+                [0.0, y(0.9), 0.9],
+            ],
         )],
         vec![poly(
             100,
@@ -339,33 +350,86 @@ fn near_axis(stationary_offset: f64, stationary_tilt: f64, moving_offset: f64) -
     )
 }
 
+/// The same motion with the axis given by another point of the same line,
+/// `t` along it.
+fn slid(motion: &Motion, t: f64) -> Motion {
+    let d = motion.axis.direction;
+    let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    let p = motion.axis.point;
+    Motion {
+        axis: Axis {
+            point: [
+                p[0] + t * d[0] / length,
+                p[1] + t * d[1] / length,
+                p[2] + t * d[2] / length,
+            ],
+            direction: d,
+        },
+        ..motion.clone()
+    }
+}
+
 #[test]
 fn a_plane_within_tol_of_the_fold_line_is_on_it() {
-    // Hinges up to TOL off the axis, or tilted by up to TOL: in Fold's band
-    // each standing card is on the fold line, so the fold stops at exactly its
-    // angle (the coincidence's footprint test).
-    let mut cases: Vec<(String, Motion)> = vec![("on the axis".into(), near_axis(0.0, 0.0, 0.0))];
-    for d in [5e-10, 2e-9, 1e-8, 1e-7, 1e-6] {
+    // Hinges up to TOL off the axis, or tilted so they stay within TOL of it
+    // along the card: in Fold's band each card is on the fold line, so the
+    // fold stops at exactly the standing card's angle (the coincidence's
+    // footprint test), whichever point of the line names the axis. Near-exact
+    // the tilted ones are general paper, and agree with sampling.
+    let mut cases: Vec<(String, Motion)> =
+        vec![("on the axis".into(), near_axis(0.0, 0.0, 0.0, 0.0))];
+    // Just inside TOL rather than at it: exactly TOL off (and so exactly at
+    // Edit's offset bar too) is decided by rounding once the frame or the
+    // point naming the axis moves.
+    for d in [5e-10, 2e-9, 1e-8, 1e-7, 9.99e-7] {
         cases.push((
             format!("stationary hinge {d:e} off"),
-            near_axis(d, 0.0, 0.0),
+            near_axis(d, 0.0, 0.0, 0.0),
         ));
     }
-    for t in [5e-10, 3e-9, 1e-8, 1e-7] {
+    for t in [5e-10, 3e-9, 1e-8, 1e-7, 5e-7, 9e-7] {
         cases.push((
             format!("stationary hinge tilted {t:e}"),
-            near_axis(0.0, t, 0.0),
+            near_axis(0.0, t, 0.0, 0.0),
         ));
     }
-    for d in [5e-10, 2e-9, 1e-8] {
-        cases.push((format!("moving hinge {d:e} off"), near_axis(0.0, 0.0, d)));
+    for d in [5e-10, 2e-9, 1e-8, 1e-7, 9.99e-7] {
+        cases.push((
+            format!("moving hinge {d:e} off"),
+            near_axis(0.0, 0.0, d, 0.0),
+        ));
+    }
+    // Tilted about its middle: within 0.36e-6 and 0.6e-6 of the axis at its
+    // ends, although its plane turns 9e-7 and 1.5e-6 off the axis's direction.
+    for t in [5e-7, 9e-7, 1.5e-6] {
+        cases.push((
+            format!("moving hinge tilted {t:e}"),
+            near_axis(0.0, 0.0, 0.0, t),
+        ));
     }
     for (label, motion) in &cases {
         for (label, motion) in framed(label, motion.clone(), 59) {
-            let stop = assert_stops(&motion, &FOLD, PI / 2.0, 1e-12, &label);
-            assert_eq!(stop.pairs[0].start, Start::FaceOn, "{label}");
+            for along in [0.0, 2.0, -1.5, 20.0, -20.0] {
+                let label = format!("{label}, axis point {along} along");
+                let stop = assert_stops(&slid(&motion, along), &FOLD, PI / 2.0, 1e-12, &label);
+                assert_eq!(stop.pairs[0].start, Start::FaceOn, "{label}");
+            }
             assert_samples_agree(&motion, &label);
         }
+    }
+    // Farther off along the card than TOL: general paper, which crosses the
+    // standing card's paper beside the axis rather than face on.
+    for (label, motion) in [
+        (
+            "stationary hinge tilted 3e-6",
+            near_axis(0.0, 3e-6, 0.0, 0.0),
+        ),
+        ("moving hinge tilted 3e-6", near_axis(0.0, 0.0, 0.0, 3e-6)),
+    ] {
+        let stop = crossing(&motion, &FOLD).unwrap_or_else(|| panic!("{label}: no stop"));
+        assert_ne!(stop.pairs[0].start, Start::FaceOn, "{label}: {stop:?}");
+        crate::assert_samples_agree_in(&motion, label, &FOLD);
+        assert_samples_agree(&motion, label);
     }
 }
 
@@ -573,6 +637,166 @@ fn paper_turning_in_its_own_plane_stops_at_edge_on_contact() {
     }
 }
 
+/// A random hexagon turning in the plane z = 0.2 into a triangle in it (the
+/// review's motion 148). Shrunk by Fold's band, the stationary triangle's
+/// clipped ring ends in two corners 4e-17 apart; clipping the moving paper by
+/// that ring's 4e-17 edge, whose direction is rounding, used to cut away
+/// every bit of shared paper, so the slide-in went unseen.
+fn hexagon_into_a_triangle() -> Motion {
+    z_motion(
+        3.707442057966824,
+        vec![poly(
+            0,
+            &[
+                [0.6504102448377274, -0.13733498984064446, 0.2],
+                [0.618304810331464, -0.11671954909263482, 0.2],
+                [0.5398105649536709, -0.09545557315106132, 0.2],
+                [0.4474020048449997, -0.0943466112963345, 0.2],
+                [0.3120761383552785, -0.18406907266079847, 0.2],
+                [0.36328154270538515, -0.22831162870476768, 0.2],
+            ],
+        )],
+        vec![poly(
+            100,
+            &[
+                [0.184368691139306, 0.23690475538338673, 0.2],
+                [-0.09533389657662511, 0.3612270867056693, 0.2],
+                [-0.09262296058278065, 0.11137746601773232, 0.2],
+            ],
+        )],
+    )
+}
+
+#[test]
+fn paper_turning_in_its_own_plane_is_cut_only_by_its_own_edges() {
+    let base = hexagon_into_a_triangle();
+    let translated = {
+        let mut m = base.clone();
+        for p in m.moving.iter_mut().chain(m.stationary.iter_mut()) {
+            for q in &mut p.points {
+                *q = [q[0] + 5.0, q[1] - 3.0, q[2] + 1.0];
+            }
+        }
+        m.axis.point = [5.0, -3.0, 1.0];
+        m
+    };
+    let mut stops = Vec::new();
+    for (label, motion) in [
+        ("hexagon", base.clone()),
+        ("hexagon, translated", translated),
+    ]
+    .into_iter()
+    .flat_map(|(label, m)| framed(label, m, 43))
+    {
+        let stop = assert_stops(&motion, &FOLD, 2.303_128, 1e-5, &label);
+        assert_eq!(stop.pairs[0].start, Start::EdgeOn, "{label}");
+        stops.push(stop.angle);
+        crate::assert_samples_agree_in(&motion, &label, &FOLD);
+    }
+    // The frame no longer decides it.
+    let spread = stops
+        .iter()
+        .fold(0.0f64, |w, &s| w.max((s - stops[0]).abs()));
+    assert!(spread < 1e-9, "{stops:?}");
+    assert_samples_agree(&base, "hexagon");
+}
+
+/// Two cards in planes each leaning `lean` off perpendicular to the axis, in
+/// directions a quarter turn apart: the moving one along y, the stationary
+/// one along x. Their normals are within Edit's parallel bar only over a
+/// stretch of the turn about π/2 (for leans past half the bar), wide when the
+/// leans are small. `stacked` puts the stationary card under the moving one
+/// at the start; otherwise the moving card slides into it edge on.
+fn leaning_cards(lean: f64, stacked: bool) -> Motion {
+    let moving = |x: f64, y: f64| [x, y, 0.2 + lean * y];
+    let stationary = |x: f64, y: f64| [x, y, 0.2 - lean * x];
+    let (x0, x1, y0, y1) = if stacked {
+        (0.4, 0.7, -0.3, 0.3)
+    } else {
+        (-0.15, 0.15, 0.3, 0.6)
+    };
+    z_motion(
+        PI,
+        vec![poly(
+            0,
+            &[
+                moving(0.3, -0.1),
+                moving(0.6, -0.1),
+                moving(0.6, 0.1),
+                moving(0.3, 0.1),
+            ],
+        )],
+        vec![poly(
+            100,
+            &[
+                stationary(x0, y0),
+                stationary(x1, y0),
+                stationary(x1, y1),
+                stationary(x0, y1),
+            ],
+        )],
+    )
+}
+
+/// Where the normals of [`leaning_cards`] come within Edit's bar, each side of
+/// π/2: `2 lean² (1 − cos ψ) = sin²(bar)`, as `ψ = 2 asin(sin(bar) / 2 lean)`
+/// (none past it: within the bar at every turn).
+fn leaning_stretch(lean: f64, bar: f64) -> Option<f64> {
+    let half = bar.sin() / (2.0 * lean.sin() * lean.cos());
+    (half < 1.0).then(|| 2.0 * half.asin())
+}
+
+#[test]
+fn planes_leaning_off_perpendicular_are_judged_where_edits_test_holds() {
+    let slide_in = 0.3f64.atan2(0.15) - (0.1 / 0.15f64.hypot(0.3)).asin();
+    // Per lean: whether the stacked cards still share paper where their planes
+    // come to coincide (they part at about 0.9).
+    for (lean, shared_at_entry) in [
+        (3e-8, false),
+        (4.5e-8, false),
+        (5.5e-8, false),
+        (9e-8, true),
+        (2e-7, false),
+    ] {
+        // Where Edit's test starts to hold: at the start for the three
+        // smallest leans (it holds over the whole turn).
+        let entry = leaning_stretch(lean, FOLD.parallel).map_or(0.0, |h| (PI / 2.0 - h).max(0.0));
+        // Sliding in edge on where the footprints meet, when Edit's test holds
+        // there; otherwise stopped where the planes come to coincide over the
+        // paper the footprints already share.
+        let label = format!("slide-in, lean {lean:e}");
+        let motion = leaning_cards(lean, false);
+        let stop = crossing(&motion, &FOLD).unwrap_or_else(|| panic!("{label}: no stop"));
+        if entry < slide_in {
+            assert!((stop.angle - slide_in).abs() < 2e-5, "{label}: {stop:?}");
+            assert_eq!(stop.pairs[0].start, Start::EdgeOn, "{label}");
+        } else {
+            assert!(
+                (stop.angle - entry).abs() < 1e-9,
+                "{label}: {stop:?} not {entry}"
+            );
+            assert_eq!(stop.pairs[0].start, Start::FaceOn, "{label}");
+        }
+        crate::assert_samples_agree_in(&motion, &label, &FOLD);
+        // Stacked from the start: coplanar there, a layer sliding over another
+        // (no stop); coplanar only later, stopped where the planes come to
+        // coincide if the paper still overlaps there.
+        let label = format!("stacked, lean {lean:e}");
+        let motion = leaning_cards(lean, true);
+        let traced = trace(&motion, &FOLD).expect("traced");
+        match traced.verdict.crossing {
+            None => assert!(entry == 0.0 || !shared_at_entry, "{label}: no stop"),
+            Some(stop) => {
+                assert!(entry > 0.0 && shared_at_entry, "{label}: {stop:?}");
+                assert!((stop.angle - entry).abs() < 1e-9, "{label}: {stop:?}");
+                assert_eq!(stop.pairs[0].start, Start::FaceOn, "{label}");
+            }
+        }
+        assert_eq!(traced.pairs[0].sliding, entry == 0.0, "{label}");
+        crate::assert_samples_agree_in(&motion, &label, &FOLD);
+    }
+}
+
 #[test]
 fn a_layer_stacked_in_its_own_plane_slides_over_paper() {
     // The moving card overlaps the stationary one from the start, in a plane
@@ -602,7 +826,8 @@ fn a_layer_stacked_in_its_own_plane_slides_over_paper() {
     for tol in [FOLD, COMPARE] {
         let traced = trace(&motion, &tol).expect("traced");
         assert_eq!(traced.verdict.crossing, None);
-        assert!(traced.pairs[0].sliding && traced.pairs[0].coplanar_throughout);
+        assert!(traced.pairs[0].sliding);
+        assert_eq!(traced.pairs[0].in_plane, vec![[0.0, PI]]);
     }
     let tally = assert_samples_agree(&motion, "sliding");
     assert_eq!(tally.sliding_pairs, 1);
@@ -661,15 +886,18 @@ fn a_vertex_grazing_a_face_only_touches() {
 #[test]
 fn a_dip_shallower_than_tol_is_a_touch_and_a_deeper_one_a_crossing() {
     // In and out again on the same side: shallower than TOL a touch, deeper a
-    // crossing from where the corner first reaches the face's plane.
-    for dip in [1e-8, 5e-7] {
+    // crossing from where the corner first reaches the face's plane. Depth is
+    // the interiors' (each shrunk by TOL), so this 65° corner touches until
+    // its shrunk tip is through the face and shares a chord with it: about
+    // 2.7e-6 deep (the module's "A dip is a touch").
+    for dip in [1e-8, 5e-7, 1.5e-6, 2e-6] {
         for (label, motion) in framed(&format!("dip {dip:e}"), corner_dipping(dip), 17) {
             assert_eq!(crossing(&motion, &FOLD), None, "{label}");
             let t = touch(&motion, &FOLD).unwrap_or_else(|| panic!("{label}: it touches"));
-            assert!((t.angle - 1.0).abs() < 2e-3, "{label}: {t:?}");
+            assert!((t.angle - 1.0).abs() < 3e-3, "{label}: {t:?}");
         }
     }
-    for dip in [1e-5f64, 1e-3] {
+    for dip in [5e-6, 1e-5f64, 1e-3] {
         let expected = 1.0 - (1.0 - 2.0 * dip).acos();
         for (label, motion) in framed(&format!("dip {dip:e}"), corner_dipping(dip), 19) {
             let stop = assert_stops(&motion, &FOLD, expected, 1e-9, &label);
@@ -679,6 +907,142 @@ fn a_dip_shallower_than_tol_is_a_touch_and_a_deeper_one_a_crossing() {
     // Near-exact, every one of them against sampling.
     for dip in [1e-11, 5e-11, 2e-10, 1e-9, 1e-7, 1e-5, 1e-3] {
         assert_samples_agree(&corner_dipping(dip), &format!("dip {dip:e}"));
+    }
+}
+
+#[test]
+fn a_stop_at_the_start_keeps_its_touch() {
+    // A card hinged on the z axis whose outer edge lies on a wall at the
+    // start: turning into the wall it crosses at once, turning away it only
+    // touched. Either way the touch is the contact at the start, solved at
+    // about 2e-16.
+    let card = poly(
+        0,
+        &[
+            [0.0, 0.0, 0.0],
+            [0.5, 0.0, 0.0],
+            [0.5, 0.0, 0.5],
+            [0.0, 0.0, 0.5],
+        ],
+    );
+    let wall = poly(
+        100,
+        &[
+            [0.3, -0.2, -0.2],
+            [0.8, 0.3, -0.2],
+            [0.8, 0.3, 0.7],
+            [0.3, -0.2, 0.7],
+        ],
+    );
+    for sense in [Sense::Negative, Sense::Positive] {
+        let motion = Motion {
+            sense,
+            ..z_motion(PI / 2.0, vec![card.clone()], vec![wall.clone()])
+        };
+        for (label, motion) in framed(&format!("{sense:?}"), motion, 47) {
+            let verdict = check(&motion, &FOLD).expect("checked");
+            let t = verdict.touch.unwrap_or_else(|| panic!("{label}: no touch"));
+            assert!(t.angle.abs() < 1e-12, "{label}: {t:?}");
+            match sense {
+                Sense::Negative => {
+                    let stop = verdict
+                        .crossing
+                        .unwrap_or_else(|| panic!("{label}: no stop"));
+                    assert!(stop.angle.abs() < 1e-12, "{label}: {stop:?}");
+                    assert_eq!(stop.pairs[0].start, Start::Contact, "{label}");
+                }
+                Sense::Positive => assert_eq!(verdict.crossing, None, "{label}"),
+            }
+        }
+    }
+}
+
+/// A card hinged on the z axis turning into a tilted triangle with a corner
+/// `reach` from the axis and the others at 0.4 and 0.7 about it: the pair
+/// reaches the axis the whole turn, at that corner and the card's hinge, but
+/// the card first meets the triangle's paper at its corner at 0.4.
+fn triangle_near_the_axis(reach: f64) -> Motion {
+    let at = |angle: f64, r: f64, z: f64| [r * angle.cos(), r * angle.sin(), z];
+    z_motion(
+        1.2,
+        vec![poly(
+            0,
+            &[
+                [0.0, 0.0, 0.0],
+                [0.5, 0.0, 0.0],
+                [0.5, 0.0, 0.5],
+                [0.0, 0.0, 0.5],
+            ],
+        )],
+        vec![poly(
+            100,
+            &[at(0.55, reach, 0.25), at(0.4, 0.3, 0.1), at(0.7, 0.4, 0.45)],
+        )],
+    )
+}
+
+#[test]
+fn contact_on_the_axis_is_judged_by_the_contact_point() {
+    // Paper reaching the axis does not exempt a pair: only a contact whose
+    // point is on the axis is the layer rules'. The stop is where the card
+    // meets the triangle's far corner, however near the axis its other
+    // corner is.
+    for reach in [0.0, 5e-7, 1e-6, 1.5e-6, 3e-6, 1e-4] {
+        for tol in [FOLD, COMPARE] {
+            for (label, motion) in framed(
+                &format!("corner {reach:e} from the axis"),
+                triangle_near_the_axis(reach),
+                53,
+            ) {
+                let stop = assert_stops(&motion, &tol, 0.4, 1e-9, &label);
+                assert_eq!(stop.pairs[0].start, Start::Contact, "{label}");
+                crate::assert_samples_agree_in(&motion, &label, &tol);
+            }
+        }
+    }
+}
+
+/// A card in the plane x = 0.5 turning about the z axis off a card stacked
+/// with it in that plane. Its points at y > 0 leave the plane towards −x and
+/// those at y < 0 towards +x, so a card on one side of y = 0 departs to one
+/// side, and one across it splits through the other card's paper.
+fn stacked_in_x(y: [f64; 2], under: [f64; 2]) -> Motion {
+    let card = |id: u32, y: [f64; 2]| {
+        poly(
+            id,
+            &[
+                [0.5, y[0], 0.0],
+                [0.5, y[1], 0.0],
+                [0.5, y[1], 0.3],
+                [0.5, y[0], 0.3],
+            ],
+        )
+    };
+    z_motion(1.0, vec![card(0, y)], vec![card(100, under)])
+}
+
+#[test]
+fn coincidences_at_the_start_are_reported_not_judged() {
+    // Coplanar at the start: the departure rule's. Departing to one side is
+    // no stop; splitting through the paper as it departs is paper through
+    // paper from the start.
+    let clean = stacked_in_x([0.1, 0.4], [0.05, 0.45]);
+    let split = stacked_in_x([-0.1, 0.1], [-0.15, 0.15]);
+    for tol in [FOLD, COMPARE] {
+        for (label, motion) in framed("departing", clean.clone(), 61) {
+            let traced = trace(&motion, &tol).expect("traced");
+            assert_eq!(traced.verdict.crossing, None, "{label}");
+            assert!(
+                traced.pairs.iter().all(|p| p.coplanar.is_empty()),
+                "{label}"
+            );
+            crate::assert_samples_agree_in(&motion, &label, &tol);
+        }
+        for (label, motion) in framed("splitting", split.clone(), 67) {
+            let stop = assert_stops(&motion, &tol, 0.0, 1e-12, &label);
+            assert_eq!(stop.pairs[0].start, Start::FaceOn, "{label}");
+            crate::assert_samples_agree_in(&motion, &label, &tol);
+        }
     }
 }
 

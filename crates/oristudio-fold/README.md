@@ -114,10 +114,14 @@ tuck and the vertex folds (squash, petal fold, rabbit ear, swivel) on it.
   geometry: convex polygons turning rigidly about a line past others, and the
   first angle at which paper would pass through paper, exact (closed-form
   vertex-face and edge-edge contacts, no sampling), with the first touch.
-  Dips shallower than TOL touch; a coincidence of planes inside the turn
-  where paper overlaps stops the fold face on; paper turning in its own plane
-  stops edge on; the turn's ends are the layer rules'. `check` gives the
-  stop, `trace` every pair's contacts and crossing spans.
+  Dips shallower than TOL touch (measured on the interiors, so a corner
+  touches until its shrunk tip is through); a coincidence of planes inside
+  the turn where paper overlaps stops the fold face on; paper turning in its
+  own plane stops edge on, across exactly the stretch of the turn in which
+  Edit's same-plane test holds for planes that lean off perpendicular; a
+  plane within TOL of the fold line at every height of its paper is on it;
+  the turn's ends are the layer rules'. `check` gives the stop, `trace` every
+  pair's contacts, coincidences and crossing spans.
 
 Compound folds (plan D4, D15, Phases 9 and 11):
 
@@ -603,21 +607,28 @@ Flat-Folder's search is called through `treemaker-flatfold`, not copied.
   general frame and against sampling: a carried flap at 90° and folded flat
   (it pierces the table), a carried flap sweeping through a standing wall the
   end state clears, a flap folding onto one standing on its hinge (stops face
-  on at its angle), hinges within TOL of the fold line, a card passing
-  through a roof face on mid-turn, nearly parallel planes (landings and a
-  sweep through), paper turning in its own plane into coplanar paper (edge
-  on) and stacked on it (sliding), a vertex grazing a face, dips shallower
-  and deeper than TOL, a face sweeping through another with only edges
-  meeting, edges meeting exactly at the end of the turn, and a flat parent's
-  fold. Then Phase 0's comparison with 3,600-pose sampling (an oracle written
-  apart from the detector, `tests/motion/oracle.rs`), every pair's crossing
-  spans against what sampling sees, disagreeing only at tangencies: on every
-  run 160 synthetic motions in each of the near-exact band and Fold's, and
-  campaign states of 10 to 32 faces with raised flaps; the answer under
-  permutations of the polygons; and the comparison catching altered traces.
-  Ignored, in release: the whole Phase 0 campaign (16,808 motions and 1.3
-  million pairs, 0 disagreements beyond tangencies, about 4 minutes) and the
-  timing table from 50 to 4,096 faces:
+  on at its angle), hinges within TOL of the fold line, offset or tilted,
+  whichever point of the line names the axis, a card passing through a roof
+  face on mid-turn, nearly parallel planes (landings and a sweep through),
+  paper turning in its own plane into coplanar paper (edge on) and stacked on
+  it (sliding), a hexagon sliding into a triangle in its plane (shrunk paper
+  is cut only by the polygons' own edges), planes leaning off perpendicular
+  (judged over the stretch in which Edit's test holds), a vertex grazing a
+  face, dips around TOL and the shrunk tip's depth, a stop at the start that
+  keeps its touch, contact on the axis judged by its point, coincidences at
+  the start reported rather than judged, a face sweeping through another with
+  only edges meeting, edges meeting exactly at the end of the turn, and a flat
+  parent's fold. Then Phase 0's comparison with 3,600-pose sampling (an oracle
+  written apart from the detector, `tests/motion/oracle.rs`), every pair's
+  crossing spans against what sampling sees, disagreeing only at tangencies:
+  on every run 200 synthetic motions in each of the near-exact band and
+  Fold's (the spike's four families and paper turning in its own plane, its
+  planes leaning by drawn amounts), and campaign states of 10 to 32 faces
+  with raised flaps; the answer under permutations of the polygons; and the
+  comparison catching altered traces. Ignored, in release: the whole Phase 0
+  campaign with the in-plane family (20,808 motions and 1.3 million pairs, 0
+  disagreements beyond tangencies, about 4 minutes) and the timing table from
+  50 to 4,096 faces:
 
   ```sh
   cargo test -p oristudio-fold --release --test motion -- --ignored --nocapture

@@ -48,29 +48,43 @@ fn keep_side(ring: &[P2], n: P2, d: f64) -> Vec<P2> {
     out
 }
 
+/// `subject` cut by every edge of the convex counter-clockwise `ring`, each
+/// moved inwards by `shrink`. The cutting lines are always the edges of a
+/// ring as given, never of one already cut: a cut can leave two corners
+/// within rounding of each other, and the "edge" between them has a
+/// direction that is all rounding.
+fn cut_by_edges(mut subject: Vec<P2>, ring: &[P2], shrink: f64) -> Vec<P2> {
+    let m = ring.len();
+    for i in 0..m {
+        let (p, q) = (ring[i], ring[(i + 1) % m]);
+        let e = [q[0] - p[0], q[1] - p[1]];
+        let len = e[0].hypot(e[1]);
+        if len == 0.0 {
+            continue;
+        }
+        let n = [-e[1] / len, e[0] / len];
+        subject = keep_side(&subject, n, n[0] * p[0] + n[1] * p[1] + shrink);
+        if subject.is_empty() {
+            break;
+        }
+    }
+    subject
+}
+
 /// The paper two convex counter-clockwise rings share once each is shrunk by
 /// `shrink`: `a` cut by every edge of both, each edge moved inwards by it
 /// (for convex rings that is exactly the shrink of each). Empty when they
 /// share none.
 pub(super) fn shared2(a: &[P2], b: &[P2], shrink: f64) -> Vec<P2> {
-    let mut out = a.to_vec();
-    for ring in [a, b] {
-        let m = ring.len();
-        for i in 0..m {
-            let (p, q) = (ring[i], ring[(i + 1) % m]);
-            let e = [q[0] - p[0], q[1] - p[1]];
-            let len = e[0].hypot(e[1]);
-            if len == 0.0 {
-                continue;
-            }
-            let n = [-e[1] / len, e[0] / len];
-            out = keep_side(&out, n, n[0] * p[0] + n[1] * p[1] + shrink);
-            if out.is_empty() {
-                return out;
-            }
-        }
-    }
-    out
+    let own = cut_by_edges(a.to_vec(), a, shrink);
+    cut_by_edges(own, b, shrink)
+}
+
+/// A convex counter-clockwise ring shrunk by `shrink`: cut by each of its
+/// own edges moved inwards by it. Its corners can come within rounding of
+/// each other, so it is a polygon to cut, never one to cut with.
+pub(super) fn shrunk2(ring: &[P2], shrink: f64) -> Vec<P2> {
+    cut_by_edges(ring.to_vec(), ring, shrink)
 }
 
 /// A right-handed basis `(e1, e2)` of the plane with unit normal `n`
@@ -85,20 +99,32 @@ pub(super) fn plane_basis(n: P3) -> (P3, P3) {
     (e1, cross(n, e1))
 }
 
+/// The area of the paper two convex polygons lying in one plane (unit normal
+/// `n`, within the bands) share once each is shrunk by `tol.shrink`, when
+/// some of it lies farther than `tol.axis` from the axis; zero otherwise.
+/// Both are drawn in the plane as given (`b`'s plane), and the shared paper
+/// is cut only by their own edges.
+pub(super) fn shared_area(a: &[P3], b: &[P3], n: P3, tol: &Tolerances) -> f64 {
+    let (e1, e2) = plane_basis(n);
+    let h = b.iter().map(|&p| dot(p, n)).sum::<f64>() / b.len() as f64;
+    let flat = |list: &[P3]| ccw(list.iter().map(|&p| [dot(p, e1), dot(p, e2)]).collect());
+    let shared = shared2(&flat(a), &flat(b), tol.shrink);
+    let off_axis = shared
+        .iter()
+        .any(|&[u, v]| radius(add(add(scale(e1, u), scale(e2, v)), scale(n, h))) > tol.axis);
+    if shared.len() >= 3 && off_axis {
+        area2(&shared)
+    } else {
+        0.0
+    }
+}
+
 /// Two convex polygons lying in one plane (unit normal `n`, within the
 /// bands) share paper: shrunk by `tol.shrink`, they overlap by more than
 /// `tol.area` (Edit's touching-against-stacked bar), somewhere farther than
 /// `tol.axis` from the axis.
 pub(super) fn footprints_overlap(a: &[P3], b: &[P3], n: P3, tol: &Tolerances) -> bool {
-    let (e1, e2) = plane_basis(n);
-    let h = b.iter().map(|&p| dot(p, n)).sum::<f64>() / b.len() as f64;
-    let flat = |list: &[P3]| ccw(list.iter().map(|&p| [dot(p, e1), dot(p, e2)]).collect());
-    let shared = shared2(&flat(a), &flat(b), tol.shrink);
-    shared.len() >= 3
-        && area2(&shared) > tol.area
-        && shared
-            .iter()
-            .any(|&[u, v]| radius(add(add(scale(e1, u), scale(e2, v)), scale(n, h))) > tol.axis)
+    shared_area(a, b, n, tol) > tol.area
 }
 
 /// [`footprints_overlap`] for two footprints drawn in one plane through the

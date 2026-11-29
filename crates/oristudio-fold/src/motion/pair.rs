@@ -1,15 +1,15 @@
 //! One moving and one stationary polygon, not both in planes through the axis
 //! (those are [`super::axial`]'s): the windows in which they can meet, their
-//! contacts, the coincidences of their planes, and the walk over the pieces
-//! between cuts that finds where their paper crosses.
+//! contacts, the coincidences of their planes ([`super::coincide`]), and the
+//! walk over the pieces between cuts that finds where their paper crosses.
 
 use std::f64::consts::{PI, TAU};
 
-use super::planar::{area2, ccw, footprints_overlap, shared2};
+use super::coincide::{self, InPlane};
 use super::polygon::{Prepared, windows};
 use super::roots::{self, Found, trig1};
 use super::statics::{self, Static};
-use super::vector::{P2, P3, cross, dot, norm, radius, rot, wrap};
+use super::vector::{P3, cross, dot, norm, radius, rot, wrap};
 use super::{Contact, ContactClass, Feature, PairTrace, Search, Span, Start, Stats, Tolerances};
 
 /// Buffers the narrow phase reuses from pair to pair, so it does not
@@ -88,8 +88,11 @@ pub(super) fn narrow(
         return;
     }
     stats.narrow += 1;
-    let (moments, throughout) = coplanar_angles(a, b, theta, tol);
-    let moments: Vec<f64> = moments
+    let coincide::Coincidences {
+        instants,
+        stretches,
+    } = coincide::coincidences(a, b, theta, tol);
+    let moments: Vec<f64> = instants
         .into_iter()
         .filter(|&m| in_windows(m, &near, tol.angle))
         .collect();
@@ -104,6 +107,7 @@ pub(super) fn narrow(
     let cuts = Cuts {
         contacts: &contacts,
         moments: &moments,
+        stretches: &stretches,
         band: band_cuts(a, b, theta, tol),
         depth: &scratch.depth_cuts,
         theta,
@@ -114,7 +118,7 @@ pub(super) fn narrow(
             continue;
         }
         stats.footprint_tests += 1;
-        if passes_through(a, b, m, tol) {
+        if coincide::passes_through(a, b, m, tol) {
             spans.push(Span {
                 start: m,
                 end: m,
@@ -124,11 +128,10 @@ pub(super) fn narrow(
         }
     }
     let mut sliding = false;
-    if throughout {
-        stats.footprint_tests += 1;
-        match in_plane(a, b, theta, tol, stats) {
+    for &stretch in &stretches {
+        match coincide::in_plane(a, b, stretch, tol, stats) {
             InPlane::Sliding => sliding = true,
-            InPlane::EdgeOn(found) => spans.extend(found),
+            InPlane::Spans(found) => spans.extend(found),
         }
     }
     // Stable: at a tie the walk's crossing comes first.
@@ -145,7 +148,7 @@ pub(super) fn narrow(
             windows: near,
             contacts,
             coplanar: moments,
-            coplanar_throughout: throughout,
+            in_plane: stretches,
             sliding,
             spans,
         },
@@ -270,155 +273,6 @@ fn near_windows(
         }
     }
     out
-}
-
-/// The angles strictly inside the turn at which the two planes coincide by
-/// Edit's test, and whether they coincide throughout (the moving normal stays
-/// within `tol.parallel` of the stationary one at every angle: a moving plane
-/// perpendicular to the axis).
-///
-/// `R(φ) n_a · n_b = r cos(φ − δ) + C` with `r = |n_a,xy| |n_b,xy|`, so the
-/// normals align best at `δ` and oppose best at `δ + π`. Every angle is
-/// measured as Edit measures it, `atan2(|n × n'|, |n · n'|)`, never as a
-/// dot-product deficit (`cos(5e-11)` is exactly 1 in double precision). Near a
-/// best alignment at angle `α` the normals' angle is `√(α² + r (φ − δ)²)`,
-/// which gives the band's half width.
-fn coplanar_angles(a: &Prepared, b: &Prepared, theta: f64, tol: &Tolerances) -> (Vec<f64>, bool) {
-    let (na, nb) = (a.normal, b.normal);
-    // How far each normal leans from the axis: the turn keeps it.
-    let lean = |n: P3| n[0].hypot(n[1]).atan2(n[2].abs());
-    if lean(na) + lean(nb) <= tol.parallel {
-        return (Vec::new(), statics::coplanar(a, b, 1.0, 0.0, tol));
-    }
-    let aa = na[0] * nb[0] + na[1] * nb[1];
-    let bb = na[0] * nb[1] - na[1] * nb[0];
-    let r = aa.hypot(bb);
-    if r == 0.0 {
-        return (Vec::new(), false);
-    }
-    let delta = bb.atan2(aa);
-    let mut out = Vec::new();
-    for at in [wrap(delta), wrap(delta + PI)] {
-        let (s, c) = at.sin_cos();
-        let n1 = rot(na, c, s);
-        let alpha = norm(cross(n1, nb)).atan2(dot(n1, nb).abs());
-        if alpha > tol.parallel {
-            continue;
-        }
-        let half = ((tol.parallel * tol.parallel - alpha * alpha).max(0.0) / r).sqrt();
-        if inside_turn(at, half, theta) && statics::coplanar(a, b, c, s, tol) {
-            out.push(at);
-        }
-    }
-    out.sort_by(f64::total_cmp);
-    (out, false)
-}
-
-/// At a coincidence of the planes, the moving polygon turned onto the
-/// stationary one shares paper with it: it passes through face on.
-fn passes_through(a: &Prepared, b: &Prepared, at: f64, tol: &Tolerances) -> bool {
-    let (s, c) = at.sin_cos();
-    let turned: Vec<P3> = a.pts.iter().map(|&p| rot(p, c, s)).collect();
-    footprints_overlap(&turned, &b.pts, b.normal, tol)
-}
-
-/// What a moving polygon turning in a stationary one's plane does.
-enum InPlane {
-    /// They overlap from the start: a stacked layer sliding over another,
-    /// which the layer order decides.
-    Sliding,
-    /// Where its footprint overlaps the other's: it slides in edge on.
-    EdgeOn(Vec<Span>),
-}
-
-/// A moving plane perpendicular to the axis that is the stationary plane
-/// throughout: the polygons are drawn in `(x, y)` of the axis frame, the
-/// moving one turning about the origin. Their footprints, each shrunk by
-/// `tol.shrink`, can only start or stop overlapping where a corner of one
-/// meets an edge line of the other, `a cos φ + b sin φ + c = 0` again.
-fn in_plane(
-    a: &Prepared,
-    b: &Prepared,
-    theta: f64,
-    tol: &Tolerances,
-    stats: &mut Stats,
-) -> InPlane {
-    let flat = |p: &Prepared| -> Vec<P2> {
-        let ring = ccw(p.pts.iter().map(|q| [q[0], q[1]]).collect());
-        shared2(&ring, &ring, tol.shrink)
-    };
-    let (sa, sb) = (flat(a), flat(b));
-    if sa.len() < 3 || sb.len() < 3 {
-        return InPlane::EdgeOn(Vec::new());
-    }
-    let overlaps = |phi: f64| {
-        let (s, c) = phi.sin_cos();
-        let turned: Vec<P2> = sa
-            .iter()
-            .map(|p| [p[0] * c - p[1] * s, p[0] * s + p[1] * c])
-            .collect();
-        let shared = shared2(&turned, &sb, 0.0);
-        shared.len() >= 3
-            && area2(&shared) > tol.area
-            && shared.iter().any(|p| p[0].hypot(p[1]) > tol.axis)
-    };
-    if overlaps(0.0) {
-        return InPlane::Sliding;
-    }
-    let edges = |ring: &[P2]| -> Vec<(P2, f64)> {
-        (0..ring.len())
-            .filter_map(|i| {
-                let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
-                let e = [q[0] - p[0], q[1] - p[1]];
-                let len = e[0].hypot(e[1]);
-                (len > 0.0).then(|| {
-                    let n = [-e[1] / len, e[0] / len];
-                    (n, n[0] * p[0] + n[1] * p[1])
-                })
-            })
-            .collect()
-    };
-    let mut cuts = vec![0.0, theta];
-    let mut add = |x: f64, y: f64, c: f64| {
-        cuts.extend(
-            trig1(x, y, c, 1e-15, 0.0)
-                .iter()
-                .filter_map(|(phi, _)| in_turn(phi, theta, tol.angle)),
-        );
-    };
-    for (n, d) in edges(&sb) {
-        for v in &sa {
-            add(n[0] * v[0] + n[1] * v[1], n[1] * v[0] - n[0] * v[1], -d);
-        }
-    }
-    for (n, d) in edges(&sa) {
-        for w in &sb {
-            add(n[0] * w[0] + n[1] * w[1], n[0] * w[1] - n[1] * w[0], -d);
-        }
-    }
-    cuts.sort_by(f64::total_cmp);
-    cuts.dedup_by(|x, y| (*x - *y).abs() <= tol.angle);
-    let mut spans: Vec<Span> = Vec::new();
-    let mut open: Option<Span> = None;
-    for k in 0..cuts.len().saturating_sub(1) {
-        let (lo, hi) = (cuts[k], cuts[k + 1]);
-        let mid = 0.5 * (lo + hi);
-        stats.static_tests += 1;
-        match (overlaps(mid), open.as_mut()) {
-            (true, Some(span)) => span.end = hi,
-            (true, None) => {
-                open = Some(Span {
-                    start: lo,
-                    end: hi,
-                    how: Start::EdgeOn,
-                    deep_at: Some(mid),
-                })
-            }
-            (false, _) => spans.extend(open.take()),
-        }
-    }
-    spans.extend(open.take());
-    InPlane::EdgeOn(spans)
 }
 
 /// Every contact of the pair inside its windows, by angle.
@@ -602,6 +456,10 @@ fn band_cuts(a: &Prepared, b: &Prepared, theta: f64, tol: &Tolerances) -> Vec<f6
 struct Cuts<'a> {
     contacts: &'a [Contact],
     moments: &'a [f64],
+    /// The stretches in which the planes coincide: their ends cut, and inside
+    /// them the paper is the footprints' ([`coincide::in_plane`]), with no
+    /// side to take.
+    stretches: &'a [[f64; 2]],
     band: Vec<f64>,
     /// Sorted.
     depth: &'a [f64],
@@ -644,6 +502,7 @@ fn walk(
         let inside = |x: &f64| *x > w[0] && *x < w[1];
         points.extend(cuts.contacts.iter().map(|e| e.angle).filter(inside));
         points.extend(cuts.moments.iter().copied().filter(inside));
+        points.extend(cuts.stretches.iter().flatten().copied().filter(inside));
         points.extend(cuts.band.iter().copied().filter(inside));
         points.sort_by(f64::total_cmp);
         points.dedup_by(|x, y| (*x - *y).abs() <= tol.angle);
@@ -680,7 +539,7 @@ fn walk(
                     break;
                 }
             } else if let Some(r) = run.take()
-                && let Some(span) = close(a, b, &r, &points, w, Some(mid), cuts, tol, stats)
+                && let Some(span) = close(a, b, &r, &points, Some(hi), cuts, tol, stats)
             {
                 spans.push(span);
                 if first {
@@ -690,8 +549,9 @@ fn walk(
             }
         }
         if let Some(r) = run {
-            let after = (w[1] < cuts.theta - tol.angle).then_some(w[1]);
-            spans.extend(close(a, b, &r, &points, w, after, cuts, tol, stats));
+            // Past the window nothing meets, up to the end of the turn.
+            let upper = (w[1] < cuts.theta - tol.angle).then_some(cuts.theta);
+            spans.extend(close(a, b, &r, &points, upper, cuts, tol, stats));
         }
         if done || (first && !spans.is_empty()) {
             break;
@@ -706,16 +566,24 @@ fn walk(
 /// band throughout, crosses only when it takes the moving paper from one side
 /// of the stationary paper to the other ([`statics::side_over`] just before
 /// and just after it): a sweep through nearly coplanar paper. Otherwise it
-/// dipped in and came back. At the start of the turn (the departure rule's)
-/// and its end (the arrival rule's) there is no other side to compare.
+/// dipped in and came back. At the start of the turn (the departure rule's),
+/// its end (the arrival rule's) and inside a stretch in which the planes
+/// coincide (the footprints', [`coincide::in_plane`]) there is no other side
+/// to compare.
+///
+/// Each side is read just outside the run, within the turn over which the
+/// moving paper moves by the contact band, and never past the middle of the
+/// piece beside it (`upper` is where the piece after the run ends). Not at
+/// that piece's middle: the moving paper's shadow on the stationary paper
+/// comes and goes where no cut marks it, so far from the run there may be no
+/// side at all although there is one where the crossing starts.
 #[allow(clippy::too_many_arguments)]
 fn close(
     a: &Prepared,
     b: &Prepared,
     r: &Run,
     points: &[f64],
-    w: &[f64; 2],
-    after: Option<f64>,
+    upper: Option<f64>,
     cuts: &Cuts,
     tol: &Tolerances,
     stats: &mut Stats,
@@ -723,12 +591,17 @@ fn close(
     if let Some(deep) = r.deep {
         return Some(span_of(r.start, r.end, Some(deep), cuts, tol));
     }
-    let before = if r.first > 0 {
-        Some(0.5 * (points[r.first - 1] + points[r.first]))
+    // Before a window's first piece nothing meets, back to the turn's start.
+    let lower = if r.first > 0 {
+        points[r.first - 1]
     } else {
-        (w[0] > tol.angle).then_some(w[0])
+        0.0
     };
-    let (Some(x), Some(y)) = (before, after) else {
+    let near = tol.contact / a.rad[1];
+    let before = (r.start > tol.angle).then(|| r.start - near.min(0.5 * (r.start - lower)));
+    let after = upper.map(|u| r.end + near.min(0.5 * (u - r.end)));
+    let sided = |phi: &f64| !cuts.stretches.iter().any(|s| *phi > s[0] && *phi < s[1]);
+    let (Some(x), Some(y)) = (before.filter(sided), after.filter(sided)) else {
         return None;
     };
     let side = |phi: f64| {
@@ -783,9 +656,9 @@ fn span_of(start: f64, end: f64, deep_at: Option<f64>, cuts: &Cuts, tol: &Tolera
 }
 
 /// What starts a crossing at `at`: the best class of the contacts there, the
-/// turn's start, the chord leaving the axis band, a coincidence of the
-/// planes, or nothing (a window's edge, where no crossing can start unless
-/// the bounds or the roots are wrong).
+/// turn's start, the chord leaving the axis band, a coincidence of the planes
+/// (an instant, or a stretch's end), or nothing (a window's edge, where no
+/// crossing can start unless the bounds or the roots are wrong).
 fn start_of(at: f64, cuts: &Cuts, tol: &Tolerances) -> Start {
     let near = |x: f64| (x - at).abs() <= tol.angle;
     let here = cuts
@@ -806,7 +679,12 @@ fn start_of(at: f64, cuts: &Cuts, tol: &Tolerances) -> Start {
     if cuts.band.iter().any(|&x| near(x)) {
         return Start::FromAxis;
     }
-    if cuts.moments.iter().any(|&x| near(x)) {
+    if cuts
+        .moments
+        .iter()
+        .chain(cuts.stretches.iter().flatten())
+        .any(|&x| near(x))
+    {
         return Start::FaceOn;
     }
     Start::Unexplained
@@ -814,43 +692,7 @@ fn start_of(at: f64, cuts: &Cuts, tol: &Tolerances) -> Start {
 
 #[cfg(test)]
 mod tests {
-    use super::super::frame::AxisFrame;
-    use super::super::{Polygon, Tolerances};
     use super::*;
-
-    fn prepared(points: &[P3]) -> Prepared {
-        let frame = AxisFrame::new([0.0; 3], [0.0, 0.0, 1.0]).expect("a frame");
-        let polygon = Polygon {
-            id: 0,
-            points: points.to_vec(),
-        };
-        Prepared::new(0, &polygon, &frame, &Tolerances::FOLD).expect("a polygon")
-    }
-
-    #[test]
-    fn a_card_turning_onto_a_roof_coincides_with_it_at_a_quarter_turn() {
-        let tol = Tolerances::FOLD;
-        let card = prepared(&[
-            [0.5, 0.1, 0.0],
-            [0.5, 0.4, 0.0],
-            [0.5, 0.4, 0.3],
-            [0.5, 0.1, 0.3],
-        ]);
-        let roof = prepared(&[
-            [-0.45, 0.5, -0.05],
-            [-0.05, 0.5, -0.05],
-            [-0.05, 0.5, 0.35],
-            [-0.45, 0.5, 0.35],
-        ]);
-        let (at, throughout) = coplanar_angles(&card, &roof, PI, &tol);
-        assert!(!throughout);
-        assert_eq!(at.len(), 1, "{at:?}");
-        assert!((at[0] - PI / 2.0).abs() < 1e-15);
-        assert!(passes_through(&card, &roof, at[0], &tol));
-        // Turned only to the quarter turn, the coincidence is the landing.
-        let (at, _) = coplanar_angles(&card, &roof, PI / 2.0, &tol);
-        assert!(at.is_empty());
-    }
 
     #[test]
     fn roots_past_the_turn_are_dropped_and_those_at_its_ends_kept() {

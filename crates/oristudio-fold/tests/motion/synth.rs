@@ -15,6 +15,12 @@
 //! - [`Family::Tangent`]: a moving corner whose circle about the axis just
 //!   touches a stationary face (an exact tangency), or comes within a drawn
 //!   gap of it, or dips into it by a drawn depth.
+//! - [`Family::InPlane`] (not the spike's): paper in a plane perpendicular to
+//!   the axis turning in it past paper in it, edge on or stacked. Each plane
+//!   leans off perpendicular by a drawn amount in a drawn direction (none,
+//!   within either band's parallel bar, about Fold's, or well past it), and
+//!   some sit a little above or below the others, so leaning planes coincide
+//!   over stretches of the turn, or cross at a slant.
 //!
 //! Odd seeds turn the other way about the opposite direction: the same
 //! motion, through the other sense.
@@ -33,13 +39,17 @@ pub enum Family {
     Hinged,
     Carried,
     Tangent,
+    InPlane,
 }
 
-pub const FAMILIES: [Family; 4] = [
+/// Every family; the spike's four first, so each keeps the seeds it was
+/// drawn from.
+pub const FAMILIES: [Family; 5] = [
     Family::General,
     Family::Hinged,
     Family::Carried,
     Family::Tangent,
+    Family::InPlane,
 ];
 
 fn uniform(rng: &mut Rng, lo: f64, hi: f64) -> f64 {
@@ -270,6 +280,7 @@ fn attempt(family: Family, rng: &mut Rng) -> Option<Motion> {
             let (m, s) = tangent_pair(rng, theta);
             (vec![m], vec![s])
         }
+        Family::InPlane => in_plane_polygons(rng),
     };
     let rigid = Rigid::random(rng);
     let to_polygons = |list: Vec<Vec<P3>>, base: u32| -> Vec<Polygon> {
@@ -293,14 +304,58 @@ fn attempt(family: Family, rng: &mut Rng) -> Option<Motion> {
     };
     // The start must be clean: no moving polygon already through a stationary
     // one (the spike's first static test, so the seeded motions are its).
-    for m in 0..motion.moving.len() {
-        for s in 0..motion.stationary.len() {
-            if oracle::legacy_crosses_at(&motion, m, s, 0.0)? {
-                return None;
+    // Paper in one plane is the point of the in-plane family: stacked at the
+    // start, it slides; crossing at a slant, the motion stops at once.
+    if family != Family::InPlane {
+        for m in 0..motion.moving.len() {
+            for s in 0..motion.stationary.len() {
+                if oracle::legacy_crosses_at(&motion, m, s, 0.0)? {
+                    return None;
+                }
             }
         }
     }
     Some(motion)
+}
+
+/// Moving and stationary convex polygons in planes perpendicular to the axis
+/// through one height, before the motion's rigid move: each leans off
+/// perpendicular by up to twice a drawn scale in its own direction, its
+/// normal either way up, and a quarter of them sit up to 5e-7 off the height.
+/// The moving ones keep off the axis; the stationary ones may cover it.
+fn in_plane_polygons(rng: &mut Rng) -> (Vec<Vec<P3>>, Vec<Vec<P3>>) {
+    let height = uniform(rng, -0.4, 0.4);
+    let scale = match rng.below(4) {
+        0 => 0.0,
+        1 => 10f64.powf(uniform(rng, -12.0, -10.0)),
+        2 => 10f64.powf(uniform(rng, -8.0, -6.5)),
+        _ => 10f64.powf(uniform(rng, -6.0, -4.0)),
+    };
+    let (moving, stationary) = (1 + rng.below(2), 1 + rng.below(3));
+    let mut polygon = |reach: [f64; 2]| -> Vec<P3> {
+        let lean = scale * uniform(rng, 0.0, 2.0);
+        let towards = uniform(rng, 0.0, TAU);
+        let up = if rng.chance(0.5) { 1.0 } else { -1.0 };
+        let n = unit([lean * towards.cos(), lean * towards.sin(), up]).unwrap_or([0.0, 0.0, 1.0]);
+        let lift = if rng.chance(0.75) {
+            0.0
+        } else {
+            let sign = if rng.chance(0.5) { 1.0 } else { -1.0 };
+            sign * 10f64.powf(uniform(rng, -12.0, -6.3))
+        };
+        // The centre: at a drawn distance and direction from the axis, in the
+        // plane through the axis at the height (plus the lift).
+        let (rho, alpha) = (uniform(rng, reach[0], reach[1]), uniform(rng, 0.0, TAU));
+        let (x, y) = (rho * alpha.cos(), rho * alpha.sin());
+        let centre = [x, y, height + lift - (n[0] * x + n[1] * y) / n[2]];
+        let count = 3 + rng.below(5);
+        let a = uniform(rng, 0.08, 0.3);
+        let b = uniform(rng, 0.08, 0.3);
+        ellipse_polygon(rng, centre, basis(n), count, a, b)
+    };
+    let moving = (0..moving).map(|_| polygon([0.15, 0.7])).collect();
+    let stationary = (0..stationary).map(|_| polygon([0.0, 0.8])).collect();
+    (moving, stationary)
 }
 
 /// A polygon with one corner on the axis, in a general plane through it.

@@ -34,7 +34,8 @@ pub(super) struct Prepared {
     /// The angles about the axis it covers; none when the axis passes through
     /// it, or the extent is not well defined.
     pub(super) arc: Arc,
-    /// Its plane contains the axis, within `tol.axial`.
+    /// Its plane contains the axis, within `tol.axial`, at every height of
+    /// the polygon ([`through_axis`]).
     pub(super) axial: bool,
     /// Its diameter.
     pub(super) size: f64,
@@ -121,7 +122,7 @@ impl Prepared {
         });
         let (r_lo, encloses) = radial_low(&pts, normal);
         let r_hi = r.iter().copied().fold(0.0, f64::max);
-        let axial = normal[2].abs() <= tol.axial && offset.abs() <= tol.axial;
+        let axial = through_axis(normal, offset, z, tol.axial);
         let arc = if encloses {
             None
         } else {
@@ -161,6 +162,24 @@ impl Prepared {
             .zip(&self.edge_d)
             .all(|(&en, &ed)| dot(en, p) - ed >= -margin)
     }
+}
+
+/// The plane `normal · x = offset` contains the axis, within `band`, at every
+/// height `z` of the polygon: its trace across the axis at that height (the
+/// line where it cuts the plane perpendicular to the axis) passes within
+/// `band` of the axis. That distance is `|n_z z − offset| / |n_xy|`, linear in
+/// `z` up to the common factor, so the polygon's lowest and highest heights
+/// decide it.
+///
+/// Measured along the polygon, never from the point that names the axis: a
+/// plane tilted off the axis's direction is a distance from the axis that
+/// depends on where along the axis it is measured, and the same line given
+/// by another of its points must give the same answer. A plane
+/// perpendicular to the axis has no trace and never contains it.
+fn through_axis(normal: P3, offset: f64, z: [f64; 2], band: f64) -> bool {
+    let level = normal[0].hypot(normal[1]);
+    let off = |height: f64| (normal[2] * height - offset).abs();
+    level > 0.0 && off(z[0]).max(off(z[1])) <= band * level
 }
 
 /// The least distance from the axis to the polygon, and whether the axis
@@ -495,5 +514,46 @@ mod tests {
         assert!(card(0.0).axial);
         assert!(card(5e-7).axial);
         assert!(!card(5e-6).axial);
+    }
+
+    #[test]
+    fn whether_a_plane_contains_the_axis_does_not_depend_on_the_point_naming_it() {
+        let tol = Tolerances::FOLD;
+        // A card hinged on the z axis and tilted about its middle (height 0.5)
+        // by `tilt`: its hinge strays `tilt · 0.4` from the axis at its ends,
+        // whatever point of the axis names it.
+        let card = |tilt: f64, along: f64| {
+            let frame = AxisFrame::new([0.0, 0.0, along], [0.0, 0.0, 1.0]).expect("a frame");
+            let y = |z: f64| tilt * (z - 0.5);
+            let polygon = Polygon {
+                id: 0,
+                points: vec![
+                    [0.0, y(0.1), 0.1],
+                    [0.4, y(0.1), 0.1],
+                    [0.4, y(0.9), 0.9],
+                    [0.0, y(0.9), 0.9],
+                ],
+            };
+            Prepared::new(0, &polygon, &frame, &tol).expect("a card")
+        };
+        for along in [0.0, 0.5, 2.0, -1.5, 20.0, -20.0] {
+            for tilt in [0.0, 9e-7, 1.5e-6, 2.4e-6] {
+                assert!(card(tilt, along).axial, "tilt {tilt:e}, {along} along");
+            }
+            assert!(!card(2.6e-6, along).axial, "{along} along");
+        }
+        // Perpendicular to the axis, through it: no trace, never through it.
+        let frame = AxisFrame::new([0.0; 3], [0.0, 0.0, 1.0]).expect("a frame");
+        let flat = Polygon {
+            id: 0,
+            points: vec![
+                [-0.2, -0.2, 0.0],
+                [0.2, -0.2, 0.0],
+                [0.2, 0.2, 0.0],
+                [-0.2, 0.2, 0.0],
+            ],
+        };
+        let flat = Prepared::new(0, &flat, &frame, &tol).expect("a card");
+        assert!(!flat.axial);
     }
 }

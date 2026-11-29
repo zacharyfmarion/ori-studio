@@ -107,7 +107,7 @@ pub(super) fn axial_pairs(
                     windows: Vec::new(),
                     contacts: Vec::new(),
                     coplanar,
-                    coplanar_throughout: false,
+                    in_plane: Vec::new(),
                     sliding: false,
                     spans,
                 },

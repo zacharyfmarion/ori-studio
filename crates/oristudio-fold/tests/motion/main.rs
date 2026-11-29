@@ -96,7 +96,12 @@ fn assert_no_bugs(tally: &Tally, label: &str) {
 
 /// Near-exact, the motion agrees with sampling.
 pub fn assert_samples_agree(motion: &Motion, label: &str) -> Tally {
-    let (tally, _) = compared(motion, label, &COMPARE);
+    assert_samples_agree_in(motion, label, &COMPARE)
+}
+
+/// In the given band, the motion agrees with sampling.
+pub fn assert_samples_agree_in(motion: &Motion, label: &str, tol: &Tolerances) -> Tally {
+    let (tally, _) = compared(motion, label, tol);
     assert_no_bugs(&tally, label);
     tally
 }
@@ -122,9 +127,13 @@ fn synthetic_motions_agree_with_sampling() {
     for (band, tol) in [("near-exact", COMPARE), ("Fold's band", FOLD)] {
         let tally = synthetic(40, 1, &tol, band);
         assert_no_bugs(&tally, band);
-        // The families reach every way a crossing starts that they can.
+        // The families reach every way a crossing starts that they can, the
+        // in-plane one paper sliding in edge on and stacked layers sliding.
         assert!(
-            tally.spans > 30 && tally.pass_throughs > 0,
+            tally.spans > 30
+                && tally.pass_throughs > 0
+                && tally.edge_on_spans > 0
+                && tally.sliding_pairs > 0,
             "{}",
             tally.summary()
         );

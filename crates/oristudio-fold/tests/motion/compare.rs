@@ -16,7 +16,10 @@
 //!   real crossing the poses step over).
 //! - **Band**: a pose inside a span that the oracle sees clear, but crossing
 //!   once its shrink is taken away: the paper crosses by less than the band
-//!   there, near a span's end.
+//!   there, near a span's end. In a plane the paper shares (a span in a
+//!   stretch where the planes coincide), a pose the oracle sees flush but
+//!   stacked once its area bar is taken away: the span starts where the
+//!   footprints meet, and the paper they share passes the bar a little later.
 //! - **Shallow run**: poses the oracle sees crossing, all shallower than the
 //!   depth band, with no span: a touch both call a touch.
 //! - **Tangency**: a genuine contact with no span through it (touches, does
@@ -85,6 +88,9 @@ pub struct Tally {
     pub pass_throughs_instant: u64,
     pub pass_throughs_unconfirmed: u64,
     pub edge_on_spans: u64,
+    /// Spans where planes come to coincide, across a stretch, over paper the
+    /// footprints already share.
+    pub face_on_stretches: u64,
     pub sliding_pairs: u64,
     /// Crossings the oracle found between poses by bisection, inside spans.
     pub stepped_crossings: u64,
@@ -130,6 +136,7 @@ impl Tally {
         self.pass_throughs_instant += other.pass_throughs_instant;
         self.pass_throughs_unconfirmed += other.pass_throughs_unconfirmed;
         self.edge_on_spans += other.edge_on_spans;
+        self.face_on_stretches += other.face_on_stretches;
         self.sliding_pairs += other.sliding_pairs;
         self.stepped_crossings += other.stepped_crossings;
         self.shallow_through += other.shallow_through;
@@ -159,8 +166,9 @@ impl Tally {
              spans ({} one feature's dip, longest {:.3e} rad), {} deep only between poses, {} \
              band poses, {} shallow runs; tangencies {} ({} at the start, {} at the end; {} \
              motions touch mid-turn before crossing); coplanar: {} face-on instants ({} flipped, \
-             {} stacked at a pose, {} at the instant only), {} edge-on spans, {} sliding pairs; \
-             {} stepped crossings, {} shallow sweeps through; first crossing: {} agree, {} short, \
+             {} stacked at a pose, {} at the instant only), {} edge-on spans, {} face-on \
+             stretches, {} sliding pairs; {} stepped crossings, {} shallow sweeps through; first \
+             crossing: {} agree, {} short, \
              {} band, {} disagree; bugs: {} sampled-only, {} unsampled, {} unexplained starts, \
              {} unconfirmed short spans, {} unconfirmed tangencies, {} unconfirmed instants",
             self.motions,
@@ -183,6 +191,7 @@ impl Tally {
             self.pass_throughs_stacked,
             self.pass_throughs_instant,
             self.edge_on_spans,
+            self.face_on_stretches,
             self.sliding_pairs,
             self.stepped_crossings,
             self.shallow_through,
@@ -230,9 +239,22 @@ pub fn instant(span: &Span) -> bool {
     span.how == Start::FaceOn && span.start == span.end
 }
 
-/// A span the oracle sees as poses crossing (not an instant, not edge on).
-fn crossing_span(span: &Span) -> bool {
-    !instant(span) && span.how != Start::EdgeOn
+/// A span of paper the planes share, which the oracle sees as stacked poses:
+/// edge on, or lying in a stretch in which the planes coincide.
+fn in_plane_span(pair: Option<&PairTrace>, span: &Span) -> bool {
+    span.how == Start::EdgeOn
+        || (!instant(span)
+            && pair.is_some_and(|p| {
+                p.in_plane
+                    .iter()
+                    .any(|s| span.start >= s[0] && span.end <= s[1])
+            }))
+}
+
+/// A span the oracle sees as poses crossing (not an instant, not in a plane
+/// the paper shares).
+fn crossing_span(pair: Option<&PairTrace>, span: &Span) -> bool {
+    !instant(span) && !in_plane_span(pair, span)
 }
 
 /// Runs of consecutive poses.
@@ -295,6 +317,9 @@ pub fn tally(
             Some(Seen::Deep | Seen::Shallow)
         )
     };
+    let stacked_unbarred_at = |m: usize, s: usize, phi: f64| {
+        oracle::seen_unbarred_at(motion, m, s, phi, &stol) == Some(Seen::Stacked)
+    };
     let disagreement = |m: usize, s: usize, phi: f64, note: String| Disagreement {
         moving: m,
         stationary: s,
@@ -317,7 +342,15 @@ pub fn tally(
                 .get(&(motion.moving[m].id, motion.stationary[s].id))
                 .copied();
             let spans: &[Span] = pair.map_or(&empty[..], |p| &p.spans[..]);
-            let throughout = pair.is_some_and(|p| p.coplanar_throughout);
+            // A stretch over the whole turn: the planes coincide throughout.
+            let throughout = pair.is_some_and(|p| {
+                p.in_plane
+                    .first()
+                    .is_some_and(|s| s[0] <= 0.0 && s[1] >= theta)
+            });
+            // The stretch that starts the turn, if any, and whether the
+            // detector has the paper sliding across it.
+            let opening = pair.and_then(|p| p.in_plane.first().copied().filter(|s| s[0] <= 0.0));
             let sliding = pair.is_some_and(|p| p.sliding);
             let hits: &[u32] = sampled.crossings.get(&key).map_or(&[], Vec::as_slice);
             let deep: &[u32] = sampled.deep.get(&key).map_or(&[], Vec::as_slice);
@@ -386,7 +419,7 @@ pub fn tally(
             }
             // Coplanar poses sharing paper, strictly inside the turn.
             let start_stacked = stacked.first() == Some(&0);
-            if throughout {
+            if opening.is_some() {
                 if sliding != start_stacked {
                     agree = false;
                     tally.sampled_only.push(disagreement(
@@ -403,7 +436,9 @@ pub fn tally(
             }
             for &k in stacked.iter().filter(|&&k| k > 0 && k < poses) {
                 let phi = sampled.angle(theta, k);
-                if sliding {
+                // A layer sliding across the stretch it starts the turn in:
+                // the layer order's.
+                if sliding && opening.is_some_and(|o| phi <= o[1] + EPS) {
                     continue;
                 }
                 see_first(phi);
@@ -449,13 +484,16 @@ pub fn tally(
                     }
                     continue;
                 }
+                let crosses_here = crossing_span(pair, sp);
                 if sp.how == Start::EdgeOn {
                     tally.edge_on_spans += 1;
+                } else if !crosses_here {
+                    tally.face_on_stretches += 1;
                 }
                 let inside = poses_inside(sp, step, poses);
                 for k in inside.clone() {
                     let phi = sampled.angle(theta, k);
-                    let hit = if crossing_span(sp) {
+                    let hit = if crosses_here {
                         hits.binary_search(&k).is_ok()
                     } else {
                         stacked.binary_search(&k).is_ok()
@@ -463,7 +501,12 @@ pub fn tally(
                     if hit {
                         continue;
                     }
-                    if crossing_span(sp) && band_at(m, s, phi) {
+                    let in_band = if crosses_here {
+                        band_at(m, s, phi)
+                    } else {
+                        stacked_unbarred_at(m, s, phi)
+                    };
+                    if in_band {
                         tally.band_poses += 1;
                     } else {
                         agree = false;
@@ -478,7 +521,7 @@ pub fn tally(
                         ));
                     }
                 }
-                if !crossing_span(sp) {
+                if !crosses_here {
                     continue;
                 }
                 // A crossing that never got deeper than the band must have
@@ -599,26 +642,29 @@ pub fn tally(
     let position = |list: &[oristudio_fold::motion::Polygon], id: u32| {
         list.iter().position(|p| p.id == id).unwrap_or(usize::MAX)
     };
+    // Its pair, where in the motion's lists, and whether the oracle sees it
+    // as poses crossing.
     let first_span = crossing.and_then(|c| {
         c.pairs.iter().find_map(|cp| {
-            let p = by_ids.get(&(cp.moving, cp.stationary))?;
-            let sp = p.spans.iter().find(|sp| sp.start == c.angle)?;
+            let p = by_ids.get(&(cp.moving, cp.stationary)).copied();
+            let sp = p?.spans.iter().find(|sp| sp.start == c.angle)?;
             Some((
                 position(&motion.moving, cp.moving),
                 position(&motion.stationary, cp.stationary),
                 *sp,
+                crossing_span(p, sp),
             ))
         })
     });
     // An instant's evidence can sit anywhere in Edit's band about it.
     let early = match first_span {
-        Some((m, s, sp)) if instant(&sp) => coplanar_window(motion, m, s, tol),
+        Some((m, s, sp, _)) if instant(&sp) => coplanar_window(motion, m, s, tol),
         _ => EPS,
     };
     // A first span no pose falls in is seen only where the oracle confirmed
     // it (between poses): counted apart from agreement at a pose.
     let first_is_short = first_span
-        .is_some_and(|(_, _, sp)| crossing_span(&sp) && poses_inside(&sp, step, poses).is_empty());
+        .is_some_and(|(_, _, sp, crosses)| crosses && poses_inside(&sp, step, poses).is_empty());
     match (crossing.map(|c| c.angle), oracle_first) {
         (None, None) => tally.first_agree += 1,
         (Some(hit), Some(o)) if o >= hit - early && o <= hit + step + EPS => {
@@ -636,10 +682,10 @@ pub fn tally(
             // The oracle saw nothing by the first pose after the detector's
             // angle: the first span holds no pose, or crosses only inside the
             // band up to the oracle's first sight.
-            Some((m, s, sp)) => {
+            Some((m, s, sp, crosses)) => {
                 let inside = poses_inside(&sp, step, poses);
                 let until = o.map_or(poses + 1, |o| ((o - EPS) / step).floor() as u32 + 1);
-                if inside.is_empty() || !crossing_span(&sp) {
+                if inside.is_empty() || !crosses {
                     tally.first_short += 1;
                 } else if inside
                     .clone()
