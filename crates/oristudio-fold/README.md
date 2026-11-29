@@ -635,10 +635,11 @@ Flat-Folder's search is called through `treemaker-flatfold`, not copied.
   with raised flaps; the crossing and touch under permutations of the
   polygons (the stats move with the order, so a verdict's equality leaves
   them out); and the comparison catching altered traces. Ignored, in release:
-  the whole Phase 0 campaign with the in-plane family and the review's two
-  families, every corner-trailing motion at 36,000 poses (22,680 motions and
-  1.3 million pairs, 0 disagreements beyond tangencies, about 4 minutes), and
-  the timing table from 50 to 4,096 faces:
+  the whole Phase 0 campaign with the in-plane family and the review's
+  families, every corner-trailing and skewed-corner motion at 36,000 poses
+  and the review's skewed corner at 360,000 (22,906 motions and 1.3 million
+  pairs, 0 disagreements beyond tangencies, about 4 minutes), and the timing
+  table from 50 to 4,096 faces:
 
   ```sh
   cargo test -p oristudio-fold --release --test motion -- --ignored --nocapture
@@ -905,24 +906,25 @@ grid states made through the engine and on campaign states, 8 motions per
 row, each the fastest of three runs, one thread. *Typical*: a drawn fold
 beside up to three standing and two carried flaps, a random turn. *Stress*:
 every layer on a side turning through 180° past a standing stack, carrying
-another. Apple M1 Max, native release build, 2026-11-28, load average 2–3.
+another. Apple M1 Max, native release build, 2026-11-28, load average 3–5.
 Median / worst, ms:
 
 | Faces | Grid typical | Grid stress | Campaign typical |
 |---|---|---|---|
-| 50 | 0.10 / 0.57 | 1.40 / 4.24 | 0.05 / 0.12 |
-| 100 | 0.18 / 2.25 | 1.19 / 2.41 | 0.16 / 0.46 |
-| 250 | 0.25 / 7.91 | 2.61 / 7.41 | 0.29 / 4.28 |
-| 500 | 0.60 / 1.62 | 2.67 / 23.8 | 0.58 / 4.89 |
-| 1,000 | 0.94 / 7.61 | 5.17 / 16.4 | 0.62 / 0.62 (2 motions) |
-| 2,000 | 7.46 / 18.8 | 4.36 / 23.4 | — |
-| 4,096 | 6.30 / 32.5 | 26.4 / 46.7 | — |
+| 50 | 0.10 / 0.58 | 1.39 / 4.25 | 0.05 / 0.12 |
+| 100 | 0.18 / 2.29 | 1.18 / 2.42 | 0.16 / 0.48 |
+| 250 | 0.25 / 7.93 | 2.56 / 7.22 | 0.28 / 4.08 |
+| 500 | 0.60 / 1.61 | 2.76 / 23.6 | 0.58 / 4.89 |
+| 1,000 | 0.95 / 7.78 | 5.27 / 16.7 | 0.64 / 0.64 (2 motions) |
+| 2,000 | 7.60 / 19.0 | 4.43 / 23.9 | — |
+| 4,096 | 6.30 / 32.1 | 26.3 / 46.6 | — |
 
 Cutting a piece where paper meets at the interiors' own contacts costs up
 to 40% more static tests on the worst motions (and none on the worst stress
 one at 4,096 faces); the same table on the code before that change, run
 minutes earlier at load 2.9–3.4, gave 5.88 / 28.9 and 24.9 / 44.4 at 4,096
-faces.
+faces. Taking a shared chord of any length as a crossing, rather than one
+longer than TOL, changed no worst motion's static tests or stop.
 
 It runs once per located line and direction, so no size is out of reach; a
 flat parent's fold never reaches the narrow phase (every face is in a plane
