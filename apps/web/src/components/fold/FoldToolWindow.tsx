@@ -297,6 +297,8 @@ export function FoldToolWindow({
             disabled={lineMode.disabled}
             divider={false}
             onChange={lineMode.set}
+            // Every way to locate a line in view: nine options run just past the shared 220px cap, which hid the last one or two behind a scroll.
+            contentProps={{ fit: 'available' }}
           />
           {/* A crimp's second line, located after the first: a select as the first's is, the names too long for a segment. */}
           {secondLine && (
