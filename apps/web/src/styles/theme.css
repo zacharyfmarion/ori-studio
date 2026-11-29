@@ -4295,7 +4295,6 @@ button.cp-folded-figure-toolbar__notice:hover {
    height would leave the input a different height from the − / + boxes beside
    it. */
 .cp-context-panel__field input:not([data-number-field]),
-.cp-context-panel__field select,
 .cp-context-panel__field textarea {
   height: 28px;
   min-width: 0;
@@ -4324,7 +4323,6 @@ button.cp-folded-figure-toolbar__notice:hover {
 }
 
 .cp-context-panel__field input:focus-visible,
-.cp-context-panel__field select:focus-visible,
 .cp-context-panel__field textarea:focus-visible {
   border-color: var(--accent-primary);
   outline: none;
@@ -6204,7 +6202,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   .field-row input,
   .settings-shortcuts__toolbar input[type='search'],
   .cp-context-panel__field input:not([data-number-field]),
-  .cp-context-panel__field select,
   .cp-context-panel__field textarea,
   .bp-sheet-menu__input,
   .symmetry-menu__field input {
