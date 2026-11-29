@@ -45,6 +45,13 @@
 //! - The state keeps the current view. Its root is the face containing the
 //!   previous root's witness, at the previous root's isometry, so the model
 //!   does not jump.
+//! - With the `kernel` feature, after a 3D state
+//!   (`implementation-plans/fold-3d-folds.md`, D6) the previous root keeps
+//!   its place too, and its plane becomes the table, as the return to flat
+//!   lands a root (D5): laid on the table when it lies there, otherwise
+//!   re-based so the side of it the step records (`up`) faces the viewer.
+//!   The pattern then folds flat as after a flat state, and
+//!   `ImportedPattern::rebase` says how the frame moved.
 //!
 //! Refusals name points in the input's coordinates, so they can be marked on
 //! the pattern as its file draws it.
@@ -68,6 +75,8 @@ use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, Letter, VertexId};
 use crate::refusal::FoldRefusal;
 use crate::sheet::{Sheet, SheetShape};
+#[cfg(feature = "kernel")]
+use crate::spatial::{Pose, SpatialRefusal, SpatialState, UpSide};
 use crate::state::{State, StateParts};
 use crate::unordered::Unordered;
 use crate::view::{StartSide, View};
@@ -168,6 +177,18 @@ pub enum ImportTarget<'a> {
     /// A sequence whose current state is this one: the pattern must fit its
     /// sheet; the view is kept and the root continues (plan D16).
     After(&'a State),
+    /// A sequence whose current state is this 3D one (plan D6): the pattern
+    /// must fit its sheet, and the view is kept. The root keeps its place
+    /// and its plane becomes the table (D5): laid on the table when it lies
+    /// there, otherwise re-based so that the side of the root face `up`
+    /// names faces the viewer — +z, or −z with the view turned over — which
+    /// is the side that faced the camera when the step was made. `up` is
+    /// read only then, and refused as missing then (`import_needs_up`).
+    #[cfg(feature = "kernel")]
+    AfterSpatial {
+        state: &'a SpatialState,
+        up: Option<UpSide>,
+    },
 }
 
 impl ImportTarget<'_> {
@@ -175,6 +196,8 @@ impl ImportTarget<'_> {
         match self {
             ImportTarget::Empty { .. } => None,
             ImportTarget::After(state) => Some(state.sheet()),
+            #[cfg(feature = "kernel")]
+            ImportTarget::AfterSpatial { state, .. } => Some(&state.parts().sheet),
         }
     }
 
@@ -182,6 +205,8 @@ impl ImportTarget<'_> {
         match self {
             ImportTarget::Empty { start } => View::starting(*start),
             ImportTarget::After(state) => state.view(),
+            #[cfg(feature = "kernel")]
+            ImportTarget::AfterSpatial { state, .. } => state.parts().view,
         }
     }
 
@@ -189,20 +214,74 @@ impl ImportTarget<'_> {
         match self {
             ImportTarget::Empty { .. } => 1,
             ImportTarget::After(state) => state.step() + 1,
+            #[cfg(feature = "kernel")]
+            ImportTarget::AfterSpatial { state, .. } => state.parts().step + 1,
         }
     }
 
-    /// A sheet point on the root and the isometry it keeps.
-    fn anchor(&self, sheet: &Sheet) -> (Point, Isometry) {
+    /// A sheet point on the root and the isometry it keeps; after a 3D
+    /// state, with the re-base that brought it to the table.
+    fn anchor(&self, sheet: &Sheet) -> Result<Anchor, ImportRefusal> {
         let [x0, y0, x1, y1] = convex::bounding_box(sheet.outline());
         let centre = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
-        match self {
-            ImportTarget::Empty { .. } => (centre, Isometry::IDENTITY),
-            ImportTarget::After(state) => (
+        Ok(match self {
+            ImportTarget::Empty { .. } => Anchor::kept(centre, Isometry::IDENTITY),
+            ImportTarget::After(state) => Anchor::kept(
                 state.face_witness(state.root()).unwrap_or(centre),
                 state.isometry(state.root()).unwrap_or_default(),
             ),
+            #[cfg(feature = "kernel")]
+            ImportTarget::AfterSpatial { state, up } => {
+                let parts = state.parts();
+                // The root's witness, as a flat state's names it.
+                let point = state
+                    .face_position(parts.root)
+                    .and_then(|f| parts.sheet_polygon(f))
+                    .and_then(|ring| convex::centroid(&ring))
+                    .unwrap_or(centre);
+                let (isometry, rebase) = state.root_laid(*up).map_err(landing_refused)?;
+                Anchor {
+                    point,
+                    isometry,
+                    rebase,
+                }
+            }
+        })
+    }
+}
+
+/// Where an import's root lands: a sheet point on the previous root, the
+/// isometry the root there keeps, and, after a 3D state, the re-base that
+/// brought the previous root's plane to the table.
+struct Anchor {
+    point: Point,
+    isometry: Isometry,
+    #[cfg(feature = "kernel")]
+    rebase: Option<Pose>,
+}
+
+impl Anchor {
+    /// An anchor in the frame it was given.
+    fn kept(point: Point, isometry: Isometry) -> Anchor {
+        Anchor {
+            point,
+            isometry,
+            #[cfg(feature = "kernel")]
+            rebase: None,
         }
+    }
+}
+
+/// The landing of a 3D state's root as Import CP refuses it: a missing `up`
+/// under its own code; anything else is a defect, since the 3D state's gate
+/// admitted the root's pose.
+#[cfg(feature = "kernel")]
+fn landing_refused(refusal: SpatialRefusal) -> ImportRefusal {
+    match refusal {
+        SpatialRefusal::NeedsUp => ImportRefusal::NeedsUp,
+        other => ImportRefusal::Internal {
+            message: other.to_string(),
+        },
     }
 }
 
@@ -322,6 +401,14 @@ pub enum ImportRefusal {
     #[serde(rename = "import_relation_one_face")]
     #[error("a relation names one face twice")]
     RelationOneFace { points: [Point; 2] },
+    /// After a 3D state whose root lies off the table (plan D5, D6): no side
+    /// of the root was given to face the viewer once its plane becomes the
+    /// table.
+    #[serde(rename = "import_needs_up")]
+    #[error(
+        "the import lands after a 3D state whose root lies off the table, and no side of it was given to face the viewer"
+    )]
+    NeedsUp,
     /// A defect, never the input's fault.
     #[serde(rename = "import_internal")]
     #[error("internal error: {message}")]
@@ -354,6 +441,7 @@ impl ImportRefusal {
             ImportRefusal::OrderOpen { .. } => "import_order_open",
             ImportRefusal::WitnessNotInFace { .. } => "import_witness_not_in_face",
             ImportRefusal::RelationOneFace { .. } => "import_relation_one_face",
+            ImportRefusal::NeedsUp => "import_needs_up",
             ImportRefusal::Internal { .. } => "import_internal",
         }
     }
@@ -420,6 +508,9 @@ pub struct ImportedPattern {
     unordered: Unordered,
     placement: Placement,
     summary: ImportSummary,
+    /// After a 3D state, the re-base that brought its root to the table.
+    #[cfg(feature = "kernel")]
+    rebase: Option<Pose>,
 }
 
 /// The sheet a crease pattern's border outlines, for a sequence to start
@@ -585,15 +676,15 @@ impl ImportedPattern {
                 born: step,
             })
             .collect();
-        let (anchor, root_isometry) = target.anchor(&sheet);
-        let root = root_face(&arrangement, anchor);
+        let anchor = target.anchor(&sheet)?;
+        let root = root_face(&arrangement, anchor.point);
         let parts = StateParts {
             sheet,
             vertices: arrangement.vertices,
             creases,
             faces,
             root: FaceId(root as u32),
-            root_isometry,
+            root_isometry: anchor.isometry,
             order: LayerOrder::new(),
             view: target.view(),
             step,
@@ -605,11 +696,22 @@ impl ImportedPattern {
             unordered,
             placement,
             summary,
+            #[cfg(feature = "kernel")]
+            rebase: anchor.rebase,
         })
     }
 
     pub fn summary(&self) -> &ImportSummary {
         &self.summary
+    }
+
+    /// The re-base that brought the previous root's plane to the table
+    /// (plan D5, D6), model frame to model frame: none after a flat state,
+    /// and none after a 3D state whose root lay on the table. A camera
+    /// follows it, so the picture of the paper that stayed does not move.
+    #[cfg(feature = "kernel")]
+    pub fn rebase(&self) -> Option<Pose> {
+        self.rebase
     }
 
     pub fn sheet(&self) -> &Sheet {

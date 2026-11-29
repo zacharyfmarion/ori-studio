@@ -48,7 +48,7 @@ const PINCH = {
   on: [0.75, 0.75],
 };
 
-/** An import after a 3D state: the side of the root face that faces up. */
+/** An import after a 3D state: the side of the root face that faces the viewer. */
 const JUMP = { kind: 'cp-jump', cpJson: '{"vertices_coords":[]}', orderJson: '[]', origin: 'cp', up: 'back' };
 
 /** An import from a project crease pattern, turned in the Layer order dialog, after a 3D state. */
