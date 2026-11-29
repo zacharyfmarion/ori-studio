@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import type { FoldOp } from '../document/foldSequenceDocument';
 import { prepareRepeat, type RepeatSourceStep } from './repeatPreparation';
 import { faceAt, mappedPoint, modelMap, reflection, repeatSymmetries, sheetRing, verifiedSymmetry } from './repeatGeometry';
@@ -12,8 +13,11 @@ import { appendFoldStep, appendFoldSteps } from '../document/foldSequenceEdits';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
 import { resolveFoldReturn } from '../document/foldReturn';
 import type { FoldRefusalBody } from '../engine/foldEngineWire';
+import i18n from '../../i18n';
+import { repeatFailure } from './repeatWords';
 
-async function engine() {
+/** The engine's calls, its scenes of either kind. */
+async function anyScenes() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({
     module: readFileSync(
@@ -22,6 +26,10 @@ async function engine() {
   });
   const raw = new wasm.FoldEngine();
   return { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
+}
+
+async function engine() {
+  return withFlatScenes(await anyScenes());
 }
 const axis = { n: [1, 0] as const, d: 0.5 };
 describe('sequential Repeat through the public engine', () => {
@@ -720,5 +728,36 @@ describe('sequential Repeat through the public engine', () => {
     // A corner already folded is no mirror to fold again: the first axis, once more, is refused.
     const again = prepareRepeat(e, { parent, axis: across[0]!, steps, source, baseline: null });
     expect(again.status).toBe('blocked');
+  });
+
+  it('stops at a step that stands out of flat, saying why, and leaves no state behind', async () => {
+    // Scenes of either kind: Repeat reads them flat itself, and stops at a 3D one.
+    const e = await anyScenes();
+    const sheet = e.sheet({ shape: { kind: 'square' }, startSide: 'front' });
+    if (sheet.status !== 'ok') throw new Error(JSON.stringify(sheet));
+    // The right quarter raised to stand at 90°, read on the quarter it raises.
+    const raise: FoldOp = {
+      kind: 'valley',
+      line: { via: 'free', through: [[0.75, 0], [0.75, 1]] },
+      moving: [0.9, 0.5],
+      seed: { scope: 'all' },
+      angle: 90,
+      on: [0.9, 0.5],
+    };
+    const raised = e.step(sheet.state, raise);
+    if (raised.status !== 'ok') throw new Error(JSON.stringify(raised));
+    expect(raised.summary.spatial).toBe(true);
+    const count = e.live();
+    const prepared = prepareRepeat(e, {
+      parent: raised.state,
+      axis,
+      steps: [{ id: 'raise', before: sheet.state, after: raised.state, op: raise }],
+      source: { first: 'raise', last: 'raise', revision: 'test' },
+    });
+    expect(prepared).toEqual({ status: 'blocked', step: 0, code: 'repeat_placed' });
+    expect(e.live()).toBe(count);
+    expect(repeatFailure(i18n.t.bind(i18n), { code: 'repeat_placed' }, { otherAxis: true, laterStart: true })).toBe(
+      'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.'
+    );
   });
 });

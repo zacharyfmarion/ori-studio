@@ -366,13 +366,7 @@ impl State {
 
     /// The crease whose sheet segment passes through `p`.
     pub fn crease_at(&self, p: Point) -> Option<&Crease> {
-        self.parts.creases.iter().find(|c| {
-            let [a, b] = c.vertices.map(|v| self.parts.vertices[v.index()]);
-            let len = (b[0] - a[0]).hypot(b[1] - a[1]);
-            let along = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / len;
-            let off = ((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / len;
-            off.abs() <= TOL && along > TOL && along < len - TOL
-        })
+        crease_through(&self.parts.vertices, &self.parts.creases, p)
     }
 
     /// The model-frame line a crease's image lies on: what refolding a
@@ -414,6 +408,29 @@ impl State {
         let crease = self.parts.creases.last().map_or(0, |c| c.id.0 + 1);
         (face, crease)
     }
+}
+
+/// The crease of `creases` whose sheet segment, between `vertices`, passes
+/// through `p` away from its ends: [`State::crease_at`], on the crease pattern
+/// of a state of either kind (`crate::reversal::StateRef`). A crease naming a
+/// vertex that is not there passes through nothing.
+pub(crate) fn crease_through<'a>(
+    vertices: &[Point],
+    creases: &'a [Crease],
+    p: Point,
+) -> Option<&'a Crease> {
+    creases.iter().find(|c| {
+        let (Some(&a), Some(&b)) = (
+            vertices.get(c.vertices[0].index()),
+            vertices.get(c.vertices[1].index()),
+        ) else {
+            return false;
+        };
+        let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+        let along = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / len;
+        let off = ((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / len;
+        off.abs() <= TOL && along > TOL && along < len - TOL
+    })
 }
 
 /// Faces that all overlap one another, top first: ranked by how many of the

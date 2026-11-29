@@ -229,8 +229,8 @@ impl FoldEngine {
     /// (the dialog opens on it) and how Fold shows the state. Nothing is
     /// held.
     pub fn adjust_order_opening(&self, state: u32) -> Result<JsValue, JsValue> {
-        let parent = self.inner.state(state).map_err(|e| thrown(e.into()))?;
-        to_js_value(&reorder::opening(parent))
+        // Adjust order needs flat paper (plan D6): a 3D state is refused.
+        to_js_value(&reorder::held_opening(&self.inner, state).map_err(thrown)?)
     }
 
     /// Adjust order: land the order the dialog's Apply chose for the held

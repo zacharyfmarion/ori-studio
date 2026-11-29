@@ -54,7 +54,8 @@ export type DiagramFoldCaptureOutcome =
       replaced: number;
     }
   | { status: 'missing' }
-  | { status: 'unknown'; why: 'not-shown' | 'locked' | 'unavailable' }
+  /** `placed`: the step's paper stands out of flat, which a picture shows from Phase 4 (`foldStepCapture.ts`). */
+  | { status: 'unknown'; why: 'not-shown' | 'locked' | 'unavailable' | 'placed' }
   | { status: 'discarded' }
   | { status: 'busy' }
   | { status: 'read-only' }

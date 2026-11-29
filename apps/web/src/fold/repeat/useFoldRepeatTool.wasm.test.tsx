@@ -21,6 +21,7 @@ import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderSt
 import type { FoldModelLine, FoldOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldSearchRunner, type FoldSearchTicket } from '../engine/foldSearch';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
@@ -88,7 +89,7 @@ async function bridge() {
   });
   const calls = { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
   const worker = Object.assign(calls, {
-    repeatAxes: (state: number) => (found = repeatSymmetries(calls.scene(state), calls.summary(state).sheet)),
+    repeatAxes: (state: number) => (found = repeatSymmetries(flatScene(calls.scene(state)), calls.summary(state).sheet)),
     prepareRepeat: (request: RepeatRequest, ticket?: FoldSearchTicket) =>
       runner.run(prepareRepeatSearch(calls, request), REPEAT_PREPARATION_MS, ticket),
     cancelSearch: (id: number) => runner.cancel(id),
@@ -97,7 +98,7 @@ async function bridge() {
   return {
     runtime,
     live: () => raw.live(),
-    scene: (state: number) => calls.scene(state),
+    scene: (state: number) => flatScene(calls.scene(state)),
     axes: () => found,
     pause: (on: boolean) => (paused = on),
     /** The search is waiting between two slices. */
@@ -240,13 +241,13 @@ describe('the Repeat tool', () => {
     );
     if (scene.status !== 'answered' || before.status !== 'answered') throw new Error('no scenes');
     expect(summary.status === 'answered' ? summary.value.summary : null).toBeNull();
-    const landed = landedPreviewOf(pending.summary, scene.value, null, cursor.summary!.step);
+    const landed = landedPreviewOf(pending.summary, flatScene(scene.value), null, cursor.summary!.step);
     // The mirrored precrease and corner fold, each in two where the other crosses it: the precrease's made
     // a step before the corner fold's, as the engine counts the repeat's operations one by one.
     expect(landed.added.size).toBe(4);
     const made = scene.value.creases.filter((crease) => landed.added.has(crease.id)).map((crease) => crease.made_at);
     expect(new Set(made).size).toBe(2);
-    const creases = repeatPreviewCreases(landed.scene, landed.added, before.value);
+    const creases = repeatPreviewCreases(landed.scene, landed.added, flatScene(before.value));
     expect(creases.folded.map((line) => line.letter)).toEqual(['valley', 'valley', 'valley', 'valley']);
     act(() => {
       expect(seen!.primary()).toBe(true);

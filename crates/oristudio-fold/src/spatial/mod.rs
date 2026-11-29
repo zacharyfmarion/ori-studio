@@ -84,6 +84,11 @@
 //! ([`SpatialScene`]) is Edit's render model of the state, in the kernel's
 //! frame, with Fold's order as every cell's stack and Fold's ids
 //! (`scene.rs`).
+//!
+//! # The view
+//!
+//! A 3D state keeps a [`View`] as a flat state does: its home camera, which
+//! Turn over and Rotate turn (`view.rs`). Nothing the gate derives reads it.
 
 mod angle;
 mod contact;
@@ -96,6 +101,7 @@ mod pose;
 mod refusal;
 mod scene;
 mod sides;
+mod view;
 
 use std::collections::BTreeMap;
 use std::fmt;

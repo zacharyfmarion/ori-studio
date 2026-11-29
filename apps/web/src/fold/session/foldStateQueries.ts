@@ -9,21 +9,22 @@
 import { canonicalJson } from '../document/foldDigest';
 import type { FoldChoices, FoldModelLine, SheetPoint } from '../document/foldSequenceDocument';
 import { foldStepSummaryAnswer } from '../engine/foldEnginePreview';
+import { isFoldPlacedParent } from '../engine/foldEngineSpatialWire';
 import {
   type FoldActed,
   type FoldEngineOp,
   type FoldEngineOutcome,
   type FoldLandmarks,
-  type FoldScene,
   type FoldSectioned,
   type FoldSide,
+  type FoldStateScene,
   type FoldStepSummarised,
 } from '../engine/foldEngineWire';
 import type { FoldStateCall } from './foldSession';
 import { foldStepInputKey } from './foldSessionEngine';
 
-/** The state's scene. */
-export const FOLD_SCENE_QUERY: FoldStateCall<FoldScene> = (engine, state) => engine.scene(state);
+/** The state's scene, flat or 3D: a flat surface narrows it (`flatSceneOf`). */
+export const FOLD_SCENE_QUERY: FoldStateCall<FoldStateScene> = (engine, state) => engine.scene(state);
 
 /** The pinch length a partial precrease's tool offers on the state's sheet (`defaultPinchLength`). */
 export const FOLD_PINCH_LENGTH_QUERY: FoldStateCall<number> = (engine, state) => engine.defaultPinchLength(state);
@@ -85,16 +86,25 @@ export function foldActionQuery(op: FoldEngineOp, choices?: FoldChoices): FoldSt
   return actionQueries(foldStepInputKey({ op, choices }), () => (engine, state) => engine.action(state, op, choices));
 }
 
-const landmarkQueries = argumentQueries<FoldLandmarks>();
+const landmarkQueries = argumentQueries<FoldLandmarks | null>();
 
 /**
  * A state's landmarks, with the Divide-line marks at `marks` (sheet points)
  * as point landmarks: what the canvas picks among (`useFoldStateView`). A
  * landed preview's are asked ahead with the marks on screen — the step it
  * becomes shows the same marks — so a commit finds them in.
+ *
+ * None for a 3D state: its landmarks are its planes' (the plane view,
+ * `implementation-plans/fold-3d-folds.md`, Phase 2), so the engine throws
+ * `placed_parent` for it, which is this answer, not a failure to report.
  */
-export function foldLandmarksQuery(marks: readonly SheetPoint[]): FoldStateCall<FoldLandmarks> {
-  return landmarkQueries(canonicalJson(marks), () => (engine, state) => engine.landmarks(state, marks));
+export function foldLandmarksQuery(marks: readonly SheetPoint[]): FoldStateCall<FoldLandmarks | null> {
+  return landmarkQueries(canonicalJson(marks), () => (engine, state) =>
+    engine.landmarks(state, marks).catch((error: unknown) => {
+      if (isFoldPlacedParent(error)) return null;
+      throw error;
+    })
+  );
 }
 
 const sectionQueries = argumentQueries<FoldEngineOutcome<FoldSectioned>>();

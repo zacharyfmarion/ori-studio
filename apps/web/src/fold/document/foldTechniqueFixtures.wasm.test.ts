@@ -22,6 +22,7 @@ import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngin
 import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
+import { withFlatScenes, type FlatScenes } from '../engine/foldFlatScenes.fixtures';
 import { foldStateFrame, sheetToScene } from '../sequence/foldStateFrame';
 import { createNativeProjectFile, serializeNativeProjectFile } from '../../lib/nativeProjectFile';
 import {
@@ -51,13 +52,13 @@ const available = existsSync(WASM);
 const STAMP = { appVersion: '0.10.0', now: new Date('2026-11-27T00:00:00.000Z') };
 
 type Point = readonly [number, number];
-type Engine = { calls: FoldEngineCalls; compound: FoldEngineCompoundCalls; io: FoldEngineIoCalls };
+type Engine = { calls: FlatScenes<FoldEngineCalls>; compound: FoldEngineCompoundCalls; io: FoldEngineIoCalls };
 
 async function engine(): Promise<Engine> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const raw = new wasm.FoldEngine();
-  return { calls: createFoldEngineCalls(raw), compound: createFoldEngineCompoundCalls(raw), io: createFoldEngineIoCalls(raw) };
+  return { calls: withFlatScenes(createFoldEngineCalls(raw)), compound: createFoldEngineCompoundCalls(raw), io: createFoldEngineIoCalls(raw) };
 }
 
 function landed<T>(outcome: FoldEngineOutcome<T>, what: string): T {

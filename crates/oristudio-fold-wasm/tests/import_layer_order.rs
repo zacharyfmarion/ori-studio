@@ -130,7 +130,7 @@ impl Imported {
     }
 
     fn state(&self, landed: &Landed) -> &State {
-        self.bridge.state(landed.state).expect("held")
+        self.bridge.flat_state(landed.state).expect("held")
     }
 
     /// The `cpJson` the import stores, from a landed step.

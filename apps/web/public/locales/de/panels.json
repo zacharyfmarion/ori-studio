@@ -2028,6 +2028,7 @@
       "nothing": "Jede Operation im Bereich ist ihr eigenes Spiegelbild an dieser Achse, daher ändert das Wiederholen nichts. Wähle eine andere Achse oder einen anderen Bereich.",
       "open": "Wiederholen…",
       "orderConflict": "Die ursprünglichen Lagenbeziehungen lassen sich auf der anderen Seite nicht erhalten.",
+      "placed": "Dieser Bereich führt durch einen Schritt, in dem das Papier aus der Fläche aufsteht. Wiederholen funktioniert mit flachem Papier: Wähle einen Bereich, dessen Schritte alle flach liegen.",
       "pleatBehind": "Von der anderen Seite gesehen tauschen Berg und Tal dieser Zickzackfalte die Plätze, was ein Zickzackfalten-Schritt nicht festhalten kann. Dreh das Modell um und mache die Zickzackfalte dort.",
       "preparing": "Wiederholte Faltungen werden vorbereitet…",
       "previewShown": "Die Arbeitsfläche zeigt die wiederholten Faltungen und die Falten, die sie hinzufügen.",

@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest';
 import type { Point } from '../../lib/geometry';
 import type { PaperScene, ScenePoint } from '../../lib/paper/paperScene';
 import type { FoldTuckOp, SheetPoint } from '../document/foldSequenceDocument';
-import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
+import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import type { FoldEngineOp, FoldScene } from '../engine/foldEngineWire';
+import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScenes.fixtures';
 import { foldUnitToScenePx } from './foldCanvasGeometry';
 import { FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene } from './foldPaneScenes';
 
@@ -27,11 +28,11 @@ import { FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene } from './foldPaneScenes';
 const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
 const available = existsSync(WASM);
 
-async function engine(): Promise<{ calls: FoldEngineCalls; compound: FoldEngineCompoundCalls }> {
+async function engine(): Promise<{ calls: FlatFoldEngineCalls; compound: FoldEngineCompoundCalls }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const fold = new wasm.FoldEngine();
-  return { calls: createFoldEngineCalls(fold), compound: createFoldEngineCompoundCalls(fold) };
+  return { calls: withFlatScenes(createFoldEngineCalls(fold)), compound: createFoldEngineCompoundCalls(fold) };
 }
 
 /** The strip's width, where the first crease crosses its middle, and each side's length. */

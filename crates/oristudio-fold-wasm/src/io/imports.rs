@@ -22,6 +22,7 @@ use oristudio_cp::CreasePatternDocument;
 use oristudio_cp::folding::{FoldedFigureModel, folded_paper_scene_with_order};
 use oristudio_cp::session::{CpSession, EngineError, FoldSource};
 use oristudio_fold::complete::Completions;
+use oristudio_fold::reversal::StateRef;
 use oristudio_fold::steer::{ImportedFaces, ImportedLook, LayerSource};
 use oristudio_fold::{
     Check, CollapseCrease, Collapsing, CompletionRefusal, CompletionSession, CreasePatternInput,
@@ -38,7 +39,7 @@ use super::wire::{
     SheetFound, Target,
 };
 use crate::bridge::Bridge;
-use crate::wire::{Choices, Op, Outcome, Paper};
+use crate::wire::{Choices, Op, Outcome, Paper, PaperSide};
 
 /// Every opened import the caller still holds. Handles start at 1 and are
 /// never reused while this store lives.
@@ -77,8 +78,9 @@ enum Source {
 
 impl Source {
     /// The op that lands the pattern with `order_json`, as the step stores
-    /// it, and as `Bridge::apply` takes it.
-    fn op(&self, order_json: String, turn_deg: f64) -> (Op, JumpOp) {
+    /// it, and as `Bridge::apply` takes it: after a 3D state, with the `up`
+    /// its root lands by (plan D5).
+    fn op(&self, order_json: String, turn_deg: f64, up: Option<PaperSide>) -> (Op, JumpOp) {
         match self {
             Source::File { cp_json, origin } => {
                 let jump = CpJump {
@@ -86,6 +88,7 @@ impl Source {
                     order_json,
                     origin: *origin,
                     turn_deg,
+                    up,
                 };
                 (Op::CpJump(jump.clone()), JumpOp::CpJump(jump))
             }
@@ -116,10 +119,11 @@ struct Checking {
     shown: LayerOrder,
 }
 
-/// A target whose state, if it names one, is held.
+/// A target whose state, if it names one, is held: flat or 3D, with the
+/// `up` an import after a 3D state lands its root by (plan D5, D6).
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Parent<'a> {
-    After(u32, &'a State),
+    After(u32, StateRef<'a>, Option<PaperSide>),
     Empty(StartSide),
 }
 
@@ -128,17 +132,18 @@ impl Parent<'_> {
     /// mistake, whatever the file holds.
     pub(crate) fn of(bridge: &Bridge, target: Target) -> Result<Parent<'_>, IoCallError> {
         Ok(match target {
-            Target::After { state } => Parent::After(state, bridge.state(state)?),
+            Target::After { state, up } => Parent::After(state, bridge.state(state)?, up),
             Target::Empty { start_side } => Parent::Empty(start_side),
         })
     }
 }
 
-/// Where a pattern was imported: after a held state, or after the flat sheet
-/// an empty sequence adopts.
+/// Where a pattern was imported: after a held state (with the `up` its root
+/// landed by after a 3D state), or after the flat sheet an empty sequence
+/// adopts.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Placed {
-    After(u32),
+    After(u32, Option<PaperSide>),
     Sheet {
         paper: AdoptedPaper,
         start: StartSide,
@@ -148,8 +153,16 @@ pub(crate) enum Placed {
 impl Placed {
     fn adopted(&self) -> Option<AdoptedPaper> {
         match self {
-            Placed::After(_) => None,
+            Placed::After(..) => None,
             Placed::Sheet { paper, .. } => Some(paper.clone()),
+        }
+    }
+
+    /// The `up` the step stores: an import's after a 3D state.
+    pub(crate) fn up(&self) -> Option<PaperSide> {
+        match self {
+            Placed::After(_, up) => *up,
+            Placed::Sheet { .. } => None,
         }
     }
 }
@@ -207,7 +220,11 @@ impl Imports {
         creases: &[CollapseCrease],
         limits: &Limits,
     ) -> Result<Outcome<Opened>, IoCallError> {
-        let parent = bridge.state(state)?;
+        // A Collapse changes a flat state's own creases (plan D6).
+        let parent = match bridge.flat_parent(state, "collapse")? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         let opened = (|| -> Result<_, IoRefusal> {
             let collapsing = Collapsing::new(parent, creases)?;
             let completions = collapsing.pattern().complete(&limits.completion())?;
@@ -221,7 +238,7 @@ impl Imports {
             creases: collapsing.creases().to_vec(),
         };
         Ok(Outcome::Ok(self.hold_opened(
-            Placed::After(state),
+            Placed::After(state, None),
             source,
             collapsing.pattern().clone(),
             completions,
@@ -257,7 +274,7 @@ impl Imports {
             .map_err(IoRefusal::from)
             .and_then(|state| jump::order_json(&state));
         Ok(match stored {
-            Ok(order_json) => match held.source.op(order_json, 0.0).1 {
+            Ok(order_json) => match held.source.op(order_json, 0.0, None).1 {
                 JumpOp::Collapse(collapse) => Outcome::Ok(collapse),
                 JumpOp::CpJump(_) => {
                     return Err(IoCallError::invalid(format!(
@@ -387,7 +404,7 @@ impl Imports {
             .and_then(|state| jump::order_json(&state));
         match jump {
             Ok(order_json) => {
-                let (op, stored) = held.source.op(order_json, held.turn_deg);
+                let (op, stored) = held.source.op(order_json, held.turn_deg, held.placed.up());
                 land_held_op(bridge, held.placed.clone(), op, stored)
             }
             Err(refusal) => Ok(Outcome::Refused(refusal.into())),
@@ -536,7 +553,7 @@ impl Imports {
             .and_then(|state| jump::order_json(&state));
         match jump {
             Ok(order_json) => {
-                let (op, stored) = held.source.op(order_json, held.turn_deg);
+                let (op, stored) = held.source.op(order_json, held.turn_deg, held.placed.up());
                 land_held_op(bridge, held.placed.clone(), op, stored)
             }
             Err(refusal) => Ok(Outcome::Refused(refusal.into())),
@@ -703,9 +720,19 @@ pub(crate) fn import(
     parent: Parent<'_>,
 ) -> Result<(ImportedPattern, Placed), IoRefusal> {
     match parent {
-        Parent::After(handle, state) => {
+        Parent::After(handle, StateRef::Flat(state), _) => {
             let pattern = ImportedPattern::new(input, ImportTarget::After(state))?;
-            Ok((pattern, Placed::After(handle)))
+            Ok((pattern, Placed::After(handle, None)))
+        }
+        // After a 3D state its root keeps its place and its plane becomes
+        // the table, by `up` when it lies off it (plan D5, D6).
+        Parent::After(handle, StateRef::Spatial(state), up) => {
+            let target = ImportTarget::AfterSpatial {
+                state,
+                up: up.map(Into::into),
+            };
+            let pattern = ImportedPattern::new(input, target)?;
+            Ok((pattern, Placed::After(handle, up)))
         }
         Parent::Empty(start) => {
             // The sheet the sequence adopts, then the import after the flat
@@ -781,7 +808,7 @@ fn land_held_op(
     stored: JumpOp,
 ) -> Result<Outcome<Landed>, IoCallError> {
     let (parent, sheet) = match placed {
-        Placed::After(state) => (state, None),
+        Placed::After(state, _) => (state, None),
         Placed::Sheet { ref paper, start } => {
             let made = bridge.sheet(&Paper {
                 shape: paper.paper_shape(),
@@ -802,6 +829,7 @@ fn land_held_op(
             state: applied.state,
             summary: applied.summary,
             op: stored,
+            rebase: applied.rebase,
         }),
         Outcome::Refused(refusal) => Outcome::Refused(refusal),
     })

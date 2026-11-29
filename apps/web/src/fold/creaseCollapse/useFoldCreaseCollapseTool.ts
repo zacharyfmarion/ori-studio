@@ -6,7 +6,7 @@ import type { FoldHit, FoldPaneId } from '../canvas/foldPicking';
 import type { FoldToolStep } from '../canvas/useFoldToolPreview';
 import type { FoldCollapseOp, FoldCollapseTo, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldImportOpened } from '../engine/foldEngineIoWire';
-import type { FoldEngineRefused, FoldScene } from '../engine/foldEngineWire';
+import { flatSceneOf, type FoldEngineRefused, type FoldScene } from '../engine/foldEngineWire';
 import type { FoldOrderResolution } from '../orders/useFoldOrderResolution';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
@@ -101,7 +101,8 @@ export function useFoldCreaseCollapseTool(
   const active = tools.tool === 'collapse';
   const handle = active ? session.cursor.state : null;
   const stateKey = handle ? `${handle.generation}:${handle.id}` : null;
-  const parent = useFoldStateQuery(handle, FOLD_SCENE_QUERY);
+  // A Collapse changes flat paper's own creases (plan D6): a 3D state has no pieces.
+  const parent = flatSceneOf(useFoldStateQuery(handle, FOLD_SCENE_QUERY));
   const index = useMemo(() => (active && parent && shown ? collapsePieceIndex(parent, shown) : null), [active, parent, shown]);
 
   // A pick the step on screen has no piece for any more — another step, an undo — is let go.

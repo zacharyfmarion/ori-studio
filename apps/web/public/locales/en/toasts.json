@@ -43,6 +43,7 @@
       "missing": "That step isn’t in the Fold sequence any more, or no longer folds.",
       "notShown": "Fold shows another sequence, so this step can’t be captured now.",
       "openDiagram": "Open Diagram",
+      "placed": "That step’s paper stands up out of flat, which a diagram can’t picture yet.",
       "sent_one": "Added a step to the Diagram",
       "sent_other": "Added {{count}} steps to the Diagram",
       "sequenceGone": "That Fold sequence isn’t in this project any more.",

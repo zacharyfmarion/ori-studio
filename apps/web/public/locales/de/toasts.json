@@ -43,6 +43,7 @@
       "missing": "Dieser Schritt ist nicht mehr in der Falten-Folge oder lässt sich nicht mehr falten.",
       "notShown": "Falten zeigt eine andere Folge, daher lässt sich dieser Schritt jetzt nicht erfassen.",
       "openDiagram": "Diagramm öffnen",
+      "placed": "In diesem Schritt steht das Papier aus der Fläche auf, was ein Diagramm noch nicht darstellen kann.",
       "sent_one": "Ein Schritt zum Diagramm hinzugefügt",
       "sent_other": "{{count}} Schritte zum Diagramm hinzugefügt",
       "sequenceGone": "Diese Falten-Folge ist nicht mehr in diesem Projekt.",

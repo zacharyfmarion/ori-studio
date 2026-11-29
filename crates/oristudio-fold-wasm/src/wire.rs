@@ -21,9 +21,10 @@
 
 use oristudio_fold::{
     AnchoredFold, Axiom, AxiomCandidate, Broken, ClosurePolicy, CrossSection, DepthChoice,
-    Direction, FaceId, Fix as EngineFix, Flap, FoldActionGeometry, FoldLine, FoldRefusal,
+    Direction, EdgeId, FaceId, Fix as EngineFix, Flap, FoldActionGeometry, FoldLine, FoldRefusal,
     LineRefusal, Placement, Refused, ReverseKind, Seed, SheetSegment, SheetShape, Side, SinkKind,
-    StartSide, StepSummary, StoredOpening, TurnAxis, VertexId, View, WitnessOrder,
+    SpatialRefusal, SpatialRefused, StartSide, StepSummary, StoredOpening, TurnAxis, UpSide,
+    VertexId, View, WitnessOrder,
 };
 use oristudio_geometry::Line;
 use serde::{Deserialize, Serialize};
@@ -72,12 +73,17 @@ impl PaperShape {
 
 /// One step (`FoldOp`). Valley, mountain, unfold and refold are all the
 /// engine's plain fold; a precrease folds and unfolds; turn and rotate change
-/// only the view.
+/// only the view. A valley or mountain can also stop part way, a 3D fold
+/// ([`PlainOp`], `crate::spatial`).
+///
+/// serde skips a key it does not know, so every op's keys are checked before
+/// it is read ([`crate::keys`]): a field this build does not know is refused,
+/// never dropped.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Op {
-    Valley(AlongLine),
-    Mountain(AlongLine),
+    Valley(PlainOp),
+    Mountain(PlainOp),
     /// Its `direction` is required; an `extent` makes it partial.
     Precrease(PrecreaseOp),
     /// Along a folded crease: unfolding the flap the seed picks.
@@ -175,9 +181,9 @@ impl Op {
             ..Takes::default()
         };
         match self {
-            Op::Valley(a) | Op::Mountain(a) => Takes {
-                root: a.line.is_axiom(),
-                completion: matches!(a.landing, oristudio_fold::FoldLanding::Against { .. }),
+            Op::Valley(p) | Op::Mountain(p) => Takes {
+                root: p.along.line.is_axiom(),
+                completion: matches!(p.along.landing, oristudio_fold::FoldLanding::Against { .. }),
                 ..Takes::default()
             },
             Op::Precrease(p) => Takes {
@@ -236,15 +242,66 @@ pub struct AlongLine {
     pub motion: Motion,
 }
 
+/// A valley or mountain op (`FoldPlainOp`): a fold along a line, and the
+/// fields that make it a 3D fold (`implementation-plans/fold-3d-folds.md`,
+/// "Document and compatibility", D3 to D5), each absent on every fold of
+/// flat paper made before them, which then folds as it always has. Not on
+/// [`AlongLine`], which the precrease, the reverse folds and the sinks share.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PlainOp {
+    #[serde(flatten)]
+    pub along: AlongLine,
+    /// Degrees, 0 to 180, in Edit's unit of 1e-7°: how far the fold turns
+    /// its moving paper (D3, the turn), 180 folding it flat. Along a crease
+    /// (`line` `via: 'crease'`) it is the angle that crease ends at instead,
+    /// 180 folded flat and 0 open, which replay resolves to a turn: how a
+    /// fold that stands is changed. Absent: a turn of 180.
+    #[serde(default)]
+    pub angle: Option<f64>,
+    /// A sheet point inside the step's reference face (D4): the op's letter
+    /// is read on that face's front, and it folds in that face's plane.
+    /// Absent: the letter as the viewer sees it, which only a flat parent
+    /// has.
+    #[serde(default)]
+    pub on: Option<Point>,
+    /// Which side of the face at `on` faces the viewer when the fold leaves
+    /// the paper flat but off the table, so its frame is re-based onto the
+    /// paper that stayed still (D5).
+    #[serde(default)]
+    pub up: Option<PaperSide>,
+}
+
+/// A side of the paper (`FoldPaperSide`): which one a step's `up` turns to
+/// the viewer (D5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaperSide {
+    Front,
+    Back,
+}
+
+impl From<PaperSide> for UpSide {
+    fn from(side: PaperSide) -> UpSide {
+        match side {
+            PaperSide::Front => UpSide::Front,
+            PaperSide::Back => UpSide::Back,
+        }
+    }
+}
+
 /// A precrease (`FoldPrecreaseOp`): a fold along a line's fields and, for a
 /// partial precrease, the stretch of the line it creases. Without `extent`
-/// it is the whole line.
+/// it is the whole line. With `on`, its direction is read on the front of
+/// the face there (D4).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PrecreaseOp {
     #[serde(flatten)]
     pub along: AlongLine,
     #[serde(default)]
     pub extent: Option<ExtentInput>,
+    /// A sheet point inside the reference face (D4, D6).
+    #[serde(default)]
+    pub on: Option<Point>,
 }
 
 /// `FoldPrecreaseExtent`: a segment between two points of the line, or a
@@ -528,6 +585,11 @@ pub struct Refusal {
     pub fixes: Vec<Fix>,
     pub faces: Vec<FaceId>,
     pub vertices: Vec<VertexId>,
+    /// Every crease it names, ascending: a 3D state's or a 3D fold's (the
+    /// crease that holds the paper, a hinge that would pass flat). Left out
+    /// when none, so every other refusal reads as before.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub edges: Vec<EdgeId>,
 }
 
 impl Refusal {
@@ -541,12 +603,13 @@ impl Refusal {
             fixes: Vec::new(),
             faces: Vec::new(),
             vertices: Vec::new(),
+            edges: Vec::new(),
         }
     }
 }
 
 /// The refusal itself, tagged by `code`: the engine's, a line that does not
-/// resolve, or the bridge's own.
+/// resolve, a 3D state's or a 3D fold's, or the bridge's own.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum RefusalBody {
@@ -563,6 +626,9 @@ pub enum RefusalBody {
     /// An anchored fold's line or side that does not resolve
     /// (`oristudio_fold::LineRefusal`).
     Line(LineRefusal),
+    /// A 3D state's or a 3D fold's own refusal
+    /// (`oristudio_fold::SpatialRefusal`, [`crate::spatial::SpatialBody`]).
+    Spatial(crate::spatial::SpatialBody),
     Bridge(BridgeRefusal),
 }
 
@@ -573,6 +639,7 @@ impl RefusalBody {
             RefusalBody::Return { code } => code,
             RefusalBody::FoldedImage { code, .. } => code,
             RefusalBody::Line(r) => r.code(),
+            RefusalBody::Spatial(r) => r.code(),
             RefusalBody::Bridge(r) => r.code(),
         }
     }
@@ -594,7 +661,49 @@ impl From<Refused> for Refusal {
             fixes: refused.fixes.into_iter().map(Fix::from).collect(),
             faces,
             vertices,
+            edges: Vec::new(),
         }
+    }
+}
+
+/// A 3D state's or a 3D fold's refusal with its fixes: the flat engine's own
+/// refusals as they always cross (the same code, fields and fixes, so a pick
+/// on paper outside the plane reads as any pick on no layer does), and every
+/// other with its own code ([`crate::spatial::SpatialBody`]), the faces and
+/// creases it names, and the vertices a plane's own check names.
+impl From<SpatialRefused> for Refusal {
+    fn from(refused: SpatialRefused) -> Refusal {
+        let SpatialRefused { refusal, fixes } = refused;
+        let fixes: Vec<Fix> = fixes.into_iter().map(Fix::from).collect();
+        let mut wire = match refusal {
+            SpatialRefusal::Flat(flat) => Refusal::from(Refused {
+                refusal: flat,
+                fixes: Vec::new(),
+            }),
+            other => {
+                let vertices = match &other {
+                    SpatialRefusal::Plane { refusal, .. } => refusal.vertices(),
+                    _ => Vec::new(),
+                };
+                Refusal {
+                    faces: other.faces(),
+                    vertices,
+                    edges: other.edges(),
+                    refusal: Box::new(RefusalBody::Spatial(crate::spatial::SpatialBody::of(
+                        &other,
+                    ))),
+                    fixes: Vec::new(),
+                }
+            }
+        };
+        wire.fixes = fixes;
+        wire
+    }
+}
+
+impl From<SpatialRefusal> for Refusal {
+    fn from(refusal: SpatialRefusal) -> Refusal {
+        SpatialRefused::from(refusal).into()
     }
 }
 
@@ -623,8 +732,15 @@ impl From<BridgeRefusal> for Refusal {
 pub enum Fix {
     /// Include these flaps, which the closure would move anyway.
     IncludeFlaps { flaps: Vec<usize> },
-    /// The same fold the other way is valid.
-    OppositeDirection,
+    /// The same fold the other way is valid. For a fold that stands (an op
+    /// along a crease whose `angle` names the angle that crease ends at),
+    /// the other way turns the flap as far the other way from where it
+    /// stands, to 2ρ − target: `to` is what the op then stores. Absent for
+    /// a fold along a line, whose kind alone changes.
+    OppositeDirection {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        to: Option<CreaseTarget>,
+    },
     /// Everything would move: pick one of these flaps to fold.
     PickFlap { flaps: Vec<Flap> },
     /// Fold along this line instead, with the same moving side: send it back
@@ -652,15 +768,39 @@ pub enum Fix {
     /// then lands (a petal fold's H).
     PrecreaseFirst { line: Line },
     /// A 3D fold: the same fold by this turn (1e-7° units) lands, stopping
-    /// where it meets paper standing on its line (plan D2).
-    StopAt { turn: u32 },
+    /// where it meets paper standing on its line (plan D2). For a fold that
+    /// stands, `to` is the angle its crease then ends at, what the op stores
+    /// (the turn runs from where it stands toward the target); absent for a
+    /// fold along a line, which stores the turn as its `angle`.
+    StopAt {
+        turn: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        to: Option<CreaseTarget>,
+    },
+}
+
+/// What a fold that stands stores to end at an angle (`FoldPlainOp` along a
+/// crease): its kind, the letter the crease ends with, and its `angle`, the
+/// magnitude, in degrees spelled as the document spells them.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct CreaseTarget {
+    pub kind: PlainKind,
+    pub angle: f64,
+}
+
+/// A valley or mountain op's kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlainKind {
+    Valley,
+    Mountain,
 }
 
 impl From<EngineFix> for Fix {
     fn from(fix: EngineFix) -> Fix {
         match fix {
             EngineFix::IncludeFlaps { flaps } => Fix::IncludeFlaps { flaps },
-            EngineFix::OppositeDirection => Fix::OppositeDirection,
+            EngineFix::OppositeDirection => Fix::OppositeDirection { to: None },
             EngineFix::PickFlap { flaps } => Fix::PickFlap { flaps },
             EngineFix::UseLine { line, side } => Fix::UseLine {
                 line,
@@ -672,7 +812,7 @@ impl From<EngineFix> for Fix {
             EngineFix::UseEmergent { direction } => Fix::UseEmergent { direction },
             EngineFix::OtherSink { kind } => Fix::OtherSink { kind },
             EngineFix::PrecreaseFirst { line } => Fix::PrecreaseFirst { line },
-            EngineFix::StopAt { turn } => Fix::StopAt { turn },
+            EngineFix::StopAt { turn } => Fix::StopAt { turn, to: None },
         }
     }
 }
@@ -783,6 +923,14 @@ pub enum BridgeRefusal {
     CreaseNotFlat { point: Point },
     #[error("the crease through {point:?} is not folded, so it cannot be unfolded")]
     CreaseNotFolded { point: Point },
+    /// The parent is 3D and the op needs flat paper
+    /// (`implementation-plans/fold-3d-folds.md`, D6): a compound fold,
+    /// Adjust order, Collapse, a whole or partial precrease, an unfold or a
+    /// refold; a valley or mountain spelled for flat paper (no `on`), along
+    /// an axiom, or tucked; or a call that has no 3D form yet. `op` is the
+    /// op's kind, or the call's name.
+    #[error("a {op} step needs flat paper, and this state is 3D")]
+    PlacedParent { op: &'static str },
     /// A compound fold whose stored choices leave more than one result: a
     /// flap opens several ways (`opening`), a closed sink has several
     /// pockets (`pocket`) or more than one order fits (`completion`), and
@@ -814,6 +962,7 @@ impl BridgeRefusal {
             BridgeRefusal::CreaseNotFound { .. } => "crease_not_found",
             BridgeRefusal::CreaseNotFlat { .. } => "crease_not_flat",
             BridgeRefusal::CreaseNotFolded { .. } => "crease_not_folded",
+            BridgeRefusal::PlacedParent { .. } => "placed_parent",
             BridgeRefusal::ChoiceNeeded { .. } => "choice_needed",
             BridgeRefusal::ChoiceBroken { .. } => "choice_broken",
             BridgeRefusal::Io(refusal) => refusal.code(),
@@ -839,13 +988,22 @@ pub struct Analysed {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Applied {
     pub state: u32,
-    /// What a plain fold did; none for a turn, a rotation, an import or a
-    /// compound fold.
+    /// What a plain fold did; none for a turn, a rotation, an import, a
+    /// compound fold or a 3D fold.
     pub report: Option<oristudio_fold::FoldReport>,
     /// What a compound fold did, tagged by its family, its motion's legs
     /// among it (`crate::compound`); absent for any other step.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compound: Option<crate::compound::CompoundStepReport>,
+    /// What a 3D fold did (`crate::spatial`): absent for any other step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spatial: Option<oristudio_fold::SpatialFoldReport>,
+    /// How the step moved the model frame when the paper that stayed still
+    /// lay off the table and its plane became the table (D5): a 3D fold that
+    /// lands flat, or an import after a 3D state. A camera follows it, so
+    /// the picture does not jump. Absent for every other step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rebase: Option<crate::spatial::RigidMotion>,
     pub summary: Summary,
 }
 
@@ -924,10 +1082,28 @@ pub struct Summary {
     /// none, so every other summary reads as before.
     #[serde(skip_serializing_if = "is_zero")]
     pub crease_marks: usize,
+    /// Whether the state is 3D (`implementation-plans/fold-3d-folds.md`): a
+    /// crease is open, neither flat nor folded flat. Left out when flat, as
+    /// `crease_marks` is, so every flat summary reads as before.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub spatial: bool,
+    /// A 3D state's open creases among `creases`' mountains and valleys, and
+    /// how many planes its paper lies in; left out when flat.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open: Option<OpenCounts>,
 }
 
 fn is_zero(n: &usize) -> bool {
     *n == 0
+}
+
+/// A 3D state's open creases, front-relative, and its planes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct OpenCounts {
+    pub mountain: usize,
+    pub valley: usize,
+    /// How many planes the paper lies in.
+    pub planes: usize,
 }
 
 /// Creases by what they are now: `B | M | V | F`.
@@ -950,6 +1126,18 @@ pub enum BridgeError {
     UnknownState(u32),
     #[error("state {state} was folded from state {parent}, which has been released")]
     ParentReleased { state: u32, parent: u32 },
+    /// A query that has no answer for a 3D state yet, asked of one: the
+    /// landmarks and the face seen at a point, which a 3D pane reads off
+    /// its own picture of the paper (`implementation-plans/fold-3d-folds.md`,
+    /// Phase 2), and the calls that need flat paper (D6) and answer no
+    /// refusal. Coded `placed_parent`, as the refusal of an op that needs
+    /// flat paper is.
+    #[error("state {state} is 3D, and {call} needs flat paper")]
+    Placed { state: u32, call: &'static str },
+    /// A 3D state's scene that could not be built (`SceneError`): a defect,
+    /// never the state's fault, under the scene error's own code.
+    #[error("{message}")]
+    Scene { code: &'static str, message: String },
 }
 
 impl BridgeError {
@@ -958,14 +1146,29 @@ impl BridgeError {
             BridgeError::InvalidInput(_) => "invalid_input",
             BridgeError::UnknownState(_) => "unknown_state",
             BridgeError::ParentReleased { .. } => "parent_released",
+            BridgeError::Placed { .. } => "placed_parent",
+            BridgeError::Scene { code, .. } => code,
         }
     }
 }
 
+impl From<oristudio_fold::spatial::SceneError> for BridgeError {
+    fn from(error: oristudio_fold::spatial::SceneError) -> BridgeError {
+        BridgeError::Scene {
+            code: error.code(),
+            message: error.to_string(),
+        }
+    }
+}
+
+/// A refused return: the flat state's gate and the 3D state's (a return to
+/// a 3D step) each under its own refusal's code, with what it names; the
+/// return's own refusals under theirs (`return_*`).
 impl From<oristudio_fold::reversal::ReturnRefusal> for Refusal {
     fn from(value: oristudio_fold::reversal::ReturnRefusal) -> Self {
         match value {
             oristudio_fold::reversal::ReturnRefusal::State(reason) => reason.into(),
+            oristudio_fold::reversal::ReturnRefusal::Spatial(reason) => reason.into(),
             other => Self::of(RefusalBody::Return { code: other.code() }),
         }
     }
@@ -1054,5 +1257,81 @@ mod tests {
         // An empty list, or a completion that orders nothing, is no choice.
         let empty = choices(json!({ "opening": [], "completion": { "faces": [], "orders": [] } }));
         assert_eq!(empty.unexpected(Takes::default()), None);
+    }
+
+    /// A 3D refusal crosses under its own code, a flat one inside it as the
+    /// flat refusal it is; a return's 3D gate refusal is its own, not
+    /// `return_invalid_state`; the creases it names cross beside its faces,
+    /// and a refusal naming none reads as before.
+    #[test]
+    fn a_3d_refusal_crosses_under_its_own_code() {
+        use oristudio_fold::reversal::ReturnRefusal;
+
+        let held = Refusal::from(SpatialRefusal::PaperHeld {
+            edge: EdgeId(3),
+            faces: [FaceId(4), FaceId(1)],
+        });
+        let wire = serde_json::to_value(&held).unwrap_or_default();
+        assert_eq!(
+            wire,
+            json!({
+                "refusal": { "code": "fold_paper_held", "edge": 3 },
+                "fixes": [], "faces": [1, 4], "vertices": [], "edges": [3]
+            })
+        );
+        let not_in_plane = Refusal::from(SpatialRefused::from(FoldRefusal::NotInPlane {
+            point: [0.2, 0.3],
+        }));
+        assert_eq!(not_in_plane.code(), "not_in_plane");
+        assert!(matches!(*not_in_plane.refusal, RefusalBody::Engine(_)));
+        let flat_wire = serde_json::to_value(&not_in_plane).unwrap_or_default();
+        assert!(flat_wire.get("edges").is_none(), "{flat_wire}");
+
+        let needs_up = Refusal::from(ReturnRefusal::Spatial(SpatialRefusal::NeedsUp));
+        assert_eq!(needs_up.code(), "needs_up");
+        let flat_gate = Refusal::from(ReturnRefusal::State(FoldRefusal::NothingStays));
+        assert_eq!(flat_gate.code(), "nothing_stays");
+        assert_eq!(Refusal::from(ReturnRefusal::Pose).code(), "return_pose");
+
+        // Every call that needs flat paper refuses or throws one code.
+        assert_eq!(
+            Refusal::from(BridgeRefusal::PlacedParent { op: "crimp" }).code(),
+            "placed_parent"
+        );
+        let thrown = BridgeError::Placed {
+            state: 4,
+            call: "landmarks",
+        };
+        assert_eq!(thrown.code(), "placed_parent");
+        let scene =
+            BridgeError::from(oristudio_fold::spatial::SceneError::Undetermined { cells: 2 });
+        assert_eq!(scene.code(), "scene_undetermined");
+    }
+
+    /// A plain op's 3D fields read beside its line, and none is today's op.
+    #[test]
+    fn a_plain_op_reads_its_3d_fields_beside_its_line() {
+        let free = json!({ "via": "free", "through": [[0.5, 0.0], [0.5, 1.0]] });
+        let seed = json!({ "scope": "all" });
+        let Op::Valley(plain) = op(json!({
+            "kind": "valley", "line": free, "seed": seed, "angle": 90.0, "on": [0.75, 0.5], "up": "back"
+        })) else {
+            panic!("not a valley");
+        };
+        assert_eq!(plain.angle, Some(90.0));
+        assert_eq!(plain.on, Some([0.75, 0.5]));
+        assert_eq!(plain.up, Some(PaperSide::Back));
+        assert_eq!(plain.along.motion.seed, SeedInput::All);
+        let Op::Mountain(today) = op(json!({ "kind": "mountain", "line": free, "seed": seed }))
+        else {
+            panic!("not a mountain");
+        };
+        assert_eq!((today.angle, today.on, today.up), (None, None, None));
+        let Op::Precrease(precrease) = op(json!({
+            "kind": "precrease", "line": free, "seed": seed, "direction": "valley", "on": [0.2, 0.2]
+        })) else {
+            panic!("not a precrease");
+        };
+        assert_eq!(precrease.on, Some([0.2, 0.2]));
     }
 }

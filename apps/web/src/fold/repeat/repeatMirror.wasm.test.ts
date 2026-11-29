@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SQUARE_PAPER, type FoldOp, type FoldPrecreaseOp } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
+import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import { mirroredStepAxis } from './repeatVerification';
 
 /**
@@ -17,7 +18,7 @@ const available = existsSync(WASM);
 async function engine() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return createFoldEngineCalls(new wasm.FoldEngine());
+  return withFlatScenes(createFoldEngineCalls(new wasm.FoldEngine()));
 }
 
 const precrease = (

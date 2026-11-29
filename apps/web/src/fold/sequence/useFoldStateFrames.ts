@@ -4,7 +4,7 @@ import { createStore } from 'zustand/vanilla';
 import { reportError } from '../../monitoring';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
-import type { FoldScene } from '../engine/foldEngineWire';
+import { flatSceneOf, type FoldScene, type FoldStateScene } from '../engine/foldEngineWire';
 import type { FoldSession } from '../session/foldSession';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { foldStateFrame, type FoldStateFrame } from './foldStateFrame';
@@ -33,11 +33,19 @@ const handleKey = (state: FoldEngineStateHandle) => `${state.generation}:${state
 /** Frames built from a scene the session already had, by the scene: built once, kept until it goes. */
 const builtFrom = new WeakMap<FoldScene, FoldStateFrame>();
 
-function frameOf(scene: FoldScene): FoldStateFrame {
-  let frame = builtFrom.get(scene);
+/**
+ * A flat state's frame. A 3D state has none: a frame reads its paper on the
+ * table, which a 3D state's is not, so nothing on a card or in a sentence
+ * reads one off it (`implementation-plans/fold-3d-folds.md`, "Crease-pattern
+ * pane, strip, sentences").
+ */
+function frameOf(scene: FoldStateScene): FoldStateFrame | null {
+  const flat = flatSceneOf(scene);
+  if (!flat) return null;
+  let frame = builtFrom.get(flat);
   if (!frame) {
-    frame = foldStateFrame(scene);
-    builtFrom.set(scene, frame);
+    frame = foldStateFrame(flat);
+    builtFrom.set(flat, frame);
   }
   return frame;
 }
@@ -64,7 +72,8 @@ export function requestFoldStateFrame(session: FoldSession, state: FoldEngineSta
     (answer) => {
       asking.delete(key);
       // A state that went with its engine is asked again under its next handle.
-      if (answer.status === 'answered') keep(state, frameOf(answer.value));
+      const frame = answer.status === 'answered' ? frameOf(answer.value) : null;
+      if (frame) keep(state, frame);
     },
     (error: unknown) => {
       asking.delete(key);

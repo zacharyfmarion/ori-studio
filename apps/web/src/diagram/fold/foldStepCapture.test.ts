@@ -13,14 +13,28 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { initialFoldReaderState, withFoldCursor } from '../../fold/document/foldReaderState';
 import { sequenceOf, step } from '../../fold/document/foldSequence.fixtures';
-import type { FoldCrimpOp, FoldModelLine, FoldOp, FoldReverseOp } from '../../fold/document/foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldCrimpOp,
+  FoldModelLine,
+  FoldOp,
+  FoldPlainOp,
+  FoldReverseOp,
+  FoldStepNode,
+} from '../../fold/document/foldSequenceDocument';
 import {
   foldedLineOf,
   type FoldCompoundReport,
   type FoldCompoundReportBase,
 } from '../../fold/engine/foldEngineCompoundWire';
-import type { FoldEngineOp, FoldReport } from '../../fold/engine/foldEngineWire';
-import { diagonalHalfScene, squareScene } from '../../fold/sequence/foldScene.fixtures';
+import type {
+  FoldEngineOp,
+  FoldEngineOutcome,
+  FoldReport,
+  FoldStateSummary,
+  FoldStepLanded,
+} from '../../fold/engine/foldEngineWire';
+import { diagonalHalfScene, diagonalStandingScene, squareScene } from '../../fold/sequence/foldScene.fixtures';
 import { foldNodeSentenceStep } from '../../fold/sequence/foldSentenceStep';
 import { foldStateFrame } from '../../fold/sequence/foldStateFrame';
 import { createFoldSession, type FoldSession } from '../../fold/session/foldSession';
@@ -37,7 +51,7 @@ import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadS
 import { foldDiagramSentence } from './foldDiagramSentence';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { capturedSpreadFailed } from '../capture/captureFolded';
-import { captureFoldStep } from './foldStepCapture';
+import { captureFoldStep, PLACED, readFoldStepCapture } from './foldStepCapture';
 
 // A Default spread's solve, failing as one over its resource limit does: no step here is captured spread otherwise.
 const spreadSolve = vi.hoisted(() => ({ released: 0 }));
@@ -260,5 +274,109 @@ describe('a Fold step captured with a Default spread its layers can’t take', (
     expect(capturedSpreadFailed(plain.captured)).toBe(false);
     const keyOf = (captured: typeof plain.captured) => (captured.kind === 'picture' ? captured.picture.key : null);
     expect(keyOf(result.captured)).toBe(keyOf(plain.captured));
+  });
+});
+
+/** The top-left half raised along the diagonal to stand at 90°, read on the half it raises. */
+const RAISE: FoldPlainOp = {
+  kind: 'valley',
+  line: { via: 'free', through: [[0, 0], [1, 1]] },
+  moving: [0.1, 0.9],
+  seed: { scope: 'all' },
+  angle: 90,
+  on: [0.1, 0.9],
+};
+
+/** The same crease set to 180°: the half laid flat, as folding it flat at once does. */
+const LAY_FLAT: FoldPlainOp = {
+  kind: 'valley',
+  line: { via: 'crease', at: [0.5, 0.5] },
+  moving: [0.1, 0.9],
+  seed: { scope: 'all' },
+  angle: 180,
+  on: [0.1, 0.9],
+};
+
+/** A fold short of flat, which the bridge lands as a 3D state. */
+const standsOut = (op: FoldEngineOp) =>
+  (op.kind === 'valley' || op.kind === 'mountain') && op.angle !== undefined && op.angle > 0 && op.angle < 180;
+
+/**
+ * A session showing `steps`, the step on screen the last, over a fake engine
+ * that lands a fold short of flat as a 3D state, as the bridge does: its
+ * scene a 3D state's, its summary saying so. Every other fold lands the
+ * square folded on its diagonal.
+ */
+async function standingSessionOf(steps: readonly FoldStepNode[]): Promise<FoldSession> {
+  const document = sequenceOf(steps);
+  const runtime = inProcessFoldRuntime(() => {
+    const fake = fakeFoldEngine();
+    fakes.push(fake);
+    const placed = new Set<number>();
+    const summaryOf = (state: number, summary: FoldStateSummary): FoldStateSummary => ({
+      ...summary,
+      sheet: SQUARE,
+      ...(placed.has(state) ? { spatial: true as const, open: { mountain: 0, valley: 1, planes: 2 } } : {}),
+    });
+    const landed = <T extends FoldStepLanded>(op: FoldEngineOp, outcome: FoldEngineOutcome<T>): FoldEngineOutcome<T> => {
+      if (outcome.status !== 'ok') return outcome;
+      if (standsOut(op)) placed.add(outcome.state);
+      return { ...outcome, summary: summaryOf(outcome.state, outcome.summary) };
+    };
+    return {
+      ...fake,
+      apply: (state: number, op: FoldEngineOp, choices?: FoldChoices) => landed(op, fake.apply(state, op, choices)),
+      step: (state: number, op: FoldEngineOp, choices?: FoldChoices) => landed(op, fake.step(state, op, choices)),
+      scene: (state: number) =>
+        placed.has(state)
+          ? diagonalStandingScene()
+          : (fake.trail(state)?.length ?? 0) > 1
+            ? diagonalHalfScene()
+            : squareScene(),
+      summary: (state: number) => summaryOf(state, fake.summary(state)),
+      stepAction: () => ({ status: 'ok' as const, action: null }),
+    };
+  });
+  const source = memoryFoldDocument({
+    held: { document, readOnlyRaw: null },
+    reader: withFoldCursor(initialFoldReaderState(document.id), document, steps.at(-1)?.id ?? null),
+  });
+  const session = createFoldSession({ document: source, runtime });
+  sessions.push(session);
+  session.retain();
+  await settle();
+  return session;
+}
+
+describe('a Fold step whose paper stands out of flat, captured for the Diagram', () => {
+  const read = (session: FoldSession, request: { step: string; through?: string; moment: 'before' | 'after' }) =>
+    readFoldStepCapture(session, { sequence: 'fold-a', ...request }, t);
+
+  it('is left out, never pictured flat, before it stands and after', async () => {
+    const session = await standingSessionOf([step('fstep-1', null, RAISE)]);
+    expect(selectFoldNode(session.store.getState(), 'fstep-1')).toMatchObject({ status: 'ok', summary: { spatial: true } });
+    expect(await read(session, { step: 'fstep-1', moment: 'before' })).toEqual({ status: 'unknown', why: 'placed' });
+    expect(await read(session, { step: 'fstep-1', moment: 'after' })).toEqual(PLACED);
+    // Capturing it says the same, which the capture's toast words (`sayFoldCaptureOutcome`).
+    const captured = await captureFoldStep(
+      session,
+      { sequence: 'fold-a', step: 'fstep-1', moment: 'after', render: FOLD_PULL_RENDER },
+      { t }
+    );
+    expect(captured).toEqual(PLACED);
+  });
+
+  it('is left out when the paper it folds from stands, though it lies flat itself', async () => {
+    const session = await standingSessionOf([step('fstep-1', null, RAISE), step('fstep-2', 'fstep-1', LAY_FLAT)]);
+    expect(selectFoldNode(session.store.getState(), 'fstep-2')?.summary?.spatial).toBeUndefined();
+    expect(await read(session, { step: 'fstep-2', moment: 'before' })).toEqual(PLACED);
+  });
+
+  it('leaves out a run of steps drawn as one when a state of the run stands out of flat', async () => {
+    // The top-left half raised, then the other half raised to meet it: two
+    // plain folds, which a run may draw as one (`foldRunCapture.ts`).
+    const OTHER: FoldPlainOp = { ...RAISE, moving: [0.9, 0.1], on: [0.9, 0.1] };
+    const session = await standingSessionOf([step('fstep-1', null, RAISE), step('fstep-2', 'fstep-1', OTHER)]);
+    expect(await read(session, { step: 'fstep-1', through: 'fstep-2', moment: 'before' })).toEqual(PLACED);
   });
 });

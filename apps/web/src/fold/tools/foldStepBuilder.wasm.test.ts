@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import type { Point } from '../../lib/geometry';
 import { applyIsometry, insideConvex, toPoint } from '../canvas/foldCanvasGeometry';
 import { foldPickIndex, resolveFoldPick, type FoldPaneId, type FoldPick, type FoldPickIndex } from '../canvas/foldPicking';
-import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
+import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldAxiomLine, FoldEngineOutcome } from '../engine/foldEngineWire';
+import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScenes.fixtures';
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import { isLockedStep, type FoldChoices, type FoldOp, type SheetPoint } from '../document/foldSequenceDocument';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
@@ -33,10 +34,10 @@ const ROOT = process.cwd();
 const WASM = resolve(ROOT, 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
 const available = existsSync(WASM);
 
-async function engine(): Promise<FoldEngineCalls> {
+async function engine(): Promise<FlatFoldEngineCalls> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return createFoldEngineCalls(new wasm.FoldEngine());
+  return withFlatScenes(createFoldEngineCalls(new wasm.FoldEngine()));
 }
 
 function landed<T>(outcome: FoldEngineOutcome<T>): T {
@@ -45,7 +46,7 @@ function landed<T>(outcome: FoldEngineOutcome<T>): T {
 }
 
 /** A state as the canvas reads it: its scene and landmarks, indexed. */
-function indexOf(calls: FoldEngineCalls, state: number): FoldPickIndex {
+function indexOf(calls: FlatFoldEngineCalls, state: number): FoldPickIndex {
   return foldPickIndex(calls.scene(state), calls.landmarks(state, []), []);
 }
 
@@ -75,7 +76,7 @@ function intent(partial: Partial<FoldStepIntent> & Pick<FoldStepIntent, 'lineMod
 }
 
 /** An axiom's root as the canvas takes it at first: the first the engine names. */
-function rootOf(calls: FoldEngineCalls, state: number, line: FoldAxiomLine) {
+function rootOf(calls: FlatFoldEngineCalls, state: number, line: FoldAxiomLine) {
   const { candidates } = landed(calls.axiomCandidates(state, line));
   const [first] = candidates;
   if (!first) throw new Error('no root');
@@ -83,7 +84,7 @@ function rootOf(calls: FoldEngineCalls, state: number, line: FoldAxiomLine) {
 }
 
 /** Ask the engine for an axiom's root when it is one, as the canvas does, then build and fold. */
-function fold(calls: FoldEngineCalls, state: number, wanted: FoldStepIntent): { state: number; op: FoldOp; choices?: FoldChoices } {
+function fold(calls: FlatFoldEngineCalls, state: number, wanted: FoldStepIntent): { state: number; op: FoldOp; choices?: FoldChoices } {
   const index = indexOf(calls, state);
   const axiom = axiomLineOfPicks(wanted.lineMode, wanted.picks);
   const built = buildFoldStep(axiom ? { ...wanted, candidate: rootOf(calls, state, axiom) } : wanted, index);

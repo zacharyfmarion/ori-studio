@@ -12,16 +12,17 @@ import { reportError } from '../../monitoring';
 import type { FoldChoices, FoldOp } from '../document/foldSequenceDocument';
 import { foldPreviewWants } from '../engine/foldEnginePreview';
 import type { FoldRootSectionHint } from '../engine/foldEngineRoots';
-import type {
-  FoldActionGeometry,
-  FoldAnalysis,
-  FoldAxiomCandidate,
-  FoldAxiomLine,
-  FoldCrossSection,
-  FoldEngineRefused,
-  FoldScene,
-  FoldStateSummary,
-  FoldStepSummarised,
+import {
+  flatSceneOf,
+  type FoldActionGeometry,
+  type FoldAnalysis,
+  type FoldAxiomCandidate,
+  type FoldAxiomLine,
+  type FoldCrossSection,
+  type FoldEngineRefused,
+  type FoldScene,
+  type FoldStateSummary,
+  type FoldStepSummarised,
 } from '../engine/foldEngineWire';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import {
@@ -539,7 +540,8 @@ export function useFoldToolPreview(
   const pending = session.pending;
   const pendingFor = step && pending.status !== 'idle' && foldStepInputKey(pending.request) === step.key ? pending : null;
   const landedState = pendingFor?.status === 'landed' ? pendingFor : null;
-  const [landed, setLanded] = useState<{ key: string; landed: FoldLandedPreview } | null>(null);
+  // None for a 3D state: its crease-pattern preview is its own (plan Phase 3).
+  const [landed, setLanded] = useState<{ key: string; landed: FoldLandedPreview | null } | null>(null);
   const landedKey = landedState ? `${landedState.state.generation}:${landedState.state.id}` : null;
   // Answered in the preview's own turn, as a preview's always are: shown on
   // the render that brings the landed state, without asking.
@@ -547,13 +549,12 @@ export function useFoldToolPreview(
   const heldSummary = landedState ? peek(landedState.state, FOLD_STEP_SUMMARY_QUERY) : null;
   // The step the preview is folded from: what a step with no summary of its own added is what came after it.
   const parentStep = session.cursor.summary?.step ?? null;
-  const heldLanded = useMemo(
-    () =>
-      landedState && heldScene && heldSummary
-        ? landedPreviewOf(landedState.summary, heldScene.value, heldSummary.value, parentStep)
-        : null,
-    [landedState, heldScene, heldSummary, parentStep]
-  );
+  const heldLanded = useMemo(() => {
+    const scene = flatSceneOf(heldScene?.value);
+    return landedState && scene && heldSummary
+      ? landedPreviewOf(landedState.summary, scene, heldSummary.value, parentStep)
+      : null;
+  }, [landedState, heldScene, heldSummary, parentStep]);
   useEffect(() => {
     if (!landedState || landedKey === null || heldLanded) return undefined;
     let current = true;
@@ -561,9 +562,12 @@ export function useFoldToolPreview(
     void Promise.all([query(handle, FOLD_SCENE_QUERY), query(handle, FOLD_STEP_SUMMARY_QUERY)]).then(
       ([scene, stepSummary]) => {
         if (!current || scene.status !== 'answered') return;
+        const flat = flatSceneOf(scene.value);
         setLanded({
           key: landedKey,
-          landed: landedPreviewOf(summary, scene.value, stepSummary.status === 'answered' ? stepSummary.value : null, parentStep),
+          landed: flat
+            ? landedPreviewOf(summary, flat, stepSummary.status === 'answered' ? stepSummary.value : null, parentStep)
+            : null,
         });
       },
       (error: unknown) => reportError(error, { surface: 'fold:landed-preview' })

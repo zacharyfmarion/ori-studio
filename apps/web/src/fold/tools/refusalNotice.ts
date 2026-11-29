@@ -560,6 +560,124 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
     case 'mark_on_crease':
     case 'marks_overlap':
       return extentRefusalWords(t, refusal.code, context.extent?.mode ?? null);
+    // A step that needs flat paper on a model standing out of flat
+    // (`implementation-plans/fold-3d-folds.md`, D6).
+    case 'placed_parent':
+      return {
+        title: t('tools:fold.refusal.placedParent.title', 'Needs flat paper'),
+        text: t('tools:fold.refusal.placedParent.text', 'Fold or unfold every flap until the model lies flat.'),
+      };
+    // A fold that stops short of flat, or of paper standing out of flat
+    // (plan, "Folding a 3D model").
+    case 'fold_paper_held':
+      return {
+        title: t('tools:fold.refusal.paperHeld.title', 'This part is still joined'),
+        text: t(
+          'tools:fold.refusal.paperHeld.text',
+          'This part is still joined along the marked crease, so it can’t fold on this line.'
+        ),
+      };
+    case 'fold_sweeps_through_paper':
+    case 'standing_paper_pierces':
+    case 'edge_on_contact':
+      return {
+        title: t('tools:fold.refusal.paperInTheWay.title', 'Paper is in the way'),
+        text: t(
+          'tools:fold.refusal.paperInTheWay.text',
+          'The moving paper would pass through other paper. Fold less far, or fold that paper out of the way first.'
+        ),
+      };
+    case 'folds_past_flat':
+      return {
+        title: t('tools:fold.refusal.pastFlat.title', 'It would fold past flat'),
+        text: t('tools:fold.refusal.pastFlat.text', 'A crease would turn beyond folded flat. Fold less far.'),
+      };
+    case 'invalid_turn':
+      return {
+        title: t('tools:fold.refusal.noTurn.title', 'Nothing to fold'),
+        text: t('tools:fold.refusal.noTurn.text', 'This angle doesn’t turn the paper. Pick another angle.'),
+      };
+    case 'tuck_needs_full_turn':
+    case 'tuck_needs_flat_landing':
+      return {
+        title: t('tools:fold.refusal.tuckFlat.title', 'A tuck folds flat'),
+        text: t(
+          'tools:fold.refusal.tuckFlat.text',
+          'A tuck lays its paper flat between layers. Fold all the way flat, moving only paper that lies in one plane.'
+        ),
+      };
+    case 'crease_not_hinge':
+      return {
+        title: t('tools:fold.refusal.notHinge.title', 'Not this flap’s crease'),
+        text: t(
+          'tools:fold.refusal.notHinge.text',
+          'That crease doesn’t join this flap to the paper that stays. Pick the flap the crease turns.'
+        ),
+      };
+    // A shape standing out of flat that paper cannot take: through itself,
+    // its creases not closing around a point, or too near one plane to tell.
+    case 'local_crossing':
+    case 'faces_cross':
+    case 'interleaving':
+    case 'wall':
+    case 'edit_crossing':
+    case 'edit_seed':
+    case 'edit_seed_unordered':
+    case 'plane_order':
+      return {
+        title: t('tools:fold.refusal.paperThrough.title', 'Paper would pass through paper'),
+        text: t(
+          'tools:fold.refusal.paperThrough.text',
+          'No way of stacking the layers keeps the paper from passing through itself here.'
+        ),
+      };
+    case 'vertex_closure':
+    case 'loop_not_closed':
+    case 'vertex_indeterminate':
+    case 'flat_foldability':
+      return {
+        title: t('tools:fold.refusal.notClosing.title', 'The creases can’t meet here'),
+        text: t(
+          'tools:fold.refusal.notClosing.text',
+          'At these angles the creases around a point don’t close up, so stiff paper can’t take this shape.'
+        ),
+      };
+    case 'tolerance_window_closed':
+    case 'open_in_one_plane':
+      return {
+        title: t('tools:fold.refusal.nearFlat.title', 'Too close to flat'),
+        text: t(
+          'tools:fold.refusal.nearFlat.text',
+          'The paper would lie too near another layer to tell the two apart. Pick an angle further from flat.'
+        ),
+      };
+    // A stored step that does not say which side faces up once the paper
+    // that stayed lies flat off the table (D5): as stored, it cannot fold.
+    case 'needs_up':
+    case 'up_not_in_face':
+      return {
+        title: t('tools:fold.refusal.unsupported.title', 'This step cannot be folded'),
+        text: t('tools:fold.refusal.unsupported.text', 'This version of Ori Studio cannot fold it as it is stored.'),
+      };
+    // A shape standing out of flat the engine itself could not make valid: a
+    // defect, nothing a folder asked for by name.
+    case 'open_unknown_crease':
+    case 'open_not_folded':
+    case 'face_map':
+    case 'hinge_mismatch':
+    case 'plane_off_placement':
+    case 'order_unknown_face':
+    case 'order_missing_pairs':
+    case 'order_across_planes':
+    case 'no_faces':
+    case 'faces_unresolved':
+    case 'disconnected':
+    case 'non_crease_join':
+    case 'interior_cut':
+      return {
+        title: t('tools:fold.refusal.invalid.title', 'This fold cannot be made'),
+        text: t('tools:fold.refusal.invalidShape.text', 'It would not land on a shape paper can take.'),
+      };
     // The sheet, and a state the engine itself could not make valid: nothing
     // a folder asked for by name, so nothing to say beyond that it cannot be.
     // With them, a pick that names nothing and a defect.
@@ -922,6 +1040,10 @@ function fixActions(
       ];
     }
     case 'opposite_direction':
+      // A fold that stands stores `to`, the angle as far the other way:
+      // `foldOtherWay` keeps the angle, so it would store the wrong one. The
+      // fold angle's control takes it (plan D7, Phase 3), as it takes a stop.
+      if (fix.to) return [];
       return [{ id: `other-way-${position}`, label: otherWayLabel(t, context.kind), run: verbs.foldOtherWay, disabled }];
     case 'pick_flap':
       // The engine may list only some of the section's flaps — those that
@@ -968,6 +1090,10 @@ function fixActions(
     case 'use_emergent':
     case 'precrease_first':
       // A rabbit ear's or a swivel's, a petal fold's: its tool's button (`vertexFixActions`), above.
+      return [];
+    // A 3D fold's stop where paper stands in its way: the fold angle's own
+    // control (plan D7, Phase 3) takes it; no 3D fold reaches the tools yet.
+    case 'stop_at':
       return [];
     case 'other_sink': {
       const { otherSink } = verbs;

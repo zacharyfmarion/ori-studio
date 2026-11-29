@@ -9,7 +9,7 @@ import { foldSession } from '../../store/workspaceStore/foldSession';
 import { useFoldPaneDisplay } from '../canvas/foldPaneDisplay';
 import type { FoldPaneDisplay } from '../canvas/foldPaneScenes';
 import { connectedFoldStatePictureUrl, foldSpreadPictureKey, foldStatePictureKey, foldStatePictureUrl } from '../canvas/foldStatePicture';
-import type { FoldScene } from '../engine/foldEngineWire';
+import { flatSceneOf, type FoldScene } from '../engine/foldEngineWire';
 import type { FoldSession } from '../session/foldSession';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { foldCardHandleKey, type FoldCardPictureSource } from './foldCardPictureSource';
@@ -225,9 +225,12 @@ export function requestFoldCardPicture(
   if (pictures.getState().byKey.has(key) || asked.has(key)) return;
   asked.add(key);
   const { spread } = source;
+  // A 3D state's card is the 3D paper core's to draw (plan D8), never the
+  // flat painter's: until then it has no picture, and is not asked again.
   const held = session.peek(source.state, FOLD_SCENE_QUERY);
   if (held) {
-    enqueue({ key, look, scene: held.value, style, display, spread });
+    const scene = flatSceneOf(held.value);
+    if (scene) enqueue({ key, look, scene, style, display, spread });
     return;
   }
   session.query(source.state, FOLD_SCENE_QUERY).then(
@@ -235,7 +238,8 @@ export function requestFoldCardPicture(
       // A state that went with its engine is asked again under its next handle;
       // one no card wants any more, when a card wants it again.
       if (answer.status === 'answered' && !unwanted(key)) {
-        enqueue({ key, look, scene: answer.value, style, display, spread });
+        const scene = flatSceneOf(answer.value);
+        if (scene) enqueue({ key, look, scene, style, display, spread });
         return;
       }
       asked.delete(key);

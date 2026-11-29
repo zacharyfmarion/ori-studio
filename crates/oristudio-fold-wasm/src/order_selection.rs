@@ -10,7 +10,7 @@ use wasm_bindgen::prelude::*;
 use crate::bridge::{Bridge, settle};
 use crate::resolve::{Resolved, resolve};
 use crate::wire::{BridgeError, Choices, Op, Outcome, Refusal};
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse, parse_choices, parse_op, to_js_value};
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -182,11 +182,21 @@ impl Bridge {
     ) -> Result<Outcome<OrderSelection>, BridgeError> {
         let mut outer = op.clone();
         if let Op::Valley(a) | Op::Mountain(a) = &mut outer {
-            a.landing = FoldLanding::Outer;
+            a.along.landing = FoldLanding::Outer;
         }
         let mut choices = choices.clone();
         choices.completion = None;
-        let parent = self.state(state)?;
+        // The order chooser on a 3D parent is the placement search on a
+        // plane's view (plan, "Tucks and the order chooser"): not yet.
+        let parent = match self.flat_parent(state, op.kind())? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
+        // A fold short of flat does not land: one order, nothing to choose
+        // (plan, "Setting the angle"), never the full turn's placements.
+        if crate::spatial::stops_short_of_flat(parent, &outer, &choices) {
+            return Ok(Outcome::Ok(OrderSelection::unique(None)));
+        }
         let resolved = match settle(resolve(parent, &outer, &choices))? {
             Ok(value) => value,
             Err(refused) => return Ok(Outcome::Refused(refused)),
@@ -276,7 +286,11 @@ impl Bridge {
             return self.placement_selection(state, op, choices, query);
         }
         self.placements = None;
-        let parent = self.state(state)?;
+        // A compound fold needs flat paper (plan D6).
+        let parent = match self.flat_parent(state, op.kind())? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         // Only the order is being explored; roots, openings and pockets remain fixed.
         let mut choices = choices.clone();
         choices.completion = None;
@@ -311,7 +325,7 @@ impl FoldEngine {
         choices: JsValue,
         query: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         let query: OrderQuery = parse("query", query)?;
         to_js_value(

@@ -15,6 +15,7 @@ import { FOLD_SAMPLES, foldSampleSource } from '../../engine/foldEngineIoSamples
 import { createFoldEnginePort, type FoldEngineSource } from '../../engine/foldEnginePort';
 import { createFoldEngineSinkCalls, type FoldEngineSinkCalls } from '../../engine/foldEngineSinkCalls';
 import type { FoldFix, FoldEngineOutcome, FoldEngineRefused } from '../../engine/foldEngineWire';
+import { flatScene } from '../../engine/foldFlatScenes.fixtures';
 import { freeLineThrough, movingPoint } from '../foldStepBuilder';
 import { lineModeInput, nextStep } from '../foldToolRegistry';
 import type { FoldSinkToolId } from '../foldToolCatalog';
@@ -81,7 +82,7 @@ function squareBase({ io }: Engine) {
 }
 
 const indexOf = (calls: FoldEngineCalls, state: number): FoldPickIndex =>
-  foldPickIndex(calls.scene(state), calls.landmarks(state, []), []);
+  foldPickIndex(flatScene(calls.scene(state)), calls.landmarks(state, []), []);
 
 const RADII = { point: 0.02, line: 0.02 };
 

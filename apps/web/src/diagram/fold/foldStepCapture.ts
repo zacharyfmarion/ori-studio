@@ -19,6 +19,7 @@ import { foldScenePattern } from './foldStepPicture';
  */
 
 import type { TFunction } from 'i18next';
+import { flatSceneOf } from '../../fold/engine/foldEngineWire';
 import { foldStepReady, type FoldStepReady, type FoldStepWaitRefusal } from '../../fold/io/foldSessionWaits';
 import { foldNodeSentenceStep } from '../../fold/sequence/foldSentenceStep';
 import { foldStateFrame } from '../../fold/sequence/foldStateFrame';
@@ -66,9 +67,12 @@ export type FoldStepCaptureResult =
   | { status: 'missing' }
   /**
    * Fold cannot say: the sequence is not the one it shows (one is shown, plan
-   * D7), a newer build made the step, or the engine could not be reached.
+   * D7), a newer build made the step, the engine could not be reached, or
+   * the step's paper is 3D (`placed`: a state with a crease left open, which
+   * a flat picture never shows; `implementation-plans/fold-3d-folds.md`,
+   * "Downstream", until Phase 4 pictures it in 3D).
    */
-  | { status: 'unknown'; why: 'not-shown' | 'locked' | 'unavailable' };
+  | { status: 'unknown'; why: 'not-shown' | 'locked' | 'unavailable' | 'placed' };
 
 /**
  * What a Fold step's picture is made from, as the session's replay has it:
@@ -93,6 +97,9 @@ export interface FoldStepCaptureInput {
 
 /** Why a capture cannot be made from a step, as one that is not ready says. */
 export type FoldStepCaptureRefusal = Exclude<FoldStepCaptureResult, { status: 'captured' }>;
+
+/** A step whose paper is 3D on either side: Diagram pictures it in 3D in Phase 4, never flat. */
+export const PLACED: FoldStepCaptureRefusal = { status: 'unknown', why: 'placed' };
 
 /** What a capture says of a step the session cannot give it (`foldStepReady`'s refusal). */
 export function captureRefusal(reason: FoldStepWaitRefusal['reason']): FoldStepCaptureRefusal {
@@ -134,14 +141,18 @@ export async function readFoldStepCapture(
     return { scene, step: summary.step };
   });
   if (own.status !== 'answered' || parent.status !== 'answered') return { status: 'unknown', why: 'unavailable' };
-  const { scene, summary, action, engineVersion } = own.value;
+  // Either side 3D: never a flat picture of it (plan "Downstream").
+  const scene = flatSceneOf(own.value.scene);
+  const parentScene = flatSceneOf(parent.value.scene);
+  if (!scene || !parentScene) return PLACED;
+  const { summary, action, engineVersion } = own.value;
   const steps = session.store.getState().sequence?.steps;
   const stored = steps?.find((step) => step.id === request.step);
   if (!steps || !stored) return { status: 'missing' };
   let node = stored;
   let sentence: string | undefined;
   if (request.moment === 'before') {
-    const parentFrame = foldStateFrame(parent.value.scene);
+    const parentFrame = foldStateFrame(parentScene);
     const childFrame = foldStateFrame(scene);
     node = diagramFoldConstruction(steps, stored, parentFrame, childFrame);
     const words = foldNodeSentenceStep(node, { parent: parentFrame, child: childFrame, report: ready.folded, pockets: ready.pockets });
@@ -150,18 +161,18 @@ export async function readFoldStepCapture(
   const op = node.op ?? null;
   let repeat: FoldStepPictureInput['repeat'];
   if (request.moment === 'before' && op?.kind === 'repeat') {
-    repeat = foldRepeatCallout(parent.value.scene, scene, parent.value.step, op.axis, t);
+    repeat = foldRepeatCallout(parentScene, scene, parent.value.step, op.axis, t);
   }
   return {
     status: 'ready',
     input: {
       picture: {
-        shown: request.moment === 'after' ? scene : parent.value.scene,
+        shown: request.moment === 'after' ? scene : parentScene,
         // Every crease made since the state it folds from is the step's: a Repeat's every operation's.
         own: { scene, step: summary.step, sheet: summary.sheet, since: parent.value.step },
         moment: request.moment,
         // A collapse's marks are the creases it folds: the engine draws none of an import.
-        action: request.moment === 'before' ? foldStepMarkAction(action, { op, parent: parent.value.scene, child: scene }) : null,
+        action: request.moment === 'before' ? foldStepMarkAction(action, { op, parent: parentScene, child: scene }) : null,
         ...(repeat ? { repeat } : {}),
       },
       ready,

@@ -18,8 +18,8 @@
 //! an op takes ([`check_choices`], one rule for every op).
 
 use oristudio_fold::{
-    ActionKind, AnchoredFold, Axiom, CreaseKind, Direction, FoldLine, LineRefusal, PlainFold,
-    ReverseKind, Seed, SheetSegment, Side, State,
+    ActionKind, AnchoredFold, Axiom, CreaseKind, Direction, FoldLine, Letter, LineRefusal,
+    PlainFold, ReverseKind, Seed, SheetSegment, Side, State,
 };
 use oristudio_geometry::Line;
 
@@ -99,18 +99,29 @@ pub(crate) fn check_choices(takes: Takes, choices: &Choices) -> Result<(), Rejec
     }
 }
 
-/// The op and its choices, resolved in `parent`.
+/// The op and its choices, resolved in the flat `parent`. A valley or
+/// mountain resolves as the fold of flat paper it is at any angle
+/// (`crate::spatial::FlatPlan`): what moves does not depend on the turn.
 pub fn resolve(parent: &State, op: &Op, choices: &Choices) -> Result<Resolved, Rejection> {
     check_choices(op.takes(), choices)?;
     let root = choices.root.as_ref();
     match op {
-        Op::Valley(a) => resolved_landing(parent, a, Direction::Valley, choices),
-        Op::Mountain(a) => resolved_landing(parent, a, Direction::Mountain, choices),
+        Op::Valley(p) => {
+            crate::spatial::flat_plan(parent, p, Letter::Valley, choices).map(|plan| plan.resolved)
+        }
+        Op::Mountain(p) => crate::spatial::flat_plan(parent, p, Letter::Mountain, choices)
+            .map(|plan| plan.resolved),
         Op::Precrease(p) => {
             let a = &p.along;
             let direction = a.direction.ok_or_else(|| {
                 BridgeError::InvalidInput("a precrease needs its direction".to_string())
             })?;
+            // With a reference face, the direction is read on its front (D4).
+            let direction = match direction {
+                Direction::Valley => Letter::Valley,
+                Direction::Mountain => Letter::Mountain,
+            };
+            let direction = crate::spatial::view_direction(parent, direction, p.on)?;
             along_line(parent, a, direction, ActionKind::Precrease, root)
         }
         Op::Unfold(c) => along_crease(parent, c, true),
@@ -234,8 +245,8 @@ fn anchored(
         ));
     }
     let mut fold = AnchoredFold::new(line, direction)
-        .with_seed(seed(&motion.seed)?)
-        .with_placement(placement(motion)?)
+        .with_seed(seed_of(&motion.seed)?)
+        .with_placement(placement_of(motion)?)
         .with_closure(motion.closure);
     if let Some(p) = motion.moving {
         finite_point("moving", p)?;
@@ -254,7 +265,7 @@ fn plain(
     direction: Direction,
     motion: &Motion,
 ) -> Result<PlainFold, Rejection> {
-    let seed = seed(&motion.seed)?;
+    let seed = seed_of(&motion.seed)?;
     let side = match (motion.side, motion.moving) {
         (Some(_), Some(_)) => {
             return Err(BridgeError::InvalidInput(
@@ -280,7 +291,7 @@ fn plain(
     };
     Ok(PlainFold::new(line, side, direction)
         .with_seed(seed)
-        .with_placement(placement(motion)?)
+        .with_placement(placement_of(motion)?)
         .with_closure(motion.closure))
 }
 
@@ -396,7 +407,8 @@ pub fn model_line(line: &Line) -> Result<(Line, bool), BridgeError> {
     Ok((canonical, flipped))
 }
 
-fn seed(seed: &SeedInput) -> Result<Seed, BridgeError> {
+/// The engine's seed, every sheet point it names finite.
+pub(crate) fn seed_of(seed: &SeedInput) -> Result<Seed, BridgeError> {
     match seed {
         SeedInput::All => {}
         SeedInput::Depth { at, .. } => finite_point("seed.at", *at)?,
@@ -409,7 +421,8 @@ fn seed(seed: &SeedInput) -> Result<Seed, BridgeError> {
     Ok(seed.seed())
 }
 
-fn placement(motion: &Motion) -> Result<oristudio_fold::Placement, BridgeError> {
+/// Where the moving block lands, its sheet point finite.
+pub(crate) fn placement_of(motion: &Motion) -> Result<oristudio_fold::Placement, BridgeError> {
     match &motion.placement {
         oristudio_fold::Placement::OnTop => {}
         oristudio_fold::Placement::Over { at } | oristudio_fold::Placement::Under { at } => {
@@ -478,7 +491,7 @@ pub fn precrease_extent(op: &Op) -> Result<oristudio_fold::Extent, BridgeError> 
 
 /// Saved insertion recipes use the compound tuck validator, including its
 /// target-bounded moving set. Authoring search never runs during replay.
-fn resolved_landing(
+pub(crate) fn resolved_landing(
     parent: &State,
     a: &crate::wire::AlongLine,
     direction: Direction,
@@ -493,23 +506,55 @@ fn resolved_landing(
             choices.root.as_ref(),
         ),
         oristudio_fold::FoldLanding::Against { targets } => {
-            if targets.is_empty() || targets.len() > 65 {
-                return Err(BridgeError::InvalidInput(
-                    "an inserted landing needs 1–65 targets".into(),
-                )
-                .into());
-            }
+            let (target, additional_targets) = inserted_targets(targets)?;
             let op = crate::ops_crimp_tuck::TuckOp {
                 line: a.line.clone(),
                 direction,
                 moving: a.motion.moving,
                 side: a.motion.side,
                 seed: a.motion.seed.clone(),
-                target: targets[0],
-                additional_targets: targets[1..].to_vec(),
+                target,
+                additional_targets: additional_targets.to_vec(),
             };
             compound(crate::ops_crimp_tuck::resolve_tuck(parent, &op, choices))
         }
+    }
+}
+
+/// A plain fold the bridge resolved itself (a fold that stands, folded
+/// flat: `crate::spatial`) at the op's `landing`: outer as it is, or
+/// against targets through the same compound tuck validator, on the fold's
+/// own line, side and seed. Those are what the order chooser searched
+/// (`placement_selection`), so the landing and order it offered land.
+pub(crate) fn plain_landing(
+    fold: PlainFold,
+    landing: &oristudio_fold::FoldLanding,
+    choices: &Choices,
+) -> Result<Resolved, Rejection> {
+    match landing {
+        oristudio_fold::FoldLanding::Outer => Ok(Resolved::Plain {
+            fold,
+            kind: ActionKind::Fold,
+        }),
+        oristudio_fold::FoldLanding::Against { targets } => {
+            let (target, additional_targets) = inserted_targets(targets)?;
+            compound(crate::ops_crimp_tuck::tuck_of_plain(
+                fold,
+                target,
+                additional_targets,
+                choices,
+            ))
+        }
+    }
+}
+
+/// An inserted landing's targets, 1 to 65 of them: the first and the rest.
+fn inserted_targets(targets: &[Point]) -> Result<(Point, &[Point]), BridgeError> {
+    match targets {
+        [target, rest @ ..] if rest.len() < 65 => Ok((*target, rest)),
+        _ => Err(BridgeError::InvalidInput(
+            "an inserted landing needs 1–65 targets".into(),
+        )),
     }
 }
 
