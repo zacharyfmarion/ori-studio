@@ -125,7 +125,8 @@ impl<'a> From<&'a SpatialState> for StateRef<'a> {
 }
 
 impl<'a> StateRef<'a> {
-    fn sheet(self) -> &'a Sheet {
+    /// The sheet.
+    pub fn sheet(self) -> &'a Sheet {
         match self {
             StateRef::Flat(state) => state.sheet(),
             #[cfg(feature = "kernel")]
@@ -133,7 +134,8 @@ impl<'a> StateRef<'a> {
         }
     }
 
-    fn vertices(self) -> &'a [Point] {
+    /// The crease pattern's vertices, in sheet coordinates, by id.
+    pub fn vertices(self) -> &'a [Point] {
         match self {
             StateRef::Flat(state) => state.vertices(),
             #[cfg(feature = "kernel")]
@@ -141,7 +143,8 @@ impl<'a> StateRef<'a> {
         }
     }
 
-    fn creases(self) -> &'a [Crease] {
+    /// The creases, in id order.
+    pub fn creases(self) -> &'a [Crease] {
         match self {
             StateRef::Flat(state) => state.creases(),
             #[cfg(feature = "kernel")]
@@ -149,7 +152,8 @@ impl<'a> StateRef<'a> {
         }
     }
 
-    fn faces(self) -> &'a [Face] {
+    /// The faces, in id order.
+    pub fn faces(self) -> &'a [Face] {
         match self {
             StateRef::Flat(state) => state.faces(),
             #[cfg(feature = "kernel")]
@@ -157,7 +161,8 @@ impl<'a> StateRef<'a> {
         }
     }
 
-    fn crease_marks(self) -> &'a [CreaseMark] {
+    /// The crease marks (`crate::crease_marks`).
+    pub fn crease_marks(self) -> &'a [CreaseMark] {
         match self {
             StateRef::Flat(state) => state.crease_marks(),
             #[cfg(feature = "kernel")]
@@ -165,12 +170,19 @@ impl<'a> StateRef<'a> {
         }
     }
 
-    fn step(self) -> u32 {
+    /// How many steps led here.
+    pub fn step(self) -> u32 {
         match self {
             StateRef::Flat(state) => state.step(),
             #[cfg(feature = "kernel")]
             StateRef::Spatial(state) => state.parts().step,
         }
+    }
+
+    /// The crease whose sheet segment passes through `p`, as
+    /// `State::crease_at` finds one.
+    pub fn crease_at(self, p: Point) -> Option<&'a Crease> {
+        crate::state::crease_through(self.vertices(), self.creases(), p)
     }
 }
 
