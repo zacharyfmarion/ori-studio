@@ -21,7 +21,10 @@
 //! - **A fold that stands** (a crease line with an `angle`, the angle that
 //!   crease ends at) resolves to a turn through the engine's
 //!   `FoldParent::crease_fold`: a full turn from a flat parent takes today's
-//!   path with the plain fold the engine names (`SpatialFold::as_plain`).
+//!   path with the plain fold the engine names (`SpatialFold::as_plain`), at
+//!   the op's landing, outer or tucked, which is what the order chooser
+//!   searches for that op. A tuck short of a full turn is no fold
+//!   (`tuck_needs_full_turn`), as on a line.
 //! - **A 3D parent** folds in 3D. The op must name its reference face; its
 //!   line comes from anchors read in that face's plane (a free line through
 //!   two sheet points, or a crease), never from the model frame or an axiom
@@ -58,7 +61,8 @@ use oristudio_geometry::Line;
 use serde::Serialize;
 
 use crate::resolve::{
-    Rejection, Resolved, along_line, finite_point, placement_of, resolved_landing, seed_of,
+    Rejection, Resolved, along_line, finite_point, placement_of, plain_landing, resolved_landing,
+    seed_of,
 };
 use crate::wire::{
     BridgeError, BridgeRefusal, Choices, CreaseTarget, Fix, LineInput, Op, PlainKind, PlainOp,
@@ -158,7 +162,8 @@ pub(crate) fn view_direction(
 pub(crate) struct FlatPlan {
     /// The op as a fold of flat paper: today's resolution, its direction
     /// read on its reference face when it names one; for a fold that
-    /// stands, the plain fold the engine names. What a query on the parent
+    /// stands, the plain fold the engine names, at the op's landing (a tuck
+    /// only at a full turn). What a query on the parent
     /// (the moving set, the picture of the line) answers for at any angle:
     /// on flat paper the turn does not change what moves.
     pub resolved: Resolved,
@@ -249,8 +254,22 @@ pub(crate) fn flat_plan(
         }
         Turned::To(target) => {
             let stands = stands(FoldParent::Flat(parent), op, target)?;
+            // A tuck lands flat, as on a line: short of a full turn it is no
+            // fold.
+            if let FoldLanding::Against { .. } = op.along.landing
+                && !stands.turn.is_full()
+            {
+                return Err(Rejection::Refused(
+                    SpatialRefusal::TuckNeedsFullTurn {
+                        turn: stands.turn.units(),
+                    }
+                    .into(),
+                ));
+            }
             // Its meaning on flat paper: the plain fold of the same fold
-            // folded flat, which the engine names.
+            // folded flat, which the engine names, at the op's landing. At
+            // a full turn it lands there, outer or tucked as the order
+            // chooser found it on this same plain fold.
             let full = SpatialFold {
                 turn: Turn::FULL,
                 ..stands.clone()
@@ -258,10 +277,7 @@ pub(crate) fn flat_plan(
             let plain = full.as_plain(parent).ok_or_else(|| {
                 Rejection::Refused(FoldRefusal::WitnessNotInFace { point: stands.on }.into())
             })?;
-            let resolved = Resolved::Plain {
-                fold: plain,
-                kind: ActionKind::Fold,
-            };
+            let resolved = plain_landing(plain, &op.along.landing, choices)?;
             let turned = (!stands.turn.is_full()).then_some((stands, None));
             Ok(FlatPlan { resolved, turned })
         }

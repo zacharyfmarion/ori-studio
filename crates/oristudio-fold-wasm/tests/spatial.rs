@@ -18,7 +18,9 @@
 //! - a refused 3D fold carries its own fixes: a stop that lies flat off the
 //!   table is offered only with `up`, and a fold that stands turns the other
 //!   way as far back, to 2ρ − target; what each fix stores lands;
-//! - short of flat the order chooser has nothing to choose;
+//! - short of flat the order chooser has nothing to choose; a fold that
+//!   stands, set all the way, lands at each landing it offers, tucked or
+//!   outer, and a tuck short of a full turn is no fold;
 //! - a 3D state's scene carries its `spatial` block and no flat picture; a
 //!   flat state's scene and summary have no 3D field at all;
 //! - a 3D state's `fs1` spells its open crease and its 3×3 view;
@@ -716,6 +718,116 @@ fn the_order_chooser_has_nothing_to_choose_short_of_flat() {
         let full = ask(&mut bridge, state, flat.clone());
         assert_eq!(full["status"], json!("ok"), "{flat}: {full}");
         assert!(full.get("landing").is_some(), "{flat}: {full}");
+    }
+}
+
+/// A fold that stands, set all the way on a flat parent, lands where its
+/// op says. The order chooser searches the plain fold the engine names for
+/// it, and each landing and order it offers lands as offered and replays:
+/// tucked between the base and a flap, the same state the same tuck along
+/// the line lands today. Short of a full turn a tuck is no fold, as on a
+/// line (plan, "Tucks and the order chooser").
+#[test]
+fn a_fold_that_stands_lands_at_the_landing_its_order_chooser_offered() {
+    for kind in ["valley", "mountain"] {
+        let mut bridge = Bridge::new();
+        let sheet = square(&mut bridge);
+        // The bottom strip folded over at y = 0.35, and y = 0.8 creased:
+        // the top strip lands outside that flap or between it and the base.
+        let across = |y: f64, moving: [f64; 2]| {
+            json!({
+                "kind": kind,
+                "line": { "via": "free", "through": [[0.0, y], [1.0, y]] },
+                "moving": moving,
+                "seed": { "scope": "all" }
+            })
+        };
+        let folded = land(&mut bridge, sheet, across(0.35, [0.5, 0.1]));
+        let mut crease = across(0.8, [0.5, 0.9]);
+        crease["kind"] = json!("precrease");
+        crease["direction"] = json!(kind);
+        let creased = land(&mut bridge, folded, crease);
+        let set = |angle: f64| {
+            json!({
+                "kind": kind,
+                "line": { "via": "crease", "at": [0.5, 0.8] },
+                "seed": { "scope": "all" },
+                "landing": { "kind": "outer" },
+                "angle": angle,
+                "on": [0.5, 0.9]
+            })
+        };
+        let asked = op(set(180.0));
+        let mut landings = Vec::new();
+        for index in 0..2 {
+            let chosen = match bridge.order_selection(
+                creased,
+                &asked,
+                &Choices::default(),
+                &OrderQuery {
+                    index,
+                    ..Default::default()
+                },
+            ) {
+                Ok(Outcome::Ok(chosen)) => chosen,
+                other => panic!("{kind} order {index}: {other:?}"),
+            };
+            assert_eq!(
+                (chosen.count.orders, chosen.count.exact),
+                (2, true),
+                "{kind}"
+            );
+            // What the tool stores for the order picked.
+            let mut stored = set(180.0);
+            stored["landing"] = json_of(&chosen.landing);
+            let choices = Choices {
+                completion: chosen.completion,
+                ..Default::default()
+            };
+            let apply = |bridge: &mut Bridge, step: &Value| match bridge.apply(
+                creased,
+                &op(step.clone()),
+                &choices,
+            ) {
+                Ok(Outcome::Ok(applied)) => applied.state,
+                other => panic!("{kind} {step}: {other:?}"),
+            };
+            let landed = apply(&mut bridge, &stored);
+            let replayed = apply(&mut bridge, &stored);
+            assert_eq!(
+                keys(&bridge, landed),
+                keys(&bridge, replayed),
+                "{kind} {stored}: replays"
+            );
+            // The same landing along the line, today's path.
+            let mut along = across(0.8, [0.5, 0.9]);
+            along["landing"] = stored["landing"].clone();
+            let today = apply(&mut bridge, &along);
+            assert_eq!(
+                keys(&bridge, landed),
+                keys(&bridge, today),
+                "{kind} {stored}: as along the line"
+            );
+            landings.push((stored, keys(&bridge, landed)));
+        }
+        assert_ne!(landings[0].1, landings[1].1, "{kind}: two orders land");
+        let tucked: Vec<&Value> = landings
+            .iter()
+            .map(|(stored, _)| stored)
+            .filter(|stored| stored["landing"]["kind"] == json!("against"))
+            .collect();
+        let [tucked] = tucked[..] else {
+            panic!("{kind}: one tucked order of {landings:?}");
+        };
+        // Part way, the tuck is no fold.
+        let mut partial = tucked.clone();
+        partial["angle"] = json!(90.0);
+        let refusal = refused(&mut bridge, creased, partial);
+        assert_eq!(
+            refusal["refusal"]["code"],
+            json!("tuck_needs_full_turn"),
+            "{kind}: {refusal}"
+        );
     }
 }
 

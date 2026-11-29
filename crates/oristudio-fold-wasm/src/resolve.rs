@@ -506,23 +506,55 @@ pub(crate) fn resolved_landing(
             choices.root.as_ref(),
         ),
         oristudio_fold::FoldLanding::Against { targets } => {
-            if targets.is_empty() || targets.len() > 65 {
-                return Err(BridgeError::InvalidInput(
-                    "an inserted landing needs 1–65 targets".into(),
-                )
-                .into());
-            }
+            let (target, additional_targets) = inserted_targets(targets)?;
             let op = crate::ops_crimp_tuck::TuckOp {
                 line: a.line.clone(),
                 direction,
                 moving: a.motion.moving,
                 side: a.motion.side,
                 seed: a.motion.seed.clone(),
-                target: targets[0],
-                additional_targets: targets[1..].to_vec(),
+                target,
+                additional_targets: additional_targets.to_vec(),
             };
             compound(crate::ops_crimp_tuck::resolve_tuck(parent, &op, choices))
         }
+    }
+}
+
+/// A plain fold the bridge resolved itself (a fold that stands, folded
+/// flat: `crate::spatial`) at the op's `landing`: outer as it is, or
+/// against targets through the same compound tuck validator, on the fold's
+/// own line, side and seed. Those are what the order chooser searched
+/// (`placement_selection`), so the landing and order it offered land.
+pub(crate) fn plain_landing(
+    fold: PlainFold,
+    landing: &oristudio_fold::FoldLanding,
+    choices: &Choices,
+) -> Result<Resolved, Rejection> {
+    match landing {
+        oristudio_fold::FoldLanding::Outer => Ok(Resolved::Plain {
+            fold,
+            kind: ActionKind::Fold,
+        }),
+        oristudio_fold::FoldLanding::Against { targets } => {
+            let (target, additional_targets) = inserted_targets(targets)?;
+            compound(crate::ops_crimp_tuck::tuck_of_plain(
+                fold,
+                target,
+                additional_targets,
+                choices,
+            ))
+        }
+    }
+}
+
+/// An inserted landing's targets, 1 to 65 of them: the first and the rest.
+fn inserted_targets(targets: &[Point]) -> Result<(Point, &[Point]), BridgeError> {
+    match targets {
+        [target, rest @ ..] if rest.len() < 65 => Ok((*target, rest)),
+        _ => Err(BridgeError::InvalidInput(
+            "an inserted landing needs 1–65 targets".into(),
+        )),
     }
 }
 

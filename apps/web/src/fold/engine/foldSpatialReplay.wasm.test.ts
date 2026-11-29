@@ -6,8 +6,10 @@ import type { FoldOp, FoldPaper, FoldPlainOp, FoldSequenceDocument } from '../do
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
+import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from './foldEngineCompoundCalls';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from './foldEngineIoCalls';
 import { createFoldEnginePort, type FoldEngineSource, type FoldEngineStateHandle } from './foldEnginePort';
+import { orderResolvedStep } from './foldEnginePreview';
 import {
   isPlacedFoldScene,
   isPlacedFoldState,
@@ -24,7 +26,9 @@ import {
  * up as they were stored. The crate's own tests prove the routing natively;
  * this proves the fields cross the wasm boundary and that a 3D state comes
  * back as the client's wire types say: a summary that says so, a scene with
- * its `spatial` block and no flat picture.
+ * its `spatial` block and no flat picture. A fold that stands, set all the
+ * way, replays at the landing its order chooser offered, as the tool stores
+ * it (`orderResolvedStep`).
  *
  * Skipped when the bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds it before the web tests run.
@@ -65,11 +69,21 @@ function setCrease(angle: number, on: readonly [number, number], extra: Partial<
   };
 }
 
-async function engine(): Promise<{ calls: FoldEngineCalls; io: FoldEngineIoCalls; version: number }> {
+async function engine(): Promise<{
+  calls: FoldEngineCalls;
+  compound: FoldEngineCompoundCalls;
+  io: FoldEngineIoCalls;
+  version: number;
+}> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const fold = new wasm.FoldEngine();
-  return { calls: createFoldEngineCalls(fold), io: createFoldEngineIoCalls(fold), version: wasm.fold_engine_version() };
+  return {
+    calls: createFoldEngineCalls(fold),
+    compound: createFoldEngineCompoundCalls(fold),
+    io: createFoldEngineIoCalls(fold),
+    version: wasm.fold_engine_version(),
+  };
 }
 
 function sourceOf(calls: FoldEngineCalls): FoldEngineSource {
@@ -184,6 +198,57 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
 
     const steps = await replay(calls, version, sequenceOf([step('fstep-1', null, twisted as unknown as FoldOp)]));
     expect(steps.get('fstep-1')).toMatchObject({ status: 'broken', refusal: { at: 'fstep-1', code: 'invalid_input' } });
+  });
+
+  it('replays a fold that stands, set to 180°, at the tucked landing its order chooser offered', async () => {
+    const { calls, compound, version } = await engine();
+    // The bottom strip folded over at y = 0.35, and y = 0.8 creased: the top
+    // strip lands outside that flap or between it and the base.
+    const across = (y: number, moving: [number, number]): FoldPlainOp => ({
+      kind: 'valley',
+      line: { via: 'free', through: [[0, y], [1, y]] },
+      moving,
+      seed: { scope: 'all' },
+      landing: { kind: 'outer' },
+    });
+    const { landing: _landing, kind: _kind, ...crease } = across(0.8, [0.5, 0.9]);
+    const creasing: FoldOp = { ...crease, kind: 'precrease', direction: 'valley' };
+    const sheet = landed(calls.sheet(SQUARE)).state;
+    const creased = landed(calls.step(landed(calls.step(sheet, across(0.35, [0.5, 0.1]))).state, creasing)).state;
+    const set: FoldPlainOp = {
+      kind: 'valley',
+      line: { via: 'crease', at: [0.5, 0.8] },
+      moving: [0.5, 0.9],
+      seed: { scope: 'all' },
+      landing: { kind: 'outer' },
+      angle: 180,
+      on: [0.5, 0.9],
+    };
+    const offered = [0, 1].map((index) => {
+      const selection = landed(compound.orderSelection(creased, set, undefined, { index }));
+      expect(selection.count).toEqual({ orders: 2, exact: true });
+      const resolved = orderResolvedStep(set, undefined, selection);
+      if (!resolved) throw new Error('no step resolved');
+      return resolved;
+    });
+    const tucked = offered.find((resolved) => resolved.op.landing?.kind === 'against');
+    if (!tucked) throw new Error('no tucked order');
+    // Stored in a file and replayed, the tucked order lands as the same tuck along the line lands today.
+    const document = stored(
+      sequenceOf([
+        step('fstep-1', null, across(0.35, [0.5, 0.1])),
+        step('fstep-2', 'fstep-1', creasing),
+        step('fstep-3', 'fstep-2', tucked.op, tucked.choices ? { choices: tucked.choices } : {}),
+      ])
+    );
+    expect(document.steps[2]?.op).toMatchObject({ angle: 180, landing: { kind: 'against' }, line: { via: 'crease' } });
+    const steps = await replay(calls, version, document);
+    const along = landed(calls.step(creased, { ...across(0.8, [0.5, 0.9]), landing: tucked.op.landing }, tucked.choices));
+    expect(steps.get('fstep-3')?.fingerprint).toBe(along.fingerprint);
+    // Not the outer order, which the other pick lands.
+    const outer = offered.find((resolved) => resolved !== tucked);
+    if (!outer) throw new Error('no outer order');
+    expect(landed(calls.step(creased, outer.op, outer.choices)).fingerprint).not.toBe(along.fingerprint);
   });
 
   it('imports a crease pattern after a 3D state whose root stands off the table with the up its step stores', async () => {

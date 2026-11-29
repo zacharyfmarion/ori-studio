@@ -385,15 +385,7 @@ pub fn resolve_crimp(
 
 /// A tuck op resolved in `parent`. Its choices are checked before.
 pub fn resolve_tuck(parent: &State, op: &TuckOp, choices: &Choices) -> Result<TuckStep, Rejection> {
-    finite_point("target", op.target)?;
-    if op.additional_targets.len() > 64 {
-        return Err(
-            BridgeError::InvalidInput("at most 64 additional tuck targets".to_string()).into(),
-        );
-    }
-    for &target in &op.additional_targets {
-        finite_point("additionalTargets", target)?;
-    }
+    check_targets(op.target, &op.additional_targets)?;
     let fold = plain(
         parent,
         &op.line,
@@ -403,19 +395,59 @@ pub fn resolve_tuck(parent: &State, op: &TuckOp, choices: &Choices) -> Result<Tu
         &op.seed,
         choices.root.as_ref(),
     )?;
-    Ok(TuckStep {
+    Ok(tucked(fold, op.target, &op.additional_targets, choices))
+}
+
+/// A plain fold the bridge resolved itself, landing against `target` and
+/// `additional_targets`: the tuck of its own line, side, direction and
+/// seed, which is the tuck the placement search tries for that fold
+/// (`FoldPlacementSearch`), so a landing its order chooser found lands.
+/// Its choices are checked before.
+pub(crate) fn tuck_of_plain(
+    fold: PlainFold,
+    target: Point,
+    additional_targets: &[Point],
+    choices: &Choices,
+) -> Result<TuckStep, Rejection> {
+    check_targets(target, additional_targets)?;
+    Ok(tucked(fold, target, additional_targets, choices))
+}
+
+/// A tuck's targets: finite, and at most 64 beyond the first.
+fn check_targets(target: Point, additional_targets: &[Point]) -> Result<(), Rejection> {
+    finite_point("target", target)?;
+    if additional_targets.len() > 64 {
+        return Err(
+            BridgeError::InvalidInput("at most 64 additional tuck targets".to_string()).into(),
+        );
+    }
+    for &target in additional_targets {
+        finite_point("additionalTargets", target)?;
+    }
+    Ok(())
+}
+
+/// The tuck of the resolved `fold` against its targets, with the order its
+/// step stores.
+fn tucked(
+    fold: PlainFold,
+    target: Point,
+    additional_targets: &[Point],
+    choices: &Choices,
+) -> TuckStep {
+    TuckStep {
         fold: TuckFold {
             line: fold.line,
             side: fold.side,
-            direction: op.direction,
+            direction: fold.direction,
             seed: fold.seed,
-            target: op.target,
-            additional_targets: op.additional_targets.clone(),
+            target,
+            additional_targets: additional_targets.to_vec(),
         },
         choices: TuckChoices {
             order: order(choices),
         },
-    })
+    }
 }
 
 impl CompoundOp for CrimpStep {
