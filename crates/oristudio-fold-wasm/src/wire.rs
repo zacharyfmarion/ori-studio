@@ -651,6 +651,9 @@ pub enum Fix {
     /// Precrease this model line through every layer first: the same fold
     /// then lands (a petal fold's H).
     PrecreaseFirst { line: Line },
+    /// A 3D fold: the same fold by this turn (1e-7° units) lands, stopping
+    /// where it meets paper standing on its line (plan D2).
+    StopAt { turn: u32 },
 }
 
 impl From<EngineFix> for Fix {
@@ -669,6 +672,7 @@ impl From<EngineFix> for Fix {
             EngineFix::UseEmergent { direction } => Fix::UseEmergent { direction },
             EngineFix::OtherSink { kind } => Fix::OtherSink { kind },
             EngineFix::PrecreaseFirst { line } => Fix::PrecreaseFirst { line },
+            EngineFix::StopAt { turn } => Fix::StopAt { turn },
         }
     }
 }

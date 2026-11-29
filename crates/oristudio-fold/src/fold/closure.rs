@@ -319,6 +319,37 @@ impl<'s, L: Layers> Closure<'s, L> {
         moved(self.layers, &self.moving)
     }
 
+    /// Per face position: whether it is in U so far.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn moving(&self) -> &[bool] {
+        &self.moving
+    }
+
+    /// Per face position: its image clipped to the moving side; none for a
+    /// face with no piece there.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn pieces(&self) -> &[Option<Vec<Point>>] {
+        &self.side.pieces
+    }
+
+    /// Per face position: whether it has a vertex on the stationary side.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn has_stationary(&self) -> &[bool] {
+        &self.has_stationary
+    }
+
+    /// The flaps on the moving side.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn flaps(&self) -> &[Flap] {
+        &self.side.flaps
+    }
+
+    /// The snapped line and every vertex's class against it.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn classified(&self) -> &Classified {
+        &self.classified
+    }
+
     /// U as it stands, with the flaps the seed `picked` and those the
     /// closure `added` beyond them.
     pub(crate) fn into_analysis(self, picked: Vec<usize>, added: Vec<usize>) -> Analysis {

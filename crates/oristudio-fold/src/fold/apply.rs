@@ -321,11 +321,13 @@ fn carry_and_place(
         })
         .collect();
     let on_top = analysis.direction == Direction::Valley;
-    arrival.place(
+    arrival.place::<FoldRefusal>(
         &arrived,
-        |_, b| match &analysis.tuck {
-            Some(tuck) => !tuck.ends_above[new_faces[b].old],
-            None => on_top,
+        |_, b| {
+            Ok(match &analysis.tuck {
+                Some(tuck) => !tuck.ends_above[new_faces[b].old],
+                None => on_top,
+            })
         },
         || {
             let narrow = crate::Unordered::new(next.clone(), [])?;
@@ -419,13 +421,16 @@ impl<'a, L: Layers> Arrival<'a, L> {
     /// arrangement cannot represent it at the tolerance. Width alone does not
     /// make an overlap invalid; the landed state still has to pass every
     /// ordering constraint.
-    pub(crate) fn place(
+    ///
+    /// `moving_above` may refuse a pair, with the caller's own error: a 3D
+    /// fold's mover that arrives edge on (`crate::spatial`).
+    pub(crate) fn place<E: From<FoldRefusal>>(
         &self,
         arrived: &[Arrived],
-        moving_above: impl Fn(usize, usize) -> bool,
-        mut ambiguous: impl FnMut() -> Result<bool, FoldRefusal>,
+        moving_above: impl Fn(usize, usize) -> Result<bool, E>,
+        mut ambiguous: impl FnMut() -> Result<bool, E>,
         order: &mut LayerOrderBuilder,
-    ) -> Result<(), FoldRefusal> {
+    ) -> Result<(), E> {
         let landed = self.landed;
         let (images, boxes) = (landed.images(), landed.boxes());
         let stationary_boxes: Vec<[f64; 4]> = arrived
@@ -460,11 +465,11 @@ impl<'a, L: Layers> Arrival<'a, L> {
                             None => *ambiguity.insert(ambiguous()?),
                         };
                         if ambiguous {
-                            return Err(self.sliver(arrived, a, b, depth));
+                            return Err(self.sliver(arrived, a, b, depth).into());
                         }
                     }
                 }
-                if moving_above(a, b) {
+                if moving_above(a, b)? {
                     self.set(order, a, b)?;
                 } else {
                     self.set(order, b, a)?;

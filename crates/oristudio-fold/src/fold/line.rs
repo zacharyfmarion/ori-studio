@@ -15,6 +15,13 @@
 //! participates. Strict callers still validate every vertex. The spike did
 //! not check snap stability, and its
 //! two-farthest rule once turned ℓ by 0.86° through two places 1e-4 apart.
+//!
+//! A 3D fold classifies its line in one plane (`fold-3d-folds.md`, "Snap and
+//! classify"): every vertex of that plane's paper has an image there, and the
+//! rest have none. [`classify_in_plane`] never snaps through a vertex with no
+//! image and gives it the class [`OFF_PLANE`]; every vertex that has one is
+//! classified by the same arithmetic as [`classify_for_selection`], so on a
+//! plane holding every vertex the two agree to the bit.
 
 use oristudio_geometry::convex::HalfPlane;
 use oristudio_geometry::{Line, PointGrid};
@@ -26,6 +33,12 @@ use crate::pattern::VertexId;
 use crate::refusal::{Fix, FoldRefusal, NearMissCause, Refused, Side};
 
 type Point = [f64; 2];
+
+/// The class of a vertex with no image in the plane a line is classified in
+/// ([`classify_in_plane`]): not +1, −1 or 0, so it is on neither side of the
+/// line nor on it. Only the 3D fold reads it; every flat caller classifies a
+/// plane holding every vertex and never sees it.
+pub(crate) const OFF_PLANE: i8 = 2;
 
 /// An oriented fold line: the moving side is where `n · p − c > 0`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -63,6 +76,18 @@ impl Axis {
     /// Signed distance, positive on the moving side.
     pub(crate) fn distance(&self, p: Point) -> f64 {
         self.n[0] * p[0] + self.n[1] * p[1] - self.c
+    }
+
+    /// The unit normal, pointing into the moving side.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn normal(&self) -> Point {
+        self.n
+    }
+
+    /// The offset `c` of `n · p = c`.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn offset(&self) -> f64 {
+        self.c
     }
 
     /// The canonical line and which of its sides moves.
@@ -164,13 +189,28 @@ pub(crate) fn classify_for_selection(
     classify_inner(images, requested, true)
 }
 
-fn classify_inner(
-    images: &[Point],
+/// [`classify_for_selection`] in one plane of a 3D state: `images` holds an
+/// image in the plane's frame per vertex, none for a vertex the plane's
+/// paper does not use. Such a vertex is never snapped through and never a
+/// near miss; its class is [`OFF_PLANE`] and its distance NaN.
+#[cfg(feature = "kernel")]
+pub(crate) fn classify_in_plane(
+    images: &[Option<Point>],
+    requested: Axis,
+) -> Result<Classified, Refused> {
+    classify_inner(images, requested, true)
+}
+
+fn classify_inner<P: Copy + Into<Option<Point>>>(
+    images: &[P],
     requested: Axis,
     defer_near: bool,
 ) -> Result<Classified, Refused> {
     let mut places = PointGrid::new(TOL);
-    for &p in images {
+    for &image in images {
+        let Some(p) = image.into() else {
+            continue;
+        };
         if requested.distance(p).abs() <= TOL {
             places.find_or_insert(p, TOL);
         }
@@ -197,7 +237,12 @@ fn classify_inner(
     let mut near_misses = Vec::new();
     let mut classes = Vec::with_capacity(images.len());
     let mut distances = Vec::with_capacity(images.len());
-    for (v, &p) in images.iter().enumerate() {
+    for (v, &image) in images.iter().enumerate() {
+        let Some(p) = image.into() else {
+            classes.push(OFF_PLANE);
+            distances.push(f64::NAN);
+            continue;
+        };
         let (d0, d1) = (requested.distance(p), axis.distance(p));
         snap.max_shift = snap.max_shift.max((d0 - d1).abs());
         let (b0, b1) = (Band::of(d0), Band::of(d1));
@@ -269,8 +314,8 @@ fn farthest_pair(points: &[Point]) -> (Point, Point) {
 /// farthest place the line already passes through, or the line moved through
 /// `p` when it passes through none. Offered only if no vertex is a near miss
 /// of it.
-fn landmark_line(
-    images: &[Point],
+fn landmark_line<P: Copy + Into<Option<Point>>>(
+    images: &[P],
     on: &[Point],
     requested: Axis,
     p: Point,
@@ -289,7 +334,8 @@ fn landmark_line(
     };
     images
         .iter()
-        .all(|&x| Band::of(axis.distance(x)) != Band::Near)
+        .filter_map(|&x| x.into())
+        .all(|x| Band::of(axis.distance(x)) != Band::Near)
         .then(|| axis.line_and_side())
 }
 
@@ -390,6 +436,71 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    /// On a plane that holds every vertex, the plane's classification is the
+    /// flat one to the bit.
+    #[cfg(feature = "kernel")]
+    #[test]
+    fn a_plane_holding_every_vertex_classifies_as_the_flat_code_does() {
+        let images = vec![[0.0, 0.0], [1.0, 0.5 - 4e-7], [1.0, 1.0], [0.0, 1.0]];
+        let requested = Axis {
+            n: [0.0, 1.0],
+            c: 0.5,
+        };
+        let flat = classify_for_selection(&images, requested).unwrap_or_else(|e| panic!("{e}"));
+        let some: Vec<Option<Point>> = images.iter().copied().map(Some).collect();
+        let plane = classify_in_plane(&some, requested).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(plane.axis, flat.axis);
+        assert_eq!(plane.snap, flat.snap);
+        assert_eq!(plane.classes, flat.classes);
+        assert_eq!(
+            plane
+                .distances
+                .iter()
+                .map(|d| d.to_bits())
+                .collect::<Vec<_>>(),
+            flat.distances
+                .iter()
+                .map(|d| d.to_bits())
+                .collect::<Vec<_>>()
+        );
+    }
+
+    /// A vertex off the plane is never snapped through, is no near miss, and
+    /// has no class on either side of the line.
+    #[cfg(feature = "kernel")]
+    #[test]
+    fn a_vertex_off_the_plane_is_never_snapped_through() {
+        // Vertex 1 would be snapped through (and vertex 4 a near miss) if
+        // they had images in the plane.
+        let images = vec![
+            Some([0.0, 0.0]),
+            None,
+            Some([1.0, 1.0]),
+            Some([0.0, 1.0]),
+            None,
+        ];
+        let requested = x_eq(0.5);
+        let c = classify_in_plane(&images, requested).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.axis, requested);
+        assert_eq!(c.snap.clusters, 0);
+        assert_eq!(c.classes, vec![-1, OFF_PLANE, 1, -1, OFF_PLANE]);
+        assert!(c.distances[1].is_nan() && c.distances[4].is_nan());
+        assert!(
+            c.refusal_for([VertexId(1), VertexId(4)].into_iter())
+                .is_none()
+        );
+        // With them in the plane, vertex 1 at 4e-7 off the line moves it.
+        let images = vec![
+            Some([0.0, 0.0]),
+            Some([0.5 + 4e-7, 0.5]),
+            Some([1.0, 1.0]),
+            Some([0.0, 1.0]),
+        ];
+        let c = classify_in_plane(&images, requested).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.snap.clusters, 1);
+        assert_eq!(c.classes[1], 0);
     }
 
     #[test]

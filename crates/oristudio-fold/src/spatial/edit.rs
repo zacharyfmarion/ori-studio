@@ -326,7 +326,12 @@ fn reflected(v: Vec3) -> Vec3 {
 
 /// The direction of `crease` as face `f`'s counter-clockwise ring runs
 /// along it, in sheet coordinates.
-fn ring_direction(faces: &[Face], vertices: &[Point], crease: &Crease, f: usize) -> Option<Point> {
+pub(super) fn ring_direction(
+    faces: &[Face],
+    vertices: &[Point],
+    crease: &Crease,
+    f: usize,
+) -> Option<Point> {
     let ring = &faces[f].ring;
     let n = ring.len();
     let [a, b] = crease.vertices;
