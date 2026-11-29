@@ -530,12 +530,47 @@ fn zigzag() -> State {
     fold(&s, &all(x_eq(1.0 / 3.0), [0.1, 0.1], Direction::Mountain)).state
 }
 
-/// Pin 1 on named states, turned over and rotated: every face and every
-/// stacked cell of each matches its flat scene.
+/// The square's top-right corner folded over on the diagonal x + y = 1,
+/// then unfolded again by turning the other half, the flap clicked (a fold
+/// that stands set to 0): the paper lies flat on the table, the corner that
+/// was turned over is now its root, so the root's stored pose is a
+/// reflection in the diagonal, which the kernel frame's mirror,
+/// S = diag(1, −1, 1), does not commute with. (The other named states'
+/// "turned over" and "rotated" are view steps, which leave the root's pose
+/// the identity: #675's review.)
+fn unfolded_by_its_other_half() -> State {
+    let diagonal = through([1.0, 0.0], [0.0, 1.0]);
+    let corner = fold(&square(), &all(diagonal, [0.9, 0.9], Valley)).state;
+    let parent = oristudio_fold::FoldParent::Flat(&corner);
+    let op = parent
+        .crease_fold([0.2, 0.2], [0.5, 0.5], 0)
+        .unwrap_or_else(|e| panic!("{e}"));
+    match parent.fold(&op).unwrap_or_else(|e| panic!("{e}")).state {
+        oristudio_fold::Normalised::Flat {
+            state,
+            rebase: None,
+        } => state,
+        other => panic!("not flat in place: {other:?}"),
+    }
+}
+
+/// Pin 1 on named states, turned over and rotated, and one whose root's
+/// stored pose is no identity (a reflection in a diagonal): every face and
+/// every stacked cell of each matches its flat scene.
 #[test]
 fn pin_1_named_flat_states_seen_from_above_are_their_flat_scenes() {
     let book = fold(&square(), &all(x_eq(0.5), [0.9, 0.5], Valley)).state;
     let quarter = std::f64::consts::FRAC_PI_2;
+    let unfolded = unfolded_by_its_other_half();
+    // (x, y) to (1 − y, 1 − x): the reflection in x + y = 1.
+    let root = unfolded.parts().root_isometry;
+    for (p, q) in [([1.0, 0.0], [1.0, 0.0]), ([0.0, 0.0], [1.0, 1.0])] {
+        let image = root.apply(p);
+        assert!(
+            (image[0] - q[0]).abs() < 1e-12 && (image[1] - q[1]).abs() < 1e-12,
+            "the root is not reflected in the diagonal: {root:?}"
+        );
+    }
     let cases = [
         ("the square", square()),
         ("the book", book.clone()),
@@ -548,6 +583,7 @@ fn pin_1_named_flat_states_seen_from_above_are_their_flat_scenes() {
             "the zigzag turned and rotated",
             zigzag().turn_over().rotate(quarter),
         ),
+        ("the corner unfolded by its other half", unfolded),
     ];
     let mut stacked = 0;
     for (case, state) in cases {

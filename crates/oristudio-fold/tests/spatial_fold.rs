@@ -12,6 +12,7 @@
 
 #![cfg(feature = "kernel")]
 
+mod payload;
 mod spatial_support;
 mod support;
 mod thick;
@@ -665,7 +666,8 @@ fn paper_that_would_arrive_from_both_sides_of_paper_is_stopped_where_it_meets_it
 }
 
 // ---------------------------------------------------------------------------
-// The angular rule on the fold's plane's own paper
+// The motion on paper lying in a plane through the line, the fold's plane's
+// own paper among it (the angular rule, which the motion's face-on rule is)
 // ---------------------------------------------------------------------------
 
 /// The middle of the 4 × 1 strip, the sheet [0, 1] × [0, 0.25].
@@ -696,15 +698,18 @@ fn leaning_strip(precreased: bool) -> SpatialState {
 }
 
 /// The angular rule counts the fold's plane's own staying paper (plan,
-/// "Angular rule"; the wave 2 review). On the leaning strip, turning the
-/// table beyond x = 0.25 up carries A and B, and B, at 45° from the table's
-/// moving side, reaches its stationary side after a turn of 135°, lying
-/// over the paper that stays there (x in [0, 0.146] of it). Past that it
-/// would pass through it: 136°, 150°, 170° and 180° are refused at 135°,
-/// with the stop as a fix. 134° lands, and so does 135°, B on the side of
-/// the staying paper it arrived from, above it. The same with or without
-/// the precrease: the paper that stays is a face of its own, or the piece
-/// of the table's face that the fold splits off.
+/// "Angular rule"; the wave 2 review), and it is the motion's face-on rule.
+/// On the leaning strip, turning the table beyond x = 0.25 up carries A and
+/// B, and B, at 45° from the table's moving side, reaches its stationary side
+/// after a turn of 135°, lying over the paper that stays there (x in
+/// [0, 0.146] of it). Past that it would pass through it: 136°, 150°, 170°
+/// and 180° are refused at 135°, with the stop as a fix. The stop is face on,
+/// so its detent is the coplanar moment to the nearest unit, exactly
+/// 1_350_000_000 (plan, "The detent"): one unit past it is refused too. 134°
+/// lands, and so does 135°, B on the side of the staying paper it arrived
+/// from, above it. The same with or without the precrease: the paper that
+/// stays is a face of its own, or the piece of the table's face that the fold
+/// splits off.
 #[test]
 fn carried_paper_in_a_plane_through_the_line_stops_at_the_planes_staying_paper() {
     let stop = 1_350_000_000;
@@ -721,6 +726,23 @@ fn carried_paper_in_a_plane_through_the_line_stops_at_the_planes_staying_paper()
             )
         };
         let (b, staying) = (face(&leaning, [0.9, MID]), face(&leaning, [0.1, MID]));
+        let reach = parent.reach(&fold(90.0));
+        let way = reach.valley.as_ref().unwrap_or_else(|e| panic!("{e}"));
+        let found = way
+            .stop
+            .clone()
+            .unwrap_or_else(|| panic!("nothing in the way"));
+        assert!(!found.edge_on);
+        assert_eq!((found.detent, found.faces), (stop, [b, staying]));
+        assert!((found.angle - 0.75 * std::f64::consts::PI).abs() < 1e-12);
+        let one_past = SpatialFold {
+            turn: Turn::from_units(stop + 1).unwrap_or_else(|| unreachable!()),
+            ..fold(90.0)
+        };
+        assert_eq!(
+            refused(parent, &one_past, "one unit past").refusal,
+            found.refusal()
+        );
         for degrees in [136.0, 150.0, 170.0, 180.0] {
             let case = format!("precreased {precreased}, {degrees}°");
             let refusal = refused(parent, &fold(degrees), &case);
@@ -833,6 +855,115 @@ fn carried_paper_stops_at_the_planes_staying_paper_on_the_moving_side() {
         lies_toward(&stopped, h, end, [0.0, 0.0, -1.0]),
         "H lies under the end"
     );
+}
+
+/// The fold's plane's own movers past a half turn (plan, "Past a half turn";
+/// #673's review, the bend probe). The square folded in half on x = 0.5, the
+/// right half over the left, then the top layer's part short of x = 0.25
+/// folded flat onto it: a bend on x = 0.25 with the left half under it.
+///
+/// - Turned back by more than 180°, the bend unfolds through flat and the
+///   flap comes down onto the left half, the paper of the fold's plane that
+///   stays on its stationary side, at 180° exactly: 181°, 200°, 270° and 359°
+///   are refused there (`fold_sweeps_through_paper` at 1_800_000_000, face on,
+///   the detent its nearest unit), naming the flap and the left half, with
+///   the stop as the fix; 180° unfolds it, the precrease's state.
+/// - The top layer's part short of x = 0.25 turned up by more than a half
+///   turn would fold its new crease past flat, but over the left half, which
+///   stays: the motion meets the left half at the hinge's own limit, 180°, so
+///   it is refused there, with the stop as the fix (a stop at 180° over a
+///   second layer that stays), and 180° lands.
+/// - Over single paper, the same past a half turn meets only the face's own
+///   split-off piece, the hinge's own limit: `folds_past_flat`
+///   (`a_fresh_fold_past_a_half_turn_folds_past_flat`).
+#[test]
+fn the_planes_own_movers_past_a_half_turn_stop_at_its_paper_that_stays() {
+    let halved = support::fold(
+        &square(),
+        &PlainFold::new(x_eq(0.5), Side::Positive, Direction::Valley),
+    )
+    .state;
+    // The top layer, the right half, faces down: its sheet x = 0.9 lies at
+    // x = 0.1.
+    let top = [0.9, 0.5];
+    let left = support::face(&halved, [0.25, 0.5]);
+    let bent = support::fold(
+        &halved,
+        &PlainFold::new(x_eq(0.25), Side::Negative, Direction::Valley)
+            .with_seed(Seed::Flaps { at: vec![top] }),
+    )
+    .state;
+    let bend = bent
+        .creases()
+        .iter()
+        .find(|c| {
+            c.kind.is_folded()
+                && c.vertices
+                    .iter()
+                    .all(|v| (bent.vertices()[v.0 as usize][0] - 0.75).abs() < 1e-12)
+        })
+        .unwrap_or_else(|| panic!("no bend at sheet x = 0.75"));
+    let rho = oristudio_fold::spatial::signed_units(bend, &std::collections::BTreeMap::new())
+        .unwrap_or_else(|| unreachable!());
+    let parent = FoldParent::Flat(&bent);
+    let flap = support::face(&bent, top);
+    let half = i64::from(Turn::FULL.units());
+    for degrees in [181.0, 200.0, 270.0, 359.0] {
+        let case = format!("the bend turned back {degrees}°");
+        let past = units(degrees) - half;
+        let op = parent
+            .crease_fold(top, [0.75, 0.5], -rho.signum() * past)
+            .unwrap_or_else(|e| panic!("{case}: {e}"));
+        assert_eq!(op.turn, turn(degrees), "{case}");
+        let refusal = refused(parent, &op, &case);
+        assert_eq!(
+            refusal.refusal,
+            SpatialRefusal::SweepsThroughPaper {
+                turn: Turn::FULL.units(),
+                faces: [flap, left],
+            },
+            "{case}"
+        );
+        assert!(
+            refusal.fixes.contains(&Fix::StopAt {
+                turn: Turn::FULL.units()
+            }),
+            "{case}: {:?}",
+            refusal.fixes
+        );
+    }
+    let unfolded = parent
+        .crease_fold(top, [0.75, 0.5], 0)
+        .unwrap_or_else(|e| panic!("unfolded: {e}"));
+    let (state, _) = flat(folded(parent, &unfolded, "unfolded"), "unfolded");
+    assert_eq!(state.faces().len(), 3, "the precrease's state");
+
+    // A fresh crease past a half turn over a second layer that stays.
+    let parent = FoldParent::Flat(&halved);
+    let up = |degrees: f64| {
+        SpatialFold::new(top, x_eq(0.25), Side::Negative, Mountain, turn(degrees))
+            .with_seed(Seed::Flaps { at: vec![top] })
+    };
+    for degrees in [181.0, 200.0] {
+        let case = format!("the top layer up {degrees}°");
+        let refusal = refused(parent, &up(degrees), &case);
+        assert_eq!(
+            refusal.refusal,
+            SpatialRefusal::SweepsThroughPaper {
+                turn: Turn::FULL.units(),
+                faces: [support::face(&halved, top), left],
+            },
+            "{case}"
+        );
+        assert!(
+            refusal.fixes.contains(&Fix::StopAt {
+                turn: Turn::FULL.units()
+            }),
+            "{case}: {:?}",
+            refusal.fixes
+        );
+    }
+    flat(folded(parent, &up(180.0), "up 180°"), "up 180°");
 }
 
 // ---------------------------------------------------------------------------

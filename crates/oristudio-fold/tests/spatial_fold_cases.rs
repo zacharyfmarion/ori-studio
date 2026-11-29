@@ -8,22 +8,25 @@
 //! | 2 | An edge folded along the top of a standing flap, from inside and outside | Both made | `case_02_…` |
 //! | 3 | The corner of a standing flap folded | Made, at 90° and flat | `case_03_…` |
 //! | 4 | A line across a standing flap joined along its whole edge | Held, naming the hinge | `case_04_…` |
-//! | 5 | A carried flap at 90° and at 180° | 90° made; 180° refused, it pierces the paper that stays | `case_05_…` |
+//! | 5 | A carried flap at 90° and at 180° | 90° made; 180° refused where the flap first meets the paper that stays (135°, the motion check), the fold to the stop made | `case_05_…` |
 //! | 6 | A flap raised on a raised flap | Made | `case_06_…` |
 //! | 7 | Two edges folded in from facing walls, meeting in one plane | Made; the planes merge, ordered by arrival | `case_07_…` |
-//! | 8 | A standing flap with its edge folded in, folded down until that edge touches the base | Contact at 135° | `case_08_…` |
+//! | 8 | A standing flap with its edge folded in, folded down until that edge touches the base | Contact at 135°: the motion stops it there, the fold to the stop made | `case_08_…` |
 //! | 9 | A flap folded over toward a flap standing on the same hinge | Stops at the standing flap's angle (D2) | `case_09_…` |
 //! | 10 | Edit's 1×4 strip at (−90, +180, +90) and its M/V variants | Edit's solver orders 6 of 8; Fold's folds reach 4 of 8 | `case_10_…` |
+//! | 11 | A carried flap sweeping through a standing wall while the end state looks clean | Refused with the stop at the contact; the fold to the stop made; the end state passes every end-state check (only the motion sees it) | `case_11_…` |
 //!
-//! Case 11, a carried flap sweeping through a standing wall while the end
-//! state looks clean, is the motion check's (D1′), which this engine does not
-//! run yet. Case 7's walls also carry the departure rule's test.
+//! Cases 5, 8 and 10 used to be refused by the end state (the flap piercing
+//! the base, or crossing it); the motion check (D1′) now stops each where the
+//! paper first meets, with that stop's detent as the fix. Case 11 is the
+//! motion check's alone. Case 7's walls also carry the departure rule's test.
 //!
 //! Every 3D state a fold makes here is realised by the thick-layer oracle
 //! (`thick`), the one judge that is not Edit.
 
 #![cfg(feature = "kernel")]
 
+mod payload;
 mod spatial_support;
 mod support;
 mod thick;
@@ -835,6 +838,217 @@ fn case_10_edits_strip_and_its_variants() {
         [[-1, 1, 1], [-1, 1, -1], [1, -1, -1], [1, -1, 1]],
         "the variants Fold's folds reach"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Case 11: a carried flap sweeping through a standing wall
+// ---------------------------------------------------------------------------
+
+/// The spike's sheet for case 11, precreased at x = 0.7 first: the left edge
+/// folded flat to x = 0.1; the stack left of x = 0.35 raised 143.13°, so it
+/// leans over the base at 36.87° (3-4-5) out to (0.55, 0.15); the strip right
+/// of x = 0.75 standing at 90°.
+fn under_a_leaning_wall() -> SpatialState {
+    let precreased = square()
+        .precrease(&PlainFold::new(
+            x_eq(0.7),
+            Side::Positive,
+            Direction::Valley,
+        ))
+        .unwrap_or_else(|e| panic!("{e}"))
+        .state;
+    leaning_wall_on(precreased)
+}
+
+/// Case 11's leaning wall and standing strip on the flat state `flat`.
+fn leaning_wall_on(flat: State) -> SpatialState {
+    let edge = flat
+        .fold(&PlainFold::new(
+            x_eq(0.1),
+            Side::Negative,
+            Direction::Valley,
+        ))
+        .unwrap_or_else(|e| panic!("{e}"))
+        .state;
+    let lean = 180.0 - 0.6f64.atan2(0.8).to_degrees();
+    let wall_op = SpatialFold::from_plain(
+        &edge,
+        &PlainFold::new(x_eq(0.35), Side::Negative, Direction::Valley),
+        turn(lean),
+    )
+    .unwrap_or_else(|| unreachable!());
+    let wall = spatial(
+        folded(FoldParent::Flat(&edge), &wall_op, "the leaning wall"),
+        "the leaning wall",
+    );
+    let tip = at(&wall, [0.10001, 0.5]);
+    assert!(near(tip, [0.55, 0.5, 0.15], 1e-4), "{tip:?}");
+    let strip = SpatialFold::new([0.5, 0.5], x_eq(0.75), Side::Positive, Valley, turn(90.0));
+    spatial(
+        folded(FoldParent::Spatial(&wall), &strip, "the standing strip"),
+        "the standing strip",
+    )
+}
+
+/// Verdict (D1′): refused with the stop at the contact, and the fold to the
+/// stop made; the end state passes every end-state check, so only the motion
+/// sees it. The paper right of x = 0.7 turns up 90°, carrying the standing
+/// strip, which would swing over and come to lie level 0.05 up, under the
+/// leaning wall, from x = 0.45 to 0.7: a clean end state, which the gate and
+/// the thick-layer oracle accept, built here by hand. But on the way the
+/// strip passes through the wall: the wall's top edge, (0.55, 0.15), lies on
+/// the strip's face, (0.7, 0) + 0.05·(cos φ, sin φ) + s·(−sin φ, cos φ), when
+/// sin φ − cos φ = 1/3, at φ = 45° + asin(√2/6) = 58.63°, s = 0.206 of the
+/// strip's 0.25. So the fold is refused there, naming the strip and the wall,
+/// with that stop's detent as the fix; the fold to the detent is made and
+/// realised by the oracle, and one unit past the stop is refused.
+#[test]
+fn case_11_a_carried_flap_sweeping_through_a_standing_wall_is_stopped_where_it_meets_it() {
+    let state = under_a_leaning_wall();
+    let parent = FoldParent::Spatial(&state);
+    let op = SpatialFold::new([0.5, 0.5], x_eq(0.7), Side::Positive, Valley, turn(90.0));
+    let ideal = std::f64::consts::FRAC_PI_4 + (2f64.sqrt() / 6.0).asin();
+    assert!((ideal.to_degrees() - 58.63).abs() < 0.01);
+    // The wall's turn is the 3-4-5 lean to Edit's unit, so its top edge lies
+    // at (0.35 + 0.25 cos λ, 0.25 sin λ) for λ = 180° less that turn; it is
+    // on the strip's face where a cos φ + b sin φ = 0.05, (a, b) the edge
+    // less (0.7, 0).
+    let lean = std::f64::consts::PI
+        - turn(180.0 - 0.6f64.atan2(0.8).to_degrees())
+            .degrees()
+            .to_radians();
+    let (a, b) = (0.25 * lean.cos() - 0.35, 0.25 * lean.sin());
+    let met = b.atan2(a) - (0.05 / a.hypot(b)).acos();
+    assert!((met - ideal).abs() < 1e-8, "{met} vs {ideal}");
+    let stop = the_stop(parent, &op, met, "the carried strip");
+    assert!(!stop.edge_on);
+    assert_eq!(
+        stop.detent,
+        oristudio_fold::spatial::detent(stop.angle, false)
+    );
+    let strip = face(&state, [0.9, 0.5]);
+    let walls = [face(&state, [0.2, 0.5]), face(&state, [0.05, 0.5])];
+    assert_eq!(stop.faces[0], strip, "{stop:?}");
+    assert!(walls.contains(&stop.faces[1]), "{stop:?}");
+
+    let refusal = refused(parent, &op, "the carried strip at 90°");
+    assert_eq!(refusal.refusal, stop.refusal());
+    assert_eq!(refusal.code(), "fold_sweeps_through_paper");
+    assert!(
+        refusal.fixes.contains(&Fix::StopAt { turn: stop.detent }),
+        "{:?}",
+        refusal.fixes
+    );
+    let landed = folded(parent, &at_detent(&op, &stop), "to the detent");
+    assert_eq!(landed.report.carried, vec![strip]);
+    spatial(landed, "to the detent");
+    let past = SpatialFold {
+        turn: Turn::from_units(
+            (stop.angle.to_degrees() * f64::from(FoldAngle::UNITS_PER_DEGREE)).floor() as u32 + 1,
+        )
+        .unwrap_or_else(|| unreachable!()),
+        ..op.clone()
+    };
+    assert_eq!(
+        refused(parent, &past, "one unit past the stop").refusal,
+        stop.refusal()
+    );
+
+    // The end state at 90°, built by hand: the crease at x = 0.7 a valley
+    // at 90°, the paper that stays where it is. Every end-state check (Edit's
+    // gate, validity 1–8b) accepts it, and the oracle realises it.
+    let mut parts = state.parts().clone();
+    let k = parts
+        .creases
+        .iter()
+        .position(|c| {
+            c.kind == CreaseKind::Flat(Valley)
+                && c.vertices
+                    .iter()
+                    .all(|v| (parts.vertices[v.0 as usize][0] - 0.7).abs() < 1e-12)
+        })
+        .unwrap_or_else(|| panic!("no crease at x = 0.7"));
+    parts.creases[k].kind = CreaseKind::Folded(Valley);
+    let quarter = FoldAngle::from_degrees(90.0).unwrap_or_else(|| unreachable!());
+    parts.open.insert(parts.creases[k].id, quarter);
+    let base = face(&state, [0.5, 0.5]);
+    parts.root = base;
+    parts.root_pose = state.pose(base).unwrap_or_else(|| unreachable!());
+    let end = SpatialState::make(parts).unwrap_or_else(|e| panic!("the end state: {e}"));
+    realised(&end, "the end state");
+    let strip_end = at(&end, [0.99, 0.5]);
+    assert!(near(strip_end, [0.46, 0.5, 0.05], 1e-9), "{strip_end:?}");
+}
+
+/// The detent of a contact (plan, "The detent"): rounded toward the start,
+/// then one unit further back, so a stop just past a unit boundary has its
+/// detent one unit short of the boundary and a stop just short of one two
+/// units short. Case 11's sheet with the base folded on x = c, c moved by
+/// parts in 10¹² so that the strip meets the wall a thousandth of a unit past,
+/// then short of, the unit nearest case 11's stop (the contact in closed form:
+/// a cos φ + b sin φ = 0.75 − c, for (a, b) the wall's top edge less (c, 0)).
+/// Each way the fold to the detent is made and realised by the oracle, and
+/// every turn past it is refused at it: the unit between the detent and the
+/// stop, and the first unit past the stop.
+#[test]
+fn a_contact_stop_just_past_or_just_short_of_a_unit_has_its_detent_back_from_it() {
+    let lean = std::f64::consts::PI
+        - turn(180.0 - 0.6f64.atan2(0.8).to_degrees())
+            .degrees()
+            .to_radians();
+    let edge = [0.35 + 0.25 * lean.cos(), 0.25 * lean.sin()];
+    let units_of = |phi: f64| phi.to_degrees() * f64::from(FoldAngle::UNITS_PER_DEGREE);
+    let contact = |c: f64| {
+        let (a, b) = (edge[0] - c, edge[1]);
+        b.atan2(a) - ((0.75 - c) / a.hypot(b)).acos()
+    };
+    // The contact moves monotonically with c near 0.7; bisect for a target
+    // unit.
+    let line_for = |target: f64| {
+        let (mut lo, mut hi) = (0.69, 0.71);
+        let rising = contact(hi) > contact(lo);
+        let below = |c: f64| (units_of(contact(c)) < target) == rising;
+        assert!(below(lo) && !below(hi), "{target} out of reach");
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if below(mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        0.5 * (lo + hi)
+    };
+    let state = leaning_wall_on(square());
+    let parent = FoldParent::Spatial(&state);
+    let nearest = units_of(contact(0.7)).round();
+    for (case, offset, back) in [("just past", 0.001, 1.0), ("just short", -0.001, 2.0)] {
+        let target = nearest + offset;
+        let c = line_for(target);
+        let op = SpatialFold::new([0.5, 0.5], x_eq(c), Side::Positive, Valley, turn(90.0));
+        let stop = the_stop(parent, &op, contact(c), case);
+        let at = units_of(stop.angle);
+        assert!((at - target).abs() < 1e-4, "{case}: {at} vs {target}");
+        assert!(!stop.edge_on, "{case}");
+        assert_eq!(f64::from(stop.detent), nearest - back, "{case}: {stop:?}");
+        let to = |units: u32| SpatialFold {
+            turn: Turn::from_units(units).unwrap_or_else(|| unreachable!()),
+            ..op.clone()
+        };
+        spatial(
+            folded(parent, &to(stop.detent), case),
+            &format!("{case}, to the detent"),
+        );
+        for past in [stop.detent + 1, at.ceil() as u32] {
+            let refusal = refused(parent, &to(past), case);
+            assert_eq!(refusal.refusal, stop.refusal(), "{case}, {past}");
+            assert!(
+                refusal.fixes.contains(&Fix::StopAt { turn: stop.detent }),
+                "{case}, {past}: {:?}",
+                refusal.fixes
+            );
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
