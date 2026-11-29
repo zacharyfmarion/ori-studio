@@ -137,11 +137,11 @@ pub enum SpatialRefusal {
         faces: Vec<FaceId>,
     },
     /// Normalisation (D5): a flat result whose paper that stayed lies off
-    /// the table needs to know which side faces up.
-    #[error("the flat result lies off the table, and no side was given to face up")]
+    /// the table needs to know which side faces the viewer.
+    #[error("the flat result lies off the table, and no side was given to face the viewer")]
     NeedsUp,
-    /// Normalisation: the sheet point naming the face whose side faces up is
-    /// in no face.
+    /// Normalisation: the sheet point naming the face whose side faces the
+    /// viewer is in no face.
     #[error("the sheet point {point:?} is in no face")]
     UpNotInFace { point: Point },
     /// A defect, never the input's fault.

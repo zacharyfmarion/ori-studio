@@ -424,7 +424,7 @@ fn image_refused(
 /// ways (Edit's placement; the flat geometry from the root's pose), which
 /// agree to rounding, so they can differ only for paper within rounding of a
 /// bar. The table is read in the model frame itself, its up +z (plan, "The
-/// root plane's up").
+/// table's up is +z of the model frame").
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Table {
     /// The sine of Edit's angle bar.

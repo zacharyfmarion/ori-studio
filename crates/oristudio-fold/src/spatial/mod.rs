@@ -72,9 +72,10 @@
 //! a `State` through `State::make`. When the paper that stayed still (the
 //! root, which a fold keeps among the paper that stays) lies off the table,
 //! the frame is re-based so it keeps its place, its plane becomes the table,
-//! and the side the step records faces up (D5, [`Upward`]). Whether it lies
-//! on the table is asked by Edit's bars, as the 3D state asks it to find its
-//! table plane (`plane::Table`), so the two never disagree (D12).
+//! and the side the step records faces the viewer (D5, [`Upward`]): +z, or
+//! −z when the step's view is turned over. Whether it lies on the table is
+//! asked by Edit's bars, as the 3D state asks it to find its table plane
+//! (`plane::Table`), so the two never disagree (D12).
 
 mod angle;
 mod contact;

@@ -9,8 +9,9 @@
 //! (exactly as it is, for a root that never left it) and nothing moves. When
 //! it lies off the table, the frame is re-based: the paper that stayed keeps
 //! its place, its plane becomes the table, and the side of the face the step
-//! names faces up ([`Upward`], the op's `up`). Replay has no camera, so the
-//! step records that side; there is no default.
+//! names faces the viewer ([`Upward`], the op's `up`). The view is kept, so
+//! that side faces +z, or −z when the step's view is turned over. Replay has
+//! no camera, so the step records that side; there is no default.
 
 use oristudio_layer_order::LayerOrderBuilder;
 
@@ -26,7 +27,7 @@ use super::{SpatialParts, SpatialState};
 
 type Point = [f64; 2];
 
-/// Which side of a face faces up (D5's `up`).
+/// A side of a face: the one D5's `up` names to face the viewer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UpSide {
     Front,
@@ -34,8 +35,10 @@ pub enum UpSide {
 }
 
 /// For a flat result whose paper that stayed lies off the table: the side of
-/// the face at sheet point `on` that faces up once the frame is re-based —
-/// the side that faced the camera when the step was made (D5).
+/// the face at sheet point `on` that faces the viewer once the frame is
+/// re-based — the side that faced the camera when the step was made (D5).
+/// The view is kept, so that side faces +z of the model frame, or −z when
+/// the step's view is turned over (the viewer looks from −z).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Upward {
     pub on: Point,
@@ -121,14 +124,16 @@ fn laid(parts: &SpatialParts, pose: &Pose) -> Result<Isometry, SpatialRefusal> {
 }
 
 /// D5's re-base: the rotation that brings the `up` side of the face at
-/// `up.on` to face +z, the least that does, then the lift that puts the
-/// root's plane on z = 0. Returns the root's isometry in the re-based frame
-/// and the re-base itself. `geometry` is the flat geometry relative to the
-/// root.
+/// `up.on` to face the viewer, the least that does, then the lift that puts
+/// the root's plane on z = 0. The viewer looks from +z, or from −z when the
+/// step's view (`parts.view`, which the flat result keeps) is turned over.
+/// Returns the root's isometry in the re-based frame and the re-base itself.
+/// `geometry` is the flat geometry relative to the root.
 ///
 /// Paper lying level by Edit's bar (`table`) is read as lying exactly level:
-/// it is lifted, or turned over by the half-turn about x, so the turn never
-/// comes from rounding in its normal.
+/// it is lifted, or turned over by the half-turn about x when the recorded
+/// side faces away from the viewer, so the turn never comes from rounding in
+/// its normal.
 fn re_base(
     parts: &SpatialParts,
     geometry: &Geometry,
@@ -144,10 +149,17 @@ fn re_base(
     } else {
         -1.0
     };
-    let normal = parts.root_pose.rotate([0.0, 0.0, turned]);
-    let target = match up.side {
-        UpSide::Front => normal,
-        UpSide::Back => scale(normal, -1.0),
+    let front = parts.root_pose.rotate([0.0, 0.0, turned]);
+    let recorded = match up.side {
+        UpSide::Front => front,
+        UpSide::Back => scale(front, -1.0),
+    };
+    // What must come to +z: the recorded side's normal, or, with the view
+    // turned over, its opposite, so the recorded side comes to −z.
+    let target = if parts.view.flipped {
+        scale(recorded, -1.0)
+    } else {
+        recorded
     };
     let rotation = if table.level(target) {
         if target[2] > 0.0 {

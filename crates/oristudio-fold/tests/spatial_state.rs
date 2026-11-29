@@ -1593,20 +1593,29 @@ fn same_up_to(a: &State, b: &State, shift: Isometry, tolerance: f64) {
     }
 }
 
-/// D5: when the paper that stayed still lies off the table, it keeps its
-/// place, its plane becomes the table, and the side the step names faces
-/// up. The right half stands at 90° as the root; the left half is folded up
-/// flat against it. With the left half's front up, the result is the fold
-/// of the right half over the left, moved half a side; with its back up,
-/// the fold of the left over the right. Either way the re-base takes the
-/// standing half exactly to where its new pose puts it.
-#[test]
-fn when_the_paper_that_stayed_lies_off_the_table_its_plane_becomes_the_table() {
+/// D5's flat result off the table: the right half stands at 90° as the root
+/// (its front toward −x), and the left half is folded up flat against it,
+/// front to front. Returns the parts and the root's pose.
+fn folded_up_against_the_standing_half() -> (SpatialParts, Pose) {
     let standing = Pose::about_line([0.5, 0.0, 0.0], [0.0, -1.0, 0.0], 0.0, 1.0);
     let mut parts = parts_of(&creased(&[0.5], &[]), [0.75, 0.5]);
     parts.root_pose = standing;
     set_angle(&mut parts, [0.5, 0.5], V, 180.0);
     parts.order = sides(&parts, &[([0.25, 0.5], [0.75, 0.5], [-1.0, 0.0, 0.0])]);
+    (parts, standing)
+}
+
+/// D5: when the paper that stayed still lies off the table, it keeps its
+/// place, its plane becomes the table, and the side the step names faces
+/// the viewer, at +z in an unturned view. The right half stands at 90° as
+/// the root; the left half is folded up flat against it. With the left
+/// half's front up, the result is the fold of the right half over the left,
+/// moved half a side; with its back up, the fold of the left over the right.
+/// Either way the re-base takes the standing half exactly to where its new
+/// pose puts it.
+#[test]
+fn when_the_paper_that_stayed_lies_off_the_table_its_plane_becomes_the_table() {
+    let (parts, standing) = folded_up_against_the_standing_half();
     let in_3d = admitted(parts.clone(), "folded up against the standing half");
     assert_eq!(in_3d.table(), None);
     let (left, right) = (face_of(&parts, [0.25, 0.5]), face_of(&parts, [0.75, 0.5]));
@@ -1648,11 +1657,59 @@ fn when_the_paper_that_stayed_lies_off_the_table_its_plane_becomes_the_table() {
             "the paper that stayed is still the root"
         );
         assert_eq!(flat.front_up(left), Some(side == UpSide::Front));
+        assert_eq!(flat.seen_front_up(left), Some(side == UpSide::Front));
         // The standing half keeps its place: the re-base takes its old pose
         // to its new one.
         let new = Pose::embed(&flat.isometry(right).unwrap_or_default());
         let points = [[0.6, 0.1], [0.9, 0.8], [0.5, 1.0]];
         assert!(rebase.compose(&standing).distance_on(&new, points) < 1e-15);
+        let direct = fold(&square(), &all(x_eq(0.5), moving, Valley)).state;
+        same_up_to(&flat, &direct, shift, 1e-12);
+    }
+}
+
+/// D5 with the step's view turned over: `up` names the side that faces the
+/// viewer, who now looks from −z, so that side comes to −z (plan, "Document
+/// and compatibility": `up`). The state of the test above, seen turned over:
+/// with the left half's front recorded, the result is the fold of the left
+/// half over the right, moved half a side (what the unturned view gives for
+/// its back); with its back, the fold of the right over the left. The view
+/// is kept, and the standing half keeps its place.
+#[test]
+fn with_the_view_turned_over_the_recorded_side_comes_to_minus_z() {
+    let (mut parts, standing) = folded_up_against_the_standing_half();
+    parts.view = parts.view.turned_over();
+    let (left, right) = (face_of(&parts, [0.25, 0.5]), face_of(&parts, [0.75, 0.5]));
+    let shift = Isometry([1.0, 0.0, -0.5, 0.0, 1.0, 0.0]);
+    for (side, moving) in [(UpSide::Front, [0.0, 0.5]), (UpSide::Back, [1.0, 0.5])] {
+        let up = Upward {
+            on: [0.25, 0.5],
+            side,
+        };
+        let case = format!("turned over, up {side:?}");
+        let (flat, rebase) = flat_of(
+            parts
+                .clone()
+                .normalise(Some(up))
+                .unwrap_or_else(|e| panic!("{case}: {e}")),
+            &case,
+        );
+        let rebase = rebase.unwrap_or_else(|| panic!("{case}: not re-based"));
+        assert_eq!(flat.view(), parts.view, "{case}: the view is kept");
+        assert_eq!(flat.root(), right, "{case}");
+        // The recorded side faces −z, which is toward the viewer.
+        assert_eq!(flat.front_up(left), Some(side == UpSide::Back), "{case}");
+        assert_eq!(
+            flat.seen_front_up(left),
+            Some(side == UpSide::Front),
+            "{case}"
+        );
+        let new = Pose::embed(&flat.isometry(right).unwrap_or_default());
+        let points = [[0.6, 0.1], [0.9, 0.8], [0.5, 1.0]];
+        assert!(
+            rebase.compose(&standing).distance_on(&new, points) < 1e-15,
+            "{case}"
+        );
         let direct = fold(&square(), &all(x_eq(0.5), moving, Valley)).state;
         same_up_to(&flat, &direct, shift, 1e-12);
     }
@@ -1740,4 +1797,62 @@ fn paper_lying_level_off_the_table_is_turned_over_about_x() {
         );
         same_up_to(&state, &folded, Isometry::IDENTITY, 1e-8);
     }
+}
+
+/// The level arm with the step's view turned over: the recorded side comes
+/// to −z, toward the viewer, so paper is turned over about x only when that
+/// side faces +z. The square folded in half and lifted 0.5, its root's front
+/// recorded: lying face down, tilted by 1e-9 rad about y or not, it is only
+/// lifted; lying face up, it is turned over about x. All three land one flat
+/// state, the root's front toward the viewer.
+#[test]
+fn seen_turned_over_level_paper_is_turned_only_when_its_recorded_side_faces_plus_z() {
+    let folded = fold(&square(), &all(x_eq(0.5), [1.0, 0.5], Valley)).state;
+    let half_turn = Pose::about_line([0.0; 3], [1.0, 0.0, 0.0], -1.0, 0.0);
+    let face_up = Pose {
+        t: [0.0, 0.0, 0.5],
+        ..Pose::IDENTITY
+    };
+    let face_down = Pose {
+        t: [0.0, 0.0, 0.5],
+        ..half_turn
+    };
+    let (sin, cos) = 1e-9f64.sin_cos();
+    let tilt = Pose::about_line([0.0, 0.0, 0.5], [0.0, 1.0, 0.0], cos, sin);
+    let up = Upward {
+        on: folded
+            .face_witness(folded.root())
+            .unwrap_or_else(|| unreachable!()),
+        side: UpSide::Front,
+    };
+    let mut landed = Vec::new();
+    for (root_pose, turn, case) in [
+        (face_down, Pose::IDENTITY, "face down"),
+        (
+            tilt.compose(&face_down),
+            Pose::IDENTITY,
+            "face down, tilted by 1e-9 rad",
+        ),
+        (face_up, half_turn, "face up"),
+    ] {
+        let mut parts = SpatialParts::from_state(&folded);
+        parts.view = parts.view.turned_over();
+        parts.root_pose = root_pose;
+        let normalised = parts
+            .normalise(Some(up))
+            .unwrap_or_else(|e| panic!("{case}: {e}"));
+        let (state, rebase) = flat_of(normalised, case);
+        let rebase = rebase.unwrap_or_else(|| panic!("{case}: not re-based"));
+        assert_eq!(rebase.r, turn.r, "{case}: the turn");
+        assert!(state.view().flipped, "{case}: the view is kept");
+        assert_eq!(state.front_up(state.root()), Some(false), "{case}");
+        assert_eq!(state.seen_front_up(state.root()), Some(true), "{case}");
+        landed.push(state);
+    }
+    assert_eq!(
+        landed[2].parts(),
+        landed[0].parts(),
+        "turned or only lifted"
+    );
+    same_up_to(&landed[1], &landed[0], Isometry::IDENTITY, 1e-8);
 }
