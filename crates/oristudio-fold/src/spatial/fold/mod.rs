@@ -73,6 +73,7 @@
 mod land;
 mod moving;
 mod parent;
+mod standing;
 mod sweep;
 mod turn;
 
@@ -537,29 +538,15 @@ fn crease_fold_on<L: Layers>(
     target: i64,
 ) -> Result<SpatialFold, SpatialRefused> {
     let parts: &SpatialParts = &parent.parts;
-    let reference = layers.face_named(on)?;
-    let k = crease_through(parts, at).ok_or(SpatialRefusal::CreaseNotFound { point: at })?;
-    let crease = &parts.creases[k];
-    let faces = parent
-        .topology
-        .crease_faces
-        .get(k)
-        .ok_or_else(|| internal(format!("crease {} has no faces", crease.id)))?;
-    // The crease's line in Π, through its faces in Π.
-    let m = faces
-        .iter()
-        .copied()
-        .find(|&f| layers.contains(f))
-        .ok_or(FoldRefusal::NotInPlane { point: at })?;
-    let iso = layers.isometries()[m];
-    let [a, b] = crease
-        .vertices
-        .map(|v| iso.apply(parts.vertices[v.index()]));
-    let line = Line::from_points(a, b)
-        .ok_or_else(|| internal(format!("crease {} has no length", crease.id)))?;
-    let on_image = layers.isometries()[reference].apply(on);
-    let side =
-        Side::of_point(&line, on_image).ok_or(FoldRefusal::SeedNotOnMovingSide { point: on })?;
+    let located = standing::locate(parent, layers, on, at)?;
+    let standing::Located {
+        crease,
+        faces,
+        line,
+        side,
+        reference,
+        ..
+    } = located;
     let full = i64::from(FoldAngle::FULL_UNITS);
     let from =
         signed_units(crease, &parts.open).ok_or(SpatialRefusal::CreaseNotFound { point: at })?;
@@ -577,16 +564,9 @@ fn crease_fold_on<L: Layers>(
         .and_then(Turn::from_units)
         .ok_or(SpatialRefusal::InvalidTurn { units: delta })?;
 
-    // The flap clicked: the flap of Π's moving side that holds the reference
-    // face, rule (i)'s component, which no direction changes. The crease's
-    // face in it is the one that turns.
-    let images: Vec<Option<Point>> = (0..parts.vertices.len())
-        .map(|v| layers.vertex_image(VertexId(v as u32)))
-        .collect();
-    let classified = line::classify_in_plane(&images, Axis::new(&line, side))?;
-    let flaps = closure::moving_side(layers, &classified)?;
-    let flap_of = |f: usize| flaps.flap_of.get(f).copied().flatten();
-    let flap = flap_of(reference).ok_or(FoldRefusal::SeedNotOnMovingSide { point: on })?;
+    // The flap clicked (`standing::turning`). The crease's face in it is the
+    // one that turns.
+    let turning = standing::turning(parent, layers, &located)?;
     let not_hinge = || SpatialRefusal::CreaseNotHinge {
         edge: crease.id,
         point: on,
@@ -594,7 +574,7 @@ fn crease_fold_on<L: Layers>(
     let in_flap: Vec<usize> = faces
         .iter()
         .copied()
-        .filter(|&f| flap_of(f) == Some(flap))
+        .filter(|&f| turning.flap_of(f) == Some(turning.flap))
         .collect();
     let [mover] = in_flap[..] else {
         return Err(not_hinge().into());
@@ -606,7 +586,7 @@ fn crease_fold_on<L: Layers>(
     let frame = parent
         .frame(plane)
         .ok_or_else(|| internal(format!("plane {plane} has no frame")))?;
-    let up_turn = TurnLine::new(&frame, &classified.axis, true, turn)?;
+    let up_turn = TurnLine::new(&frame, &turning.classified.axis, true, turn)?;
     let d = ring_direction(&parts.faces, &parts.vertices, crease, mover)
         .ok_or_else(|| internal(format!("crease {} is on no ring", crease.id)))?;
     let along = dot(up_turn.axis, parent.poses[mover].rotate(lift(d)));
