@@ -77,7 +77,7 @@ import { pickStepPictures } from './upload/addStepPictures';
 import { drawnLinesUntracked, needsPose } from './capture/linkStatus';
 import { simulatedSaveNow } from './capture/openLinkedPose';
 import { lightingChanged } from './pictures/lighting';
-import { lacksPaperFaces } from './capture/stepPaperFaces';
+import { lacksPaperFaces, lacksXRayCreases } from './capture/stepPaperFaces';
 import { outOfDate } from './zoom/areaStatus';
 import { runEnlargedUpdate } from './zoom/updateEnlargedToast';
 import { areaStepOf, stepAreas } from './zoom/zoomActions';
@@ -205,6 +205,7 @@ export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAct
       breakBefore: step.breakBefore,
       lightingChanged: lightingChanged(step, diagram.style),
       facesMissing: lacksPaperFaces(step),
+      creasesMissing: lacksXRayCreases(step),
       drawnLinesUntracked: drawnLinesUntracked(step, oristudioCpDocument?.document ?? null),
       capturing: Object.hasOwn(diagramCaptures, stepId),
       patternOpen: oristudioCpDocument !== null,
@@ -444,6 +445,7 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
     step && state.diagram ? lightingChanged(step, state.diagram.style) : false
   );
   const facesMissing = step ? lacksPaperFaces(step) : false;
+  const creasesMissing = step ? lacksXRayCreases(step) : false;
   const pattern = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
   const untracked = step ? drawnLinesUntracked(step, pattern) : false;
   const style = useWorkspaceStore((state) => state.diagram?.style);
@@ -485,6 +487,7 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
               breakBefore,
               lightingChanged: relight,
               facesMissing,
+              creasesMissing,
               drawnLinesUntracked: untracked,
               capturing,
               patternOpen,
@@ -515,6 +518,7 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
       breakBefore,
       relight,
       facesMissing,
+      creasesMissing,
       untracked,
       capturing,
       patternOpen,

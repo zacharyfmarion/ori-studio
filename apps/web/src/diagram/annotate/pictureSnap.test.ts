@@ -8,6 +8,7 @@ import { annotationSnapPoints, pictureSnapTarget } from './pictureSnap';
 import { annotation, FLAT, IN_3D, NO_ASSETS, sceneStep, uploadStep } from './pictureSnap.fixtures';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { stackedStep } from '../xray/xray.fixtures';
+import { defaultSpreadStep } from '../zoom/zoom.fixtures';
 
 const crease = (a: ScenePoint, b: ScenePoint) => line('diagram-valley', a, b);
 
@@ -370,6 +371,24 @@ describe('snapping inside an x-ray’s window (Revision 3, R3-22 B)', () => {
     // The top face's corner (0.2, 0.2) is nearer, inside the window and taken away; the paper's corner is outside it.
     expect(pictureSnapTarget(step, NO_ASSETS, [0.12, 0.12], 0.2)).toMatchObject({ at: [0.2, 0.2] });
     expect(pictureSnapTarget(step, NO_ASSETS, [0.12, 0.12], 0.2, { annotations: [xray] })).toMatchObject({ at: [0, 0] });
+  });
+
+  it('snaps to the creases a window draws on the face it shows: a crease’s end, and where a line crosses it (R3-16b B)', () => {
+    // A Default spread's fold in half, its buried half's crease drawn at x = 0.18 from y = 0.28 down to its edge.
+    const spread = defaultSpreadStep({ creases: [[1, 20, 30, 20, 48, 2]] });
+    const window: KnownDiagramAnnotation = { id: 'xray', kind: 'x-ray', from: [0.25, 0.25], to: [0.25, 0.25], radius: 0.15, depth: 1 };
+    // Its end, inside the window: no point of the picture, a target once the window shows the face it is on.
+    expect(pictureSnapTarget(spread, NO_ASSETS, [0.185, 0.285], 0.02)).toBeNull();
+    expect(pictureSnapTarget(spread, NO_ASSETS, [0.185, 0.285], 0.02, { annotations: [window] })).toEqual({
+      at: [expect.closeTo(0.18, 9), expect.closeTo(0.28, 9)],
+      kind: 'vertex',
+    });
+    // A line drawn across it in the window snaps where the two cross.
+    const across: KnownDiagramAnnotation = { id: 'across', kind: 'valley-line', from: [0.1, 0.35], to: [0.3, 0.35] };
+    expect(pictureSnapTarget(spread, NO_ASSETS, [0.185, 0.355], 0.02, { annotations: [across, window] })).toEqual({
+      at: [expect.closeTo(0.18, 9), expect.closeTo(0.35, 9)],
+      kind: 'crossing',
+    });
   });
 
   it('leaves the picture’s targets outside every window as they were', () => {
