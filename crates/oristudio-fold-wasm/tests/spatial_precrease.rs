@@ -10,6 +10,8 @@
 //!   state in that face's plane: its new crease at 0°, or its marks, every
 //!   open crease as it stood; its step has a summary and no flat picture,
 //!   and lands the same state again;
+//! - along the raised half's hinge, picked as a crease, it sets the hinge
+//!   back as it stood;
 //! - on the table beside a raised flap it creases the table;
 //! - spelled for flat paper (no `on`), or along an axiom line, it needs flat
 //!   paper (`placed_parent`); a model line is the caller's mistake; a pick
@@ -186,6 +188,45 @@ fn a_precrease_on_a_raised_plane_lands_3d_with_its_crease_at_0() {
             .unwrap_or_else(|e| panic!("{e}")),
     );
     assert_eq!(summarised["summary"]["diff"]["marks_added"], json!(1));
+}
+
+/// A precrease along the standing half's hinge, picked as a crease: its
+/// fold turns the hinge from 90°, and the precrease sets it back as it
+/// stood, so the state is the parent's paper, pose and order again. A valley
+/// would turn the half down through the base: refused as its fold is, the
+/// other way offered.
+#[test]
+fn a_precrease_along_a_standing_hinge_leaves_it_standing() {
+    let mut bridge = Bridge::new();
+    let (_, raised) = raised(&mut bridge);
+    let along = |direction: &str| {
+        json!({
+            "kind": "precrease",
+            "line": { "via": "crease", "at": [0.5, 0.5] },
+            "moving": [0.75, 0.5],
+            "seed": { "scope": "all" },
+            "direction": direction,
+            "on": STANDING
+        })
+    };
+    let landed = applied(&mut bridge, raised, along("mountain"));
+    assert_eq!(keys(&bridge, landed.state), keys(&bridge, raised));
+    let summary = json_of(&landed.summary);
+    assert_eq!(summary["spatial"], json!(true), "{summary}");
+    assert_eq!(summary["step"], json!(2), "{summary}");
+    assert_eq!(json_of(&landed.spatial)["hinges"], json!([]));
+
+    let refusal = refused(&mut bridge, raised, along("valley"));
+    assert_eq!(
+        refusal["refusal"]["code"],
+        json!("fold_sweeps_through_paper"),
+        "{refusal}"
+    );
+    assert_eq!(
+        refusal["fixes"],
+        json!([{ "fix": "opposite_direction" }]),
+        "{refusal}"
+    );
 }
 
 #[test]

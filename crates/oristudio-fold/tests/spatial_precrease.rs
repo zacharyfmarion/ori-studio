@@ -10,13 +10,20 @@
 //!   part of it, it creases what the fold there would crease, at 0° or as
 //!   marks, and leaves every face where it lay; each result passes Edit's
 //!   gate again and the thick-layer oracle realises it;
+//! - along a crease that stands (a hinge at 90°) or lies folded flat in a
+//!   raised plane, it sets the crease back as it stood, letter and angle;
+//! - across two layers of a raised plane, the faces it splits keep the
+//!   parent's order; paper its fold carries off the plane is back where it
+//!   was; over a crease at 0°, the crease remembers the precrease's letter
+//!   where it runs;
 //! - a precrease the fold could not make is refused as that fold is, with no
 //!   stop part way;
 //! - a seed, a depth pick, an extent's point or a line's point on paper off
 //!   the plane is refused `not_in_plane`;
 //! - a plane's landmarks are its own paper's, in its frame, seen from the
 //!   side asked, with the Divide-line marks that lie on it;
-//! - a plane's cross-section and depth picks are its own stack's;
+//! - a plane's cross-section and depth picks are its own stack's, the depth
+//!   counted from the side the fold turns toward;
 //! - on flat paper read in 3D, the precrease lands the flat precrease's
 //!   state.
 
@@ -178,6 +185,152 @@ fn a_precrease_across_a_standing_flap_creases_it_and_leaves_it_standing() {
         );
         assert_eq!(child.parts().step, parent.parts().step + 1);
     }
+}
+
+/// The creases of `state` whose sheet ends both lie on the sheet line
+/// x = `x`, bottom first, with their kinds.
+fn creases_on(state: &SpatialState, x: f64) -> Vec<([Point; 2], CreaseKind)> {
+    let mut found: Vec<([Point; 2], CreaseKind)> = state
+        .parts()
+        .creases
+        .iter()
+        .filter(|c| c.kind != CreaseKind::Border)
+        .map(|c| {
+            let mut ends = c.vertices.map(|v| state.parts().vertices[v.0 as usize]);
+            ends.sort_by(|a, b| a[1].total_cmp(&b[1]));
+            (ends, c.kind)
+        })
+        .filter(|(ends, _)| ends.iter().all(|p| (p[0] - x).abs() < 1e-9))
+        .collect();
+    found.sort_by(|a, b| a.0[0][1].total_cmp(&b.0[0][1]));
+    found
+}
+
+#[test]
+fn a_precrease_across_a_flap_standing_at_any_angle_leaves_it_there() {
+    for degrees in [45.0, 135.0] {
+        let parent = raised_strip(0.75, true, Valley, degrees);
+        for letter in [Valley, Mountain] {
+            let case = format!("across a strip at {degrees}°, {letter:?}");
+            let child = precreased(&parent, &across_the_strip(&parent, letter), &WHOLE, &case);
+            in_place(&parent, &child, &case);
+            assert_eq!(child.parts().open, parent.parts().open, "{case}");
+            assert_eq!(
+                new_creases(&parent, &child),
+                vec![([[0.9, 0.0], [0.9, 1.0]], CreaseKind::Flat(letter))],
+                "{case}"
+            );
+        }
+    }
+}
+
+/// A precrease along the strip's hinge, which stands at 90°: its fold
+/// turns the hinge from where it stands, by a full turn, and the precrease
+/// sets it back as it stood, letter and angle, every face where it lay. In
+/// the strip's plane the strip moves, in the table's the base; a mountain on
+/// either face's front turns its paper away from the other's, and lands; a
+/// valley turns it through the other's, and is refused as its fold is, with
+/// the other way offered.
+#[test]
+fn a_precrease_along_a_standing_hinge_leaves_it_standing() {
+    let parent = standing_quarter();
+    let hinge = the_open_crease(&parent);
+    for (on, moving) in [(STRIP, [0.8, 0.5]), (BASE, [0.3, 0.5])] {
+        let case = format!("along the hinge, in the plane of {on:?}");
+        let line = plane_line(
+            FoldParent::Spatial(&parent),
+            on,
+            [0.75, 0.2],
+            [0.75, 0.8],
+            moving,
+        );
+        let mountain = SpatialFold::new(on, line.0, line.1, Mountain, Turn::FULL);
+        // The fold turns the hinge, from 90° as it stands.
+        let fold = folded(FoldParent::Spatial(&parent), &mountain, &case);
+        assert_eq!(fold.report.hinges.len(), 1, "{case}");
+        assert_eq!(fold.report.hinges[0].edge, hinge, "{case}");
+        assert_eq!(fold.report.hinges[0].from, units(90.0), "{case}");
+
+        let folded = parent
+            .precrease(&mountain, &WHOLE)
+            .unwrap_or_else(|e| panic!("{case}: {e} {:?}", e.fixes));
+        let report = folded.report.clone();
+        let child = spatial(folded, &case);
+        assert!(SpatialState::make(child.parts().clone()).is_ok(), "{case}");
+        in_place(&parent, &child, &case);
+        // Nothing new: the hinge stands as it did, a valley at 90°.
+        assert_eq!(child.parts().open, parent.parts().open, "{case}");
+        assert_eq!(child.parts().creases, parent.parts().creases, "{case}");
+        assert_eq!(child.parts().faces, parent.parts().faces, "{case}");
+        assert_eq!(child.parts().step, parent.parts().step + 1, "{case}");
+        assert!(report.hinges.is_empty(), "{case}");
+        assert!(report.fold.created.is_empty(), "{case}");
+        assert!(report.fold.unfolded.is_empty(), "{case}");
+        assert!(report.fold.refolded.is_empty(), "{case}");
+
+        let valley = SpatialFold {
+            letter: Valley,
+            ..mountain
+        };
+        let refused = precrease_refused(&parent, &valley, &WHOLE);
+        assert_eq!(refused.code(), "fold_sweeps_through_paper", "{case}");
+        assert_eq!(refused.fixes, vec![Fix::OppositeDirection], "{case}");
+    }
+}
+
+/// A precrease along a crease folded flat in a raised plane, the standing
+/// book's spine (a mountain at 180° on the inner layer's front), the outer
+/// layer picked: its fold opens the spine by a full turn, turning the outer
+/// layer away from the inner one's back (a mountain on the inner one's
+/// front), and the precrease folds it back, as it lay. The other way would
+/// fold the outer layer through the inner one, which it must take along.
+#[test]
+fn a_precrease_along_a_crease_folded_flat_in_a_raised_plane_leaves_it_folded() {
+    let parent = standing_book();
+    let inner = [0.6, 0.5];
+    let outer = [0.9, 0.5];
+    let line = plane_line(
+        FoldParent::Spatial(&parent),
+        inner,
+        [0.75, 0.2],
+        [0.75, 0.8],
+        inner,
+    );
+    let spine = creases_on(&parent, 0.75);
+    assert_eq!(spine.len(), 1, "{spine:?}");
+    assert_eq!(spine[0].1, CreaseKind::Folded(Mountain));
+    let opens = SpatialFold::new(inner, line.0, line.1, Mountain, Turn::FULL)
+        .with_seed(Seed::Flaps { at: vec![outer] });
+    let fold = folded(FoldParent::Spatial(&parent), &opens, "the spine opened");
+    assert_eq!(fold.report.hinges.len(), 1);
+    assert_eq!(
+        fold.report.hinges[0].from.unsigned_abs(),
+        units(180.0).unsigned_abs()
+    );
+    assert_eq!(fold.report.hinges[0].to, 0);
+
+    let child = precreased(&parent, &opens, &WHOLE, "along the spine");
+    in_place(&parent, &child, "along the spine");
+    assert_eq!(child.parts().open, parent.parts().open);
+    assert_eq!(child.parts().creases, parent.parts().creases);
+    assert_eq!(child.parts().order, parent.parts().order);
+
+    let through = SpatialFold {
+        letter: Valley,
+        ..opens
+    };
+    let refused = precrease_refused(&parent, &through, &WHOLE);
+    // The inner layer lies in the way, so the closure takes it too.
+    assert_eq!(refused.code(), "nothing_stays", "{refused}");
+    assert!(
+        !refused
+            .fixes
+            .iter()
+            .any(|f| matches!(f, Fix::StopAt { .. })),
+        "{refused}: {:?}",
+        refused.fixes
+    );
+    assert!(refused.fixes.contains(&Fix::OppositeDirection), "{refused}");
 }
 
 #[test]
@@ -605,6 +758,283 @@ fn two_layers_of_a_standing_flap_are_seen_from_the_side_asked() {
         let folded = folded(FoldParent::Spatial(&state), &seeded, "a depth");
         assert_eq!(folded.report.fold.analysis.moving, choice.moving);
     }
+}
+
+/// Three layers standing in one plane: the square's right half folded over
+/// its left (a valley along x = 0.5), that layer's tip folded back over it
+/// (a valley along model x = 0.25, sheet x = 0.75), then everything right
+/// of model x = 0.3 raised to 90°. In the raised plane, along the left
+/// layer's front (toward the base), they lie left (sheet 0.3 to 0.5), right
+/// (0.5 to 0.7), tip (0.8 to 1); the left and right layers are joined along
+/// the plane's top edge, the old crease at x = 0.5; the tip is joined to
+/// nothing in the plane.
+fn standing_three() -> SpatialState {
+    let book = square()
+        .fold(&PlainFold::new(
+            x_eq(0.5),
+            Side::Positive,
+            Direction::Valley,
+        ))
+        .unwrap_or_else(|e| panic!("{e}"))
+        .state;
+    let tipped = book
+        .fold(
+            &PlainFold::new(x_eq(0.25), Side::Negative, Direction::Valley).with_seed(Seed::Flaps {
+                at: vec![[0.9, 0.5]],
+            }),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+        .state;
+    let on = [0.4, 0.5];
+    let line = plane_line(
+        FoldParent::Flat(&tipped),
+        on,
+        [0.3, 0.2],
+        [0.3, 0.8],
+        [0.4, 0.5],
+    );
+    let op = SpatialFold::new(on, line.0, line.1, Valley, turn(90.0));
+    spatial(
+        folded(FoldParent::Flat(&tipped), &op, "three layers raised"),
+        "three layers raised",
+    )
+}
+
+/// The depth picker of a raised plane counts its layers from the side the
+/// fold turns toward, as the fold's own depth seed does. In three layers
+/// whose two on one side are joined on the moving side, the two ways give
+/// different choices: a valley on the left layer's front takes the tip
+/// first, alone, then the rest together; a mountain takes the left layer
+/// first, and with it the right one it is joined to, then the tip.
+#[test]
+fn a_raised_planes_depth_picker_counts_from_the_side_the_fold_turns_toward() {
+    let state = standing_three();
+    let left = [0.48, 0.5];
+    let (left_face, right_face, tip_face) = (
+        face(&state, left),
+        face(&state, [0.55, 0.5]),
+        face(&state, [0.95, 0.5]),
+    );
+    let plane = state.plane_of()[position(&state, left)];
+    for f in [right_face, tip_face] {
+        let at = state.face_position(f).unwrap_or_else(|| unreachable!());
+        assert_eq!(state.plane_of()[at], plane, "{f} stands in the plane");
+    }
+    let sorted = |mut faces: Vec<_>| {
+        faces.sort_unstable();
+        faces
+    };
+    let all = sorted(vec![left_face, right_face, tip_face]);
+    // Across the plane, parallel to its hinge, the top edge's side moving.
+    let line = plane_line(
+        FoldParent::Spatial(&state),
+        left,
+        [0.45, 0.2],
+        [0.45, 0.8],
+        left,
+    );
+    for (letter, expected) in [
+        (
+            Valley,
+            vec![((1, 1), vec![tip_face]), ((2, 3), all.clone())],
+        ),
+        (
+            Mountain,
+            vec![
+                ((1, 2), sorted(vec![left_face, right_face])),
+                ((3, 3), all.clone()),
+            ],
+        ),
+    ] {
+        let op = SpatialFold::new(left, line.0, line.1, letter, Turn::FULL);
+        let choices = state
+            .plane_depth_choices(&op, left)
+            .unwrap_or_else(|e| panic!("{letter:?}: {e}"));
+        let got: Vec<_> = choices
+            .iter()
+            .map(|c| ((c.layers, c.through), c.moving.clone()))
+            .collect();
+        assert_eq!(got, expected, "{letter:?}");
+        // Every depth a choice spans is what the fold seeded there moves.
+        for choice in &choices {
+            for depth in choice.layers..=choice.through {
+                let seeded = SpatialFold::new(left, line.0, line.1, letter, turn(90.0)).with_seed(
+                    Seed::Depth {
+                        at: left,
+                        layers: depth,
+                    },
+                );
+                let fold = folded(FoldParent::Spatial(&state), &seeded, "a depth");
+                assert_eq!(
+                    fold.report.fold.analysis.moving, choice.moving,
+                    "{letter:?} at depth {depth}"
+                );
+            }
+        }
+    }
+}
+
+/// A precrease in a raised plane of two layers, across the standing book:
+/// the fold creases both, and the split faces keep the parent's order,
+/// read in the plane. A mountain on the inner layer's front turns the
+/// book's top away from the base and lands; a valley turns it down into
+/// the table. A pinch marks both layers, with the letters the whole line
+/// leaves.
+#[test]
+fn a_precrease_across_two_layers_of_a_raised_plane_keeps_their_order() {
+    let parent = standing_book();
+    let inner = [0.6, 0.5];
+    let line = plane_line(
+        FoldParent::Spatial(&parent),
+        inner,
+        [0.6, 0.2],
+        [0.6, 0.8],
+        [0.7, 0.5],
+    );
+    let mountain = SpatialFold::new(inner, line.0, line.1, Mountain, Turn::FULL);
+    let child = precreased(&parent, &mountain, &WHOLE, "across the book");
+    in_place(&parent, &child, "across the book");
+    assert_eq!(child.parts().open, parent.parts().open);
+    // Each layer creased where the line crosses it: the outer one, folded
+    // behind, with the other letter.
+    let mut made = new_creases(&parent, &child);
+    made.sort_by(|a, b| a.0[0][0].total_cmp(&b.0[0][0]));
+    assert_eq!(
+        made,
+        vec![
+            ([[0.6, 0.0], [0.6, 1.0]], CreaseKind::Flat(Mountain)),
+            ([[0.9, 0.0], [0.9, 1.0]], CreaseKind::Flat(Valley)),
+        ]
+    );
+    // The two layers overlap on both sides of the line now, each pair on
+    // the side the parent had: the inner layer toward the base.
+    let pairs = |state: &SpatialState| {
+        state
+            .plane_view_of(face(state, [0.55, 0.5]))
+            .unwrap_or_else(|| unreachable!())
+            .order()
+            .len()
+    };
+    assert_eq!((pairs(&parent), pairs(&child)), (1, 2));
+    let toward_base = [-1.0, 0.0, 0.0];
+    for (a, b) in [([0.55, 0.5], [0.95, 0.5]), ([0.7, 0.5], [0.8, 0.5])] {
+        assert!(
+            lies_toward(&child, face(&child, a), face(&child, b), toward_base),
+            "{a:?} over {b:?}"
+        );
+    }
+
+    let valley = SpatialFold {
+        letter: Valley,
+        ..mountain.clone()
+    };
+    let refused = precrease_refused(&parent, &valley, &WHOLE);
+    assert_eq!(refused.code(), "fold_sweeps_through_paper", "{refused}");
+    assert_eq!(refused.fixes, vec![Fix::OppositeDirection]);
+
+    let pinch = Extent::Pinch {
+        at: [0.6, 0.5],
+        length: 0.1,
+    };
+    let pinched = precreased(&parent, &mountain, &pinch, "a pinch across the book");
+    in_place(&parent, &pinched, "a pinch across the book");
+    let mut marks: Vec<_> = pinched
+        .parts()
+        .marks
+        .iter()
+        .map(|m| (m.a[0].min(m.b[0]), m.letter))
+        .collect();
+    marks.sort_by(|a, b| a.0.total_cmp(&b.0));
+    assert_eq!(marks.len(), 2, "{marks:?}");
+    assert!((marks[0].0 - 0.6).abs() < 1e-9 && (marks[1].0 - 0.9).abs() < 1e-9);
+    assert_eq!((marks[0].1, marks[1].1), (Mountain, Valley));
+}
+
+/// A whole precrease whose fold carries paper off its plane: the table's
+/// right part, with the strip hanging below it, folds up and over and
+/// back, and the strip hangs as it did. The other way would turn the strip
+/// through the table.
+#[test]
+fn a_precrease_that_carries_paper_off_its_plane_leaves_it_where_it_was() {
+    let parent = raised_strip(0.75, true, Mountain, 90.0);
+    let line = plane_line(
+        FoldParent::Spatial(&parent),
+        BASE,
+        [0.5, 0.2],
+        [0.5, 0.8],
+        [0.6, 0.5],
+    );
+    let op = SpatialFold::new(BASE, line.0, line.1, Valley, Turn::FULL);
+    let folded = parent
+        .precrease(&op, &WHOLE)
+        .unwrap_or_else(|e| panic!("{e} {:?}", e.fixes));
+    assert_eq!(folded.report.carried, vec![face(&parent, STRIP)]);
+    let child = spatial(folded, "the strip carried");
+    assert!(SpatialState::make(child.parts().clone()).is_ok());
+    in_place(&parent, &child, "the strip carried");
+    assert_eq!(child.parts().open, parent.parts().open);
+    assert_eq!(
+        new_creases(&parent, &child),
+        vec![([[0.5, 0.0], [0.5, 1.0]], CreaseKind::Flat(Valley))]
+    );
+    let other = SpatialFold {
+        letter: Mountain,
+        ..op
+    };
+    assert_eq!(
+        precrease_refused(&parent, &other, &WHOLE).code(),
+        "fold_sweeps_through_paper"
+    );
+}
+
+/// Over a crease already made at 0°: a pinch of the other letter cuts it,
+/// the pinch's piece remembering the new letter; a whole precrease of the
+/// other letter makes the whole crease remember it.
+#[test]
+fn a_precrease_over_a_crease_at_0_remembers_its_own_letter() {
+    let parent = precreased(
+        &standing_quarter(),
+        &across_the_strip(&standing_quarter(), Valley),
+        &WHOLE,
+        "a valley at 0°",
+    );
+    assert_eq!(
+        creases_on(&parent, 0.9)
+            .iter()
+            .map(|c| c.1)
+            .collect::<Vec<_>>(),
+        vec![CreaseKind::Flat(Valley)]
+    );
+    let mountain = across_the_strip(&parent, Mountain);
+    let pinch = Extent::Pinch {
+        at: [0.9, 0.5],
+        length: 0.1,
+    };
+    let pinched = precreased(&parent, &mountain, &pinch, "a mountain pinch over it");
+    in_place(&parent, &pinched, "a mountain pinch over it");
+    let pieces = creases_on(&pinched, 0.9);
+    let kinds: Vec<_> = pieces.iter().map(|c| c.1).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            CreaseKind::Flat(Valley),
+            CreaseKind::Flat(Mountain),
+            CreaseKind::Flat(Valley)
+        ],
+        "{pieces:?}"
+    );
+    assert!(close(pieces[1].0[0], [0.9, 0.45]) && close(pieces[1].0[1], [0.9, 0.55]));
+
+    let whole = precreased(&parent, &mountain, &WHOLE, "a whole mountain over it");
+    in_place(&parent, &whole, "a whole mountain over it");
+    assert_eq!(
+        creases_on(&whole, 0.9)
+            .iter()
+            .map(|c| c.1)
+            .collect::<Vec<_>>(),
+        vec![CreaseKind::Flat(Mountain)]
+    );
+    assert_eq!(whole.parts().open, parent.parts().open);
 }
 
 #[test]

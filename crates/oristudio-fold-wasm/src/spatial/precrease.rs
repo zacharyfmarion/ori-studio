@@ -23,7 +23,10 @@
 
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold::spatial::PlaneLandmarks;
-use oristudio_fold::{Direction, FoldLanding, Letter, SpatialFolded, SpatialState};
+use oristudio_fold::{
+    Direction, FoldLanding, FoldRefusal, Letter, SpatialFolded, SpatialRefusal, SpatialRefused,
+    SpatialState,
+};
 use wasm_bindgen::prelude::*;
 
 use super::placed_fold;
@@ -81,7 +84,8 @@ impl Bridge {
     /// paper's: paper of another plane in front of it is the 3D pane's to
     /// judge, by its camera (Phase 2). A flat state's landmarks are
     /// [`Bridge::landmarks`]'; asked here of one, or with an `on` inside no
-    /// face, it is the caller's mistake.
+    /// face, it is the caller's mistake (`invalid_input`). An engine fault is
+    /// thrown under its own code.
     pub fn plane_landmarks(
         &self,
         state: u32,
@@ -100,9 +104,22 @@ impl Bridge {
         };
         spatial
             .plane_landmarks(on, seen.into(), marks)
-            .map_err(|refused| {
-                BridgeError::InvalidInput(format!("on {on:?} names no plane: {refused}"))
-            })
+            .map_err(|refused| landmarks_error(on, refused))
+    }
+}
+
+/// Why a plane's landmarks were not answered, thrown: an `on` inside no face
+/// is the caller's mistake, and anything else the engine's fault, under its
+/// own code.
+fn landmarks_error(on: Point, refused: SpatialRefused) -> BridgeError {
+    match refused.refusal {
+        SpatialRefusal::Flat(FoldRefusal::WitnessNotInFace { .. }) => {
+            BridgeError::InvalidInput(format!("on {on:?} names no plane: {refused}"))
+        }
+        _ => BridgeError::Engine {
+            code: refused.code(),
+            message: refused.to_string(),
+        },
     }
 }
 
@@ -127,5 +144,30 @@ impl FoldEngine {
                 .plane_landmarks(state, on, seen, &marks)
                 .map_err(bridge_error)?,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An `on` inside no face is thrown as bad input; an engine fault the
+    /// query meets keeps the engine's code and message.
+    #[test]
+    fn only_an_on_inside_no_face_is_the_callers_mistake() {
+        let outside = landmarks_error(
+            [1.5, 0.5],
+            FoldRefusal::WitnessNotInFace { point: [1.5, 0.5] }.into(),
+        );
+        assert_eq!(outside.code(), "invalid_input");
+        let fault = landmarks_error(
+            [0.75, 0.5],
+            SpatialRefusal::Internal {
+                message: "plane 3 has no view".to_string(),
+            }
+            .into(),
+        );
+        assert_eq!(fault.code(), "internal");
+        assert!(fault.to_string().contains("plane 3 has no view"), "{fault}");
     }
 }
