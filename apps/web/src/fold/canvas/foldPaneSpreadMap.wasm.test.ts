@@ -6,8 +6,9 @@ import { DEFAULT_DEPTH_SPREAD, DEFAULT_AFFINE_SPREAD } from '../../cp-workspace/
 import type { Point } from '../../lib/geometry';
 import { CP_DEFAULT_SNAP_RADIUS } from '../../lib/cpSnapRadiusSetting';
 import type { FoldOp } from '../document/foldSequenceDocument';
-import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
+import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
+import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScenes.fixtures';
 import { FOLD_UNITS_PER_CP_UNIT, FOLD_USER_PER_UNIT } from './foldCanvasGeometry';
 import { FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene } from './foldPaneScenes';
 import { foldPaneSpreadMap } from './foldPaneSpreadMap';
@@ -45,10 +46,10 @@ const RADII = {
 };
 const POINT = { snap: 'point' as const, edges: true, free: false };
 
-async function bookAndCorner(): Promise<{ calls: FoldEngineCalls; state: number }> {
+async function bookAndCorner(): Promise<{ calls: FlatFoldEngineCalls; state: number }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  const calls = createFoldEngineCalls(new wasm.FoldEngine());
+  const calls = withFlatScenes(createFoldEngineCalls(new wasm.FoldEngine()));
   const sheet = landed(calls.sheet({ shape: { kind: 'square' }, startSide: 'front' })).state;
   const book = landed(calls.step(sheet, BOOK)).state;
   return { calls, state: landed(calls.step(book, CORNER)).state };

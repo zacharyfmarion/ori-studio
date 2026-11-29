@@ -1218,8 +1218,8 @@
         "unfoldToStep": "Desdobre até a etapa {{number}}.",
         "unsink": "Desfazer afundamento.",
         "valley": "Dobra vale.",
-        "valleyAllPlaces_many": "Dobra vale nos {{count}} lugares.",
         "valleyAllPlaces_one": "Dobra vale em {{count}} lugar.",
+        "valleyAllPlaces_many": "Dobra vale nos {{count}} lugares.",
         "valleyAllPlaces_other": "Dobra vale nos {{count}} lugares.",
         "valleyBothSides": "Dobra vale dos dois lados.",
         "valleyPointsOntoLines": "Faça uma dobra vale levando os pontos até as duas linhas indicadas."
@@ -2109,6 +2109,7 @@
       "nothing": "Cada operação do intervalo é o próprio reflexo em relação a este eixo, então repeti-la não muda nada. Escolha outro eixo ou outro intervalo.",
       "open": "Repetir…",
       "orderConflict": "As relações originais entre as camadas não podem ser preservadas do outro lado.",
+      "placed": "Este intervalo passa por um passo em que o papel se levanta para fora do plano. Repetir funciona em papel plano: escolha um intervalo cujos passos fiquem todos planos.",
       "pleatBehind": "Vistos do outro lado, a montanha e o vale desta dobra sanfona trocam de lugar, o que uma etapa de dobra sanfona não consegue registrar. Vire o modelo e faça a dobra lá.",
       "preparing": "Preparando as dobras repetidas…",
       "previewShown": "A tela mostra as dobras repetidas e os vincos que elas adicionam.",

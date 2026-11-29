@@ -653,6 +653,9 @@
         "text": "Il ne donnerait pas un modèle plat valide.",
         "title": "Ce pli est impossible"
       },
+      "invalidShape": {
+        "text": "Il n’aboutirait pas à une forme que le papier peut prendre."
+      },
       "kindInfeasible": {
         "neither": "Aucun type de pli inversé ne convient ici : aucun empilement des couches ne permet à la pointe de tourner. Déplacez la ligne, ou inversez d’autres rabats.",
         "text": "Aucun empilement des couches ne permet ici à la pointe de tourner de ce côté. L’autre type de pli inversé conviendra peut-être."
@@ -677,6 +680,10 @@
         "text": "La couche qui porte le point à déplacer ne fait pas partie des couches qui se plient. Incluez son rabat, ou pliez toutes les couches.",
         "title": "Le point ne bougerait pas"
       },
+      "nearFlat": {
+        "text": "Le papier serait trop près d’une autre couche pour distinguer les deux. Choisissez un angle plus éloigné du plat.",
+        "title": "Trop près du plat"
+      },
       "nearMiss": {
         "text": "La ligne passe juste à côté d’un point du papier : trop près pour plier proprement, trop loin pour passer par lui.",
         "title": "Trop près d’un point"
@@ -693,9 +700,21 @@
         "text": "Rien n’indique quel côté de la ligne bouge. Choisissez un point hors de la ligne, du côté à déplacer.",
         "title": "Quel côté bouge ?"
       },
+      "notClosing": {
+        "text": "À ces angles, les plis autour d’un point ne se referment pas : un papier rigide ne peut pas prendre cette forme.",
+        "title": "Les plis ne peuvent pas se rejoindre ici"
+      },
+      "notHinge": {
+        "text": "Ce pli ne relie pas ce rabat au papier qui reste en place. Choisissez le rabat qui tourne autour de ce pli.",
+        "title": "Ce n’est pas le pli de ce rabat"
+      },
       "nothingStays": {
         "text": "Toutes les couches sont du côté qui bouge : rien ne resterait en place. Choisissez un rabat à plier.",
         "title": "Tout bougerait"
+      },
+      "noTurn": {
+        "text": "Cet angle ne fait pas tourner le papier. Choisissez un autre angle.",
+        "title": "Rien à plier"
       },
       "offPaper": {
         "text": "Un point ou un bord à partir duquel la ligne a été placée ne se trouve pas sur le papier tel qu’il est plié maintenant. Placez la ligne à nouveau.",
@@ -704,9 +723,29 @@
       "outsideInfeasible": {
         "title": "Il ne peut pas envelopper l’extérieur"
       },
+      "paperHeld": {
+        "text": "Cette partie est encore reliée le long du pli marqué : elle ne peut pas se plier sur cette ligne.",
+        "title": "Cette partie est encore reliée"
+      },
+      "paperInTheWay": {
+        "text": "Le papier qui bouge traverserait d’autre papier. Pliez moins loin, ou pliez d’abord ce papier pour l’écarter.",
+        "title": "Du papier gêne"
+      },
+      "paperThrough": {
+        "text": "Aucun empilement des couches n’empêche ici le papier de se traverser lui-même.",
+        "title": "Le papier traverserait le papier"
+      },
+      "pastFlat": {
+        "text": "Un pli tournerait au-delà du pli à plat. Pliez moins loin.",
+        "title": "Il plierait au-delà du plat"
+      },
       "pickAgain": {
         "text": "Cet endroit n’est dans aucune couche du côté qui bouge. Choisissez à l’intérieur d’une couche, loin de ses plis.",
         "title": "Choisissez à nouveau"
+      },
+      "placedParent": {
+        "text": "Pliez ou dépliez chaque rabat jusqu’à ce que le modèle soit à plat.",
+        "title": "Il faut du papier à plat"
       },
       "pointsTooClose": {
         "text": "Les deux points tombent au même endroit du papier plié, ils ne forment donc aucune ligne. Choisissez deux points plus éloignés.",
@@ -780,6 +819,10 @@
       "tooSmall": {
         "text": "Le pli laisserait un pli ou une bande de papier plus fine que le papier lui-même.",
         "title": "Trop petit pour être plié"
+      },
+      "tuckFlat": {
+        "text": "Rentrer pose le papier à plat entre des couches. Pliez complètement à plat, en ne déplaçant que du papier situé dans un même plan.",
+        "title": "Rentrer plie à plat"
       },
       "tuckInfeasible": {
         "none": "Aucun empilement des couches ne place le rabat juste contre cette couche. Rentrez moins de rabats, ou placez une autre ligne.",

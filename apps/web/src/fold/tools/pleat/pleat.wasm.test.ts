@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createFoldEngineCalls } from '../../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../../engine/foldEngineCompoundCalls';
+import { withFlatScenes } from '../../engine/foldFlatScenes.fixtures';
 import type { FoldPleatOp } from '../../document/foldSequenceDocument';
 async function engine() {
   const wasm =
@@ -18,10 +19,10 @@ async function engine() {
     ),
   });
   const raw = new wasm.FoldEngine();
-  return {
+  return withFlatScenes({
     ...createFoldEngineCalls(raw),
     ...createFoldEngineCompoundCalls(raw),
-  };
+  });
 }
 const op: FoldPleatOp = {
   kind: 'pleat',

@@ -23,7 +23,7 @@ import type { TFunction } from 'i18next';
 import { applyIsometry, invertIsometry } from '../../fold/canvas/foldCanvasGeometry';
 import { foldStepTree, pathBetween } from '../../fold/document/foldStepTree';
 import { isLockedStep, type FoldStepNode } from '../../fold/document/foldSequenceDocument';
-import type { FoldIsometry, FoldScene } from '../../fold/engine/foldEngineWire';
+import { flatSceneOf, type FoldIsometry, type FoldScene } from '../../fold/engine/foldEngineWire';
 import { foldStepReady, type FoldStepReady } from '../../fold/io/foldSessionWaits';
 import { compose } from '../../fold/repeat/repeatGeometry';
 import { foldNodeSentenceStep } from '../../fold/sequence/foldSentenceStep';
@@ -36,7 +36,7 @@ import { isRepeatRun } from './foldPrecreaseMerge';
 import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
 import { isMergeableStep, runMergeRelation, type FoldMergeStep } from './foldStepMerge';
 import { sharedFoldMergeCache } from './foldStepMergeSession';
-import { captureRefusal, type FoldStepCaptureInput, type FoldStepCaptureRefusal } from './foldStepCapture';
+import { captureRefusal, PLACED, type FoldStepCaptureInput, type FoldStepCaptureRefusal } from './foldStepCapture';
 
 const UNAVAILABLE: FoldStepCaptureRefusal = { status: 'unknown', why: 'unavailable' };
 
@@ -101,7 +101,10 @@ async function stepActions(
           if (next.status !== 'ok') return null;
           landed.push(next.state);
           current = next.state;
-          scene = await engine.scene(current);
+          // A Repeat folds flat paper only (plan D6).
+          const flat = flatSceneOf(await engine.scene(current));
+          if (!flat) return null;
+          scene = flat;
         }
         seen.push({ action: foldStepAction(acted.action, { op: entry.op, parent, child: scene }), view: parent.view_transform });
       }
@@ -151,7 +154,10 @@ export async function readFoldRunCapture(
   if (asked.some((scene) => scene.status !== 'answered') || facts.status !== 'answered' || since.status !== 'answered') {
     return UNAVAILABLE;
   }
-  const scenes = asked.map((scene) => (scene as Extract<typeof scene, { status: 'answered' }>).value);
+  const answered = asked.map((scene) => (scene as Extract<typeof scene, { status: 'answered' }>).value);
+  // A run through a 3D state is never drawn flat (plan "Downstream").
+  const scenes = answered.map(flatSceneOf).filter((scene): scene is FoldScene => scene !== null);
+  if (scenes.length !== answered.length) return PLACED;
   if (!repeat) {
     const steps: FoldMergeStep[] = run.map((node, index) => ({
       id: node.id,

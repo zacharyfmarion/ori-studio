@@ -653,6 +653,9 @@
         "text": "No daría un modelo plano válido.",
         "title": "Este pliegue no se puede hacer"
       },
+      "invalidShape": {
+        "text": "No quedaría en una forma que el papel pueda adoptar."
+      },
       "kindInfeasible": {
         "neither": "Aquí no cabe ningún tipo de pliegue invertido: ninguna forma de apilar las capas deja girar la punta. Mueve la línea o invierte otras solapas.",
         "text": "Ninguna forma de apilar las capas deja que la punta gire hacia este lado aquí. Puede que el otro tipo de pliegue invertido encaje."
@@ -677,6 +680,10 @@
         "text": "La capa que lleva el punto que hay que mover no está entre las capas que se pliegan. Incluye su solapa o pliega todas las capas.",
         "title": "El punto no se movería"
       },
+      "nearFlat": {
+        "text": "El papel quedaría demasiado cerca de otra capa como para distinguirlas. Elige un ángulo más lejos de plano.",
+        "title": "Demasiado cerca de plano"
+      },
       "nearMiss": {
         "text": "La línea pasa justo al lado de un punto del papel: demasiado cerca para plegar limpiamente, demasiado lejos para pasar por él.",
         "title": "Demasiado cerca de un punto"
@@ -693,9 +700,21 @@
         "text": "Nada indica qué lado de la línea se mueve. Elige un punto fuera de la línea, en el lado que quieres mover.",
         "title": "¿Qué lado se mueve?"
       },
+      "notClosing": {
+        "text": "Con estos ángulos, los pliegues alrededor de un punto no cierran, así que un papel rígido no puede adoptar esta forma.",
+        "title": "Los pliegues no pueden encontrarse aquí"
+      },
+      "notHinge": {
+        "text": "Ese pliegue no une esta solapa con el papel que se queda quieto. Elige la solapa que gira sobre ese pliegue.",
+        "title": "No es el pliegue de esta solapa"
+      },
       "nothingStays": {
         "text": "Todas las capas están en el lado que se mueve, así que nada se quedaría quieto. Elige una solapa para plegar.",
         "title": "Se movería todo"
+      },
+      "noTurn": {
+        "text": "Este ángulo no gira el papel. Elige otro ángulo.",
+        "title": "Nada que plegar"
       },
       "offPaper": {
         "text": "Un punto o un borde a partir del cual se situó la línea no está sobre el papel tal como está plegado ahora. Vuelve a situar la línea.",
@@ -704,9 +723,29 @@
       "outsideInfeasible": {
         "title": "No puede envolver por fuera"
       },
+      "paperHeld": {
+        "text": "Esta parte sigue unida a lo largo del pliegue marcado, así que no puede plegarse por esta línea.",
+        "title": "Esta parte sigue unida"
+      },
+      "paperInTheWay": {
+        "text": "El papel que se mueve atravesaría otro papel. Pliega menos, o antes pliega ese papel para apartarlo.",
+        "title": "Hay papel en medio"
+      },
+      "paperThrough": {
+        "text": "Ninguna forma de apilar las capas evita aquí que el papel se atraviese a sí mismo.",
+        "title": "El papel atravesaría el papel"
+      },
+      "pastFlat": {
+        "text": "Un pliegue giraría más allá de quedar plegado del todo. Pliega menos.",
+        "title": "Se plegaría más allá de plano"
+      },
       "pickAgain": {
         "text": "Ese lugar no está dentro de una capa del lado que se mueve. Elige dentro de una capa, lejos de sus pliegues.",
         "title": "Vuelve a elegir"
+      },
+      "placedParent": {
+        "text": "Pliega o despliega cada solapa hasta que el modelo quede plano.",
+        "title": "Necesita papel plano"
       },
       "pointsTooClose": {
         "text": "Los dos puntos caen en el mismo sitio del papel plegado, así que no forman ninguna línea. Elige dos puntos más separados.",
@@ -780,6 +819,10 @@
       "tooSmall": {
         "text": "El pliegue dejaría un pliegue o una tira de papel más fina que el propio papel.",
         "title": "Demasiado pequeño para plegar"
+      },
+      "tuckFlat": {
+        "text": "Al remeter, el papel queda plano entre capas. Pliega hasta dejarlo del todo plano, moviendo solo papel que esté en un mismo plano.",
+        "title": "Remeter pliega en plano"
       },
       "tuckInfeasible": {
         "none": "Ninguna forma de apilar las capas deja la solapa justo contra esa capa. Remete menos solapas o sitúa otra línea.",

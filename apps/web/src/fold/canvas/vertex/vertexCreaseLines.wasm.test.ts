@@ -11,8 +11,9 @@ import {
   type FoldVertexOp,
 } from '../../document/foldSequenceDocument';
 import { readFoldSequences } from '../../document/foldSequenceFile';
-import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEngineCalls';
+import { createFoldEngineCalls } from '../../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../../engine/foldEngineCompoundCalls';
+import { withFlatScenes, type FlatFoldEngineCalls } from '../../engine/foldFlatScenes.fixtures';
 import type { FoldVertexAnalysis } from '../../engine/foldEngineSquashWire';
 import type { FoldEngineOutcome, FoldLetter } from '../../engine/foldEngineWire';
 import { applyIsometry, insideConvex, nearestOnSegment, polygonCentroid } from '../foldCanvasGeometry';
@@ -40,7 +41,7 @@ const EXAMPLES = resolve(ROOT, '../../tests/fixtures/fold-examples');
 const available = existsSync(WASM) && existsSync(EXAMPLES);
 
 interface Engine {
-  calls: FoldEngineCalls;
+  calls: FlatFoldEngineCalls;
   compound: FoldEngineCompoundCalls;
 }
 
@@ -48,7 +49,7 @@ async function engine(): Promise<Engine> {
   const wasm = await import('../../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const fold = new wasm.FoldEngine();
-  return { calls: createFoldEngineCalls(fold), compound: createFoldEngineCompoundCalls(fold) };
+  return { calls: withFlatScenes(createFoldEngineCalls(fold)), compound: createFoldEngineCompoundCalls(fold) };
 }
 
 function landed<T>(outcome: FoldEngineOutcome<T>): T {

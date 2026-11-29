@@ -1,0 +1,175 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createFoldReplayer, type FoldNodeReplay } from '../document/foldReplay';
+import type { FoldOp, FoldPaper, FoldPlainOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
+import { sequenceOf, step } from '../document/foldSequence.fixtures';
+import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
+import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
+import { createFoldEnginePort, type FoldEngineSource, type FoldEngineStateHandle } from './foldEnginePort';
+import { isPlacedFoldScene, isPlacedFoldState, type FoldEngineOp, type FoldEngineOutcome } from './foldEngineWire';
+
+/**
+ * 3D folds as a document stores them, replayed over the real bridge
+ * (`implementation-plans/fold-3d-folds.md`, "Bridge, wire, fingerprints"):
+ * the steps written to a file and read back, then handed to the engine as
+ * replay hands any stored step over, with their angle, reference face and
+ * up as they were stored. The crate's own tests prove the routing natively;
+ * this proves the fields cross the wasm boundary and that a 3D state comes
+ * back as the client's wire types say: a summary that says so, a scene with
+ * its `spatial` block and no flat picture.
+ *
+ * Skipped when the bridge has not been built (a fresh worktree before
+ * `build:wasm`); CI builds it before the web tests run.
+ */
+const ROOT = process.cwd();
+const WASM = resolve(ROOT, 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const available = existsSync(WASM);
+
+const SQUARE: FoldPaper = { shape: { kind: 'square' }, startSide: 'front' };
+
+/** The book fold: x = 0.5, the right half over the left. */
+const BOOK: FoldPlainOp = {
+  kind: 'valley',
+  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  moving: [0.75, 0.5],
+  seed: { scope: 'all' },
+  landing: { kind: 'outer' },
+};
+
+/** The book fold's right half raised to stand at 90°, read on the half it raises. */
+const RAISE: FoldPlainOp = { ...BOOK, angle: 90, on: [0.75, 0.5] };
+
+/**
+ * The book fold's crease set to `angle`: the fold that stands, changed,
+ * turning the flap at `on` and read on its front. Along a crease with every
+ * layer the document stores the moving side too, which is that flap.
+ */
+function setCrease(angle: number, on: readonly [number, number], extra: Partial<FoldPlainOp> = {}): FoldPlainOp {
+  return {
+    kind: 'valley',
+    line: { via: 'crease', at: [0.5, 0.5] },
+    moving: on,
+    seed: { scope: 'all' },
+    landing: { kind: 'outer' },
+    angle,
+    on,
+    ...extra,
+  };
+}
+
+async function engine(): Promise<{ calls: FoldEngineCalls; version: number }> {
+  const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
+  wasm.initSync({ module: readFileSync(WASM) });
+  return { calls: createFoldEngineCalls(new wasm.FoldEngine()), version: wasm.fold_engine_version() };
+}
+
+function sourceOf(calls: FoldEngineCalls): FoldEngineSource {
+  return {
+    generation: () => 0,
+    sheet: async (paper) => calls.sheet(paper),
+    step: async (state, op, choices) => calls.step(state, op, choices),
+    release: async (states) => calls.release(states),
+  };
+}
+
+function landed<T>(outcome: FoldEngineOutcome<T>): T {
+  if (outcome.status !== 'ok') throw new Error(`refused: ${JSON.stringify(outcome.refusal)}`);
+  return outcome;
+}
+
+function thrown(fn: () => unknown): unknown {
+  try {
+    fn();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('did not throw');
+}
+
+/** A document as a file holds it: written, serialised, and read back. */
+function stored(document: FoldSequenceDocument): FoldSequenceDocument {
+  const written = writeFoldSequence({ document, readOnlyRaw: null });
+  const read = readFoldSequence(JSON.parse(JSON.stringify(written)));
+  if (!read) throw new Error('the file did not read');
+  expect(read.readOnlyRaw).toBeNull();
+  return read.document;
+}
+
+async function replay(calls: FoldEngineCalls, version: number, document: FoldSequenceDocument) {
+  const done = await createFoldReplayer(createFoldEnginePort(sourceOf(calls), version)).run({ loadId: 1, sequence: document });
+  if (!done) throw new Error('replay did not finish');
+  return done.steps;
+}
+
+function stateOf(node: FoldNodeReplay<FoldEngineStateHandle> | undefined): number {
+  if (node?.status !== 'ok' || !node.state) throw new Error(`not landed: ${JSON.stringify(node?.refusal)}`);
+  return node.state.id;
+}
+
+describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
+  it('replays a valley at 90° to a 3D state, then the same crease at 180° to flat', async () => {
+    const { calls, version } = await engine();
+    const document = stored(sequenceOf([step('fstep-1', null, RAISE), step('fstep-2', 'fstep-1', setCrease(180, [0.75, 0.5]))]));
+    // The file holds the angle and the reference face as the step stored them.
+    expect(document.steps[0]?.op).toMatchObject({ angle: 90, on: [0.75, 0.5] });
+    expect(document.steps[1]?.op).toMatchObject({ angle: 180, on: [0.75, 0.5], line: { via: 'crease' } });
+
+    const steps = await replay(calls, version, document);
+    const raised = stateOf(steps.get('fstep-1'));
+    const summary = calls.summary(raised);
+    expect(isPlacedFoldState(summary)).toBe(true);
+    expect(summary.open).toEqual({ mountain: 0, valley: 1, planes: 2 });
+    const scene = calls.scene(raised);
+    expect(isPlacedFoldScene(scene)).toBe(true);
+    if (!isPlacedFoldScene(scene)) throw new Error('flat scene');
+    expect(scene.spatial.render.face_count).toBe(2);
+    expect(scene.spatial.face_ids).toHaveLength(2);
+    // A 3D state's fs1 is its own: not the flat sheet's, not the folded book's.
+    const book = landed(calls.step(landed(calls.sheet(SQUARE)).state, BOOK));
+    expect(steps.get('fstep-1')?.fingerprint).not.toBe(book.fingerprint);
+
+    // Back to flat: what folding the book flat at once lands, fs1 and all.
+    const finished = stateOf(steps.get('fstep-2'));
+    const flat = calls.summary(finished);
+    expect(isPlacedFoldState(flat)).toBe(false);
+    expect('spatial' in flat || 'open' in flat).toBe(false);
+    expect(isPlacedFoldScene(calls.scene(finished))).toBe(false);
+    expect(steps.get('fstep-2')?.fingerprint).toBe(book.fingerprint);
+  });
+
+  it('hands a step’s up to the engine: a fold that leaves the paper flat off the table lands with it and needs it without', async () => {
+    const { calls, version } = await engine();
+    // The half on the table folded onto the standing half: flat, in the standing half's plane.
+    const onto = (extra: Partial<FoldPlainOp>) => setCrease(180, [0.25, 0.5], extra);
+    const document = stored(
+      sequenceOf([step('fstep-1', null, RAISE), step('fstep-2', 'fstep-1', onto({ up: 'front' })), step('fstep-3', 'fstep-1', onto({}))])
+    );
+    expect(document.steps[1]?.op).toMatchObject({ up: 'front' });
+
+    const steps = await replay(calls, version, document);
+    const based = stateOf(steps.get('fstep-2'));
+    expect(isPlacedFoldState(calls.summary(based))).toBe(false);
+    expect(steps.get('fstep-3')).toMatchObject({ status: 'broken', refusal: { at: 'fstep-3', code: 'needs_up' } });
+
+    // An up with no reference face is the caller's mistake, which the engine can only say if it was handed over.
+    const sheet = landed(calls.sheet(SQUARE)).state;
+    expect(thrown(() => calls.step(sheet, { ...BOOK, up: 'front' }))).toMatchObject({ code: 'invalid_input' });
+  });
+
+  it('refuses an op with a key it does not read, thrown to the calls and a broken step to replay', async () => {
+    const { calls, version } = await engine();
+    const sheet = landed(calls.sheet(SQUARE)).state;
+    const twisted = { ...BOOK, twist: 3 } as unknown as FoldEngineOp;
+    expect(thrown(() => calls.step(sheet, twisted))).toMatchObject({ code: 'invalid_input' });
+    // Every op is checked, not only the plain folds'.
+    expect(thrown(() => calls.step(sheet, { kind: 'turn', axis: 'vertical', on: [0.5, 0.5] } as unknown as FoldEngineOp))).toMatchObject({
+      code: 'invalid_input',
+    });
+    // A key spelled as undefined is no key, as JSON would never write it.
+    landed(calls.step(sheet, { ...BOOK, angle: undefined }));
+
+    const steps = await replay(calls, version, sequenceOf([step('fstep-1', null, twisted as unknown as FoldOp)]));
+    expect(steps.get('fstep-1')).toMatchObject({ status: 'broken', refusal: { at: 'fstep-1', code: 'invalid_input' } });
+  });
+});

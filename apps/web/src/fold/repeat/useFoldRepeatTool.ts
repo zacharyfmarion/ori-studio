@@ -28,6 +28,7 @@ import {
   type RepeatDrawnLine,
 } from './repeatDrawn';
 import type { RepeatSide, RepeatSymmetry } from './repeatGeometry';
+import { flatSceneOf } from '../engine/foldEngineWire';
 import type { RepeatPrepared, RepeatRequest, RepeatSourceStep } from './repeatPreparation';
 import { repeatRange, sameRepeatLine } from './repeatRange';
 import { axisState, axisStateView, createRepeatPreparedStore, type RepeatAxisState, type RepeatPreparedStore } from './repeatPrepared';
@@ -209,9 +210,11 @@ export function useFoldRepeatTool(
     const flat = onCreasePattern;
     void withState(rootsFrom, async (engine, state) => {
       const [candidates, scene] = await Promise.all([engine.axiomCandidates(state, axiomLine), flat ? engine.scene(state) : null]);
+      // Repeat reads flat paper only (plan D6): a 3D state's scene maps no sheet.
+      const flatScene = flatSceneOf(scene);
       return {
         lines: candidates.status === 'ok' ? candidates.candidates.map((candidate) => candidate.line) : [],
-        sheetOfModel: scene ? sheetOfFlatModel(scene) : null,
+        sheetOfModel: flatScene ? sheetOfFlatModel(flatScene) : null,
       };
     }).then(
       (answer) => {

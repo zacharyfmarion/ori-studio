@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import type { FoldOp } from '../document/foldSequenceDocument';
 import { prepareRepeat, type RepeatSourceStep } from './repeatPreparation';
 import { faceAt, mappedPoint, modelMap, reflection, repeatSymmetries, sheetRing, verifiedSymmetry } from './repeatGeometry';
@@ -21,7 +22,7 @@ async function engine() {
     ),
   });
   const raw = new wasm.FoldEngine();
-  return { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
+  return withFlatScenes({ ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) });
 }
 const axis = { n: [1, 0] as const, d: 0.5 };
 describe('sequential Repeat through the public engine', () => {

@@ -18,6 +18,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { isLockedStep, type FoldOp, type FoldSequenceDocument, type FoldStep } from '../document/foldSequenceDocument';
 import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
+import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldEngineCrimpTuckCalls } from '../engine/foldEngineCrimpTuckCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { createFoldEngineVertexCalls } from '../engine/foldEngineSquashCalls';
@@ -160,7 +161,7 @@ export async function shownPickIndex(session: FoldSession): Promise<FoldPickInde
   const scene = await session.withCursor((engine, at) => engine.scene(at));
   const landmarks = await session.withCursor((engine, at) => engine.landmarks(at, []));
   if (scene.status !== 'answered' || landmarks.status !== 'answered') throw new Error('no scene');
-  return foldPickIndex(scene.value, landmarks.value, []);
+  return foldPickIndex(flatScene(scene.value), landmarks.value, []);
 }
 
 /** A click on a pane where the canvas would take it: its hit test, then its pick. */

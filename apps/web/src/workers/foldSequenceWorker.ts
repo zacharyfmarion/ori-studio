@@ -102,10 +102,10 @@ import type {
   FoldEngineOutcome,
   FoldLandmarks,
   FoldModelPoint,
-  FoldScene,
   FoldSectioned,
   FoldSheetLanded,
   FoldSide,
+  FoldStateScene,
   FoldStateSummary,
   FoldStepActed,
   FoldStepFingerprinted,
@@ -113,6 +113,7 @@ import type {
   FoldStepSummarised,
   FoldTopVisible,
 } from '../fold/engine/foldEngineWire';
+import { flatSceneOf } from '../fold/engine/foldEngineWire';
 
 /** The step calls, the io calls, the compound question and each compound family's own calls, over one engine. */
 type FoldWorkerCalls = FoldEngineCalls &
@@ -241,7 +242,11 @@ function selectOrders(
 
 const api = {
   async repeatAxes(state: number) {
-    return call((calls) => repeatSymmetries(calls.scene(state), calls.summary(state).sheet));
+    return call((calls) => {
+      // Repeat runs on flat paper only (plan D6): a 3D state offers no axis.
+      const scene = flatSceneOf(calls.scene(state));
+      return scene ? repeatSymmetries(scene, calls.summary(state).sheet) : [];
+    });
   },
   /** A repeat's preparation, in slices; rejects with `fold_search_cancelled` once its ticket is cancelled. */
   async prepareRepeat(request: RepeatRequest, search?: FoldSearchTicket): Promise<RepeatPrepared> {
@@ -364,7 +369,8 @@ const api = {
     return call((calls) => calls.stepAction(state));
   },
 
-  async scene(state: number): Promise<FoldScene> {
+  /** A flat state's scene, or a 3D state's with its `spatial` block. */
+  async scene(state: number): Promise<FoldStateScene> {
     return call((calls) => calls.scene(state));
   },
 

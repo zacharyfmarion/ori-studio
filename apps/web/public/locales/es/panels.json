@@ -1218,8 +1218,8 @@
         "unfoldToStep": "Desdobla hasta el paso {{number}}.",
         "unsink": "Deshacer hundido.",
         "valley": "Pliegue valle.",
-        "valleyAllPlaces_many": "Pliegue valle en los {{count}} lugares.",
         "valleyAllPlaces_one": "Pliegue valle en {{count}} lugar.",
+        "valleyAllPlaces_many": "Pliegue valle en los {{count}} lugares.",
         "valleyAllPlaces_other": "Pliegue valle en los {{count}} lugares.",
         "valleyBothSides": "Pliegue valle en ambos lados.",
         "valleyPointsOntoLines": "Haz un pliegue valle llevando los puntos a las dos líneas indicadas."
@@ -2109,6 +2109,7 @@
       "nothing": "Cada operación del rango es su propio reflejo respecto a este eje, así que repetirla no cambia nada. Elige otro eje u otro rango.",
       "open": "Repetir…",
       "orderConflict": "No se pueden conservar las relaciones originales entre capas en el otro lado.",
+      "placed": "Este rango pasa por un paso en el que el papel se levanta fuera del plano. Repetir funciona sobre papel plano: elige un rango cuyos pasos queden todos planos.",
       "pleatBehind": "Visto desde el otro lado, el monte y el valle de este pliegue escalonado intercambian sus lugares, algo que un paso de pliegue escalonado no puede registrar. Da la vuelta al modelo y haz el pliegue allí.",
       "preparing": "Preparando los pliegues repetidos…",
       "previewShown": "El lienzo muestra los pliegues repetidos y las líneas de pliegue que añaden.",

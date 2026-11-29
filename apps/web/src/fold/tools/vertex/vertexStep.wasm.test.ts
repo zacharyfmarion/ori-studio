@@ -9,6 +9,7 @@ import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEn
 import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../../engine/foldEngineCompoundCalls';
 import type { FoldVertexAnalysed } from '../../engine/foldEngineSquashWire';
 import type { FoldEngineOutcome, FoldEngineRefused } from '../../engine/foldEngineWire';
+import { flatScene } from '../../engine/foldFlatScenes.fixtures';
 import i18n from '../../../i18n';
 import { foldVertexWindowView } from '../../canvas/foldCanvasModel';
 import type { FoldToolPreview } from '../../canvas/useFoldToolPreview';
@@ -74,7 +75,7 @@ function landed<T>(outcome: FoldEngineOutcome<T>): T {
 }
 
 const indexOf = (calls: FoldEngineCalls, state: number): FoldPickIndex =>
-  foldPickIndex(calls.scene(state), calls.landmarks(state, []), []);
+  foldPickIndex(flatScene(calls.scene(state)), calls.landmarks(state, []), []);
 
 const p = (x: number, y: number): Point => ({ x, y });
 

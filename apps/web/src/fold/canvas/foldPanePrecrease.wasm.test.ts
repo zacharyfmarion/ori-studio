@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_DEPTH_SPREAD, DEFAULT_AFFINE_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
 import { foldedDisplayLayers } from '../../cp-workspace/folded/foldedDisplayLayers';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
-import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
+import { createFoldEngineCalls } from '../engine/foldEngineCalls';
+import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScenes.fixtures';
 import { precreasedBaseStates } from '../engine/foldPrecreasedBase.fixtures';
 import { foldPaneSpreadMap } from './foldPaneSpreadMap';
 
@@ -18,10 +19,10 @@ import { foldPaneSpreadMap } from './foldPaneSpreadMap';
 const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
 const available = existsSync(WASM);
 
-async function engine(): Promise<FoldEngineCalls> {
+async function engine(): Promise<FlatFoldEngineCalls> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return createFoldEngineCalls(new wasm.FoldEngine());
+  return withFlatScenes(createFoldEngineCalls(new wasm.FoldEngine()));
 }
 
 /** At a grid over the base, the sheet point the pane draws on top there, or null off the paper. */

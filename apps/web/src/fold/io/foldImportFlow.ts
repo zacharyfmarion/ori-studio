@@ -54,7 +54,7 @@ import type {
   FoldImportSource,
   FoldImportTarget,
 } from '../engine/foldEngineIoWire';
-import type { FoldEngineOutcome, FoldScene } from '../engine/foldEngineWire';
+import { flatSceneOf, type FoldEngineOutcome, type FoldScene } from '../engine/foldEngineWire';
 import type { FoldSession, FoldSessionWorker } from '../session/foldSession';
 import { foldImportFaceCapRefusal, foldOverFaceCap } from '../foldFaceCap';
 import { foldSample, foldSampleSource } from './foldImportFiles';
@@ -525,7 +525,8 @@ export function createFoldImportFlow({
           const picked = await engine.importPick(import_.handle, next);
           if (picked.status !== 'ok') return null;
           try {
-            return await engine.scene(picked.state);
+            // An import lands flat paper, after a 3D state too (plan D5, D6).
+            return flatSceneOf(await engine.scene(picked.state));
           } finally {
             await engine.release([picked.state]);
           }

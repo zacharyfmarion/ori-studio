@@ -6,7 +6,13 @@ import { reportError } from '../../monitoring';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { visibleMarks } from '../document/foldStepTree';
 import { foldOpSteps, isLockedStep, markPoints, type FoldMark, type FoldSequenceDocument } from '../document/foldSequenceDocument';
-import type { FoldLandmarks, FoldScene, FoldStateSummary } from '../engine/foldEngineWire';
+import {
+  flatSceneOf,
+  type FoldLandmarks,
+  type FoldScene,
+  type FoldStateScene,
+  type FoldStateSummary,
+} from '../engine/foldEngineWire';
 import type { FoldStateCall } from '../session/foldSession';
 import type { FoldSessionNode } from '../session/foldSessionState';
 import { FOLD_SCENE_QUERY, foldLandmarksQuery } from '../session/foldStateQueries';
@@ -40,7 +46,9 @@ export interface FoldStateView {
    * The scene the panes show. While the step on screen has yet to land, or
    * its scene is on its way, the last one shown stays up rather than leaving
    * the panes blank; null once the step on screen can have none (broken,
-   * locked) and before anything was shown.
+   * locked) and before anything was shown. Null too while the state shown is
+   * 3D: a flat pane draws nothing for it rather than a wrong flat picture
+   * (`implementation-plans/fold-3d-folds.md`; the 3D pane is Phase 2's).
    */
   scene: FoldScene | null;
   landmarks: FoldLandmarks | null;
@@ -59,7 +67,8 @@ export interface FoldStateView {
 
 /** A state the panes can show: its scene and its summary, together, the step count of the state before it, and whether an import landed it. */
 interface FoldPicture {
-  scene: FoldScene;
+  /** Flat or 3D: a 3D state's replaces the picture shown before it, and draws nothing flat. */
+  scene: FoldStateScene;
   summary: FoldStateSummary;
   since: number;
   imported: boolean;
@@ -148,14 +157,14 @@ export function useFoldStateView(): FoldStateView {
     [scene, summary, op]
   );
   const picture = usePicture(fresh, loading(cursor));
-  const picking = useFoldPickPreparation(scene, landmarks, points);
+  const picking = useFoldPickPreparation(flatSceneOf(scene), landmarks, points);
   const index = picking.prepared?.index ?? null;
   return {
     cursorId,
     summary: picture?.summary ?? summary,
     since: picture?.since ?? null,
     imported: picture?.imported ?? false,
-    scene: picture?.scene ?? null,
+    scene: flatSceneOf(picture?.scene),
     landmarks,
     marks,
     markPoints: points,

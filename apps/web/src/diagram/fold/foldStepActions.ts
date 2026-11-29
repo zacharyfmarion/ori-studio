@@ -338,7 +338,9 @@ export function sayFoldCaptureOutcome(outcome: DiagramFoldCaptureOutcome): void 
           ? t('toasts:diagram.fold.notShown', 'Fold shows another sequence, so this step can’t be captured now.')
           : outcome.why === 'locked'
             ? t('toasts:diagram.fold.locked', 'That step was made with a newer Ori Studio.')
-            : t('toasts:foldIo.unavailable', 'The fold engine stopped before it finished. Try again.')
+            : outcome.why === 'placed'
+              ? t('toasts:diagram.fold.placed', 'That step’s paper stands up out of flat, which a diagram can’t picture yet.')
+              : t('toasts:foldIo.unavailable', 'The fold engine stopped before it finished. Try again.')
       );
       return;
     case 'failed':

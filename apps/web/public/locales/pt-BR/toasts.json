@@ -44,6 +44,7 @@
       "missing": "Esse passo não está mais na sequência de Dobrar, ou não dobra mais.",
       "notShown": "Dobrar mostra outra sequência, então este passo não pode ser capturado agora.",
       "openDiagram": "Abrir Diagrama",
+      "placed": "Nesse passo o papel se levanta para fora do plano, o que um diagrama ainda não consegue representar.",
       "sent_one": "Um passo adicionado ao Diagrama",
       "sent_many": "{{count}} passos adicionados ao Diagrama",
       "sent_other": "{{count}} passos adicionados ao Diagrama",

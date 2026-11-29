@@ -2028,6 +2028,7 @@
       "nothing": "Every operation in the range is its own mirror across this axis, so repeating it changes nothing. Choose another axis or range.",
       "open": "Repeat…",
       "orderConflict": "The original layer relationships cannot be preserved on the other side.",
+      "placed": "This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.",
       "pleatBehind": "Seen from the other side, this pleat’s mountain and valley trade places, which a pleat step cannot record. Turn the model over and make the pleat there.",
       "preparing": "Preparing repeated folds…",
       "previewShown": "The canvas shows the repeated folds and the creases they add.",

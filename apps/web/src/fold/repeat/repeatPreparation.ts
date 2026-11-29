@@ -14,7 +14,7 @@ import { foldReturnHistory } from '../document/foldReturn';
 import { FoldSearchStopped, runFoldSearch, type FoldSearch } from '../engine/foldSearch';
 import { insideConvex, toPoint } from '../canvas/foldCanvasGeometry';
 import type { FoldEngineCompoundOp } from '../engine/foldEngineCompoundWire';
-import type { FoldScene } from '../engine/foldEngineWire';
+import { flatSceneOf, type FoldScene } from '../engine/foldEngineWire';
 import {
   flapMaterial,
   reflection,
@@ -79,6 +79,17 @@ export function prepareRepeat(
 }
 
 /**
+ * A state's scene as Repeat reads it: flat, since Repeat runs on flat paper
+ * only (`implementation-plans/fold-3d-folds.md`, D6). A range through a 3D
+ * state stops as `repeat_placed`, saying so.
+ */
+function flatScene(engine: FoldEngineCalls, state: number): FoldScene {
+  const scene = flatSceneOf(engine.scene(state));
+  if (!scene) throw new RepeatFailure('repeat_placed');
+  return scene;
+}
+
+/**
  * Transactional preparation, as a search (`engine/foldSearch.ts`) that yields
  * between engine calls. The caller owns source states; this owns and
  * releases all trial states, however it ends. Out of time, it is blocked as
@@ -96,7 +107,7 @@ export function* prepareRepeatSearch(
   const matched: number[] = [];
   try {
     if (!request.steps.length || request.steps.length > 128) throw new RepeatFailure('repeat_limit');
-    const symmetry = verifiedSymmetry(engine.scene(request.steps[0]!.before), request.axis);
+    const symmetry = verifiedSymmetry(flatScene(engine, request.steps[0]!.before), request.axis);
     if (!symmetry) throw new RepeatFailure('repeat_axis');
     const { side } = symmetry;
     const map = reflection(request.axis);
@@ -114,9 +125,9 @@ export function* prepareRepeatSearch(
     for (index = 0; index < request.steps.length; index++) {
       yield;
       const item = request.steps[index]!;
-      const before = engine.scene(item.before),
-        after = engine.scene(item.after),
-        target = engine.scene(current);
+      const before = flatScene(engine, item.before),
+        after = flatScene(engine, item.after),
+        target = flatScene(engine, current);
       if (item.op.kind === 'unfold-to') {
         const returnTarget = item.op.target;
         const targetIndex =
@@ -130,7 +141,7 @@ export function* prepareRepeatSearch(
         const returned = engine.returnTo(current, targetState, foldReturnHistory(states, targetIndex));
         if (returned.status !== 'ok') throw RepeatFailure.refused(returned.refusal);
         owned.push(returned.state);
-        verifyMaterial(before, after, target, engine.scene(returned.state), map, side);
+        verifyMaterial(before, after, target, flatScene(engine, returned.state), map, side);
         matched.push(0);
         entries.push({
           op: {
@@ -183,7 +194,7 @@ export function* prepareRepeatSearch(
           }
           owned.push(result.state);
           try {
-            verifyMaterial(before, after, target, engine.scene(result.state), map, side);
+            verifyMaterial(before, after, target, flatScene(engine, result.state), map, side);
           } catch (error) {
             if (error instanceof RepeatFailure) {
               reason = error;

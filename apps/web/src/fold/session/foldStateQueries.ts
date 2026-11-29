@@ -14,16 +14,16 @@ import {
   type FoldEngineOp,
   type FoldEngineOutcome,
   type FoldLandmarks,
-  type FoldScene,
   type FoldSectioned,
   type FoldSide,
+  type FoldStateScene,
   type FoldStepSummarised,
 } from '../engine/foldEngineWire';
 import type { FoldStateCall } from './foldSession';
 import { foldStepInputKey } from './foldSessionEngine';
 
-/** The state's scene. */
-export const FOLD_SCENE_QUERY: FoldStateCall<FoldScene> = (engine, state) => engine.scene(state);
+/** The state's scene, flat or 3D: a flat surface narrows it (`flatSceneOf`). */
+export const FOLD_SCENE_QUERY: FoldStateCall<FoldStateScene> = (engine, state) => engine.scene(state);
 
 /** The pinch length a partial precrease's tool offers on the state's sheet (`defaultPinchLength`). */
 export const FOLD_PINCH_LENGTH_QUERY: FoldStateCall<number> = (engine, state) => engine.defaultPinchLength(state);

@@ -46,6 +46,15 @@ import {
   type FoldPetalCrease,
 } from './foldEngineSquashWire';
 import { FOLD_SINK_REFUSAL_CODES, type FoldSinkKind } from './foldEngineSinkWire';
+import {
+  FOLD_EDIT_3D_REFUSAL_CODES,
+  FOLD_SPATIAL_REFUSAL_CODES,
+  type FoldCreaseTarget,
+  type FoldOpenCreases,
+  type FoldRigidMotion,
+  type FoldSpatialFoldReport,
+  type FoldSpatialScene,
+} from './foldEngineSpatialWire';
 
 /** A side of a line: `positive` is where `n · p > d`. */
 export type FoldSide = 'positive' | 'negative';
@@ -227,6 +236,8 @@ export const FOLD_BRIDGE_REFUSAL_CODES = [
   'crease_not_found',
   'crease_not_flat',
   'crease_not_folded',
+  // An op that needs flat paper on a 3D parent (`oristudio-fold-wasm/src/spatial`).
+  'placed_parent',
   // A compound fold's choices (`oristudio-fold-wasm/src/compound.rs`): a
   // stored step whose stored choices do not decide it, or no longer resolve.
   'choice_needed',
@@ -249,6 +260,10 @@ export const FOLD_REFUSAL_CODES = [
   // A stored cp-jump that no longer lands, or an io call's refusal, under
   // Import CP's own codes (`BridgeRefusal::Io`).
   ...FOLD_IMPORT_REFUSAL_CODES,
+  // A 3D state's and a 3D fold's own, and Edit's 3D fold's of a 3D state's
+  // crease pattern (`foldEngineSpatialWire.ts`).
+  ...FOLD_SPATIAL_REFUSAL_CODES,
+  ...FOLD_EDIT_3D_REFUSAL_CODES,
 ] as const;
 
 export type FoldRefusalCode = (typeof FOLD_REFUSAL_CODES)[number];
@@ -336,8 +351,19 @@ export interface FoldStoredStep {
 export type FoldFix =
   /** Include these flaps (indices into the analysis' flaps), which the closure would move anyway. */
   | { readonly fix: 'include_flaps'; readonly flaps: readonly number[] }
-  /** The same fold the other way is valid. */
-  | { readonly fix: 'opposite_direction' }
+  /**
+   * The same fold the other way is valid. For a fold that stands (along a
+   * crease, its `angle` the angle that crease ends at), the other way turns
+   * the flap as far the other way, to 2ρ − target: `to` is the kind and
+   * angle the op then stores. Absent for a fold along a line.
+   */
+  | { readonly fix: 'opposite_direction'; readonly to?: FoldCreaseTarget }
+  /**
+   * A 3D fold: the same fold by this turn (1e-7° units) lands, stopping
+   * where it meets paper standing on its line (plan D2). A fold along a line
+   * stores the turn as its `angle`; a fold that stands stores `to`.
+   */
+  | { readonly fix: 'stop_at'; readonly turn: number; readonly to?: FoldCreaseTarget }
   /** Everything would move: pick one of these flaps to fold. */
   | { readonly fix: 'pick_flap'; readonly flaps: readonly FoldFlap[] }
   /**
@@ -373,6 +399,8 @@ export interface FoldEngineRefused {
   faces: number[];
   /** Every vertex the refusal names. */
   vertices: number[];
+  /** Every crease a 3D refusal names, ascending (the crease that holds the paper); absent for none. */
+  edges?: number[];
 }
 
 /** An answer: `{ status: 'ok', …T }`, or a refusal. */
@@ -447,6 +475,18 @@ export interface FoldStateSummary {
   sheet: [number, number][];
   /** How many crease marks (partial creases) the state has; absent for none. */
   crease_marks?: number;
+  /** A 3D state's: a crease is open. Absent for a flat state ({@link isPlacedFoldState}). */
+  spatial?: true;
+  /** A 3D state's open creases and its planes; absent for a flat state. */
+  open?: FoldOpenCreases;
+}
+
+/**
+ * Whether a state is 3D (`implementation-plans/fold-3d-folds.md`, "The pane
+ * turns 3D"): the one predicate every consumer asks.
+ */
+export function isPlacedFoldState(summary: Pick<FoldStateSummary, 'spatial'>): boolean {
+  return summary.spatial === true;
 }
 
 export interface FoldSheetLanded {
@@ -464,6 +504,14 @@ export interface FoldStepLanded {
    * legs among it (`foldEngineCompoundWire.ts`); absent for any other step.
    */
   compound?: FoldCompoundReport;
+  /** A 3D fold's: what it turned, in the plane it folded in; absent for any other step. */
+  spatial?: FoldSpatialFoldReport;
+  /**
+   * How the step moved the model frame when the paper that stayed lay off the
+   * table and its plane became the table (D5): a 3D fold that lands flat, or
+   * an import after a 3D state. Absent for every other step.
+   */
+  rebase?: FoldRigidMotion;
   summary: FoldStateSummary;
 }
 
@@ -591,25 +639,74 @@ export interface FoldFaceLineage {
 }
 
 /**
- * A state's scene (plan D12): the kernel's folded paper scene, schema 3, so
- * the app's painters take it unchanged, plus the fields only Fold has.
- * Everything but `sheet_points` and `creases` is in the scene frame (the
- * view applied).
+ * What every state's scene has, flat or 3D: the sheet, the view, the crease
+ * pattern, the faces' lineage and the crease marks.
  */
-export interface FoldScene extends OristudioCpFoldedPaperScene {
+interface FoldSceneCommon {
+  schema_version: number;
+  /** Turned over: seen from −z. */
+  flipped: boolean;
+  /** The unfolded sheet's longer side, in scene units. */
+  sheet: number;
+  /** Sheet coordinates of every crease-pattern vertex, by vertex id. */
+  sheet_points: Point[];
   /** The version of Fold's own fields. */
   fold_schema: number;
   view: FoldView;
   /** Model frame to scene: its inverse takes a pick back to the frame a stored line lives in. */
   view_transform: FoldIsometry;
-  /** Per face, sheet to scene: exact, never fitted. */
-  face_transforms: FoldIsometry[];
   /** In edge id order. */
   creases: FoldSceneCrease[];
   /** Per face. */
   lineage: FoldFaceLineage[];
-  /** The crease marks, in the state's order; absent for none. */
+  /** The crease marks, in the state's order; absent for none. A 3D state's have no flat `pieces`. */
   crease_marks?: FoldSceneCreaseMark[];
+}
+
+/**
+ * A flat state's scene (plan D12): the kernel's folded paper scene, schema 3,
+ * so the app's painters take it unchanged, plus the fields only Fold has.
+ * Everything but `sheet_points` and `creases` is in the scene frame (the
+ * view applied). What every flat painter and query takes: the engine answers
+ * a {@link FoldStateScene}, which is narrowed to this first.
+ */
+export interface FoldScene extends OristudioCpFoldedPaperScene, FoldSceneCommon {
+  /** Per face, sheet to scene: exact, never fitted. */
+  face_transforms: FoldIsometry[];
+  /** A flat state's scene has no 3D picture. */
+  spatial?: undefined;
+}
+
+/**
+ * A 3D state's scene (`implementation-plans/fold-3d-folds.md`, "Scene
+ * payload"): every field a flat scene shares with it, and in place of the
+ * flat picture its `spatial` block. Its flat fields are empty on the wire and
+ * absent from this type, so a flat painter cannot be handed one.
+ */
+export interface FoldPlacedScene extends FoldSceneCommon {
+  spatial: FoldSpatialScene;
+}
+
+/**
+ * A state's scene, flat or 3D: what the engine answers, a union tagged by
+ * `spatial`. A flat painter or query takes a flat {@link FoldScene}, so none
+ * compiles with this until it is narrowed ({@link isPlacedFoldScene},
+ * {@link flatSceneOf}), failing closed on a 3D state.
+ */
+export type FoldStateScene = FoldScene | FoldPlacedScene;
+
+/** Whether a scene is a 3D state's: the narrowing every flat consumer makes. */
+export function isPlacedFoldScene(scene: FoldStateScene): scene is FoldPlacedScene {
+  return scene.spatial !== undefined;
+}
+
+/**
+ * A scene as a flat consumer reads it: a flat state's, or null for a 3D
+ * state's (or none), so a flat painter draws nothing for a 3D state rather
+ * than a plausible wrong picture.
+ */
+export function flatSceneOf(scene: FoldStateScene | null | undefined): FoldScene | null {
+  return scene && !isPlacedFoldScene(scene) ? scene : null;
 }
 
 /** A stretch of the fold line where moving paper is creased or turned. */
