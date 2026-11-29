@@ -754,6 +754,7 @@ export function resolveFoldPick(
       return scene ? { kind: 'free', pane, scene, sheet } : null;
     }
     case 'point':
+    case 'point-required':
     case 'crease':
     case 'candidate': {
       if (free) {

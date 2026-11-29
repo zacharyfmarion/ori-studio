@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { cpInputModel } from './inputModelRegistry';
-import { isCreaseStep, loneCandidateAutoPick, requiresCreaseInRange } from './sequenceSteps';
+import {
+  isCreaseStep,
+  loneCandidateAutoPick,
+  requiresCreaseInRange,
+  requiresSnappedPoint,
+} from './sequenceSteps';
 
 const RAY = { a: { x: 0, y: 0 }, b: { x: 10, y: 20 } };
 
@@ -9,8 +14,23 @@ describe('isCreaseStep', () => {
     expect(isCreaseStep('crease')).toBe(true);
     expect(isCreaseStep('crease-required')).toBe(true);
     expect(isCreaseStep('point')).toBe(false);
+    expect(isCreaseStep('point-required')).toBe(false);
     expect(isCreaseStep('candidate')).toBe(false);
     expect(isCreaseStep(undefined)).toBe(false);
+  });
+});
+
+describe('requiresSnappedPoint', () => {
+  it('gates only the required point flavour', () => {
+    expect(requiresSnappedPoint('point-required')).toBe(true);
+    expect(requiresSnappedPoint('point')).toBe(false);
+    expect(requiresSnappedPoint('crease-required')).toBe(false);
+    expect(requiresSnappedPoint(undefined)).toBe(false);
+  });
+
+  it('separates Draw Circle, which needs snapped points, from Free Circle, which does not', () => {
+    expect(cpInputModel('CircleDraw')?.snapPerStep?.every(requiresSnappedPoint)).toBe(true);
+    expect(cpInputModel('CircleDrawFree')?.snapPerStep?.some(requiresSnappedPoint)).toBe(false);
   });
 });
 
