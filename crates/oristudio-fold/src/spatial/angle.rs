@@ -114,10 +114,12 @@ impl Turn {
         Turn::from_units(units as u32)
     }
 
+    /// The turn in units of 1e-7°.
     pub const fn units(self) -> u32 {
         self.0
     }
 
+    /// The turn in degrees.
     pub fn degrees(self) -> f64 {
         f64::from(self.0) / f64::from(FoldAngle::UNITS_PER_DEGREE)
     }

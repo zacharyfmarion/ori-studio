@@ -673,6 +673,42 @@ fn a_full_fold_on_the_table_of_a_3d_state_lands_flat_in_its_plane() {
 // Tucks
 // ---------------------------------------------------------------------------
 
+/// A tuck's full fold takes its letter from the order, as the flat
+/// landing's does (validity 4 reads ±180° as one angle): a valley tucked
+/// under the one layer it lands on ends under its own stationary piece. That
+/// is the mountain fold's state, its crease a mountain, and the hinge the
+/// report names ends at −180°.
+#[test]
+fn a_tuck_under_the_layer_it_lands_on_lands_the_mountain_folds_state() {
+    let standing = raised_strip(0.75, true, Valley, 90.0);
+    let parent = FoldParent::Spatial(&standing);
+    let valley = SpatialFold::new([0.1, 0.5], x_eq(0.25), Side::Negative, Valley, Turn::FULL);
+    let under = valley
+        .clone()
+        .with_placement(Placement::Under { at: [0.5, 0.5] });
+    let tucked = folded(parent, &under, "tucked under");
+    let hinges = tucked.report.hinges.clone();
+    let tucked = spatial(tucked, "tucked under");
+    let mountain = SpatialFold {
+        letter: Mountain,
+        ..valley
+    };
+    let direct = spatial(folded(parent, &mountain, "mountain"), "mountain");
+    assert_eq!(
+        format!("{:?}", tucked.parts()),
+        format!("{:?}", direct.parts())
+    );
+    assert_eq!(hinges.len(), 1);
+    assert_eq!((hinges[0].from, hinges[0].to), (0, -units(180.0)));
+    let chord = tucked
+        .parts()
+        .creases
+        .iter()
+        .find(|c| c.id == hinges[0].edge)
+        .unwrap_or_else(|| unreachable!());
+    assert_eq!(chord.kind, CreaseKind::Folded(Mountain));
+}
+
 /// A tuck needs the moving paper to land flat in its own plane: a partial
 /// turn, or paper off the plane carried along, is refused.
 #[test]

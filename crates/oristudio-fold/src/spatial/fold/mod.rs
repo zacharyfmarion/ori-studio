@@ -97,6 +97,7 @@ pub struct SpatialFold {
     pub seed: Seed,
     /// Where the moving block lands: a tuck needs it to land flat in Π.
     pub placement: Placement,
+    /// What to do when Π's closure moves flaps the seed did not name.
     pub closure: ClosurePolicy,
     /// How far the moving paper turns (D3).
     pub turn: Turn,
@@ -122,21 +123,25 @@ impl SpatialFold {
         }
     }
 
+    /// The same fold, moving what `seed` names.
     pub fn with_seed(mut self, seed: Seed) -> SpatialFold {
         self.seed = seed;
         self
     }
 
+    /// The same fold, landing where `placement` says.
     pub fn with_placement(mut self, placement: Placement) -> SpatialFold {
         self.placement = placement;
         self
     }
 
+    /// The same fold, under the closure policy `closure`.
     pub fn with_closure(mut self, closure: ClosurePolicy) -> SpatialFold {
         self.closure = closure;
         self
     }
 
+    /// The same fold, with `up` for a result that lies flat off the table.
     pub fn with_up(mut self, up: UpSide) -> SpatialFold {
         self.up = Some(up);
         self
@@ -248,7 +253,9 @@ pub struct Hinge {
 /// The state a 3D fold starts from, of either type.
 #[derive(Debug, Clone, Copy)]
 pub enum FoldParent<'a> {
+    /// A flat state, read in 3D: one plane, the table.
     Flat(&'a State),
+    /// A 3D state.
     Spatial(&'a SpatialState),
 }
 
