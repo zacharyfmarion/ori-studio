@@ -1,11 +1,13 @@
 //! Shared helpers for the 3D fold's tests (`spatial_fold`,
 //! `spatial_fold_cases`, `spatial_fold_campaigns`): folds that must land or
 //! be refused, results that must be 3D (each realised by the thick-layer
-//! oracle, the one judge that is not Edit) or flat, lines read in the plane
-//! of a face, letters read on a face's front (D4), and sides read along a
-//! model-frame direction.
+//! oracle, the one judge that is not Edit, and its scene payload checked,
+//! `payload::checked`) or flat, lines read in the plane of a face, letters
+//! read on a face's front (D4), and sides read along a model-frame
+//! direction.
 //!
-//! A test crate that uses it declares `mod support;` and `mod thick;` too.
+//! A test crate that uses it declares `mod support;`, `mod thick;` and
+//! `mod payload;` too.
 
 #![allow(dead_code)]
 
@@ -47,7 +49,8 @@ pub fn refused(parent: FoldParent<'_>, op: &SpatialFold, case: &str) -> SpatialR
     }
 }
 
-/// The thick-layer oracle on a 3D state: it must realise it.
+/// The thick-layer oracle on a 3D state: it must realise it; and its scene
+/// payload, checked (`payload::checked`).
 pub fn realised(state: &SpatialState, case: &str) {
     let realised = thick::realise(state.parts(), state.poses(), state.plane_of());
     assert!(
@@ -55,6 +58,7 @@ pub fn realised(state: &SpatialState, case: &str) {
         "{case}: the oracle disagrees: {:?}",
         realised.problems
     );
+    crate::payload::checked(state, case);
 }
 
 /// A fold's result that must be 3D; the oracle realises it.

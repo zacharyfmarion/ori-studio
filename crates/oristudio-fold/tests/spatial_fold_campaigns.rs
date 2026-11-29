@@ -18,14 +18,24 @@
 //!   the angle asked for; every refusal is one of the engine's typed
 //!   refusals, never a defect; and a digest of every op and outcome is
 //!   printed to compare between builds.
+//! - **The reach each way**: on random located lines on the campaign's 3D
+//!   states, the fold by any turn is made exactly when the reach allows it
+//!   and the landing accepts it.
+//! - **Native against wasm** (plan, "Determinism"): the verdict lines of the
+//!   campaign's 3D folds, printed by a native test and by the same lines
+//!   under `wasm-bindgen-test`, to compare.
+//! - **Cost at the face cap** (plan, "Cost"): a timing of the reach and the
+//!   whole fold at 4,096 faces, ignored.
 //!
-//! Both run on the digest campaign's sequences (`tests/random.rs`,
-//! `campaign_digest`: seeds 2 to 5, 12 steps, at most 160 faces): a sample
-//! on every `cargo test`, the whole campaign ignored:
+//! All but the timing run on the digest campaign's sequences
+//! (`tests/random.rs`, `campaign_digest`: seeds 2 to 5, 12 steps, at most
+//! 160 faces). The first three run a sample on every `cargo test`, the whole
+//! campaign ignored:
 //! `cargo test -p oristudio-fold --features kernel --release --test spatial_fold_campaigns -- --ignored --nocapture`.
 
 #![cfg(feature = "kernel")]
 
+mod payload;
 mod spatial_support;
 mod support;
 mod thick;
@@ -34,9 +44,10 @@ use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use oristudio_fold::random::{Op, Outcome, Rng, Sequence, Step};
+use oristudio_fold::spatial::Vec3;
 use oristudio_fold::{
     EdgeId, FoldAngle, FoldParent, Letter, Normalised, Seed, Side, SpatialFold, SpatialFoldReport,
-    SpatialParts, SpatialRefused, SpatialState, State, Turn, UpSide,
+    SpatialParts, SpatialRefusal, SpatialRefused, SpatialState, State, Turn, UpSide, WayReach,
 };
 use oristudio_geometry::{Line, convex};
 use spatial_support::*;
@@ -67,6 +78,21 @@ fn drawn_turn(rng: &mut Rng, least: f64, most: f64) -> Turn {
 fn oracle_problems(state: &SpatialState) -> Option<String> {
     let realised = thick::realise(state.parts(), state.poses(), state.plane_of());
     (!realised.is_clean()).then(|| format!("{:?}", realised.problems.first()))
+}
+
+/// A 3D state's scene payload checked (`payload::checked`), every state the
+/// campaigns make: none when it holds, otherwise why not.
+fn payload_problems(state: &SpatialState, case: &str) -> Option<String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        payload::checked(state, case);
+    }))
+    .err()
+    .map(|e| {
+        e.downcast_ref::<String>()
+            .cloned()
+            .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_else(|| "the payload check panicked".to_string())
+    })
 }
 
 /// The state rebuilt from its parts through the full gate, Edit's included:
@@ -136,6 +162,8 @@ struct RoundTrips {
     rebuilt: usize,
     /// Raised states the thick-layer oracle realises.
     realised: usize,
+    /// Raised states whose scene payload holds (`payload::checked`).
+    payloads: usize,
     finished_equal: usize,
     returned_equal: usize,
     /// Refusals and results that are not the plan's, with where.
@@ -208,6 +236,10 @@ fn round_trips(sequences: u64) -> RoundTrips {
                 None => tally.realised += 1,
                 Some(problem) => tally.fail(format!("{}: the oracle: {problem}", at())),
             }
+            match payload_problems(&raised, &at()) {
+                None => tally.payloads += 1,
+                Some(problem) => tally.fail(format!("{}: the payload: {problem}", at())),
+            }
             let rest = Turn::from_units(Turn::FULL.units() - raise_by.units())
                 .unwrap_or_else(|| unreachable!());
             let parent = FoldParent::Spatial(&raised);
@@ -261,14 +293,15 @@ fn round_trips(sequences: u64) -> RoundTrips {
 fn assert_round_trips(tally: &RoundTrips) {
     eprintln!(
         "{} plain folds ({} also precreased): {} raises, {} raised to a 3D state \
-         ({} rebuilt unchanged, {} realised by the oracle); {} finished to the flat fold, \
-         {} returned to the precrease; {} failures",
+         ({} rebuilt unchanged, {} realised by the oracle, {} payloads checked); \
+         {} finished to the flat fold, {} returned to the precrease; {} failures",
         tally.folds,
         tally.precreased,
         tally.raises,
         tally.raised,
         tally.rebuilt,
         tally.realised,
+        tally.payloads,
         tally.finished_equal,
         tally.returned_equal,
         tally.failures.len()
@@ -288,6 +321,7 @@ fn assert_round_trips(tally: &RoundTrips) {
     assert_eq!(tally.raised, tally.raises);
     assert_eq!(tally.rebuilt, tally.raised);
     assert_eq!(tally.realised, tally.raised);
+    assert_eq!(tally.payloads, tally.raised);
     assert_eq!(tally.finished_equal, tally.raises);
     assert_eq!(tally.returned_equal, 4 * tally.precreased);
 }
@@ -418,6 +452,140 @@ fn drawn_fold(state: &SpatialState, rng: &mut Rng) -> Option<Drawn> {
             sets: Some((edge, target)),
         });
     }
+    let (kind, op) = if rng.chance(0.25) {
+        ("through", drawn_through(state, rng)?)
+    } else {
+        ("line", drawn_line(state, rng)?)
+    };
+    let by = if rng.chance(0.3) {
+        Turn::FULL
+    } else {
+        drawn_turn(rng, 1.0, 179.0)
+    };
+    Some(Drawn {
+        kind,
+        op: Ok(SpatialFold { turn: by, ..op }),
+        sets: None,
+    })
+}
+
+/// A located line where the plane of a face off the plane folded in cuts it
+/// (#673's review: no other draw builds carried paper lying in a plane
+/// through ℓ): a random face names Π, and the plane of a random face in
+/// another plane cuts it along the line, read in Π's frame; a random side
+/// and letter, every layer, with `up`, its turn a placeholder. When the
+/// fold carries that face, the face lies in a plane through ℓ. None when the
+/// two planes are parallel, or the draw names one plane.
+fn drawn_through(state: &SpatialState, rng: &mut Rng) -> Option<SpatialFold> {
+    let parts = state.parts();
+    let n = parts.faces.len();
+    let (f, g) = (rng.below(n), rng.below(n));
+    if state.plane_of()[f] == state.plane_of()[g] {
+        return None;
+    }
+    let frame = state.plane_view_of(parts.faces[g].id)?.frame();
+    let pose = state.poses()[f];
+    let normal = pose.normal();
+    let point = pose.apply2(parts.vertices[parts.faces[f].ring.first()?.0 as usize]);
+    let (a, b) = (dot(normal, frame.u), dot(normal, frame.v));
+    let length = a.hypot(b);
+    if length < 1e-3 {
+        return None;
+    }
+    let line = Line::new(
+        [a / length, b / length],
+        dot(normal, sub(point, frame.origin)) / length,
+    )?;
+    let ring: Vec<Point> = parts.faces[g]
+        .ring
+        .iter()
+        .map(|v| parts.vertices[v.0 as usize])
+        .collect();
+    let on = convex::centroid(&ring)?;
+    let side = if rng.chance(0.5) {
+        Side::Positive
+    } else {
+        Side::Negative
+    };
+    let letter = if rng.chance(0.5) {
+        Letter::Valley
+    } else {
+        Letter::Mountain
+    };
+    Some(
+        SpatialFold::new(on, line, side, letter, Turn::FULL)
+            .with_seed(Seed::All)
+            .with_up(UpSide::Front),
+    )
+}
+
+/// ℓ of `op` on `state` in the model frame, a point and a unit direction,
+/// and the plane it is folded in.
+fn line_of(state: &SpatialState, op: &SpatialFold) -> Option<(Vec3, Vec3, usize)> {
+    let id = state.face_at(op.on)?;
+    let plane = state.plane_of()[state.face_position(id)?];
+    let frame = state.plane_view_of(id)?.frame();
+    let foot = op.line.foot();
+    let d = op.line.direction();
+    let p = frame.to_3d(foot);
+    let q = frame.to_3d([foot[0] + d[0], foot[1] + d[1]]);
+    let along = sub(q, p);
+    let length = dot(along, along).sqrt();
+    (length > 0.0).then(|| (p, thick::scale(along, 1.0 / length), plane))
+}
+
+/// Whether the face `id` of `state`, in a plane through the line `(p, d)`,
+/// lies on both sides of the line in that plane, by more than the tolerance.
+fn straddles(state: &SpatialState, id: oristudio_fold::FaceId, line: (Vec3, Vec3, usize)) -> bool {
+    let (p, d, _) = line;
+    let Some(f) = state.face_position(id) else {
+        return false;
+    };
+    let pose = state.poses()[f];
+    let across = cross(pose.normal(), d);
+    let (lo, hi) = state.parts().faces[f].ring.iter().fold(
+        (f64::INFINITY, f64::NEG_INFINITY),
+        |(lo, hi), v| {
+            let s = dot(
+                sub(pose.apply2(state.parts().vertices[v.0 as usize]), p),
+                across,
+            );
+            (lo.min(s), hi.max(s))
+        },
+    );
+    lo < -1e-6 && hi > 1e-6
+}
+
+/// Whether the face `id` of `state` lies in a plane through the line
+/// `(p, d)`, off the plane `folded` the fold is made in: its plane holds the
+/// line within Edit's angle bar and the tolerance.
+fn through_line(
+    state: &SpatialState,
+    id: oristudio_fold::FaceId,
+    line: (Vec3, Vec3, usize),
+) -> bool {
+    let (p, d, folded) = line;
+    let Some(f) = state.face_position(id) else {
+        return false;
+    };
+    if state.plane_of()[f] == folded {
+        return false;
+    }
+    let pose = state.poses()[f];
+    let normal = pose.normal();
+    dot(normal, d).abs() <= 1e-7
+        && state.parts().faces[f].ring.iter().all(|v| {
+            let x = pose.apply2(state.parts().vertices[v.0 as usize]);
+            dot(normal, sub(x, p)).abs() <= 1e-6
+        })
+}
+
+/// A located line on a 3D state: in the plane of a random face, through two
+/// of that plane's vertex images, a random side and letter, every layer
+/// there, with `up`; its turn a placeholder, the full fold. None when the
+/// draw has nothing to fold along.
+fn drawn_line(state: &SpatialState, rng: &mut Rng) -> Option<SpatialFold> {
+    let parts = state.parts();
     let f = rng.below(parts.faces.len());
     let view = state.plane_view_of(parts.faces[f].id)?;
     let images: Vec<Point> = view.vertex_images().iter().map(|&(_, p)| p).collect();
@@ -442,18 +610,11 @@ fn drawn_fold(state: &SpatialState, rng: &mut Rng) -> Option<Drawn> {
     } else {
         Letter::Mountain
     };
-    let by = if rng.chance(0.3) {
-        Turn::FULL
-    } else {
-        drawn_turn(rng, 1.0, 179.0)
-    };
-    Some(Drawn {
-        kind: "line",
-        op: Ok(SpatialFold::new(on, line, side, letter, by)
+    Some(
+        SpatialFold::new(on, line, side, letter, Turn::FULL)
             .with_seed(Seed::All)
-            .with_up(UpSide::Front)),
-        sets: None,
-    })
+            .with_up(UpSide::Front),
+    )
 }
 
 /// Whether a landed fold set crease `edge` to `target`: its hinge ends at
@@ -491,7 +652,67 @@ struct Campaign3d {
     /// States made that the full gate does not rebuild, or the oracle does
     /// not realise, and refusals that name a defect.
     failures: Vec<String>,
+    /// The `through` draws (`drawn_through`) by whether paper lying in a
+    /// plane through ℓ took part, and how: carried by a fold made, or the
+    /// moving face of the motion's stop.
+    through: BTreeMap<String, usize>,
+    /// 3D states whose scene payload holds (`payload::checked`): every chain
+    /// start, every 3D state made and every flat one read in 3D.
+    payloads: usize,
     digest: u64,
+}
+
+impl Campaign3d {
+    /// The payload check on a state the campaign made.
+    fn payload(&mut self, state: &SpatialState, at: &str) {
+        match payload_problems(state, at) {
+            None => self.payloads += 1,
+            Some(problem) => self.failures.push(format!("{at}: the payload: {problem}")),
+        }
+    }
+}
+
+/// What the `through` draw `op` did on `state`: whether a face lying in a
+/// plane through ℓ was carried by the fold made, or was the moving face the
+/// motion stopped it at, and the outcome's code.
+fn through_case(
+    state: &SpatialState,
+    op: &SpatialFold,
+    outcome: &Result<oristudio_fold::SpatialFolded, SpatialRefused>,
+) -> String {
+    let Some(line) = line_of(state, op) else {
+        return "no line".to_string();
+    };
+    match outcome {
+        Ok(landed) => {
+            let through: Vec<oristudio_fold::FaceId> = landed
+                .report
+                .carried
+                .iter()
+                .copied()
+                .filter(|&id| through_line(state, id, line))
+                .collect();
+            if through.iter().any(|&id| straddles(state, id, line)) {
+                "made, carrying paper in a plane through the line, across it".to_string()
+            } else if !through.is_empty() {
+                "made, carrying paper in a plane through the line".to_string()
+            } else {
+                "made".to_string()
+            }
+        }
+        Err(refused) => match &refused.refusal {
+            SpatialRefusal::SweepsThroughPaper { faces, .. }
+            | SpatialRefusal::EdgeOnContact { faces }
+                if through_line(state, faces[0], line) =>
+            {
+                format!(
+                    "refused as {}, the moving face in a plane through the line",
+                    refused.code()
+                )
+            }
+            _ => format!("refused as {}", refused.code()),
+        },
+    }
 }
 
 /// The random 3D campaign over the first `sequences` sequences per seed
@@ -519,6 +740,13 @@ fn random_3d(sequences: u64) -> Campaign3d {
             return;
         };
         tally.chains += 1;
+        tally.payload(
+            &state,
+            &format!(
+                "seed {seed} sequence {sequence} step {} raised",
+                step.parent.step() + 1
+            ),
+        );
         // Up to three folds made in turn, in at most eight draws: a refused
         // fold leaves the chain where it was.
         let mut depth = 0;
@@ -534,10 +762,19 @@ fn random_3d(sequences: u64) -> Campaign3d {
                 "seed {seed} sequence {sequence} step {} draw {draw}",
                 step.parent.step() + 1
             );
+            let drawn = op.as_ref().ok().cloned();
             let outcome = op.and_then(|op| {
                 format!("{op:?}").hash(&mut hasher);
                 FoldParent::Spatial(&state).fold(&op)
             });
+            if kind == "through"
+                && let Some(op) = &drawn
+            {
+                *tally
+                    .through
+                    .entry(through_case(&state, op, &outcome))
+                    .or_default() += 1;
+            }
             match outcome {
                 Ok(landed) => {
                     *tally.outcomes.entry((kind, "made")).or_default() += 1;
@@ -565,6 +802,7 @@ fn random_3d(sequences: u64) -> Campaign3d {
                             if let Some(problem) = oracle_problems(&next) {
                                 tally.failures.push(format!("{at}: the oracle: {problem}"));
                             }
+                            tally.payload(&next, &at);
                             state = next;
                         }
                         Normalised::Flat {
@@ -585,6 +823,7 @@ fn random_3d(sequences: u64) -> Campaign3d {
                                             .failures
                                             .push(format!("{at}: flat, the oracle: {problem}"));
                                     }
+                                    tally.payload(&as_3d, &format!("{at}, flat"));
                                 }
                                 Err(refusal) => tally.failures.push(format!(
                                     "{at}: Edit's gate refuses the flat result: {refusal}"
@@ -614,7 +853,8 @@ fn random_3d(sequences: u64) -> Campaign3d {
 fn assert_random_3d(tally: &Campaign3d) {
     eprintln!(
         "3D folds on 3D parents: {} chains, {} folds ({} made 3D, {} made flat, up to {} deep); \
-         states up to {} faces, {} planes and {} open creases; {} failures; digest {:016x}",
+         states up to {} faces, {} planes and {} open creases; {} payloads checked; \
+         {} failures; digest {:016x}",
         tally.chains,
         tally.folds,
         tally.made_spatial,
@@ -623,11 +863,15 @@ fn assert_random_3d(tally: &Campaign3d) {
         tally.most_faces,
         tally.most_planes,
         tally.most_open,
+        tally.payloads,
         tally.failures.len(),
         tally.digest
     );
     for ((kind, code), n) in &tally.outcomes {
         eprintln!("  {kind} {code}: {n}");
+    }
+    for (case, n) in &tally.through {
+        eprintln!("  through: {case}: {n}");
     }
     for failure in tally.failures.iter().take(40) {
         eprintln!("  {failure}");
@@ -653,4 +897,610 @@ fn random_3d_folds_on_3d_parents_on_a_sample() {
 #[ignore = "a campaign; run with --release --ignored"]
 fn random_3d_folds_on_3d_parents_on_the_campaign() {
     assert_random_3d(&random_3d(400));
+}
+
+// ---------------------------------------------------------------------------
+// The reach each way
+// ---------------------------------------------------------------------------
+
+/// What the reach property found.
+#[derive(Debug, Default)]
+struct ReachTally {
+    /// 3D states lines were drawn on.
+    states: usize,
+    lines: usize,
+    /// Each way's answer: `refused`, `whole`, `stopped` or `edge on`; and
+    /// `short extent` for a way whose hinges allow less than a half turn (a
+    /// crease standing on the line).
+    ways: BTreeMap<&'static str, usize>,
+    /// Each fold made by a turn, by where the turn is against the reach and
+    /// what came back.
+    turns: BTreeMap<&'static str, usize>,
+    failures: Vec<String>,
+}
+
+impl ReachTally {
+    fn count(map: &mut BTreeMap<&'static str, usize>, key: &'static str) {
+        *map.entry(key).or_default() += 1;
+    }
+}
+
+/// The fold of `located`'s line by `letter` and `units`, a plain fold.
+fn located_fold(located: &SpatialFold, letter: Letter, units: u32) -> Option<SpatialFold> {
+    Some(SpatialFold {
+        letter,
+        turn: Turn::from_units(units)?,
+        ..located.clone()
+    })
+}
+
+/// The reach one way against folds by turns drawn about its limit (see
+/// [`reach_property`]); a fold it makes within the limit, 3D, for the chain.
+#[allow(clippy::too_many_arguments)]
+fn check_way(
+    tally: &mut ReachTally,
+    parent: FoldParent<'_>,
+    located: &SpatialFold,
+    letter: Letter,
+    way: &Result<WayReach, SpatialRefused>,
+    rng: &mut Rng,
+    at: &str,
+    next: &mut Option<SpatialState>,
+) {
+    let full = Turn::FULL.units();
+    let way = match way {
+        Err(refused) => {
+            ReachTally::count(&mut tally.ways, "refused");
+            let units = 1 + rng.below(full as usize) as u32;
+            let Some(op) = located_fold(located, letter, units) else {
+                return;
+            };
+            match parent.fold(&op) {
+                Ok(_) => tally.failures.push(format!(
+                    "{at} {letter:?}: the reach refused, the fold by {units} made"
+                )),
+                Err(e) if e.refusal != refused.refusal => tally.failures.push(format!(
+                    "{at} {letter:?}: the reach refused as {}, the fold by {units} as {}",
+                    refused.code(),
+                    e.code()
+                )),
+                Err(_) => ReachTally::count(&mut tally.turns, "refused as the reach"),
+            }
+            return;
+        }
+        Ok(way) => way,
+    };
+    ReachTally::count(
+        &mut tally.ways,
+        match &way.stop {
+            None => "whole",
+            Some(stop) if stop.edge_on => "edge on",
+            Some(_) => "stopped",
+        },
+    );
+    if way.extent < full {
+        ReachTally::count(&mut tally.ways, "short extent");
+    }
+    let limit = way.limit();
+    let mut turns = Vec::new();
+    if limit > 0 {
+        turns.push(1 + rng.below(limit as usize) as u32);
+        turns.push(limit);
+    }
+    turns.push(limit + 1);
+    if way.extent > limit + 1 {
+        turns.push(limit + 1 + rng.below((way.extent - limit) as usize) as u32);
+    }
+    turns.push(way.extent + 1);
+    for units in turns {
+        let Some(op) = located_fold(located, letter, units) else {
+            continue;
+        };
+        let result = parent.fold(&op);
+        let fail = |why: String| format!("{at} {letter:?} by {units} (limit {limit}): {why}");
+        if units <= limit {
+            match result {
+                Ok(landed) => {
+                    ReachTally::count(&mut tally.turns, "within, made");
+                    if let Normalised::Spatial(state) = landed.state
+                        && next.is_none()
+                        && rng.chance(0.5)
+                    {
+                        *next = Some(state);
+                    }
+                }
+                Err(e)
+                    if matches!(e.code(), "fold_sweeps_through_paper" | "folds_past_flat")
+                        || way.stop.as_ref().is_some_and(|s| e.refusal == s.refusal()) =>
+                {
+                    tally
+                        .failures
+                        .push(fail(format!("refused as {}", e.code())))
+                }
+                Err(_) => ReachTally::count(&mut tally.turns, "within, the landing refused"),
+            }
+        } else if units <= way.extent {
+            match (result, &way.stop) {
+                (Err(e), Some(stop)) if e.refusal == stop.refusal() => {
+                    ReachTally::count(&mut tally.turns, "past the stop, refused at it")
+                }
+                (Ok(_), _) => tally.failures.push(fail("made".to_string())),
+                (Err(e), _) => tally.failures.push(fail(format!("refused as {e}"))),
+            }
+        } else {
+            match result {
+                Err(e)
+                    if matches!(
+                        e.code(),
+                        "folds_past_flat" | "fold_sweeps_through_paper" | "edge_on_contact"
+                    ) =>
+                {
+                    ReachTally::count(&mut tally.turns, "past the extent, refused")
+                }
+                Ok(_) => tally
+                    .failures
+                    .push(fail("made past the extent".to_string())),
+                Err(e) => tally
+                    .failures
+                    .push(fail(format!("refused as {}", e.code()))),
+            }
+        }
+    }
+}
+
+/// The reach each way against the fold (`FoldParent::reach`; plan, "One run
+/// per located line"), over 3D states the random 3D campaign's way: from a
+/// quarter of the digest campaign's landed plain folds, raised to a random
+/// angle, up to four located lines in turn (`drawn_line`), each state the
+/// last made by a fold within a reach. Each way's fold, by a random turn up
+/// to its limit and by the limit itself, is made or refused by the landing
+/// (never by the motion or the hinges); by the unit past it, and by a random
+/// turn past it within the extent, it is refused at the reach's stop; past
+/// the extent, by the hinges (or the paper met at their limit). A way the
+/// reach refuses is refused alike by the fold.
+fn reach_property(sequences: u64) -> ReachTally {
+    let mut tally = ReachTally::default();
+    let mut rng = Rng::new(0x07ea_c4ed);
+    campaign(sequences, |seed, sequence, step| {
+        let (Op::Fold(op), Outcome::Landed(_)) = (&step.op, &step.outcome) else {
+            return;
+        };
+        if !rng.chance(0.25) {
+            return;
+        }
+        let Some(raise) =
+            SpatialFold::from_plain(&step.parent, op, drawn_turn(&mut rng, 1.0, 179.0))
+        else {
+            return;
+        };
+        let Ok(landed) = FoldParent::Flat(&step.parent).fold(&raise) else {
+            return;
+        };
+        let Normalised::Spatial(mut state) = landed.state else {
+            return;
+        };
+        for draw in 1..=4 {
+            tally.states += 1;
+            let Some(located) = drawn_line(&state, &mut rng) else {
+                continue;
+            };
+            tally.lines += 1;
+            let at = format!(
+                "seed {seed} sequence {sequence} step {} draw {draw}",
+                step.parent.step() + 1
+            );
+            let parent = FoldParent::Spatial(&state);
+            let reach = parent.reach(&located);
+            let mut next = None;
+            for letter in [Letter::Valley, Letter::Mountain] {
+                check_way(
+                    &mut tally,
+                    parent,
+                    &located,
+                    letter,
+                    reach.way(letter),
+                    &mut rng,
+                    &at,
+                    &mut next,
+                );
+            }
+            if let Some(next) = next {
+                state = next;
+            }
+        }
+    });
+    tally
+}
+
+fn assert_reach(tally: &ReachTally) {
+    eprintln!(
+        "the reach each way: {} states, {} located lines; {} failures",
+        tally.states,
+        tally.lines,
+        tally.failures.len()
+    );
+    for (kind, n) in &tally.ways {
+        eprintln!("  way {kind}: {n}");
+    }
+    for (kind, n) in &tally.turns {
+        eprintln!("  turn {kind}: {n}");
+    }
+    for failure in tally.failures.iter().take(40) {
+        eprintln!("  {failure}");
+    }
+    assert!(tally.lines > 0);
+    assert!(
+        tally.failures.is_empty(),
+        "{} failures",
+        tally.failures.len()
+    );
+}
+
+/// The reach property on a sample: the first two sequences of each seed.
+#[test]
+fn the_fold_by_any_turn_agrees_with_the_reach_each_way_on_a_sample() {
+    let tally = reach_property(2);
+    assert_reach(&tally);
+    assert!(tally.ways.get("stopped").copied().unwrap_or(0) > 0);
+}
+
+/// The reach property over the whole digest campaign.
+#[test]
+#[ignore = "a campaign; run with --release --ignored"]
+fn the_fold_by_any_turn_agrees_with_the_reach_each_way_on_the_campaign() {
+    assert_reach(&reach_property(400));
+}
+
+// ---------------------------------------------------------------------------
+// Native against wasm (plan, "Determinism")
+// ---------------------------------------------------------------------------
+
+/// How many sequences per seed the wasm comparison folds: about 600 folds.
+const WASM_SAMPLE: u64 = 24;
+
+/// The random 3D campaign's kind of folds over the first `sequences`
+/// sequences per seed (the same draws as `random_3d`, none of its checks),
+/// each chain drawn from a generator of its own, so that a chain that goes
+/// another way in one build leaves the rest as they were: one line each,
+/// where, the draw, its line's bits, the outcome (its code, or a digest of
+/// the state made), and the reach the fold's way has, its stop's exact angle
+/// in bits, its detent and its faces. Native and wasm print the same lines
+/// when every state, verdict and stop angle agrees, to the bit.
+fn verdict_lines(sequences: u64) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut chain = 0u64;
+    campaign(sequences, |seed, sequence, step| {
+        let (Op::Fold(op), Outcome::Landed(_)) = (&step.op, &step.outcome) else {
+            return;
+        };
+        chain += 1;
+        let mut rng = Rng::new(0x3d_3d_3d ^ chain.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        if !rng.chance(0.25) {
+            return;
+        }
+        let Some(raise) =
+            SpatialFold::from_plain(&step.parent, op, drawn_turn(&mut rng, 1.0, 179.0))
+        else {
+            return;
+        };
+        let Ok(landed) = FoldParent::Flat(&step.parent).fold(&raise) else {
+            return;
+        };
+        let Normalised::Spatial(mut state) = landed.state else {
+            return;
+        };
+        let mut depth = 0;
+        for draw in 1..=8 {
+            if depth == 3 {
+                break;
+            }
+            let Some(Drawn { kind, op, .. }) = drawn_fold(&state, &mut rng) else {
+                continue;
+            };
+            let at = format!("{seed} {sequence} {} {draw} {kind}", step.parent.step() + 1);
+            let Ok(op) = op else {
+                lines.push(format!("{at}: not a fold"));
+                continue;
+            };
+            let at = format!(
+                "{at} line {:016x} {:016x} {:016x}",
+                op.line.n[0].to_bits(),
+                op.line.n[1].to_bits(),
+                op.line.d.to_bits()
+            );
+            let parent = FoldParent::Spatial(&state);
+            let reach = match parent.reach(&op).way(op.letter) {
+                Ok(way) => match &way.stop {
+                    Some(stop) => format!(
+                        "extent {} stop {:016x} detent {} faces {:?} edge on {}",
+                        way.extent,
+                        stop.angle.to_bits(),
+                        stop.detent,
+                        stop.faces,
+                        stop.edge_on
+                    ),
+                    None => format!("extent {} whole", way.extent),
+                },
+                Err(refused) => format!("refused {}", refused.code()),
+            };
+            match parent.fold(&op) {
+                Ok(landed) => {
+                    depth += 1;
+                    let mut hasher = DefaultHasher::new();
+                    format!("{:?}", landed.report).hash(&mut hasher);
+                    match landed.state {
+                        Normalised::Spatial(next) => {
+                            format!("{:?}", next.parts()).hash(&mut hasher);
+                            lines.push(format!("{at}: made 3D {:016x}; {reach}", hasher.finish()));
+                            state = next;
+                        }
+                        Normalised::Flat {
+                            state: flat,
+                            rebase,
+                        } => {
+                            format!("{:?} {rebase:?}", flat.parts()).hash(&mut hasher);
+                            lines
+                                .push(format!("{at}: made flat {:016x}; {reach}", hasher.finish()));
+                            break;
+                        }
+                    }
+                }
+                Err(refused) => lines.push(format!("{at}: {refused:?}; {reach}")),
+            }
+        }
+    });
+    lines
+}
+
+/// The native side of the wasm comparison: its lines, to diff against the
+/// wasm side's (`wasm-pack test --node --release crates/oristudio-fold
+/// --features kernel --test spatial_fold_campaigns`).
+#[test]
+#[ignore = "the native side of the wasm comparison; run with --release --ignored --nocapture"]
+fn the_random_3d_campaigns_verdicts_native() {
+    let lines = verdict_lines(WASM_SAMPLE);
+    for line in &lines {
+        println!("VERDICT {line}");
+    }
+    println!("VERDICTS {}", lines.len());
+}
+
+/// The wasm side of the comparison, the same lines as the native side's.
+#[cfg(target_arch = "wasm32")]
+mod in_wasm {
+    use wasm_bindgen_test::{console_log, wasm_bindgen_test};
+
+    #[wasm_bindgen_test]
+    fn the_random_3d_campaigns_verdicts_in_wasm() {
+        let lines = super::verdict_lines(super::WASM_SAMPLE);
+        for line in &lines {
+            console_log!("VERDICT {line}");
+        }
+        console_log!("VERDICTS {}", lines.len());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Cost at the face cap (plan, "Cost")
+// ---------------------------------------------------------------------------
+
+/// The square precreased on an `n × n` grid and both diagonal families
+/// through its points (4n² faces), folded in half twice and along a
+/// diagonal: the box-pleating shape of real models near the face cap.
+/// Precreases or folds the engine refuses are skipped. A copy of the motion
+/// timing's grid state (`tests/motion/real.rs`, `grid_state` with both
+/// families), which belongs to the motion test crate and needs its geometry
+/// and oracle modules.
+fn face_cap_grid(n: usize) -> State {
+    use oristudio_fold::{Direction, PlainFold};
+    let mut state = square();
+    let step = 1.0 / n as f64;
+    let precrease = |state: State, line: Option<Line>| match line {
+        Some(line) => state
+            .precrease(&PlainFold::new(line, Side::Positive, Direction::Valley))
+            .map_or(state.clone(), |folded| folded.state),
+        None => state,
+    };
+    for k in 1..n {
+        let t = k as f64 * step;
+        state = precrease(state, Line::from_point_direction([t, 0.0], [0.0, 1.0]));
+        state = precrease(state, Line::from_point_direction([0.0, t], [1.0, 0.0]));
+    }
+    let span = n as i64 - 1;
+    for k in -span..=span {
+        let t = k as f64 * step;
+        state = precrease(state, Line::from_point_direction([t, 0.0], [1.0, 1.0]));
+    }
+    for k in 1..=(2 * span + 1) {
+        let t = k as f64 * step;
+        state = precrease(state, Line::from_point_direction([t, 0.0], [1.0, -1.0]));
+    }
+    for (point, direction, letter) in [
+        ([0.5, 0.0], [0.0, 1.0], Direction::Valley),
+        ([0.0, 0.5], [1.0, 0.0], Direction::Mountain),
+        ([0.0, 0.0], [1.0, 1.0], Direction::Valley),
+    ] {
+        let Some(line) = Line::from_point_direction(point, direction) else {
+            continue;
+        };
+        if let Ok(folded) = state.fold(&PlainFold::new(line, Side::Positive, letter)) {
+            state = folded.state;
+        }
+    }
+    state
+}
+
+/// The fastest of three runs of `f`, in milliseconds, and its last result.
+fn fastest<T>(mut f: impl FnMut() -> T) -> (f64, T) {
+    let mut best = f64::INFINITY;
+    let mut last = None;
+    for _ in 0..3 {
+        let start = std::time::Instant::now();
+        let out = f();
+        best = best.min(start.elapsed().as_secs_f64() * 1e3);
+        last = Some(out);
+    }
+    (best, last.unwrap_or_else(|| unreachable!()))
+}
+
+/// The 3D fold at the face cap: on the 4,096-face grid state, a flap of
+/// every layer raised 90° (a flat parent, whose motion check prepares every
+/// polygon and tests no pair); then, on the 3D state it makes, a fold along
+/// the line parallel to the hinge halfway across each plane's paper, each
+/// side of it (a 3D parent: on the standing flap its tip, or the rest of it
+/// with the base it carries; on the table the far base, turning toward the
+/// flap, or the near base with the flap standing on it). Each is timed as
+/// the reach (the motion check both ways through 180°, with the closure and
+/// the split it needs) and as the whole fold by 60° (the landing and Edit's
+/// gate besides). The fastest of three runs; single thread.
+#[test]
+#[ignore = "a timing; run with --release --ignored --nocapture --test-threads=1"]
+fn the_3d_fold_with_the_motion_at_the_face_cap() {
+    let flat = face_cap_grid(32);
+    eprintln!("the grid state: {} faces", flat.faces().len());
+    let inside = flat
+        .faces()
+        .first()
+        .and_then(|face| {
+            let ring: Vec<Point> = face
+                .ring
+                .iter()
+                .map(|v| flat.vertices()[v.0 as usize])
+                .collect();
+            convex::centroid(&ring)
+        })
+        .unwrap_or_else(|| unreachable!());
+    let raise = SpatialFold::new(
+        inside,
+        x_eq_line(0.125),
+        Side::Negative,
+        Letter::Valley,
+        turn(90.0),
+    )
+    .with_up(UpSide::Front);
+    let parent = FoldParent::Flat(&flat);
+    let (reach_ms, reach) = fastest(|| parent.reach(&raise));
+    let (fold_ms, landed) = fastest(|| parent.fold(&raise));
+    eprintln!(
+        "a flat parent's raise: reach {reach_ms:.2} ms (valley {}), fold {fold_ms:.2} ms ({})",
+        reading(&reach.valley),
+        outcome(&landed)
+    );
+    let Ok(made) = landed else {
+        return;
+    };
+    let Normalised::Spatial(raised) = made.state else {
+        eprintln!("the raise landed flat");
+        return;
+    };
+    eprintln!(
+        "the raised state: {} faces, {} planes",
+        raised.parts().faces.len(),
+        raised.planes().len()
+    );
+    let parent = FoldParent::Spatial(&raised);
+    for (label, op) in parallel_folds(&raised, &made.report, turn(60.0)) {
+        let (reach_ms, reach) = fastest(|| parent.reach(&op));
+        let (fold_ms, folded) = fastest(|| parent.fold(&op));
+        let moved = folded
+            .as_ref()
+            .map_or(0, |folded| folded.report.fold.analysis.moving.len());
+        eprintln!(
+            "{label}: reach {reach_ms:.2} ms (valley {}; mountain {}), \
+             fold {fold_ms:.2} ms ({}, {moved} parent faces moved)",
+            reading(&reach.valley),
+            reading(&reach.mountain),
+            outcome(&folded)
+        );
+    }
+}
+
+/// On each plane of `state` that holds the hinge `report` turned, the line
+/// parallel to it halfway across that plane's paper, and the fold by `by` of
+/// each side of it: the far side, and the near side, which carries the other
+/// plane's paper with it. Labelled for the timing.
+fn parallel_folds(
+    state: &SpatialState,
+    report: &SpatialFoldReport,
+    by: Turn,
+) -> Vec<(String, SpatialFold)> {
+    let mut folds = Vec::new();
+    for (k, view) in state.planes().iter().enumerate() {
+        let frame = view.frame();
+        let p = frame.to_2d(report.pivot);
+        let q = frame.to_2d(add(report.pivot, report.axis));
+        let d = [q[0] - p[0], q[1] - p[1]];
+        // The plane holds ℓ when the hinge's unit axis reads unit in it.
+        if (d[0].hypot(d[1]) - 1.0).abs() > 1e-9 {
+            continue;
+        }
+        let n = [-d[1], d[0]];
+        let c = n[0] * p[0] + n[1] * p[1];
+        let Some(far) = view
+            .vertex_images()
+            .iter()
+            .map(|&(_, x)| n[0] * x[0] + n[1] * x[1] - c)
+            .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+        else {
+            continue;
+        };
+        let Some(line) = Line::new(n, c + far / 2.0) else {
+            continue;
+        };
+        let Some(on) = view.members().first().and_then(|&f| {
+            let ring: Vec<Point> = state.parts().faces[f]
+                .ring
+                .iter()
+                .map(|v| state.parts().vertices[v.0 as usize])
+                .collect();
+            convex::centroid(&ring)
+        }) else {
+            continue;
+        };
+        let (far_side, near_side) = if far > 0.0 {
+            (Side::Positive, Side::Negative)
+        } else {
+            (Side::Negative, Side::Positive)
+        };
+        let plane = if frame.is_table() {
+            "the table"
+        } else {
+            "the standing flap"
+        };
+        for (what, side) in [("far", far_side), ("near", near_side)] {
+            folds.push((
+                format!("plane {k} ({plane}), the {what} side"),
+                SpatialFold::new(on, line, side, Letter::Valley, by).with_up(UpSide::Front),
+            ));
+        }
+    }
+    folds
+}
+
+/// The reach one way, read for the timing: the first crossing and the
+/// hinges' extent, or the extent clear through, or the refusal's code.
+fn reading(way: &Result<WayReach, SpatialRefused>) -> String {
+    let degrees = |units: u32| f64::from(units) / f64::from(FoldAngle::UNITS_PER_DEGREE);
+    match way {
+        Ok(way) => match &way.stop {
+            Some(stop) => format!(
+                "crossing at {:.4}° of {}°",
+                stop.angle.to_degrees(),
+                degrees(way.extent)
+            ),
+            None => format!("clear through {}°", degrees(way.extent)),
+        },
+        Err(e) => e.code().to_string(),
+    }
+}
+
+/// A fold's outcome, read for the timing: made, or the refusal's code.
+fn outcome<T>(folded: &Result<T, SpatialRefused>) -> String {
+    folded
+        .as_ref()
+        .map_or_else(|e| e.code().to_string(), |_| "made".to_string())
+}
+
+fn x_eq_line(c: f64) -> Line {
+    Line::new([1.0, 0.0], c).unwrap_or_else(|| unreachable!())
 }

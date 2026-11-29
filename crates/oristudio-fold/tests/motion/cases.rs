@@ -1059,9 +1059,21 @@ fn leaning_stretch(lean: f64, bar: f64) -> Option<f64> {
     (half < 1.0).then(|| 2.0 * half.asin())
 }
 
+/// Where the corner (0.15, 0.3) of the cards of [`leaning_cards`] and
+/// [`at_the_offset_bar`] comes `bar` inside the moving card's leading edge,
+/// y = 0.1 in its own frame: the landing's overlap onset, past the bar
+/// (`paper_turning_in_its_own_plane_stops_edge_on_where_the_landing_sees_overlap`).
+/// Leaning planes that Edit's test holds coplanar change the corner's
+/// distance to that edge's line by their lean times their gap, a part in
+/// 10¹⁴ here, so the onset is the flat cards' to well within 1e-11.
+fn card_onset(bar: f64) -> f64 {
+    0.3f64.atan2(0.15) - ((0.1 - bar) / 0.15f64.hypot(0.3)).asin()
+}
+
 #[test]
 fn planes_leaning_off_perpendicular_are_judged_where_edits_test_holds() {
     let slide_in = 0.3f64.atan2(0.15) - (0.1 / 0.15f64.hypot(0.3)).asin();
+    let onset = card_onset(TOL);
     // Per lean: whether the stacked cards still overlap where their planes
     // come to coincide (they part at about 0.9).
     for (lean, shared_at_entry) in [
@@ -1084,7 +1096,11 @@ fn planes_leaning_off_perpendicular_are_judged_where_edits_test_holds() {
         for (label, motion) in framed(&label, leaning_cards(lean, false), 71) {
             let stop = crossing(&motion, &FOLD).unwrap_or_else(|| panic!("{label}: no stop"));
             if entry < slide_in {
-                assert!((stop.angle - slide_in).abs() < 2e-5, "{label}: {stop:?}");
+                // Where the landing first sees the paper overlap, past TOL,
+                // not where the footprints first meet (`slide_in`, 3e-6 rad
+                // earlier).
+                assert!((stop.angle - onset).abs() < 1e-11, "{label}: {stop:?}");
+                assert!(stop.angle - slide_in > 2e-6, "{label}: {stop:?}");
                 assert_eq!(stop.pairs[0].start, Start::EdgeOn, "{label}");
             } else {
                 assert!(near_entry(stop.angle), "{label}: {stop:?} not {entry}");
@@ -1782,9 +1798,9 @@ fn paper_at_edits_offset_bar_is_judged_where_edits_test_holds() {
         "{stretch:?}, not [0, {leaves}]"
     );
     let stop = traced.verdict.crossing.expect("it slides in");
-    let slide_in = 0.3f64.atan2(0.15) - (0.1 / 0.15f64.hypot(0.3)).asin();
     assert_eq!(stop.pairs[0].start, Start::EdgeOn);
-    assert!((stop.angle - slide_in).abs() < 2e-5, "{stop:?}");
+    // Where the landing first sees the paper overlap, past TOL.
+    assert!((stop.angle - card_onset(TOL)).abs() < 1e-11, "{stop:?}");
 }
 
 /// [`near_axis`] with both hinges `d` off the axis on opposite sides of it.

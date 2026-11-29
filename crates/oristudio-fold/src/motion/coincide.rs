@@ -355,8 +355,9 @@ pub(super) struct InPlane {
 /// The test can start or stop holding only at a root of one of its atoms
 /// ([`Overlap::cuts`]), so one test per piece between them decides the
 /// piece, exactly. A run of pieces in which it holds is a span, and starts
-/// where the run does: where the penetration reaches the bar, so a fold
-/// stopped there lands touching.
+/// where the run does: where the penetration reaches the bar, up to rounding
+/// (so the 3D fold lands at its stop's detent, a unit or two short of it,
+/// where the paper only touches).
 pub(super) fn in_plane(
     a: &Prepared,
     b: &Prepared,
@@ -573,7 +574,11 @@ mod tests {
     #[test]
     fn leaning_planes_coincide_over_a_stretch_and_slide_in_edge_on() {
         let tol = Tolerances::FOLD;
-        let slide_in = 0.3f64.atan2(0.15) - (0.1 / 0.15f64.hypot(0.3)).asin();
+        let r = 0.15f64.hypot(0.3);
+        let slide_in = 0.3f64.atan2(0.15) - (0.1 / r).asin();
+        // Where the corner (0.15, 0.3) comes TOL inside the moving card's
+        // leading edge: the landing's overlap onset, 3e-6 rad later.
+        let onset = 0.3f64.atan2(0.15) - ((0.1 - tol.shrink) / r).asin();
         for lean in [0.0, 3e-8, 5.5e-8, 9e-8, 2e-7] {
             let card = prepared(&[
                 [0.3, -0.1, 0.2 - 0.1 * lean],
@@ -609,7 +614,7 @@ mod tests {
             if stretch[0] < slide_in {
                 assert_eq!(first.how, Start::EdgeOn, "lean {lean:e}");
                 assert!(
-                    (first.start - slide_in).abs() < 2e-5,
+                    (first.start - onset).abs() < 1e-11,
                     "lean {lean:e}: {first:?}"
                 );
             } else {
