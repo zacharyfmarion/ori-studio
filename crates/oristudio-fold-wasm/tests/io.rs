@@ -1271,3 +1271,99 @@ fn import_sheet_gives_the_border_whatever_the_creases() {
         "import_unreadable"
     );
 }
+
+/// Where `s` and `t` cross, as fractions along each, when they are not
+/// parallel and meet within both (ends included, to `1e-9`).
+fn crossing(s: &LineSegment, t: &LineSegment) -> Option<(f64, f64)> {
+    let (d, e) = (
+        [s.b.x - s.a.x, s.b.y - s.a.y],
+        [t.b.x - t.a.x, t.b.y - t.a.y],
+    );
+    let den = d[0] * e[1] - d[1] * e[0];
+    if den.abs() < 1e-9 * (d[0].hypot(d[1]) * e[0].hypot(e[1])) {
+        return None;
+    }
+    let w = [t.a.x - s.a.x, t.a.y - s.a.y];
+    let (u, v) = (
+        (w[0] * e[1] - w[1] * e[0]) / den,
+        (w[0] * d[1] - w[1] * d[0]) / den,
+    );
+    let within = |x: f64| (-1e-9..=1.0 + 1e-9).contains(&x);
+    (within(u) && within(v)).then_some((u, v))
+}
+
+/// Send to Edit of a state whose crease marks cross a crease and each other:
+/// once Edit has read the file and merged it into a blank document (the
+/// kernel's FOLD reader, then its import (add)), every auxiliary line is
+/// divided wherever it meets another line, and no two lines cross inside
+/// both. A crease an auxiliary line crosses keeps its own vertices, as in
+/// Oriedita.
+#[test]
+fn send_to_edit_divides_crease_marks_where_they_cross() {
+    use oristudio_cp::geometry::LineColor;
+    use oristudio_cp::model::CreasePatternModel;
+    use oristudio_cp::operations::arrangement::import_add;
+    use oristudio_fold::{CreasePatternInput, ImportKind, ImportSegment, ImportSpace};
+
+    let line = |from: Point, to: Point, kind| ImportSegment { from, to, kind };
+    let mark = ImportKind::CreaseMark {
+        letter: Letter::Valley,
+    };
+    let corners = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let mut segments: Vec<ImportSegment> = (0..4)
+        .map(|i| line(corners[i], corners[(i + 1) % 4], ImportKind::Border))
+        .collect();
+    segments.extend([
+        line([0.5, 0.0], [0.5, 1.0], ImportKind::Valley),
+        line([0.0, 0.25], [1.0, 0.25], mark), // across the valley and the next mark
+        line([0.25, 0.0], [0.25, 1.0], mark), // across both horizontal marks
+        line([0.1, 0.75], [0.4, 0.75], mark), // dangling, across the vertical mark
+    ]);
+    let input = CreasePatternInput {
+        space: ImportSpace::Sheet,
+        segments,
+    };
+    let start = ImportTarget::Empty {
+        start: StartSide::Front,
+    };
+    let pattern = ImportedPattern::new(&input, start).unwrap_or_else(|e| panic!("{e}"));
+    let completions = pattern
+        .complete(&CompletionLimits::default())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let order = completions
+        .order(&vec![0; completions.components().len()])
+        .unwrap_or_default();
+    let state = pattern.state(order).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(state.crease_marks().len(), 3);
+
+    let text = send_to_edit_text(&state, None).unwrap_or_else(|e| panic!("{e}"));
+    let imported = load(CpFormat::Fold, text.as_bytes()).unwrap_or_else(|e| panic!("{e}"));
+    let mut edit = CreasePatternModel::default();
+    import_add(&mut edit, &imported);
+    let lines = &edit.line_segments;
+
+    let aux = |s: &LineSegment| s.color == LineColor::Cyan3;
+    let creases = lines.iter().filter(|s| !aux(s)).count();
+    // The four border edges and the valley, each still one line.
+    assert_eq!(creases, state.creases().len());
+    // y = 0.25 cut at x = 0.25 and 0.5; x = 0.25 cut at y = 0.25 and 0.75;
+    // y = 0.75 cut at x = 0.25.
+    assert_eq!(lines.iter().filter(|s| aux(s)).count(), 3 + 3 + 2);
+
+    let interior = |f: f64| f > 1e-9 && f < 1.0 - 1e-9;
+    for (i, s) in lines.iter().enumerate() {
+        for t in &lines[i + 1..] {
+            let Some((u, v)) = crossing(s, t) else {
+                continue;
+            };
+            assert!(
+                !(interior(u) && interior(v)),
+                "{s:?} and {t:?} cross with no vertex"
+            );
+            assert!(
+                !(interior(u) && aux(s)) && !(interior(v) && aux(t)),
+                "an auxiliary line runs through a vertex: {s:?} / {t:?}"
+            );
+        }
+    }
+}
