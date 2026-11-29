@@ -93,6 +93,10 @@ type Point = [f64; 2];
 pub(super) struct Plan<'p, 'a> {
     pub(super) parent: &'p Parent<'a>,
     pub(super) plane: usize,
+    /// The parent's plane whose up a tuck's sides are read toward (the
+    /// analysis's `tuck`): Π, except for a fold that stands set to flat,
+    /// tucked in the plane its movers land in (`super::placements`).
+    pub(super) tuck_plane: usize,
     pub(super) analysis: &'p Analysis,
     pub(super) moving: &'p [bool],
     pub(super) on_axis: &'p [bool],
@@ -352,6 +356,42 @@ impl Split {
         Ok(u32::try_from(room.max(0)).unwrap_or(0))
     }
 
+    /// The parent's plane every hinge lands its moving face flat in, turned
+    /// by `turn`: when each ends folded flat (at ±180°, or within Edit's flat
+    /// snap of it, as step 2 turns it), the plane of the faces they hold
+    /// still, one for them all. With every mover in Π, Π turned rigidly
+    /// about ℓ is then that plane, so every mover lands flat in it. None
+    /// for a fold with no hinge, a hinge left open or turned past flat, a
+    /// tear, or hinges holding paper of different planes.
+    pub(super) fn landing_plane(&self, parent: &Parent<'_>, turn: Turn) -> Option<usize> {
+        let theta = i64::from(turn.units());
+        let full = i64::from(FoldAngle::FULL_UNITS);
+        let mut plane = None;
+        for pivot in &self.pivots {
+            let Pivot::Hinge(hinge) = pivot else {
+                return None;
+            };
+            let to = hinge.from + hinge.s * theta;
+            let flat = to.abs() == full
+                || (to != 0
+                    && to.abs() < full
+                    && FoldAngle::snaps_to_full(to.unsigned_abs() as u32));
+            if !flat {
+                return None;
+            }
+            let [a, b] = self.topology.crease_faces[hinge.k][..] else {
+                return None;
+            };
+            let staying = if self.new_faces[a].moving { b } else { a };
+            let held = *parent.plane_of.get(self.new_faces.get(staying)?.old)?;
+            match plane {
+                Some(known) if known != held => return None,
+                _ => plane = Some(held),
+            }
+        }
+        plane
+    }
+
     /// The paper as the motion check reads it (plan, "Motion"): every landed
     /// face as it lies before the turn, its parent face's pose on the split's
     /// vertices, moving or staying, named by its landed position.
@@ -417,6 +457,17 @@ impl Split {
         extent: u32,
     ) -> Result<Option<Stop>, SpatialRefused> {
         sweep::stop_at_limit(self, plan, extent)
+    }
+
+    /// [`Split::stop_at_limit`] for a way clear over its whole `extent`, as
+    /// the reach asks it (`super::sweep::met_at_limit`): the same answer,
+    /// read from the paper that touches at the limit.
+    pub(super) fn met_at_limit(
+        &self,
+        plan: &Plan<'_, '_>,
+        extent: u32,
+    ) -> Result<Option<Stop>, SpatialRefused> {
+        sweep::met_at_limit(self, plan, extent)
     }
 
     /// Step 2: every hinge turned by `turn`, on a copy of the landed parts.
@@ -719,11 +770,12 @@ impl Landing<'_, '_, '_> {
                 .into());
             }
         }
-        // A tuck's sides are Π's up and down; the landed frame's up is Π's,
-        // re-based.
+        // A tuck's sides are its plane's up and down (Π's, or the plane a
+        // fold that stands set to flat lands in); the landed frame's up is
+        // that plane's, re-based.
         let same_up = plan
             .parent
-            .frame(plan.plane)
+            .frame(plan.tuck_plane)
             .is_some_and(|frame| to_landed.rotate(frame.up)[2] > 0.0);
         let order = self.flat_order(&next, &geometry, same_up)?;
         next.order = order;
@@ -948,7 +1000,7 @@ impl Landing<'_, '_, '_> {
         let up = self
             .plan
             .parent
-            .frame(self.plan.plane)
+            .frame(self.plan.tuck_plane)
             .map(|frame| frame.up);
         for view in planes {
             let members = view.members();

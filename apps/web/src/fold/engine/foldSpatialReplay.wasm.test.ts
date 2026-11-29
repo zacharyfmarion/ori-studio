@@ -28,7 +28,8 @@ import {
  * back as the client's wire types say: a summary that says so, a scene with
  * its `spatial` block and no flat picture. A fold that stands, set all the
  * way, replays at the landing its order chooser offered, as the tool stores
- * it (`orderResolvedStep`).
+ * it (`orderResolvedStep`), from 0° on a flat parent and from 90° on a 3D
+ * one, where the chooser offers what the flat parent offers.
  *
  * Skipped when the bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds it before the web tests run.
@@ -249,6 +250,70 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
     const outer = offered.find((resolved) => resolved !== tucked);
     if (!outer) throw new Error('no outer order');
     expect(landed(calls.step(creased, outer.op, outer.choices)).fingerprint).not.toBe(along.fingerprint);
+  });
+
+  it('offers a crease standing at 90°, set to 180°, the orders a flat parent offers, each replayed as stored', async () => {
+    const { calls, compound, version } = await engine();
+    const across = (y: number, moving: [number, number], extra: Partial<FoldPlainOp> = {}): FoldPlainOp => ({
+      kind: 'valley',
+      line: { via: 'free', through: [[0, y], [1, y]] },
+      moving,
+      seed: { scope: 'all' },
+      landing: { kind: 'outer' },
+      ...extra,
+    });
+    const strip = across(0.35, [0.5, 0.1]);
+    // The top beyond y = 0.8 standing at 90° on a 3D parent; on the flat
+    // parent the same line creased instead.
+    const raise = across(0.8, [0.5, 0.9], { angle: 90, on: [0.5, 0.9] });
+    const { landing: _landing, kind: _kind, ...crease } = across(0.8, [0.5, 0.9]);
+    const creasing: FoldOp = { ...crease, kind: 'precrease', direction: 'valley' };
+    const sheet = landed(calls.sheet(SQUARE)).state;
+    const folded = landed(calls.step(sheet, strip)).state;
+    const standing = landed(calls.step(folded, raise)).state;
+    expect(isPlacedFoldState(calls.summary(standing))).toBe(true);
+    const creased = landed(calls.step(folded, creasing)).state;
+    const set: FoldPlainOp = {
+      kind: 'valley',
+      line: { via: 'crease', at: [0.5, 0.8] },
+      moving: [0.5, 0.9],
+      seed: { scope: 'all' },
+      landing: { kind: 'outer' },
+      angle: 180,
+      on: [0.5, 0.9],
+    };
+    const fingerprints = new Set<unknown>();
+    for (const index of [0, 1]) {
+      const resolvedOn = (parent: number) => {
+        const selection = landed(compound.orderSelection(parent, set, undefined, { index }));
+        expect(selection.count).toEqual({ orders: 2, exact: true });
+        const resolved = orderResolvedStep(set, undefined, selection);
+        if (!resolved) throw new Error('no step resolved');
+        return resolved;
+      };
+      const offered = resolvedOn(standing);
+      const onFlat = resolvedOn(creased);
+      expect(offered.op.landing?.kind).toBe(index === 0 ? 'outer' : 'against');
+      // Stored in a file and replayed, it lands where the flat parent's
+      // order with the same index lands, fs1 and all.
+      const document = stored(
+        sequenceOf([
+          step('fstep-1', null, strip),
+          step('fstep-2', 'fstep-1', raise),
+          step('fstep-3', 'fstep-2', offered.op, offered.choices ? { choices: offered.choices } : {}),
+        ])
+      );
+      expect(document.steps[2]?.op).toMatchObject({ angle: 180, line: { via: 'crease' }, landing: { kind: offered.op.landing?.kind } });
+      const steps = await replay(calls, version, document);
+      const flat = landed(calls.step(creased, onFlat.op, onFlat.choices));
+      expect(steps.get('fstep-3')?.fingerprint).toBe(flat.fingerprint);
+      expect(isPlacedFoldState(calls.summary(stateOf(steps.get('fstep-3'))))).toBe(false);
+      fingerprints.add(flat.fingerprint);
+    }
+    expect(fingerprints.size).toBe(2);
+    // Part way, one order.
+    const partial = { ...set, angle: 150 };
+    expect(landed(compound.orderSelection(standing, partial, undefined, { index: 0 })).count).toEqual({ orders: 1, exact: true });
   });
 
   it('imports a crease pattern after a 3D state whose root stands off the table with the up its step stores', async () => {

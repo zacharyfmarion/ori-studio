@@ -12,9 +12,13 @@
 //!   landing, with the offered completion, none here), lands, lands again
 //!   the same, and lands the same when its whole sequence is replayed from
 //!   the sheet by a new bridge, as a file is; the two orders differ;
-//! - short of a full turn, and for a fold that carries paper off its plane,
-//!   the chooser answers one order and nothing to choose; such a tuck is
-//!   `tuck_needs_full_turn` and `tuck_needs_flat_landing`;
+//! - a crease standing at 90° set to 180° lands flat short of a full turn,
+//!   and the chooser offers it the orders a flat parent offers the same
+//!   crease set from 0°: each lands as stored, again, replayed, and as the
+//!   flat parent's state for that order;
+//! - short of a full turn otherwise, and for a fold that carries paper off
+//!   its plane, the chooser answers one order and nothing to choose; such a
+//!   tuck is `tuck_needs_full_turn` and `tuck_needs_flat_landing`;
 //! - a tucked landing the chooser would not offer is `placed_parent`: more
 //!   than one target, a stored completion, the face the fold folds, a
 //!   target it does not list though the tuck itself would land; an empty
@@ -280,6 +284,101 @@ fn a_fold_that_stands_set_all_the_way_offers_two_orders() {
     let line = with(top_down(), json!({ "landing": tucked["landing"].clone() }));
     let along_line = land(&mut bridge, parent, &line, &Choices::default());
     assert_eq!(keys(&bridge, stood), keys(&bridge, along_line));
+}
+
+/// A crease standing at 90° set to 180° lands flat, short of a full turn
+/// (plan, "Tucks and the order chooser"): the chooser offers the orders a
+/// flat parent offers the same crease set from 0° (#676), outer and then
+/// tucked between the strip and the base, for a valley and a mountain.
+/// Each, as the tool stores it, lands flat, lands again the same, lands the
+/// same replayed from the sheet as a file is, and lands the flat parent's
+/// state for the same order, `fs1` and all; the two differ. Set part way,
+/// the chooser has one order and a tuck is no fold.
+#[test]
+fn a_crease_standing_at_90_set_to_180_offers_the_orders_a_flat_parent_does() {
+    for kind in ["valley", "mountain"] {
+        let strip = with(strip_up(), json!({ "kind": kind }));
+        let raised = with(
+            along(kind, [0.0, 0.8], [1.0, 0.8], [0.5, 0.9]),
+            json!({ "angle": 90.0, "on": [0.5, 0.9] }),
+        );
+        let mut creased = crease_at_08();
+        creased["direction"] = json!(kind);
+        let asked = with(crease_set_flat(), json!({ "kind": kind }));
+        let standing: Vec<(Value, Choices)> = [strip.clone(), raised]
+            .into_iter()
+            .map(|s| (s, Choices::default()))
+            .collect();
+        let (mut bridge, parent) = replayed(&standing);
+        assert_eq!(
+            json_of(&bridge.summary(parent).unwrap_or_else(|e| panic!("{e}")))["spatial"],
+            json!(true),
+            "{kind}: a 3D parent"
+        );
+        let (mut flat, flat_parent) =
+            replayed(&[(strip, Choices::default()), (creased, Choices::default())]);
+        let mut landed = Vec::new();
+        let mut tucked = None;
+        for index in 0..2 {
+            let chosen = ask(&mut bridge, parent, &asked, index);
+            let on_flat = ask(&mut flat, flat_parent, &asked, index);
+            for answer in [&chosen, &on_flat] {
+                assert_eq!(answer["status"], json!("ok"), "{kind}: {answer}");
+                assert_eq!(
+                    answer["count"],
+                    json!({ "orders": 2, "exact": true }),
+                    "{kind}: {answer}"
+                );
+                assert_eq!(answer["completion"], Value::Null, "{kind}: {answer}");
+                let expected = if index == 0 { "outer" } else { "against" };
+                assert_eq!(answer["landing"]["kind"], json!(expected), "{kind}");
+            }
+            let stored = with(asked.clone(), json!({ "landing": chosen["landing"] }));
+            let state = land(&mut bridge, parent, &stored, &Choices::default());
+            assert!(
+                json_of(&bridge.summary(state).unwrap_or_else(|e| panic!("{e}")))
+                    .get("spatial")
+                    .is_none(),
+                "{kind}: lands flat"
+            );
+            let again = land(&mut bridge, parent, &stored, &Choices::default());
+            assert_eq!(keys(&bridge, state), keys(&bridge, again), "{kind}: again");
+            let mut sequence = standing.clone();
+            sequence.push((stored.clone(), Choices::default()));
+            let (fresh, end) = replayed(&sequence);
+            assert_eq!(
+                keys(&bridge, state),
+                keys(&fresh, end),
+                "{kind}: replayed from the sheet"
+            );
+            // The flat parent's state for the same order.
+            let flat_stored = with(asked.clone(), json!({ "landing": on_flat["landing"] }));
+            let flat_state = land(&mut flat, flat_parent, &flat_stored, &Choices::default());
+            assert_eq!(
+                keys(&bridge, state),
+                keys(&flat, flat_state),
+                "{kind} {stored}: the flat parent's state"
+            );
+            if index == 1 {
+                tucked = Some(stored);
+            }
+            landed.push(keys(&bridge, state));
+        }
+        assert_ne!(landed[0], landed[1], "{kind}: two orders land");
+
+        // Part way, one order, and the tuck is no fold.
+        let partial = with(asked.clone(), json!({ "angle": 150.0 }));
+        let one = ask(&mut bridge, parent, &partial, 0);
+        assert_eq!(one["count"], json!({ "orders": 1, "exact": true }), "{one}");
+        assert!(one.get("landing").is_none(), "{kind}: {one}");
+        let tucked = tucked.unwrap_or_else(|| unreachable!());
+        let short = with(tucked, json!({ "angle": 150.0 }));
+        assert_eq!(
+            refusal_code(&mut bridge, parent, &short, &Choices::default()),
+            json!("tuck_needs_full_turn"),
+            "{kind}"
+        );
+    }
 }
 
 /// Short of a full turn the fold does not land; carrying paper off its

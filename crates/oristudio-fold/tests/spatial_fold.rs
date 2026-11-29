@@ -966,6 +966,108 @@ fn the_planes_own_movers_past_a_half_turn_stop_at_its_paper_that_stays() {
     flat(folded(parent, &up(180.0), "up 180°"), "up 180°");
 }
 
+/// The reach names the paper met at the hinges' own limit (#679's plan
+/// issue 3: the slider's hairline there): `at_limit`, the stop a turn past
+/// the extent is refused at, with nothing in the way before it. It is no
+/// stop: the way's `stop` stays none and its limit the extent, which lands.
+///
+/// - The square's left half folded along the crease of the right half
+///   standing at 90°: the valley way meets the right half face on at its
+///   extent, 90°; the mountain way swings round and meets its other side at
+///   270°. One unit past either is refused as that paper, as `at_limit`
+///   names it, with the extent as the fix to try.
+/// - A fresh crease over a second layer that stays meets it at 180°.
+/// - Over single paper a fresh crease meets only its own split-off piece
+///   at 180°, the hinge's own limit: nothing at the limit either way.
+#[test]
+fn the_reach_names_the_paper_met_at_the_hinges_own_limit() {
+    let met = |way: &Result<oristudio_fold::WayReach, SpatialRefused>, extent: u32| {
+        let way = way.as_ref().unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            (way.extent, way.stop.clone(), way.limit()),
+            (extent, None, extent)
+        );
+        way.at_limit
+            .clone()
+            .unwrap_or_else(|| panic!("nothing met at {extent}"))
+    };
+    let raised = raised_half(Valley, 90.0);
+    let parent = FoldParent::Spatial(&raised);
+    let (left, right) = (face(&raised, [0.25, 0.5]), face(&raised, [0.75, 0.5]));
+    let fold = |letter, degrees: f64| {
+        SpatialFold::new(
+            [0.25, 0.5],
+            x_eq(0.5),
+            Side::Negative,
+            letter,
+            turn(degrees),
+        )
+        .with_up(UpSide::Front)
+    };
+    let reach = parent.reach(&fold(Valley, 90.0));
+    for (letter, extent) in [(Valley, 900_000_000), (Mountain, 2_700_000_000)] {
+        let case = format!("{letter:?}");
+        let stop = met(reach.way(letter), extent);
+        assert_eq!(
+            (stop.faces, stop.detent, stop.edge_on),
+            ([left, right], extent, false),
+            "{case}"
+        );
+        let degrees = f64::from(extent) / 1e7;
+        folded(
+            parent,
+            &fold(letter, degrees),
+            &format!("{case} to its extent"),
+        );
+        let past = refused(
+            parent,
+            &fold(letter, degrees + 1e-7),
+            &format!("{case} one unit past"),
+        );
+        assert_eq!(past.refusal, stop.refusal(), "{case}");
+        assert!(
+            past.fixes.contains(&Fix::StopAt { turn: extent }),
+            "{case}: {:?}",
+            past.fixes
+        );
+    }
+
+    // A fresh crease over a second layer that stays: the top layer of the
+    // book fold, short of x = 0.25, turned up.
+    let halved = support::fold(
+        &square(),
+        &PlainFold::new(x_eq(0.5), Side::Positive, Direction::Valley),
+    )
+    .state;
+    let top = [0.9, 0.5];
+    let up = SpatialFold::new(top, x_eq(0.25), Side::Negative, Mountain, Turn::FULL)
+        .with_seed(Seed::Flaps { at: vec![top] });
+    let reach = FoldParent::Flat(&halved).reach(&up);
+    let stop = met(&reach.mountain, Turn::FULL.units());
+    assert_eq!(
+        (stop.faces, stop.detent),
+        (
+            [
+                support::face(&halved, top),
+                support::face(&halved, [0.25, 0.5])
+            ],
+            Turn::FULL.units()
+        )
+    );
+
+    // Over single paper, the hinge's own limit: nothing met there.
+    let flat = square();
+    let fresh = SpatialFold::new([0.75, 0.5], x_eq(0.5), Side::Positive, Valley, Turn::FULL);
+    let reach = FoldParent::Flat(&flat).reach(&fresh);
+    for way in [&reach.valley, &reach.mountain] {
+        let way = way.as_ref().unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            (way.extent, way.stop.clone(), way.at_limit.clone()),
+            (Turn::FULL.units(), None, None)
+        );
+    }
+}
+
 /// The random 3D campaign's state with a carried face lying in a plane
 /// through ℓ across ℓ (#673's review; seed 3, sequence 86, step 3 of the
 /// digest campaign, raised and folded twice), rebuilt from its ops, and the
