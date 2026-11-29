@@ -29,9 +29,10 @@
 //! - **A 3D parent** folds in 3D. The op must name its reference face; its
 //!   line comes from anchors read in that face's plane (a free line through
 //!   two sheet points, or a crease), never from the model frame or an axiom
-//!   yet. A precrease creases that plane (`precrease`). Turn over and Rotate
-//!   turn its home camera; Import CP lands after it with its `up`;
-//!   everything else needs flat paper (`placed_parent`, D6).
+//!   yet. It lands outer, or tucked only as the order chooser offers it
+//!   ([`placements`]). A precrease creases that plane (`precrease`). Turn
+//!   over and Rotate turn its home camera; Import CP lands after it with its
+//!   `up`; everything else needs flat paper (`placed_parent`, D6).
 //!
 //! Results are always normalised by the engine: a 3D result that lies flat
 //! is a flat `State`, re-based by `up` when the paper that stayed still lay
@@ -53,6 +54,7 @@
 //! terms.
 
 mod body;
+pub(crate) mod placements;
 mod precrease;
 pub mod reach;
 mod standing;
@@ -361,16 +363,27 @@ pub(crate) fn fold(
     letter: Letter,
     spatial: &SpatialFold,
 ) -> Result<SpatialFolded, Refusal> {
-    parent.fold(spatial).map_err(|refused| {
-        let mut refusal = Refusal::from(refused);
-        if let (Some(angle), LineInput::Crease { at }) = (op.angle, &op.along.line) {
-            let units = (angle * f64::from(FoldAngle::UNITS_PER_DEGREE)).round() as i64;
-            if let Some(from) = standing_angle(state, *at) {
-                name_targets(&mut refusal, from, sign_of(letter) * units);
-            }
+    parent
+        .fold(spatial)
+        .map_err(|refused| refusal_of(state, op, letter, refused))
+}
+
+/// A 3D fold's refusal on the wire, the fixes of a fold that stands naming
+/// the angle the op then stores.
+fn refusal_of(
+    state: StateRef<'_>,
+    op: &PlainOp,
+    letter: Letter,
+    refused: oristudio_fold::SpatialRefused,
+) -> Refusal {
+    let mut refusal = Refusal::from(refused);
+    if let (Some(angle), LineInput::Crease { at }) = (op.angle, &op.along.line) {
+        let units = (angle * f64::from(FoldAngle::UNITS_PER_DEGREE)).round() as i64;
+        if let Some(from) = standing_angle(state, *at) {
+            name_targets(&mut refusal, from, sign_of(letter) * units);
         }
-        refusal
-    })
+    }
+    refusal
 }
 
 /// The signed angle (1e-7° units) of the crease through the sheet point
@@ -417,7 +430,8 @@ fn crease_target(units: i64, from: i64) -> CreaseTarget {
 }
 
 /// A valley or mountain op on the 3D `parent` (see the module docs): the 3D
-/// fold it names, in the plane of its reference face. Its choices were
+/// fold it names, in the plane of its reference face, landing outer; its
+/// `landing` is [`placements::land_placed`]'s to read. Its choices were
 /// checked before.
 pub(crate) fn placed_fold(
     parent: &SpatialState,
@@ -435,10 +449,8 @@ pub(crate) fn placed_fold(
         .ok_or(BridgeRefusal::PlacedParent { op: kind })
         .map_err(Rejection::from)?;
     finite_point("on", on)?;
-    // A tuck at targets is the compound tuck's, on flat paper only.
-    if let FoldLanding::Against { .. } = op.along.landing {
-        return Err(BridgeRefusal::PlacedParent { op: kind }.into());
-    }
+    // The landing is the order chooser's (`placements`): the fold here
+    // lands outer.
     let turn = match turned(op, letter)? {
         Turned::To(target) => return stands(FoldParent::Spatial(parent), op, target),
         Turned::By(turn) => turn,

@@ -73,12 +73,14 @@
 mod land;
 mod moving;
 mod parent;
+mod placements;
 mod precrease;
 mod queries;
 mod standing;
 mod sweep;
 mod turn;
 
+pub use placements::{SpatialPlacement, SpatialPlacementSearch, fold_against};
 pub use queries::PlaneLandmarks;
 pub use sweep::{ON_A_UNIT, Stop, detent};
 
@@ -102,7 +104,7 @@ use super::pose::{Vec3, dot, lift};
 use super::refusal::{SpatialRefusal, SpatialRefused};
 use super::{SpatialParts, SpatialState};
 
-use land::{Plan, Split, Swept};
+use land::{Landed, Plan, Split, Swept};
 use parent::Parent;
 use sweep::Way;
 use turn::TurnLine;
@@ -457,13 +459,14 @@ impl FoldParent<'_> {
 
     /// One attempt at the fold, with no fixes.
     fn fold_once(self, op: &SpatialFold) -> Result<SpatialFolded, Failed> {
-        match self {
+        let landed = match self {
             FoldParent::Flat(state) => fold_on(&Parent::flat(state), 0, state, op),
             FoldParent::Spatial(state) => {
                 let (plane, layers) = plane_at(state, op.on)?;
                 fold_on(&Parent::spatial(state), plane, &layers, op)
             }
-        }
+        };
+        landed.map(|landed| landed.folded)
     }
 
     /// The fixes for a refused fold: the turn that stops where the motion
@@ -634,13 +637,14 @@ fn crease_through(parts: &SpatialParts, p: Point) -> Option<usize> {
 }
 
 /// The 3D fold of `op` on `parent`, made in plane `plane`, whose layers are
-/// `layers` (steps 1 to 6 of the module docs).
+/// `layers` (steps 1 to 6 of the module docs), and which way about ℓ its
+/// hinges ended turned.
 fn fold_on<L: Layers>(
     parent: &Parent<'_>,
     plane: usize,
     layers: &L,
     op: &SpatialFold,
-) -> Result<SpatialFolded, Failed> {
+) -> Result<Landed, Failed> {
     let Moves {
         analysis,
         moving,
@@ -695,7 +699,7 @@ fn fold_on<L: Layers>(
     if landed.swept != Swept::Forward {
         stopped_back(&split, &plan, op.turn)?;
     }
-    Ok(landed.folded)
+    Ok(landed)
 }
 
 /// The motion check the way the turn goes, over the whole room the hinges

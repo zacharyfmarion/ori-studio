@@ -39,7 +39,8 @@ use crate::partial::{mark, partial_extent};
 use crate::resolve::{
     Rejection, Resolved, axiom_of, check_choices, finite_point, model_line, resolve,
 };
-use crate::spatial::{FlatPlan, RigidMotion, flat_plan, letter_of, placed_fold, placed_parent};
+use crate::spatial::placements::land_placed;
+use crate::spatial::{FlatPlan, RigidMotion, flat_plan, letter_of, placed_parent};
 use crate::wire::{
     Acted, Analysed, Applied, BridgeError, Candidates, Choices, CreaseCounts, DepthChosen, Fix,
     LineInput, Op, OpenCounts, Outcome, Paper, Point, Refusal, Section, Sectioned, SheetMade,
@@ -770,20 +771,10 @@ fn apply_placed(
             } else {
                 Letter::Mountain
             };
-            match settle(placed_fold(parent, plain, letter))? {
-                Ok(spatial) => crate::spatial::fold(
-                    FoldParent::Spatial(parent),
-                    StateRef::Spatial(parent),
-                    plain,
-                    letter,
-                    &spatial,
-                )
-                .map(|folded| Held::Spatial {
-                    folded: Box::new(folded),
-                    parent: handle,
-                }),
-                Err(refusal) => Err(refusal),
-            }
+            settle(land_placed(parent, plain, letter, choices))?.map(|folded| Held::Spatial {
+                folded: Box::new(folded),
+                parent: handle,
+            })
         }
         // On the plane of its reference face (`crate::spatial`).
         Op::Precrease(_) => {
