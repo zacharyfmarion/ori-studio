@@ -26,9 +26,12 @@
 //!   grip; and [`summary`], the M/V/F counts and the crease-pattern diff.
 //! - With the `kernel` feature: `kernel`, the one conversion to the CP
 //!   kernel's model (plan D10), and `fold_file`, the FOLD export of a
-//!   sequence path built on the kernel's FOLD writer; and `steer`, the Layer
+//!   sequence path built on the kernel's FOLD writer; `steer`, the Layer
 //!   order dialog's engine over Oriedita's own wireframe of what Edit folded
-//!   (`implementation-plans/layer-order-dialog.md`).
+//!   (`implementation-plans/layer-order-dialog.md`); and `spatial`, the 3D
+//!   state: a crease pattern with fold angles, judged by Edit's 3D fold, and
+//!   made flat again when no crease is open
+//!   (`implementation-plans/fold-3d-folds.md`).
 //! - [`Unordered`] and [`complete`]: parts whose layer order is still to be
 //!   decided, and the one entry that completes it through Flat-Folder's
 //!   search with a true ‹ n of m ›, for Import CP and the compound folds
@@ -106,6 +109,8 @@ pub mod reversal;
 pub mod scene;
 pub mod sheet;
 pub mod silhouette;
+#[cfg(feature = "kernel")]
+pub mod spatial;
 pub mod state;
 #[cfg(feature = "kernel")]
 pub mod steer;
@@ -119,6 +124,11 @@ pub mod witness;
 pub use fold_file::{FoldExportError, export_fold_sequence, export_fold_sequence_json};
 #[cfg(feature = "kernel")]
 pub use kernel::{KernelFrame, fold_cp_to_model};
+#[cfg(feature = "kernel")]
+pub use spatial::{
+    Admitted, FoldAngle, Normalised, SideOrder, SpatialParts, SpatialRefusal, SpatialState, UpSide,
+    Upward,
+};
 
 pub use anchor::SheetSegment;
 pub use anchored::{AnchoredFold, AnchoredRefused, FoldLine, LineRefusal, Resolved};

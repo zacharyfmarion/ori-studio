@@ -24,6 +24,10 @@
 //! in Fold, as an aux line has none. Import CP reads it back as a guide line,
 //! as it reads every aux colour.
 //!
+//! A 3D state reaches Edit's 3D fold through the second spelling here,
+//! `gate_segments`: its creases with their fold angles, a flat crease as a
+//! coloured one at 0° rather than an unassigned line (`crate::spatial`).
+//!
 //! Lossless means lossless for everything the kernel can hold — segments,
 //! colours, hints — through the kernel's own FOLD writer and reader. Ids,
 //! lineage, `made_at` and the layer order stay in Fold; Edit has nowhere to put
@@ -50,12 +54,17 @@
 //! `float_roundtrip` feature (root `Cargo.toml`), which parses that string to
 //! the same `f64`. `tests/kernel.rs` asserts both round trips exactly.
 
-use oristudio_cp::geometry::{FoldDirection, LineColor, LineSegment, Point as KernelPoint};
+use std::collections::BTreeMap;
+
+use oristudio_cp::geometry::{
+    FoldDirection, FoldMagnitude, LineColor, LineSegment, Point as KernelPoint,
+};
 use oristudio_cp::model::CreasePatternModel;
 use oristudio_geometry::{Frame, convex};
 
-use crate::pattern::{CreaseKind, Letter};
+use crate::pattern::{Crease, CreaseKind, EdgeId, Letter, VertexId};
 use crate::sheet::Sheet;
+use crate::spatial::FoldAngle;
 use crate::state::State;
 
 type Point = [f64; 2];
@@ -163,6 +172,57 @@ pub fn fold_cp_to_model(state: &State) -> CreasePatternModel {
 /// What a crease mark is in Edit: the auxiliary line Edit's "precreases as
 /// auxiliary lines" also turns a precrease into.
 pub const AUXILIARY: LineColor = LineColor::Cyan3;
+
+/// A crease pattern with a fold angle on every crease as Edit's 3D fold
+/// reads it, for the 3D state's gate (`crate::spatial`, plan "How the state
+/// reaches Edit's gate"): one segment per crease, in the order given, in
+/// [`KernelFrame`] placement, so segment `k` is crease `k`.
+///
+/// | Fold | Edit's 3D fold |
+/// |---|---|
+/// | B | `Black0` |
+/// | M or V at 180° | `Red1` / `Blue2`, classic (±180°) |
+/// | M or V open at `m` | `Red1` / `Blue2` at magnitude `m` |
+/// | F remembering X | X's colour at `FoldMagnitude::FLAT` (0°) |
+///
+/// The last row is where this differs from [`fold_cp_to_model`]: Edit's 3D
+/// fold folds folding colours only, so an unassigned line would merge the
+/// two faces beside it, and Fold's faces could not be matched one to one.
+/// `FoldMagnitude::FLAT` is Edit's own spelling of a crease that does not
+/// fold. Crease marks are auxiliary lines, which the fold ignores, so they
+/// are left out. None when a crease names a vertex that is not there.
+pub fn gate_segments(
+    sheet: &Sheet,
+    vertices: &[Point],
+    creases: &[Crease],
+    open: &BTreeMap<EdgeId, FoldAngle>,
+) -> Option<Vec<LineSegment>> {
+    let frame = KernelFrame::of(sheet);
+    let place = |v: VertexId| {
+        let [x, y] = frame.to_model(*vertices.get(v.index())?);
+        Some(KernelPoint::new(x, y))
+    };
+    creases
+        .iter()
+        .map(|crease| {
+            let [a, b] = [place(crease.vertices[0])?, place(crease.vertices[1])?];
+            Some(match crease.kind {
+                CreaseKind::Border => LineSegment::with_color(a, b, LineColor::Black0),
+                CreaseKind::Folded(letter) => {
+                    let segment = LineSegment::with_color(a, b, direction(letter).line_color());
+                    match open.get(&crease.id) {
+                        Some(angle) => segment.with_fold_magnitude(angle.magnitude()),
+                        None => segment,
+                    }
+                }
+                CreaseKind::Flat(letter) => {
+                    LineSegment::with_color(a, b, direction(letter).line_color())
+                        .with_fold_magnitude(Some(FoldMagnitude::FLAT))
+                }
+            })
+        })
+        .collect()
+}
 
 fn kernel_segment(a: KernelPoint, b: KernelPoint, kind: CreaseKind) -> LineSegment {
     match kind {
@@ -299,5 +359,54 @@ mod tests {
             assert_eq!((s.color, s.fold_direction_hint), (color, hint), "{kind:?}");
             assert_eq!(s.fold_magnitude, None, "{kind:?}: a classic crease");
         }
+    }
+
+    /// The gate's spelling: a flat crease stays a folding line, at 0°, so
+    /// Edit's 3D fold traces its two faces apart; an open crease carries its
+    /// magnitude; a full fold stays classic.
+    #[test]
+    fn the_gate_spells_a_flat_crease_as_a_folding_line_at_zero() {
+        use crate::pattern::{Crease, VertexId};
+        let vertices = vec![[0.0, 0.0], [1.0, 0.0], [0.5, 0.0], [0.5, 1.0]];
+        let crease = |id: u32, ends: [u32; 2], kind| Crease {
+            id: EdgeId(id),
+            vertices: ends.map(VertexId),
+            kind,
+            made_at: 1,
+        };
+        let creases = vec![
+            crease(0, [0, 1], CreaseKind::Border),
+            crease(1, [2, 3], CreaseKind::Folded(Letter::Valley)),
+            crease(2, [2, 3], CreaseKind::Folded(Letter::Mountain)),
+            crease(3, [2, 3], CreaseKind::Flat(Letter::Mountain)),
+        ];
+        let right = FoldAngle::from_degrees(90.0).unwrap_or_else(|| unreachable!());
+        let open = BTreeMap::from([(EdgeId(2), right)]);
+        let segments = gate_segments(&Sheet::square(), &vertices, &creases, &open)
+            .unwrap_or_else(|| panic!("every vertex is there"));
+        let spelled: Vec<(LineColor, Option<FoldMagnitude>, Option<FoldDirection>)> = segments
+            .iter()
+            .map(|s| (s.color, s.fold_magnitude, s.fold_direction_hint))
+            .collect();
+        assert_eq!(
+            spelled,
+            vec![
+                (LineColor::Black0, None, None),
+                (LineColor::Blue2, None, None),
+                (LineColor::Red1, FoldMagnitude::from_degrees(90.0), None),
+                (LineColor::Red1, Some(FoldMagnitude::FLAT), None),
+            ]
+        );
+        assert!(segments[1..].iter().all(|s| s.color.is_folding_line()));
+        // Placed as `fold_cp_to_model` places them.
+        let frame = KernelFrame::of(&Sheet::square());
+        let [x, y] = frame.to_model([0.5, 1.0]);
+        assert_eq!((segments[3].b.x, segments[3].b.y), (x, y));
+        // A crease that names a vertex that is not there spells nothing.
+        let stray = [crease(4, [2, 9], CreaseKind::Folded(Letter::Valley))];
+        assert_eq!(
+            gate_segments(&Sheet::square(), &vertices, &stray, &open),
+            None
+        );
     }
 }

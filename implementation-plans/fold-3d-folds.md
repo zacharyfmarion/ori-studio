@@ -152,7 +152,12 @@ Fold calls it rather than building a second one.
   through `State::make`, and every flat tool works again. "Is this state 3D?"
   is just which type it is. If the paper that stayed still lies off the table,
   the frame is re-based: its plane becomes the table, and the side the step
-  records faces up (D5, `up` below).
+  records faces up (D5, `up` below). Paper is on the table when it is level
+  within Edit's angle bar and within Edit's distance bar (relative to the
+  span) of z = 0 (D12); such a root is laid exactly on it. A level, face-down
+  root off the table is turned over about the model frame's x axis through
+  the origin, which fixes the flat result's orientation in its plane; the
+  camera follows the re-base (wave 1, #669).
 
 **What paper can't do.** Rigid paper turns about a line only when everything
 that turns is joined to the rest along that line alone. The first mockup broke
@@ -509,18 +514,28 @@ TS paths are under `apps/web/src/`, Rust paths under `crates/`.
   `TOL` of 1e-6, so Edit never merges vertices Fold keeps apart.
   `tests/kernel_scene.rs` already pins the flat case; the 3D case gets the
   same test.
-- **Fold's own, per plane:** the faces' 2D images in the plane's frame (Edit's
-  placement read in Edit's `Plane3d` frame), a `LayerOrder` relative to the
-  plane's up, a `FoldedView` and a `ConstraintProblem`. This *plane view* is
-  what the flat fold code runs on.
+- **Fold's own, per plane:** the faces' 2D images in the plane's frame, a
+  `LayerOrder` relative to the plane's up, a `FoldedView` and a
+  `ConstraintProblem`. This *plane view* is what the flat fold code runs on,
+  through the `Layers` seam (`fold/layers.rs`, #667). The images come from
+  Fold's own walk across the plane's 0° and 180° creases, anchored at the
+  root's laid isometry on the table (or the patch's first face read in the
+  plane's frame), and each is checked against Edit's placement within TOL
+  (`plane_off_placement`); that keeps the table view bit for bit.
 - **Tolerances are Edit's** (`Fold3dTolerances::DEFAULT`): its flat snap, its
   plane grouping and its near-coplanar refusal. So Fold and Edit can't
   disagree about what is flat or coplanar (D12).
-- **The root plane's up is +z of the model frame**; every other plane's up is
-  Edit's (`planes.rs:75-89`). Because the order is stored as sides, an up
+- **The table's up is +z of the model frame** (the root can lie off the
+  table, so this is the table's plane, not necessarily the root's); every
+  other plane's up is Edit's (`planes.rs:75-89`). Because the order is stored as sides, an up
   changing never changes what is stored.
 
 #### The 3D fold
+
+The table below cites `closure.rs`, `apply.rs`, `section.rs`, `partial.rs` and
+`landmarks.rs` lines from before the `Layers` seam (#667); the seam now lives
+in `fold/layers.rs`, and a seed, tuck target or depth pick on paper off Π is
+refused as `not_in_plane` (the plane view's `face_named`).
 
 Inputs: a target plane Π (named by a reference face), a line ℓ in Π, a
 direction relative to Π, a seed in Π, and the turn θ. A **plane view** of Π
@@ -603,6 +618,21 @@ state looks clean, and paper can't do that.
   - "A plane through ℓ" means within TOL of ℓ, and the angular rule's
     footprint test stops the fold at that paper's angle. "Contact on the axis"
     is judged by the contact point, not by a pair touching the axis.
+  - Depth is measured on the interiors shrunk by TOL, the convention Fold and
+    Edit already use for overlap. So a sharp corner can dip deeper than TOL
+    and still touch: about TOL / sin(α/2), 86 TOL at a 2° corner (wave 1
+    review). A call inside D1′; at these sizes it is physically nothing.
+  - A coincidence of planes is an instant when the moving paper moves no
+    farther than the contact band across Edit's angular band (its half width
+    times the moving polygon's largest radius at most the contact tolerance);
+    wider bands, which need both planes nearly perpendicular to ℓ, are swept.
+    Both halves of Edit's same-plane test, angle and offset, are found in
+    closed form.
+  - A stacked pair within TOL but outside Edit's bar at the start is not yet
+    coplanar, so the face-on rule applies: the fold stops where they come to
+    coincide over shared paper (sampling agrees).
+  - A crease already standing at ρ can turn by 180° − ρ one way and 180° + ρ
+    the other, so the check takes the turn's extent as input.
 - **One run per located line.** One check at θ = 180° gives the first-crossing
   angle each way, and with it the slider's whole valid range and the "until it
   touches" detent; moving the slider never re-runs it.
@@ -659,15 +689,19 @@ Edit's angle bar times the largest face (1.4 × 1e-7) must stay below TOL
    (`census::tolerance_refusal`).
 4. Hinges: every stored angle is the one Edit's placement measures between the
    two faces, so a sign slip in the hinge update can't survive.
-5. The order's shape, on Edit's census: every stored pair coplanar and
-   overlapping, every coplanar overlap stored. Fold's extra sliver pairs are
-   accepted: pairs Edit's census drops (overlap area at most 1e-9 of the span)
-   that Fold's order keeps (penetration over TOL). In Phase 0 they caused all
-   56 of 34,076 refused raises, and the thick-layer oracle realised every one
-   of those states clean (a call from that evidence).
+5. The order's shape: the stored order holds exactly the pairs Fold's
+   per-plane problem counts, and every pair that both Edit's census and Fold's
+   problem count is stored. A pair only one of them counts is accepted either
+   way: Fold-only slivers (Edit's overlap area at most 1e-9 of the span,
+   Fold's penetration over TOL; in Phase 0 they caused all 56 of 34,076
+   refused raises, each realised clean by the thick-layer oracle) and
+   Edit-only touching strips (Edit's area over its bar, Fold's penetration at
+   most TOL; wave 1's review built such states from valid flat folds, which
+   no order could otherwise satisfy). A call from that evidence.
 6. Per plane: `FoldedView`, `build_within`, `check_problem` (transitivity per
    cell, the taco families, letters) and the stacking cap. It is the only
-   check that catches paper through paper at a 0° crease: Edit's
+   check that catches paper through paper at a 0° crease through a face
+   (Edit's chord check does see two 0° creases on one folded line): Edit's
    `pierce_constraint` sets no rule for an unfolded crease through a face
    (`folding3d/constraints.rs:851-853`), and Edit's own search returned such
    orders on 658 of 4,083 sampled states in Phase 0.
@@ -765,11 +799,15 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
     flat parent included (D4, owner, 2026-11-27: "Every 3D step"). Without it,
     today's "as seen in the view" meaning, valid on flat parents only;
   - `up?: 'front' | 'back'`, only on an op whose result is flat and off the
-    table: which side of the face at `on` faces up once the frame is re-based.
-    It is the side that faced the camera when the step was made (D5). Replay
-    has no camera, so the step records it. Without it the engine would need a
-    fixed rule, such as the moving paper ending on top, which shows a Mountain
+    table: which side of the face at `on` faces the viewer once the frame is
+    re-based, so with the step's view turned over that side faces −z. It is
+    the side that faced the camera when the step was made (D5). Replay has no
+    camera, so the step records it. Without it the engine would need a fixed
+    rule, such as the moving paper ending on top, which shows a Mountain
     fold's result from the far side.
+  - The reader locks an op with `angle` or `up` but no `on`, the way it locks a
+    pleat's `secondRoot` without an axiom (#666), since every op with an angle
+    carries `on` (D4).
 - On 3D parents lines come from anchors only (the `model` line input is
   refused), axiom roots are stored in Π's frame, and seeds must lie in Π.
   Changing a fold that stands uses the crease line input plus a target angle,
@@ -1115,7 +1153,8 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] `fold-workspace.md` non-goal lifted, pointing here
 
 ### Phase 1 — engine and file
-- [ ] `Layers` seam; campaign digests unchanged
+- [x] `Layers` seam; campaign digests unchanged (#667: four digests and a new
+  queries digest identical)
 - [ ] `SpatialState`, `SpatialParts`, normalisation to flat, re-based per D5
 - [ ] Edit's admission, placement, planes and census on every 3D state; face map
 - [ ] 3D fold: drag-along, held paper, departure and angular rules
@@ -1124,7 +1163,7 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] Motion (per D1′) and first contact angle
 - [ ] `spatial` payload in `KernelFrame`, `validate()`d; flat fields empty
 - [ ] Bridge routing, `Held` enum, wire with key check, summary, fs1
-- [ ] Document `angle`, `on` and `up`: reader, writer, locking, fh1
+- [x] Document `angle`, `on` and `up`: reader, writer, locking, fh1 (#666)
 - [ ] Return from and to 3D states; Import CP after a 3D state, re-based (D6)
 - [ ] Equivalence test; random 3D campaign through Edit's gate and the thick-layer oracle; chirality pins
 
