@@ -2,13 +2,17 @@
 //! or when the planes coincide, and a turn keeps each polygon's image in its
 //! own plane, so each coincidence strictly inside the turn is one footprint
 //! test in the common plane: paper of both on the same side of the axis that
-//! overlaps passes through face on there (the angular rule; on a flat parent
-//! every plane is the table, and no coincidence falls inside the turn).
+//! overlaps there by the landing's own test passes through face on (the
+//! angular rule; on a flat parent every plane is the table, and no
+//! coincidence falls inside the turn). Each image drops its plane's offset
+//! from the axis (a turn keeps `(s, z)`), so wherever within the band each
+//! plane lies, paper on opposite sides of the axis meets only on it.
 
 use std::f64::consts::PI;
 
+use super::overlap::images_overlap;
 use super::pair::inside_turn;
-use super::planar::{ccw, images_overlap};
+use super::planar::ccw;
 use super::polygon::Prepared;
 use super::vector::{P2, wrap};
 use super::{PairTrace, Search, Span, Start, Stats, Tolerances};

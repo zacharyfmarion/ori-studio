@@ -12,22 +12,22 @@
 //!
 //! An arc across which the moving paper moves no farther than the contact
 //! band is an *instant*: the planes pass through each other there, and paper
-//! they share at it passes through face on ([`passes_through`]). It stands at
-//! a turn of its arc at which Edit's whole test holds ([`instant_in`]). A
+//! that overlaps there passes through face on ([`passes_through`]). It stands
+//! at a turn of its arc at which Edit's whole test holds ([`instant_in`]). A
 //! wider arc is a *stretch*, which needs both planes nearly perpendicular to
 //! the axis: the moving paper turns in their common plane, and its footprint
 //! is swept across each part of the stretch where the offset bar holds too
-//! ([`in_plane`]), unless the paper overlaps by Fold's own test as the turn
-//! starts, a stacked layer sliding over another.
+//! ([`in_plane`]). Both ask whether the paper overlaps by the landing's own
+//! test ([`Overlap`]), found exactly across a stretch.
 
 use std::f64::consts::{PI, TAU};
 
+use super::overlap::Overlap;
 use super::pair::inside_turn;
-use super::planar::{fold_overlap, footprints_overlap, shared_area};
 use super::polygon::Prepared;
 use super::roots::{self, trig1};
 use super::statics;
-use super::vector::{P3, rot, wrap};
+use super::vector::{P3, wrap};
 use super::{Span, Start, Stats, Tolerances};
 
 /// Where on the circle of turns the moving normal, turned by φ, lies within
@@ -316,63 +316,47 @@ fn instant_in(
 }
 
 /// At a coincidence of the planes, the moving polygon turned onto the
-/// stationary one shares paper with it, more than Edit's area bar: it passes
-/// through face on. One footprint test at the instant itself, so the bar is
-/// read where it applies, never between readings.
+/// stationary one overlaps it by the landing's own test ([`Overlap`]): it
+/// passes through face on. One test at the instant itself.
 pub(super) fn passes_through(a: &Prepared, b: &Prepared, at: f64, tol: &Tolerances) -> bool {
     let (s, c) = at.sin_cos();
-    let turned: Vec<P3> = a.pts.iter().map(|&p| rot(p, c, s)).collect();
-    footprints_overlap(&turned, &b.pts, b.normal, tol)
+    Overlap::new(a, b, tol).holds(c, s)
 }
 
-/// What the paper of a pair does across a stretch of the turn in which
-/// their planes coincide.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) enum InPlane {
-    /// The paper overlaps by Fold's own test as the turn starts
-    /// ([`fold_overlap`]): a stacked layer sliding over another, which the
-    /// layer order decides.
-    Sliding,
-    /// Where it comes to share paper, by start: edge on where the footprints
-    /// meet inside the stretch, face on where the planes come to coincide
-    /// over paper the footprints already share.
-    Spans(Vec<Span>),
+/// What the paper of a pair does across a stretch of the turn in which their
+/// planes coincide.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct InPlane {
+    /// The stretch starts the turn over paper that overlaps by the landing's
+    /// own test ([`Overlap`]): a stacked layer sliding over another, which
+    /// the layer order decides for as long as that first overlap lasts.
+    pub(super) sliding: bool,
+    /// Where paper comes to overlap paper, by start: edge on inside the
+    /// stretch (a sliding layer's too, once its first overlap has ended),
+    /// face on where a stretch that starts inside the turn starts over paper
+    /// that already overlaps.
+    pub(super) spans: Vec<Span>,
 }
 
 /// The paper of `a` turning past `b` across a stretch of the turn in which
-/// their planes coincide, judged by their footprints in `b`'s plane, each
-/// shrunk by `tol.shrink`.
+/// their planes coincide, judged by the landing's own overlap test
+/// ([`Overlap`]: a penetration past `tol.shrink`, TOL in Fold's band).
 ///
-/// A stretch that starts the turn over paper already overlapping by Fold's
-/// own test ([`fold_overlap`]: the footprints, unshrunk, reach more than
-/// `tol.shrink` into each other) is a stacked layer sliding over another,
-/// which the layer order decides ([`InPlane::Sliding`]). That test finds the
-/// pairs Fold's order holds, strips too thin for the shrunk footprints to
-/// share (up to twice `tol.shrink` wide) among them; the order has put one
-/// layer above the other, and a stop where the layer slides further onto
-/// its own stack would overrule it (the named test
-/// `a_layer_folds_order_holds_slides_however_thin_the_overlap`).
+/// Paper that overlaps as the turn starts is a stacked layer sliding over
+/// another, which the layer order decides ([`InPlane::sliding`]): the test
+/// finds exactly the pairs Fold's order holds (validity 5), however thin
+/// the overlap. That is the departure rule's, and so is the rest of that
+/// first overlap. Every other turn at which the test starts to hold for the
+/// pair stops the fold: paper sliding onto paper edge on, a sliding layer
+/// meeting its stack again once it has come apart from it, or a stretch
+/// that starts inside the turn over paper that already overlaps (face on,
+/// where the planes come to coincide).
 ///
-/// Otherwise paper crosses paper here where the shrunk footprints share
-/// paper, of any area: the interiors' rule in a plane the paper shares, as a
-/// crossing elsewhere takes a shared chord of any length. The paper they
-/// share can appear, vanish or change shape only where a corner of one
-/// shrunk footprint crosses an edge line of the other's: a moving corner
-/// meeting the plane through a stationary edge across its polygon, or a
-/// stationary corner meeting the turned plane through a moving edge,
-/// `a cos φ + b sin φ + c = 0` once more. So one footprint test per piece
-/// between those turns decides the piece, exactly. The lines are the
-/// polygons' own edges moved in by the shrink, never the edges of a ring
-/// already cut (see `planar`).
-///
-/// Edit's area bar is not asked here. Whether the shared paper passes it has
-/// no such root, and read at the tests' turns it missed a graze whose shared
-/// paper passed the bar only between two of them (the named test
-/// `a_graze_in_its_own_plane_crosses_however_little_paper_it_shares`).
-///
-/// A run of pieces sharing paper is a span, and starts where the run does:
-/// where the footprints meet, or where the stretch starts over paper they
-/// already share.
+/// The test can start or stop holding only at a root of one of its atoms
+/// ([`Overlap::cuts`]), so one test per piece between them decides the
+/// piece, exactly. A run of pieces in which it holds is a span, and starts
+/// where the run does: where the penetration reaches the bar, which a fold
+/// stopped there lands touching.
 pub(super) fn in_plane(
     a: &Prepared,
     b: &Prepared,
@@ -381,48 +365,34 @@ pub(super) fn in_plane(
     stats: &mut Stats,
 ) -> InPlane {
     let [lo, hi] = stretch;
-    // The moving paper turned by φ, where Edit's test holds. It holds across
-    // the whole stretch ([`coincidences`]); it is asked again here only so
-    // that a turn rounding puts past the stretch's end is never judged as
-    // coplanar paper.
-    let turned = |phi: f64| -> Option<Vec<P3>> {
+    let overlap = Overlap::new(a, b, tol);
+    // Whether the paper overlaps with the moving one turned by φ, where
+    // Edit's test holds. It holds across the whole stretch
+    // ([`coincidences`]); it is asked again here only so that a turn
+    // rounding puts past the stretch's end is never judged as coplanar
+    // paper.
+    let overlaps = |phi: f64| {
         let (s, c) = phi.sin_cos();
-        statics::coplanar(a, b, c, s, tol).then(|| a.pts.iter().map(|&p| rot(p, c, s)).collect())
+        statics::coplanar(a, b, c, s, tol) && overlap.holds(c, s)
     };
-    let shares =
-        |phi: f64| turned(phi).is_some_and(|pts| shared_area(&pts, &b.pts, b.normal, tol) > 0.0);
     stats.footprint_tests += 1;
-    if lo <= 0.0 && turned(0.0).is_some_and(|pts| fold_overlap(&pts, &b.pts, b.normal, tol)) {
-        return InPlane::Sliding;
-    }
+    let sliding = lo <= 0.0 && overlaps(0.0);
     let mut cuts = vec![lo, hi];
-    let mut add_roots = |(x, y, c): (f64, f64, f64)| {
-        cuts.extend(
-            trig1(x, y, c, 1e-15, 0.0)
-                .iter()
-                .map(|(phi, _)| phi)
-                .filter(|&phi| phi > lo && phi < hi),
-        );
-    };
-    for &v in a.shrunk() {
-        for (&m, &d) in b.edge_n.iter().zip(&b.edge_d) {
-            add_roots(roots::moving_vertex(m, d + tol.shrink, v));
-        }
-    }
-    for &w in b.shrunk() {
-        for (&m, &d) in a.edge_n.iter().zip(&a.edge_d) {
-            add_roots(roots::stationary_vertex(m, d + tol.shrink, w));
-        }
-    }
+    overlap.cuts(lo, hi, &mut cuts);
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|x, y| (*x - *y).abs() <= tol.angle);
     let mut spans = Vec::new();
     let mut run: Option<Span> = None;
-    for k in 0..cuts.len().saturating_sub(1) {
-        let (from, to) = (cuts[k], cuts[k + 1]);
+    // A sliding layer's first overlap, from the start: the layer order's.
+    let mut opening = sliding;
+    for piece in cuts.windows(2) {
+        let (from, to) = (piece[0], piece[1]);
         let mid = 0.5 * (from + to);
         stats.footprint_tests += 1;
-        if shares(mid) {
+        if !overlaps(mid) {
+            opening = false;
+            spans.extend(run.take());
+        } else if !opening {
             run.get_or_insert(Span {
                 start: from,
                 end: to,
@@ -434,19 +404,17 @@ pub(super) fn in_plane(
                 deep_at: Some(mid),
             })
             .end = to;
-        } else {
-            spans.extend(run.take());
         }
     }
     spans.extend(run.take());
-    InPlane::Spans(spans)
+    InPlane { sliding, spans }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::frame::AxisFrame;
     use super::super::planar::plane_basis;
-    use super::super::vector::{add, cross, dot, norm, scale};
+    use super::super::vector::{add, cross, dot, norm, rot, scale};
     use super::super::{Polygon, Tolerances};
     use super::*;
     use crate::random::Rng;
@@ -635,10 +603,9 @@ mod tests {
                 "lean {lean:e}: {stretch:?} not {expected:?}"
             );
             let mut stats = Stats::default();
-            let InPlane::Spans(spans) = in_plane(&card, &other, stretch, &tol, &mut stats) else {
-                panic!("lean {lean:e}: not stacked at the start");
-            };
-            let first = spans.first().expect("it slides in");
+            let found = in_plane(&card, &other, stretch, &tol, &mut stats);
+            assert!(!found.sliding, "lean {lean:e}: stacked at the start");
+            let first = found.spans.first().expect("it slides in");
             if stretch[0] < slide_in {
                 assert_eq!(first.how, Start::EdgeOn, "lean {lean:e}");
                 assert!(

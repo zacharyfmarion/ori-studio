@@ -109,6 +109,9 @@ pub fn rigidly_moved(motion: &Motion, seed: u64) -> Motion {
     }
 }
 
+/// A family of cases by name, each built from one length.
+type Named = (&'static str, fn(f64) -> Motion);
+
 /// The case and the case rigidly moved.
 fn framed(label: &str, motion: Motion, seed: u64) -> [(String, Motion); 2] {
     let moved = rigidly_moved(&motion, seed);
@@ -485,6 +488,88 @@ fn a_coplanar_moment_mid_turn_where_paper_overlaps_stops_the_fold() {
     }
 }
 
+/// [`card_through_a_roof`] with the roof a right-angled triangle in the
+/// plane y = 0.5 whose tip, at mid height, pokes `poke` into the card's
+/// footprint across its edge x = −0.1 when the card lies in that plane at a
+/// quarter turn.
+fn card_through_a_tip(poke: f64) -> Motion {
+    let mut motion = card_through_a_roof(PI);
+    motion.stationary = vec![poly(
+        100,
+        &[
+            [-0.1 - poke, 0.5, 0.15],
+            [-poke, 0.5, 0.05],
+            [-poke, 0.5, 0.25],
+        ],
+    )];
+    motion
+}
+
+/// A flap hinged on the z axis, in the plane y = 0, turning past a
+/// right-angled triangle standing in the plane x = 0 (through the axis), its
+/// tip poking `poke` into the flap's paper across its outer edge where the
+/// two planes coincide, at a quarter turn.
+fn flap_past_a_standing_tip(poke: f64) -> Motion {
+    z_motion(
+        PI,
+        vec![poly(
+            0,
+            &[
+                [0.0, 0.0, 0.1],
+                [0.5, 0.0, 0.1],
+                [0.5, 0.0, 0.6],
+                [0.0, 0.0, 0.6],
+            ],
+        )],
+        vec![poly(
+            100,
+            &[
+                [0.0, 0.5 - poke, 0.35],
+                [0.0, 0.6 - poke, 0.25],
+                [0.0, 0.6 - poke, 0.45],
+            ],
+        )],
+    )
+}
+
+#[test]
+fn a_coplanar_moment_stops_the_fold_only_where_the_landing_sees_overlap() {
+    // At a coincidence of planes strictly inside the turn, paper passes
+    // through paper face on where the landing's own test sees it overlap: a
+    // corner poking just past TOL into the other's paper stops the fold
+    // there, one poking just under TOL touches. The same for an instant of
+    // planes in general position and for two planes through the axis.
+    let builds: [Named; 2] = [
+        ("instant", card_through_a_tip),
+        ("through the axis", flap_past_a_standing_tip),
+    ];
+    for (name, build) in builds {
+        for (poke, stops) in [(1.1 * TOL, true), (0.9 * TOL, false), (5.0 * TOL, true)] {
+            let label = format!("{name}, tip {:.1} TOL in", poke / TOL);
+            let base = build(poke);
+            assert_eq!(
+                trace(&base, &FOLD)
+                    .expect("traced")
+                    .verdict
+                    .stats
+                    .axial_pairs,
+                u64::from(name == "through the axis"),
+                "{label}"
+            );
+            for (label, motion) in framed(&label, base, 101) {
+                if stops {
+                    let stop = assert_stops(&motion, &FOLD, PI / 2.0, 1e-9, &label);
+                    assert_eq!(stop.pairs[0].start, Start::FaceOn, "{label}");
+                } else {
+                    assert_eq!(crossing(&motion, &FOLD), None, "{label}");
+                }
+                crate::assert_samples_agree_in(&motion, &label, &FOLD);
+                assert_samples_agree(&motion, &label);
+            }
+        }
+    }
+}
+
 /// The roof tilted by `tau` about a horizontal line through its middle, so
 /// the card never lies exactly in it: the planes come within `tau` of each
 /// other, and the line where they cross sweeps across the card's footprint
@@ -624,25 +709,100 @@ fn card_sliding_into_a_card(extent: f64) -> Motion {
     )
 }
 
+/// Fold's band.
+const TOL: f64 = FOLD.shrink;
+
+/// A footprint in a plane z = const turned by `phi` about the z axis, drawn
+/// by dropping z, counter-clockwise.
+fn flat_footprint(points: &[[f64; 3]], phi: f64) -> Vec<[f64; 2]> {
+    let (s, c) = phi.sin_cos();
+    let mut ring: Vec<[f64; 2]> = points
+        .iter()
+        .map(|p| [p[0] * c - p[1] * s, p[0] * s + p[1] * c])
+        .collect();
+    if convex::signed_area(&ring) < 0.0 {
+        ring.reverse();
+    }
+    ring
+}
+
+/// The landing's own overlap test, `convex::penetration`, on a motion about
+/// the z axis (`z_motion`, either sense) whose paper lies in one plane
+/// z = const: its first moving polygon turned `phi` into the turn against its
+/// first stationary one.
+fn penetration_in_plane(motion: &Motion, phi: f64) -> f64 {
+    let turn = match motion.sense {
+        Sense::Positive => phi,
+        Sense::Negative => -phi,
+    };
+    convex::penetration(
+        &flat_footprint(&motion.moving[0].points, turn),
+        &flat_footprint(&motion.stationary[0].points, 0.0),
+    )
+}
+
+/// How far past TOL rounding alone may put the landing's penetration at an
+/// in-plane stop: the stop is a closed-form root, good to a few ulps of the
+/// angle, and the landing draws the footprints with rounding of its own, so
+/// at the exact onset `convex::penetration` comes out within about 1e-16 of
+/// TOL, either side (seen: −8e-17 to +1.3e-16).
+const LANDING_ROUNDING: f64 = 1e-9 * TOL;
+
+/// The landing at an in-plane stop sees the paper touching, and a small
+/// step past it overlapping: `convex::penetration` is TOL at the stop, up to
+/// rounding, and past TOL `step` on.
+fn assert_lands_touching(motion: &Motion, stop: f64, step: f64, label: &str) {
+    let at = penetration_in_plane(motion, stop);
+    let past = penetration_in_plane(motion, stop + step);
+    println!(
+        "{label}: penetration at the stop {stop:.12} is TOL {:+e}, {step:e} past it TOL {:+e}",
+        at - TOL,
+        past - TOL
+    );
+    assert!(
+        at <= TOL + LANDING_ROUNDING,
+        "{label}: penetration {at:e} at the stop {stop}"
+    );
+    assert!(
+        past > TOL,
+        "{label}: penetration {past:e} at {}",
+        stop + step
+    );
+}
+
 #[test]
-fn paper_turning_in_its_own_plane_stops_at_edge_on_contact() {
-    // The stationary corner (0.15, 0.3) meets the moving card's leading edge
-    // (y = 0.1 in its own frame) at atan2(0.3, 0.15) − asin(0.1 / |(0.15, 0.3)|).
-    let expected = 0.3f64.atan2(0.15) - (0.1 / 0.15f64.hypot(0.3)).asin();
-    for (label, motion) in framed("edge on", card_sliding_into_a_card(PI), 41) {
-        for tol in [FOLD, COMPARE] {
-            let stop = assert_stops(&motion, &tol, expected, 1e-5, &label);
+fn paper_turning_in_its_own_plane_stops_edge_on_where_the_landing_sees_overlap() {
+    // The stationary corner (0.15, 0.3) first meets the moving card's leading
+    // edge (y = 0.1 in its own frame) at atan2(0.3, 0.15) − asin(0.1 / r), r
+    // its distance from the axis, and reaches the bar inside it at
+    // atan2(0.3, 0.15) − asin((0.1 − bar) / r): the landing's overlap starts
+    // there (0.804405890 in Fold's band), and every other edge line is
+    // reached far deeper. The stop is there, not where the shrunk footprints
+    // first share paper (0.804410306, 2.4 TOL deep, which the landing
+    // refuses).
+    let (r, beta) = (0.15f64.hypot(0.3), 0.3f64.atan2(0.15));
+    let onset = |bar: f64| beta - ((0.1 - bar) / r).asin();
+    assert!((onset(TOL) - 0.804_405_890).abs() < 1e-9);
+    let base = card_sliding_into_a_card(PI);
+    let stop = assert_stops(&base, &FOLD, onset(TOL), 1e-12, "edge on").angle;
+    assert!((stop - 0.804_410_306).abs() > 4e-6, "{stop}");
+    assert_lands_touching(&base, stop, 1e-6, "edge on");
+    for (label, motion) in framed("edge on", base, 41) {
+        for (tol, bar) in [(FOLD, TOL), (COMPARE, COMPARE.shrink)] {
+            let stop = assert_stops(&motion, &tol, onset(bar), 1e-11, &label);
             assert_eq!(stop.pairs[0].start, Start::EdgeOn, "{label}");
         }
+        crate::assert_samples_agree_in(&motion, &label, &FOLD);
         assert_samples_agree(&motion, &label);
     }
 }
 
 /// A random hexagon turning in the plane z = 0.2 into a triangle in it (the
 /// review's motion 148). Shrunk by Fold's band, the stationary triangle's
-/// clipped ring ends in two corners 4e-17 apart; clipping the moving paper by
-/// that ring's 4e-17 edge, whose direction is rounding, used to cut away
-/// every bit of shared paper, so the slide-in went unseen.
+/// clipped ring ended in two corners 4e-17 apart, and clipping the moving
+/// paper by that ring's 4e-17 edge, whose direction is rounding, once cut
+/// away every bit of shared paper, so the slide-in went unseen. The overlap
+/// test reads only the polygons' own corners and edge lines.
 fn hexagon_into_a_triangle() -> Motion {
     z_motion(
         3.707442057966824,
@@ -704,25 +864,14 @@ fn paper_turning_in_its_own_plane_is_cut_only_by_its_own_edges() {
 
 /// A right-angled corner turning in the plane z = 0.2, its tip 0.5 from the
 /// axis and its bisector on the line from it, that dips across the bottom
-/// edge of a card in that plane and back out. At φ = 1 its tip, shrunk by
-/// Fold's band (`√2 TOL` back along the bisector), is `depth` past the card's
-/// bottom edge shrunk by it, and the paper the two shrunk footprints share is
-/// a right triangle of area `depth²`, its most.
-///
-/// The card's left edge is placed so that the corner's far shrunk corner
-/// crosses its shrunk line at φ = 1 too: that corner is (−0.1, 0.4) at φ = 1,
-/// and shrunk by `TOL (cot 22.5°, 1)`, as its angle is 45°. So φ = 1 is a cut
-/// of the in-plane walk, and its footprint tests read the dip at a quarter
-/// and three quarters of the way through, where the shrunk tip is 0.75 as
-/// deep and the shared paper 0.56 as large.
-fn corner_grazing_in_its_plane(depth: f64) -> Motion {
-    let s = FOLD.shrink;
+/// edge of a card in that plane and back out: at φ = 1 its tip is `poke` past
+/// the edge, its most. A moving corner against a stationary edge line.
+fn corner_grazing_in_its_plane(poke: f64) -> Motion {
     let at_one = |x: f64, y: f64| {
         let (sin, cos) = (-1.0f64).sin_cos();
         [x * cos - y * sin, x * sin + y * cos, 0.2]
     };
-    let bottom = 0.5 - s * std::f64::consts::SQRT_2 - s - depth;
-    let left = -0.1 + s * ((PI / 8.0).tan().recip() - 1.0);
+    let bottom = 0.5 - poke;
     let card = |x: f64, y: f64| [x, y, 0.2];
     z_motion(
         PI,
@@ -733,91 +882,133 @@ fn corner_grazing_in_its_plane(depth: f64) -> Motion {
         vec![poly(
             100,
             &[
-                card(left, bottom),
-                card(left + 0.37, bottom),
-                card(left + 0.37, bottom + 0.25),
-                card(left, bottom + 0.25),
+                card(-0.1, bottom),
+                card(0.27, bottom),
+                card(0.27, bottom + 0.25),
+                card(-0.1, bottom + 0.25),
             ],
         )],
     )
 }
 
-/// Where the shrunk tip of [`corner_grazing_in_its_plane`] crosses the card's
-/// shrunk bottom edge, going in and coming out.
-fn graze_ends(depth: f64) -> [f64; 2] {
-    let tip = 0.5 - FOLD.shrink * std::f64::consts::SQRT_2;
-    let half = PI / 2.0 - (1.0 - depth / tip).asin();
+/// A stationary right-angled tip at (0.5, 0, 0.2), its bisector along +x,
+/// and a card in that plane turning past it, whose inner edge sweeps across
+/// the tip: at φ = 1 the tip is `poke` past the edge, its most. A stationary
+/// corner, read in the moving card's frame, against one of its edge lines.
+/// The review's probe pokes `(1 + √2) TOL + 1e-7`: shrunk by TOL, its tip is
+/// 1e-7 past the card's inner edge shrunk by TOL.
+fn tip_grazing_a_turning_card(poke: f64) -> Motion {
+    let inner = 0.5 - poke;
+    let card = |u: f64, v: f64| {
+        let (sin, cos) = (-1.0f64).sin_cos();
+        [u * cos - v * sin, u * sin + v * cos, 0.2]
+    };
+    z_motion(
+        PI,
+        vec![poly(
+            0,
+            &[
+                card(inner, -0.15),
+                card(inner + 0.2, -0.15),
+                card(inner + 0.2, 0.15),
+                card(inner, 0.15),
+            ],
+        )],
+        vec![poly(
+            100,
+            &[[0.5, 0.0, 0.2], [0.4, 0.1, 0.2], [0.4, -0.1, 0.2]],
+        )],
+    )
+}
+
+/// Where a tip 0.5 from the axis that pokes `poke` past an edge at φ = 1, its
+/// most, comes `bar` past it, going in and coming out: its depth past the
+/// edge is `poke − 0.5 (1 − cos(φ − 1))`.
+fn graze_onset(poke: f64, bar: f64) -> [f64; 2] {
+    let half = (1.0 - 2.0 * (poke - bar)).acos();
     [1.0 - half, 1.0 + half]
 }
 
 #[test]
-fn a_graze_in_its_own_plane_crosses_however_little_paper_it_shares() {
-    // In a plane the paper shares, paper crosses where the shrunk footprints
-    // share paper of any area: the fold stops where the shrunk tip first
-    // meets the card's shrunk edge, edge on. A tip that stops short of it,
-    // shrunk, does not cross.
-    let tol = crate::compare::sample_tolerances(&FOLD);
-    for (depth, stops) in [(1.3e-9f64.sqrt(), true), (1e-6, true), (-1e-7, false)] {
-        let [enter, leave] = graze_ends(depth);
-        let label = format!("graze {depth:e} deep");
-        for (label, motion) in framed(&label, corner_grazing_in_its_plane(depth), 79) {
-            if stops {
-                let stop = assert_stops(&motion, &FOLD, enter, 1e-9, &label);
-                let pair = CrossingPair {
-                    moving: 0,
-                    stationary: 100,
-                    start: Start::EdgeOn,
-                };
-                assert_eq!(stop.pairs, vec![pair], "{label}");
-            } else {
-                assert_eq!(crossing(&motion, &FOLD), None, "{label}");
+fn a_corner_grazing_paper_in_its_own_plane_stops_where_the_landing_sees_overlap() {
+    // A corner dipping across an edge in the plane both lie in stops the
+    // fold where its tip comes TOL past the edge, the landing's own overlap
+    // onset, whether the corner turns past the edge or the edge past the
+    // corner; one that never comes TOL past it touches. The review's probe
+    // starts to overlap at 0.997538932, where it now stops; the shrunk
+    // footprints first shared paper at 0.999367544, 1.8e-3 rad later, every
+    // landing between them refused.
+    let review = (1.0 + std::f64::consts::SQRT_2) * TOL + 1e-7;
+    let [onset, _] = graze_onset(review, TOL);
+    assert!((onset - 0.997_538_932).abs() < 1e-9, "{onset}");
+    let builds: [Named; 2] = [
+        ("corner", corner_grazing_in_its_plane),
+        ("tip", tip_grazing_a_turning_card),
+    ];
+    for (name, build) in builds {
+        for poke in [0.9 * TOL, 1.1 * TOL, review, 40.0 * TOL] {
+            let [enter, _] = graze_onset(poke, TOL);
+            let label = format!("{name} poking {:.3} TOL", poke / TOL);
+            let base = build(poke);
+            if poke > TOL {
+                let stop = assert_stops(&base, &FOLD, enter, 1e-12, &label).angle;
+                assert_lands_touching(&base, stop, 1e-6, &label);
             }
-            // Paper in one plane never touches genuinely.
-            assert_eq!(touch(&motion, &FOLD), None, "{label}");
-            crate::assert_samples_agree_in(&motion, &label, &FOLD);
-            assert_samples_agree(&motion, &label);
-        }
-        let motion = corner_grazing_in_its_plane(depth);
-        let seen = |phi: f64| oracle::seen_at(&motion, 0, 0, phi, &tol);
-        let shared = |phi: f64| oracle::seen_unbarred_at(&motion, 0, 0, phi, &tol);
-        let quarters = [0.5 * (enter + 1.0), 0.5 * (1.0 + leave)];
-        if depth > 0.0 {
-            // Sampling (its own shrink and clip) sees the paper shared at the
-            // quarters, under Edit's area bar of 1e-9 there (flush with it).
-            for phi in quarters {
-                assert_eq!(seen(phi), Some(Seen::Flush), "{depth:e} at {phi}");
-                assert_eq!(shared(phi), Some(Seen::Stacked), "{depth:e} at {phi}");
-            }
-        }
-        // The deepest graze shares 1.3e-9 at φ = 1, past the bar, but only
-        // between the quarters, where a bar read at the walk's footprint
-        // tests saw 0.56 of that and found no crossing. The next shares at
-        // most 1e-12, a thousandth of the bar.
-        let stacked = |yes: bool| Some(if yes { Seen::Stacked } else { Seen::Flush });
-        assert_eq!(seen(1.0), stacked(depth > 1e-5), "{depth:e}");
-        assert_eq!(shared(1.0), stacked(depth > 0.0), "{depth:e}");
-        // A check that missed the graze would not pass the comparison in
-        // Fold's band either: with its spans dropped, the poses sharing paper
-        // under Edit's bar lie outside every span. For the graze that never
-        // shares as much as the bar, nothing else gives it away.
-        if stops {
-            let (mut traced, sampled) =
-                crate::compare::run(&motion, crate::POSES, &FOLD).expect("ran");
-            for pair in &mut traced.pairs {
-                pair.spans.clear();
-            }
-            traced.verdict.crossing = None;
-            let tally = crate::compare::tally(&motion, &traced, &sampled, &label, &FOLD);
-            let under_bar = tally
-                .sampled_only
-                .iter()
-                .filter(|d| d.note.contains("under Edit's bar"))
-                .count();
-            assert!(under_bar > 0, "{label}: {}", tally.summary());
-            if depth < 1e-5 {
-                assert_eq!(tally.bugs(), under_bar, "{label}: {}", tally.summary());
+            for (label, motion) in framed(&label, base, 79) {
+                if poke > TOL {
+                    let stop = assert_stops(&motion, &FOLD, enter, 1e-9, &label);
+                    let pair = CrossingPair {
+                        moving: 0,
+                        stationary: 100,
+                        start: Start::EdgeOn,
+                    };
+                    assert_eq!(stop.pairs, vec![pair], "{label}");
+                } else {
+                    assert_eq!(crossing(&motion, &FOLD), None, "{label}");
+                }
+                // Paper in one plane never touches genuinely.
+                assert_eq!(touch(&motion, &FOLD), None, "{label}");
+                crate::assert_samples_agree_in(&motion, &label, &FOLD);
+                assert_samples_agree(&motion, &label);
             }
         }
+    }
+    // A check that missed the graze, or stopped where the shrunk footprints
+    // first share paper, fails the comparison in Fold's band: the oracle sees
+    // the paper overlap at poses before its stop.
+    let motion = tip_grazing_a_turning_card(review);
+    let late = 0.999_367_544;
+    let stopping_late = |t: &mut oristudio_fold::motion::Trace| {
+        for pair in &mut t.pairs {
+            for span in &mut pair.spans {
+                span.start = late;
+            }
+        }
+        if let Some(c) = &mut t.verdict.crossing {
+            c.angle = late;
+        }
+    };
+    let missing = |t: &mut oristudio_fold::motion::Trace| {
+        for pair in &mut t.pairs {
+            pair.spans.clear();
+        }
+        t.verdict.crossing = None;
+    };
+    for (name, change) in [
+        (
+            "late",
+            &stopping_late as &dyn Fn(&mut oristudio_fold::motion::Trace),
+        ),
+        ("missed", &missing),
+    ] {
+        let (mut traced, sampled) = crate::compare::run(&motion, crate::POSES, &FOLD).expect("ran");
+        change(&mut traced);
+        let tally = crate::compare::tally(&motion, &traced, &sampled, name, &FOLD);
+        assert!(
+            !tally.overlap_before_stop.is_empty(),
+            "{name}: {}",
+            tally.summary()
+        );
     }
 }
 
@@ -990,72 +1181,128 @@ fn strip_stacked_in_its_plane(w: f64, sense: Sense) -> Motion {
 }
 
 /// Where the moving card of [`strip_stacked_in_its_plane`], turned the
-/// positive way, first shares paper with the stationary one once each is
-/// shrunk by Fold's band: its shrunk corner `(0.6 − TOL, 0.1 − TOL)` reaches
-/// the stationary card's shrunk bottom edge, `y = 0.1 − w + TOL`.
-fn strip_onset(w: f64) -> f64 {
-    let s = FOLD.shrink;
-    let (x, y) = (0.6 - s, 0.1 - s);
-    ((0.1 - w + s) / x.hypot(y)).asin() - y.atan2(x)
+/// positive way, first overlaps the stationary one by the landing's test at
+/// the bar `bar`: the later of its corner (0.6, 0.1) rising `bar` above the
+/// stationary card's bottom edge, `y = 0.1 − w`, and the stationary corner
+/// (0.6, 0.1 − w) sinking `bar` inside its own top edge, `y = 0.1` in its
+/// frame. Every other edge line is reached far deeper.
+fn strip_onset(w: f64, bar: f64) -> f64 {
+    let rise = ((0.1 - w + bar) / 0.6f64.hypot(0.1)).asin() - 0.1f64.atan2(0.6);
+    let sink = (0.1 - w).atan2(0.6) - ((0.1 - bar) / 0.6f64.hypot(0.1 - w)).asin();
+    rise.max(sink)
 }
 
 #[test]
 fn a_layer_folds_order_holds_slides_however_thin_the_overlap() {
     // Fold's layer order holds two faces in one plane whose images reach more
     // than TOL into each other (`convex::overlaps`), and a layer it holds as
-    // the turn starts slides over its stack, which the order decides. A strip
-    // is held once it is wider than TOL, but the shrunk footprints share paper
-    // only past 2 TOL: a strip held between the two used to stop the fold edge
-    // on where the moving card slid further onto it, about (2 TOL − w) / 0.6
-    // into the turn. Paper the order does not hold, a strip of 0.8 TOL,
-    // slides in edge on and stops there.
+    // the turn starts slides over its stack, which the order decides: strips
+    // 1.2, 1.5 and 1.9 TOL wide slide with no stop either way, although the
+    // shrunk footprints share paper only past 2 TOL. Paper the order does not
+    // hold, a strip of 0.8 or 0.9 TOL, is touching: turned onto the other
+    // card it stops where the slide takes it past TOL, about
+    // (TOL − w) / 0.6 into the turn, and turned off it never does.
     let footprint = |y0: f64, y1: f64| vec![[0.3, y0], [0.6, y0], [0.6, y1], [0.3, y1]];
     let tol = crate::compare::sample_tolerances(&FOLD);
     let stacked = |yes: bool| Some(if yes { Seen::Stacked } else { Seen::Flush });
-    for k in [0.8, 1.2, 1.5, 1.9, 2.002, 3.0] {
+    for k in [0.8, 0.9, 1.2, 1.5, 1.9, 2.002, 3.0] {
         let w = k * FOLD.shrink;
         let held = convex::overlaps(&footprint(-0.1, 0.1), &footprint(0.1 - w, 0.4));
         assert_eq!(held, k > 1.0, "{k} TOL");
         for sense in [Sense::Positive, Sense::Negative] {
             let label = format!("strip {k} TOL wide, {sense:?}");
-            for (label, motion) in framed(&label, strip_stacked_in_its_plane(w, sense), 89) {
+            let base = strip_stacked_in_its_plane(w, sense);
+            let stops = !held && sense == Sense::Positive;
+            if stops {
+                let onset = strip_onset(w, TOL);
+                assert!(
+                    (onset - (1.0 - k) * TOL / 0.6).abs() < 1e-3 * onset,
+                    "{onset}"
+                );
+                let stop = assert_stops(&base, &FOLD, onset, 1e-12, &label).angle;
+                assert_lands_touching(&base, stop, 1e-7, &label);
+            }
+            for (label, motion) in framed(&label, base, 89) {
                 let traced = trace(&motion, &FOLD).expect("traced");
                 assert_eq!(traced.pairs[0].in_plane, vec![[0.0, PI]], "{label}");
                 assert_eq!(traced.pairs[0].sliding, held, "{label}");
-                if held || sense == Sense::Negative {
-                    assert_eq!(crossing(&motion, &FOLD), None, "{label}");
-                } else {
-                    let stop = assert_stops(&motion, &FOLD, strip_onset(w), 1e-9, &label);
+                if stops {
+                    let stop = assert_stops(&motion, &FOLD, strip_onset(w, TOL), 1e-9, &label);
                     let pair = CrossingPair {
                         moving: 0,
                         stationary: 100,
                         start: Start::EdgeOn,
                     };
                     assert_eq!(stop.pairs, vec![pair], "{label}");
+                } else {
+                    assert_eq!(crossing(&motion, &FOLD), None, "{label}");
                 }
                 crate::assert_samples_agree_in(&motion, &label, &FOLD);
                 assert_samples_agree(&motion, &label);
             }
         }
-        // Sampling's own views at the start: overlapping by Fold's test past
-        // TOL; the shrunk footprints sharing paper only past 2 TOL, and at
-        // 2.002 TOL less of it than Edit's area bar (6e-10), which slides too.
+        // Sampling's own view at the start: overlapping past TOL.
         let motion = strip_stacked_in_its_plane(w, Sense::Positive);
-        let at_start =
-            |bands: &oracle::SampleTolerances| oracle::seen_at(&motion, 0, 0, 0.0, bands);
         assert_eq!(
-            oracle::overlapping_at(&motion, 0, 0, 0.0, &tol),
-            Some(held),
+            oracle::seen_at(&motion, 0, 0, 0.0, &tol),
+            stacked(held),
             "{k} TOL"
         );
-        let shrunk_shared = (w - 2.0 * FOLD.shrink) * (0.3 - 2.0 * FOLD.shrink);
-        let unbarred = oracle::SampleTolerances { area: 0.0, ..tol };
-        assert_eq!(at_start(&unbarred), stacked(k > 2.0), "{k} TOL");
-        assert_eq!(
-            at_start(&tol),
-            stacked(shrunk_shared > FOLD.area),
-            "{k} TOL"
-        );
+    }
+}
+
+/// The review's probe P4: a card [0.3, 0.6] × [−0.1, 0.1] in the plane
+/// z = 0.2 stacked on a card [0.3, 0.6] × [0.05, 0.3] in it (an overlap 0.05
+/// wide), turned the negative way through `extent`: it slides off its stack
+/// at once, and comes back round onto it from the other side.
+fn sliding_off_and_round_again(extent: f64) -> Motion {
+    let card = |y0: f64, y1: f64| {
+        [
+            [0.3, y0, 0.2],
+            [0.6, y0, 0.2],
+            [0.6, y1, 0.2],
+            [0.3, y1, 0.2],
+        ]
+    };
+    Motion {
+        sense: Sense::Negative,
+        ..z_motion(
+            extent,
+            vec![poly(0, &card(-0.1, 0.1))],
+            vec![poly(100, &card(0.05, 0.3))],
+        )
+    }
+}
+
+#[test]
+fn a_sliding_layer_that_comes_apart_and_meets_its_stack_again_stops_there() {
+    // Stacked at the start: the layer order's, until the moving card has slid
+    // off. Its stack's corner (0.3, 0.3) then comes back TOL inside the moving
+    // card's bottom edge (y = −0.1 in its frame) after a turn of 2π − χ,
+    // `0.3√2 cos(χ + π/4) = TOL − 0.1`: a new overlap, which stops the fold
+    // edge on there. Every other edge line is reached far deeper.
+    let chi = ((TOL - 0.1) / (0.3 * std::f64::consts::SQRT_2)).acos() - PI / 4.0;
+    let meets = 2.0 * PI - chi;
+    assert!((meets - 5.26).abs() < 0.01, "{meets}");
+    for extent in [3.0, 5.0, 6.0, 6.2] {
+        let base = sliding_off_and_round_again(extent);
+        let label = format!("round again, extent {extent}");
+        if extent > meets {
+            let stop = assert_stops(&base, &FOLD, meets, 1e-12, &label).angle;
+            assert_lands_touching(&base, stop, 1e-6, &label);
+        }
+        for (label, motion) in framed(&label, base, 97) {
+            let traced = trace(&motion, &FOLD).expect("traced");
+            assert!(traced.pairs[0].sliding, "{label}");
+            if extent > meets {
+                let stop = assert_stops(&motion, &FOLD, meets, 1e-9, &label);
+                assert_eq!(stop.pairs[0].start, Start::EdgeOn, "{label}");
+            } else {
+                assert_eq!(traced.verdict.crossing, None, "{label}");
+            }
+            crate::assert_samples_agree_in(&motion, &label, &FOLD);
+            assert_samples_agree(&motion, &label);
+        }
     }
 }
 

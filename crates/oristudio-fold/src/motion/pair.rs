@@ -161,10 +161,12 @@ pub(super) fn narrow(
     }
     let mut sliding = false;
     for &stretch in &stretches {
-        match coincide::in_plane(a, b, stretch, tol, stats) {
-            InPlane::Sliding => sliding = true,
-            InPlane::Spans(found) => spans.extend(found),
-        }
+        let InPlane {
+            sliding: stacked,
+            spans: found,
+        } = coincide::in_plane(a, b, stretch, tol, stats);
+        sliding |= stacked;
+        spans.extend(found);
     }
     // Stable: at a tie the walk's crossing comes first.
     spans.sort_by(|x, y| x.start.total_cmp(&y.start));

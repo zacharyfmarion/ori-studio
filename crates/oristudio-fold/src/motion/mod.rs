@@ -19,21 +19,21 @@
 //!   band and returns to the side it came from touched; one that ends on the
 //!   other side crossed, however shallow (a sweep through nearly coplanar
 //!   paper).
-//! - **Crossing is the interiors'.** Paper crosses paper where their
-//!   interiors, each polygon shrunk by `tol.shrink`, share a chord, of any
-//!   length: the shrunk-interior convention Fold's and Edit's overlap tests
-//!   already use, kept on purpose. So a corner of angle α dipping into a face
-//!   crosses only once its shrunk tip, `tol.shrink / sin(α/2)` inside the
-//!   corner along its bisector, is through the face, and a sharp corner may
-//!   dip deeper than the band and still touch. `tol.shrink / sin(α/2)` is the
-//!   most a corner of angle α can dip into a face, away from the face's
-//!   edges, and still touch: 57 TOL at a 2° corner. It touches that deep
-//!   only in a face square to its bisector: a triangle whose tip circles the
-//!   axis, its bisector on the line from the axis, dipping into a face
-//!   tangent to the circle. Any other way its interior trails its tip by
-//!   less, measured square to the face, and it touches only less deep (39.9
-//!   TOL for a 2° corner whose bisector is 0.8 rad off that line). In Fold's
-//!   band (TOL = 1e-6):
+//! - **Between planes, crossing is the interiors'.** Paper in two planes
+//!   crosses where their interiors, each polygon shrunk by `tol.shrink`,
+//!   share a chord, of any length: the check's own convention for depth,
+//!   kept on purpose. So a corner of angle α dipping into a face crosses only
+//!   once its shrunk tip, `tol.shrink / sin(α/2)` inside the corner along its
+//!   bisector, is through the face, and a sharp corner may dip deeper than
+//!   the band and still touch. `tol.shrink / sin(α/2)` is the most a corner
+//!   of angle α can dip into a face, away from the face's edges, and still
+//!   touch: 57 TOL at a 2° corner. It touches that deep only in a face
+//!   square to its bisector: a triangle whose tip circles the axis, its
+//!   bisector on the line from the axis, dipping into a face tangent to the
+//!   circle. Any other way its interior trails its tip by less, measured
+//!   square to the face, and it touches only less deep (39.9 TOL for a 2°
+//!   corner whose bisector is 0.8 rad off that line). In Fold's band
+//!   (TOL = 1e-6):
 //!
 //!   | Corner | 90° | 65° | 30° | 22.5° | 10° | 5° | 2° |
 //!   |---|---|---|---|---|---|---|---|
@@ -46,33 +46,44 @@
 //!   `a_skewed_corner_crosses_once_its_interior_is_through` the skewed
 //!   corners. A dip that does cross stops the fold where its corner first
 //!   meets the face.
+//! - **In one plane, overlap is the landing's.** Paper lying in one plane
+//!   overlaps paper by the landing's own test,
+//!   `oristudio_geometry::convex::overlaps`: a penetration past `tol.shrink`
+//!   (TOL in Fold's band), which holds when every edge line of either piece
+//!   has a corner of the other more than that inside it. The two conventions
+//!   answer different questions. Between planes the question is how deep
+//!   paper may dip into paper and still only touch, which the landing never
+//!   asks; in one plane it is whether the landing would see the paper
+//!   overlap. So an in-plane stop is where the landing would first see an
+//!   overlap, its penetration exactly TOL there, and a fold stopped there
+//!   lands touching, which the landing accepts. Interiors shrunk by TOL would
+//!   share paper only past twice TOL, so a stop read on them came after the
+//!   landing would see an overlap. Every in-plane question asks this one
+//!   test (`overlap`): the next two rules, and a layer stacked as the turn
+//!   starts. It is found exactly across the turn, with no area bar (see
+//!   "Exactness").
 //! - **Face on.** A moment strictly inside the turn when the two planes
 //!   coincide (Edit's same-plane test, both its halves) and their paper
-//!   overlaps (by more than Edit's area bar) is paper passing through paper
-//!   face on, and stops the fold there: the angular rule's footprint test for
-//!   paper in a plane through the fold line. The moment of planes that
-//!   coincide for an instant is a turn at which Edit's whole test holds: the
-//!   normals' best alignment when it holds there, otherwise the middle of the
-//!   part of the instant's arc nearest it where the offset bar holds too.
-//!   Where the planes coincide for more than an instant (both nearly
-//!   perpendicular to the axis, see the next rule), the fold stops where they
-//!   come to coincide over paper they already share.
+//!   overlaps is paper passing through paper face on, and stops the fold
+//!   there: the angular rule's footprint test for paper in a plane through
+//!   the fold line. The moment of planes that coincide for an instant is a
+//!   turn at which Edit's whole test holds: the normals' best alignment when
+//!   it holds there, otherwise the middle of the part of the instant's arc
+//!   nearest it where the offset bar holds too. Where the planes coincide for
+//!   more than an instant (both nearly perpendicular to the axis, see the
+//!   next rule), the fold stops where they come to coincide over paper that
+//!   already overlaps.
 //! - **Edge on.** Paper in a plane perpendicular to the axis turns within
 //!   its own plane, and stops where it first slides onto coplanar paper edge
-//!   on (`edge_on_contact`): where the two footprints, each shrunk by
-//!   `tol.shrink`, first share paper, of any area. That is the interiors'
-//!   rule in a plane the paper shares (see "Exactness"), so Edit's area bar
-//!   is not asked there. Paper that overlaps it as the turn starts, by Fold's
-//!   own test, slides over it, which the layer order decides: the two
-//!   footprints, unshrunk, reach more than `tol.shrink` into each other by
-//!   the separating-axis test (`oristudio_geometry::convex::penetration`; in
-//!   Fold's band a penetration over TOL, the test by which a plane's layer
-//!   order holds a pair). So a layer the order holds slides however thinly
-//!   it overlaps: shrunk footprints that share paper reach at least
-//!   `2 tol.shrink` into each other, but a strip between `tol.shrink` and
-//!   twice it wide is held by the order and shares no shrunk paper, and a
-//!   stop where it slid further onto its stack would overrule the order (the
+//!   on (`edge_on_contact`): the first turn at which the overlap test starts
+//!   to hold for a pair it did not hold for. Paper that overlaps as the turn
+//!   starts is a stacked layer sliding over another, which the layer order
+//!   decides (the departure rule owns the start): the test finds exactly the
+//!   pairs Fold's order holds (validity 5), however thin the overlap (the
 //!   named test `a_layer_folds_order_holds_slides_however_thin_the_overlap`).
+//!   Once that first overlap has ended, a sliding layer that meets its stack
+//!   again stops the fold where it meets it (the named test
+//!   `a_sliding_layer_that_comes_apart_and_meets_its_stack_again_stops_there`).
 //!   Planes that lean off perpendicular, or sit about the contact band apart,
 //!   coincide (Edit's test) only over stretches of the turn, found exactly,
 //!   and the rule holds across each stretch: the turns at which Edit's angle
@@ -149,16 +160,16 @@
 //! crossing whose chord passed it between them (the named test
 //! `a_skewed_corner_crosses_once_its_interior_is_through`).
 //!
-//! In a stretch in which the planes coincide, a crossing is the same rule in
-//! the plane the paper shares: the footprints, each shrunk by `tol.shrink`,
-//! share paper of any area, and they start and stop sharing it only at cuts
-//! (`coincide::in_plane`: a shrunk corner of one crossing an edge line of the
-//! other). A bar on the area they share would have no such root, and read
-//! only at the footprint tests, Edit's bar of 1e-9 missed a graze whose
-//! shared paper passed it between two of them (the named test
-//! `a_graze_in_its_own_plane_crosses_however_little_paper_it_shares`). Edit's
-//! area bar is kept only where it is read at the coincidence itself: an
-//! instant, and two planes through the axis.
+//! In one plane the overlap test is exact the same way. Each of its atoms, a
+//! corner's signed distance to an edge line of the other piece less the bar,
+//! is `a cos φ + b sin φ + c` (the moving piece's edge lines turn with it,
+//! and a stationary corner is read in its frame), so the turns at which the
+//! test holds are an intersection over edge lines of unions over corners of
+//! arcs bounded by closed-form roots, and one test per piece between the
+//! roots decides it (`overlap`, `coincide::in_plane`). A bar on the area the
+//! paper shares would have no such root, and read only at the footprint
+//! tests, Edit's bar of 1e-9 once missed a graze whose shared paper passed it
+//! between two of them; Edit's area bar is not asked anywhere.
 //!
 //! # Determinism
 //!
@@ -169,20 +180,26 @@
 //! angles within `tol.angle` of each other are one: the crossing lists every
 //! pair that starts to cross within it of the first, and the touch is, of the
 //! pairs that first touch within it of the first touch, the one with the
-//! smallest ids. So the pairs reported never hang on the last bits of their
-//! angles, which pairs touching together (layers stacked in one place) share
-//! only up to rounding. The stats say where the work went, which depends on
-//! the order pairs are met in (a pair met after the first crossing is
-//! skipped), and a trace lists pairs by their positions; so a [`Verdict`]'s
-//! equality compares the crossing and the touch alone, and a digest of a
-//! verdict takes those two and never its stats. Native and wasm builds can
-//! differ in the last bits of `sin`, `cos` and `atan2`, which is why engine
-//! digests that include motion are taken in one of them (the plan's
-//! "Determinism").
+//! smallest ids. So where paper touches transversally, the pairs reported
+//! never hang on the last bits of their angles, which pairs touching together
+//! (layers stacked in one place) share only up to rounding. A tangential
+//! graze is not that well conditioned: its double root, solved through
+//! `acos` beside ±1, moves by about 1.5e-8 rad for an ulp of rounding, far
+//! more than `tol.angle`, so of two coincident stacked layers grazed
+//! tangentially, either can be reported.
+//!
+//! The stats say where the work went, which depends on the order pairs are
+//! met in (a pair met after the first crossing is skipped), and a trace lists
+//! pairs by their positions; so a [`Verdict`]'s equality compares the
+//! crossing and the touch alone, and a digest of a verdict takes those two
+//! and never its stats. Native and wasm builds can differ in the last bits of
+//! `sin`, `cos` and `atan2`, which is why engine digests that include motion
+//! are taken in one of them (the plan's "Determinism").
 
 mod axial;
 mod coincide;
 mod frame;
+mod overlap;
 mod pair;
 mod planar;
 mod polygon;
@@ -277,10 +294,10 @@ pub struct Tolerances {
     /// included), or two edges this close. Also the offset bar of Edit's
     /// same-plane test.
     pub contact: f64,
-    /// Interiors are the polygons shrunk by this, and cross where they share
-    /// a chord, of any length. Also the bar of Fold's own overlap test, by
-    /// which paper stacked in one plane as the turn starts slides (the
-    /// module's "Edge on").
+    /// Between planes, interiors are the polygons shrunk by this, and cross
+    /// where they share a chord, of any length. In one plane, the bar of the
+    /// landing's own overlap test: paper overlaps paper when its penetration
+    /// passes this (the module's "In one plane").
     pub shrink: f64,
     /// A crossing must take each polygon farther than this beyond the other's
     /// plane on both sides; one that never does is shallow, and a touch unless
@@ -300,13 +317,6 @@ pub struct Tolerances {
     /// Planes whose normals differ by at most this angle (radians) are
     /// parallel: Edit's `angle_radians`.
     pub parallel: f64,
-    /// Where planes coincide for an instant, or two planes through the axis
-    /// coincide, their paper overlaps when the shared area of the two
-    /// footprints, each shrunk by `shrink`, exceeds this: Edit's
-    /// `overlap_area_relative` (times the unit span squared). Across a
-    /// stretch of the turn in which the planes coincide, any shared area
-    /// overlaps: see the module's "Edge on".
-    pub area: f64,
     /// The input check: a corner farther than this off its polygon's plane,
     /// or outside one of its edges, is refused.
     pub planar: f64,
@@ -316,11 +326,12 @@ pub struct Tolerances {
 }
 
 impl Tolerances {
-    /// Fold's band ([`TOL`], 1e-6 of the sheet) and Edit's 3D tolerances
-    /// (`Fold3dTolerances::DEFAULT`: 1e-7 rad, 1e-6 of the span, 1e-9 of the
-    /// span squared), as D12 decides. A near miss within TOL is a contact, a
-    /// crossing shallower than TOL is a touch, and a plane within TOL of the
-    /// fold line contains it.
+    /// Fold's band ([`TOL`], 1e-6 of the sheet) and Edit's same-plane test
+    /// (`Fold3dTolerances::DEFAULT`: 1e-7 rad, 1e-6 of the span), as D12
+    /// decides. A near miss within TOL is a contact, a crossing shallower
+    /// than TOL is a touch, a plane within TOL of the fold line contains it,
+    /// and paper in one plane overlaps past a penetration of TOL, as the
+    /// landing's `convex::overlaps` does. Edit's area bar is not asked.
     pub const FOLD: Tolerances = Tolerances {
         contact: TOL,
         shrink: TOL,
@@ -328,7 +339,6 @@ impl Tolerances {
         axis: TOL,
         axial: TOL,
         parallel: 1e-7,
-        area: 1e-9,
         planar: TOL,
         angle: 1e-12,
     };
@@ -341,7 +351,6 @@ impl Tolerances {
             self.axis,
             self.axial,
             self.parallel,
-            self.area,
             self.planar,
             self.angle,
         ]
@@ -406,14 +415,15 @@ pub enum Start {
     /// there: it passes through face on. A span that is one instant
     /// (`start == end`) is the coincidence itself; one inside a stretch in
     /// which the planes coincide ([`PairTrace::in_plane`]) starts where they
-    /// come to coincide over paper they already share. Also a crossing that
-    /// grows out of a coincidence: at an instant, at a stretch's end, or at
-    /// the start of the turn for coplanar paper that the turn takes through
-    /// as it departs.
+    /// come to coincide over paper that already overlaps. Also a crossing
+    /// that grows out of a coincidence: at an instant, at a stretch's end, or
+    /// at the start of the turn for coplanar paper that the turn takes
+    /// through as it departs.
     FaceOn,
     /// Paper turning in the plane it shares with other paper (a plane
     /// perpendicular to the axis, within Edit's bands) slides onto it edge
-    /// on.
+    /// on: the overlap test starts to hold there, the penetration exactly
+    /// `tol.shrink`.
     EdgeOn,
     /// At the edge of a window with nothing there to start it. Never seen in
     /// the comparison with sampling; reported as a stop so paper never passes
@@ -449,7 +459,10 @@ pub struct Crossing {
 /// tangency touches without crossing. Of the pairs whose first contacts lie
 /// within `tol.angle` of the first of all (two angles that close are one), it
 /// is the one with the smallest ids, moving then stationary, never the one
-/// whose angle the last bits put first.
+/// whose angle the last bits put first, for touches that are transversal. A
+/// tangential graze's angle is good only to about 1.5e-8 rad per ulp of
+/// rounding, so of coincident stacked layers grazed tangentially either can
+/// be named (the module's "Determinism").
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Touch {
     /// Radians into the turn, this pair's own; at most the crossing's angle
@@ -564,9 +577,10 @@ pub struct Span {
     pub how: Start,
     /// An angle inside the span where the crossing is deeper than the depth
     /// band (for a coincidence, the instant; in a plane the paper shares, a
-    /// turn at which the shrunk footprints share paper). None for a crossing
-    /// never deeper than the band that takes the moving paper from one side
-    /// of the other to the other: a sweep through nearly coplanar paper.
+    /// turn at which the paper overlaps by the landing's test). None for a
+    /// crossing never deeper than the band that takes the moving paper from
+    /// one side of the other to the other: a sweep through nearly coplanar
+    /// paper.
     pub deep_at: Option<f64>,
 }
 
@@ -594,9 +608,10 @@ pub struct PairTrace {
     /// plane: the whole turn when the moving plane is perpendicular to the
     /// axis and is the stationary one's.
     pub in_plane: Vec<[f64; 2]>,
-    /// In a stretch that starts the turn, the paper overlaps by Fold's own
-    /// test from the start (the module's "Edge on"): a stacked layer sliding
-    /// over another, which the layer order decides.
+    /// In a stretch that starts the turn, the paper overlaps by the landing's
+    /// own test from the start (the module's "Edge on"): a stacked layer
+    /// sliding over another, which the layer order decides for as long as
+    /// that first overlap lasts. A later meeting is a span.
     pub sliding: bool,
     /// Where the paper crosses, by start.
     pub spans: Vec<Span>,

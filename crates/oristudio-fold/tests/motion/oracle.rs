@@ -9,27 +9,22 @@
 //!   turned from a stored normal;
 //! - **coplanar** is Edit's test on those planes: normals within `parallel`
 //!   as an angle, the centroids' offset along the normals' bisector within
-//!   `coplanar`. Coplanar paper **shares paper** when the footprints, each
-//!   shrunk by `shrink` (miter offsets, in the stationary plane), overlap by
-//!   more than `area`, farther than `axis` from the axis; the stationary one
-//!   is clipped by the moving one (the detector clips the other way). The
-//!   poses at which they overlap at all, with no `area` bar, are kept apart;
-//! - coplanar paper **overlaps by Fold's test** when the footprints, unshrunk
-//!   and in the stationary plane, reach more than `shrink` into each other
-//!   by the separating-axis test (each edge of either, how far the other
-//!   reaches past its line, the least of those): the pairs Fold's layer
-//!   order holds, which slide;
+//!   `coplanar`. Coplanar paper **overlaps** by the landing's own test, the
+//!   footprints drawn in the stationary plane (each its own points projected
+//!   on it, unshrunk) and handed to `oristudio_geometry::convex::penetration`:
+//!   a penetration past `shrink`, which in Fold's band is
+//!   `convex::overlaps`. No area bar, and nothing of the detector's atoms;
 //! - a **crossing**: each shrunk polygon is cut by the other's plane where its
 //!   boundary changes side, and the two cut segments overlap along their
 //!   common line, by any length, farther than `axis` from the axis. It is
 //!   **deep** when each polygon's corners reach farther than `depth` beyond
 //!   the other's plane on both sides, **shallow** otherwise;
 //! - **between poses**: when the moving polygon lies over the stationary
-//!   one's paper (its projection overlapping it) on one side at a pose and on
-//!   the other side at the next, with no crossing at either, the step is
-//!   bisected. A crossing found there is one the poses stepped over; a
-//!   coplanar instant sharing paper (or a flip that never resolves) is paper
-//!   passing through paper face on.
+//!   one's paper (its projection covering more than `area` of it) on one side
+//!   at a pose and on the other side at the next, with no crossing at either,
+//!   the step is bisected. A crossing found there is one the poses stepped
+//!   over; a coplanar instant where the paper overlaps (or a flip that never
+//!   resolves) is paper passing through paper face on.
 //!
 //! [`legacy_crosses_at`] is the spike's first static test, kept as it was:
 //! the seeded motions are drawn with it, so they are the spike's motions.
@@ -37,16 +32,21 @@
 use std::collections::BTreeMap;
 
 use oristudio_fold::motion::{Motion, Polygon, Sense};
+use oristudio_geometry::convex;
 
 use crate::geometry::{P3, add, cross, dot, norm, radius, scale, sub, unit};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SampleTolerances {
+    /// Interiors are shrunk by this, and coplanar paper overlaps past a
+    /// penetration of this.
     pub shrink: f64,
     pub axis: f64,
     pub depth: f64,
     pub coplanar: f64,
     pub parallel: f64,
+    /// The least paper the moving polygon's projection must cover for it to
+    /// lie on one side of the stationary one (the sides of a sweep through).
     pub area: f64,
 }
 
@@ -109,12 +109,11 @@ pub struct Sampled {
     /// Of those, the poses of runs that were never deep but ended with the
     /// moving paper on the other side of the stationary paper.
     pub through: BTreeMap<(usize, usize), Vec<u32>>,
-    /// The poses `k ≥ 0` at which the pair was coplanar and shared paper.
+    /// The poses `k ≥ 0` at which the pair was coplanar and its paper
+    /// overlapped by the landing's test.
     pub stacked: BTreeMap<(usize, usize), Vec<u32>>,
-    /// The poses `k ≥ 0` at which the pair was coplanar and its shrunk
-    /// footprints shared paper of any area, past `area` or not: `stacked`
-    /// and the poses under the bar.
-    pub shared: BTreeMap<(usize, usize), Vec<u32>>,
+    /// The poses `k ≥ 0` at which the pair was coplanar, overlapping or not.
+    pub coplanar: BTreeMap<(usize, usize), Vec<u32>>,
     /// What bisection found between poses, and where.
     pub between: BTreeMap<(usize, usize), Vec<(f64, Between)>>,
     /// Pair tests made.
@@ -134,9 +133,9 @@ pub enum Seen {
     Deep,
     /// A crossing, shallower than the depth band on some side.
     Shallow,
-    /// Coplanar, sharing paper.
+    /// Coplanar, the paper overlapping by the landing's test.
     Stacked,
-    /// Coplanar, not sharing paper.
+    /// Coplanar, the paper not overlapping.
     Flush,
     /// Neither crossing nor coplanar. `side` is +1 when every moving corner is
     /// farther than the depth band in front of the stationary plane, −1 behind
@@ -439,7 +438,7 @@ fn classify(a: &[P3], a_s: &[P3], b: &Shape, tol: &SampleTolerances) -> Option<S
         && let Some(bisector) = unit(add(pa.normal, nb))
         && dot(bisector, sub(pa.centroid, pb.centroid)).abs() <= tol.coplanar
     {
-        return Some(if shares_paper(a, b, tol) {
+        return Some(if overlap_depth(a, b) > tol.shrink {
             Seen::Stacked
         } else {
             Seen::Flush
@@ -463,26 +462,13 @@ fn classify(a: &[P3], a_s: &[P3], b: &Shape, tol: &SampleTolerances) -> Option<S
     Some(Seen::Open { side })
 }
 
-/// The coplanar moving polygon `a` shares paper with `b`: in `b`'s frame,
-/// `b`'s shrunk footprint clipped by `a`'s overlaps by more than `area`,
-/// farther than `axis` from the axis.
-fn shares_paper(a: &[P3], b: &Shape, tol: &SampleTolerances) -> bool {
-    let (frame, pb) = (b.frame, b.plane);
-    let fa = shrink2(&ccw2(project(a, frame)), tol.shrink);
-    if fa.len() < 3 || b.flat.len() < 3 {
-        return false;
-    }
-    let shared = clip2(&b.flat, &fa);
-    if shared.len() < 3 || signed_area2(&shared) <= tol.area {
-        return false;
-    }
-    let lift = |[u, v]: [f64; 2]| {
-        add(
-            add(scale(frame.0, u), scale(frame.1, v)),
-            scale(pb.normal, pb.offset),
-        )
-    };
-    shared.iter().any(|&q| radius(lift(q)) > tol.axis)
+/// How deep the coplanar moving polygon `a` and `b` overlap by the landing's
+/// own test: both drawn in `b`'s frame, unshrunk, through
+/// `convex::penetration`.
+fn overlap_depth(a: &[P3], b: &Shape) -> f64 {
+    let fa = ccw2(project(a, b.frame));
+    let fb = ccw2(project(&b.raw, b.frame));
+    convex::penetration(&fa, &fb)
 }
 
 /// How the moving polygon lies over the stationary one's paper.
@@ -605,7 +591,6 @@ pub fn sample(motion: &Motion, poses: u32, tol: &SampleTolerances) -> Option<Sam
     };
     let theta = motion.extent;
     let step = theta / f64::from(poses);
-    let unbarred = SampleTolerances { area: 0.0, ..*tol };
     let ns = stationary.len();
     let mut prev: Vec<Option<Prev>> = vec![None; moving.len() * ns];
     let mut runs: Vec<Option<Crossings>> = vec![None; moving.len() * ns];
@@ -670,10 +655,8 @@ pub fn sample(motion: &Motion, poses: u32, tol: &SampleTolerances) -> Option<Sam
                 if seen == Seen::Stacked {
                     out.stacked.entry(key).or_default().push(k);
                 }
-                if seen == Seen::Stacked
-                    || (seen == Seen::Flush && shares_paper(&a, shape_s, &unbarred))
-                {
-                    out.shared.entry(key).or_default().push(k);
+                if matches!(seen, Seen::Stacked | Seen::Flush) {
+                    out.coplanar.entry(key).or_default().push(k);
                 }
                 let open = match seen {
                     Seen::Open { side } => Some(side),
@@ -806,66 +789,25 @@ pub fn seen_unshrunk_at(
     seen_at(motion, moving, stationary, phi, &bare)
 }
 
-/// [`seen_at`] with no area bar: coplanar paper shares paper when the shrunk
-/// footprints overlap at all. Separates paper just coming to share a plane
-/// (inside the bar) from a real disagreement.
-pub fn seen_unbarred_at(
+/// At one angle, how deep the pair's paper overlaps by the landing's test
+/// when it is coplanar (Edit's test, as [`seen_at`] reads it): the
+/// penetration of the footprints drawn in the stationary plane, which
+/// [`Seen::Stacked`] takes past `shrink`. None when the pair is not coplanar
+/// there, or a polygon is degenerate.
+pub fn overlap_depth_at(
     motion: &Motion,
     moving: usize,
     stationary: usize,
     phi: f64,
     tol: &SampleTolerances,
-) -> Option<Seen> {
-    let bare = SampleTolerances { area: 0.0, ..*tol };
-    seen_at(motion, moving, stationary, phi, &bare)
-}
-
-/// How far two counter-clockwise convex rings reach into each other by the
-/// separating-axis test: for each edge of either, the farthest the other
-/// reaches past its line inwards, and the least of those (negative: apart).
-fn reach2(p: &[[f64; 2]], q: &[[f64; 2]]) -> f64 {
-    let mut least = f64::INFINITY;
-    for (own, other) in [(p, q), (q, p)] {
-        let n = own.len();
-        for i in 0..n {
-            let (a, b) = (own[i], own[(i + 1) % n]);
-            let (ex, ey) = (b[0] - a[0], b[1] - a[1]);
-            let len = ex.hypot(ey);
-            if len == 0.0 {
-                continue;
-            }
-            let farthest = other
-                .iter()
-                .map(|x| (ex * (x[1] - a[1]) - ey * (x[0] - a[0])) / len)
-                .fold(f64::NEG_INFINITY, f64::max);
-            least = least.min(farthest);
-        }
-    }
-    least
-}
-
-/// At one angle, whether the pair is coplanar (Edit's test, as
-/// [`seen_at`] reads it) and overlaps by Fold's test: their footprints,
-/// unshrunk, in the stationary plane, reach more than `shrink` into each
-/// other ([`reach2`]). None when a polygon is degenerate.
-pub fn overlapping_at(
-    motion: &Motion,
-    moving: usize,
-    stationary: usize,
-    phi: f64,
-    tol: &SampleTolerances,
-) -> Option<bool> {
+) -> Option<f64> {
     let frame = Frame::of(motion)?;
     let a = shape(motion.moving.get(moving)?, &frame, tol.shrink)?;
     let b = shape(motion.stationary.get(stationary)?, &frame, tol.shrink)?;
     let (s, c) = phi.sin_cos();
     let pts = turned(&a.raw, c, s);
     let seen = classify(&pts, &turned(&a.shrunk, c, s), &b, tol)?;
-    if !matches!(seen, Seen::Stacked | Seen::Flush) {
-        return Some(false);
-    }
-    let (fa, fb) = (ccw2(project(&pts, b.frame)), ccw2(project(&b.raw, b.frame)));
-    Some(reach2(&fa, &fb) > tol.shrink)
+    matches!(seen, Seen::Stacked | Seen::Flush).then(|| overlap_depth(&pts, &b))
 }
 
 /// The spike's first static test at one angle (the seeded motions are drawn
@@ -1011,11 +953,41 @@ fn a_clip_keeps_the_shared_square() {
 }
 
 #[test]
-fn the_separating_axis_reach_is_the_overlap_or_minus_the_gap() {
-    let square = |x: f64, y: f64| vec![[x, y], [x + 2.0, y], [x + 2.0, y + 2.0], [x, y + 2.0]];
-    let a = square(0.0, 0.0);
-    assert!((reach2(&a, &square(1.0, 1.0)) - 1.0).abs() < 1e-12);
-    assert!((reach2(&square(1.0, 1.0), &a) - 1.0).abs() < 1e-12);
-    assert!((reach2(&a, &square(0.0, 1.75)) - 0.25).abs() < 1e-12);
-    assert!((reach2(&a, &square(2.5, 0.0)) + 0.5).abs() < 1e-12);
+fn coplanar_paper_overlaps_by_the_landings_test() {
+    // Two cards in the plane z = 0.2, overlapping along a strip `k` TOL
+    // wide: stacked exactly past TOL, whatever the shrunk footprints share.
+    let tol = SampleTolerances {
+        shrink: 1e-6,
+        axis: 1e-6,
+        depth: 1e-6,
+        coplanar: 1e-6,
+        parallel: 1e-7,
+        area: 1e-9,
+    };
+    let frame = Frame {
+        origin: [0.0; 3],
+        w1: [1.0, 0.0, 0.0],
+        w2: [0.0, 1.0, 0.0],
+        u: [0.0, 0.0, 1.0],
+    };
+    let card = |y0: f64, y1: f64| Polygon {
+        id: 0,
+        points: vec![
+            [0.3, y0, 0.2],
+            [0.6, y0, 0.2],
+            [0.6, y1, 0.2],
+            [0.3, y1, 0.2],
+        ],
+    };
+    let a = shape(&card(-0.1, 0.1), &frame, tol.shrink).expect("a card");
+    for k in [0.5, 0.9, 1.1, 1.5, 1.9, 2.1, 3.0] {
+        let b = shape(&card(0.1 - k * 1e-6, 0.4), &frame, tol.shrink).expect("a card");
+        let seen = classify(&a.raw, &a.shrunk, &b, &tol);
+        let expected = if k > 1.0 { Seen::Stacked } else { Seen::Flush };
+        assert_eq!(seen, Some(expected), "{k} TOL");
+        assert!(
+            (overlap_depth(&a.raw, &b) - k * 1e-6).abs() < 1e-15,
+            "{k} TOL"
+        );
+    }
 }

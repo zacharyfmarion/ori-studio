@@ -257,7 +257,6 @@ mod tests {
         let edit = Fold3dTolerances::DEFAULT;
         assert_eq!(tol.parallel, edit.angle_radians);
         assert_eq!(tol.contact, edit.distance_relative);
-        assert_eq!(tol.area, edit.overlap_area_relative);
         let mut rng = Rng::new(0xc0_91a4);
         let (mut within, mut without) = (0, 0);
         for _ in 0..4000 {

@@ -55,7 +55,6 @@ pub const COMPARE: Tolerances = Tolerances {
     axis: 1e-7,
     axial: 1e-12,
     parallel: 5e-11,
-    area: 1e-20,
     planar: 1e-7,
     angle: 1e-12,
 };
