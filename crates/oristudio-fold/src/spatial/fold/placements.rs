@@ -11,21 +11,31 @@
 //!   flat paper (`State::placement_scope`): every candidate moves exactly
 //!   them. The targets are the faces of Π that stay and that those flaps,
 //!   reflected across ℓ, land on, each named by a sheet point inside it.
-//! - **The candidates.** The outer landing first, under the closure that
-//!   refuses to add flaps, as on flat paper, so its refusal and fix are the
-//!   ones a search that finds nothing answers. Then, target by target, the
-//!   tuck against it through the 3D fold's tuck branch (`land`): the plain
-//!   fold's [`Placement::Under`] for a fold toward Π's up and
-//!   [`Placement::Over`] away from it, the compound tuck's reading of the
-//!   direction (a valley tuck goes under its target). A candidate is kept
-//!   when it moves exactly the selection, its hinges end the way its turn
-//!   goes (a tuck can land the other letter's state, which is not an order
-//!   of this fold: the flat search's `matches_direction`), and its state is
-//!   new.
+//! - **The candidates.** The outer landing first: the fold as asked, its
+//!   placement too, under the closure that refuses to add flaps, as on flat
+//!   paper, so it is the fold a stored `outer` lands and its refusal and fix
+//!   are the ones a search that finds nothing answers. Then, target by
+//!   target, the tuck against it through the 3D fold's tuck branch
+//!   (`land`): the plain fold's [`Placement::Under`] for a fold toward Π's
+//!   up and [`Placement::Over`] away from it, the compound tuck's reading of
+//!   the direction (a valley tuck goes under its target). A candidate is
+//!   kept when it moves exactly the selection, its hinges end the way its
+//!   turn goes (a tuck can land the other letter's state, which is not an
+//!   order of this fold: the flat search's `matches_direction`), and its
+//!   state is new (a fold asked with a tuck's placement lands that tuck as
+//!   its outer order, and the same tuck at its target is no second order).
 //! - **One target a tuck, and no completion.** The tuck branch places the
 //!   block against one face in closed form, so a candidate's landing names
 //!   one target and it has no completion. Sets of targets, and the orders a
 //!   completion leaves free, are the compound tuck's, on flat paper only.
+//! - **A target is one face, not its layer.** The tuck branch puts the
+//!   target face and the faces above it over the block. The compound tuck
+//!   reads a target as its whole flat layer (the faces joined to it across
+//!   unfolded creases), so where a precrease splits that layer under the
+//!   block, flat paper offers the tuck and a plane view does not: the face
+//!   of the layer that is not the target ends under the block, and the
+//!   landing is refused (`plane_order`). That order is missing here until
+//!   the plane view has the compound tuck's reading of a layer.
 //!
 //! [`fold_against`] lands a stored tucked landing through the same tuck, so
 //! a pick lands as the search offered it, and answers none for a landing
@@ -64,8 +74,10 @@ type Point = [f64; 2];
 pub struct SpatialPlacement {
     /// Outer, or tucked against one target.
     pub landing: FoldLanding,
-    /// The parent's faces that move, in id order: the selection.
+    /// The parent's faces that move, in id order, as the landed fold reports
+    /// them: the selection.
     pub moving: Vec<FaceId>,
+    /// The fold landed at this landing: its state and report.
     pub folded: SpatialFolded,
 }
 
@@ -75,7 +87,7 @@ pub struct SpatialPlacement {
 #[derive(Debug)]
 pub struct SpatialPlacementSearch {
     parent: SpatialState,
-    /// The fold as asked, landing outer.
+    /// The fold as asked: its outer landing.
     op: SpatialFold,
     /// Nothing to choose: one order.
     single: bool,
@@ -98,16 +110,13 @@ struct Scope {
 }
 
 impl SpatialPlacementSearch {
-    /// The search for `op` (its placement set aside) on the 3D `parent`:
-    /// the outer landing tried, the targets listed.
+    /// The search for `op` on the 3D `parent`: the outer landing tried (`op`
+    /// as asked, its placement too, as the flat search keeps it), the
+    /// targets listed.
     pub fn new(parent: &SpatialState, op: &SpatialFold) -> SpatialPlacementSearch {
-        let op = SpatialFold {
-            placement: Placement::OnTop,
-            ..op.clone()
-        };
         let mut search = SpatialPlacementSearch {
             parent: parent.clone(),
-            op,
+            op: op.clone(),
             single: false,
             scope: None,
             next: 0,
@@ -165,6 +174,8 @@ impl SpatialPlacementSearch {
         self.single
     }
 
+    /// The orders found so far, distinct, the outer landing first when it
+    /// lands. An index never changes as the search goes on.
     pub fn candidates(&self) -> &[SpatialPlacement] {
         &self.candidates
     }
@@ -244,7 +255,7 @@ fn insert(
     }
     candidates.push(SpatialPlacement {
         landing,
-        moving: scope.moving.clone(),
+        moving: landed.folded.report.fold.analysis.moving.clone(),
         folded: landed.folded,
     });
 }

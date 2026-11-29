@@ -16,9 +16,12 @@
 //!   the chooser answers one order and nothing to choose; such a tuck is
 //!   `tuck_needs_full_turn` and `tuck_needs_flat_landing`;
 //! - a tucked landing the chooser would not offer is `placed_parent`: more
-//!   than one target, a stored completion, a target it does not list; an
-//!   empty list of targets is the caller's mistake; and the chooser refuses
-//!   an axiom line on a 3D parent as the fold does (`placed_parent`).
+//!   than one target, a stored completion, the face the fold folds, a
+//!   target it does not list though the tuck itself would land; an empty
+//!   list of targets is the caller's mistake; and the chooser refuses an
+//!   axiom line on a 3D parent as the fold does (`placed_parent`);
+//! - the chooser on a 3D parent refuses a choice the op takes none of
+//!   (`unexpected_choice`), as its apply and the flat chooser do.
 
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -375,7 +378,10 @@ fn a_tucked_landing_the_chooser_would_not_offer_is_refused() {
         ),
         json!("placed_parent")
     );
-    // Under the base's own part that stays: not a target it lists.
+    // Under the base's own part that stays, the face the fold folds: no
+    // target the chooser lists, and the tuck lands the mountain's state, no
+    // order of the valley. Either rule alone refuses it; the corner below
+    // has the listing rule alone.
     assert_eq!(
         refusal_code(&mut bridge, parent, &against(json!([[0.5, 0.6]])), &none),
         json!("placed_parent")
@@ -402,4 +408,73 @@ fn a_tucked_landing_the_chooser_would_not_offer_is_refused() {
         json!("placed_parent"),
         "{chosen}"
     );
+}
+
+/// The top-right corner folded over beside the raised flap lands on the
+/// base alone: the chooser offers its outer landing alone, and a tuck under
+/// the strip, which it does not reach, is no order it offers, though the
+/// tuck itself would land: `placed_parent`.
+#[test]
+fn a_tuck_against_paper_the_fold_does_not_reach_is_refused() {
+    let steps = [
+        (strip_up(), Choices::default()),
+        (bottom_raised(), Choices::default()),
+    ];
+    let (mut bridge, parent) = replayed(&steps);
+    let corner = with(
+        along("valley", [0.8, 1.0], [1.0, 0.8], [0.95, 0.95]),
+        json!({ "on": [0.95, 0.95] }),
+    );
+    let chosen = ask(&mut bridge, parent, &corner, 0);
+    assert_eq!(chosen["status"], json!("ok"), "{chosen}");
+    assert_eq!(
+        chosen["count"],
+        json!({ "orders": 1, "exact": true }),
+        "{chosen}"
+    );
+    assert_eq!(chosen["landing"], json!({ "kind": "outer" }), "{chosen}");
+    land(&mut bridge, parent, &corner, &Choices::default());
+    let against = with(
+        corner,
+        json!({ "landing": { "kind": "against", "targets": [[0.5, 0.05]] } }),
+    );
+    assert_eq!(
+        refusal_code(&mut bridge, parent, &against, &Choices::default()),
+        json!("placed_parent")
+    );
+}
+
+/// A choice the op takes none of is refused before anything resolves, by
+/// the chooser on a 3D parent as by its apply and by the flat chooser.
+#[test]
+fn the_chooser_on_a_3d_parent_refuses_a_choice_the_op_takes_none_of() {
+    let pocket: Choices = serde_json::from_value(json!({ "pocket": [[0.5, 0.9], [0.5, 0.6]] }))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let asked = |bridge: &mut Bridge, state: u32, step: &Value| {
+        json_of(
+            &bridge
+                .order_selection(state, &op(step.clone()), &pocket, &OrderQuery::default())
+                .unwrap_or_else(|e| panic!("{step}: {e}")),
+        )
+    };
+    let steps = [
+        (strip_up(), Choices::default()),
+        (bottom_raised(), Choices::default()),
+    ];
+    let (mut bridge, parent) = replayed(&steps);
+    let chosen = asked(&mut bridge, parent, &top_down());
+    assert_eq!(chosen["status"], json!("refused"), "{chosen}");
+    assert_eq!(chosen["refusal"]["code"], json!("unexpected_choice"));
+    assert_eq!(
+        refusal_code(&mut bridge, parent, &top_down(), &pocket),
+        json!("unexpected_choice")
+    );
+    // The flat chooser, the same fold on the strip folded up.
+    let (mut flat, strip) = replayed(&steps[..1]);
+    let chosen = asked(
+        &mut flat,
+        strip,
+        &along("valley", [0.0, 0.8], [1.0, 0.8], [0.5, 0.9]),
+    );
+    assert_eq!(chosen["refusal"]["code"], json!("unexpected_choice"));
 }

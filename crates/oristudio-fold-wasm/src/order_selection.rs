@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use crate::bridge::{Bridge, settle};
-use crate::resolve::{Resolved, resolve};
+use crate::resolve::{Resolved, check_choices, resolve};
 use crate::wire::{BridgeError, Choices, Op, Outcome, Refusal};
 use crate::{FoldEngine, bridge_error, parse, parse_choices, parse_op, to_js_value};
 
@@ -309,6 +309,11 @@ impl Bridge {
             // On a 3D parent: the placement search on the plane view of the
             // fold's plane (plan, "Tucks and the order chooser").
             StateRef::Spatial(parent) => {
+                // The one choice rule every op shares, first, as the flat
+                // chooser (through `resolve`) and the 3D apply check it.
+                if let Err(refused) = settle(check_choices(outer.takes(), &choices))? {
+                    return Ok(Outcome::Refused(refused));
+                }
                 let (Op::Valley(plain) | Op::Mountain(plain), Some(letter)) =
                     (&outer, crate::spatial::letter_of(&outer))
                 else {

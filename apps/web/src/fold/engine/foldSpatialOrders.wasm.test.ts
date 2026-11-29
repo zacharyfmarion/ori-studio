@@ -138,6 +138,21 @@ describe.skipIf(!available)('the order chooser on a 3D parent over the real brid
       'placed_parent'
     );
     expect(refused(calls.step(parent, { ...tucked, angle: 90 })).refusal.code).toBe('tuck_needs_full_turn');
+
+    // The top-right corner lands on the base alone: one order, and a tuck under the strip it does not reach
+    // is no order the chooser offers, though the tuck itself would land.
+    const corner: FoldPlainOp = {
+      ...TOP_DOWN,
+      line: { via: 'free', through: [[0.8, 1], [1, 0.8]] },
+      moving: [0.95, 0.95],
+      on: [0.95, 0.95],
+    };
+    const alone = landed(compound.orderSelection(parent, corner, undefined, { index: 0 }));
+    expect(alone.count).toEqual({ orders: 1, exact: true });
+    expect(alone.landing).toEqual({ kind: 'outer' });
+    expect(refused(calls.step(parent, { ...corner, landing: { kind: 'against', targets: [[0.5, 0.05]] } })).refusal.code).toBe(
+      'placed_parent'
+    );
   });
 
   it('answers one order for a fold short of flat on a 3D parent', async () => {
