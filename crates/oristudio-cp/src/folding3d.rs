@@ -67,8 +67,8 @@ pub use census::{
     folded_line_index, tolerance_refusal,
 };
 pub use constraints::{
-    Coupling, Fold3dConstraints, Fold3dCrossing, Fold3dSeed, Interleaving, SeedKind,
-    build_constraints, initial_hierarchy_3d, interleavings,
+    Coupling, CouplingCondition, Fold3dConstraints, Fold3dCrossing, Fold3dSeed, Interleaving,
+    SeedKind, build_constraints, initial_hierarchy_3d, interleavings,
 };
 pub use model::{
     FOLDED_3D_CELL_ATTR_STRIDE, FOLDED_3D_EDGE_ATTR_STRIDE, FOLDED_3D_FACE_ATTR_STRIDE,

@@ -84,7 +84,8 @@ pub struct Fold3dSnapshot {
     pub undetermined_pairs: usize,
     /// Arrangement cells with at least one undecided intra-cell pair.
     pub undetermined_cells: usize,
-    /// Cross-plane couplings the constraints carried.
+    /// Couplings the constraints carried: across planes, or across unfolded
+    /// creases.
     pub couplings: usize,
     /// Up to [`MAX_REPORTED`] crossings; `crossing_count` is exact.
     pub crossings: Vec<Fold3dCrossingWire>,
