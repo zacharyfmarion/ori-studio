@@ -745,7 +745,9 @@ fn penetration_in_plane(motion: &Motion, phi: f64) -> f64 {
 /// in-plane stop: the stop is a closed-form root, good to a few ulps of the
 /// angle, and the landing draws the footprints with rounding of its own, so
 /// at the exact onset `convex::penetration` comes out within about 1e-16 of
-/// TOL, either side (seen: −8e-17 to +1.3e-16).
+/// TOL, either side. (Seen in these tests: TOL + 1.3e-16 at most, and as low
+/// as TOL − 1.1e-14 where two roots within `tol.angle`, one angle, stood for
+/// the onset and the earlier was kept.)
 const LANDING_ROUNDING: f64 = 1e-9 * TOL;
 
 /// The landing at an in-plane stop sees the paper touching, and a small
