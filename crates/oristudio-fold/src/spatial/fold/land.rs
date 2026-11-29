@@ -1,7 +1,7 @@
 //! Landing a 3D fold (plan, "Landing and ordering"; D3, D5).
 //!
 //! 1. **Split** Π's moving faces that cross ℓ, through the one scoring step
-//!    every fold shares (`crate::fold::score`).
+//!    every fold shares (`crate::fold::score`) ([`Split`]).
 //! 2. **Hinges.** Every crease from a mover to a stayer lies on ℓ; any other
 //!    would be a tear (`degenerate_split`, as the flat landing says). Its
 //!    signed angle goes from `ρ` to `ρ′ = ρ + s·θ` in integer units, `s` the
@@ -10,7 +10,12 @@
 //!    starts at 0. `|ρ′| > 180°` is refused ([`SpatialRefusal::FoldsPastFlat`]),
 //!    within Edit's flat snap of 180° is a full fold, and 0 is `Flat`,
 //!    keeping its letter. The turn is the same for every layer, so new
-//!    creases end at θ and bends at 180° − θ (D3).
+//!    creases end at θ and bends at 180° − θ (D3). So each way about ℓ the
+//!    hinges allow a turn of at most the least `180° ∓ s·ρ` of them
+//!    ([`Split::room`]): a half turn for a new fold, `180° − ρ` one way and
+//!    `180° + ρ` the other for a crease standing at `ρ`. The motion check
+//!    (`super::sweep`) runs between this step and the next, over that whole
+//!    room, on the split's faces as they lie before the turn.
 //! 3. **Prediction.** Each face's pose is predicted, the turn after its
 //!    parent pose for a mover and its parent pose otherwise, and the
 //!    re-derived placement is held to it within the tolerance: a sign slip
@@ -36,6 +41,11 @@
 //! (`crate::fold::apply`) step for step: the same split, each hinge on ℓ
 //! toggled as the flat kernel toggles it, the same order (arriving from above
 //! is "valley lands on top") and the same gate.
+//!
+//! A full fold's letter is the order's, so a tuck can land the other letter's
+//! state: its hinges then ended turned the other way about ℓ, and the landing
+//! says so ([`Landed::swept`]), for the motion check to sweep that way
+//! (plan, "A full fold's letter comes from the order").
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -49,13 +59,14 @@ use crate::fold::layers::{FlatLayers, Layers};
 use crate::fold::score::{self, Piece};
 use crate::fold::{FoldAnalysis, FoldReport};
 use crate::isometry::Isometry;
+use crate::motion::Polygon;
 use crate::numerics::TOL;
-use crate::pattern::{CreaseKind, EdgeId, Face, FaceId, Letter};
+use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, Letter};
 use crate::refusal::FoldRefusal;
 use crate::state::{Geometry, State, StateParts, Topology};
 use crate::unordered::Unordered;
 
-use super::super::angle::{FoldAngle, letter_of, sign_of, signed_units};
+use super::super::angle::{FoldAngle, Turn, letter_of, sign_of, signed_units};
 use super::super::edit::ring_direction;
 use super::super::flat::{self, Normalised, Upward};
 use super::super::layers::PlaneLayers;
@@ -65,6 +76,7 @@ use super::super::refusal::{SpatialRefusal, SpatialRefused};
 use super::super::sides::SideOrder;
 use super::super::{Admitted, SpatialParts};
 use super::parent::Parent;
+use super::sweep::{self, Stop, Way};
 use super::turn::TurnLine;
 use super::{Hinge, SpatialFold, SpatialFoldReport, SpatialFolded};
 
@@ -84,16 +96,20 @@ pub(super) struct Plan<'p, 'a> {
 }
 
 /// A face of the landed parts and where it came from.
+#[derive(Debug, Clone)]
 struct NewFace {
     face: Face,
     moving: bool,
     /// The parent's face position.
     old: usize,
+    /// Which part of the parent face it is: the face whole, or the piece of
+    /// a face the fold splits on ℓ's moving or stationary side.
+    piece: Piece,
 }
 
 /// What turning the hinges changed.
-#[derive(Default)]
-struct Turned {
+#[derive(Debug, Clone, Default)]
+pub(super) struct Turned {
     hinges: Vec<Hinge>,
     unfolded: Vec<EdgeId>,
     refolded: Vec<Refold>,
@@ -102,157 +118,417 @@ struct Turned {
     /// say, as validity 4 and the flat landing read it (±180° are one
     /// angle): the turn's sign is its placeholder until the order is known.
     full: Vec<(usize, usize, Option<usize>)>,
+    /// How many hinges the order's letters turned the other way about ℓ
+    /// from the turn's sign.
+    flipped: usize,
 }
 
 impl Turned {
     /// Record the letter the order gives the full fold `entry`.
     fn set_letter(&mut self, (_, i, r): (usize, usize, Option<usize>), letter: Letter) {
         if let Some(hinge) = self.hinges.get_mut(i) {
-            hinge.to = sign_of(letter) * i64::from(FoldAngle::FULL_UNITS);
+            let to = sign_of(letter) * i64::from(FoldAngle::FULL_UNITS);
+            if hinge.to != to {
+                self.flipped += 1;
+            }
+            hinge.to = to;
         }
         if let Some(refold) = r.and_then(|r| self.refolded.get_mut(r)) {
             refold.letter = letter;
         }
     }
-}
 
-/// Land the planned fold (see the module docs).
-pub(super) fn land(plan: &Plan<'_, '_>) -> Result<SpatialFolded, SpatialRefused> {
-    let parent = plan.parent;
-    let parts: &SpatialParts = &parent.parts;
-    let analysis = plan.analysis;
-    let nf = parts.faces.len();
-    let classified = &analysis.classified;
-    // Π's moving faces that cross ℓ; paper off Π moves whole.
-    let split: Vec<bool> = (0..nf)
-        .map(|f| analysis.moving[f] && analysis.has_stationary[f])
-        .collect();
-    let step = parts.step + 1;
-    let scored = score::score(
-        parts.pattern(),
-        parent.topology,
-        &classified.classes,
-        &classified.distances,
-        &split,
-        step,
-        parts.next_ids(),
-    )?;
-    let new_faces: Vec<NewFace> = scored
-        .faces
-        .iter()
-        .map(|s| NewFace {
-            face: s.face.clone(),
-            moving: match s.piece {
-                Piece::Whole => plan.moving[s.old],
-                Piece::Positive => true,
-                Piece::Negative => false,
-            },
-            old: s.old,
-        })
-        .collect();
-    let pending_from = scored.chords_from();
-    let score::Scored {
-        vertices,
-        child_of,
-        creases,
-        created,
-        split: split_count,
-        ..
-    } = scored;
-    // The flat landing's rule: the root keeps a part that stays.
-    let root = {
-        let r = parts
-            .face_position(parts.root)
-            .ok_or(FoldRefusal::UnknownRoot { face: parts.root })?;
-        child_of[r]
-            .iter()
-            .copied()
-            .find(|&a| !new_faces[a].moving)
-            .or_else(|| new_faces.iter().position(|n| !n.moving))
-            .ok_or(FoldRefusal::NothingStays)?
-    };
-    // A crease ℓ crosses lies in Π between two of its faces, so it is never
-    // open (validity 3): every open angle stays on its crease.
-    let mut open = BTreeMap::new();
-    for (&edge, &angle) in &parts.open {
-        if creases.binary_search_by_key(&edge, |c| c.id).is_err() {
-            return Err(internal(format!("the fold cut open crease {edge}")));
+    /// Which way about ℓ the hinges ended turned (see the module docs): the
+    /// turn's way unless the order's letters turned some back, and both when
+    /// they turned some back and not others.
+    fn swept(&self) -> Swept {
+        match self.flipped {
+            0 => Swept::Forward,
+            n if n == self.hinges.len() => Swept::Back,
+            _ => Swept::Both,
         }
-        open.insert(edge, angle);
-    }
-    let marks = crease_marks::carry(&parts.marks, &vertices, &creases);
-    let mut child = SpatialParts {
-        sheet: parts.sheet.clone(),
-        vertices,
-        creases,
-        faces: new_faces.iter().map(|n| n.face.clone()).collect(),
-        marks,
-        view: parts.view,
-        step,
-        open,
-        order: SideOrder::new(),
-        root: new_faces[root].face.id,
-        root_pose: parent.poses[new_faces[root].old],
-    };
-    let topology = Topology::build(child.pattern())?;
-    let turned = turn_hinges(plan, &mut child, &topology, &new_faces, pending_from)?;
-
-    let rotation = plan.turn.rotation();
-    let predicted: Vec<Pose> = new_faces
-        .iter()
-        .map(|n| {
-            let old = parent.poses[n.old];
-            if n.moving {
-                rotation.compose(&old)
-            } else {
-                old
-            }
-        })
-        .collect();
-    let through_axis: Vec<bool> = new_faces
-        .iter()
-        .enumerate()
-        .map(|(a, n)| {
-            n.face.ring.first().is_some_and(|v| {
-                let pose = &predicted[a];
-                plan.turn
-                    .plane_holds(pose.normal(), pose.apply2(child.vertices[v.index()]))
-            })
-        })
-        .collect();
-    let landing = Landing {
-        plan,
-        new_faces,
-        child_of,
-        topology,
-        root,
-        predicted,
-        through_axis,
-        split,
-        turned,
-        created,
-        split_count,
-    };
-    if child.open.is_empty() {
-        landing.flat(child)
-    } else {
-        landing.spatial(child)
     }
 }
 
-/// Step 2: every crease between a mover and a stayer turned by the fold.
-fn turn_hinges(
+/// Which way about ℓ a landed fold's hinges ended turned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Swept {
+    /// The way the turn goes: every partial fold, and a full fold whose
+    /// letters the order kept.
+    Forward,
+    /// The other way: a full fold whose letters the order changed, every
+    /// one (a valley tucked under its own stationary piece lands the
+    /// mountain fold's state).
+    Back,
+    /// Some each way, which no one turn about ℓ makes.
+    Both,
+}
+
+/// A landed fold, and which way about ℓ its hinges ended turned.
+#[derive(Debug, Clone)]
+pub(super) struct Landed {
+    pub(super) folded: SpatialFolded,
+    pub(super) swept: Swept,
+}
+
+/// A crease between a mover and a stayer once Π's moving faces are split:
+/// the hinge the turn moves, or why there can be none (step 2).
+#[derive(Debug, Clone)]
+enum Pivot {
+    Hinge(Pivoting),
+    /// A crease off ℓ between moving and staying paper, which would tear
+    /// (`degenerate_split`), or a defect.
+    Refused(SpatialRefused),
+}
+
+/// A hinge, before the turn.
+#[derive(Debug, Clone)]
+struct Pivoting {
+    /// The crease's position in the landed parts.
+    k: usize,
+    crease: Crease,
+    /// The sign of the turn about the crease as its moving face's ring runs
+    /// along it: the crease's angle goes from `from` to `from + s·θ`.
+    s: i64,
+    /// Its signed angle before the turn, in units.
+    from: i64,
+    /// A chord the split made.
+    chord: bool,
+}
+
+/// The fold's split (step 1) and its hinges before they turn (step 2): what
+/// the motion check sweeps and what the landing turns.
+#[derive(Debug, Clone)]
+pub(super) struct Split {
+    new_faces: Vec<NewFace>,
+    child_of: Vec<Vec<usize>>,
+    /// The landed parts with every hinge still at its parent angle.
+    child: SpatialParts,
+    topology: Topology,
+    /// The root's position.
+    root: usize,
+    /// Per crease between a mover and a stayer, in crease order.
+    pivots: Vec<Pivot>,
+    /// Per parent face: whether the fold split it.
+    split: Vec<bool>,
+    created: Vec<EdgeId>,
+    split_count: usize,
+}
+
+impl Split {
+    /// Step 1 and the hinges of step 2, for any turn.
+    pub(super) fn new(plan: &Plan<'_, '_>) -> Result<Split, SpatialRefused> {
+        let parent = plan.parent;
+        let parts: &SpatialParts = &parent.parts;
+        let analysis = plan.analysis;
+        let nf = parts.faces.len();
+        let classified = &analysis.classified;
+        // Π's moving faces that cross ℓ; paper off Π moves whole.
+        let split: Vec<bool> = (0..nf)
+            .map(|f| analysis.moving[f] && analysis.has_stationary[f])
+            .collect();
+        let step = parts.step + 1;
+        let scored = score::score(
+            parts.pattern(),
+            parent.topology,
+            &classified.classes,
+            &classified.distances,
+            &split,
+            step,
+            parts.next_ids(),
+        )?;
+        let new_faces: Vec<NewFace> = scored
+            .faces
+            .iter()
+            .map(|s| NewFace {
+                face: s.face.clone(),
+                moving: match s.piece {
+                    Piece::Whole => plan.moving[s.old],
+                    Piece::Positive => true,
+                    Piece::Negative => false,
+                },
+                old: s.old,
+                piece: s.piece,
+            })
+            .collect();
+        let pending_from = scored.chords_from();
+        let score::Scored {
+            vertices,
+            child_of,
+            creases,
+            created,
+            split: split_count,
+            ..
+        } = scored;
+        // The flat landing's rule: the root keeps a part that stays.
+        let root = {
+            let r = parts
+                .face_position(parts.root)
+                .ok_or(FoldRefusal::UnknownRoot { face: parts.root })?;
+            child_of[r]
+                .iter()
+                .copied()
+                .find(|&a| !new_faces[a].moving)
+                .or_else(|| new_faces.iter().position(|n| !n.moving))
+                .ok_or(FoldRefusal::NothingStays)?
+        };
+        // A crease ℓ crosses lies in Π between two of its faces, so it is
+        // never open (validity 3): every open angle stays on its crease.
+        let mut open = BTreeMap::new();
+        for (&edge, &angle) in &parts.open {
+            if creases.binary_search_by_key(&edge, |c| c.id).is_err() {
+                return Err(internal(format!("the fold cut open crease {edge}")));
+            }
+            open.insert(edge, angle);
+        }
+        let marks = crease_marks::carry(&parts.marks, &vertices, &creases);
+        let child = SpatialParts {
+            sheet: parts.sheet.clone(),
+            vertices,
+            creases,
+            faces: new_faces.iter().map(|n| n.face.clone()).collect(),
+            marks,
+            view: parts.view,
+            step,
+            open,
+            order: SideOrder::new(),
+            root: new_faces[root].face.id,
+            root_pose: parent.poses[new_faces[root].old],
+        };
+        let topology = Topology::build(child.pattern())?;
+        let pivots = pivots(plan, &child, &topology, &new_faces, pending_from);
+        Ok(Split {
+            new_faces,
+            child_of,
+            child,
+            topology,
+            root,
+            pivots,
+            split,
+            created,
+            split_count,
+        })
+    }
+
+    /// The hinges' own limit `way` about ℓ (step 2): the largest turn before
+    /// one of them would fold past flat, the least `180° − s·ρ` (`180° +
+    /// s·ρ` back), below a whole turn; the tear the split found, if any.
+    pub(super) fn room(&self, way: Way) -> Result<u32, SpatialRefused> {
+        let full = i64::from(FoldAngle::FULL_UNITS);
+        let mut room = i64::from(Turn::WHOLE_UNITS) - 1;
+        for pivot in &self.pivots {
+            let hinge = match pivot {
+                Pivot::Hinge(hinge) => hinge,
+                Pivot::Refused(refused) => return Err(refused.clone()),
+            };
+            let s = match way {
+                Way::Forward => hinge.s,
+                Way::Back => -hinge.s,
+            };
+            room = room.min(full - s * hinge.from);
+        }
+        Ok(u32::try_from(room.max(0)).unwrap_or(0))
+    }
+
+    /// The paper as the motion check reads it (plan, "Motion"): every landed
+    /// face as it lies before the turn, its parent face's pose on the split's
+    /// vertices, moving or staying, named by its landed position.
+    pub(super) fn polygons(&self, parent: &Parent<'_>) -> (Vec<Polygon>, Vec<Polygon>) {
+        let mut moving = Vec::new();
+        let mut staying = Vec::new();
+        for (a, n) in self.new_faces.iter().enumerate() {
+            let pose = parent.poses[n.old];
+            let polygon = Polygon {
+                id: a as u32,
+                points: n
+                    .face
+                    .ring
+                    .iter()
+                    .map(|v| pose.apply2(self.child.vertices[v.index()]))
+                    .collect(),
+            };
+            if n.moving {
+                moving.push(polygon);
+            } else {
+                staying.push(polygon);
+            }
+        }
+        (moving, staying)
+    }
+
+    /// The parent face the landed face at position `a` is or was split from.
+    pub(super) fn parent_face(&self, parent: &Parent<'_>, a: usize) -> Option<FaceId> {
+        let n = self.new_faces.get(a)?;
+        parent.parts.faces.get(n.old).map(|f| f.id)
+    }
+
+    /// Whether the moving landed face at position `a` meeting the staying
+    /// one at `b` is a hinge folding flat on itself (plan, "Past a half
+    /// turn"): one of Π's own movers meeting the piece ℓ splits off a face
+    /// that moves, which only past flat it would pass through, the hinge's
+    /// own limit (`folds_past_flat`) and no stop.
+    pub(super) fn hinge_own(&self, plan: &Plan<'_, '_>, a: usize, b: usize) -> bool {
+        let (Some(m), Some(s)) = (self.new_faces.get(a), self.new_faces.get(b)) else {
+            return false;
+        };
+        plan.analysis.moving[m.old] && s.piece == Piece::Negative
+    }
+
+    /// The motion check on the split `way` about ℓ over `extent` units
+    /// (`super::sweep`): where the paper would first pass through paper, if
+    /// anywhere.
+    pub(super) fn sweep(
+        &self,
+        plan: &Plan<'_, '_>,
+        way: Way,
+        extent: u32,
+    ) -> Result<Option<Stop>, SpatialRefused> {
+        sweep::first_stop(self, plan, way, extent)
+    }
+
+    /// Past the hinges' own limit `extent` the way the turn goes, the paper
+    /// the motion meets there (`super::sweep::stop_at_limit`): the stop a turn
+    /// past the limit is refused at, when it is not the hinge's own.
+    pub(super) fn stop_at_limit(
+        &self,
+        plan: &Plan<'_, '_>,
+        extent: u32,
+    ) -> Result<Option<Stop>, SpatialRefused> {
+        sweep::stop_at_limit(self, plan, extent)
+    }
+
+    /// Step 2: every hinge turned by `turn`, on a copy of the landed parts.
+    /// A hinge the turn takes past flat is refused (`folds_past_flat`, the
+    /// hinge's own limit), as is a tear the split found, in crease order.
+    pub(super) fn turn(&self, turn: Turn) -> Result<(SpatialParts, Turned), SpatialRefused> {
+        let theta = i64::from(turn.units());
+        let full = i64::from(FoldAngle::FULL_UNITS);
+        let mut child = self.child.clone();
+        let mut turned = Turned::default();
+        for pivot in &self.pivots {
+            let hinge = match pivot {
+                Pivot::Hinge(hinge) => hinge,
+                Pivot::Refused(refused) => return Err(refused.clone()),
+            };
+            let crease = &hinge.crease;
+            let from = hinge.from;
+            let mut to = from + hinge.s * theta;
+            if to.abs() > full {
+                return Err(SpatialRefusal::FoldsPastFlat {
+                    edge: crease.id,
+                    from,
+                    to,
+                }
+                .into());
+            }
+            if to != 0 && FoldAngle::snaps_to_full(to.unsigned_abs() as u32) {
+                to = to.signum() * full;
+            }
+            child.open.remove(&crease.id);
+            let kind = if to == 0 {
+                CreaseKind::Flat(crease.kind.letter().unwrap_or(Letter::Valley))
+            } else {
+                if to.abs() < full {
+                    let angle = FoldAngle::from_units(to.unsigned_abs() as u32)
+                        .ok_or_else(|| internal(format!("{to} units is no open angle")))?;
+                    child.open.insert(crease.id, angle);
+                }
+                CreaseKind::Folded(letter_of(to))
+            };
+            child.creases[hinge.k].kind = kind;
+            let mut refold = None;
+            match (crease.kind, kind) {
+                (CreaseKind::Folded(_), CreaseKind::Flat(_)) => turned.unfolded.push(crease.id),
+                (CreaseKind::Flat(remembered), CreaseKind::Folded(letter)) if !hinge.chord => {
+                    refold = Some(turned.refolded.len());
+                    turned.refolded.push(Refold {
+                        edge: crease.id,
+                        remembered,
+                        letter,
+                    });
+                }
+                _ => {}
+            }
+            if to.abs() == full {
+                turned.full.push((hinge.k, turned.hinges.len(), refold));
+            }
+            turned.hinges.push(Hinge {
+                edge: crease.id,
+                from,
+                to,
+            });
+        }
+        turned.unfolded.sort_unstable();
+        Ok((child, turned))
+    }
+
+    /// Steps 3 to 5 on the parts `child` whose hinges [`Split::turn`]
+    /// turned as `turned` says.
+    pub(super) fn land(
+        &self,
+        plan: &Plan<'_, '_>,
+        child: SpatialParts,
+        turned: Turned,
+    ) -> Result<Landed, SpatialRefused> {
+        let parent = plan.parent;
+        let rotation = plan.turn.rotation();
+        let predicted: Vec<Pose> = self
+            .new_faces
+            .iter()
+            .map(|n| {
+                let old = parent.poses[n.old];
+                if n.moving {
+                    rotation.compose(&old)
+                } else {
+                    old
+                }
+            })
+            .collect();
+        let through_axis: Vec<bool> = self
+            .new_faces
+            .iter()
+            .enumerate()
+            .map(|(a, n)| {
+                n.face.ring.first().is_some_and(|v| {
+                    let pose = &predicted[a];
+                    plan.turn
+                        .plane_holds(pose.normal(), pose.apply2(child.vertices[v.index()]))
+                })
+            })
+            .collect();
+        let landing = Landing {
+            plan,
+            new_faces: self.new_faces.clone(),
+            child_of: self.child_of.clone(),
+            topology: self.topology.clone(),
+            root: self.root,
+            predicted,
+            through_axis,
+            split: self.split.clone(),
+            turned,
+            created: self.created.clone(),
+            split_count: self.split_count,
+        };
+        if child.open.is_empty() {
+            landing.flat(child)
+        } else {
+            landing.spatial(child)
+        }
+    }
+}
+
+/// Step 2's creases: every crease of the landed parts between a mover and a
+/// stayer, in crease order, as the hinge it is or why it cannot be one.
+fn pivots(
     plan: &Plan<'_, '_>,
-    child: &mut SpatialParts,
+    child: &SpatialParts,
     topology: &Topology,
     new_faces: &[NewFace],
     pending_from: usize,
-) -> Result<Turned, SpatialRefused> {
+) -> Vec<Pivot> {
     let parent = plan.parent;
     let old_vertices = parent.parts.vertices.len();
-    let theta = i64::from(plan.turn.turn.units());
-    let full = i64::from(FoldAngle::FULL_UNITS);
-    let mut turned = Turned::default();
+    let mut out = Vec::new();
     for k in 0..child.creases.len() {
         let [f, g] = match topology.crease_faces[k][..] {
             [f, g] => [f, g],
@@ -270,76 +546,45 @@ fn turn_hinges(
                 .iter()
                 .all(|v| v.index() >= old_vertices || plan.on_axis[v.index()]);
         if !on_line {
-            return Err(FoldRefusal::DegenerateSplit {
-                face: new_faces[f].face.id,
-            }
-            .into());
+            out.push(Pivot::Refused(
+                FoldRefusal::DegenerateSplit {
+                    face: new_faces[f].face.id,
+                }
+                .into(),
+            ));
+            continue;
         }
         let m = if new_faces[f].moving { f } else { g };
-        let d = ring_direction(&child.faces, &child.vertices, &crease, m)
-            .ok_or_else(|| internal(format!("crease {} is on no ring of its face", crease.id)))?;
+        let Some(d) = ring_direction(&child.faces, &child.vertices, &crease, m) else {
+            out.push(Pivot::Refused(internal(format!(
+                "crease {} is on no ring of its face",
+                crease.id
+            ))));
+            continue;
+        };
         let direction = parent.poses[new_faces[m].old].rotate(lift(d));
         let along = dot(plan.turn.axis, direction);
         if along.abs() < 0.5 * norm(direction) {
-            return Err(internal(format!(
+            out.push(Pivot::Refused(internal(format!(
                 "hinge {} does not run along the fold line",
                 crease.id
-            )));
+            ))));
+            continue;
         }
-        let s: i64 = if along > 0.0 { 1 } else { -1 };
         let from = if chord {
             0
         } else {
             signed_units(&crease, &child.open).unwrap_or(0)
         };
-        let mut to = from + s * theta;
-        if to.abs() > full {
-            return Err(SpatialRefusal::FoldsPastFlat {
-                edge: crease.id,
-                from,
-                to,
-            }
-            .into());
-        }
-        if to != 0 && FoldAngle::snaps_to_full(to.unsigned_abs() as u32) {
-            to = to.signum() * full;
-        }
-        child.open.remove(&crease.id);
-        let kind = if to == 0 {
-            CreaseKind::Flat(crease.kind.letter().unwrap_or(Letter::Valley))
-        } else {
-            if to.abs() < full {
-                let angle = FoldAngle::from_units(to.unsigned_abs() as u32)
-                    .ok_or_else(|| internal(format!("{to} units is no open angle")))?;
-                child.open.insert(crease.id, angle);
-            }
-            CreaseKind::Folded(letter_of(to))
-        };
-        child.creases[k].kind = kind;
-        let mut refold = None;
-        match (crease.kind, kind) {
-            (CreaseKind::Folded(_), CreaseKind::Flat(_)) => turned.unfolded.push(crease.id),
-            (CreaseKind::Flat(remembered), CreaseKind::Folded(letter)) if !chord => {
-                refold = Some(turned.refolded.len());
-                turned.refolded.push(Refold {
-                    edge: crease.id,
-                    remembered,
-                    letter,
-                });
-            }
-            _ => {}
-        }
-        if to.abs() == full {
-            turned.full.push((k, turned.hinges.len(), refold));
-        }
-        turned.hinges.push(Hinge {
-            edge: crease.id,
+        out.push(Pivot::Hinge(Pivoting {
+            k,
+            crease,
+            s: if along > 0.0 { 1 } else { -1 },
             from,
-            to,
-        });
+            chord,
+        }));
     }
-    turned.unfolded.sort_unstable();
-    Ok(turned)
+    out
 }
 
 /// The fold's report, in the flat kernel's terms where they apply.
@@ -413,19 +658,25 @@ struct Landing<'l, 'p, 'a> {
 }
 
 impl Landing<'_, '_, '_> {
-    /// The report, once the full folds' letters are known.
-    fn report(self) -> SpatialFoldReport {
-        report(
+    /// The landed fold with its report, once the full folds' letters are
+    /// known.
+    fn landed(self, state: Normalised) -> Landed {
+        let swept = self.turned.swept();
+        let report = report(
             self.plan,
             &self.new_faces,
             self.created,
             self.turned,
             self.split_count,
-        )
+        );
+        Landed {
+            folded: SpatialFolded { state, report },
+            swept,
+        }
     }
 
     /// Step 5 with no crease open: a flat state (D5).
-    fn flat(mut self, child: SpatialParts) -> Result<SpatialFolded, SpatialRefused> {
+    fn flat(mut self, child: SpatialParts) -> Result<Landed, SpatialRefused> {
         let plan = self.plan;
         let up = plan.op.up.map(|side| Upward {
             on: plan.op.on,
@@ -500,10 +751,7 @@ impl Landing<'_, '_, '_> {
             Some(parent) => State::make_after(next, parent, &touched)?,
             None => State::make(next)?,
         };
-        Ok(SpatialFolded {
-            state: Normalised::Flat { state, rebase },
-            report: self.report(),
-        })
+        Ok(self.landed(Normalised::Flat { state, rebase }))
     }
 
     /// The flat result's order, as `above` in its frame: the flat kernel's
@@ -571,7 +819,7 @@ impl Landing<'_, '_, '_> {
     }
 
     /// Step 5 with a crease open: Edit's gate and validity 1–8b.
-    fn spatial(mut self, child: SpatialParts) -> Result<SpatialFolded, SpatialRefused> {
+    fn spatial(mut self, child: SpatialParts) -> Result<Landed, SpatialRefused> {
         let mut admitted = Admitted::new(child)?;
         let vertices = &admitted.parts().vertices;
         for (a, n) in self.new_faces.iter().enumerate() {
@@ -641,10 +889,7 @@ impl Landing<'_, '_, '_> {
             self.turned.set_letter(entry, letter);
         }
         let state = admitted.with_order(order)?;
-        Ok(SpatialFolded {
-            state: Normalised::Spatial(state),
-            report: self.report(),
-        })
+        Ok(self.landed(Normalised::Spatial(state)))
     }
 
     /// A 3D result's order: the parent's sides carried, and each new pair

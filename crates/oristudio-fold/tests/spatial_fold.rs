@@ -19,6 +19,7 @@ mod thick;
 use std::collections::BTreeMap;
 
 use oristudio_fold::random::{Op, Outcome, Sequence};
+use oristudio_fold::spatial::detent;
 use oristudio_fold::{
     ClosurePolicy, CreaseKind, Direction, Fix, FoldParent, FoldRefusal, Hinge, Normalised,
     Placement, PlainFold, Seed, Sheet, Side, SpatialFold, SpatialRefusal, SpatialRefused,
@@ -581,19 +582,24 @@ fn a_full_fold_on_the_table_of_a_3d_state_lands_flat_in_its_plane() {
     );
 }
 
-/// The arrival side (plan, "Arrival side"): a carried face whose arrival
-/// side changes over its overlap is refused, edge on. The strip beyond
-/// x = 0.75 leans over the base at 135°; a wall stands on x = 0.36 with its
-/// top folded in level at h = 0.25·sin 45°, out to x = 0.543. Turning the
-/// base beyond x = 0.5 up by 45° carries the strip until it lies level at h
-/// too, from x = 0.427 to 0.677, over the wall's top. But it swings in about
-/// ℓ, under which it straddles x = 0.5: its part short of 0.5 comes down onto
-/// the wall's top and its part beyond comes up into it, so paper would pass
-/// through paper: refused, naming the strip and the wall's top. The strip
-/// itself lands there in other company: turned 45° with nothing at h, it is
-/// made.
+/// Paper that would arrive from both sides of the paper it lands on (plan,
+/// "Arrival side") is stopped by the motion where it first meets it, before
+/// the landing could see it. The strip beyond x = 0.75 leans over the base at
+/// 135°; a wall stands on x = 0.36 with its top folded in level at
+/// h = 0.25·sin 45°, out to x = 0.543. Turning the base beyond x = 0.5 up by
+/// 45° would carry the strip until it lies level at h too, from x = 0.427 to
+/// 0.677, over the wall's top: its part short of 0.5 coming down onto the
+/// wall's top and its part beyond up into it. But on the way the strip sweeps
+/// through the wall top's free edge, (0.5 + u, h) with u = 0.22 − h: the edge
+/// meets the strip's face at the turn φ with sin(φ + 135° − β) = 0.25·sin
+/// 135° / r, for (u, h) at radius r and angle β about ℓ, 17.52°. So the fold
+/// is refused there (`fold_sweeps_through_paper`), naming the strip and the
+/// wall's top, with that stop's detent as the fix, and the fold to the detent
+/// is made. The strip itself lands at 45° in other company, with nothing at
+/// h. The arrival rule's own edge-on refusal is what the landing would have
+/// said; the motion now says it first, where the paper meets.
 #[test]
-fn paper_arriving_from_both_sides_of_the_paper_it_lands_on_is_refused_edge_on() {
+fn paper_that_would_arrive_from_both_sides_of_paper_is_stopped_where_it_meets_it() {
     let h = 0.25 * 45f64.to_radians().sin();
     let leaning = raised_strip(0.75, true, Valley, 135.0);
     let wall = SpatialFold::new([0.1, 0.5], x_eq(0.36), Side::Negative, Valley, turn(90.0));
@@ -613,14 +619,41 @@ fn paper_arriving_from_both_sides_of_the_paper_it_lands_on_is_refused_edge_on() 
     ));
 
     let base = SpatialFold::new([0.6, 0.5], x_eq(0.5), Side::Positive, Valley, turn(45.0));
-    let refusal = refused(FoldParent::Spatial(&topped), &base, "the base turned 45°");
+    let parent = FoldParent::Spatial(&topped);
+    let (u, r) = (0.22 - h, (0.22 - h).hypot(h));
+    let met = h.atan2(u) + (0.25 * 135f64.to_radians().sin() / r).asin() - 135f64.to_radians();
+    assert!(
+        (met.to_degrees() - 17.52).abs() < 0.01,
+        "{}",
+        met.to_degrees()
+    );
+    let reach = parent.reach(&base);
+    let way = reach.valley.as_ref().unwrap_or_else(|e| panic!("{e}"));
+    let stop = way
+        .stop
+        .clone()
+        .unwrap_or_else(|| panic!("nothing in the way"));
+    assert!((stop.angle - met).abs() < 1e-12, "{} vs {met}", stop.angle);
+    assert!(!stop.edge_on);
+    assert_eq!(stop.detent, detent(stop.angle, false));
+    let (strip, top) = (face(&topped, [0.9, 0.5]), face(&topped, [0.1, 0.5]));
+    let refusal = refused(parent, &base, "the base turned 45°");
     assert_eq!(
         refusal.refusal,
-        SpatialRefusal::EdgeOnContact {
-            faces: [face(&topped, [0.9, 0.5]), face(&topped, [0.1, 0.5])],
+        SpatialRefusal::SweepsThroughPaper {
+            turn: stop.detent,
+            faces: [strip, top],
         }
     );
-    assert_eq!(refusal.code(), "edge_on_contact");
+    assert_eq!(
+        refusal.fixes,
+        vec![Fix::StopAt { turn: stop.detent }, Fix::OppositeDirection]
+    );
+    let to_detent = SpatialFold {
+        turn: Turn::from_units(stop.detent).unwrap_or_else(|| unreachable!()),
+        ..base.clone()
+    };
+    spatial(folded(parent, &to_detent, "to the detent"), "to the detent");
     let landed = folded(FoldParent::Spatial(&leaning), &base, "with no wall");
     assert_eq!(landed.report.carried, vec![face(&leaning, [0.9, 0.5])]);
     let state = spatial(landed, "with no wall");

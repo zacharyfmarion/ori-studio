@@ -115,7 +115,9 @@ use crate::view::View;
 
 pub use angle::{FoldAngle, Turn, degrees_of, sign_of, signed_units};
 pub use flat::{Normalised, UpSide, Upward};
-pub use fold::{FoldParent, Hinge, SpatialFold, SpatialFoldReport, SpatialFolded};
+pub use fold::{
+    FoldParent, Hinge, Reach, SpatialFold, SpatialFoldReport, SpatialFolded, Stop, WayReach, detent,
+};
 pub use plane::PlaneView;
 pub use pose::{PlaneFrame, Pose, Vec3};
 pub use refusal::{SpatialRefusal, SpatialRefused};

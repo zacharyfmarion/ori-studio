@@ -1,0 +1,289 @@
+//! The motion check in the 3D fold (plan, "Motion (D1′)", D2, D12): the
+//! moving paper turned about ℓ past the paper that stays, and the first turn
+//! at which paper would pass through paper ([`crate::motion`]).
+//!
+//! - **The paper.** The fold's split ([`super::land::Split`]): every face of
+//!   the landed parts as it lies before the turn, Π's moving faces cut along
+//!   ℓ as the fold cuts them, each placed by its parent face's pose. The
+//!   moving ones turn; the rest, and the pieces the fold splits off the faces
+//!   it moves, stay.
+//! - **The turn.** About ℓ (`TurnLine::pivot`, `TurnLine::axis`), the way
+//!   the hinges turn ([`Way`]), over the whole room the hinges allow that way
+//!   ([`super::land::Split::room`]): one run per located line and direction,
+//!   whatever the turn asked for (plan, "One run per located line"). So the
+//!   fold at any turn agrees with the reach: it is stopped exactly when its
+//!   turn passes the stop's detent.
+//! - **The stop** ([`Stop`]). The check's first crossing, named by its first
+//!   pair: an edge-on start is `edge_on_contact`, every other
+//!   `fold_sweeps_through_paper`. Paper already passing through as the turn
+//!   starts means the parent is not a valid state, a defect, never a fold.
+//! - **The detent** ([`detent`]): a face-on stop is the coplanar moment to
+//!   the nearest unit; every other stop is rounded toward the start, then one
+//!   unit further back, so the landing never sees the overlap (plan, "The
+//!   detent").
+//!
+//! The check's face-on rule is the angular rule for paper in a plane through
+//! ℓ (`crate::motion`'s "Face on"), so this is the one source of every stop
+//! in the sweep: paper standing on ℓ (D2), paper lying in a plane through it
+//! (Π's own staying paper among it), and paper in general position (D1′).
+//! What is not a stop stays in the closure: paper hinged on ℓ, or lying in a
+//! plane through it inside the sweep, never joins the moving set (a hinge on
+//! ℓ drags nothing, `super::moving`).
+//!
+//! On a flat parent every face lies in Π, which holds ℓ, so every pair is
+//! two planes through the axis: the check's narrow phase never runs, and the
+//! only coincidences are at the start and at a half turn.
+
+use crate::motion::{
+    self, Axis, Crossing, CrossingPair, Motion, Sense, Start, Tolerances, Verdict,
+};
+use crate::pattern::FaceId;
+
+use super::super::angle::{FoldAngle, Turn, degrees_of};
+use super::super::refusal::{SpatialRefusal, SpatialRefused};
+use super::land::{Plan, Split};
+use super::parent::Parent;
+use super::turn::TurnLine;
+
+/// Which way about ℓ the moving paper turns: the way the fold's turn goes
+/// (right-handed about `TurnLine::axis`), or back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Way {
+    Forward,
+    Back,
+}
+
+/// Where a fold's sweep first passes paper through paper (plan, "Motion").
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stop {
+    /// The largest turn the fold makes this way, in 1e-7° units: the detent
+    /// ([`detent`]), 0 when no turn is clear of the crossing.
+    pub detent: u32,
+    /// The crossing, radians into the turn: where the paper first meets.
+    pub angle: f64,
+    /// The moving face and the face in its way, as the parent names them
+    /// (a face the fold splits names its parent face).
+    pub faces: [FaceId; 2],
+    /// It starts edge on: paper turning in a plane it shares with other
+    /// paper slides onto it (`edge_on_contact`). Otherwise the paper meets
+    /// face on, at a contact, or from the axis (`fold_sweeps_through_paper`).
+    pub edge_on: bool,
+}
+
+impl Stop {
+    /// The fold's refusal at this stop: `edge_on_contact` or
+    /// `fold_sweeps_through_paper`, naming the stop's faces.
+    pub fn refusal(&self) -> SpatialRefusal {
+        if self.edge_on {
+            SpatialRefusal::EdgeOnContact { faces: self.faces }
+        } else {
+            SpatialRefusal::SweepsThroughPaper {
+                turn: self.detent,
+                faces: self.faces,
+            }
+        }
+    }
+
+    /// The detent as a turn; none when it is 0.
+    pub fn turn(&self) -> Option<Turn> {
+        Turn::from_units(self.detent)
+    }
+}
+
+/// The detent of a stop `angle` radians into the turn (plan, "The detent"),
+/// in 1e-7° units: the nearest unit for a stop at a coplanar moment
+/// (`face_on`), where the fold lands face on and stacked; otherwise the unit
+/// at or before it, and one unit further back, so the landing never sees the
+/// overlap a stop rounded past it would. Never below 0.
+pub fn detent(angle: f64, face_on: bool) -> u32 {
+    let units = angle.to_degrees() * f64::from(FoldAngle::UNITS_PER_DEGREE);
+    let detent = if face_on {
+        units.round()
+    } else {
+        units.floor() - 1.0
+    };
+    if detent > 0.0 {
+        // Below a whole turn: the motion's extent is.
+        detent.min(f64::from(Turn::WHOLE_UNITS - 1)) as u32
+    } else {
+        0
+    }
+}
+
+/// The motion of the split `way` about ℓ over `extent` units.
+fn motion_of(split: &Split, parent: &Parent<'_>, turn: &TurnLine, way: Way, extent: u32) -> Motion {
+    let (moving, stationary) = split.polygons(parent);
+    Motion {
+        axis: Axis {
+            point: turn.pivot,
+            direction: turn.axis,
+        },
+        sense: match way {
+            Way::Forward => Sense::Positive,
+            Way::Back => Sense::Negative,
+        },
+        extent: degrees_of(i64::from(extent)).to_radians(),
+        moving,
+        stationary,
+    }
+}
+
+/// The motion check's verdict on the split `way` about ℓ over `extent`
+/// units; none for no room at all.
+pub(super) fn verdict(
+    split: &Split,
+    plan: &Plan<'_, '_>,
+    way: Way,
+    extent: u32,
+) -> Result<Option<Verdict>, SpatialRefused> {
+    if extent == 0 {
+        return Ok(None);
+    }
+    let motion = motion_of(split, plan.parent, plan.turn, way, extent);
+    motion::check(&motion, &Tolerances::FOLD)
+        .map(Some)
+        .map_err(|e| internal(format!("the motion check refused the fold's paper: {e}")))
+}
+
+/// Where the split's paper, turned `way` about ℓ over `extent` units, first
+/// passes through paper (see the module docs); none when the whole extent is
+/// clear. A crossing at the extent itself is the landing's, and not one.
+pub(super) fn first_stop(
+    split: &Split,
+    plan: &Plan<'_, '_>,
+    way: Way,
+    extent: u32,
+) -> Result<Option<Stop>, SpatialRefused> {
+    let Some(verdict) = verdict(split, plan, way, extent)? else {
+        return Ok(None);
+    };
+    let Some(crossing) = verdict.crossing else {
+        return Ok(None);
+    };
+    stop_of(split, plan, &crossing, false)
+}
+
+/// Past the hinges' own limit `extent` the way the turn goes (a turn of more
+/// than `extent` takes a hinge past flat), the paper the motion meets at that
+/// limit, as the stop the turn is refused at; none when only the hinges
+/// themselves fold flat there, which is `folds_past_flat`.
+///
+/// The faces on two sides of a crease meet as it folds flat. When that
+/// crease is a hinge the fold turns from a face standing on ℓ, the standing
+/// face is in the way, and the fold stops at its angle (D2; the plan's case
+/// 9, a flap folded toward a flap standing on its hinge). When it is the new
+/// crease ℓ cuts across a face that moves, the face meets its own split-off
+/// piece: that is only the hinge's own limit, unless other paper of Π stays
+/// there too (plan, "Past a half turn": `folds_past_flat` over single paper,
+/// a stop at 180° over a second layer that stays). So the check runs a
+/// little past the limit, where a coincidence at the limit is strictly
+/// inside the turn, and a first crossing at the limit (to the nearest unit)
+/// with any pair that is not a hinge's own is the stop.
+pub(super) fn stop_at_limit(
+    split: &Split,
+    plan: &Plan<'_, '_>,
+    extent: u32,
+) -> Result<Option<Stop>, SpatialRefused> {
+    if extent == 0 {
+        return Ok(None);
+    }
+    let past = extent
+        .saturating_add(PAST_THE_LIMIT)
+        .min(Turn::WHOLE_UNITS - 1);
+    let Some(verdict) = verdict(split, plan, Way::Forward, past)? else {
+        return Ok(None);
+    };
+    let Some(crossing) = verdict.crossing else {
+        return Ok(None);
+    };
+    let at = crossing.angle.to_degrees() * f64::from(FoldAngle::UNITS_PER_DEGREE);
+    if at > f64::from(extent) + 0.5 {
+        return Ok(None);
+    }
+    stop_of(split, plan, &crossing, true)
+}
+
+/// How far past the hinges' limit [`stop_at_limit`] runs the check, in
+/// units (1°): past every coincidence band at the limit.
+const PAST_THE_LIMIT: u32 = FoldAngle::UNITS_PER_DEGREE;
+
+/// The first crossing as the fold's stop; with `hinges` left out, none when
+/// every pair of it is a hinge folding flat on itself ([`Split::hinge_own`]).
+fn stop_of(
+    split: &Split,
+    plan: &Plan<'_, '_>,
+    crossing: &Crossing,
+    hinges: bool,
+) -> Result<Option<Stop>, SpatialRefused> {
+    let named = |id: u32| {
+        split
+            .parent_face(plan.parent, id as usize)
+            .ok_or_else(|| internal(format!("the motion check named polygon {id}, no face")))
+    };
+    if let Some(at_start) = crossing.pairs.iter().find(|p| p.start == Start::AtStart) {
+        return Err(internal(format!(
+            "faces {} and {} pass through each other as the fold starts",
+            named(at_start.moving)?,
+            named(at_start.stationary)?
+        )));
+    }
+    let pairs: Vec<CrossingPair> = crossing
+        .pairs
+        .iter()
+        .copied()
+        .filter(|p| !(hinges && split.hinge_own(plan, p.moving as usize, p.stationary as usize)))
+        .collect();
+    let Some(first) = pairs.first() else {
+        return if hinges {
+            Ok(None)
+        } else {
+            Err(internal(
+                "the motion check stops the fold for no pair".to_string(),
+            ))
+        };
+    };
+    let face_on = pairs.iter().all(|p| p.start == Start::FaceOn);
+    Ok(Some(Stop {
+        detent: detent(crossing.angle, face_on),
+        angle: crossing.angle,
+        faces: [named(first.moving)?, named(first.stationary)?],
+        edge_on: first.start == Start::EdgeOn,
+    }))
+}
+
+fn internal(message: String) -> SpatialRefused {
+    SpatialRefusal::Internal { message }.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The plan's "The detent": a face-on stop at exactly 135° is
+    /// 1_350_000_000; any other is rounded toward the start and one unit
+    /// further back, just past a unit boundary and just short of one alike.
+    #[test]
+    fn the_detent_rounds_a_face_on_stop_to_the_nearest_unit_and_any_other_back() {
+        let unit = (1e-7f64).to_radians();
+        let at = |units: f64| units * unit;
+        let right = 1_350_000_000.0;
+        assert_eq!(detent(0.75 * std::f64::consts::PI, true), 1_350_000_000);
+        assert_eq!(detent(at(right + 0.4), true), 1_350_000_000);
+        assert_eq!(detent(at(right - 0.4), true), 1_350_000_000);
+        assert_eq!(detent(at(right + 0.6), true), 1_350_000_001);
+        // Just past a unit boundary: the boundary, then one back.
+        assert_eq!(detent(at(right + 0.001), false), 1_349_999_999);
+        // Just short of one: the unit before it, then one back.
+        assert_eq!(detent(at(right - 0.001), false), 1_349_999_998);
+        // 135° in radians is 135° only up to its last bit, which decides
+        // the unit it rounds back to.
+        let back = detent(0.75 * std::f64::consts::PI, false);
+        assert!([1_349_999_998, 1_349_999_999].contains(&back), "{back}");
+        // At the start, or within a unit of it: no turn is clear.
+        assert_eq!(detent(0.0, false), 0);
+        assert_eq!(detent(at(0.5), false), 0);
+        assert_eq!(detent(at(1.5), false), 0);
+        assert_eq!(detent(at(2.5), false), 1);
+        assert_eq!(detent(0.0, true), 0);
+    }
+}
