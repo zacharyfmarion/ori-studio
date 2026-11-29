@@ -65,12 +65,12 @@
 //!   is not asked there. Paper whose shrunk footprint shares paper with it
 //!   from the start slides over it, which the layer order decides: such
 //!   footprints reach more than `tol.shrink` into each other, so in Fold's
-//!   band Fold's own overlap test (a penetration over TOL) counts the pair,
-//!   and its order holds it. Planes that lean off perpendicular, or sit about
-//!   the contact band apart, coincide (Edit's test) only over stretches of
-//!   the turn, found exactly, and the rule holds across each stretch: the
-//!   turns at which Edit's angle bar and its offset bar both hold, not a
-//!   worst case over the whole circle.
+//!   band the paper overlaps by Fold's own test too (a penetration over
+//!   TOL), whose pairs its order holds. Planes that lean off perpendicular,
+//!   or sit about the contact band apart, coincide (Edit's test) only over
+//!   stretches of the turn, found exactly, and the rule holds across each
+//!   stretch: the turns at which Edit's angle bar and its offset bar both
+//!   hold, not a worst case over the whole circle.
 //! - **Through the axis.** A plane contains the axis when it is within
 //!   `tol.axial` of it at every height of the polygon, measured along the
 //!   polygon rather than from the point that names the axis. So a plane that
