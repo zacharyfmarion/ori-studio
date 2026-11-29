@@ -17,7 +17,6 @@ import {
 } from '../../i18n/enumLabels';
 import { cpPaletteStatusLabel } from '../../i18n/paletteLabels';
 import type {
-  OristudioCpCustomLineType,
   OristudioCpLineColor,
   OristudioCpRgbColor,
 } from '../../engine/oristudioCpTypes';
@@ -43,6 +42,7 @@ import {
 } from '../../lib/oristudioCpToolSettings';
 import type { OristudioCpToolInstructions } from '../../lib/oristudioCpToolInstructions';
 import { cpPaletteEntryForColor } from '../../lib/oristudioCpPalette';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/Select';
 import { cpLineAssignmentLabel, type OristudioCpSelection } from '../../lib/creasePatternViewport';
 import { isSelectionCircleApplyOperation } from '../../cp-workspace/tools/predicates';
 import { cpToolUnavailableMessage } from '../../cp-workspace/tools/toolUnavailable';
@@ -848,38 +848,22 @@ function CpContextToolGroup({
           </ul>
         )}
         {kind === 'angle' ? (
-          <label className="cp-context-panel__field">
-            <span>{t('tools:cpContext.measureUnit', 'Units')}</span>
-            <select
-              aria-label={t('tools:cpContext.measureUnit', 'Units')}
-              value={measureAngleUnit}
-              onChange={(event) =>
-                onMeasureAngleUnitChange(event.currentTarget.value as CpAngleUnit)
-              }
-            >
-              {CP_ANGLE_UNITS.map((unit) => (
-                <option key={unit} value={unit}>
-                  {angleUnitLabel(t, unit)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectToolOption
+            label={t('tools:cpContext.measureUnit', 'Units')}
+            ariaLabel={t('tools:cpContext.measureUnit', 'Units')}
+            value={measureAngleUnit}
+            options={CP_ANGLE_UNITS.map((unit) => ({ value: unit, label: angleUnitLabel(t, unit) }))}
+            onChange={onMeasureAngleUnitChange}
+          />
         ) : (
           <>
-            <label className="cp-context-panel__field">
-              <span>{t('tools:cpContext.measureUnit', 'Units')}</span>
-              <select
-                aria-label={t('tools:cpContext.measureUnit', 'Units')}
-                value={measureUnit}
-                onChange={(event) => onMeasureUnitChange(event.currentTarget.value as CpMeasureUnit)}
-              >
-                {CP_MEASURE_UNITS.map((unit) => (
-                  <option key={unit} value={unit}>
-                    {measureUnitLabel(t, unit)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SelectToolOption
+              label={t('tools:cpContext.measureUnit', 'Units')}
+              ariaLabel={t('tools:cpContext.measureUnit', 'Units')}
+              value={measureUnit}
+              options={CP_MEASURE_UNITS.map((unit) => ({ value: unit, label: measureUnitLabel(t, unit) }))}
+              onChange={onMeasureUnitChange}
+            />
             {cpMeasureUnitIsPhysical(measureUnit) && (
               <NumericToolOption
                 label={t('tools:cpContext.measurePaperEdge', 'Paper edge (mm)')}
@@ -1281,7 +1265,18 @@ function ModeToolOption<T extends string>({
   );
 }
 
-function SelectToolOption({
+/**
+ * A labelled choice from a short list, drawn by the app rather than the
+ * platform. A native `<select>` hands its list to the OS, and WebKitGTK's (the
+ * Linux desktop shell) is unusable here: it lays the list out with the current
+ * option over the control, so the button release that ends the opening click
+ * lands on that option and picks it, closing the list as soon as it appears;
+ * and because the list is centred on the current option rather than placed
+ * below the control, a field near the bottom of the screen pushes the last
+ * options off it. The shared `Select` opens its own list beside the trigger,
+ * kept inside the window, and ignores a release that has not moved.
+ */
+function SelectToolOption<T extends string>({
   label,
   ariaLabel,
   value,
@@ -1290,25 +1285,26 @@ function SelectToolOption({
 }: {
   label: string;
   ariaLabel: string;
-  value: OristudioCpCustomLineType;
-  options: readonly { value: OristudioCpCustomLineType; label: string }[];
-  onChange: (value: OristudioCpCustomLineType) => void;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
 }) {
   return (
-    <label className="cp-context-panel__field">
+    <div className="cp-context-panel__field">
       <span>{label}</span>
-      <select
-        aria-label={ariaLabel}
-        value={value}
-        onChange={(event) => onChange(event.currentTarget.value as OristudioCpCustomLineType)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
+      <Select value={value} onValueChange={(next) => onChange(next as T)}>
+        <SelectTrigger aria-label={ariaLabel}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
