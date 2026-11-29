@@ -76,6 +76,14 @@
 //! −z when the step's view is turned over. Whether it lies on the table is
 //! asked by Edit's bars, as the 3D state asks it to find its table plane
 //! (`plane::Table`), so the two never disagree (D12).
+//!
+//! # The scene
+//!
+//! [`SpatialState::scene`] is what a painter draws a 3D state from: a
+//! `FoldScene` whose flat fields are empty and whose `spatial` block
+//! ([`SpatialScene`]) is Edit's render model of the state, in the kernel's
+//! frame, with Fold's order as every cell's stack and Fold's ids
+//! (`scene.rs`).
 
 mod angle;
 mod contact;
@@ -84,6 +92,7 @@ mod flat;
 mod plane;
 mod pose;
 mod refusal;
+mod scene;
 mod sides;
 
 use std::collections::BTreeMap;
@@ -108,6 +117,8 @@ pub use plane::PlaneView;
 pub use pose::{PlaneFrame, Pose, Vec3};
 pub use refusal::SpatialRefusal;
 pub use sides::SideOrder;
+
+pub use scene::{SceneError, SpatialScene};
 
 use edit::Judgement;
 use plane::Table;

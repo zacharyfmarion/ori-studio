@@ -134,6 +134,25 @@ impl KernelFrame {
             self.corner[1] + ty * self.height,
         ]
     }
+
+    /// [`Self::to_model`] as an affine map in 3D, without its rounding: a
+    /// point of Fold's model frame (sheet units, y up) to the kernel's model
+    /// space, `x ↦ k S x + b`, with `k` the paper's height over the sheet's,
+    /// `S = diag(1, −1, 1)` and `b` the origin's image. z is scaled as x and
+    /// y are and keeps its sign, as the 3D state reads Edit's placement
+    /// (`crate::spatial`). Three rows of `[linear | translation]`.
+    pub fn affine(&self) -> [[f64; 4]; 3] {
+        let paper = Self::PAPER;
+        let k = paper.longer() / self.height;
+        let [x0, y0] = self.corner;
+        let x = paper.x_axis.map(|a| a * k);
+        let y = paper.y_axis.map(|a| a * k);
+        [
+            [x[0], y[0], 0.0, paper.origin[0] - x[0] * x0 - y[0] * y0],
+            [x[1], y[1], 0.0, paper.origin[1] - x[1] * x0 - y[1] * y0],
+            [0.0, 0.0, k, 0.0],
+        ]
+    }
 }
 
 /// The kernel's FOLD reader's re-placement of one coordinate that is already
@@ -327,6 +346,33 @@ mod tests {
             })
             .count();
         assert!(moved > 1_000, "{moved}");
+    }
+
+    /// The affine map is `to_model` in the table's plane, to rounding, on
+    /// every sheet, with y reversed and z scaled as x is.
+    #[test]
+    fn the_affine_map_is_to_model_in_3d() {
+        let mut rng = Rng::new(13);
+        for sheet in sheets() {
+            let frame = KernelFrame::of(&sheet);
+            let m = frame.affine();
+            let [x0, y0, x1, y1] = convex::bounding_box(sheet.outline());
+            let k = 400.0 / (y1 - y0);
+            assert_eq!(m[0][..3], [k, 0.0, 0.0], "{sheet:?}");
+            assert_eq!(m[1][..3], [0.0, -k, 0.0], "{sheet:?}");
+            assert_eq!(m[2], [0.0, 0.0, k, 0.0], "{sheet:?}");
+            for _ in 0..1_000 {
+                let p = [
+                    x0 + rng.next_f64() * (x1 - x0),
+                    y0 + rng.next_f64() * (y1 - y0),
+                ];
+                let model = frame.to_model(p);
+                for (row, want) in m[..2].iter().zip(model) {
+                    let got = row[0] * p[0] + row[1] * p[1] + row[3];
+                    assert!((got - want).abs() < 1e-12, "{p:?}: {got} for {want}");
+                }
+            }
+        }
     }
 
     #[test]

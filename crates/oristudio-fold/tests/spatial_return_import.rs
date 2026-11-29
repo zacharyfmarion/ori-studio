@@ -15,10 +15,12 @@
 //!   3D state's root lands with.
 //!
 //! Every 3D state is checked against the thick-layer oracle (`thick`), the
-//! one judge that is not Edit.
+//! one judge that is not Edit, and has its scene's payload built and checked
+//! (`payload`).
 
 #![cfg(feature = "kernel")]
 
+mod payload;
 mod support;
 mod thick;
 
@@ -125,7 +127,7 @@ fn sides(parts: &SpatialParts, stacks: &[(Point, Point, Vec3)]) -> SideOrder {
     order
 }
 
-/// The oracle realises the state.
+/// The oracle realises the state, and its scene's payload holds.
 fn realised(state: &SpatialState, case: &str) {
     let realised = thick::realise(state.parts(), state.poses(), state.plane_of());
     assert!(
@@ -133,6 +135,7 @@ fn realised(state: &SpatialState, case: &str) {
         "{case}: the oracle disagrees: {:?}",
         realised.problems
     );
+    payload::checked(state, case);
 }
 
 /// A state the gate must make, and the oracle realise.
