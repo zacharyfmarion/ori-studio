@@ -211,6 +211,7 @@ pub struct SpatialFolded {
     /// A 3D state while a crease is open, otherwise a flat one, with the
     /// re-base that brought its paper to the table when it lay off it.
     pub state: Normalised,
+    /// What the fold did.
     pub report: SpatialFoldReport,
 }
 
@@ -234,9 +235,12 @@ pub struct SpatialFoldReport {
     pub carried: Vec<FaceId>,
     /// Every hinge the turn moved, in crease order.
     pub hinges: Vec<Hinge>,
-    /// ℓ in the parent's model frame: a point of it, and the unit axis the
-    /// moving paper turns about, right-handed, by the fold's turn.
+    /// A point of ℓ, in the parent's model frame.
     pub pivot: Vec3,
+    /// The unit axis along ℓ that the moving paper turns about,
+    /// right-handed, by the fold's turn, in the parent's model frame. The
+    /// turn leaves ℓ in place, so a fold that carries the turn on, or takes
+    /// it back, runs along the same line in the moved paper's plane.
     pub axis: Vec3,
 }
 
@@ -245,8 +249,11 @@ pub struct SpatialFoldReport {
 /// FOLD's sign). A crease the fold made starts at 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Hinge {
+    /// The crease, in the landed state.
     pub edge: EdgeId,
+    /// Its signed angle before the fold.
     pub from: i64,
+    /// Its signed angle after it.
     pub to: i64,
 }
 

@@ -10,7 +10,9 @@
 //!   stationary side of ℓ, a face whose crease to the movers crosses ℓ), the
 //!   fold is refused, naming the crease that holds it
 //!   ([`SpatialRefusal::PaperHeld`]): today's `DegenerateSplit` in 3D, which
-//!   a person can act on.
+//!   a person can act on. Every crease from moving paper off Π to a face of
+//!   Π is read, whether or not that face's moving piece moves already: when
+//!   ℓ splits the face, a crease on its stationary piece holds the paper.
 //! - **Departure rule.** For each coplanar overlapping pair of a mover and a
 //!   face that stays, in a plane other than Π (in Π this is rule (ii)): if
 //!   the mover's velocity points into it anywhere over their overlap, it
@@ -83,9 +85,6 @@ pub(super) fn moving_set<L: Layers>(
                 let Some(g) = topology.across(k, q) else {
                     continue;
                 };
-                if moving[g] {
-                    continue;
-                }
                 let crease = &parts.creases[k];
                 let [a, b] = crease.vertices.map(|v| v.index());
                 if on_axis[a] && on_axis[b] {
@@ -97,6 +96,23 @@ pub(super) fn moving_set<L: Layers>(
                     edge: crease.id,
                     faces: [parts.faces[q].id, parts.faces[g].id],
                 };
+                if !in_plane(q) && in_plane(g) {
+                    // Raised paper reaching back into Π: it drags g's
+                    // moving piece, which must be where it joins, whether
+                    // or not g's moving piece moves already. A face of Π
+                    // that ℓ splits keeps its other piece where it is.
+                    let low = classes[a].min(classes[b]);
+                    if low == -1 || closure.pieces()[g].is_none() {
+                        return Err(held().into());
+                    }
+                    if !moving[g] {
+                        seeds.insert(g);
+                    }
+                    continue;
+                }
+                if moving[g] {
+                    continue;
+                }
                 if in_plane(q) {
                     let (low, high) = (classes[a].min(classes[b]), classes[a].max(classes[b]));
                     // Off q's moving piece: q's stationary piece keeps it.
@@ -111,14 +127,6 @@ pub(super) fn moving_set<L: Layers>(
                     }
                     moving[g] = true;
                     queue.push_back(g);
-                } else if in_plane(g) {
-                    // Raised paper reaching back into Π: it drags g's
-                    // moving piece, which must be where it joins.
-                    let low = classes[a].min(classes[b]);
-                    if low == -1 || closure.pieces()[g].is_none() {
-                        return Err(held().into());
-                    }
-                    seeds.insert(g);
                 } else {
                     moving[g] = true;
                     queue.push_back(g);
