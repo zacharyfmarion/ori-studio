@@ -78,32 +78,7 @@ pub(crate) fn to_flat(
     let relative = parts.as_flat(Isometry::IDENTITY);
     let (topology, root) = sheet_checks(&relative)?;
     let geometry = Geometry::derive(&relative, &topology, root, TOL)?;
-    let table = Table::of(&parts.vertices);
-    let on_table = table.holds(
-        parts.root_pose.normal(),
-        geometry
-            .vertex_images
-            .iter()
-            .map(|&p| parts.root_pose.apply2(p)),
-    );
-    let (root_isometry, rebase) = if on_table {
-        (laid(parts.root, &parts.root_pose)?, None)
-    } else {
-        let up = up.ok_or(SpatialRefusal::NeedsUp)?;
-        let reference = parts
-            .face_at(up.on)
-            .and_then(|id| parts.face_position(id))
-            .ok_or(SpatialRefusal::UpNotInFace { point: up.on })?;
-        let (iso, rebase) = re_base(
-            parts.root,
-            &parts.root_pose,
-            parts.view,
-            &table,
-            geometry.isometries[reference].front_up(),
-            up.side,
-        )?;
-        (iso, Some(rebase))
-    };
+    let (root_isometry, rebase) = landed_root(&parts, &geometry, up)?;
 
     // The sides read as `above` in the landed frame, where a face shows its
     // front iff its turn relative to the root and the root's agree.
@@ -129,6 +104,45 @@ pub(crate) fn to_flat(
     flat.order = order.build();
     let state = State::make(flat)?;
     Ok(Normalised::Flat { state, rebase })
+}
+
+/// Where flat parts lie once normalised (D5): the root's isometry in the flat
+/// result's frame, and the re-base, model frame to model frame, when its
+/// paper lay off the table. `relative` is the flat geometry with the root at
+/// the identity, which places the root's paper by the root's pose: on the
+/// table within Edit's bars it is laid there, otherwise the frame is re-based
+/// by `up`, which is then required. The return to flat ([`to_flat`]) and a 3D
+/// fold's flat landing (`super::fold`) ask it the same way.
+pub(crate) fn landed_root(
+    parts: &SpatialParts,
+    relative: &Geometry,
+    up: Option<Upward>,
+) -> Result<(Isometry, Option<Pose>), SpatialRefusal> {
+    let table = Table::of(&parts.vertices);
+    let on_table = table.holds(
+        parts.root_pose.normal(),
+        relative
+            .vertex_images
+            .iter()
+            .map(|&p| parts.root_pose.apply2(p)),
+    );
+    if on_table {
+        return Ok((laid(parts.root, &parts.root_pose)?, None));
+    }
+    let up = up.ok_or(SpatialRefusal::NeedsUp)?;
+    let reference = parts
+        .face_at(up.on)
+        .and_then(|id| parts.face_position(id))
+        .ok_or(SpatialRefusal::UpNotInFace { point: up.on })?;
+    let (iso, rebase) = re_base(
+        parts.root,
+        &parts.root_pose,
+        parts.view,
+        &table,
+        relative.isometries[reference].front_up(),
+        up.side,
+    )?;
+    Ok((iso, Some(rebase)))
 }
 
 /// The root's isometry once its pose, on the table within Edit's bars, is

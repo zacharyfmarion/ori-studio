@@ -155,6 +155,8 @@ export const FOLD_ENGINE_REFUSAL_CODES = [
   'no_moving_side',
   'near_miss',
   'witness_not_in_face',
+  // A 3D fold's pick on paper outside the plane it folds in.
+  'not_in_plane',
   'seed_not_on_moving_side',
   'empty_seed',
   'nothing_stays',

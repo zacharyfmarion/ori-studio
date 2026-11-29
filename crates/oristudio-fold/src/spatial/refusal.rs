@@ -6,13 +6,20 @@
 //! namespace of `FoldRefusal::code`: a refusal of the flat engine's checks
 //! keeps its own code, and Edit's refusals keep the codes of Edit's wire
 //! (`oristudio_cp::folding3d::wire`).
+//!
+//! The 3D fold (`super::fold`) refuses with the same enum: its own rules
+//! have arms of their own (held paper, past flat, the sweep, contact edge
+//! on, standing paper, the turn, the tuck, and a fold that stands on a
+//! crease that is not its flap's hinge), the flat code it runs on a
+//! plane keeps its codes, and the state it lands is refused by the gate's.
+//! [`SpatialRefused`] carries such a refusal with the fixes that would work.
 
 use oristudio_cp::folding3d::{Fold3dRefusal, SeedKind};
 use oristudio_layer_order::FacePair;
 use thiserror::Error;
 
 use crate::pattern::{EdgeId, FaceId};
-use crate::refusal::FoldRefusal;
+use crate::refusal::{Fix, FoldRefusal, Refused};
 
 type Point = [f64; 2];
 
@@ -144,6 +151,57 @@ pub enum SpatialRefusal {
     /// viewer is in no face.
     #[error("the sheet point {point:?} is in no face")]
     UpNotInFace { point: Point },
+    /// The 3D fold (plan, "Held paper"): paper that would move is still
+    /// joined to paper that stays along crease `edge`, off the fold line, so
+    /// rigid paper cannot make the fold. `faces` are the face that would move
+    /// and the face that holds it there.
+    #[error("crease {edge} still joins face {} to paper that stays", .faces[0])]
+    PaperHeld { edge: EdgeId, faces: [FaceId; 2] },
+    /// The 3D fold's landing (plan, "Hinges"): the turn would take crease
+    /// `edge` past flat, from `from` to `to` (signed 1e-7° units, valley
+    /// positive), beyond ±180°.
+    #[error("crease {edge} would fold past flat")]
+    FoldsPastFlat { edge: EdgeId, from: i64, to: i64 },
+    /// The angular rule (D2): face `faces[1]` stands on the fold line, or
+    /// lies in a plane through it, inside the sweep of the moving face
+    /// `faces[0]`. The fold stops where they meet, `turn` (1e-7° units)
+    /// into the turn; that turn is the fix.
+    #[error("face {} stands in the way of the fold, {turn} units into its turn", .faces[1])]
+    SweepsThroughPaper { turn: u32, faces: [FaceId; 2] },
+    /// Moving face `faces[0]` meets face `faces[1]`, which stays, in their
+    /// own plane edge on: it slides across it in that plane, or arrives
+    /// against it from no one side over their overlap (plan, "Arrival
+    /// side").
+    #[error("face {} meets face {} edge on", .faces[0], .faces[1])]
+    EdgeOnContact { faces: [FaceId; 2] },
+    /// The 3D fold's landing (plan, "Arrival side"): paper lies flat across
+    /// crease `edge`, the hinge of paper standing up from their plane toward
+    /// it, so the standing face `faces[0]` would pierce face `faces[1]`.
+    #[error("face {} stands up through face {} at crease {edge}", .faces[0], .faces[1])]
+    StandingPaperPierces { edge: EdgeId, faces: [FaceId; 2] },
+    /// A fold that stands set to its own angle, or swung by a whole turn: a
+    /// turn of `units` (1e-7°), not strictly between 0° and 360°.
+    #[error("a turn of {units} units is no fold")]
+    InvalidTurn { units: i64 },
+    /// A tuck whose moving paper does not land flat in its own plane: it
+    /// carries paper off that plane along (plan, "Tucks and the order
+    /// chooser").
+    #[error("a tuck needs the moving paper to land flat in its own plane")]
+    TuckNeedsFlatLanding,
+    /// A tuck asked for with a turn other than a full one, 180°: invalid
+    /// input, since a tuck lands flat (plan, "A partial angle with a tuck is
+    /// invalid input"). `turn` is the turn asked for, in 1e-7° units.
+    #[error("a tuck turns its paper by 180°, not by {turn} units")]
+    TuckNeedsFullTurn { turn: u32 },
+    /// The sheet point naming a crease (a fold that stands) is on none.
+    #[error("no crease passes through the sheet point {point:?}")]
+    CreaseNotFound { point: Point },
+    /// A fold that stands: crease `edge` is not a hinge of the flap clicked
+    /// at the sheet point `point`. Neither of its faces is in that flap, or
+    /// both move with it, so turning the flap about the crease's line would
+    /// leave the crease's angle as it is.
+    #[error("crease {edge} is not a hinge of the flap at {point:?}")]
+    CreaseNotHinge { edge: EdgeId, point: Point },
     /// A defect, never the input's fault.
     #[error("internal error: {message}")]
     Internal { message: String },
@@ -183,6 +241,16 @@ impl SpatialRefusal {
             SpatialRefusal::Crossing { .. } => "edit_crossing",
             SpatialRefusal::NeedsUp => "needs_up",
             SpatialRefusal::UpNotInFace { .. } => "up_not_in_face",
+            SpatialRefusal::PaperHeld { .. } => "fold_paper_held",
+            SpatialRefusal::FoldsPastFlat { .. } => "folds_past_flat",
+            SpatialRefusal::SweepsThroughPaper { .. } => "fold_sweeps_through_paper",
+            SpatialRefusal::EdgeOnContact { .. } => "edge_on_contact",
+            SpatialRefusal::StandingPaperPierces { .. } => "standing_paper_pierces",
+            SpatialRefusal::InvalidTurn { .. } => "invalid_turn",
+            SpatialRefusal::TuckNeedsFlatLanding => "tuck_needs_flat_landing",
+            SpatialRefusal::TuckNeedsFullTurn { .. } => "tuck_needs_full_turn",
+            SpatialRefusal::CreaseNotFound { .. } => "crease_not_found",
+            SpatialRefusal::CreaseNotHinge { .. } => "crease_not_hinge",
             SpatialRefusal::Internal { .. } => "internal",
         }
     }
@@ -203,7 +271,11 @@ impl SpatialRefusal {
                 pairs.iter().flat_map(|pair| pair.faces()).collect()
             }
             SpatialRefusal::Interleaving { faces, .. } => faces.to_vec(),
-            SpatialRefusal::FacesCross { faces, .. } => faces.to_vec(),
+            SpatialRefusal::FacesCross { faces, .. }
+            | SpatialRefusal::PaperHeld { faces, .. }
+            | SpatialRefusal::SweepsThroughPaper { faces, .. }
+            | SpatialRefusal::EdgeOnContact { faces }
+            | SpatialRefusal::StandingPaperPierces { faces, .. } => faces.to_vec(),
             SpatialRefusal::Seed { upper, lower, .. } => vec![*upper, *lower],
             SpatialRefusal::Crossing { faces, .. } => faces.clone(),
             _ => Vec::new(),
@@ -220,7 +292,11 @@ impl SpatialRefusal {
             | SpatialRefusal::OpenNotFolded { edge }
             | SpatialRefusal::OpenInOnePlane { edge, .. }
             | SpatialRefusal::HingeMismatch { edge, .. }
-            | SpatialRefusal::Seed { edge, .. } => vec![*edge],
+            | SpatialRefusal::Seed { edge, .. }
+            | SpatialRefusal::PaperHeld { edge, .. }
+            | SpatialRefusal::FoldsPastFlat { edge, .. }
+            | SpatialRefusal::StandingPaperPierces { edge, .. }
+            | SpatialRefusal::CreaseNotHinge { edge, .. } => vec![*edge],
             SpatialRefusal::Edit { edge, .. } => edge.iter().copied().collect(),
             SpatialRefusal::Interleaving { edges, .. } => edges.to_vec(),
             SpatialRefusal::Crossing { edges, .. } => edges.clone(),
@@ -235,6 +311,49 @@ impl SpatialRefusal {
 impl From<FoldRefusal> for SpatialRefusal {
     fn from(refusal: FoldRefusal) -> SpatialRefusal {
         SpatialRefusal::Flat(refusal)
+    }
+}
+
+/// A refused 3D fold and what could be done instead: the flat code's fixes
+/// for what it refused on the plane (pick a flap, include flaps, a landmark
+/// line), the other direction, or the turn that stops at standing paper
+/// ([`Fix::StopAt`]).
+#[derive(Debug, Clone, PartialEq, Error)]
+#[error("{refusal}")]
+pub struct SpatialRefused {
+    pub refusal: SpatialRefusal,
+    pub fixes: Vec<Fix>,
+}
+
+impl SpatialRefused {
+    /// The refusal's stable code ([`SpatialRefusal::code`]).
+    pub fn code(&self) -> &'static str {
+        self.refusal.code()
+    }
+}
+
+impl From<SpatialRefusal> for SpatialRefused {
+    fn from(refusal: SpatialRefusal) -> SpatialRefused {
+        SpatialRefused {
+            refusal,
+            fixes: Vec::new(),
+        }
+    }
+}
+
+impl From<FoldRefusal> for SpatialRefused {
+    fn from(refusal: FoldRefusal) -> SpatialRefused {
+        SpatialRefusal::Flat(refusal).into()
+    }
+}
+
+/// The flat code's refusal, with its fixes, as a 3D fold's.
+impl From<Refused> for SpatialRefused {
+    fn from(refused: Refused) -> SpatialRefused {
+        SpatialRefused {
+            refusal: SpatialRefusal::Flat(refused.refusal),
+            fixes: refused.fixes,
+        }
     }
 }
 
@@ -303,6 +422,101 @@ mod tests {
             vec![FaceId(1), FaceId(5)]
         );
         assert_eq!(seed(SeedKind::Wall, true).edges(), vec![EdgeId(2)]);
+    }
+
+    /// The 3D fold's own refusals have the plan's codes and name what they
+    /// fail on; the flat code's, with their fixes, keep theirs.
+    #[test]
+    fn the_folds_refusals_have_the_plans_codes() {
+        let (e, f, g) = (EdgeId(9), FaceId(4), FaceId(2));
+        let cases = [
+            (
+                SpatialRefusal::PaperHeld {
+                    edge: e,
+                    faces: [f, g],
+                },
+                "fold_paper_held",
+            ),
+            (
+                SpatialRefusal::FoldsPastFlat {
+                    edge: e,
+                    from: 900_000_000,
+                    to: 2_000_000_000,
+                },
+                "folds_past_flat",
+            ),
+            (
+                SpatialRefusal::SweepsThroughPaper {
+                    turn: 900_000_000,
+                    faces: [f, g],
+                },
+                "fold_sweeps_through_paper",
+            ),
+            (
+                SpatialRefusal::EdgeOnContact { faces: [f, g] },
+                "edge_on_contact",
+            ),
+            (
+                SpatialRefusal::StandingPaperPierces {
+                    edge: e,
+                    faces: [f, g],
+                },
+                "standing_paper_pierces",
+            ),
+            (SpatialRefusal::InvalidTurn { units: 0 }, "invalid_turn"),
+            (
+                SpatialRefusal::TuckNeedsFlatLanding,
+                "tuck_needs_flat_landing",
+            ),
+            (
+                SpatialRefusal::TuckNeedsFullTurn { turn: 900_000_000 },
+                "tuck_needs_full_turn",
+            ),
+            (
+                SpatialRefusal::CreaseNotFound { point: [0.5, 0.5] },
+                "crease_not_found",
+            ),
+            (
+                SpatialRefusal::CreaseNotHinge {
+                    edge: e,
+                    point: [0.5, 0.5],
+                },
+                "crease_not_hinge",
+            ),
+        ];
+        for (refusal, code) in cases {
+            assert_eq!(refusal.code(), code);
+            let named_faces = !matches!(
+                refusal,
+                SpatialRefusal::FoldsPastFlat { .. }
+                    | SpatialRefusal::InvalidTurn { .. }
+                    | SpatialRefusal::TuckNeedsFlatLanding
+                    | SpatialRefusal::TuckNeedsFullTurn { .. }
+                    | SpatialRefusal::CreaseNotFound { .. }
+                    | SpatialRefusal::CreaseNotHinge { .. }
+            );
+            let faces = if named_faces { vec![g, f] } else { Vec::new() };
+            assert_eq!(refusal.faces(), faces, "{code}");
+            let named_edge = matches!(
+                refusal,
+                SpatialRefusal::PaperHeld { .. }
+                    | SpatialRefusal::FoldsPastFlat { .. }
+                    | SpatialRefusal::StandingPaperPierces { .. }
+                    | SpatialRefusal::CreaseNotHinge { .. }
+            );
+            let edges = if named_edge { vec![e] } else { Vec::new() };
+            assert_eq!(refusal.edges(), edges, "{code}");
+        }
+        let flat = Refused {
+            refusal: FoldRefusal::NothingStays,
+            fixes: vec![Fix::OppositeDirection],
+        };
+        let refused = SpatialRefused::from(flat);
+        assert_eq!(refused.code(), "nothing_stays");
+        assert_eq!(refused.fixes, vec![Fix::OppositeDirection]);
+        let not_in_plane = SpatialRefused::from(FoldRefusal::NotInPlane { point: [0.1, 0.2] });
+        assert_eq!(not_in_plane.code(), "not_in_plane");
+        assert!(not_in_plane.fixes.is_empty());
     }
 
     /// A plane's refusal is `plane_order` only when its layer order breaks a

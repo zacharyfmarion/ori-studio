@@ -136,6 +136,11 @@ pub enum FoldRefusal {
     },
     #[error("the sheet point {point:?} is in no face (off the sheet, or on a crease)")]
     WitnessNotInFace { point: Point },
+    /// A 3D fold (`fold-3d-folds.md`, "The 3D fold"): a seed, a tuck's
+    /// target or a depth pick names paper that does not lie in the plane the
+    /// fold is made in.
+    #[error("the sheet point {point:?} is not on the paper of the plane being folded")]
+    NotInPlane { point: Point },
     #[error("the sheet point {point:?} is not on the moving side")]
     SeedNotOnMovingSide { point: Point },
     #[error("the seed names no layer on the moving side")]
@@ -469,6 +474,7 @@ impl FoldRefusal {
             FoldRefusal::NoMovingSide => "no_moving_side",
             FoldRefusal::NearMiss { .. } => "near_miss",
             FoldRefusal::WitnessNotInFace { .. } => "witness_not_in_face",
+            FoldRefusal::NotInPlane { .. } => "not_in_plane",
             FoldRefusal::SeedNotOnMovingSide { .. } => "seed_not_on_moving_side",
             FoldRefusal::EmptySeed => "empty_seed",
             FoldRefusal::NothingStays => "nothing_stays",
@@ -683,6 +689,10 @@ pub enum Fix {
     /// layer first: the same fold then lands. A petal fold's H, where the
     /// paper it crosses uncreased is what refused it.
     PrecreaseFirst { line: Line },
+    /// A 3D fold (`fold-3d-folds.md`, D2): the same fold, turning the moving
+    /// paper by `turn` (1e-7° units) instead, lands. It stops where the
+    /// moving paper meets paper standing on the fold line.
+    StopAt { turn: u32 },
 }
 
 /// A refused operation and what could be done instead.

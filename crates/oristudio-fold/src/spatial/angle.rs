@@ -12,9 +12,13 @@
 //! | `Folded(l)`, open at `m` | ±`m` |
 //! | `Flat(l)` | 0 (it keeps its letter) |
 //! | `Border` | none |
+//!
+//! A 3D fold is stored by the turn of its moving paper ([`Turn`], D3), in the
+//! same unit: every hinge it moves goes from `ρ` to `ρ + s·θ` exactly.
 
 use std::collections::BTreeMap;
 
+use oristudio_cp::folding3d::Fold3dTolerances;
 use oristudio_cp::geometry::FoldMagnitude;
 
 use crate::pattern::{Crease, CreaseKind, EdgeId, Letter};
@@ -59,6 +63,96 @@ impl FoldAngle {
     /// within Edit's range.
     pub fn magnitude(self) -> Option<FoldMagnitude> {
         FoldMagnitude::from_transport(self.0)
+    }
+
+    /// Whether Edit's gate reads a magnitude of `units` as a full fold: its
+    /// flat snap (`Fold3dTolerances::flat_snap_degrees`, 1e-6°), by the test
+    /// Edit's admission makes (`folding3d/admit.rs`, `snap_to_flat`). So a
+    /// hinge a 3D fold turns there is folded flat, and Fold and Edit never
+    /// disagree about what is flat (D12).
+    pub fn snaps_to_full(units: u32) -> bool {
+        FoldMagnitude::from_transport(units).is_some_and(|magnitude| {
+            magnitude.is_full()
+                || (180.0 - magnitude.degrees()).abs()
+                    <= Fold3dTolerances::DEFAULT.flat_snap_degrees
+        })
+    }
+}
+
+/// How far a 3D fold turns its moving paper (D3, "Store the turn"), in Edit's
+/// 1e-7° unit: strictly between 0° and 360°.
+///
+/// A fresh fold turns by at most 180°; a crease already standing at `ρ` can
+/// turn by up to `180° − ρ` one way and `180° + ρ` the other, which is why a
+/// turn can pass 180°. Whether each hinge it moves stays within ±180° is the
+/// fold's to check (`folds_past_flat`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Turn(u32);
+
+impl Turn {
+    /// The full fold: 180°.
+    pub const FULL: Turn = Turn(FoldAngle::FULL_UNITS);
+    /// A whole turn, 360°, in units: the bound no turn reaches.
+    pub const WHOLE_UNITS: u32 = 2 * FoldAngle::FULL_UNITS;
+
+    /// The turn of `units` (1e-7°); none unless `0 < units < 360°`.
+    pub const fn from_units(units: u32) -> Option<Turn> {
+        if units == 0 || units >= Self::WHOLE_UNITS {
+            None
+        } else {
+            Some(Turn(units))
+        }
+    }
+
+    /// The turn of `degrees`, rounded to the unit; none unless it rounds to
+    /// strictly between 0° and 360°.
+    pub fn from_degrees(degrees: f64) -> Option<Turn> {
+        let units = (degrees * f64::from(FoldAngle::UNITS_PER_DEGREE)).round();
+        if !(units > 0.0 && units < f64::from(Self::WHOLE_UNITS)) {
+            return None;
+        }
+        Turn::from_units(units as u32)
+    }
+
+    /// The turn in units of 1e-7°.
+    pub const fn units(self) -> u32 {
+        self.0
+    }
+
+    /// The turn in degrees.
+    pub fn degrees(self) -> f64 {
+        f64::from(self.0) / f64::from(FoldAngle::UNITS_PER_DEGREE)
+    }
+
+    /// Whether it is the full fold, 180°.
+    pub fn is_full(self) -> bool {
+        self == Turn::FULL
+    }
+}
+
+/// The cosine and sine of an angle in units, exact at every multiple of 90°,
+/// so that a full fold of paper on the table lands exactly on the table.
+pub(crate) fn cos_sin(units: i64) -> (f64, f64) {
+    let quarter = i64::from(FoldAngle::FULL_UNITS / 2);
+    let u = units.rem_euclid(4 * quarter);
+    if u % quarter == 0 {
+        return match u / quarter {
+            0 => (1.0, 0.0),
+            1 => (0.0, 1.0),
+            2 => (-1.0, 0.0),
+            _ => (0.0, -1.0),
+        };
+    }
+    let (s, c) = degrees_of(u).to_radians().sin_cos();
+    (c, s)
+}
+
+/// The letter of a non-zero signed angle: valley positive.
+pub(crate) fn letter_of(units: i64) -> Letter {
+    if units < 0 {
+        Letter::Mountain
+    } else {
+        Letter::Valley
     }
 }
 
@@ -125,6 +219,56 @@ mod tests {
             assert_eq!(FoldMagnitude::to_transport(Some(magnitude)), units);
             assert!(!magnitude.is_full());
         }
+    }
+
+    #[test]
+    fn a_turn_is_strictly_between_none_and_a_whole_turn() {
+        assert_eq!(Turn::FULL.units(), 1_800_000_000);
+        assert!(Turn::FULL.is_full());
+        assert_eq!(Turn::from_units(0), None);
+        assert_eq!(Turn::from_units(Turn::WHOLE_UNITS), None);
+        assert_eq!(
+            Turn::from_units(Turn::WHOLE_UNITS - 1).map(Turn::units),
+            Some(3_599_999_999),
+            "a standing crease swung through flat turns past 180°"
+        );
+        assert_eq!(Turn::from_degrees(90.0).map(Turn::units), Some(900_000_000));
+        assert_eq!(Turn::from_degrees(270.0).map(Turn::degrees), Some(270.0));
+        assert_eq!(Turn::from_degrees(180.0), Some(Turn::FULL));
+        for bad in [0.0, 360.0, -5.0, 4e-8, f64::NAN, f64::INFINITY] {
+            assert_eq!(Turn::from_degrees(bad), None, "{bad}");
+        }
+    }
+
+    /// Quarter turns are exact, so a full fold on the table stays on it.
+    #[test]
+    fn quarter_turns_have_exact_cosines_and_sines() {
+        let full = i64::from(FoldAngle::FULL_UNITS);
+        assert_eq!(cos_sin(full), (-1.0, 0.0));
+        assert_eq!(cos_sin(-full), (-1.0, 0.0));
+        assert_eq!(cos_sin(full / 2), (0.0, 1.0));
+        assert_eq!(cos_sin(-full / 2), (0.0, -1.0));
+        assert_eq!(cos_sin(0), (1.0, 0.0));
+        assert_eq!(cos_sin(3 * full / 2), (0.0, -1.0));
+        let (c, s) = cos_sin(300_000_000);
+        assert!((c - 3f64.sqrt() / 2.0).abs() < 1e-15 && (s - 0.5).abs() < 1e-15);
+    }
+
+    /// Edit's flat snap, read as Edit reads it: within 1e-6° of 180° is a
+    /// full fold, and the snap's own floating-point edge is Edit's.
+    #[test]
+    fn a_magnitude_within_edits_snap_of_180_is_a_full_fold() {
+        let full = FoldAngle::FULL_UNITS;
+        assert!(FoldAngle::snaps_to_full(full));
+        assert!(FoldAngle::snaps_to_full(full - 9));
+        assert!(!FoldAngle::snaps_to_full(full - 11));
+        assert!(!FoldAngle::snaps_to_full(900_000_000));
+        let edge = FoldMagnitude::from_transport(full - 10).unwrap_or_else(|| unreachable!());
+        assert_eq!(
+            FoldAngle::snaps_to_full(full - 10),
+            (180.0 - edge.degrees()).abs() <= Fold3dTolerances::DEFAULT.flat_snap_degrees
+        );
+        assert!(!FoldAngle::snaps_to_full(full + 1), "past flat is no angle");
     }
 
     #[test]

@@ -81,6 +81,8 @@ mod angle;
 mod contact;
 mod edit;
 mod flat;
+mod fold;
+mod layers;
 mod plane;
 mod pose;
 mod refusal;
@@ -96,17 +98,18 @@ use oristudio_layer_order::{FacePair, LayerOrder};
 use crate::crease_marks::CreaseMark;
 use crate::isometry::Isometry;
 use crate::numerics::TOL;
-use crate::pattern::{Crease, EdgeId, Face, FaceId};
+use crate::pattern::{Crease, EdgeId, Face, FaceId, Pattern};
 use crate::refusal::FoldRefusal;
 use crate::sheet::Sheet;
 use crate::state::{State, StateParts, Topology, sheet_checks};
 use crate::view::View;
 
-pub use angle::{FoldAngle, degrees_of, sign_of, signed_units};
+pub use angle::{FoldAngle, Turn, degrees_of, sign_of, signed_units};
 pub use flat::{Normalised, UpSide, Upward};
+pub use fold::{FoldParent, Hinge, SpatialFold, SpatialFoldReport, SpatialFolded};
 pub use plane::PlaneView;
 pub use pose::{PlaneFrame, Pose, Vec3};
-pub use refusal::SpatialRefusal;
+pub use refusal::{SpatialRefusal, SpatialRefused};
 pub use sides::SideOrder;
 
 use edit::Judgement;
@@ -221,6 +224,23 @@ impl SpatialParts {
             .iter()
             .map(|v| self.vertices.get(v.index()).copied())
             .collect()
+    }
+
+    /// The crease pattern these parts hold, borrowed: what the topology and
+    /// the scoring read.
+    pub(crate) fn pattern(&self) -> Pattern<'_> {
+        Pattern {
+            vertices: &self.vertices,
+            creases: &self.creases,
+            faces: &self.faces,
+        }
+    }
+
+    /// The next free face and crease ids, for parts in id order.
+    pub(crate) fn next_ids(&self) -> (u32, u32) {
+        let face = self.faces.last().map_or(0, |f| f.id.0 + 1);
+        let crease = self.creases.last().map_or(0, |c| c.id.0 + 1);
+        (face, crease)
     }
 
     /// The parts as flat `StateParts` with `root_isometry` and no order: for
