@@ -44,8 +44,18 @@
 //!    a plane through it (Π's own paper that stays among it) included.
 //! 6. The landing: integer hinges, prediction, sides carried and new pairs
 //!    placed by arrival, standing paper, and the gate or the return to flat
-//!    (`land`). A full fold whose letter the order turned the other way swept
-//!    the other way: the motion check runs again that way.
+//!    (`land`).
+//!
+//! The motion sweeps a fold the way its hinges end (plan, "A full fold's
+//! letter comes from the order"). That is the way its turn goes, except for
+//! a tuck, whose full folds take their letters from where it puts its paper:
+//! a valley tucked under its own stationary piece lands the mountain fold's
+//! state, its hinge turned back. So a tuck lands first, and the motion then
+//! judges it each way its hinges ended (back by its turn, with no shorter
+//! turn as a fix, since that would be a partial fold turning the other way).
+//! Every other fold is judged by step 5 before it lands, so that where its
+//! paper meets paper is what refuses it, and again back should the landing
+//! say its hinges ended turned back.
 //!
 //! [`FoldParent::reach`] answers step 5 for both directions of a located
 //! line at once: how far each can turn, and what stops it.
@@ -367,9 +377,11 @@ impl FoldParent<'_> {
     /// motion check once each way, over the whole extent the hinges allow,
     /// answering the whole extent or the first crossing with its detent and
     /// the faces in the way ([`WayReach`]). A way whose moving paper cannot
-    /// fold at all is that refusal. The fold of either letter by any turn
-    /// agrees with it: made exactly when the turn is at most
-    /// [`WayReach::limit`] and the landing accepts it.
+    /// fold at all is that refusal. The fold of either letter by any turn,
+    /// landing on top, agrees with it: made exactly when the turn is at most
+    /// [`WayReach::limit`] and the landing accepts it. A tuck is judged the
+    /// way its hinges end, which can be the other letter's way (see the
+    /// module docs).
     pub fn reach(self, op: &SpatialFold) -> Reach {
         let way = |letter: Letter| -> Result<WayReach, SpatialRefused> {
             let located = SpatialFold {
@@ -680,25 +692,54 @@ fn fold_on<L: Layers>(
         }
     };
 
-    // 5. The motion, over the whole room the hinges allow this way.
+    // 5. The motion, the way the hinges end: the way the turn goes, unless
+    // a tuck's placement turns a full fold's letters back (plan, "A full
+    // fold's letter comes from the order"), which only the landing says. So
+    // a fold that is no tuck is stopped before it lands, where its paper
+    // meets paper, and a tuck once its landing says which way it went.
     let extent = room?;
-    if let Some(stop) = split.sweep(&plan, Way::Forward, extent)?
-        && op.turn.units() > stop.detent
-    {
-        return Err(Failed::stopped(&stop));
+    let forward_first = plan.analysis.tuck.is_none();
+    if forward_first {
+        stopped_forward(&split, &plan, extent, op.turn)?;
     }
 
-    // 6. The landing; a full fold whose letters the order turned back swept
-    // back, by the turn its hinges made, and no shorter turn of this op
-    // sweeps that way, so its stop is no fix.
+    // 6. The landing, then the motion each way its hinges ended that the
+    // motion has not judged.
     let landed = split.land(&plan, child, turned)?;
-    if landed.swept != Swept::Forward
-        && let Some(stop) = split.sweep(&plan, Way::Back, op.turn.units())?
-        && op.turn.units() > stop.detent
-    {
-        return Err(SpatialRefused::from(stop.refusal()).into());
+    if landed.swept != Swept::Back && !forward_first {
+        stopped_forward(&split, &plan, extent, op.turn)?;
+    }
+    if landed.swept != Swept::Forward {
+        stopped_back(&split, &plan, op.turn)?;
     }
     Ok(landed.folded)
+}
+
+/// The motion check the way the turn goes, over the whole room the hinges
+/// allow that way (`extent`): a turn past the first crossing's detent is
+/// refused there, with the detent as the fix to try.
+fn stopped_forward(
+    split: &Split,
+    plan: &Plan<'_, '_>,
+    extent: u32,
+    turn: Turn,
+) -> Result<(), Failed> {
+    match split.sweep(plan, Way::Forward, extent)? {
+        Some(stop) if turn.units() > stop.detent => Err(Failed::stopped(&stop)),
+        _ => Ok(()),
+    }
+}
+
+/// The motion check back about ℓ, by the turn its hinges made, for a full
+/// fold whose letters the order turned back. A shorter turn of the same op
+/// is a partial fold, which turns the other way, so the stop is no fix.
+fn stopped_back(split: &Split, plan: &Plan<'_, '_>, turn: Turn) -> Result<(), Failed> {
+    match split.sweep(plan, Way::Back, turn.units())? {
+        Some(stop) if turn.units() > stop.detent => {
+            Err(SpatialRefused::from(stop.refusal()).into())
+        }
+        _ => Ok(()),
+    }
 }
 
 /// [`FoldParent::reach`] one way: the fold `op` (its turn and placement set

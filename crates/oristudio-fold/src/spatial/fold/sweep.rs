@@ -321,6 +321,128 @@ mod tests {
         assert_eq!(detent(0.0, true), 0);
     }
 
+    /// How a first crossing maps to the fold's stop (plan, "Motion" and "The
+    /// detent"). An edge-on start, paper turning in a plane perpendicular to
+    /// ℓ that slides onto coplanar paper, is `edge_on_contact`, its detent
+    /// rounded toward the start and one unit further back; a face-on one is
+    /// `fold_sweeps_through_paper` at the nearest unit; a moment at which one
+    /// pair meets face on and another edge on is named by its first pair and
+    /// takes the stricter detent; paper already passing through as the turn
+    /// starts is a defect of the parent. No fold drawn by the campaigns or by
+    /// the searches for paper in a plane through ℓ stops edge on (the 3D fold
+    /// reached no carried paper lying with paper that stays in a plane
+    /// perpendicular to ℓ), so the mapping is held here, on crossings given
+    /// to it over the paper of the square folded in half and then raised on
+    /// x = 0.25: two layers, each cut into a moving and a staying piece.
+    #[test]
+    fn an_edge_on_start_is_edge_on_contact_its_detent_back_from_the_stop() {
+        use crate::fold::PlainFold;
+        use crate::motion::CrossingPair;
+        use crate::pattern::Letter;
+        use crate::refusal::Side;
+        use crate::sheet::Sheet;
+        use crate::view::{Direction, StartSide};
+        use oristudio_geometry::Line;
+
+        let x = |c: f64| Line::new([1.0, 0.0], c).unwrap_or_else(|| unreachable!());
+        let square =
+            State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+        let halved = square
+            .fold(&PlainFold::new(x(0.5), Side::Positive, Direction::Valley))
+            .unwrap_or_else(|e| panic!("{e}"))
+            .state;
+        let turn = Turn::from_degrees(90.0).unwrap_or_else(|| unreachable!());
+        let op = super::super::SpatialFold::new(
+            [0.1, 0.1],
+            x(0.25),
+            Side::Negative,
+            Letter::Valley,
+            turn,
+        );
+        let parent = Parent::flat(&halved);
+        let moves = super::super::moves(&parent, 0, &halved, &op).unwrap_or_else(|e| panic!("{e}"));
+        let plan = Plan {
+            parent: &parent,
+            plane: 0,
+            analysis: &moves.analysis,
+            moving: &moves.moving,
+            on_axis: &moves.on_axis,
+            turn: &moves.turn,
+            op: &op,
+        };
+        let split = Split::new(&plan).unwrap_or_else(|e| panic!("{e}"));
+        let (moving, staying) = split.polygons(&parent);
+        assert_eq!((moving.len(), staying.len()), (2, 2));
+        let (m, s, other) = (moving[0].id, staying[0].id, staying[1].id);
+        let named = |id: u32| {
+            split
+                .parent_face(&parent, id as usize)
+                .unwrap_or_else(|| unreachable!())
+        };
+        let faces = [named(m), named(s)];
+        // 60° and four tenths of a unit into the turn.
+        let angle = (600_000_000.4 / f64::from(FoldAngle::UNITS_PER_DEGREE)).to_radians();
+        let pair = |start: Start| CrossingPair {
+            moving: m,
+            stationary: s,
+            start,
+        };
+        let stop = |pairs: Vec<CrossingPair>| {
+            stop_of(&split, &plan, &Crossing { angle, pairs }, false)
+                .unwrap_or_else(|e| panic!("{e}"))
+                .unwrap_or_else(|| panic!("no stop"))
+        };
+
+        let edge_on = stop(vec![pair(Start::EdgeOn)]);
+        assert_eq!(
+            (edge_on.detent, edge_on.edge_on, edge_on.faces),
+            (599_999_999, true, faces)
+        );
+        assert_eq!(edge_on.refusal(), SpatialRefusal::EdgeOnContact { faces });
+        assert_eq!(edge_on.refusal().code(), "edge_on_contact");
+
+        let face_on = stop(vec![pair(Start::FaceOn)]);
+        assert_eq!((face_on.detent, face_on.edge_on), (600_000_000, false));
+        assert_eq!(
+            face_on.refusal(),
+            SpatialRefusal::SweepsThroughPaper {
+                turn: 600_000_000,
+                faces
+            }
+        );
+
+        for start in [Start::Contact, Start::FromAxis] {
+            let other = stop(vec![pair(start)]);
+            assert_eq!(
+                (other.detent, other.edge_on),
+                (599_999_999, false),
+                "{start:?}"
+            );
+        }
+
+        let tied = stop(vec![
+            pair(Start::FaceOn),
+            CrossingPair {
+                moving: m,
+                stationary: other,
+                start: Start::EdgeOn,
+            },
+        ]);
+        assert_eq!(
+            (tied.detent, tied.edge_on, tied.faces),
+            (599_999_999, false, faces)
+        );
+
+        let at_start = Crossing {
+            angle: 0.0,
+            pairs: vec![pair(Start::AtStart)],
+        };
+        let defect = stop_of(&split, &plan, &at_start, false)
+            .err()
+            .unwrap_or_else(|| panic!("paper passing through at the start made a stop"));
+        assert_eq!(defect.code(), "internal");
+    }
+
     /// A flat parent's fold costs the motion check next to nothing (plan,
     /// "Cost"): every face lies in Π, a plane through ℓ, so every pair is
     /// two planes through the axis, which meet only on it or face on, at the

@@ -130,7 +130,9 @@ tuck and the vertex folds (squash, petal fold, rabbit ear, swivel) on it.
   coincidences and crossing spans. The 3D fold (`spatial::fold::sweep`) runs
   it on every fold, once per located line and direction, over the whole room
   the fold's hinges allow that way, on the fold's split (Π's moving faces cut
-  along ℓ); it is the fold's one source of stops, and `FoldParent::reach`
+  along ℓ), the way the hinges end: a tuck's full fold takes its letters from
+  where it puts its paper, so a tuck is swept once its landing says which way
+  it went. It is the fold's one source of stops, and `FoldParent::reach`
   answers it for both directions of a located line. A stop's detent is the
   largest turn the fold makes: the coplanar moment to the nearest 1e-7° unit
   for a face-on stop, otherwise rounded toward the start and one unit back.
