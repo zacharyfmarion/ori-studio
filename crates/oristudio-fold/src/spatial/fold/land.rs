@@ -7,7 +7,8 @@
 //!    signed angle goes from `ρ` to `ρ′ = ρ + s·θ` in integer units, `s` the
 //!    sign of the turn about the crease as its moving face's ring runs along
 //!    it, which is how Edit measures a crease (`edit.rs`); a new crease
-//!    starts at 0. `|ρ′| > 180°` is refused ([`SpatialRefusal::FoldsPastFlat`]),
+//!    starts at 0. `|ρ′| > 180°` is refused ([`SpatialRefusal::FoldsPastFlat`],
+//!    or where the motion meets paper at that limit, [`Split::stop_at_limit`]),
 //!    within Edit's flat snap of 180° is a full fold, and 0 is `Flat`,
 //!    keeping its letter. The turn is the same for every layer, so new
 //!    creases end at θ and bends at 180° − θ (D3). So each way about ℓ the

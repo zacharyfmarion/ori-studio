@@ -29,9 +29,12 @@
 //!    [`crate::fold::layers::Layers`]).
 //! 3. What else moves: drag-along across planes, held paper and the
 //!    departure rule (`moving`), and the whole state's "nothing stays".
-//! 4. The split along ℓ and the hinges' own limit: a hinge the turn would
-//!    take past flat is refused (`folds_past_flat`) before the motion is
-//!    looked at (`land`).
+//! 4. The split along ℓ and the hinges' own limit, judged before the motion
+//!    over the turn (`land`): a turn that would take a hinge past flat is
+//!    refused where the motion meets paper at the limit, when it does (a
+//!    flap standing on the hinge, a second layer that stays:
+//!    `fold_sweeps_through_paper`, with the stop's detent as the fix), and
+//!    otherwise as the hinge folding past flat (`folds_past_flat`).
 //! 5. The motion check (D1′, D2; `sweep`): the split's moving paper turned
 //!    about ℓ past the paper that stays, over the whole room its hinges allow
 //!    that way. The fold stops at the first crossing: a turn past the stop's

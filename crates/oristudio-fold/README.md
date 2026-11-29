@@ -967,4 +967,15 @@ It runs once per located line and direction, so no size is out of reach; a
 flat parent's fold never reaches the narrow phase (every face is in a plane
 through the fold line).
 
+In the 3D fold at the face cap (`cargo test -p oristudio-fold --features
+kernel --release --test spatial_fold_campaigns -- --ignored --nocapture
+--test-threads=1 the_3d_fold_with_the_motion_at_the_face_cap`: the 4,096-face
+grid state above, a flap raised 90°, then on the 3D state it makes each side
+of a line parallel to the hinge in each plane) the reach (the closure, the
+split and this check, each way) takes 16 ms on the flat parent and 13 to
+62 ms on the 3D one, and the whole fold 537 to 582 ms, nearly all of it the
+landing and Edit's gate. The same folds on the code before the check was wired into
+the fold took 536 to 574 ms, at most 6% less (2026-11-29, load 2.1 to 2.4).
+None of those 3D folds meets paper, so every pair in reach is tested.
+
 Original work under `MIT OR Apache-2.0`.
