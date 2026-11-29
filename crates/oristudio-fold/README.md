@@ -613,8 +613,14 @@ Flat-Folder's search is called through `treemaker-flatfold`, not copied.
   paper turning in its own plane into coplanar paper (edge on) and stacked on
   it (sliding), a hexagon sliding into a triangle in its plane (shrunk paper
   is cut only by the polygons' own edges), planes leaning off perpendicular
-  (judged over the stretch in which Edit's test holds), a vertex grazing a
-  face, dips around TOL and the shrunk tip's depth, a stop at the start that
+  (judged over the stretch in which Edit's test holds), paper at Edit's
+  offset bar (all 1,200 of the review's in-plane motions, the planes
+  coinciding over the parts of the turn where both halves of Edit's test
+  hold), a vertex grazing a face, dips around TOL and the deepest touch of
+  corners from 90° to 2° (the module's table of the shrunk-interior
+  convention), a corner trailing inside another's dip (every eighth of the
+  review's family at 36,000 poses), hinges within TOL on opposite sides of
+  the fold line (both on it, as the plan says), a stop at the start that
   keeps its touch, contact on the axis judged by its point, coincidences at
   the start reported rather than judged, a face sweeping through another with
   only edges meeting, edges meeting exactly at the end of the turn, and a flat
@@ -624,11 +630,13 @@ Flat-Folder's search is called through `treemaker-flatfold`, not copied.
   on every run 200 synthetic motions in each of the near-exact band and
   Fold's (the spike's four families and paper turning in its own plane, its
   planes leaning by drawn amounts), and campaign states of 10 to 32 faces
-  with raised flaps; the answer under permutations of the polygons; and the
-  comparison catching altered traces. Ignored, in release: the whole Phase 0
-  campaign with the in-plane family (20,808 motions and 1.3 million pairs, 0
-  disagreements beyond tangencies, about 4 minutes) and the timing table from
-  50 to 4,096 faces:
+  with raised flaps; the crossing and touch under permutations of the
+  polygons (the stats move with the order, so a verdict's equality leaves
+  them out); and the comparison catching altered traces. Ignored, in release:
+  the whole Phase 0 campaign with the in-plane family and the review's two
+  families, every corner-trailing motion at 36,000 poses (22,680 motions and
+  1.3 million pairs, 0 disagreements beyond tangencies, about 4 minutes), and
+  the timing table from 50 to 4,096 faces:
 
   ```sh
   cargo test -p oristudio-fold --release --test motion -- --ignored --nocapture
@@ -895,18 +903,24 @@ grid states made through the engine and on campaign states, 8 motions per
 row, each the fastest of three runs, one thread. *Typical*: a drawn fold
 beside up to three standing and two carried flaps, a random turn. *Stress*:
 every layer on a side turning through 180° past a standing stack, carrying
-another. Apple M1 Max, native release build, 2026-11-28, load average 6–8.
+another. Apple M1 Max, native release build, 2026-11-28, load average 2–3.
 Median / worst, ms:
 
 | Faces | Grid typical | Grid stress | Campaign typical |
 |---|---|---|---|
-| 50 | 0.09 / 0.52 | 1.21 / 3.59 | 0.05 / 0.11 |
-| 100 | 0.17 / 2.10 | 0.98 / 2.01 | 0.15 / 0.43 |
-| 250 | 0.23 / 6.96 | 2.33 / 6.59 | 0.28 / 3.81 |
-| 500 | 0.58 / 1.21 | 2.56 / 21.2 | 0.58 / 5.14 |
-| 1,000 | 0.94 / 7.42 | 4.99 / 16.3 | 0.66 / 0.66 (2 motions) |
-| 2,000 | 7.49 / 18.6 | 4.47 / 23.4 | — |
-| 4,096 | 6.33 / 33.0 | 26.8 / 47.9 | — |
+| 50 | 0.10 / 0.57 | 1.40 / 4.24 | 0.05 / 0.12 |
+| 100 | 0.18 / 2.25 | 1.19 / 2.41 | 0.16 / 0.46 |
+| 250 | 0.25 / 7.91 | 2.61 / 7.41 | 0.29 / 4.28 |
+| 500 | 0.60 / 1.62 | 2.67 / 23.8 | 0.58 / 4.89 |
+| 1,000 | 0.94 / 7.61 | 5.17 / 16.4 | 0.62 / 0.62 (2 motions) |
+| 2,000 | 7.46 / 18.8 | 4.36 / 23.4 | — |
+| 4,096 | 6.30 / 32.5 | 26.4 / 46.7 | — |
+
+Cutting a piece where paper meets at the interiors' own contacts costs up
+to 40% more static tests on the worst motions (and none on the worst stress
+one at 4,096 faces); the same table on the code before that change, run
+minutes earlier at load 2.9–3.4, gave 5.88 / 28.9 and 24.9 / 44.4 at 4,096
+faces.
 
 It runs once per located line and direction, so no size is out of reach; a
 flat parent's fold never reaches the narrow phase (every face is in a plane
