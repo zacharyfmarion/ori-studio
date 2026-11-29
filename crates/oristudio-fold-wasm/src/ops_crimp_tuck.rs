@@ -58,7 +58,7 @@ use crate::wire::{
     AlongLine, Applied, BridgeError, Choices, LineInput, Motion, Outcome, Point, Refusal,
     SeedInput, Takes,
 };
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse_choices, parse_op_as, to_js_value};
 
 /// The most orders a choice lands at once; past it, the rest are counted,
 /// not landed.
@@ -636,7 +636,11 @@ impl Bridge {
         op: &CrimpOp,
         choices: &Choices,
     ) -> Result<Outcome<CompoundTried>, BridgeError> {
-        let parent = self.state(state)?;
+        // A compound fold needs flat paper (plan D6).
+        let parent = match self.flat_parent(state, "crimp")? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         let resolved =
             check_choices(op.takes(), choices).and_then(|()| resolve_crimp(parent, op, choices));
         let step = match settle(resolved)? {
@@ -670,7 +674,11 @@ impl Bridge {
         op: &TuckOp,
         choices: &Choices,
     ) -> Result<Outcome<CompoundTried>, BridgeError> {
-        let parent = self.state(state)?;
+        // A compound fold needs flat paper (plan D6).
+        let parent = match self.flat_parent(state, "tuck")? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         let resolved =
             check_choices(op.takes(), choices).and_then(|()| resolve_tuck(parent, op, choices));
         let step = match settle(resolved)? {
@@ -756,7 +764,7 @@ fn picks(sizes: &[usize]) -> Vec<Vec<usize>> {
 impl FoldEngine {
     /// Fold a crimp; `choices` may be `undefined` or `null`.
     pub fn crimp(&mut self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: CrimpOp = parse("op", op)?;
+        let op: CrimpOp = parse_op_as("crimp", op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self
@@ -768,7 +776,7 @@ impl FoldEngine {
 
     /// Fold a tuck; `choices` may be `undefined` or `null`.
     pub fn tuck(&mut self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: TuckOp = parse("op", op)?;
+        let op: TuckOp = parse_op_as("tuck", op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self

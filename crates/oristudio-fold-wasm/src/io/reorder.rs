@@ -114,7 +114,11 @@ pub fn pick(
             "relations must be [upper, lower] pairs",
         ));
     }
-    let state = bridge.state(parent)?;
+    // Adjust order needs flat paper (plan D6).
+    let state = match bridge.flat_parent(parent, "adjust-order")? {
+        Ok(state) => state,
+        Err(refusal) => return Ok(Outcome::Refused(refusal)),
+    };
     let m = match matched(state) {
         Ok(m) => m,
         Err(reason) => {

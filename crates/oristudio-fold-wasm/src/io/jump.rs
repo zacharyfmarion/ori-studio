@@ -10,6 +10,8 @@
 //! and the replay marks the step broken.
 
 use oristudio_fold::complete::CompletionLimits;
+use oristudio_fold::reversal::StateRef;
+use oristudio_fold::spatial::Pose;
 use oristudio_fold::{ImportTarget, ImportedPattern, State, WitnessOrder};
 
 use super::kernel::input_of_cp_json;
@@ -17,22 +19,41 @@ use super::wire::{CpJump, IoRefusal, StoredField};
 use crate::resolve::Rejection;
 use crate::wire::BridgeRefusal;
 
-/// The state a stored `cp-jump` lands after `parent`.
+/// The state a stored `cp-jump` lands after the flat `parent`.
 pub fn land(parent: &State, jump: &CpJump) -> Result<State, IoRefusal> {
+    land_after(StateRef::Flat(parent), jump).map(|(state, _)| state)
+}
+
+/// The state a stored `cp-jump` lands after `parent`, flat or 3D, and the
+/// re-base that brought a 3D parent's root to the table (plan D6, D5): after
+/// a 3D state the root keeps its place and its plane becomes the table, the
+/// side of it the op's `up` names facing the viewer when it lay off the
+/// table (refused as `import_needs_up` without one). After a flat state,
+/// `up` is not read and nothing is re-based.
+pub fn land_after(parent: StateRef<'_>, jump: &CpJump) -> Result<(State, Option<Pose>), IoRefusal> {
     let input = input_of_cp_json(&jump.cp_json)?;
     let stored: WitnessOrder =
         serde_json::from_str(&jump.order_json).map_err(|_| IoRefusal::StoredUnreadable {
             field: StoredField::OrderJson,
         })?;
-    let mut pattern = ImportedPattern::new(&input, ImportTarget::After(parent))?;
+    let target = match parent {
+        StateRef::Flat(state) => ImportTarget::After(state),
+        StateRef::Spatial(state) => ImportTarget::AfterSpatial {
+            state,
+            up: jump.up.map(Into::into),
+        },
+    };
+    let mut pattern = ImportedPattern::new(&input, target)?;
     // Seen turned as the Layer order dialog left it, from the parent's view;
     // clockwise on screen is the view's turn the other way.
     if jump.turn_deg != 0.0 {
         pattern.rotate_view(-jump.turn_deg.to_radians());
     }
+    let rebase = pattern.rebase();
     // Every pair is stored, so this is propagation, not a search.
     pattern
         .replay(&stored, &CompletionLimits::default())
+        .map(|state| (state, rebase))
         .map_err(|broken| IoRefusal::OrderBroken { broken })
 }
 

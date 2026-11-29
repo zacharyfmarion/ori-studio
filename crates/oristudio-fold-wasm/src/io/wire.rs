@@ -107,6 +107,13 @@ pub struct CpJump {
     /// before it was.
     #[serde(default, skip_serializing_if = "is_unturned")]
     pub turn_deg: f64,
+    /// After a 3D state whose root lies off the table: which side of the
+    /// root face faces the viewer once its plane becomes the table
+    /// (`implementation-plans/fold-3d-folds.md`, D5 and D6). Left out after
+    /// a flat state, as every import before it, and read only after a 3D
+    /// one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub up: Option<crate::wire::PaperSide>,
 }
 
 fn is_unturned(turn_deg: &f64) -> bool {
@@ -152,8 +159,16 @@ pub enum Target {
     },
     /// After the state this handle names, which must fit the pattern's sheet
     /// and must still be held when an order is picked. The view is kept and
-    /// the root continues (plan D16).
-    After { state: u32 },
+    /// the root continues (plan D16). After a 3D state the root keeps its
+    /// place and its plane becomes the table (`fold-3d-folds.md`, D5 and
+    /// D6): when it lies off the table, `up` names the side of the root face
+    /// that faces the viewer, which the step stores (refused as
+    /// `import_needs_up` without one). Not read after a flat state.
+    After {
+        state: u32,
+        #[serde(default)]
+        up: Option<crate::wire::PaperSide>,
+    },
 }
 
 /// What a completion may spend: at most `perComponent` orders listed per
@@ -384,6 +399,11 @@ pub struct Landed {
     pub state: u32,
     pub summary: Summary,
     pub op: JumpOp,
+    /// After a 3D state whose root lay off the table: how its plane was
+    /// brought to the table (plan D5), as `Applied` carries it. Absent for
+    /// every other import.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rebase: Option<crate::spatial::RigidMotion>,
 }
 
 /// A FOLD file.
@@ -646,6 +666,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: 0.0,
+            up: None,
         });
         assert_eq!(
             serde_json::to_value(&op).unwrap_or_default(),
@@ -660,6 +681,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: -15.0,
+            up: None,
         });
         assert_eq!(
             serde_json::to_value(&turned).unwrap_or_default()["turnDeg"],
@@ -667,14 +689,36 @@ mod tests {
         );
         let before: Result<CpJump, _> =
             serde_json::from_value(json!({ "cpJson": "{}", "orderJson": "[]", "origin": "fold" }));
-        assert_eq!(before.map(|jump| jump.turn_deg).ok(), Some(0.0));
+        assert_eq!(before.as_ref().map(|jump| jump.turn_deg).ok(), Some(0.0));
+        assert_eq!(before.map(|jump| jump.up).ok(), Some(None));
+        // After a 3D state it says which side of the root comes up (D5).
+        let after_3d = JumpOp::CpJump(CpJump {
+            cp_json: "{}".to_string(),
+            order_json: "[]".to_string(),
+            origin: CpOrigin::Cp,
+            turn_deg: 0.0,
+            up: Some(crate::wire::PaperSide::Back),
+        });
+        assert_eq!(
+            serde_json::to_value(&after_3d).unwrap_or_default()["up"],
+            json!("back")
+        );
         let target: Target = serde_json::from_value(json!({ "kind": "empty" }))
-            .unwrap_or(Target::After { state: 0 });
+            .unwrap_or(Target::After { state: 0, up: None });
         assert_eq!(
             target,
             Target::Empty {
                 start_side: StartSide::Front
             }
+        );
+        let after: Result<Target, _> =
+            serde_json::from_value(json!({ "kind": "after", "state": 3, "up": "front" }));
+        assert_eq!(
+            after.ok(),
+            Some(Target::After {
+                state: 3,
+                up: Some(crate::wire::PaperSide::Front)
+            })
         );
     }
 }

@@ -15,24 +15,35 @@
 //! replaces the state rather than changing it, so nothing about it is asked
 //! of the state before it. A compound fold, of any family, is held one way
 //! (`crate::compound`), whether `apply` landed it or its family's own call.
+//!
+//! A held state is flat or 3D (`implementation-plans/fold-3d-folds.md`):
+//! [`Bridge::state`] answers a [`StateRef`] of either kind, so every call
+//! says which it takes. A call that needs flat paper refuses a 3D state as
+//! `placed_parent` (D6), a refusal where its answer is an outcome and thrown
+//! where it is a plain value; the rest answer for both. `crate::spatial` has
+//! the routing.
 
 use std::collections::HashMap;
 
+use oristudio_fold::reversal::{StateRef, restore, restore_pose};
 use oristudio_fold::{
-    ActionKind, AnchoredRefused, CreaseDiff, CreaseKind, FoldAnalysis, Folded, Letter, Sheet, Side,
-    State, StepSummary,
+    ActionKind, AnchoredRefused, CreaseDiff, CreaseKind, FoldAnalysis, FoldParent, Folded, Letter,
+    Normalised, Sheet, Side, SpatialFolded, SpatialState, State, StepSummary,
 };
 use oristudio_geometry::Line;
 
-use crate::canonical::canonical_keys;
+use crate::canonical::{canonical_keys, spatial_canonical_keys};
 use crate::compound::{CompoundLanded, asks_its_own};
 use crate::joins::section_joins;
 use crate::partial::{mark, partial_extent};
-use crate::resolve::{Rejection, Resolved, axiom_of, finite_point, model_line, resolve};
+use crate::resolve::{
+    Rejection, Resolved, axiom_of, check_choices, finite_point, model_line, resolve,
+};
+use crate::spatial::{FlatPlan, RigidMotion, flat_plan, letter_of, placed_fold, placed_parent};
 use crate::wire::{
     Acted, Analysed, Applied, BridgeError, Candidates, Choices, CreaseCounts, DepthChosen, Fix,
-    LineInput, Op, Outcome, Paper, Point, Refusal, Section, Sectioned, SheetMade, StepActed,
-    StoredStep, Summarised, Summary, TopVisible,
+    LineInput, Op, OpenCounts, Outcome, Paper, Point, Refusal, Section, Sectioned, SheetMade,
+    StepActed, StoredStep, Summarised, Summary, TopVisible,
 };
 
 /// Every landed state the caller still holds.
@@ -48,24 +59,31 @@ pub struct Bridge {
 enum Held {
     /// A flat sheet.
     Sheet(State),
-    /// A turn or a rotation of `parent`.
-    View {
-        state: State,
-        parent: u32,
-    },
-    /// A fold of `parent`, with its report.
+    /// A turn or a rotation of `parent`, flat or 3D: the same paper seen
+    /// another way; for a 3D state, its home camera turned.
+    View { state: Normalised, parent: u32 },
+    /// A fold of a flat `parent`, with its report.
     Fold {
         folded: Box<Folded>,
         parent: u32,
         kind: ActionKind,
     },
-    /// An imported crease pattern (a `cp-jump`, plan D16), landed after a
-    /// state it replaces.
-    Jump(State),
-    Returned {
-        state: State,
+    /// A 3D fold of `parent` (`crate::spatial`): of a flat parent short of a
+    /// full turn, or of a 3D parent. What it lands is normalised, so it is
+    /// flat again when no crease is left open.
+    Spatial {
+        folded: Box<SpatialFolded>,
         parent: u32,
     },
+    /// An imported crease pattern (a `cp-jump`, plan D16), landed after a
+    /// state it replaces; after a 3D state, with the re-base that brought the
+    /// paper that stayed to the table (D5).
+    Jump {
+        state: State,
+        rebase: Option<RigidMotion>,
+    },
+    /// A return to an earlier step's pose (Unfold to step), flat or 3D.
+    Returned { state: Normalised, parent: u32 },
     /// A compound fold of `parent`, any family's (`crate::compound`): its
     /// step's summary and picture are its own to give, against `parent`
     /// when it needs it.
@@ -75,15 +93,31 @@ enum Held {
     },
 }
 
+/// The state if it is flat.
+fn flat(state: StateRef<'_>) -> Option<&State> {
+    match state {
+        StateRef::Flat(state) => Some(state),
+        StateRef::Spatial(_) => None,
+    }
+}
+
+/// A normalised state, borrowed as either kind.
+fn shape(state: &Normalised) -> StateRef<'_> {
+    match state {
+        Normalised::Flat { state, .. } => StateRef::Flat(state),
+        Normalised::Spatial(state) => StateRef::Spatial(state),
+    }
+}
+
 impl Held {
-    fn state(&self) -> &State {
+    /// The held state, flat or 3D.
+    fn state(&self) -> StateRef<'_> {
         match self {
-            Held::Sheet(state)
-            | Held::View { state, .. }
-            | Held::Jump(state)
-            | Held::Returned { state, .. } => state,
-            Held::Fold { folded, .. } => &folded.state,
-            Held::Compound { landed, .. } => landed.state(),
+            Held::Sheet(state) | Held::Jump { state, .. } => StateRef::Flat(state),
+            Held::View { state, .. } | Held::Returned { state, .. } => shape(state),
+            Held::Fold { folded, .. } => StateRef::Flat(&folded.state),
+            Held::Spatial { folded, .. } => shape(&folded.state),
+            Held::Compound { landed, .. } => StateRef::Flat(landed.state()),
         }
     }
 }
@@ -99,7 +133,7 @@ impl Bridge {
             .and_then(|sheet| State::flat(sheet, paper.start_side));
         match made {
             Ok(state) => {
-                let summary = summary(&state);
+                let summary = flat_summary(&state);
                 Outcome::Ok(SheetMade {
                     state: self.hold(Held::Sheet(state)),
                     summary,
@@ -112,13 +146,19 @@ impl Bridge {
     /// What a fold along a line would move, without folding (D14 tier 2):
     /// the moving set, the flaps, which the seed picked and which the
     /// closure added. A turn or a rotation moves no paper and is not asked.
+    /// On flat paper a 3D fold moves what the same fold folded flat would;
+    /// a 3D parent is refused (`placed_parent`): its analysis is the 3D
+    /// fold's, which the engine does not answer apart from folding yet.
     pub fn analyse(
         &self,
         state: u32,
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<Analysed>, BridgeError> {
-        let parent = self.state(state)?;
+        let parent = match self.flat_parent(state, op.kind())? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         // A partial precrease answers with what it would mark (`partial`).
         if let Some(extent) = partial_extent(op)? {
             return Ok(mark(parent, op, choices, &extent)?
@@ -135,14 +175,18 @@ impl Bridge {
     /// The picture of a fold the op would make (plan D12, per step): its
     /// line with visible and hidden spans, the faces that move and the
     /// arrow's grip, on `state` and in its scene frame, before anything
-    /// lands.
+    /// lands. A 3D fold of flat paper is pictured on it as the same fold
+    /// folded flat is; a 3D parent is refused (`placed_parent`).
     pub fn action(
         &self,
         state: u32,
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<Acted>, BridgeError> {
-        let parent = self.state(state)?;
+        let parent = match self.flat_parent(state, op.kind())? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         // A partial precrease pictures its extent only (`partial`).
         if let Some(extent) = partial_extent(op)? {
             return Ok(mark(parent, op, choices, &extent)?
@@ -171,7 +215,8 @@ impl Bridge {
 
     /// The distinct moving sets of the top 1, 2, … layers at the sheet point
     /// `at` (the bottom ones for a mountain), for a fold along the op's
-    /// line: the depth picker's preview. The op's seed is replaced.
+    /// line: the depth picker's preview. The op's seed is replaced. A 3D
+    /// parent is refused (`placed_parent`).
     pub fn depth_choices(
         &self,
         state: u32,
@@ -179,7 +224,10 @@ impl Bridge {
         choices: &Choices,
         at: Point,
     ) -> Result<Outcome<DepthChosen>, BridgeError> {
-        let parent = self.state(state)?;
+        let parent = match self.flat_parent(state, op.kind())? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         finite_point("at", at)?;
         let plain = match settle(resolve(parent, op, choices))? {
             Ok(resolved) => resolved.plain(parent).ok_or_else(|| no_plain_fold(op))?,
@@ -194,14 +242,18 @@ impl Bridge {
 
     /// The paper along a model-frame line on one side of it, as the layer
     /// picker shows it (plan D14), with where bends join its rows. `side` is
-    /// relative to the normal as given.
+    /// relative to the normal as given. A 3D state has no one model-frame
+    /// plane to read it in yet (`placed_parent`).
     pub fn cross_section(
         &self,
         state: u32,
         line: &Line,
         side: Side,
     ) -> Result<Outcome<Sectioned>, BridgeError> {
-        let parent = self.state(state)?;
+        let parent = match self.flat_parent(state, "cross_section")? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         let (line, flipped) = model_line(line)?;
         let side = if flipped { side.opposite() } else { side };
         Ok(parent
@@ -218,13 +270,17 @@ impl Bridge {
 
     /// The folds an axiom yields here, each with its root number, its line
     /// and the side it moves: the candidate chooser's (plan D14). `line` is
-    /// the document's axiom line.
+    /// the document's axiom line. A 3D state is refused (`placed_parent`):
+    /// its axioms are a plane's, with Precrease and Divide line.
     pub fn axiom_candidates(
         &self,
         state: u32,
         line: &LineInput,
     ) -> Result<Outcome<Candidates>, BridgeError> {
-        let parent = self.state(state)?;
+        let parent = match self.flat_parent(state, "axiom_candidates")? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         let LineInput::Axiom { axiom, inputs } = line else {
             return Err(BridgeError::InvalidInput(
                 "candidates are an axiom line's: give `{ via: 'axiom', axiom, inputs }`"
@@ -240,56 +296,17 @@ impl Bridge {
     }
 
     /// One step from the state `state`, landing a new one under a new
-    /// handle. The parent stays held.
+    /// handle. The parent stays held. See `crate::spatial` for what a
+    /// valley or mountain short of flat, and every op on a 3D parent, does.
     pub fn apply(
         &mut self,
         state: u32,
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<Applied>, BridgeError> {
-        let parent = self.state(state)?;
-        let fold = |folded: Folded, kind| Held::Fold {
-            folded: Box::new(folded),
-            parent: state,
-            kind,
-        };
-        // A partial precrease lands crease marks, held as a fold
-        // (`partial`).
-        if let Some(extent) = partial_extent(op)? {
-            return Ok(match mark(parent, op, choices, &extent)? {
-                Ok(folded) => Outcome::Ok(self.hold_step(fold(folded, ActionKind::Precrease))),
-                Err(refusal) => Outcome::Refused(refusal),
-            });
-        }
-        let landed = match settle(resolve(parent, op, choices))? {
-            Ok(Resolved::Anchored {
-                fold: anchored,
-                kind,
-            }) => match kind {
-                ActionKind::Fold => parent.fold_anchored(&anchored),
-                ActionKind::Precrease => parent.precrease_anchored(&anchored),
-            }
-            .map(|folded| fold(folded, kind))
-            .map_err(|refused| anchored_refusal(refused, kind)),
-            Ok(Resolved::Plain { fold: plain, kind }) => match kind {
-                ActionKind::Fold => parent.fold(&plain),
-                ActionKind::Precrease => parent.precrease(&plain),
-            }
-            .map(|folded| fold(folded, kind))
-            .map_err(Refusal::from),
-            Ok(Resolved::View(landed)) => Ok(Held::View {
-                state: landed,
-                parent: state,
-            }),
-            Ok(Resolved::Jump(landed)) => Ok(Held::Jump(landed)),
-            // Every compound family lands through the seam.
-            Ok(Resolved::Compound(compound)) => {
-                compound.apply(parent).map(|landed| Held::Compound {
-                    landed,
-                    parent: state,
-                })
-            }
-            Err(refusal) => Err(refusal),
+        let landed = match self.state(state)? {
+            StateRef::Flat(parent) => apply_flat(parent, state, op, choices)?,
+            StateRef::Spatial(parent) => apply_placed(parent, state, op, choices)?,
         };
         Ok(match landed {
             Ok(held) => Outcome::Ok(self.hold_step(held)),
@@ -297,7 +314,10 @@ impl Bridge {
         })
     }
 
-    /// Restore a recorded target pose with the physical creases of the supplied history.
+    /// Restore a recorded target pose with the physical creases of the
+    /// supplied history. Any of the states may be 3D (plan D6): a flat
+    /// target lands flat, a 3D one through the 3D state's gate; when every
+    /// state is flat it is today's return, byte for byte.
     pub fn return_to(
         &mut self,
         current: u32,
@@ -308,14 +328,23 @@ impl Bridge {
             .iter()
             .map(|&s| self.state(s))
             .collect::<Result<Vec<_>, _>>()?;
-        let result = oristudio_fold::reversal::restore_pose(
-            self.state(current)?,
-            self.state(target)?,
-            &history,
-        );
+        let (now, goal) = (self.state(current)?, self.state(target)?);
+        let all_flat = history
+            .iter()
+            .map(|&state| flat(state))
+            .collect::<Option<Vec<&State>>>();
+        let result = match (flat(now), flat(goal), all_flat) {
+            (Some(now), Some(goal), Some(history)) => {
+                restore_pose(now, goal, &history).map(|returned| Normalised::Flat {
+                    state: returned.state,
+                    rebase: None,
+                })
+            }
+            _ => restore(now, goal, &history).map(|restored| restored.state),
+        };
         Ok(match result {
-            Ok(returned) => Outcome::Ok(self.hold_step(Held::Returned {
-                state: returned.state,
+            Ok(state) => Outcome::Ok(self.hold_step(Held::Returned {
+                state,
                 parent: current,
             })),
             Err(refusal) => Outcome::Refused(refusal.into()),
@@ -337,17 +366,25 @@ impl Bridge {
     /// glance, as `apply` returns them.
     fn hold_step(&mut self, held: Held) -> Applied {
         let summary = summary(held.state());
-        let (report, compound) = match &held {
-            Held::Fold { folded, .. } => (Some(folded.report.clone()), None),
-            Held::Compound { landed, .. } => (None, Some(landed.report())),
-            Held::Sheet(_) | Held::View { .. } | Held::Jump(_) | Held::Returned { .. } => {
-                (None, None)
+        let (report, compound, spatial, rebase) = match &held {
+            Held::Fold { folded, .. } => (Some(folded.report.clone()), None, None, None),
+            Held::Compound { landed, .. } => (None, Some(landed.report()), None, None),
+            Held::Spatial { folded, .. } => {
+                let rebase = match &folded.state {
+                    Normalised::Flat { rebase, .. } => rebase.map(RigidMotion::from),
+                    Normalised::Spatial(_) => None,
+                };
+                (None, None, Some(folded.report.clone()), rebase)
             }
+            Held::Jump { rebase, .. } => (None, None, None, *rebase),
+            Held::Sheet(_) | Held::View { .. } | Held::Returned { .. } => (None, None, None, None),
         };
         Applied {
             state: self.hold(held),
             report,
             compound,
+            spatial,
+            rebase,
             summary,
         }
     }
@@ -361,7 +398,8 @@ impl Bridge {
     /// for a fold, "Layers". None for a flat sheet. The parent of a fold, a
     /// turn or a rotation must still be held, and of a compound fold that
     /// did not keep its summary as it landed; an import's summary is the
-    /// pattern it brings ([`imported`]), which needs none.
+    /// pattern it brings ([`imported`]), which needs none. A 3D fold of a
+    /// 3D parent has no "Layers" yet: its cross-section is a plane's.
     pub fn step_summary(&self, state: u32) -> Result<Outcome<Summarised>, BridgeError> {
         let summary = match self.held(state)? {
             Held::Sheet(_) => Ok(None),
@@ -372,19 +410,33 @@ impl Bridge {
             | Held::Returned {
                 state: child,
                 parent,
-            } => Ok(Some(StepSummary::new(
+            } => Ok(Some(StepSummary::between(
                 self.parent(state, *parent)?,
-                child,
+                shape(child),
                 None,
             ))),
             Held::Fold { folded, parent, .. } => folded
-                .summary(self.parent(state, *parent)?)
+                .summary(self.flat_parent_of(state, *parent)?)
                 .map(Some)
                 .map_err(Refusal::from),
-            Held::Compound { landed, parent } => {
-                landed.summary(self.parent(state, *parent))?.map(Some)
+            Held::Spatial { folded, parent } => {
+                let parent = self.parent(state, *parent)?;
+                let layers = match parent {
+                    StateRef::Flat(flat) => {
+                        let analysis = &folded.report.fold.analysis;
+                        flat.cross_section(&analysis.line, analysis.side)
+                            .map(|section| Some(section.layers))
+                            .map_err(Refusal::from)
+                    }
+                    StateRef::Spatial(_) => Ok(None),
+                };
+                layers
+                    .map(|layers| Some(StepSummary::between(parent, shape(&folded.state), layers)))
             }
-            Held::Jump(child) => Ok(Some(imported(child))),
+            Held::Compound { landed, parent } => landed
+                .summary(self.flat_parent_of(state, *parent))?
+                .map(Some),
+            Held::Jump { state: child, .. } => Ok(Some(imported(child))),
         };
         Ok(summary.map(|summary| Summarised { summary }).into())
     }
@@ -392,32 +444,50 @@ impl Bridge {
     /// The picture of the step that landed `state` (plan D12, per step), on
     /// its parent with the landed state's cover at the arrow's head. None for
     /// a flat sheet, a turn, a rotation or an import. A pictured step's
-    /// parent must still be held.
+    /// parent must still be held. A 3D fold of flat paper is pictured on it
+    /// with its line and arrow, as the same fold folded flat is (plan
+    /// "Downstream"); one of a 3D parent has no flat picture (none).
     pub fn step_action(&self, state: u32) -> Result<Outcome<StepActed>, BridgeError> {
         let action = match self.held(state)? {
-            Held::Sheet(_) | Held::View { .. } | Held::Jump(_) | Held::Returned { .. } => Ok(None),
+            Held::Sheet(_) | Held::View { .. } | Held::Jump { .. } | Held::Returned { .. } => {
+                Ok(None)
+            }
             Held::Fold {
                 folded,
                 parent,
                 kind,
             } => folded
-                .action(self.parent(state, *parent)?, *kind)
+                .action(self.flat_parent_of(state, *parent)?, *kind)
                 .map(Some)
                 .map_err(Refusal::from),
-            Held::Compound { landed, parent } => {
-                landed.action(self.parent(state, *parent))?.transpose()
-            }
+            Held::Spatial { folded, parent } => match self.parent(state, *parent)? {
+                StateRef::Flat(flat) => flat
+                    .fold_action(&folded.report.fold.analysis, ActionKind::Fold, None)
+                    .map(Some)
+                    .map_err(Refusal::from),
+                StateRef::Spatial(_) => Ok(None),
+            },
+            Held::Compound { landed, parent } => landed
+                .action(self.flat_parent_of(state, *parent))?
+                .transpose(),
         };
         Ok(action.map(|action| StepActed { action }).into())
     }
 
-    /// The state's scene (plan D12).
+    /// The state's scene (plan D12): a flat state's, or a 3D state's with its
+    /// `spatial` block and every flat field empty ("Scene payload"). A 3D
+    /// scene that cannot be built is thrown under its `SceneError`'s code.
     pub fn scene(&self, state: u32) -> Result<oristudio_fold::FoldScene, BridgeError> {
-        self.state(state).map(State::scene)
+        match self.state(state)? {
+            StateRef::Flat(state) => Ok(state.scene()),
+            StateRef::Spatial(state) => state.scene().map_err(BridgeError::from),
+        }
     }
 
     /// The state's landmarks with their provenance and visibility, with
-    /// Divide-line `marks` (sheet points) among its points.
+    /// Divide-line `marks` (sheet points) among its points. A 3D state's are
+    /// a plane's, read off its picture (Phase 2): asked of one, thrown as
+    /// `placed_parent`.
     pub fn landmarks(
         &self,
         state: u32,
@@ -426,22 +496,28 @@ impl Bridge {
         for &mark in marks {
             finite_point("mark", mark)?;
         }
-        self.state(state).map(|s| s.landmarks(marks))
+        self.flat_query(state, "landmarks")
+            .map(|s| s.landmarks(marks))
     }
 
     /// The face the viewer sees at a model-frame point, and the sheet point
-    /// there; none off the paper or on a crease.
+    /// there; none off the paper or on a crease. A 3D pane picks off its own
+    /// picture (Phase 2): asked of a 3D state, thrown as `placed_parent`.
     pub fn top_visible_at(&self, state: u32, at: Point) -> Result<Option<TopVisible>, BridgeError> {
         finite_point("at", at)?;
         Ok(self
-            .state(state)?
+            .flat_query(state, "top_visible_at")?
             .top_visible_at(at)
             .map(|(face, sheet)| TopVisible { face, sheet }))
     }
 
-    /// The keys of the state's `fs1` fingerprint ([`canonical_keys`]).
+    /// The keys of the state's `fs1` fingerprint ([`canonical_keys`]; a 3D
+    /// state's, [`spatial_canonical_keys`]).
     pub fn canonical_keys(&self, state: u32) -> Result<Vec<String>, BridgeError> {
-        self.state(state).map(canonical_keys)
+        self.state(state).map(|state| match state {
+            StateRef::Flat(state) => canonical_keys(state),
+            StateRef::Spatial(state) => spatial_canonical_keys(state),
+        })
     }
 
     /// The pinch length the tools offer on the state's sheet
@@ -475,8 +551,40 @@ impl Bridge {
         self.states.is_empty()
     }
 
-    pub fn state(&self, state: u32) -> Result<&State, BridgeError> {
+    /// The state held at `state`, flat or 3D.
+    pub fn state(&self, state: u32) -> Result<StateRef<'_>, BridgeError> {
         self.held(state).map(Held::state)
+    }
+
+    /// The flat state held at `state`; a 3D one is the caller's mistake,
+    /// thrown as `placed_parent`: for the calls and tests that read a flat
+    /// state's own API.
+    pub fn flat_state(&self, state: u32) -> Result<&State, BridgeError> {
+        self.flat_query(state, "flat_state")
+    }
+
+    /// The flat state held at `state`, for a call whose answer is an
+    /// outcome and that needs flat paper: a 3D state is refused as
+    /// `placed_parent`, naming `op` (D6). A handle not held is thrown.
+    pub(crate) fn flat_parent(
+        &self,
+        state: u32,
+        op: &'static str,
+    ) -> Result<Result<&State, Refusal>, BridgeError> {
+        Ok(match self.state(state)? {
+            StateRef::Flat(parent) => Ok(parent),
+            StateRef::Spatial(_) => Err(crate::wire::BridgeRefusal::PlacedParent { op }.into()),
+        })
+    }
+
+    /// The flat state held at `state`, for a call whose answer is a plain
+    /// value and that needs flat paper: a 3D state is thrown as
+    /// `placed_parent`, naming `call`.
+    pub(crate) fn flat_query(&self, state: u32, call: &'static str) -> Result<&State, BridgeError> {
+        match self.state(state)? {
+            StateRef::Flat(parent) => Ok(parent),
+            StateRef::Spatial(_) => Err(BridgeError::Placed { state, call }),
+        }
     }
 
     fn held(&self, state: u32) -> Result<&Held, BridgeError> {
@@ -485,9 +593,21 @@ impl Bridge {
             .ok_or(BridgeError::UnknownState(state))
     }
 
-    fn parent(&self, state: u32, parent: u32) -> Result<&State, BridgeError> {
+    fn parent(&self, state: u32, parent: u32) -> Result<StateRef<'_>, BridgeError> {
         self.state(parent)
             .map_err(|_| BridgeError::ParentReleased { state, parent })
+    }
+
+    /// The flat parent of a step only flat paper takes (a flat fold, a
+    /// compound fold): always flat, since such a step refuses a 3D parent.
+    fn flat_parent_of(&self, state: u32, parent: u32) -> Result<&State, BridgeError> {
+        match self.parent(state, parent)? {
+            StateRef::Flat(parent) => Ok(parent),
+            StateRef::Spatial(_) => Err(BridgeError::Placed {
+                state: parent,
+                call: "a flat step's parent",
+            }),
+        }
     }
 
     fn hold(&mut self, held: Held) -> u32 {
@@ -502,6 +622,180 @@ impl Bridge {
         self.states.insert(self.last, held);
         self.last
     }
+}
+
+/// One step from the flat `parent`, held at `handle` (see `crate::spatial`
+/// for a valley or mountain short of flat).
+fn apply_flat(
+    parent: &State,
+    handle: u32,
+    op: &Op,
+    choices: &Choices,
+) -> Result<Result<Held, Refusal>, BridgeError> {
+    let fold = |folded: Folded, kind| Held::Fold {
+        folded: Box::new(folded),
+        parent: handle,
+        kind,
+    };
+    // A partial precrease lands crease marks, held as a fold
+    // (`partial`).
+    if let Some(extent) = partial_extent(op)? {
+        return Ok(
+            mark(parent, op, choices, &extent)?.map(|folded| fold(folded, ActionKind::Precrease))
+        );
+    }
+    // A valley or mountain: today's fold, or a 3D one short of flat.
+    if let (Op::Valley(plain) | Op::Mountain(plain), Some(letter)) = (op, letter_of(op)) {
+        let plan = check_choices(op.takes(), choices)
+            .and_then(|()| flat_plan(parent, plain, letter, choices));
+        return Ok(match settle(plan)? {
+            Ok(FlatPlan {
+                turned: Some((spatial, anchored)),
+                ..
+            }) => crate::spatial::fold(
+                FoldParent::Flat(parent),
+                StateRef::Flat(parent),
+                plain,
+                letter,
+                &spatial,
+            )
+            .and_then(|folded| {
+                // What the axiom carries must still move (`anchored`).
+                if let Some(anchored) = &anchored {
+                    parent
+                        .check_resolved_movers(anchored, &folded.report.fold.analysis.moving)
+                        .map_err(Refusal::from)?;
+                }
+                Ok(Held::Spatial {
+                    folded: Box::new(folded),
+                    parent: handle,
+                })
+            }),
+            Ok(FlatPlan { resolved, .. }) => land_flat(parent, handle, Ok(resolved)),
+            Err(refusal) => Err(refusal),
+        });
+    }
+    Ok(land_flat(
+        parent,
+        handle,
+        settle(resolve(parent, op, choices))?,
+    ))
+}
+
+/// Today's landing of an op resolved on the flat `parent`, held at
+/// `handle`.
+fn land_flat(
+    parent: &State,
+    handle: u32,
+    resolved: Result<Resolved, Refusal>,
+) -> Result<Held, Refusal> {
+    let fold = |folded: Folded, kind| Held::Fold {
+        folded: Box::new(folded),
+        parent: handle,
+        kind,
+    };
+    match resolved {
+        Ok(Resolved::Anchored {
+            fold: anchored,
+            kind,
+        }) => match kind {
+            ActionKind::Fold => parent.fold_anchored(&anchored),
+            ActionKind::Precrease => parent.precrease_anchored(&anchored),
+        }
+        .map(|folded| fold(folded, kind))
+        .map_err(|refused| anchored_refusal(refused, kind)),
+        Ok(Resolved::Plain { fold: plain, kind }) => match kind {
+            ActionKind::Fold => parent.fold(&plain),
+            ActionKind::Precrease => parent.precrease(&plain),
+        }
+        .map(|folded| fold(folded, kind))
+        .map_err(Refusal::from),
+        Ok(Resolved::View(landed)) => Ok(Held::View {
+            state: Normalised::Flat {
+                state: landed,
+                rebase: None,
+            },
+            parent: handle,
+        }),
+        Ok(Resolved::Jump(landed)) => Ok(Held::Jump {
+            state: landed,
+            rebase: None,
+        }),
+        // Every compound family lands through the seam.
+        Ok(Resolved::Compound(compound)) => compound.apply(parent).map(|landed| Held::Compound {
+            landed,
+            parent: handle,
+        }),
+        Err(refusal) => Err(refusal),
+    }
+}
+
+/// One step from the 3D `parent`, held at `handle` (`crate::spatial`): a
+/// valley or mountain folds in 3D; Turn over and Rotate turn the home
+/// camera; Import CP lands after it; every other op needs flat paper (D6).
+fn apply_placed(
+    parent: &SpatialState,
+    handle: u32,
+    op: &Op,
+    choices: &Choices,
+) -> Result<Result<Held, Refusal>, BridgeError> {
+    // The one choice rule every op shares, first, as `resolve` checks it.
+    if let Err(refusal) = settle(check_choices(op.takes(), choices))? {
+        return Ok(Err(refusal));
+    }
+    let view = |state: SpatialState| {
+        Ok(Held::View {
+            state: Normalised::Spatial(state),
+            parent: handle,
+        })
+    };
+    Ok(match op {
+        Op::Valley(plain) | Op::Mountain(plain) => {
+            let letter = if matches!(op, Op::Valley(_)) {
+                Letter::Valley
+            } else {
+                Letter::Mountain
+            };
+            match settle(placed_fold(parent, plain, letter))? {
+                Ok(spatial) => crate::spatial::fold(
+                    FoldParent::Spatial(parent),
+                    StateRef::Spatial(parent),
+                    plain,
+                    letter,
+                    &spatial,
+                )
+                .map(|folded| Held::Spatial {
+                    folded: Box::new(folded),
+                    parent: handle,
+                }),
+                Err(refusal) => Err(refusal),
+            }
+        }
+        Op::Turn { axis } => view(parent.turn_over_about(*axis)),
+        Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
+        Op::CpJump(jump) => crate::io::jump::land_after(StateRef::Spatial(parent), jump)
+            .map(|(state, rebase)| Held::Jump {
+                state,
+                rebase: rebase.map(RigidMotion::from),
+            })
+            .map_err(|refusal| crate::wire::BridgeRefusal::Io(refusal).into()),
+        Op::Precrease(_)
+        | Op::Unfold(_)
+        | Op::Refold(_)
+        | Op::AdjustOrder(_)
+        | Op::Collapse(_)
+        | Op::InsideReverse(_)
+        | Op::OutsideReverse(_)
+        | Op::Crimp(_)
+        | Op::Tuck(_)
+        | Op::Squash(_)
+        | Op::Petal(_)
+        | Op::RabbitEar(_)
+        | Op::Swivel(_)
+        | Op::OpenSink(_)
+        | Op::ClosedSink(_)
+        | Op::Unsink(_) => Err(placed_parent(op)),
+    })
 }
 
 /// What the op's fold would move, and whether it folds or precreases.
@@ -594,24 +888,77 @@ pub(crate) fn settle<T>(resolved: Result<T, Rejection>) -> Result<Result<T, Refu
     }
 }
 
-pub(crate) fn summary(state: &State) -> Summary {
-    let mut creases = CreaseCounts::default();
-    for crease in state.creases() {
-        match crease.kind {
-            CreaseKind::Border => creases.border += 1,
-            CreaseKind::Folded(Letter::Mountain) => creases.mountain += 1,
-            CreaseKind::Folded(Letter::Valley) => creases.valley += 1,
-            CreaseKind::Flat(_) => creases.flat += 1,
-        }
+/// A state at a glance, flat or 3D: a flat state's as it always was, and a
+/// 3D state's with its `spatial` flag and open creases.
+pub(crate) fn summary(state: StateRef<'_>) -> Summary {
+    match state {
+        StateRef::Flat(state) => flat_summary(state),
+        StateRef::Spatial(state) => spatial_summary(state),
     }
+}
+
+/// A flat state at a glance.
+pub(crate) fn flat_summary(state: &State) -> Summary {
     Summary {
         step: state.step(),
         faces: state.faces().len(),
         pairs: state.order().len(),
-        creases,
+        creases: crease_counts(state.creases()),
         view: state.view(),
         residual: state.residual(),
         sheet: state.sheet().outline().to_vec(),
         crease_marks: state.crease_marks().len(),
+        spatial: false,
+        open: None,
     }
+}
+
+/// A 3D state at a glance: its pairs are the coplanar overlapping ones its
+/// order holds, its residual the largest of its planes' walks.
+fn spatial_summary(state: &SpatialState) -> Summary {
+    let parts = state.parts();
+    let mut open = OpenCounts {
+        planes: state.planes().len(),
+        ..OpenCounts::default()
+    };
+    for crease in &parts.creases {
+        if !parts.open.contains_key(&crease.id) {
+            continue;
+        }
+        match crease.kind {
+            CreaseKind::Folded(Letter::Mountain) => open.mountain += 1,
+            CreaseKind::Folded(Letter::Valley) => open.valley += 1,
+            CreaseKind::Flat(_) | CreaseKind::Border => {}
+        }
+    }
+    Summary {
+        step: parts.step,
+        faces: parts.faces.len(),
+        pairs: parts.order.len(),
+        creases: crease_counts(&parts.creases),
+        view: parts.view,
+        residual: state
+            .planes()
+            .iter()
+            .map(|plane| plane.residual())
+            .fold(0.0, f64::max),
+        sheet: parts.sheet.outline().to_vec(),
+        crease_marks: parts.marks.len(),
+        spatial: true,
+        open: Some(open),
+    }
+}
+
+/// Creases by what they are now: `B | M | V | F`.
+fn crease_counts(creases: &[oristudio_fold::Crease]) -> CreaseCounts {
+    let mut counts = CreaseCounts::default();
+    for crease in creases {
+        match crease.kind {
+            CreaseKind::Border => counts.border += 1,
+            CreaseKind::Folded(Letter::Mountain) => counts.mountain += 1,
+            CreaseKind::Folded(Letter::Valley) => counts.valley += 1,
+            CreaseKind::Flat(_) => counts.flat += 1,
+        }
+    }
+    counts
 }

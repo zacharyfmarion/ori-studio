@@ -81,7 +81,9 @@ use super::export::{export_fold, send_to_edit};
 use super::figure::import_figure;
 use super::imports::starting_sheet;
 use super::reorder;
-use super::wire::{CheckWireLimits, CollapseStep, CpFile, IoCallError, JumpOp, Limits, Target};
+use super::wire::{
+    CheckWireLimits, CollapseStep, CpFile, IoCallError, JumpOp, LayerOpening, Limits, Target,
+};
 use crate::wire::Outcome;
 use crate::{FoldEngine, js_error, parse, to_js_value};
 
@@ -229,8 +231,15 @@ impl FoldEngine {
     /// (the dialog opens on it) and how Fold shows the state. Nothing is
     /// held.
     pub fn adjust_order_opening(&self, state: u32) -> Result<JsValue, JsValue> {
-        let parent = self.inner.state(state).map_err(|e| thrown(e.into()))?;
-        to_js_value(&reorder::opening(parent))
+        // Adjust order needs flat paper (plan D6): a 3D state is refused.
+        match self
+            .inner
+            .flat_parent(state, "adjust-order")
+            .map_err(|e| thrown(e.into()))?
+        {
+            Ok(parent) => to_js_value(&reorder::opening(parent)),
+            Err(refusal) => to_js_value(&Outcome::<LayerOpening>::Refused(refusal)),
+        }
     }
 
     /// Adjust order: land the order the dialog's Apply chose for the held

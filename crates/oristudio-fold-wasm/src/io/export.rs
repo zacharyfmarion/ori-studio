@@ -28,17 +28,21 @@ pub fn send_to_edit_text(state: &State, title: Option<&str>) -> Result<String, I
     })
 }
 
-/// [`send_to_edit_text`] of a held state.
+/// [`send_to_edit_text`] of a held state. A 3D state's send carries its
+/// fold angles (plan D11), which is Phase 3's: asked of one, it is thrown as
+/// `placed_parent`.
 pub fn send_to_edit(
     bridge: &Bridge,
     state: u32,
     title: Option<&str>,
 ) -> Result<String, IoCallError> {
-    send_to_edit_text(bridge.state(state)?, title)
+    send_to_edit_text(bridge.flat_query(state, "send_to_edit")?, title)
 }
 
 /// The FOLD file of the path `states` names, first step shown to last.
-/// Refused when the file would exceed the folded-form cap.
+/// Refused when the file would exceed the folded-form cap. A path through a
+/// 3D state writes 3D frames (plan Phase 4): until then it is thrown as
+/// `placed_parent`, and the export is disabled on such a path.
 pub fn export_fold(
     bridge: &Bridge,
     states: &[u32],
@@ -51,7 +55,7 @@ pub fn export_fold(
     }
     let path = states
         .iter()
-        .map(|&state| bridge.state(state).cloned())
+        .map(|&state| bridge.flat_query(state, "export_fold").cloned())
         .collect::<Result<Vec<State>, _>>()?;
     exported(export_fold_sequence_json(&path, title))
 }

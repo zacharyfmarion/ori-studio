@@ -103,7 +103,7 @@ fn preliminary() -> Vec<CollapseCrease> {
 }
 
 fn keys(bridge: &Bridge, state: u32) -> BTreeSet<String> {
-    canonical_keys(bridge.state(state).unwrap_or_else(|e| panic!("{e}")))
+    canonical_keys(bridge.flat_state(state).unwrap_or_else(|e| panic!("{e}")))
         .into_iter()
         .collect()
 }
