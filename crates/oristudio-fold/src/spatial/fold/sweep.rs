@@ -278,6 +278,7 @@ fn internal(message: String) -> SpatialRefused {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::State;
 
     /// The plan's "The detent": a face-on stop at exactly 135° is
     /// 1_350_000_000; any other is rounded toward the start and one unit
@@ -318,5 +319,85 @@ mod tests {
         assert_eq!(detent(at(1.5), false), 0);
         assert_eq!(detent(at(2.5), false), 1);
         assert_eq!(detent(0.0, true), 0);
+    }
+
+    /// A flat parent's fold costs the motion check next to nothing (plan,
+    /// "Cost"): every face lies in Π, a plane through ℓ, so every pair is
+    /// two planes through the axis, which meet only on it or face on, at the
+    /// turn's start and at a half turn, never strictly inside it. The check
+    /// prepares each polygon and solves no contact, tests no footprint and no
+    /// piece, at a raise, at a full fold, and on four layers.
+    #[test]
+    fn a_flat_parents_fold_never_reaches_the_narrow_phase() {
+        use crate::fold::PlainFold;
+        use crate::pattern::Letter;
+        use crate::refusal::Side;
+        use crate::sheet::Sheet;
+        use crate::view::{Direction, StartSide};
+        use oristudio_geometry::Line;
+
+        let x = |c: f64| Line::new([1.0, 0.0], c).unwrap_or_else(|| unreachable!());
+        let y = |c: f64| Line::new([0.0, 1.0], c).unwrap_or_else(|| unreachable!());
+        let square =
+            State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+        let fold = |state: &State, line: Line, side: Side| {
+            state
+                .fold(&PlainFold::new(line, side, Direction::Valley))
+                .unwrap_or_else(|e| panic!("{e}"))
+                .state
+        };
+        let halved = fold(&square, x(0.5), Side::Positive);
+        let quartered = fold(&halved, y(0.5), Side::Positive);
+        for (case, state, line, degrees) in [
+            ("the square raised", &square, x(0.3), 90.0),
+            ("the square folded", &square, x(0.3), 180.0),
+            ("four layers raised", &quartered, x(0.25), 37.5),
+            ("four layers folded", &quartered, x(0.25), 180.0),
+        ] {
+            let turn = Turn::from_degrees(degrees).unwrap_or_else(|| unreachable!());
+            let op = super::super::SpatialFold::new(
+                [0.1, 0.1],
+                line,
+                Side::Negative,
+                Letter::Valley,
+                turn,
+            );
+            let parent = Parent::flat(state);
+            let moves = super::super::moves(&parent, 0, state, &op)
+                .unwrap_or_else(|e| panic!("{case}: {e}"));
+            let plan = Plan {
+                parent: &parent,
+                plane: 0,
+                analysis: &moves.analysis,
+                moving: &moves.moving,
+                on_axis: &moves.on_axis,
+                turn: &moves.turn,
+                op: &op,
+            };
+            let split = Split::new(&plan).unwrap_or_else(|e| panic!("{case}: {e}"));
+            let extent = split
+                .room(Way::Forward)
+                .unwrap_or_else(|e| panic!("{case}: {e}"));
+            let verdict = verdict(&split, &plan, Way::Forward, extent)
+                .unwrap_or_else(|e| panic!("{case}: {e}"))
+                .unwrap_or_else(|| panic!("{case}: no room"));
+            let stats = verdict.stats;
+            assert_eq!(verdict.crossing, None, "{case}");
+            assert!(
+                stats.moving > 0 && stats.stationary > 0,
+                "{case}: {stats:?}"
+            );
+            assert_eq!(stats.axial_pairs, stats.pairs, "{case}: {stats:?}");
+            assert_eq!(
+                (
+                    stats.narrow,
+                    stats.roots,
+                    stats.static_tests,
+                    stats.footprint_tests
+                ),
+                (0, 0, 0, 0),
+                "{case}: {stats:?}"
+            );
+        }
     }
 }

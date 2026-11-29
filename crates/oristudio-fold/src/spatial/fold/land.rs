@@ -484,18 +484,6 @@ impl Split {
                 }
             })
             .collect();
-        let through_axis: Vec<bool> = self
-            .new_faces
-            .iter()
-            .enumerate()
-            .map(|(a, n)| {
-                n.face.ring.first().is_some_and(|v| {
-                    let pose = &predicted[a];
-                    plan.turn
-                        .plane_holds(pose.normal(), pose.apply2(child.vertices[v.index()]))
-                })
-            })
-            .collect();
         let landing = Landing {
             plan,
             new_faces: self.new_faces.clone(),
@@ -503,7 +491,6 @@ impl Split {
             topology: self.topology.clone(),
             root: self.root,
             predicted,
-            through_axis,
             split: self.split.clone(),
             turned,
             created: self.created.clone(),
@@ -645,8 +632,6 @@ struct Landing<'l, 'p, 'a> {
     root: usize,
     /// Per landed face: its predicted pose, in the parent's model frame.
     predicted: Vec<Pose>,
-    /// Per landed face: whether its predicted plane holds ℓ.
-    through_axis: Vec<bool>,
     /// Per parent face: whether the fold split it.
     split: Vec<bool>,
     /// The hinges turned, the full folds' letters still the turn's.
@@ -1010,9 +995,17 @@ impl Landing<'_, '_, '_> {
     /// at `b`, the two overlapping in one plane of the landed paper `landed`
     /// (plan, "Arrival side"): against the mover's velocity at the end of
     /// the turn, which must point into one side of `b` over all their
-    /// overlap, at more than the tolerance somewhere. A mover in a plane
-    /// through ℓ arrives face on, its velocity to one side over all of it,
-    /// so it is read at its centroid.
+    /// overlap, at more than the tolerance somewhere; otherwise the arrival
+    /// is edge on, refused.
+    ///
+    /// A mover in a plane through ℓ arrives face on, each of its points from
+    /// the side of ℓ it lies on in that plane (its velocity there is square
+    /// to the plane, as long as its distance from ℓ), so it too is read over
+    /// the overlap: a face across ℓ, whose two sides arrive from opposite
+    /// sides, lies on the side its overlap with `b` comes from, and is
+    /// refused when that overlap lies across ℓ (#673's review). Read at the
+    /// mover's whole centroid, it would take the side of whichever part of
+    /// it is larger.
     fn arrives_on_front<L: Layers>(
         &self,
         landed: &L,
@@ -1024,11 +1017,7 @@ impl Landing<'_, '_, '_> {
         let place = |p: Point| self.predicted[a].apply2(to_sheet.apply(p));
         let normal = self.predicted[b].normal();
         let image = &landed.images()[a];
-        let points: Vec<Point> = if self.through_axis[a] {
-            convex::centroid(image).into_iter().collect()
-        } else {
-            convex::clip(image, &landed.images()[b])
-        };
+        let points: Vec<Point> = convex::clip(image, &landed.images()[b]);
         let (lo, hi) = points
             .iter()
             .map(|&p| dot(turn.velocity(place(p)), normal))

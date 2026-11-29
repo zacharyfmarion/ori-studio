@@ -966,6 +966,159 @@ fn the_planes_own_movers_past_a_half_turn_stop_at_its_paper_that_stays() {
     flat(folded(parent, &up(180.0), "up 180°"), "up 180°");
 }
 
+/// The random 3D campaign's state with a carried face lying in a plane
+/// through ℓ across ℓ (#673's review; seed 3, sequence 86, step 3 of the
+/// digest campaign, raised and folded twice), rebuilt from its ops, and the
+/// fold the campaign drew there: the line, every layer, a valley.
+fn across_the_line() -> (SpatialState, SpatialFold) {
+    let named = 3u64.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 86;
+    let step = Sequence::new(named, 12, 160)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .find(|step| step.parent.step() + 1 == 3)
+        .unwrap_or_else(|| panic!("no step 3"));
+    let line = |n: [f64; 2], d: f64| Line::new(n, d).unwrap_or_else(|| unreachable!());
+    let ops = [
+        SpatialFold::new(
+            [0.6666666666666666, 0.47720511386471753],
+            line([0.946597252817325, 0.3224184252779197], 0.946597252817325),
+            Side::Negative,
+            Mountain,
+            Turn::from_units(180_361_251).unwrap_or_else(|| unreachable!()),
+        ),
+        SpatialFold::new(
+            [0.33333333333333337, 0.23860255693235866],
+            line(
+                [0.32241842527791964, -0.9465972528173249],
+                0.16167269625894232,
+            ),
+            Side::Positive,
+            Mountain,
+            Turn::from_units(212_372_302).unwrap_or_else(|| unreachable!()),
+        )
+        .with_up(UpSide::Front),
+        SpatialFold::new(
+            [0.08126989640467752, 0.2386025569323587],
+            line(
+                [0.992195178616189, -0.12469453689231469],
+                -0.0769298606734164,
+            ),
+            Side::Positive,
+            Valley,
+            Turn::from_units(164_453_214).unwrap_or_else(|| unreachable!()),
+        )
+        .with_up(UpSide::Front),
+    ];
+    let mut state = spatial(
+        folded(FoldParent::Flat(&step.parent), &ops[0], "raised"),
+        "raised",
+    );
+    for (k, op) in ops.iter().enumerate().skip(1) {
+        let case = format!("fold {k}");
+        state = spatial(folded(FoldParent::Spatial(&state), op, &case), &case);
+    }
+    let fold = SpatialFold::new(
+        [0.9187301035953226, 0.4772051138647173],
+        line([0.8469042873517901, 0.5317453601726643], 1.021048223980866),
+        Side::Negative,
+        Valley,
+        Turn::FULL,
+    )
+    .with_up(UpSide::Front);
+    (state, fold)
+}
+
+/// A carried face lying in a plane through ℓ and across it (plan, "Arrival
+/// side": its two parts would arrive from opposite sides) is reached: the
+/// random 3D campaign's `through` draw made one, in 1 of its 1,263 draws.
+/// On that state the fold carries face 5, whose plane holds ℓ with corners on
+/// both sides of it (its large part 20° below Π's moving side, its small
+/// part 20° above Π's stationary side), and lands with face 5 lying on no
+/// paper: the order holds no pair of it. Neither way does the motion bring
+/// it onto paper that stays (the valley way is clear; the mountain way stops
+/// at 165° where faces 3 and 4 meet), so no fold of this line reads its
+/// arrival. The landing reads every mover's arrival over its overlap with
+/// the paper it lands on (`arrives_on_front`), so a face across ℓ would lie
+/// on the side its overlap comes from, or be refused edge on were that
+/// overlap across ℓ.
+#[test]
+fn a_carried_face_across_the_line_is_reached_and_lands_on_no_paper() {
+    let (state, fold) = across_the_line();
+    let parent = FoldParent::Spatial(&state);
+    let across = oristudio_fold::FaceId(5);
+    let landed = folded(parent, &fold, "the campaign's fold");
+    let report = &landed.report;
+    assert!(report.carried.contains(&across), "{:?}", report.carried);
+    // Face 5's corners, square to ℓ in its plane, and that plane through ℓ.
+    let pose = state.pose(across).unwrap_or_else(|| unreachable!());
+    let f = state
+        .face_position(across)
+        .unwrap_or_else(|| unreachable!());
+    let corners: Vec<[f64; 3]> = state.parts().faces[f]
+        .ring
+        .iter()
+        .map(|v| pose.apply2(state.parts().vertices[v.0 as usize]))
+        .collect();
+    let normal = pose.normal();
+    assert!(thick::dot(normal, report.axis).abs() < 1e-9);
+    let across_line = thick::cross(normal, report.axis);
+    let sides: Vec<f64> = corners
+        .iter()
+        .map(|&x| {
+            assert!(thick::dot(normal, thick::sub(x, report.pivot)).abs() < 1e-9);
+            thick::dot(thick::sub(x, report.pivot), across_line)
+        })
+        .collect();
+    assert!(
+        sides.iter().any(|&s| s > 0.01) && sides.iter().any(|&s| s < -0.01),
+        "{sides:?}"
+    );
+    // Its large part, across ℓ from its small one, lies 20° below Π's moving
+    // side: from ℓ toward Π's moving side (`out`), tipped away from Π's up.
+    let large = sides.iter().copied().fold(f64::INFINITY, f64::min);
+    let small = sides.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    assert!(large < -0.5 && small < 0.1, "{sides:?}");
+    let id = state.face_at(fold.on).unwrap_or_else(|| unreachable!());
+    let frame = state
+        .plane_view_of(id)
+        .unwrap_or_else(|| unreachable!())
+        .frame();
+    let [nx, ny] = report.fold.analysis.line.n;
+    let sign = match report.fold.analysis.side {
+        Side::Positive => 1.0,
+        Side::Negative => -1.0,
+    };
+    let out = thick::add(
+        thick::scale(frame.u, sign * nx),
+        thick::scale(frame.v, sign * ny),
+    );
+    let toward_large = thick::scale(across_line, -1.0);
+    let tipped = thick::dot(toward_large, out)
+        .clamp(-1.0, 1.0)
+        .acos()
+        .to_degrees();
+    assert!((tipped - 20.0).abs() < 0.1, "{tipped}");
+    assert!(thick::dot(toward_large, frame.up) < 0.0);
+    let landed = spatial(landed, "the campaign's fold");
+    assert!(
+        landed
+            .parts()
+            .order
+            .pairs()
+            .all(|(pair, _)| pair.lo() != across && pair.hi() != across),
+        "face 5 lies on paper"
+    );
+    let reach = parent.reach(&fold);
+    let valley = reach.valley.as_ref().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(valley.stop, None);
+    let mountain = reach.mountain.as_ref().unwrap_or_else(|e| panic!("{e}"));
+    let stop = mountain
+        .stop
+        .clone()
+        .unwrap_or_else(|| panic!("nothing in the way"));
+    assert!(!stop.faces.contains(&across), "{stop:?}");
+    assert!((stop.angle.to_degrees() - 165.0).abs() < 0.1, "{stop:?}");
+}
+
 // ---------------------------------------------------------------------------
 // Tucks
 // ---------------------------------------------------------------------------

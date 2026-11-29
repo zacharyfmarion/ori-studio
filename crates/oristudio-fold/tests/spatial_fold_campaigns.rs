@@ -18,10 +18,19 @@
 //!   the angle asked for; every refusal is one of the engine's typed
 //!   refusals, never a defect; and a digest of every op and outcome is
 //!   printed to compare between builds.
+//! - **The reach each way**: on random located lines on the campaign's 3D
+//!   states, the fold by any turn is made exactly when the reach allows it
+//!   and the landing accepts it.
+//! - **Native against wasm** (plan, "Determinism"): the verdict lines of the
+//!   campaign's 3D folds, printed by a native test and by the same lines
+//!   under `wasm-bindgen-test`, to compare.
+//! - **Cost at the face cap** (plan, "Cost"): a timing of the reach and the
+//!   whole fold at 4,096 faces, ignored.
 //!
-//! Both run on the digest campaign's sequences (`tests/random.rs`,
-//! `campaign_digest`: seeds 2 to 5, 12 steps, at most 160 faces): a sample
-//! on every `cargo test`, the whole campaign ignored:
+//! All but the timing run on the digest campaign's sequences
+//! (`tests/random.rs`, `campaign_digest`: seeds 2 to 5, 12 steps, at most
+//! 160 faces). The first three run a sample on every `cargo test`, the whole
+//! campaign ignored:
 //! `cargo test -p oristudio-fold --features kernel --release --test spatial_fold_campaigns -- --ignored --nocapture`.
 
 #![cfg(feature = "kernel")]
@@ -1269,4 +1278,229 @@ mod in_wasm {
         }
         console_log!("VERDICTS {}", lines.len());
     }
+}
+
+// ---------------------------------------------------------------------------
+// Cost at the face cap (plan, "Cost")
+// ---------------------------------------------------------------------------
+
+/// The square precreased on an `n × n` grid and both diagonal families
+/// through its points (4n² faces), folded in half twice and along a
+/// diagonal: the box-pleating shape of real models near the face cap.
+/// Precreases or folds the engine refuses are skipped. A copy of the motion
+/// timing's grid state (`tests/motion/real.rs`, `grid_state` with both
+/// families), which belongs to the motion test crate and needs its geometry
+/// and oracle modules.
+fn face_cap_grid(n: usize) -> State {
+    use oristudio_fold::{Direction, PlainFold};
+    let mut state = square();
+    let step = 1.0 / n as f64;
+    let precrease = |state: State, line: Option<Line>| match line {
+        Some(line) => state
+            .precrease(&PlainFold::new(line, Side::Positive, Direction::Valley))
+            .map_or(state.clone(), |folded| folded.state),
+        None => state,
+    };
+    for k in 1..n {
+        let t = k as f64 * step;
+        state = precrease(state, Line::from_point_direction([t, 0.0], [0.0, 1.0]));
+        state = precrease(state, Line::from_point_direction([0.0, t], [1.0, 0.0]));
+    }
+    let span = n as i64 - 1;
+    for k in -span..=span {
+        let t = k as f64 * step;
+        state = precrease(state, Line::from_point_direction([t, 0.0], [1.0, 1.0]));
+    }
+    for k in 1..=(2 * span + 1) {
+        let t = k as f64 * step;
+        state = precrease(state, Line::from_point_direction([t, 0.0], [1.0, -1.0]));
+    }
+    for (point, direction, letter) in [
+        ([0.5, 0.0], [0.0, 1.0], Direction::Valley),
+        ([0.0, 0.5], [1.0, 0.0], Direction::Mountain),
+        ([0.0, 0.0], [1.0, 1.0], Direction::Valley),
+    ] {
+        let Some(line) = Line::from_point_direction(point, direction) else {
+            continue;
+        };
+        if let Ok(folded) = state.fold(&PlainFold::new(line, Side::Positive, letter)) {
+            state = folded.state;
+        }
+    }
+    state
+}
+
+/// The fastest of three runs of `f`, in milliseconds, and its last result.
+fn fastest<T>(mut f: impl FnMut() -> T) -> (f64, T) {
+    let mut best = f64::INFINITY;
+    let mut last = None;
+    for _ in 0..3 {
+        let start = std::time::Instant::now();
+        let out = f();
+        best = best.min(start.elapsed().as_secs_f64() * 1e3);
+        last = Some(out);
+    }
+    (best, last.unwrap_or_else(|| unreachable!()))
+}
+
+/// The 3D fold at the face cap: on the 4,096-face grid state, a flap of
+/// every layer raised 90° (a flat parent, whose motion check prepares every
+/// polygon and tests no pair); then, on the 3D state it makes, a fold along
+/// the line parallel to the hinge halfway across each plane's paper, each
+/// side of it (a 3D parent: on the standing flap its tip, or the rest of it
+/// with the base it carries; on the table the far base, turning toward the
+/// flap, or the near base with the flap standing on it). Each is timed as
+/// the reach (the motion check both ways through 180°, with the closure and
+/// the split it needs) and as the whole fold by 60° (the landing and Edit's
+/// gate besides). The fastest of three runs; single thread.
+#[test]
+#[ignore = "a timing; run with --release --ignored --nocapture --test-threads=1"]
+fn the_3d_fold_with_the_motion_at_the_face_cap() {
+    let flat = face_cap_grid(32);
+    eprintln!("the grid state: {} faces", flat.faces().len());
+    let inside = flat
+        .faces()
+        .first()
+        .and_then(|face| {
+            let ring: Vec<Point> = face
+                .ring
+                .iter()
+                .map(|v| flat.vertices()[v.0 as usize])
+                .collect();
+            convex::centroid(&ring)
+        })
+        .unwrap_or_else(|| unreachable!());
+    let raise = SpatialFold::new(
+        inside,
+        x_eq_line(0.125),
+        Side::Negative,
+        Letter::Valley,
+        turn(90.0),
+    )
+    .with_up(UpSide::Front);
+    let parent = FoldParent::Flat(&flat);
+    let (reach_ms, reach) = fastest(|| parent.reach(&raise));
+    let (fold_ms, landed) = fastest(|| parent.fold(&raise));
+    eprintln!(
+        "a flat parent's raise: reach {reach_ms:.2} ms (valley {}), fold {fold_ms:.2} ms ({})",
+        reading(&reach.valley),
+        outcome(&landed)
+    );
+    let Ok(made) = landed else {
+        return;
+    };
+    let Normalised::Spatial(raised) = made.state else {
+        eprintln!("the raise landed flat");
+        return;
+    };
+    eprintln!(
+        "the raised state: {} faces, {} planes",
+        raised.parts().faces.len(),
+        raised.planes().len()
+    );
+    let parent = FoldParent::Spatial(&raised);
+    for (label, op) in parallel_folds(&raised, &made.report, turn(60.0)) {
+        let (reach_ms, reach) = fastest(|| parent.reach(&op));
+        let (fold_ms, folded) = fastest(|| parent.fold(&op));
+        let moved = folded
+            .as_ref()
+            .map_or(0, |folded| folded.report.fold.analysis.moving.len());
+        eprintln!(
+            "{label}: reach {reach_ms:.2} ms (valley {}; mountain {}), \
+             fold {fold_ms:.2} ms ({}, {moved} parent faces moved)",
+            reading(&reach.valley),
+            reading(&reach.mountain),
+            outcome(&folded)
+        );
+    }
+}
+
+/// On each plane of `state` that holds the hinge `report` turned, the line
+/// parallel to it halfway across that plane's paper, and the fold by `by` of
+/// each side of it: the far side, and the near side, which carries the other
+/// plane's paper with it. Labelled for the timing.
+fn parallel_folds(
+    state: &SpatialState,
+    report: &SpatialFoldReport,
+    by: Turn,
+) -> Vec<(String, SpatialFold)> {
+    let mut folds = Vec::new();
+    for (k, view) in state.planes().iter().enumerate() {
+        let frame = view.frame();
+        let p = frame.to_2d(report.pivot);
+        let q = frame.to_2d(add(report.pivot, report.axis));
+        let d = [q[0] - p[0], q[1] - p[1]];
+        // The plane holds ℓ when the hinge's unit axis reads unit in it.
+        if (d[0].hypot(d[1]) - 1.0).abs() > 1e-9 {
+            continue;
+        }
+        let n = [-d[1], d[0]];
+        let c = n[0] * p[0] + n[1] * p[1];
+        let Some(far) = view
+            .vertex_images()
+            .iter()
+            .map(|&(_, x)| n[0] * x[0] + n[1] * x[1] - c)
+            .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+        else {
+            continue;
+        };
+        let Some(line) = Line::new(n, c + far / 2.0) else {
+            continue;
+        };
+        let Some(on) = view.members().first().and_then(|&f| {
+            let ring: Vec<Point> = state.parts().faces[f]
+                .ring
+                .iter()
+                .map(|v| state.parts().vertices[v.0 as usize])
+                .collect();
+            convex::centroid(&ring)
+        }) else {
+            continue;
+        };
+        let (far_side, near_side) = if far > 0.0 {
+            (Side::Positive, Side::Negative)
+        } else {
+            (Side::Negative, Side::Positive)
+        };
+        let plane = if frame.is_table() {
+            "the table"
+        } else {
+            "the standing flap"
+        };
+        for (what, side) in [("far", far_side), ("near", near_side)] {
+            folds.push((
+                format!("plane {k} ({plane}), the {what} side"),
+                SpatialFold::new(on, line, side, Letter::Valley, by).with_up(UpSide::Front),
+            ));
+        }
+    }
+    folds
+}
+
+/// The reach one way, read for the timing: the first crossing and the
+/// hinges' extent, or the extent clear through, or the refusal's code.
+fn reading(way: &Result<WayReach, SpatialRefused>) -> String {
+    let degrees = |units: u32| f64::from(units) / f64::from(FoldAngle::UNITS_PER_DEGREE);
+    match way {
+        Ok(way) => match &way.stop {
+            Some(stop) => format!(
+                "crossing at {:.4}° of {}°",
+                stop.angle.to_degrees(),
+                degrees(way.extent)
+            ),
+            None => format!("clear through {}°", degrees(way.extent)),
+        },
+        Err(e) => e.code().to_string(),
+    }
+}
+
+/// A fold's outcome, read for the timing: made, or the refusal's code.
+fn outcome<T>(folded: &Result<T, SpatialRefused>) -> String {
+    folded
+        .as_ref()
+        .map_or_else(|e| e.code().to_string(), |_| "made".to_string())
+}
+
+fn x_eq_line(c: f64) -> Line {
+    Line::new([1.0, 0.0], c).unwrap_or_else(|| unreachable!())
 }
