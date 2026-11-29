@@ -4,9 +4,10 @@
  * their corners and the lines they draw — and the corners and edges of the
  * faces it shows, the layers beneath among them, become targets, read from the
  * same inside as the window is drawn from (`xrayScene.ts`): a corner is a
- * vertex, and an edge crosses the lines drawn over it (review of 18e). A
- * crease the window does not draw (R3-16b A) is drawn by hand with a Line,
- * which lands on them.
+ * vertex, and an edge crosses the lines drawn over it (review of 18e). The
+ * creases the window draws on those faces (R3-16b B) are targets as the
+ * picture's own are outside it: a crease's end is a vertex, and the crease
+ * crosses the lines drawn over it.
  *
  * In the marks' units: an enlarged step's window's, else the picture's.
  *
@@ -67,12 +68,22 @@ export function xraySnap(step: DiagramStep, annotations: readonly KnownDiagramAn
         return window ? intoBox(window, picture) : picture;
       };
       const seen: { corners: PicturePoint[]; edges: (readonly [PicturePoint, PicturePoint])[] } = { corners: [], edges: [] };
+      const inCircle = (at: PicturePoint) => Math.hypot(at[0] - mark.from[0], at[1] - mark.from[1]) < radius;
       for (const item of inside.scene.items) {
+        if (item.kind === 'line') {
+          // A crease: its own ends, not where a Default spread's bend joins one piece to the next.
+          const [a, b] = [inMarks(item.a), inMarks(item.b)];
+          if (!item.joined?.[0] && inCircle(a)) seen.corners.push(a);
+          if (!item.joined?.[1] && inCircle(b)) seen.corners.push(b);
+          const held = withinCircle(a, b, mark.from, radius);
+          if (held) seen.edges.push(held);
+          continue;
+        }
         if (item.kind !== 'face') continue;
         for (const ring of item.rings) {
           const points = ring.map(inMarks);
           points.forEach((at, index) => {
-            if (Math.hypot(at[0] - mark.from[0], at[1] - mark.from[1]) < radius) seen.corners.push(at);
+            if (inCircle(at)) seen.corners.push(at);
             const held = withinCircle(at, points[(index + 1) % points.length]!, mark.from, radius);
             if (held) seen.edges.push(held);
           });

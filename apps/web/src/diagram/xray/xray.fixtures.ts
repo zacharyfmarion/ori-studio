@@ -108,60 +108,6 @@ export function knotStep(): DiagramStep {
   });
 }
 
-/** {@link clippedSpreadStep}'s faces where its spread draws them, whole. */
-export const CLIPPED_DRAWN = { bottom: rect(0, 0, 96, 46), top: rect(4, 4, 100, 50) };
-
-/**
- * A hand-built fold in half, spread by Default, as its capture stores it: the
- * stored scene keeps each face only as the pieces of it that show, cut apart
- * where other paper covers them and in no painter's order, with each face's
- * whole drawn ring beside it (`DiagramPaperFaces.drawn`). The bottom half
- * (face 0, level 1) shows the paper's front; the half folded over it (face 1,
- * level 0) its back. Unspread, the two lie on one rectangle; the spread draws
- * the top one 4 px right of and below the bottom one. The stored scene draws
- * the top face first, as two triangles, then the strips of the bottom one that
- * show along its top and left edges, the first of them at the far right.
- */
-export function clippedSpreadStep(): DiagramStep {
-  const unspread = rect(2, 2, 98, 48);
-  const scene = sceneOf([
-    face([[[4, 4], [100, 4], [100, 50]]], { face: 1, side: 'back' }),
-    face([[[4, 4], [100, 50], [4, 50]]], { face: 1, side: 'back' }),
-    face([rect(80, 0, 96, 4)], { face: 0, side: 'front' }),
-    face([rect(0, 0, 80, 4)], { face: 0, side: 'front' }),
-    face([rect(0, 4, 4, 46)], { face: 0, side: 'front' }),
-  ]);
-  const points: [number, number, number, number][] = [];
-  const ring = (picture: ScenePoint[], mirrored: boolean) =>
-    picture.map(([x, y]) => {
-      points.push([mirrored ? -x / 100 : x / 100, y / 100, x, y]);
-      return points.length - 1;
-    });
-  const faces: DiagramPaperFaces = {
-    points,
-    rings: [ring(unspread, false), ring(unspread, true)],
-    levels: [1, 0],
-    triangles: [
-      [[0, 1, 2], [0, 2, 3]],
-      [[0, 1, 2], [0, 2, 3]],
-    ],
-    drawn: [CLIPPED_DRAWN.bottom, CLIPPED_DRAWN.top],
-  };
-  const sceneJson = storedSceneJson(scene);
-  if (sceneJson === null) throw new Error('a scene the file refuses');
-  return cpStep(
-    'step-clipped',
-    {
-      mode: 'folded-flat',
-      side: 'front',
-      rotationDeg: 0,
-      foldCase: 1,
-      spread: { kind: 'connected', version: 1, amount: 0.14, reveal: [0.8, 0.6] },
-    },
-    { kind: 'scene', sceneJson, paperScale: 1, styleKey: null, key: 'scene-clipped', paperFaces: JSON.stringify(faces) }
-  );
-}
-
 /** A face of a hand-built flat fold: its ring in the fixture sheet's px, its level, and whether the stored scene draws it. */
 export interface HandFace {
   ring: ScenePoint[];

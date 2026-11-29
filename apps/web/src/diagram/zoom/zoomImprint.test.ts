@@ -8,6 +8,7 @@ import {
   faceAt,
   facePlacement,
   faceSpreadMove,
+  faceSpreadSegments,
   fitPlacement,
   holds,
   imprintFrame,
@@ -412,6 +413,7 @@ describe('the default anchor (Z9)', () => {
       clipped: false,
       order: [0, 1],
       pieces: rings.map((ring, face) => ({ face, ring })),
+      creases: [],
       bounds: { minX: 0, minY: 0, maxX: 20, maxY: 10 },
       epsilon: 1e-9,
     };
@@ -494,5 +496,49 @@ describe('a step’s faces', () => {
 
   it('are none for a flat capture made before it kept them', () => {
     expect(paperFacesOf(craneStep('S.affine', { faces: false }))).toBeNull();
+  });
+});
+
+describe('a line on a face, where its spread draws it (R3-16b B)', () => {
+  /** A 10-unit square face whose spread pulls its third corner out: a move no one affine map makes. */
+  function warped(triangles?: [number, number, number][]): StepFaces {
+    const unspread: PicturePoint[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    const drawn: PicturePoint[] = [[0, 0], [10, 0], [14, 12], [0, 10]];
+    return {
+      kind: 'flat',
+      ...(triangles ? { triangles: [triangles] } : {}),
+      paper: [unspread],
+      unspread: [unspread],
+      drawn: [drawn],
+      levels: [0],
+      spread: true,
+      clipped: triangles !== undefined,
+      order: [0],
+      pieces: [{ face: 0, ring: drawn }],
+      creases: [],
+      bounds: { minX: 0, minY: 0, maxX: 14, maxY: 12 },
+      epsilon: 1e-9,
+    };
+  }
+
+  it('under a Default spread, in a piece per triangle it crosses, each moved by its own triangle', () => {
+    const pieces = faceSpreadSegments(warped([[0, 1, 2], [0, 2, 3]]), 0, [5, 0], [5, 10]);
+    // It crosses the diagonal at (5, 5), halfway to the pulled corner: (7, 6) as drawn.
+    expect(pieces).toHaveLength(2);
+    const expected = [[[5, 0], [7, 6]], [[7, 6], [7, 11]]];
+    pieces.forEach((piece, i) =>
+      piece.forEach((point, end) => {
+        expect(point[0]).toBeCloseTo(expected[i]![end]![0]!, 9);
+        expect(point[1]).toBeCloseTo(expected[i]![end]![1]!, 9);
+      })
+    );
+    // One that stays in a triangle is one piece.
+    expect(faceSpreadSegments(warped([[0, 1, 2], [0, 2, 3]]), 0, [6, 1], [9, 2])).toHaveLength(1);
+  });
+
+  it('under another spread, in one piece between its moved ends; with none, as it is', () => {
+    const faces = warped();
+    expect(faceSpreadSegments(faces, 0, [5, 0], [5, 10])).toEqual([[faceSpreadMove(faces, 0, [5, 0]), faceSpreadMove(faces, 0, [5, 10])]]);
+    expect(faceSpreadSegments({ ...faces, spread: false }, 0, [5, 0], [5, 10])).toEqual([[[5, 0], [5, 10]]]);
   });
 });

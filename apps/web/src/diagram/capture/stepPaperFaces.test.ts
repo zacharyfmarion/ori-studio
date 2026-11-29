@@ -7,6 +7,7 @@ import {
   type DiagramCpRender,
   type DiagramCpScope,
   type DiagramStep,
+  type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { cpStep, scenePicture } from '../document/diagramSteps.fixtures';
 import {
@@ -18,7 +19,7 @@ import {
   type FixtureLine,
 } from './capture.fixtures';
 import { captureStep } from './captureFolded';
-import { lacksPaperFaces, stepWithPaperFaces } from './stepPaperFaces';
+import { lacksPaperFaces, lacksXRayCreases, stepWithPaperFaces } from './stepPaperFaces';
 
 const sheets = twoSquaresIndex();
 const [left] = sheetRegions(sheets);
@@ -130,5 +131,29 @@ describe('a flat step captured before its faces were kept (Revision 2)', () => {
     const { older } = await captured();
     const drawnElsewhere = { ...older, picture: { ...scenePicture('scene-other'), paperScale: 4 } };
     expect(await stepWithPaperFaces(runtime(), request(drawnElsewhere))).toEqual({ status: 'refresh', why: 'redrawn' });
+  });
+});
+
+describe('an x-rayed flat step captured before its faces’ creases were kept (Revision 3, R3-16b B)', () => {
+  const xray: KnownDiagramAnnotation = { id: 'xray', kind: 'x-ray', from: [0.5, 0.5], to: [0.5, 0.5], radius: 0.2, depth: 1 };
+  /** `step` with its stored faces as a build before creases kept them: the same faces, no `creases`. */
+  const withoutCreases = (step: DiagramStep): DiagramStep => {
+    if (step.picture?.kind !== 'scene' || step.picture.paperFaces === undefined) throw new Error('expected faces');
+    const { creases: _creases, ...faces } = JSON.parse(step.picture.paperFaces) as Record<string, unknown>;
+    return { ...step, picture: { ...step.picture, paperFaces: JSON.stringify(faces) } };
+  };
+
+  it('is told apart: an x-ray on it, faces kept, none of their creases', async () => {
+    const { now, older } = await captured();
+    const marked = (step: DiagramStep): DiagramStep => ({ ...step, annotations: [xray] });
+    // A capture now keeps the field, even with no crease to keep.
+    expect(now.picture?.kind === 'scene' && now.picture.paperFaces).toContain('"creases":[]');
+    expect(lacksXRayCreases(marked(now))).toBe(false);
+    expect(lacksXRayCreases(marked(withoutCreases(now)))).toBe(true);
+    // Only where a window would draw them: not without an x-ray, and not without faces at all, which is Refresh's
+    // for another reason.
+    expect(lacksXRayCreases(withoutCreases(now))).toBe(false);
+    expect(lacksXRayCreases(marked(older))).toBe(false);
+    expect(lacksXRayCreases({ ...marked(withoutCreases(now)), unknown: {} })).toBe(false);
   });
 });

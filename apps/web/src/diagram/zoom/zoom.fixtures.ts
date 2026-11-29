@@ -1,6 +1,7 @@
 import type {
   DiagramCpRender,
   DiagramLayerSpread,
+  DiagramPaperCrease,
   DiagramPaperFaces,
   DiagramScenePicture,
   DiagramStep,
@@ -110,6 +111,9 @@ export function turnedCapture(step: DiagramStep, degrees: number): DiagramStep {
   };
 }
 
+/** {@link defaultSpreadStep}'s faces where its spread draws them, whole: the top half 2 px right of and below where it lies, the bottom as far left and up. */
+export const DEFAULT_SPREAD_DRAWN = { top: rect(4, 4, 100, 50), bottom: rect(0, 0, 96, 46) };
+
 /**
  * A hand-built fold in half, spread by Default, as its capture stores it
  * (`flatScenePicture`), in its fixture sheet's 100 px: the stored scene keeps
@@ -123,11 +127,15 @@ export function turnedCapture(step: DiagramStep, degrees: number): DiagramStep {
  * on one rectangle; the spread draws the top one 2 px right of and below it,
  * the bottom one as far left and up. With `spread: false`, the same fold with
  * no spread, as its capture stores it: the top face alone, the bottom one
- * buried under it.
+ * buried under it. With `creases`, those aux creases kept with its faces
+ * (`DiagramPaperFaces.creases`), on the unspread picture.
  */
-export function defaultSpreadStep({ spread = true }: { spread?: boolean } = {}): DiagramStep {
+export function defaultSpreadStep({
+  spread = true,
+  creases,
+}: { spread?: boolean; creases?: DiagramPaperCrease[] } = {}): DiagramStep {
   const unspread = rect(2, 2, 98, 48);
-  const [top, bottom] = [rect(4, 4, 100, 50), rect(0, 0, 96, 46)];
+  const { top, bottom } = DEFAULT_SPREAD_DRAWN;
   const scene = sceneOf(
     spread
       ? [
@@ -153,6 +161,7 @@ export function defaultSpreadStep({ spread = true }: { spread?: boolean } = {}):
     rings: [ring(true), ring(false)],
     levels: [0, 1],
     ...(spread ? { triangles: [halves, halves], drawn: [top, bottom] } : {}),
+    ...(creases ? { creases } : {}),
   };
   const sceneJson = storedSceneJson(scene);
   if (sceneJson === null) throw new Error('a scene the file refuses');

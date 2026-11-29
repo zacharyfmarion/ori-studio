@@ -7,8 +7,8 @@ import { overlapsWider, piecesPart, piecesWithin } from '../annotate/faceOverlap
 import { DEFAULT_DIAGRAM_STYLE, type DiagramStep } from '../document/diagramDocument';
 import { diagramScenePaintStyle } from '../pictures/diagramPaperStyle';
 import { storedScene } from '../pictures/storedScene';
-import { craneStep } from '../zoom/zoom.fixtures';
-import { CLIPPED_DRAWN, clippedSpreadStep, FLAPS, flapsStep, handFold, knotStep, rect } from './xray.fixtures';
+import { craneStep, DEFAULT_SPREAD_DRAWN, defaultSpreadStep } from '../zoom/zoom.fixtures';
+import { FLAPS, flapsStep, handFold, knotStep, rect } from './xray.fixtures';
 import { pickedAnchor } from '../zoom/zoomAnchor';
 import {
   XRAY_SLIVER,
@@ -151,12 +151,12 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
   });
 
   it('draws a Default spread’s faces whole and by level, though its stored scene keeps only the pieces of each that show, in no painter’s order', () => {
-    const xray = faces(clippedSpreadStep());
-    const [bottom, top] = [0, 1];
+    const xray = faces(defaultSpreadStep());
+    const [top, bottom] = [0, 1];
     // Each face whole, where the spread draws it, on its own side, outlined as a dropped face is.
     expect(xray.items.map((item) => item && { side: item.side, rings: item.rings, outline: item.outline })).toEqual([
-      { side: 'front', rings: [CLIPPED_DRAWN.bottom], outline: 'edge' },
-      { side: 'back', rings: [CLIPPED_DRAWN.top], outline: 'edge' },
+      { side: 'back', rings: [DEFAULT_SPREAD_DRAWN.top], outline: 'edge' },
+      { side: 'front', rings: [DEFAULT_SPREAD_DRAWN.bottom], outline: 'edge' },
     ]);
     // Back to front, though the stored scene draws the top face's pieces first.
     expect(xray.paint).toEqual([bottom, top]);
@@ -167,6 +167,61 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
     expect([...inside.removal.removed]).toEqual([top]);
     expect(inside.scene.items.map((item) => (item as PaperFaceItem).face)).toEqual([bottom]);
     expect(inside.ground.items.map((item) => (item as PaperFaceItem).face)).toEqual([top]);
+  });
+
+  it('draws each face it shows with its own aux creases, after it and where the spread draws it, the faces taken away with none (R3-16b B)', () => {
+    const [top, bottom] = [0, 1];
+    // A crease on the buried half running to its edge, that end pulled back; one on the top half inside it. Each lies
+    // in one triangle of its face's drawn mesh.
+    const step = defaultSpreadStep({
+      creases: [
+        [bottom, 20, 30, 20, 48, 2],
+        [top, 10, 10, 40, 40, 0],
+      ],
+    });
+    const xray = faces(step);
+    // The bottom half is drawn 2 px left of and above where it lies, the top half 2 px right of and below it.
+    expect(xray.creases[bottom]).toEqual([
+      { kind: 'line', role: 'aux', a: [18, 28], b: [18, 46], onBoundary: [false, true], face: bottom, hidden: false },
+    ]);
+    expect(xray.creases[top]).toEqual([
+      { kind: 'line', role: 'aux', a: [12, 12], b: [42, 42], onBoundary: [false, false], face: top, hidden: false },
+    ]);
+    const window = { centre: inPicture(xray, [25, 25]), radius: 0.15 };
+    const drawn = (depth: number) =>
+      xrayInside(xray, { ...window, depth }).scene.items.map((item) => `${item.kind} ${(item as PaperFaceItem).face}`);
+    // Taking nothing away, each face and then its creases, back to front: the top face covers the bottom one's.
+    expect(drawn(0)).toEqual([`face ${bottom}`, `line ${bottom}`, `face ${top}`, `line ${top}`]);
+    // One deep, the bottom half with its crease; the top half's goes with it, and the white laid over it has none.
+    expect(drawn(1)).toEqual([`face ${bottom}`, `line ${bottom}`]);
+    expect(xrayInside(xray, { ...window, depth: 1 }).ground.items.every((item) => item.kind === 'face')).toBe(true);
+    // A step captured before creases were kept draws none.
+    expect(faces(defaultSpreadStep()).creases).toEqual([[], []]);
+  });
+
+  it('draws a crease across two triangles of a Default spread’s face in two pieces, joined, eroded as one crease', () => {
+    // Across the bottom half's diagonal, from (2, 2) to (98, 48): it crosses at y = 2 + 28 × 46 / 96.
+    const xray = faces(defaultSpreadStep({ creases: [[1, 30, 2, 30, 48, 3]] }));
+    const cut = 2 + (28 * 46) / 96 - 2;
+    const whole = { a: [28, 0], b: [28, 46], onBoundary: [true, true] };
+    const [first, second] = xray.creases[1]!;
+    expect(xray.creases[1]).toHaveLength(2);
+    expect(first).toMatchObject({ a: [28, 0], onBoundary: [true, false], joined: [false, true], whole });
+    expect(second).toMatchObject({ b: [28, 46], onBoundary: [false, true], joined: [true, false], whole });
+    for (const point of [first!.b, second!.a]) {
+      expect(point[0]).toBeCloseTo(28, 9);
+      expect(point[1]).toBeCloseTo(cut, 9);
+    }
+  });
+
+  it('paints a window’s creases in the aux pen, and none where the style hides aux creases', () => {
+    const xray = faces(defaultSpreadStep({ creases: [[1, 20, 30, 20, 48, 0]] }));
+    const inside = xrayInside(xray, { centre: inPicture(xray, [25, 25]), radius: 0.15, depth: 1 });
+    const markup = (style: ReturnType<typeof diagramScenePaintStyle>) =>
+      xrayWindowMarkup(inside, { window: { x: 25, y: 25, r: 15 }, rim: { width: 1, color: '#000' } }, style, { project: ([x, y]) => [x, y], unitsPerPt: 1 }, 'c-');
+    const style = diagramScenePaintStyle(DEFAULT_DIAGRAM_STYLE, false);
+    expect(markup(style)).toMatch(/<line x1="18(\.0+)?" y1="28(\.0+)?" x2="18(\.0+)?" y2="46(\.0+)?"[^>]*stroke="#231f20" stroke-width="0\.25"/);
+    expect(markup({ ...style, auxCreases: { ...style.auxCreases, visible: false } })).not.toContain('<line');
   });
 
   it('skips a face the kernel could not name, which has no ring', () => {

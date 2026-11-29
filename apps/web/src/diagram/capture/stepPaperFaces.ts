@@ -15,7 +15,7 @@
  */
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
-import { isLockedStep, type DiagramStep, type DiagramStyle } from '../document/diagramDocument';
+import { isKnownAnnotation, isLockedStep, type DiagramStep, type DiagramStyle } from '../document/diagramDocument';
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import { knownCreasesOf } from './captureCreases';
 import { captureStep, type CpCaptureRuntime } from './captureFolded';
@@ -35,6 +35,25 @@ export function lacksPaperFaces(step: DiagramStep): boolean {
     step.source.render.mode === 'folded-flat' &&
     step.picture?.kind === 'scene' &&
     step.picture.paperFaces === undefined
+  );
+}
+
+/**
+ * A flat fold with an x-ray whose faces on the paper were kept before their
+ * creases were (Revision 3, R3-16b B): its windows draw the faces they show
+ * with none of their creases. Refresh keeps them, so it is offered on such a
+ * step even while its picture shows its pattern as it is. Read off the stored
+ * string, which names the field whenever a capture kept them, none or many.
+ */
+export function lacksXRayCreases(step: DiagramStep): boolean {
+  return (
+    !isLockedStep(step) &&
+    step.source?.kind === 'cp' &&
+    step.source.render.mode === 'folded-flat' &&
+    step.picture?.kind === 'scene' &&
+    step.picture.paperFaces !== undefined &&
+    !step.picture.paperFaces.includes('"creases":') &&
+    step.annotations.some((mark) => isKnownAnnotation(mark) && mark.kind === 'x-ray')
   );
 }
 

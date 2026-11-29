@@ -1314,10 +1314,20 @@ the way if a sliver ever flips.
   on a sliver. If B breaks the budget on any of the four diagrams, the
   numbers go to Zach. (18.0 then tested A, and found it exact; above.)
 
-**R3-16b. Whether the revealed layers carry creases. DECIDED: A**, for
-now. Zach, 2026-10-08: "sounds good". A step's
-stored scene has the creases of the faces that show, cut where they are
-covered, and nothing of the faces wholly buried.
+**R3-16b. Whether the revealed layers carry creases. DECIDED: B**
+(reopened 2026-11-29; A from 2026-10-08, Zach: "sounds good"). Zach, on a
+window that showed a revealed face bare: "shouldn't the enlarged view be
+showing the aux creases on that face though?", then "can we just fix all the
+stuff in one PR?". As built: every flat capture keeps each face's own aux
+creases in `paperFaces.creases`, on the unspread picture with the ends erode
+pulls back (always written, so an older capture is told apart). A window
+draws each face it shows followed by its creases, moved by the face's spread,
+in a piece per triangle under a Default spread; they snap as the picture's
+own creases do. A step captured before has none until it is refreshed, and an
+x-rayed one is offered Refresh while it reads current. The new field locks
+such steps in an older build, as `triangles` and `drawn` already did. A
+step's stored scene has the creases of the faces that show, cut where they
+are covered, and nothing of the faces wholly buried.
 - A. No: faces in their side's colour with their edges, and no creases
   inside the window. A crease there is drawn by hand with a Line.
 - B. Yes: each face's own aux creases (the kernel's `aux_lines`, with their

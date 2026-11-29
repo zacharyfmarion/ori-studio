@@ -49,6 +49,14 @@ import { distanceOutside, distanceToSegment, zoomCore, zoomShapeOf } from './zoo
 
 type Pt = PicturePoint;
 
+/** One of {@link StepFaces.creases}. */
+export interface StepCrease {
+  face: number;
+  a: Pt;
+  b: Pt;
+  onBoundary: [boolean, boolean];
+}
+
 /** A step's faces as anchoring reads them. */
 export interface StepFaces {
   /** A flat fold's faces, or a crease pattern's one face, the paper. */
@@ -78,6 +86,12 @@ export interface StepFaces {
   order: number[];
   /** Every one-ring face item the stored scene paints, back to front — woven patches too — each by its face. */
   pieces: { face: number; ring: Pt[] }[];
+  /**
+   * Each face's own aux creases on the unspread picture, with the ends erode
+   * pulls back (`DiagramPaperFaces.creases`); none on a capture made before
+   * they were kept.
+   */
+  creases: StepCrease[];
   /** The picture's frame in scene px: the stored scene's bounds. */
   bounds: SceneBounds;
   /** Within this many scene px a point is on a ring: a few of the stored scene's steps. */
@@ -161,6 +175,12 @@ function flatFaces(scene: PaperScene, stored: string | undefined, spread: boolea
     clipped,
     order,
     pieces,
+    creases: (read.faces.creases ?? []).map(([face, ax, ay, bx, by, ends]) => ({
+      face,
+      a: [ax, ay],
+      b: [bx, by],
+      onBoundary: [(ends & 1) !== 0, (ends & 2) !== 0],
+    })),
     bounds: scene.bounds,
     epsilon: sceneEpsilon(scene),
   };
@@ -200,6 +220,7 @@ function creasePatternFaces(scene: PaperScene, rotationDeg: number, turnedOver: 
     clipped: false,
     order: [0],
     pieces: [{ face: 0, ring }],
+    creases: [],
     bounds: scene.bounds,
     epsilon: sceneEpsilon(scene),
   };
@@ -401,6 +422,61 @@ export function faceSpreadMove(faces: StepFaces, face: number, point: Pt): Pt {
   if (!unspread || !drawn || drawn.length !== unspread.length || unspread.length < 3) return point;
   const weights = weightsOver(unspread, point, faces.triangles?.[face]);
   return weights ? blend(weights, drawn) : point;
+}
+
+/**
+ * A straight line on a face of the unspread picture, from `a` to `b`, where
+ * the spread draws it: its ends moved by the face's spread
+ * ({@link faceSpreadMove}), in one piece — or, under a Default spread, which
+ * moves each triangle of a face by its own map, in a piece per triangle it
+ * crosses, as the picture draws its creases (`preparedInk`). The line itself
+ * when the step is not spread.
+ */
+export function faceSpreadSegments(faces: StepFaces, face: number, a: Pt, b: Pt): [Pt, Pt][] {
+  if (!faces.spread) return [[a, b]];
+  const [unspread, drawn, triangles] = [faces.unspread[face], faces.drawn[face], faces.triangles?.[face]];
+  const whole = (): [Pt, Pt][] => [[faceSpreadMove(faces, face, a), faceSpreadMove(faces, face, b)]];
+  if (!unspread || !drawn || drawn.length !== unspread.length || !triangles || triangles.length < 2) return whole();
+  // Where the line crosses an edge of the face's triangles, as parameters along it.
+  const cuts = [0, 1];
+  for (const ids of triangles) {
+    for (let k = 0; k < 3; k += 1) {
+      const t = crossingAlong(a, b, unspread[ids[k]!]!, unspread[ids[(k + 1) % 3]!]!);
+      if (t !== null && t > 1e-9 && t < 1 - 1e-9) cuts.push(t);
+    }
+  }
+  cuts.sort((x, y) => x - y);
+  const at = (t: number): Pt => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+  const pieces: [Pt, Pt][] = [];
+  for (let i = 1; i < cuts.length; i += 1) {
+    const [t0, t1] = [cuts[i - 1]!, cuts[i]!];
+    if (t1 - t0 < 1e-9) continue;
+    // Each piece lies in one triangle, which carries both its ends.
+    const middle = at((t0 + t1) / 2);
+    const ids = triangles.find((each) => {
+      const sample = barycentric(unspread[each[0]]!, unspread[each[1]]!, unspread[each[2]]!, middle);
+      return sample !== null && Math.min(...sample) >= -1e-7;
+    });
+    const move = (point: Pt): Pt => {
+      const sample = ids && barycentric(unspread[ids[0]]!, unspread[ids[1]]!, unspread[ids[2]]!, point);
+      if (!ids || !sample) return faceSpreadMove(faces, face, point);
+      return blend(sample, [drawn[ids[0]]!, drawn[ids[1]]!, drawn[ids[2]]!]);
+    };
+    pieces.push([move(at(t0)), move(at(t1))]);
+  }
+  return pieces.length > 0 ? pieces : whole();
+}
+
+/** Where the line from `a` to `b` crosses the segment from `c` to `d`, as a parameter along the line; null where it does not. */
+function crossingAlong(a: Pt, b: Pt, c: Pt, d: Pt): number | null {
+  const [rx, ry] = [b[0] - a[0], b[1] - a[1]];
+  const [sx, sy] = [d[0] - c[0], d[1] - c[1]];
+  const cross = rx * sy - ry * sx;
+  if (Math.abs(cross) < 1e-12 * (Math.abs(rx * sy) + Math.abs(ry * sx) + 1e-300)) return null;
+  const [qx, qy] = [c[0] - a[0], c[1] - a[1]];
+  const t = (qx * sy - qy * sx) / cross;
+  const u = (qx * ry - qy * rx) / cross;
+  return u >= -1e-9 && u <= 1 + 1e-9 ? t : null;
 }
 
 /**
