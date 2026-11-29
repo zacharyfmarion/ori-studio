@@ -268,10 +268,11 @@ export interface FoldPlainOp extends FoldAlongLine, FoldReferenceFace {
    */
   angle?: number;
   /**
-   * Which side of the face at `on` faces up when the fold leaves the model
-   * flat but off the table, so the frame is re-based onto the plane of the
-   * paper that stayed still (plan D5): the side that faced the camera when
-   * the step was made, which replay has no camera to tell. Only on such an op.
+   * Which side of the face at `on` faces the viewer when the fold leaves the
+   * model flat but off the table, so the frame is re-based onto the plane of
+   * the paper that stayed still (plan D5) — with the step's view turned over,
+   * that side faces −z: the side that faced the camera when the step was
+   * made, which replay has no camera to tell. Only on such an op.
    */
   up?: FoldPaperSide;
 }
@@ -383,11 +384,12 @@ export interface FoldCpJumpOp {
    */
   turnDeg?: number;
   /**
-   * Which side of the root face faces up when the import lands after a 3D
-   * state, whose root keeps its place while its plane becomes the table
-   * (`implementation-plans/fold-3d-folds.md`, D5 and D6): the side that faced
-   * the camera when the step was made. Left out after a flat state, as every
-   * import before it.
+   * Which side of the root face faces the viewer when the import lands after
+   * a 3D state, whose root keeps its place while its plane becomes the table
+   * (`implementation-plans/fold-3d-folds.md`, D5 and D6) — with the step's
+   * view turned over, that side faces −z: the side that faced the camera
+   * when the step was made. Left out after a flat state, as every import
+   * before it.
    */
   up?: FoldPaperSide;
 }
