@@ -63,9 +63,9 @@ struct Half {
 #[derive(Debug, Clone)]
 struct Stayer {
     half: Half,
-    /// Whether Π's own movers are held to it: all but the pieces split off
-    /// the faces that move, which their own hinge refuses first (see the
-    /// module docs).
+    /// Whether Π's own movers are held to it. They never meet Π's moving
+    /// side, and a piece split off a face that moves is its hinge's to
+    /// refuse (see the module docs); every other stayer holds them.
     for_own: bool,
 }
 
