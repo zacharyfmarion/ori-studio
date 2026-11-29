@@ -118,9 +118,11 @@ tuck and the vertex folds (squash, petal fold, rabbit ear, swivel) on it.
   touches until its shrunk tip is through); a coincidence of planes inside
   the turn where paper overlaps stops the fold face on; paper turning in its
   own plane stops edge on, across exactly the stretch of the turn in which
-  Edit's same-plane test holds for planes that lean off perpendicular; a
-  plane within TOL of the fold line at every height of its paper is on it;
-  the turn's ends are the layer rules'. `check` gives the stop, `trace` every
+  Edit's same-plane test holds for planes that lean off perpendicular, and a
+  layer stacked in that plane as the turn starts (by Fold's own overlap
+  test, so every pair Fold's order holds) slides over its stack; a plane
+  within TOL of the fold line at every height of its paper is on it; the
+  turn's ends are the layer rules'. `check` gives the stop, `trace` every
   pair's contacts, coincidences and crossing spans.
 
 Compound folds (plan D4, D15, Phases 9 and 11):
@@ -611,18 +613,21 @@ Flat-Folder's search is called through `treemaker-flatfold`, not copied.
   whichever point of the line names the axis, a card passing through a roof
   face on mid-turn, nearly parallel planes (landings and a sweep through),
   paper turning in its own plane into coplanar paper (edge on) and stacked on
-  it (sliding), a hexagon sliding into a triangle in its plane (shrunk paper
-  is cut only by the polygons' own edges), a corner grazing a card in its
-  own plane (a crossing however little paper the shrunk footprints share,
-  past Edit's area bar or not), planes leaning off perpendicular (judged
-  over the stretch in which Edit's test holds), paper at Edit's
-  offset bar (all 1,200 of the review's in-plane motions, the planes
-  coinciding over the parts of the turn where both halves of Edit's test
-  hold), a vertex grazing a face, dips around TOL and the deepest touch of
-  corners from 90° to 2° (the module's table of the shrunk-interior
-  convention, `TOL / sin(α/2)`), corners skewed off the line from the axis
-  (the review's motion, and every fourth of a family of 224 at 36,000
-  poses), a corner trailing inside another's dip (every eighth of the
+  it (sliding), a card overlapping another along a strip from 0.8 to 3 TOL
+  wide (sliding exactly when Fold's order holds the pair, past TOL, though
+  the shrunk footprints share paper only past 2 TOL), a hexagon sliding into
+  a triangle in its plane (shrunk paper is cut only by the polygons' own
+  edges), a corner grazing a card in its own plane (a crossing however
+  little paper the shrunk footprints share, past Edit's area bar or not,
+  and a check that missed it caught by the comparison in Fold's band too),
+  planes leaning off perpendicular (judged over the stretch in which Edit's
+  test holds), paper at Edit's offset bar (all 1,200 of the review's
+  in-plane motions, the planes coinciding over the parts of the turn where
+  both halves of Edit's test hold), a vertex grazing a face, dips around TOL
+  and the deepest touch of corners from 90° to 2° (the module's table of the
+  shrunk-interior convention, `TOL / sin(α/2)`), corners skewed off the line
+  from the axis (the review's motion, and every fourth of a family of 224 at
+  36,000 poses), a corner trailing inside another's dip (every eighth of the
   review's family at 36,000 poses), hinges within TOL on opposite sides of
   the fold line (both on it, as the plan says), a stop at the start that
   keeps its touch, contact on the axis judged by its point, coincidences at
@@ -630,7 +635,8 @@ Flat-Folder's search is called through `treemaker-flatfold`, not copied.
   only edges meeting, edges meeting exactly at the end of the turn, and a flat
   parent's fold. Then Phase 0's comparison with 3,600-pose sampling (an oracle
   written apart from the detector, `tests/motion/oracle.rs`), every pair's
-  crossing spans against what sampling sees, disagreeing only at tangencies:
+  crossing spans against what sampling sees, coplanar paper shared under
+  Edit's area bar included, disagreeing only at tangencies:
   on every run 200 synthetic motions in each of the near-exact band and
   Fold's (the spike's four families and paper turning in its own plane, its
   planes leaning by drawn amounts), and campaign states of 10 to 32 faces
@@ -909,18 +915,18 @@ grid states made through the engine and on campaign states, 8 motions per
 row, each the fastest of three runs, one thread. *Typical*: a drawn fold
 beside up to three standing and two carried flaps, a random turn. *Stress*:
 every layer on a side turning through 180° past a standing stack, carrying
-another. Apple M1 Max, native release build, 2026-11-28, load average 2
-rising to 8. Median / worst, ms:
+another. Apple M1 Max, native release build, 2026-11-28, load average 3.8
+to 4.1. Median / worst, ms:
 
 | Faces | Grid typical | Grid stress | Campaign typical |
 |---|---|---|---|
-| 50 | 0.09 / 0.55 | 1.36 / 4.03 | 0.05 / 0.12 |
-| 100 | 0.18 / 2.30 | 1.19 / 2.41 | 0.17 / 0.46 |
-| 250 | 0.24 / 7.80 | 2.62 / 7.22 | 0.30 / 4.30 |
-| 500 | 0.63 / 1.75 | 2.79 / 24.1 | 0.60 / 5.13 |
-| 1,000 | 1.00 / 8.07 | 5.55 / 16.1 | 0.67 / 0.67 (2 motions) |
-| 2,000 | 8.07 / 18.6 | 4.62 / 23.4 | — |
-| 4,096 | 6.61 / 30.9 | 28.1 / 49.8 | — |
+| 50 | 0.10 / 0.58 | 1.41 / 4.18 | 0.05 / 0.12 |
+| 100 | 0.18 / 2.29 | 1.18 / 2.40 | 0.17 / 0.46 |
+| 250 | 0.25 / 7.69 | 2.61 / 7.19 | 0.28 / 4.07 |
+| 500 | 0.61 / 1.63 | 2.67 / 22.9 | 0.58 / 4.93 |
+| 1,000 | 0.97 / 7.79 | 5.34 / 15.5 | 0.66 / 0.66 (2 motions) |
+| 2,000 | 7.65 / 17.9 | 4.47 / 22.5 | — |
+| 4,096 | 6.67 / 30.6 | 28.1 / 49.8 | — |
 
 Cutting a piece where paper meets at the interiors' own contacts costs up
 to 40% more static tests on the worst motions (and none on the worst stress
@@ -928,8 +934,9 @@ one at 4,096 faces); the same table on the code before that change, run
 minutes earlier at load 2.9–3.4, gave 5.88 / 28.9 and 24.9 / 44.4 at 4,096
 faces. Taking a shared chord of any length as a crossing, rather than one
 longer than TOL, changed no worst motion's static tests or stop, and nor
-did taking shared paper of any area as a crossing in a shared plane or
-naming a tied touch by its ids.
+did taking shared paper of any area as a crossing in a shared plane,
+naming a tied touch by its ids, or deciding a layer stacked at the start
+by Fold's own overlap test.
 
 It runs once per located line and direction, so no size is out of reach; a
 flat parent's fold never reaches the narrow phase (every face is in a plane
