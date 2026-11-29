@@ -9,6 +9,7 @@
 import { canonicalJson } from '../document/foldDigest';
 import type { FoldChoices, FoldModelLine, SheetPoint } from '../document/foldSequenceDocument';
 import { foldStepSummaryAnswer } from '../engine/foldEnginePreview';
+import type { FoldReached } from '../engine/foldEngineReachWire';
 import { isFoldPlacedParent } from '../engine/foldEngineSpatialWire';
 import {
   type FoldActed,
@@ -105,6 +106,21 @@ export function foldLandmarksQuery(marks: readonly SheetPoint[]): FoldStateCall<
       throw error;
     })
   );
+}
+
+const reachQueries = argumentQueries<FoldEngineOutcome<FoldReached>>();
+
+/**
+ * How far a valley or mountain fold can turn each way from a state
+ * (`reach`, `foldEngineReachWire.ts`): the fold angle control's range, its
+ * detent and what is in the way. The engine sets the op's `angle` and
+ * `landing` aside, so ops that differ only there share one query and one
+ * answer: moving the control asks nothing (the plan's "One run per located
+ * line").
+ */
+export function foldReachQuery(op: FoldEngineOp, choices?: FoldChoices): FoldStateCall<FoldEngineOutcome<FoldReached>> {
+  const located = op.kind === 'valley' || op.kind === 'mountain' ? { ...op, angle: undefined, landing: undefined } : op;
+  return reachQueries(foldStepInputKey({ op: located, choices }), () => (engine, state) => engine.reach(state, op, choices));
 }
 
 const sectionQueries = argumentQueries<FoldEngineOutcome<FoldSectioned>>();
