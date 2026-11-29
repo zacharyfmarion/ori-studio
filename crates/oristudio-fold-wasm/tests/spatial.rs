@@ -13,8 +13,9 @@
 //! - Turn over and Rotate turn a 3D state's home camera;
 //! - what needs flat paper refuses a 3D parent as `placed_parent`, a refusal
 //!   or, for a plain-value query, thrown: the compound tools, Adjust order,
-//!   the order chooser, Precrease, Divide line's landmarks and every tool's
-//!   query;
+//!   a compound fold's order chooser, the flat landmarks and every tool's
+//!   query (a precrease and a plane's landmarks are `spatial_precrease.rs`'s,
+//!   a plain fold's order chooser on a 3D parent `spatial_placements.rs`'s);
 //! - a refused 3D fold carries its own fixes: a stop that lies flat off the
 //!   table is offered only with `up`, and a fold that stands turns the other
 //!   way as far back, to 2ρ − target; what each fix stores lands;
@@ -372,10 +373,6 @@ fn what_needs_flat_paper_refuses_a_3d_parent() {
             "valley",
         ),
         (
-            json!({ "kind": "precrease", "line": line, "direction": "valley", "moving": [0.25, 0.1], "seed": { "scope": "all" }, "on": [0.25, 0.1] }),
-            "precrease",
-        ),
-        (
             json!({ "kind": "inside-reverse", "line": line, "moving": [0.25, 0.1], "seed": { "scope": "all" } }),
             "inside-reverse",
         ),
@@ -420,10 +417,10 @@ fn what_needs_flat_paper_refuses_a_3d_parent() {
     assert!(bridge.default_pinch_length(raised).is_ok());
 }
 
-/// Adjust order, the order chooser and the tools' queries need flat paper
-/// (D6; the order chooser's port to a plane's view is the next wave's): each
-/// refuses a 3D parent as `placed_parent`, naming what asked, and a call
-/// answering a plain value throws it.
+/// Adjust order, a compound fold's order chooser and the tools' queries
+/// need flat paper (D6): each refuses a 3D parent as `placed_parent`,
+/// naming what asked, and a call answering a plain value throws it. A plain
+/// fold's order chooser runs on a 3D parent (`spatial_placements.rs`).
 #[test]
 fn adjust_order_the_order_chooser_and_the_tools_queries_refuse_a_3d_parent() {
     let mut bridge = Bridge::new();
@@ -460,7 +457,7 @@ fn adjust_order_the_order_chooser_and_the_tools_queries_refuse_a_3d_parent() {
     let opened = json_of(&reorder::held_opening(&bridge, sheet).unwrap_or_else(|e| panic!("{e}")));
     assert_eq!(opened["status"], json!("ok"), "{opened}");
 
-    // The order chooser: a plain fold's placements, and a compound fold's orders.
+    // The order chooser: a compound fold's orders.
     let line = json!({ "via": "free", "through": [[0.0, 0.25], [1.0, 0.25]] });
     let valley = op(
         json!({ "kind": "valley", "line": line, "moving": [0.25, 0.1], "seed": { "scope": "all" }, "on": [0.25, 0.1] }),
@@ -468,17 +465,14 @@ fn adjust_order_the_order_chooser_and_the_tools_queries_refuse_a_3d_parent() {
     let reverse = op(
         json!({ "kind": "inside-reverse", "line": line, "moving": [0.25, 0.1], "seed": { "scope": "all" } }),
     );
-    let query = OrderQuery::default();
-    for (asked, named) in [(&valley, "valley"), (&reverse, "inside-reverse")] {
-        placed(
-            json_of(
-                &bridge
-                    .order_selection(raised, asked, &none, &query)
-                    .unwrap_or_else(|e| panic!("{e}")),
-            ),
-            named,
-        );
-    }
+    placed(
+        json_of(
+            &bridge
+                .order_selection(raised, &reverse, &none, &OrderQuery::default())
+                .unwrap_or_else(|e| panic!("{e}")),
+        ),
+        "inside-reverse",
+    );
 
     // The tools' queries.
     let answered = |answer: Result<Value, BridgeError>| answer.unwrap_or_else(|e| panic!("{e}"));

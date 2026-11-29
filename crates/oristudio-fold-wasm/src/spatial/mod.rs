@@ -24,13 +24,15 @@
 //!   path with the plain fold the engine names (`SpatialFold::as_plain`), at
 //!   the op's landing, outer or tucked, which is what the order chooser
 //!   searches for that op. A tuck short of a full turn is no fold
-//!   (`tuck_needs_full_turn`), as on a line.
+//!   (`tuck_needs_full_turn`), as on a line. A stored `moving` must lie on
+//!   the flap it turns (`standing`).
 //! - **A 3D parent** folds in 3D. The op must name its reference face; its
 //!   line comes from anchors read in that face's plane (a free line through
 //!   two sheet points, or a crease), never from the model frame or an axiom
-//!   yet. Turn over and Rotate turn its home camera; Import CP lands after
-//!   it with its `up`; everything else needs flat paper
-//!   (`placed_parent`, D6).
+//!   yet. It lands outer, or tucked only as the order chooser offers it
+//!   ([`placements`]). A precrease creases that plane (`precrease`). Turn
+//!   over and Rotate turn its home camera; Import CP lands after it with its
+//!   `up`; everything else needs flat paper (`placed_parent`, D6).
 //!
 //! Results are always normalised by the engine: a 3D result that lies flat
 //! is a flat `State`, re-based by `up` when the paper that stayed still lay
@@ -44,10 +46,21 @@
 //! angle the op then stores ([`CreaseTarget`]): its other direction turns the
 //! flap as far the other way, to 2ρ − target, and a stop ends part way from
 //! ρ toward the target.
+//!
+//! # Reach
+//!
+//! How far a located fold can turn each way, before it is made, is
+//! [`reach`]'s: the engine's `FoldParent::reach` on the wire, in the same
+//! terms.
 
 mod body;
+pub(crate) mod placements;
+mod precrease;
+pub mod reach;
+mod standing;
 
 pub use body::SpatialBody;
+pub(crate) use precrease::placed_precrease;
 
 use std::collections::BTreeMap;
 
@@ -203,50 +216,7 @@ pub(crate) fn flat_plan(
                     SpatialRefusal::TuckNeedsFullTurn { turn: turn.units() }.into(),
                 ));
             }
-            let direction = view_direction(parent, letter, op.on)?;
-            let resolved = along_line(
-                parent,
-                &op.along,
-                direction,
-                ActionKind::Fold,
-                choices.root.as_ref(),
-            )?;
-            let (plain, anchored) = match &resolved {
-                Resolved::Anchored { fold, .. } => {
-                    let anchored = parent.resolve_anchored(fold)?;
-                    (anchored.fold.clone(), Some(anchored))
-                }
-                Resolved::Plain { fold, .. } => (fold.clone(), None),
-                _ => {
-                    return Err(BridgeError::InvalidInput(
-                        "a valley or mountain folds along a line".to_string(),
-                    )
-                    .into());
-                }
-            };
-            let spatial = match op.on {
-                // The letter as the op names it, on its own reference face.
-                Some(on) => SpatialFold {
-                    on,
-                    line: plain.line,
-                    side: plain.side,
-                    letter,
-                    seed: plain.seed.clone(),
-                    placement: plain.placement.clone(),
-                    closure: plain.closure,
-                    turn,
-                    up: op.up.map(Into::into),
-                },
-                // Read on the root face, from the direction as seen.
-                None => SpatialFold::from_plain(parent, &plain, turn).ok_or_else(|| {
-                    Rejection::Refused(
-                        SpatialRefusal::Internal {
-                            message: "the root face has no inside point".to_string(),
-                        }
-                        .into(),
-                    )
-                })?,
-            };
+            let (resolved, spatial, anchored) = line_fold(parent, op, letter, choices, turn)?;
             Ok(FlatPlan {
                 resolved,
                 turned: Some((spatial, anchored)),
@@ -284,6 +254,65 @@ pub(crate) fn flat_plan(
     }
 }
 
+/// A valley or mountain op along a line on the flat `parent` as the 3D fold
+/// it makes by `turn`: today's resolution of its line, side and seed (an
+/// axiom's anchored resolution, whose movers the fold must move), and that
+/// fold read in the plane of its reference face, or on the root face from
+/// the direction as seen. Its landing is not read.
+pub(crate) fn line_fold(
+    parent: &State,
+    op: &PlainOp,
+    letter: Letter,
+    choices: &Choices,
+    turn: Turn,
+) -> Result<(Resolved, SpatialFold, Option<oristudio_fold::Resolved>), Rejection> {
+    let direction = view_direction(parent, letter, op.on)?;
+    let resolved = along_line(
+        parent,
+        &op.along,
+        direction,
+        ActionKind::Fold,
+        choices.root.as_ref(),
+    )?;
+    let (plain, anchored) = match &resolved {
+        Resolved::Anchored { fold, .. } => {
+            let anchored = parent.resolve_anchored(fold)?;
+            (anchored.fold.clone(), Some(anchored))
+        }
+        Resolved::Plain { fold, .. } => (fold.clone(), None),
+        _ => {
+            return Err(BridgeError::InvalidInput(
+                "a valley or mountain folds along a line".to_string(),
+            )
+            .into());
+        }
+    };
+    let spatial = match op.on {
+        // The letter as the op names it, on its own reference face.
+        Some(on) => SpatialFold {
+            on,
+            line: plain.line,
+            side: plain.side,
+            letter,
+            seed: plain.seed.clone(),
+            placement: plain.placement.clone(),
+            closure: plain.closure,
+            turn,
+            up: op.up.map(Into::into),
+        },
+        // Read on the root face, from the direction as seen.
+        None => SpatialFold::from_plain(parent, &plain, turn).ok_or_else(|| {
+            Rejection::Refused(
+                SpatialRefusal::Internal {
+                    message: "the root face has no inside point".to_string(),
+                }
+                .into(),
+            )
+        })?,
+    };
+    Ok((resolved, spatial, anchored))
+}
+
 /// Whether a valley or mountain op stops short of flat on the flat `parent`
 /// ([`FlatPlan::turned`]). Such a fold does not land, so it has no tuck
 /// landing, no layer-order chooser and no placement search (plan, "Setting
@@ -318,6 +347,7 @@ fn stands(parent: FoldParent<'_>, op: &PlainOp, target: i64) -> Result<SpatialFo
     let fold = parent
         .crease_fold(on, at, target)
         .map_err(|refused| Rejection::Refused(refused.into()))?;
+    standing::check_moving(parent, op, on, at)?;
     Ok(match op.up {
         Some(up) => fold.with_up(up.into()),
         None => fold,
@@ -333,16 +363,27 @@ pub(crate) fn fold(
     letter: Letter,
     spatial: &SpatialFold,
 ) -> Result<SpatialFolded, Refusal> {
-    parent.fold(spatial).map_err(|refused| {
-        let mut refusal = Refusal::from(refused);
-        if let (Some(angle), LineInput::Crease { at }) = (op.angle, &op.along.line) {
-            let units = (angle * f64::from(FoldAngle::UNITS_PER_DEGREE)).round() as i64;
-            if let Some(from) = standing_angle(state, *at) {
-                name_targets(&mut refusal, from, sign_of(letter) * units);
-            }
+    parent
+        .fold(spatial)
+        .map_err(|refused| refusal_of(state, op, letter, refused))
+}
+
+/// A 3D fold's refusal on the wire, the fixes of a fold that stands naming
+/// the angle the op then stores.
+fn refusal_of(
+    state: StateRef<'_>,
+    op: &PlainOp,
+    letter: Letter,
+    refused: oristudio_fold::SpatialRefused,
+) -> Refusal {
+    let mut refusal = Refusal::from(refused);
+    if let (Some(angle), LineInput::Crease { at }) = (op.angle, &op.along.line) {
+        let units = (angle * f64::from(FoldAngle::UNITS_PER_DEGREE)).round() as i64;
+        if let Some(from) = standing_angle(state, *at) {
+            name_targets(&mut refusal, from, sign_of(letter) * units);
         }
-        refusal
-    })
+    }
+    refusal
 }
 
 /// The signed angle (1e-7° units) of the crease through the sheet point
@@ -389,7 +430,8 @@ fn crease_target(units: i64, from: i64) -> CreaseTarget {
 }
 
 /// A valley or mountain op on the 3D `parent` (see the module docs): the 3D
-/// fold it names, in the plane of its reference face. Its choices were
+/// fold it names, in the plane of its reference face, landing outer; its
+/// `landing` is [`placements::land_placed`]'s to read. Its choices were
 /// checked before.
 pub(crate) fn placed_fold(
     parent: &SpatialState,
@@ -407,10 +449,8 @@ pub(crate) fn placed_fold(
         .ok_or(BridgeRefusal::PlacedParent { op: kind })
         .map_err(Rejection::from)?;
     finite_point("on", on)?;
-    // A tuck at targets is the compound tuck's, on flat paper only.
-    if let FoldLanding::Against { .. } = op.along.landing {
-        return Err(BridgeRefusal::PlacedParent { op: kind }.into());
-    }
+    // The landing is the order chooser's (`placements`): the fold here
+    // lands outer.
     let turn = match turned(op, letter)? {
         Turned::To(target) => return stands(FoldParent::Spatial(parent), op, target),
         Turned::By(turn) => turn,

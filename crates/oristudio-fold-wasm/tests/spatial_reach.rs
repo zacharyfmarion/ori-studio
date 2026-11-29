@@ -1,0 +1,807 @@
+//! The reach each way across the bridge, natively
+//! (`implementation-plans/fold-3d-folds.md`, "Setting the angle", "Motion
+//! (D1′)", "The detent"), and what a fold that stands stores
+//! (`crate::spatial::standing`), with ops spelled as the document stores them
+//! and read as the bridge reads one from JavaScript.
+//!
+//! What holds:
+//!
+//! - on a flat parent a fold along a line turns the whole half turn each
+//!   way, whatever angle and landing the op stores and whichever kind it is;
+//! - a standing flap leant over the base stops one unit short of 135°, at a
+//!   turn of 45° less one unit, with the faces in the way and the angle the
+//!   op stores (134.9999999°); the fold by the limit lands, one unit past it
+//!   is refused there, and the other way's limit lands too;
+//! - carried paper meeting paper face on stops on its unit, 135° exactly,
+//!   and the fold by it lands;
+//! - paper hinged on the line met at the hinges' own limit is no stop: the
+//!   limit is the extent, which lands, and one unit past it is refused;
+//! - a way that cannot fold carries its refusal, the other way its reach;
+//! - a crease folded flat has no room its own way, and swings round the
+//!   other way to a whole turn less one unit, which lands folded flat;
+//! - a fold that stands refuses a stored `moving` off the flap it turns,
+//!   applied, asked its orders or asked its reach, and lands with one on it;
+//! - set to 0° it does Unfold's work on a 3D state, and set to 180° Refold's,
+//!   which a 3D parent refuses as `placed_parent`; what it moves is the flap
+//!   at `on` and what its closure takes, which Unfold reaches with a seed
+//!   naming those flaps.
+
+#![cfg(not(target_arch = "wasm32"))]
+
+use oristudio_fold::FaceId;
+use oristudio_fold::reversal::StateRef;
+use oristudio_fold_wasm::bridge::Bridge;
+use oristudio_fold_wasm::keys::op_from_json;
+use oristudio_fold_wasm::order_selection::OrderQuery;
+use oristudio_fold_wasm::wire::{BridgeError, Choices, Op, Outcome, Paper, Point};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+fn op(value: Value) -> Op {
+    op_from_json(value.clone()).unwrap_or_else(|e| panic!("op {value}: {e}"))
+}
+
+fn json_of(value: &impl Serialize) -> Value {
+    serde_json::to_value(value).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn square(bridge: &mut Bridge) -> u32 {
+    let paper: Paper = serde_json::from_value(json!({ "shape": { "kind": "square" } }))
+        .unwrap_or_else(|e| panic!("{e}"));
+    match bridge.sheet(&paper) {
+        Outcome::Ok(made) => made.state,
+        Outcome::Refused(r) => panic!("{:?}", r.refusal),
+    }
+}
+
+fn applied(bridge: &mut Bridge, state: u32, step: &Value) -> Result<Value, BridgeError> {
+    bridge
+        .apply(state, &op(step.clone()), &Choices::default())
+        .map(|outcome| json_of(&outcome))
+}
+
+fn land(bridge: &mut Bridge, state: u32, step: Value) -> u32 {
+    match bridge.apply(state, &op(step.clone()), &Choices::default()) {
+        Ok(Outcome::Ok(applied)) => applied.state,
+        Ok(Outcome::Refused(r)) => panic!("{step} refused: {}", json_of(&r)),
+        Err(e) => panic!("{step}: {e}"),
+    }
+}
+
+fn refused(bridge: &mut Bridge, state: u32, step: Value) -> Value {
+    match bridge.apply(state, &op(step.clone()), &Choices::default()) {
+        Ok(Outcome::Refused(r)) => json_of(&r),
+        Ok(Outcome::Ok(applied)) => panic!("{step} landed: {}", json_of(&applied)),
+        Err(e) => panic!("{step}: {e}"),
+    }
+}
+
+fn reach(bridge: &Bridge, state: u32, step: &Value) -> Value {
+    json_of(
+        &bridge
+            .reach(state, &op(step.clone()), &Choices::default())
+            .unwrap_or_else(|e| panic!("{step}: {e}")),
+    )
+}
+
+fn keys(bridge: &Bridge, state: u32) -> Vec<String> {
+    let mut keys = bridge
+        .canonical_keys(state)
+        .unwrap_or_else(|e| panic!("{e}"));
+    keys.sort_unstable();
+    keys
+}
+
+/// The face of a held state strictly containing the sheet point.
+fn face(bridge: &Bridge, state: u32, p: Point) -> FaceId {
+    let found = match bridge.state(state).unwrap_or_else(|e| panic!("{e}")) {
+        StateRef::Flat(flat) => flat.face_at(p),
+        StateRef::Spatial(spatial) => spatial.face_at(p),
+    };
+    found.unwrap_or_else(|| panic!("no face at {p:?}"))
+}
+
+/// A valley along the vertical line `x` through these two heights, with
+/// these 3D fields.
+fn along(x: f64, [low, high]: [f64; 2], moving: [f64; 2], extra: Value) -> Value {
+    let mut step = json!({
+        "kind": "valley",
+        "line": { "via": "free", "through": [[x, low], [x, high]] },
+        "moving": moving,
+        "seed": { "scope": "all" }
+    });
+    if let (Some(step), Some(extra)) = (step.as_object_mut(), extra.as_object()) {
+        step.extend(extra.clone());
+    }
+    step
+}
+
+/// The fold that stands along the crease through `at`, the flap at `on` set
+/// to `angle` of `kind`.
+fn stands(kind: &str, at: [f64; 2], on: [f64; 2], angle: f64) -> Value {
+    json!({
+        "kind": kind,
+        "line": { "via": "crease", "at": at },
+        "seed": { "scope": "all" },
+        "angle": angle,
+        "on": on
+    })
+}
+
+/// A way's reach that nothing stops, a turn of `units` either way.
+fn whole(units: u64) -> Value {
+    json!({ "status": "ok", "extent": units, "limit": units, "stop": null })
+}
+
+const HALF_TURN: u64 = 1_800_000_000;
+
+/// On flat paper every face lies in a plane through the line, so nothing is
+/// ever in the way: the whole half turn each way. The reach is the located
+/// line's, so the angle the op stores, a tuck's landing and the op's own
+/// kind do not change it.
+#[test]
+fn a_flat_parents_fold_turns_the_whole_half_turn_each_way() {
+    let mut bridge = Bridge::new();
+    let sheet = square(&mut bridge);
+    let book = along(0.5, [0.0, 1.0], [0.75, 0.5], json!({}));
+    let expected =
+        json!({ "status": "ok", "valley": whole(HALF_TURN), "mountain": whole(HALF_TURN) });
+    assert_eq!(reach(&bridge, sheet, &book), expected);
+    let mut asked = along(
+        0.5,
+        [0.0, 1.0],
+        [0.75, 0.5],
+        json!({ "angle": 45.0, "on": [0.75, 0.5] }),
+    );
+    assert_eq!(reach(&bridge, sheet, &asked), expected, "{asked}");
+    asked["kind"] = json!("mountain");
+    assert_eq!(reach(&bridge, sheet, &asked), expected, "{asked}");
+
+    // A tuck's landing is set aside: folded flat, the strip beyond y = 0.8
+    // of the bottom strip folded over could tuck, and its reach is the line's.
+    let folded = land(
+        &mut bridge,
+        sheet,
+        json!({
+            "kind": "valley",
+            "line": { "via": "free", "through": [[0.0, 0.35], [1.0, 0.35]] },
+            "moving": [0.5, 0.1],
+            "seed": { "scope": "all" }
+        }),
+    );
+    let tucked = json!({
+        "kind": "valley",
+        "line": { "via": "free", "through": [[0.0, 0.8], [1.0, 0.8]] },
+        "moving": [0.5, 0.9],
+        "seed": { "scope": "all" },
+        "landing": { "kind": "against", "targets": [[0.5, 0.175]] }
+    });
+    let outer = json!({
+        "kind": "valley",
+        "line": { "via": "free", "through": [[0.0, 0.8], [1.0, 0.8]] },
+        "moving": [0.5, 0.9],
+        "seed": { "scope": "all" }
+    });
+    assert_eq!(
+        reach(&bridge, folded, &tucked),
+        reach(&bridge, folded, &outer)
+    );
+    assert_eq!(reach(&bridge, folded, &outer)["valley"], whole(HALF_TURN));
+}
+
+/// The square with the left quarter folded flat, the right quarter raised
+/// to 90° and that flap's outer half folded in by 90° in its own plane: the
+/// state `tests/spatial.rs` leans over the base.
+fn edged(bridge: &mut Bridge) -> u32 {
+    let sheet = square(bridge);
+    let quartered = land(
+        bridge,
+        sheet,
+        along(0.25, [0.0, 1.0], [0.1, 0.5], json!({})),
+    );
+    let standing = land(
+        bridge,
+        quartered,
+        along(
+            0.75,
+            [0.0, 1.0],
+            [0.9, 0.5],
+            json!({ "angle": 90.0, "on": [0.9, 0.5] }),
+        ),
+    );
+    land(
+        bridge,
+        standing,
+        along(
+            0.875,
+            [0.2, 0.8],
+            [0.95, 0.5],
+            json!({ "angle": 90.0, "on": [0.8, 0.5] }),
+        ),
+    )
+}
+
+/// The flap standing at 90°, leant over the base: its folded-in half meets
+/// the base when the flap stands at 135°, a turn of 45°. That stop is not
+/// face on, so the fold goes one unit short of it (plan, "The detent"):
+/// 449_999_999, which the op stores as 134.9999999°. The other way swings
+/// the flap through flat to a mountain folded flat with nothing in the way,
+/// 270°. The answer is the same whatever angle the op stores, and it agrees
+/// with the fold: the limit lands each way, and one unit past the valley's
+/// limit is refused at its stop.
+#[test]
+fn a_standing_flap_leant_over_the_base_stops_one_unit_short_of_135() {
+    let mut bridge = Bridge::new();
+    let edged = edged(&mut bridge);
+    let tip = face(&bridge, edged, [0.95, 0.5]);
+    let crease = [0.75, 0.5];
+    let on = [0.8, 0.5];
+    let answer = reach(&bridge, edged, &stands("valley", crease, on, 150.0));
+    let valley = |angle: f64| json!({ "kind": "valley", "angle": angle });
+    let mountain = |angle: f64| json!({ "kind": "mountain", "angle": angle });
+    assert_eq!(answer["status"], json!("ok"), "{answer}");
+    assert_eq!(answer["standing"], valley(90.0));
+    let leant = &answer["valley"];
+    assert_eq!(
+        leant,
+        &json!({
+            "status": "ok",
+            "extent": 900_000_000,
+            "limit": 449_999_999,
+            "stop": {
+                "detent": 449_999_999,
+                "code": "fold_sweeps_through_paper",
+                "faces": leant["stop"]["faces"],
+                "to": valley(134.9999999)
+            },
+            "to": { "extent": valley(180.0), "limit": valley(134.9999999) }
+        }),
+        "{answer}"
+    );
+    // The moving face is the flap's folded-in tip; the face in its way is
+    // the base's, which the refused fold names too.
+    assert_eq!(leant["stop"]["faces"][0], json!(tip), "{answer}");
+    let in_the_way = leant["stop"]["faces"][1].clone();
+    assert_eq!(
+        answer["mountain"],
+        json!({
+            "status": "ok",
+            "extent": 2_700_000_000u64,
+            "limit": 2_700_000_000u64,
+            "stop": null,
+            "to": { "extent": mountain(180.0), "limit": mountain(180.0) }
+        }),
+        "{answer}"
+    );
+    for asked in [
+        stands("valley", crease, on, 180.0),
+        stands("valley", crease, on, 90.0),
+        stands("mountain", crease, on, 30.0),
+    ] {
+        assert_eq!(reach(&bridge, edged, &asked), answer, "{asked}");
+    }
+
+    // The fold agrees: the limit each way lands; one unit past the valley's
+    // is refused at the stop, naming the same faces.
+    land(
+        &mut bridge,
+        edged,
+        stands("valley", crease, on, 134.9999999),
+    );
+    land(&mut bridge, edged, stands("mountain", crease, on, 180.0));
+    let past = refused(&mut bridge, edged, stands("valley", crease, on, 135.0));
+    assert_eq!(
+        past["refusal"],
+        json!({ "code": "fold_sweeps_through_paper", "turn": 449_999_999 }),
+        "{past}"
+    );
+    let named = past["faces"].as_array().cloned().unwrap_or_default();
+    assert!(
+        named.contains(&json!(tip)) && named.contains(&in_the_way),
+        "{past}"
+    );
+}
+
+/// The square with its right half raised 90° (A), and on A the paper beyond
+/// sheet x = 0.75 (B) turned 135° toward A's front: B lies in the plane
+/// z = x − 0.25, through the table line x = 0.25 (the engine's leaning strip,
+/// `oristudio-fold/tests/spatial_fold.rs`, on the square).
+fn leaning(bridge: &mut Bridge) -> u32 {
+    let sheet = square(bridge);
+    let a = land(
+        bridge,
+        sheet,
+        along(
+            0.5,
+            [0.0, 1.0],
+            [0.75, 0.5],
+            json!({ "angle": 90.0, "on": [0.75, 0.5] }),
+        ),
+    );
+    land(
+        bridge,
+        a,
+        along(
+            0.75,
+            [0.2, 0.8],
+            [0.9, 0.5],
+            json!({ "angle": 135.0, "on": [0.6, 0.5] }),
+        ),
+    )
+}
+
+/// Turning the table beyond x = 0.25 up carries A and B. B, at 45° from the
+/// table's moving side, comes to lie on the paper that stays after a turn of
+/// 135°: a face-on stop, whose detent is the coplanar moment to the nearest
+/// unit, so 135° stays 1_350_000_000 (plan, "The detent"). The fold by it
+/// lands, one unit past it is refused there; the mountain way is clear.
+#[test]
+fn a_face_on_stop_at_135_stays_on_its_unit() {
+    let mut bridge = Bridge::new();
+    let leaning = leaning(&mut bridge);
+    let up = |angle: Option<f64>| {
+        let mut step = along(0.25, [0.0, 1.0], [0.4, 0.5], json!({ "on": [0.4, 0.5] }));
+        if let Some(angle) = angle {
+            step["angle"] = json!(angle);
+        }
+        step
+    };
+    let (b, staying) = (
+        face(&bridge, leaning, [0.9, 0.5]),
+        face(&bridge, leaning, [0.1, 0.5]),
+    );
+    let answer = reach(&bridge, leaning, &up(None));
+    assert_eq!(
+        answer,
+        json!({
+            "status": "ok",
+            "valley": {
+                "status": "ok",
+                "extent": HALF_TURN,
+                "limit": 1_350_000_000,
+                "stop": {
+                    "detent": 1_350_000_000,
+                    "code": "fold_sweeps_through_paper",
+                    "faces": [b, staying]
+                }
+            },
+            "mountain": whole(HALF_TURN)
+        }),
+        "{answer}"
+    );
+    let landed = land(&mut bridge, leaning, up(Some(135.0)));
+    assert_eq!(
+        json_of(&bridge.summary(landed).unwrap_or_else(|e| panic!("{e}")))["spatial"],
+        json!(true)
+    );
+    let past = refused(&mut bridge, leaning, up(Some(135.0000001)));
+    assert_eq!(
+        past["refusal"],
+        json!({ "code": "fold_sweeps_through_paper", "turn": 1_350_000_000 }),
+        "{past}"
+    );
+    assert!(
+        past["fixes"].as_array().is_some_and(
+            |fixes| fixes.contains(&json!({ "fix": "stop_at", "turn": 1_350_000_000 }))
+        ),
+        "{past}"
+    );
+}
+
+/// Paper hinged on the line and standing in the sweep meets the moving paper
+/// at the hinges' own limit: the left half folded toward the right half
+/// standing at 90°. A meeting at the extent is the landing's, not a stop, so
+/// the limit is the extent and the reach names nothing in the way. The fold
+/// by it lands (flat, off the table, so with `up`); one unit past it is
+/// refused where the paper meets.
+#[test]
+fn a_way_that_meets_paper_at_its_extent_has_the_extent_as_its_limit() {
+    let mut bridge = Bridge::new();
+    let sheet = square(&mut bridge);
+    let raised = land(
+        &mut bridge,
+        sheet,
+        along(
+            0.5,
+            [0.0, 1.0],
+            [0.75, 0.5],
+            json!({ "angle": 90.0, "on": [0.75, 0.5] }),
+        ),
+    );
+    let toward = |extra: Value| {
+        let mut step = along(0.5, [0.0, 1.0], [0.25, 0.5], json!({ "on": [0.25, 0.5] }));
+        if let (Some(step), Some(extra)) = (step.as_object_mut(), extra.as_object()) {
+            step.extend(extra.clone());
+        }
+        step
+    };
+    assert_eq!(
+        reach(&bridge, raised, &toward(json!({}))),
+        json!({ "status": "ok", "valley": whole(900_000_000), "mountain": whole(2_700_000_000) })
+    );
+    land(
+        &mut bridge,
+        raised,
+        toward(json!({ "angle": 90.0, "up": "front" })),
+    );
+    let past = refused(
+        &mut bridge,
+        raised,
+        toward(json!({ "angle": 90.0000001, "up": "front" })),
+    );
+    assert_eq!(
+        past["refusal"],
+        json!({ "code": "fold_sweeps_through_paper", "turn": 900_000_000 }),
+        "{past}"
+    );
+}
+
+/// A way whose paper cannot fold at all carries its refusal, with its fixes,
+/// beside the other way's reach: the top layer of the book fold folded down
+/// would take the layer under it along, which a closure of `refuse` refuses;
+/// folded up it turns the whole half turn. The refusal is the one the fold
+/// gives. Paper held by a crease off the line is refused both ways.
+#[test]
+fn a_way_that_cannot_fold_carries_its_refusal() {
+    let mut bridge = Bridge::new();
+    let sheet = square(&mut bridge);
+    let book = land(
+        &mut bridge,
+        sheet,
+        along(0.5, [0.0, 1.0], [0.75, 0.5], json!({})),
+    );
+    let top = |kind: &str| {
+        json!({
+            "kind": kind,
+            "line": { "via": "free", "through": [[0.25, 0.0], [0.25, 1.0]] },
+            "seed": { "scope": "flaps", "at": [[0.9, 0.5]] },
+            "closure": "refuse"
+        })
+    };
+    let answer = reach(&bridge, book, &top("valley"));
+    assert_eq!(answer["valley"], whole(HALF_TURN), "{answer}");
+    let down = &answer["mountain"];
+    assert_eq!(down["status"], json!("refused"), "{answer}");
+    assert_eq!(down["refusal"]["code"], json!("closure_adds_flaps"));
+    assert_eq!(down["fixes"][0]["fix"], json!("include_flaps"), "{answer}");
+    assert_eq!(reach(&bridge, book, &top("mountain")), answer);
+    // The fold's own refusal, whose fixes add the other direction: the
+    // reach answers that as the other way.
+    let folded = refused(&mut bridge, book, top("mountain"));
+    assert_eq!(folded["refusal"], down["refusal"], "{folded}");
+    assert_eq!(
+        folded["fixes"],
+        json!([down["fixes"][0], { "fix": "opposite_direction" }]),
+        "{folded}"
+    );
+
+    // Across the raised half low down, its free edge moving: still joined
+    // to the base along its whole edge, so held, either way.
+    let raised = land(
+        &mut bridge,
+        sheet,
+        along(
+            0.5,
+            [0.0, 1.0],
+            [0.75, 0.5],
+            json!({ "angle": 90.0, "on": [0.75, 0.5] }),
+        ),
+    );
+    let across = json!({
+        "kind": "valley",
+        "line": { "via": "free", "through": [[0.5, 0.5], [1.0, 0.5]] },
+        "moving": [0.75, 0.9],
+        "seed": { "scope": "all" },
+        "on": [0.75, 0.25]
+    });
+    let held = reach(&bridge, raised, &across);
+    assert_eq!(held["status"], json!("ok"), "{held}");
+    for way in ["valley", "mountain"] {
+        assert_eq!(held[way]["status"], json!("refused"), "{held}");
+        assert_eq!(held[way]["refusal"]["code"], json!("fold_paper_held"));
+        assert!(
+            held[way]["edges"]
+                .as_array()
+                .is_some_and(|edges| !edges.is_empty()),
+            "{held}"
+        );
+    }
+}
+
+/// A crease folded flat cannot turn further its own way: no room, and the
+/// angle it stores there is where it stands. The other way unfolds it and
+/// swings it on round under the paper, a whole turn less one unit. The
+/// whole answer is refused when the crease is not there, and a fold along
+/// a crease with no `on`, or an op that does not turn, is the caller's
+/// mistake.
+#[test]
+fn a_crease_folded_flat_has_no_room_its_own_way() {
+    let mut bridge = Bridge::new();
+    let sheet = square(&mut bridge);
+    let book = land(
+        &mut bridge,
+        sheet,
+        along(0.5, [0.0, 1.0], [0.75, 0.5], json!({})),
+    );
+    let answer = reach(
+        &bridge,
+        book,
+        &stands("valley", [0.5, 0.5], [0.75, 0.5], 180.0),
+    );
+    let valley = json!({ "kind": "valley", "angle": 180.0 });
+    let under = json!({ "kind": "mountain", "angle": 179.9999999 });
+    assert_eq!(
+        answer,
+        json!({
+            "status": "ok",
+            "standing": valley,
+            "valley": {
+                "status": "ok", "extent": 0, "limit": 0, "stop": null,
+                "to": { "extent": valley, "limit": valley }
+            },
+            "mountain": {
+                "status": "ok", "extent": 3_599_999_999u64, "limit": 3_599_999_999u64, "stop": null,
+                "to": { "extent": under, "limit": under }
+            }
+        }),
+        "{answer}"
+    );
+    // The other way's limit lands, folded flat under the paper by Edit's
+    // flat snap; a mountain at 180° is a whole turn away, which no turn is.
+    let swung = applied(
+        &mut bridge,
+        book,
+        &stands("mountain", [0.5, 0.5], [0.75, 0.5], 179.9999999),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        swung["spatial"]["hinges"][0]["to"],
+        json!(-1_800_000_000),
+        "{swung}"
+    );
+    let whole_turn = refused(
+        &mut bridge,
+        book,
+        stands("mountain", [0.5, 0.5], [0.75, 0.5], 180.0),
+    );
+    assert_eq!(
+        whole_turn["refusal"],
+        json!({ "code": "invalid_turn", "units": -3_600_000_000i64 })
+    );
+
+    let nowhere = reach(
+        &bridge,
+        book,
+        &stands("valley", [0.3, 0.5], [0.75, 0.5], 90.0),
+    );
+    assert_eq!(
+        nowhere,
+        json!({ "status": "refused", "refusal": { "code": "crease_not_found", "point": [0.3, 0.5] },
+                "fixes": [], "faces": [], "vertices": [] }),
+        "{nowhere}"
+    );
+    let mut no_on = stands("valley", [0.5, 0.5], [0.75, 0.5], 90.0);
+    no_on.as_object_mut().map(|step| step.remove("on"));
+    let thrown = bridge.reach(book, &op(no_on), &Choices::default()).err();
+    assert_eq!(
+        thrown.as_ref().map(BridgeError::code),
+        Some("invalid_input")
+    );
+    let turn = op(json!({ "kind": "turn", "axis": "vertical" }));
+    let thrown = bridge.reach(book, &turn, &Choices::default()).err();
+    assert_eq!(
+        thrown.as_ref().map(BridgeError::code),
+        Some("invalid_input")
+    );
+}
+
+/// A fold that stands turns the flap at `on`, whatever its stored `moving`
+/// says (#676, plan issue 4): a `moving` on the other side of the crease is
+/// the caller's mistake, thrown as `invalid_input` by the fold, its order
+/// chooser and its reach alike, on a 3D parent and on a flat one; a `moving`
+/// inside the flap lands what no `moving` lands.
+#[test]
+fn a_fold_that_stands_refuses_a_moving_off_the_flap_it_turns() {
+    let mut bridge = Bridge::new();
+    let sheet = square(&mut bridge);
+    let raised = land(
+        &mut bridge,
+        sheet,
+        along(
+            0.5,
+            [0.0, 1.0],
+            [0.75, 0.5],
+            json!({ "angle": 90.0, "on": [0.75, 0.5] }),
+        ),
+    );
+    let precreased = land(
+        &mut bridge,
+        sheet,
+        json!({
+            "kind": "precrease",
+            "line": { "via": "free", "through": [[0.5, 0.0], [0.5, 1.0]] },
+            "direction": "valley",
+            "moving": [0.75, 0.5],
+            "seed": { "scope": "all" }
+        }),
+    );
+    let with_moving = |moving: [f64; 2], angle: f64| {
+        let mut step = stands("valley", [0.5, 0.5], [0.75, 0.5], angle);
+        step["moving"] = json!(moving);
+        step
+    };
+    for (state, angle) in [
+        (raised, 180.0),
+        (raised, 45.0),
+        (precreased, 180.0),
+        (precreased, 90.0),
+    ] {
+        let case = format!("state {state} at {angle}°");
+        let other_side = with_moving([0.25, 0.5], angle);
+        let thrown = applied(&mut bridge, state, &other_side).err();
+        assert_eq!(
+            thrown.as_ref().map(BridgeError::code),
+            Some("invalid_input"),
+            "{case}: {thrown:?}"
+        );
+        assert!(
+            thrown.is_some_and(|e| e.to_string().contains("`moving`")),
+            "{case}"
+        );
+        let thrown = bridge
+            .reach(state, &op(other_side.clone()), &Choices::default())
+            .err();
+        assert_eq!(
+            thrown.as_ref().map(BridgeError::code),
+            Some("invalid_input"),
+            "{case}"
+        );
+        // On the flap, or none: the same state.
+        let on_flap = land(&mut bridge, state, with_moving([0.9, 0.5], angle));
+        let without = land(
+            &mut bridge,
+            state,
+            stands("valley", [0.5, 0.5], [0.75, 0.5], angle),
+        );
+        assert_eq!(keys(&bridge, on_flap), keys(&bridge, without), "{case}");
+    }
+    // Its order chooser, on flat paper, reads it the same way.
+    let thrown = bridge
+        .order_selection(
+            precreased,
+            &op(with_moving([0.25, 0.5], 180.0)),
+            &Choices::default(),
+            &OrderQuery::default(),
+        )
+        .err();
+    assert_eq!(
+        thrown.as_ref().map(BridgeError::code),
+        Some("invalid_input")
+    );
+}
+
+/// Unfold and Refold refuse a 3D parent (`placed_parent`), and a fold that
+/// stands does their work there: set to 0° it unfolds a folded crease's
+/// flap, and set to 180° it refolds a precrease, landing what Unfold or
+/// Refold on the flat state, then the same raise, lands, `fs1` and all.
+#[test]
+fn a_fold_that_stands_unfolds_and_refolds_on_a_3d_state() {
+    let mut bridge = Bridge::new();
+    let sheet = square(&mut bridge);
+    // The left strip raised about x = 0.4, beside the quarter.
+    let raise = along(
+        0.4,
+        [0.0, 1.0],
+        [0.1, 0.5],
+        json!({ "angle": 90.0, "on": [0.1, 0.5] }),
+    );
+    let crease = [0.75, 0.5];
+
+    // Unfold: the right quarter folded flat, unfolded.
+    let quarter = land(
+        &mut bridge,
+        sheet,
+        along(0.75, [0.0, 1.0], [0.9, 0.5], json!({})),
+    );
+    let unfold = json!({
+        "kind": "unfold", "crease": crease, "direction": "valley",
+        "seed": { "scope": "depth", "at": [0.6, 0.5], "layers": 1 }
+    });
+    let unfolded = land(&mut bridge, quarter, unfold.clone());
+    let flat_first = land(&mut bridge, unfolded, raise.clone());
+    let placed = land(&mut bridge, quarter, raise.clone());
+    let refusal = refused(&mut bridge, placed, unfold);
+    assert_eq!(
+        refusal["refusal"],
+        json!({ "code": "placed_parent", "op": "unfold" })
+    );
+    let opened = land(
+        &mut bridge,
+        placed,
+        stands("valley", crease, [0.9, 0.5], 0.0),
+    );
+    assert_eq!(keys(&bridge, opened), keys(&bridge, flat_first));
+    assert!(keys(&bridge, opened).iter().any(|k| k.ends_with(":Fv")));
+
+    // Refold: the right quarter precreased, refolded.
+    let precreased = land(
+        &mut bridge,
+        sheet,
+        json!({
+            "kind": "precrease",
+            "line": { "via": "free", "through": [[0.75, 0.0], [0.75, 1.0]] },
+            "direction": "valley",
+            "moving": [0.9, 0.5],
+            "seed": { "scope": "all" }
+        }),
+    );
+    let refold = json!({
+        "kind": "refold", "crease": crease, "direction": "valley",
+        "moving": [0.9, 0.5], "seed": { "scope": "all" }
+    });
+    let refolded = land(&mut bridge, precreased, refold.clone());
+    let flat_first = land(&mut bridge, refolded, raise.clone());
+    let placed = land(&mut bridge, precreased, raise);
+    let refusal = refused(&mut bridge, placed, refold);
+    assert_eq!(
+        refusal["refusal"],
+        json!({ "code": "placed_parent", "op": "refold" })
+    );
+    let closed = land(
+        &mut bridge,
+        placed,
+        stands("valley", crease, [0.9, 0.5], 180.0),
+    );
+    assert_eq!(keys(&bridge, closed), keys(&bridge, flat_first));
+}
+
+/// What a fold that stands moves is the flap at `on` and what its closure
+/// takes along (`FoldParent::crease_fold`), not Unfold's seed. With the book
+/// fold's two layers folded again at x = 0.25 (flat paper here: at a full
+/// turn a fold that stands lands what its 3D fold lands, the engine's
+/// equivalence), the outer layer's flap unfolds alone, which is Unfold with
+/// a seed naming that flap; the inner layer's takes the outer along, which
+/// is Unfold with a seed naming both. A crease that is not the hinge of the
+/// flap at `on` is refused.
+#[test]
+fn a_fold_that_stands_moves_the_flap_at_on_and_its_closure() {
+    let mut bridge = Bridge::new();
+    let sheet = square(&mut bridge);
+    let book = land(
+        &mut bridge,
+        sheet,
+        along(0.5, [0.0, 1.0], [0.75, 0.5], json!({})),
+    );
+    let both = land(
+        &mut bridge,
+        book,
+        along(0.25, [0.0, 1.0], [0.1, 0.5], json!({})),
+    );
+    let (outer, inner) = (([0.1, 0.5], [0.25, 0.5]), ([0.9, 0.5], [0.75, 0.5]));
+    let unfold = |at: Value| {
+        json!({
+            "kind": "unfold", "crease": [0.25, 0.5], "direction": "valley",
+            "seed": { "scope": "flaps", "at": at }
+        })
+    };
+    for ((on, crease), seed) in [
+        (outer, json!([[0.1, 0.5]])),
+        (inner, json!([[0.1, 0.5], [0.9, 0.5]])),
+    ] {
+        let by_unfold = land(&mut bridge, both, unfold(seed.clone()));
+        let standing = land(&mut bridge, both, stands("valley", crease, on, 0.0));
+        assert_eq!(
+            keys(&bridge, standing),
+            keys(&bridge, by_unfold),
+            "{on:?}, {seed}"
+        );
+    }
+    for (on, crease) in [(outer.0, inner.1), (inner.0, outer.1)] {
+        let refusal = refused(&mut bridge, both, stands("valley", crease, on, 0.0));
+        assert_eq!(
+            refusal["refusal"]["code"],
+            json!("crease_not_hinge"),
+            "{on:?} {crease:?}: {refusal}"
+        );
+    }
+}

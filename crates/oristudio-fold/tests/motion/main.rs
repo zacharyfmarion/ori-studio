@@ -23,6 +23,7 @@ mod compare;
 mod geometry;
 mod oracle;
 mod real;
+mod sheets;
 mod synth;
 
 use std::collections::BTreeMap;
@@ -157,6 +158,53 @@ fn synthetic_motions_agree_with_sampling() {
             "{}",
             tally.summary()
         );
+    }
+}
+
+/// A pair held back to be judged per sheet still stops the fold where it
+/// crosses elsewhere (the motion's "Sliding is per sheet"): its planes
+/// coincide over a stretch of the turn, so its runs in their plane wait for
+/// every pair of its sheets, but a crossing outside every stretch, by the
+/// walk or face on at an instant, is its own, and stops the fold as any
+/// pair's does. These are the in-plane motions of the full campaign whose
+/// first crossing is such a pair's, in the band the campaign drew each in,
+/// each agreeing with sampling.
+#[test]
+fn a_pair_held_back_for_its_sheets_still_stops_the_fold_where_it_crosses_elsewhere() {
+    let family = FAMILIES
+        .iter()
+        .position(|&f| f == Family::InPlane)
+        .expect("the in-plane family") as u64;
+    let cases = [
+        (1610, "near-exact", COMPARE),
+        (1129, "Fold's band", FOLD),
+        (1249, "Fold's band", FOLD),
+        (1458, "Fold's band", FOLD),
+        (1553, "Fold's band", FOLD),
+    ];
+    for (i, band, tol) in cases {
+        let label = format!("{band} InPlane {i}");
+        let motion = synth::motion(Family::InPlane, (family + 1) * 1_000_003 + i);
+        let traced = trace(&motion, &tol).unwrap_or_else(|e| panic!("{label}: {e}"));
+        let crossing = traced
+            .verdict
+            .crossing
+            .clone()
+            .unwrap_or_else(|| panic!("{label}: no crossing"));
+        let elsewhere = |stretches: &[[f64; 2]]| {
+            stretches
+                .iter()
+                .all(|s| crossing.angle < s[0] - tol.angle || crossing.angle > s[1] + tol.angle)
+        };
+        let held = crossing.pairs.iter().any(|pair| {
+            traced.pairs.iter().any(|p| {
+                (p.moving, p.stationary) == (pair.moving, pair.stationary)
+                    && !p.in_plane.is_empty()
+                    && elsewhere(&p.in_plane)
+            })
+        });
+        assert!(held, "{label}: {crossing:?}");
+        assert_samples_agree_in(&motion, &label, &tol);
     }
 }
 

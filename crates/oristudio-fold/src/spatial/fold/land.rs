@@ -27,8 +27,11 @@
 //!    is ordered by the side the mover arrives from, against its velocity at
 //!    the end of the turn, through the flat code's placement and sliver
 //!    guard on the plane it lands in (`crate::fold::apply::Arrival`). A
-//!    mover in a plane through ℓ arrives face on; one whose arrival side
-//!    changes over the overlap is refused ([`SpatialRefusal::EdgeOnContact`]).
+//!    mover in a plane through ℓ arrives face on; one that slid across the
+//!    stayer in their plane (perpendicular to ℓ) lies in the order its sheet
+//!    had of the stayer's at the start (`super::sheets`); any other whose
+//!    arrival side changes over the overlap, or that arrives edge on, is
+//!    refused ([`SpatialRefusal::EdgeOnContact`]).
 //!    Paper landing flat across the hinge of paper standing up from that
 //!    plane toward it is refused ([`SpatialRefusal::StandingPaperPierces`]).
 //!    A tuck, which needs every mover to land flat in Π, takes the flat
@@ -77,6 +80,7 @@ use super::super::refusal::{SpatialRefusal, SpatialRefused};
 use super::super::sides::SideOrder;
 use super::super::{Admitted, SpatialParts};
 use super::parent::Parent;
+use super::sheets::Sheets;
 use super::sweep::{self, Stop, Way};
 use super::turn::TurnLine;
 use super::{Hinge, SpatialFold, SpatialFoldReport, SpatialFolded};
@@ -214,6 +218,9 @@ pub(super) struct Split {
     split: Vec<bool>,
     created: Vec<EdgeId>,
     split_count: usize,
+    /// The sheets of planes perpendicular to ℓ, which the motion check
+    /// slides per sheet and the landing orders by (`super::sheets`).
+    sheets: Sheets,
 }
 
 impl Split {
@@ -298,6 +305,14 @@ impl Split {
         };
         let topology = Topology::build(child.pattern())?;
         let pivots = pivots(plan, &child, &topology, &new_faces, pending_from);
+        let sheets = Sheets::new(
+            parent,
+            plan.turn,
+            &child,
+            &topology,
+            &new_faces.iter().map(|n| n.moving).collect::<Vec<_>>(),
+            &new_faces.iter().map(|n| n.old).collect::<Vec<_>>(),
+        );
         Ok(Split {
             new_faces,
             child_of,
@@ -308,7 +323,13 @@ impl Split {
             split,
             created,
             split_count,
+            sheets,
         })
+    }
+
+    /// The split's sheets (`super::sheets`).
+    pub(super) fn sheets(&self) -> &Sheets {
+        &self.sheets
     }
 
     /// The hinges' own limit `way` about ℓ (step 2): the largest turn before
@@ -487,6 +508,7 @@ impl Split {
             .collect();
         let landing = Landing {
             plan,
+            sheets: &self.sheets,
             new_faces: self.new_faces.clone(),
             child_of: self.child_of.clone(),
             topology: self.topology.clone(),
@@ -626,6 +648,8 @@ fn report(
 /// from.
 struct Landing<'l, 'p, 'a> {
     plan: &'l Plan<'p, 'a>,
+    /// The sheets that slid, and the order they slid in.
+    sheets: &'l Sheets,
     new_faces: Vec<NewFace>,
     child_of: Vec<Vec<usize>>,
     topology: Topology,
@@ -996,8 +1020,11 @@ impl Landing<'_, '_, '_> {
     /// at `b`, the two overlapping in one plane of the landed paper `landed`
     /// (plan, "Arrival side"): against the mover's velocity at the end of
     /// the turn, which must point into one side of `b` over all their
-    /// overlap, at more than the tolerance somewhere; otherwise the arrival
-    /// is edge on, refused.
+    /// overlap, at more than the tolerance somewhere. A mover whose velocity
+    /// lies in the plane over all the overlap slid across `b` there, and
+    /// lies on the side its sheet had of `b`'s at the start, when their
+    /// sheets were stacked then (validity 6's rule for a 0° crease:
+    /// `super::sheets`); otherwise the arrival is edge on, refused.
     ///
     /// A mover in a plane through ℓ arrives face on, each of its points from
     /// the side of ℓ it lies on in that plane (its velocity there is square
@@ -1029,6 +1056,13 @@ impl Landing<'_, '_, '_> {
             Ok(true)
         } else if lo >= -TOL && hi > TOL {
             Ok(false)
+        } else if hi <= TOL
+            && lo >= -TOL
+            && let Some(side) = self.sheets.stacked_side(a, b)
+        {
+            // It slid across `b` in their plane: in the order its sheet had
+            // of `b`'s at the start (`super::sheets`).
+            Ok(side)
         } else {
             let parent = &self.plan.parent.parts;
             Err(SpatialRefusal::EdgeOnContact {

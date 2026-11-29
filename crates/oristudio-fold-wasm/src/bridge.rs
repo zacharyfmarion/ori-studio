@@ -39,7 +39,8 @@ use crate::partial::{mark, partial_extent};
 use crate::resolve::{
     Rejection, Resolved, axiom_of, check_choices, finite_point, model_line, resolve,
 };
-use crate::spatial::{FlatPlan, RigidMotion, flat_plan, letter_of, placed_fold, placed_parent};
+use crate::spatial::placements::land_placed;
+use crate::spatial::{FlatPlan, RigidMotion, flat_plan, letter_of, placed_parent};
 use crate::wire::{
     Acted, Analysed, Applied, BridgeError, Candidates, Choices, CreaseCounts, DepthChosen, Fix,
     LineInput, Op, OpenCounts, Outcome, Paper, Point, Refusal, Section, Sectioned, SheetMade,
@@ -293,6 +294,19 @@ impl Bridge {
             .map(|candidates| Candidates { candidates })
             .map_err(Refusal::from)
             .into())
+    }
+
+    /// How far a valley or mountain op's located fold can turn each way, on
+    /// a flat or a 3D state: the slider's whole range, its detent and what
+    /// is in the way, one run of the motion check per way
+    /// (`crate::spatial::reach`).
+    pub fn reach(
+        &self,
+        state: u32,
+        op: &Op,
+        choices: &Choices,
+    ) -> Result<Outcome<crate::spatial::reach::Reached>, BridgeError> {
+        crate::spatial::reach::reach(self.state(state)?, op, choices)
     }
 
     /// One step from the state `state`, landing a new one under a new
@@ -731,8 +745,9 @@ fn land_flat(
 }
 
 /// One step from the 3D `parent`, held at `handle` (`crate::spatial`): a
-/// valley or mountain folds in 3D; Turn over and Rotate turn the home
-/// camera; Import CP lands after it; every other op needs flat paper (D6).
+/// valley or mountain folds in 3D; a precrease creases the plane of its
+/// reference face; Turn over and Rotate turn the home camera; Import CP
+/// lands after it; every other op needs flat paper (D6).
 fn apply_placed(
     parent: &SpatialState,
     handle: u32,
@@ -756,20 +771,17 @@ fn apply_placed(
             } else {
                 Letter::Mountain
             };
-            match settle(placed_fold(parent, plain, letter))? {
-                Ok(spatial) => crate::spatial::fold(
-                    FoldParent::Spatial(parent),
-                    StateRef::Spatial(parent),
-                    plain,
-                    letter,
-                    &spatial,
-                )
-                .map(|folded| Held::Spatial {
-                    folded: Box::new(folded),
-                    parent: handle,
-                }),
-                Err(refusal) => Err(refusal),
-            }
+            settle(land_placed(parent, plain, letter, choices))?.map(|folded| Held::Spatial {
+                folded: Box::new(folded),
+                parent: handle,
+            })
+        }
+        // On the plane of its reference face (`crate::spatial`).
+        Op::Precrease(_) => {
+            settle(crate::spatial::placed_precrease(parent, op))?.map(|folded| Held::Spatial {
+                folded: Box::new(folded),
+                parent: handle,
+            })
         }
         Op::Turn { axis } => view(parent.turn_over_about(*axis)),
         Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
@@ -779,8 +791,7 @@ fn apply_placed(
                 rebase: rebase.map(RigidMotion::from),
             })
             .map_err(|refusal| crate::wire::BridgeRefusal::Io(refusal).into()),
-        Op::Precrease(_)
-        | Op::Unfold(_)
+        Op::Unfold(_)
         | Op::Refold(_)
         | Op::AdjustOrder(_)
         | Op::Collapse(_)

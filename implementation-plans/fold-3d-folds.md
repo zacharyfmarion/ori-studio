@@ -586,8 +586,9 @@ covers that.
   overlap, the stayer joins. In Π this is exactly today's rule (ii). A pair
   stacked in a plane perpendicular to ℓ slides over itself as the paper turns,
   and the order keeps it apart, so it belongs to the motion check (a sliding
-  pair, below). Until the motion check is wired in, the fold refuses it as
-  `edge_on_contact`; no test has reached that branch yet (#673).
+  pair, below). The fold used to refuse it here as `edge_on_contact`; the
+  motion check now judges it per sheet (#682), and a hand-built strip chain
+  is the first fold that reaches it.
 - **Angular rule.** Paper hinged on ℓ, or lying in a plane through ℓ, inside
   the sweep cannot join (it would turn by less than θ). It stops the fold at
   its angle (D2; `fold_sweeps_through_paper`, fix "fold to φ"). Exact: in a plane
@@ -657,7 +658,7 @@ state looks clean, and paper can't do that.
     (wave 2 review: interiors shrunk by TOL share paper only past twice TOL,
     so a stop read on them came after the landing would see an overlap).
   - **Sliding is per sheet** (my call, from #668's review). In one plane,
-    faces joined through open creases are one flat sheet. A pair that comes
+    faces joined through 0° creases are one flat sheet. A pair that comes
     to overlap while its two sheets slide over each other goes on sliding,
     in the order its sheets had at the start, as validity 6's rule for a 0°
     crease requires. Sheets that meet for the first time, or again after
@@ -665,6 +666,23 @@ state looks clean, and paper can't do that.
     per face, a layer sliding over precreased paper stopped at the first
     crease of the paper under it, since Fold splits faces at every crease
     (the review's probe S1).
+  - **Walls** (#682). No pair of faces crosses where a sheet slides across a
+    hinge with paper standing out of the plane toward it, nor where a layer
+    inside a pocket slides out through the pocket's 180° folded edge (its
+    two layers are separate sheets, joined by a folded crease). Both are
+    walls: the slide stops there as `fold_sweeps_through_paper`, naming the
+    standing or folded face, its detent one unit back. A wall sits a tenth of
+    TOL inside the hinge (`WALL_MARGIN`), inside Edit's own wall epsilon
+    (1e-4 of its 400-unit frame, 2.5e-7 of the sheet), so a stop one unit
+    short passes validity 8b. A slider stacked on one sheet that reaches a
+    third sheet lying under it meets that sheet "for the first time" and
+    stops, though the middle sheet separates them: conservative, and kept.
+  - Reached so far only by hand-built parents: no campaign fold has a face in
+    a plane perpendicular to ℓ, so the campaigns' unchanged digests show only
+    that nothing else moved. "Comes apart and meets again" is unreached in
+    the strip chain, and sheets out of order are refused by validity 6
+    before a fold starts; both rules are pinned by motion tests fed real
+    polygons.
   - A coincidence of planes is an instant when the moving paper moves no
     farther than the contact band across Edit's angular band (its half width
     times the moving polygon's largest radius at most the contact tolerance);
@@ -696,11 +714,11 @@ state looks clean, and paper can't do that.
   (#677). A stop within a thousandth of a unit counts as on it (`ON_A_UNIT`),
   since stops on a whole unit (a hinge's limit, a half turn) come out of the
   closed form a few ulps either side, and native and wasm differed there.
-- **No fold has reached an edge-on stop** (#677): that needs carried paper
-  turning in a plane perpendicular to ℓ beside staying paper in that plane,
-  and no campaign, search or hand-built layout produced one. The mapping
-  (edge on is `edge_on_contact`, one unit back) is pinned by a unit test fed
-  real crossings, not through a fold.
+- **Edge-on stops through a fold** need carried paper turning in a plane
+  perpendicular to ℓ beside staying paper in that plane. #677 found none in
+  any campaign or search and pinned the mapping (edge on is
+  `edge_on_contact`, one unit back) with a unit test; #682's hand-built strip
+  chain is the first fold that reaches one.
 - **Cost, measured in Phase 0** (the owner's condition: "when feasible from a
   performance perspective"). On a flat parent the check can never find a
   crossing, since every face lies in a plane through ℓ, so flat-only use costs
@@ -766,9 +784,22 @@ hide inside Edit's coplanar band.
   `carry_and_place`'s tuck branch on that plane's view (#673). The order
   chooser is `FoldPlacementSearch` (`fold/placements.rs`, the plain fold's
   "Find more orders"), which is built on the compound tuck over a flat
-  `State`. On a 3D parent it needs that tuck's placement on the plane view:
-  its own checklist item. Until it lands, a 3D parent's flat landing takes
-  the outermost order.
+  `State`. On a 3D parent it runs on the plane view of a full-turn landing
+  flat in one plane (#681), through the 3D fold's plain tuck: one target,
+  closed form, no completion, every offer landed through the 3D fold.
+  - It reads a tuck's target as one face, not its flat layer. Where a
+    precrease splits the target's layer under the block, flat paper offers
+    the tuck and a plane view does not (precreased at y = 0.65: flat 2
+    orders, the same layers read in 3D 1). Flat paper's fix for this
+    (35f40a740, fixture `tuck-target-layer.osf`) is in the compound tuck; the
+    plane view needs a layer-aware tuck and a plane-view
+    `flat_components_within` (checklist).
+  - The chooser's picks and hand-picked targets are both `landing:
+    against`, so on a 3D parent `against` lands only as the chooser offers
+    it; every other target is `placed_parent`. A partial-turn tuck there is
+    `tuck_needs_full_turn`.
+  - A crease standing at 90° set to 180° lands flat but gets one order: its
+    placements are a checklist item, as on a flat parent (#676).
 
 #### Validity (`SpatialState::make`)
 
@@ -939,6 +970,36 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
     `placed_parent` until its port.
   - The engine's `ReturnRefusal::code()` still says `return_invalid_state`
     for the 3D refusal; the wire maps it to its own code (`wire.rs:1171`).
+- **As built (wave 4):**
+  - **The reach** (#679): `reach(state, op)` answers each way's extent,
+    limit and stop (detent, code, faces) in units, or that way's refusal.
+    Along a crease it is always a fold that stands and needs `on`; its
+    `valley` way turns the crease's signed angle up and `mountain` down, so
+    opening a valley from 90° to 45° is the `mountain` way: the slider reads
+    each value's `to` (the angle its op stores) and `standing`, never the
+    way's name. A crease folded flat swings at most a whole turn less one
+    unit, so at ρ = 180° the other way's limit stores 179.9999999, which
+    Edit's flat snap lands flat. Paper met at the hinges' own limit is no
+    stop (limit = extent, stop null), so the reach cannot yet name it for
+    the hairline (checklist). An axiom fold's carried points are checked
+    when it lands, not by the reach.
+  - **A fold that stands** checks its stored `moving`: it must lie inside a
+    face of the flap at `on` (`invalid_input` otherwise), stricter than "on
+    the moving side". Set to 0° or 180° on a 3D state it lands what Unfold
+    or Refold lands on flat paper followed by the same raise, for one flap
+    hinged on the crease; an Unfold seed naming several flaps needs one fold
+    that stands per flap. Stored Unfold and Refold ops still refuse a 3D
+    parent, so on 3D states the tools store folds that stand (Phase 3).
+  - **Precrease on a 3D parent** (#680) runs on the plane its `on` names. A
+    whole precrease is refused wherever its full-turn fold would be, the
+    motion check included, as the flat precrease's fold-then-unfold rule
+    has it; a partial one (`extent`) runs no motion check, as on flat paper.
+    `plane_landmarks` answers all of a plane's landmarks, covered only by
+    that plane's own paper, seen from a named side: what other planes hide
+    depends on the camera, so Phase 2's picks drop those. Divide line needs
+    only that query (its mark is an annotation). The Precrease tool's
+    preview queries (analyse, action, depth choices, cross-section) still
+    refuse a 3D parent and have no wire shape yet (checklist).
 
 ### Document and compatibility
 
@@ -1341,16 +1402,17 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] Motion wired into the fold: named case 11, one stop rule shared with
   the angular rule, the reach each way, the detent, the turn swept the way
   its hinge ended, a campaign sample in wasm (#677; `angular.rs` deleted)
-- [ ] Sliding per sheet: the departure rule's sliding pairs move into the
-  motion check
-- [ ] Order chooser on 3D parents: the placement search on a flat landing's
-  plane view, and the bridge's order selection taking a 3D parent
-- [ ] Precrease and Divide line on 3D parents, on the plane view (D6)
+- [x] Sliding per sheet: the departure rule's sliding pairs move into the
+  motion check, with walls at standing hinges and folded edges (#682)
+- [x] Order chooser on 3D parents: the placement search on a flat landing's
+  plane view, and the bridge's order selection taking a 3D parent (#681)
+- [x] Precrease and Divide line on 3D parents, on the plane view (D6)
+  (#680)
 - [x] `spatial` payload in `KernelFrame`, `validate()`d; flat fields empty;
   the two chirality pins (#675)
 - [x] Bridge routing, `Held` enum, wire with key check, summary, fs1; Turn
   over and Rotate on 3D states; the scene union in TypeScript (#676)
-- [ ] The reach each way and the detent across the wire
+- [x] The reach each way and the detent across the wire (#679)
 - [x] Document `angle`, `on` and `up`: reader, writer, locking, fh1 (#666)
 - [x] Return from and to 3D states; Import CP after a 3D state, re-based (D6)
   (#672)
@@ -1361,9 +1423,14 @@ overrule). "Size" was how much the answer changed the plan.
   past a half turn; a carried face straddling ℓ; #673's states through
   `payload::checked`; pin 1 with a stored root pose; #668's three loose
   edge-on tests tightened (#677)
-- [ ] From wave 3: a fold that stands checks its stored `moving` against the
+- [x] From wave 3: a fold that stands checks its stored `moving` against the
   flap at `on`; Unfold and Refold's work on a 3D state shown through a fold
-  that stands (or ported)
+  that stands (#679, one flap per fold)
+- [ ] From wave 4: a layer-aware tuck on the plane view, so a precrease-split
+  target layer is offered as on flat paper; placements for a crease set to
+  180° on a 3D parent; the reach names paper met at the hinges' own limit
+  (`WayReach` carries that stop); a campaign draw with paper in a plane
+  perpendicular to ℓ; the cost of many sliding sheets at the face cap
 
 ### Phase 2 — the 3D pane
 - [ ] (D8) Core moved to `paper3d/`; `useOrbitCamera` extracted; core options
@@ -1381,7 +1448,9 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] A 3D scene of a deep stack measured in wasm against the core's budgets;
   the 3D fold at the face cap measured in wasm (0.55 s natively, nearly all
   of it the landing and Edit's gate)
-- [ ] Tucks and axiom lines on 3D parents, on the plane view
+- [ ] Tucks and axiom lines on 3D parents, on the plane view; the Precrease
+  tool's preview queries (analyse, action, depth choices, cross-section)
+  routed on 3D parents, with their wire shapes
   (1.49M stacked pairs on one digest-sample state); Edit's `stack_of` made
   faster with the same output if it shows
 
@@ -1393,6 +1462,7 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] Changing a fold that stands (click in 3D or CP pane)
 - [ ] Tool gating in the rail and `selectTool`; refusals with fixes; Repeat
   refuses a range through a 3D state
+- [ ] Unfold and Refold on 3D states store a fold that stands per flap
 - [ ] CP-pane angle strokes; strip cards; badges, Step pane, sentences (8 locales)
 - [ ] Send to Edit with magnitudes; until then, Send to Edit and FOLD export
   on a 3D state answer with the hint, never an unhandled rejection

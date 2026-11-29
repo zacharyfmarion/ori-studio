@@ -81,17 +81,25 @@
 //!   on (`edge_on_contact`): the first turn at which the overlap test starts
 //!   to hold for a pair it did not hold for. Paper that overlaps as the turn
 //!   starts is a stacked layer sliding over another, which the layer order
-//!   decides (the departure rule owns the start): the test finds exactly the
-//!   pairs Fold's order holds (validity 5), however thin the overlap (the
-//!   named test `a_layer_folds_order_holds_slides_however_thin_the_overlap`).
-//!   Once that first overlap has ended, a sliding layer that meets its stack
-//!   again stops the fold where it meets it (the named test
+//!   decides: the test finds exactly the pairs Fold's order holds (validity
+//!   5), however thin the overlap (the named test
+//!   `a_layer_folds_order_holds_slides_however_thin_the_overlap`). Once that
+//!   first overlap has ended, a sliding layer that meets its stack again
+//!   stops the fold where it meets it (the named test
 //!   `a_sliding_layer_that_comes_apart_and_meets_its_stack_again_stops_there`).
 //!   Planes that lean off perpendicular, or sit about the contact band apart,
 //!   coincide (Edit's test) only over stretches of the turn, found exactly,
 //!   and the rule holds across each stretch: the turns at which Edit's angle
 //!   bar and its offset bar both hold, not a worst case over the whole
 //!   circle.
+//! - **Sliding is per sheet** ([`Sheets`], `sheets`). In one plane, faces
+//!   joined through creases lying open are one flat sheet, and the rule
+//!   above is judged per pair of sheets: a pair that comes to overlap while
+//!   its two sheets slide over each other goes on sliding, in the order its
+//!   sheets had at the start; sheets that meet for the first time, or again
+//!   after coming apart, stop the fold where they meet; sheets whose stacked
+//!   pairs disagree stop it as it starts ([`Start::OutOfOrder`]). With no
+//!   sheets given ([`check`]), every polygon is a sheet of its own.
 //! - **Through the axis.** A plane contains the axis when it is within
 //!   `tol.axial` of it at every height of the polygon, measured along the
 //!   polygon rather than from the point that names the axis. So a plane that
@@ -207,6 +215,7 @@ mod pair;
 mod planar;
 mod polygon;
 mod roots;
+mod sheets;
 mod statics;
 mod vector;
 
@@ -219,6 +228,9 @@ use crate::numerics::TOL;
 use frame::AxisFrame;
 use pair::Scratch;
 use polygon::Prepared;
+use sheets::Deferred;
+
+pub use sheets::{Sheets, Wall};
 
 /// A convex planar polygon in 3D, its corners in order (either way round).
 #[derive(Debug, Clone, PartialEq)]
@@ -429,6 +441,15 @@ pub enum Start {
     /// `tol.shrink` up to rounding (a few ulps either side; the module's "In
     /// one plane").
     EdgeOn,
+    /// Sheets stacked as the turn starts, sliding over each other in their
+    /// plane, whose stacked pairs lie on different sides of each other
+    /// ([`Sheets::set_side`]): no one order carries the slide, so the fold
+    /// stops as it starts (the module's "Sliding is per sheet").
+    OutOfOrder,
+    /// A sheet sliding over another comes onto a hinge where paper stands
+    /// out of their plane toward it ([`Wall`]): it would pass through the
+    /// hinge, between the paper in the plane and the paper standing on it.
+    IntoWall,
     /// At the edge of a window with nothing there to start it. Never seen in
     /// the comparison with sampling; reported as a stop so paper never passes
     /// through paper unremarked.
@@ -615,9 +636,13 @@ pub struct PairTrace {
     /// In a stretch that starts the turn, the paper overlaps by the landing's
     /// own test from the start (the module's "Edge on"): a stacked layer
     /// sliding over another, which the layer order decides for as long as
-    /// that first overlap lasts. A later meeting is a span.
+    /// their sheets slide over each other without a break ([`Sheets`]; that
+    /// first overlap, for a pair of sheets of their own). A later meeting is
+    /// a span.
     pub sliding: bool,
-    /// Where the paper crosses, by start.
+    /// Where the paper crosses, by start; in a plane the pair shares, where
+    /// their sheets stop each other ([`Sheets`]). A wall's stop
+    /// ([`Start::IntoWall`]) is in the verdict, not in a pair's trace.
     pub spans: Vec<Span>,
 }
 
@@ -632,15 +657,38 @@ pub struct Trace {
     pub pairs: Vec<PairTrace>,
 }
 
-/// Where the fold stops, if anywhere, and its first touch.
+/// Where the fold stops, if anywhere, and its first touch, every polygon a
+/// sheet of its own.
 pub fn check(motion: &Motion, tol: &Tolerances) -> Result<Verdict, MotionError> {
-    sweep(motion, tol, Mode::First).map(|(verdict, _)| verdict)
+    check_with(motion, &Sheets::new(), tol)
+}
+
+/// Where the fold stops, if anywhere, and its first touch, paper turning in
+/// its own plane judged by the `sheets` it lies in (the module's "Sliding is
+/// per sheet").
+pub fn check_with(
+    motion: &Motion,
+    sheets: &Sheets,
+    tol: &Tolerances,
+) -> Result<Verdict, MotionError> {
+    sweep(motion, sheets, tol, Mode::First).map(|(verdict, _)| verdict)
 }
 
 /// Every pair's contacts and crossing spans over the whole turn, with no
 /// pruning by the first crossing; the verdict is [`check`]'s.
 pub fn trace(motion: &Motion, tol: &Tolerances) -> Result<Trace, MotionError> {
-    sweep(motion, tol, Mode::Trace).map(|(verdict, pairs)| Trace { verdict, pairs })
+    trace_with(motion, &Sheets::new(), tol)
+}
+
+/// [`trace`] with paper turning in its own plane judged by the `sheets` it
+/// lies in; the verdict is [`check_with`]'s. A pair's spans in a plane it
+/// shares with the other polygon are those its sheets stop at.
+pub fn trace_with(
+    motion: &Motion,
+    sheets: &Sheets,
+    tol: &Tolerances,
+) -> Result<Trace, MotionError> {
+    sweep(motion, sheets, tol, Mode::Trace).map(|(verdict, pairs)| Trace { verdict, pairs })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -693,6 +741,9 @@ struct Search {
     /// whose first contact is within `tie` of it, by ids.
     touches: Earliest<(u32, u32)>,
     pairs: Vec<(usize, usize, PairTrace)>,
+    /// The pairs whose planes coincide over a stretch of the turn, judged per
+    /// sheet once every pair is known (`sheets`).
+    deferred: Vec<Deferred>,
 }
 
 impl Search {
@@ -719,9 +770,58 @@ impl Search {
         self.touches.offer(angle, (a.id, b.id), self.tie);
     }
 
-    fn record(&mut self, a: &Prepared, b: &Prepared, pair: PairTrace) {
-        if !self.first {
-            self.pairs.push((a.index, b.index, pair));
+    /// Keep the pair's trace, when tracing; where it is kept.
+    fn record(&mut self, a: &Prepared, b: &Prepared, pair: PairTrace) -> Option<usize> {
+        if self.first {
+            return None;
+        }
+        self.pairs.push((a.index, b.index, pair));
+        Some(self.pairs.len() - 1)
+    }
+
+    /// Hold back a pair whose planes coincide over a stretch of the turn
+    /// until every pair is known.
+    fn defer(&mut self, pair: Deferred) {
+        self.deferred.push(pair);
+    }
+
+    /// The held-back pairs judged per sheet: each offers the earlier of its
+    /// first crossing elsewhere and the first run its sheets stop at (that
+    /// crossing first at a tie, as a pair's spans are sorted), and its trace
+    /// takes the runs its sheets stop at. Then the walls of sheets sliding
+    /// over each other offer their stops, which no pair's trace holds.
+    fn judge_sheets(
+        &mut self,
+        sheets: &Sheets,
+        moving: &[Prepared],
+        stationary: &[Prepared],
+        frame: &AxisFrame,
+        tol: &Tolerances,
+    ) {
+        let deferred = std::mem::take(&mut self.deferred);
+        let judged = sheets::stops(&deferred, sheets, self.tie);
+        let walls = sheets::wall_stops(sheets, moving, stationary, frame, self.theta, tol);
+        for (angle, pair) in walls {
+            self.hits.offer(angle, pair, self.tie);
+        }
+        for (d, stops) in deferred.iter().zip(judged) {
+            let first = d
+                .first
+                .iter()
+                .chain(&stops)
+                .min_by(|x, y| x.start.total_cmp(&y.start));
+            if let Some(span) = first {
+                let pair = CrossingPair {
+                    moving: d.moving,
+                    stationary: d.stationary,
+                    start: span.how,
+                };
+                self.hits.offer(span.start, pair, self.tie);
+            }
+            if let Some((_, _, trace)) = d.trace.and_then(|t| self.pairs.get_mut(t)) {
+                trace.spans.extend(stops);
+                trace.spans.sort_by(|x, y| x.start.total_cmp(&y.start));
+            }
         }
     }
 
@@ -787,6 +887,7 @@ fn prepare_all(
 
 fn sweep(
     motion: &Motion,
+    sheets: &Sheets,
     tol: &Tolerances,
     mode: Mode,
 ) -> Result<(Verdict, Vec<PairTrace>), MotionError> {
@@ -830,6 +931,7 @@ fn sweep(
         hits: Earliest::new(),
         touches: Earliest::new(),
         pairs: Vec::new(),
+        deferred: Vec::new(),
     };
     axial::axial_pairs(&moving, &stationary, theta, tol, &mut search, &mut stats);
 
@@ -861,6 +963,7 @@ fn sweep(
             pair::narrow(a, b, theta, tol, &mut search, &mut stats, &mut scratch);
         }
     }
+    search.judge_sheets(sheets, &moving, &stationary, &frame, tol);
     Ok(search.finish(stats))
 }
 
