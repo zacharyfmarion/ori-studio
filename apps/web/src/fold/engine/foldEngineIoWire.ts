@@ -241,6 +241,7 @@ export const FOLD_IMPORT_REFUSAL_CODES = [
   'import_order_open',
   'import_witness_not_in_face',
   'import_relation_one_face',
+  'import_needs_up',
   'import_internal',
   // The bridge's: a file the kernel cannot read, a stored step that no longer
   // lands, an incomplete figure, an export over the cap.

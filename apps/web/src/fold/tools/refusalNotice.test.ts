@@ -57,6 +57,16 @@ describe('foldRefusalNotice', () => {
     }
   });
 
+  it('words a replayed Import CP step that needs a side to face the viewer as a step this build cannot fold', () => {
+    // A cp-jump after a 3D state whose root lies off the table, stored without `up` (plan D5, D6).
+    const notice = foldRefusalNotice(t, { refusal: { code: 'import_needs_up' }, fixes: [] }, context(), verbs());
+    expect(notice).toMatchObject({
+      code: 'import_needs_up',
+      title: 'This step cannot be folded',
+      text: 'This version of Ori Studio cannot fold it as it is stored.',
+    });
+  });
+
   it('words every sink refusal in its own words, and a pocket still to choose as its chooser asks', () => {
     const generic = foldRefusalNotice(t, { refusal: { code: 'internal' }, fixes: [] }, context(), verbs());
     const titles = new Set<string>();
