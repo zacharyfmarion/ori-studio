@@ -28,6 +28,12 @@
 //! `gate_segments`: its creases with their fold angles, a flat crease as a
 //! coloured one at 0° rather than an unassigned line (`crate::spatial`).
 //!
+//! Send to Edit of a 3D state is the third, `spatial_cp_to_model`: the flat
+//! spelling with every crease folded short of 180° at its magnitude, so a
+//! precrease still arrives as an auxiliary line. Its layer order goes with it
+//! (`spatial_send_order`), every face named by a witness, for Edit's 3D figure
+//! to draw rather than search for.
+//!
 //! Lossless means lossless for everything the kernel can hold — segments,
 //! colours, hints — through the kernel's own FOLD writer and reader. Ids,
 //! lineage, `made_at` and the layer order stay in Fold; Edit has nowhere to put
@@ -56,15 +62,17 @@
 
 use std::collections::BTreeMap;
 
+use oristudio_cp::folding3d::Fold3dGivenOrder;
 use oristudio_cp::geometry::{
     FoldDirection, FoldMagnitude, LineColor, LineSegment, Point as KernelPoint,
 };
 use oristudio_cp::model::CreasePatternModel;
 use oristudio_geometry::{Frame, convex};
 
-use crate::pattern::{Crease, CreaseKind, EdgeId, Letter, VertexId};
+use crate::crease_marks::CreaseMark;
+use crate::pattern::{Crease, CreaseKind, EdgeId, FaceId, Letter, VertexId};
 use crate::sheet::Sheet;
-use crate::spatial::FoldAngle;
+use crate::spatial::{FoldAngle, SpatialParts};
 use crate::state::State;
 
 type Point = [f64; 2];
@@ -166,19 +174,62 @@ fn on_reader_grid(c: f64) -> f64 {
 /// order, then one auxiliary line per crease mark, in [`KernelFrame`]
 /// placement.
 pub fn fold_cp_to_model(state: &State) -> CreasePatternModel {
-    let frame = KernelFrame::of(state.sheet());
+    cp_model(
+        state.sheet(),
+        state.vertices(),
+        state.creases(),
+        state.crease_marks(),
+        &BTreeMap::new(),
+    )
+}
+
+/// A 3D state's crease pattern as Send to Edit hands it over
+/// (`implementation-plans/fold-3d-folds.md`, "Downstream", "Send to Edit"):
+/// [`fold_cp_to_model`]'s spelling, with every crease folded short of 180°
+/// `Red1` / `Blue2` at its magnitude, which Edit folds in 3D. Its own entry
+/// point: everything else bound for Edit — Adjust order, Collapse, Import CP's
+/// reading, the FOLD export — keeps the flat conversion. A precrease (a flat
+/// crease, at 0°) is unassigned remembering its letter, as in a flat send,
+/// and a crease mark an auxiliary line.
+pub fn spatial_cp_to_model(parts: &SpatialParts) -> CreasePatternModel {
+    cp_model(
+        &parts.sheet,
+        &parts.vertices,
+        &parts.creases,
+        &parts.marks,
+        &parts.open,
+    )
+}
+
+/// The one body of both conversions: `open` holds the magnitude of every
+/// folded crease short of 180°, and is empty for a flat state, whose model is
+/// then the classic one.
+fn cp_model(
+    sheet: &Sheet,
+    vertices: &[Point],
+    creases: &[Crease],
+    marks: &[CreaseMark],
+    open: &BTreeMap<EdgeId, FoldAngle>,
+) -> CreasePatternModel {
+    let frame = KernelFrame::of(sheet);
     let place = |p: Point| {
         let [x, y] = frame.to_model(p);
         KernelPoint::new(x, y)
     };
-    let points: Vec<KernelPoint> = state.vertices().iter().map(|&p| place(p)).collect();
+    let points: Vec<KernelPoint> = vertices.iter().map(|&p| place(p)).collect();
     let mut model = CreasePatternModel::default();
-    for crease in state.creases() {
+    for crease in creases {
         // A state's creases name its own vertices (the gate checked).
         let [a, b] = crease.vertices.map(|v| points[v.index()]);
-        model.add_line_segment(kernel_segment(a, b, crease.kind));
+        let segment = kernel_segment(a, b, crease.kind);
+        // Only a folded crease is ever open; `with_fold_magnitude` keeps a
+        // full fold classic.
+        model.add_line_segment(match open.get(&crease.id) {
+            Some(angle) => segment.with_fold_magnitude(angle.magnitude()),
+            None => segment,
+        });
     }
-    for mark in state.crease_marks() {
+    for mark in marks {
         model.add_line_segment(LineSegment::with_color(
             place(mark.a),
             place(mark.b),
@@ -186,6 +237,45 @@ pub fn fold_cp_to_model(state: &State) -> CreasePatternModel {
         ));
     }
     model
+}
+
+/// A 3D state's layer order as Send to Edit hands it over, for Edit's 3D
+/// figure to draw rather than search for (plan, "Send to Edit"; D11 as
+/// amended): every pair the order holds, as FOLD `faceOrders` over the
+/// state's faces, each named by its centroid placed as
+/// [`spatial_cp_to_model`] places the creases, so a witness lies inside the
+/// face Edit traces from them. A side belongs to the paper, so the triples
+/// read the same against any placement Edit makes of the send
+/// (`oristudio_cp::folding3d::given`). Faces are named in the order the pairs
+/// first name them; none when a pair names a face the state does not hold.
+pub fn spatial_send_order(parts: &SpatialParts) -> Option<Fold3dGivenOrder> {
+    let frame = KernelFrame::of(&parts.sheet);
+    let witness = |id: FaceId| -> Option<Point> {
+        let face = parts.faces.get(parts.face_position(id)?)?;
+        let ring: Vec<Point> = face
+            .ring
+            .iter()
+            .map(|v| parts.vertices.get(v.index()).copied())
+            .collect::<Option<_>>()?;
+        Some(frame.to_model(convex::centroid(&ring)?))
+    };
+    let mut named: BTreeMap<FaceId, u32> = BTreeMap::new();
+    let mut faces = Vec::new();
+    let mut index = |id: FaceId| -> Option<u32> {
+        if let Some(&i) = named.get(&id) {
+            return Some(i);
+        }
+        let i = u32::try_from(faces.len()).ok()?;
+        faces.push(witness(id)?);
+        named.insert(id, i);
+        Some(i)
+    };
+    let mut orders = Vec::with_capacity(parts.order.len());
+    for (pair, lo_on_hi_front) in parts.order.pairs() {
+        let sign = if lo_on_hi_front { 1 } else { -1 };
+        orders.push((index(pair.lo())?, index(pair.hi())?, sign));
+    }
+    Some(Fold3dGivenOrder { faces, orders })
 }
 
 /// What a crease mark is in Edit: the auxiliary line Edit's "precreases as
@@ -380,6 +470,80 @@ mod tests {
         let frame = KernelFrame::of(&Sheet::square());
         assert_eq!(frame.to_model([-1e-15, 1.0 + 1e-15]), [-200.0, -200.0]);
         assert_eq!(frame.to_model([0.5, -1e-15]), [0.0, 200.0]);
+    }
+
+    /// `fold_cp_to_model` as it was before the 3D send shared its body,
+    /// verbatim: what every flat send wrote.
+    fn flat_conversion_before_the_3d_send(state: &State) -> CreasePatternModel {
+        let frame = KernelFrame::of(state.sheet());
+        let place = |p: Point| {
+            let [x, y] = frame.to_model(p);
+            KernelPoint::new(x, y)
+        };
+        let points: Vec<KernelPoint> = state.vertices().iter().map(|&p| place(p)).collect();
+        let mut model = CreasePatternModel::default();
+        for crease in state.creases() {
+            let [a, b] = crease.vertices.map(|v| points[v.index()]);
+            model.add_line_segment(kernel_segment(a, b, crease.kind));
+        }
+        for mark in state.crease_marks() {
+            model.add_line_segment(LineSegment::with_color(
+                place(mark.a),
+                place(mark.b),
+                AUXILIARY,
+            ));
+        }
+        model
+    }
+
+    /// The book (the right half valley-folded over the left) pinched across
+    /// y = 0.5 at the left: a state with a crease mark.
+    fn pinched_book() -> State {
+        use crate::{Direction, Extent, PlainFold, Side, StartSide};
+        use oristudio_geometry::Line;
+        let line = |normal, c| Line::new(normal, c).unwrap_or_else(|| unreachable!());
+        let square =
+            State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+        let half = PlainFold::new(line([1.0, 0.0], 0.5), Side::Positive, Direction::Valley);
+        let book = square.fold(&half).unwrap_or_else(|e| panic!("{e}")).state;
+        let across = line([0.0, 1.0], 0.5);
+        let side = Side::of_point(&across, [0.25, 0.9]).unwrap_or_else(|| unreachable!());
+        let pinch = Extent::Pinch {
+            at: [0.75, 0.5],
+            length: 0.1,
+        };
+        book.precrease_extent(&PlainFold::new(across, side, Direction::Valley), &pinch)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .state
+    }
+
+    /// Flat sends stay byte for byte (plan, "Send to Edit"): the shared body
+    /// writes every flat state's model as it was, and the same FOLD text, on
+    /// random states of every sheet the generator draws and on a state with
+    /// a crease mark.
+    #[test]
+    fn the_flat_conversion_is_what_it_was() {
+        let mut rng = Rng::new(0x5e_4d);
+        let pinched = pinched_book();
+        assert!(
+            !pinched.crease_marks().is_empty(),
+            "the pinch leaves a mark"
+        );
+        let random =
+            (0..200).map(|_| crate::random::folded(&mut rng).unwrap_or_else(|e| panic!("{e}")));
+        for (n, state) in std::iter::once(pinched).chain(random).enumerate() {
+            let before = flat_conversion_before_the_3d_send(&state);
+            assert_eq!(fold_cp_to_model(&state), before, "state {n}");
+            let bytes = |model: &CreasePatternModel| {
+                oristudio_cp::io::fold::export_fold_json(model, None)
+                    .unwrap_or_else(|e| panic!("{e}"))
+            };
+            assert_eq!(
+                bytes(&fold_cp_to_model(&state)),
+                bytes(&before),
+                "state {n}"
+            );
+        }
     }
 
     #[test]

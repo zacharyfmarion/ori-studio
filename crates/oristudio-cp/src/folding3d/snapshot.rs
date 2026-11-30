@@ -32,6 +32,7 @@ use crate::folding::FoldedFigureModel;
 use crate::folding3d::admit::Admission;
 use crate::folding3d::cells::CellIndex;
 use crate::folding3d::census::Fold3dCensus;
+use crate::folding3d::given::Fold3dGivenOrder;
 use crate::folding3d::model::Folded3dRenderModel;
 use crate::folding3d::order::Fold3dOrdering;
 use crate::folding3d::planes::PlaneIndex;
@@ -89,6 +90,22 @@ pub struct Fold3dSnapshot {
     /// Up to [`MAX_REPORTED`] crossings; `crossing_count` is exact.
     pub crossings: Vec<Fold3dCrossingWire>,
     pub crossing_count: usize,
+    /// The layer order the figure was given with its creases, when it was
+    /// given one rather than searched for
+    /// ([`crate::folding3d::Fold3dSession::with_given_order`]): what a figure
+    /// reopened from a file is folded with again, so it comes back showing the
+    /// order it was saved with. Left out of the wire when there is none, so a
+    /// searched figure's snapshot is what it always was. Unlike the rest of
+    /// this type it grows with the model, a witness per face and a triple per
+    /// ordered pair, so on the wire it is one compact JSON string
+    /// (`crate::folding3d::given`, "What a figure keeps"), within
+    /// [`crate::folding3d::GIVEN_ORDER_MAX_BYTES`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::folding3d::given::text"
+    )]
+    pub given_order: Option<Fold3dGivenOrder>,
 }
 
 /// What the admission gate measured.
@@ -194,6 +211,7 @@ pub struct Fold3dPlaneSummary {
 }
 
 /// Assemble the snapshot for one solution.
+#[allow(clippy::too_many_arguments)] // One per stage the session composed.
 pub(crate) fn snapshot(
     model: FoldedFigureModel,
     admission: &Admission,
@@ -202,6 +220,7 @@ pub(crate) fn snapshot(
     cells: &CellIndex,
     ordering: Result<&Fold3dOrdering, crate::folding3d::order::Fold3dOrderError>,
     render: &Folded3dRenderModel,
+    given_order: Option<&Fold3dGivenOrder>,
 ) -> Fold3dSnapshot {
     let verdict = verdict_of(admission, ordering);
     // No ordering means one drawable state and nothing to cycle through.
@@ -227,6 +246,7 @@ pub(crate) fn snapshot(
         couplings: solutions.couplings,
         crossings: solutions.crossings,
         crossing_count: solutions.crossing_count,
+        given_order: given_order.cloned(),
     }
 }
 

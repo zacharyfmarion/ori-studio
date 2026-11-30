@@ -109,6 +109,7 @@ import type {
   OristudioCpDocumentSnapshot,
   OristudioCpDocumentState,
   OristudioCpEstimationOrder,
+  OristudioCpFold3dGivenOrder,
   FoldedFigurePlacement,
   OristudioCpFoldedFigureDisplayStyle,
   OristudioCpFoldedFigureEntry,
@@ -1254,6 +1255,16 @@ export interface CreasePatternSliceActions {
      * again; `fold attempted` and `fold completed` say `via: 'layer_order'`.
      */
     withOrder?: OristudioCpFoldWithChosenOrder;
+    /**
+     * Fold these creases in 3D with the layer order they came with rather
+     * than searching for one: a 3D Send to Edit from Fold
+     * (`cp-workspace/folded/openSentFoldedFigure.ts`), its witnesses in the
+     * document's coordinates. No pre-fold check (the creases are a state
+     * Fold's gate admitted); `fold attempted` and `fold completed` say
+     * `via: 'fold_send'`. The figure's snapshot keeps the order, so a
+     * reopened file folds it with the order again.
+     */
+    givenOrder?: OristudioCpFold3dGivenOrder;
   }) => Promise<boolean>;
   /**
    * The fold "Fold with layer order…" opens the dialog on (row H5): the

@@ -450,6 +450,7 @@ pub fn run() {
             cp_engine::cp_folded_figure_fold_with_order,
             cp_engine::cp_folded_figure_digest,
             cp_engine::cp_folded_figure_fold_3d,
+            cp_engine::cp_folded_figure_fold_3d_with_order,
             cp_engine::cp_folded_figure_3d_fold_another,
             cp_engine::cp_folded_figure_3d_duplicate,
             cp_engine::cp_folded_figure_3d_aux_lines,

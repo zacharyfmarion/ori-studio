@@ -532,9 +532,11 @@ fn adjust_order_and_a_compound_folds_chooser_and_queries_refuse_a_3d_parent() {
         "axiom_candidates",
     );
 
-    // Send to Edit and the FOLD export answer plain values: thrown.
-    let thrown = io::send_to_edit(&bridge, raised, None).err();
-    assert_eq!(thrown.as_ref().map(|e| e.code()), Some("placed_parent"));
+    // The FOLD export answers a plain value: thrown, until Phase 4's 3D
+    // frames. Send to Edit sends a 3D state, with its layer order
+    // (`spatial_send.rs`).
+    let sent = io::send_to_edit(&bridge, raised, None).unwrap_or_else(|e| panic!("{e}"));
+    assert!(sent.folded.is_some());
     let thrown = io::export_fold(&bridge, &[sheet, raised], None).err();
     assert_eq!(thrown.as_ref().map(|e| e.code()), Some("placed_parent"));
 }

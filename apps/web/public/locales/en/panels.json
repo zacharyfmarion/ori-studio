@@ -1906,7 +1906,6 @@
       "readOnlyHint": "Made with a newer Ori Studio: this sequence opens read-only.",
       "replayingHint": "Still folding the steps before this one.",
       "rotate": "Rotate…",
-      "sendPlacedHint": "This step stands up out of flat. Send to Edit takes flat steps for now.",
       "sendToEditTitle": "Send the active step’s crease pattern to the Edit canvas",
       "sheetHint": "The flat sheet is where the steps start: there is no step to delete.",
       "startsBranch": "Starts a new branch"

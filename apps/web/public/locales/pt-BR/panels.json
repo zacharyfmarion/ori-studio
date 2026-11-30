@@ -1977,7 +1977,6 @@
       "readOnlyHint": "Criada com uma versão mais recente do Ori Studio: esta sequência abre somente para leitura.",
       "replayingHint": "Os passos anteriores ainda estão sendo dobrados.",
       "rotate": "Girar…",
-      "sendPlacedHint": "Neste passo o papel se levanta para fora do plano. Enviar para Edição aceita apenas passos planos por enquanto.",
       "sendToEditTitle": "Enviar o padrão de vincos do passo ativo para o canvas de Edição",
       "sheetHint": "A folha plana é onde os passos começam: não há passo para excluir.",
       "startsBranch": "Começa um novo ramo"

@@ -324,7 +324,7 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
     // half that stayed, which holds the root, stands off the table.
     const lifted = landed(calls.step(raised, { ...BOOK, moving: [0.25, 0.5], angle: 45, on: [0.25, 0.5] })).state;
     expect(isPlacedFoldState(calls.summary(lifted))).toBe(true);
-    const source = { format: 'fold' as const, text: io.sendToEdit(sheet) };
+    const source = { format: 'fold' as const, text: io.sendToEdit(sheet).text };
     expect(refused(io.importCp(source, { kind: 'after', state: lifted })).refusal.code).toBe('import_needs_up');
     const opened = landed(io.importCp(source, { kind: 'after', state: lifted, up: 'front' }));
     const picked = landed(io.importPick(opened.import, opened.components.map(() => 0)));

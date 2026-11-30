@@ -104,6 +104,7 @@ function handOffDeps(session: FoldSession) {
       sent.push(payload.text);
       return true;
     },
+    openSentFigure: vi.fn(async () => true),
     sentToEdit: vi.fn(),
     fileService: () =>
       ({

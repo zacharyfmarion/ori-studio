@@ -412,6 +412,31 @@ pub struct Exported {
     pub text: String,
 }
 
+/// What Send to Edit hands over for a state (`send_to_edit`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SentToEdit {
+    /// The crease pattern as FOLD text, which Edit's import chokepoint reads.
+    /// A flat state's is the text it always was.
+    pub text: String,
+    /// A 3D state's figure, for Edit to open in 3D with Fold's layer order;
+    /// absent for a flat state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folded: Option<SentFolded>,
+}
+
+/// A 3D state's layer order as it goes with its crease pattern
+/// (`oristudio_fold::spatial_send_order`), and where the text's geometry
+/// lies, so Edit can follow its witnesses wherever its import places the
+/// creases.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SentFolded {
+    /// FOLD `faceOrders` over faces named by witnesses, in the text's
+    /// coordinates.
+    pub order: oristudio_cp::folding3d::Fold3dGivenOrder,
+    /// `[min_x, min_y, max_x, max_y]` of every line in the text.
+    pub bounds: [f64; 4],
+}
+
 /// What the Layer order dialog opens on for a held import
 /// (`implementation-plans/layer-order-dialog.md`, row H10).
 #[derive(Debug, Clone, Serialize)]

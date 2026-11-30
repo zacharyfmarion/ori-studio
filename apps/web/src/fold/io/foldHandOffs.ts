@@ -22,6 +22,7 @@ import type { FileService } from '../../platform/fileService';
 import { foldOpSteps } from '../document/foldSequenceDocument';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { foldSendToEditPayload } from '../engine/foldEngineIoSendToEdit';
+import type { FoldSentFolded } from '../engine/foldEngineIoWire';
 import { isFoldPlacedParent } from '../engine/foldEngineSpatialWire';
 import type { FoldEngineRefused } from '../engine/foldEngineWire';
 import type { FoldSession, FoldSessionWorker, FoldStateQuery } from '../session/foldSession';
@@ -45,11 +46,6 @@ export type FoldHandOffBlock =
   | 'sheet-on-screen'
   /** The FOLD file would be over the export's size cap. */
   | 'too-large'
-  /**
-   * Send to Edit of a 3D step, which takes flat steps until it carries fold
-   * angles (`implementation-plans/fold-3d-folds.md`, "Downstream", D11).
-   */
-  | 'placed-step'
   /** The FOLD export of a path holding a 3D state, which writes flat frames only until Phase 4. */
   | 'placed-path';
 
@@ -62,6 +58,12 @@ export interface FoldHandOffDeps {
   blocked: (why: FoldHandOffBlock) => void;
   /** Merge the crease pattern into Edit's — the chokepoint every Send to Edit goes through — and show Edit. */
   sendToEdit: (payload: SendToEditPayload) => Promise<boolean>;
+  /**
+   * Open a 3D state's send, just merged, in Edit's 3D figure with Fold's
+   * layer order (`implementation-plans/fold-3d-folds.md`, "Send to Edit").
+   * Whether a figure was made; a failure has said itself.
+   */
+  openSentFigure: (sent: FoldSentFolded) => Promise<boolean>;
   /** The analytics event for a Send to Edit that landed. */
   sentToEdit: () => void;
   fileService: () => FileService;
@@ -140,7 +142,11 @@ async function ask<T>(
  * Send to Edit (plan D10): the selected step's crease pattern as FOLD, merged into
  * Edit's through `importAddOristudioCpText` with its undo entry. Precreases
  * arrive as auxiliary lines (`foldSendToEditPayload`); the folds keep their
- * letters.
+ * letters. A 3D step's creases short of flat keep their angles, and Edit opens
+ * them in its 3D figure with Fold's layer order, as a "Fold model" entry of its
+ * own (`implementation-plans/fold-3d-folds.md`, "Downstream", "Send to Edit").
+ * True once Edit took the creases, whether or not its figure followed: a
+ * figure that could not be made has said why.
  */
 export async function sendFoldSequenceToEdit(deps: FoldHandOffDeps): Promise<boolean> {
   const cursor = deps.session.store.getState().cursor;
@@ -152,15 +158,17 @@ export async function sendFoldSequenceToEdit(deps: FoldHandOffDeps): Promise<boo
       return false;
     }
     const title = stem(deps.title());
-    const text = await ask(deps, selected.state, (engine, id) => engine.sendToEdit(id, title), 'placed-step');
-    if (text === null) return false;
-    const payload = foldSendToEditPayload(text, {
+    const sent = await ask(deps, selected.state, (engine, id) => engine.sendToEdit(id, title));
+    if (sent === null) return false;
+    const payload = foldSendToEditPayload(sent.text, {
       label: deps.t('common:toolbar.sendToEdit', 'Send to Edit'),
       filename: foldFilename(title),
     });
-    const sent = await deps.sendToEdit(payload);
-    if (sent) deps.sentToEdit();
-    return sent;
+    const merged = await deps.sendToEdit(payload);
+    if (!merged) return false;
+    deps.sentToEdit();
+    if (sent.folded) await deps.openSentFigure(sent.folded);
+    return true;
   } finally {
     release();
   }

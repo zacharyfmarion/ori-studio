@@ -25,7 +25,11 @@
  * Pure types and constants: no React, no store, no wasm.
  */
 
-import type { OristudioCpFoldedPaperScene, OristudioCpFoldSource } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFold3dGivenOrder,
+  OristudioCpFoldedPaperScene,
+  OristudioCpFoldSource,
+} from '../../engine/oristudioCpTypes';
 import type { FoldStateFingerprint } from '../document/foldDigest';
 import type {
   FoldAdjustOrderOp,
@@ -177,6 +181,30 @@ export interface FoldImportFingerprinted extends FoldImportLanded {
 /** A FOLD file. */
 export interface FoldExported {
   text: string;
+}
+
+/**
+ * What Send to Edit hands over for a state (`send_to_edit`): the crease
+ * pattern as FOLD text, which Edit's import chokepoint reads, and for a 3D
+ * state its figure (`implementation-plans/fold-3d-folds.md`, "Downstream",
+ * "Send to Edit"). A flat state's text is the text it always was.
+ */
+export interface FoldSentToEdit {
+  text: string;
+  /** A 3D state's: for Edit to open in its 3D figure with Fold's order. */
+  folded?: FoldSentFolded;
+}
+
+/**
+ * A 3D state's layer order as it goes with its creases, and where the text's
+ * lines lie, so Edit can move the order's witnesses as its import moves the
+ * creases.
+ */
+export interface FoldSentFolded {
+  /** FOLD `faceOrders` over faces named by witnesses, in the text's coordinates. */
+  order: OristudioCpFold3dGivenOrder;
+  /** `[minX, minY, maxX, maxY]` of every line in the text. */
+  bounds: [number, number, number, number];
 }
 
 /**
