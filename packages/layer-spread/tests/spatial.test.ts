@@ -291,25 +291,77 @@ it('works in display layers: a precreased stack costs its layers, not their face
   );
 });
 
+/** One face and a display layer of `n` faces in one plane, numbered from
+ * `first`: the face `under` the layer puts n entries in the front's lists and
+ * one in the back's; `over` it, one in the front's and n in the back's. */
+function faceAndLayer(
+  first: number,
+  n: number,
+  face: 'under' | 'over',
+  normal: Point3 = [0, 0, 1]
+): SpatialPlane {
+  const faces = Array.from({ length: n + 1 }, (_, i) => first + i);
+  return {
+    ...plane(
+      faces,
+      [face === 'under' ? [first, first + 1] : [first + 1, first]],
+      faces.map((f) => (f === first ? 0 : 1))
+    ),
+    normal,
+  };
+}
+
+/** The entries an eye's lists hold: each list once, however many faces share it. */
+const entries = (above: readonly number[][]) =>
+  [...new Set(above)].reduce((n, list) => n + list.length, 0);
+
 it('holds its budget in entries, on each plane’s larger side, so one eye admits every eye', () => {
-  // One face under a layer of n: n entries on the front, one on the back.
-  const under = (n: number) =>
-    plane(
-      Array.from({ length: n + 1 }, (_, f) => f),
-      [[0, 1]],
-      Array.from({ length: n + 1 }, (_, f) => (f ? 1 : 0))
-    );
-  for (const eye of [
-    [0, 0, 10],
-    [0, 0, -10],
-  ] as Point3[]) {
-    expect(() => spatialVisibility(250_001, [under(250_000)], eye)).not.toThrow();
-    expect(() => spatialVisibility(250_002, [under(250_001)], eye)).toThrow(
-      'Spatial visibility exceeds mask budget'
-    );
-  }
+  // The larger side on the front (`under`) and on the back (`over`).
+  for (const face of ['under', 'over'] as const)
+    for (const eye of [
+      [0, 0, 10],
+      [0, 0, -10],
+    ] as Point3[]) {
+      const admitted = spatialVisibility(
+        250_001,
+        [faceAndLayer(0, 250_000, face)],
+        eye
+      );
+      const front = eye[2] > 0;
+      expect(entries(admitted.above), `${face} ${eye}`).toBe(
+        front === (face === 'under') ? 250_000 : 1
+      );
+      expect(
+        () => spatialVisibility(250_002, [faceAndLayer(0, 250_001, face)], eye),
+        `${face} ${eye}`
+      ).toThrow('Spatial visibility exceeds mask budget');
+    }
   // A pair repeated by many cells is held once.
   expect(() =>
     spatialVisibility(1_000, [stackedLayers(2, 500, 100_000)], [0, 0, 10])
   ).not.toThrow();
+});
+
+it('adds up its planes’ larger sides, since one eye can see each plane from its larger side', () => {
+  // The first plane holds its most on the back, the second on the front: the
+  // eye that sees the first from behind and the second from in front builds
+  // both. Each plane alone is half the budget.
+  const planes = (n: number) => [
+    faceAndLayer(0, 125_000, 'over', [0, 0, 1]),
+    faceAndLayer(125_001, n, 'under', [1, 0, 0]),
+  ];
+  const eyes: Point3[] = [
+    [10, 0, 10],
+    [-10, 0, 10],
+    [10, 0, -10],
+    [-10, 0, -10],
+  ];
+  for (const eye of eyes) {
+    const admitted = spatialVisibility(250_002, planes(125_000), eye);
+    if (eye[0] > 0 && eye[2] < 0) expect(entries(admitted.above)).toBe(250_000);
+    expect(
+      () => spatialVisibility(250_003, planes(125_001), eye),
+      `${eye}`
+    ).toThrow('Spatial visibility exceeds mask budget');
+  }
 });
