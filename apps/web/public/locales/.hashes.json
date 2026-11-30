@@ -6869,7 +6869,18 @@
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
     "panels:fold.canvas.view3d.top": "5d7ff318f955",
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
-    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
+    "panels:fold.repeat.placedNone": "569dfac6c0ba",
+    "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
+    "panels:fold.repeat.placedStep": "6052ec12af9c",
+    "tools:fold.placed.unavailable": "2c49723eefbe",
+    "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "tools:fold.placed.putDown": "b2490a21c1cc",
+    "tools:fold.refusal.needsUp.text": "241d77951082",
+    "tools:fold.refusal.needsUp.title": "9d18016d5449"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -13741,7 +13752,18 @@
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
     "panels:fold.canvas.view3d.top": "5d7ff318f955",
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
-    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
+    "panels:fold.repeat.placedNone": "569dfac6c0ba",
+    "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
+    "panels:fold.repeat.placedStep": "6052ec12af9c",
+    "tools:fold.placed.unavailable": "2c49723eefbe",
+    "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "tools:fold.placed.putDown": "b2490a21c1cc",
+    "tools:fold.refusal.needsUp.text": "241d77951082",
+    "tools:fold.refusal.needsUp.title": "9d18016d5449"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -20615,7 +20637,18 @@
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
     "panels:fold.canvas.view3d.top": "5d7ff318f955",
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
-    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
+    "panels:fold.repeat.placedNone": "569dfac6c0ba",
+    "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
+    "panels:fold.repeat.placedStep": "6052ec12af9c",
+    "tools:fold.placed.unavailable": "2c49723eefbe",
+    "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "tools:fold.placed.putDown": "b2490a21c1cc",
+    "tools:fold.refusal.needsUp.text": "241d77951082",
+    "tools:fold.refusal.needsUp.title": "9d18016d5449"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27097,7 +27130,18 @@
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
     "panels:fold.canvas.view3d.top": "5d7ff318f955",
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
-    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
+    "panels:fold.repeat.placedNone": "569dfac6c0ba",
+    "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
+    "panels:fold.repeat.placedStep": "6052ec12af9c",
+    "tools:fold.placed.unavailable": "2c49723eefbe",
+    "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "tools:fold.placed.putDown": "b2490a21c1cc",
+    "tools:fold.refusal.needsUp.text": "241d77951082",
+    "tools:fold.refusal.needsUp.title": "9d18016d5449"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -33579,7 +33623,18 @@
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
     "panels:fold.canvas.view3d.top": "5d7ff318f955",
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
-    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
+    "panels:fold.repeat.placedNone": "569dfac6c0ba",
+    "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
+    "panels:fold.repeat.placedStep": "6052ec12af9c",
+    "tools:fold.placed.unavailable": "2c49723eefbe",
+    "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "tools:fold.placed.putDown": "b2490a21c1cc",
+    "tools:fold.refusal.needsUp.text": "241d77951082",
+    "tools:fold.refusal.needsUp.title": "9d18016d5449"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -40451,7 +40506,18 @@
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
     "panels:fold.canvas.view3d.top": "5d7ff318f955",
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
-    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
+    "panels:fold.repeat.placedNone": "569dfac6c0ba",
+    "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
+    "panels:fold.repeat.placedStep": "6052ec12af9c",
+    "tools:fold.placed.unavailable": "2c49723eefbe",
+    "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "tools:fold.placed.putDown": "b2490a21c1cc",
+    "tools:fold.refusal.needsUp.text": "241d77951082",
+    "tools:fold.refusal.needsUp.title": "9d18016d5449"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -47323,7 +47389,18 @@
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
     "panels:fold.canvas.view3d.top": "5d7ff318f955",
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
-    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
+    "panels:fold.repeat.placedNone": "569dfac6c0ba",
+    "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
+    "panels:fold.repeat.placedStep": "6052ec12af9c",
+    "tools:fold.placed.unavailable": "2c49723eefbe",
+    "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "tools:fold.placed.putDown": "b2490a21c1cc",
+    "tools:fold.refusal.needsUp.text": "241d77951082",
+    "tools:fold.refusal.needsUp.title": "9d18016d5449"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -53805,6 +53882,17 @@
     "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
     "panels:fold.canvas.view3d.top": "5d7ff318f955",
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
-    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
+    "panels:fold.repeat.placedNone": "569dfac6c0ba",
+    "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
+    "panels:fold.repeat.placedStep": "6052ec12af9c",
+    "tools:fold.placed.unavailable": "2c49723eefbe",
+    "tools:fold.refusal.notInPlane.text": "c8058ff333bd",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "tools:fold.placed.putDown": "b2490a21c1cc",
+    "tools:fold.refusal.needsUp.text": "241d77951082",
+    "tools:fold.refusal.needsUp.title": "9d18016d5449"
   }
 }

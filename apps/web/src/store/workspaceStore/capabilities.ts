@@ -25,7 +25,8 @@ import type { EditingContext } from '../../workspaces/editingContext';
 import { stepById, turnById } from '../../diagram/document/diagramDocument';
 import { hasProjectDocument } from './projectDocuments';
 import type { FoldStepNode } from '../../fold/document/foldSequenceDocument';
-import { foldStepTree, pathTo, type FoldStepTree } from '../../fold/document/foldStepTree';
+import { activePath, foldStepTree, pathTo, type FoldStepTree } from '../../fold/document/foldStepTree';
+import { foldPathHoldsAngle } from '../../fold/canvas/placed/foldShownPlaced';
 import { foldStartingFigure } from '../../fold/io/foldEditFigure';
 import { isTurnStep } from '../../fold/sequence/foldSequencePath';
 import { isShownFoldSequenceReadOnly, shownFoldSequence } from './foldState';
@@ -152,6 +153,25 @@ export function foldPageAtCursor(state: Pick<WorkspaceState, 'foldReader' | 'fol
   return pathTo(tree, cursor)?.some((node) => !isTurnStep(node)) === true;
 }
 
+/**
+ * Whether the Fold reader's active path holds a fold that stands
+ * (`isAngledFoldOp`): a path holding a 3D state, which the FOLD export cannot
+ * write yet (`implementation-plans/fold-3d-folds.md`, "Downstream"). The
+ * document alone says it, so the menu bar's Export FOLD is disabled with its
+ * reason, as the header's is.
+ */
+export function foldActivePathPlaced(state: Pick<WorkspaceState, 'foldReader' | 'foldSequences'>): boolean {
+  const document = state.foldSequences[0]?.document;
+  const reader = state.foldReader;
+  if (!document || reader?.sequenceId !== document.id) return false;
+  let tree = foldTrees.get(document.steps);
+  if (!tree) {
+    tree = foldStepTree(document.steps);
+    foldTrees.set(document.steps, tree);
+  }
+  return foldPathHoldsAngle(activePath(tree, reader.activeChild));
+}
+
 export function workspaceCapabilityInput(state: WorkspaceState): WorkspaceCapabilityInput {
   const context = state.activeEditingContext;
   const activeKind = designKindForContext(context);
@@ -224,6 +244,7 @@ function foldSequenceCapabilityInput(state: WorkspaceState): WorkspaceCapability
     stepCount: shown?.document.steps.length ?? 0,
     readOnly: isShownFoldSequenceReadOnly(state),
     pageAtCursor: foldPageAtCursor(state),
+    pathPlaced: foldActivePathPlaced(state),
   };
 }
 

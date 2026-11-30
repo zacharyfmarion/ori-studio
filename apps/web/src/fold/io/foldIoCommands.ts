@@ -56,6 +56,14 @@ function blockedMessage(why: FoldHandOffBlock): string {
       return t('toasts:foldIo.sheetOnScreen', 'Go to a step to export it.');
     case 'too-large':
       return t('toasts:foldIo.tooLarge', 'This sequence is too large to export as one FOLD file.');
+    // The step card's and the header's hints, in the same words (`fold/foldActions.ts`).
+    case 'placed-step':
+      return t('panels:fold.actions.sendPlacedHint', 'This step stands up out of flat. Send to Edit takes flat steps for now.');
+    case 'placed-path':
+      return t(
+        'panels:fold.actions.exportPlacedHint',
+        'A step on this path stands up out of flat. FOLD export takes flat steps for now.'
+      );
   }
 }
 
@@ -70,7 +78,9 @@ export function foldHandOffDeps(fileService: FileService = getFileService()): Fo
       const state = useWorkspaceStore.getState();
       return shownFoldSequence(state)?.document.title || state.workspaceTitle;
     },
-    blocked: (why) => toast.error(blockedMessage(why)),
+    // A 3D step is no failure: said as the hint the disabled buttons show.
+    blocked: (why) =>
+      why === 'placed-step' || why === 'placed-path' ? toast.info(blockedMessage(why)) : toast.error(blockedMessage(why)),
     sendToEdit: async (payload) => {
       const store = useWorkspaceStore.getState();
       // The Edit pattern first, so the merge has a document to land in, as every Send to Edit does.

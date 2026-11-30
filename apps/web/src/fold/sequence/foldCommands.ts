@@ -34,6 +34,7 @@ import {
   type FoldKind,
   type FoldStateStatus,
 } from '../foldActions';
+import { foldPathPlaced } from '../canvas/placed/foldNodePlaced';
 import { FOLD_IO_ACTION_DEPS } from '../io/foldIoActions';
 import { FOLD_BLANK_SEQUENCE, FOLD_PENDING_NODE, type FoldSessionSnapshot } from '../session/foldSessionState';
 import { foldTools } from '../tools/foldToolState';
@@ -95,12 +96,16 @@ export function foldActionContext(
 ): FoldActionContext {
   const here = entries[at];
   const tip = entries[entries.length - 1];
+  // Which states are 3D (D6, "Downstream"): the one in context, and any of the path's.
+  const placed = foldPathPlaced(entries);
   return {
     step: here?.id ? { id: here.id, followers: followerCount(document, here.id) } : null,
     state: actionStatus(here?.status ?? 'pending'),
     path: actionStatus(tip?.status ?? 'pending'),
     atTip: at === entries.length - 1,
     readOnly,
+    placed: placed[at] === true,
+    pathPlaced: placed.includes(true),
     foldKind,
     stepCount: document.steps.length,
   };

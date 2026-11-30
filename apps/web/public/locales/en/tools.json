@@ -529,6 +529,10 @@
       "title": "Fold tools",
       "trigger": "Tools"
     },
+    "placed": {
+      "putDown": "{{tool}} needs flat paper, so it was put down.",
+      "unavailable": "Needs flat paper. Fold or unfold every flap until the model lies flat."
+    },
     "pleat": {
       "blocked": "Both folds must fit within the selected flap without moving other paper. Check the lines and selected layers.",
       "intro": "Locate the mountain line first, then the valley line, on the model before it folds.",
@@ -668,6 +672,10 @@
         "text": "The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.",
         "title": "Too close to a point"
       },
+      "needsUp": {
+        "text": "This fold lays the paper flat somewhere new, and nothing says which side of it should face up.",
+        "title": "Can’t tell which side faces up"
+      },
       "noMovingSide": {
         "text": "No paper lies on the side of the line that would move. Swap the moving side, or move the line onto the paper.",
         "title": "Nothing to fold"
@@ -691,6 +699,9 @@
       "nothingStays": {
         "text": "Every layer is on the moving side, so nothing would stay put. Pick a flap to fold.",
         "title": "Everything would move"
+      },
+      "notInPlane": {
+        "text": "That spot is not on the paper being folded. Pick on the paper the line was picked on."
       },
       "noTurn": {
         "text": "This angle doesn’t turn the paper. Pick another angle.",

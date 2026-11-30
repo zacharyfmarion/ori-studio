@@ -15,6 +15,7 @@ import { resolveFoldReturn } from '../document/foldReturn';
 import type { FoldRefusalBody } from '../engine/foldEngineWire';
 import i18n from '../../i18n';
 import { repeatFailure } from './repeatWords';
+import { foldRefusalWords } from '../tools/refusalNotice';
 
 /** The engine's calls, its scenes of either kind. */
 async function anyScenes() {
@@ -757,6 +758,71 @@ describe('sequential Repeat through the public engine', () => {
     expect(prepared).toEqual({ status: 'blocked', step: 0, code: 'repeat_placed' });
     expect(e.live()).toBe(count);
     expect(repeatFailure(i18n.t.bind(i18n), { code: 'repeat_placed' }, { otherAxis: true, laterStart: true })).toBe(
+      'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.'
+    );
+  });
+
+  it('refuses a saved repeat from a 3D state, or through one, as repeat_placed, leaving no state behind (fold-3d-folds D6)', async () => {
+    const e = await anyScenes();
+    const sheet = e.sheet({ shape: { kind: 'square' }, startSide: 'front' });
+    if (sheet.status !== 'ok') throw new Error(JSON.stringify(sheet));
+    const quarter = (x: number, moving: number): FoldOp => ({
+      kind: 'valley',
+      line: { via: 'free', through: [[x, 0], [x, 1]] },
+      moving: [moving, 0.5],
+      seed: { scope: 'all' },
+    });
+    // The left quarter raised to 90°: what a hand-made file could store as a repeat's step.
+    const raise: FoldOp = { ...quarter(0.25, 0.1), angle: 90, on: [0.1, 0.5] } as FoldOp;
+    const saved = (parent: number, op: FoldOp): FoldOp => ({
+      kind: 'repeat',
+      axis,
+      source: { first: 'a', last: 'a', revision: 'test' },
+      parentState: e.fingerprint(parent),
+      steps: [{ op, expect: 'fs1:0000000000000000', sourceStep: 'a' }],
+    });
+    const count = e.live();
+    // From flat paper, its step lands 3D.
+    const through = e.step(sheet.state, saved(sheet.state, raise));
+    expect(through).toMatchObject({ status: 'refused', refusal: { code: 'repeat_failed', reason: 'repeat_placed', step: 0 } });
+    expect(e.live()).toBe(count);
+    // From a 3D state, it refuses before folding anything.
+    const raised = e.step(sheet.state, raise);
+    if (raised.status !== 'ok') throw new Error(JSON.stringify(raised));
+    const from = e.step(raised.state, saved(raised.state, quarter(0.75, 0.9)));
+    expect(from).toMatchObject({ status: 'refused', refusal: { code: 'repeat_failed', reason: 'repeat_placed', step: 0 } });
+    expect(e.live()).toBe(count + 1);
+    // From a 3D state, a step that would land flat is refused all the same: Repeat's checks are flat. The right
+    // half raised, then the left half folded flat onto it (`tests/fixtures/fold-examples/raise-flap-3d.osf`, step 2),
+    // which lands where the saved step expects it to.
+    const half: FoldOp = { ...quarter(0.5, 0.75), angle: 90, on: [0.75, 0.5] } as FoldOp;
+    const onto = {
+      kind: 'valley',
+      line: { via: 'crease', at: [0.5, 0.5] },
+      moving: [0.25, 0.5],
+      seed: { scope: 'all' },
+      angle: 180,
+      on: [0.25, 0.5],
+      up: 'front',
+    } as FoldOp;
+    const halfRaised = e.step(sheet.state, half);
+    if (halfRaised.status !== 'ok') throw new Error(JSON.stringify(halfRaised));
+    const book = e.step(halfRaised.state, onto);
+    if (book.status !== 'ok') throw new Error(JSON.stringify(book));
+    expect(book.summary.spatial).toBeFalsy();
+    const landsFlat = {
+      ...(saved(halfRaised.state, onto) as Extract<FoldOp, { kind: 'repeat' }>),
+      steps: [{ op: onto, expect: e.fingerprint(book.state), sourceStep: 'a' }],
+    } as FoldOp;
+    const live = e.live();
+    expect(e.step(halfRaised.state, landsFlat)).toMatchObject({
+      status: 'refused',
+      refusal: { code: 'repeat_failed', reason: 'repeat_placed', step: 0 },
+    });
+    expect(e.live()).toBe(live);
+    // Said in Repeat's words for it, wherever a broken step's notice is.
+    if (from.status !== 'refused') return;
+    expect(foldRefusalWords(i18n.t.bind(i18n), from.refusal, { kind: 'valley' }).text).toBe(
       'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.'
     );
   });

@@ -148,6 +148,16 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
             ? t('tools:fold.pleat.limit', 'There are too many layer arrangements to resolve this pleat. Select a smaller flap.')
             : t('tools:fold.pleat.blocked', 'Both folds must fit within the selected flap without moving other paper. Check the lines and selected layers.') };
     case 'repeat_failed':
+      // A saved repeat through a 3D state: Repeat runs on flat paper only (D6), in Repeat's words for it.
+      if ('reason' in refusal && refusal.reason === 'repeat_placed') {
+        return {
+          title: t('panels:fold.repeat.failureTitle', 'Cannot repeat'),
+          text: t(
+            'panels:fold.repeat.placed',
+            'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.'
+          ),
+        };
+      }
       return { title: t('panels:fold.repeat.failureTitle', 'Cannot repeat'), text: t('panels:fold.repeat.rebuildRequired', 'The saved repeat no longer matches this state. Update it from its source steps.') };
     case 'return_target_invalid': case 'return_state_unavailable': case 'return_source_changed':
     case 'return_unavailable': case 'return_sheet_mismatch': case 'return_limit': case 'return_material':
@@ -169,11 +179,18 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
           'The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.'
         ),
       };
-    // A pick on no layer of the moving side. A 3D fold's pick on paper
-    // outside the plane it folds in shares these words: no 3D fold reaches
-    // the tools yet.
-    case 'witness_not_in_face':
+    // A 3D fold's pick on paper outside the plane it folds in: the plane of
+    // the paper its line was picked on (plan, "Folding a 3D model").
     case 'not_in_plane':
+      return {
+        title: t('tools:fold.refusal.pickAgain.title', 'Pick again'),
+        text: t(
+          'tools:fold.refusal.notInPlane.text',
+          'That spot is not on the paper being folded. Pick on the paper the line was picked on.'
+        ),
+      };
+    // A pick on no layer of the moving side.
+    case 'witness_not_in_face':
     case 'seed_not_on_moving_side':
       return {
         title: t('tools:fold.refusal.pickAgain.title', 'Pick again'),
@@ -651,9 +668,19 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
           'The paper would lie too near another layer to tell the two apart. Pick an angle further from flat.'
         ),
       };
-    // A stored step that does not say which side faces up once the paper
-    // that stayed lies flat off the table (D5): as stored, it cannot fold.
+    // A fold whose paper that stayed ends flat off the table, with no side
+    // named to face up (D5): a stored step that names none, or a tool's fold
+    // with no pick to read one from (one with a pick is asked again with
+    // that side, `needsUpRetry`).
     case 'needs_up':
+      return {
+        title: t('tools:fold.refusal.needsUp.title', 'Can’t tell which side faces up'),
+        text: t(
+          'tools:fold.refusal.needsUp.text',
+          'This fold lays the paper flat somewhere new, and nothing says which side of it should face up.'
+        ),
+      };
+    // A stored step whose side to face up names paper it is not on: as stored, it cannot fold.
     case 'up_not_in_face':
       return {
         title: t('tools:fold.refusal.unsupported.title', 'This step cannot be folded'),

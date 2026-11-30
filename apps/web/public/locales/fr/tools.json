@@ -548,6 +548,10 @@
       "title": "Outils de pliage",
       "trigger": "Outils"
     },
+    "placed": {
+      "putDown": "{{tool}} demande du papier à plat : l’outil a été reposé.",
+      "unavailable": "Il faut du papier à plat. Pliez ou dépliez chaque rabat jusqu’à ce que le modèle soit à plat."
+    },
     "pleat": {
       "blocked": "Les deux plis doivent tenir dans le volet sélectionné sans déplacer le reste du papier. Vérifiez les lignes et les couches sélectionnées.",
       "intro": "Placez d’abord la ligne montagne, puis la ligne vallée, sur le modèle avant le pliage.",
@@ -688,6 +692,10 @@
         "text": "La ligne passe juste à côté d’un point du papier : trop près pour plier proprement, trop loin pour passer par lui.",
         "title": "Trop près d’un point"
       },
+      "needsUp": {
+        "text": "Ce pli pose le papier à plat ailleurs, et rien n’indique quelle face doit être en haut.",
+        "title": "Impossible de savoir quelle face est en haut"
+      },
       "noMovingSide": {
         "text": "Aucun papier ne se trouve du côté de la ligne qui bougerait. Inversez le côté qui bouge, ou placez la ligne sur le papier.",
         "title": "Rien à plier"
@@ -711,6 +719,9 @@
       "nothingStays": {
         "text": "Toutes les couches sont du côté qui bouge : rien ne resterait en place. Choisissez un rabat à plier.",
         "title": "Tout bougerait"
+      },
+      "notInPlane": {
+        "text": "Cet endroit n’est pas sur le papier qui se plie. Choisissez sur le papier où la ligne a été choisie."
       },
       "noTurn": {
         "text": "Cet angle ne fait pas tourner le papier. Choisissez un autre angle.",

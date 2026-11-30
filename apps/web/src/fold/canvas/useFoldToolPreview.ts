@@ -63,6 +63,7 @@ import { useFoldReverseStep, type FoldReversePreview } from './useFoldReverseSte
 import { useFoldSinkStep, type FoldSinkPreview } from './useFoldSinkStep';
 import { tuckRefusedWithFlaps, useFoldTuckStep, type FoldTuckPreview } from './useFoldTuckStep';
 import { useFoldVertexStep, type FoldVertexPreview } from './vertex/useFoldVertexStep';
+import { useFoldUpRetry } from './useFoldUpRetry';
 import type { FoldStateView } from './useFoldStateView';
 
 /** The step a fold tool previews and commits: the document's op and choices, keyed as the session keys them. */
@@ -377,7 +378,9 @@ export function useFoldToolPreview(
     if (!chosen) return null;
     return { op: chosen.op, ...(chosen.choices ? { choices: chosen.choices } : {}), key: foldStepInputKey(chosen) };
   }, [repeating, repeatStep, unfolding, unfoldStep, collapsing, collapseStep, rotating, rotation, extentPending, compounding, vertexing, tools.override, build, findingSeed, vertexBuilt]);
-  const resolvedOrders = useFoldOrderResolution(session, baseStep, foldToolInputKey(tools));
+  // A fold that leaves the model flat off the table is asked again with `up`, the side the first pick saw (D5).
+  const upRetry = useFoldUpRetry(baseStep, picks[0]?.placed?.seen);
+  const resolvedOrders = useFoldOrderResolution(session, upRetry.step, foldToolInputKey(tools));
   const step = resolvedOrders.step;
   // --- The last answer for the tools' line, which stands in while a new
   // seed's is on its way (`held`): a flap picked or unpicked asks for another
@@ -581,7 +584,7 @@ export function useFoldToolPreview(
   // A tuck no layer takes is offered its flaps once its layers are analysed.
   const compoundRefused = tools.tool === 'tuck' ? tuckRefusedWithFlaps(tuckStep.refused, analysis) : compoundStep?.refused;
   // A repeat's refusals are its own, in Repeat's words, and counted with its op kind (`useFoldRepeatTool`).
-  const refused = repeating ? null :
+  const answeredRefusal = repeating ? null :
     resolvedOrders.refused ??
     (build.status === 'refused' ? build.refused : null) ??
     ownRoots?.refused ?? secondRoots?.refused ??
@@ -590,6 +593,8 @@ export function useFoldToolPreview(
     vertexStep.refused ??
     (analysisFor?.status === 'refused' ? analysisFor.refused : null) ??
     (pendingFor?.status === 'refused' ? pendingFor.refused : null);
+  // A `needs_up` about to be asked again with its `up` is no refusal to show.
+  const refused = upRetry.retrying(answeredRefusal) ? null : answeredRefusal;
   // A point that stays put, swapped for one at its spot that folds: a plain fold's, from its picks.
   const moverFix = useFoldMoverFix(session, index, step, refused, tools.override ? NO_PICKS : picks);
   // A reverse fold's tip refused with more flaps than its drawn line crosses: those alone, when they land.
