@@ -183,7 +183,7 @@ function cutEdge(outline: DiagramZoomOutline, silhouette: readonly PictureCover[
   // Only the faces near it can meet it: the rest are not walked.
   const near = nearOutline(silhouette, ring);
   if (near.length === 0) return NONE;
-  const { pieces, length } = piecesUnder(ring, near, true);
+  const { pieces, length } = piecesUnder(ring, near, { closed: true });
   if (!(length > 0) || !(mmPerUnit > 0)) return NONE;
   const over = pieces.filter((piece) => piece.under).map((piece): [number, number] => [piece.start / length, piece.end / length]);
   if (over.length === 0) return NONE;

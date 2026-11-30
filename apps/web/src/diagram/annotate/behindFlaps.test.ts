@@ -128,6 +128,35 @@ describe('a mark behind a flap', () => {
     expect(hiddenStretches(away, { from: 1 }, LAYERS)).toEqual([[0, 1]]);
     expect(hiddenStretches(away, { from: 1 }, layers(FLAP))).toEqual([]);
   });
+
+  it('reads an end snapped just outside the face it goes into as under it', () => {
+    // A crease's end on the flap's side, stored a rounding step (1e-5) outside it.
+    const rounded: PicturePoint[] = [
+      [0.2 - 1e-5, 0.25],
+      [0.45, 0.25],
+    ];
+    expect(hiddenStretches(rounded, { from: 1 }, LAYERS)).toEqual([[0, 1]]);
+    // A corner of a face in another layer, a spread's step outside, still inside the hair the end is read at.
+    const spread: PicturePoint[] = [
+      [0.2 - 1.2e-4, 0.25],
+      [0.45, 0.25],
+    ];
+    expect(hiddenStretches(spread, { from: 1 }, LAYERS)).toEqual([[0, 1]]);
+    // From its tip back, the same.
+    expect(hiddenStretches([...rounded].reverse(), { to: 1 }, LAYERS)).toEqual([[0, 1]]);
+  });
+
+  it('passes from one face over its end to the next across the rounding between them, and comes out in a gap', () => {
+    const line: PicturePoint[] = [
+      [0.3, 0.4],
+      [1, 0.4],
+    ];
+    const left = square(0.2, 0.2, 0.6, 0.6, 1);
+    // Their shared side stored a rounding step apart: under both, out past the second, at x 0.9.
+    expect(shareUnder(line, [left, square(0.6 + 2e-5, 0.2, 0.9, 0.6, 2)])).toBeCloseTo(0.6 / 0.7, 12);
+    // Paper apart: out at the first one's side.
+    expect(shareUnder(line, [left, square(0.62, 0.2, 0.9, 0.6, 2)])).toBeCloseTo(0.3 / 0.7, 12);
+  });
 });
 
 describe('a circle behind a flap', () => {
