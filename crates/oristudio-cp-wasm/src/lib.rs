@@ -556,7 +556,9 @@ pub fn folded_figure_fold_3d(
 /// [`folded_figure_fold_3d`] with the layer order the creases came with,
 /// `{ faces: [[x, y], …], orders: [[f, g, s], …] }`, drawn rather than
 /// searched for. Same result shape; an order that does not fit the creases
-/// throws `fold_3d_given_order`.
+/// throws `fold_3d_given_order`, and one too large for the figure to keep
+/// `fold_3d_given_order_too_large`. The snapshot carries the order as one
+/// compact JSON string.
 #[wasm_bindgen]
 pub fn folded_figure_fold_3d_with_order(
     document_handle: u32,

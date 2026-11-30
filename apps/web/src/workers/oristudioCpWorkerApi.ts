@@ -469,7 +469,8 @@ export const oristudioCpWorkerApi = {
   /**
    * {@link fold3d} with the layer order the creases came with, drawn rather
    * than searched for (a 3D Send to Edit from Fold). Same result; an order
-   * that does not fit the creases rejects with `fold_3d_given_order`.
+   * that does not fit the creases rejects with `fold_3d_given_order`, and one
+   * too large for the figure to keep with `fold_3d_given_order_too_large`.
    */
   async fold3dWithOrder(
     handle: number,

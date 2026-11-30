@@ -1068,7 +1068,8 @@ export async function fold3dOristudioCpDocument(
  * with, drawn rather than searched for: a 3D Send to Edit from Fold, and
  * such a figure folded again when its file is reopened. `order`'s witnesses
  * are in the document's coordinates. Rejects with `fold_3d_given_order` when
- * the order does not fit the creases.
+ * the order does not fit the creases, and `fold_3d_given_order_too_large`
+ * when it is too large for the figure to keep.
  */
 export async function fold3dWithOrderOristudioCpDocument(
   selectedLineIds: number[],
