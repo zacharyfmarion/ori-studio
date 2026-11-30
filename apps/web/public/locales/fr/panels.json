@@ -2124,7 +2124,7 @@
       "orderConflict": "Les relations initiales entre les couches ne peuvent pas être conservées de l’autre côté.",
       "placed": "Cette plage passe par une étape où le papier se dresse hors du plat. Répéter fonctionne sur du papier à plat : choisissez une plage dont toutes les étapes sont à plat.",
       "placedNone": "Répéter ne fonctionne que sur des étapes à plat pour l’instant, et aucune plage ici n’est à plat de sa première étape jusqu’à l’étape affichée.",
-      "placedParent": "Cette étape est pliée à partir d’une étape où le papier se dresse hors du plat. Répéter ne fonctionne que sur des étapes à plat pour l’instant.",
+      "placedParent": "Pliée à partir d’une étape où le papier se dresse hors du plat.",
       "placedStep": "Ici, le papier se dresse hors du plat. Répéter ne fonctionne que sur des étapes à plat pour l’instant.",
       "pleatBehind": "Vues de l’autre côté, la montagne et la vallée de ce pli en accordéon échangent leurs places, ce qu’une étape de pli en accordéon ne peut pas enregistrer. Retournez le modèle et faites le pli là-bas.",
       "preparing": "Préparation des plis répétés…",

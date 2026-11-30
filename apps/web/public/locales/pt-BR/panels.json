@@ -2124,7 +2124,7 @@
       "orderConflict": "As relações originais entre as camadas não podem ser preservadas do outro lado.",
       "placed": "Este intervalo passa por um passo em que o papel se levanta para fora do plano. Repetir funciona em papel plano: escolha um intervalo cujos passos fiquem todos planos.",
       "placedNone": "Repetir funciona apenas com passos planos por enquanto, e aqui nenhum intervalo fica plano do primeiro passo até o passo na tela.",
-      "placedParent": "Este passo é dobrado a partir de um em que o papel se levanta para fora do plano. Repetir funciona apenas com passos planos por enquanto.",
+      "placedParent": "Dobrado a partir de um passo em que o papel se levanta para fora do plano.",
       "placedStep": "Aqui o papel se levanta para fora do plano. Repetir funciona apenas com passos planos por enquanto.",
       "pleatBehind": "Vistos do outro lado, a montanha e o vale desta dobra sanfona trocam de lugar, o que uma etapa de dobra sanfona não consegue registrar. Vire o modelo e faça a dobra lá.",
       "preparing": "Preparando as dobras repetidas…",

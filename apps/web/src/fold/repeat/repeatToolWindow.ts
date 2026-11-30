@@ -317,14 +317,15 @@ function nearestAction(
 type RepeatRangeView = NonNullable<FoldRepeatWindowView['range']>;
 type RepeatStepOption = FoldStepChoice['options'][number];
 
-/** Why a step is no choice of a range's for a 3D state (D6): it is 3D, or it folds from one. */
+/**
+ * Why a step is no choice of a range's for a 3D state (D6): it is 3D, or it
+ * folds from one. A list shows two lines of a reason: the step folded from a
+ * 3D one is listed after it, whose reason has said Repeat needs flat steps.
+ */
 function placedDescription(t: TFunction, why: RepeatPlacedEntry['why']): string {
   return why === 'placed'
     ? t('panels:fold.repeat.placedStep', 'The paper stands up out of flat here. Repeat works on flat steps for now.')
-    : t(
-        'panels:fold.repeat.placedParent',
-        'This step folds from one where the paper stands up out of flat. Repeat works on flat steps for now.'
-      );
+    : t('panels:fold.repeat.placedParent', 'Folds from a step where the paper stands up out of flat.');
 }
 
 function entryOption(t: TFunction, entry: FoldPathEntry, range: RepeatRangeView): RepeatStepOption {

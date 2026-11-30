@@ -295,7 +295,7 @@ describe("Repeat's window", () => {
         id: 's3',
         label: 'Step 3',
         disabled: true,
-        description: 'This step folds from one where the paper stands up out of flat. Repeat works on flat steps for now.',
+        description: 'Folds from a step where the paper stands up out of flat.',
       },
       { id: 's4', label: 'Step 4' },
     ]);

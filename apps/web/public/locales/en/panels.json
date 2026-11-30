@@ -2043,7 +2043,7 @@
       "orderConflict": "The original layer relationships cannot be preserved on the other side.",
       "placed": "This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.",
       "placedNone": "Repeat works on flat steps for now, and no range here lies flat from its first step to the step on screen.",
-      "placedParent": "This step folds from one where the paper stands up out of flat. Repeat works on flat steps for now.",
+      "placedParent": "Folds from a step where the paper stands up out of flat.",
       "placedStep": "The paper stands up out of flat here. Repeat works on flat steps for now.",
       "pleatBehind": "Seen from the other side, this pleat’s mountain and valley trade places, which a pleat step cannot record. Turn the model over and make the pleat there.",
       "preparing": "Preparing repeated folds…",
