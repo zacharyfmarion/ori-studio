@@ -63,6 +63,45 @@ const key = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
 const dot = (a: number[], b: number[]) =>
   a.reduce((s, x, i) => s + x * b[i]!, 0);
 
+/**
+ * What the draw budget counts on a mask: `relations`, every face's blockers,
+ * and `draws`, per blocker its triangles and the face's own — both
+ * directions' triangle work when each face masks with its own blockers, as
+ * the ink pass does (`prepareSpatialInkPlan` keeps an owner per face).
+ * `layers` names each face's display layer, whose faces share one list of
+ * blockers (`spatialVisibility`), so each layer counts once, times its
+ * faces: the sums over every face's list, without visiting each.
+ */
+export function spatialDrawWork(
+  above: readonly (readonly number[])[],
+  layers: readonly number[],
+  triangleFaces: readonly number[]
+): { relations: number; draws: number } {
+  const counts = above.map(() => 0);
+  for (const f of triangleFaces) counts[f]++;
+  const layer = new Map<
+    number,
+    { face: number; n: number; triangles: number }
+  >();
+  layers.forEach((id, face) => {
+    const seen = layer.get(id);
+    if (seen) {
+      seen.n++;
+      seen.triangles += counts[face]!;
+    } else layer.set(id, { face, n: 1, triangles: counts[face]! });
+  });
+  let relations = 0,
+    draws = 0;
+  for (const { face, n, triangles } of layer.values()) {
+    const blockers = above[face]!;
+    let blocking = 0;
+    for (const b of blockers) blocking += counts[b]!;
+    relations += n * blockers.length;
+    draws += blockers.length * triangles + n * blocking;
+  }
+  return { relations, draws };
+}
+
 /** One immutable material source per kernel ordering solution. */
 export function prepareSpatialMaterial(
   model: OristudioCpFolded3dRenderModel
@@ -194,17 +233,8 @@ export function prepareSpatialMaterial(
       });
   }
   // Admit both directions' worst triangle work before a window can load it.
-  const visibility = spatialVisibility(faces.length, planes, [0, 0, 0]);
-  const counts = faces.map(() => 0);
-  triangle_faces.forEach((f) => counts[f]++);
-  let draws = 0,
-    relations = 0;
-  visibility.above.forEach((blockers, f) =>
-    blockers.forEach((b) => {
-      draws += counts[f]! + counts[b]!;
-      relations++;
-    })
-  );
+  const { above } = spatialVisibility(faces.length, planes, [0, 0, 0]);
+  const { relations, draws } = spatialDrawWork(above, groups, triangle_faces);
   if (relations > 50_000 || draws > 2_000_000)
     throw new Error('Spatial draw budget');
   return {

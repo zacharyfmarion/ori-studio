@@ -95,8 +95,8 @@ const POSITIONS: u64 = 10_000;
 /// > 250_000` throws "Spatial order budget").
 const PAIRS: u64 = 250_000;
 /// The visibility mask's work (`packages/layer-spread/src/spatialVisibility.ts`,
-/// `spatialVisibility`: `++work > 250_000` throws "Spatial visibility exceeds
-/// mask budget"), which `prepareSpatialMaterial` calls next.
+/// `spatialVisibility`: `work > SPATIAL_MASK_BUDGET` throws "Spatial
+/// visibility exceeds mask budget"), which `prepareSpatialMaterial` calls next.
 const MASK_WORK: u64 = 250_000;
 /// The visibility relations and their triangle draws (`prepareSpatialMaterial`:
 /// `relations > 50_000 || draws > 2_000_000` throws "Spatial draw budget").
@@ -121,22 +121,25 @@ struct Counts {
     /// and each `j` after it, `plane.orders.push([stack[j], stack[i]])`).
     /// Pairs repeat across cells, as there.
     pairs: u64,
-    /// `spatialVisibility`'s `work`: per ordered pair whose two faces lie in
-    /// two display layers, the product of the layers' sizes (`for l of
-    /// members(lower), for h of members(upper)`), pairs in one layer
-    /// skipped. Display layers are `prepareSpatialMaterial`'s `groups`: faces
-    /// joined across a material edge with exactly two incident faces, a
-    /// fold angle under 1e-7° and one plane.
+    /// `spatialVisibility`'s `work`: the entries its display layers' lists
+    /// of blockers hold. Each distinct pair of display layers an ordered pair
+    /// stacks counts once (pairs in one layer skipped), as the upper layer's
+    /// size on the front and the lower layer's on the back; each plane counts
+    /// its larger side (`planeLayers`' `frontEntries` and `backEntries`).
+    /// Display layers are `prepareSpatialMaterial`'s
+    /// `groups`: faces joined across a material edge with exactly two
+    /// incident faces, a fold angle under 1e-7° and one plane.
     mask_work: u64,
     /// The distinct `(face, face above)` entries of the mask
-    /// (`visibility.above`, a set per face): `relations`.
+    /// (`visibility.above`, a list per face, which the faces of a display
+    /// layer share): `relations` (`spatialDrawWork`).
     relations: u64,
     /// Material triangles: a ring of `k` vertices is `k − 2` of them
     /// (`triangulateSpreadFace`: earcut, then every collinear vertex earcut
     /// dropped put back by splitting its triangle; flips keep the count).
     triangles: u64,
-    /// Per relation, both faces' triangle counts (`draws += counts[f] +
-    /// counts[b]`).
+    /// Per relation, both faces' triangle counts (`spatialDrawWork`, which
+    /// sums them a display layer at a time).
     draws: u64,
     /// The skins mesh's vertices (`folded3dMeshExtent`: every cell ring of
     /// three or more points once per stack slot, two per edge), aux pieces
@@ -228,7 +231,7 @@ fn counts(model: &Folded3dRenderModel) -> Counts {
     }
 
     // The cell loop, and the mask's pairs of display layers.
-    let (mut pairs, mut mask_work, mut deepest, mut skin) = (0u64, 0u64, 0u64, 0u64);
+    let (mut pairs, mut deepest, mut skin) = (0u64, 0u64, 0u64);
     let mut layer_pairs: HashSet<(usize, usize)> = HashSet::new();
     for c in 0..model.cell_count as usize {
         let attr = &model.cell_attr[FOLDED_3D_CELL_ATTR_STRIDE * c..];
@@ -244,19 +247,25 @@ fn counts(model: &Folded3dRenderModel) -> Counts {
                 pairs += 1;
                 let (lower, upper) = (group[below as usize], group[above as usize]);
                 if lower != upper {
-                    mask_work += size[lower] * size[upper];
                     layer_pairs.insert((lower, upper));
                 }
             }
         }
     }
     // Each pair of layers puts every face of one under every face of the
-    // other, and no two pairs of layers share an entry.
+    // other, and no two pairs of layers share an entry. The mask holds a
+    // pair once per layer, not once per face: per plane, the front's lists
+    // gain the upper layer's faces and the back's the lower's.
     let (mut relations, mut draws) = (0u64, 0u64);
+    let mut sides: HashMap<i32, (u64, u64)> = HashMap::new();
     for &(lower, upper) in &layer_pairs {
         relations += size[lower] * size[upper];
         draws += layer_triangles[lower] * size[upper] + size[lower] * layer_triangles[upper];
+        let side = sides.entry(plane(lower)).or_default();
+        side.0 += size[upper];
+        side.1 += size[lower];
     }
+    let mask_work = sides.values().map(|&(front, back)| front.max(back)).sum();
     Counts {
         faces: u64::from(model.face_count),
         positions: material.positions.len() as u64,
