@@ -13,7 +13,11 @@ import type {
 import type { SpatialMeshOrder } from './folded3dMaterial';
 import { renderSpatialMesh } from './spatialMeshRenderer';
 import { spatialDrawLayout } from './spatialDrawLayout';
-import { prepareSpatialDrawPlan, type SpatialDrawPlane } from './spatialDrawPlan';
+import {
+  prepareSpatialDrawPlan,
+  spatialDrawSchedule,
+  type SpatialDrawPlane,
+} from './spatialDrawPlan';
 import { prepareSpatialInkPlan, type SpatialInkGroup } from './spatialInkPlan';
 import {
   resolveSpatialFaceTints,
@@ -109,10 +113,16 @@ export class FoldedMeshSource {
         ? spatialDrawLayout(payload.spatial, new Uint32Array(payload.faceIndices))
         : null;
       const spatial = layout?.order;
-      const spatialPlan = spatial ? prepareSpatialDrawPlan(spatial) : undefined;
+      // One schedule for both plans: the ink's owners are the fill's masks.
+      const spatialSchedule = spatial
+        ? spatialDrawSchedule(spatial.ranges.length, spatial.planes)
+        : undefined;
+      const spatialPlan = spatial ? prepareSpatialDrawPlan(spatial, spatialSchedule) : undefined;
       if (payload.spatial) {
         core.gl.bindFramebuffer(core.gl.FRAMEBUFFER, null);
-        if (Number(core.gl.getParameter(core.gl.STENCIL_BITS)) < 3) throw new Error('Spatial visibility needs stencil coverage');
+        // Three coverage bits and the ink's rank field in bits 3–7: the eight
+        // a WebGL context asked for a stencil buffer always has.
+        if (Number(core.gl.getParameter(core.gl.STENCIL_BITS)) < 8) throw new Error('Spatial visibility needs stencil coverage');
       }
       // `u_originalPosition` holds absolute rest positions and `u_lastPosition`
       // a displacement from them — the shader adds the two — so a static figure
@@ -153,7 +163,7 @@ export class FoldedMeshSource {
         spatial,
         spatialPlan,
         spatial && spatialPlan
-          ? prepareSpatialInkPlan(spatial, spatialPlan, new Uint32Array(payload.edgeIndices))
+          ? prepareSpatialInkPlan(spatial, spatialPlan, new Uint32Array(payload.edgeIndices), spatialSchedule)
           : undefined
       );
     } catch {

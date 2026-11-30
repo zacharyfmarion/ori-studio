@@ -4,6 +4,11 @@ import {
   type SpatialPlaneSchedule,
   type SpatialSideSchedule,
 } from './spatialDrawPlan';
+import {
+  spatialInkSchedule,
+  spatialRankFields,
+  type SpatialInkOwnerWork,
+} from './spatialInkRank';
 import { spatialInkRuns } from './spatialInkPlan';
 import { spatialInkOwnership } from './spatialInkOwnership';
 
@@ -22,13 +27,13 @@ export interface SpatialDrawWork {
  * counted from the same schedule before any mesh exists.
  *
  * Per frame and per plane, on the side the eye sees: each draw group masks
- * once with its blockers' triangles; each run of creases (the ring edges in
- * the order the mesh writes them, face by face) masks once per owner with
- * that owner's blockers on its own plane. Two things the material cannot see
- * are counted at their most. A face's aux pieces follow its ring edges, so
- * they open at most one more run, of that face's own owner, after a ring
- * that ends on a hinge or on a hinge's second copy; every such face is
- * charged that run. And a crease owned on a cyclic plane first masks with
+ * once with its blockers' triangles; the runs of creases (the ring edges in
+ * the order the mesh writes them, face by face) are masked as
+ * `spatialInkSchedule` has them, each by its owners' masks or by a window's
+ * one load of a rank field. Two things the material cannot see are counted
+ * at their most. A face's aux pieces follow its ring edges as creases of its
+ * own owner, so every face is given one there; the schedule never costs less
+ * for a run added. And a crease owned on a cyclic plane first masks with
  * that plane's survivor coverage (its groups' masks and faces again), which
  * the renderer keeps between runs when it can; every such owner is charged
  * it. So the count is never less than what a frame draws.
@@ -62,13 +67,13 @@ export function spatialDrawWork(
       return { maskTriangles, maskOf, groups, coverage };
     })
   );
-  const work = schedule.map((_, p) => [sides[p]![0]!.groups, sides[p]![1]!.groups]);
+  const { tests, fields } = spatialRankFields(schedule, triangles);
 
   // Each face's owner: its plane and its masks on both sides.
   const ownerOf: number[] = [];
-  const owners: { plane: number; front: number; back: number }[] = [];
+  const owners: SpatialInkOwnerWork[] = [];
   const ownerKeys = new Map<string, number>();
-  schedule.forEach((_, p) => {
+  schedule.forEach(({ layers }, p) => {
     const [front, back] = sides[p]!;
     for (const [face, frontMask] of front!.maskOf) {
       const backMask = back!.maskOf.get(face)!;
@@ -77,46 +82,57 @@ export function spatialDrawWork(
       if (owner === undefined) {
         owner = owners.length;
         ownerKeys.set(key, owner);
-        owners.push({ plane: p, front: frontMask, back: backMask });
+        const cover = layers.cyclic ? [front!.coverage, back!.coverage] : [0, 0];
+        owners.push({
+          plane: p,
+          masks: [
+            front!.maskTriangles[frontMask]! + cover[0]!,
+            back!.maskTriangles[backMask]! + cover[1]!,
+          ],
+          fields: [
+            tests[p]![0]![frontMask]?.field ?? -1,
+            tests[p]![1]![backMask]?.field ?? -1,
+          ],
+        });
       }
       ownerOf[face] = owner;
     }
   });
-  const charge = (owner: number) => {
-    const { plane, front, back } = owners[owner]!;
-    const [f, b] = sides[plane]!;
-    const cyclic = schedule[plane]!.layers.cyclic;
-    work[plane]![0]! += f!.maskTriangles[front]! + (cyclic ? f!.coverage : 0);
-    work[plane]![1]! += b!.maskTriangles[back]! + (cyclic ? b!.coverage : 0);
-  };
 
-  // The ring edges as `materialMesh` writes them, and the runs they draw in.
+  // The ring edges as `materialMesh` writes them, each face's followed by
+  // where its aux pieces would be (vertices of their own, so owned by the
+  // face alone), and the runs they draw in.
+  let fresh = 1 + faces.reduce((n, ring) => Math.max(n, ...ring), -1);
   const indices: number[] = [],
-    edgeFaces: number[] = [],
-    lastEdge: number[] = [];
+    edgeFaces: number[] = [];
   faces.forEach((ring, f) => {
     ring.forEach((a, i) => {
       indices.push(a, ring[(i + 1) % ring.length]!);
       edgeFaces.push(f);
     });
-    lastEdge[f] = edgeFaces.length - 1;
+    indices.push(fresh++, fresh++);
+    edgeFaces.push(f);
   });
   const rows = spatialInkOwnership(
     { planes: [...planes], ranges: [], triangleFaces: [], edgeFaces },
     Uint32Array.from(indices)
   );
-  for (const run of spatialInkRuns(rows, (f) => ownerOf[f]!))
-    for (const owner of run.owners) charge(owner);
-  faces.forEach((_, f) => {
-    const row = rows[lastEdge[f]!];
-    if (!row || row.length !== 1) charge(ownerOf[f]!);
-  });
+  const runs = spatialInkRuns(rows, (f) => owners[ownerOf[f]!]!);
+  const ink = spatialInkSchedule(
+    runs.map((run) => run.owners),
+    fields.map((f) => f.triangles),
+    schedule.length
+  );
 
   let relations = 0,
     draws = 0;
   schedule.forEach(({ layers }, p) => {
     for (const ups of layers.upper) relations += ups.size;
-    draws += Math.max(work[p]![0]!, work[p]![1]!);
+    const [front, back] = sides[p]!;
+    draws += Math.max(
+      front!.groups + ink.work[p]![0]!,
+      back!.groups + ink.work[p]![1]!
+    );
   });
   return { relations, draws };
 }

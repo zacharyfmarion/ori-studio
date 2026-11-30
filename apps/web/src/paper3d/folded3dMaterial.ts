@@ -85,11 +85,16 @@ const SPATIAL_ORDER_VISITS = 8_000_000;
  * The draw budget, in the units the GPU plans work in (`spatialDrawWork`):
  * distinct pairs of display layers, 50,000, which the plans' cycle check and
  * grouping walk; and the mask triangles one frame draws, 2,000,000, the
- * per-frame triangle work this budget has always stood for. Before the plans
- * worked a display layer at a time, both counted face by face — every face's
- * blockers, and each one's triangles — because every face masked with its
- * own blockers; a precreased stack at the face cap then counted 2.9M–3.7M
- * relations and 5.7M–7.5M draws, and now counts 56–84 and 0.91M–1.02M.
+ * per-frame triangle work this budget has always stood for: the fill's masks,
+ * a display layer at a time, and the ink's, each run of creases masked by its
+ * owner's blockers or by a window's one load of a rank field. Before the
+ * plans worked a display layer at a time, both counted face by face — every
+ * face's blockers, and each one's triangles — because every face masked with
+ * its own blockers; a precreased stack at the face cap then counted
+ * 2.9M–3.7M relations and 5.7M–7.5M draws. A layer at a time, its creases
+ * masked run by run, it counted 0.91M–1.02M draws, and a run per face (a
+ * numbering that changes layer every face) 14.7M; tested against a field,
+ * it counts the same however it is numbered.
  */
 const SPATIAL_RELATIONS = 50_000;
 const SPATIAL_DRAWS = 2_000_000;

@@ -84,6 +84,14 @@ it('matches CPU direct blockers on either side of independently oriented planes'
   ]);
 });
 
+it('draws a plane’s faces in its own order of them, not by number', () => {
+  for (const orders of [[], [[1, 3]]] as [number, number][][]) {
+    const plan = prepareSpatialDrawPlan(order([plane([3, 1, 2, 0], orders)]));
+    for (const side of ['front', 'back'] as const)
+      expect(plan[0]![side].flatMap((g) => g.faces)).toEqual([3, 1, 2, 0]);
+  }
+});
+
 it('shares masks for consecutive identical rows, keeping one-face layers in face order', () => {
   const model = order([
     plane(

@@ -1,5 +1,15 @@
 import type { SpatialMeshOrder } from './folded3dMaterial';
-import type { SpatialDrawPlane } from './spatialDrawPlan';
+import {
+  mergeMaskRanges,
+  spatialDrawSchedule,
+  type SpatialDrawPlane,
+  type SpatialPlaneSchedule,
+} from './spatialDrawPlan';
+import {
+  spatialInkSchedule,
+  spatialRankFields,
+  type SpatialInkOwnerWork,
+} from './spatialInkRank';
 import { spatialInkOwnership } from './spatialInkOwnership';
 
 type Range = { start: number; count: number };
@@ -8,9 +18,23 @@ export interface SpatialInkOwner {
   front: readonly Range[];
   back: readonly Range[];
 }
+/** A rank field as the GPU draws it (`spatialRankFields`): index runs and
+ * the unshifted value each writes. One object per field, so a renderer can
+ * tell the one it holds. */
+export interface SpatialInkField {
+  draws: { ranges: readonly Range[]; value: number }[];
+}
+export interface SpatialInkRank {
+  field: SpatialInkField;
+  /** The highest value a pixel may hold and show the crease (unshifted). */
+  ref: number;
+}
 export interface SpatialInkGroup {
   owners: SpatialInkOwner[];
   edges: Range;
+  /** Per side of its one owner's plane: the rank test this run takes there
+   * instead of drawing its owner's mask, or null. */
+  rank?: { front: SpatialInkRank | null; back: SpatialInkRank | null };
 }
 
 /** A hinge has one stroke and an owner on each incident source plane. Both
@@ -22,30 +46,102 @@ export interface SpatialInkGroup {
  * Every face with the same masks on both sides (a display layer's faces)
  * shares one owner, so a run of creases of one layer's faces is one group,
  * however many faces it crosses. Creases keep their order, and each one is
- * masked as its own face's draw is. */
+ * masked as its own face's draw is: by its owner's masks, or, where
+ * `spatialInkSchedule` says so, by the rank field that answers the same
+ * (`spatialRankFields`), which a window of runs loads once. */
 export function prepareSpatialInkPlan(
   order: SpatialMeshOrder,
   planes: readonly SpatialDrawPlane[],
-  indices: Uint32Array
+  indices: Uint32Array,
+  schedule: readonly SpatialPlaneSchedule[] = spatialDrawSchedule(
+    order.ranges.length,
+    order.planes
+  )
 ): SpatialInkGroup[] {
+  const triangles = order.ranges.map((r) => r.faceIndexCount / 3);
+  const { tests, fields } = spatialRankFields(schedule, triangles);
+  const gpuFields: SpatialInkField[] = fields.map(({ plane, draws }) => ({
+    draws: draws.map(({ layers, value }) => ({
+      ranges: mergeMaskRanges(
+        layers.flatMap((l) => schedule[plane]!.layers.members[l]!),
+        order.ranges
+      ),
+      value,
+    })),
+  }));
   const owners: SpatialInkOwner[] = [];
-  const fronts: Range[][] = [];
-  for (const plane of planes) {
-    for (const group of plane.front)
-      for (const face of group.faces) fronts[face] = group.maskRanges;
-    const shared = new Map<readonly Range[], Map<readonly Range[], SpatialInkOwner>>();
-    for (const group of plane.back)
-      for (const face of group.faces) {
-        const front = fronts[face]!,
-          back = group.maskRanges;
-        let byBack = shared.get(front);
-        if (!byBack) shared.set(front, (byBack = new Map()));
-        let owner = byBack.get(back);
-        if (!owner) byBack.set(back, (owner = { plane, front, back }));
+  const works = new Map<SpatialInkOwner, SpatialInkOwnerWork>();
+  const ranks = new Map<SpatialInkOwner, (SpatialInkRank | null)[]>();
+  planes.forEach((plane, p) => {
+    const { layers, front, back } = schedule[p]!;
+    const sides = [front, back];
+    // Each mask's index runs (the plan's own) and triangles, and what a
+    // cycle's survivor coverage draws on each side.
+    const ranges = sides.map((side, s) => {
+      const own = plane[s === 0 ? 'front' : 'back'];
+      if (own.length !== side.groups.length)
+        throw new Error('Spatial ink plan needs the draw plan of its schedule');
+      const byMask: (readonly Range[])[] = [];
+      side.groups.forEach(({ mask }, g) => (byMask[mask] ??= own[g]!.maskRanges));
+      return byMask;
+    });
+    const count = (list: readonly Range[]) =>
+      list.reduce((n, r) => n + r.count / 3, 0);
+    const coverage = sides.map((side, s) =>
+      layers.cyclic
+        ? side.groups.reduce(
+            (n, { faces, mask }) =>
+              n +
+              count(ranges[s]![mask]!) +
+              faces.reduce((m, f) => m + triangles[f]!, 0),
+            0
+          )
+        : 0
+    );
+    const frontOf: number[] = [];
+    for (const { faces, mask } of front.groups)
+      for (const f of faces) frontOf[f] = mask;
+    const shared = new Map<number, SpatialInkOwner>();
+    for (const { faces, mask: b } of back.groups)
+      for (const face of faces) {
+        const f = frontOf[face]!;
+        const key = f * back.masks.length + b;
+        let owner = shared.get(key);
+        if (!owner) {
+          owner = { plane, front: ranges[0]![f]!, back: ranges[1]![b]! };
+          shared.set(key, owner);
+          const test = [tests[p]![0]![f], tests[p]![1]![b]];
+          works.set(owner, {
+            plane: p,
+            masks: [
+              count(owner.front) + coverage[0]!,
+              count(owner.back) + coverage[1]!,
+            ],
+            fields: [test[0]?.field ?? -1, test[1]?.field ?? -1],
+          });
+          ranks.set(
+            owner,
+            test.map((t) => (t ? { field: gpuFields[t.field]!, ref: t.ref } : null))
+          );
+        }
         owners[face] = owner;
       }
-  }
-  return spatialInkRuns(spatialInkOwnership(order, indices), (f) => owners[f]!);
+  });
+  const runs = spatialInkRuns(spatialInkOwnership(order, indices), (f) => owners[f]!);
+  const { rank } = spatialInkSchedule(
+    runs.map((run) => run.owners.map((o) => works.get(o)!)),
+    fields.map((f) => f.triangles),
+    planes.length
+  );
+  return runs.map((run, r) => {
+    const [front, back] = rank[r]!;
+    if (!front && !back) return run;
+    const tested = ranks.get(run.owners[0]!)!;
+    return {
+      ...run,
+      rank: { front: front ? tested[0]! : null, back: back ? tested[1]! : null },
+    };
+  });
 }
 
 /** The runs of creases one ink draw takes: consecutive drawn creases

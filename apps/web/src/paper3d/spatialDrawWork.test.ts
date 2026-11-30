@@ -90,6 +90,92 @@ const views = [
   { yaw: 0.3, pitch: 0.6, zoom: 1 },
 ];
 
+/** A small deterministic generator, so a failure names its case. */
+function generator(seed: number) {
+  let s = seed >>> 0 || 1;
+  return (n: number) => {
+    s ^= s << 13;
+    s >>>= 0;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    s >>>= 0;
+    return s % n;
+  };
+}
+
+/** Up to three planes of triangles and quads on a small pool of vertices,
+ * so creases are shared within a plane and across planes (hinges, and their
+ * second copies), with display layers of several faces, random orders
+ * (repeats, in-layer, opposed), and an aux piece after some faces' rings. */
+function randomMesh(seed: number) {
+  const next = generator(seed);
+  const faceCount = 2 + next(40);
+  const planeCount = 1 + next(3);
+  const planes: SpatialPlane[] = Array.from({ length: planeCount }, (_, p) => ({
+    faces: [],
+    groups: [],
+    orders: [],
+    witnesses: [],
+    normal: ([[0, 0, 1], [1, 0, 0], [0, 0.6, 0.8]] as Point3[])[p]!,
+    origin: [0.1 * p, -0.1 * p, 0.2 * p],
+  }));
+  const pool = 3 + next(faceCount + 2);
+  const faces: number[][] = [];
+  for (let f = 0; f < faceCount; f++) {
+    const p = f < planeCount ? f : next(planeCount);
+    planes[p]!.faces.push(f);
+    planes[p]!.groups.push(next(1 + next(6)));
+    const ring: number[] = [];
+    while (ring.length < 3 + next(2)) {
+      const v = next(pool);
+      if (!ring.includes(v)) ring.push(v);
+    }
+    faces.push(ring);
+  }
+  // Most orders put the later face over the earlier, so most planes have
+  // no cycle; one in eight is turned round.
+  for (const p of planes) {
+    const count = next(3 * p.faces.length + 1);
+    for (let k = 0; k < count; k++) {
+      const [a, b] = [p.faces[next(p.faces.length)]!, p.faces[next(p.faces.length)]!];
+      p.orders.push(next(8) === 0 ? [Math.max(a, b), Math.min(a, b)] : [Math.min(a, b), Math.max(a, b)]);
+    }
+  }
+  const faceIndices: number[] = [],
+    edgeIndices: number[] = [],
+    triangleFaces: number[] = [],
+    edgeFaces: number[] = [];
+  let fresh = pool;
+  const ranges = faces.map((ring, f) => {
+    const faceIndexStart = faceIndices.length,
+      edgeStart = edgeIndices.length / 2;
+    for (let i = 1; i + 1 < ring.length; i++) {
+      faceIndices.push(ring[0]!, ring[i]!, ring[i + 1]!);
+      triangleFaces.push(f);
+    }
+    ring.forEach((a, i) => {
+      edgeIndices.push(a, ring[(i + 1) % ring.length]!);
+      edgeFaces.push(f);
+    });
+    for (let k = next(3) === 0 ? 1 + next(2) : 0; k > 0; k--) {
+      edgeIndices.push(fresh++, fresh++);
+      edgeFaces.push(f);
+    }
+    return {
+      faceIndexStart,
+      faceIndexCount: faceIndices.length - faceIndexStart,
+      edgeStart,
+      edgeCount: edgeIndices.length / 2 - edgeStart,
+    };
+  });
+  return {
+    faces,
+    order: { planes, ranges, triangleFaces, edgeFaces } satisfies SpatialMeshOrder,
+    faceIndices: Uint32Array.from(faceIndices),
+    edgeIndices: Uint32Array.from(edgeIndices),
+  };
+}
+
 describe('the draw work', () => {
   it('counts each distinct pair of display layers once', () => {
     const plane = (faces: number[], groups: number[], orders: [number, number][]): SpatialPlane => ({
@@ -141,6 +227,35 @@ describe('the draw work', () => {
     }
   });
 
+  it('never counts less than a frame draws on generated meshes, aux pieces or none', () => {
+    const eyes = [
+      { yaw: 0.3, pitch: -0.6, zoom: 1 },
+      { yaw: 0.3, pitch: 0.6, zoom: 1 },
+      { yaw: 2.1, pitch: -1.1, zoom: 1 },
+      { yaw: -2.5, pitch: 1.2, zoom: 1 },
+      { yaw: 1.4, pitch: 0.2, zoom: 1 },
+    ];
+    let tested = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const mesh = randomMesh(seed);
+      const triangleFaces = mesh.order.triangleFaces;
+      const work = spatialDrawWork(mesh.faces, mesh.order.planes, triangleFaces);
+      const laid = spatialDrawLayout(mesh.order, mesh.faceIndices);
+      const ink = prepareSpatialInkPlan(laid.order, prepareSpatialDrawPlan(laid.order), mesh.edgeIndices);
+      if (ink.some((g) => g.rank)) tested++;
+      for (const view of eyes) {
+        const camera = cameraUniforms(view, [0, 0, 0], 2, 16, 16);
+        expect(
+          maskTriangles(mesh.order, mesh.faceIndices, mesh.edgeIndices, camera),
+          `seed ${seed}`
+        ).toBeLessThanOrEqual(work.draws);
+      }
+    }
+    // A quarter of the cases have creases that test a rank field (a window
+    // takes one only where its runs' masks draw more than the field).
+    expect(tested).toBeGreaterThan(60);
+  });
+
   it.each(['box_90', 'hinge_90', 'pinwheel', 'pinwheel_cyclic', 'spikes_small', 'strip_coupled'])(
     'never counts less than a frame of the %s material draws, with an aux piece on every face',
     async (name) => {
@@ -173,26 +288,40 @@ describe('the draw work', () => {
     }
   );
 
-  it('counts a precreased stack at the face cap by its runs of creases, which follow face order', () => {
+  it('counts a precreased stack at the face cap by its layers, however its faces are numbered', () => {
     // Eight layers of 512 faces: 3.67 million pairs of faces, which the
     // per-face plans masked one by one. The fill masks a layer once on either
     // side: on the front, layer l with the 1,024 (7 − l) triangles over it.
     const fill = 1024 * 28;
-    // Numbered eight squares at a time, layer by layer, as the face-cap
-    // states come (runs of about eight): a run of creases per eight faces.
-    const runs = precreasedStacks(16, [{ columns: 32, layers: 8 }], { run: 8 });
-    expect(runs.order.ranges).toHaveLength(4096);
-    const work = spatialDrawWork(rings(runs.order, runs.mesh.edgeIndices), runs.order.planes, runs.order.triangleFaces);
-    expect(work.relations).toBe(28);
-    expect(work.draws).toBe(fill + 64 * 1024 * 28);
-    expect(work.draws).toBeLessThanOrEqual(2_000_000);
-    // Numbered square by square, every face's creases are a run of their own,
-    // masked a face at a time again: the most a frame masks is then eight
-    // times as much, past the budget. Creases keep their order (which colour
-    // wins where two meet), so the runs are the face order's to set.
-    const square = precreasedStacks(16, [{ columns: 32, layers: 8 }]);
-    expect(
-      spatialDrawWork(rings(square.order, square.mesh.edgeIndices), square.order.planes, square.order.triangleFaces).draws
-    ).toBe(fill + 512 * 1024 * 28);
+    // Every layer's blockers are the layers over it (under it, from the
+    // back), so every run of creases tests one rank field, which a frame
+    // loads once: the stack's 8,192 triangles. Numbered eight squares at a
+    // time (as the face-cap states come) or square by square, where each
+    // face's creases are a run of their own, the count is the same.
+    for (const run of [8, 1]) {
+      const { order, mesh } = precreasedStacks(16, [{ columns: 32, layers: 8 }], { run });
+      expect(order.ranges).toHaveLength(4096);
+      const work = spatialDrawWork(rings(order, mesh.edgeIndices), order.planes, order.triangleFaces);
+      expect(work).toEqual({ relations: 28, draws: fill + 8 * 1024 });
+    }
+  });
+
+  it('admits a grid folded in pleats however many, numbered row by row', () => {
+    // A 64-row grid in p accordion pleats of 64 / p columns, numbered across
+    // each row, so its faces change layer every 64 / p squares: p layers of
+    // 128 / p · 64 triangles, every one stacked over the ones before. Each
+    // run of creases masked by its own blockers drew 3.99M triangles at 16
+    // pleats and 16.8M at 64; tested against rank fields, a field covers 30
+    // ranks, so a row loads one per band its runs reach.
+    for (const pleats of [2, 4, 8, 16, 32, 64]) {
+      const columns = 64 / pleats;
+      const { order, mesh } = precreasedStacks(64, [{ columns, layers: pleats }], { run: columns });
+      const work = spatialDrawWork(rings(order, mesh.edgeIndices), order.planes, order.triangleFaces);
+      expect(work.draws, `${pleats} pleats`).toBeLessThanOrEqual(2_000_000);
+      if (pleats === 64)
+        // Fill: 2,016 pairs of layers of 128 triangles. Ink, per row and on
+        // either side: bands from ranks 0, 30 and 60, of 64, 34 and 4 layers.
+        expect(work).toEqual({ relations: 2016, draws: 2016 * 128 + 64 * (64 + 34 + 4) * 128 });
+    }
   });
 });

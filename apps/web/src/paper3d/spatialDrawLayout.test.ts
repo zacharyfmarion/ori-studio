@@ -50,6 +50,24 @@ it('lays each display layer out whole, bottom first, its faces in face order', (
       for (const group of p[side]) expect(group.maskRanges.length).toBeLessThanOrEqual(1);
 });
 
+it('lays a plane out a stack at a time, each bottom first, whatever its layers’ numbers', () => {
+  // Two stacks side by side, turned over, so each one's first layer by
+  // number is its top: layers 0–2 (2 at the bottom) and 3–4 (4 at the bottom).
+  const { order, mesh } = precreasedStacks(2, [{ columns: 2, layers: 3 }, { columns: 1, layers: 2 }]);
+  const flipped = {
+    ...order,
+    planes: order.planes.map((p) => ({ ...p, orders: p.orders.map(([lo, hi]) => [hi, lo] as [number, number]) })),
+  };
+  const laid = spatialDrawLayout(flipped, mesh.faceIndices);
+  const plane = flipped.planes[0]!;
+  const layerOf = new Map(plane.faces.map((f, i) => [f, plane.groups[i]!]));
+  const layers = [...plane.faces]
+    .sort((a, b) => laid.order.ranges[a]!.faceIndexStart - laid.order.ranges[b]!.faceIndexStart)
+    .map((f) => layerOf.get(f)!)
+    .filter((layer, i, all) => layer !== all[i - 1]);
+  expect(layers).toEqual([2, 1, 0, 4, 3]);
+});
+
 it('places the layers of a cycle too, after the ones it can sort', () => {
   const { order, mesh } = precreasedStacks(2, [{ columns: 2, layers: 3 }], { cycle: true });
   const laid = spatialDrawLayout(order, mesh.faceIndices);

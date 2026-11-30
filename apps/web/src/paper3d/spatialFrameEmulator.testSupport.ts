@@ -1,6 +1,7 @@
 /**
  * The GL that `renderSpatialMesh` drives, as a state machine over pixel
- * centres, for tests: stencil (func, op, write mask, scissored clears),
+ * centres, for tests: stencil (ALWAYS, EQUAL and GEQUAL, REPLACE, write
+ * mask, scissored clears),
  * LEQUAL depth, colour and depth masks. Each triangle covers the centres its
  * barycentric weights hold (edges inclusive, so shared edges are covered
  * twice and draw order is exercised), at the reciprocal-w depth the GPU's
@@ -245,6 +246,7 @@ export function emulateSpatialFrame(
   const gl = {
     ALWAYS: 'ALWAYS',
     EQUAL: 'EQUAL',
+    GEQUAL: 'GEQUAL',
     KEEP: 'KEEP',
     REPLACE: 'REPLACE',
     DEPTH_TEST: 'DEPTH_TEST',
@@ -283,8 +285,11 @@ export function emulateSpatialFrame(
   };
   const fragment = (i: number, d: number, value: string) => {
     if (st.stencilTest) {
+      const [ref, held] = [st.ref & st.mask, stencil[i]! & st.mask];
       const passes =
-        st.func === 'ALWAYS' || (st.ref & st.mask) === (stencil[i]! & st.mask);
+        st.func === 'ALWAYS' ||
+        (st.func === 'EQUAL' && ref === held) ||
+        (st.func === 'GEQUAL' && ref >= held);
       if (!passes) return apply(i, st.sfail);
     }
     if (st.depthTest && !(d <= depth[i]!)) {

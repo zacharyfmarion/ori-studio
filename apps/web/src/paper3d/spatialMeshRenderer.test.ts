@@ -263,14 +263,37 @@ describe('a display layer at a time', () => {
       // A layer's blockers are whole layers next to each other on the GPU: one run.
       expect(plan[0]![side].every((g) => g.maskRanges.length <= 1)).toBe(true);
     }
-    // One ink group per square's run of four creases of one layer's face.
+    // One ink group per square's run of four creases of one layer's face,
+    // each but the top's (front) or bottom's (back) testing the stack's field.
     expect(ink).toHaveLength(36 * 8);
-    // Untinted, the per-face renderer's frame takes 2,700-odd draws; this one,
-    // per layer: a mask and a paint for the fill, a mask and a stroke per crease run.
+    expect(ink.filter((g) => g.rank?.front)).toHaveLength(36 * 7);
+    expect(ink.filter((g) => g.rank?.back)).toHaveLength(36 * 7);
+    // Untinted, the per-face renderer's frame takes 2,700-odd draws; this
+    // one: a mask and a paint per layer for the fill, the field's eight
+    // layers once, and a stroke per crease run.
     const untinted = frames.filter((_, i) => i % 2 === 0);
     for (const { got, want } of untinted) {
-      expect(got.calls).toBeLessThan(want.calls / 3);
-      expect(got.calls).toBeLessThanOrEqual(1 + 8 * 2 + 36 * 8 * 2);
+      expect(got.calls).toBeLessThan(want.calls / 5);
+      expect(got.calls).toBeLessThanOrEqual(1 + 8 * 2 + 8 + 36 * 8);
     }
+  });
+
+  it('draws the per-face frame where creases test rank fields, deeper than one field’s ranks', () => {
+    // Forty layers: blockers from rank 31 up test a second field, and the
+    // first writes 31 for the ten layers over its band.
+    for (const run of [1, 2])
+      for (const jitter of [0, 0.02]) {
+        const { order, mesh } = precreasedStacks(2, [{ columns: 2, layers: 40 }], { run, jitter });
+        const { frames, sides, ink } = framesAgainstPerFace(order, mesh, 3, 32);
+        expect(sides).toEqual(new Set(['front', 'back']));
+        const tested = ink.flatMap((g) => [g.rank?.front, g.rank?.back]).filter((r) => r != null);
+        expect(new Set(tested.map((r) => r.field)).size).toBe(4);
+        expect(tested.some((r) => r.field.draws.at(-1)!.value === 31)).toBe(true);
+        for (const { got, want } of frames) {
+          expect(got.color).toEqual(want.color);
+          expect(Array.from(got.depth)).toEqual(Array.from(want.depth));
+          expect(got.color.some((c) => c.startsWith('e'))).toBe(true);
+        }
+      }
   });
 });
