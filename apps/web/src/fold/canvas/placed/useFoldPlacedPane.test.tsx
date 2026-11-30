@@ -310,6 +310,7 @@ describe('useFoldPlacedPane', () => {
     const canvas = document.createElement('canvas');
     const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
     act(() => result.current!.onCanvas(canvas));
+    const meshBefore = result.current!.layer!.mesh;
     const shows = pictureShows(result.current!);
     const returnOp: FoldReturnOp = { kind: 'unfold-to', target: null, source: { path: 'p', state: 'a', targetState: 'b' } };
     const kept: FoldStateView = { ...view('s1', 'flat'), placed: true, shown: { cursor: 's1', preview: { op: returnOp, rebase: null }, report: null } };
@@ -319,9 +320,11 @@ describe('useFoldPlacedPane', () => {
     expect(shows.at(-1)?.transform).toMatch(/^matrix3d\(/);
     expect(canvas.style.transform).toBe('');
     expect(canvas.style.opacity).toBe('');
-    // The pane is 3D: its cube and its views stay.
+    // The pane is 3D: its cube and its views stay, and its 3D view stays mounted on the same
+    // mesh, so the tool letting go restarts nothing and the view is not counted as shown again.
     expect(result.current!.cube).not.toBeNull();
     expect(result.current!.verbs).not.toBeNull();
+    expect(result.current!.layer?.mesh).toBe(meshBefore);
     // The tool lets go: back to 2D, the picture as drawn.
     rerender({ view: view('s1', '3d'), flat: null });
     rerender({ view: view('s2', 'flat'), flat: flatPaper });

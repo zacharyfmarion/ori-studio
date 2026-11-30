@@ -230,7 +230,8 @@ export function useFoldPlacedPane(options: {
   const drawn3d = shows3d && (phase === 'entering' || phase === 'placed');
   const paint = useCallback((bitmap: ImageBitmap, camera: CameraUniforms) => {
     const canvas = bitmapRef.current;
-    if (!canvas) {
+    // A flat state a preview keeps 3D is the flat picture's, turned: a 3D frame still on its way is dropped.
+    if (!canvas || live.current.flatShown) {
       bitmap.close();
       return;
     }
@@ -608,7 +609,17 @@ export function useFoldPlacedPane(options: {
   );
   useEffect(() => (verbs ? registerFoldViewVerbs(verbs) : undefined), [verbs]);
 
-  const mesh = drawn3d ? built.mesh : null;
+  // While the pane is 3D its 3D view stays mounted, a flat state a preview keeps 3D included: the
+  // runtime is not restarted when the tool lets go, and the view counts as shown once. Over a flat
+  // state it draws nothing; the flat picture, turned, is the pane's.
+  const keptMesh = viewing3d && built ? built.mesh : null;
+  const showsFlatWhile3d = keptMesh !== null && flatShown;
+  useEffect(() => {
+    const canvas = bitmapRef.current;
+    if (!showsFlatWhile3d || !canvas) return;
+    canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+  }, [showsFlatWhile3d]);
+  const mesh = drawn3d ? built.mesh : keptMesh;
   const layer = useMemo<FoldPlacedLayer | null>(
     () => (mesh ? { canvasRef: bitmapRef, onFrame, mesh, settings, paint, attach } : null),
     [mesh, onFrame, settings, paint, attach]
