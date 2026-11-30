@@ -16,7 +16,7 @@
 //! (`resolve::precrease_extent`), projected onto the located line by the
 //! engine.
 
-use oristudio_fold::{AnchoredRefused, DepthChoice, Extent, Folded, State};
+use oristudio_fold::{AnchoredRefused, DepthChoice, Extent, Folded, LayerGroup, State};
 
 use crate::bridge::settle;
 use crate::resolve::{Resolved, precrease_extent, resolve};
@@ -104,6 +104,35 @@ pub fn chosen_depth_choices(
             .chosen_depth_choices(&fold, &extent, at)
             .map_err(Refusal::from)
     })))
+}
+
+/// The groups of layers a precrease through chosen layers along `op`'s line
+/// (and within its extent) can only crease together
+/// (`oristudio_fold::State::chosen_layer_groups`): what each pick of its
+/// Layers section creases. Asked of any precrease, carried or chosen; its
+/// seed is not read.
+pub fn chosen_layer_groups(
+    parent: &State,
+    op: &Op,
+    choices: &Choices,
+) -> Result<Result<Vec<LayerGroup>, Refusal>, BridgeError> {
+    if !matches!(op, Op::Precrease(_)) {
+        return Err(BridgeError::InvalidInput(format!(
+            "layer groups are a precrease's, not a {} step's",
+            op.kind()
+        )));
+    }
+    let extent = precrease_extent(op)?;
+    let resolved = match settle(resolve(parent, op, choices))? {
+        Ok(resolved) => resolved,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+    let plain = resolved.plain(parent).ok_or_else(|| no_line(op))?;
+    Ok(plain.map_err(Refusal::from).and_then(|fold| {
+        parent
+            .chosen_layer_groups(&fold, &extent)
+            .map_err(Refusal::from)
+    }))
 }
 
 fn no_line(op: &Op) -> BridgeError {

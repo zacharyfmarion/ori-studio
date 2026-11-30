@@ -21,9 +21,9 @@
 
 use oristudio_fold::{
     AnchoredFold, Axiom, AxiomCandidate, Broken, ClosurePolicy, CrossSection, DepthChoice,
-    Direction, FaceId, Fix as EngineFix, Flap, FoldActionGeometry, FoldLine, FoldRefusal,
-    LineRefusal, Placement, Refused, ReverseKind, Seed, SheetSegment, SheetShape, Side, SinkKind,
-    StartSide, StepSummary, StoredOpening, TurnAxis, VertexId, View, WitnessOrder,
+    Direction, EdgeId, FaceId, Fix as EngineFix, Flap, FoldActionGeometry, FoldLine, FoldRefusal,
+    LineRefusal, Placement, Refused, ReverseKind, ScenePoint, Seed, SheetSegment, SheetShape, Side,
+    SinkKind, StartSide, StepSummary, StoredOpening, TurnAxis, VertexId, View, WitnessOrder,
 };
 use oristudio_geometry::Line;
 use serde::{Deserialize, Serialize};
@@ -901,6 +901,32 @@ pub struct Section {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DepthChosen {
     pub choices: Vec<DepthChoice>,
+}
+
+/// The layers a precrease's Layers section offers as one pick each: the
+/// faces a precrease through chosen layers can only crease together
+/// (`oristudio_fold::LayerGroup`), with the creases that join them drawn
+/// where they lie.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LayerGrouped {
+    pub groups: Vec<LayerGroupJoined>,
+}
+
+/// One group: its faces, ascending, and its joining creases.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LayerGroupJoined {
+    pub faces: Vec<FaceId>,
+    pub joins: Vec<LayerJoin>,
+}
+
+/// A crease that joins a group's faces on the line: in the state's scene
+/// frame, where the folded pane draws it, and on the sheet.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LayerJoin {
+    pub edge: EdgeId,
+    pub from: ScenePoint,
+    pub to: ScenePoint,
+    pub sheet: [Point; 2],
 }
 
 /// A step's summary (plan D14): front-relative counts, the crease-pattern

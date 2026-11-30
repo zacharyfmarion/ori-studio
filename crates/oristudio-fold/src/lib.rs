@@ -167,8 +167,8 @@ pub use crease_marks::{CreaseMark, Extent, PINCH_FRACTION, default_pinch_length}
 pub use fold::placements::{FoldLanding, FoldPlacement, FoldPlacementSearch};
 pub use fold::{
     ActionKind, ClosurePolicy, CrossSection, DepthChoice, FoldActionGeometry, FoldAnalysis,
-    FoldLineSpan, FoldReport, Folded, Grip, Placement, PlainFold, Pleat, Push, Refold, RowOrder,
-    SectionInterval, SectionRow, Seed, Snap,
+    FoldLineSpan, FoldReport, Folded, Grip, LayerGroup, Placement, PlainFold, Pleat, Push, Refold,
+    RowOrder, SectionInterval, SectionRow, Seed, Snap,
 };
 pub use import::{
     CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportSpace, ImportSummary,

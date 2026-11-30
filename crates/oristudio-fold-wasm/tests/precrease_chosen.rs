@@ -135,6 +135,78 @@ fn depth_choices_of_a_chosen_precrease_take_layers_one_by_one() {
 }
 
 #[test]
+fn layer_groups_name_what_each_pick_creases_and_the_fold_that_joins_it() {
+    let mut bridge = Bridge::new();
+    // The book along x = ¼: two layers joined only at the bend, off the line.
+    let book = book(&mut bridge);
+    let grouped = match bridge.chosen_layer_groups(book, &op(top_layer(false)), &Choices::default())
+    {
+        Ok(Outcome::Ok(grouped)) => json_of(&grouped),
+        other => panic!("{other:?}"),
+    };
+    let groups = grouped["groups"].as_array().cloned().unwrap_or_default();
+    assert_eq!(groups.len(), 2, "{grouped}");
+    assert!(
+        groups
+            .iter()
+            .all(|g| g["faces"].as_array().map(Vec::len) == Some(1))
+    );
+    assert!(groups.iter().all(|g| g["joins"] == json!([])));
+
+    // The square on its diagonal, its corner (0, 0) folded over onto (1, 1),
+    // precreased bringing that corner onto the centre: the corner's two
+    // layers are one group, joined by the diagonal.
+    let paper: Paper =
+        serde_json::from_value(json!({ "shape": { "kind": "square" }, "startSide": "front" }))
+            .unwrap_or_else(|e| panic!("{e}"));
+    let flat = match bridge.sheet(&paper) {
+        Outcome::Ok(made) => made.state,
+        Outcome::Refused(r) => panic!("{:?}", r.refusal),
+    };
+    let valley = |through: Value, moving: Value| json!({ "kind": "valley", "line": { "via": "free", "through": through }, "moving": moving, "seed": { "scope": "all" } });
+    let (triangle, _) = land(
+        &mut bridge,
+        flat,
+        valley(json!([[0, 0], [1, 1]]), json!([0.2, 0.8])),
+    );
+    let (half, _) = land(
+        &mut bridge,
+        triangle,
+        valley(json!([[1, 0], [0.5, 0.5]]), json!([0.3, 0.1])),
+    );
+    let corner = json!({
+        "kind": "precrease",
+        "line": { "via": "free", "through": [[1, 0.5], [0.75, 0.75]] },
+        "direction": "valley",
+        "moving": [0.95, 0.9],
+        "seed": { "scope": "all" }
+    });
+    let grouped = match bridge.chosen_layer_groups(half, &op(corner), &Choices::default()) {
+        Ok(Outcome::Ok(grouped)) => json_of(&grouped),
+        other => panic!("{other:?}"),
+    };
+    let groups = grouped["groups"].as_array().cloned().unwrap_or_default();
+    let joined: Vec<&Value> = groups.iter().filter(|g| g["joins"] != json!([])).collect();
+    assert!(!joined.is_empty(), "{grouped}");
+    for group in joined {
+        assert_eq!(group["faces"].as_array().map(Vec::len), Some(2), "{group}");
+        for join in group["joins"].as_array().cloned().unwrap_or_default() {
+            for end in join["sheet"].as_array().cloned().unwrap_or_default() {
+                let (x, y) = (
+                    end[0].as_f64().unwrap_or(f64::NAN),
+                    end[1].as_f64().unwrap_or(f64::NAN),
+                );
+                assert!((x - y).abs() < 1e-9, "a diagonal's end: {join}");
+            }
+            assert!(
+                join["from"]["x"].is_number() && join["to"]["y"].is_number(),
+                "{join}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_layers_kind_the_bridge_does_not_know_is_the_callers_mistake() {
     let mut step = top_layer(true);
     step["layers"] = json!("every");

@@ -27,12 +27,12 @@ use oristudio_geometry::Line;
 use crate::canonical::canonical_keys;
 use crate::compound::{CompoundLanded, asks_its_own};
 use crate::joins::section_joins;
-use crate::partial::{chosen_depth_choices, mark, special};
+use crate::partial::{chosen_depth_choices, chosen_layer_groups, mark, special};
 use crate::resolve::{Rejection, Resolved, axiom_of, finite_point, model_line, resolve};
 use crate::wire::{
     Acted, Analysed, Applied, BridgeError, Candidates, Choices, CreaseCounts, DepthChosen, Fix,
-    LineInput, Op, Outcome, Paper, Point, Refusal, Section, Sectioned, SheetMade, StepActed,
-    StoredStep, Summarised, Summary, TopVisible,
+    LayerGroupJoined, LayerGrouped, LayerJoin, LineInput, Op, Outcome, Paper, Point, Refusal,
+    Section, Sectioned, SheetMade, StepActed, StoredStep, Summarised, Summary, TopVisible,
 };
 
 /// Every landed state the caller still holds.
@@ -196,6 +196,47 @@ impl Bridge {
             .and_then(|fold| parent.depth_choices(&fold, at).map_err(Refusal::from))
             .map(|choices| DepthChosen { choices })
             .into())
+    }
+
+    /// The layers a precrease along the op's line (within its extent) can
+    /// only crease together, each group with the creases that join it, in
+    /// `state`'s scene frame and on the sheet: what each pick of a
+    /// precrease's Layers section creases. Its seed is not read.
+    pub fn chosen_layer_groups(
+        &self,
+        state: u32,
+        op: &Op,
+        choices: &Choices,
+    ) -> Result<Outcome<LayerGrouped>, BridgeError> {
+        let parent = self.state(state)?;
+        let to_scene = parent.view().transform();
+        let groups = chosen_layer_groups(parent, op, choices)?.map(|groups| LayerGrouped {
+            groups: groups
+                .into_iter()
+                .map(|group| LayerGroupJoined {
+                    joins: group
+                        .joins
+                        .iter()
+                        .filter_map(|&edge| {
+                            let crease = parent.creases().iter().find(|c| c.id == edge)?;
+                            let [a, b] = crease.vertices;
+                            let (from, to) = (parent.vertex_image(a)?, parent.vertex_image(b)?);
+                            let vertices = &parent.parts().vertices;
+                            let sheet = [vertices.get(a.0 as usize)?, vertices.get(b.0 as usize)?]
+                                .map(|p| *p);
+                            Some(LayerJoin {
+                                edge,
+                                from: to_scene.apply(from).into(),
+                                to: to_scene.apply(to).into(),
+                                sheet,
+                            })
+                        })
+                        .collect(),
+                    faces: group.faces,
+                })
+                .collect(),
+        });
+        Ok(groups.into())
     }
 
     /// The paper along a model-frame line on one side of it, as the layer

@@ -49,6 +49,7 @@ use crate::view::Direction;
 pub(crate) use action::Within;
 pub use action::{ActionKind, FoldActionGeometry, FoldLineSpan, Grip, Pleat, Push};
 pub use apply::Refold;
+pub use chosen::LayerGroup;
 pub use line::Snap;
 pub use section::{CrossSection, DepthChoice, RowOrder, SectionInterval, SectionRow};
 

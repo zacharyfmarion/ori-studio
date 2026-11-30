@@ -61,6 +61,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use oristudio_geometry::{Line, convex};
 use oristudio_layer_order::{LayerOrder, LayerOrderBuilder};
+use serde::Serialize;
 
 use crate::crease_marks::{self, Extent};
 use crate::fold::apply::Landed;
@@ -70,7 +71,7 @@ use crate::fold::score::{self, Piece};
 use crate::fold::section::{DepthChoice, clip_line, flat_components};
 use crate::fold::{ClosurePolicy, FoldAnalysis, FoldReport, Folded, PlainFold, ResolvedSeed, Seed};
 use crate::numerics::TOL;
-use crate::pattern::{CreaseKind, FaceId, Letter};
+use crate::pattern::{CreaseKind, EdgeId, FaceId, Letter};
 use crate::refusal::{Fix, FoldRefusal, Refused};
 use crate::state::{Geometry, State, StateParts, Topology, sort_top_first};
 use crate::view::Direction;
@@ -209,6 +210,33 @@ impl State {
     }
 }
 
+/// Faces a precrease through chosen layers can only crease together: a class
+/// of the faces the line crosses within the extent, joined on the line
+/// ([`State::chosen_layer_groups`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LayerGroup {
+    /// Ascending.
+    pub faces: Vec<FaceId>,
+    /// The folded edges that join their layers: creases between two layers
+    /// that the line crosses, or that leave a vertex on the line on the
+    /// moving side between them. None for a group within one layer, its
+    /// faces joined across flat creases only.
+    pub joins: Vec<EdgeId>,
+}
+
+impl State {
+    /// The faces a precrease of `extent` of `op`'s line through chosen layers
+    /// can only crease together (see the module docs), every class of them:
+    /// what choosing any one of them creases. `op`'s seed is not read.
+    pub fn chosen_layer_groups(
+        &self,
+        op: &PlainFold,
+        extent: &Extent,
+    ) -> Result<Vec<LayerGroup>, Refused> {
+        Ok(OnLine::new(self, op, extent)?.groups(self))
+    }
+}
+
 /// The line, the faces it crosses within the extent and how they join on it,
 /// before any seed.
 struct OnLine {
@@ -221,8 +249,8 @@ struct OnLine {
     span: [f64; 2],
     /// Per face position: the line crosses it within the extent.
     crossed: Vec<bool>,
-    /// Union-find over face positions: joined on the line.
-    joins: Partition,
+    /// The faces joined on the line, and the creases that join them.
+    joins: Joins,
     /// Per face position, its display layer (the cross-section's rows).
     layers: Vec<usize>,
 }
@@ -313,9 +341,38 @@ impl OnLine {
     /// Per face position: creased, the chosen faces closed under joined on
     /// the line.
     fn closure(&self, chosen: &BTreeSet<usize>) -> Vec<bool> {
-        let classes: BTreeSet<usize> = chosen.iter().map(|&f| self.joins.find(f)).collect();
+        let classes: BTreeSet<usize> = chosen.iter().map(|&f| self.joins.classes.find(f)).collect();
         (0..self.crossed.len())
-            .map(|f| self.crossed[f] && classes.contains(&self.joins.find(f)))
+            .map(|f| self.crossed[f] && classes.contains(&self.joins.classes.find(f)))
+            .collect()
+    }
+
+    /// Every class of crossed faces joined on the line, as [`LayerGroup`]s,
+    /// ordered by their least face.
+    fn groups(&self, state: &State) -> Vec<LayerGroup> {
+        let mut by_class: BTreeMap<usize, (Vec<FaceId>, BTreeSet<usize>)> = BTreeMap::new();
+        for f in (0..self.crossed.len()).filter(|&f| self.crossed[f]) {
+            by_class
+                .entry(self.joins.classes.find(f))
+                .or_default()
+                .0
+                .push(state.faces()[f].id);
+        }
+        // A crease between two layers is folded; one inside a layer is flat.
+        let crease_faces = &state.topology().crease_faces;
+        let folded =
+            |k: usize| matches!(crease_faces[k][..], [f, g] if self.layers[f] != self.layers[g]);
+        for &(f, k) in self.joins.by.iter().filter(|&&(_, k)| folded(k)) {
+            if let Some((_, creases)) = by_class.get_mut(&self.joins.classes.find(f)) {
+                creases.insert(k);
+            }
+        }
+        by_class
+            .into_values()
+            .map(|(faces, creases)| LayerGroup {
+                faces,
+                joins: creases.into_iter().map(|k| state.creases()[k].id).collect(),
+            })
             .collect()
     }
 
@@ -394,7 +451,7 @@ fn joins(
     line: &Line,
     [t0, t1]: [f64; 2],
     crossed: &[bool],
-) -> Partition {
+) -> Joins {
     let geometry = state.geometry();
     let topology = state.topology();
     let images = &geometry.vertex_images;
@@ -404,10 +461,13 @@ fn joins(
         let t = line.parameter(p);
         t >= t0 - TOL && t <= t1 + TOL
     };
-    let mut joins = Partition::new(crossed.len());
-    // Per vertex on the line inside the extent, the face pairs of the
-    // creases that leave it on the moving side.
-    let mut leaving: BTreeMap<usize, Vec<[usize; 2]>> = BTreeMap::new();
+    let mut joins = Joins {
+        classes: Partition::new(crossed.len()),
+        by: Vec::new(),
+    };
+    // Per vertex on the line inside the extent, the creases that leave it on
+    // the moving side, each with its two faces.
+    let mut leaving: BTreeMap<usize, Vec<(usize, [usize; 2])>> = BTreeMap::new();
     for (k, crease) in state.creases().iter().enumerate() {
         let [f, g] = match topology.crease_faces[k][..] {
             [f, g] => [f, g],
@@ -421,40 +481,61 @@ fn joins(
                 let (p, q) = (images[a], images[b]);
                 let at = [p[0] + u * (q[0] - p[0]), p[1] + u * (q[1] - p[1])];
                 if crossed[f] && crossed[g] && inside(at) {
-                    joins.union(f, g);
+                    joins.classes.union(f, g);
+                    joins.by.push((f, k));
                 }
             }
-            (0, 1) if inside(images[a]) => leaving.entry(a).or_default().push([f, g]),
-            (1, 0) if inside(images[b]) => leaving.entry(b).or_default().push([f, g]),
+            (0, 1) if inside(images[a]) => leaving.entry(a).or_default().push((k, [f, g])),
+            (1, 0) if inside(images[b]) => leaving.entry(b).or_default().push((k, [f, g])),
             _ => {}
         }
     }
     // Round each vertex, the runs on the moving side: the faces the creases
     // leaving it there link, crossed or not; every crossed face of one run
-    // joins the others.
-    for pairs in leaving.values() {
-        let mut faces: Vec<usize> = pairs.iter().flatten().copied().collect();
+    // joins the others, through the run's creases.
+    for creases in leaving.values() {
+        let mut faces: Vec<usize> = creases.iter().flat_map(|(_, pair)| *pair).collect();
         faces.sort_unstable();
         faces.dedup();
         let at = |f: usize| faces.binary_search(&f).unwrap_or(0);
         let mut runs = Partition::new(faces.len());
-        for &[f, g] in pairs {
+        for &(_, [f, g]) in creases {
             runs.union(at(f), at(g));
         }
         let mut first: BTreeMap<usize, usize> = BTreeMap::new();
+        let mut joining: BTreeSet<usize> = BTreeSet::new();
         for (i, &f) in faces.iter().enumerate() {
             if !crossed[f] {
                 continue;
             }
             match first.get(&runs.find(i)) {
-                Some(&g) => joins.union(f, g),
+                Some(&g) => {
+                    joins.classes.union(f, g);
+                    joining.insert(runs.find(i));
+                }
                 None => {
                     first.insert(runs.find(i), f);
                 }
             }
         }
+        for &(k, [f, _]) in creases {
+            let run = runs.find(at(f));
+            if let (true, Some(&g)) = (joining.contains(&run), first.get(&run)) {
+                joins.by.push((g, k));
+            }
+        }
     }
     joins
+}
+
+/// The crossed faces joined on the line, and what joins them.
+struct Joins {
+    /// Union-find over face positions.
+    classes: Partition,
+    /// Each crease that joins faces on the line (by position), with a face of
+    /// the class it joins: one the line crosses, or one at the vertex where
+    /// a run of creases on the moving side joins two.
+    by: Vec<(usize, usize)>,
 }
 
 /// Split the faces `split` marks along the classified line in place, as step

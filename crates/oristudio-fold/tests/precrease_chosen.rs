@@ -357,6 +357,111 @@ fn a_rows_witness_chooses_its_layer() {
     }
 }
 
+/// The groups a picker offers as one pick: on the quarter along x = ¼ with
+/// the raw edges moving, each quarter with the one the bend y = ½ joins it to
+/// on the line, through that bend; and every group creases exactly what
+/// choosing any of its faces does.
+#[test]
+fn layer_groups_are_what_one_pick_creases() {
+    let s = quarter();
+    let op = all(x_eq(0.25), [0.1, 0.25], Valley);
+    let groups = s
+        .chosen_layer_groups(&op, &Extent::Whole)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(groups.len(), 2, "{groups:?}");
+    let pair = |a: Point, b: Point| {
+        let mut faces = vec![face(&s, a), face(&s, b)];
+        faces.sort();
+        faces
+    };
+    let mut found: Vec<Vec<_>> = groups.iter().map(|g| g.faces.clone()).collect();
+    found.sort();
+    let mut expected = vec![pair(LOWER_LEFT, UPPER_LEFT), pair(LOWER_RIGHT, UPPER_RIGHT)];
+    expected.sort();
+    assert_eq!(found, expected);
+    // Each is joined by the half of the bend y = ½ between its two faces.
+    for group in &groups {
+        assert_eq!(group.joins.len(), 1, "{group:?}");
+        let crease = s
+            .creases()
+            .iter()
+            .find(|c| c.id == group.joins[0])
+            .unwrap_or_else(|| panic!("{group:?}"));
+        let [a, b] = crease.vertices.map(|v| s.parts().vertices[v.0 as usize]);
+        assert!(
+            (a[1] - 0.5).abs() < 1e-12 && (b[1] - 0.5).abs() < 1e-12,
+            "{a:?} {b:?}"
+        );
+        for &f in &group.faces {
+            let point = if f == face(&s, LOWER_LEFT) || f == face(&s, UPPER_LEFT) {
+                [LOWER_LEFT, UPPER_LEFT]
+            } else {
+                [LOWER_RIGHT, UPPER_RIGHT]
+            };
+            let one = layers(op.clone(), &point[..1]);
+            assert_eq!(
+                chosen(&s, &one, &Extent::Whole).report.analysis.moving,
+                group.faces
+            );
+        }
+    }
+    // The book along x = ¼, the bend's side moving: its layers are joined
+    // only at the bend, off the line: two groups of one, joined by nothing.
+    let book = book();
+    let groups = book
+        .chosen_layer_groups(&all(x_eq(0.25), [0.4, 0.5], Valley), &Extent::Whole)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(groups.len(), 2);
+    assert!(
+        groups
+            .iter()
+            .all(|g| g.faces.len() == 1 && g.joins.is_empty())
+    );
+}
+
+/// A corner whose two layers are one piece folded along the edge the line
+/// crosses: the square on its diagonal, the triangle in half so the corner
+/// (0, 0) lies on top at (1, 1), and a precrease bringing that corner onto
+/// the centre. Its two top layers are one group, joined by the diagonal.
+#[test]
+fn a_folded_corner_is_one_group_joined_by_its_fold() {
+    let triangle = fold(
+        &square(),
+        &all(through([0.0, 0.0], [1.0, 1.0]), [0.2, 0.8], Valley),
+    )
+    .state;
+    let half = fold(
+        &triangle,
+        &all(through([1.0, 0.0], [0.5, 0.5]), [0.3, 0.1], Valley),
+    )
+    .state;
+    let op = all(through([1.0, 0.5], [0.75, 0.75]), [0.95, 0.9], Valley);
+    let groups = half
+        .chosen_layer_groups(&op, &Extent::Whole)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let corner = [face(&half, [0.3, 0.1]), face(&half, [0.1, 0.3])];
+    let group = groups
+        .iter()
+        .find(|g| g.faces.contains(&corner[0]))
+        .unwrap_or_else(|| panic!("{groups:?}"));
+    let mut expected = corner.to_vec();
+    expected.sort();
+    assert_eq!(group.faces, expected);
+    let [joined] = group.joins.as_slice() else {
+        panic!("{group:?}");
+    };
+    let crease = half
+        .creases()
+        .iter()
+        .find(|c| c.id == *joined)
+        .unwrap_or_else(|| unreachable!());
+    // On the diagonal y = x.
+    for v in crease.vertices {
+        let p = half.parts().vertices[v.0 as usize];
+        assert!((p[0] - p[1]).abs() < 1e-12, "{p:?}");
+    }
+}
+
 /// The depth choices of a chosen precrease: the top layer at a point and
 /// what the line joins to it, then deeper. On the quarter along x = ¼ with
 /// the raw edges moving, the top layer (the upper-left quarter) is joined to
