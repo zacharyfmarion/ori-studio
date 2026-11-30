@@ -91,10 +91,12 @@ const SPATIAL_ORDER_VISITS = 8_000_000;
  * plans worked a display layer at a time, both counted face by face — every
  * face's blockers, and each one's triangles — because every face masked with
  * its own blockers; a precreased stack at the face cap then counted
- * 2.9M–3.7M relations and 5.7M–7.5M draws. A layer at a time, its creases
- * masked run by run, it counted 0.91M–1.02M draws, and a run per face (a
- * numbering that changes layer every face) 14.7M; tested against a field,
- * it counts the same however it is numbered.
+ * 2.9M–3.7M relations and 5.7M–7.5M draws. A layer at a time with its
+ * creases masked run by run, the face-cap states counted 0.91M–1.02M draws,
+ * and an 8-layer stack numbered a face at a time 14.7M. With rank fields
+ * that stack counts 36,864 however it is numbered; the face-cap states,
+ * whose faces switch between two or three planes in face order (each switch
+ * ends a field's window), count 0.78M–0.91M.
  */
 const SPATIAL_RELATIONS = 50_000;
 const SPATIAL_DRAWS = 2_000_000;

@@ -62,7 +62,7 @@ import { modelRadius } from './folded3dModelReader';
 import { spatialPaperScene } from './folded3dSpatialScene';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
 import { spatialDrawLayout } from './spatialDrawLayout';
-import { prepareSpatialDrawPlan } from './spatialDrawPlan';
+import { prepareSpatialDrawPlan, spatialDrawSchedule } from './spatialDrawPlan';
 import { spatialDrawWork } from './spatialDrawWork';
 import { prepareSpatialInkPlan } from './spatialInkPlan';
 import { renderSpatialMesh } from './spatialMeshRenderer';
@@ -323,14 +323,18 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
         });
         meshMs = timedMesh.ms;
         const mesh = timedMesh.value;
-        // The plans as `FoldedMeshSource.create` builds them.
+        // The plans as `FoldedMeshSource.create` builds them: the layout,
+        // one schedule, the draw plan, then the ink plan from that schedule.
         const plans = fastest(() => {
           const laid = spatialDrawLayout(mesh.spatial!, mesh.topology.faceIndices);
-          return { laid, plan: prepareSpatialDrawPlan(laid.order) };
+          const schedule = spatialDrawSchedule(laid.order.ranges.length, laid.order.planes);
+          return { laid, schedule, plan: prepareSpatialDrawPlan(laid.order, schedule) };
         });
         drawMs = plans.ms;
-        const { laid, plan } = plans.value;
-        const ink = fastest(() => prepareSpatialInkPlan(laid.order, plan, mesh.topology.edgeIndices));
+        const { laid, schedule, plan } = plans.value;
+        const ink = fastest(() =>
+          prepareSpatialInkPlan(laid.order, plan, mesh.topology.edgeIndices, schedule)
+        );
         inkMs = ink.ms;
         const radius = modelRadius(render);
         const cameras = sideCameras(mesh, radius);
