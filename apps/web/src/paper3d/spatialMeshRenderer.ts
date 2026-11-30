@@ -6,10 +6,13 @@ import type {
 } from '@treemaker/origami-simulator';
 import type { SpatialMeshOrder } from './folded3dMaterial';
 import type { SpatialDrawPlane } from './spatialDrawPlan';
-import type { SpatialInkGroup } from './spatialInkPlan';
+import type { SpatialInkField, SpatialInkGroup } from './spatialInkPlan';
+import { RANK_BITS, RANK_SHIFT } from './spatialInkRank';
 import type { SpatialFaceTint } from './spatialFaceFills';
 
-/** Two coverage bits reused per plane, plus one shared-crease blocker bit.
+/** Two coverage bits reused per plane, plus one shared-crease blocker bit,
+ * and the ink's rank field above them (`spatialInkRank.ts`), which a run of
+ * creases tests in place of its owner's mask where its plan says so.
  * Survivor coverage is written even on
  * depth failure: another plane must never resurrect a locally buried layer.
  * All planes share the actual geometric depth buffer.
@@ -57,19 +60,39 @@ export function renderSpatialMesh(
     showFaces: false,
     showEdges: settings.showEdges,
   };
+  /** Paint `faces` in order, one draw per run of them that lies end to end
+   * in the index buffer with one tint: the same triangles in the same order
+   * under the same state, which is the same picture as a draw per face. */
   const draw = (
-    face: number,
+    faces: readonly number[],
     configureDrawState: (gl: WebGL2RenderingContext) => void,
     paints = false
   ) => {
-    const range = order.ranges[face]!;
-    mesh.render(camera, fillSettings, target, {
-      clear: false,
-      faceRange: { start: range.faceIndexStart, count: range.faceIndexCount },
-      edgeRange: { start: range.edgeStart, count: range.edgeCount },
-      configureDrawState,
-      tint: paints ? faceTints?.[face] : undefined,
-    });
+    let start = 0,
+      count = 0,
+      tint: SpatialFaceTint | undefined;
+    const flush = () => {
+      if (count)
+        mesh.render(camera, fillSettings, target, {
+          clear: false,
+          faceRange: { start, count },
+          configureDrawState,
+          tint,
+        });
+    };
+    for (const face of faces) {
+      const range = order.ranges[face]!;
+      const own = paints ? faceTints?.[face] : undefined;
+      if (count && start + count === range.faceIndexStart && sameTint(tint, own)) {
+        count += range.faceIndexCount;
+        continue;
+      }
+      flush();
+      start = range.faceIndexStart;
+      count = range.faceIndexCount;
+      tint = own;
+    }
+    flush();
   };
   const mark = (g: WebGL2RenderingContext) => {
     g.colorMask(false, false, false, false);
@@ -114,7 +137,7 @@ export function renderSpatialMesh(
           faceRange,
           configureDrawState: mark,
         });
-      for (const face of faces) draw(face, survivor(false));
+      draw(faces, survivor(false));
     }
     coveragePlane = plane;
   };
@@ -132,19 +155,63 @@ export function renderSpatialMesh(
               faceRange,
               configureDrawState: mark,
             });
-          for (const face of faces) {
-            draw(
-              face,
-              survivor(settings.showFaces, cyclic || blockers.length > 0),
-              settings.showFaces
-            );
-          }
+          draw(
+            faces,
+            survivor(settings.showFaces, cyclic || blockers.length > 0),
+            settings.showFaces
+          );
         }
         // Only all-masked pixels have bit 2 clear.
-        if (cyclic) for (const face of plane.faces) draw(face, fallback, true);
+        if (cyclic) draw(plane.faces, fallback, true);
       }
       if (!settings.showEdges) return;
+      const stroke = (
+        edgeRange: { start: number; count: number },
+        stencil: (g: WebGL2RenderingContext) => void
+      ) =>
+        mesh.render(camera, inkSettings, target, {
+          clear: false,
+          edgeRange,
+          configureDrawState: (g) => {
+            g.colorMask(true, true, true, true);
+            g.depthMask(false);
+            g.enable(g.DEPTH_TEST);
+            g.enable(g.STENCIL_TEST);
+            g.stencilMask(0);
+            stencil(g);
+            g.stencilOp(g.KEEP, g.KEEP, g.KEEP);
+          },
+        });
+      // The rank field the stencil holds: only a load of another replaces it.
+      let resident: SpatialInkField | null = null;
       for (const group of inkPlan) {
+        const rank = group.rank?.[sides.get(group.owners[0]!.plane)!];
+        if (rank) {
+          if (resident !== rank.field) {
+            clear(RANK_BITS);
+            for (const { ranges, value } of rank.field.draws)
+              for (const faceRange of ranges)
+                mesh.render(camera, fillSettings, target, {
+                  clear: false,
+                  faceRange,
+                  configureDrawState: (g) => {
+                    g.colorMask(false, false, false, false);
+                    g.depthMask(false);
+                    g.disable(g.DEPTH_TEST);
+                    g.enable(g.STENCIL_TEST);
+                    g.stencilMask(RANK_BITS);
+                    g.stencilFunc(g.ALWAYS, value << RANK_SHIFT, RANK_BITS);
+                    g.stencilOp(g.KEEP, g.KEEP, g.REPLACE);
+                  },
+                });
+            resident = rank.field;
+          }
+          // Shown where no layer at the run's rank or over covers the pixel.
+          stroke(group.edges, (g) =>
+            g.stencilFunc(g.GEQUAL, rank.ref << RANK_SHIFT, RANK_BITS)
+          );
+          continue;
+        }
         clear(4);
         for (const owner of group.owners) {
           const ranges = owner[sides.get(owner.plane)!];
@@ -167,19 +234,7 @@ export function renderSpatialMesh(
               },
             });
         }
-        mesh.render(camera, inkSettings, target, {
-          clear: false,
-          edgeRange: group.edges,
-          configureDrawState: (g) => {
-            g.colorMask(true, true, true, true);
-            g.depthMask(false);
-            g.enable(g.DEPTH_TEST);
-            g.enable(g.STENCIL_TEST);
-            g.stencilMask(0);
-            g.stencilFunc(g.EQUAL, 0, 4);
-            g.stencilOp(g.KEEP, g.KEEP, g.KEEP);
-          },
-        });
+        stroke(group.edges, (g) => g.stencilFunc(g.EQUAL, 0, 4));
       }
     });
   } finally {
@@ -191,4 +246,12 @@ export function renderSpatialMesh(
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
   }
+}
+
+/** Whether two faces' tints set the same uniforms: none, or equal values. */
+function sameTint(
+  a: SpatialFaceTint | undefined,
+  b: SpatialFaceTint | undefined
+): boolean {
+  return a === b || (!!a && !!b && a.every((v, i) => v === b[i]));
 }

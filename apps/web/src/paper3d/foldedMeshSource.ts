@@ -12,7 +12,12 @@ import type {
 } from './folded3dMesh';
 import type { SpatialMeshOrder } from './folded3dMaterial';
 import { renderSpatialMesh } from './spatialMeshRenderer';
-import { prepareSpatialDrawPlan, type SpatialDrawPlane } from './spatialDrawPlan';
+import { spatialDrawLayout } from './spatialDrawLayout';
+import {
+  prepareSpatialDrawPlan,
+  spatialDrawSchedule,
+  type SpatialDrawPlane,
+} from './spatialDrawPlan';
 import { prepareSpatialInkPlan, type SpatialInkGroup } from './spatialInkPlan';
 import {
   resolveSpatialFaceTints,
@@ -101,12 +106,23 @@ export class FoldedMeshSource {
     if (!core) return null;
     const dim = payload.textureDim;
     try {
-      const spatialPlan = payload.spatial
-        ? prepareSpatialDrawPlan(payload.spatial)
+      // A spatial mesh's triangles go to the GPU a display layer at a time,
+      // so a layer's masks are runs (`spatialDrawLayout`); the plans and the
+      // renderer use the ranges of that copy.
+      const layout = payload.spatial
+        ? spatialDrawLayout(payload.spatial, new Uint32Array(payload.faceIndices))
+        : null;
+      const spatial = layout?.order;
+      // One schedule for both plans: the ink's owners are the fill's masks.
+      const spatialSchedule = spatial
+        ? spatialDrawSchedule(spatial.ranges.length, spatial.planes)
         : undefined;
+      const spatialPlan = spatial ? prepareSpatialDrawPlan(spatial, spatialSchedule) : undefined;
       if (payload.spatial) {
         core.gl.bindFramebuffer(core.gl.FRAMEBUFFER, null);
-        if (Number(core.gl.getParameter(core.gl.STENCIL_BITS)) < 3) throw new Error('Spatial visibility needs stencil coverage');
+        // Three coverage bits and the ink's rank field in bits 3–7: the eight
+        // a WebGL context asked for a stencil buffer always has.
+        if (Number(core.gl.getParameter(core.gl.STENCIL_BITS)) < 8) throw new Error('Spatial visibility needs stencil coverage');
       }
       // `u_originalPosition` holds absolute rest positions and `u_lastPosition`
       // a displacement from them — the shader adds the two — so a static figure
@@ -128,7 +144,7 @@ export class FoldedMeshSource {
       const mesh = new MeshRenderer(
         core,
         {
-          faceIndices: new Uint32Array(payload.faceIndices),
+          faceIndices: layout?.faceIndices ?? new Uint32Array(payload.faceIndices),
           edgeIndices: new Uint32Array(payload.edgeIndices),
           edgeAssignments: new Uint8Array(payload.edgeAssignments),
           auxEnds: new Uint8Array(payload.auxEnds),
@@ -144,10 +160,10 @@ export class FoldedMeshSource {
         payload.undetermined,
         payload.undeterminedFaceAlpha,
         readDepthBits(core),
-        payload.spatial,
+        spatial,
         spatialPlan,
-        payload.spatial && spatialPlan
-          ? prepareSpatialInkPlan(payload.spatial, spatialPlan, new Uint32Array(payload.edgeIndices))
+        spatial && spatialPlan
+          ? prepareSpatialInkPlan(spatial, spatialPlan, new Uint32Array(payload.edgeIndices), spatialSchedule)
           : undefined
       );
     } catch {

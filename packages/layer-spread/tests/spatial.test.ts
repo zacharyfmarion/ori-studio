@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  spatialLayers,
   spatialPlaneSide,
   spatialVisibility,
   winner,
@@ -363,5 +364,106 @@ it('adds up its planes’ larger sides, since one eye can see each plane from it
       () => spatialVisibility(250_003, planes(125_001), eye),
       `${eye}`
     ).toThrow('Spatial visibility exceeds mask budget');
+  }
+});
+
+/** Whether the faces' expanded blockers close a cycle (Kahn's sort). */
+function faceCycle(faces: readonly number[], above: readonly number[][]): boolean {
+  const indegree = new Map(faces.map((f) => [f, 0]));
+  for (const f of faces) for (const b of above[f]!) indegree.set(b, indegree.get(b)! + 1);
+  const ready = faces.filter((f) => indegree.get(f) === 0);
+  for (let i = 0; i < ready.length; i++)
+    for (const b of above[ready[i]!]!) {
+      indegree.set(b, indegree.get(b)! - 1);
+      if (indegree.get(b) === 0) ready.push(b);
+    }
+  return ready.length !== faces.length;
+}
+
+it('says per plane whether its blockers close a cycle, as the expanded faces’ do', () => {
+  let cycles = 0,
+    all = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    const { faceCount, planes } = randomPlanes(seed);
+    const order = spatialVisibility(faceCount, planes, [0, 0, 10]);
+    const expanded = expandedFaces(faceCount, planes, [0, 0, 10]);
+    expect(order.planeCyclic, `seed ${seed}`).toEqual(
+      planes.map((p) => faceCycle(p.faces, expanded))
+    );
+    cycles += order.planeCyclic!.filter(Boolean).length;
+    all += planes.length;
+  }
+  // Both answers occur.
+  expect(cycles).toBeGreaterThan(0);
+  expect(cycles).toBeLessThan(all);
+});
+
+it('gives the mask’s display layers without its budget, refusing what it refuses', () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    const { faceCount, planes } = randomPlanes(seed);
+    const { planes: layers, planeOf, layerOf } = spatialLayers(faceCount, planes);
+    const order = spatialVisibility(faceCount, planes, [0, 0, 10]);
+    expect(planeOf).toEqual(order.planeOf);
+    layers.forEach((plane, p) => {
+      expect(plane.cyclic).toBe(order.planeCyclic![p]);
+      expect(plane.members.flat().sort((a, b) => a - b)).toEqual(
+        [...planes[p]!.faces].sort((a, b) => a - b)
+      );
+      plane.members.forEach((faces, layer) => faces.forEach((f) => expect(layerOf[f]).toBe(layer)));
+      // A face's list is its layer's upper layers' faces from the front, and
+      // the layers that have it among theirs from the back.
+      const back = spatialPlaneSide(planes[p]!, [0, 0, 10]) === 'back';
+      for (const f of planes[p]!.faces) {
+        const layer = layerOf[f]!;
+        const blockers = back
+          ? plane.upper.flatMap((ups, lower) => (ups.has(layer) ? [lower] : []))
+          : [...plane.upper[layer]!];
+        expect(order.above[f]).toEqual(
+          blockers.flatMap((l) => plane.members[l]!).sort((a, b) => a - b)
+        );
+      }
+    });
+  }
+  // An order at a later plane's face, and at an earlier one's, either way round.
+  expect(() => spatialLayers(2, [plane([0], [[0, 1]]), plane([1], [])])).toThrow('Order crosses source planes');
+  for (const orders of [[[0, 1]], [[1, 0]]] as [number, number][][]) {
+    expect(() => spatialLayers(2, [plane([0], []), plane([1], orders)])).toThrow('Order crosses source planes');
+    expect(() => spatialVisibility(2, [plane([0], []), plane([1], orders)], [0, 0, 10])).toThrow(
+      'Order crosses source planes'
+    );
+  }
+  expect(() => spatialLayers(2, [plane([0], [])])).toThrow('Missing spatial face');
+  // No budget: more entries than the mask may hold.
+  expect(spatialLayers(250_002, [faceAndLayer(0, 250_001, 'under')]).planes[0]!.frontEntries).toBe(250_001);
+});
+
+it('skips the vector fallback on a plane whose blockers close no cycle, which has nothing for it', () => {
+  // A stack of three on the table, offset so each covers part of the next,
+  // and a lone face standing; then the same with a cycle on the table.
+  const square = (x: number, y: number, z: number): Point3[] => [
+    [x, y, z],
+    [x + 2, y, z],
+    [x + 2, y + 2, z],
+    [x, y + 2, z],
+  ];
+  const positions = [...square(0, 0, 1), ...square(1, 0.5, 2), ...square(0.5, 1, 3), ...square(4, 0, 1)];
+  const triangles = [0, 1, 2, 3].flatMap((q) => [
+    [4 * q, 4 * q + 1, 4 * q + 2],
+    [4 * q, 4 * q + 2, 4 * q + 3],
+  ]) as [number, number, number][];
+  for (const orders of [
+    [[0, 1], [1, 2]],
+    [[0, 1], [1, 2], [2, 0]],
+  ] as [number, number][][]) {
+    const visibility = spatialVisibility(4, [plane([0, 1, 2], orders), plane([3], [])], [0, 0, 10]);
+    const mesh: ProjectedSpread = {
+      positions,
+      triangles,
+      triangleFaces: [0, 0, 1, 1, 2, 2, 3, 3],
+      visibility,
+    };
+    const every = { ...mesh, visibility: { ...visibility, planeCyclic: undefined } };
+    expect(visibility.planeCyclic).toEqual([orders.length === 3, false]);
+    expect(visibleFragments(mesh)).toEqual(visibleFragments(every));
   }
 });
