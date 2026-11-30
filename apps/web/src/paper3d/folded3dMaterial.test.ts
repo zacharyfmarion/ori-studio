@@ -4,6 +4,7 @@ import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes'
 import {
   prepareSpatialMaterial,
   spatialMaterialMesh,
+  spatialRestMesh,
   type SpatialSpreadSolution,
 } from './folded3dMaterial';
 import {
@@ -177,6 +178,51 @@ describe('perspective material picks', () => {
     expect(scene.items.some((i) => i.kind === 'face' && !i.hidden)).toBe(true);
     expect(scene.items.findIndex((i) => !i.hidden)).toBeGreaterThan(
       scene.items.reduce((last, item, i) => (item.hidden ? i : last), -1)
+    );
+  });
+});
+
+describe('the rest-pose mesh', () => {
+  const face = prepared.source.faces[0]!;
+  const middle = (a: number, b: number) =>
+    prepared.source.positions[a]!.map(
+      (v, k) => (v + prepared.source.positions[b]![k]!) / 2
+    );
+  const aux = {
+    faces: [0],
+    points: [...middle(face[0]!, face[1]!), ...middle(face[2]!, face[3]!)],
+  };
+
+  for (const lines of [null, aux]) {
+    it(`is the spread mesh at zero, vertex for vertex, with no solve (${lines ? 'with' : 'without'} aux lines)`, () => {
+      // D16 at the solve's arrival: the spread mesh that replaces this one
+      // draws the same paper at amount 0, so nothing on screen moves.
+      const rest = spatialRestMesh(model, prepared, lines);
+      const zero = spatialMaterialMesh(model, prepared, solution, 0, lines);
+      expect(rest.positions).toHaveLength(zero.positions.length);
+      // `===`, not a tolerance: 0 · d leaves every coordinate as it was.
+      expect([...rest.positions].every((v, i) => v === zero.positions[i])).toBe(true);
+      expect(rest.topology).toEqual(zero.topology);
+      expect(rest.spatial).toEqual(zero.spatial);
+      expect(rest.radius).toBe(zero.radius);
+      expect(rest.sheet).toBe(zero.sheet);
+      expect(rest.displacement).toBeUndefined();
+    });
+  }
+
+  it('projects and picks at once, as the spread mesh at zero does', () => {
+    const rest = spatialRestMesh(model, prepared);
+    const zero = spatialMaterialMesh(model, prepared, solution, 0);
+    const a = projectSpatialMesh(rest, camera);
+    const b = projectSpatialMesh(zero, camera);
+    expect(a.projected.positions).toEqual(b.projected.positions);
+    expect(a.projected.visibility).toEqual(b.projected.visibility);
+    const ids = a.projected.triangles[0]!;
+    const point = ([0, 1] as const).map((axis) =>
+      ids.reduce((n, v) => n + a.projected.positions[v]![axis] / 3, 0)
+    ) as [number, number];
+    expect(pickSpatialMesh(rest, camera, point)).toEqual(
+      pickSpatialMesh(zero, camera, point)
     );
   });
 });
