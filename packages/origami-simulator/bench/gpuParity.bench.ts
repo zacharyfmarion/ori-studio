@@ -17,11 +17,16 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { POSE_REST_LENGTH_TOLERANCE } from '../src/pull.js';
+import { FIXTURES } from './fixtures.js';
 
 const HARNESS_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'gpuParityHarness');
 const TIER_C = 1e-3;
 const FOLD_PERCENT = 60;
 const STEP_COUNTS = [1, 10, 100];
+const INTEGRATORS = ['euler', 'verlet'] as const;
+const PARITY_FIXTURES = FIXTURES.filter((fixture) => !fixture.degenerate).map((fixture) => fixture.name);
+const SHAPE_FIXTURES = ['bird-base', 'miura-8x8', 'miura-32x32', 'boxpleat-24', 'miura-56x56', 'miura-80x80'];
+const sorted = (values: string[]) => [...values].sort();
 /** How far a restored settled shape may move in 400 steps: the reference's own bound, in `tests/shape.test.ts`. */
 const SHAPE_STILL = 1e-4;
 
@@ -123,6 +128,22 @@ describe('GPU solver parity', () => {
       process.stdout.write(`\n${lines.join('\n')}\n\n`);
       if (pageErrors.length) process.stdout.write(`page errors:\n${pageErrors.join('\n')}\n\n`);
 
+      const parityKey = (row: GpuParityRow) =>
+        row.fixture + '|' + row.integrator + '|' + row.pinned + '|' + row.steps;
+      const expectedParityKeys = PARITY_FIXTURES.flatMap((fixture) =>
+        INTEGRATORS.flatMap((integrator) =>
+          [false, true].flatMap((pinned) =>
+            STEP_COUNTS.map((steps) => fixture + '|' + integrator + '|' + pinned + '|' + steps)
+          )
+        )
+      );
+      expect(sorted(rows.map(parityKey)), 'missing or duplicate GPU parity scenarios').toEqual(
+        sorted(expectedParityKeys)
+      );
+      expect(
+        rows.filter((row) => row.error).map((row) => parityKey(row) + ': ' + row.error),
+        'GPU parity scenarios reported errors'
+      ).toEqual([]);
       const supported = rows.filter((row) => row.gpuSupported && !row.error);
       expect(supported.length, `no fixtures ran on the GPU; page errors: ${pageErrors.join('; ')}`).toBeGreaterThan(0);
 
@@ -156,6 +177,13 @@ describe('GPU solver parity', () => {
       );
       process.stdout.write(`render check:\n${renderLines.join('\n')}\n\n`);
 
+      expect(sorted(renderRows.map((row) => row.fixture)), 'missing or duplicate render scenarios').toEqual(
+        sorted(PARITY_FIXTURES)
+      );
+      expect(
+        renderRows.filter((row) => row.error).map((row) => row.fixture + ': ' + row.error),
+        'render scenarios reported errors'
+      ).toEqual([]);
       const renderable = renderRows.filter((row) => !row.error);
       expect(renderable.length, 'no fixtures rendered on the GPU').toBeGreaterThan(0);
       for (const row of renderable) {
@@ -183,6 +211,19 @@ describe('GPU solver parity', () => {
               (row.movedCreases ? `  moved creases ${row.movedCreases.reference}/${row.movedCreases.gpu}` : ''))
       );
       process.stdout.write(`pull parity:\n${pullLines.join('\n')}\n\n`);
+      const pullKey = (row: PullParityRow) => row.fixture + '|' + row.integrator + '|' + row.phase;
+      const expectedPullKeys = PARITY_FIXTURES.flatMap((fixture) =>
+        INTEGRATORS.flatMap((integrator) =>
+          (['pulling', 'kept', 'cancelled', 'released'] as const).map(
+            (phase) => fixture + '|' + integrator + '|' + phase
+          )
+        )
+      );
+      expect(sorted(pullRows.map(pullKey)), 'missing or duplicate pull scenarios').toEqual(sorted(expectedPullKeys));
+      expect(
+        pullRows.filter((row) => row.error).map((row) => pullKey(row) + ': ' + row.error),
+        'pull scenarios reported errors'
+      ).toEqual([]);
       const pulled = pullRows.filter((row) => !row.error);
       expect(pulled.length, 'no pull ran on the GPU').toBeGreaterThan(0);
       for (const row of pulled) {
@@ -210,6 +251,17 @@ describe('GPU solver parity', () => {
               `(readPositions ${row.readPositionsMs.toFixed(3)} ms)`)
       );
       process.stdout.write(`shape read and restore:\n${shapeLines.join('\n')}\n\n`);
+      const shapeKey = (row: ShapeCheckRow) => row.fixture + '|' + row.integrator;
+      const expectedShapeKeys = SHAPE_FIXTURES.flatMap((fixture) =>
+        INTEGRATORS.map((integrator) => fixture + '|' + integrator)
+      );
+      expect(sorted(shapeRows.map(shapeKey)), 'missing or duplicate shape scenarios').toEqual(
+        sorted(expectedShapeKeys)
+      );
+      expect(
+        shapeRows.filter((row) => row.error).map((row) => shapeKey(row) + ': ' + row.error),
+        'shape scenarios reported errors'
+      ).toEqual([]);
       const shaped = shapeRows.filter((row) => !row.error);
       expect(shaped.length, 'no shape ran on the GPU').toBeGreaterThan(0);
       for (const row of shaped) {
@@ -226,6 +278,7 @@ describe('GPU solver parity', () => {
           expect(row.sidesKept, `${label} a crease changed side`).toBe(true);
         }
       }
+      expect(pageErrors, 'browser page errors').toEqual([]);
     } finally {
       await browser?.close();
       await server.close();

@@ -347,10 +347,14 @@ impl std::fmt::Display for Fold3dRefusal {
             Self::VertexClosure {
                 residual_degrees, ..
             } => write!(f, "creases do not close: {residual_degrees} degrees"),
-            Self::LoopNotClosed { gap_offset, .. } => {
+            Self::LoopNotClosed {
+                gap_offset,
+                gap_radians,
+                ..
+            } => {
                 write!(
                     f,
-                    "the placement is not path-independent: {gap_offset} units"
+                    "the placement is not path-independent: {gap_offset} units and {gap_radians} radians"
                 )
             }
             Self::ToleranceWindowClosed {

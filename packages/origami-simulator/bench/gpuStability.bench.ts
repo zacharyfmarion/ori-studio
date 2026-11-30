@@ -8,7 +8,7 @@
 // to NaN and vanishing. This drives the same ramp on both backends so a
 // GPU-specific instability is separable from one the reference solver shares.
 //
-// Diagnostic, not a gate: it reports where each backend first destabilizes.
+// Reports where each backend first destabilizes and rejects errors or missing scenarios.
 import { chromium, type Browser } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +34,7 @@ interface StabilityRow {
   backend: 'webgl2' | 'reference';
   vertices: number;
   steps: number;
+  timeStepScale?: number;
   firstBadStep: number | null;
   firstBadFoldPercent: number | null;
   firstBadKind: 'nonfinite' | 'strain' | null;
@@ -201,6 +202,50 @@ describe('solver long-run stability', () => {
       process.stdout.write(`\n${lines.join('\n')}\n\n`);
       if (pageErrors.length) process.stdout.write(`page errors:\n${pageErrors.join('\n')}\n\n`);
 
+      const stabilityKey = (
+        fixture: string,
+        backend: 'webgl2' | 'reference',
+        integrator: 'euler' | 'verlet',
+        scale: number | undefined,
+        mode: 'free' | 'pinned' | 'pulled'
+      ) => fixture + '|' + backend + '|' + integrator + '|' + String(scale) + '|' + mode;
+      const expectedKeys = [
+        ...TIME_STEP_SCALES.flatMap((scale) =>
+          INTEGRATORS.flatMap((integrator) =>
+            REAL_FOLD_FIXTURES.flatMap((fixture) =>
+              (['webgl2', 'reference'] as const).map((backend) =>
+                stabilityKey(fixture, backend, integrator, scale, 'free')
+              )
+            )
+          )
+        ),
+        ...(['pinned', 'pulled'] as const).flatMap((mode) =>
+          REAL_FOLD_FIXTURES.flatMap((fixture) =>
+            (['webgl2', 'reference'] as const).map((backend) =>
+              stabilityKey(fixture, backend, 'euler', 0.35, mode)
+            )
+          )
+        ),
+      ];
+      expect(
+        rows
+          .map((row) =>
+            stabilityKey(
+              row.fixture,
+              row.backend,
+              row.integrator ?? 'euler',
+              row.timeStepScale,
+              row.pinned ? 'pinned' : row.pulled ? 'pulled' : 'free'
+            )
+          )
+          .sort(),
+        'missing or duplicate stability scenarios'
+      ).toEqual(expectedKeys.sort());
+      expect(
+        rows.filter((row) => row.error).map((row) => row.fixture + ' ' + row.backend + ': ' + row.error),
+        'stability scenarios reported errors'
+      ).toEqual([]);
+      expect(pageErrors, 'browser page errors').toEqual([]);
       expect(rows.length).toBeGreaterThan(0);
 
       // Regression gate. A *strain* instability is physical and shared with the

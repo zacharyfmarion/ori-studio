@@ -92,6 +92,8 @@ export interface VertexSolveController {
 
 /** What the kernel said about the answer currently being shown. */
 interface SolvedPreview {
+  /** The line ids and candidate index this response belongs to. */
+  key: string;
   /**
    * The three creases as they would become, **in the order they were picked** —
    * the kernel re-orders them out of its own fan order for exactly this, so
@@ -178,7 +180,7 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
   const request = useRef(0);
   const key = review ? `${review.lineIds.join(',')}:${review.index}` : null;
   useEffect(() => {
-    if (!review) {
+    if (!review || !key) {
       request.current += 1;
       setSolved(null);
       return;
@@ -189,6 +191,7 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
       .then((preview) => {
         if (id !== request.current) return;
         setSolved({
+            key,
           segments: preview?.segments ?? [],
           anchor: preview?.points?.[0] ?? null,
         });
@@ -220,30 +223,32 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
 
   const apply = useCallback(async () => {
     const current = review;
-    if (!current) return;
+    // A step changes the branch before its async preview returns. Never let
+    // Apply pair the previous branch's drawing with the new branch's index.
+    if (!current || solved?.key !== key) return;
     // Clear first: the commit changes the document, and a stale review pointing
     // at solutions of the *previous* geometry would preview creases that are no
     // longer the answer.
     setReview(null);
     await latest.current.execute(OPERATION, payloadFor(current.lineIds, current.index));
-  }, [payloadFor, review]);
+  }, [key, payloadFor, review, solved]);
 
   const cancel = useCallback(() => {
     setReview(null);
   }, []);
 
   const segments = useMemo(
-    () => toolPreviewSegments(solved?.segments, OPERATION),
-    [solved]
+    () => toolPreviewSegments(solved?.key === key ? solved.segments : undefined, OPERATION),
+    [key, solved]
   );
 
   const replacedLineIds = useMemo(
-    () => (review && solved ? [...review.lineIds] : []),
-    [review, solved]
+    () => (review && solved?.key === key ? [...review.lineIds] : []),
+    [key, review, solved]
   );
 
   const option = useMemo((): CpToolOptionWindow | null => {
-    if (!review || !solved) return null;
+    if (!review || solved?.key !== key) return null;
     // The three creases, plus the vertex — so a solve whose creases all run one
     // way still frames the point they meet at rather than sitting off it.
     const bounds = boundsOfPoints([
@@ -290,7 +295,7 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
       onApply: () => void apply(),
       onCancel: cancel,
     };
-  }, [apply, cancel, review, solved, step, t]);
+  }, [apply, cancel, key, review, solved, step, t]);
 
   return useMemo(
     () => ({

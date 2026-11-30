@@ -712,6 +712,18 @@ fn an_interrupted_fold_line_cannot_be_folded_two_different_ways() {
             ),
             "{bottom}/{top}: folding one line two ways must be refused"
         );
+        let message = admit(&segments, 1)
+            .err()
+            .expect("the inconsistent loop is refused")
+            .to_string();
+        assert!(
+            message.contains("0 units"),
+            "{bottom}/{top}: keep the measured translation in the diagnostic: {message}"
+        );
+        assert!(
+            message.contains(&format!("{} radians", placement.loop_gap.rotation_radians)),
+            "{bottom}/{top}: a rotation-only refusal must not hide its rotation: {message}"
+        );
     }
 }
 
