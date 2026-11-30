@@ -58,7 +58,9 @@ pub(crate) enum TuckReading<'a> {
     /// as a layer ([`crate::fold::section::tuck_target_layers`]), for the
     /// order chooser's tucks on a plane view (`crate::spatial`), so that a
     /// precrease splitting the target's layer under the block leaves that
-    /// layer whole above it, as on flat paper.
+    /// layer whole above it, as on flat paper. Read only by the 3D fold,
+    /// which the `kernel` feature builds.
+    #[cfg_attr(not(feature = "kernel"), allow(dead_code))]
     Layer { seed: &'a [usize] },
 }
 
