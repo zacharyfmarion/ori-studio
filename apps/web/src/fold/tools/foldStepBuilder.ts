@@ -35,6 +35,7 @@ import type {
   FoldLineVia,
   FoldModelLine,
   FoldOp,
+  FoldPaperSide,
   FoldPrecreaseExtent,
   FoldSeed,
   FoldSeedScope,
@@ -493,6 +494,17 @@ export function besideBend(
 }
 
 /**
+ * A letter as the eye sees it, read on the paper's front (D4,
+ * `implementation-plans/fold-3d-folds.md`, "Valley means towards you"): the
+ * same letter on a face seen from its front, the other on one seen from its
+ * back. A 3D step stores this, with the face it is read on (`on`), so it
+ * replays the same whatever the camera.
+ */
+export function frontRelativeLetter(letter: FoldDirection, seen: FoldPaperSide): FoldDirection {
+  return seen === 'front' ? letter : letter === 'valley' ? 'mountain' : 'valley';
+}
+
+/**
  * The step the intent describes, from the state `index` was made for; or why
  * there is none yet. Pure, and cheap: the canvas asks it on every change of
  * the tools.
@@ -501,11 +513,16 @@ export function buildFoldStep(intent: FoldStepIntent, index: FoldPickIndex): Fol
   const located = locateAlongLine(intent, index, intent.kind !== 'precrease');
   if ('status' in located) return located;
   const { line, choices, along, sceneLine, movingSign, acrossLayers } = located;
+  // On a 3D state the step names its plane by the face of its first pick and
+  // reads its letter on that face as the eye saw it then (D4).
+  const placed = intent.picks[0]?.placed;
+  const on = placed ? { on: placed.on } : {};
   let op: FoldOp;
   if (intent.kind === 'precrease') {
-    op = { kind: 'precrease', direction: intent.precreaseDirection, line, ...along, ...(intent.extent ? { extent: intent.extent } : {}) };
+    const direction = placed ? frontRelativeLetter(intent.precreaseDirection, placed.seen) : intent.precreaseDirection;
+    op = { kind: 'precrease', direction, line, ...along, ...(intent.extent ? { extent: intent.extent } : {}), ...on };
   } else {
-    op = { kind: intent.kind, line, ...along, landing: { kind: 'outer' } };
+    op = { kind: placed ? frontRelativeLetter(intent.kind, placed.seen) : intent.kind, line, ...along, landing: { kind: 'outer' }, ...on };
   }
   return {
     status: 'built',

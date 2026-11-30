@@ -25,7 +25,7 @@
  */
 import type { CpLineSegmentInput } from '../../cp-workspace/adapters/cpSnapshotToScene';
 import type { Point } from '../../lib/geometry';
-import type { FoldLetter, FoldScene } from '../engine/foldEngineWire';
+import type { FoldLetter, FoldStateScene } from '../engine/foldEngineWire';
 import { foldPaneCrease, foldPaneMark, type FoldPaneCreaseOptions } from './foldPaneScenes';
 
 /** One line of the instruction: where it runs, and which way it folds. */
@@ -56,8 +56,13 @@ export function foldLetterLineColor(letter: FoldLetter): 'Red1' | 'Blue2' {
 /** Edit's line colour for an auxiliary line (Oriedita's `CYAN_3`): what a flat crease is drawn as. */
 export const FOLD_AUX_LINE_COLOR = 'Cyan3';
 
-/** The pane's creases of a state, in Edit's vocabulary. */
-export function creasePatternPaneLines(scene: FoldScene, options: FoldPaneCreaseOptions): FoldCreasePatternLines {
+/**
+ * The pane's creases of a state, in Edit's vocabulary: flat or 3D, since a 3D
+ * state's crease pattern is its sheet's as a flat one's is (a crease standing
+ * open is drawn by its letter until the pane takes each crease's angle,
+ * `implementation-plans/fold-3d-folds.md` §4).
+ */
+export function creasePatternPaneLines(scene: Pick<FoldStateScene, 'creases' | 'crease_marks'>, options: FoldPaneCreaseOptions): FoldCreasePatternLines {
   const flat: CpLineSegmentInput[] = [];
   const folds: CpLineSegmentInput[] = [];
   const border: CpLineSegmentInput[] = [];

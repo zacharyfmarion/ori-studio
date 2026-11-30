@@ -94,6 +94,28 @@ vi.mock("../../../fold/canvas/useFoldStateView", async (importOriginal) => {
   };
 });
 
+/** The 3D side's layer spread, said unavailable when a test says so (the skins fallback), the real hook answering. */
+const placedSpread = vi.hoisted(() => ({ status: null as null | "unavailable" }));
+
+/**
+ * The folded pane's layers drawn at a stand-in camera when a test asks: jsdom
+ * lays nothing out, so the real pane has no camera to draw them at.
+ */
+const paneLayers = vi.hoisted(() => ({ drawn: false }));
+vi.mock("../../../cp-workspace/surface/PaperPane", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../cp-workspace/surface/PaperPane")>();
+  const camera = { origin: [0, 0], ex: [1, 0], ey: [0, 1], widthBoost: 1 };
+  return {
+    ...actual,
+    PaperPane: (props: Parameters<typeof actual.PaperPane>[0]) => (
+      <>
+        <actual.PaperPane {...props} />
+        {paneLayers.drawn && props.layers?.(camera as never)}
+      </>
+    ),
+  };
+});
+
 /** The model each render hands the tool window, the real window rendering it. */
 const toolWindowModels = vi.hoisted(() => [] as unknown[]);
 vi.mock("../FoldToolWindow", async (importOriginal) => {
@@ -103,6 +125,75 @@ vi.mock("../FoldToolWindow", async (importOriginal) => {
       toolWindowModels.push(props.model);
       return actual.FoldToolWindow(props);
     },
+  };
+});
+
+/**
+ * A 3D state's picks as the canvas wires them, each hook the real one with
+ * what a test sets laid over its answer: the picking the panes hit-test
+ * through, the overlays, and whether the model is turning. What the canvas
+ * hands on is recorded: the verbs' picking, the 3D pane's input, each pane's props.
+ */
+const placed3d = vi.hoisted(() => ({
+  picking: null as unknown,
+  overlays: null as Record<string, unknown> | null,
+  pane: null as { orbiting: boolean; turning: boolean } | null,
+  verbsPicking: [] as unknown[],
+  paneInputs: [] as Record<string, unknown>[],
+  paneProps: [] as Record<string, unknown>[],
+}));
+vi.mock("../../../fold/canvas/placed/useFoldPlacedTools", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../fold/canvas/placed/useFoldPlacedTools")>();
+  return {
+    ...actual,
+    useFoldPlacedTools: (...args: Parameters<typeof actual.useFoldPlacedTools>) => {
+      const real = actual.useFoldPlacedTools(...args);
+      return placed3d.picking ? { ...real, picking: placed3d.picking as typeof real.picking } : real;
+    },
+  };
+});
+vi.mock("../../../fold/canvas/placed/useFoldPlacedOverlays", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../fold/canvas/placed/useFoldPlacedOverlays")>();
+  return {
+    ...actual,
+    useFoldPlacedOverlays: (...args: Parameters<typeof actual.useFoldPlacedOverlays>) => {
+      const real = actual.useFoldPlacedOverlays(...args);
+      return placed3d.overlays ? { ...real, ...placed3d.overlays } : real;
+    },
+  };
+});
+// One mock for the 3D side: its input recorded, its spread status and turning laid over the real answer.
+vi.mock("../../../fold/canvas/placed/useFoldPlacedPane", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../fold/canvas/placed/useFoldPlacedPane")>();
+  return {
+    ...actual,
+    useFoldPlacedPane: (...args: Parameters<typeof actual.useFoldPlacedPane>) => {
+      placed3d.paneInputs.push(args[0] as unknown as Record<string, unknown>);
+      const real = actual.useFoldPlacedPane(...args);
+      const spread = placedSpread.status ? { ...real, spreadStatus: placedSpread.status } : real;
+      return placed3d.pane ? { ...spread, ...placed3d.pane } : spread;
+    },
+  };
+});
+vi.mock("../../../fold/canvas/useFoldCanvasVerbs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../fold/canvas/useFoldCanvasVerbs")>();
+  return {
+    ...actual,
+    useFoldCanvasVerbs: (...args: Parameters<typeof actual.useFoldCanvasVerbs>) => {
+      placed3d.verbsPicking.push(args[5]);
+      return actual.useFoldCanvasVerbs(...args);
+    },
+  };
+});
+vi.mock("./FoldPane", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./FoldPane")>();
+  const { createElement, forwardRef } = await import("react");
+  return {
+    ...actual,
+    FoldPane: forwardRef<unknown, Record<string, unknown>>(function RecordedFoldPane(props, ref) {
+      placed3d.paneProps.push(props);
+      return createElement(actual.FoldPane as never, { ...props, ref });
+    }),
   };
 });
 
@@ -164,6 +255,81 @@ afterEach(() => {
   resetFoldToolFavorites();
   stateView.placed = false;
   reveal.enabled.length = 0;
+  placedSpread.status = null;
+  paneLayers.drawn = false;
+  placed3d.picking = null;
+  placed3d.overlays = null;
+  placed3d.pane = null;
+  placed3d.verbsPicking.length = 0;
+  placed3d.paneInputs.length = 0;
+  placed3d.paneProps.length = 0;
+});
+
+/** The last props a pane was rendered with. */
+const lastPane = (pane: "folded" | "crease-pattern") => placed3d.paneProps.filter((props) => props.pane === pane).at(-1)!;
+type Overlay = { points: { center: Float32Array; count: number } | null; strokes: { a: Float32Array; b: Float32Array; color: Float32Array; count: number } | null };
+const overlayOf = (pane: "folded" | "crease-pattern") => (lastPane(pane).overlay as (hovered: null) => Overlay)(null);
+const strokesOf = (overlay: Overlay) =>
+  Array.from({ length: overlay.strokes?.count ?? 0 }, (_, k) => ({
+    a: [overlay.strokes!.a[k * 2], overlay.strokes!.a[k * 2 + 1]],
+    b: [overlay.strokes!.b[k * 2], overlay.strokes!.b[k * 2 + 1]],
+    color: Array.from(overlay.strokes!.color.subarray(k * 4, k * 4 + 4)),
+  }));
+
+describe("the Fold canvas's picks on a 3D state", () => {
+  it("hands the verbs the 3D picking, the 3D pane the overlays' face fills, and each pane the echo, located line and held crease", () => {
+    stateView.placed = true;
+    const picking = { map: {}, index: () => null };
+    placed3d.picking = picking;
+    const fills = [{ faces: [0], color: [1, 0, 0], mix: 0.5 }];
+    const red = [1, 0, 0, 1];
+    placed3d.overlays = {
+      faceFills: fills,
+      echo: { kind: "point", provenance: "vertex", sheet: [0.3, 0.4], mark: null, scene: { x: 0.3, y: 0.4 } },
+      located: [[{ x: 0, y: 0 }, { x: 1, y: 0 }]],
+      locatedInk: red,
+      held: {
+        folded: { lines: [[{ x: 0, y: 1 }, { x: 1, y: 1 }]], ink: red },
+        "crease-pattern": { lines: [[{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }]], ink: red },
+      },
+    };
+    mount();
+    expect(placed3d.verbsPicking.at(-1)).toBe(picking);
+    expect(placed3d.paneInputs.at(-1)).toMatchObject({ faceFills: fills });
+    const folded = overlayOf("folded");
+    // The crease pattern's echo, marked on the folded pane where it lies.
+    const dots = Array.from({ length: folded.points?.count ?? 0 }, (_, k) => [folded.points!.center[k * 2], folded.points!.center[k * 2 + 1]]);
+    expect(dots.some(([x, y]) => Math.abs(x! - 0.3) < 1e-6 && Math.abs(y! - 0.4) < 1e-6)).toBe(true);
+    // The located line in refused ink, and the held crease, on the folded pane.
+    const foldedStrokes = strokesOf(folded);
+    expect(foldedStrokes).toContainEqual({ a: [0, 0], b: [1, 0], color: red });
+    expect(foldedStrokes).toContainEqual(expect.objectContaining({ a: [0, 1], b: [1, 1], color: red }));
+    // The held crease on the crease pattern too.
+    expect(strokesOf(overlayOf("crease-pattern"))).toContainEqual(expect.objectContaining({ a: [0.5, 0], b: [0.5, 1], color: red }));
+  });
+
+  it("hands the verbs no 3D picking on a flat state", () => {
+    mount();
+    expect(placed3d.verbsPicking.at(-1)).toBeNull();
+  });
+
+  it.each([
+    ["a drag turns it", { orbiting: true, turning: false }],
+    ["it turns on its own", { orbiting: false, turning: true }],
+  ])("hides the folded pane's overlays and layers while %s, and shows them once it settles", (_, turning) => {
+    stateView.placed = true;
+    placed3d.overlays = { echo: { kind: "point", provenance: "vertex", sheet: [0.3, 0.4], mark: null, scene: { x: 0.3, y: 0.4 } } };
+    placed3d.pane = turning;
+    mount();
+    expect(lastPane("folded").layers).toBeUndefined();
+    expect(overlayOf("folded")).toEqual({ points: null, strokes: null });
+    act(() => root?.unmount());
+    host?.remove();
+    placed3d.pane = { orbiting: false, turning: false };
+    mount();
+    expect(lastPane("folded").layers).toBeTypeOf("function");
+    expect(overlayOf("folded").points?.count).toBeGreaterThan(0);
+  });
 });
 
 describe("the Fold canvas on a 3D state", () => {
@@ -175,6 +341,17 @@ describe("the Fold canvas on a 3D state", () => {
     stateView.placed = true;
     mount();
     expect(reveal.enabled.at(-1)).toBe(false);
+  });
+
+  it("says a 3D state cannot spread when the skins fallback draws it (D17)", () => {
+    const readout = (canvas: HTMLElement) => canvas.textContent?.includes("Spread unavailable for this state") ?? false;
+    paneLayers.drawn = true;
+    stateView.placed = true;
+    expect(readout(mount())).toBe(false);
+    act(() => root?.unmount());
+    host?.remove();
+    placedSpread.status = "unavailable";
+    expect(readout(mount())).toBe(true);
   });
 });
 

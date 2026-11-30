@@ -44,12 +44,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { spatialPlaneSide, spatialVisibility, type Point3 } from '@oristudio/layer-spread';
-import {
-  cameraUniforms,
-  type CameraUniforms,
-  type MeshRenderer,
-  type RenderSettings,
-} from '@treemaker/origami-simulator';
+import { cameraUniforms, type CameraUniforms } from '@treemaker/origami-simulator';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import {
   prepareSpatialMaterial,
@@ -64,8 +59,8 @@ import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
 import { spatialDrawLayout } from './spatialDrawLayout';
 import { prepareSpatialDrawPlan, spatialDrawSchedule } from './spatialDrawPlan';
 import { spatialDrawWork } from './spatialDrawWork';
+import { recordSpatialFrame } from './spatialFrameCalls.testSupport';
 import { prepareSpatialInkPlan } from './spatialInkPlan';
-import { renderSpatialMesh } from './spatialMeshRenderer';
 
 const RECORDS = process.env.SPATIAL_BUDGETS_RECORDS;
 const NATIVE = process.env.SPATIAL_BUDGETS_NATIVE;
@@ -169,39 +164,8 @@ function frameCalls(
   order: NonNullable<Folded3dMesh['spatial']>,
   camera: CameraUniforms
 ): number {
-  let draws = 0,
-    clears = 0;
-  const gl = new Proxy({ clear: () => void clears++ } as Record<string, unknown>, {
-    get: (target, key) => target[key as string] ?? (() => undefined),
-  }) as unknown as WebGL2RenderingContext;
-  const mesh = {
-    withDrawBatch: (draw: () => void) => draw(),
-    // A draw of either half that has something in its range.
-    render: (_c: unknown, used: RenderSettings, _t: unknown, options: { faceRange?: { count: number }; edgeRange?: { count: number } } = {}) => {
-      if (used.showFaces && (options.faceRange?.count ?? 1) > 0) draws++;
-      if (used.showEdges && (options.edgeRange?.count ?? 1) > 0) draws++;
-    },
-  } as unknown as MeshRenderer;
-  renderSpatialMesh(gl, mesh, order, plan, ink, camera, SETTINGS, null);
-  return draws + clears;
+  return recordSpatialFrame(plan, ink, order, camera).calls;
 }
-
-const SETTINGS = {
-  frontColor: [1, 1, 1],
-  backColor: [1, 1, 1],
-  mountainColor: [1, 0, 0],
-  valleyColor: [0, 0, 1],
-  borderColor: [0, 0, 0],
-  lightDir: [0, 0, 1],
-  background: [0, 0, 0],
-  showFaces: true,
-  showEdges: true,
-  lighting: true,
-  edgeWidthPx: 1,
-  mountainWidthPx: 1,
-  valleyWidthPx: 1,
-  faceAlpha: 1,
-} satisfies RenderSettings;
 
 /** Two cameras on either side of the first plane, for `frameCalls`. */
 function sideCameras(mesh: Folded3dMesh, radius: number): CameraUniforms[] {

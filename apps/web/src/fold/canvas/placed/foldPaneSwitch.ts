@@ -11,7 +11,10 @@
  *   sequence is 3D. The last flat picture crossfades out, unless nothing
  *   flat was shown before (a file opened on a 3D step).
  * - **Across 3D states** (`stay`), once the next one's scene is in: the
- *   orbit kept relative to the home camera, a re-base followed.
+ *   orbit kept relative to the home camera, a re-base followed. Where the
+ *   home camera turned (Turn over, Rotate) and nothing re-based, the camera
+ *   starts from the picture on screen (`turnFrom`) and turns to that orbit,
+ *   so the model turns in the hands rather than flipping at once.
  * - **Back to 2D** (`leave`), once the flat state's own scene is in: from the
  *   orbit the re-base leaves (`foldFollowingOrbit`) to the top view, the flat
  *   picture turned about the last 3D pivot carried into the new frame, so
@@ -26,7 +29,13 @@
  */
 import type { Mat3 } from '@treemaker/origami-simulator';
 import { applyMat3, FOLD_TOP_VIEW, type FoldOrbitAngles, type FoldPlacedPivot, type Vec3 } from './foldPlacedCamera';
-import { foldFollowingOrbit, invertFrameMotion, isFrameMotionIdentity, type FoldFrameMotion } from './foldPlacedViews';
+import {
+  foldFollowingOrbit,
+  foldPictureKeptOrbit,
+  invertFrameMotion,
+  isFrameMotionIdentity,
+  type FoldFrameMotion,
+} from './foldPlacedViews';
 import type { FoldShownAt } from './foldShownFrames';
 
 /** A 3D mesh's pivot: in its state's model frame and display frame, with its scales. */
@@ -69,8 +78,10 @@ export interface FoldSwitchInput {
   homeKey: string;
   /** The shown 3D state's pivot, when its mesh is built from its own scene. */
   pivot: FoldSwitchPivot | null;
-  /** The orbit the camera shows now. */
+  /** The orbit the camera keeps: the user's, which a turn of the camera on its own is on its way to. */
   orbit: FoldOrbitAngles;
+  /** The orbit on screen now, when a turn on its way has not reached {@link orbit}; `orbit` when absent. */
+  shownOrbit?: FoldOrbitAngles;
   /** The sequence's kept orbit; null before it has been 3D. */
   stored: FoldOrbitAngles | null;
   /** The shown state's default view (`foldDefaultView`). */
@@ -88,8 +99,13 @@ export type FoldSwitch =
    * frame of that state), eased to the pivot's own place.
    */
   | { kind: 'enter'; from: FoldOrbitAngles; to: FoldOrbitAngles; crossfade: boolean; pivotFrom: Vec3 | null }
-  /** Still 3D: show `orbit` from now on; `warp`, a flat state shown while 3D, turned about it. */
-  | { kind: 'stay'; orbit: FoldOrbitAngles; rebased: boolean; warp: FoldPlacedPivot | null }
+  /**
+   * Still 3D: show `orbit` from now on; `warp`, a flat state shown while 3D,
+   * turned about it. `turnFrom`, when the home camera turned (Turn over,
+   * Rotate): the orbit under the new home camera that shows the picture on
+   * screen, which the camera turns from to `orbit`.
+   */
+  | { kind: 'stay'; orbit: FoldOrbitAngles; rebased: boolean; warp: FoldPlacedPivot | null; turnFrom: FoldOrbitAngles | null }
   /** Back to 2D: ease from `from` to the top view, the flat picture turned about `warp`. */
   | { kind: 'leave'; from: FoldOrbitAngles; warp: FoldPlacedPivot; pivotFrom: Vec3 | null }
   /** Back to 2D with nothing to ease: the top view at once. */
@@ -178,7 +194,8 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
     if (!input.flatShown) return { next: null, change: { kind: 'none' } };
     const motion = input.motion(last.shown);
     const moved = !isFrameMotionIdentity(motion);
-    const from = foldFollowingOrbit(input.orbit, last.home, input.home, motion);
+    // From the picture on screen, a turn on its way included.
+    const from = foldFollowingOrbit(input.shownOrbit ?? input.orbit, last.home, input.home, motion);
     const pivot = last.pivot ? carried(last.pivot, motion, input.home) : null;
     if (!pivot || (isTop(from) && !moved)) return { next: record(pivot), change: { kind: 'flat' } };
     return {
@@ -194,7 +211,10 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
   const rebased = !isFrameMotionIdentity(motion);
   if (input.flatShown) {
     const pivot = last.pivot ? carried(last.pivot, motion, input.home) : null;
-    return { next: record(pivot), change: { kind: 'stay', orbit, rebased, warp: pivot ? asWarp(pivot) : null } };
+    return { next: record(pivot), change: { kind: 'stay', orbit, rebased, warp: pivot ? asWarp(pivot) : null, turnFrom: null } };
   }
-  return { next: record(input.pivot), change: { kind: 'stay', orbit, rebased, warp: null } };
+  // The home camera turned with nothing re-based (Turn over, Rotate): turn from the picture on screen.
+  const turnFrom =
+    !rebased && last.homeKey !== input.homeKey ? foldPictureKeptOrbit(input.shownOrbit ?? input.orbit, last.home, input.home) : null;
+  return { next: record(input.pivot), change: { kind: 'stay', orbit, rebased, warp: null, turnFrom } };
 }

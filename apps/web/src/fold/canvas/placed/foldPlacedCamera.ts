@@ -27,6 +27,7 @@
  * Pure: no React, no DOM, no worker.
  */
 import {
+  cameraUniforms,
   fitExtent,
   multiplyMat3,
   transposeMat3,
@@ -303,6 +304,20 @@ export function foldPlacedCamera(
     height,
     principal: [at[0] - width / 2, at[1] - height / 2],
   };
+}
+
+/**
+ * The camera a request draws `mesh` with, as the worker builds it from
+ * `setCamera`'s arguments when it draws the whole frame asked for
+ * (`simulatorSession.ts`, `drawnCamera`): what the main-thread picture of a
+ * 3D state is built at where the worker cannot draw, so it is the frame the
+ * GPU would have drawn.
+ */
+export function foldPlacedCameraUniforms(
+  request: FoldPlacedCameraRequest,
+  mesh: { center: [number, number, number]; radius: number }
+): CameraUniforms {
+  return cameraUniforms(request.view, mesh.center, mesh.radius, request.width, request.height, request.principal);
 }
 
 /**

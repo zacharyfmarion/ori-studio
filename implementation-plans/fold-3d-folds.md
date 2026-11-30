@@ -326,9 +326,31 @@ below), so it can name the crease that holds the paper.
     viewport toolbar. The toolbar has a ⋯ menu only on touch, so with a mouse
     the views get a "3D view" ⋯ menu at the bar's end. Keys: Home for Top
     view, Shift+Home for Reset view, P for Face this paper. Adjust spread's
-    drag is off on 3D states. Turn over and Rotate on a 3D state flip at
-    once, with no tween, and Face this paper does nothing on the skins
-    fallback.
+    drag is off on 3D states. Turn over and Rotate on a 3D state tween from
+    the picture on screen to the orbit kept relative to the new home (#711),
+    and Face this paper works on the skins fallback through its own pick
+    (`paper3d/folded3dSkinsPick.ts`).
+- **As built (#711):**
+  - Spread: the step's spread setting is read at the same percentage of the
+    spatial control (Fold's default 7% is a spatial amount of 0.28; Edit's
+    3D spread starts at 25%, amount 1). My call: the step's own setting, so
+    the number a user set means the same on flat and 3D steps; storing a
+    spatial amount would be a file change. The rest mesh draws first, the
+    spread mesh replaces it when the solve lands; the skins fallback says
+    "Spread unavailable"; the hand-off to 2D turns the spread picture too.
+    Spread by and Layer reveal on a 3D step still choose for the flat steps
+    after it, changing nothing on the 3D state itself.
+  - The no-GPU path: where the worker GPU probe says no, or the worker
+    cannot load the mesh, the pane paints the core's vector scene on its own
+    canvas at the camera the worker would use (`data-fold-3d-drawer` says
+    which). At the face cap one orbit picture takes 0.6–2.7 s, so that path
+    is not interactive there (accepted, recorded; WebKitGTK only). Not run on
+    a real WebKitGTK build; forced in Chromium.
+  - Frames near 4,096 faces (Chromium, M1 Max, with a forced readback):
+    13.0–19.1 ms median; the plane-0 face-cap states about 19 ms at 3,845
+    GPU calls, bound by calls and about 0.85M mask triangles, not pixels.
+    Accepted for release 1 (about 52 fps at the cap on that machine); cutting
+    the ink's calls across planes is a later item.
 - **Spread** (D17, decided). Layer spread works on 3D states in the first
   release: with the shared core it is a uniform on the same mesh, as Pose
   already uses it (`DiagramPose3dView.tsx:74-87`). Adjust spread's drag stays
@@ -536,6 +558,33 @@ paper its line is picked on. Raised or flat makes no difference to the tool.
     is valid.
   - Each change is a new step, so the tree stays append-only. It reads as an
     ordinary diagram step ("Open the flap to 45°").
+- **As built (#712):**
+  - The placed map (`fold/canvas/placed/foldPlacedMap.ts`) keeps
+    FoldPaneSpreadMap's contract; `onFace` is on the flat map only. It reads
+    the screen index at the camera of the settled frame, so pan and zoom never
+    rebuild it.
+  - Each plane is read as a flat scene in Fold's plane frame
+    (`foldPlaneScene.ts`), so the flat tool code runs on it unchanged;
+    targets come from `plane_landmarks`, axiom roots from
+    `plane_axiom_candidates`, both now wired into the worker, and targets
+    other planes' nearer paper covers are dropped. Before the first pick the
+    plane is the frontmost paper under the pointer (on the crease-pattern
+    pane, the face under the point).
+  - Refused lines are judged in Existing crease mode only, where the line
+    offered is the fold line; axiom references are not judged, and a line
+    refused only for its motion is still offered (the other letter, or a
+    later angle, may fold it).
+  - `up` is not sent: no full-turn fold the existing tools make needs it, and
+    a `needs_up` refusal has no retry yet (checklist).
+  - Interim looks until Phase 3: the crease-pattern pane draws a 3D state's
+    creases by letter, and the sentence, badge and Step pane read the stored
+    front-relative letter, so a Valley picked from behind reads "Mountain
+    fold…".
+  - The fixed plane's targets stay those seen from the first pick's side
+    after an orbit to its other side (missing, never wrong). The default
+    moving side on 3D is the side with less of the picked plane's paper. The
+    fold's arrow is not drawn on 3D states, the skins fallback has no picks,
+    and carried paper off the picked plane is not tinted yet (step 7).
 - **Which layers fold.** The Layers picker shows the picked plane's stack along
   the line, top meaning nearest you. The default stays the top flap at the
   line. Paper stacked on the side the movers leave from joins them, as today's
@@ -1606,12 +1655,18 @@ overrule). "Size" was how much the answer changed the plan.
   client composes the steps' `rebase`) (#709)
 - [x] View cube; Top view, Reset view, Face this paper (bar, ⋯ menu, shortcuts)
   (#709)
-- [ ] Turn over and Rotate tween on 3D states; Face this paper on the skins
+- [x] Turn over and Rotate tween on 3D states; Face this paper on the skins
   fallback
-- [ ] Picks on the 3D model: placed map, visible landmarks, plane-scoped snapping
-- [ ] Layer spread on 3D states through the core's spatial spread (D17)
-- [ ] Main-thread fallback; frame rate measured near 4,096 faces, with the
+- [x] Picks on the 3D model: placed map, visible landmarks, plane-scoped snapping
+  (#712)
+- [ ] A `needs_up` retry with the first pick's side; picks on the skins
+  fallback; the fold's arrow on 3D states
+- [x] Layer spread on 3D states through the core's spatial spread (D17) (#711)
+- [x] Main-thread fallback; frame rate measured near 4,096 faces, with the
   GPU calls per frame (#708: up to 7,841) and the ink's face-order cost
+  (#711: about 19 ms per frame at the cap, accepted)
+- [ ] Later: cut the ink's GPU calls across planes so the face cap draws
+  under 16 ms; a cheaper orbit picture on the no-GPU path
 - [x] A 3D scene of a deep stack measured in wasm against the core's budgets;
   the 3D fold at the face cap measured in wasm (#688; see "The 3D paper
   core", Measured)

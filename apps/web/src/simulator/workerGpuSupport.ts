@@ -109,12 +109,16 @@ export function markWorkerGpuUnsupported(): void {
  * Returns null until the worker replies. Callers must treat that as "not yet
  * known" rather than as false: rendering the no-GPU state on null would flash an
  * explanatory badge at every user on every machine before the real answer lands.
+ *
+ * `probe` false reads the cached answer without asking: a surface that draws in
+ * 3D only some of the time (Fold's folded pane) starts the worker only once it
+ * needs the answer.
  */
-export function useWorkerGpuSupport(): boolean | null {
+export function useWorkerGpuSupport(probe = true): boolean | null {
   const support = useSyncExternalStore(subscribe, workerGpuSupport, () => null);
   useEffect(() => {
-    if (support === null) void ensureWorkerGpuSupport();
-  }, [support]);
+    if (probe && support === null) void ensureWorkerGpuSupport();
+  }, [probe, support]);
   return support;
 }
 

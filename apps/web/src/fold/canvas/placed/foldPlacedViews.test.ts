@@ -20,6 +20,8 @@ import {
   foldFollowingOrbit,
   foldFrameMotionBetween,
   foldFrameMotionOf,
+  foldOrbitTurnAt,
+  foldPictureKeptOrbit,
   invertFrameMotion,
   isFrameMotionIdentity,
   type FoldFrameMotion,
@@ -160,5 +162,58 @@ describe('foldFollowingOrbit (D5): the camera follows a re-base', () => {
     // And its inverse brings it back: the rotation is exactly the re-base's, seen through the home camera.
     const back = multiplyMat3(foldOrbitRotation(from), multiplyMat3(homes[0]!, multiplyMat3(motion.r, transposeMat3(homes[0]!))));
     close(back, [1, 0, 0, 0, 1, 0, 0, 0, 1], 9);
+  });
+});
+
+describe('foldOrbitTurnAt: Turn over and Rotate turn the model about one axis', () => {
+  /** The angle between two rotations: read off their elementwise product, so either storage order gives it. */
+  const between = (a: Mat3, b: Mat3) => Math.acos(Math.min(1, Math.max(-1, (a.reduce((sum, v, i) => sum + v * b[i]!, 0) - 1) / 2)));
+  /** The length of the camera's path from `from` to `to`, sampled. */
+  const pathLength = (from: FoldOrbitAngles, to: FoldOrbitAngles, samples = 200) => {
+    let length = 0;
+    let last = foldOrbitRotation(foldOrbitTurnAt(from, to, 0));
+    for (let s = 1; s <= samples; s += 1) {
+      const next = foldOrbitRotation(foldOrbitTurnAt(from, to, s / samples));
+      length += between(last, next);
+      last = next;
+    }
+    return length;
+  };
+  const home = foldHomeRotation({ flipped: false, rotation: 0 });
+  const turns: [string, Mat3][] = [
+    ['Turn over', foldHomeRotation({ flipped: true, rotation: 0 })],
+    ['Turn over, rotated', foldHomeRotation({ flipped: true, rotation: 0.6 })],
+    ['Rotate 1/8', foldHomeRotation({ flipped: false, rotation: Math.PI / 4 })],
+    ['Rotate 1/4', foldHomeRotation({ flipped: false, rotation: Math.PI / 2 })],
+    ['Rotate 1/2', foldHomeRotation({ flipped: false, rotation: Math.PI })],
+  ];
+
+  for (const [name, next] of turns) {
+    it(`${name}: from the picture on screen to the kept orbit, no further round than the turn itself`, () => {
+      for (const kept of [{ yaw: 0.7, pitch: -0.6, roll: 0 }, { yaw: 2.3562, pitch: -0.6545, roll: -2.3562 }, FOLD_TOP_VIEW]) {
+        const from = foldPictureKeptOrbit(kept, home, next);
+        close(foldOrbitRotation(foldOrbitTurnAt(from, kept, 0)), foldOrbitRotation(from), 9);
+        expect(foldOrbitTurnAt(from, kept, 1)).toBe(kept);
+        // Continuous into its end: just short of it, the kept orbit's rotation.
+        close(foldOrbitRotation(foldOrbitTurnAt(from, kept, 1 - 1e-9)), foldOrbitRotation(kept), 6);
+        const direct = between(foldOrbitRotation(from), foldOrbitRotation(kept));
+        expect(pathLength(from, kept)).toBeCloseTo(direct, 4);
+      }
+    });
+  }
+
+  it('turns a model turned over through a half turn, about an axis on the table as seen', () => {
+    const kept = { yaw: 0.7, pitch: -0.6, roll: 0 };
+    const from = foldPictureKeptOrbit(kept, home, foldHomeRotation({ flipped: true, rotation: 0 }));
+    expect(between(foldOrbitRotation(from), foldOrbitRotation(kept))).toBeCloseTo(Math.PI, 6);
+    // Halfway, a quarter turn from each end.
+    const half = foldOrbitRotation(foldOrbitTurnAt(from, kept, 0.5));
+    expect(between(half, foldOrbitRotation(from))).toBeCloseTo(Math.PI / 2, 6);
+    expect(between(half, foldOrbitRotation(kept))).toBeCloseTo(Math.PI / 2, 6);
+  });
+
+  it('stays put when there is nothing to turn', () => {
+    const kept = { yaw: 0.4, pitch: -0.3, roll: 0.1 };
+    expect(foldOrbitTurnAt(kept, kept, 0.4)).toBe(kept);
   });
 });

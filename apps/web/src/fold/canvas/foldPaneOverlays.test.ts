@@ -122,10 +122,11 @@ describe('a free line drawn on the crease-pattern pane', () => {
     const shift = { x: 0.1, y: 0 };
     const placed = (at: Point | null) => at && { x: at.x + shift.x, y: at.y + shift.y };
     const spread: FoldPaneSpreadMap = {
-      onFace: (_face, point) => placed(point)!,
       sheet: (sheet) => placed(sheetToScene(scene, sheet)),
       segment: (ends, at) => [placed(sheetToScene(scene, ends[0]) ?? at[0])!, placed(sheetToScene(scene, ends[1]) ?? at[1])!],
       under: () => null,
+      planeOf: () => 0,
+      visible: () => true,
     };
     const corner: FoldPick = { kind: 'point', provenance: 'vertex', sheet: [1, 1], mark: null, scene: { x: 0, y: 1 } };
     const mark = { id: 'fmark-1', from: [0.5, 0] as const, to: [0.5, 1] as const, divide: { mode: 'count' as const, parts: 2 } };

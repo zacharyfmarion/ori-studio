@@ -99,6 +99,7 @@ import {
 } from './foldPicking';
 import type { FoldToolPreview } from './useFoldToolPreview';
 import type { FoldStateView } from './useFoldStateView';
+import { foldPlacedHitTest, type FoldPlacedPicking } from './placed/foldPlacedPicking';
 import { swivelMeetingPick, swivelMeetings } from './vertex/swivelMeeting';
 import { swivelOtherEndTaken } from './vertex/swivelOtherEnd';
 
@@ -469,12 +470,14 @@ export function useFoldCanvasVerbs(
   tools: FoldTools,
   view: FoldStateView,
   preview: FoldToolPreview,
-  picking?: FoldPickIndex | null
+  picking?: FoldPickIndex | null,
+  /** On a 3D state, its picks (`placed/foldPlacedPicking.ts`): the panes are hit-tested through a plane's index. */
+  placed?: FoldPlacedPicking | null
 ): FoldCanvasVerbBinding {
-  const live = useRef({ session, view, preview, picking });
+  const live = useRef({ session, view, preview, picking, placed });
   // Before any handler can run: effects land ahead of the next event.
   useEffect(() => {
-    live.current = { session, view, preview, picking };
+    live.current = { session, view, preview, picking, placed };
   });
   // What was picked was picked on the step on screen: another step — an
   // undo, a redo, a step chosen in the strip — starts the tool over. (A
@@ -626,6 +629,82 @@ export function useFoldCanvasVerbs(
       return first?.kind === 'point' && second?.kind === 'point' ? [first, second] : null;
     };
 
+    /**
+     * What a click at `at` on `pane` would take, resolved against `picked`
+     * (a 3D state's plane index), or else the panes' own index.
+     */
+    const hitIn = (picked: FoldPickIndex | null, pane: FoldPaneId, at: { x: number; y: number }, radii: FoldHitRadii): FoldHit | null => {
+      const tool = state();
+      // Collapse: the crease under the pointer, on either pane, whatever the
+      // line mode. Its pieces are its own, not the pick index, which is
+      // prepared again for each landing it previews: a click while that
+      // runs still sets a crease.
+      if (tool.tool === 'collapse') return live.current.preview.creaseCollapse?.hitTest(pane, at, radii.line) ?? null;
+      const { view: shown, picking: drawn } = live.current;
+      const index = picked ?? (drawn === undefined ? shown.index : drawn);
+      if (!index) return null;
+      // Repeat: its axes, drawn on both panes, and an axis of the folder's
+      // own located with the line modes, while one may be taken.
+      if (tool.tool === 'repeat') return repeatHit(index, pane, at, radii, tool, live.current.preview.repeat ?? null, freePointHeld());
+      // A fan's hinge region, or a petal fold's flap, picked or picked
+      // again: the paper under the pointer, whose region the panes light —
+      // off it, nothing.
+      if (picksFanHinge(tool.tool, tool.picks.length) || picksPetalRegion(tool.tool, tool.petalHinge, tool.picks.length)) {
+        const pick = resolveFoldPick(index, pane, at, radii, { snap: 'free', edges: false, free: false });
+        return { pane, at, pick: pick?.kind === 'free' && pick.sheet ? pick : null };
+      }
+      const model = foldToolInput(tool);
+      const step = model ? nextStep(model, tool.picks.length) : null;
+      // Located: a click on the paper picks layers, so what is under the
+      // pointer is the paper itself, never a reference — and over a woven
+      // section, which of its stacks the layer picker shows. A precrease of
+      // part of its line takes its points along the line first: near the
+      // line, the point of it under the pointer.
+      if (!step) {
+        if (picksAlongLine(tool) && shown.index) {
+          const along = live.current.preview.extent?.along;
+          const line = pane === 'folded' ? along?.folded : along?.creasePattern;
+          const pick = line ? resolveAlongPick(shown.index, line, at, radii, freePointHeld()) : null;
+          if (pick) return { pane, at, pick };
+        }
+        const interval = pane === 'folded' ? wovenIntervalAt(live.current.preview.section, at) : null;
+        return interval === null ? { pane, at, pick: null } : { pane, at, pick: null, interval };
+      }
+      const free = freePointHeld();
+      // A swivel's mountain runs from where its valley meets a folded
+      // edge: near there, a point the mountain's line takes is that point
+      // exactly, unless a free point is asked for, or a free line's end
+      // snaps to nothing.
+      // At its other end, the second swivel's lines run from where the
+      // crease the two share meets the other folded edge.
+      const meetingLine = swivelMeetingLine(tool);
+      const snaps = !free && (step.snap !== 'free' || (step.snapFree === true && tool.freeLineSnap));
+      const meeting = meetingLine && snaps ? swivelMeetingPick(swivelMeetings(index, meetingLine), pane, at, radii.point, step.snap) : null;
+      if (meeting) return { pane, at, pick: meeting };
+      // A swivel's meeting point from which nothing can swing: a click
+      // picks another point in its place, as its first click would.
+      const reach = live.current.preview.vertex?.reach ?? null;
+      const byEdge = tool.swivelInput !== 'valley-mountain';
+      const remeet = tool.tool === 'swivel' && byEdge && tool.picks.length === 1 && swivelReachesNothing(reach);
+      const pick = resolveFoldPick(index, pane, at, radii, {
+        ...(remeet ? SWIVEL_MEET_RULE : { snap: step.snap, edges: step.edges, ...(step.kinds ? { kinds: step.kinds } : {}) }),
+        free,
+        snapFree: step.snapFree && tool.freeLineSnap,
+        ...(remeet ? {} : swivelOffer(tool, reach)),
+      });
+      // A swivel's pivot may sit on a folded edge, where its creases meet:
+      // the edge lights under the pointer. With the free-point key held
+      // too — the engine finds where along it they meet, so a point placed
+      // freely there would only make a pivot through every layer, which
+      // no folder means on a folded edge (owner feedback, 2026-10-13).
+      // By its valley and mountain, a swivel takes the line modes' picks instead.
+      if ((byEdge && picksSwivelPivot(tool.tool, tool.picks.length)) || remeet) {
+        const onFold = free ? resolveFoldEdgePoint(index, pane, at, radii, null) : null;
+        return { pane, at, pick: onFold ?? (free ? pick : resolveFoldEdgePoint(index, pane, at, radii, pick)) };
+      }
+      return { pane, at, pick };
+    };
+
     return {
       selectTool: tools.selectTool,
       selectLineMode: tools.selectLineMode,
@@ -637,75 +716,11 @@ export function useFoldCanvasVerbs(
       },
 
       hitTest: (pane, at, radii) => {
-        const tool = state();
-        // Collapse: the crease under the pointer, on either pane, whatever the
-        // line mode. Its pieces are its own, not the pick index, which is
-        // prepared again for each landing it previews: a click while that
-        // runs still sets a crease.
-        if (tool.tool === 'collapse') return live.current.preview.creaseCollapse?.hitTest(pane, at, radii.line) ?? null;
-        const { view: shown, picking: drawn } = live.current;
-        const index = drawn === undefined ? shown.index : drawn;
-        if (!index) return null;
-        // Repeat: its axes, drawn on both panes, and an axis of the folder's
-        // own located with the line modes, while one may be taken.
-        if (tool.tool === 'repeat') return repeatHit(index, pane, at, radii, tool, live.current.preview.repeat ?? null, freePointHeld());
-        // A fan's hinge region, or a petal fold's flap, picked or picked
-        // again: the paper under the pointer, whose region the panes light —
-        // off it, nothing.
-        if (picksFanHinge(tool.tool, tool.picks.length) || picksPetalRegion(tool.tool, tool.petalHinge, tool.picks.length)) {
-          const pick = resolveFoldPick(index, pane, at, radii, { snap: 'free', edges: false, free: false });
-          return { pane, at, pick: pick?.kind === 'free' && pick.sheet ? pick : null };
-        }
-        const model = foldToolInput(tool);
-        const step = model ? nextStep(model, tool.picks.length) : null;
-        // Located: a click on the paper picks layers, so what is under the
-        // pointer is the paper itself, never a reference — and over a woven
-        // section, which of its stacks the layer picker shows. A precrease of
-        // part of its line takes its points along the line first: near the
-        // line, the point of it under the pointer.
-        if (!step) {
-          if (picksAlongLine(tool) && shown.index) {
-            const along = live.current.preview.extent?.along;
-            const line = pane === 'folded' ? along?.folded : along?.creasePattern;
-            const pick = line ? resolveAlongPick(shown.index, line, at, radii, freePointHeld()) : null;
-            if (pick) return { pane, at, pick };
-          }
-          const interval = pane === 'folded' ? wovenIntervalAt(live.current.preview.section, at) : null;
-          return interval === null ? { pane, at, pick: null } : { pane, at, pick: null, interval };
-        }
-        const free = freePointHeld();
-        // A swivel's mountain runs from where its valley meets a folded
-        // edge: near there, a point the mountain's line takes is that point
-        // exactly, unless a free point is asked for, or a free line's end
-        // snaps to nothing.
-        // At its other end, the second swivel's lines run from where the
-        // crease the two share meets the other folded edge.
-        const meetingLine = swivelMeetingLine(tool);
-        const snaps = !free && (step.snap !== 'free' || (step.snapFree === true && tool.freeLineSnap));
-        const meeting = meetingLine && snaps ? swivelMeetingPick(swivelMeetings(index, meetingLine), pane, at, radii.point, step.snap) : null;
-        if (meeting) return { pane, at, pick: meeting };
-        // A swivel's meeting point from which nothing can swing: a click
-        // picks another point in its place, as its first click would.
-        const reach = live.current.preview.vertex?.reach ?? null;
-        const byEdge = tool.swivelInput !== 'valley-mountain';
-        const remeet = tool.tool === 'swivel' && byEdge && tool.picks.length === 1 && swivelReachesNothing(reach);
-        const pick = resolveFoldPick(index, pane, at, radii, {
-          ...(remeet ? SWIVEL_MEET_RULE : { snap: step.snap, edges: step.edges, ...(step.kinds ? { kinds: step.kinds } : {}) }),
-          free,
-          snapFree: step.snapFree && tool.freeLineSnap,
-          ...(remeet ? {} : swivelOffer(tool, reach)),
-        });
-        // A swivel's pivot may sit on a folded edge, where its creases meet:
-        // the edge lights under the pointer. With the free-point key held
-        // too — the engine finds where along it they meet, so a point placed
-        // freely there would only make a pivot through every layer, which
-        // no folder means on a folded edge (owner feedback, 2026-10-13).
-        // By its valley and mountain, a swivel takes the line modes' picks instead.
-        if ((byEdge && picksSwivelPivot(tool.tool, tool.picks.length)) || remeet) {
-          const onFold = free ? resolveFoldEdgePoint(index, pane, at, radii, null) : null;
-          return { pane, at, pick: onFold ?? (free ? pick : resolveFoldEdgePoint(index, pane, at, radii, pick)) };
-        }
-        return { pane, at, pick };
+        // A 3D state: a plane's index, the first pick's or the paper's under
+        // the point, and every pick carries where it was made.
+        const placed = live.current.placed;
+        if (placed) return foldPlacedHitTest(placed, pane, at, state().picks, radii.point, (index) => hitIn(index, pane, at, radii));
+        return hitIn(null, pane, at, radii);
       },
 
       pick: (hit) => {

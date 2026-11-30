@@ -246,7 +246,8 @@ export function useFoldToolPreview(
     () => (hinted && viewTransform ? { viewTransform, root: tools.root, swapped: tools.swapped } : null),
     [hinted, viewTransform, tools.root, tools.swapped]
   );
-  const ownRoots = useFoldAxiomCandidates(session, axiomLine, sectionHint);
+  // On a 3D state the roots are those of the plane the first pick fixed.
+  const ownRoots = useFoldAxiomCandidates(session, axiomLine, sectionHint, picks[0]?.placed?.on ?? null);
   const candidate = ownRoots?.candidates?.[tools.root] ?? ownRoots?.candidates?.[0] ?? null;
   const { secondLineMode } = tools;
   const secondAxiom = useMemo(() => tool === 'pleat'
