@@ -138,6 +138,22 @@ export function foldDefaultView(hinge: FoldRaisedHinge | null, tilt = FOLD_DEFAU
   return foldOrbitAnglesOf(transposeMat3(rotationAbout(axis, angle)));
 }
 
+/**
+ * A state's default view read off the state alone, with no step's report:
+ * the newest standing crease, and the flap the face further from the table.
+ * Two steps that land one state (one `fs1`) can have turned different
+ * paper, so the pane's view after a step may differ; this one is the
+ * state's, which its card is drawn at and its words are read from
+ * (`implementation-plans/fold-3d-folds.md` §4: the card key names one
+ * picture).
+ */
+export function foldStateDefaultView(
+  spatial: Pick<FoldSpatialScene, 'render' | 'edge_ids' | 'face_ids' | 'model_to_kernel'>,
+  home: Mat3
+): FoldOrbitAngles {
+  return foldDefaultView(foldRaisedHinge(spatial, home, null));
+}
+
 /** The eye direction an orbit looks from, in the display frame. */
 export function foldEyeDirection(angles: FoldOrbitAngles): [number, number, number] {
   return applyMat3(transposeMat3(foldOrbitRotation(angles)), [0, 0, 1]);
