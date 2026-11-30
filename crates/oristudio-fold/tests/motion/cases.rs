@@ -2107,3 +2107,97 @@ fn a_fold_of_a_flat_parent_never_crosses() {
     }
     assert!(built >= 6, "{built} flat motions built");
 }
+
+/// Past a half turn every plane of a flat parent coincides with every other
+/// (the reach asks this at the hinges' own limit): n × n squares in the
+/// plane y = 0 on one side of the axis, turning a degree past a half turn
+/// onto n × n squares on the other side, each landing on one. The first
+/// crossing is at the half turn, face on, with each square and the one it
+/// lands on, as the trace, which tests every pair, finds it; looking for it
+/// tests only the footprints whose bounds settle nothing, one per square,
+/// not all n⁴ coinciding pairs (#689's review: those made the reach on a
+/// flat parent at the face cap 29 times slower).
+#[test]
+fn past_a_half_turn_a_flat_stack_tests_only_the_footprints_that_meet() {
+    let n = 12;
+    let w = 1.0 / n as f64;
+    let square = |id: u32, x: f64, z: f64| {
+        poly(
+            id,
+            &[
+                [x, 0.0, z],
+                [x + w, 0.0, z],
+                [x + w, 0.0, z + w],
+                [x, 0.0, z + w],
+            ],
+        )
+    };
+    let squares = (n * n) as u32;
+    let mut moving = Vec::new();
+    let mut stationary = Vec::new();
+    for i in 0..n {
+        for j in 0..n {
+            let k = (i * n + j) as u32;
+            let z = j as f64 * w;
+            moving.push(square(k, i as f64 * w, z));
+            stationary.push(square(squares + k, -(i as f64 + 1.0) * w, z));
+        }
+    }
+    let motion = z_motion(PI + 1f64.to_radians(), moving, stationary);
+    let verdict = check(&motion, &FOLD).expect("checked");
+    let traced = trace(&motion, &FOLD).expect("traced");
+    assert_eq!(verdict, traced.verdict);
+    let crossing = verdict.crossing.as_ref().expect("a crossing");
+    assert!((crossing.angle - PI).abs() < 1e-12, "{}", crossing.angle);
+    let pairs: Vec<(u32, u32, Start)> = crossing
+        .pairs
+        .iter()
+        .map(|p| (p.moving, p.stationary, p.start))
+        .collect();
+    let expected: Vec<(u32, u32, Start)> = (0..squares)
+        .map(|k| (k, squares + k, Start::FaceOn))
+        .collect();
+    assert_eq!(pairs, expected);
+    // The trace records every pair coinciding inside the turn.
+    assert_eq!(traced.pairs.len(), (squares * squares) as usize);
+    let tests = verdict.stats.footprint_tests;
+    assert!(tests <= 2 * u64::from(squares), "{tests} footprint tests");
+}
+
+/// Real flat parents' folds run a degree past a half turn, where every
+/// moving footprint coincides with every stationary one: the first
+/// crossing found among the footprints whose bounds meet is the trace's,
+/// which tests every pair, and no more footprint tests find it (on these
+/// small stacked parents, often as many: their footprints' bounds meet).
+#[test]
+fn past_a_half_turn_a_flat_parents_first_crossing_is_the_traces() {
+    let parents = campaign_parents(6, 12, 64, 10);
+    let (mut built, mut crossed) = (0, 0);
+    for (i, parent) in parents.iter().enumerate().take(16) {
+        let mut rng = Rng::new(0xf1a7 ^ i as u64);
+        let Some(real) = real_motion(parent, &mut rng, &FLAT_PARENT) else {
+            continue;
+        };
+        built += 1;
+        let motion = Motion {
+            extent: PI + 1f64.to_radians(),
+            ..real.motion
+        };
+        let verdict = check(&motion, &FOLD).expect("checked");
+        let traced = trace(&motion, &FOLD).expect("traced");
+        assert_eq!(verdict, traced.verdict, "parent {i}");
+        assert_eq!(
+            verdict.crossing.as_ref().map(|c| &c.pairs),
+            traced.verdict.crossing.as_ref().map(|c| &c.pairs),
+            "parent {i}"
+        );
+        crossed += usize::from(verdict.crossing.is_some());
+        let (found, all) = (
+            verdict.stats.footprint_tests,
+            traced.verdict.stats.footprint_tests,
+        );
+        assert!(found <= all, "parent {i}: {found} of {all}");
+    }
+    assert!(built >= 6, "{built} flat motions built");
+    assert!(crossed >= 3, "{crossed} of {built} cross past a half turn");
+}

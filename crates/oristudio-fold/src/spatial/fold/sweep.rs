@@ -254,9 +254,13 @@ const PAST_THE_LIMIT: u32 = FoldAngle::UNITS_PER_DEGREE;
 /// by itself; sliding sheets are judged together, so a split with sheets
 /// runs on all its paper.
 ///
-/// Deep stacks still cost: every pair that meets at the limit is checked
-/// over the whole turn, which at the face cap makes a reach several times
-/// slower than the motion check within the extent (the PR's timings).
+/// Paper in planes through ℓ (all of a flat parent's) meets at the limit
+/// face on, every moving footprint coinciding with every stationary one
+/// there; the check tests only the footprints whose bounds meet
+/// (`motion::axial`), so a flat parent's reach costs about one more check
+/// within the extent. Paper in general position that touches at the limit
+/// is still swept over the whole turn, which on a 3D parent at the face cap
+/// makes a reach up to about twice as slow (#689's timings).
 pub(super) fn met_at_limit(
     split: &Split,
     plan: &Plan<'_, '_>,
@@ -291,7 +295,6 @@ pub(super) fn met_at_limit(
         }
         b
     };
-    let meet = |a: &[f64; 6], b: &[f64; 6]| (0..3).all(|i| a[i] <= b[i + 3] && b[i] <= a[i + 3]);
     let moving: Vec<[f64; 6]> = motion
         .moving
         .iter()
@@ -302,16 +305,7 @@ pub(super) fn met_at_limit(
         .iter()
         .map(|p| grown(&mut p.points.iter().copied()))
         .collect();
-    let mut keep_moving = vec![false; moving.len()];
-    let mut keep_staying = vec![false; staying.len()];
-    for (m, a) in moving.iter().enumerate() {
-        for (s, b) in staying.iter().enumerate() {
-            if meet(a, b) {
-                keep_moving[m] = true;
-                keep_staying[s] = true;
-            }
-        }
-    }
+    let (keep_moving, keep_staying) = meeting(&moving, &staying);
     if !keep_moving.contains(&true) {
         return Ok(None);
     }
@@ -339,6 +333,53 @@ pub(super) fn met_at_limit(
 /// units (the sheet's): paper a unit from ℓ moves 1.7e-9 past the limit in
 /// half a unit, and the tie of two crossing angles is 1e-12 rad.
 const AT_LIMIT_MARGIN: f64 = 1e-4;
+
+/// Which of the boxes `moving` meet one of `staying`, and which of those
+/// `staying` meet one of `moving` (`[lo; 3, hi; 3]`, closed): every pair
+/// whose boxes meet on all three axes, found by sweeping the staying boxes
+/// sorted along the axis they spread most along, not pair by pair (a stack
+/// at the face cap has two million pairs).
+fn meeting(moving: &[[f64; 6]], staying: &[[f64; 6]]) -> (Vec<bool>, Vec<bool>) {
+    let mut keep_moving = vec![false; moving.len()];
+    let mut keep_staying = vec![false; staying.len()];
+    let spread = |i: usize| {
+        let (lo, hi) = staying
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), b| {
+                (lo.min(b[i]), hi.max(b[i + 3]))
+            });
+        hi - lo
+    };
+    let axis = (0..3)
+        .max_by(|&i, &j| spread(i).total_cmp(&spread(j)))
+        .unwrap_or(0);
+    let mut order: Vec<usize> = (0..staying.len()).collect();
+    order.sort_by(|&p, &q| {
+        staying[p][axis]
+            .total_cmp(&staying[q][axis])
+            .then(p.cmp(&q))
+    });
+    let lows: Vec<f64> = order.iter().map(|&s| staying[s][axis]).collect();
+    // The widest staying box along the axis, a little wider: a box that
+    // reaches a moving one starts no further back than that from its start.
+    let widest = staying
+        .iter()
+        .map(|b| b[axis + 3] - b[axis])
+        .fold(0.0, f64::max);
+    let back = widest * (1.0 + 1e-9) + 1e-12;
+    let meet = |a: &[f64; 6], b: &[f64; 6]| (0..3).all(|i| a[i] <= b[i + 3] && b[i] <= a[i + 3]);
+    for (m, a) in moving.iter().enumerate() {
+        let from = lows.partition_point(|&lo| lo < a[axis] - back);
+        let to = lows.partition_point(|&lo| lo <= a[axis + 3]);
+        for &s in &order[from..to.max(from)] {
+            if meet(a, &staying[s]) {
+                keep_moving[m] = true;
+                keep_staying[s] = true;
+            }
+        }
+    }
+    (keep_moving, keep_staying)
+}
 
 /// The first crossing as the fold's stop; with `hinges` left out, none when
 /// every pair of it is a hinge folding flat on itself ([`Split::hinge_own`]).
