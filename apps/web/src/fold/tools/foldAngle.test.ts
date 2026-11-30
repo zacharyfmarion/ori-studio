@@ -183,6 +183,30 @@ describe('the step the angle builds', () => {
     expect(full.op).toMatchObject({ kind: 'mountain', on: [0.75, 0.5] });
     expect(full.op).not.toHaveProperty('angle');
   });
+
+  it('along a crease of a 3D state asks what it asked before until the row is set, then a fold that stands turns the flap at `on`', () => {
+    const placed = { plane: 0, on: [0.75, 0.5] as [number, number], seen: 'front' as const };
+    const crease: FoldSegmentPick = {
+      kind: 'segment',
+      edge: 4,
+      segment: 'crease',
+      sheet: [[0.5, 0], [0.5, 1]],
+      scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }],
+      placed,
+    };
+    const along = (angle: number | null) =>
+      buildFoldStep(
+        { kind: 'valley', lineMode: 'crease', picks: [crease], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley', angle, standing: 90 },
+        square()
+      );
+    const untouched = along(null);
+    if (untouched.status !== 'built') throw new Error(untouched.status);
+    expect(untouched.op).not.toHaveProperty('angle');
+    const set = along(45);
+    if (set.status !== 'built' || set.op.kind !== 'valley') throw new Error('not built');
+    expect(set.op).toMatchObject({ angle: 45, on: [0.75, 0.5] });
+    if (set.op.moving) expect(set.op.moving).toEqual([0.75, 0.5]);
+  });
 });
 
 const ok = (way: FoldWayReach): FoldEngineOutcome<FoldWayReach> => ({ status: 'ok', ...way });

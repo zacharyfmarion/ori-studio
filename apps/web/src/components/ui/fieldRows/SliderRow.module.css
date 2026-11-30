@@ -36,6 +36,9 @@
    fractions of the slider's whole range. */
 .rail {
   --thumb: 14px;
+  --at: 0;
+  --from: 0;
+  --to: 0;
   position: relative;
   display: flex;
   flex: 1 1 auto;

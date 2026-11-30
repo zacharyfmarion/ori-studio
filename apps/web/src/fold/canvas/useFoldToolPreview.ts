@@ -350,15 +350,17 @@ export function useFoldToolPreview(
   // fold as it stores an angle (with its reference face), whatever the row
   // shows, since the query sets the angle aside.
   const angled = takesFoldAngle(seeded.tool) && !tools.override;
-  const reachOp = useMemo(() => {
+  const reachAsk = useMemo(() => {
     if (!index || !angled || findingSeed || !takesFoldAngle(seeded.tool)) return null;
     const built = buildFoldStep(
       { kind: seeded.tool, lineMode: seeded.lineMode, picks: seeded.picks, candidate, swapped: seeded.swapped, seed: seeded.seed, precreaseDirection: seeded.precreaseDirection, angle: REACH_ANGLE },
       index
     );
-    return built.status === 'built' && (built.op.kind === 'valley' || built.op.kind === 'mountain') ? built.op : null;
+    if (built.status !== 'built' || (built.op.kind !== 'valley' && built.op.kind !== 'mountain')) return null;
+    return { op: built.op, ...(built.choices ? { choices: built.choices } : {}) };
   }, [index, angled, findingSeed, seeded.tool, seeded.lineMode, seeded.picks, candidate, seeded.swapped, seeded.seed, seeded.precreaseDirection]);
-  const reachAnswer = useFoldAngleReach(session, reachOp);
+  const reachOp = reachAsk?.op ?? null;
+  const reachAnswer = useFoldAngleReach(session, reachAsk);
   const reached = reachAnswer?.status === 'reached' ? reachAnswer.reached : null;
   const standing = reached?.standing?.angle ?? null;
   const plainBuild = useMemo<FoldStepBuild>(() => {

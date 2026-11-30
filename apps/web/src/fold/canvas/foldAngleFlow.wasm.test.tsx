@@ -50,23 +50,34 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('the Fold angle through the real bridge', 
     session.dispose();
   });
 
-  /** A fresh square, and a valley located along its vertical middle on the crease pattern, previewed at the default. */
-  async function locatedValley(): Promise<{ tools: FoldTools; seen: FoldFlowSeenRef }> {
+  /**
+   * A fresh square, and a valley located along its vertical middle on the
+   * crease pattern — a free line through its edges' midpoints, or point to
+   * point (Axiom 2) taking the top right corner to the top left — previewed
+   * at the default.
+   */
+  async function locatedValley(by: 'free' | 'axiom-2' = 'free'): Promise<{ tools: FoldTools; seen: FoldFlowSeenRef }> {
     const document = createFoldSequence({ shape: { kind: 'square' }, startSide: 'front' });
     useWorkspaceStore.getState().installFoldSequences([{ document, readOnlyRaw: null }], initialFoldReaderState(document.id));
     await untilFlow(() => cursor().status === 'ok', 'the sheet');
     const index = await shownPickIndex(session);
     const tools = createFoldTools();
     tools.selectTool('valley');
-    tools.selectLineMode('free');
+    tools.selectLineMode(by);
     const seen: FoldFlowSeenRef = { current: null };
     await act(async () => {
       root.render(<FoldFlowCanvas session={session} tools={tools} view={{ index } as FoldStateView} seenRef={seen} />);
       await settle();
     });
-    await clickPane(seen, { x: 0.503, y: 0.004 }, 'crease-pattern');
-    await clickPane(seen, { x: 0.497, y: 0.996 }, 'crease-pattern');
-    expect(tools.store.getState().picks.map((pick) => pick.kind === 'free' && pick.sheet)).toEqual([[0.5, 0], [0.5, 1]]);
+    if (by === 'axiom-2') {
+      await clickPane(seen, { x: 0.998, y: 0.998 }, 'crease-pattern');
+      await clickPane(seen, { x: 0.002, y: 0.998 }, 'crease-pattern');
+      expect(tools.store.getState().picks.map((pick) => pick.kind === 'point' && pick.sheet)).toEqual([[1, 1], [0, 1]]);
+    } else {
+      await clickPane(seen, { x: 0.503, y: 0.004 }, 'crease-pattern');
+      await clickPane(seen, { x: 0.497, y: 0.996 }, 'crease-pattern');
+      expect(tools.store.getState().picks.map((pick) => pick.kind === 'free' && pick.sheet)).toEqual([[0.5, 0], [0.5, 1]]);
+    }
     await untilFlow(() => {
       const preview = seen.current?.preview;
       return preview?.step && !preview.landing && preview.angle?.reach && preview;
@@ -107,6 +118,17 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('the Fold angle through the real bridge', 
     expect(cursor().summary?.spatial).toBe(true);
     // One-shot: the next fold starts at its default again.
     expect(tools.store.getState()).toMatchObject({ angle: null, picks: [] });
+  });
+
+  it('asks an axiom’s reach with its root, and folds it to an angle', async () => {
+    const { seen } = await locatedValley('axiom-2');
+    expect(seen.current?.preview.angle).toMatchObject({ asking: false, reach: { range: { from: 1, to: 180 } } });
+    const preview = await setAngle(seen, 45);
+    expect(preview.refused).toBeNull();
+    expect(preview.step?.op).toMatchObject({ kind: 'valley', angle: 45, line: { via: 'axiom', axiom: 2 } });
+    const committed = await commitPreviewed(session, seen);
+    expect(committed.op).toMatchObject({ angle: 45 });
+    expect(cursor().summary?.spatial).toBe(true);
   });
 
   it('commits today’s step byte for byte at 180°, whether or not the row was moved', async () => {

@@ -626,7 +626,10 @@ function angledFoldOp(
   // A full turn along a line is today's fold, flat paper or 3D.
   if (along === 'line' && angle === 180) return plain;
   if (!at.placed && angle === flatDefault(along)) return plain;
-  if (at.placed) return { ...plain, angle };
+  // Along a crease of a 3D state, the row untouched asks what it asked before
+  // there was a row; once set, a fold that stands turns the flap at `on`.
+  if (at.placed && along !== 'line' && intent.angle === null) return plain;
+  if (at.placed) return { ...plain, angle, ...(along !== 'line' && plain.moving && plain.on ? { moving: plain.on } : {}) };
   const point =
     along === 'line' || !at.crease
       ? movingPoint(at.index, at.sceneLine, at.movingSign)?.scene

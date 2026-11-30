@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { reportError } from '../../monitoring';
-import type { FoldPlainOp } from '../document/foldSequenceDocument';
+import type { FoldChoices, FoldPlainOp } from '../document/foldSequenceDocument';
 import type { FoldReached } from '../engine/foldEngineReachWire';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
@@ -20,13 +20,17 @@ export type FoldAngleReachAnswer = { status: 'reached'; reached: FoldReached } |
  * is asked, and with no fold located; `failed` when the engine threw, which
  * is reported, and leaves the row at its default.
  */
-export function useFoldAngleReach(session: FoldSessionSurface, op: FoldPlainOp | null): FoldAngleReachAnswer | null {
+export function useFoldAngleReach(
+  session: FoldSessionSurface,
+  ask: { op: FoldPlainOp; choices?: FoldChoices } | null
+): FoldAngleReachAnswer | null {
   const { query, peek } = session;
   const state = session.cursor.state;
+  // An axiom's line is its root (`choices`): the reach is asked with it, as the step is.
   const call = useMemo<FoldStateCall<FoldEngineOutcome<FoldReached>> | null>(
-    () => (op ? foldReachQuery(op) : null),
+    () => (ask ? foldReachQuery(ask.op, ask.choices) : null),
     // The query is one per located line: `foldReachQuery` keys it so.
-    [op]
+    [ask]
   );
   const [answer, setAnswer] = useState<{
     call: FoldStateCall<FoldEngineOutcome<FoldReached>>;

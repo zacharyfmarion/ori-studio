@@ -427,7 +427,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
               preparing={paneSpread.status === 'preparing' || view.pickingStatus === 'preparing'}
               scene={placed.paperScene}
               ink={paint.folded.ink}
-              tint={foldedTint}
+              tint={posed.posed ? null : foldedTint}
               offset={placed.offset ?? paint.folded.offset}
               contentBounds={placed.contentBounds ?? paneSpread.bounds ?? paint.folded.contentBounds}
               keepInViewKey={placed.keepInViewKey ?? (shownSpread?.kind === 'connected' && !paneSpread.bounds ? null : paint.folded.keepInView)}
