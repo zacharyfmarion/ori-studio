@@ -1315,6 +1315,7 @@
       "layersHelpTouch": "Toque em uma camada para incluir ou excluir sua aba. Os colchetes mostram onde uma dobra une duas camadas.",
       "layersHelpWoven": "Estas camadas se entrelaçam, então a pilha mostrada é a que está sob o ponteiro. Clique em uma camada para incluir ou excluir sua aba.",
       "layersHelpWovenTouch": "Estas camadas se entrelaçam, então a pilha mostrada é a do ponto onde você tocou a linha por último. Toque em uma camada para incluir ou excluir sua aba.",
+      "layersJoined": "As camadas {{layers, list}} estão unidas por uma dobra que a linha cruza, então são vincadas juntas.",
       "layersMoving_one": "{{moving}} de {{count}} camada se movendo",
       "layersMoving_many": "{{moving}} de {{count}} camadas se movendo",
       "layersMoving_other": "{{moving}} de {{count}} camadas se movendo",

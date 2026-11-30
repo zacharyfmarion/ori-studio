@@ -11,8 +11,16 @@ import type { Rgba } from '../../cp-workspace/renderer/types';
 import type { CpToolOptionBounds } from '../../cp-workspace/toolOptions/toolOptionWindow';
 import type { Point } from '../../lib/geometry';
 import { FOLD_SWIVEL_KINDS, isVertexOp } from '../document/foldSequenceDocument';
-import type { FoldCrossSection, FoldFlap, FoldLetter, FoldScene } from '../engine/foldEngineWire';
-import { choosesLayers, chosenRows, extentStretch, offeredRows } from '../tools/precrease/precreaseLayers';
+import type { FoldCrossSection, FoldFlap, FoldLayerJoin, FoldLetter, FoldScene } from '../engine/foldEngineWire';
+import {
+  choosesLayers,
+  chosenRows,
+  extentStretch,
+  hoveredLayerPick,
+  layerPicks,
+  offeredRows,
+  uniqueJoins,
+} from '../tools/precrease/precreaseLayers';
 import type { FoldPendingCreases } from './foldPaneScenes';
 import type { FoldCrimpLines } from '../tools/crimp/crimpStep';
 import { sameFlap } from '../tools/crossSection';
@@ -131,9 +139,45 @@ export function precreaseLayersPreview(
       : extent?.kind === 'pinch' && first && sheetScale !== null
         ? extentStretch(section, { kind: 'pinch', at: first, length: extent.length * sheetScale })
         : null;
+  const picks = layerPicks(section, preview.layerGroups ?? null, offeredRows(section, stretch));
   const chosen = choosesLayers(tools.tool, tools.seed);
   const rows = chosen ? chosenRows(section, tools.seed, preview.analysis?.moving ?? null) : { chosen: [], creased: [] };
-  return { offered: offeredRows(section, stretch), ...rows };
+  return { offered: picks.map((pick) => pick.rows.length > 0), picks, ...rows, hovered: tools.hoveredLayer };
+}
+
+/** What the pointer over the Layers section lights on the canvas (`foldCanvasHover`). */
+export interface FoldCanvasHover {
+  /** The faces lit brighter over the moving set: what a pick under the pointer takes. */
+  faces: readonly number[];
+  /** Folded edges lit on both panes: a precrease's chosen or hovered layers joined there. */
+  joins: readonly FoldLayerJoin[];
+}
+
+const NO_HOVER: FoldCanvasHover = { faces: [], joins: [] };
+
+/**
+ * What the canvas lights for the Layers section: the flap under the pointer
+ * in its picker or chips; for a precrease, what the pick under the pointer
+ * would crease — its row's group, not the whole flap — and the folded edges
+ * that join the layers chosen or under the pointer
+ * (`precrease/precreaseLayers`).
+ */
+export function foldCanvasHover(
+  tools: FoldToolState,
+  preview: FoldToolPreview,
+  sheetScale: number | null
+): FoldCanvasHover {
+  const section = preview.section;
+  if (!section) return NO_HOVER;
+  if (tools.tool !== 'precrease') {
+    const flap = tools.hoveredFlap === null ? null : section.flaps[tools.hoveredFlap];
+    return flap ? { faces: flap.faces, joins: [] } : NO_HOVER;
+  }
+  const layers = precreaseLayersPreview(tools, preview, section, sheetScale);
+  const hovered = hoveredLayerPick(section, layers.picks, { row: tools.hoveredLayer, flap: tools.hoveredFlap });
+  const chosen = layers.chosen.flatMap((row) => layers.picks[row]?.joins ?? []);
+  const joins = uniqueJoins([...chosen, ...(hovered?.joins ?? [])]);
+  return hovered || joins.length > 0 ? { faces: hovered?.faces ?? [], joins } : NO_HOVER;
 }
 
 /** A partial precrease's line and points as one pane's overlay draws them (`FoldPaneOverlayInput.along`). */

@@ -99,7 +99,7 @@ import {
 } from './foldPicking';
 import type { FoldToolPreview } from './useFoldToolPreview';
 import { precreaseLayersPreview } from './foldCanvasModel';
-import { layerOfRow, toggledFlapLayers, toggledLayer } from '../tools/precrease/precreaseLayers';
+import { flapLayerRows, toggledRows } from '../tools/precrease/precreaseLayers';
 import type { FoldStateView } from './useFoldStateView';
 import { swivelMeetingPick, swivelMeetings } from './vertex/swivelMeeting';
 import { swivelOtherEndTaken } from './vertex/swivelOtherEnd';
@@ -145,9 +145,11 @@ export interface FoldCanvasVerbs {
   /** Fold the other side; whether there was a located line to swap the side of. */
   swapSide: () => boolean;
   toggleFlap: (flap: number) => void;
-  /** A precrease's: pick or unpick a row's own layer (an index into the section's rows). */
+  /** A precrease's: pick or unpick a row's own layer (an index into the section's rows), and the rows joined to it. */
   toggleLayer: (row: number) => void;
   hoverFlap: (flap: number | null) => void;
+  /** A precrease's: the row under the pointer in the layer picker. */
+  hoverLayer: (row: number | null) => void;
   includeFlaps: (flaps: readonly number[]) => void;
   foldOtherWay: () => void;
   pickFlap: (flap: FoldFlap) => void;
@@ -529,9 +531,9 @@ export function useFoldCanvasVerbs(
 
   const verbs = useMemo<FoldCanvasVerbs>(() => {
     const state = () => tools.store.getState();
-    /** The rows of `section` a precrease can choose: as its Layers section offers them. */
-    const offeredLayers = (section: FoldCrossSection) =>
-      precreaseLayersPreview(state(), live.current.preview, section, live.current.view.scene?.sheet ?? null).offered;
+    /** What picking each row of `section` chooses in a precrease: as its Layers section offers them. */
+    const layerPicksOf = (section: FoldCrossSection) =>
+      precreaseLayersPreview(state(), live.current.preview, section, live.current.view.scene?.sheet ?? null).picks;
 
     /** A click on the folded paper while a fold is previewed: the stack there, one layer deeper each time. */
     const pickDepth = (at: { x: number; y: number }) => {
@@ -805,7 +807,7 @@ export function useFoldCanvasVerbs(
         if (!section || !target) return;
         // A precrease's chip chooses that flap's layers (`precrease/precreaseLayers`).
         if (state().tool === 'precrease') {
-          tools.setSeed(toggledFlapLayers(state().seed, section, flap, offeredLayers(section)));
+          tools.setSeed(toggledRows(state().seed, section, flapLayerRows(section, flap, layerPicksOf(section))));
           return;
         }
         // A flap the reverse fold or crimp cannot land without stays picked, however it is pressed.
@@ -815,12 +817,14 @@ export function useFoldCanvasVerbs(
 
       toggleLayer: (row) => {
         const { section } = live.current.preview;
-        const target = section?.rows[row];
-        if (!section || !target || state().tool !== 'precrease' || !offeredLayers(section)[row]) return;
-        tools.setSeed(toggledLayer(state().seed, layerOfRow(target)));
+        if (!section || state().tool !== 'precrease') return;
+        // The rows a fold the line crosses joins come with it: they only crease together.
+        const rows = layerPicksOf(section)[row]?.rows ?? [];
+        if (rows.length > 0) tools.setSeed(toggledRows(state().seed, section, rows));
       },
 
       hoverFlap: tools.setHoveredFlap,
+      hoverLayer: tools.setHoveredLayer,
 
       includeFlaps: (flaps) => {
         const analysis = live.current.preview.analysis;

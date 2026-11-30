@@ -274,6 +274,12 @@ export interface FoldToolState {
   divide: FoldDivideSettings;
   /** The flap the pointer is over in the layer picker or the chips, which the canvas lights. */
   hoveredFlap: number | null;
+  /**
+   * A precrease's: the row the pointer is over in the layer picker, an index
+   * into the section's rows, whose pick the canvas lights and the window
+   * explains (`precrease/precreaseLayers`).
+   */
+  hoveredLayer: number | null;
   compound: FoldCompoundToolChoices;
   // The Rotate tool's (`tools/rotate`).
   /** How far and which way Rotate turns the model: kept from one rotation to the next, as the line mode is. */
@@ -358,6 +364,7 @@ export const FOLD_TOOL_INITIAL: FoldToolState = {
   override: null,
   divide: FOLD_DIVIDE_DEFAULT,
   hoveredFlap: null,
+  hoveredLayer: null,
   compound: FOLD_COMPOUND_CHOICES_INITIAL,
   rotation: FOLD_ROTATION_DEFAULT,
   resume: 'valley',
@@ -386,6 +393,7 @@ function located(state: FoldToolState): FoldToolState {
     seed: FOLD_TOP_FLAP,
     override: null,
     hoveredFlap: null,
+    hoveredLayer: null,
     compound: FOLD_COMPOUND_CHOICES_INITIAL,
     collapsePicks: [],
   };
@@ -466,7 +474,7 @@ export function swivelMeetingLine(state: Pick<FoldToolState, 'tool' | 'takenLine
  */
 export function foldToolInputKey(state: FoldToolState): string {
   // A rebuild by its step alone: the op it held is the store's to check, and may be long.
-  const { hoveredFlap: _hovered, freeLineSnap: _snap, rebuild, ...input } = state;
+  const { hoveredFlap: _hovered, hoveredLayer: _hoveredLayer, freeLineSnap: _snap, rebuild, ...input } = state;
   return JSON.stringify({ ...input, rebuild: rebuild?.id ?? null });
 }
 
@@ -570,6 +578,8 @@ export interface FoldTools {
   setOverride(override: FoldToolOverride | null): void;
   setDivide(divide: Partial<FoldDivideSettings>): void;
   setHoveredFlap(flap: number | null): void;
+  /** A precrease's row under the pointer in the layer picker; null when none. */
+  setHoveredLayer(row: number | null): void;
   // A compound fold's choices, one block per family.
   /**
    * The reverse fold's kind; null takes the one that lands. The ways listed
@@ -889,6 +899,10 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
 
     setHoveredFlap(hoveredFlap) {
       set((state) => (state.hoveredFlap === hoveredFlap ? state : { ...state, hoveredFlap }));
+    },
+
+    setHoveredLayer(hoveredLayer) {
+      set((state) => (state.hoveredLayer === hoveredLayer ? state : { ...state, hoveredLayer }));
     },
 
     // A compound fold's choices are made along its line: a fix's line in

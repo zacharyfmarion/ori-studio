@@ -80,6 +80,43 @@ describe.skipIf(!available)('a precrease through chosen layers, over the bridge'
     expect(engine.summary(landed(engine.step(book, op))).creases.flat).toBe(1);
   });
 
+  it('picks a folded corner’s two layers as one, and only them', async () => {
+    // The square on its diagonal, its corner (0, 0) folded onto (1, 1), then
+    // precreased bringing that corner onto the centre: the corner's two layers
+    // are one piece folded where the line crosses the diagonal.
+    const engine = await calls();
+    const flat = landed(engine.sheet({ shape: { kind: 'square' }, startSide: 'front' }));
+    const valley = (through: [[number, number], [number, number]], moving: [number, number]): FoldOp => ({
+      kind: 'valley',
+      line: { via: 'free', through },
+      moving,
+      seed: { scope: 'all' },
+      landing: { kind: 'outer' },
+    });
+    const triangle = landed(engine.step(flat, valley([[0, 0], [1, 1]], [0.2, 0.8])));
+    const half = landed(engine.step(triangle, valley([[1, 0], [0.5, 0.5]], [0.3, 0.1])));
+    const corner: FoldPrecreaseOp = {
+      kind: 'precrease',
+      direction: 'valley',
+      line: { via: 'free', through: [[1, 0.5], [0.75, 0.75]] },
+      moving: [0.95, 0.9],
+      seed: { scope: 'all' },
+      layers: 'chosen',
+    };
+    const grouped = engine.chosenLayerGroups(half, corner);
+    if (grouped.status !== 'ok') throw new Error(JSON.stringify(grouped));
+    const pair = grouped.groups.find((group) => group.joins.length > 0);
+    expect(pair?.faces).toHaveLength(2);
+    // Joined by the diagonal y = x, which the canvas lights.
+    for (const [x, y] of pair?.joins.flatMap((join) => join.sheet) ?? []) expect(x).toBeCloseTo(y, 9);
+    // Chosen through either layer, the precrease creases both and nothing else.
+    for (const at of [[0.3, 0.1], [0.1, 0.3]] as [number, number][]) {
+      const creased = engine.analyse(half, { ...corner, seed: { scope: 'flaps', at: [at] } });
+      if (creased.status !== 'ok') throw new Error(JSON.stringify(creased));
+      expect([...creased.analysis.moving].sort((a, b) => a - b)).toEqual(pair?.faces);
+    }
+  });
+
   it('offers a depth of the top layer alone, then both', async () => {
     const engine = await calls();
     const flat = landed(engine.sheet({ shape: { kind: 'square' }, startSide: 'front' }));

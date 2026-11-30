@@ -1289,6 +1289,7 @@
       "layersHelpTouch": "Tap a layer to include or exclude its flap. Brackets show where a fold joins two layers.",
       "layersHelpWoven": "These layers weave through each other, so the stack shown is the one under the pointer. Click a layer to include or exclude its flap.",
       "layersHelpWovenTouch": "These layers weave through each other, so the stack shown is the one where you last touched the line. Tap a layer to include or exclude its flap.",
+      "layersJoined": "Layers {{layers, list}} are joined by a fold the line crosses, so they crease together.",
       "layersMoving_one": "{{moving}} of {{count}} layer moving",
       "layersMoving_other": "{{moving}} of {{count}} layers moving",
       "lineMode": "Locate line",

@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { FoldCrossSection, FoldCrossSectionRow } from '../../engine/foldEngineWire';
+import type { FoldCrossSection, FoldCrossSectionRow, FoldLayerGroup, FoldLayerJoin } from '../../engine/foldEngineWire';
 import { FOLD_TOP_FLAP, type FoldToolSeed } from '../foldToolState';
 import {
   choosesLayers,
   chosenRows,
   extentStretch,
+  flapLayerRows,
+  hoveredLayerPick,
   layerOfRow,
+  layerPicks,
   offeredRows,
-  toggledFlapLayers,
-  toggledLayer,
+  toggledRows,
 } from './precreaseLayers';
 
 const row = (faces: number[], spans: [number, number][], flap: number, crossed = true): FoldCrossSectionRow => ({
@@ -54,24 +56,52 @@ describe('a precrease through chosen layers', () => {
     expect(offeredRows(section, segment)).toEqual([true, true, false, false]);
   });
 
-  it('toggles a row, and goes back to the default when the last is let go', () => {
-    const one = toggledLayer(FOLD_TOP_FLAP, layerOfRow(section.rows[0]!));
+  it('toggles rows picked as one, and goes back to the default when the last is let go', () => {
+    const one = toggledRows(FOLD_TOP_FLAP, section, [0]);
     expect(one).toEqual(layers(0));
-    const two = toggledLayer(one, layerOfRow(section.rows[2]!));
+    const two = toggledRows(one, section, [2]);
     expect(two).toEqual(layers(0, 2));
-    expect(toggledLayer(two, layerOfRow(section.rows[0]!))).toEqual(layers(2));
-    expect(toggledLayer(layers(2), layerOfRow(section.rows[2]!))).toBe(FOLD_TOP_FLAP);
+    expect(toggledRows(two, section, [0])).toEqual(layers(2));
+    expect(toggledRows(layers(2), section, [2])).toBe(FOLD_TOP_FLAP);
+    // Rows picked as one: all taken while any is not, all let go once all are.
+    expect(toggledRows(layers(1), section, [0, 1])).toEqual(layers(1, 0));
+    expect(toggledRows(layers(0, 1, 2), section, [0, 1])).toEqual(layers(2));
+    expect(toggledRows(FOLD_TOP_FLAP, section, [])).toBe(FOLD_TOP_FLAP);
   });
 
-  it('toggles a flap’s chip as every layer of it the line crosses', () => {
-    const offered = offeredRows(section, null);
-    expect(toggledFlapLayers(FOLD_TOP_FLAP, section, 0, offered)).toEqual(layers(0, 1));
-    // A flap partly chosen gets the rest; one wholly chosen is let go.
-    expect(toggledFlapLayers(layers(1), section, 0, offered)).toEqual(layers(1, 0));
-    expect(toggledFlapLayers(layers(0, 1, 2), section, 0, offered)).toEqual(layers(2));
-    expect(toggledFlapLayers(layers(0, 1), section, 0, offered)).toBe(FOLD_TOP_FLAP);
-    // Flap 1's layer the line only runs along is never chosen.
-    expect(toggledFlapLayers(FOLD_TOP_FLAP, section, 1, offered)).toEqual(layers(2));
+  it('picks each row the line crosses alone while the engine’s groups are on their way', () => {
+    const picks = layerPicks(section, null, offeredRows(section, null));
+    expect(picks.map((pick) => pick.rows)).toEqual([[0], [1], [2], []]);
+    expect(picks[3]).toEqual({ rows: [], faces: [], joins: [] });
+    // A chip takes every layer of its flap the line crosses; flap 1's layer it only runs along is never chosen.
+    expect(flapLayerRows(section, 0, picks)).toEqual([0, 1]);
+    expect(flapLayerRows(section, 1, picks)).toEqual([2]);
+  });
+
+  it('picks the layers a fold the line crosses joins as one, and lights only what that pick creases', () => {
+    const bend: FoldLayerJoin = { edge: 7, from: { x: 0.5, y: 0 }, to: { x: 0.5, y: 1 }, sheet: [[0.5, 0], [0.5, 1]] };
+    // Rows 0 and 2 are one piece folded where the line crosses; row 1 is on its own.
+    const groups: FoldLayerGroup[] = [
+      { faces: [1, 3], joins: [bend] },
+      { faces: [2], joins: [] },
+    ];
+    const picks = layerPicks(section, groups, offeredRows(section, null));
+    expect(picks.map((pick) => pick.rows)).toEqual([[0, 2], [1], [0, 2], []]);
+    expect(picks[0]).toEqual({ rows: [0, 2], faces: [1, 3], joins: [bend] });
+    // Picking either selects both; picking it again lets both go.
+    const both = toggledRows(FOLD_TOP_FLAP, section, picks[2]!.rows);
+    expect(both).toEqual(layers(0, 2));
+    expect(toggledRows(both, section, picks[0]!.rows)).toBe(FOLD_TOP_FLAP);
+    // Flap 0's chip brings flap 1's layer joined to it.
+    expect(flapLayerRows(section, 0, picks)).toEqual([0, 1, 2]);
+    // The row under the pointer lights its group's faces, not its whole flap; a chip lights its rows' groups.
+    expect(hoveredLayerPick(section, picks, { row: 1, flap: null })).toEqual({ rows: [1], faces: [2], joins: [] });
+    expect(hoveredLayerPick(section, picks, { row: null, flap: 0 })).toEqual({
+      rows: [0, 1, 2],
+      faces: [1, 3, 2],
+      joins: [bend],
+    });
+    expect(hoveredLayerPick(section, picks, { row: null, flap: null })).toBeNull();
   });
 
   it('reads the rows chosen and creased: a join on the line creases its partner too', () => {

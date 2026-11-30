@@ -43,7 +43,8 @@ function RowTag({ row }: { row: FoldSectionRow }) {
  * focus (`data-own-arrows`, the Diagram's marker for a control that keeps its
  * arrows); Enter is the workspace's, which commits the fold
  * (`data-fold-layer-pick`, `focusLeavesEnterToFold`). Hovering a row names
- * its flap to the canvas, which lights it.
+ * its flap to the canvas, which lights it — or, while a row picks its own
+ * layer, the row, and the canvas lights what picking it creases.
  */
 export function FoldCrossSectionPicker({
   model,
@@ -51,6 +52,7 @@ export function FoldCrossSectionPicker({
   onToggle,
   onToggleLayer,
   onHover,
+  onHoverLayer,
 }: {
   model: FoldSectionPickerModel;
   disabled?: boolean;
@@ -58,7 +60,10 @@ export function FoldCrossSectionPicker({
   /** A row's own layer picked or unpicked, by its index among the section's rows (`model.picks: 'layers'`). */
   onToggleLayer?: (row: number) => void;
   onHover?: (flap: number | null) => void;
+  /** The row under the pointer, by its index among the section's rows, while a row picks its own layer. */
+  onHoverLayer?: (row: number | null) => void;
 }) {
+  const picksLayers = model.picks === 'layers' && onToggleLayer !== undefined;
   const { t } = useTranslation();
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
   const firstPicked = model.rows.findIndex((row) => row.state === 'picked');
@@ -70,7 +75,7 @@ export function FoldCrossSectionPicker({
   // cannot crease is not offered.
   const toggle = (row: FoldSectionRow | undefined) => {
     if (!row || disabled || row.locked || row.unavailableReason) return;
-    if (model.picks === 'layers' && onToggleLayer) onToggleLayer(row.index);
+    if (picksLayers) onToggleLayer(row.index);
     else onToggle(row.flap);
   };
 
@@ -120,7 +125,10 @@ export function FoldCrossSectionPicker({
           className={styles.rows}
           data-own-arrows=""
           data-fold-layer-pick=""
-          onMouseLeave={() => onHover?.(null)}
+          onMouseLeave={() => {
+            onHover?.(null);
+            onHoverLayer?.(null);
+          }}
         >
           {model.rows.map((row, index) => (
             <div
@@ -144,7 +152,7 @@ export function FoldCrossSectionPicker({
                 toggle(row);
               }}
               onKeyDown={(event) => onKeyDown(event, index)}
-              onMouseEnter={() => onHover?.(row.flap)}
+              onMouseEnter={() => (picksLayers && onHoverLayer ? onHoverLayer(row.index) : onHover?.(row.flap))}
             >
               <span className={styles.track}>
                 <span

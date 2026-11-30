@@ -762,6 +762,30 @@ export interface FoldDepthChosen {
 }
 
 /**
+ * Faces a precrease through chosen layers can only crease together (the
+ * engine's `LayerGroup`): a class of the faces the line crosses within the
+ * extent, joined on the line — one pick of a precrease's Layers section.
+ */
+export interface FoldLayerGroup {
+  /** Ascending. */
+  faces: number[];
+  /** The folded edges that join its layers on the line; none for a group within one layer. */
+  joins: FoldLayerJoin[];
+}
+
+/** A folded edge joining a group's layers: in the state's scene frame, where the folded pane draws it, and on the sheet. */
+export interface FoldLayerJoin {
+  edge: number;
+  from: Point;
+  to: Point;
+  sheet: [SheetPoint, SheetPoint];
+}
+
+export interface FoldLayerGrouped {
+  groups: FoldLayerGroup[];
+}
+
+/**
  * A step's summary (plan D14). An import's is the pattern it brings: it
  * replaces the state before it rather than changing it, so its diff is empty.
  */

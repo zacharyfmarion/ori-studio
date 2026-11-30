@@ -1263,6 +1263,7 @@
       "layersHelpTouch": "겹을 탭하면 그 플랩을 포함하거나 제외합니다. 괄호는 접기로 이어진 두 겹을 나타냅니다.",
       "layersHelpWoven": "이 겹들은 서로 엮여 있어 포인터 아래의 겹 더미를 보여 줍니다. 겹을 클릭하면 그 플랩을 포함하거나 제외합니다.",
       "layersHelpWovenTouch": "이 겹들은 서로 엮여 있어 마지막으로 선을 터치한 곳의 겹 더미를 보여 줍니다. 겹을 탭하면 그 플랩을 포함하거나 제외합니다.",
+      "layersJoined": "겹 {{layers, list}}은(는) 선이 가로지르는 접힘으로 이어져 있어 함께 접는 선이 납니다.",
       "layersMoving_other": "{{count}}겹 중 {{moving}}겹이 움직임",
       "lineMode": "선 정하기",
       "movingSide": "움직이는 쪽",

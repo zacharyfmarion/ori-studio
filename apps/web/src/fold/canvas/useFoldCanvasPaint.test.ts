@@ -69,7 +69,7 @@ describe('Rotate’s preview on the panes', () => {
   function paintOf(preview: FoldToolPreview, shown: FoldStateView = view): FoldCanvasPaint {
     let painted: FoldCanvasPaint | null = null;
     function Probe() {
-      const paint = useFoldCanvasPaint(shown, preview, FOLD_PANE_DISPLAY_DEFAULT, null, null);
+      const paint = useFoldCanvasPaint(shown, preview, FOLD_PANE_DISPLAY_DEFAULT, [], null);
       useEffect(() => {
         painted = paint;
       });

@@ -154,6 +154,44 @@ describe('FoldCrossSectionPicker', () => {
     expect(onHover.mock.calls).toEqual([[1], [null]]);
   });
 
+  it('picks and names a row’s own layer while rows pick layers, never its flap', () => {
+    const onToggle = vi.fn();
+    const onToggleLayer = vi.fn();
+    const onHover = vi.fn();
+    const onHoverLayer = vi.fn();
+    // A precrease with layers 2 and 3 picked as one, a fold joining them on the line.
+    const layers = { offered: [true, true, true, true, false], chosen: new Set([1, 2]), creased: new Set([1, 2]) };
+    const view = mount(
+      <FoldCrossSectionPicker
+        model={foldSectionPicker(t, section, { ...seed([]), layers })}
+        onToggle={onToggle}
+        onToggleLayer={onToggleLayer}
+        onHover={onHover}
+        onHoverLayer={onHoverLayer}
+      />
+    );
+    const list = byRole(view, 'listbox', 'Layers at the fold line, top to bottom');
+    expect(allByRole(list, 'option').map((option) => option.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'true',
+      'true',
+      'false',
+      'false',
+    ]);
+    act(() => byRole(list, 'option', 'Layer 3, Flap 2').click());
+    act(() => {
+      byRole(list, 'option', 'Layer 3, Flap 2').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    act(() => {
+      list.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+    });
+    expect(onToggleLayer.mock.calls).toEqual([[2]]);
+    expect(onHoverLayer.mock.calls).toEqual([[2], [null]]);
+    // The flap is neither picked nor lit: the canvas lights what the row's pick creases.
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(onHover.mock.calls).toEqual([[null]]);
+  });
+
   it('picks nothing while it is held', () => {
     const { list, onToggle } = renderPicker([0], { disabled: true });
     expect(list.getAttribute('aria-disabled')).toBe('true');

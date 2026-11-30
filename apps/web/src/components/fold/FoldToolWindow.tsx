@@ -494,10 +494,17 @@ export function FoldToolWindow({
               onToggle={layers.toggle}
               {...(layers.toggleLayer ? { onToggleLayer: layers.toggleLayer } : {})}
               onHover={layers.hover}
+              {...(layers.hoverLayer ? { onHoverLayer: layers.hoverLayer } : {})}
             />
           ) : (
             <p className={styles.note} role="status">
               {layers.finding}
+            </p>
+          )}
+          {/* Why layers picked as one crease together, while a pick joins several. */}
+          {layers.joined && (
+            <p className={styles.note} data-fold-layers-joined="">
+              {layers.joined}
             </p>
           )}
           {layers.picker && <p className={styles.note}>{layers.help}</p>}

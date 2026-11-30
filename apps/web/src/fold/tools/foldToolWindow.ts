@@ -68,6 +68,7 @@ import { crimpToolWindow } from './crimp/crimpToolWindow';
 import type { FoldRailVerbs, FoldToolsView } from './foldRailGroups';
 import type { FoldDivideSettings } from './foldToolState';
 import type { FoldExtentMode } from './precrease/precreaseExtent';
+import type { FoldLayerPick } from './precrease/precreaseLayers';
 import {
   extentCommitLabel,
   extentControl,
@@ -175,8 +176,12 @@ export interface FoldPreview {
 export interface FoldPreviewLayers {
   /** Per section row: the line crosses it (within the extent), so it can be chosen. */
   offered: readonly boolean[];
+  /** Per section row, what picking it chooses: the rows joined to it on the line come with it. */
+  picks: readonly FoldLayerPick[];
   chosen: readonly number[];
   creased: readonly number[];
+  /** The row under the pointer, whose pick the window explains when it joins several; null when none. */
+  hovered: number | null;
 }
 
 export interface FoldToolWindowView extends FoldToolsView {
@@ -243,6 +248,8 @@ export interface FoldToolWindowVerbs
   toggleLayer?: (row: number) => void;
   /** The flap under the pointer in the picker or the chips, for the canvas to light; null when none. */
   hoverFlap?: (flap: number | null) => void;
+  /** A precrease's: the row under the pointer, whose pick the canvas lights; null when none. */
+  hoverLayer?: (row: number | null) => void;
   cancel: () => void;
   commit: () => void;
   /** Change how the next Divide-line mark divides its segment. */
@@ -344,12 +351,20 @@ export interface FoldLayersSection {
   finding: string | null;
   /** How the picker works, under it. */
   help: string;
+  /**
+   * A precrease's: why layers picked as one crease together — those under
+   * the pointer, else those chosen — when a fold the line crosses joins
+   * several; null otherwise.
+   */
+  joined: string | null;
   chips: readonly FoldFlapChip[];
   disabled: boolean;
   toggle: (flap: number) => void;
   /** A precrease's row picks its own layer (`FoldSectionPickerModel.picks`). */
   toggleLayer?: (row: number) => void;
   hover: (flap: number | null) => void;
+  /** A precrease's: the row under the pointer, for the canvas to light what picking it creases. */
+  hoverLayer?: (row: number | null) => void;
 }
 
 export interface FoldWindowButton {
@@ -674,12 +689,38 @@ export function layersSection(
     picker,
     finding: picker ? null : t('tools:fold.window.finding', 'Finding the layers at the line…'),
     help,
+    joined: picker && preview.layers ? joinedLayersNote(t, picker, preview.layers) : null,
     chips: section ? foldFlapChips(t, section, seed) : [],
     disabled,
     toggle: (flap) => verbs.toggleFlap(flap),
     ...(preview.layers && verbs.toggleLayer ? { toggleLayer: verbs.toggleLayer } : {}),
     hover: (flap) => verbs.hoverFlap?.(flap),
+    ...(preview.layers && verbs.hoverLayer ? { hoverLayer: verbs.hoverLayer } : {}),
   };
+}
+
+/**
+ * Why a precrease's layers picked as one crease together: those the row
+ * under the pointer picks, else those chosen, when a fold the line crosses
+ * joins several — "Layers 1 and 2 are joined by a fold the line crosses, so
+ * they crease together." Layers by their numbers in the picker; a woven
+ * stack's rows not on show are left unnamed. Null when no pick joins any.
+ */
+function joinedLayersNote(t: TFunction, picker: FoldSectionPickerModel, layers: FoldPreviewLayers): string | null {
+  const numberOf = new Map(picker.rows.map((row) => [row.index, row.layer]));
+  const joined = (row: number) => {
+    const rows = layers.picks[row]?.rows ?? [];
+    return rows.length > 1 ? rows : null;
+  };
+  const hovered = layers.hovered === null ? null : joined(layers.hovered);
+  const shown = hovered ?? layers.chosen.map(joined).find((rows) => rows !== null) ?? null;
+  const numbers = (shown ?? []).flatMap((row) => numberOf.get(row) ?? []).sort((a, b) => a - b);
+  if (numbers.length < 2) return null;
+  return t(
+    'tools:fold.window.layersJoined',
+    'Layers {{layers, list}} are joined by a fold the line crosses, so they crease together.',
+    { layers: numbers.map(String) }
+  );
 }
 
 /**

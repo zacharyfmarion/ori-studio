@@ -32,6 +32,7 @@ import type {
   FoldEngineOp,
   FoldEngineOutcome,
   FoldLandmarks,
+  FoldLayerGrouped,
   FoldModelPoint,
   FoldScene,
   FoldSectioned,
@@ -58,6 +59,7 @@ export interface FoldWasmEngine {
   analyse(state: number, op: unknown, choices: unknown): unknown;
   action(state: number, op: unknown, choices: unknown): unknown;
   depth_choices(state: number, op: unknown, choices: unknown, at: unknown): unknown;
+  chosen_layer_groups(state: number, op: unknown, choices: unknown): unknown;
   cross_section(state: number, line: unknown, side: unknown): unknown;
   axiom_candidates(state: number, line: unknown): unknown;
   step_summary(state: number): unknown;
@@ -139,6 +141,12 @@ export interface FoldEngineCalls {
     at: SheetPoint,
     choices?: FoldChoices
   ): FoldEngineOutcome<FoldDepthChosen>;
+  /**
+   * The layers a precrease along the op's line (within its extent) can only
+   * crease together, each with the creases that join it: its Layers
+   * section's picks. A precrease op only; its seed is not read.
+   */
+  chosenLayerGroups(state: number, op: FoldEngineOp, choices?: FoldChoices): FoldEngineOutcome<FoldLayerGrouped>;
   /** The layers along a model line on one side of it (against its normal as given), with their joins. */
   crossSection(state: number, line: FoldModelLine, side: FoldSide): FoldEngineOutcome<FoldSectioned>;
   /** An axiom line's folds here, for the candidate chooser. */
@@ -249,6 +257,12 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
         requireChoices(op.kind === 'pleat' ? pleatFirstChoices(choices, op) : choices),
         requirePoint('at', at)
       ) as FoldEngineOutcome<FoldDepthChosen>;
+    },
+
+    chosenLayerGroups(state, op, choices) {
+      const handle = requireHandle('state', state);
+      requireObject('op', op);
+      return engine.chosen_layer_groups(handle, op, requireChoices(choices)) as FoldEngineOutcome<FoldLayerGrouped>;
     },
 
     crossSection(state, line, side) {

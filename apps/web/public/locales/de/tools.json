@@ -1289,6 +1289,7 @@
       "layersHelpTouch": "Tippe auf eine Lage, um ihre Lasche ein- oder auszuschließen. Klammern zeigen, wo eine Faltung zwei Lagen verbindet.",
       "layersHelpWoven": "Diese Lagen sind ineinander verflochten, daher wird der Stapel unter dem Zeiger gezeigt. Klicke auf eine Lage, um ihre Lasche ein- oder auszuschließen.",
       "layersHelpWovenTouch": "Diese Lagen sind ineinander verflochten, daher wird der Stapel dort gezeigt, wo du die Linie zuletzt berührt hast. Tippe auf eine Lage, um ihre Lasche ein- oder auszuschließen.",
+      "layersJoined": "Die Lagen {{layers, list}} sind durch eine Faltung verbunden, die die Linie kreuzt, daher werden sie zusammen vorgefaltet.",
       "layersMoving_one": "{{moving}} von {{count}} Lage bewegt sich",
       "layersMoving_other": "{{moving}} von {{count}} Lagen bewegen sich",
       "lineMode": "Linie bestimmen",

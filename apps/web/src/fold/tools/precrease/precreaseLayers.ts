@@ -9,11 +9,12 @@
  *   fold of it carries. Nothing new is stored, so a step reads as it always
  *   did.
  * - **A pick** chooses layers: a row its layer, a chip its flap's layers, a
- *   click on the folded paper the top layers there (a depth). The engine
- *   creases those, and the layers the line joins to them where it crosses a
- *   fold or a crease — the rows the section's brackets join on the line —
- *   which the picker shows as creased with them. Unpicking the last layer
- *   goes back to the default.
+ *   click on the folded paper the top layers there (a depth). Layers a fold
+ *   the line crosses joins can only crease together (the engine's groups,
+ *   `chosenLayerGroups`), so they are picked as one: a row picks every row
+ *   joined to it, and all of them read as chosen — what is creased is what
+ *   is chosen, never more. Unpicking the last layer goes back to the
+ *   default.
  * - **Only layers the line crosses** are offered: within the extent, for a
  *   segment or a pinch, and never a layer it only runs along.
  *
@@ -24,7 +25,7 @@
  * Pure: no React, no store, no engine.
  */
 import type { Point } from '../../../lib/geometry';
-import type { FoldCrossSection, FoldCrossSectionRow } from '../../engine/foldEngineWire';
+import type { FoldCrossSection, FoldCrossSectionRow, FoldLayerGroup, FoldLayerJoin } from '../../engine/foldEngineWire';
 import type { FoldToolId } from '../foldToolCatalog';
 import { FOLD_TOP_FLAP, type FoldLayer, type FoldToolSeed } from '../foldToolState';
 
@@ -93,25 +94,74 @@ export function offeredRows(section: Pick<FoldCrossSection, 'rows'>, stretch: Fo
   );
 }
 
-/** The seed after a row's layer is picked or unpicked: the last one unpicked is the default again. */
-export function toggledLayer(seed: FoldToolSeed, layer: FoldLayer): FoldToolSeed {
-  const picked = seed.scope === 'layers' ? seed.layers : [];
-  const has = picked.some((each) => sameLayer(each, layer));
-  const next = has ? picked.filter((each) => !sameLayer(each, layer)) : [...picked, layer];
-  return next.length > 0 ? { scope: 'layers', layers: next } : FOLD_TOP_FLAP;
+/**
+ * What picking one row chooses: the rows a precrease through chosen layers
+ * can only crease together with it, and what it creases of them.
+ */
+export interface FoldLayerPick {
+  /**
+   * The rows picked as one, ascending: the row and every row a fold the line
+   * crosses joins to it. None when the line does not cross it there.
+   */
+  rows: readonly number[];
+  /** The faces it creases: the engine's group, the faces the line crosses (`FoldLayerGroup.faces`). */
+  faces: readonly number[];
+  /** The folded edges that join those rows, which the canvas lights. */
+  joins: readonly FoldLayerJoin[];
+}
+
+const NOT_OFFERED: FoldLayerPick = { rows: [], faces: [], joins: [] };
+
+/**
+ * Per section row, what picking it chooses (`FoldLayerPick`), from the
+ * engine's groups (`chosenLayerGroups`): every row holding a face of a
+ * group one of its faces is in. While the groups are on their way — or the
+ * engine refused them — each row the line crosses (`offered`) is picked
+ * alone, and the engine's answer, when it comes, shows any row it joins.
+ */
+export function layerPicks(
+  section: Pick<FoldCrossSection, 'rows'>,
+  groups: readonly FoldLayerGroup[] | null,
+  offered: readonly boolean[]
+): FoldLayerPick[] {
+  if (!groups) {
+    return section.rows.map((row, index) => (offered[index] ? { rows: [index], faces: row.faces, joins: [] } : NOT_OFFERED));
+  }
+  const groupOf = new Map<number, number>();
+  groups.forEach((group, k) => group.faces.forEach((face) => groupOf.set(face, k)));
+  const rowsOf = groups.map(() => new Set<number>());
+  section.rows.forEach((row, index) =>
+    row.faces.forEach((face) => {
+      const k = groupOf.get(face);
+      if (k !== undefined) rowsOf[k]?.add(index);
+    })
+  );
+  return section.rows.map((row) => {
+    const taken = [...new Set(row.faces.flatMap((face) => groupOf.get(face) ?? []))].sort((a, b) => a - b);
+    if (taken.length === 0) return NOT_OFFERED;
+    const picked = taken.flatMap((k) => groups[k] ?? []);
+    return {
+      rows: [...new Set(taken.flatMap((k) => [...(rowsOf[k] ?? [])]))].sort((a, b) => a - b),
+      faces: picked.flatMap((group) => group.faces),
+      joins: picked.flatMap((group) => group.joins),
+    };
+  });
 }
 
 /**
- * The seed after a flap's chip is pressed in a precrease: every offered layer
- * of that flap chosen, or — when every one already is — let go.
+ * The seed after `rows` are picked as one: all chosen, or — when every one
+ * already is — all let go; letting go of the last chosen layer is the
+ * default again. A row is never chosen without the rows picked with it.
  */
-export function toggledFlapLayers(
+export function toggledRows(
   seed: FoldToolSeed,
   section: Pick<FoldCrossSection, 'rows'>,
-  flap: number,
-  offered: readonly boolean[]
+  rows: readonly number[]
 ): FoldToolSeed {
-  const layers = section.rows.flatMap((row, index) => (row.flap === flap && offered[index] ? [layerOfRow(row)] : []));
+  const layers = rows.flatMap((index) => {
+    const row = section.rows[index];
+    return row ? [layerOfRow(row)] : [];
+  });
   if (layers.length === 0) return seed;
   const picked = seed.scope === 'layers' ? seed.layers : [];
   const all = layers.every((layer) => picked.some((each) => sameLayer(each, layer)));
@@ -119,6 +169,45 @@ export function toggledFlapLayers(
     ? picked.filter((each) => !layers.some((layer) => sameLayer(each, layer)))
     : [...picked, ...layers.filter((layer) => !picked.some((each) => sameLayer(each, layer)))];
   return next.length > 0 ? { scope: 'layers', layers: next } : FOLD_TOP_FLAP;
+}
+
+/**
+ * The rows a flap's chip picks in a precrease: what picking each of its rows
+ * the line crosses chooses, together.
+ */
+export function flapLayerRows(
+  section: Pick<FoldCrossSection, 'rows'>,
+  flap: number,
+  picks: readonly FoldLayerPick[]
+): number[] {
+  const rows = section.rows.flatMap((row, index) => (row.flap === flap ? (picks[index]?.rows ?? []) : []));
+  return [...new Set(rows)].sort((a, b) => a - b);
+}
+
+/**
+ * What the pointer over a row, or over a flap's chip, would choose
+ * (`FoldLayerPick`): the faces it would crease, lit on the canvas, and the
+ * folded edges that join them. Null over neither.
+ */
+export function hoveredLayerPick(
+  section: Pick<FoldCrossSection, 'rows'>,
+  picks: readonly FoldLayerPick[],
+  hovered: { row: number | null; flap: number | null }
+): FoldLayerPick | null {
+  if (hovered.row !== null) return picks[hovered.row] ?? null;
+  if (hovered.flap === null) return null;
+  const rows = section.rows.flatMap((row, index) => (row.flap === hovered.flap ? [picks[index] ?? NOT_OFFERED] : []));
+  return {
+    rows: flapLayerRows(section, hovered.flap, picks),
+    faces: [...new Set(rows.flatMap((pick) => pick.faces))],
+    joins: uniqueJoins(rows.flatMap((pick) => pick.joins)),
+  };
+}
+
+/** Each folded edge once, by its edge. */
+export function uniqueJoins(joins: readonly FoldLayerJoin[]): FoldLayerJoin[] {
+  const seen = new Set<number>();
+  return joins.filter((join) => (seen.has(join.edge) ? false : (seen.add(join.edge), true)));
 }
 
 /**

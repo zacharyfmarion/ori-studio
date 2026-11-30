@@ -57,6 +57,7 @@ function verbs(): FoldCanvasVerbs {
     toggleFlap: vi.fn(),
     toggleLayer: vi.fn(),
     hoverFlap: vi.fn(),
+    hoverLayer: vi.fn(),
     includeFlaps: vi.fn(),
     foldOtherWay: vi.fn(),
     pickFlap: vi.fn(),

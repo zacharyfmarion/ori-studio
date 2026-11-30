@@ -441,6 +441,66 @@ describe('foldToolWindow for a precrease of part of its line', () => {
   });
 });
 
+describe('foldToolWindow for a precrease through chosen layers', () => {
+  // Layers 1 and 2 are one piece folded where the line crosses; 3 and 4 are each alone.
+  const picks = [
+    { rows: [0, 1], faces: [3, 2], joins: [] },
+    { rows: [0, 1], faces: [3, 2], joins: [] },
+    { rows: [2], faces: [1], joins: [] },
+    { rows: [3], faces: [0], joins: [] },
+  ];
+  const layersOf = (chosen: number[], hovered: number | null = null): FoldPreview['layers'] => ({
+    offered: [true, true, true, true],
+    picks,
+    chosen,
+    creased: chosen,
+    hovered,
+  });
+  const layered = (layers: FoldPreview['layers'], calls = verbs()) =>
+    foldToolWindow(
+      t,
+      view({ tool: 'precrease', lineMode: 'axiom-2', picks: 2, preview: preview({ seed: [], layers }) }),
+      { ...calls, toggleLayer: vi.fn(), hoverLayer: vi.fn() },
+      mouse
+    )!.layers!;
+
+  it('selects the layers picked as one, counts them, and says why they crease together', () => {
+    const section = layered(layersOf([0, 1]));
+    expect(section.picker?.rows.map((row) => row.state)).toEqual(['picked', 'picked', 'excluded', 'excluded']);
+    expect(section.summary).toBe('2 of 4 layers moving');
+    expect(section.joined).toBe('Layers 1 and 2 are joined by a fold the line crosses, so they crease together.');
+  });
+
+  it('explains the pick under the pointer, else the one chosen, and says nothing of a layer alone', () => {
+    // Hovering layer 1 explains it before it is picked.
+    expect(layered(layersOf([], 0)).joined).toBe(
+      'Layers 1 and 2 are joined by a fold the line crosses, so they crease together.'
+    );
+    // A layer alone, chosen or hovered, needs no reason.
+    expect(layered(layersOf([2], 3)).joined).toBeNull();
+    expect(layered(layersOf([])).joined).toBeNull();
+    // Hovering a lone layer keeps the chosen pair's reason.
+    expect(layered(layersOf([0, 1], 3)).joined).toBe(
+      'Layers 1 and 2 are joined by a fold the line crosses, so they crease together.'
+    );
+  });
+
+  it('hands a row’s pick and the row under the pointer to the canvas', () => {
+    const calls = { ...verbs(), toggleLayer: vi.fn(), hoverLayer: vi.fn() };
+    const section = foldToolWindow(
+      t,
+      view({ tool: 'precrease', lineMode: 'axiom-2', picks: 2, preview: preview({ seed: [], layers: layersOf([]) }) }),
+      calls,
+      mouse
+    )!.layers!;
+    section.toggleLayer?.(1);
+    section.hoverLayer?.(1);
+    section.hoverLayer?.(null);
+    expect(calls.toggleLayer).toHaveBeenCalledWith(1);
+    expect(calls.hoverLayer.mock.calls).toEqual([[1], [null]]);
+  });
+});
+
 it('offers every construction separately for the mountain and valley lines of a pleat', () => {
   const calls = { ...verbs(), setSecondLineMode: vi.fn() };
   const model = foldToolWindow(t, view({ tool: 'pleat', lineMode: 'free', secondLineMode: 'free', picks: 2 }), calls, mouse)!;

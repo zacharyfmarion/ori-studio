@@ -1315,6 +1315,7 @@
       "layersHelpTouch": "Toca una capa para incluir o excluir su solapa. Los corchetes muestran dónde un pliegue une dos capas.",
       "layersHelpWoven": "Estas capas se entrelazan, así que se muestra la pila que hay bajo el puntero. Haz clic en una capa para incluir o excluir su solapa.",
       "layersHelpWovenTouch": "Estas capas se entrelazan, así que se muestra la pila donde tocaste la línea por última vez. Toca una capa para incluir o excluir su solapa.",
+      "layersJoined": "Las capas {{layers, list}} están unidas por un pliegue que cruza la línea, así que se marcan juntas.",
       "layersMoving_one": "Se mueven {{moving}} de {{count}} capa",
       "layersMoving_many": "Se mueven {{moving}} de {{count}} capas",
       "layersMoving_other": "Se mueven {{moving}} de {{count}} capas",

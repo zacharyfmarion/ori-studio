@@ -1263,6 +1263,7 @@
       "layersHelpTouch": "轻点某一层可包含或排除它所在的翼片。括号表示折叠把两层连在一起的位置。",
       "layersHelpWoven": "这些层相互交织，因此显示的是指针下的层叠。单击某一层可包含或排除它所在的翼片。",
       "layersHelpWovenTouch": "这些层相互交织，因此显示的是你最后触碰折线处的层叠。轻点某一层可包含或排除它所在的翼片。",
+      "layersJoined": "第 {{layers, list}} 层由折线穿过的折边相连，因此会一起压出折痕。",
       "layersMoving_other": "{{count}} 层中有 {{moving}} 层移动",
       "lineMode": "确定折线",
       "movingSide": "移动的一侧",

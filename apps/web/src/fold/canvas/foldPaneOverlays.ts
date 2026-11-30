@@ -33,7 +33,7 @@ import {
   type FoldPointPick,
   type FoldSegmentPick,
 } from './foldPicking';
-import type { FoldScene } from '../engine/foldEngineWire';
+import type { FoldLayerJoin, FoldScene } from '../engine/foldEngineWire';
 import { clipConvex, toPoint } from './foldCanvasGeometry';
 
 export interface FoldOverlayInks {
@@ -294,6 +294,12 @@ export interface FoldPaneOverlayInput {
    */
   offered?: readonly FoldSegmentPick[] | null;
   /**
+   * Folded edges lit as a picked line is: where a precrease's layers chosen,
+   * or under the pointer in its Layers section, are joined on the line, so
+   * they crease together (`foldCanvasHover`).
+   */
+  joins?: readonly FoldLayerJoin[];
+  /**
    * The point a click on the other pane would take, from its pointer
    * ({@link foldHoverEcho}): marked where it lies on this pane as a picked
    * point is, so the crease pattern shows which paper a click on the folded
@@ -383,6 +389,12 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
   for (const line of offered ?? []) {
     const at = pickOnPane(line, pane, spread);
     if (at && !('x' in at)) strokes.push({ a: at[0], b: at[1], color: withAlpha(inks.accent, OFFERED_ALPHA), widthMul: OFFERED_WIDTH_MUL });
+  }
+  // A precrease's layers picked as one: the folded edges that join them.
+  for (const join of input.joins ?? []) {
+    const edge: FoldSegmentPick = { kind: 'segment', edge: join.edge, segment: 'bend', sheet: join.sheet, scene: [join.from, join.to] };
+    const at = pickOnPane(edge, pane, spread);
+    if (at && !('x' in at)) strokes.push({ a: at[0], b: at[1], color: inks.accent, widthMul: LINE_WIDTH_MUL });
   }
   // A located line, under the picks that located it.
   if (pane === 'folded') {
