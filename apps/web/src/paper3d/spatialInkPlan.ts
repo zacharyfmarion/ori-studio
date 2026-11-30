@@ -128,22 +128,12 @@ export function prepareSpatialInkPlan(
         owners[face] = owner;
       }
   });
-  // Each face's creases, then a row of its own with no crease, where the
-  // draw budget puts its aux pieces before the mesh exists: the runs, and so
-  // the schedule's choices, are the budget's (`spatialDrawWork`). A run left
-  // with no crease draws nothing.
-  const rows = spatialInkOwnership(order, indices);
-  const withAux: (readonly number[] | undefined)[] = [];
-  const edgeOf: number[] = [];
-  rows.forEach((row, e) => {
-    withAux.push(row);
-    edgeOf.push(e);
-    const face = order.edgeFaces[e]!;
-    if (order.edgeFaces[e + 1] !== face) {
-      withAux.push([face]);
-      edgeOf.push(-1);
-    }
-  });
+  // The budget's runs (`spatialDrawWork`), so the schedule's choices are
+  // its own; a run left with no crease draws nothing.
+  const { rows: withAux, edges: edgeOf } = spatialInkRowsWithAux(
+    spatialInkOwnership(order, indices),
+    order.edgeFaces
+  );
   const runs = spatialInkRuns(withAux, (f) => owners[f]!);
   const { rank } = spatialInkSchedule(
     runs.map((run) => run.owners.map((o) => works.get(o)!)),
@@ -165,6 +155,33 @@ export function prepareSpatialInkPlan(
     group.rank = { front: front ? tested[0]! : null, back: back ? tested[1]! : null };
     return [group];
   });
+}
+
+/**
+ * `rows` (`spatialInkOwnership`'s, one per crease, `edgeFaces` each one's
+ * face), each face's followed by a row of the face alone with no crease:
+ * where the draw budget puts the face's aux pieces before the mesh exists.
+ * Aux pieces are creases of the face alone after its ring, so on a mesh with
+ * them that row joins theirs, and the ink plan and the budget run the same
+ * runs, which the plan and the budget each build with this. `edges` is each
+ * row's crease, or -1.
+ */
+export function spatialInkRowsWithAux(
+  rows: readonly (readonly number[] | undefined)[],
+  edgeFaces: readonly number[]
+): { rows: (readonly number[] | undefined)[]; edges: number[] } {
+  const out: (readonly number[] | undefined)[] = [];
+  const edges: number[] = [];
+  rows.forEach((row, e) => {
+    out.push(row);
+    edges.push(e);
+    const face = edgeFaces[e]!;
+    if (edgeFaces[e + 1] !== face) {
+      out.push([face]);
+      edges.push(-1);
+    }
+  });
+  return { rows: out, edges };
 }
 
 /** The runs of creases one ink draw takes: consecutive drawn creases

@@ -9,7 +9,7 @@ import {
   spatialRankFields,
   type SpatialInkOwnerWork,
 } from './spatialInkRank';
-import { spatialInkRuns } from './spatialInkPlan';
+import { spatialInkRowsWithAux, spatialInkRuns } from './spatialInkPlan';
 import { spatialInkOwnership } from './spatialInkOwnership';
 
 /** What the draw budget counts, in the units the GPU plans work in. */
@@ -32,9 +32,10 @@ export interface SpatialDrawWork {
  * `spatialInkSchedule` has them, each by its owners' masks or by a window's
  * one load of a rank field. Two things the material cannot see are counted
  * at their most. A face's aux pieces follow its ring edges as creases of its
- * own owner, so every face is given a row of them there; the ink plan adds
- * the same row after every face's creases, so it schedules these very runs,
- * and drops a run that is left with no crease. And a crease owned on a
+ * own owner, so every face is given a row of them there
+ * (`spatialInkRowsWithAux`); the ink plan adds the same row after every
+ * face's creases, so it schedules these very runs, and drops a run that is
+ * left with no crease. And a crease owned on a
  * cyclic plane first masks with that plane's survivor coverage (its groups'
  * masks and faces again), which the renderer keeps between runs when it
  * can; every such owner is charged it. So the count is never less than what
@@ -103,22 +104,21 @@ export function spatialDrawWork(
   });
 
   // The ring edges as `materialMesh` writes them, each face's followed by
-  // where its aux pieces would be (vertices of their own, so owned by the
-  // face alone), and the runs they draw in.
-  let fresh = 1 + faces.reduce((n, ring) => Math.max(n, ...ring), -1);
+  // where its aux pieces would be, and the runs they draw in.
   const indices: number[] = [],
     edgeFaces: number[] = [];
-  faces.forEach((ring, f) => {
+  faces.forEach((ring, f) =>
     ring.forEach((a, i) => {
       indices.push(a, ring[(i + 1) % ring.length]!);
       edgeFaces.push(f);
-    });
-    indices.push(fresh++, fresh++);
-    edgeFaces.push(f);
-  });
-  const rows = spatialInkOwnership(
-    { planes: [...planes], ranges: [], triangleFaces: [], edgeFaces },
-    Uint32Array.from(indices)
+    })
+  );
+  const { rows } = spatialInkRowsWithAux(
+    spatialInkOwnership(
+      { planes: [...planes], ranges: [], triangleFaces: [], edgeFaces },
+      Uint32Array.from(indices)
+    ),
+    edgeFaces
   );
   const runs = spatialInkRuns(rows, (f) => owners[ownerOf[f]!]!);
   const ink = spatialInkSchedule(
