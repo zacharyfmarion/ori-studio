@@ -4,15 +4,26 @@ import { useFoldTools } from '../tools/foldToolState';
 import { useEffect, useMemo, useState } from 'react';
 import { reportError } from '../../monitoring';
 import { foldSession } from '../../store/workspaceStore/foldSession';
-import { visibleMarks } from '../document/foldStepTree';
-import { foldOpSteps, isLockedStep, markPoints, type FoldMark, type FoldSequenceDocument } from '../document/foldSequenceDocument';
+import { foldStepTree, pathTo, visibleMarks } from '../document/foldStepTree';
+import {
+  foldOpSteps,
+  isLockedStep,
+  markPoints,
+  type FoldMark,
+  type FoldOp,
+  type FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
 import {
   flatSceneOf,
+  isPlacedFoldScene,
   type FoldLandmarks,
+  type FoldPlacedScene,
   type FoldScene,
   type FoldStateScene,
   type FoldStateSummary,
 } from '../engine/foldEngineWire';
+import type { FoldRigidMotion, FoldSpatialFoldReport } from '../engine/foldEngineSpatialWire';
+import { FOLD_PLACED_UNLATCHED, foldPathHoldsAngle, foldPlacedLatch, foldShowsPlaced } from './placed/foldShownPlaced';
 import type { FoldStateCall } from '../session/foldSession';
 import type { FoldSessionNode } from '../session/foldSessionState';
 import { FOLD_SCENE_QUERY, foldLandmarksQuery } from '../session/foldStateQueries';
@@ -68,6 +79,38 @@ export interface FoldStateView {
   index: FoldPickIndex | null;
   picking?: FoldPickPreparation | null;
   pickingStatus?: 'idle' | 'preparing' | 'ready' | 'error';
+  /**
+   * Whether the folded pane is 3D (`foldShowsPlaced`, the one predicate,
+   * with its latch): the state shown is 3D, or, while it loads, its path
+   * holds an angled op, or a tool's preview went 3D and is still in hand.
+   */
+  placed?: boolean;
+  /** The 3D state's scene the pane draws while it is 3D: kept while the next one loads, as `scene` is. */
+  placedScene?: FoldPlacedScene | null;
+  /** The state shown is flat and its own scene is in (`scene` is not a stand-in for one still on its way). */
+  flatShown?: boolean;
+  /** The state shown is 3D and its own scene is in (`placedScene` is not a stand-in). */
+  placedShown?: boolean;
+  /**
+   * The step on screen can have no picture (broken, locked): the folded pane
+   * shows none, flat or 3D, rather than the last picture it had.
+   */
+  pictureless?: boolean;
+  /**
+   * Which state is shown, for the camera: the step on screen's id (null for
+   * the sheet), or a sequence tool's preview, folded from it.
+   */
+  shown?: FoldShownStep;
+}
+
+/** The state the panes show, as a step of the tree: the camera follows a re-base between two of them (D5). */
+export interface FoldShownStep {
+  /** The step on screen; null for the sheet. */
+  cursor: string | null;
+  /** A sequence tool's landed preview, shown in its place: its op, and how it moved the frame. */
+  preview: { op: FoldOp; rebase: FoldRigidMotion | null } | null;
+  /** What the 3D fold that landed the shown state turned; null for any other step. */
+  report: FoldSpatialFoldReport | null;
 }
 
 /** A state the panes can show: its scene and its summary, together, the step count of the state before it, and whether an import landed it. */
@@ -93,6 +136,9 @@ export function foldMarksAt(sequence: FoldSequenceDocument | null, cursorId: str
 
 /** Whether the step on screen will have a picture once it loads: it is landing, or landed. */
 const loading = (cursor: FoldSessionNode) => cursor.status !== 'broken' && cursor.status !== 'locked';
+
+/** A landed preview's summary is all the predicate asks of it: it has no path to read. */
+const NOT_LANDING = { holdsAngle: false, landing: false } as const;
 
 /**
  * The picture to show: the step on screen's own once it is in; while it
@@ -164,6 +210,31 @@ export function useFoldStateView(): FoldStateView {
   const picture = usePicture(fresh, loading(cursor));
   const picking = useFoldPickPreparation(flatSceneOf(scene), landmarks, points);
   const index = picking.prepared?.index ?? null;
+
+  // 3D or flat: the one predicate, asked of the state shown; while it lands, of its path.
+  const pathHoldsAngle = useMemo(
+    () => (sequence && cursorId !== null ? foldPathHoldsAngle(pathTo(foldStepTree(sequence.steps), cursorId)) : false),
+    [sequence, cursorId]
+  );
+  const landing = loading(cursor);
+  const shownPlaced = foldShowsPlaced(returned?.summary ?? cursor.summary, { holdsAngle: pathHoldsAngle, landing });
+  // A preview that went 3D stays 3D until the tool commits or is cancelled: the
+  // tool in hand, from the step on screen, while it has a step in flight. Only
+  // the landed preview sets it, never the step on screen it is folded from.
+  const [latch, setLatch] = useState(FOLD_PLACED_UNLATCHED);
+  const previewing = pending.status === 'idle' ? null : `${cursorId ?? ''}|${tool}`;
+  const latched = foldPlacedLatch(latch, returned !== null && foldShowsPlaced(returned.summary, NOT_LANDING), previewing);
+  if (latched.latch !== latch) setLatch(latched.latch);
+  const placed = shownPlaced || latched.held;
+  const placedScene = useKept(picture && isPlacedFoldScene(picture.scene) ? picture.scene : null, placed);
+  const shown = useMemo<FoldShownStep>(
+    () => ({
+      cursor: cursorId,
+      preview: returned ? { op: returned.request.op as FoldOp, rebase: returned.rebase ?? null } : null,
+      report: (returned ? returned.spatial : cursor.spatial) ?? null,
+    }),
+    [cursorId, returned, cursor.spatial]
+  );
   return {
     cursorId,
     summary: picture?.summary ?? summary,
@@ -177,5 +248,18 @@ export function useFoldStateView(): FoldStateView {
     picking: picking.prepared,
     pickingStatus: picking.status,
     index: tool === 'unfold-to' ? null : index,
+    placed,
+    placedScene,
+    flatShown: fresh !== null && !isPlacedFoldScene(fresh.scene),
+    placedShown: fresh !== null && isPlacedFoldScene(fresh.scene),
+    pictureless: returned === null && !landing,
+    shown,
   };
+}
+
+/** A value kept while `keep` holds and a fresh one is on its way: the last 3D scene, while the next 3D state loads. */
+function useKept<T>(fresh: T | null, keep: boolean): T | null {
+  const [kept, setKept] = useState<T | null>(fresh);
+  if (fresh !== null && fresh !== kept) setKept(fresh);
+  return fresh ?? (keep ? kept : null);
 }

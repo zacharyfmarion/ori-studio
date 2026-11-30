@@ -6860,7 +6860,16 @@
     "tools:fold.refusal.placedParent.title": "e84b73ded905",
     "tools:fold.refusal.tuckFlat.text": "21e9a97a4e81",
     "tools:fold.refusal.tuckFlat.title": "eb56fe41edf2",
-    "toasts:diagram.fold.placed": "03b27eb22a8b"
+    "toasts:diagram.fold.placed": "03b27eb22a8b",
+    "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
+    "panels:fold.canvas.view3d.facePaper": "8508a714e842",
+    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.menu": "869daf0a7c20",
+    "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
+    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
+    "panels:fold.canvas.view3d.top": "5d7ff318f955",
+    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -13723,7 +13732,16 @@
     "tools:fold.refusal.placedParent.title": "e84b73ded905",
     "tools:fold.refusal.tuckFlat.text": "21e9a97a4e81",
     "tools:fold.refusal.tuckFlat.title": "eb56fe41edf2",
-    "toasts:diagram.fold.placed": "03b27eb22a8b"
+    "toasts:diagram.fold.placed": "03b27eb22a8b",
+    "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
+    "panels:fold.canvas.view3d.facePaper": "8508a714e842",
+    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.menu": "869daf0a7c20",
+    "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
+    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
+    "panels:fold.canvas.view3d.top": "5d7ff318f955",
+    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -20588,7 +20606,16 @@
     "tools:fold.refusal.placedParent.title": "e84b73ded905",
     "tools:fold.refusal.tuckFlat.text": "21e9a97a4e81",
     "tools:fold.refusal.tuckFlat.title": "eb56fe41edf2",
-    "toasts:diagram.fold.placed": "03b27eb22a8b"
+    "toasts:diagram.fold.placed": "03b27eb22a8b",
+    "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
+    "panels:fold.canvas.view3d.facePaper": "8508a714e842",
+    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.menu": "869daf0a7c20",
+    "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
+    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
+    "panels:fold.canvas.view3d.top": "5d7ff318f955",
+    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27061,7 +27088,16 @@
     "tools:fold.refusal.placedParent.title": "e84b73ded905",
     "tools:fold.refusal.tuckFlat.text": "21e9a97a4e81",
     "tools:fold.refusal.tuckFlat.title": "eb56fe41edf2",
-    "toasts:diagram.fold.placed": "03b27eb22a8b"
+    "toasts:diagram.fold.placed": "03b27eb22a8b",
+    "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
+    "panels:fold.canvas.view3d.facePaper": "8508a714e842",
+    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.menu": "869daf0a7c20",
+    "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
+    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
+    "panels:fold.canvas.view3d.top": "5d7ff318f955",
+    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -33534,7 +33570,16 @@
     "tools:fold.refusal.placedParent.title": "e84b73ded905",
     "tools:fold.refusal.tuckFlat.text": "21e9a97a4e81",
     "tools:fold.refusal.tuckFlat.title": "eb56fe41edf2",
-    "toasts:diagram.fold.placed": "03b27eb22a8b"
+    "toasts:diagram.fold.placed": "03b27eb22a8b",
+    "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
+    "panels:fold.canvas.view3d.facePaper": "8508a714e842",
+    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.menu": "869daf0a7c20",
+    "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
+    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
+    "panels:fold.canvas.view3d.top": "5d7ff318f955",
+    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -40397,7 +40442,16 @@
     "tools:fold.refusal.placedParent.title": "e84b73ded905",
     "tools:fold.refusal.tuckFlat.text": "21e9a97a4e81",
     "tools:fold.refusal.tuckFlat.title": "eb56fe41edf2",
-    "toasts:diagram.fold.placed": "03b27eb22a8b"
+    "toasts:diagram.fold.placed": "03b27eb22a8b",
+    "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
+    "panels:fold.canvas.view3d.facePaper": "8508a714e842",
+    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.menu": "869daf0a7c20",
+    "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
+    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
+    "panels:fold.canvas.view3d.top": "5d7ff318f955",
+    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -47260,7 +47314,16 @@
     "tools:fold.refusal.placedParent.title": "e84b73ded905",
     "tools:fold.refusal.tuckFlat.text": "21e9a97a4e81",
     "tools:fold.refusal.tuckFlat.title": "eb56fe41edf2",
-    "toasts:diagram.fold.placed": "03b27eb22a8b"
+    "toasts:diagram.fold.placed": "03b27eb22a8b",
+    "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
+    "panels:fold.canvas.view3d.facePaper": "8508a714e842",
+    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.menu": "869daf0a7c20",
+    "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
+    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
+    "panels:fold.canvas.view3d.top": "5d7ff318f955",
+    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -53733,6 +53796,15 @@
     "tools:fold.refusal.placedParent.title": "e84b73ded905",
     "tools:fold.refusal.tuckFlat.text": "21e9a97a4e81",
     "tools:fold.refusal.tuckFlat.title": "eb56fe41edf2",
-    "toasts:diagram.fold.placed": "03b27eb22a8b"
+    "toasts:diagram.fold.placed": "03b27eb22a8b",
+    "panels:fold.canvas.foldedLabel3d": "f8e0052e13bf",
+    "panels:fold.canvas.view3d.facePaper": "8508a714e842",
+    "panels:fold.canvas.view3d.facePaperTitle": "5ae46be8c8d1",
+    "panels:fold.canvas.view3d.menu": "869daf0a7c20",
+    "panels:fold.canvas.view3d.reset": "ce89ae822e8b",
+    "panels:fold.canvas.view3d.resetTitle": "29055f7f4cae",
+    "panels:fold.canvas.view3d.top": "5d7ff318f955",
+    "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
+    "panels:fold.canvas.view3dUnavailable": "0e72dac308c8"
   }
 }

@@ -75,9 +75,13 @@ function withoutFlatCreases(scene: PaperScene): PaperScene {
  * camera"), so a turn-over takes a square sheet from x ∈ [0, 1] to [−1, 0]
  * and a quarter turn swings it round the corner. Shown as it is, either would
  * leave the camera on empty ground; shifted by `c − V(c)` for the sheet's
- * middle `c`, the model turns over in place, as paper does on a table.
+ * middle `c`, the model turns over in place, as paper does on a table. A 3D
+ * state's scene carries the same view, so its pane turns about the same point.
  */
-export function foldedDisplayOffset(scene: FoldScene, sheet: readonly (readonly [number, number])[]): Point {
+export function foldedDisplayOffset(
+  scene: Pick<FoldScene, 'view_transform'>,
+  sheet: readonly (readonly [number, number])[]
+): Point {
   const xs = sheet.map(([x]) => x);
   const ys = sheet.map(([, y]) => y);
   const middle = xs.length

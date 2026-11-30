@@ -51,6 +51,7 @@ const EXAMPLE_FILES = [
   'crimp-lines-meet-on-fold.osf',
   'chain-fish-base-outside-reverse.osf',
   'chain-tuck-turn-fold.osf',
+  'raise-flap-3d.osf',
 ];
 
 /**

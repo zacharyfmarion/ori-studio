@@ -1881,6 +1881,18 @@ export const ANALYTICS_EVENTS = {
   spatialSpreadChanged: 'spatial spread changed',
   foldFreeLineSnapChanged: 'fold free line snapping changed',
   /**
+   * The folded pane turned 3D: once each time it goes from flat to 3D,
+   * fired from the 3D view as it mounts (`useFold3dViewShownEvent`). No
+   * properties. Whether 3D states are reached at all.
+   */
+  fold3dViewShown: 'fold 3d view shown',
+  /**
+   * A 3D state on the folded pane was turned by dragging: once per drag that
+   * turned it, on release, as `folded figure orbited` is Edit's. No
+   * properties: an angle is a measured value about someone's model.
+   */
+  foldViewOrbited: 'fold view orbited',
+  /**
    * The Fold engine crashed and the session restarted it, or gave up: how
    * often, why, and whether the steps came back (`trackFoldEngine.ts`).
    */

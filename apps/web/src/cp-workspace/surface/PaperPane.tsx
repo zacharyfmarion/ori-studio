@@ -1,4 +1,4 @@
-import { useLayoutEffect, useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref, type PointerEvent } from 'react';
+import { useCallback, useLayoutEffect, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type PointerEvent } from 'react';
 import { syncHeldModifiersFromEvent } from '../../keyboard/heldModifiers';
 import type { Point } from '../../lib/geometry';
 import type { PaperScene } from '../../lib/paper/paperScene';
@@ -22,6 +22,7 @@ import {
   type CpSurfaceInset,
   type CpSurfaceView,
 } from './useCpSurface';
+import type { CpSurfaceOrbit } from './cpSurfaceInput';
 import styles from './PaperPane.module.css';
 
 const EMPTY_STROKES: StrokeGeometry = {
@@ -173,6 +174,45 @@ export interface PaperPaneProps<Hit> {
   markers?: Readonly<Record<`data-${string}`, string>>;
   /** The `surface` a renderer that fails to start is reported under. */
   errorSurface: string;
+  /**
+   * The surface's opt-in orbit mode (`useCpSurface`'s `orbit`): Fold's folded
+   * pane, whose 3D states turn under a drag. Fixed at mount whether there is
+   * one.
+   */
+  orbit?: () => CpSurfaceOrbit | null;
+  /**
+   * Handed the pane's canvas once it mounts, and null as it goes, to read
+   * from: where it is on screen, and where the pointer was over it. Never to
+   * style: a host that moves the picture uses {@link PaperPaneProps.picture}.
+   */
+  onCanvas?: (canvas: HTMLCanvasElement | null) => void;
+  /**
+   * A host that shows the drawn picture moved, frame by frame outside React:
+   * turned out of the page by a CSS transform, or faded (Fold's folded pane:
+   * the hand-off from 3D turns the flat picture with the camera, and the
+   * entry into 3D fades it out). The pane then shows a copy of its canvas on
+   * a layer of its own, and the canvas itself — where presses land, and what
+   * the camera and the pointer are measured against — stays where it is,
+   * unseen. Fixed at mount whether there is one.
+   */
+  picture?: PaperPanePictureHost;
+}
+
+/** How the drawn picture is shown moved: a CSS transform about the canvas's top-left corner, and an opacity. */
+export interface PaperPanePictureShown {
+  transform: string;
+  opacity: number;
+}
+
+/** A host that moves the drawn picture (see {@link PaperPaneProps.picture}). */
+export interface PaperPanePictureHost {
+  /** Told the camera of each frame the pane draws, before it draws it: what the host moves the picture by. */
+  onFrame: (frame: CpSurfacePaperFrame) => void;
+  /**
+   * Handed, once the pane mounts (null as it goes), what shows the picture
+   * moved, or as drawn (null). Cheap to call every frame.
+   */
+  bind: (show: ((shown: PaperPanePictureShown | null) => void) | null) => void;
 }
 
 const everyHit = () => true;
@@ -233,15 +273,47 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     testId,
     markers,
     errorSurface,
+    orbit,
+    onCanvas,
+    picture,
   } = props;
   const [view, setView] = useState<CpSurfaceView | null>(null);
+
+  // The drawn picture shown moved (`picture`): a copy of the canvas on a layer of its own, redrawn after each frame.
+  const pictureRef = useRef<HTMLCanvasElement | null>(null);
+  const surfaceRef = useRef<HTMLCanvasElement | null>(null);
+  const shownRef = useRef<PaperPanePictureShown | null>(null);
+  const copyPicture = useCallback(() => {
+    const copy = pictureRef.current;
+    const surface = surfaceRef.current;
+    if (!copy || !surface || !shownRef.current) return;
+    if (copy.width !== surface.width) copy.width = surface.width;
+    if (copy.height !== surface.height) copy.height = surface.height;
+    const context = copy.getContext('2d');
+    if (!context) return;
+    context.clearRect(0, 0, copy.width, copy.height);
+    context.drawImage(surface, 0, 0);
+  }, []);
+  const externalFrameOf = externalPaper?.onFrame;
+  const pictureFrameOf = picture?.onFrame;
+  const onPaperFrame = useMemo(
+    () =>
+      externalFrameOf && pictureFrameOf && externalFrameOf !== pictureFrameOf
+        ? (frame: CpSurfacePaperFrame) => {
+            externalFrameOf(frame);
+            pictureFrameOf(frame);
+          }
+        : (externalFrameOf ?? pictureFrameOf),
+    [externalFrameOf, pictureFrameOf]
+  );
 
   const { canvasRef, rendererRef, rendererGeneration, rendererStatus, hovered, dragging, render, controls } =
     useCpSurface<Hit>({
       modelToSvg,
       alpha: true,
       transparent: !!externalPaper,
-      onPaperFrame: externalPaper?.onFrame,
+      onPaperFrame,
+      ...(picture ? { onRendered: copyPicture } : {}),
       presentedPaperFrame: externalPaper?.presentedFrame,
       contentBounds,
       fitShare,
@@ -269,9 +341,50 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
       onViewChange: setView,
       onZoomPercentChange,
       errorSurface,
+      ...(orbit ? { orbit } : {}),
     });
 
   useImperativeHandle(ref, () => controls, [controls]);
+  useLayoutEffect(() => {
+    surfaceRef.current = canvasRef.current;
+  });
+  useLayoutEffect(() => {
+    if (!onCanvas) return;
+    onCanvas(canvasRef.current);
+    return () => onCanvas(null);
+  }, [onCanvas, canvasRef]);
+  // The picture shown moved, or as drawn: the copy turned and faded over the canvas, which goes unseen beneath.
+  const bindPicture = picture?.bind;
+  useLayoutEffect(() => {
+    if (!bindPicture) return;
+    const show = (shown: PaperPanePictureShown | null) => {
+      const copy = pictureRef.current;
+      const surface = canvasRef.current;
+      const layer = copy?.parentElement;
+      if (!copy || !surface || !layer) return;
+      const was = shownRef.current;
+      shownRef.current = shown;
+      if (!shown) {
+        if (!was) return;
+        delete layer.dataset.shown;
+        delete surface.dataset.pictureMoved;
+        copy.style.transform = '';
+        copy.style.opacity = '';
+        return;
+      }
+      copy.style.transform = shown.transform;
+      copy.style.opacity = String(shown.opacity);
+      if (was) return;
+      layer.dataset.shown = '';
+      surface.dataset.pictureMoved = '';
+      copyPicture();
+    };
+    bindPicture(show);
+    return () => {
+      show(null);
+      bindPicture(null);
+    };
+  }, [bindPicture, canvasRef, copyPicture]);
   const registerRedraw = externalPaper?.registerRedraw;
   useLayoutEffect(() => registerRedraw?.(render), [registerRedraw, render]);
 
@@ -345,6 +458,12 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
       }}
     >
       {externalPaper?.layer}
+      {picture && (
+        // Over an opaque canvas the copy carries its ground, and the canvas's ground shows where it no longer covers.
+        <div className={styles.picture} data-paper-picture="" data-ground={externalPaper ? undefined : ''} aria-hidden="true">
+          <canvas ref={pictureRef} className={styles.pictureCanvas} />
+        </div>
+      )}
       <canvas
         ref={canvasRef}
         className={styles.surface}

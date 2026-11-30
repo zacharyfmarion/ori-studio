@@ -212,3 +212,11 @@ export function trackFoldOrdersSearched(result: 'exhausted' | 'incomplete' | 'st
 export function trackFoldFreeLineSnapChanged(enabled: boolean): void {
   track(ANALYTICS_EVENTS.foldFreeLineSnapChanged, { state: enabled ? 'on' : 'off' });
 }
+
+/**
+ * A drag turned a 3D state on the folded pane: once per drag, on release, and
+ * only for one that left the click slop. No properties: never the angles.
+ */
+export function trackFoldViewOrbited(): void {
+  track(ANALYTICS_EVENTS.foldViewOrbited);
+}

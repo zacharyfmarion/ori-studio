@@ -12,6 +12,7 @@ import {
   type FoldToolId,
 } from '../tools/foldToolCatalog';
 import { foldCanvasVerbs } from './foldCanvasCommands';
+import { foldViewVerbs } from './placed/foldViewVerbs';
 
 /** Marks a pane of the Fold canvas: where Enter belongs to the canvas, which commits. */
 export const FOLD_PANE_ATTRIBUTE = 'data-fold-pane';
@@ -78,6 +79,13 @@ export function runFoldCanvasShortcut(id: FoldShortcutId, focus: Element | null)
       // to commit (still landing, or refused): let through, a chip's own
       // Enter would press it and put its flap back.
       return verbs.commit() || focusInFoldLayerPick(focus);
+    // The 3D views, while a 3D state is on screen; on a flat one, nothing to turn, and the key falls through.
+    case 'fold.topView':
+      return foldViewVerbs()?.topView() ?? false;
+    case 'fold.resetView':
+      return foldViewVerbs()?.resetView() ?? false;
+    case 'fold.facePaper':
+      return foldViewVerbs()?.facePaper() ?? false;
     default:
       // Another Fold surface's key: its own handler answers it.
       return false;

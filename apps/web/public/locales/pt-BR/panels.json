@@ -1986,11 +1986,22 @@
       "flatCreasesTitle": "Desenhar os vincos planos no papel: pré-vincos e dobras desfeitas",
       "folded": "Dobrado",
       "foldedLabel": "A forma dobrada. Clique em seus pontos e vincos para posicionar uma dobra; arraste para mover, role para dar zoom.",
+      "foldedLabel3d": "O modelo dobrado em 3D. Arraste para girá-lo, arraste com {{modifier}} ou com o botão do meio para movê-lo, role para dar zoom.",
       "spreadLayers": "Separar camadas",
       "spreadLayersTitle": "Separa as camadas dobradas, como um diagrama as desenha, neste passo e nos seguintes",
       "stepCreases": "Vincos do passo",
       "stepCreasesTitle": "Desenhar em negrito os vincos feitos pelo passo mostrado, como sua instrução",
-      "toolbar": "Visualização da dobra"
+      "toolbar": "Visualização da dobra",
+      "view3d": {
+        "facePaper": "Olhar este papel de frente",
+        "facePaperTitle": "Girar para olhar de frente o papel sob o ponteiro",
+        "menu": "Vista 3D",
+        "reset": "Redefinir vista",
+        "resetTitle": "Voltar à vista própria do passo, inclinada para a última aba levantada",
+        "top": "Vista de cima",
+        "topTitle": "Olhar o modelo de cima, como o passo o mostra"
+      },
+      "view3dUnavailable": "Este navegador não consegue desenhar o modelo em 3D"
     },
     "collapse": {
       "changed": "Há uma atualização disponível. Este passo ainda usa a versão salva do CP.",

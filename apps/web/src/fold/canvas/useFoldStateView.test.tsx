@@ -41,6 +41,7 @@ import {
   type InProcessFoldRuntime,
   type MemoryFoldDocument,
 } from '../session/foldSession.fixtures';
+import { foldTools } from '../tools/foldToolState';
 import { useFoldStateView, type FoldStateView } from './useFoldStateView';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,12 +49,18 @@ import { useFoldStateView, type FoldStateView } from './useFoldStateView';
 /** A fold raised part way, to 90°, read on the half it raises: it lands a 3D state. */
 const RAISE: FoldPlainOp = { ...valleyAt(0.5), angle: 90, on: [0.5, 0.75] };
 
-/** sheet → a → b, b's sibling c, which no longer folds, and d, which stands out of flat. */
+/**
+ * sheet → a → b, b's sibling c, which no longer folds, and d, which stands out
+ * of flat; after d, e, which the fake engine lands flat, and f, which no longer
+ * folds.
+ */
 const document = sequenceOf([
   step('a', null, valleyAt(0.5)),
   step('b', 'a', valleyAt(0.25)),
   step('c', 'a', { ...valleyAt(0.75), kind: 'mountain' }),
   step('d', 'a', RAISE),
+  step('e', 'd', valleyAt(0.2)),
+  step('f', 'd', { ...valleyAt(0.8), kind: 'mountain' }),
 ]);
 
 /** Every landmarks call the engine answers. */
@@ -87,6 +94,13 @@ function engine(): FoldEngineCalls {
     ...fake,
     apply: (state, op, choices) => raised(op, fake.apply(state, op, choices)),
     step: (state, op, choices) => raised(op, fake.step(state, op, choices)),
+    // A return to a 3D state lands a 3D state, as the bridge's does.
+    returnTo: (current, target, history) => {
+      const landed = fake.returnTo(current, target, history);
+      if (landed.status !== 'ok' || !placed.has(target)) return landed;
+      placed.add(landed.state);
+      return { ...landed, summary: spatial(landed.summary) };
+    },
     summary: (state) => (placed.has(state) ? spatial(fake.summary(state)) : fake.summary(state)),
     scene: (state) =>
       placed.has(state) ? diagonalStandingScene() : fake.trail(state)?.length === 1 ? squareScene() : diagonalHalfScene(),
@@ -242,6 +256,79 @@ describe('the Fold canvas’s state view', () => {
     expect(placedLandmarks.mock.calls.length).toBeGreaterThan(asked);
     expect(view()).toMatchObject({ scene: null, landmarks: null, index: null });
     expect(monitoring.reportError).not.toHaveBeenCalled();
+  });
+
+  it('is not 3D on a step that cannot have a picture, though its path holds an angle: no last 3D picture stays up', async () => {
+    await act(async () => {
+      moveTo('d');
+      await settle();
+    });
+    expect(view()).toMatchObject({ placed: true, placedShown: true, pictureless: false });
+    expect(view().placedScene).not.toBeNull();
+    await act(async () => {
+      moveTo('f');
+      await settle();
+    });
+    expect(view()).toMatchObject({ cursorId: 'f', placed: false, placedScene: null, scene: null, pictureless: true });
+  });
+
+  describe('Unfold to step’s preview (a sequence tool’s, shown in the step’s place)', () => {
+    const unfoldTo = (target: string | null) => {
+      const { nodes, cursor, sheet } = app.session!.store.getState();
+      const source = nodes.get(cursor!)!;
+      const targetNode = target === null ? sheet : nodes.get(target)!;
+      return {
+        kind: 'unfold-to' as const,
+        target,
+        source: { path: source.path!, state: source.fingerprint!, targetState: targetNode.fingerprint! },
+      };
+    };
+    const preview = async (target: string | null) => {
+      await act(async () => {
+        const landed = await app.session!.preview(unfoldTo(target));
+        expect(landed.status).toBe('landed');
+        await settle();
+      });
+    };
+
+    beforeEach(() => {
+      foldTools().store.setState({ tool: 'unfold-to' });
+    });
+    afterEach(() => {
+      foldTools().store.setState({ tool: 'valley' });
+    });
+
+    it('goes flat when the preview from a 3D step lands flat: the step on screen being 3D never holds the pane', async () => {
+      await act(async () => {
+        moveTo('d');
+        await settle();
+      });
+      expect(view().placed).toBe(true);
+      const from = seen.length;
+      await preview(null);
+      expect(view().shown?.preview?.op.kind).toBe('unfold-to');
+      expect(view()).toMatchObject({ placed: false, flatShown: true });
+      // While the preview was on its way the pane still showed the 3D step, and was 3D.
+      expect(seen.slice(from).some((shown) => shown.placed === true)).toBe(true);
+    });
+
+    it('stays 3D once a preview went 3D, past a flat one, until the tool cancels', async () => {
+      await act(async () => {
+        moveTo('e');
+        await settle();
+      });
+      expect(view().placed).toBe(false);
+      await preview('d');
+      expect(view()).toMatchObject({ placed: true, placedShown: true });
+      await preview(null);
+      // The flat answer is shown, and the pane stays 3D.
+      expect(view()).toMatchObject({ placed: true, flatShown: true });
+      await act(async () => {
+        app.session!.cancel();
+        await settle();
+      });
+      expect(view()).toMatchObject({ placed: false, flatShown: true });
+    });
   });
 
   it('asks a landed 3D preview’s landmarks ahead as any preview’s, reporting nothing', async () => {

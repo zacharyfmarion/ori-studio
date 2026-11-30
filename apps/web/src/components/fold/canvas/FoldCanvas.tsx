@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import type { CpSurfaceControls } from '../../../cp-workspace/surface/useCpSurface';
 import { ToolOptionLayer } from '../../../cp-workspace/toolOptions/ToolOptionLayer';
 import type { CpToolOptionWindow } from '../../../cp-workspace/toolOptions/toolOptionWindow';
-import { altModifierLabel } from '../../../lib/platform';
+import { altModifierLabel, primaryModifierLabel } from '../../../lib/platform';
 import { useFoldPaperStyle } from '../../../fold/sequence/useFoldPaperStyle';
 import { useIsCoarsePointerSurface } from '../../../platform/pointerSurface';
 import { useIsPhoneLayout } from '../../../platform/phoneLayout';
@@ -73,7 +73,14 @@ import { FoldPane } from './FoldPane';
 import { useFoldPhoneBarGroups } from './useFoldPhoneBarGroups';
 import { FoldViewportToolbar } from './FoldViewportToolbar';
 import { useFoldStepSpread, useFoldStepSpreadShown } from '../../../fold/sequence/useFoldStepSpread';
+import { useFoldPlacedPane } from '../../../fold/canvas/placed/useFoldPlacedPane';
+import { foldViewActions } from '../../../fold/canvas/placed/foldViewVerbs';
+import { SimulatorViewCube } from '../../../paper3d/orbit/viewCube/SimulatorViewCube';
+import { FoldViewCubeCorner } from './FoldViewCubeCorner';
 import styles from './FoldCanvas.module.css';
+
+/** No feedback over a pane: an order being chosen, or the model turning under a drag. */
+const NO_PANE_OVERLAY = { points: null, strokes: null };
 
 /**
  * The Fold workspace's canvas (plan D11, D13, D14): the folded form on the
@@ -117,7 +124,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const orderScene = importChoice ? (importPreview?.status === 'ready' ? importPreview.scene : importChoice.displayed ?? null) : resolvingOrder ? preview.landed?.scene ?? null : null;
   const inspection = useFoldOrderInspection(importChoice ? `import:${importChoice.opened.import}` : resolvingOrder ? preview.orderResolution?.key ?? null : null, orderScene);
   const importSpread = useFoldImportOrderUi((s) => s.spread);
-  const reveal = useFoldReveal(view.cursorId, stepSpread, !picking && !resolvingOrder && preview.action === null && preview.analysis === null);
+  // Adjust spread's drag is unavailable on a 3D state, where a plain drag turns the model (plan §2, D9, D17).
+  const reveal = useFoldReveal(view.cursorId, stepSpread, !picking && !resolvingOrder && preview.action === null && preview.analysis === null && view.placed !== true);
   const shownSpread = importChoice && view.cursorId === null ? importSpread : resolvingOrder ? stepSpread : restingSpread(reveal.shown, preview, picking);
   const paneSpread = useFoldPaneSpread(view, shownSpread, shownSpread ? foldedPreviewScene(preview, orderScene) : null);
   const { verbs, queued } = useFoldCanvasVerbs(session, tools, view, preview, paneSpread.index);
@@ -197,6 +205,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const sequenceId = useWorkspaceStore((state) => shownFoldSequence(state)?.document.id ?? 'blank');
   const sheetKey = summary ? summary.sheet.map(([x, y]) => `${x},${y}`).join(';') : 'none';
   const framingKey = `${sequenceId}:${sheetKey}`;
+  // A 3D state: the 3D paper core draws it, the orbit turns it, and the switch to and from 2D tweens (plan §2).
+  const placed = useFoldPlacedPane({ view, sequenceId, style, flatScene: paint.folded.scene, phone });
+  const viewActions = useMemo(() => (placed.verbs ? foldViewActions(t, placed.verbs) : []), [placed.verbs, t]);
 
   // --- The tool's feedback on each pane: a crimp's first line while its
   // second is located; a vertex fold's vertex and choices on the folded one
@@ -250,7 +261,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
         : { points: null, strokes: null },
     [inks, view.scene, view.marks, shownPicks, freeFrom, located, vertexMarks, creasePatternMarks, paneSpread.map, along, regions, swivelOffered]
   );
-  const foldedOverlay = useMemo(() => overlayFor('folded'), [overlayFor]);
+  // While a drag turns the model the folded pane's overlays hide, and come back once it settles.
+  const foldedOverlay = useMemo(() => (placed.orbiting ? () => NO_PANE_OVERLAY : overlayFor('folded')), [overlayFor, placed.orbiting]);
   const creaseOverlay = useMemo(() => overlayFor('crease-pattern', foldedEcho), [overlayFor, foldedEcho]);
 
   // --- The letters the step's sentence names its references by, on the folded pane.
@@ -367,18 +379,30 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
               spreadRenderer={paneSpread.renderer}
               spreadDisplay={display}
               preparing={paneSpread.status === 'preparing' || view.pickingStatus === 'preparing'}
-              scene={paint.folded.scene}
+              scene={placed.paperScene}
               ink={paint.folded.ink}
               tint={foldedTint}
-              offset={paint.folded.offset}
-              contentBounds={paneSpread.bounds ?? paint.folded.contentBounds}
-              keepInViewKey={shownSpread?.kind === 'connected' && !paneSpread.bounds ? null : paint.folded.keepInView}
-              keepInViewBounds={paneSpread.bounds ?? paint.folded.formBounds}
+              offset={placed.offset ?? paint.folded.offset}
+              contentBounds={placed.contentBounds ?? paneSpread.bounds ?? paint.folded.contentBounds}
+              keepInViewKey={placed.keepInViewKey ?? (shownSpread?.kind === 'connected' && !paneSpread.bounds ? null : paint.folded.keepInView)}
+              keepInViewBounds={placed.contentBounds ?? paneSpread.bounds ?? paint.folded.formBounds}
               hitTest={(at, radii) => verbs.hitTest('folded', at, radii)}
-              overlay={resolvingOrder ? () => ({ points: null, strokes: null }) : foldedOverlay}
+              overlay={resolvingOrder ? () => NO_PANE_OVERLAY : foldedOverlay}
               onHover={onFoldedHover}
               onZoomPercentChange={setZoomPercent}
-              layers={(camera) => (
+              onActivate={placed.settle}
+              placed={{
+                layer: placed.layer,
+                orbit: placed.orbit,
+                onCanvas: placed.onCanvas,
+                picture: placed.picture,
+                chrome: placed.cube && (
+                  <FoldViewCubeCorner>
+                    <SimulatorViewCube {...placed.cube} placement="bottom-left" />
+                  </FoldViewCubeCorner>
+                ),
+              }}
+              layers={placed.orbiting ? undefined : (camera) => (
                 <>
                   {(paneSpread.status === 'unavailable' || view.pickingStatus === 'error') && <ViewportStatusReadout>
                     {t('panels:fold.spread.unavailable', 'Spread unavailable for this state')}
@@ -401,10 +425,18 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
                   />
                 </>
               )}
-              ariaLabel={t(
-                'panels:fold.canvas.foldedLabel',
-                'The folded form. Click its points and creases to locate a fold; drag to pan, scroll to zoom.'
-              )}
+              ariaLabel={
+                placed.placed
+                  ? t(
+                      'panels:fold.canvas.foldedLabel3d',
+                      'The folded model in 3D. Drag to turn it, {{modifier}}-drag or middle-drag to pan, scroll to zoom.',
+                      { modifier: primaryModifierLabel() }
+                    )
+                  : t(
+                      'panels:fold.canvas.foldedLabel',
+                      'The folded form. Click its points and creases to locate a fold; drag to pan, scroll to zoom.'
+                    )
+              }
               {...paneProps}
             />
           )}
@@ -437,6 +469,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
           adjustSpread={reveal.action}
           phoneGroups={phoneGroups}
           sendToEdit={sendToEdit}
+          views={viewActions}
         />
       </div>
       {importChoice ? <FoldImportOrderChooser container={viewport} inspection={inspection} onFrame={setToolWindowFrame} /> : <FoldToolWindow inspection={inspection} resolution={preview.orderResolution} acceptOrder={verbs.acceptOrder} orderReady={!!preview.step && !!preview.landed && !preview.landing && !preview.refused && !session.readOnly} container={viewport} model={windowModel} tool={toolState.tool} keyLabel={keyLabel} onFrame={setToolWindowFrame} />}

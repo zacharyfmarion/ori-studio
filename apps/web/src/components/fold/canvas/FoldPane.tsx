@@ -4,14 +4,18 @@ import type { FoldLiveRenderer } from '../../../fold/canvas/foldRenderProtocol';
 import { FOLD_PANE_DISPLAY_DEFAULT, type FoldPaneDisplay } from '../../../fold/canvas/foldPaneScenes';
 import type { FoldRevealGesture } from '../../../fold/canvas/useFoldReveal';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
+import { FoldPlacedPaper } from './FoldPlacedPaper';
+import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
+import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
+import type { Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
 import { PoseLoading } from '../../paper/PoseLoading';
 import { ViewportStatusReadout } from '../../ui/ViewportStatusReadout';
-import { forwardRef, useCallback, useRef, useMemo, type ReactNode } from 'react';
+import { forwardRef, useCallback, useRef, useMemo, useState, type ReactNode } from 'react';
 import type { CpOverlayView } from '../../../cp-workspace/CreasePatternWebglCanvas';
 import type { FoldedSceneInk } from '../../../cp-workspace/adapters/cpFoldedToScene';
 import type { UserBounds } from '../../../cp-workspace/renderer/camera';
 import type { FillGeometry } from '../../../cp-workspace/renderer/types';
-import { PaperPane } from '../../../cp-workspace/surface/PaperPane';
+import { PaperPane, type PaperPanePictureHost } from '../../../cp-workspace/surface/PaperPane';
 import type { CpSurfaceControls, CpSurfaceInset } from '../../../cp-workspace/surface/useCpSurface';
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import type { PaperStyle } from '../../../lib/paper/paperStyle';
@@ -92,7 +96,25 @@ export interface FoldPaneProps {
   /** Layers drawn over the canvas through its camera: the fold's arrow, the root chooser. */
   layers?: (view: CpOverlayView) => ReactNode;
   ariaLabel: string;
+  /**
+   * The folded pane's 3D side (`useFoldPlacedPane`): the 3D paper as the
+   * pane's external layer while a 3D state is drawn, the pane's orbit mode,
+   * its canvas to read the pointer over, the flat picture moved (turned in
+   * the hand-off back to 2D, faded on the way in), and the chrome over it
+   * (the view cube). Fixed at mount whether there is one: only the folded
+   * pane has it.
+   */
+  placed?: {
+    layer: FoldPlacedLayer | null;
+    orbit: () => CpSurfaceOrbit | null;
+    onCanvas: (canvas: HTMLCanvasElement | null) => void;
+    picture: PaperPanePictureHost;
+    chrome?: ReactNode;
+  };
 }
+
+const NO_FRAME = () => null;
+const NO_REDRAW = () => () => undefined;
 
 /** A click takes what it hits, and bare paper takes nothing. */
 const takesPick = (hit: FoldHit) => hit.pick != null;
@@ -117,7 +139,7 @@ const takesPick = (hit: FoldHit) => hit.pick != null;
  */
 export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function FoldPane(props, ref) {
   const { pane, scene, style, ink = FOLD_INK, creases = null, tint = null, offset, inkKey,
-    spreadRenderer, spreadDisplay, preparing, revealGesture, ...surface } = props;
+    spreadRenderer, spreadDisplay, preparing, revealGesture, placed, ...surface } = props;
   const { t } = useTranslation();
   const redraw = useRef<() => void>(() => undefined);
   const afterPaint = useCallback(() => redraw.current(), []);
@@ -128,6 +150,23 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
   const paper = useFoldPaperRenderer(spreadRenderer ?? null, spreadDisplay ?? FOLD_PANE_DISPLAY_DEFAULT,
     offset ?? ORIGIN, style, ink, afterPaint);
   const blocked = preparing || (!!spreadRenderer && paper.status === 'preparing');
+  // A 3D state's paper is the 3D paper core's; else the spread worker's, when the layers are spread.
+  const placedLayer = placed?.layer ?? null;
+  const [placedStatus, setPlacedStatus] = useState<Folded3dMeshStatus>('idle');
+  const externalPaper = useMemo(
+    () =>
+      placedLayer
+        ? {
+            layer: <FoldPlacedPaper layer={placedLayer} onStatus={setPlacedStatus} />,
+            onFrame: placedLayer.onFrame,
+            presentedFrame: NO_FRAME,
+            registerRedraw: NO_REDRAW,
+          }
+        : spreadRenderer
+          ? { layer: <FoldPaperBitmap canvasRef={paper.bitmapRef} />, onFrame: paper.onFrame, presentedFrame: paper.presentedFrame, registerRedraw }
+          : undefined,
+    [placedLayer, spreadRenderer, paper.bitmapRef, paper.onFrame, paper.presentedFrame, registerRedraw]
+  );
   const dx = offset?.x ?? 0;
   const dy = offset?.y ?? 0;
   const modelToSvg = useMemo(
@@ -141,14 +180,16 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
       ref={ref}
       gesture={revealGesture}
       blocked={blocked}
-      externalPaper={spreadRenderer ? {
-        layer: <FoldPaperBitmap canvasRef={paper.bitmapRef} />,
-        onFrame: paper.onFrame, presentedFrame: paper.presentedFrame, registerRedraw,
-      } : undefined}
+      externalPaper={externalPaper}
+      {...(placed ? { orbit: placed.orbit, onCanvas: placed.onCanvas, picture: placed.picture } : {})}
       hitTest={(point, radii) => paper.canPick() ? surface.hitTest(point, radii) : null}
       status={<>
-        {blocked && <PoseLoading />}
-        {spreadRenderer && paper.status === 'error' && <ViewportStatusReadout>{t('panels:fold.spread.unavailable', 'Spread unavailable for this state')}</ViewportStatusReadout>}
+        {(blocked || (placedLayer && placedStatus === 'loading')) && <PoseLoading />}
+        {!placedLayer && spreadRenderer && paper.status === 'error' && <ViewportStatusReadout>{t('panels:fold.spread.unavailable', 'Spread unavailable for this state')}</ViewportStatusReadout>}
+        {placedLayer && placedStatus === 'error' && (
+          <ViewportStatusReadout>{t('panels:fold.canvas.view3dUnavailable', 'This browser cannot draw the model in 3D')}</ViewportStatusReadout>
+        )}
+        {placed?.chrome}
       </>}
       scene={scene}
       // The painter reads the 3D figure's surface when none is named.
