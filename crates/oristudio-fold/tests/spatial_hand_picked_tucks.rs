@@ -12,13 +12,14 @@
 //!   block that lands nowhere on the target and a target no order fits both
 //!   `tuck_infeasible`; with flat paper's fixes, except a `tuck_infeasible`'s
 //!   other targets, every one of which lands;
-//! - a target both land lands flat paper's state, bit for bit; one flat
-//!   paper's completion lands and the plane view's closed form cannot is
-//!   `tuck_infeasible` (pinned: 9 of 28);
+//! - a target both land lands flat paper's state, bit for bit but for the
+//!   root's placement, within 1e-12; one flat paper's completion lands and
+//!   the plane view's closed form cannot is `tuck_infeasible` (on macOS, 9
+//!   of 28; counts differ per platform, so they are not pinned);
 //! - the tuck's preview (`plane_tuck_analysis`) is refused where flat
 //!   paper's (`State::analyse_tuck_fold`) is, with its code, and moves what
 //!   the tuck lands moving, where the plain fold's analysis does not
-//!   always (pinned: 2 of 19).
+//!   always (on macOS, 2 of 19).
 //!
 //! On raised 3D parents, a target whose closed-form order a plane's order
 //! refuses (`plane_order`), or whose order crosses paper at a folded line
@@ -280,23 +281,26 @@ fn on_random_flat_states_read_in_3d_a_target_picked_by_hand_answers_as_flat_pape
         );
     }
     assert!(tally.fixes_landed > 0, "{tally:?}");
-    // Pinned: what the closed form, with no completion, cannot match. Of 28
-    // targets flat paper lands, 19 land here; the rest are
-    // `tuck_infeasible`, and so 24 refusals offer fewer or other targets
-    // than flat paper's. The preview closes as the plain fold's tuck
-    // closes, not by flat paper's bounded closure: 4 of 132 move another
-    // set than flat paper's. The plain fold's own analysis, which a preview
-    // of a tuck answered before, moves another set than the tuck lands in 2
-    // of the 19.
-    assert_eq!(tally.landed, 19, "{tally:?}");
-    assert_eq!(tally.closed_form_short, 9, "{tally:?}");
-    assert_eq!(tally.other_targets_differ, 24, "{tally:?}");
-    assert_eq!(
-        (tally.previews, tally.previews_differ),
-        (132, 4),
-        "{tally:?}"
+    // What the closed form, with no completion, cannot match: some targets
+    // flat paper lands are `tuck_infeasible` here (the plan's checklist item
+    // "A plane view's tuck completes"). The counts are not pinned, because
+    // the random sequences are drawn through floating-point geometry that
+    // rounds differently per platform, so Linux and macOS test different
+    // states (#706's CI). On macOS: of 28 targets flat paper lands, 19 land
+    // here and 9 are short; 24 refusals offer fewer or other targets; 4 of
+    // 132 previews move another set than flat paper's (the preview closes as
+    // the plain fold's tuck closes, not by flat paper's bounded closure); the
+    // plain fold's own analysis moves another set than the tuck lands in 2 of
+    // the 19. On Linux: 25 land, 7 short, 11 refusals differ, 6 of 108
+    // previews differ, 1 plain preview differs.
+    assert!(tally.landed > 0, "{tally:?}");
+    assert!(
+        tally.closed_form_short > 0,
+        "the plane view's tuck now completes: update the plan and this test: {tally:?}"
     );
-    assert_eq!(tally.plain_previews_differ, 2, "{tally:?}");
+    assert!(tally.previews > 0, "{tally:?}");
+    assert!(tally.previews_differ <= tally.previews, "{tally:?}");
+    assert!(tally.plain_previews_differ <= tally.landed, "{tally:?}");
 }
 
 /// The flat state of the digest campaign's seed 2, sequence 8, before its

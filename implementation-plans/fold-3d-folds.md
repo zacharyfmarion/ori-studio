@@ -829,8 +829,12 @@ hand; no CI job runs it, so it runs again before the final PR). Native
 platforms differ too: comparing a hand-picked tuck's landing with flat
 paper's, Linux's libm put the root's isometry 2e-16 from where macOS put it
 (#706's CI), so tests that compare the 3D path with flat paper's compare the
-root's placement within 1e-12 and everything else bit for bit; the flat
-equivalence campaign's "bit for bit" is macOS's, as it runs only locally.
+root's placement within 1e-12 and everything else bit for bit. The random
+sequences themselves are drawn through that geometry, so Linux tests other
+states than macOS (the same hand-picked-tuck comparison landed 25 targets
+on Linux, 19 on macOS): every campaign digest and "bit for bit" count in
+this plan is macOS's, as those run only locally, and a test that runs in
+CI over random sequences asserts properties, never counts.
 D12 carries a constraint the motion relies on: Edit's angle bar times the
 largest face (1.4 × 1e-7) must stay below TOL (1e-6), or crossings deeper
 than TOL could hide inside Edit's coplanar band.
