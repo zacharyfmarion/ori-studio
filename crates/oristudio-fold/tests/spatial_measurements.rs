@@ -764,6 +764,27 @@ fn may_sample(index: usize, counts: &Counts) -> bool {
     index.is_multiple_of(SAMPLE_EVERY) || near || counts.verdict() != "admitted"
 }
 
+/// The [`WORST`] largest values seen so far, smallest first. A state whose
+/// value enters them may be among the worst at the end, so its model is kept
+/// even when it is not near a budget; ties go to the earlier state, as the
+/// final sort's do.
+#[derive(Default)]
+struct Leaders(Vec<u64>);
+
+impl Leaders {
+    fn enters(&mut self, value: u64) -> bool {
+        if self.0.len() == WORST && value <= self.0[0] {
+            return false;
+        }
+        let at = self.0.partition_point(|&v| v < value);
+        self.0.insert(at, value);
+        if self.0.len() > WORST {
+            self.0.remove(0);
+        }
+        true
+    }
+}
+
 /// The census over both campaigns, `sequences` per seed: printed, and the
 /// sample written to `sink`.
 fn census(sequences: u64, sink: &mut Sink) {
@@ -771,6 +792,7 @@ fn census(sequences: u64, sink: &mut Sink) {
     let mut models: HashMap<usize, Folded3dRenderModel> = HashMap::new();
     let mut aux_pieces = 0usize;
     let mut scene_total = 0.0;
+    let (mut pair_leaders, mut work_leaders) = (Leaders::default(), Leaders::default());
     let mut measure = |campaign: &'static str,
                        flat_at: Option<(u64, u64, usize)>,
                        label: String,
@@ -788,7 +810,10 @@ fn census(sequences: u64, sink: &mut Sink) {
         aux_pieces += block.aux_lines.faces.len();
         let counts = counts(&block.render);
         let index = all.len();
-        if may_sample(index, &counts) {
+        // `|`, not `||`: both leaders see every admitted state.
+        let leads = counts.verdict() == "admitted"
+            && (pair_leaders.enters(counts.pairs) | work_leaders.enters(counts.mask_work));
+        if may_sample(index, &counts) || leads {
             models.insert(index, block.render);
         }
         all.push(Measured {
