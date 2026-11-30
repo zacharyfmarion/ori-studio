@@ -101,6 +101,7 @@ export function foldWindowPreview(
     ...(queued ? { queued } : {}),
     ...(preview.orderResolution?.waiting && !preview.orderResolution.active ? { searching: true } : {}),
     ...(preview.extent?.state.status === 'incomplete' ? { incomplete: true } : {}),
+    ...(preview.angle ? { angle: preview.angle } : {}),
   };
 }
 

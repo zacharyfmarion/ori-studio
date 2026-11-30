@@ -32,7 +32,17 @@ import {
   foldActionQuery,
 } from '../session/foldStateQueries';
 import type { FoldSessionSurface } from '../session/useFoldSession';
-import { axiomLineOfPicks, locate, buildFoldStep, type FoldStepBuild } from '../tools/foldStepBuilder';
+import {
+  axiomLineOfPicks,
+  buildFoldStep,
+  foldAngleDefault,
+  locate,
+  type FoldAngleAlong,
+  type FoldStepBuild,
+} from '../tools/foldStepBuilder';
+import { foldAngleReach, foldBlockerOf } from '../tools/foldAngleReach';
+import type { FoldAngleWindowView } from '../tools/foldAngleWindow';
+import { useFoldAngleReach } from './useFoldAngleReach';
 import { isFoldKind, isSinkTool, isVertexTool, usesLineMode } from '../tools/foldToolCatalog';
 import { locatesWithLineModes } from '../tools/vertex/vertexInputs';
 import { storedLine } from '../tools/vertex/vertexStep';
@@ -43,6 +53,7 @@ import {
   foldToolInputKey,
   foldToolLineKey,
   picksAlongLine,
+  takesFoldAngle,
   type FoldResolvedSeed,
   type FoldSeededToolState,
   type FoldToolState,
@@ -92,8 +103,28 @@ export interface FoldExtentPreview {
   along: { folded: FoldAlongLine; creasePattern: FoldAlongLine };
 }
 
+/**
+ * A located valley's or mountain's fold angle (`implementation-plans/fold-3d-folds.md`,
+ * "Setting the angle"): the row's value, what the fold is along, and what its
+ * reach offers.
+ */
+export interface FoldAnglePreview {
+  /** The tools' angle, or the default (`foldAngleDefault`). */
+  value: number;
+  along: FoldAngleAlong;
+  /** What the reach offers, what is in the way named; null while it is asked, or where the engine gave none. */
+  reach: FoldAngleWindowView['reach'];
+  /** The reach is still being asked. */
+  asking: boolean;
+}
+
+/** The angle a fold's reach is asked at: any short of flat, so the op names its reference face as an angled one does. */
+const REACH_ANGLE = 90;
+
 /** Everything the canvas knows of the fold the tools describe, tier by tier (plan D14). */
 export interface FoldToolPreview {
+  /** A located valley's or mountain's fold angle; null for any other fold, and before the line is located. */
+  angle?: FoldAnglePreview | null;
   pleatLines?: FoldCrimpLines | null;
   /**
    * The line the picks locate for a construction of the line modes' own
@@ -314,6 +345,22 @@ export function useFoldToolPreview(
     () => (along ? foldExtentState(tools.extent, tools.extentPicks, pinchLength) : WHOLE),
     [along, tools.extent, tools.extentPicks, pinchLength]
   );
+  // --- A valley's or mountain's reach each way, once per located line: the
+  // Fold angle row's range, its detents and what is in the way. Asked of the
+  // fold as it stores an angle (with its reference face), whatever the row
+  // shows, since the query sets the angle aside.
+  const angled = takesFoldAngle(seeded.tool) && !tools.override;
+  const reachOp = useMemo(() => {
+    if (!index || !angled || findingSeed || !takesFoldAngle(seeded.tool)) return null;
+    const built = buildFoldStep(
+      { kind: seeded.tool, lineMode: seeded.lineMode, picks: seeded.picks, candidate, swapped: seeded.swapped, seed: seeded.seed, precreaseDirection: seeded.precreaseDirection, angle: REACH_ANGLE },
+      index
+    );
+    return built.status === 'built' && (built.op.kind === 'valley' || built.op.kind === 'mountain') ? built.op : null;
+  }, [index, angled, findingSeed, seeded.tool, seeded.lineMode, seeded.picks, candidate, seeded.swapped, seeded.seed, seeded.precreaseDirection]);
+  const reachAnswer = useFoldAngleReach(session, reachOp);
+  const reached = reachAnswer?.status === 'reached' ? reachAnswer.reached : null;
+  const standing = reached?.standing?.angle ?? null;
   const plainBuild = useMemo<FoldStepBuild>(() => {
     if (index && seeded.tool === 'pleat') return buildPleatStep({ ...seeded, candidate, secondCandidate }, index);
     if (!index || !isFoldKind(seeded.tool)) return { status: 'unlocated' };
@@ -327,10 +374,26 @@ export function useFoldToolPreview(
         seed: seeded.seed,
         precreaseDirection: seeded.precreaseDirection,
         ...(extentState.status === 'ready' ? { extent: extentState.extent } : {}),
+        ...(takesFoldAngle(seeded.tool) ? { angle: seeded.angle, standing } : {}),
       },
       index
     );
-  }, [index, seeded, candidate, secondCandidate, extentState]);
+  }, [index, seeded, candidate, secondCandidate, extentState, standing]);
+  const placedScene = view.placedScene ?? null;
+  const angle = useMemo<FoldAnglePreview | null>(() => {
+    if (!angled || plainBuild.status !== 'built' || !plainBuild.along) return null;
+    const offer = reached && reachOp ? foldAngleReach(reached, reachOp) : null;
+    // What is in the way is named on the state on screen, whose faces the reach names.
+    const scene = view.placed ? placedScene : null;
+    return {
+      value: seeded.angle ?? foldAngleDefault(plainBuild.along, standing),
+      along: plainBuild.along,
+      reach: offer
+        ? { ...offer, below: foldBlockerOf(offer.below, scene), above: foldBlockerOf(offer.above, scene) }
+        : null,
+      asking: reachAnswer === null,
+    };
+  }, [angled, plainBuild, seeded.angle, standing, reached, reachOp, reachAnswer, view.placed, placedScene]);
   // While its points are still being clicked, the whole line's build stands
   // in for it: what moves and the layers at the line are the whole
   // precrease's (the engine marks through the same layers), but nothing is
@@ -644,6 +707,7 @@ export function useFoldToolPreview(
   const held = !settled && (step !== null || stepComing) && answered !== null && answered.line === toolLine ? answered.answer : null;
 
   return {
+    angle,
     pleatLines: pleatDrawing,
     locatedLine,
     // Collapse's orders are its own ‹ n of m ›, chosen in the same chooser.

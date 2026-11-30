@@ -406,7 +406,7 @@ describe('SliderRow', () => {
     act(() => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(onCommit).toHaveBeenCalledExactlyOnceWith(0.55);
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(0.55, 'slider');
     // Let go, it shows its value again: the caller's, which here never took the commit.
     expect(readout()).toBe('0.80');
     // A drag that ends where it began hands nothing over.
@@ -423,6 +423,162 @@ describe('SliderRow', () => {
       <SliderRow label="Weight" min={0} max={2} step={0.1} value={0.7} onChange={() => {}} />
     );
     expect(view.querySelector('[data-field-readout]')?.textContent).toBe('0.7');
+  });
+
+  describe('with a range, detents and an exact readout (the Fold angle)', () => {
+    const angleRow = (props: Partial<Parameters<typeof SliderRow>[0]> & { onCommit: (value: number, input: 'slider' | 'typed') => void }) => (
+      <SliderRow
+        label="Fold angle"
+        min={0}
+        max={180}
+        value={90}
+        bigStep={15}
+        range={{ from: 1, to: 134.9999999 }}
+        blocked={{ above: 'The base is in the way' }}
+        detents={[{ value: 0 }, { value: 45 }, { value: 90 }, { value: 135 }, { value: 180 }, { value: 134.9999999, strong: true, title: 'Until it touches' }]}
+        format={(value) => `${Number(value.toFixed(2))}°`}
+        exact={{ label: 'Exact fold angle', title: 'Type an exact angle', text: (value) => String(Number(value.toFixed(2))) }}
+        {...props}
+      />
+    );
+    const slider = (view: HTMLElement) => {
+      const input = view.querySelector<HTMLInputElement>('input[type="range"]');
+      if (!input) throw new Error('no slider');
+      return input;
+    };
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    const move = (input: HTMLInputElement, value: string) =>
+      act(() => {
+        setter?.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const release = (input: HTMLInputElement) =>
+      act(() => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+    it('draws a track only where a value may go, and past it a hairline whose hover says why', () => {
+      const view = render(angleRow({ onCommit: vi.fn() }));
+      expect(view.querySelector('[data-slider-track]')).not.toBeNull();
+      const above = view.querySelector('[data-slider-blocked="above"]');
+      expect(above?.getAttribute('title')).toBe('The base is in the way');
+      // From 1°: below it is no paper in the way, but no turn either — a hairline with no words.
+      expect(view.querySelector('[data-slider-blocked="below"]')?.getAttribute('title')).toBeNull();
+      // Ticks only inside the range and off its ends: 45°, 90° and the touch angle, which is strong.
+      const ticks = [...view.querySelectorAll('[data-slider-detent]')].map((tick) => tick.getAttribute('data-slider-detent'));
+      expect(ticks).toEqual(['45', '90', '134.9999999']);
+      expect(view.querySelector('[data-slider-detent="134.9999999"]')?.hasAttribute('data-strong')).toBe(true);
+      expect(view.querySelector('[data-slider-detent="134.9999999"]')?.getAttribute('title')).toBe('Until it touches');
+    });
+
+    it('clamps a drag past the range, and End, to where it stops', () => {
+      const onCommit = vi.fn();
+      const view = render(angleRow({ onCommit }));
+      const input = slider(view);
+      move(input, '170');
+      expect(view.querySelector('[data-slider-exact]')?.textContent).toBe('135°');
+      release(input);
+      expect(onCommit).toHaveBeenLastCalledWith(134.9999999, 'slider');
+      // A keyboard End is the native input's max, clamped the same way.
+      move(input, '180');
+      release(input);
+      expect(onCommit).toHaveBeenLastCalledWith(134.9999999, 'slider');
+      move(input, '0');
+      release(input);
+      expect(onCommit).toHaveBeenLastCalledWith(1, 'slider');
+    });
+
+    it('snaps a drag to a detent near it, but lets a key step past one', () => {
+      const onCommit = vi.fn();
+      const view = render(angleRow({ onCommit }));
+      const input = slider(view);
+      act(() => {
+        input.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      });
+      move(input, '47');
+      expect(view.querySelector('[data-slider-exact]')?.textContent).toBe('45°');
+      move(input, '132');
+      expect(view.querySelector('[data-slider-exact]')?.textContent).toBe('135°');
+      release(input);
+      expect(onCommit).toHaveBeenLastCalledWith(134.9999999, 'slider');
+      // A key step after the drag: exact, no snap.
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      });
+      move(input, '91');
+      release(input);
+      expect(onCommit).toHaveBeenLastCalledWith(91, 'slider');
+    });
+
+    it('steps 15° with Shift and an arrow, clamped, and hands Enter on the slider to its caller', () => {
+      const onCommit = vi.fn();
+      const onEnter = vi.fn();
+      const view = render(angleRow({ onCommit, onEnter }));
+      const input = slider(view);
+      const key = (init: KeyboardEventInit) => {
+        const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+        act(() => {
+          input.dispatchEvent(event);
+        });
+        return event;
+      };
+      expect(key({ key: 'ArrowRight', shiftKey: true }).defaultPrevented).toBe(true);
+      expect(onCommit).toHaveBeenLastCalledWith(105, 'slider');
+      key({ key: 'ArrowLeft', shiftKey: true });
+      expect(onCommit).toHaveBeenLastCalledWith(75, 'slider');
+      rerender(angleRow({ onCommit, onEnter, value: 130 }));
+      key({ key: 'ArrowUp', shiftKey: true });
+      expect(onCommit).toHaveBeenLastCalledWith(134.9999999, 'slider');
+      expect(key({ key: 'Enter' }).defaultPrevented).toBe(true);
+      expect(onEnter).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the readout into a field of its own size, the value selected; Enter sets it clamped, Escape puts it back', () => {
+      const onCommit = vi.fn();
+      const view = render(angleRow({ onCommit }));
+      const readout = () => view.querySelector<HTMLElement>('[data-slider-exact]');
+      expect(readout()?.tagName).toBe('BUTTON');
+      expect(readout()?.getAttribute('title')).toBe('Type an exact angle');
+      const box = readout()?.className;
+      act(() => readout()?.click());
+      const field = view.querySelector<HTMLInputElement>('[data-slider-exact="field"]');
+      if (!field) throw new Error('no field');
+      // The same box as the readout: nothing in the row moves.
+      expect(field.className).toBe(box);
+      expect(field.value).toBe('90');
+      expect(document.activeElement).toBe(field);
+      expect([field.selectionStart, field.selectionEnd]).toEqual([0, 2]);
+      const type = (text: string) =>
+        act(() => {
+          setter?.call(field, text);
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+      type('150');
+      act(() => {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      // Past the range, clamped as a drag is; the slider takes focus, where Enter commits.
+      expect(onCommit).toHaveBeenLastCalledWith(134.9999999, 'typed');
+      expect(readout()?.tagName).toBe('BUTTON');
+      expect(document.activeElement).toBe(slider(view));
+      act(() => readout()?.click());
+      const again = view.querySelector<HTMLInputElement>('[data-slider-exact="field"]');
+      if (!again) throw new Error('no field');
+      act(() => {
+        setter?.call(again, '12.5');
+        again.dispatchEvent(new Event('input', { bubbles: true }));
+        again.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(onCommit).toHaveBeenCalledTimes(1);
+      expect(readout()?.textContent).toBe('90°');
+    });
+
+    it('keeps today\'s markup for a row with none of them', () => {
+      const view = render(<SliderRow label="Opacity" min={0} max={100} value={50} onChange={() => {}} />);
+      expect(view.querySelector('[data-slider-rail]')).toBeNull();
+      expect(view.querySelector('[data-slider-exact]')).toBeNull();
+      expect(view.querySelector('[data-field-readout] [data-min]')?.getAttribute('data-max')).toBe('100');
+    });
   });
 
   it('sizes its readout by both ends, in the row\'s format, and reads only the value', () => {

@@ -22,6 +22,7 @@ import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldEngineCrimpTuckCalls } from '../engine/foldEngineCrimpTuckCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { createFoldEngineVertexCalls } from '../engine/foldEngineSquashCalls';
+import { createFoldEngineReachCalls } from '../engine/foldEngineReachCalls';
 import type { FoldSession } from '../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { selectFoldCursorNode } from '../session/foldSessionState';
@@ -74,6 +75,8 @@ export async function foldFlowBridge() {
       ...compound,
       ...createFoldEngineCrimpTuckCalls(engine),
       ...createFoldEngineVertexCalls(engine),
+      // The fold angle row's reach, as `foldSequenceWorker` composes it.
+      ...createFoldEngineReachCalls(engine),
       swivelReach: (state: number, ask: FoldSwivelReachAsk) => swivelReach((op) => compound.compoundAnalysis(state, op), ask),
     } as FoldEngineCalls;
   };

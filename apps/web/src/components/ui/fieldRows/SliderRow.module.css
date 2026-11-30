@@ -29,3 +29,119 @@
   content: attr(data-max);
   visibility: hidden;
 }
+
+/* A slider that draws its own track (a range, detents): the input's own track
+   is transparent and the parts below lie under it, placed where the thumb's
+   centre is — half a thumb in from each end. `--at`, `--from` and `--to` are
+   fractions of the slider's whole range. */
+.rail {
+  --thumb: 14px;
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 20px;
+}
+
+.input {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+}
+
+.hairline,
+.track,
+.fill,
+.tick {
+  position: absolute;
+  top: 50%;
+  pointer-events: none;
+}
+
+/* Past the values it may take, the slider is a hairline. */
+.hairline {
+  left: calc(var(--thumb) / 2);
+  right: calc(var(--thumb) / 2);
+  height: 1px;
+  background: var(--border-subtle);
+  transform: translateY(-50%);
+}
+
+.track,
+.fill {
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--from));
+  width: calc((100% - var(--thumb)) * (var(--to) - var(--from)));
+  height: 5px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+}
+
+.track {
+  background: var(--border-subtle);
+}
+
+.fill {
+  background: var(--accent-primary);
+}
+
+.tick {
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at));
+  width: 1px;
+  height: 9px;
+  background: var(--text-muted);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+/* The detent that matters most: where the paper first meets paper. */
+.tick[data-strong] {
+  width: 2px;
+  height: 13px;
+  background: var(--text-secondary);
+}
+
+/* Over the hairline, above the input: a press there does nothing, and the
+   hover says why. */
+.blocked {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  cursor: not-allowed;
+}
+
+/* The exact readout, a button, and the field it opens: one box, so opening
+   it moves nothing in the row. Wide enough for "179.99°". */
+.exact {
+  box-sizing: border-box;
+  width: calc(7ch + 10px);
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+button.exact {
+  cursor: text;
+}
+
+button.exact:hover:not(:disabled) {
+  border-color: var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+button.exact:disabled {
+  cursor: default;
+}
+
+input.exact {
+  border-color: var(--accent-primary);
+  background: var(--bg-surface);
+  outline: none;
+}

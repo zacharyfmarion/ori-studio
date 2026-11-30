@@ -255,6 +255,17 @@ export interface FoldToolState {
    */
   otherEnd?: FoldSwivelOtherEndTaken;
   override: FoldToolOverride | null;
+  /**
+   * A valley's or mountain's fold angle in degrees, as the Fold angle row set
+   * it (`implementation-plans/fold-3d-folds.md`, "Setting the angle"): how far
+   * a fold along a line turns its paper, or the angle a crease is set to;
+   * null for the default, today's fold. One-shot: let go with the line, after
+   * a commit and on Escape, so a forgotten angle never makes the next fold 3D;
+   * kept from Valley to Mountain, which fold the same line.
+   */
+  angle: number | null;
+  /** Which part of the row set `angle` — the slider, or the exact field — for analytics; null with the default. Asks for nothing. */
+  angleInput: 'slider' | 'typed' | null;
   divide: FoldDivideSettings;
   /** The flap the pointer is over in the layer picker or the chips, which the canvas lights. */
   hoveredFlap: number | null;
@@ -340,6 +351,8 @@ export const FOLD_TOOL_INITIAL: FoldToolState = {
   swivelTarget: 'crease',
   swivelInput: FOLD_SWIVEL_INPUT_DEFAULT,
   override: null,
+  angle: null,
+  angleInput: null,
   divide: FOLD_DIVIDE_DEFAULT,
   hoveredFlap: null,
   compound: FOLD_COMPOUND_CHOICES_INITIAL,
@@ -369,6 +382,8 @@ function located(state: FoldToolState): FoldToolState {
     swapped: false,
     seed: FOLD_TOP_FLAP,
     override: null,
+    angle: null,
+    angleInput: null,
     hoveredFlap: null,
     compound: FOLD_COMPOUND_CHOICES_INITIAL,
     collapsePicks: [],
@@ -450,18 +465,25 @@ export function swivelMeetingLine(state: Pick<FoldToolState, 'tool' | 'takenLine
  */
 export function foldToolInputKey(state: FoldToolState): string {
   // A rebuild by its step alone: the op it held is the store's to check, and may be long.
-  const { hoveredFlap: _hovered, freeLineSnap: _snap, rebuild, ...input } = state;
+  const { hoveredFlap: _hovered, freeLineSnap: _snap, angleInput: _input, rebuild, ...input } = state;
   return JSON.stringify({ ...input, rebuild: rebuild?.id ?? null });
 }
 
 /**
  * The fold's line as the tools hold it, as a key: their input
- * (`foldToolInputKey`) but the seed and a compound fold's choices — what a
- * flap picked or unpicked, or another kind, opening or order, leaves alone.
+ * (`foldToolInputKey`) but the seed, a compound fold's choices and the fold
+ * angle — what a flap picked or unpicked, another kind, opening or order, or
+ * the angle moved, leaves alone, so the layers and the last answer stay on
+ * screen while the next is asked.
  */
 export function foldToolLineKey(state: FoldToolState): string {
-  const { seed: _seed, compound: _compound, ...line } = state;
-  return foldToolInputKey({ ...line, seed: FOLD_TOOL_INITIAL.seed, compound: FOLD_TOOL_INITIAL.compound });
+  const { seed: _seed, compound: _compound, angle: _angle, ...line } = state;
+  return foldToolInputKey({ ...line, seed: FOLD_TOOL_INITIAL.seed, compound: FOLD_TOOL_INITIAL.compound, angle: null });
+}
+
+/** The tools whose fold the Fold angle sets: a valley and a mountain. */
+export function takesFoldAngle(tool: FoldToolId): tool is 'valley' | 'mountain' {
+  return tool === 'valley' || tool === 'mountain';
 }
 
 /** Toolbar construction changes follow the line currently being drawn. */
@@ -552,6 +574,8 @@ export interface FoldTools {
   /** Let go of the last point clicked along the line; whether there was one. Escape's first rung. */
   unpickAlong(): boolean;
   setOverride(override: FoldToolOverride | null): void;
+  /** A valley's or mountain's fold angle, in degrees, and which part of the row set it; null for the default. */
+  setAngle(angle: number | null, input?: 'slider' | 'typed'): void;
   setDivide(divide: Partial<FoldDivideSettings>): void;
   setHoveredFlap(flap: number | null): void;
   // A compound fold's choices, one block per family.
@@ -706,6 +730,8 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
             picks: state.picks.length > clicks ? state.picks.slice(0, clicks) : state.picks,
             override: sinkKinds ? state.override : null,
             compound: anotherTip(state.compound),
+            // Valley and Mountain take the same angle; every other fold none.
+            ...(takesFoldAngle(tool) && takesFoldAngle(state.tool) ? {} : { angle: null, angleInput: null }),
           };
         }
         // A tool held for one step remembers the tool it was taken up from, to
@@ -790,7 +816,9 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     },
 
     clear() {
-      set((state) => (hasToolInput(state) || state.seed.scope !== 'top' || state.swapped ? restart(state) : state));
+      set((state) =>
+        hasToolInput(state) || state.seed.scope !== 'top' || state.swapped || state.angle !== null ? restart(state) : state
+      );
     },
 
     swapSide() {
@@ -815,9 +843,11 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
         ...state,
         [line === 'second' ? 'secondRoot' : 'root']: ((((line === 'second' ? state.secondRoot ?? 0 : state.root) + delta) % count) + count) % count,
         swapped: false,
-        // Another root is another line: points clicked along this one are off it.
+        // Another root is another line: points clicked along this one are off it, and its angle is its own.
         extentPicks: [],
         override: null,
+        angle: null,
+        angleInput: null,
         compound: anotherTip(state.compound),
       }));
     },
@@ -862,6 +892,14 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
 
     setOverride(override) {
       set((state) => ({ ...state, override }));
+    },
+
+    setAngle(angle, input = 'slider') {
+      set((state) =>
+        state.angle === angle && state.angleInput === (angle === null ? null : input)
+          ? state
+          : { ...state, angle, angleInput: angle === null ? null : input }
+      );
     },
 
     setDivide(divide) {

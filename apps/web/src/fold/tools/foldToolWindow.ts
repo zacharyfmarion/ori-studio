@@ -108,6 +108,13 @@ import {
   type FoldVertexWindowView,
 } from './vertex/vertexToolWindow';
 import {
+  blockedEverywhere,
+  blockerWords,
+  foldAngleControl,
+  type FoldAngleControl,
+  type FoldAngleWindowView,
+} from './foldAngleWindow';
+import {
   foldRefusalNotice,
   neededFlaps,
   sectionFlapNames,
@@ -161,6 +168,8 @@ export interface FoldPreview {
   searching?: boolean;
   /** A precrease of part of its line whose points along it are still to be clicked: nothing to commit yet. */
   incomplete?: boolean;
+  /** A valley's or mountain's fold angle and what its reach offers (`FoldAngleWindowView`). */
+  angle?: FoldAngleWindowView;
 }
 
 export interface FoldToolWindowView extends FoldToolsView {
@@ -248,6 +257,10 @@ export interface FoldToolWindowVerbs
   stepPocket?: (delta: number) => void;
   /** How much of its line a precrease creases (`tools/precrease`). */
   setExtent?: (mode: FoldExtentMode) => void;
+  /** A valley's or mountain's fold angle, set by the row: dragged and let go, stepped, or typed. */
+  setFoldAngle?: (angle: number, input: 'slider' | 'typed') => void;
+  /** The row's value under a drag, for the folded pane's picture; null once it is let go. */
+  dragFoldAngle?: (angle: number | null) => void;
   /** How far and which way Rotate turns the model (`tools/rotate`). */
   setRotation?: (rotation: TurnRotation) => void;
   // The sequence tools'.
@@ -388,6 +401,8 @@ export interface FoldToolWindowModel {
   sink?: FoldSinkControls;
   /** How much of its line a precrease creases (`tools/precrease`); absent for every other tool. */
   extent?: FoldKindChoice<FoldExtentMode> | null;
+  /** A valley's or mountain's fold angle, in Extent's slot once the line is located; absent for every other tool and while locating. */
+  foldAngle?: FoldAngleControl | null;
   /** Rotate's amount, exact angle and direction (`tools/rotate`); absent for every other tool. */
   rotate?: FoldRotateControls;
   /** The step a sequence tool acts toward: Unfold to step's target, Repeat's first step (its last is Repeat's own, `repeat.end`). */
@@ -759,10 +774,13 @@ function toolWindow(
     };
   }
 
+  const foldAngle = kind !== 'precrease' && preview.angle ? foldAngleControl(t, preview.angle, verbs, readOnly) : null;
+  // A fold blocked at every angle: its refusal names what is in the way.
+  const inTheWay = kind !== 'precrease' ? blockedEverywhere(preview.angle) : null;
   return {
     phase: 'preview',
     title,
-    meta: settingsMeta(t, extent ? 4 : 3),
+    meta: settingsMeta(t, extent || foldAngle ? 4 : 3),
     instructions: previewInstructions(t, kind, host, preview, extentView, action),
     lineMode: null,
     kind: {
@@ -792,12 +810,14 @@ function toolWindow(
             ...sectionFlapNames(preview.section),
             ...(extentView ? { extent: { mode: extentView.mode, allLayers: preview.seed === 'all' } } : {}),
             ...(preview.movingPoint ? { movingPoint: true } : {}),
+            ...(inTheWay ? { inTheWay: blockerWords(t, inTheWay) } : {}),
           },
           verbs
         )
       : null,
     divide: null,
     ...(extent ? { extent } : {}),
+    ...(foldAngle ? { foldAngle } : {}),
     footer: {
       cancel: {
         label: t('tools:fold.window.cancel', 'Cancel'),
