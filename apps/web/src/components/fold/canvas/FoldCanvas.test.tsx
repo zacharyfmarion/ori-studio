@@ -68,15 +68,64 @@ vi.mock("../../../fold/session/useFoldSession", () => ({
   useFoldStateQuery: () => null,
 }));
 
-/** Whether each render offers Adjust spread's drag (`useFoldReveal`'s `enabled`), the real hook answering. */
-const reveal = vi.hoisted(() => ({ enabled: [] as boolean[] }));
+/**
+ * Whether each render offers Adjust spread's drag (`useFoldReveal`'s
+ * `enabled`), the real hook answering; the spread it shows set by a test (the
+ * step's spread, which the session-less harness has none of).
+ */
+const reveal = vi.hoisted(() => ({ enabled: [] as boolean[], shown: null as unknown }));
 vi.mock("../../../fold/canvas/useFoldReveal", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../fold/canvas/useFoldReveal")>();
   return {
     ...actual,
     useFoldReveal: (...args: Parameters<typeof actual.useFoldReveal>) => {
       reveal.enabled.push(args[2]);
-      return actual.useFoldReveal(...args);
+      const real = actual.useFoldReveal(...args);
+      return reveal.shown ? { ...real, shown: reveal.shown as typeof real.shown } : real;
+    },
+  };
+});
+
+/** A fold located, laid over the tools' preview when a test sets one: the worker-less session locates none. */
+const toolPreview = vi.hoisted(() => ({ action: null as unknown }));
+vi.mock("../../../fold/canvas/useFoldToolPreview", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../fold/canvas/useFoldToolPreview")>();
+  return {
+    ...actual,
+    useFoldToolPreview: (...args: Parameters<typeof actual.useFoldToolPreview>) => {
+      const real = actual.useFoldToolPreview(...args);
+      return toolPreview.action ? { ...real, action: toolPreview.action as typeof real.action } : real;
+    },
+  };
+});
+
+/**
+ * The folded pane's picture laid over the posed preview's answer when a test
+ * sets one: a fold short of flat's posed result, or a flat state the latch
+ * keeps 3D, over whatever state the tools pick on.
+ */
+const posedPicture = vi.hoisted(() => ({ posed: false, turned: false }));
+vi.mock("../../../fold/canvas/placed/useFoldPosedPreview", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../fold/canvas/placed/useFoldPosedPreview")>();
+  return {
+    ...actual,
+    useFoldPosedPreview: (...args: Parameters<typeof actual.useFoldPosedPreview>) => {
+      const real = actual.useFoldPosedPreview(...args);
+      const { posed, turned } = posedPicture;
+      return posed || turned ? { ...real, view: { ...real.view, placed: true }, anchor: null, posed, turned } : real;
+    },
+  };
+});
+
+/** What the canvas hands the fold's arrow and letters layer each render, the real layer drawing it. */
+const actionLayers = vi.hoisted(() => [] as Record<string, unknown>[]);
+vi.mock("./FoldActionLayer", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./FoldActionLayer")>();
+  return {
+    ...actual,
+    FoldActionLayer: (props: Parameters<typeof actual.FoldActionLayer>[0]) => {
+      actionLayers.push(props as unknown as Record<string, unknown>);
+      return actual.FoldActionLayer(props);
     },
   };
 });
@@ -267,6 +316,12 @@ afterEach(() => {
   stateView.placed = false;
   landed3d.placed = false;
   reveal.enabled.length = 0;
+  reveal.shown = null;
+  toolPreview.action = null;
+  posedPicture.posed = false;
+  posedPicture.turned = false;
+  actionLayers.length = 0;
+  foldTools().clear();
   placedSpread.status = null;
   paneLayers.drawn = false;
   placed3d.picking = null;
@@ -377,6 +432,77 @@ describe("the Fold canvas on a 3D state", () => {
     host?.remove();
     placedSpread.status = "unavailable";
     expect(readout(mount())).toBe(true);
+  });
+});
+
+/** A point pick on the flat sheet, the first of Axiom 2's. */
+const POINT_PICK = { kind: "point", provenance: "vertex", sheet: [0, 0], mark: null, scene: { x: 0, y: 0 } } as const;
+/** A valley located: the flat frame's line and grip, and no plane (a flat state's picture). */
+const LOCATED = {
+  kind: "fold",
+  direction: "valley",
+  line: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }],
+  spans: [],
+  moving: [0],
+  grip: { at: { x: 0.5, y: 0.75 }, image: { x: 0.5, y: 0.25 }, hidden_at: 0, hidden_image: null },
+};
+/** The last props the fold's arrow and letters layer was handed. */
+const lastActionLayer = () => actionLayers.at(-1)!;
+
+describe("the Fold canvas's spread and arrow on a 3D picture", () => {
+  it("draws a 3D state at the step's spread at rest, and unspread once a pick is in hand or a fold located, as the flat pane (#713)", async () => {
+    const { DEFAULT_FOLD_CONNECTED_SPREAD } = await import("../../../fold/document/foldSpreadDefaults");
+    const { foldPlacedSpreadAmount } = await import("../../../fold/canvas/placed/foldPlacedSpread");
+    const spread = foldPlacedSpreadAmount(DEFAULT_FOLD_CONNECTED_SPREAD);
+    expect(spread).toBeGreaterThan(0);
+    stateView.placed = true;
+    reveal.shown = DEFAULT_FOLD_CONNECTED_SPREAD;
+    mount();
+    expect(placed3d.paneInputs.at(-1)).toMatchObject({ spread });
+    // A pick in hand: the 3D pane draws the rest pose, so what is located lies on the paper as it is drawn.
+    act(() => {
+      expect(foldTools().pick(POINT_PICK)).toBe(true);
+    });
+    expect(foldTools().store.getState().picks).toHaveLength(1);
+    expect(placed3d.paneInputs.at(-1)).toMatchObject({ spread: 0 });
+    act(() => foldTools().clear());
+    expect(placed3d.paneInputs.at(-1)).toMatchObject({ spread });
+    // A fold located, its line and tint on screen: at rest too.
+    act(() => root?.unmount());
+    host?.remove();
+    toolPreview.action = LOCATED;
+    mount();
+    expect(placed3d.paneInputs.at(-1)).toMatchObject({ spread: 0 });
+  });
+
+  it("hands the arrow layer the 3D picture's arrow over a flat state's fold short of flat, never the flat frame's, and no letters", () => {
+    paneLayers.drawn = true;
+    toolPreview.action = LOCATED;
+    // A flat state, its fold located: the layer draws the flat frame's arrow and the letters.
+    mount();
+    expect(lastActionLayer().action).toBe(LOCATED);
+    expect(lastActionLayer().placed).toBeUndefined();
+    expect(lastActionLayer().letters).toBeInstanceOf(Array);
+    expect(host?.querySelector("[data-fold-action]")).not.toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    // Its posed result on screen, the tools still on the flat state: the arrow is the 3D picture's (none until its
+    // frame is drawn), the flat one nowhere, and the letters, placed in the flat frame, are not drawn over it.
+    posedPicture.posed = true;
+    mount();
+    expect(lastActionLayer().placed).toBeNull();
+    expect(lastActionLayer().letters).toBeUndefined();
+    expect(host?.querySelector("[data-fold-action]")).toBeNull();
+  });
+
+  it("draws neither the flat frame's arrow nor letters over a flat state the latch keeps 3D", () => {
+    paneLayers.drawn = true;
+    toolPreview.action = LOCATED;
+    posedPicture.turned = true;
+    mount();
+    expect(lastActionLayer().placed).toBeNull();
+    expect(lastActionLayer().letters).toBeUndefined();
+    expect(host?.querySelector("[data-fold-action]")).toBeNull();
   });
 });
 
