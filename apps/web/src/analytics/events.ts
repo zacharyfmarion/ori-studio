@@ -78,6 +78,13 @@ export type FoldStepVia = 'axiom' | 'crease' | 'free';
 export type FoldStepExtent = 'whole' | 'segment' | 'pinch';
 
 /**
+ * Which layers a Fold precrease creased (`precrease_layers`, since
+ * 2026-11-30): every layer its seed carries, as every precrease before then
+ * did, or only the layers the folder chose and those the line joins to them.
+ */
+export type FoldStepPrecreaseLayers = 'carried' | 'chosen';
+
+/**
  * Which end of a Fold pleat moved (`pleat_end`, since 2026-11-18): the end
  * beyond its valley line, the default, or beyond its mountain line (Swap).
  */

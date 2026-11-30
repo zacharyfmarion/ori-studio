@@ -19,11 +19,12 @@ function RowTag({ row }: { row: FoldSectionRow }) {
       {row.tag}
     </span>
   );
-  if (!row.lockedReason || !row.tag) return tag;
+  const reason = row.lockedReason ?? row.unavailableReason;
+  if (!reason || !row.tag) return tag;
   return (
     <Tooltip>
       <TooltipTrigger asChild>{tag}</TooltipTrigger>
-      <TooltipContent>{row.lockedReason}</TooltipContent>
+      <TooltipContent>{reason}</TooltipContent>
     </Tooltip>
   );
 }
@@ -33,7 +34,9 @@ function RowTag({ row }: { row: FoldSectionRow }) {
  * layer on the moving side, top to bottom, each a bar where it meets the
  * line, with brackets where a bend joins two rows and its flap's name at the
  * side. Picking a row picks its flap — every row of that flap with it — which
- * is what the seed names (D6).
+ * is what the seed names (D6); for a precrease (`model.picks: 'layers'`) it
+ * picks the row's own layer, and a row the line does not cross is not
+ * offered.
  *
  * Keyboard: ↑ / ↓ move between the rows, Home and End to the ends, Space
  * picks or unpicks the row's flap. The listbox owns those keys while it has
@@ -46,11 +49,14 @@ export function FoldCrossSectionPicker({
   model,
   disabled = false,
   onToggle,
+  onToggleLayer,
   onHover,
 }: {
   model: FoldSectionPickerModel;
   disabled?: boolean;
   onToggle: (flap: number) => void;
+  /** A row's own layer picked or unpicked, by its index among the section's rows (`model.picks: 'layers'`). */
+  onToggleLayer?: (row: number) => void;
   onHover?: (flap: number | null) => void;
 }) {
   const { t } = useTranslation();
@@ -60,9 +66,12 @@ export function FoldCrossSectionPicker({
   // The tab stop: the row last moved to, else the first picked, else the top.
   const stop = focused !== null && focused < model.rows.length ? focused : Math.max(0, firstPicked);
 
-  // A flap the fold cannot land without stays picked.
+  // A flap the fold cannot land without stays picked; a layer a precrease
+  // cannot crease is not offered.
   const toggle = (row: FoldSectionRow | undefined) => {
-    if (row && !disabled && !row.locked) onToggle(row.flap);
+    if (!row || disabled || row.locked || row.unavailableReason) return;
+    if (model.picks === 'layers' && onToggleLayer) onToggleLayer(row.index);
+    else onToggle(row.flap);
   };
 
   const moveTo = (index: number) => {
@@ -122,13 +131,14 @@ export function FoldCrossSectionPicker({
               role="option"
               aria-label={row.label}
               aria-selected={row.state === 'picked'}
-              aria-disabled={disabled || row.locked || undefined}
+              aria-disabled={disabled || row.locked || row.unavailableReason !== null || undefined}
               tabIndex={index === stop ? 0 : -1}
               className={styles.row}
               data-state={row.state}
               data-needed={row.needed || undefined}
               data-unordered={row.unordered || undefined}
               data-locked={row.locked || undefined}
+              data-unavailable={row.unavailableReason !== null || undefined}
               onClick={() => {
                 setFocused(index);
                 toggle(row);

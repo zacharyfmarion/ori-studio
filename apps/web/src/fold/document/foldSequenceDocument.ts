@@ -232,13 +232,30 @@ export interface FoldPlainOp extends FoldAlongLine {
 /**
  * Fold and unfold: the creases are left flat, remembering their letters.
  * With an `extent`, only part of the line is creased ({@link FoldPrecreaseExtent}).
+ *
+ * Which layers it creases:
+ *
+ * - without `layers`, every layer a fold of its seed would carry: the seed's
+ *   flaps and every ply joined to them on the moving side, round a tip or
+ *   across a cover — as every precrease before chosen layers did;
+ * - with `layers: 'chosen'`, only the layers its seed names, and those the
+ *   line joins to them where it crosses a fold or a crease within the extent.
+ *   A flaps seed's points then name layers (the one each lies on, joined
+ *   across flat creases), a depth seed the top layers at its point, `all`
+ *   every layer the line crosses. A build before it reads a key it does not
+ *   know and locks the step, as for the swivel's `otherEnd`.
  */
 export interface FoldPrecreaseOp extends FoldAlongLine {
   kind: 'precrease';
   direction: FoldDirection;
   /** Part of the line only: a segment or a pinch. Absent for the whole line. */
   extent?: FoldPrecreaseExtent;
+  /** Only the layers the seed names: written only then. */
+  layers?: FoldPrecreaseLayers;
 }
+
+/** Which layers a precrease creases, when not every layer its seed carries. */
+export type FoldPrecreaseLayers = 'chosen';
 
 /**
  * A point input, as an axiom's point slot takes one: a sheet point, or a

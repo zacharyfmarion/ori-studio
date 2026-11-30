@@ -11,14 +11,15 @@ import type { Rgba } from '../../cp-workspace/renderer/types';
 import type { CpToolOptionBounds } from '../../cp-workspace/toolOptions/toolOptionWindow';
 import type { Point } from '../../lib/geometry';
 import { FOLD_SWIVEL_KINDS, isVertexOp } from '../document/foldSequenceDocument';
-import type { FoldFlap, FoldLetter, FoldScene } from '../engine/foldEngineWire';
+import type { FoldCrossSection, FoldFlap, FoldLetter, FoldScene } from '../engine/foldEngineWire';
+import { choosesLayers, chosenRows, extentStretch, offeredRows } from '../tools/precrease/precreaseLayers';
 import type { FoldPendingCreases } from './foldPaneScenes';
 import type { FoldCrimpLines } from '../tools/crimp/crimpStep';
 import { sameFlap } from '../tools/crossSection';
 import { lineAcrossPaper } from '../tools/foldStepBuilder';
 import type { FoldPickIndex } from './foldPicking';
 import { lineModeInput } from '../tools/foldToolRegistry';
-import type { FoldPreview } from '../tools/foldToolWindow';
+import type { FoldPreview, FoldPreviewLayers } from '../tools/foldToolWindow';
 import type { FoldReverseWindowView } from '../tools/reverse/reverseToolWindow';
 import { pocketNames } from '../tools/sink/sinkStep';
 import type { FoldSinkWindowView } from '../tools/sink/sinkToolWindow';
@@ -54,10 +55,12 @@ export function foldWindowPreview(
   tools: FoldToolState,
   preview: FoldToolPreview,
   interval: number | null = null,
-  queued = false
+  queued = false,
+  sheetScale: number | null = null
 ): FoldPreview | null {
   if (!isLocated(tools)) return null;
   const section = preview.section;
+  const layers = tools.tool === 'precrease' && section ? precreaseLayersPreview(tools, preview, section, sheetScale) : null;
   const flaps = section?.flaps ?? [];
   // What the step asks for, which is the seed it was built with — the
   // tools', the default top flap resolved — or, along a fold being
@@ -101,7 +104,36 @@ export function foldWindowPreview(
     ...(queued ? { queued } : {}),
     ...(preview.orderResolution?.waiting && !preview.orderResolution.active ? { searching: true } : {}),
     ...(preview.extent?.state.status === 'incomplete' ? { incomplete: true } : {}),
+    ...(layers ? { layers } : {}),
   };
+}
+
+/**
+ * A precrease's rows as its Layers section reads them
+ * (`precrease/precreaseLayers`): which the line crosses — within the extent,
+ * once its points are in — and, once the tools choose layers, the rows chosen
+ * and every row the engine creases. `sheetScale` is the scene's units per
+ * sheet unit, which sizes a pinch along the line; without it a pinch offers
+ * every row the line crosses.
+ */
+export function precreaseLayersPreview(
+  tools: FoldToolState,
+  preview: FoldToolPreview,
+  section: FoldCrossSection,
+  sheetScale: number | null
+): FoldPreviewLayers {
+  const op = preview.step?.op;
+  const extent = op?.kind === 'precrease' ? op.extent : undefined;
+  const [first, second] = tools.extentPicks.map((pick) => pick.scene);
+  const stretch =
+    extent?.kind === 'segment' && first && second
+      ? extentStretch(section, { kind: 'segment', from: first, to: second })
+      : extent?.kind === 'pinch' && first && sheetScale !== null
+        ? extentStretch(section, { kind: 'pinch', at: first, length: extent.length * sheetScale })
+        : null;
+  const chosen = choosesLayers(tools.tool, tools.seed);
+  const rows = chosen ? chosenRows(section, tools.seed, preview.analysis?.moving ?? null) : { chosen: [], creased: [] };
+  return { offered: offeredRows(section, stretch), ...rows };
 }
 
 /** A partial precrease's line and points as one pane's overlay draws them (`FoldPaneOverlayInput.along`). */

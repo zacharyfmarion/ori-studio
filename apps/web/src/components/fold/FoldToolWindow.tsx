@@ -492,6 +492,7 @@ export function FoldToolWindow({
               model={layers.picker}
               disabled={layers.disabled}
               onToggle={layers.toggle}
+              {...(layers.toggleLayer ? { onToggleLayer: layers.toggleLayer } : {})}
               onHover={layers.hover}
             />
           ) : (

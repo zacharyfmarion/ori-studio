@@ -299,7 +299,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       freeLineSnap: toolState.freeLineSnap,
       readOnly,
       picks: toolState.picks.length,
-      preview: foldWindowPreview(toolState, preview, woven.interval, queued),
+      preview: foldWindowPreview(toolState, preview, woven.interval, queued, view.scene?.sheet ?? null),
       divide: { settings: toolState.divide, marks: marksHere },
       ...(reverseView ? { reverse: reverseView } : {}),
       secondLineMode: toolState.secondLineMode,

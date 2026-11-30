@@ -657,6 +657,14 @@
         "neither": "Aucun type de pli inversé ne convient ici : aucun empilement des couches ne permet à la pointe de tourner. Déplacez la ligne, ou inversez d’autres rabats.",
         "text": "Aucun empilement des couches ne permet ici à la pointe de tourner de ce côté. L’autre type de pli inversé conviendra peut-être."
       },
+      "layerNotCrossed": {
+        "text": "Une couche choisie ne croise pas la ligne ici : elle ne peut pas être marquée. Choisissez seulement des couches que la ligne croise.",
+        "title": "La ligne manque une couche"
+      },
+      "layersJoined": {
+        "text": "La ligne croise un pli qui relie ces couches à d’autres : le marquage s’y prolonge. Choisissez aussi ces couches.",
+        "title": "D’autres couches seraient marquées"
+      },
       "markOffSheet": {
         "text": "Une partie du repère se trouverait hors de la feuille. Cliquez ses points le long de la ligne, à l’intérieur du papier.",
         "title": "Le repère sortirait du papier"
@@ -835,6 +843,7 @@
     "section": {
       "label": "Couches sur la ligne de pli, de haut en bas",
       "labelWoven": "Couches sur la ligne de pli sous le pointeur, de haut en bas",
+      "notCrossed": "La ligne ne croise pas cette couche ici : elle ne peut pas être marquée.",
       "row": "Couche {{layer}}, {{flap}}",
       "rowAdded": "Couche {{layer}}, {{flap}}, bouge avec le pli",
       "rowAddedBeside": "Couche {{layer}}, {{flap}}, bouge avec le pli, à côté de la couche {{above}}",
@@ -1311,6 +1320,10 @@
       "layersMoving_other": "{{moving}} sur {{count}} couches bougent",
       "lineMode": "Placer la ligne",
       "movingSide": "Côté qui bouge",
+      "precreaseLayersHelp": "Cliquez sur des couches pour ne marquer qu’elles. Les couches qu’un crochet relie sur la ligne sont marquées ensemble.",
+      "precreaseLayersHelpTouch": "Touchez des couches pour ne marquer qu’elles. Les couches qu’un crochet relie sur la ligne sont marquées ensemble.",
+      "precreaseLayersHelpWoven": "Ces couches s’entrecroisent : la pile affichée est celle sous le pointeur. Cliquez sur des couches pour ne marquer qu’elles.",
+      "precreaseLayersHelpWovenTouch": "Ces couches s’entrecroisent : la pile affichée est celle de l’endroit où vous avez touché la ligne en dernier. Touchez des couches pour ne marquer qu’elles.",
       "settings_one": "{{count}} réglage",
       "settings_many": "{{count}} réglages",
       "settings_other": "{{count}} réglages",

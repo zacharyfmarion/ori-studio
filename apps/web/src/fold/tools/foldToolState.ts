@@ -78,12 +78,28 @@ function wrappedOpening(index: number, delta: number, count: number): number {
  * moving point picked on the CP (`reverseMaterialSeed`), or every layer on
  * the stretch of a free or Axiom 1 line drawn between its picks
  * (`reverseSegmentSeed`).
+ *
+ * A precrease may instead choose layers (`layers`): the rows of the section
+ * picked, each as the engine named it, which a precrease through chosen
+ * layers creases alone (`tools/precrease/precreaseLayers`). So does a depth
+ * picked for a precrease; its default, the top flap, stays the carried one.
  */
 export type FoldToolSeed =
   | { scope: 'top' }
   | { scope: 'all' }
   | { scope: 'flaps'; flaps: readonly FoldFlap[] }
-  | { scope: 'depth'; at: SheetPoint; scene: Point; choice: number };
+  | { scope: 'depth'; at: SheetPoint; scene: Point; choice: number }
+  | { scope: 'layers'; layers: readonly FoldLayer[] };
+
+/**
+ * A layer at the line, as the section names it (`FoldCrossSectionRow`): its
+ * faces, so a new section of the same line finds it again, and the sheet
+ * point a step names it by.
+ */
+export interface FoldLayer {
+  faces: readonly number[];
+  witness: SheetPoint;
+}
 
 /** A seed a step can be built with: the default resolved to named flaps, or every layer. */
 export type FoldResolvedSeed = Exclude<FoldToolSeed, { scope: 'top' }>;

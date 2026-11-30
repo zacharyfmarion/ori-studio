@@ -657,6 +657,14 @@
         "neither": "Aquí no cabe ningún tipo de pliegue invertido: ninguna forma de apilar las capas deja girar la punta. Mueve la línea o invierte otras solapas.",
         "text": "Ninguna forma de apilar las capas deja que la punta gire hacia este lado aquí. Puede que el otro tipo de pliegue invertido encaje."
       },
+      "layerNotCrossed": {
+        "text": "Una capa elegida no cruza la línea aquí, así que no se puede marcar. Elige solo capas que la línea cruce.",
+        "title": "La línea no cruza una capa"
+      },
+      "layersJoined": {
+        "text": "La línea cruza un pliegue que une estas capas con otras, así que la marca sigue en ellas. Elige también esas capas.",
+        "title": "Se marcarían más capas"
+      },
       "markOffSheet": {
         "text": "Parte de la marca quedaría fuera de la hoja. Haz clic en sus puntos a lo largo de la línea, dentro del papel.",
         "title": "La marca saldría del papel"
@@ -835,6 +843,7 @@
     "section": {
       "label": "Capas en la línea de pliegue, de arriba abajo",
       "labelWoven": "Capas en la línea de pliegue bajo el puntero, de arriba abajo",
+      "notCrossed": "La línea no cruza esta capa aquí, así que no se puede marcar.",
       "row": "Capa {{layer}}, {{flap}}",
       "rowAdded": "Capa {{layer}}, {{flap}}, se mueve con el pliegue",
       "rowAddedBeside": "Capa {{layer}}, {{flap}}, se mueve con el pliegue, junto a la capa {{above}}",
@@ -1311,6 +1320,10 @@
       "layersMoving_other": "Se mueven {{moving}} de {{count}} capas",
       "lineMode": "Situar la línea",
       "movingSide": "Lado que se mueve",
+      "precreaseLayersHelp": "Haz clic en capas para marcar solo esas. Las capas que un corchete une en la línea se marcan juntas.",
+      "precreaseLayersHelpTouch": "Toca capas para marcar solo esas. Las capas que un corchete une en la línea se marcan juntas.",
+      "precreaseLayersHelpWoven": "Estas capas se entrelazan, así que se muestra la pila que hay bajo el puntero. Haz clic en capas para marcar solo esas.",
+      "precreaseLayersHelpWovenTouch": "Estas capas se entrelazan, así que se muestra la pila donde tocaste la línea por última vez. Toca capas para marcar solo esas.",
       "settings_one": "{{count}} ajuste",
       "settings_many": "{{count}} ajustes",
       "settings_other": "{{count}} ajustes",

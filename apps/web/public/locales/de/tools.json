@@ -637,6 +637,14 @@
         "neither": "Hier passt keine Art von Gegenbruch: Bei keiner Stapelung der Lagen kann die Spitze umschlagen. Verschiebe die Linie oder kehre andere Laschen um.",
         "text": "Bei keiner Stapelung der Lagen kann die Spitze hier in diese Richtung umschlagen. Die andere Art von Gegenbruch passt vielleicht."
       },
+      "layerNotCrossed": {
+        "text": "Eine gewählte Lage kreuzt die Linie hier nicht und kann daher nicht vorgefaltet werden. Wähle nur Lagen, die die Linie kreuzt.",
+        "title": "Die Linie verfehlt eine Lage"
+      },
+      "layersJoined": {
+        "text": "Die Linie kreuzt eine Faltung, die diese Lagen mit anderen verbindet, daher läuft die Falte in sie weiter. Wähle diese Lagen ebenfalls.",
+        "title": "Weitere Lagen würden vorgefaltet"
+      },
       "markOffSheet": {
         "text": "Ein Teil der Markierung läge außerhalb des Blatts. Klicke ihre Punkte entlang der Linie innerhalb des Papiers an.",
         "title": "Die Markierung würde das Papier verlassen"
@@ -814,6 +822,7 @@
     "section": {
       "label": "Lagen an der Faltlinie, von oben nach unten",
       "labelWoven": "Lagen an der Faltlinie unter dem Zeiger, von oben nach unten",
+      "notCrossed": "Die Linie kreuzt diese Lage hier nicht, daher kann sie nicht vorgefaltet werden.",
       "row": "Lage {{layer}}, {{flap}}",
       "rowAdded": "Lage {{layer}}, {{flap}}, wird mitgefaltet",
       "rowAddedBeside": "Lage {{layer}}, {{flap}}, wird mitgefaltet, neben Lage {{above}}",
@@ -1284,6 +1293,10 @@
       "layersMoving_other": "{{moving}} von {{count}} Lagen bewegen sich",
       "lineMode": "Linie bestimmen",
       "movingSide": "Bewegte Seite",
+      "precreaseLayersHelp": "Klicke auf Lagen, um nur sie vorzufalten. Lagen, die eine Klammer an der Linie verbindet, werden zusammen vorgefaltet.",
+      "precreaseLayersHelpTouch": "Tippe auf Lagen, um nur sie vorzufalten. Lagen, die eine Klammer an der Linie verbindet, werden zusammen vorgefaltet.",
+      "precreaseLayersHelpWoven": "Diese Lagen sind ineinander verflochten, daher wird der Stapel unter dem Zeiger gezeigt. Klicke auf Lagen, um nur sie vorzufalten.",
+      "precreaseLayersHelpWovenTouch": "Diese Lagen sind ineinander verflochten, daher wird der Stapel dort gezeigt, wo du die Linie zuletzt berührt hast. Tippe auf Lagen, um nur sie vorzufalten.",
       "settings_one": "{{count}} Einstellung",
       "settings_other": "{{count}} Einstellungen",
       "snapFreeLine": "An Punkten einrasten",

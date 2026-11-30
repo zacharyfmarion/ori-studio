@@ -67,6 +67,7 @@ import {
 import { lineModeAxiom, type FoldKind, type FoldLineModeId, type FoldSecondLineModeId } from './foldToolCatalog';
 import { inSlotOrder, lineModeInput } from './foldToolRegistry';
 import type { FoldResolvedSeed } from './foldToolState';
+import { choosesLayers } from './precrease/precreaseLayers';
 
 /** What the tools have picked to locate a line, and every choice of what moves made since. */
 export interface FoldLocateIntent {
@@ -300,6 +301,10 @@ function seedOf(seed: FoldResolvedSeed): FoldSeed {
       return { scope: 'flaps', at: seed.flaps.map((flap) => flap.witness) };
     case 'depth':
       return { scope: 'depth', at: seed.at, layers: seed.choice };
+    // A precrease's chosen layers, each by its row's witness: a flaps seed
+    // whose points the op's `layers: 'chosen'` reads as layers.
+    case 'layers':
+      return { scope: 'flaps', at: seed.layers.map((layer) => layer.witness) };
   }
 }
 
@@ -503,7 +508,15 @@ export function buildFoldStep(intent: FoldStepIntent, index: FoldPickIndex): Fol
   const { line, choices, along, sceneLine, movingSign, acrossLayers } = located;
   let op: FoldOp;
   if (intent.kind === 'precrease') {
-    op = { kind: 'precrease', direction: intent.precreaseDirection, line, ...along, ...(intent.extent ? { extent: intent.extent } : {}) };
+    op = {
+      kind: 'precrease',
+      direction: intent.precreaseDirection,
+      line,
+      ...along,
+      ...(intent.extent ? { extent: intent.extent } : {}),
+      // Layers or a depth picked: only those layers (`precrease/precreaseLayers`).
+      ...(choosesLayers(intent.kind, intent.seed) ? { layers: 'chosen' as const } : {}),
+    };
   } else {
     op = { kind: intent.kind, line, ...along, landing: { kind: 'outer' } };
   }

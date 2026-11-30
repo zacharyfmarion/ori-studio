@@ -6,7 +6,13 @@ import type { FoldToolId } from './foldToolCatalog';
 import { FOLD_TOOL_INITIAL, type FoldToolSeed } from './foldToolState';
 import { lineSectionProbe, lineSideKeyOf, seedForTool, takesTopFlap, topFlapSeed } from './topFlapSeed';
 
-const row = (faces: number[], flap: number): FoldCrossSectionRow => ({ faces, spans: [[0, 1]], flap });
+const row = (faces: number[], flap: number): FoldCrossSectionRow => ({
+  faces,
+  spans: [[0, 1]],
+  flap,
+  witness: [0.5, 0.5],
+  crossed: true,
+});
 const flapA: FoldFlap = { faces: [2, 3], witness: [0.2, 0.7] };
 const flapB: FoldFlap = { faces: [0, 1], witness: [0.2, 0.2] };
 

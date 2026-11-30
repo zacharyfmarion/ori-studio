@@ -361,7 +361,7 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
   ['repeat', new Set(['kind', 'source', 'parentState', 'axis', 'side', 'steps'])],
   ['valley', new Set([...ALONG_LINE_KEYS, 'landing'])],
   ['mountain', new Set([...ALONG_LINE_KEYS, 'landing'])],
-  ['precrease', new Set([...ALONG_LINE_KEYS, 'direction', 'extent'])],
+  ['precrease', new Set([...ALONG_LINE_KEYS, 'direction', 'extent', 'layers'])],
   ['unfold-to', new Set(['kind', 'target', 'source'])],
   ['unfold', new Set(['kind', 'crease', 'direction', 'moving', 'seed'])],
   ['refold', new Set(['kind', 'crease', 'direction', 'moving', 'seed'])],
@@ -470,8 +470,11 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       // Absent is the whole line; present, it must read, or the step would
       // fold a whole line its author did not fold.
       const extent = value.extent === undefined ? undefined : readExtent(value.extent);
-      return along && direction && extent !== null
-        ? { kind, direction, ...along, ...(extent ? { extent } : {}) }
+      // Absent is every layer the seed carries; present, it must be a kind
+      // this build knows, or the step would crease layers its author did not.
+      const layers = value.layers === undefined ? undefined : value.layers === 'chosen' ? value.layers : null;
+      return along && direction && extent !== null && layers !== null
+        ? { kind, direction, ...along, ...(extent ? { extent } : {}), ...(layers ? { layers } : {}) }
         : null;
     }
     case 'unfold':
@@ -1163,9 +1166,10 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
         line: writeLine(op.line),
         direction: op.direction,
         ...writeMotion(op),
-        // Last, and only when present: a whole precrease is written as it
-        // always was.
+        // Last, and only when present: a whole precrease of its carried
+        // seed is written as it always was.
         ...(op.extent ? { extent: writeExtent(op.extent) } : {}),
+        ...(op.layers ? { layers: op.layers } : {}),
       };
     case 'unfold':
     case 'refold':

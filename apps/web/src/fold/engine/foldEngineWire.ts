@@ -122,6 +122,14 @@ export const FOLD_PARTIAL_PRECREASE_REFUSAL_CODES = [
   'extent_misses_layers',
 ] as const;
 
+/**
+ * A precrease through chosen layers (`layers: 'chosen'`, the engine's
+ * `fold/chosen.rs`): a chosen layer the line does not cross within the
+ * extent, and — under the refuse policy only — chosen layers the line joins
+ * to others, which cannot be creased alone.
+ */
+export const FOLD_CHOSEN_PRECREASE_REFUSAL_CODES = ['layer_not_crossed', 'layers_joined'] as const;
+
 /** The engine's refusals, in `FoldRefusal::code`'s order (`oristudio-fold/src/refusal.rs`). */
 export const FOLD_ENGINE_REFUSAL_CODES = [
   'sheet_too_few_points',
@@ -199,6 +207,7 @@ export const FOLD_ENGINE_REFUSAL_CODES = [
   // Sinks (plan Phase 11).
   ...FOLD_SINK_REFUSAL_CODES,
   ...FOLD_PARTIAL_PRECREASE_REFUSAL_CODES,
+  ...FOLD_CHOSEN_PRECREASE_REFUSAL_CODES,
   'internal',
 ] as const;
 
@@ -334,6 +343,8 @@ export interface FoldStoredStep {
 export type FoldFix =
   /** Include these flaps (indices into the analysis' flaps), which the closure would move anyway. */
   | { readonly fix: 'include_flaps'; readonly flaps: readonly number[] }
+  /** Choose these layers too, which the line joins to the chosen ones: a sheet point on each, for the seed. */
+  | { readonly fix: 'include_layers'; readonly at: readonly SheetPoint[] }
   /** The same fold the other way is valid. */
   | { readonly fix: 'opposite_direction' }
   /** Everything would move: pick one of these flaps to fold. */
@@ -680,6 +691,16 @@ export interface FoldCrossSectionRow {
   spans: [number, number][];
   /** Its flap: an index into the section's flaps. */
   flap: number;
+  /**
+   * A sheet point inside one of its faces whose image is on the moving side:
+   * what a precrease through chosen layers names the row by.
+   */
+  witness: SheetPoint;
+  /**
+   * The line crosses it (it has paper on the other side too), rather than
+   * only running along it: a layer a precrease through chosen layers creases.
+   */
+  crossed: boolean;
 }
 
 /**
