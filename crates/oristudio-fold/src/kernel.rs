@@ -62,7 +62,7 @@
 
 use std::collections::BTreeMap;
 
-use oristudio_cp::folding3d::Fold3dGivenOrder;
+use oristudio_cp::folding3d::{Fold3dGivenOrder, GIVEN_ORDER_MAX_BYTES};
 use oristudio_cp::geometry::{
     FoldDirection, FoldMagnitude, LineColor, LineSegment, Point as KernelPoint,
 };
@@ -72,7 +72,7 @@ use oristudio_geometry::{Frame, convex};
 use crate::crease_marks::CreaseMark;
 use crate::pattern::{Crease, CreaseKind, EdgeId, FaceId, Letter, VertexId};
 use crate::sheet::Sheet;
-use crate::spatial::{FoldAngle, SpatialParts};
+use crate::spatial::{FoldAngle, SpatialParts, SpatialState};
 use crate::state::State;
 
 type Point = [f64; 2];
@@ -246,9 +246,18 @@ fn cp_model(
 /// [`spatial_cp_to_model`] places the creases, so a witness lies inside the
 /// face Edit traces from them. A side belongs to the paper, so the triples
 /// read the same against any placement Edit makes of the send
-/// (`oristudio_cp::folding3d::given`). Faces are named in the order the pairs
-/// first name them; none when a pair names a face the state does not hold.
-pub fn spatial_send_order(parts: &SpatialParts) -> Option<Fold3dGivenOrder> {
+/// (`oristudio_cp::folding3d::given`).
+///
+/// With them go the state's own cells ([`SpatialState::sheet_cells`]), each
+/// outline on the sheet placed as the creases are, which Edit's figure
+/// stacks in place of tracing its own: where paper only touches, Edit's own
+/// arrangement can leave a cell with no order though the pair was sent.
+/// Cells that would take the order past what a figure keeps are left out
+/// ([`within_budget`]). Faces are named in the order the pairs first name
+/// them, then the cells; none when a pair or a cell names a face the state
+/// does not hold.
+pub fn spatial_send_order(state: &SpatialState) -> Option<Fold3dGivenOrder> {
+    let parts = state.parts();
     let frame = KernelFrame::of(&parts.sheet);
     let witness = |id: FaceId| -> Option<Point> {
         let face = parts.faces.get(parts.face_position(id)?)?;
@@ -275,7 +284,41 @@ pub fn spatial_send_order(parts: &SpatialParts) -> Option<Fold3dGivenOrder> {
         let sign = if lo_on_hi_front { 1 } else { -1 };
         orders.push((index(pair.lo())?, index(pair.hi())?, sign));
     }
-    Some(Fold3dGivenOrder { faces, orders })
+    let mut cells = Vec::new();
+    for cell in state.sheet_cells().ok()? {
+        let named = cell
+            .faces
+            .iter()
+            .map(|&id| index(id))
+            .collect::<Option<Vec<u32>>>()?;
+        let ring = cell.ring.iter().map(|&p| frame.to_model(p)).collect();
+        cells.push((named, ring));
+    }
+    Some(within_budget(Fold3dGivenOrder {
+        faces,
+        orders,
+        cells,
+    }))
+}
+
+/// `order`, or the same without its cells when they alone take it past what
+/// a figure keeps ([`GIVEN_ORDER_MAX_BYTES`]): Edit's figure then traces its
+/// own arrangement, as every send did before cells went with it, rather
+/// than being refused as too large to save. The witnesses only the cells
+/// named, named after the pairs', go with them.
+fn within_budget(mut order: Fold3dGivenOrder) -> Fold3dGivenOrder {
+    if order.cells.is_empty() || order.encoded_len() <= GIVEN_ORDER_MAX_BYTES {
+        return order;
+    }
+    let paired = order
+        .orders
+        .iter()
+        .map(|&(f, g, _)| f.max(g) as usize + 1)
+        .max()
+        .unwrap_or(0);
+    order.cells.clear();
+    order.faces.truncate(paired);
+    order
 }
 
 /// What a crease mark is in Edit: the auxiliary line Edit's "precreases as
@@ -373,6 +416,34 @@ mod tests {
             .into_iter()
             .map(|s| s.unwrap_or_else(|e| panic!("{e}")))
             .collect()
+    }
+
+    /// Cells that take a send's order past what a figure keeps go without
+    /// it, with the witnesses only they named: Edit's figure traces its own
+    /// arrangement rather than being refused. Within it, the order is kept
+    /// whole.
+    #[test]
+    fn cells_past_the_budget_are_left_out_of_the_send() {
+        let pairs = Fold3dGivenOrder {
+            faces: vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]],
+            orders: vec![(0, 2, 1), (1, 0, -1)],
+            cells: Vec::new(),
+        };
+        let small = Fold3dGivenOrder {
+            faces: [pairs.faces.clone(), vec![[3.0, 0.0]]].concat(),
+            cells: vec![(vec![0, 3], vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]])],
+            ..pairs.clone()
+        };
+        assert_eq!(within_budget(small.clone()), small);
+        let ring: Vec<[f64; 2]> = (0..60_000)
+            .map(|k| [f64::from(k) / 7.0, -f64::from(k) / 3.0])
+            .collect();
+        let large = Fold3dGivenOrder {
+            cells: vec![(vec![0, 3], ring)],
+            ..small
+        };
+        assert!(large.encoded_len() > GIVEN_ORDER_MAX_BYTES);
+        assert_eq!(within_budget(large), pairs);
     }
 
     #[test]

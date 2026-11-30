@@ -177,4 +177,62 @@ describe.skipIf(!available)('Send to Edit of a 3D state, Fold to Edit, over both
       }
     }
   });
+
+  it('stacks Fold’s own cells where paper only touches, where Edit’s own leave the figure with no layer order', async () => {
+    // Two flaps folded in to touch along a strip narrower than Fold's
+    // tolerance (`spatial_scene.rs`, `edits_own_cells_fail_where_paper_only_touches`),
+    // then the bottom of the model raised 90°, every layer: the strip on the table and standing.
+    const calls = await engine();
+    const w = 1e-7;
+    const vertical = (x: number, moving: [number, number]): FoldPlainOp => ({
+      ...BOOK,
+      line: { via: 'free', through: [[x, 0], [x, 1]] },
+      moving,
+    });
+    const sheet = landed(calls.sheet(SQUARE)).state;
+    const left = landed(calls.step(sheet, vertical(0.25, [0.1, 0.5]))).state;
+    const touching = landed(calls.step(left, vertical(0.75 - w / 2, [0.9, 0.5]))).state;
+    const raised = landed(
+      calls.step(touching, {
+        ...BOOK,
+        line: { via: 'free', through: [[0.3, 0.3], [0.6, 0.3]] },
+        moving: [0.5, 0.1],
+        angle: 90,
+        on: [0.5, 0.1],
+      })
+    ).state;
+    const sent = calls.sendToEdit(raised, 'Touching');
+    const folded = sent.folded;
+    expect(folded).toBeDefined();
+    if (!folded) return;
+    expect(folded.order.orders.length).toBeGreaterThan(0);
+    expect(folded.order.cells?.length ?? 0).toBeGreaterThan(0);
+
+    const target = load_cp(SQUARE_CP, 'Canvas');
+    const imported = load_fold(foldSendToEditPayload(sent.text, { label: 'Send to Edit', filename: 'Touching.fold' }).text, 'Touching');
+    try {
+      const before = lines(target).length;
+      import_add(target, imported);
+      const merged = lines(target);
+      const lineIds = sentLineIds(before, merged.length);
+      const order = placedSentOrder(folded.order, folded.bounds, box(merged.slice(before)));
+      // Fold's cells: every cell stacked, Fold's order drawn, and kept to fold again.
+      const given = folded_figure_fold_3d_with_order(target, lineIds, 1, order, null, 0) as OristudioCpFold3dFoldResult;
+      expect(given.status).toBe('placed');
+      if (given.status !== 'placed') return;
+      expect(given.snapshot.verdict).toEqual({ verdict: 'folded' });
+      expect(given.render.undetermined_cells).toBe(0);
+      expect(given.render.cell_count).toBeGreaterThanOrEqual(order.cells!.length);
+      expect(JSON.parse(given.snapshot.given_order ?? 'null')).toEqual(order);
+      // Edit's own cells of the same send: no layer order.
+      const { cells: _cells, ...bare } = order;
+      const own = folded_figure_fold_3d_with_order(target, lineIds, 1, bare, null, 0) as OristudioCpFold3dFoldResult;
+      expect(own.status).toBe('placed');
+      if (own.status !== 'placed') return;
+      expect(own.snapshot.verdict).toMatchObject({ verdict: 'no_layer_order' });
+    } finally {
+      free_document(imported);
+      free_document(target);
+    }
+  });
 });

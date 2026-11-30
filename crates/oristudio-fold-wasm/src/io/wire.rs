@@ -426,12 +426,12 @@ pub struct SentToEdit {
 
 /// A 3D state's layer order as it goes with its crease pattern
 /// (`oristudio_fold::spatial_send_order`), and where the text's geometry
-/// lies, so Edit can follow its witnesses wherever its import places the
-/// creases.
+/// lies, so Edit can follow its witnesses and cells wherever its import
+/// places the creases.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SentFolded {
-    /// FOLD `faceOrders` over faces named by witnesses, in the text's
-    /// coordinates.
+    /// FOLD `faceOrders` over faces named by witnesses, and the state's
+    /// cells for Edit's figure to stack, in the text's coordinates.
     pub order: oristudio_cp::folding3d::Fold3dGivenOrder,
     /// `[min_x, min_y, max_x, max_y]` of every line in the text.
     pub bounds: [f64; 4],

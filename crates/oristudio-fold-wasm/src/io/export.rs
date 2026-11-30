@@ -8,7 +8,7 @@
 //!   their letter; "precreases as auxiliary lines" is the payload's
 //!   `unassignedAsAuxiliary` flag, applied by Edit after the import. A 3D
 //!   state's goes through `spatial_cp_to_model` instead, its open creases at
-//!   their magnitudes, with its layer order beside the text
+//!   their magnitudes, with its layer order and cells beside the text
 //!   (`implementation-plans/fold-3d-folds.md`, "Downstream", "Send to
 //!   Edit"), which Edit's 3D figure of the send draws.
 //! - **The FOLD export** is a path of states as one FOLD file
@@ -45,7 +45,8 @@ pub fn send_spatial_to_edit(
         code: "fold_send_order",
         message: message.to_owned(),
     };
-    let order = spatial_send_order(parts).ok_or_else(|| defect("a pair names no face"))?;
+    let order =
+        spatial_send_order(state).ok_or_else(|| defect("a pair or a cell names no face"))?;
     let bounds = model_bounds(&model).ok_or_else(|| defect("the pattern has no line"))?;
     Ok(SentToEdit {
         text: model_text(&model, title)?,

@@ -129,14 +129,21 @@ fn assert_opens_in_edit(bridge: &Bridge, state: u32, open: &[f64], case: &str) -
     let placed = bounds_of(&merged.crease_pattern.line_segments[4..]);
     let shift = [placed[0] - folded.bounds[0], placed[1] - folded.bounds[1]];
     assert!(shift[0] > 0.0, "{case}: the merge put it beside the square");
+    // Every witness and every cell's outline moved as the merge moved the creases.
+    let moved = |p: &[f64; 2]| [p[0] + shift[0], p[1] + shift[1]];
+    assert!(
+        !folded.order.cells.is_empty(),
+        "{case}: the state's cells go with the order"
+    );
     let order = Fold3dGivenOrder {
-        faces: folded
-            .order
-            .faces
-            .iter()
-            .map(|p| [p[0] + shift[0], p[1] + shift[1]])
-            .collect(),
+        faces: folded.order.faces.iter().map(moved).collect(),
         orders: folded.order.orders.clone(),
+        cells: folded
+            .order
+            .cells
+            .iter()
+            .map(|(faces, ring)| (faces.clone(), ring.iter().map(moved).collect()))
+            .collect(),
     };
     let added: Vec<usize> = (5..=4 + lines).collect();
     let (snapshot, render) = match session.folded_figure_fold_3d_with_order(
