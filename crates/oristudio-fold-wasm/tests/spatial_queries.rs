@@ -413,10 +413,27 @@ fn an_axiom_line_on_a_3d_parent_reads_its_plane() {
         json!("root_missing"),
         "{missing}"
     );
-    // The other side named by `moving` beats the axiom's: the movers stay,
-    // so none is checked, and the fold lands.
+    // The other side named by `moving` beats the axiom's, as on flat paper:
+    // the movers stay, so none is checked, and the fold lands what the free
+    // line through x = 0.8 lands moving that side, not the axiom's.
     let swapped = with(by_axiom.clone(), json!({ "moving": [0.6, 0.5] }));
-    land(&mut bridge, raised, &swapped, &rooted);
+    let other_side = land(&mut bridge, raised, &swapped, &rooted);
+    let free_other_side = land(
+        &mut bridge,
+        raised,
+        &along_x("valley", 0.8, [0.6, 0.5], STANDING),
+        &Choices::default(),
+    );
+    assert_eq!(
+        keys(&bridge, other_side),
+        keys(&bridge, free_other_side),
+        "the side `moving` names folds"
+    );
+    assert_ne!(
+        keys(&bridge, other_side),
+        keys(&bridge, a),
+        "not the axiom's side"
+    );
     // An input on the table's paper is on another plane.
     let off: LineInput = serde_json::from_value(json!({
         "via": "axiom", "axiom": 2,

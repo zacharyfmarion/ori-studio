@@ -34,6 +34,9 @@
 //!   valley and a mountain alike; tucked by hand against the base it is
 //!   hinged to, which is no order, it turns round the other way and lands
 //!   flat paper's tuck there; set part way it has one order;
+//! - such a tuck turned back is swept back by all 180° + 90° it turns:
+//!   with paper hanging below the base in the way, it is refused where it
+//!   meets it, past the op's own 90°;
 //! - where a precrease splits the target's layer under the block, a plane
 //!   view offers the tuck as flat paper does, the layer whole over the
 //!   block: on the same layers read as a 3D state each order lands flat
@@ -51,8 +54,8 @@ mod thick;
 use oristudio_fold::spatial::{SpatialPlacement, SpatialPlacementSearch, fold_against};
 use oristudio_fold::{
     CompletionLimits, CompoundRefused, Direction, FoldLanding, FoldParent, FoldPlacementSearch,
-    Normalised, Placement, Side, SpatialFold, SpatialParts, SpatialState, State, TuckChoices,
-    TuckFold, TuckOutcome, Turn,
+    Normalised, Placement, Side, SpatialFold, SpatialParts, SpatialRefusal, SpatialState, State,
+    TuckChoices, TuckFold, TuckOutcome, Turn,
 };
 use spatial_support::*;
 use support::{Point, all, fold, y_eq};
@@ -747,6 +750,59 @@ fn top_standing(letter: oristudio_fold::Letter, direction: Direction) -> Spatial
         folded(FoldParent::Flat(&flat), &op, "the top raised"),
         "the top raised",
     )
+}
+
+/// A crease standing at 90° set to flat and tucked against the base it is
+/// hinged to turns back the other way, by 180° + 90° (plan, "A full fold's
+/// letter comes from the order"), and the motion check sweeps it all that
+/// way: with the paper below y = 0.5 hanging under the base at 150°, the
+/// top, swinging back through flat and down, meets that paper hanging in
+/// its way and is refused there, where a sweep by the op's own 90° (from
+/// standing to flat on the far side) would meet nothing and land it. Laid
+/// on the base the way the turn goes it meets nothing either way, and
+/// lands.
+#[test]
+fn a_tuck_that_turns_a_standing_crease_back_is_swept_all_the_way_back() {
+    let hanging = SpatialFold::new([0.5, 0.25], y_eq(0.5), Side::Negative, Mountain, turn(150.0));
+    let hanging = spatial(
+        folded(FoldParent::Flat(&square()), &hanging, "the bottom hanging"),
+        "the bottom hanging",
+    );
+    let standing = SpatialFold::new([0.5, 0.9], y_eq(0.8), Side::Positive, Valley, turn(90.0));
+    let parent = spatial(
+        folded(FoldParent::Spatial(&hanging), &standing, "the top standing"),
+        "the top standing",
+    );
+    let op = FoldParent::Spatial(&parent)
+        .crease_fold([0.5, 0.9], [0.5, 0.8], units(180.0))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(op.turn.units(), 900_000_000, "a turn of 90°");
+    let top = face(&parent, [0.5, 0.9]);
+    let strip = face(&parent, [0.5, 0.25]);
+    // The way the turn goes: from 90° on to 180°, onto the base.
+    let outer = folded(FoldParent::Spatial(&parent), &op, "laid on the base");
+    assert!(
+        outer
+            .report
+            .hinges
+            .iter()
+            .any(|h| h.from == units(90.0) && h.to == units(180.0)),
+        "{:?}",
+        outer.report.hinges
+    );
+    // Tucked against the base: back through 0° to −180°, meeting the strip.
+    let refused = fold_against(&parent, &op, &[[0.5, 0.65]])
+        .err()
+        .unwrap_or_else(|| panic!("the tuck swept through the hanging strip"));
+    let SpatialRefusal::SweepsThroughPaper { turn, faces } = refused.refusal else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(faces, [top, strip], "the top meets the strip");
+    assert!(
+        turn > op.turn.units() && i64::from(turn) < units(270.0),
+        "met {turn} units back: past the op's own turn, short of 270°"
+    );
+    assert_eq!(refused.fixes, Vec::new(), "a stop going back is no fix");
 }
 
 /// The same flat parent with y = 0.8 precreased instead, and its crease
