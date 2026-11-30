@@ -87,6 +87,18 @@ export function visibleFragments(mesh: ProjectedSpread, budget = 2_000_000): Vis
 interface Piece extends VisibleFragment {
   box: Box;
 }
+
+/** Each face's blockers as a set, one set per list: the faces of a display
+ * layer share their list (`spatialVisibility`), so a layer costs one set
+ * however many faces it has. */
+function sharedSets(above: readonly (readonly number[])[]): ReadonlySet<number>[] {
+  const sets = new Map<readonly number[], ReadonlySet<number>>();
+  return above.map((list) => {
+    let set = sets.get(list);
+    if (!set) sets.set(list, (set = new Set(list)));
+    return set;
+  });
+}
 function maskedFragments(
   mesh: ProjectedSpread,
   polygons: Point[][],
@@ -104,9 +116,10 @@ function maskedFragments(
       charge();
       return partition(p, mask).outside;
     });
+  const blockerSets = sharedSets(mesh.visibility.above);
   const survivors: Piece[] = [];
   for (const own of original) {
-    const blockers = new Set(mesh.visibility.above[own.face]);
+    const blockers = blockerSets[own.face]!;
     let pieces = [own.polygon];
     for (const other of neighbors[own.triangle]) {
       if (!polygons[other].length || !blockers.has(mesh.triangleFaces[other])) continue;
@@ -116,9 +129,12 @@ function maskedFragments(
     for (const polygon of pieces) survivors.push({ ...own, polygon, box: bounds(polygon) });
   }
   // Subtract the union of surviving coverage from the physical baseline.
-  // Only all-masked projected cycles need this fallback.
+  // Only all-masked projected cycles need this fallback, so a spatial plane
+  // whose blockers close no cycle skips it.
+  const { planeOf, planeCyclic } = mesh.visibility;
   const fallback: Piece[] = [];
   for (const own of mesh.visibility.cyclic === false ? [] : original) {
+    if (planeOf && planeCyclic && planeCyclic[planeOf[own.face]] === false) continue;
     let pieces = [own.polygon];
     for (const other of survivors) {
       if (mesh.visibility.planeOf && mesh.visibility.planeOf[own.face] !== mesh.visibility.planeOf[other.face]) continue;
@@ -157,7 +173,7 @@ function maskedFragments(
  * the capture, not a persistent cache: camera/pose changes get fresh planes. */
 export function createLineClipper(mesh: ProjectedSpread): (face: number, a: Point3, b: Point3) => [number, number][] {
   const winner = createWinner(mesh.visibility);
-  const direct = mesh.visibility.above.map(faces => new Set(faces));
+  const direct = sharedSets(mesh.visibility.above);
   const owners = new Map<number, number>();
   const geometry = mesh.triangles.map((ids, triangle) => {
     owners.set(mesh.triangleFaces[triangle], triangle);
