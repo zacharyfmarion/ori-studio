@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest';
+import { multiplyMat3 } from '@treemaker/origami-simulator';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
-import { FOLD_TOP_VIEW, applyMat3, foldHomeRotation, rotationAbout, type FoldOrbitAngles, type Vec3 } from './foldPlacedCamera';
+import {
+  FOLD_TOP_VIEW,
+  applyMat3,
+  foldHomeRotation,
+  foldOrbitRotation,
+  rotationAbout,
+  type FoldOrbitAngles,
+  type Vec3,
+} from './foldPlacedCamera';
 import { foldPaneSwitch, type FoldPaneLast, type FoldSwitchInput, type FoldSwitchPivot } from './foldPaneSwitch';
-import { FOLD_NO_MOTION, foldFollowingOrbit, foldFrameMotionOf, invertFrameMotion, type FoldFrameMotion } from './foldPlacedViews';
+import {
+  FOLD_NO_MOTION,
+  foldFollowingOrbit,
+  foldFrameMotionOf,
+  foldPictureKeptOrbit,
+  invertFrameMotion,
+  type FoldFrameMotion,
+} from './foldPlacedViews';
 import type { FoldShownAt } from './foldShownFrames';
 
 /**
@@ -94,12 +110,40 @@ describe('into 3D', () => {
 describe('across 3D states', () => {
   const orbit = { yaw: 0.8, pitch: -0.7, roll: 0.2 };
 
-  it('keeps the orbit relative to the home camera: Turn over turns the model, the orbit kept', () => {
+  it('keeps the orbit relative to the home camera: Turn over turns the model, the orbit kept, from the picture on screen', () => {
     const turned = foldPaneSwitch(
       placedAt('s1'),
       input({ cursor: 's5', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit, home: turnedOver, homeKey: 'true|0' })
     );
-    expect(turned.change).toEqual({ kind: 'stay', orbit, rebased: false, warp: null });
+    expect(turned.change).toMatchObject({ kind: 'stay', orbit, rebased: false, warp: null });
+    if (turned.change.kind !== 'stay') return;
+    // The turn starts from the orbit that shows, under the turned-over home camera, what the last one showed.
+    const from = turned.change.turnFrom!;
+    expect(from).not.toBeNull();
+    const before = multiplyMat3(foldOrbitRotation(orbit), home);
+    const start = multiplyMat3(foldOrbitRotation(from), turnedOver);
+    start.forEach((value, i) => expect(value).toBeCloseTo(before[i]!, 12));
+    expect(from).toEqual(foldPictureKeptOrbit(orbit, home, turnedOver));
+  });
+
+  it('turns from the picture on screen when a turn is still on its way, to the orbit kept', () => {
+    const shownOrbit = { yaw: 0.1, pitch: -1.2, roll: 0.4 };
+    const rotated = foldHomeRotation({ flipped: false, rotation: Math.PI / 2 });
+    const turned = foldPaneSwitch(
+      { ...placedAt('s5'), home: turnedOver, homeKey: 'true|0' },
+      input({ cursor: 's6', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit, shownOrbit, home: rotated, homeKey: 'false|1.57' })
+    );
+    expect(turned.change).toMatchObject({ kind: 'stay', orbit, turnFrom: foldPictureKeptOrbit(shownOrbit, turnedOver, rotated) });
+  });
+
+  it('turns nothing on its own where the home camera stayed, or a re-base was followed', () => {
+    const same = foldPaneSwitch(placedAt('s1'), input({ cursor: 's2', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit }));
+    expect(same.change).toMatchObject({ kind: 'stay', orbit, turnFrom: null });
+    const followed = foldPaneSwitch(
+      placedAt('s1'),
+      input({ cursor: 's2', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit, home: turnedOver, homeKey: 'true|0', motion: () => rebased })
+    );
+    expect(followed.change).toMatchObject({ kind: 'stay', rebased: true, turnFrom: null });
   });
 
   it('waits for the next state’s own scene before it turns anything', () => {
@@ -189,5 +233,14 @@ describe('between flat states', () => {
     const next = foldPaneSwitch(flatAt('s4'), input({ cursor: 's5' }));
     expect(next.change).toEqual({ kind: 'none' });
     expect(next.next).toMatchObject({ placed: false, shownKey: 's5|' });
+  });
+});
+
+describe('back to 2D while a model turns over', () => {
+  it('eases from the picture on screen, not the orbit the turn was on its way to', () => {
+    const orbit = { yaw: 0.8, pitch: -0.7, roll: 0 };
+    const shownOrbit = { yaw: 0.2, pitch: -1.1, roll: 0.3 };
+    const left = foldPaneSwitch(placedAt('s1'), input({ cursor: 's4', orbit, shownOrbit }));
+    expect(left.change).toMatchObject({ kind: 'leave', from: shownOrbit });
   });
 });

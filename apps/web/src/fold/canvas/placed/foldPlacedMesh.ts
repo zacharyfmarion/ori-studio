@@ -5,10 +5,15 @@
  * (`spatialRestMesh`, #702); the skins mesh where the material path refuses
  * the state (its budgets, "Measured"); none past the core's vertex budget.
  *
+ * The material is prepared once per scene and shared with the spread's solve
+ * and mesh (`spatialSource`, which Edit's and the Diagram's 3D spreads use),
+ * so spreading a state prepares nothing twice.
+ *
  * Pure: no React, no worker.
  */
+import { spatialSource } from '../../../cp-workspace/folded/folded3dSpread';
 import { folded3dMesh, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
-import { prepareSpatialMaterial, spatialRestMesh } from '../../../paper3d/folded3dMaterial';
+import { spatialRestMesh } from '../../../paper3d/folded3dMaterial';
 import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import type { FoldSpatialScene } from '../../engine/foldEngineSpatialWire';
 import { foldKernelFrame, foldPlacedPivot, type FoldKernelFrame, type FoldPlacedPivot } from './foldPlacedCamera';
@@ -30,7 +35,7 @@ export function foldPlacedMesh(spatial: FoldSpatialScene): FoldPlacedMesh | null
   const kernel = foldKernelFrame(spatial);
   const centroid = modelCentroid(render);
   try {
-    return { mesh: spatialRestMesh(render, prepareSpatialMaterial(render), aux), kind: 'material', kernel, centroid };
+    return { mesh: spatialRestMesh(render, spatialSource(render), aux), kind: 'material', kernel, centroid };
   } catch {
     // A state the material path refuses (its budgets): the skins mesh draws it, untinted.
   }

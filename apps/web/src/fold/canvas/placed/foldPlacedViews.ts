@@ -252,3 +252,14 @@ export function foldFollowingOrbit(
   const kept = multiplyMat3(multiplyMat3(foldOrbitRotation(last), lastHome), multiplyMat3(transposeMat3(motion.r), transposeMat3(nextHome)));
   return foldOrbitAnglesOf(kept);
 }
+
+/**
+ * The orbit, under `nextHome`, that shows the model as `last` showed it under
+ * `lastHome` (`O_next · H_next = O_last · H_last`): where Turn over and
+ * Rotate on a 3D state start the camera, which then turns to the orbit kept
+ * relative to the new home camera, so the model is seen turning in the hands
+ * rather than flipping at once.
+ */
+export function foldPictureKeptOrbit(last: FoldOrbitAngles, lastHome: Mat3, nextHome: Mat3): FoldOrbitAngles {
+  return foldOrbitAnglesOf(multiplyMat3(multiplyMat3(foldOrbitRotation(last), lastHome), transposeMat3(nextHome)));
+}

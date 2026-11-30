@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { useFold3dViewShownEvent } from '../../../analytics/useFold3dViewShownEvent';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
 import { useFolded3dMeshRuntime, type Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
@@ -12,6 +13,11 @@ import { FoldPaperBitmap } from './FoldPaperBitmap';
  * steps, which is when `fold 3d view shown` counts; the simulator's worker
  * starts with it, so flat folding never starts one. Where the camera is,
  * and what is painted, is `useFoldPlacedPane`'s.
+ *
+ * Where the worker cannot draw (the layer's `cpu` drawer, "No-GPU paths"),
+ * no runtime runs: the pane paints the core's vector scene on its own
+ * canvas, and this view only counts as shown. Until the worker's answer is
+ * in, nothing is drawn and the pane shows its loading mark.
  */
 export function FoldPlacedPaper({
   layer,
@@ -22,16 +28,49 @@ export function FoldPlacedPaper({
   onStatus: (status: Folded3dMeshStatus) => void;
 }) {
   useFold3dViewShownEvent();
-  const { status, setCamera, setRenderSettings } = useFolded3dMeshRuntime({ mesh: layer.mesh, onFrame: layer.paint });
-  const { attach, settings } = layer;
+  const { drawer } = layer;
+  useEffect(() => {
+    if (drawer === 'gpu') return;
+    onStatus(drawer === 'cpu' ? 'ready' : 'loading');
+    return () => onStatus('idle');
+  }, [drawer, onStatus]);
+  return (
+    <>
+      {drawer === 'gpu' && <FoldPlacedGpuRuntime layer={layer} onStatus={onStatus} />}
+      <FoldPaperBitmap canvasRef={layer.canvasRef} />
+    </>
+  );
+}
+
+/**
+ * The core's runtime on the layer's mesh. A mesh swapped for another (the
+ * spread mesh landing over the rest mesh, D17) reloads it, while the last
+ * frame stays on screen: the loading mark shows only until the first frame.
+ * A mesh the worker cannot load hands the layer to the `cpu` drawer.
+ */
+function FoldPlacedGpuRuntime({ layer, onStatus }: { layer: FoldPlacedLayer; onStatus: (status: Folded3dMeshStatus) => void }) {
+  const { attach, settings, paint, failed } = layer;
+  const painted = useRef(false);
+  const onFrame = useCallback(
+    (bitmap: ImageBitmap, camera: CameraUniforms) => {
+      painted.current = true;
+      paint(bitmap, camera);
+    },
+    [paint]
+  );
+  const { status, setCamera, setRenderSettings } = useFolded3dMeshRuntime({ mesh: layer.mesh, onFrame });
   useLayoutEffect(() => {
     attach({ setCamera });
     return () => attach(null);
   }, [attach, setCamera]);
   useEffect(() => setRenderSettings(settings), [settings, setRenderSettings]);
   useEffect(() => {
-    onStatus(status);
+    if (status === 'error') failed();
+  }, [status, failed]);
+  useEffect(() => {
+    // An error is not the pane's to show: the `cpu` drawer takes over and draws it.
+    onStatus(status === 'error' ? 'loading' : status === 'loading' && painted.current ? 'ready' : status);
     return () => onStatus('idle');
   }, [status, onStatus]);
-  return <FoldPaperBitmap canvasRef={layer.canvasRef} />;
+  return null;
 }

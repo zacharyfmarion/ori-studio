@@ -74,6 +74,7 @@ import { useFoldPhoneBarGroups } from './useFoldPhoneBarGroups';
 import { FoldViewportToolbar } from './FoldViewportToolbar';
 import { useFoldStepSpread, useFoldStepSpreadShown } from '../../../fold/sequence/useFoldStepSpread';
 import { useFoldPlacedPane } from '../../../fold/canvas/placed/useFoldPlacedPane';
+import { foldPlacedSpreadAmount } from '../../../fold/canvas/placed/foldPlacedSpread';
 import { foldViewActions } from '../../../fold/canvas/placed/foldViewVerbs';
 import { SimulatorViewCube } from '../../../paper3d/orbit/viewCube/SimulatorViewCube';
 import { FoldViewCubeCorner } from './FoldViewCubeCorner';
@@ -205,8 +206,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const sequenceId = useWorkspaceStore((state) => shownFoldSequence(state)?.document.id ?? 'blank');
   const sheetKey = summary ? summary.sheet.map(([x, y]) => `${x},${y}`).join(';') : 'none';
   const framingKey = `${sequenceId}:${sheetKey}`;
-  // A 3D state: the 3D paper core draws it, the orbit turns it, and the switch to and from 2D tweens (plan §2).
-  const placed = useFoldPlacedPane({ view, sequenceId, style, flatScene: paint.folded.scene, phone });
+  // A 3D state: the 3D paper core draws it, the orbit turns it, and the switch to and from 2D tweens (plan §2);
+  // its layers spread as the step's spread says, through the core's spatial spread (D17).
+  const placed = useFoldPlacedPane({ view, sequenceId, style, flatScene: paint.folded.scene, phone, spread: foldPlacedSpreadAmount(shownSpread) });
   const viewActions = useMemo(() => (placed.verbs ? foldViewActions(t, placed.verbs) : []), [placed.verbs, t]);
 
   // --- The tool's feedback on each pane: a crimp's first line while its
@@ -404,7 +406,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
               }}
               layers={placed.orbiting ? undefined : (camera) => (
                 <>
-                  {(paneSpread.status === 'unavailable' || view.pickingStatus === 'error') && <ViewportStatusReadout>
+                  {(paneSpread.status === 'unavailable' || placed.spreadStatus === 'unavailable' || view.pickingStatus === 'error') && <ViewportStatusReadout>
                     {t('panels:fold.spread.unavailable', 'Spread unavailable for this state')}
                   </ViewportStatusReadout>}
                   {inks && (

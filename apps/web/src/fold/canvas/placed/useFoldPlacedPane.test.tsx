@@ -1,15 +1,39 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cameraUniforms, projectVertices, type CameraUniforms } from '@treemaker/origami-simulator';
+import { spatialBaseMesh } from '../../../cp-workspace/folded/folded3dSpread';
+import type { OristudioCpFolded3dRenderModel } from '../../../engine/oristudioCpTypes';
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
+import { prepareSpatialMaterial, spatialRestMesh, type SpatialSpreadSolution } from '../../../paper3d/folded3dMaterial';
+import { folded3dMesh, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
+import { modelCentroid } from '../../../paper3d/folded3dModelReader';
+import { pickSkinsMesh } from '../../../paper3d/folded3dSkinsPick';
+import { drawnCamera } from '../../../simulator/simulatorSession';
 import type { PaperPanePictureShown } from '../../../cp-workspace/surface/PaperPane';
 import type { FoldPlainOp, FoldReturnOp, FoldStep } from '../../document/foldSequenceDocument';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene, FoldStateSummary } from '../../engine/foldEngineWire';
+import { FOLD_USER_PER_UNIT } from '../foldCanvasGeometry';
 import type { FoldStateView } from '../useFoldStateView';
 import { foldOrbitOf, resetFoldOrbits, setFoldOrbit } from './foldOrbitStore';
-import { FOLD_TOP_VIEW, rotationAbout } from './foldPlacedCamera';
+import {
+  FOLD_TOP_VIEW,
+  IDENTITY,
+  applyMat3,
+  dot,
+  foldHomeOrient,
+  foldHomeRotation,
+  foldOrbitView,
+  foldPlacedCamera,
+  kernelDirectionToModel,
+  rotationAbout,
+} from './foldPlacedCamera';
+import { foldMeshPivot } from './foldPlacedMesh';
 import { foldDefaultView, foldEyeDirection } from './foldPlacedViews';
 import { foldViewVerbs } from './foldViewVerbs';
 import { useFoldPlacedPane, type FoldPlacedPane } from './useFoldPlacedPane';
@@ -35,9 +59,27 @@ vi.mock('../../../analytics/trackFold', async (importOriginal) => ({
   trackFoldViewOrbited: analytics.orbited,
 }));
 const kernel = { scale: 400, linear: [1, 0, 0, 0, -1, 0, 0, 0, 1], offset: [-200, 200, 0] };
+/** The state's mesh: a stand-in, unless a test hands a real one (the main-thread picture, the skins pick). */
+const meshes = vi.hoisted(() => ({ built: null as unknown }));
 vi.mock('./foldPlacedMesh', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./foldPlacedMesh')>()),
-  foldPlacedMesh: () => ({ mesh: { radius: 260 }, kind: 'material', kernel, centroid: [0, 0, 60] }),
+  foldPlacedMesh: () => meshes.built ?? { mesh: { radius: 260 }, kind: 'material', kernel, centroid: [0, 0, 60] },
+}));
+/** The worker's GPU answer: yes unless a test says otherwise (jsdom has no worker, which answers no). */
+const gpu = vi.hoisted(() => ({ support: true as boolean | null, asked: [] as boolean[] }));
+vi.mock('../../../simulator/workerGpuSupport', () => ({
+  useWorkerGpuSupport: (probe = true) => {
+    gpu.asked.push(probe);
+    return probe ? gpu.support : null;
+  },
+}));
+/** The spread solve, as the shared service would answer it: none until a test lands one. */
+const solve = vi.hoisted(() => ({ mesh: null as unknown, status: 'preparing' as string, asked: [] as boolean[] }));
+vi.mock('../../../cp-workspace/folded/useSpatialFoldedMesh', () => ({
+  usePreparedSpatialMesh: (_model: unknown, _aux: unknown, enabled: boolean) => {
+    solve.asked.push(enabled);
+    return { mesh: enabled ? solve.mesh : null, status: solve.status };
+  },
 }));
 // The book's right half stood up: its hinge along y, its face that was up now facing the half that stayed.
 vi.mock('./foldPlacedViews', async (importOriginal) => ({
@@ -64,6 +106,12 @@ afterEach(() => {
   resetFoldOrbits();
   session.snapshot = { sequence: null, nodes: new Map() };
   analytics.orbited.mockClear();
+  meshes.built = null;
+  gpu.support = true;
+  gpu.asked = [];
+  solve.mesh = null;
+  solve.status = 'preparing';
+  solve.asked = [];
 });
 
 const summary = (spatial: boolean): FoldStateSummary =>
@@ -106,6 +154,7 @@ interface ProbeProps {
   flat: PaperScene | null;
   phone?: boolean;
   sequence?: string;
+  spread?: number;
 }
 
 function render(initial: ProbeProps) {
@@ -117,6 +166,7 @@ function render(initial: ProbeProps) {
       style: DEFAULT_PAPER_STYLE,
       flatScene: props.flat,
       phone: props.phone ?? false,
+      spread: props.spread ?? 0,
     });
     useLayoutEffect(() => {
       result.current = pane;
@@ -405,6 +455,242 @@ describe('useFoldPlacedPane', () => {
       rerender({ view: view('s2', 'flat'), flat: flatPaper });
       expect(shows.every((shown) => shown === null)).toBe(true);
       expect(result.current!.placed).toBe(false);
+    });
+  });
+
+  describe('drawing it all: the spread, the main-thread picture, Turn over and Rotate, Face this paper', () => {
+    const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'paper3d', '__fixtures__', 'material');
+    const model = (name: string) =>
+      JSON.parse(readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')) as OristudioCpFolded3dRenderModel;
+    /** A 3D view of a real render model, its mesh handed to the hook as `foldPlacedMesh` would build it. */
+    function realState(name: string, kind: 'material' | 'skins' = 'material') {
+      const render = model(name);
+      const prepared = prepareSpatialMaterial(render);
+      const rest = spatialRestMesh(render, prepared);
+      const skins = folded3dMesh(render);
+      if (skins.kind !== 'mesh') throw new Error('no skins mesh');
+      const mesh = kind === 'material' ? rest : skins.mesh;
+      meshes.built = { mesh, kind, kernel, centroid: modelCentroid(render) };
+      const scene = { ...placedScene, spatial: { ...placedScene.spatial, render } } as unknown as FoldPlacedScene;
+      const at3d: FoldStateView = { ...view('s1', '3d'), placedScene: scene };
+      return { render, prepared, rest, skins: skins.mesh, mesh, view: at3d };
+    }
+    /** A frame whose 2D camera is consistent: the pane's frame to device px is user space's, after `foldUnitToUser`. */
+    const frameAt = (x: number, y: number) => {
+      const s = 500 / FOLD_USER_PER_UNIT;
+      return {
+        view: { origin: [x, y] as [number, number], ex: [500, 0] as [number, number], ey: [0, -500] as [number, number] },
+        userView: { origin: [x, y] as [number, number], ex: [s, 0] as [number, number], ey: [0, s] as [number, number] },
+        viewport: { width: 800, height: 600, dpr: 2 },
+        widthPx: 1,
+      };
+    };
+    const toDevice = (frame: ReturnType<typeof frameAt>, [x, y]: readonly number[]) => [
+      frame.userView.origin[0] + x! * frame.userView.ex[0] + y! * frame.userView.ey[0],
+      frame.userView.origin[1] + x! * frame.userView.ex[1] + y! * frame.userView.ey[1],
+    ];
+    /** The camera the worker would draw this frame with, as the GPU path asks for it. */
+    function gpuCamera(mesh: Folded3dMesh, frame: ReturnType<typeof frameAt>, home = IDENTITY) {
+      const angles = foldOrbitOf('fold-test')!;
+      const pivot = foldMeshPivot(meshes.built as Parameters<typeof foldMeshPivot>[0], home);
+      const request = foldPlacedCamera(frame, pivot, foldOrbitView(angles, foldHomeOrient(home, kernel as Parameters<typeof foldHomeOrient>[1])));
+      return drawnCamera({ view: request.view, center: mesh.center, radius: mesh.radius, width: request.width, height: request.height, principal: request.principal }, request.width, request.height);
+    }
+    /**
+     * Every unclipped triangle of the picture's paper, in device px, against the GPU path's projection of its
+     * corners (`projectVertices`, the shader's CPU mirror, in Float32: hence a thousandth of a px).
+     */
+    function expectSameGeometry(scene: PaperScene, frame: ReturnType<typeof frameAt>, positions: Float32Array, indices: Uint32Array | number[], camera: CameraUniforms) {
+      const { screen } = projectVertices(positions, camera);
+      const triangles = scene.items.filter((item) => item.kind === 'face' && item.hidden);
+      expect(triangles.length).toBe(indices.length / 3);
+      triangles.forEach((item, t) => {
+        if (item.kind !== 'face') return;
+        item.rings[0]!.forEach((point, k) => {
+          const [x, y] = toDevice(frame, point);
+          const v = indices[3 * t + k]!;
+          expect(Math.abs(x! - screen[2 * v]!)).toBeLessThan(1e-3);
+          expect(Math.abs(y! - screen[2 * v + 1]!)).toBeLessThan(1e-3);
+        });
+      });
+    }
+
+    it('asks the worker whether it can draw only while 3D, and picks the drawer by its answer', () => {
+      const { result, rerender } = render({ view: view('s0', 'flat'), flat: flatPaper });
+      expect(gpu.asked.every((probe) => !probe)).toBe(true);
+      rerender({ view: view('s1', '3d'), flat: null });
+      expect(gpu.asked.at(-1)).toBe(true);
+      expect(result.current!.layer!.drawer).toBe('gpu');
+      gpu.support = null;
+      rerender({ view: view('s1', '3d'), flat: null });
+      expect(result.current!.layer!.drawer).toBeNull();
+      gpu.support = false;
+      rerender({ view: view('s1', '3d'), flat: null });
+      expect(result.current!.layer!.drawer).toBe('cpu');
+      // A mesh the worker could not load, though it said it could: the pane draws it.
+      gpu.support = true;
+      rerender({ view: view('s1', '3d'), flat: null });
+      expect(result.current!.layer!.drawer).toBe('gpu');
+      act(() => result.current!.layer!.failed());
+      expect(result.current!.layer!.drawer).toBe('cpu');
+    });
+
+    it('paints a 3D state on the pane’s own canvas where the worker cannot, at the GPU path’s camera and geometry', () => {
+      const state = realState('hinge_90');
+      setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0.1 });
+      const frame = frameAt(400, 300);
+      const { result, rerender } = render({ view: state.view, flat: null });
+      const setCamera = vi.fn();
+      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.onFrame(frame));
+      // The camera the GPU path asks the worker for is the one rebuilt here.
+      const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
+      const asked = drawnCamera({ view: orbitView, center: state.rest.center, radius: state.rest.radius, width, height, principal }, width, height);
+      const camera = gpuCamera(state.rest, frame);
+      expect(camera).toEqual(asked);
+      // No GPU: the same state is the core's vector scene, in user space, which the pane paints.
+      gpu.support = false;
+      rerender({ view: state.view, flat: null });
+      const layer = result.current!.layer!;
+      expect(layer.drawer).toBe('cpu');
+      const shown = layer.cpu.shown();
+      expect(shown?.scene).not.toBeNull();
+      expectSameGeometry(shown!.scene!, frame, state.rest.positions, state.rest.topology.faceIndices, camera);
+      // A pan or a zoom moves user space with the picture: nothing is rebuilt, and it lands where the GPU would draw it.
+      const panned = frameAt(310, 420);
+      act(() => layer.onFrame(panned));
+      expect(layer.cpu.shown()).toBe(shown);
+      expectSameGeometry(shown!.scene!, panned, state.rest.positions, state.rest.topology.faceIndices, gpuCamera(state.rest, panned));
+      // An orbit is a new picture.
+      act(() => {
+        result.current!.verbs!.topView();
+      });
+      expect(layer.cpu.shown()).not.toBe(shown);
+      expectSameGeometry(layer.cpu.shown()!.scene!, panned, state.rest.positions, state.rest.topology.faceIndices, gpuCamera(state.rest, panned));
+    });
+
+    it('spreads a 3D state’s layers as the step says: the rest mesh, then the spread mesh when its solve lands, posed by a uniform (D17)', () => {
+      const state = realState('hinge_90');
+      const solution: SpatialSpreadSolution = {
+        version: 'spatial-vector-v1',
+        status: 'Solved',
+        constraint_residual: 0,
+        mean_gap: 0.1,
+        max_order_violation: 0,
+        displacements: state.prepared.source.positions.map((_, i) => [0.01 * (i % 5), -0.02 * (i % 3), 0.015]),
+      };
+      const spreadMesh = spatialBaseMesh(state.render, state.view.placedScene!.spatial.aux_lines, solution);
+      setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0 });
+      const { result, rerender } = render({ view: state.view, flat: null, spread: 0 });
+      expect(result.current!.layer!.mesh).toBe(state.rest);
+      expect(result.current!.layer!.settings.displacementScale).toBe(0);
+      expect(result.current!.spreadStatus).toBe('idle');
+      expect(solve.asked.at(-1)).toBe(false);
+      // Spread on: the rest mesh is drawn while the solve is on its way.
+      rerender({ view: state.view, flat: null, spread: 1.2 });
+      expect(solve.asked.at(-1)).toBe(true);
+      expect(result.current!.layer!.mesh).toBe(state.rest);
+      expect(result.current!.layer!.settings.displacementScale).toBe(0);
+      expect(result.current!.spreadStatus).toBe('preparing');
+      // The solve lands: the spread mesh, vertex for vertex the rest mesh at 0, posed by the uniform.
+      solve.mesh = spreadMesh;
+      rerender({ view: state.view, flat: null, spread: 1.2 });
+      expect(result.current!.layer!.mesh).toBe(spreadMesh);
+      expect([...spreadMesh.positions].every((v, i) => v === state.rest.positions[i])).toBe(true);
+      expect(result.current!.layer!.settings.displacementScale).toBe(1.2);
+      expect(result.current!.spreadStatus).toBe('ready');
+      // Off again: the same mesh posed at 0, so nothing is uploaded again.
+      rerender({ view: state.view, flat: null, spread: 0 });
+      expect(result.current!.layer!.mesh).toBe(spreadMesh);
+      expect(result.current!.layer!.settings.displacementScale).toBe(0);
+      expect(result.current!.spreadStatus).toBe('idle');
+      // The main-thread picture draws the paper where the uniform puts it.
+      gpu.support = false;
+      rerender({ view: state.view, flat: null, spread: 1.2 });
+      const frame = frameAt(400, 300);
+      act(() => result.current!.layer!.onFrame(frame));
+      const posed = Float32Array.from(spreadMesh.positions, (v, i) => v + 1.2 * spreadMesh.displacement![i]!);
+      expectSameGeometry(result.current!.layer!.cpu.shown()!.scene!, frame, posed, spreadMesh.topology.faceIndices, gpuCamera(spreadMesh, frame));
+    });
+
+    it('says a 3D state the skins fallback draws cannot spread, and asks for no solve', () => {
+      const state = realState('hinge_90', 'skins');
+      const { result } = render({ view: state.view, flat: null, spread: 1 });
+      expect(result.current!.spreadStatus).toBe('unavailable');
+      expect(result.current!.layer!.mesh).toBe(state.skins);
+      expect(solve.asked.every((asked) => !asked)).toBe(true);
+    });
+
+    it('turns the model over in about a quarter second, from the picture on screen to the orbit kept relative to the home camera', async () => {
+      const kept = { yaw: 0.7, pitch: -0.6, roll: 0 };
+      setFoldOrbit('fold-test', kept);
+      const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+      const setCamera = vi.fn();
+      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.onFrame(FRAME));
+      const [before, width, height, principalBefore] = setCamera.mock.calls.at(-1)!;
+      window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+      const turned: FoldStateView = { ...view('s5', '3d'), summary: { ...summary(true), view: { flipped: true, rotation: 0 } } };
+      const calls = setCamera.mock.calls.length;
+      rerender({ view: turned, flat: null });
+      // The first frame of the turn shows the model as it was: the same rotation on screen, the pivot where it was.
+      const [start, , , principalStart] = setCamera.mock.calls[calls]!;
+      const rotationOf = (v: typeof before) => cameraUniforms(v, [0, 0, 0], 260, width, height).rotation;
+      rotationOf(start).forEach((value, i) => expect(value).toBeCloseTo(rotationOf(before)[i]!, 9));
+      expect(principalStart[0]).toBeCloseTo(principalBefore[0], 9);
+      expect(principalStart[1]).toBeCloseTo(principalBefore[1], 9);
+      // The kept orbit is not overwritten by the camera turning on its own.
+      expect(foldOrbitOf('fold-test')).toEqual(kept);
+      await act(() => new Promise((done) => setTimeout(done, 400)));
+      const [end] = setCamera.mock.calls.at(-1)!;
+      expect(end.yaw).toBeCloseTo(kept.yaw, 9);
+      expect(end.pitch).toBeCloseTo(kept.pitch, 9);
+      expect(foldOrbitOf('fold-test')).toEqual(kept);
+      // Turned over: the same orbit about the turned-over home camera, so the model is seen from its other side.
+      const turnedOrient = foldHomeOrient(foldHomeRotation({ flipped: true, rotation: 0 }), kernel as Parameters<typeof foldHomeOrient>[1]);
+      (end.orient as number[]).forEach((value, i) => expect(value).toBeCloseTo(turnedOrient[i]!, 12));
+      const moved = rotationOf(end).some((value, i) => Math.abs(value - rotationOf(before)[i]!) > 0.1);
+      expect(moved).toBe(true);
+    });
+
+    it('faces the paper under the pointer on the skins fallback', () => {
+      const state = realState('hinge_90', 'skins');
+      setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0 });
+      const { result } = render({ view: state.view, flat: null });
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+      const layer = result.current!.layer!;
+      const frame = frameAt(400, 300);
+      const setCamera = vi.fn();
+      act(() => layer.attach({ setCamera }));
+      act(() => layer.onFrame(frame));
+      const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
+      const camera = drawnCamera({ view: orbitView, center: state.skins.center, radius: state.skins.radius, width, height, principal }, width, height);
+      // The frame on screen: the GPU's bitmap and the camera it drew with.
+      (layer.canvasRef as { current: HTMLCanvasElement | null }).current = document.createElement('canvas');
+      act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
+      // The pane's canvas, 400 × 300 CSS px over the 800 × 600 device px frame, and a pointer over paper on it.
+      const surface = document.createElement('canvas');
+      surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300, x: 0, y: 0, toJSON: () => ({}) });
+      act(() => result.current!.onCanvas(surface));
+      let hit: { face: number } | null = null;
+      let client = { x: 0, y: 0 };
+      for (let y = 5; y < 600 && !hit; y += 10) {
+        for (let x = 5; x < 800 && !hit; x += 10) {
+          hit = pickSkinsMesh(state.skins, camera, [x, y]);
+          client = { x: x / 2, y: y / 2 };
+        }
+      }
+      expect(hit).not.toBeNull();
+      surface.dispatchEvent(new MouseEvent('pointermove', { clientX: client.x, clientY: client.y }));
+      let faced = false;
+      act(() => {
+        faced = result.current!.verbs!.facePaper();
+      });
+      expect(faced).toBe(true);
+      const n = state.render.face_normals;
+      const normal = applyMat3(IDENTITY, kernelDirectionToModel(kernel as Parameters<typeof kernelDirectionToModel>[0], [n[hit!.face * 3]!, n[hit!.face * 3 + 1]!, n[hit!.face * 3 + 2]!]));
+      const eye = foldEyeDirection(foldOrbitOf('fold-test')!);
+      expect(Math.abs(dot(eye, normal))).toBeCloseTo(1, 6);
     });
   });
 });
