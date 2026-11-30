@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import i18n from '../i18n';
+import { SUPPORTED_LOCALE_CODES } from '../i18n/locales';
 import { foldStepSentence, type FoldLayerScope, type FoldSentenceLine, type FoldSentenceReference, type FoldSentenceStep } from './stepSentence';
 import { partialFoldSentence, partialSentenceFamily, type PartialSentenceFamily } from './stepSentenceAngle';
 import type { SentenceClause, SentenceLine } from './stepSentenceCatalog';
@@ -163,5 +166,39 @@ describe('the partial variants', () => {
       o7: 'o7',
     };
     for (const [line, family] of Object.entries(lines)) expect(partialSentenceFamily(line as SentenceLine), line).toBe(family);
+  });
+
+  // Each locale's "onto itself", as its flat Axiom 4 and 7 sentences say it: the landing a fold short of flat never makes.
+  const ONTO_ITSELF: Record<string, string> = {
+    en: 'onto itself',
+    de: 'auf sich selbst',
+    fr: 'sa propre ligne',
+    es: 'su propia línea',
+    'pt-BR': 'sua própria linha',
+    ru: 'на себя',
+    ja: '自身に重',
+    'zh-CN': '与自身重合',
+    ko: '자기 자신 위로',
+  };
+  const catalog = (locale: string) =>
+    JSON.parse(readFileSync(resolve(process.cwd(), `public/locales/${locale}/panels.json`), 'utf8')) as {
+      fold: { sentence: Record<string, Record<string, Record<string, string>>> };
+    };
+
+  it('says Axioms 4 and 7 square to their line in every locale, never folding it onto itself', () => {
+    expect(Object.keys(ONTO_ITSELF).sort()).toEqual([...SUPPORTED_LOCALE_CODES].sort());
+    for (const locale of SUPPORTED_LOCALE_CODES) {
+      const { sentence } = catalog(locale).fold;
+      const phrase = ONTO_ITSELF[locale]!;
+      for (const direction of ['valley', 'mountain'] as const) {
+        // The flat sentence says it, which is why the partial one must not.
+        expect(sentence[direction]!.o4!.all, `${locale} ${direction}.o4`).toContain(phrase);
+        for (const family of ['o4', 'o7']) {
+          for (const [form, words] of Object.entries(sentence[`${direction}Partial`]![family]!)) {
+            expect(words, `${locale} ${direction}Partial.${family}.${form}`).not.toContain(phrase);
+          }
+        }
+      }
+    }
   });
 });
