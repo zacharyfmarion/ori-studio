@@ -19,11 +19,17 @@
 //! - short of a full turn otherwise, and for a fold that carries paper off
 //!   its plane, the chooser answers one order and nothing to choose; such a
 //!   tuck is `tuck_needs_full_turn` and `tuck_needs_flat_landing`;
-//! - a tucked landing the chooser would not offer is `placed_parent`: more
-//!   than one target, a stored completion, the face the fold folds, a
-//!   target it does not list though the tuck itself would land; an empty
-//!   list of targets is the caller's mistake; and the chooser refuses an
-//!   axiom line on a 3D parent as the fold does (`placed_parent`);
+//! - a tucked landing with more than one target, or a stored completion, is
+//!   the compound tuck's (`placed_parent`); an empty list of targets is the
+//!   caller's mistake;
+//! - a target picked by hand lands as flat paper's tuck lands it, or is
+//!   refused with flat paper's code and fixes: the base a crease standing at
+//!   90° is hinged to, set to 180°, lands the flat parent's tuck of the same
+//!   crease set from 0°; the face the fold folds is `tuck_target_moves`;
+//!   paper the block does not reach is `tuck_infeasible`, offering the
+//!   targets that take the tuck;
+//! - an axiom line's orders are its free line's, once its root is stored;
+//!   with none it is `root_missing`;
 //! - the chooser on a 3D parent refuses a choice the op takes none of
 //!   (`unexpected_choice`), as its apply and the flat chooser do.
 
@@ -446,8 +452,10 @@ fn short_of_flat_or_carrying_paper_off_its_plane_a_fold_has_one_order() {
     );
 }
 
-/// A tucked landing the chooser would not offer needs the plane view's
-/// picks: `placed_parent`.
+/// A tucked landing the chooser would not offer: two targets and a stored
+/// completion are the compound tuck's (`placed_parent`); a target the fold
+/// takes along is refused as flat paper's tuck refuses it; an axiom line's
+/// orders are offered on its plane, with its root.
 #[test]
 fn a_tucked_landing_the_chooser_would_not_offer_is_refused() {
     let steps = [
@@ -488,19 +496,28 @@ fn a_tucked_landing_the_chooser_would_not_offer_is_refused() {
         ),
         json!("placed_parent")
     );
-    // Under the base's own part that stays, the face the fold folds: no
-    // target the chooser lists, and the tuck lands the mountain's state, no
-    // order of the valley. Either rule alone refuses it; the corner below
-    // has the listing rule alone.
+    // Under the base's own part that stays, the face the fold folds: the
+    // fold takes that face along, so it is no target, as flat paper's tuck
+    // of the same fold of the strip folded up says.
     assert_eq!(
         refusal_code(&mut bridge, parent, &against(json!([[0.5, 0.6]])), &none),
-        json!("placed_parent")
+        json!("tuck_target_moves")
+    );
+    let (mut flat, strip) = replayed(&[(strip_up(), Choices::default())]);
+    let flat_tuck = with(
+        along("valley", [0.0, 0.8], [1.0, 0.8], [0.5, 0.9]),
+        json!({ "landing": { "kind": "against", "targets": [[0.5, 0.6]] } }),
+    );
+    assert_eq!(
+        refusal_code(&mut flat, strip, &flat_tuck, &none),
+        json!("tuck_target_moves")
     );
     // No target at all is the caller's mistake.
     let thrown = bridge.apply(parent, &op(against(json!([]))), &none).err();
     assert_eq!(thrown.as_ref().map(|e| e.code()), Some("invalid_input"));
-    // An axiom line needs the plane view's landmarks: the chooser refuses
-    // it as the fold does.
+    // An axiom line reads its plane: with no root stored it is
+    // `root_missing`, as on flat paper; with its root, the chooser offers
+    // the orders of the free line through the same points.
     let axiom = json!({
         "kind": "valley",
         "line": { "via": "axiom", "axiom": 1, "inputs": [
@@ -513,17 +530,45 @@ fn a_tucked_landing_the_chooser_would_not_offer_is_refused() {
     });
     let chosen = ask(&mut bridge, parent, &axiom, 0);
     assert_eq!(chosen["status"], json!("refused"), "{chosen}");
-    assert_eq!(
-        chosen["refusal"]["code"],
-        json!("placed_parent"),
-        "{chosen}"
-    );
+    assert_eq!(chosen["refusal"]["code"], json!("root_missing"), "{chosen}");
+    let root: Choices = serde_json::from_value(json!({ "root": { "n": [0.0, 1.0], "d": 0.8 } }))
+        .unwrap_or_else(|e| panic!("{e}"));
+    for index in 0..2 {
+        let rooted = json_of(
+            &bridge
+                .order_selection(
+                    parent,
+                    &op(axiom.clone()),
+                    &root,
+                    &OrderQuery {
+                        index,
+                        ..Default::default()
+                    },
+                )
+                .unwrap_or_else(|e| panic!("{e}")),
+        );
+        let free = ask(&mut bridge, parent, &top_down(), index);
+        assert_eq!(rooted["status"], json!("ok"), "{rooted}");
+        assert_eq!(rooted["count"], free["count"], "{rooted}");
+        assert_eq!(rooted["landing"], free["landing"], "{rooted}");
+        // Each, as the tool stores it, lands the free line's state.
+        let stored = with(axiom.clone(), json!({ "landing": rooted["landing"] }));
+        let by_axiom = land(&mut bridge, parent, &stored, &root);
+        let by_line = land(
+            &mut bridge,
+            parent,
+            &with(top_down(), json!({ "landing": free["landing"] })),
+            &none,
+        );
+        assert_eq!(keys(&bridge, by_axiom), keys(&bridge, by_line), "{index}");
+    }
 }
 
 /// The top-right corner folded over beside the raised flap lands on the
 /// base alone: the chooser offers its outer landing alone, and a tuck under
-/// the strip, which it does not reach, is no order it offers, though the
-/// tuck itself would land: `placed_parent`.
+/// the strip, which it does not reach, is refused as flat paper's tuck of
+/// the same fold refuses it: `tuck_infeasible`, with no other target the
+/// corner lands on to offer.
 #[test]
 fn a_tuck_against_paper_the_fold_does_not_reach_is_refused() {
     let steps = [
@@ -548,10 +593,137 @@ fn a_tuck_against_paper_the_fold_does_not_reach_is_refused() {
         corner,
         json!({ "landing": { "kind": "against", "targets": [[0.5, 0.05]] } }),
     );
+    let refused = apply(&mut bridge, parent, &against, &Choices::default());
     assert_eq!(
-        refusal_code(&mut bridge, parent, &against, &Choices::default()),
-        json!("placed_parent")
+        refused["refusal"]["code"],
+        json!("tuck_infeasible"),
+        "{refused}"
     );
+    assert_eq!(refused["refusal"]["placement"], json!("under"), "{refused}");
+    assert_eq!(refused["fixes"], json!([]), "{refused}");
+    let (mut flat, strip) = replayed(&[(strip_up(), Choices::default())]);
+    let on_flat = with(
+        along("valley", [0.8, 1.0], [1.0, 0.8], [0.95, 0.95]),
+        json!({ "landing": { "kind": "against", "targets": [[0.5, 0.05]] } }),
+    );
+    let flat_refused = apply(&mut flat, strip, &on_flat, &Choices::default());
+    assert_eq!(flat_refused["refusal"]["code"], json!("tuck_infeasible"));
+    assert_eq!(flat_refused["fixes"], json!([]));
+}
+
+/// A target picked by hand that the chooser does not offer: the crease
+/// standing at 90° set to 180°, tucked against the base it is hinged to,
+/// turns round the other way and lands; as the tool stores it, it lands
+/// again, replayed from the sheet, the flat parent's own tuck of the same
+/// crease set from 0° against the base, `fs1` and all; a valley and a
+/// mountain alike. A target the block does not reach on a precreased strip
+/// is `tuck_infeasible`, offering the target that takes the tuck, as flat
+/// paper does, and that fix lands.
+#[test]
+fn a_target_picked_by_hand_lands_as_on_flat_paper() {
+    for kind in ["valley", "mountain"] {
+        let strip = with(strip_up(), json!({ "kind": kind }));
+        let raised = with(
+            along(kind, [0.0, 0.8], [1.0, 0.8], [0.5, 0.9]),
+            json!({ "angle": 90.0, "on": [0.5, 0.9] }),
+        );
+        let mut creased = crease_at_08();
+        creased["direction"] = json!(kind);
+        let against_base = with(
+            crease_set_flat(),
+            json!({ "kind": kind, "landing": { "kind": "against", "targets": [[0.5, 0.5]] } }),
+        );
+        let standing: Vec<(Value, Choices)> = [strip.clone(), raised]
+            .into_iter()
+            .map(|s| (s, Choices::default()))
+            .collect();
+        let (mut bridge, parent) = replayed(&standing);
+        let chosen = ask(
+            &mut bridge,
+            parent,
+            &with(crease_set_flat(), json!({ "kind": kind })),
+            1,
+        );
+        assert_ne!(
+            chosen["landing"]["targets"],
+            json!([[0.5, 0.5]]),
+            "{kind}: the base is no order"
+        );
+        let state = land(&mut bridge, parent, &against_base, &Choices::default());
+        let again = land(&mut bridge, parent, &against_base, &Choices::default());
+        assert_eq!(keys(&bridge, state), keys(&bridge, again), "{kind}: again");
+        let mut sequence = standing.clone();
+        sequence.push((against_base.clone(), Choices::default()));
+        let (fresh, end) = replayed(&sequence);
+        assert_eq!(keys(&bridge, state), keys(&fresh, end), "{kind}: replayed");
+        let (mut flat, flat_parent) =
+            replayed(&[(strip, Choices::default()), (creased, Choices::default())]);
+        let flat_state = land(&mut flat, flat_parent, &against_base, &Choices::default());
+        assert_eq!(
+            keys(&bridge, state),
+            keys(&flat, flat_state),
+            "{kind}: the flat parent's tuck"
+        );
+    }
+
+    // The strip up, every layer precreased at y = 0.5, the bottom of the
+    // stack raised: the top folded down lands on the strip's end, not its
+    // rest (sheet y > 0.2), and a tuck under the rest is refused offering
+    // the end, as flat paper offers it.
+    let precrease_half = json!({
+        "kind": "precrease",
+        "line": { "via": "free", "through": [[0.0, 0.5], [1.0, 0.5]] },
+        "direction": "valley",
+        "moving": [0.5, 0.9],
+        "seed": { "scope": "all" }
+    });
+    let stack_raised = with(
+        along("valley", [0.0, 0.4], [1.0, 0.4], [0.5, 0.37]),
+        json!({ "angle": 90.0, "on": [0.5, 0.37] }),
+    );
+    let rest = with(
+        top_down(),
+        json!({ "landing": { "kind": "against", "targets": [[0.5, 0.28]] } }),
+    );
+    let (mut bridge, parent) = replayed(&[
+        (strip_up(), Choices::default()),
+        (precrease_half.clone(), Choices::default()),
+        (stack_raised, Choices::default()),
+    ]);
+    let refused = apply(&mut bridge, parent, &rest, &Choices::default());
+    assert_eq!(
+        refused["refusal"]["code"],
+        json!("tuck_infeasible"),
+        "{refused}"
+    );
+    let fixes = refused["fixes"].as_array().cloned().unwrap_or_default();
+    let [fix] = &fixes[..] else {
+        panic!("{refused}");
+    };
+    assert_eq!(fix["fix"], json!("tuck_target"), "{refused}");
+    let (mut flat, flat_parent) = replayed(&[
+        (strip_up(), Choices::default()),
+        (precrease_half, Choices::default()),
+    ]);
+    let flat_rest = with(
+        along("valley", [0.0, 0.8], [1.0, 0.8], [0.5, 0.9]),
+        json!({ "landing": { "kind": "against", "targets": [[0.5, 0.28]] } }),
+    );
+    let flat_refused = apply(&mut flat, flat_parent, &flat_rest, &Choices::default());
+    assert_eq!(flat_refused["refusal"]["code"], json!("tuck_infeasible"));
+    let flat_fixes = flat_refused["fixes"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let [flat_fix] = &flat_fixes[..] else {
+        panic!("{flat_refused}");
+    };
+    assert_eq!(flat_fix["face"], fix["face"], "the same face offered");
+    let fixed = with(
+        top_down(),
+        json!({ "landing": { "kind": "against", "targets": [fix["at"].clone()] } }),
+    );
+    land(&mut bridge, parent, &fixed, &Choices::default());
 }
 
 /// A choice the op takes none of is refused before anything resolves, by

@@ -13,10 +13,11 @@
 //! - along the raised half's hinge, picked as a crease, it sets the hinge
 //!   back as it stood;
 //! - on the table beside a raised flap it creases the table;
-//! - spelled for flat paper (no `on`), or along an axiom line, it needs flat
-//!   paper (`placed_parent`); a model line is the caller's mistake; a pick
-//!   off the plane is `not_in_plane`; paper held off the line is the fold's
-//!   refusal;
+//! - spelled for flat paper (no `on`), it needs flat paper
+//!   (`placed_parent`); along an axiom line it lands as along the free line
+//!   its root names, and with no root stored it is `root_missing`; a model
+//!   line is the caller's mistake; a pick off the plane is `not_in_plane`;
+//!   paper held off the line is the fold's refusal;
 //! - a plane's landmarks are its own, with the marks on its paper; a flat
 //!   state's are `landmarks`'.
 
@@ -257,7 +258,11 @@ fn a_precrease_a_3d_parent_cannot_take_is_refused_by_what_it_needs() {
     let refusal = refused(&mut bridge, raised, seen);
     assert_eq!(code(&refusal), json!("placed_parent"));
     assert_eq!(refusal["refusal"]["op"], json!("precrease"));
-    // An axiom line: its root would be the plane's.
+    // An axiom line: its inputs read in the plane, its root the plane's
+    // (`plane_axiom_candidates`). An O1 has one root, so any stored line
+    // replays onto it, and it lands the precrease along the same line through
+    // the same points; with no root stored, it is `root_missing`, as on flat
+    // paper.
     let axiom = json!({
         "kind": "precrease",
         "line": {
@@ -275,11 +280,29 @@ fn a_precrease_a_3d_parent_cannot_take_is_refused_by_what_it_needs() {
         ),
         ..Choices::default()
     };
-    let refusal = match bridge.apply(raised, &op(axiom.clone()), &root) {
+    let along_axiom = match bridge.apply(raised, &op(axiom.clone()), &root) {
+        Ok(Outcome::Ok(applied)) => applied.state,
+        Ok(Outcome::Refused(r)) => panic!("{axiom}: refused {}", json_of(&r)),
+        Err(e) => panic!("{axiom}: {e}"),
+    };
+    let free = applied(
+        &mut bridge,
+        raised,
+        json!({
+            "kind": "precrease",
+            "line": { "via": "free", "through": [[0.8, 0.1], [0.8, 0.9]] },
+            "moving": [0.9, 0.5],
+            "seed": { "scope": "all" },
+            "direction": "valley",
+            "on": STANDING
+        }),
+    );
+    assert_eq!(keys(&bridge, along_axiom), keys(&bridge, free.state));
+    let refusal = match bridge.apply(raised, &op(axiom.clone()), &Choices::default()) {
         Ok(Outcome::Refused(r)) => json_of(&r),
         other => panic!("{axiom}: {}", other.is_ok()),
     };
-    assert_eq!(code(&refusal), json!("placed_parent"));
+    assert_eq!(code(&refusal), json!("root_missing"));
     // A model line has no plane: the caller's mistake.
     let model = json!({
         "kind": "precrease",

@@ -982,6 +982,38 @@ pub struct SheetMade {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Analysed {
     pub analysis: oristudio_fold::FoldAnalysis,
+    /// On a 3D parent (`crate::spatial::queries`): the plane the analysis is
+    /// read in, whose frame its line is in, and the paper it carries off
+    /// that plane. Absent on a flat parent, whose analysis is in its model
+    /// frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spatial: Option<PlaneAnalysed>,
+}
+
+/// Where a 3D parent's analysis is read (`Analysed::spatial`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlaneAnalysed {
+    /// The plane of the op's reference face, by its index among the
+    /// state's planes.
+    pub plane: usize,
+    /// Its frame in the model frame: a point `[x, y]` of the analysis lies
+    /// at `origin + x·u + y·v`.
+    pub frame: oristudio_fold::spatial::PlaneFrame,
+    /// The faces off the plane that move with the fold, in id order; every
+    /// face that moves is in the analysis's `moving`.
+    pub carried: Vec<FaceId>,
+}
+
+/// How a 3D parent's picture or section is drawn: the plane, its frame, the
+/// side of the reference face it is seen from, and whether that turns the
+/// plane over, so that a point `[x, y]` of the answer is the plane's point
+/// `[−x, y]` (`SpatialState::plane_seen`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlaneSeen {
+    pub plane: usize,
+    pub frame: oristudio_fold::spatial::PlaneFrame,
+    pub seen: PaperSide,
+    pub flipped: bool,
 }
 
 /// A landed step: by `apply`, or by a compound family's own call, held alike.
@@ -1011,6 +1043,10 @@ pub struct Applied {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Acted {
     pub action: FoldActionGeometry,
+    /// On a 3D parent: the plane it is drawn in and how it is seen; absent
+    /// on a flat parent, whose picture is in its scene frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spatial: Option<PlaneSeen>,
 }
 
 /// The picture of the step that landed a state; none for a step that folds
@@ -1053,6 +1089,25 @@ pub struct Summarised {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Candidates {
     pub candidates: Vec<AxiomCandidate>,
+}
+
+/// One plane's cross-section of a 3D state (`Bridge::plane_cross_section`):
+/// a flat state's section, in the plane's frame as `spatial` says it is
+/// seen.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlaneSectioned {
+    pub section: Section,
+    pub spatial: PlaneSeen,
+}
+
+/// An axiom's folds in one plane of a 3D state
+/// (`Bridge::plane_axiom_candidates`): each line in the plane's frame,
+/// which a step stores as its `root`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlaneCandidates {
+    pub candidates: Vec<AxiomCandidate>,
+    pub plane: usize,
+    pub frame: oristudio_fold::spatial::PlaneFrame,
 }
 
 /// The face the viewer sees at a model-frame point, and the sheet point

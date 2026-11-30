@@ -84,7 +84,9 @@ mod sweep;
 mod turn;
 
 pub use placements::{SpatialPlacement, SpatialPlacementSearch, fold_against};
-pub use queries::PlaneLandmarks;
+pub use queries::{
+    PlaneAction, PlaneAnalysis, PlaneAxiomCandidates, PlaneLandmarks, PlaneLineRefused,
+};
 pub use sweep::{ON_A_UNIT, Stop, detent};
 
 use oristudio_geometry::{Line, convex};
@@ -94,7 +96,9 @@ use crate::fold::closure::{self, Analysis, Closure, TuckReading};
 use crate::fold::layers::Layers;
 use crate::fold::line::{self, Axis};
 use crate::fold::section;
-use crate::fold::{ClosurePolicy, FoldReport, Placement, PlainFold, ResolvedSeed, Seed};
+use crate::fold::{
+    ClosurePolicy, FoldAnalysis, FoldReport, Placement, PlainFold, ResolvedSeed, Seed,
+};
 use crate::pattern::{EdgeId, FaceId, Letter, VertexId, opposite};
 use crate::refusal::{Fix, FoldRefusal, Refused, Side};
 use crate::state::State;
@@ -761,7 +765,7 @@ fn fold_reading<L: Layers>(
         stopped_forward(&split, &plan, extent, op.turn)?;
     }
     if landed.swept != Swept::Forward {
-        stopped_back(&split, &plan, op.turn)?;
+        stopped_back(&split, &plan, landed.back)?;
     }
     Ok(landed)
 }
@@ -781,14 +785,15 @@ fn stopped_forward(
     }
 }
 
-/// The motion check back about ℓ, by the turn its hinges made, for a full
-/// fold whose letters the order turned back. A shorter turn of the same op
-/// is a partial fold, which turns the other way, so the stop is no fix.
-fn stopped_back(split: &Split, plan: &Plan<'_, '_>, turn: Turn) -> Result<(), Failed> {
-    match split.sweep(plan, Way::Back, turn.units())? {
-        Some(stop) if turn.units() > stop.detent => {
-            Err(SpatialRefused::from(stop.refusal()).into())
-        }
+/// The motion check back about ℓ, by the turn its hinges made (`back`, in
+/// units; [`land::Landed::back`]), for a full fold whose letters the order
+/// turned back: the fold's turn at a full turn, and the way round, 180° +
+/// |ρ|, for a crease standing at ρ set to flat in another plane and tucked
+/// the other way. A shorter turn of the same op is a partial fold, which
+/// turns the other way, so the stop is no fix.
+fn stopped_back(split: &Split, plan: &Plan<'_, '_>, back: u32) -> Result<(), Failed> {
+    match split.sweep(plan, Way::Back, back)? {
+        Some(stop) if back > stop.detent => Err(SpatialRefused::from(stop.refusal()).into()),
         _ => Ok(()),
     }
 }
@@ -902,6 +907,29 @@ fn landing_tuck(
     let layers = PlaneLayers::new(&parent.parts, parent.topology, view);
     let target = layers.face_named(at)?;
     let targets = section::layer_of(&section::flat_components_within(&layers, |_| true), target);
+    let under = arrives_under(parent, landing, analysis, turn)?;
+    let direction = if under {
+        Direction::Valley
+    } else {
+        Direction::Mountain
+    };
+    Ok(closure::tuck(&layers, &targets, under, direction))
+}
+
+/// Whether the movers of Π's closure `analysis`, arriving in the parent's
+/// plane `landing` by `turn`, go under a target there ([`landing_tuck`]):
+/// they arrive from that plane's up side, against their velocity at the end
+/// of the turn, at the mover vertex farthest from ℓ.
+fn arrives_under(
+    parent: &Parent<'_>,
+    landing: usize,
+    analysis: &Analysis,
+    turn: &TurnLine,
+) -> Result<bool, SpatialRefused> {
+    let view = parent
+        .planes
+        .get(landing)
+        .ok_or_else(|| internal(format!("plane {landing} has no view")))?;
     let rotation = turn.rotation();
     let farthest = (0..analysis.moving.len())
         .filter(|&f| analysis.moving[f])
@@ -914,14 +942,7 @@ fn landing_tuck(
         })
         .max_by(|a, b| turn.distance(*a).total_cmp(&turn.distance(*b)))
         .ok_or_else(|| internal("a tuck with nothing moving".to_string()))?;
-    let up = view.frame().up;
-    let under = dot(turn.velocity(farthest), up) < 0.0;
-    let direction = if under {
-        Direction::Valley
-    } else {
-        Direction::Mountain
-    };
-    Ok(closure::tuck(&layers, &targets, under, direction))
+    Ok(dot(turn.velocity(farthest), view.frame().up) < 0.0)
 }
 
 /// What a fold moves (steps 1 to 3 of the module docs): Π's closure, every
@@ -933,6 +954,41 @@ struct Moves {
     /// Per vertex.
     on_axis: Vec<bool>,
     turn: TurnLine,
+}
+
+impl Moves {
+    /// What the fold moves as the flat kernel reports an analysis, read in
+    /// Π (`SpatialFoldReport::fold`): the line after snapping, in Π's frame,
+    /// and its moving side; the direction toward Π's up (valley) or away
+    /// from it; Π's flaps on the moving side, those the seed picked and
+    /// those its closure added; and every face of the parent that moves,
+    /// carried ones included, in id order. `faces` are the parent's.
+    fn public(&self, faces: &[crate::pattern::Face]) -> FoldAnalysis {
+        let (line, side) = self.analysis.axis().line_and_side();
+        FoldAnalysis {
+            line,
+            side,
+            snap: self.analysis.classified.snap,
+            direction: self.analysis.direction,
+            flaps: self.analysis.flaps.clone(),
+            picked: self.analysis.picked.clone(),
+            added: self.analysis.added.clone(),
+            moving: self.ids(faces, |f| self.moving[f]),
+        }
+    }
+
+    /// The parent's faces off Π that move: carried by the paper they are
+    /// joined to, or taken by the departure rule, in id order.
+    fn carried(&self, faces: &[crate::pattern::Face]) -> Vec<FaceId> {
+        self.ids(faces, |f| self.moving[f] && !self.analysis.moving[f])
+    }
+
+    fn ids(&self, faces: &[crate::pattern::Face], keep: impl Fn(usize) -> bool) -> Vec<FaceId> {
+        (0..faces.len())
+            .filter(|&f| keep(f))
+            .map(|f| faces[f].id)
+            .collect()
+    }
 }
 
 /// Steps 1 to 3 of the fold of `op` on `parent` in plane `plane`, whose

@@ -45,6 +45,8 @@ use crate::view::Direction;
 
 pub(crate) use action::Within;
 pub use action::{ActionKind, FoldActionGeometry, FoldLineSpan, Grip, Pleat, Push};
+#[cfg(feature = "kernel")]
+pub(crate) use action::{Seen, action_along};
 pub use apply::Refold;
 pub use line::Snap;
 pub use section::{CrossSection, DepthChoice, RowOrder, SectionInterval, SectionRow};

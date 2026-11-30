@@ -130,6 +130,9 @@ pub(super) struct Turned {
     /// How many hinges the order's letters turned the other way about ℓ
     /// from the turn's sign.
     flipped: usize,
+    /// The largest turn, in units, a hinge the order turned back made the
+    /// other way: from where it stood to the full fold the order gives it.
+    back: u32,
 }
 
 impl Turned {
@@ -139,6 +142,11 @@ impl Turned {
             let to = sign_of(letter) * i64::from(FoldAngle::FULL_UNITS);
             if hinge.to != to {
                 self.flipped += 1;
+                // From 0 at a full turn that is the turn itself; from a
+                // crease standing at ρ, set to flat in another plane, it is
+                // the way round: 180° + |ρ|.
+                let made = u32::try_from((to - hinge.from).unsigned_abs()).unwrap_or(u32::MAX);
+                self.back = self.back.max(made);
             }
             hinge.to = to;
         }
@@ -178,6 +186,13 @@ pub(super) enum Swept {
 pub(super) struct Landed {
     pub(super) folded: SpatialFolded,
     pub(super) swept: Swept,
+    /// For hinges the order turned back, how far they turned the other way,
+    /// in units: what the motion check sweeps back (`super::stopped_back`).
+    /// The fold's turn when every such hinge started at 0, as at every full
+    /// turn; more for a crease standing at ρ set to flat in another plane
+    /// and tucked the other way round, which turns by 180° + |ρ|. Zero when
+    /// none was turned back.
+    pub(super) back: u32,
 }
 
 /// A crease between a mover and a stayer once Π's moving faces are split:
@@ -723,6 +738,7 @@ impl Landing<'_, '_, '_> {
     /// known.
     fn landed(self, state: Normalised) -> Landed {
         let swept = self.turned.swept();
+        let back = self.turned.back;
         let report = report(
             self.plan,
             &self.new_faces,
@@ -733,6 +749,7 @@ impl Landing<'_, '_, '_> {
         Landed {
             folded: SpatialFolded { state, report },
             swept,
+            back,
         }
     }
 

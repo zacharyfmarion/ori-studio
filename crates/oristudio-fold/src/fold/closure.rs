@@ -77,6 +77,17 @@ pub(crate) struct Tuck {
     keep: Vec<bool>,
 }
 
+impl Tuck {
+    /// The positions of the faces read as the target: the named face, and
+    /// for [`TuckReading::Layer`] the rest of its layer. Read only by the 3D
+    /// fold's hand-picked tuck (`crate::spatial`), which the `kernel` feature
+    /// builds.
+    #[cfg_attr(not(feature = "kernel"), allow(dead_code))]
+    pub(crate) fn targets(&self) -> &[usize] {
+        &self.targets
+    }
+}
+
 /// Everything decided before the paper is cut.
 #[derive(Debug, Clone)]
 pub(crate) struct Analysis {

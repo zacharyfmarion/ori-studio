@@ -397,11 +397,6 @@ impl State {
         &self.derived.geometry
     }
 
-    /// The face's sheet polygon.
-    pub(crate) fn sheet_polygon(&self, f: usize) -> Vec<Point> {
-        Layers::sheet_polygon(self, f)
-    }
-
     /// The next free face and crease ids.
     pub(crate) fn next_ids(&self) -> (u32, u32) {
         let face = self.parts.faces.last().map_or(0, |f| f.id.0 + 1);
