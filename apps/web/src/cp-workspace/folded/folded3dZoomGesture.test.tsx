@@ -11,7 +11,7 @@ import type {
   OristudioCpFoldedFigureEntry,
   OristudioCpFoldedFigureModel,
 } from '../../engine/oristudioCpTypes';
-import { SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../../lib/simulatorOrbit';
+import { SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../../paper3d/orbit/simulatorOrbit';
 import { foldedFigureBox } from '../adapters/cpFoldedToScene';
 import { defaultFolded3dCamera, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
 import { folded3dWindowView } from '../../paper3d/folded3dWindow';

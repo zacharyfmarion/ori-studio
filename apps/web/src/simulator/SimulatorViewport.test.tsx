@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { DEFAULT_SIMULATOR_VIEW, SimulatorViewport } from './SimulatorViewport';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../lib/simulatorSettings';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
-import type { SimulatorOrbitView } from '../lib/simulatorOrbit';
+import type { SimulatorOrbitView } from '../paper3d/orbit/simulatorOrbit';
 
 /**
  * The viewport's wheel handling, which has to do two things at once: zoom the

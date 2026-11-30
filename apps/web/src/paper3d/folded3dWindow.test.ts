@@ -12,7 +12,7 @@ import {
 } from '../lib/paper/paperStyle';
 import { lightVector } from '../lib/paper/paperStyleResolve';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
-import { SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../lib/simulatorOrbit';
+import { SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from './orbit/simulatorOrbit';
 import {
   FOLDED_3D_CREASE_DEPTH_BIAS,
   folded3dFrameFillZoom,

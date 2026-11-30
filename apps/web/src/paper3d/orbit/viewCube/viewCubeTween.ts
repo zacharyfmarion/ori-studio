@@ -1,5 +1,5 @@
 import { viewDepthAxis, viewRotationFor } from '@treemaker/origami-simulator';
-import { normalizeAngle, type SimulatorOrbitView } from '../../lib/simulatorOrbit';
+import { normalizeAngle, type SimulatorOrbitView } from '../simulatorOrbit';
 
 /**
  * The snap animation: how long a turn takes, and where it is partway through.

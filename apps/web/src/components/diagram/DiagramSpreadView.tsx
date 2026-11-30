@@ -20,7 +20,7 @@ import { useSpreadRenderer } from '../../layer-spread/useSpreadRenderer';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import { folded3dWindowRenderSettings } from '../../paper3d/folded3dWindow';
-import { withRollAbsorbed } from '../../lib/simulatorOrbit';
+import { withRollAbsorbed } from '../../paper3d/orbit/simulatorOrbit';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../../lib/simulatorSettings';
 import { SimulatorViewport, type SimulatorViewportHandle } from '../../simulator/SimulatorViewport';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';

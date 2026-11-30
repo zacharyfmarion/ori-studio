@@ -4,7 +4,7 @@ import {
   viewRotationFor,
   type Mat3,
 } from '@treemaker/origami-simulator';
-import type { SimulatorOrbitView, SimulatorViewDirection } from '../../lib/simulatorOrbit';
+import type { SimulatorOrbitView, SimulatorViewDirection } from '../simulatorOrbit';
 
 /**
  * The view cube's geometry: where its faces are, and how the whole cube is

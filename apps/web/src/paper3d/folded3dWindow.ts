@@ -16,7 +16,7 @@ import type { OristudioCpFoldedFigureDisplayStyle } from '../engine/oristudioCpT
 import type { Folded3dMeshPayload } from './foldedMeshSource';
 import type { PaperStyle } from '../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES, resolvePaperStyle } from '../lib/paper/paperStyleResolve';
-import { clampSimulatorZoom } from '../lib/simulatorOrbit';
+import { clampSimulatorZoom } from './orbit/simulatorOrbit';
 import { packFolded3dPositionTexture, type Folded3dMesh } from './folded3dMesh';
 import { FOLDED_3D_SILHOUETTE_FACTOR } from './folded3dFrame';
 import { UNDETERMINED_FACE_ALPHA, folded3dStylePlan } from './folded3dStyle';

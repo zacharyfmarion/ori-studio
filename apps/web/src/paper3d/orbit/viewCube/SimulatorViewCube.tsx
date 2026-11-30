@@ -20,9 +20,9 @@ import {
   type SimulatorOrbitGesture,
   type SimulatorOrbitView,
   type SimulatorViewDirection,
-} from '../../lib/simulatorOrbit';
-import { track } from '../../analytics';
-import { ANALYTICS_EVENTS } from '../../analytics/events';
+} from '../simulatorOrbit';
+import { track } from '../../../analytics';
+import { ANALYTICS_EVENTS } from '../../../analytics/events';
 import styles from './SimulatorViewCube.module.css';
 
 /**

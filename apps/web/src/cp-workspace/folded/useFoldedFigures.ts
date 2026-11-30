@@ -59,7 +59,7 @@ import {
   simulatorWheelZoomFactor,
   type SimulatorOrbitDrag,
   type SimulatorOrbitPoint,
-} from '../../lib/simulatorOrbit';
+} from '../../paper3d/orbit/simulatorOrbit';
 import { emptyOristudioCpSelection } from '../../lib/creasePatternViewport';
 import { announceUprightSet } from '../../lib/uprightFeedback';
 import {

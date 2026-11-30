@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { viewCubeSnapAt, viewCubeSnapDurationMs } from './viewCubeTween';
-import { simulatorViewLookingFrom, type SimulatorOrbitView } from '../../lib/simulatorOrbit';
+import { simulatorViewLookingFrom, type SimulatorOrbitView } from '../simulatorOrbit';
 import { VIEW_CUBE_FACES } from './viewCubeGeometry';
 
 const OPENING: SimulatorOrbitView = { yaw: Math.PI / 4, pitch: -0.955, zoom: 1.4 };

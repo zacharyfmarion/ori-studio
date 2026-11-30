@@ -10,7 +10,7 @@ import {
   setUprightView,
   simulatorViewLookingFrom,
   type SimulatorOrbitView,
-} from '../../lib/simulatorOrbit';
+} from '../simulatorOrbit';
 import type { Mat3 } from '@treemaker/origami-simulator';
 
 /**

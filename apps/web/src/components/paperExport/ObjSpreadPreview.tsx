@@ -31,7 +31,7 @@ import { spreadCameraSide, type SpreadPresentation } from '../../layer-spread/pr
 import { useSpreadRenderer } from '../../layer-spread/useSpreadRenderer';
 import type { ConnectedSpreadView } from '../../layer-spread/view';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
-import { withRollAbsorbed } from '../../lib/simulatorOrbit';
+import { withRollAbsorbed } from '../../paper3d/orbit/simulatorOrbit';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../../lib/simulatorSettings';
 import type { PaperObjSpread } from '../../paperExport/paperExportTarget';
 import type { PaperObjSpreadPreparation } from '../../paperExport/usePaperObjSpread';

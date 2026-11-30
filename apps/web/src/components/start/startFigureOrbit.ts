@@ -1,4 +1,4 @@
-import { SIMULATOR_ORBIT_SENSITIVITY, normalizeAngle } from '../../lib/simulatorOrbit';
+import { SIMULATOR_ORBIT_SENSITIVITY, normalizeAngle } from '../../paper3d/orbit/simulatorOrbit';
 
 /**
  * How the start screen's 3D figure turns.
