@@ -1,0 +1,48 @@
+/**
+ * What `fold step added` says of a 3D step (`implementation-plans/fold-3d-folds.md`,
+ * "Downstream", Analytics): a valley or mountain fold with an angle, or made
+ * on 3D paper, says how far it goes, bucketed (`foldStepAngleBucket`), and
+ * whether its line was picked on paper on the table or standing off it. A
+ * flat-only step says neither, so a flat folder's events are unchanged.
+ *
+ * Which part of the angle control set the angle (`fold_angle_input`) is the
+ * control's to say: the caller passes it once the control reports it.
+ *
+ * Pure: no React, no store.
+ */
+import { foldStepAngleBucket, type FoldStep3dDetails } from '../../analytics/trackFold';
+import type { FoldStepAngleInput } from '../../analytics/events';
+import type { FoldPlaneFrame } from '../engine/foldEngineSpatialWire';
+
+/** Paper on the table: level within this of z = 0, sheet units (the sheet's longer side is 1). */
+const TABLE_DISTANCE = 1e-6;
+/** Level: the plane's up within this of ±z. */
+const TABLE_LEVEL = 1e-9;
+
+/** Whether a plane, in Fold's model frame, is the table's: level and at z = 0. */
+export function isTablePlane(frame: Pick<FoldPlaneFrame, 'origin' | 'up'>): boolean {
+  return 1 - Math.abs(frame.up[2]) <= TABLE_LEVEL && Math.abs(frame.origin[2]) <= TABLE_DISTANCE;
+}
+
+/**
+ * A committed op's 3D details, or none for a flat-only step: `parentPlaced`
+ * says the state it was folded on is 3D, `plane` the plane its line was read
+ * in (the analysis's, `FoldAnalysis.spatial`; absent on flat paper, which is
+ * the table).
+ */
+export function foldStep3dDetails(
+  op: { kind: string; angle?: number },
+  parentPlaced: boolean,
+  plane: { frame: Pick<FoldPlaneFrame, 'origin' | 'up'> } | null | undefined,
+  angleInput?: FoldStepAngleInput
+): FoldStep3dDetails | undefined {
+  if (op.kind !== 'valley' && op.kind !== 'mountain') return undefined;
+  if (op.angle === undefined && !parentPlaced) return undefined;
+  // Flat paper lies on the table; 3D paper's plane is the analysis's, unsaid while it is not known.
+  const where = !parentPlaced ? 'table' : plane ? (isTablePlane(plane.frame) ? 'table' : 'raised') : undefined;
+  return {
+    angle: foldStepAngleBucket(op.angle ?? 180),
+    ...(where ? { plane: where } : {}),
+    ...(angleInput ? { angleInput } : {}),
+  };
+}

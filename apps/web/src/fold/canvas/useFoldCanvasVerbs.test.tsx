@@ -155,6 +155,35 @@ describe('the Fold canvas’s commit', () => {
     expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free' });
   });
 
+  it('counts a 3D step’s angle, bucketed, and the paper its line was picked on; a flat step says neither', async () => {
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'committed' as const, id: 'fstep-3d', fingerprint: 'fs1:0' } as never)
+    );
+    const surface = session(commitStep);
+    const tools = createFoldTools();
+    const raised: FoldOp = { ...BOOK, angle: 90, on: [0.75, 0.5] } as FoldOp;
+    const commitWith = async (op: FoldOp, view: FoldStateView, analysis: FoldToolPreview['analysis'] = null) => {
+      act(() =>
+        root.render(<Harness session={surface} tools={tools} view={view} preview={preview({ step: { op, key: JSON.stringify(op) }, analysis })} />)
+      );
+      await act(async () => void bound!.verbs.commit());
+    };
+    // Raised from flat paper: on the table.
+    await commitWith(raised, {} as FoldStateView);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } });
+    // On 3D paper, the plane the analysis read the line in: standing off the table.
+    const standing = { frame: { origin: [0.5, 0, 0] as [number, number, number], u: [0, 1, 0] as [number, number, number], v: [0, 0, 1] as [number, number, number], up: [1, 0, 0] as [number, number, number] }, plane: 1, carried: [] };
+    const analysis = { spatial: standing } as unknown as FoldToolPreview['analysis'];
+    await commitWith({ ...raised, angle: 37 } as FoldOp, { placed: true } as FoldStateView, analysis);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'other', plane: 'raised' } });
+    // Folded flat on 3D paper, with no angle stored: still a 3D step, at 180°.
+    await commitWith({ ...BOOK, on: [0.75, 0.5] } as FoldOp, { placed: true } as FoldStateView, analysis);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'flat', plane: 'raised' } });
+    // A flat-only step: nothing new.
+    await commitWith(BOOK, {} as FoldStateView);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free' });
+  });
+
   it('applies Rotate’s turn as a step, says how far in a bucket, and puts Rotate down; Escape puts it down unapplied', async () => {
     const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
       Promise.resolve({ status: 'committed' as const, id: 'fstep-r', fingerprint: 'fs1:0' } as never)
