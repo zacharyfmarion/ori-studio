@@ -16,17 +16,23 @@
 //!   to a random angle from a flap clicked in its crease's planes. The folds
 //!   whose motion carried paper in a plane perpendicular to ℓ (stacked on
 //!   staying paper there, and so sliding, or beside it), met a wall or
-//!   stopped edge on are counted by verdict (`motion_cases`). Over the whole
-//!   campaign none slides, meets a wall or stops edge on: the paper the
-//!   perpendicular draw carries turns beside the paper that stays, stacked
-//!   on none of it, so those rules are still reached only by hand-built
-//!   parents (`tests/spatial_fold_sliding.rs`). Every state made is rebuilt from its
-//!   parts through the full gate (Edit's included; a flat one through the
-//!   flat gate, and Edit's on its parts read in 3D) and realised by the
-//!   thick-layer oracle; every fold that stands it makes sets its crease to
-//!   the angle asked for; every refusal is one of the engine's typed
-//!   refusals, never a defect; and a digest of every op and outcome is
-//!   printed to compare between builds.
+//!   stopped edge on are counted by verdict (`motion_cases`). On the digest
+//!   campaign's states none slides, meets a wall or stops edge on: the paper
+//!   the perpendicular draw carries turns beside the paper that stays,
+//!   stacked on none of it. So the campaign also folds **strip chains**
+//!   (`spatial_support::strip_chain`, the hand-built parents of
+//!   `tests/spatial_fold_sliding.rs`, one per sequence drawn from their
+//!   families, `drawn_strip_layout`), where carried paper lies stacked on
+//!   paper that stays in a plane perpendicular to the fold line: a panel
+//!   turned about e1 by a random turn, or any of the draws above
+//!   (`drawn_strip_fold`). There the folds slide, stop at walls and stop
+//!   edge on. Every state made is rebuilt from its parts through the full
+//!   gate (Edit's included; a flat one through the flat gate, and Edit's on
+//!   its parts read in 3D) and realised by the thick-layer oracle; so is
+//!   every refused fold's `stop_at` fix, landed (`stop_lands`); every fold
+//!   that stands it makes sets its crease to the angle asked for; every
+//!   refusal is one of the engine's typed refusals, never a defect; and a
+//!   digest of every op and outcome is printed to compare between builds.
 //! - **The reach each way**: on random located lines on the campaign's 3D
 //!   states, the fold by any turn is made exactly when the reach allows it
 //!   and the landing accepts it.
@@ -60,6 +66,9 @@ use oristudio_fold::{
     SpatialParts, SpatialRefusal, SpatialRefused, SpatialState, State, Turn, UpSide, WayReach,
 };
 use oristudio_geometry::{Line, convex};
+use spatial_support::strip_chain::{
+    C_POCKET, FoldBack, HANGING, Layout, POCKET, PRECREASE, WM, WS, chords, parent_or,
+};
 use spatial_support::*;
 use support::Point;
 use thick::{add, cross, dot, sub};
@@ -877,6 +886,16 @@ struct Campaign3d {
     /// 3D states whose scene payload holds (`payload::checked`): every chain
     /// start, every 3D state made and every flat one read in 3D.
     payloads: usize,
+    /// Strip chain layouts Edit's gate refused as parents.
+    strip_parents_refused: usize,
+    /// Refused folds whose `stop_at` fix was landed and checked
+    /// (`stop_lands`).
+    stops: usize,
+    /// Of those, the stops the oracle realises only at a plane bar wide
+    /// enough for a face-on detent's unit (`stop_lands`), and how each one's
+    /// crossing started.
+    stops_split_by_the_oracles_plane_bar: usize,
+    split_stops: BTreeMap<String, usize>,
     digest: u64,
 }
 
@@ -952,32 +971,69 @@ fn random_3d(sequences: u64) -> Campaign3d {
         let Ok(landed) = FoldParent::Flat(&step.parent).fold(&raise) else {
             return;
         };
-        let Normalised::Spatial(mut state) = landed.state else {
+        let Normalised::Spatial(state) = landed.state else {
             return;
         };
-        tally.chains += 1;
-        tally.payload(
-            &state,
-            &format!(
-                "seed {seed} sequence {sequence} step {} raised",
-                step.parent.step() + 1
-            ),
+        let at = format!(
+            "seed {seed} sequence {sequence} step {}",
+            step.parent.step() + 1
         );
-        // Up to three folds made in turn, in at most eight draws: a refused
-        // fold leaves the chain where it was.
+        chain(&mut tally, &mut hasher, &mut rng, state, &at, drawn_fold);
+    });
+    // Strip chains: carried paper stacked on paper that stays, in a plane
+    // perpendicular to the fold line.
+    for chain_index in 0..sequences {
+        let layout = drawn_strip_layout(&mut rng);
+        format!("{layout:?}").hash(&mut hasher);
+        let state = match parent_or(layout) {
+            Ok(state) => state,
+            Err(refusal) => {
+                tally.strip_parents_refused += 1;
+                refusal.hash(&mut hasher);
+                continue;
+            }
+        };
+        let at = format!("strip chain {chain_index} ({layout:?})");
+        chain(
+            &mut tally,
+            &mut hasher,
+            &mut rng,
+            state,
+            &at,
+            drawn_strip_fold,
+        );
+    }
+    tally.digest = hasher.finish();
+    tally
+}
+
+/// One chain of the random 3D campaign from the 3D state `state`, named
+/// `at`: up to three folds made in turn, in at most eight draws by `draw`,
+/// each checked, counted and hashed (see the module docs). A refused fold
+/// leaves the chain where it was.
+fn chain(
+    tally: &mut Campaign3d,
+    hasher: &mut DefaultHasher,
+    rng: &mut Rng,
+    mut state: SpatialState,
+    at: &str,
+    draw: fn(&SpatialState, &mut Rng) -> Option<Drawn>,
+) {
+    tally.chains += 1;
+    tally.payload(&state, &format!("{at} raised"));
+    {
+        // Hashed as the campaign's chains always were, through a borrow.
+        let mut hasher = &mut *hasher;
         let mut depth = 0;
-        for draw in 1..=8 {
+        for drawn in 1..=8 {
             if depth == 3 {
                 break;
             }
-            let Some(Drawn { kind, op, sets }) = drawn_fold(&state, &mut rng) else {
+            let Some(Drawn { kind, op, sets }) = draw(&state, rng) else {
                 continue;
             };
             tally.folds += 1;
-            let at = format!(
-                "seed {seed} sequence {sequence} step {} draw {draw}",
-                step.parent.step() + 1
-            );
+            let at = format!("{at} draw {drawn}");
             let drawn = op.as_ref().ok().cloned();
             let outcome = op.and_then(|op| {
                 format!("{op:?}").hash(&mut hasher);
@@ -1070,19 +1126,180 @@ fn random_3d(sequences: u64) -> Campaign3d {
                             .failures
                             .push(format!("{at}: refused as {code}, a defect: {refused}"));
                     }
+                    if let Some(op) = &drawn {
+                        stop_lands(tally, &state, op, &refused, &at);
+                    }
                 }
             }
         }
-    });
-    tally.digest = hasher.finish();
-    tally
+    }
+}
+
+/// A refused fold's stop, sampled (plan, "The detent"): the turn a refusal
+/// offers as `stop_at` lands, and what it makes is rebuilt by Edit's gate
+/// from its parts and realised by the thick-layer oracle (a flat result
+/// through the flat gate), as every state the campaign makes is. Not hashed:
+/// the digest is the drawn folds'.
+fn stop_lands(
+    tally: &mut Campaign3d,
+    state: &SpatialState,
+    op: &SpatialFold,
+    refused: &SpatialRefused,
+    at: &str,
+) {
+    let Some(turn) = refused.fixes.iter().find_map(|fix| match fix {
+        oristudio_fold::Fix::StopAt { turn } => Turn::from_units(*turn),
+        _ => None,
+    }) else {
+        return;
+    };
+    tally.stops += 1;
+    match FoldParent::Spatial(state).fold(&SpatialFold { turn, ..op.clone() }) {
+        Ok(made) => match made.state {
+            Normalised::Spatial(next) => {
+                if let Some(why) = rebuilt_differs(&next) {
+                    tally.failures.push(format!("{at}: its stop: {why}"));
+                }
+                if let Some(problem) = oracle_problems(&next) {
+                    // A stop's detent can leave the moving paper within
+                    // Edit's coplanar band of other paper (a unit, 1.7e-9
+                    // rad, from a face-on moment, or at a contact where two
+                    // planes nearly meet), where Edit groups the planes (its
+                    // bar is 1e-7 rad) and the oracle's own plane bar, 1e-9
+                    // rad, can split them. Its checks are asked again at a
+                    // plane bar of a tenth of Edit's, and those stops are
+                    // counted by how their crossing started.
+                    let unit_wide = thick::Bars {
+                        plane_angle: 1e-8,
+                        plane_distance: 1e-7,
+                        ..thick::Bars::DEFAULT
+                    };
+                    let again =
+                        thick::realise_with(next.parts(), next.poses(), next.plane_of(), unit_wide);
+                    if again.is_clean() {
+                        tally.stops_split_by_the_oracles_plane_bar += 1;
+                        let start = match FoldParent::Spatial(state).reach(op).way(op.letter) {
+                            Ok(way) => format!("{:?}", way.stop.as_ref().map(|stop| stop.start)),
+                            Err(refused) => format!("the way refused as {}", refused.code()),
+                        };
+                        *tally.split_stops.entry(start).or_default() += 1;
+                    } else {
+                        tally.failures.push(format!(
+                            "{at}: its stop ({}, turn {}), the oracle: {problem}; \
+                             at a plane bar of 1e-8 rad: {:?}",
+                            refused.code(),
+                            turn.units(),
+                            again.problems.first()
+                        ));
+                    }
+                }
+            }
+            Normalised::Flat { state: flat, .. } => {
+                if let Err(refusal) = State::make(flat.parts().clone()) {
+                    tally.failures.push(format!(
+                        "{at}: its stop, the flat gate refuses it rebuilt: {refusal}"
+                    ));
+                }
+            }
+        },
+        Err(again) => tally.failures.push(format!(
+            "{at}: the stop offered as a fix is refused as {}",
+            again.code()
+        )),
+    }
+}
+
+/// A strip chain's layout (`spatial_support::strip_chain`, the hand-built
+/// parent of `tests/spatial_fold_sliding.rs`): one of its families, C lying
+/// on D (on precreased paper, on plain paper, inside or over a pocket D's
+/// end makes, with D's end folded back past C, with C's end folded under C
+/// around D, with D's end hanging), or beside it (Ws at 260°), each place a
+/// family names drawn about its own.
+fn drawn_strip_layout(rng: &mut Rng) -> Layout {
+    fn near(rng: &mut Rng, x: f64, by: f64) -> f64 {
+        x + by * (2.0 * rng.next_f64() - 1.0)
+    }
+    match rng.below(7) {
+        0 => Layout {
+            precrease: Some(near(rng, PRECREASE + 0.02, 0.02)),
+            ..Layout::S1
+        },
+        1 => Layout {
+            precrease: None,
+            ..Layout::S1
+        },
+        2 => Layout {
+            ws: 260.0,
+            precrease: None,
+            stacked: false,
+            ..Layout::S1
+        },
+        3 => {
+            let at = near(rng, POCKET, 0.01);
+            Layout::pocket(at, rng.chance(0.5))
+        }
+        4 => Layout {
+            fold_back: Some(FoldBack::FAR),
+            ..Layout::S1
+        },
+        5 => Layout {
+            precrease: None,
+            c_pocket: Some(near(rng, C_POCKET, 0.01)),
+            ..Layout::S1
+        },
+        _ => Layout {
+            precrease: None,
+            hanging: Some(near(rng, HANGING, 0.02)),
+            ..Layout::S1
+        },
+    }
+}
+
+/// A drawn fold of a strip chain: one time in two, a panel turned about e1
+/// in its own plane (Wm, carrying C in the table over or beside D, or Ws
+/// with G and D), a random letter, by a turn uniform in [1°, 315°], which
+/// takes it past its hinges' limit or into paper some of the time;
+/// otherwise [`drawn_fold`]'s, its kind named for the strip.
+fn drawn_strip_fold(state: &SpatialState, rng: &mut Rng) -> Option<Drawn> {
+    if rng.chance(0.5) {
+        let on = if rng.chance(0.5) { WM } else { WS };
+        let letter = if rng.chance(0.5) {
+            Letter::Valley
+        } else {
+            Letter::Mountain
+        };
+        let degrees = 1.0 + 314.0 * rng.next_f64();
+        let [_, (a, b), ..] = chords();
+        let parent = FoldParent::Spatial(state);
+        let image = |p: Point| parent.plane_image(on, p).ok();
+        let line = Line::from_points(image(a)?, image(b)?)?;
+        let side = Side::of_point(&line, image(on)?)?;
+        return Some(Drawn {
+            kind: "strip about e1",
+            op: Ok(SpatialFold::new(on, line, side, letter, turn(degrees)).with_up(UpSide::Front)),
+            sets: None,
+        });
+    }
+    let drawn = drawn_fold(state, rng)?;
+    Some(Drawn {
+        kind: match drawn.kind {
+            "line" => "strip line",
+            "through" => "strip through",
+            "perpendicular" => "strip perpendicular",
+            "stands beside" => "strip stands beside",
+            "stands clicked" => "strip stands clicked",
+            other => other,
+        },
+        ..drawn
+    })
 }
 
 fn assert_random_3d(tally: &Campaign3d) {
     eprintln!(
         "3D folds on 3D parents: {} chains, {} folds ({} made 3D, {} made flat, up to {} deep); \
          states up to {} faces, {} planes and {} open creases; {} payloads checked; \
-         {} failures; digest {:016x}",
+         {} strip parents refused; {} stops landed and checked ({} realised at a unit-wide \
+         plane bar); {} failures; digest {:016x}",
         tally.chains,
         tally.folds,
         tally.made_spatial,
@@ -1092,6 +1309,9 @@ fn assert_random_3d(tally: &Campaign3d) {
         tally.most_planes,
         tally.most_open,
         tally.payloads,
+        tally.strip_parents_refused,
+        tally.stops,
+        tally.stops_split_by_the_oracles_plane_bar,
         tally.failures.len(),
         tally.digest
     );
@@ -1103,6 +1323,9 @@ fn assert_random_3d(tally: &Campaign3d) {
     }
     for (case, n) in &tally.motion {
         eprintln!("  motion: {case}: {n}");
+    }
+    for (start, n) in &tally.split_stops {
+        eprintln!("  a stop the oracle splits at its own plane bar, starting {start}: {n}");
     }
     for failure in tally.failures.iter().take(40) {
         eprintln!("  {failure}");
@@ -1432,18 +1655,44 @@ fn verdict_lines(sequences: u64) -> Vec<String> {
         let Ok(landed) = FoldParent::Flat(&step.parent).fold(&raise) else {
             return;
         };
-        let Normalised::Spatial(mut state) = landed.state else {
+        let Normalised::Spatial(state) = landed.state else {
             return;
         };
+        let at = format!("{seed} {sequence} {}", step.parent.step() + 1);
+        verdict_chain(&mut lines, &mut rng, state, &at, drawn_fold);
+    });
+    // The strip chains, each from a generator of its own.
+    for chain_index in 0..sequences {
+        let mut rng = Rng::new(0x5_7219 ^ chain_index.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let layout = drawn_strip_layout(&mut rng);
+        let at = format!("strip {chain_index}");
+        match parent_or(layout) {
+            Ok(state) => verdict_chain(&mut lines, &mut rng, state, &at, drawn_strip_fold),
+            Err(refusal) => lines.push(format!("{at}: the parent refused as {refusal}")),
+        }
+    }
+    lines
+}
+
+/// One chain's verdict lines (see [`verdict_lines`]), from the 3D state
+/// `state`, named `at`, its folds drawn by `draw`.
+fn verdict_chain(
+    lines: &mut Vec<String>,
+    rng: &mut Rng,
+    mut state: SpatialState,
+    at: &str,
+    draw: fn(&SpatialState, &mut Rng) -> Option<Drawn>,
+) {
+    {
         let mut depth = 0;
-        for draw in 1..=8 {
+        for drawn in 1..=8 {
             if depth == 3 {
                 break;
             }
-            let Some(Drawn { kind, op, .. }) = drawn_fold(&state, &mut rng) else {
+            let Some(Drawn { kind, op, .. }) = draw(&state, rng) else {
                 continue;
             };
-            let at = format!("{seed} {sequence} {} {draw} {kind}", step.parent.step() + 1);
+            let at = format!("{at} {drawn} {kind}");
             let Ok(op) = op else {
                 lines.push(format!("{at}: not a fold"));
                 continue;
@@ -1494,8 +1743,7 @@ fn verdict_lines(sequences: u64) -> Vec<String> {
                 Err(refused) => lines.push(format!("{at}: {refused:?}; {reach}")),
             }
         }
-    });
-    lines
+    }
 }
 
 /// The native side of the wasm comparison: its lines, to diff against the
