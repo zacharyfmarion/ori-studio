@@ -63,8 +63,19 @@ partial one marks S within the extent, as today's marks.
 
 **The tool.** The Precrease tool's Layers section picks layers: a row, a flap
 chip (all of its rows) or a click on the paper (the top layers there) chooses
-them; rows joined to a chosen one on the line show as creased with it. Nothing
-picked is today's default, the top flap carried as before.
+them. Nothing picked is today's default, the top flap carried as before.
+
+**Joined layers are one pick.** Layers joined on the line can only crease
+together, so the section never lets one be picked without the others: the
+engine answers the classes of crossed faces for the line, side and extent
+(`State::chosen_layer_groups`, with the folded edges that join each), and a
+row picks every row holding a face of its class. Both rows read as selected,
+the count is the rows selected, and what is creased is what is selected, never
+more. While a pick joins several layers, a line under the rows says why
+("Layers 1 and 2 are joined by a fold the line crosses, so they crease
+together.") and the joining folded edges are lit on both panes; hovering a row
+lights only the faces its pick creases. The step sentence names the layers:
+"…, creasing only the 2 layers shown."
 
 ## Affected Areas
 
@@ -87,21 +98,21 @@ picked is today's default, the top flap carried as before.
 - [x] Web: document, reader/writer, older-build lock, step builder, Repeat
       (carried by the op's spread, unchanged).
 - [x] Web: Precrease Layers section picks layers; preview, commit, notices.
-- [x] Analytics property (`precrease_layers`) and i18n. Step words still say
-      "the flap shown" for chosen layers: a follow-up (22 sentences × 9
-      locales).
+- [x] Analytics property (`precrease_layers`) and i18n.
 - [x] Lint, typecheck, vitest over the fold folders; cargo fmt/clippy/test.
 - [x] In-app check with screenshots; Diagram marks.
 - [x] Private corpus: two Import CP swaps, two blocked designs retried,
       stray-crease check, 113-model replay.
 - [x] Draft PR (#701).
+- [x] Joined layers one pick: engine groups query and bridge, picker groups,
+      reason line, lit joining edges, hover lights the pick, tests.
+- [x] Step sentences name chosen layers (22 sentences × 9 locales).
+- [x] Before/after page (main and the first build against this one).
 
 ## Follow-ups
 
-- Step sentences for chosen layers ("folding only the layers shown").
 - Partial precreases are still marks, which a later Collapse cannot fold
   along; chosen layers did not need that changed.
-- Hovering a row in a precrease's Layers section still lights its whole flap.
 - Creases already along the line are left as they are by a chosen-layer
   precrease; re-lettering only the chosen layers' flat creases there would
   need a canonical choice of which run turns at each crease along the line.
