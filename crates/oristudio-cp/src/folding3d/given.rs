@@ -1,0 +1,252 @@
+//! A layer order given to a 3D figure rather than searched for.
+//!
+//! **Ori Studio native.** See [`crate::folding3d`]. Nothing here is ported, and
+//! nothing ported calls it: it is reached only through
+//! [`crate::folding3d::Fold3dSession::with_given_order`], its own entry point,
+//! and Edit's own 3D fold and its search are untouched by it.
+//!
+//! The Fold workspace keeps its own layer order for every state it makes, and
+//! when it sends a 3D state to Edit it sends that order with the creases
+//! (`implementation-plans/fold-3d-folds.md`, "Downstream", "Send to Edit", D11
+//! as amended): Edit's own search gave up on some states and returned paper
+//! through paper on others that Fold's gate had accepted with its own order.
+//! So Edit's figure of a send draws Fold's order, through the same seam
+//! Fold's own 3D scene uses ([`Fold3dOrdering::given`] into
+//! [`crate::folding3d::model::render_model`]).
+//!
+//! # How the order names faces
+//!
+//! Face ids are numbering: Edit traces its own faces from the creases it
+//! holds, and the send can be moved on the way in (an import places a pattern
+//! beside what is already there). So each face is named by a **witness**, an
+//! interior point of the unfolded paper in the segments' coordinates, and each
+//! pair as FOLD's `faceOrders` triple: `(f, g, s)`, `s = 1` when face `f`
+//! lies on the side face `g`'s front faces, `-1` when it lies on `g`'s back
+//! side. A side belongs to the paper, not to a frame, so the triple reads the
+//! same whichever face Edit's placement starts from and whichever way a
+//! plane's `up` points; it is turned into "above" here, against Edit's own
+//! normals and up.
+//!
+//! Two witnesses may land in one of Edit's faces: Edit merges faces joined by
+//! a crease that does not fold (a precrease, which a send hands over as an
+//! auxiliary line), and paper one face of Edit holds is never ordered against
+//! itself. Such a pair is left out. A witness in no face, a pair across two
+//! planes, or two pairs that order one pair of Edit's faces both ways is a
+//! [`GivenOrderError`]: the order does not describe these creases.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::checks_spatial::dot;
+use crate::folding::HierarchyRelation;
+use crate::folding3d::order::Fold3dOrdering;
+use crate::folding3d::placement::Placement3d;
+use crate::folding3d::planes::PlaneIndex;
+
+type Point = [f64; 2];
+
+/// A layer order given with the creases (see the module docs): FOLD
+/// `faceOrders` over faces named by witnesses.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Fold3dGivenOrder {
+    /// One interior point of the unfolded paper per face named, in the
+    /// coordinates of the segments folded.
+    pub faces: Vec<Point>,
+    /// `(f, g, s)` over `faces`: `s = 1` when `f` lies on the side `g`'s
+    /// front faces, `-1` when it lies on `g`'s back side.
+    pub orders: Vec<(u32, u32, i8)>,
+}
+
+/// Why a given order does not describe the creases folded. Each is the
+/// order's fault, or its sender's, never the paper's: the figure is not made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GivenOrderError {
+    /// A witness lies in none of the figure's faces, or is not a number.
+    NoFace { witness: usize, point: Point },
+    /// A witness lies in two faces: the faces overlap on the sheet, which a
+    /// placement never makes, so the witness is on an edge.
+    TwoFaces { witness: usize },
+    /// An order names a witness that is not there.
+    UnknownWitness { order: usize, index: u32 },
+    /// An order's sign is neither 1 nor -1.
+    InvalidSign { order: usize, sign: i8 },
+    /// An order pairs faces that lie in two planes, which no layer order
+    /// relates.
+    AcrossPlanes { order: usize },
+    /// Two orders put one pair of the figure's faces both ways.
+    Contradiction { faces: [usize; 2] },
+}
+
+impl std::fmt::Display for GivenOrderError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoFace { witness, point } => {
+                write!(f, "witness {witness} at {point:?} lies in no face")
+            }
+            Self::TwoFaces { witness } => write!(f, "witness {witness} lies in two faces"),
+            Self::UnknownWitness { order, index } => {
+                write!(f, "order {order} names witness {index}, which is not given")
+            }
+            Self::InvalidSign { order, sign } => {
+                write!(f, "order {order} has the sign {sign}, not 1 or -1")
+            }
+            Self::AcrossPlanes { order } => {
+                write!(f, "order {order} pairs faces in two planes")
+            }
+            Self::Contradiction { faces } => {
+                write!(
+                    f,
+                    "faces {} and {} are ordered both ways",
+                    faces[0], faces[1]
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for GivenOrderError {}
+
+/// The given order as an ordering of `placement`'s faces (see the module
+/// docs): every pair of distinct faces it names, "above" relative to each
+/// plane's `up`, in ascending face pairs.
+pub fn given_ordering(
+    placement: &Placement3d,
+    index: &PlaneIndex,
+    given: &Fold3dGivenOrder,
+) -> Result<Fold3dOrdering, GivenOrderError> {
+    let located = locate(placement, &given.faces)?;
+    let mut above: BTreeMap<(usize, usize), bool> = BTreeMap::new();
+    for (order, &(f, g, sign)) in given.orders.iter().enumerate() {
+        let face = |index: u32| {
+            located
+                .get(index as usize)
+                .copied()
+                .ok_or(GivenOrderError::UnknownWitness { order, index })
+        };
+        let (ef, eg) = (face(f)?, face(g)?);
+        let f_on_g_front = match sign {
+            1 => true,
+            -1 => false,
+            _ => return Err(GivenOrderError::InvalidSign { order, sign }),
+        };
+        if ef == eg {
+            continue;
+        }
+        let plane = index.plane_of[eg];
+        if index.plane_of[ef] != plane {
+            return Err(GivenOrderError::AcrossPlanes { order });
+        }
+        // `g`'s front side is the side above it exactly when its front looks
+        // along the plane's up (FOLD's rule; `Fold3dPlaneSummary::up`).
+        let g_looks_up = dot(placement.face_normals[eg], index.planes[plane].up) > 0.0;
+        let f_above = f_on_g_front == g_looks_up;
+        let key = (ef.min(eg), ef.max(eg));
+        let lo_above = if ef < eg { f_above } else { !f_above };
+        if let Some(&held) = above.get(&key)
+            && held != lo_above
+        {
+            return Err(GivenOrderError::Contradiction {
+                faces: [key.0, key.1],
+            });
+        }
+        above.insert(key, lo_above);
+    }
+    let relations = above
+        .into_iter()
+        .map(|((lo, hi), lo_above)| {
+            let (upper_face, lower_face) = if lo_above { (lo, hi) } else { (hi, lo) };
+            HierarchyRelation {
+                upper_face,
+                lower_face,
+            }
+        })
+        .collect();
+    Ok(Fold3dOrdering::given(relations))
+}
+
+/// The face each witness lies in, by the even-odd rule on the unfolded
+/// rings, with a bounding-box test first.
+fn locate(placement: &Placement3d, witnesses: &[Point]) -> Result<Vec<usize>, GivenOrderError> {
+    let rings: Vec<Vec<Point>> = placement
+        .rings
+        .iter()
+        .map(|ring| {
+            ring.iter()
+                .map(|&v| [placement.points[v].x, placement.points[v].y])
+                .collect()
+        })
+        .collect();
+    let boxes: Vec<[f64; 4]> = rings.iter().map(|ring| bounding_box(ring)).collect();
+    witnesses
+        .iter()
+        .enumerate()
+        .map(|(witness, &point)| {
+            if !point.iter().all(|c| c.is_finite()) {
+                return Err(GivenOrderError::NoFace { witness, point });
+            }
+            let mut found = None;
+            for (face, ring) in rings.iter().enumerate() {
+                let [x0, y0, x1, y1] = boxes[face];
+                if point[0] < x0 || point[0] > x1 || point[1] < y0 || point[1] > y1 {
+                    continue;
+                }
+                if inside(ring, point) {
+                    if found.is_some() {
+                        return Err(GivenOrderError::TwoFaces { witness });
+                    }
+                    found = Some(face);
+                }
+            }
+            found.ok_or(GivenOrderError::NoFace { witness, point })
+        })
+        .collect()
+}
+
+fn bounding_box(ring: &[Point]) -> [f64; 4] {
+    ring.iter().fold(
+        [f64::INFINITY, f64::INFINITY, -f64::INFINITY, -f64::INFINITY],
+        |[x0, y0, x1, y1], p| [x0.min(p[0]), y0.min(p[1]), x1.max(p[0]), y1.max(p[1])],
+    )
+}
+
+/// Whether `p` lies inside `ring`, by the even-odd rule: a ray along +x
+/// crosses the ring's edges an odd number of times.
+fn inside(ring: &[Point], p: Point) -> bool {
+    let mut odd = false;
+    let n = ring.len();
+    for i in 0..n {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        if (a[1] > p[1]) != (b[1] > p[1]) {
+            let x = a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+            if p[0] < x {
+                odd = !odd;
+            }
+        }
+    }
+    odd
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_even_odd_rule_finds_points_inside_a_non_convex_ring() {
+        // An L: the unit square with its upper-right quarter cut away.
+        let ring = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [1.0, 0.5],
+            [0.5, 0.5],
+            [0.5, 1.0],
+            [0.0, 1.0],
+        ];
+        assert!(inside(&ring, [0.25, 0.25]));
+        assert!(inside(&ring, [0.75, 0.25]));
+        assert!(inside(&ring, [0.25, 0.75]));
+        assert!(!inside(&ring, [0.75, 0.75]));
+        assert!(!inside(&ring, [1.5, 0.25]));
+        assert_eq!(bounding_box(&ring), [0.0, 0.0, 1.0, 1.0]);
+    }
+}

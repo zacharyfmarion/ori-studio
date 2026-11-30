@@ -10,6 +10,7 @@ use js_sys::{Float64Array, Int32Array, Object, Reflect, Uint8Array, Uint32Array}
 use oristudio_cp::folding::{
     DisplayStyle, EstimationOrder, FoldedFigureModel, FoldedFigureRenderOptions,
 };
+use oristudio_cp::folding3d::Fold3dGivenOrder;
 use oristudio_cp::geometry::LineSegment;
 use oristudio_cp::geometry_transport::CompactGeometry;
 use oristudio_cp::line_selection::SelectedLines;
@@ -548,6 +549,34 @@ pub fn folded_figure_fold_3d(
     let model = folded_figure_model_from_js(model)?;
     let result = with_fold(run_id, |session| {
         session.folded_figure_fold_3d(document_handle, &selected_line_ids, starting_face_id, model)
+    })?;
+    to_js_value(&result)
+}
+
+/// [`folded_figure_fold_3d`] with the layer order the creases came with,
+/// `{ faces: [[x, y], …], orders: [[f, g, s], …] }`, drawn rather than
+/// searched for. Same result shape; an order that does not fit the creases
+/// throws `fold_3d_given_order`.
+#[wasm_bindgen]
+pub fn folded_figure_fold_3d_with_order(
+    document_handle: u32,
+    selected_line_ids: JsValue,
+    starting_face_id: i32,
+    order: JsValue,
+    model: JsValue,
+    run_id: u32,
+) -> Result<JsValue, JsValue> {
+    let selected_line_ids: Vec<usize> = from_js(selected_line_ids)?;
+    let order: Fold3dGivenOrder = from_js(order)?;
+    let model = folded_figure_model_from_js(model)?;
+    let result = with_fold(run_id, |session| {
+        session.folded_figure_fold_3d_with_order(
+            document_handle,
+            &selected_line_ids,
+            starting_face_id,
+            order,
+            model,
+        )
     })?;
     to_js_value(&result)
 }

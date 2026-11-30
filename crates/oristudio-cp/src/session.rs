@@ -27,6 +27,7 @@ use crate::folding::{
     folded_figure_snapshot_with_inputs, folding_estimate_to_case,
 };
 use crate::folding3d::aux_lines::Folded3dAuxLines;
+use crate::folding3d::given::Fold3dGivenOrder;
 use crate::folding3d::model::Folded3dRenderModel;
 use crate::folding3d::order::Advance;
 use crate::folding3d::session::{Fold3dSession, Fold3dSessionError};
@@ -96,6 +97,7 @@ pub const CP_ENGINE_COMMANDS: &[&str] = &[
     "folded_figure_fold_with_order",
     "folded_figure_digest",
     "folded_figure_fold_3d",
+    "folded_figure_fold_3d_with_order",
     "folded_figure_3d_fold_another",
     "folded_figure_3d_duplicate",
     "folded_figure_3d_aux_lines",
@@ -1529,6 +1531,49 @@ impl CpSession {
             // a failure.
             Err(error) if error.is_cancelled() => {
                 Err(EngineError::new(FOLD_CANCELLED_CODE, error.to_string()))
+            }
+            Err(error) => Err(EngineError::new("fold_3d_failed", error.to_string())),
+        }
+    }
+
+    /// [`Self::folded_figure_fold_3d`] with the layer order the creases came
+    /// with, drawn rather than searched for
+    /// ([`Fold3dSession::with_given_order`]): the Fold workspace's Send to
+    /// Edit of a 3D state, and such a figure folded again when it is reopened.
+    /// Its own entry point, so Edit's own 3D fold and its search never see a
+    /// given order. An order that does not fit the creases is thrown as
+    /// `fold_3d_given_order`; a refusal is a result, as for the search.
+    pub fn folded_figure_fold_3d_with_order(
+        &mut self,
+        document_handle: u32,
+        selected_line_ids: &[usize],
+        starting_face_id: i32,
+        order: Fold3dGivenOrder,
+        model: FoldedFigureModel,
+    ) -> Result<Fold3dFoldResult, EngineError> {
+        let all_segments = &self.document(document_handle)?.crease_pattern.line_segments;
+        let segments = selected_folding_segments(all_segments, selected_line_ids);
+        if segments.is_empty() {
+            return Err(EngineError::invalid_input(
+                "at least one foldable line id is required",
+            ));
+        }
+        if !crate::model::has_non_classic_segments(&segments) {
+            return Err(EngineError::new(
+                "fold_is_flat",
+                "every crease being folded is a full fold; use folded_figure_fold_selected",
+            ));
+        }
+        match Fold3dSession::with_given_order(&segments, starting_face_id, model, order) {
+            Ok(session) => Ok(self.place_3d(session)),
+            Err(Fold3dSessionError::Refused(refusal)) => Ok(Fold3dFoldResult::Refused {
+                refusal: refusal.into(),
+            }),
+            Err(error) if error.is_cancelled() => {
+                Err(EngineError::new(FOLD_CANCELLED_CODE, error.to_string()))
+            }
+            Err(error @ Fold3dSessionError::Given(_)) => {
+                Err(EngineError::new("fold_3d_given_order", error.to_string()))
             }
             Err(error) => Err(EngineError::new("fold_3d_failed", error.to_string())),
         }
