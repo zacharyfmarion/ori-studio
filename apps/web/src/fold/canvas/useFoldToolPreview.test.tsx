@@ -72,6 +72,8 @@ const engine = {
     ],
   })),
   crossSection: vi.fn(async () => ({ status: 'ok', section: SECTION })),
+  // A 3D state's plane's section (`foldEnginePlaneCalls`): the flat call refuses a 3D state.
+  planeCrossSection: vi.fn(async () => ({ status: 'ok', section: SECTION, spatial: { plane: 0, flipped: false } })),
   action: vi.fn(async () => ({ status: 'refused' })),
   scene: vi.fn(async () => TURNED),
   stepSummary: vi.fn(async () => ({ status: 'ok', summary: null })),
@@ -201,6 +203,24 @@ describe('the axiom’s roots', () => {
     await render(tools);
     expect(engine.axiomCandidates).toHaveBeenCalledTimes(2);
     expect(tracked.offered).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('on a 3D state', () => {
+  // Every pick on a 3D state says where it was made; the first names the fold's plane and the side seen (D4).
+  const placed = { plane: 1, on: [0.7, 0.3] as [number, number], seen: 'back' as const };
+
+  it('asks an axiom’s roots of the plane of the first pick', async () => {
+    await render({ ...FOLD_TOOL_INITIAL, lineMode: 'axiom-2', picks: [{ ...point(0, 0), placed }, { ...point(1, 1), placed }] });
+    expect(verbs.axiomRoots).toHaveBeenCalledWith(expect.anything(), null, placed.on);
+    expect(seen?.candidates).toHaveLength(2);
+  });
+
+  it('reads the layers at the line on the plane of the first pick, from the side it saw', async () => {
+    await render({ ...FREE_LINE, picks: [{ ...free(0, 0.5), placed }, { ...free(1, 0.5), placed }] });
+    expect(engine.planeCrossSection).toHaveBeenCalledWith(expect.anything(), placed.on, { n: [0, 1], d: 0.5 }, expect.anything(), 'back');
+    expect(engine.crossSection).not.toHaveBeenCalled();
+    expect(seen?.section).toBe(SECTION);
   });
 });
 
