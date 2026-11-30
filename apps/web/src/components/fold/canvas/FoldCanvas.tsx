@@ -249,7 +249,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     ...(posed.posed || posed.turned ? {} : { onSettled: placedTools.onSettled }),
   });
   const viewActions = useMemo(() => (placed.verbs ? foldViewActions(t, placed.verbs) : []), [placed.verbs, t]);
-  // On a 3D picture the fold's arrow is drawn on the plane it happens in, or along a posed result's turn.
+  // On a 3D picture — a 3D state, or a posed result — the fold's arrow is drawn on the plane it happens in.
   const placedArrow = useFoldPlacedArrow({
     placed: posed.view.placed === true,
     posed,

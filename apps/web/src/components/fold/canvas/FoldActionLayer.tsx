@@ -52,6 +52,9 @@ export function foldActionMarks(ink: number): DiagramMarks {
  *
  * A compound fold adds the arrows its picture carries: a push, a pleat.
  *
+ * On a 3D picture the arrow is placed on the fold's plane where the picture
+ * draws it (`placed`, `useFoldPlacedArrow`); this layer only draws it.
+ *
  * With it, the letters the step's sentence names its references by
  * (`useFoldStepLetters`), as References' cards letter theirs: a point ringed
  * and lettered, a line lettered on itself, each letter placed clear of the
