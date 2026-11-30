@@ -58,6 +58,7 @@ function layerOf(drawer: FoldPlacedLayer['drawer'], failed = vi.fn(), paint = vi
     drawer,
     cpu: { subscribe: () => () => undefined, shown: () => null },
     failed,
+    fills: null,
   };
 }
 

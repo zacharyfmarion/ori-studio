@@ -49,10 +49,11 @@ export function FoldPlacedPaper({
  * The core's runtime on the layer's mesh. A mesh swapped for another (the
  * spread mesh landing over the rest mesh, D17) reloads it, while the last
  * frame stays on screen: the loading mark shows only until the first frame.
- * A mesh the worker cannot load hands the layer to the `cpu` drawer.
+ * A mesh the worker cannot load hands the layer to the `cpu` drawer. The
+ * layer's face fills (other planes than the picks' dimmed) go to the runtime.
  */
 function FoldPlacedGpuRuntime({ layer, onStatus }: { layer: FoldPlacedLayer; onStatus: (status: Folded3dMeshStatus) => void }) {
-  const { attach, settings, paint, failed } = layer;
+  const { attach, settings, paint, failed, fills } = layer;
   const painted = useRef(false);
   const onFrame = useCallback(
     (bitmap: ImageBitmap, camera: CameraUniforms) => {
@@ -61,12 +62,13 @@ function FoldPlacedGpuRuntime({ layer, onStatus }: { layer: FoldPlacedLayer; onS
     },
     [paint]
   );
-  const { status, setCamera, setRenderSettings } = useFolded3dMeshRuntime({ mesh: layer.mesh, onFrame });
+  const { status, setCamera, setRenderSettings, setFaceFills } = useFolded3dMeshRuntime({ mesh: layer.mesh, onFrame });
   useLayoutEffect(() => {
     attach({ setCamera });
     return () => attach(null);
   }, [attach, setCamera]);
   useEffect(() => setRenderSettings(settings), [settings, setRenderSettings]);
+  useEffect(() => setFaceFills(fills), [fills, setFaceFills]);
   useEffect(() => {
     if (status === 'error') failed();
   }, [status, failed]);

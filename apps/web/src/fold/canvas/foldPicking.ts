@@ -35,7 +35,7 @@
 import { LineHitIndex, type IndexedSegment } from '../../cp-workspace/picking/lineHitIndex';
 import { StackHitIndex, type StackHitCell } from '../../cp-workspace/picking/stackHitIndex';
 import type { Point } from '../../lib/geometry';
-import type { FoldRef, SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldPaperSide, FoldRef, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldIsometry, FoldLandmarks, FoldPointSource, FoldScene, FoldSegmentLandmark } from '../engine/foldEngineWire';
 import { applyIsometry, insideConvex, invertIsometry, toPair, toPoint } from './foldCanvasGeometry';
 import type { FoldStepSnap } from '../tools/foldToolRegistry';
@@ -43,6 +43,22 @@ import type { FoldPaneSpreadMap } from './foldPaneSpreadMap';
 
 /** Which pane a pick was made on. */
 export type FoldPaneId = 'folded' | 'crease-pattern';
+
+/**
+ * Where a pick on a 3D state was made (`implementation-plans/fold-3d-folds.md`,
+ * "Folding a 3D model"): the plane of the paper it is on, a sheet point inside
+ * the face under the pointer there, and the side of that face the eye saw.
+ * A fold happens in the plane of its first pick, and its letter is read on
+ * that face as seen then (`foldPlacedPickStamp`). Absent on a flat state.
+ */
+export interface FoldPickPlaced {
+  /** The plane, by its index among the state's planes. */
+  plane: number;
+  /** Strictly inside the face under the pointer: a 3D step's `on` (D4). */
+  on: SheetPoint;
+  /** The side of that face that faced the eye at the pick. */
+  seen: FoldPaperSide;
+}
 
 /**
  * Where a point lands: a landmark's kind — a crease mark's end, or where one
@@ -80,6 +96,8 @@ export interface FoldPointPick {
   fold?: FoldSegmentPick;
   /** The exact meeting point was chosen, rather than a fold on which the engine locates it. */
   foldLocation?: 'given';
+  /** On a 3D state: where it was picked. */
+  placed?: FoldPickPlaced;
 }
 
 /** A line reference: an edge, a fold or a crease, by its sheet ends. */
@@ -96,6 +114,8 @@ export interface FoldSegmentPick {
   sheet: readonly [SheetPoint, SheetPoint];
   /** Its image in the folded pane's scene frame. */
   scene: readonly [Point, Point];
+  /** On a 3D state: where it was picked. */
+  placed?: FoldPickPlaced;
 }
 
 /** A point clicked as it is: a free line's end. */
@@ -111,6 +131,8 @@ export interface FoldFreePick {
    * a free line's end may lie.
    */
   sheet: SheetPoint | null;
+  /** On a 3D state: where it was picked. */
+  placed?: FoldPickPlaced;
 }
 
 export type FoldPick = FoldPointPick | FoldSegmentPick | FoldFreePick;
@@ -224,6 +246,19 @@ export interface FoldPickIndex {
   creasePattern: PaneIndex;
   /** How the folded pane draws the paper when its layers are spread; null when it draws the scene as it is. */
   spread: FoldPaneSpreadMap | null;
+  /**
+   * On a 3D state, the plane this index reads (`placed/foldPlacedPicking.ts`):
+   * its scene frame is that plane's, and `toPane` puts a point of it where
+   * the folded pane draws it. Absent on a flat state.
+   */
+  placed?: FoldPickIndexPlane;
+}
+
+/** The plane a 3D state's pick index reads. */
+export interface FoldPickIndexPlane {
+  plane: number;
+  /** Where the folded pane draws a point of the plane's frame (the index's scene frame); null behind the eye. */
+  toPane: (point: Point) => Point | null;
 }
 
 const POINT_PRIORITY: Readonly<Record<FoldPointSource['kind'], FoldPointProvenance>> = {
@@ -242,6 +277,12 @@ function pointIndex(points: readonly PointCandidate[]): LineHitIndex {
 function visiblePortions(segment: Pick<FoldSegmentLandmark, 'visible'>, a: Point, b: Point): [Point, Point][] {
   const at = (t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
   return segment.visible.flatMap(([from, to]) => (to - from > 1e-9 ? [[at(from), at(to)] as [Point, Point]] : []));
+}
+
+/** How far along the drawn segment `a → b` the point `x` (on it) lies, as a fraction: what its visible stretches are measured in. */
+function fractionAlongDrawn(a: Point, b: Point, x: Point): number {
+  const length2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+  return length2 > 0 ? ((x.x - a.x) * (b.x - a.x) + (x.y - a.y) * (b.y - a.y)) / length2 : 0.5;
 }
 
 /** Each segment's portions, indexed: `portionOf` says which segment an indexed id is part of. */
@@ -498,14 +539,20 @@ export function foldPickIndex(
     foldedSegments.push({ kind: 'segment', edge: segment.edge, segment: segment.kind, sheet, scene: [a, b] });
     foldedPortions.push(portions);
     // An edge's middle, where the viewer sees it: a landmark the engine's
-    // points do not list, named by the sheet point half way along.
-    if (segment.visible.some(([from, to]) => from <= 0.5 && to >= 0.5)) {
+    // points do not list, named by the sheet point half way along — found
+    // where the pane draws that sheet point, which a picture in perspective
+    // does not put half way between the ends it draws, so neither is it half
+    // way along the drawn stretches the segment is seen in.
+    const sheetMiddle: SheetPoint = [(segment.sheet.a[0] + segment.sheet.b[0]) / 2, (segment.sheet.a[1] + segment.sheet.b[1]) / 2];
+    const drawnMiddle = spread?.perspective ? spread.sheet(sheetMiddle) : null;
+    const t = drawnMiddle ? fractionAlongDrawn(p, q, drawnMiddle) : 0.5;
+    if (segment.visible.some(([from, to]) => from <= t && to >= t)) {
       const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       foldedPoints.push({
         provenance: 'midpoint',
-        sheet: [(segment.sheet.a[0] + segment.sheet.b[0]) / 2, (segment.sheet.a[1] + segment.sheet.b[1]) / 2],
+        sheet: sheetMiddle,
         mark: null,
-        ...(spread ? { at: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, scene: middle } : { at: middle }),
+        ...(spread ? { at: drawnMiddle ?? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, scene: middle } : { at: middle }),
       });
     }
   }
@@ -746,8 +793,10 @@ export function resolveFoldPick(
       }
       if (onFolded) {
         // Off the paper a free line's end lies where it is clicked: no spread reaches there.
+        // On a 3D state, where the line of sight there meets the plane the picks are in.
         const under = paperUnder(index, at);
-        return { kind: 'free', pane, scene: under?.scene ?? at, sheet: under?.sheet ?? null };
+        const scene = under?.scene ?? (index.spread?.offPaper ? index.spread.offPaper(at) : at);
+        return scene ? { kind: 'free', pane, scene, sheet: under?.sheet ?? null } : null;
       }
       const sheet = toPair(at);
       const scene = sheetToScene(index.scene, sheet);

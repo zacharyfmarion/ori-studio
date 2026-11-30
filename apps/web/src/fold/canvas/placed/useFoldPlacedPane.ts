@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { CameraUniforms } from '@treemaker/origami-simulator';
+import { viewRotationFor, type CameraUniforms } from '@treemaker/origami-simulator';
 import { trackFoldViewOrbited } from '../../../analytics/trackFold';
 import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
 import type { PaperPanePictureHost, PaperPanePictureShown } from '../../../cp-workspace/surface/PaperPane';
@@ -17,6 +17,10 @@ import { useOrbitCamera, type OrbitViewCubeBinding } from '../../../paper3d/orbi
 import { viewCubeSnapAt } from '../../../paper3d/orbit/viewCube/viewCubeTween';
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import type { Folded3dMeshRuntime } from '../../../paper3d/useFolded3dMeshRuntime';
+import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
+import type { FoldPlacedScene } from '../../engine/foldEngineWire';
+import type { FoldPlacedDrawn } from './foldPlacedMap';
+import type { FoldPlacedMesh } from './foldPlacedMesh';
 import type { RenderSettings } from '@treemaker/origami-simulator';
 import { simulatorDevicePixelRatio } from '../../../simulator/simulatorDevicePixelRatio';
 import { useWorkerGpuSupport } from '../../../simulator/workerGpuSupport';
@@ -112,6 +116,18 @@ export interface FoldPlacedLayer {
   cpu: FoldPlacedCpuPicture;
   /** The runtime could not load the mesh (no GPU there after all): the `cpu` drawer takes over. Stable. */
   failed: () => void;
+  /** Colour laid over chosen faces of the mesh (`setFaceFills`): paper of other planes than the picks' dimmed. */
+  fills: SpatialFaceFills | null;
+}
+
+/**
+ * The frame on screen once the camera has settled on it (no drag turning it,
+ * no turn in flight, the frame the pane last asked for): what the 3D picks'
+ * map is built at (`foldPlacedMap`), with the state and mesh it shows.
+ */
+export interface FoldPlacedSettled extends FoldPlacedDrawn {
+  scene: FoldPlacedScene;
+  built: FoldPlacedMesh;
 }
 
 /** What the folded pane needs to draw and turn a 3D state. */
@@ -142,6 +158,13 @@ export interface FoldPlacedPane {
   settle: () => void;
   /** A drag is turning the model: the pane's overlays hide until it settles. */
   orbiting: boolean;
+  /**
+   * The camera has turned past the frame the picks were last placed at (a
+   * tween, a view verb): the pane's overlays hide until it settles there.
+   */
+  turning: boolean;
+  /** The settled frame on screen, while a 3D state is drawn; null otherwise. */
+  settled: FoldPlacedSettled | null;
   /** The view cube's binding, while the pane is 3D on a wide pane; null otherwise. */
   cube: OrbitViewCubeBinding | null;
   /** The 3D view verbs while the pane is 3D (the ⋯ menu's rows, the keys); null otherwise. */
@@ -219,8 +242,13 @@ export function useFoldPlacedPane(options: {
   phone: boolean;
   /** The spatial spread amount the step's spread draws a 3D state at (`foldPlacedSpreadAmount`); 0 for none. */
   spread?: number;
+  /** Colour laid over chosen faces of the mesh, for as long as it is drawn. */
+  faceFills?: SpatialFaceFills | null;
+  /** Told each frame the camera settles on (`settled`), for the picks' map: held above, where the tools read it. */
+  onSettled?: (settled: FoldPlacedSettled) => void;
 }): FoldPlacedPane {
   const { view, sequenceId, style, flatScene, phone, spread: spreadAmount = 0 } = options;
+  const faceFills = options.faceFills ?? null;
   const placed = view.placed === true;
   const flatShown = view.flatShown === true;
   const placedShown = view.placedShown === true;
@@ -281,7 +309,21 @@ export function useFoldPlacedPane(options: {
   }, [holdsWorker]);
 
   // --- What the camera's frames read, outside React.
-  const liveNow = { orient, pivot, defaultView, sequenceId, on, flatShown, drawer, mesh: spread.mesh, amount: spread.amount, render, style };
+  const liveNow = {
+    orient,
+    pivot,
+    defaultView,
+    sequenceId,
+    on,
+    flatShown,
+    drawer,
+    mesh: spread.mesh,
+    amount: spread.amount,
+    render,
+    style,
+    built,
+    scene3d,
+  };
   const live = useRef(liveNow);
   useLayoutEffect(() => {
     live.current = liveNow;
@@ -313,6 +355,55 @@ export function useFoldPlacedPane(options: {
   const lastPivotRef = useRef<readonly [number, number] | null>(null);
   const pressedViewRef = useRef<SimulatorOrbitView | null>(null);
   const [orbiting, setOrbiting] = useState(false);
+  /** The camera the pane last asked the 3D layer for: its rotation, and the pivot it was asked about. */
+  const requestRef = useRef<{ rotation: readonly number[]; pivot: FoldPlacedPivot } | null>(null);
+  const onSettledRef = useRef(options.onSettled);
+  useLayoutEffect(() => {
+    onSettledRef.current = options.onSettled;
+  });
+  const settledRef = useRef<FoldPlacedSettled | null>(null);
+  const [settled, setSettled] = useState<FoldPlacedSettled | null>(null);
+  const [turning, setTurning] = useState(false);
+  /**
+   * Whether the frame on screen is one the camera has settled on (see
+   * {@link FoldPlacedSettled}): kept, and the overlays shown, when it is;
+   * the overlays hidden while a frame shows the camera elsewhere.
+   */
+  const checkSettled = useCallback(() => {
+    const drawn = drawnRef.current;
+    const request = requestRef.current;
+    const frame = frameRef.current;
+    const { built: mesh, scene3d: scene, on: is3d, flatShown: flat } = live.current;
+    if (!drawn || !request || !frame || !mesh || !scene || !is3d || flat) return;
+    const kept = settledRef.current;
+    const sameEye = (camera: CameraUniforms) =>
+      camera.camDist === drawn.camDist &&
+      camera.rotation.every((value, k) => Math.abs(value - (drawn.rotation[k] ?? NaN)) <= 1e-12) &&
+      camera.center.every((value, k) => value === drawn.center[k]);
+    const pressed = pressedViewRef.current;
+    const still =
+      phaseRef.current === 'placed' &&
+      pivotAtRef.current === null &&
+      (pressed === null || pressed === orbitViewRef.current) &&
+      request.rotation.every((value, k) => Math.abs(value - (drawn.rotation[k] ?? NaN)) <= 1e-12);
+    if (!still) {
+      if (!kept || !sameEye(kept.camera)) setTurning(true);
+      return;
+    }
+    setTurning(false);
+    // Pan and zoom move the picture with the pane's frame: the frame the picks were placed at still holds.
+    if (kept && kept.built === mesh && kept.scene === scene && kept.pivot === request.pivot && sameEye(kept.camera)) return;
+    const next: FoldPlacedSettled = {
+      camera: drawn,
+      pivot: request.pivot,
+      turn: Math.atan2(frame.view.ex[1], frame.view.ex[0]),
+      built: mesh,
+      scene,
+    };
+    settledRef.current = next;
+    setSettled(next);
+    onSettledRef.current?.(next);
+  }, []);
 
   // --- The main-thread picture (the `cpu` drawer), published outside React.
   const cpuRef = useRef<{ inputs: FoldPlacedCpuInputs; shown: { scene: PaperScene | null } } | null>(null);
@@ -356,7 +447,8 @@ export function useFoldPlacedPane(options: {
     }
     bitmap.close();
     drawnRef.current = camera;
-  }, []);
+    checkSettled();
+  }, [checkSettled]);
   // The style's light, as Edit's folded figure and the Diagram's 3D pictures are lit (D14);
   // the spread a uniform on the mesh, as Pose poses it (D17). Set always: the core reads none as 1.
   const settings = useMemo(
@@ -449,8 +541,15 @@ export function useFoldPlacedPane(options: {
     if (!is3d || flat || !meshPivot) return;
     const request = foldPlacedCamera(frame, meshPivot, orbitView, pivotAtRef.current);
     lastPivotRef.current = [request.width / 2 + request.principal[0], request.height / 2 + request.principal[1]];
-    if (by === 'cpu') paintCpu(frame, request, orbitView);
-    else runtimeRef.current?.setCamera(request.view, request.width, request.height, request.principal);
+    if (by === 'cpu') {
+      paintCpu(frame, request, orbitView);
+      return;
+    }
+    const runtime = runtimeRef.current;
+    if (!runtime) return;
+    // The camera asked of the runtime: the frame it paints back settles when it shows this camera.
+    requestRef.current = { rotation: viewRotationFor(request.view), pivot: meshPivot };
+    runtime.setCamera(request.view, request.width, request.height, request.principal);
   }, [paintCpu]);
   useLayoutEffect(() => {
     pushRef.current = push;
@@ -557,7 +656,8 @@ export function useFoldPlacedPane(options: {
     setFade(null);
     setFading(false);
     setFoldOrbit(live.current.sequenceId, foldOrbitAnglesOfView(orbit.view()));
-  }, [orbit, setPhase, setFade]);
+    checkSettled();
+  }, [orbit, setPhase, setFade, checkSettled]);
 
   const endLeave = useCallback(() => {
     setPhase('flat');
@@ -717,7 +817,8 @@ export function useFoldPlacedPane(options: {
   const endTurning = useCallback(() => {
     pressedViewRef.current = null;
     setOrbiting(false);
-  }, []);
+    checkSettled();
+  }, [checkSettled]);
   const orbitInput = useMemo<CpSurfaceOrbit>(
     () => ({
       down: (event) => {
@@ -843,9 +944,11 @@ export function useFoldPlacedPane(options: {
   }, [showsFlatWhile3d]);
   const mesh = drawn3d ? spread.mesh : keptMesh;
   const failed = useCallback(() => setGpuFailed(true), []);
+  // Fills name the faces of the mesh they were made for: none over another one.
+  const fills = drawn3d && settled?.built.mesh === mesh ? faceFills : null;
   const layer = useMemo<FoldPlacedLayer | null>(
-    () => (mesh ? { canvasRef: bitmapRef, onFrame, mesh, settings, paint, attach, drawer, cpu, failed } : null),
-    [mesh, onFrame, settings, paint, attach, drawer, cpu, failed]
+    () => (mesh ? { canvasRef: bitmapRef, onFrame, mesh, settings, paint, attach, drawer, cpu, failed, fills } : null),
+    [mesh, onFrame, settings, paint, attach, drawer, cpu, failed, fills]
   );
   const contentBounds = useMemo(
     () => (drawn3d && pivot && offset ? foldPlacedBounds(pivot, offset) : null),
@@ -876,6 +979,8 @@ export function useFoldPlacedPane(options: {
     picture,
     settle,
     orbiting,
+    turning: drawn3d && turning,
+    settled: drawn3d && settled?.built === built ? settled : null,
     cube: viewing3d && !phone ? orbit.cube : null,
     verbs,
     spreadStatus: drawn3d ? spread.status : 'idle',

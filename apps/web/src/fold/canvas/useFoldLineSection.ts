@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { reportError } from '../../monitoring';
 import type { FoldAxiomCandidate, FoldCrossSection } from '../engine/foldEngineWire';
 import type { FoldSessionSurface } from '../session/useFoldSession';
-import { foldCrossSectionQuery } from '../session/foldStateQueries';
+import { foldCrossSectionQuery, foldPlaneCrossSectionQuery } from '../session/foldStateQueries';
 import { FOLD_EVERY_LAYER, type FoldResolvedSeed, type FoldToolState } from '../tools/foldToolState';
 import { lineSectionProbe, seedForTool, topFlapSeed } from '../tools/topFlapSeed';
 import { reverseMaterialPoint, reverseMaterialSeed } from '../tools/reverse/reverseMaterialSeed';
@@ -55,10 +55,20 @@ export function useFoldLineSection(
     () => (index ? lineSectionProbe({ tool, lineMode, secondLineMode, picks, swapped, override }, index, candidate, secondCandidate) : null),
     [index, tool, lineMode, secondLineMode, picks, swapped, override, candidate, secondCandidate]
   );
-  const key = probe && stateKey ? `${stateKey}|${probe.key}` : null;
+  // On a 3D state, the layers of the plane the first pick fixed, as the eye saw it then: the line is in its frame.
+  const placed = picks[0]?.placed ?? null;
+  const key = probe && stateKey ? `${stateKey}|${probe.key}${placed ? `|${placed.on.join(',')}|${placed.seen}` : ''}` : null;
   // A pure query on the state on screen: an axiom's roots may have brought
   // its answer with them (`FoldSession.axiomRoots`), read here as it renders.
-  const sectionQuery = useMemo(() => (probe ? foldCrossSectionQuery(probe.line, probe.side) : null), [probe]);
+  const sectionQuery = useMemo(
+    () =>
+      probe
+        ? placed
+          ? foldPlaneCrossSectionQuery(placed.on, probe.line, probe.side, placed.seen)
+          : foldCrossSectionQuery(probe.line, probe.side)
+        : null,
+    [probe, placed]
+  );
   const held = state && sectionQuery ? peek(state, sectionQuery) : null;
   const [answer, setAnswer] = useState<{ key: string; section: FoldCrossSection | null } | null>(null);
   useEffect(() => {

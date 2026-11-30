@@ -75,6 +75,8 @@ import { FoldViewportToolbar } from './FoldViewportToolbar';
 import { useFoldStepSpread, useFoldStepSpreadShown } from '../../../fold/sequence/useFoldStepSpread';
 import { useFoldPlacedPane } from '../../../fold/canvas/placed/useFoldPlacedPane';
 import { foldPlacedSpreadAmount } from '../../../fold/canvas/placed/foldPlacedSpread';
+import { useFoldPlacedTools } from '../../../fold/canvas/placed/useFoldPlacedTools';
+import { useFoldPlacedOverlays } from '../../../fold/canvas/placed/useFoldPlacedOverlays';
 import { foldViewActions } from '../../../fold/canvas/placed/foldViewVerbs';
 import { SimulatorViewCube } from '../../../paper3d/orbit/viewCube/SimulatorViewCube';
 import { FoldViewCubeCorner } from './FoldViewCubeCorner';
@@ -111,8 +113,12 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const view = useFoldStateView();
   const tools = foldTools();
   const toolState = useFoldTools((state) => state);
+  // A 3D state's picks, at the frame its camera settled on: the tools read the
+  // plane the first pick fixed, as a flat state's tools read the state.
+  const placedTools = useFoldPlacedTools({ session, view, toolState });
+  const { toolView, picks: placedPicks } = placedTools;
   // While a new seed's step is on its way, the last answer stays on show: nothing goes and comes back under a click.
-  const preview = foldShownPreview(useFoldToolPreview(session, view, toolState));
+  const preview = foldShownPreview(useFoldToolPreview(session, toolView, toolState));
   // The folded form's layers spread as the step on screen says, its switch on
   // the bar — at rest: flat once a tool picks, or locates a fold, and while a
   // sequence tool shows another state than the step's. Spread, the paper is
@@ -129,7 +135,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const reveal = useFoldReveal(view.cursorId, stepSpread, !picking && !resolvingOrder && preview.action === null && preview.analysis === null && view.placed !== true);
   const shownSpread = importChoice && view.cursorId === null ? importSpread : resolvingOrder ? stepSpread : restingSpread(reveal.shown, preview, picking);
   const paneSpread = useFoldPaneSpread(view, shownSpread, shownSpread ? foldedPreviewScene(preview, orderScene) : null);
-  const { verbs, queued } = useFoldCanvasVerbs(session, tools, view, preview, paneSpread.index);
+  const { verbs, queued } = useFoldCanvasVerbs(session, tools, toolView, preview, paneSpread.index, placedTools.picking);
   useEffect(() => registerFoldCanvasVerbs(verbs), [verbs]);
   // The menus' and the step cards' Valley / Mountain / Precrease arm the tools' fold.
   useEffect(() => registerFoldKindControl(foldToolKindControl(tools)), [tools]);
@@ -194,13 +200,23 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const collapseMarks = useFoldCreaseCollapseMarks(preview.creaseCollapse, view.scene, inks);
   const pending = collapseMarks.pending ?? fanMarks?.pending ?? petalMarks.pending ?? swivelMarks.pending ?? takenLines ?? repeatCreases;
   const regions = fanMarks?.regions ?? petalMarks.regions ?? squashMarks.regions;
-  const paint = useFoldCanvasPaint(view, preview, display, toolState.hoveredFlap, inks, shownSpread, pending, orderScene, paneSpread.connected ?? undefined, shownSpread?.kind === 'connected');
+  const paint = useFoldCanvasPaint(toolView, preview, display, toolState.hoveredFlap, inks, shownSpread, pending, orderScene, paneSpread.connected ?? undefined, shownSpread?.kind === 'connected');
+  // On a 3D state, the located line and the moving set's tint over the picture, the other planes dimmed, the crease pattern's hover echoed.
+  const placedOverlays = useFoldPlacedOverlays({
+    placed: view.placed === true,
+    scene: view.placedScene ?? null,
+    picks: placedPicks,
+    plane: toolState.picks[0]?.placed?.plane ?? null,
+    build: preview.build,
+    refused: preview.refused,
+    inks,
+  });
   const componentPairs = importChoice?.opened.components[importChoice.component]?.pairs ?? [];
   const orderTint = inks && resolvingOrder && !shownSpread ? foldRegionTint({
     polygons: [inspection.rows.filter((row) => inspection.selected === null ? row.changed || componentPairs.some(([a, b]) => row.faces_top_to_bottom.includes(a) && row.faces_top_to_bottom.includes(b)) : row.index === inspection.selected).map((row) => row.polygon)],
     picked: 0, at: () => null,
   }, null, inks.accent) : null;
-  const foldedTint = resolvingOrder ? orderTint : joinFills(paint.folded.tint, swivelMarks.tint);
+  const foldedTint = resolvingOrder ? orderTint : placedOverlays.tint(joinFills(paint.folded.tint, swivelMarks.tint));
   // The crease pattern as Edit's canvas draws one, not as paper.
   const cpStrokes = useFoldCreasePatternStrokes(paint.creasePattern.lines, viewport, theme.name);
   const sequenceId = useWorkspaceStore((state) => shownFoldSequence(state)?.document.id ?? 'blank');
@@ -208,7 +224,16 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const framingKey = `${sequenceId}:${sheetKey}`;
   // A 3D state: the 3D paper core draws it, the orbit turns it, and the switch to and from 2D tweens (plan §2);
   // its layers spread as the step's spread says, through the core's spatial spread (D17).
-  const placed = useFoldPlacedPane({ view, sequenceId, style, flatScene: paint.folded.scene, phone, spread: foldPlacedSpreadAmount(shownSpread) });
+  const placed = useFoldPlacedPane({
+    view,
+    sequenceId,
+    style,
+    flatScene: paint.folded.scene,
+    phone,
+    spread: foldPlacedSpreadAmount(shownSpread),
+    faceFills: placedOverlays.faceFills,
+    onSettled: placedTools.onSettled,
+  });
   const viewActions = useMemo(() => (placed.verbs ? foldViewActions(t, placed.verbs) : []), [placed.verbs, t]);
 
   // --- The tool's feedback on each pane: a crimp's first line while its
@@ -241,6 +266,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const shownPicks = foldShownPicks(toolState, preview, swivelMarks.hovered !== null);
   // The point a click on the folded pane would take, marked on the crease pattern before the click.
   const [foldedEcho, setFoldedEcho] = useState<FoldPick | null>(null);
+  // On a 3D state the picks, the hover and the echo are placed through the picture's map, and the located line drawn over it.
+  const foldedMap = view.placed ? placedPicks.map : paneSpread.map;
+  const foldedLocated = view.placed ? placedOverlays.located ?? undefined : located;
   const overlayFor = useCallback(
     (pane: FoldPaneId, echo: FoldPick | null = null) => (hovered: FoldHit | null) =>
       inks
@@ -251,24 +279,31 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
             hovered: hovered?.pane === pane ? hovered : null,
             echo,
             freeFrom,
-            located,
+            located: foldedLocated,
+            locatedInk: placedOverlays.locatedInk,
+            held: placedOverlays.held?.[pane] ?? null,
             marks: view.marks,
             inks: inks.overlay,
             tool: pane === 'folded' ? vertexMarks : creasePatternMarks,
-            spread: paneSpread.map,
+            spread: foldedMap,
             along: along?.[pane] ?? null,
             regions: regions?.[pane] ?? null,
             offered: swivelOffered?.[pane] ?? null,
           })
         : { points: null, strokes: null },
-    [inks, view.scene, view.marks, shownPicks, freeFrom, located, vertexMarks, creasePatternMarks, paneSpread.map, along, regions, swivelOffered]
+    [inks, view.scene, view.marks, shownPicks, freeFrom, foldedLocated, placedOverlays.locatedInk, placedOverlays.held, vertexMarks, creasePatternMarks, foldedMap, along, regions, swivelOffered]
   );
-  // While a drag turns the model the folded pane's overlays hide, and come back once it settles.
-  const foldedOverlay = useMemo(() => (placed.orbiting ? () => NO_PANE_OVERLAY : overlayFor('folded')), [overlayFor, placed.orbiting]);
+  // While the model turns — a drag, or the camera turning on its own — the folded pane's overlays
+  // hide, and come back once it settles, placed at the frame it settled on.
+  const turning3d = placed.orbiting || placed.turning;
+  const foldedOverlay = useMemo(
+    () => (turning3d ? () => NO_PANE_OVERLAY : overlayFor('folded', placedOverlays.echo)),
+    [overlayFor, turning3d, placedOverlays.echo]
+  );
   const creaseOverlay = useMemo(() => overlayFor('crease-pattern', foldedEcho), [overlayFor, foldedEcho]);
 
   // --- The letters the step's sentence names its references by, on the folded pane.
-  const letters = useFoldStepLetters(session, view, preview, picking, paneSpread.map);
+  const letters = useFoldStepLetters(session, toolView, preview, picking, foldedMap);
 
   // --- The tool window, and the root chooser over the folded pane.
   const sequence = useWorkspaceStore((state) => shownFoldSequence(state)?.document ?? null);
@@ -281,6 +316,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const { onHover: onSwivelHover } = swivelMarks;
   const { onHover: onSquashHover } = squashMarks;
   const { onFoldedHover: onRepeatFoldedHover, onCreaseHover: onRepeatCreaseHover } = repeatMarks;
+  const { onCreaseHover: onPlacedCreaseHover } = placedOverlays;
   const onFoldedHover = useCallback(
     (hit: FoldHit | null) => {
       onWovenHover(hit);
@@ -297,8 +333,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       onPetalHover(hit);
       onSwivelHover(hit);
       onRepeatCreaseHover(hit);
+      onPlacedCreaseHover(hit);
     },
-    [onPetalHover, onSwivelHover, onRepeatCreaseHover]
+    [onPetalHover, onSwivelHover, onRepeatCreaseHover, onPlacedCreaseHover]
   );
   const reverseView = foldReverseWindowView(toolState, preview);
   const crimpView = foldCrimpWindowView(toolState, preview);
@@ -404,14 +441,15 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
                   </FoldViewCubeCorner>
                 ),
               }}
-              layers={placed.orbiting ? undefined : (camera) => (
+              layers={turning3d ? undefined : (camera) => (
                 <>
                   {(paneSpread.status === 'unavailable' || placed.spreadStatus === 'unavailable' || view.pickingStatus === 'error') && <ViewportStatusReadout>
                     {t('panels:fold.spread.unavailable', 'Spread unavailable for this state')}
                   </ViewportStatusReadout>}
                   {inks && (
                     <FoldActionLayer
-                      action={resolvingOrder ? null : preview.action}
+                      // A 3D state's picture of a fold is in its plane's frame, which this layer cannot place yet.
+                      action={resolvingOrder || view.placed ? null : preview.action}
                       letters={letters}
                       view={camera}
                       style={style}

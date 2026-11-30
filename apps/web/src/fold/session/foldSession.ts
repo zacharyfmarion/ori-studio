@@ -49,7 +49,7 @@ import { resolveFoldReturn } from '../document/foldReturn';
 import type { FoldStateFingerprint } from '../document/foldDigest';
 import { foldReaderActivePath, type FoldReaderState } from '../document/foldReaderState';
 import { createFoldReplayer, type FoldReplayer, type FoldReplayProgress } from '../document/foldReplay';
-import type { FoldChoices, FoldOp, FoldPaperShape } from '../document/foldSequenceDocument';
+import type { FoldChoices, FoldOp, FoldPaperShape, SheetPoint } from '../document/foldSequenceDocument';
 import type { HeldFoldSequence } from '../document/foldSequenceFile';
 import type { FoldStepDraft } from '../document/foldSequenceEdits';
 import type { FoldCompoundReport } from '../engine/foldEngineCompoundWire';
@@ -302,11 +302,13 @@ export interface FoldSession {
   /**
    * An axiom line's roots on the step on screen (`axiomCandidates`), with the
    * layers at the root `hint` names asked in the same turn and kept for the
-   * tool's `foldCrossSectionQuery` (`foldEngineRoots.ts`).
+   * tool's `foldCrossSectionQuery` (`foldEngineRoots.ts`). With `on`, on a
+   * 3D state, the roots of the plane of the face at `on`.
    */
   axiomRoots(
     line: FoldAxiomLine,
-    hint: FoldRootSectionHint | null
+    hint: FoldRootSectionHint | null,
+    on?: SheetPoint
   ): Promise<FoldStateQuery<FoldEngineOutcome<FoldAxiomCandidates>>>;
   /** Fold a step from the step on screen and append it to the shown sequence, the cursor moved onto it. */
   commitStep(op: FoldOp, choices?: FoldChoices): Promise<FoldCommitOutcome>;
@@ -997,11 +999,12 @@ export function createFoldSession({
 
   const axiomRoots = async (
     line: FoldAxiomLine,
-    hint: FoldRootSectionHint | null
+    hint: FoldRootSectionHint | null,
+    on?: SheetPoint
   ): Promise<FoldStateQuery<FoldEngineOutcome<FoldAxiomCandidates>>> => {
     const parent = selectFoldCursorNode(store.getState()).state;
     if (!parent) return unavailable('no-state');
-    const answer = await withState(parent, (worker, at) => worker.axiomRoots(at, line, hint));
+    const answer = await withState(parent, (worker, at) => (on ? worker.axiomRoots(at, line, hint, on) : worker.axiomRoots(at, line, hint)));
     if (answer.status !== 'answered') return answer;
     // The layers at the root the tool takes, where it will ask for them.
     for (const { line: at, side, section } of answer.value.sections) {

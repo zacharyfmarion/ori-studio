@@ -54,9 +54,16 @@ export interface FoldDrawnPoint {
   sheet: SheetPoint;
 }
 
+/**
+ * Where the folded pane draws the paper when it does not draw the scene where
+ * it lies: a flat state's layers spread ({@link foldPaneSpreadMap}), or a 3D
+ * state's picture (`placed/foldPlacedMap.ts`,
+ * `implementation-plans/fold-3d-folds.md`, "The 3D paper core", Fold's side).
+ * What the picks, the hover, the overlays and the letters read: they put a
+ * sheet point where the reader sees it, and read the paper under a point of
+ * the pane.
+ */
 export interface FoldPaneSpreadMap {
-  /** Where the pane draws a point of face `face`, given in the scene frame. */
-  onFace(face: number, point: Point): Point;
   /** Where the pane draws a sheet point, on a face that holds it (one on a crease is drawn alike either side); null off the sheet. */
   sheet(point: SheetPoint): Point | null;
   /**
@@ -67,6 +74,40 @@ export interface FoldPaneSpreadMap {
   segment(sheet: readonly [SheetPoint, SheetPoint], scene: readonly [Point, Point]): [Point, Point];
   /** The paper drawn on top at a point of the pane; null off the paper. */
   under(drawn: Point): FoldDrawnPoint | null;
+  /** The plane a face lies in, by its index among the state's planes: 0 for every face of a flat state. */
+  planeOf(face: number): number;
+  /**
+   * Whether the paper at a sheet point is the paper drawn there: no nearer
+   * paper covers it. Always on a flat state, whose landmarks carry the
+   * engine's own visibility; on a 3D state it depends on the camera.
+   */
+  visible(point: SheetPoint): boolean;
+  /**
+   * Where a point of the pane off the paper lies in the scene frame, for a
+   * free line's end clicked there; absent where that is the point itself (a
+   * flat state). On a 3D state the scene frame is a plane's, and the point is
+   * where the line of sight through it meets that plane.
+   */
+  offPaper?(drawn: Point): Point | null;
+  /**
+   * Where the pane draws a point given in the scene frame, the inverse of
+   * {@link offPaper}: a pick known only by its scene point (a free line's
+   * end clicked off the paper) is drawn there. Absent where the pane draws
+   * the scene frame as it is (a flat state); on a 3D state the scene frame is
+   * a plane's, and null is a point behind the eye.
+   */
+  fromScene?(point: Point): Point | null;
+  /**
+   * The pane draws the paper in perspective (a 3D state): a point half way
+   * along a line is not drawn half way between the line's drawn ends.
+   */
+  readonly perspective?: true;
+}
+
+/** A flat state's spread map, which also places a point of a face given in the scene frame. Flat only. */
+export interface FoldFlatSpreadMap extends FoldPaneSpreadMap {
+  /** Where the pane draws a point of face `face`, given in the scene frame. */
+  onFace(face: number, point: Point): Point;
 }
 
 const SHEET_EPSILON = 1e-7;
@@ -88,7 +129,7 @@ const boundSamples = new WeakMap<FoldSheetBindings, Map<string, ReturnType<typeo
  * `foldedPaneScene` takes it — or null for none, when the pane draws the
  * scene where it is.
  */
-export function foldPaneSpreadMap(scene: FoldScene, spread: LayerSpreadOptions | null, connected?: PreparedConnectedSpread, bindings?: FoldSheetBindings, projected?: ConnectedDrawing): FoldPaneSpreadMap | null {
+export function foldPaneSpreadMap(scene: FoldScene, spread: LayerSpreadOptions | null, connected?: PreparedConnectedSpread, bindings?: FoldSheetBindings, projected?: ConnectedDrawing): FoldFlatSpreadMap | null {
   const here = foldFrameSpread(spread);
   if (!here) return null;
   const epsilon = foldedSceneEpsilon(scene);
@@ -177,6 +218,9 @@ export function foldPaneSpreadMap(scene: FoldScene, spread: LayerSpreadOptions |
   return {
     onFace,
     sheet,
+    // A flat state lies in one plane, and its landmarks say what is seen.
+    planeOf: () => 0,
+    visible: () => true,
     segment: (ends, [a, b]) => {
       const p = sheet(ends[0]) ?? a;
       const q = sheet(ends[1]) ?? b;

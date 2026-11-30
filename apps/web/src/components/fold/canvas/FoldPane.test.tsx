@@ -98,6 +98,7 @@ function cpuLayer(shown: { scene: PaperScene | null } | null, drawer: FoldPlaced
     drawer,
     cpu: { subscribe: () => () => undefined, shown: () => shown },
     failed: () => undefined,
+    fills: null,
   };
 }
 

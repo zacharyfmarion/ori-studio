@@ -220,7 +220,8 @@ export function useFoldCanvasPaint(
   }, [scene, offset, sheetBounds]);
 
   const landed = preview.landed;
-  const cpSource = resolvedScene ?? landed?.scene ?? view.scene;
+  // A 3D state's crease pattern is its sheet's, as a flat one's is: the pane draws it, and its picks find it.
+  const cpSource = resolvedScene ?? landed?.scene ?? view.scene ?? view.placedScene ?? null;
   const cpSummary = landed?.summary ?? summary;
   // The step on screen's own creases: all a Repeat made, not only its last operation's.
   const since = landed ? null : view.since;
