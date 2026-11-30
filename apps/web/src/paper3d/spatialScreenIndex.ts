@@ -104,7 +104,8 @@ export interface SpatialScreenIndex {
    * order decides, not depth; across planes, depth, within the GPU's crease
    * depth bias, so a point is visible where a crease drawn through it would be
    * inked. Paper that holds the same sheet point (the other face on a shared
-   * crease) never covers it.
+   * crease) never covers it, but a point on a hinge is covered by either
+   * plane's paper.
    */
   visible(drawn: SpatialDrawnPoint): boolean;
   /** This index under a camera that moves only the image (see the module note), or null. */
@@ -315,10 +316,23 @@ function drawn(
 /**
  * A sheet point is one point of paper however many faces hold it: on a
  * crease, both faces it divides, and every holder is at the same depth. So it
- * is visible when no plane draws other paper nearer there, and in some plane
- * that holds it the layer order leaves a holder on top — the flap folded over
- * it along the crease, or the face across a hinge whose own plane buries the
- * other.
+ * is visible when no plane draws other paper nearer there, and in every plane
+ * that holds it the layer order leaves a holder on top. Within one plane any
+ * holder will do: either face of a 180° fold can show its edge. Across planes
+ * each one must: a hinge is inked only where both of its planes leave it
+ * uncovered (`spatialInkOwnership`), so coplanar paper in either plane buries
+ * it, whatever the other plane shows.
+ *
+ * `own` stays a candidate even where `covering` misses its triangle (roundoff
+ * on a sliver past the pick's tolerance), so its own plane is always one the
+ * order is asked about, rather than one passed for want of a candidate.
+ *
+ * Where a plane's order blocks every layer at the point (a cycle), the GPU
+ * falls back to depth: it fills with the nearest layer and inks the creases
+ * of every layer level with it (`spatialMeshRenderer`, the cycle's ink mask),
+ * and the vector scene's line clipper does the same. Level paper is not
+ * nearer paper, so each of those layers is visible here, as its creases are,
+ * though a pick returns only one of them.
  */
 function visible(
   core: IndexCore,
@@ -352,7 +366,7 @@ function visible(
     const shown = core.win(group);
     if (shown && !holders.has(shown) && shown.depth > limit) return false;
   }
-  // In a plane that holds it, the layer order hides it whatever the depths
+  // In each plane that holds it, the layer order hides it whatever the depths
   // say. Holders taken as infinitely near and other paper as infinitely far,
   // only the order can keep every holder from winning.
   for (const group of planes.values()) {
@@ -363,9 +377,9 @@ function visible(
         depth: holders.has(c) ? Infinity : -Infinity,
       }))
     );
-    if (top?.depth === Infinity) return true;
+    if (top?.depth !== Infinity) return false;
   }
-  return false;
+  return true;
 }
 
 /** Whether a candidate is the paper of `sheet`: its own sheet point there is that one. */

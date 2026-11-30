@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   barycentric,
+  createLineClipper,
   spatialPlaneSide,
   type Point,
   type Point3,
@@ -29,7 +30,12 @@ import {
   spatialCreaseDepthBias,
 } from './folded3dSpatialScene';
 import { FOLDED_3D_CREASE_DEPTH_BIAS } from './folded3dWindow';
-import { spatialScreenIndex, type SheetPoint } from './spatialScreenIndex';
+import { intersectInkIntervals, spatialInkOwnership } from './spatialInkOwnership';
+import {
+  spatialScreenIndex,
+  type SheetPoint,
+  type SpatialScreenIndex,
+} from './spatialScreenIndex';
 
 const FIXTURES = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -165,6 +171,46 @@ function projectedAt(c: Case, camera: CameraUniforms, triangle: number, weights:
 
 const CASES = [...NAMES, 'spread-strip'];
 
+/** A run of ink on a projected segment, from `lo` to `hi` of the way along it. */
+interface InkRun {
+  covers(point: Point): boolean;
+}
+
+/**
+ * Mesh edge `e`'s ink as `spatialPaperScene` draws it under a camera that
+ * clips nothing: each owner's visible runs on the segment, intersected. None
+ * for a hinge's second copy, which is never inked.
+ */
+function inkOf(index: SpatialScreenIndex, c: Case, camera: CameraUniforms) {
+  const { edgeIndices } = c.mesh.topology;
+  const owners = spatialInkOwnership(c.mesh.spatial!, edgeIndices);
+  const clip = createLineClipper(index.projection.projected);
+  const bias = spatialCreaseDepthBias(camera);
+  const end = (v: number): Point3 => {
+    const view = index.projection.view[v]!;
+    return [...projectViewPoint(view, camera), 1 / (camera.camDist - view[2]) + bias];
+  };
+  return (e: number): InkRun[] | null => {
+    const faces = owners[e];
+    if (!faces) return null;
+    const p = end(edgeIndices[2 * e]!),
+      q = end(edgeIndices[2 * e + 1]!);
+    let runs = clip(faces[0]!, p, q);
+    for (const owner of faces.slice(1)) runs = intersectInkIntervals(runs, clip(owner, p, q));
+    const dx = q[0] - p[0],
+      dy = q[1] - p[1],
+      length = Math.hypot(dx, dy);
+    return runs.map(([lo, hi]) => ({
+      covers: (point) => {
+        if (length < 1e-9) return false;
+        const along = ((point[0] - p[0]) * dx + (point[1] - p[1]) * dy) / (length * length);
+        const off = Math.abs((point[0] - p[0]) * dy - (point[1] - p[1]) * dx) / length;
+        return off < 1e-6 && along >= lo - 1e-9 && along <= hi + 1e-9;
+      },
+    }));
+  };
+}
+
 describe('the screen index picks what pickSpatialMesh picks', () => {
   it.each(CASES)('%s: every probe, every camera, at rest and spread', (name) => {
     let picked = 0;
@@ -239,6 +285,7 @@ describe('a zoom or a resize reuses the index; any other camera change does not'
     expect(index.at({ ...camera, rotation: cameraAt(c.mesh, 0.31, -0.4).rotation })).toBeNull();
     expect(index.at({ ...camera, camDist: camera.camDist * 2 })).toBeNull();
     expect(index.at({ ...camera, center: [1, 0, 0] })).toBeNull();
+    expect(index.at({ ...camera, depthRange: camera.depthRange * 2 })).toBeNull();
     expect(reused.at(camera)!.pick([256, 192])).toEqual(index.pick([256, 192]));
   });
 });
@@ -263,7 +310,9 @@ describe('where a sheet point is drawn', () => {
           expect(placed.face).toBe(face);
           expect(placed.sheet[0]).toBeCloseTo(sheet[0], 9);
           expect(placed.sheet[1]).toBeCloseTo(sheet[1], 9);
-          // A visible point is the paper a pick finds there.
+          // A visible point is the paper a pick finds there. (Not in a cycle
+          // that blocks every layer, which no fixture has: see "a cycle in
+          // one plane".)
           const picked = index.pick(placed.point)!;
           const back = Math.hypot(picked.sheet[0] - sheet[0], picked.sheet[1] - sheet[1]);
           if (index.visible(placed)) expect(back).toBeLessThan(1e-6 * c.model.span);
@@ -432,6 +481,60 @@ describe('whether a sheet point is visible', () => {
     }
   });
 
+  /**
+   * The answer the picture gives: a crease's points are visible exactly where
+   * the vector scene inks it. A hinge's ink is its owners' runs intersected,
+   * so paper in either plane hides it; a coplanar crease has a copy per face,
+   * and either copy inks it. Creases two faces share, at a quarter, half and
+   * three quarters along, from each face.
+   *
+   * At rest only: the line clipper names the paper that wins by face
+   * (`lineIntervals`), so where a spread lays a face over its own crease it
+   * inks the crease, which the GPU's depth test hides and so does `visible`.
+   */
+  it.each(CASES)('%s: a point on a crease is visible exactly where the vector scene inks it', (name) => {
+    const c = caseOf(name);
+    const { edgeIndices } = c.mesh.topology;
+    const { edgeFaces } = c.mesh.spatial!;
+    const copies = new Map<string, number[]>();
+    edgeFaces.forEach((_, e) => {
+      const a = edgeIndices[2 * e]!,
+        b = edgeIndices[2 * e + 1]!;
+      const key = a < b ? `${a}:${b}` : `${b}:${a}`;
+      copies.set(key, [...(copies.get(key) ?? []), e]);
+    });
+    const mismatches: string[] = [];
+    const seen = { inked: 0, hidden: 0 };
+    camerasOf(c.mesh)
+      .slice(0, VIEWS.length)
+      .forEach((camera, k) => {
+        const index = spatialScreenIndex(c.mesh, camera, c.sheet);
+        const ink = inkOf(index, c, camera);
+        for (const [key, edges] of copies) {
+          const faces = new Set(edges.map((e) => edgeFaces[e]!));
+          if (faces.size !== 2) continue;
+          const runs = edges.flatMap((e) => ink(e) ?? []);
+          const [a, b] = key.split(':').map(Number) as [number, number];
+          for (const t of [0.25, 0.5, 0.75]) {
+            const sheet: Point = [
+              c.sheet[a]![0] + t * (c.sheet[b]![0] - c.sheet[a]![0]),
+              c.sheet[a]![1] + t * (c.sheet[b]![1] - c.sheet[a]![1]),
+            ];
+            for (const face of faces) {
+              const placed = index.drawn(face, sheet)!;
+              expect(placed).not.toBeNull();
+              const inked = runs.some((run) => run.covers(placed.point));
+              if (index.visible(placed) !== inked)
+                mismatches.push(`camera ${k}, crease ${key} at ${t} from face ${face}: inked ${inked}`);
+              seen[inked ? 'inked' : 'hidden']++;
+            }
+          }
+        }
+      });
+    expect(mismatches).toEqual([]);
+    expect(seen.inked).toBeGreaterThan(0);
+  });
+
   it('reads the plane of every face from the payload', () => {
     for (const name of NAMES) {
       const c = caseOf(name);
@@ -442,59 +545,98 @@ describe('whether a sheet point is visible', () => {
   });
 });
 
+interface LaidPlane {
+  normal: Point3;
+  origin?: Point3;
+  faces: number[];
+  orders?: [number, number][];
+}
+
+interface Laid {
+  vertices: { at: Point3; sheet: SheetPoint }[];
+  /** One triangle a face, as vertex numbers. */
+  faces: [number, number, number][];
+  /** Each face its own display layer. */
+  planes: LaidPlane[];
+}
+
+/** A mesh the test lays out, indexed under `camera`. */
+function laidOut({ vertices, faces, planes }: Laid, camera: CameraUniforms): SpatialScreenIndex {
+  const c = caseOf('hinge_90');
+  c.mesh.positions = Float32Array.from(vertices.flatMap((v) => v.at));
+  c.mesh.topology = {
+    faceIndices: Uint32Array.from(faces.flat()),
+    edgeIndices: new Uint32Array(),
+    edgeAssignments: new Uint8Array(),
+    textureDim: 3,
+  };
+  c.mesh.spatial = {
+    ranges: faces.map((_, f) => ({
+      faceIndexStart: 3 * f,
+      faceIndexCount: 3,
+      edgeStart: 0,
+      edgeCount: 0,
+    })),
+    planes: planes.map((p) => ({
+      normal: p.normal,
+      origin: p.origin ?? [0, 0, 0],
+      faces: p.faces,
+      groups: p.faces,
+      orders: p.orders ?? [],
+      witnesses: [],
+    })),
+    triangleFaces: faces.map((_, f) => f),
+    edgeFaces: [],
+  };
+  c.mesh.sheet = Math.max(1, ...vertices.flatMap((v) => v.sheet.map((x) => Math.abs(x))));
+  return spatialScreenIndex(
+    c.mesh,
+    camera,
+    vertices.map((v) => v.sheet)
+  );
+}
+
+/** A large triangle facing the eye at height `z`, its sheet points from `x` along. */
+function facing(z: number, x: number): Laid['vertices'] {
+  return [
+    { at: [-1, -1, z], sheet: [x, 0] },
+    { at: [1, -1, z], sheet: [x + 100, 0] },
+    { at: [0, 1, z], sheet: [x + 50, 100] },
+  ];
+}
+
+/** The eye on +z, looking down at the plane z = 0. */
+const ABOVE: CameraUniforms = {
+  center: [0, 0, 0],
+  rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  width: 200,
+  height: 200,
+  camDist: 3.2,
+  scale: 70,
+  depthRange: 2,
+};
+/** The eye on −z, looking up at it. */
+const BELOW: CameraUniforms = { ...ABOVE, rotation: [1, 0, 0, 0, -1, 0, 0, 0, -1] };
+
 describe('the visibility rule on two sheets the test lays out', () => {
   // Two large triangles facing the eye, the second nearer by `gap` in the
   // projection's depth; sheet points apart, so neither is the other's paper.
-  const camera: CameraUniforms = {
-    center: [0, 0, 0],
-    rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1],
-    width: 200,
-    height: 200,
-    camDist: 3.2,
-    scale: 70,
-    depthRange: 2,
-  };
+  const camera = ABOVE;
   const bias = spatialCreaseDepthBias(camera);
   function sheets(gap: number, samePlane: boolean, order: [number, number][] = []) {
-    const c = caseOf('hinge_90');
     const near = camera.camDist - 1 / (1 / camera.camDist + gap);
-    const triangle = (z: number) => [-1, -1, z, 1, -1, z, 0, 1, z];
-    c.mesh.positions = Float32Array.from([...triangle(0), ...triangle(near)]);
-    c.mesh.topology = {
-      faceIndices: Uint32Array.from([0, 1, 2, 3, 4, 5]),
-      edgeIndices: new Uint32Array(),
-      edgeAssignments: new Uint8Array(),
-      textureDim: 3,
-    };
-    const plane = (faces: number[]) => ({
-      normal: [0, 0, 1] as Point3,
-      origin: [0, 0, 0] as Point3,
-      faces,
-      groups: faces,
-      orders: order,
-      witnesses: [],
-    });
-    c.mesh.spatial = {
-      ranges: [0, 3].map((faceIndexStart) => ({
-        faceIndexStart,
-        faceIndexCount: 3,
-        edgeStart: 0,
-        edgeCount: 0,
-      })),
-      planes: samePlane ? [plane([0, 1])] : [plane([0]), plane([1])],
-      triangleFaces: [0, 1],
-      edgeFaces: [],
-    };
-    const sheet: SheetPoint[] = [
-      [0, 0],
-      [100, 0],
-      [50, 100],
-      [200, 0],
-      [300, 0],
-      [250, 100],
-    ];
-    c.mesh.sheet = 300;
-    return spatialScreenIndex(c.mesh, camera, sheet);
+    const plane = (faces: number[]): LaidPlane => ({ normal: [0, 0, 1], faces, orders: order });
+    return laidOut(
+      {
+        vertices: [...facing(0, 0), ...facing(near, 200)],
+        faces: [
+          [0, 1, 2],
+          [3, 4, 5],
+        ],
+        planes: samePlane ? [plane([0, 1])] : [plane([0]), plane([1])],
+      },
+      camera
+    );
   }
   const middleOf = (face: number): SheetPoint => (face === 0 ? [50, 40] : [250, 40]);
 
@@ -528,6 +670,138 @@ describe('the visibility rule on two sheets the test lays out', () => {
     const loose = sheets(1e3 * bias, true);
     expect(loose.visible(loose.drawn(0, middleOf(0))!)).toBe(false);
     expect(loose.visible(loose.drawn(1, middleOf(1))!)).toBe(true);
+  });
+});
+
+describe('a hinge one of its planes buries', () => {
+  // A base face 0 in the plane z = 0, a wall 1 standing on its edge x = 0.5,
+  // and a layer 2 in the base's plane, under the base about +z, reaching past
+  // the hinge. Seen from below, layer 2 covers the hinge in the base's plane,
+  // though the wall's own plane leaves it on top.
+  const hinged: Laid = {
+    vertices: [
+      { at: [0.5, -1, 0], sheet: [150, 0] },
+      { at: [0.5, 1, 0], sheet: [150, 200] },
+      { at: [-1, 0, 0], sheet: [0, 100] },
+      { at: [0.5, 0, 1], sheet: [250, 100] },
+      { at: [-2, -2, 0], sheet: [400, 0] },
+      { at: [2, -2, 0], sheet: [600, 0] },
+      { at: [0, 2, 0], sheet: [500, 200] },
+    ],
+    faces: [
+      [0, 1, 2],
+      [0, 1, 3],
+      [4, 5, 6],
+    ],
+    planes: [
+      { normal: [0, 0, 1], faces: [0, 2], orders: [[2, 0]] },
+      { normal: [1, 0, 0], origin: [0.5, 0, 0], faces: [1] },
+    ],
+  };
+  const hinge: SheetPoint = [150, 100],
+    onWall: SheetPoint = [200, 100];
+
+  it('is hidden, from either face, where the layer covers it', () => {
+    const index = laidOut(hinged, BELOW);
+    const [base, wall] = [0, 1].map((face) => index.drawn(face, hinge)!);
+    expect(Math.hypot(base!.point[0] - wall!.point[0], base!.point[1] - wall!.point[1])).toBeLessThan(1e-9);
+    expect(index.pick(base!.point)!.face).toBe(2);
+    expect(index.visible(base!)).toBe(false);
+    expect(index.visible(wall!)).toBe(false);
+    // The wall itself is behind the layer from here.
+    expect(index.visible(index.drawn(1, onWall)!)).toBe(false);
+  });
+
+  it('is visible, from either face, where the base is on top', () => {
+    const index = laidOut(hinged, ABOVE);
+    expect(index.visible(index.drawn(0, hinge)!)).toBe(true);
+    expect(index.visible(index.drawn(1, hinge)!)).toBe(true);
+    expect(index.visible(index.drawn(1, onWall)!)).toBe(true);
+  });
+});
+
+describe('a cycle in one plane', () => {
+  // Three sheets laid on one another, 1 under 0, 2 under 1 and 0 under 2:
+  // the order blocks every one of them, so the plane falls back to depth.
+  // With `lid`, a fourth sheet over all three.
+  const stack = (lid: boolean): Laid => ({
+    vertices: [0, 1, 2, ...(lid ? [3] : [])].flatMap((layer) => facing(0, 200 * layer)),
+    faces: [0, 1, 2, ...(lid ? [3] : [])].map((layer) => [3 * layer, 3 * layer + 1, 3 * layer + 2]),
+    planes: [
+      {
+        normal: [0, 0, 1],
+        faces: lid ? [0, 1, 2, 3] : [0, 1, 2],
+        orders: [[1, 0], [2, 1], [0, 2], ...(lid ? ([[0, 3], [1, 3], [2, 3]] as [number, number][]) : [])],
+      },
+    ],
+  });
+  const middleOf = (layer: number): SheetPoint => [200 * layer + 50, 40];
+  /** Whether the vector scene's line clipper inks a short crease of `face` through a placed point. */
+  function inked(index: SpatialScreenIndex, face: number, point: Point, depth: number): boolean {
+    const clip = createLineClipper(index.projection.projected);
+    const z = depth + spatialCreaseDepthBias(index.camera);
+    return clip(face, [point[0] - 1, point[1], z], [point[0] + 1, point[1], z]).length > 0;
+  }
+
+  it('shows every layer, as the ink does, though a pick returns one', () => {
+    const index = laidOut(stack(false), ABOVE);
+    for (const layer of [0, 1, 2]) {
+      const placed = index.drawn(layer, middleOf(layer))!;
+      expect(index.visible(placed)).toBe(true);
+      expect(inked(index, layer, placed.point, placed.depth)).toBe(true);
+    }
+    expect(index.pick(index.drawn(0, middleOf(0))!.point)!.face).toBe(2);
+  });
+
+  it('hides all three under a sheet the order puts over them, as the ink does', () => {
+    const index = laidOut(stack(true), ABOVE);
+    for (const layer of [0, 1, 2, 3]) {
+      const placed = index.drawn(layer, middleOf(layer))!;
+      expect(index.visible(placed)).toBe(layer === 3);
+      expect(inked(index, layer, placed.point, placed.depth)).toBe(layer === 3);
+    }
+  });
+});
+
+describe('a face seen edge-on, and no faces at all', () => {
+  // Face 1 stands in the plane x = 0, which holds the eye, so it is drawn as
+  // a line and covers no point; face 0 lies flat at height `z`.
+  const edgeOn = (z: number): Laid => ({
+    vertices: [
+      ...facing(z, 0),
+      { at: [0, -0.5, 0.2], sheet: [200, 0] },
+      { at: [0, 0.5, 0.2], sheet: [300, 0] },
+      { at: [0, 0, 0.8], sheet: [250, 100] },
+    ],
+    faces: [
+      [0, 1, 2],
+      [3, 4, 5],
+    ],
+    planes: [
+      { normal: [0, 0, 1], origin: [0, 0, z], faces: [0] },
+      { normal: [1, 0, 0], faces: [1] },
+    ],
+  });
+
+  it('places an edge-on face’s point, shows it, and hides it behind nearer paper', () => {
+    const behind = laidOut(edgeOn(0), ABOVE);
+    const placed = behind.drawn(1, [250, 40])!;
+    expect(placed).not.toBeNull();
+    expect(placed.point[0]).toBeCloseTo(ABOVE.width / 2, 9);
+    expect(behind.pick(placed.point)!.face).toBe(0);
+    expect(behind.visible(placed)).toBe(true);
+    const front = laidOut(edgeOn(1), ABOVE);
+    expect(front.visible(front.drawn(1, [250, 40])!)).toBe(false);
+  });
+
+  it('answers nothing on an empty mesh, and reuses it across a zoom', () => {
+    const index = laidOut({ vertices: [], faces: [], planes: [] }, ABOVE);
+    expect(index.pick([100, 100])).toBeNull();
+    expect(index.drawn(0, [0, 0])).toBeNull();
+    expect(index.planeOf(0)).toBe(-1);
+    const zoomed = index.at({ ...ABOVE, scale: 140 });
+    expect(zoomed).not.toBeNull();
+    expect(zoomed!.pick([100, 100])).toBeNull();
   });
 });
 
