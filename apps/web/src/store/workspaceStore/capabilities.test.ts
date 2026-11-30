@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createCpSuppressionRegion } from '../../cp-workspace/annotations/suppressionRegion';
 import {
   cpSolvablePatternCount,
+  foldActivePathPlaced,
   foldPageAtCursor,
   hasDeletableDiagramSelection,
   historyCountForContext,
@@ -176,5 +177,30 @@ describe('foldPageAtCursor', () => {
     expect(at(null)).toBe(false);
     expect(at('t')).toBe(false);
     expect(foldPageAtCursor({ foldSequences: [], foldReader: null })).toBe(false);
+  });
+});
+
+/** Whether the active path holds a 3D state, by its document alone: what disables the menu bar's Export FOLD. */
+describe('foldActivePathPlaced', () => {
+  const raised = { ...valleyAt(0.5), angle: 90 };
+  // The sheet's newest child is the raised step; its own newest child folds it flat again.
+  const document = sequenceOf([step('a', null, valleyAt(0.25)), step('b', null, raised), step('c', 'b', valleyAt(0.75))]);
+  const along = (activeChild: Record<string, string>) =>
+    foldActivePathPlaced({
+      foldSequences: [{ document, readOnlyRaw: null }],
+      foldReader: { ...initialFoldReaderState(document.id), activeChild },
+    });
+
+  it('holds while the active path holds a fold that stands, at the reader or after it', () => {
+    expect(along({})).toBe(true);
+    expect(along({ '': 'b' })).toBe(true);
+  });
+
+  it('does not hold on a flat path, for another sequence’s reader, or with no sequence', () => {
+    expect(along({ '': 'a' })).toBe(false);
+    expect(
+      foldActivePathPlaced({ foldSequences: [{ document, readOnlyRaw: null }], foldReader: initialFoldReaderState('other') })
+    ).toBe(false);
+    expect(foldActivePathPlaced({ foldSequences: [], foldReader: null })).toBe(false);
   });
 });
