@@ -768,6 +768,47 @@ describe('useFoldPlacedPane', () => {
       expectSameGeometry(result.current!.layer!.cpu.shown()!.scene!, frame, posed, spreadMesh.topology.faceIndices, gpuCamera(spreadMesh, frame));
     });
 
+    it('settles the picks’ frame on the mesh as it is drawn: the spread mesh posed at the spread drawn, anew when the spread moves it', () => {
+      const state = realState('hinge_90');
+      const spreadMesh = spatialBaseMesh(state.render, state.view.placedScene!.spatial.aux_lines, {
+        version: 'spatial-vector-v1',
+        status: 'Solved',
+        constraint_residual: 0,
+        mean_gap: 0.1,
+        max_order_violation: 0,
+        displacements: state.prepared.source.positions.map((_, i) => [0.01 * (i % 5), -0.02 * (i % 3), 0.015]),
+      });
+      solve.mesh = spreadMesh;
+      setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0 });
+      const settled = vi.fn();
+      const { result, rerender } = render({ view: state.view, flat: null, spread: 1.2, onSettled: settled });
+      const frame = frameAt(400, 300);
+      const setCamera = vi.fn();
+      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.onFrame(frame));
+      // The worker's frame at the camera last asked for.
+      const paintAsked = () => {
+        const layer = result.current!.layer!;
+        (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+        const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
+        const camera = drawnCamera({ view: orbitView, center: spreadMesh.center, radius: spreadMesh.radius, width, height, principal }, width, height);
+        act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
+      };
+      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+      paintAsked();
+      expect(result.current!.layer!.mesh).toBe(spreadMesh);
+      const posed = Float32Array.from(spreadMesh.positions, (v, i) => v + 1.2 * spreadMesh.displacement![i]!);
+      expect(result.current!.settled!.mesh.positions).toEqual(posed);
+      expect(result.current!.settled!.built).toBe(meshes.built);
+      // Spread layers off: the same mesh, at rest, settles anew at the same camera.
+      const before = settled.mock.calls.length;
+      rerender({ view: state.view, flat: null, spread: 0, onSettled: settled });
+      paintAsked();
+      expect(settled.mock.calls.length).toBe(before + 1);
+      expect(result.current!.settled!.mesh).toBe(spreadMesh);
+      context.mockRestore();
+    });
+
     it('says a 3D state the skins fallback draws cannot spread, and asks for no solve', () => {
       const state = realState('hinge_90', 'skins');
       const { result } = render({ view: state.view, flat: null, spread: 1 });

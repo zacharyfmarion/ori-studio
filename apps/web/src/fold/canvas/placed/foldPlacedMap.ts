@@ -14,7 +14,11 @@
  * `foldPlacedCamera`), so where a point of the paper lies in the pane's frame
  * depends only on the orbit and the mesh: projected sheet units, one per sheet
  * unit at the pivot's depth. The map is built once per settled orbit and never
- * on pan or zoom.
+ * on pan or zoom; and anew when the layers' spread moves the paper (the mesh
+ * drawn, `FoldPlacedDrawn.mesh`).
+ *
+ * A plane's own frame (`fromPlane`, `toPlane`) is the plane at rest: with the
+ * layers spread, its layers stand a little off it, each by its own amount.
  *
  * Faces and planes are the render model's (`FoldSpatialScene.render`), its
  * planes the state's own (Fold's plane index is the render model's). Sheet
@@ -31,7 +35,7 @@ import {
 } from '@treemaker/origami-simulator';
 import type { Point } from '../../../lib/geometry';
 import { faceNormal, planeFrame } from '../../../paper3d/folded3dModelReader';
-import { toSimBasis } from '../../../paper3d/folded3dMesh';
+import { toSimBasis, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import {
   spatialScreenIndex,
   type SpatialDrawnPoint,
@@ -53,12 +57,19 @@ import {
 
 /** The frame on screen, as the 3D layer drew it: what the map is built at. */
 export interface FoldPlacedDrawn {
-  /** The camera the frame was drawn with (`Folded3dMeshRuntime`'s `onFrame`). */
+  /** The camera the frame was drawn with (`Folded3dMeshRuntime`'s `onFrame`, or the main-thread picture's). */
   camera: CameraUniforms;
   /** The pivot the camera was asked about (`foldMeshPivot`): where the pane's frame and the picture meet. */
   pivot: FoldPlacedPivot;
   /** The 2D camera's turn on screen, radians: the angle of its frame's x axis in device px. */
   turn: number;
+  /**
+   * The mesh as the frame drew it: the state's own (`FoldPlacedMesh.mesh`),
+   * or, with its layers spread, the spread mesh posed at the amount drawn
+   * (`foldPosedMesh`). The same faces either way; the map finds them where
+   * they are drawn.
+   */
+  mesh: Folded3dMesh;
 }
 
 /** The paper drawn at a point of the pane. */
@@ -209,10 +220,12 @@ function sheetGrid(boxes: readonly SheetBox[]): (sheet: SheetPoint) => readonly 
 /**
  * The map of `scene`'s 3D picture as the frame `drawn` shows it, or null for
  * a picture with no material faces to pick (the skins fallback: the core
- * draws it, but its faces are skins, not the state's faces).
+ * draws it, but its faces are skins, not the state's faces). `built` names
+ * the frames (kernel, centroid); the paper is where `drawn.mesh` has it.
  */
 export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, drawn: FoldPlacedDrawn): FoldPlacedMap | null {
-  const { mesh, kernel } = built;
+  const { kernel } = built;
+  const { mesh } = drawn;
   const render = scene.render;
   const material = render.material;
   if (built.kind !== 'material' || !mesh.spatial || !material) return null;

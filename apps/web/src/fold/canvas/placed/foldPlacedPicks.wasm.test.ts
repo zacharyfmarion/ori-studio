@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cameraUniforms } from '@treemaker/origami-simulator';
+import { spatialBaseMesh, spatialSource } from '../../../cp-workspace/folded/folded3dSpread';
 import { FOLDED_3D_FACE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
+import { pickSpatialMesh } from '../../../paper3d/folded3dSpatialScene';
 import type { FoldPaperSide, SheetPoint } from '../../document/foldSequenceDocument';
 import { foldAlongLine, resolveAlongPick } from '../foldAlongLine';
 import { foldPaneOverlay, type FoldOverlayInks } from '../foldPaneOverlays';
@@ -23,6 +25,7 @@ import { foldMeshPivot, foldPlacedMesh } from './foldPlacedMesh';
 import { foldPlacedHeldLines, foldPlacedLocatedLine, foldPlacedRefusedFills } from './foldPlacedOverlays';
 import { foldPlacedHit, foldPlacedHitIndex, foldPlacedHitTest, foldPlacedPlaneAt } from './foldPlacedPicking';
 import { foldJudgeLine, foldJudgedLines, foldPlacedLineKey, type FoldLineJudgeAsks } from './foldPlacedRefusedLines';
+import { foldPosedMesh } from './foldPlacedSpread';
 import {
   FRAME,
   PANNED,
@@ -111,6 +114,45 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const at = top.sheet(TABLE_POINT)!;
     expect(at.x).toBeCloseTo(0.25, 9);
     expect(at.y).toBeCloseTo(0.5, 9);
+  });
+
+  it('picks the paper where the layers’ spread draws it, and places sheet points there: the mesh as drawn, not at rest', async () => {
+    const r = await raised();
+    const { render, aux_lines: aux } = r.scene.spatial;
+    const source = spatialSource(render).source.positions;
+    // Every vertex moved the same way, most of the mesh's radius: the spread paper covers points the paper at rest does not.
+    const solved = (shift: number) =>
+      spatialBaseMesh(render, aux, {
+        version: 'spatial-vector-v1',
+        status: 'Solved',
+        constraint_residual: 0,
+        mean_gap: 0.1,
+        max_order_violation: 0,
+        displacements: source.map(() => [shift, 0, 0]),
+      });
+    const unit = solved(1).displacement!;
+    const spread = solved((0.6 * r.built.mesh.radius) / Math.hypot(unit[0]!, unit[1]!, unit[2]!));
+    const posed = foldPosedMesh(spread, 1);
+    const atRest = r.drawnAt(r.defaultView);
+    const drawn = { ...atRest, mesh: posed };
+    const map = foldPlacedMap(r.scene.spatial, r.built, drawn)!;
+    const pixels = foldPlacedPixels(drawn);
+    // A pixel only the spread paper covers: the map finds the face drawn there.
+    let only: { px: [number, number]; face: number } | null = null;
+    for (let y = 5; y < drawn.camera.height && !only; y += 10) {
+      for (let x = 5; x < drawn.camera.width && !only; x += 10) {
+        const hit = pickSpatialMesh(posed, drawn.camera, [x, y]);
+        if (hit && !pickSpatialMesh(r.built.mesh, drawn.camera, [x, y])) only = { px: [x, y], face: hit.face };
+      }
+    }
+    expect(only).not.toBeNull();
+    expect(map.paperAt(pixels.toPane(only!.px))?.face).toBe(only!.face);
+    // A sheet point is drawn where the spread paper has it, away from its place at rest, and read back as itself.
+    const at = map.sheet(TABLE_POINT)!;
+    expect(near(at, r.mapAt(r.defaultView).sheet(TABLE_POINT)!, 0.05)).toBe(false);
+    const under = map.under(at)!;
+    expect(under.sheet[0]).toBeCloseTo(TABLE_POINT[0], 6);
+    expect(under.sheet[1]).toBeCloseTo(TABLE_POINT[1], 6);
   });
 
   it('is built at the orbit only: pan and zoom put every point of the picture in the same place', async () => {
@@ -259,7 +301,7 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
         const home = foldHomeRotation(scene.view);
         const pivot = foldMeshPivot(built3d, home);
         const request = foldPlacedCamera(FRAME, pivot, foldOrbitView(angles, foldHomeOrient(home, built3d.kernel)));
-        return { camera: cameraUniforms(request.view, [0, 0, 0], built3d.mesh.radius, request.width, request.height, request.principal), pivot, turn: 0 };
+        return { camera: cameraUniforms(request.view, [0, 0, 0], built3d.mesh.radius, request.width, request.height, request.principal), pivot, turn: 0, mesh: built3d.mesh };
       })())!;
       // Where the folded quarter now covers the half that stayed, the eye sees the quarter: it came toward the eye.
       const moved = [0.95, 0.5] as SheetPoint;
@@ -396,7 +438,7 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const pivot = foldMeshPivot(built, home);
     const request = foldPlacedCamera(FRAME, pivot, foldOrbitView(FOLD_TOP_VIEW, foldHomeOrient(home, built.kernel)));
     const camera = cameraUniforms(request.view, [0, 0, 0], built.mesh.radius, request.width, request.height, request.principal);
-    const map = foldPlacedMap(scene.spatial, built, { camera, pivot, turn: 0 })!;
+    const map = foldPlacedMap(scene.spatial, built, { camera, pivot, turn: 0, mesh: built.mesh })!;
     const faces = scene.spatial.render.face_count;
     expect(faces).toBeGreaterThanOrEqual(16);
     const inside = (ring: readonly SheetPoint[], [x, y]: SheetPoint) => {
@@ -430,7 +472,7 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const pivot = foldMeshPivot(built, home);
     const request = foldPlacedCamera(FRAME, pivot, foldOrbitView(FOLD_TOP_VIEW, foldHomeOrient(home, built.kernel)));
     const camera = cameraUniforms(request.view, [0, 0, 0], built.mesh.radius, request.width, request.height, request.principal);
-    const map = foldPlacedMap(scene.spatial, built, { camera, pivot, turn: 0 })!;
+    const map = foldPlacedMap(scene.spatial, built, { camera, pivot, turn: 0, mesh: built.mesh })!;
     // Turned over, the table half shows its back to the eye, and its sheet points still lie on it.
     const table = map.facesAt(TABLE_POINT)[0]!;
     expect(map.seen(table)).toBe('back');

@@ -118,7 +118,7 @@ export async function raised(before: readonly FoldOp[] = [], raise: FoldPlainOp 
   const drawnAt = (angles: FoldOrbitAngles, frame: FoldPaneFrame = FRAME): FoldPlacedDrawn => {
     const request = foldPlacedCamera(frame, pivot, foldOrbitView(angles, orient));
     const camera = cameraUniforms(request.view, [0, 0, 0], built.mesh.radius, request.width, request.height, request.principal);
-    return { camera, pivot, turn: Math.atan2(frame.view.ex[1], frame.view.ex[0]) };
+    return { camera, pivot, turn: Math.atan2(frame.view.ex[1], frame.view.ex[0]), mesh: built.mesh };
   };
   const mapAt = (angles: FoldOrbitAngles, frame?: FoldPaneFrame) => foldPlacedMap(scene.spatial, built, drawnAt(angles, frame))!;
   const defaultView = foldDefaultView(foldRaisedHinge(scene.spatial, home, step.spatial ?? null));

@@ -123,7 +123,9 @@ export interface FoldPlacedLayer {
 /**
  * The frame on screen once the camera has settled on it (no drag turning it,
  * no turn in flight, the frame the pane last asked for): what the 3D picks'
- * map is built at (`foldPlacedMap`), with the state and mesh it shows.
+ * map is built at (`foldPlacedMap`), with the state and mesh it shows — the
+ * state's mesh as built, and the mesh as drawn (`mesh`, its spread posed).
+ * A new pose of the spread is a new settled frame.
  */
 export interface FoldPlacedSettled extends FoldPlacedDrawn {
   scene: FoldPlacedScene;
@@ -364,6 +366,15 @@ export function useFoldPlacedPane(options: {
   const settledRef = useRef<FoldPlacedSettled | null>(null);
   const [settled, setSettled] = useState<FoldPlacedSettled | null>(null);
   const [turning, setTurning] = useState(false);
+  /** The drawn mesh posed at the drawn spread, built once per pose. */
+  const posedRef = useRef<{ mesh: Folded3dMesh; amount: number; posed: Folded3dMesh } | null>(null);
+  const posedMesh = useCallback((mesh: Folded3dMesh, amount: number): Folded3dMesh => {
+    const kept = posedRef.current;
+    if (kept && kept.mesh === mesh && kept.amount === amount) return kept.posed;
+    const posed = foldPosedMesh(mesh, amount);
+    posedRef.current = { mesh, amount, posed };
+    return posed;
+  }, []);
   /**
    * Whether the frame on screen is one the camera has settled on (see
    * {@link FoldPlacedSettled}): kept, and the overlays shown, when it is;
@@ -373,8 +384,10 @@ export function useFoldPlacedPane(options: {
     const drawn = drawnRef.current;
     const request = requestRef.current;
     const frame = frameRef.current;
-    const { built: mesh, scene3d: scene, on: is3d, flatShown: flat } = live.current;
-    if (!drawn || !request || !frame || !mesh || !scene || !is3d || flat) return;
+    const { built: mesh, scene3d: scene, on: is3d, flatShown: flat, mesh: drawnMesh, amount } = live.current;
+    if (!drawn || !request || !frame || !mesh || !scene || !drawnMesh || !is3d || flat) return;
+    // The paper where it is drawn: the spread mesh posed at the spread drawn, as the GPU and the main-thread picture pose it.
+    const posed = posedMesh(drawnMesh, amount);
     const kept = settledRef.current;
     const sameEye = (camera: CameraUniforms) =>
       camera.camDist === drawn.camDist &&
@@ -392,18 +405,28 @@ export function useFoldPlacedPane(options: {
     }
     setTurning(false);
     // Pan and zoom move the picture with the pane's frame: the frame the picks were placed at still holds.
-    if (kept && kept.built === mesh && kept.scene === scene && kept.pivot === request.pivot && sameEye(kept.camera)) return;
+    if (
+      kept &&
+      kept.built === mesh &&
+      kept.mesh === posed &&
+      kept.scene === scene &&
+      kept.pivot === request.pivot &&
+      sameEye(kept.camera)
+    ) {
+      return;
+    }
     const next: FoldPlacedSettled = {
       camera: drawn,
       pivot: request.pivot,
       turn: Math.atan2(frame.view.ex[1], frame.view.ex[0]),
+      mesh: posed,
       built: mesh,
       scene,
     };
     settledRef.current = next;
     setSettled(next);
     onSettledRef.current?.(next);
-  }, []);
+  }, [posedMesh]);
 
   // --- The main-thread picture (the `cpu` drawer), published outside React.
   const cpuRef = useRef<{ inputs: FoldPlacedCpuInputs; shown: { scene: PaperScene | null } } | null>(null);
@@ -418,16 +441,6 @@ export function useFoldPlacedPane(options: {
     }),
     []
   );
-  /** The drawn mesh posed at the drawn spread, built once per pose. */
-  const posedRef = useRef<{ mesh: Folded3dMesh; amount: number; posed: Folded3dMesh } | null>(null);
-  const posedMesh = useCallback((mesh: Folded3dMesh, amount: number): Folded3dMesh => {
-    const kept = posedRef.current;
-    if (kept && kept.mesh === mesh && kept.amount === amount) return kept.posed;
-    const posed = foldPosedMesh(mesh, amount);
-    posedRef.current = { mesh, amount, posed };
-    return posed;
-  }, []);
-
   // --- The 3D layer: the core's runtime, on the mesh while a 3D state is drawn.
   const shows3d = on && !flatShown && built !== null;
   const drawn3d = shows3d && (phase === 'entering' || phase === 'placed');
