@@ -404,8 +404,9 @@ export function repeatToolWindow(
           ? t('tools:fold.steps.repeatCommitTouch', 'Tap {{action}} to add the repeated folds.', { action })
           : t('tools:fold.steps.repeatCommit', 'Press Enter to add the repeated folds.'),
       ],
-      // The range and the axis are set from the start: both choices are optional.
-      current: repeat.axis < 0 ? 1 : 2,
+      // The range and the axis are set from the start: both choices are optional. With no range
+      // for a 3D state (D6), the range is the step it waits on, the note under it saying why.
+      current: phase.kind === 'unavailable' && phase.why === 'placed' ? 0 : repeat.axis < 0 ? 1 : 2,
       notes: status ? [status] : [],
     },
     // An axis of the folder's own, located as any fold's line is, while one may be drawn.

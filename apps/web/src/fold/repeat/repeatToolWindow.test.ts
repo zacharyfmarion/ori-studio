@@ -311,6 +311,8 @@ describe("Repeat's window", () => {
     expect(model.instructions.notes).toEqual([
       'Repeat works on flat steps for now, and no range here lies flat from its first step to the step on screen.',
     ]);
+    // The range is the step it waits on, not the axis after it.
+    expect(model.instructions.current).toBe(0);
     expect(model.footer?.commit.disabled).toBe(true);
   });
 });

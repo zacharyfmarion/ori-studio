@@ -5,7 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const tracked = vi.hoisted(() => ({ added: vi.fn(), offered: vi.fn() }));
 vi.mock('../../analytics', () => ({ trackFoldStepAdded: tracked.added, trackFoldChoiceOffered: tracked.offered }));
 
+/** The app's session as the tools' gate reads it: a snapshot a test sets, the real session otherwise. */
+const gateSession = vi.hoisted(() => ({ snapshot: null as unknown }));
+vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../store/workspaceStore/foldSession')>();
+  return {
+    ...actual,
+    foldSession: () =>
+      gateSession.snapshot ? ({ store: { getState: () => gateSession.snapshot } } as never) : actual.foldSession(),
+  };
+});
+
+import { toast } from 'sonner';
+import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldOp } from '../document/foldSequenceDocument';
+import type { FoldStateSummary } from '../engine/foldEngineWire';
+import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import {
   createFoldTools,
@@ -304,6 +319,41 @@ describe('the Fold canvas’s commit', () => {
     });
     expect(claimed).toBe(false);
     expect(bound!.queued).toBe(false);
+  });
+});
+
+describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
+  /** The session with step `a` on screen, landed 3D or flat by its summary. */
+  const onStep = (spatial: boolean) => {
+    const summary = { step: 1, ...(spatial ? { spatial: true } : {}) } as unknown as FoldStateSummary;
+    const node = { ...FOLD_PENDING_NODE, status: 'ok' as const, state: { generation: 1, id: 1 }, summary };
+    gateSession.snapshot = {
+      sequence: sequenceOf([step('a', null, valleyAt(0.5))]),
+      cursor: 'a',
+      sheet: node,
+      nodes: new Map([['a', node]]),
+    };
+  };
+  afterEach(() => {
+    gateSession.snapshot = null;
+    vi.restoreAllMocks();
+  });
+
+  it('takes no tool that needs flat paper by its key, and says why; every tool on a flat step', () => {
+    const info = vi.spyOn(toast, 'info');
+    onStep(true);
+    const tools = createFoldTools();
+    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview({ step: null })} />));
+    // A key reaches the tools through the canvas's verbs (`useFoldCanvasShortcuts`), not the rail.
+    act(() => bound!.verbs.selectTool('squash'));
+    expect(tools.store.getState().tool).toBe('valley');
+    expect(info).toHaveBeenCalledExactlyOnceWith('Needs flat paper. Fold or unfold every flap until the model lies flat.');
+    act(() => bound!.verbs.selectTool('mountain'));
+    expect(tools.store.getState().tool).toBe('mountain');
+    onStep(false);
+    act(() => bound!.verbs.selectTool('squash'));
+    expect(tools.store.getState().tool).toBe('squash');
+    expect(info).toHaveBeenCalledTimes(1);
   });
 });
 
