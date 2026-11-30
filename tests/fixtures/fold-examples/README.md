@@ -43,6 +43,7 @@ step's note says what it folds.
 - `crimp-lines-meet-on-fold.osf`: a square folded in half, an inside crimp whose two lines meet on the folded edge, and its Import CP control as a branch beside it.
 - `chain-fish-base-outside-reverse.osf`: the fish base of `rabbit-ear-precreased.osf`, folded in half, a point outside-reversed: a longer sequence chaining two techniques, replayed for identical results.
 - `chain-tuck-turn-fold.osf`: the tuck of `tuck-under-two-flaps.osf`, turned over and folded in half, replayed the same way.
+- `raise-flap-3d.osf`: 3D steps, for checking the folded pane in 3D by hand. Step 1 raises the square's right half to stand at 90° along x = 0.5. Three branches grow from it: the bottom left corner raised to 90° beside it (the file opens there, the pane in 3D, two flaps standing); the left half folded up flat against the standing half, which lays the model flat where the right half stood, so the frame is re-based (D5, `up: front`); and the standing half folded down flat onto the left, the book folded. Open it with File ▸ Open in the Fold workspace; step to card 1 and press ↓ to move between the branches. Every step is folded through the real engine, as the files above are.
 
 Positions are as seen on the folded pane when the click is made. "Enter"
 commits the fold the window previews; the window's own button does the same.
