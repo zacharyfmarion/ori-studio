@@ -530,6 +530,7 @@
       "trigger": "Tools"
     },
     "placed": {
+      "putDown": "{{tool}} needs flat paper, so it was put down.",
       "unavailable": "Needs flat paper. Fold or unfold every flap until the model lies flat."
     },
     "pleat": {
@@ -670,6 +671,10 @@
       "nearMiss": {
         "text": "The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.",
         "title": "Too close to a point"
+      },
+      "needsUp": {
+        "text": "This fold lays the paper flat somewhere new, and nothing says which side of it should face up.",
+        "title": "Can’t tell which side faces up"
       },
       "noMovingSide": {
         "text": "No paper lies on the side of the line that would move. Swap the moving side, or move the line onto the paper.",

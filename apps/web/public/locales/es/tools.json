@@ -549,6 +549,7 @@
       "trigger": "Herramientas"
     },
     "placed": {
+      "putDown": "{{tool}} necesita papel plano, así que se ha dejado.",
       "unavailable": "Necesita papel plano. Pliega o despliega cada solapa hasta que el modelo quede plano."
     },
     "pleat": {
@@ -690,6 +691,10 @@
       "nearMiss": {
         "text": "La línea pasa justo al lado de un punto del papel: demasiado cerca para plegar limpiamente, demasiado lejos para pasar por él.",
         "title": "Demasiado cerca de un punto"
+      },
+      "needsUp": {
+        "text": "Este pliegue deja el papel plano en otro sitio, y nada indica qué cara debe quedar arriba.",
+        "title": "No se sabe qué cara queda arriba"
       },
       "noMovingSide": {
         "text": "No hay papel en el lado de la línea que se movería. Cambia el lado que se mueve o lleva la línea sobre el papel.",

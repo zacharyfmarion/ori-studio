@@ -549,6 +549,7 @@
       "trigger": "Ferramentas"
     },
     "placed": {
+      "putDown": "{{tool}} precisa de papel plano, então a ferramenta foi deixada de lado.",
       "unavailable": "Precisa de papel plano. Dobre ou desdobre cada aba até o modelo ficar plano."
     },
     "pleat": {
@@ -690,6 +691,10 @@
       "nearMiss": {
         "text": "A linha passa logo ao lado de um ponto do papel: perto demais para dobrar com precisão, longe demais para passar por ele.",
         "title": "Perto demais de um ponto"
+      },
+      "needsUp": {
+        "text": "Esta dobra deixa o papel plano em outro lugar, e nada diz qual lado deve ficar para cima.",
+        "title": "Não dá para saber qual lado fica para cima"
       },
       "noMovingSide": {
         "text": "Não há papel do lado da linha que se moveria. Troque o lado que se move ou leve a linha para cima do papel.",

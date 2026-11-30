@@ -549,6 +549,7 @@
       "trigger": "Outils"
     },
     "placed": {
+      "putDown": "{{tool}} demande du papier à plat : l’outil a été reposé.",
       "unavailable": "Il faut du papier à plat. Pliez ou dépliez chaque rabat jusqu’à ce que le modèle soit à plat."
     },
     "pleat": {
@@ -690,6 +691,10 @@
       "nearMiss": {
         "text": "La ligne passe juste à côté d’un point du papier : trop près pour plier proprement, trop loin pour passer par lui.",
         "title": "Trop près d’un point"
+      },
+      "needsUp": {
+        "text": "Ce pli pose le papier à plat ailleurs, et rien n’indique quelle face doit être en haut.",
+        "title": "Impossible de savoir quelle face est en haut"
       },
       "noMovingSide": {
         "text": "Aucun papier ne se trouve du côté de la ligne qui bougerait. Inversez le côté qui bouge, ou placez la ligne sur le papier.",
