@@ -233,6 +233,17 @@ describe('fills on the skins fallback', () => {
     });
   }
 
+  it('leaves a wireframe as it was, since it paints no paper', () => {
+    const { mesh } = skinsOf('box_90');
+    const source = FoldedMeshSource.create({} as OffscreenCanvas, folded3dMeshPayload(mesh).payload)!;
+    const camera = cameraUniforms(VIEWS[0]!, [0, 0, 0], mesh.radius, 64, 64);
+    const wireframe = { ...OPAQUE, showFaces: false };
+    const plain = frameOf(source, camera, wireframe);
+    source.setFaceFills(fillsFor(skinsFaceCount(mesh.slots.face)));
+    const filled = frameOf(source, camera, wireframe);
+    expect(filled.map((draw) => draw.options)).toEqual(plain.map((draw) => draw.options));
+  });
+
   it('dims the paper of other planes, and inks a refusal’s faces over it, as Fold’s pane sets them', () => {
     const { model, mesh } = skinsOf('box_90');
     const { payload } = folded3dMeshPayload(mesh);

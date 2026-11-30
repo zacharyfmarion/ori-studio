@@ -242,7 +242,8 @@ export class FoldedMeshSource {
         settings,
         camera
       ),
-      this.skinsTints
+      // A wireframe paints no paper, so it has nothing to tint.
+      settings.showFaces ? this.skinsTints : null
     );
     for (const pass of passes) {
       this.mesh.render(
