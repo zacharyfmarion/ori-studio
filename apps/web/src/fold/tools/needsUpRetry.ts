@@ -105,7 +105,7 @@ export function foldUpSide(op: FoldPlainOp, sight: FoldUpSight): FoldPaperSide {
 }
 
 /** The two faces of the render model along a crease, by its id; null where no edge of it joins two. */
-function hingeFaces(scene: FoldPlacedScene, crease: number): [number, number] | null {
+export function hingeFaces(scene: FoldPlacedScene, crease: number): [number, number] | null {
   const { render, edge_ids: edges } = scene.spatial;
   for (let edge = 0; edge < edges.length; edge += 1) {
     if (edges[edge] !== crease) continue;

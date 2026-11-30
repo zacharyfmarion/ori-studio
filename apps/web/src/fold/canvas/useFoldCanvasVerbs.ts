@@ -106,7 +106,7 @@ import type { FoldToolPreview } from './useFoldToolPreview';
 import type { FoldStateView } from './useFoldStateView';
 import { foldPlacedHitTest, type FoldPlacedPicking } from './placed/foldPlacedPicking';
 import { selectFoldTool } from './foldToolGate';
-import { foldFlapHinge, foldStandingLetter } from './foldStandingCreases';
+import { foldCreaseFlapPick, foldFlapHinge, foldStandingLetter } from './foldStandingCreases';
 import { swivelMeetingPick, swivelMeetings } from './vertex/swivelMeeting';
 import { swivelOtherEndTaken } from './vertex/swivelOtherEnd';
 
@@ -767,8 +767,14 @@ export function useFoldCanvasVerbs(
         // A 3D state: a plane's index, the first pick's or the paper's under
         // the point, and every pick carries where it was made.
         const placed = live.current.placed;
-        if (placed) return foldPlacedHitTest(placed, pane, at, state().picks, radii.point, (index) => hitIn(index, pane, at, radii));
-        return hitIn(null, pane, at, radii);
+        if (!placed) return hitIn(null, pane, at, radii);
+        const tool = state();
+        const hit = foldPlacedHitTest(placed, pane, at, tool.picks, radii.point, (index) => hitIn(index, pane, at, radii));
+        // A crease taken as a fold that stands's own (Existing crease mode)
+        // turns the flap it hinges alone, whichever side of it was clicked.
+        const scene = live.current.view.placedScene;
+        if (hit?.pick?.kind !== 'segment' || !scene || !takesFoldAngle(tool.tool) || tool.lineMode !== 'crease' || tool.picks.length > 0) return hit;
+        return { ...hit, pick: foldCreaseFlapPick(scene, placed, pane, hit.pick) };
       },
 
       pick: (hit) => {
@@ -825,9 +831,11 @@ export function useFoldCanvasVerbs(
           tools.repick(hit.pick);
           return;
         }
-        // A crease that stands, picked first: the letter that keeps it where it
-        // stands is taken up, so the Fold angle row starts at its angle.
-        const standing = tool.picks.length === 0 && takesFoldAngle(tool.tool) ? foldStandingLetter(live.current.view.placedScene, hit.pick) : null;
+        // A crease that stands, picked first as the fold's own crease (Existing
+        // crease mode; never an axiom's reference): the letter that keeps it
+        // where it stands is taken up, so the Fold angle row starts at its angle.
+        const ownCrease = tool.picks.length === 0 && takesFoldAngle(tool.tool) && tool.lineMode === 'crease';
+        const standing = ownCrease ? foldStandingLetter(live.current.view.placedScene, hit.pick) : null;
         if (standing && standing !== tool.tool) tools.selectTool(standing);
         tools.pick(hit.pick);
         if (tool.tool !== 'divide-line') return;

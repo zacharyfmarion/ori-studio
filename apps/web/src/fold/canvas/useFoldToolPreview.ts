@@ -65,6 +65,7 @@ import { foldAlongLine, type FoldAlongLine } from './foldAlongLine';
 import { sheetToScene, type FoldPick } from './foldPicking';
 import { sideOf } from './foldCanvasGeometry';
 import { foldHingeAlong } from './foldStandingCreases';
+import { foldOpenCreaseAngles } from './foldCreasePatternLines';
 import { foldUpSide } from '../tools/needsUpRetry';
 import type { FoldMoverFix } from '../tools/moverStays';
 import { useFoldMoverFix } from './useFoldMoverFix';
@@ -402,7 +403,18 @@ export function useFoldToolPreview(
   // the other letter that angle is the crease swung through flat to the
   // other side, so switching the letter keeps the row's number.
   const open = reached?.standing && reached.standing.angle > 0 && reached.standing.angle < 180 ? reached.standing.angle : null;
-  const startAt = standing ?? open;
+  const placedScene = view.placedScene ?? null;
+  // The angle the crease picked first stands open at on a 3D state, read off
+  // the state on screen: where the row starts before the reach says it.
+  const firstPick = seeded.picks[0];
+  const sceneOpen = useMemo(
+    () =>
+      placedScene && firstPick?.kind === 'segment' && !firstPick.creaseMark
+        ? (foldOpenCreaseAngles(placedScene.spatial).get(firstPick.edge) ?? null)
+        : null,
+    [placedScene, firstPick]
+  );
+  const startAt = standing ?? open ?? sceneOpen;
   const plainBuild = useMemo<FoldStepBuild>(() => {
     if (index && seeded.tool === 'pleat') return buildPleatStep({ ...seeded, candidate, secondCandidate }, index);
     if (!index || !isFoldKind(seeded.tool)) return { status: 'unlocated' };
@@ -421,15 +433,18 @@ export function useFoldToolPreview(
       index
     );
   }, [index, seeded, candidate, secondCandidate, extentState, startAt]);
-  const placedScene = view.placedScene ?? null;
   // A fold that stands on a 3D state (`implementation-plans/fold-3d-folds.md`,
   // "Changing a fold that stands"; Unfold and Refold there): Existing crease
   // mode's own fold, set by its angle alone. At the angle the crease stands
   // at there is nothing to commit, and while the reach has yet to say where
   // that is, nothing is built, so neither the unset op nor a guess is shown.
+  // A crease standing open is at its own angle (`sceneOpen`) until the reach
+  // says so: the row reads it and offers nothing to commit meanwhile.
   const hingeAlong = angled && !tools.override && placedPicks && plainBuild.status === 'built' ? plainBuild.along : undefined;
   const hinge = hingeAlong !== undefined && hingeAlong !== 'line';
-  const unchanged = hinge && standing !== null && sameFoldAngle(seeded.angle ?? foldAngleDefault(hingeAlong, startAt), standing);
+  const rowAngle = hingeAlong !== undefined ? (seeded.angle ?? foldAngleDefault(hingeAlong, startAt)) : null;
+  const standsAt = standing ?? (reachAnswer === null ? sceneOpen : null);
+  const unchanged = hinge && rowAngle !== null && standsAt !== null && sameFoldAngle(rowAngle, standsAt);
   const hingeIdle = unchanged || (hinge && seeded.angle === null && reachAnswer === null);
   const angle = useMemo<FoldAnglePreview | null>(() => {
     // A fix's line is a line; the picks' own fold says what it is along.

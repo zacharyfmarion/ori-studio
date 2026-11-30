@@ -142,6 +142,31 @@ describe.skipIf(!available)('D5’s up for a fold that lays the model flat off t
     expect(tested).toBe(4);
   });
 
+  it('reads the side on a face at `on` turned over from the hinge’s face: a corner folded flat inside the half that turns', async () => {
+    // The corner folded flat onto the half on the table, before the half is raised: the face at `on` faces opposite to the hinge's face in its plane.
+    const corner: FoldPlainOp = { kind: 'valley', line: { via: 'free', through: [[0, 0.25], [0.25, 0]] }, moving: [0.05, 0.05], seed: { scope: 'all' }, landing: { kind: 'outer' } };
+    const r = await raised([corner]);
+    const hinge = hingeOf(r);
+    const on: SheetPoint = [0.05, 0.05];
+    const op: FoldPlainOp = { ...ONTO, moving: on, on };
+    expect(r.e.calls.step(r.state, op)).toMatchObject({ status: 'refused', refusal: { code: 'needs_up' } });
+    const sent = new Set<FoldPaperSide>();
+    for (const eye of EYES) {
+      const map = r.mapAt(lookingFrom(eye));
+      const plane = planeOfPoint(map, TABLE_POINT);
+      const first = foldPlacedPickStamp(map, 'crease-pattern', toPoint(on), hinge.pick, plane);
+      if (!first) throw new Error('no stamp');
+      // The corner shows the eye its back, where the half on the table shows its front.
+      expect(first.seen).toBe('back');
+      const [standing] = map.facesAt(STANDING_POINT);
+      const up = foldUpSide(op, { scene: r.scene, first, hinge: hinge.id });
+      sent.add(up);
+      const flat = landed(r.e.calls.step(r.state, withFoldUp(op, up)));
+      expect(shownSide(r, flat.state, STANDING_POINT)).toBe(map.seen(standing!));
+    }
+    expect([...sent].sort()).toEqual(['back', 'front']);
+  });
+
   it('sends the side the first pick saw where the face at `on` stays, and where it cannot read the hinge', async () => {
     const r = await raised();
     const hinge = hingeOf(r);
