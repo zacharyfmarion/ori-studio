@@ -279,9 +279,40 @@ export function spatialMaterialMesh(
   amount: number,
   aux?: OristudioCpFolded3dAuxLines | null
 ): Folded3dMesh {
+  return materialMesh(
+    model,
+    prepared,
+    posedMaterialPositions(prepared, solution, amount),
+    aux
+  );
+}
+
+/**
+ * The same mesh with the paper at rest — spread 0 — which needs no spread
+ * solve: what a 3D state draws, picks and projects from its first frame, with
+ * no worker round trip in front of it. The vertices, faces, creases and order
+ * are the ones {@link spatialMaterialMesh} builds at amount 0, so when the
+ * solve lands and the spread mesh (the same positions plus a displacement,
+ * D17) replaces this one, nothing on screen moves. It carries no
+ * displacement; a spread uniform on it has nothing to move.
+ */
+export function spatialRestMesh(
+  model: OristudioCpFolded3dRenderModel,
+  prepared: SpatialMaterial,
+  aux?: OristudioCpFolded3dAuxLines | null
+): Folded3dMesh {
+  return materialMesh(model, prepared, prepared.source.positions, aux);
+}
+
+function materialMesh(
+  model: OristudioCpFolded3dRenderModel,
+  prepared: SpatialMaterial,
+  material: readonly (readonly number[])[],
+  aux?: OristudioCpFolded3dAuxLines | null
+): Folded3dMesh {
   const { source, input } = prepared;
   const center = modelCentroid(model);
-  const posed = posedMaterialPositions(prepared, solution, amount).map(
+  const posed = material.map(
     (p) => p.map((x, a) => x - center[a]!) as Point3
   );
   const positions: number[] = posed.flatMap((p) => toSimBasis(p));

@@ -560,6 +560,121 @@ describe('highlighted triangles', () => {
 });
 
 
+describe('the principal point', () => {
+  const principalUploads = (gl: WebGL2RenderingContext) => {
+    const vec2 = vi.spyOn(gl, 'uniform2f');
+    return () =>
+      vec2.mock.calls
+        .filter(([location]) => (location as { name: string } | null)?.name === 'u_principal')
+        .map(([, x, y]) => [x, y]);
+  };
+
+  it('uploads the camera’s offset to every program it draws with', () => {
+    const { core, gl } = recorder();
+    const uploads = principalUploads(gl);
+    new MeshRenderer(core, topology()).render({ ...CAMERA, principal: [12, -30] }, { ...SETTINGS, showEdges: true }, null);
+    // Faces and creases both, so the ink stays on its paper.
+    expect(uploads()).toEqual([
+      [12, -30],
+      [12, -30],
+    ]);
+  });
+
+  it('puts the zero back for a centred camera after a shifted one', () => {
+    const { core, gl } = recorder();
+    const uploads = principalUploads(gl);
+    const renderer = new MeshRenderer(core, topology());
+    renderer.render({ ...CAMERA, principal: [5, 6] }, SETTINGS, null);
+    renderer.render(CAMERA, SETTINGS, null);
+    expect(uploads()).toEqual([
+      [5, 6],
+      [0, 0],
+    ]);
+  });
+});
+
+describe('tinted draws', () => {
+  const tintCalls = (gl: WebGL2RenderingContext) => {
+    const scalar = vi.spyOn(gl, 'uniform1f');
+    const vec3 = vi.spyOn(gl, 'uniform3f');
+    const named = (name: string) => (call: unknown[]) => (call[0] as { name: string } | null)?.name === name;
+    return {
+      mixes: () => scalar.mock.calls.filter(named('u_tintMix')).map((call) => call[1]),
+      colors: () => vec3.mock.calls.filter(named('u_tintColor')).map((call) => call.slice(1)),
+      clear: () => {
+        scalar.mockClear();
+        vec3.mockClear();
+      },
+    };
+  };
+  const RED = [0.9, 0.2, 0.1, 0.32] as const;
+  const BLUE = [0.1, 0.3, 0.9, 0.3] as const;
+
+  it('mixes a draw’s faces toward its tint', () => {
+    const { core, gl, floats } = recorder();
+    const calls = tintCalls(gl);
+    new MeshRenderer(core, topology()).render(CAMERA, SETTINGS, null, { tint: RED });
+    expect(floats.get('u_tintMix')).toBe(0.32);
+    expect(calls.colors()).toEqual([[0.9, 0.2, 0.1]]);
+  });
+
+  it('uploads nothing for a run of untinted draws beyond what it always did', () => {
+    // No cost when unused: the same scalar uploads as before tints existed,
+    // and no colour at all.
+    const { core, gl } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    const calls = tintCalls(gl);
+    renderer.withDrawBatch(() => {
+      for (let i = 0; i < 5; i++) renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 0, count: 3 } });
+    });
+    // The pipeline's one reset when its uniforms are first bound, and no other.
+    expect(calls.mixes()).toEqual([0]);
+    expect(calls.colors()).toEqual([]);
+  });
+
+  it('uploads a tint only when it changes, and clears it for the next untinted draw', () => {
+    const { core, gl } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    const calls = tintCalls(gl);
+    renderer.withDrawBatch(() => {
+      for (const tint of [RED, [...RED] as const, undefined, undefined, BLUE, BLUE, RED]) {
+        renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 0, count: 3 }, tint });
+      }
+    });
+    // The bind's reset, then red once (an equal copy is not new), the clear
+    // once, blue once, red again.
+    expect(calls.mixes()).toEqual([0, 0.32, 0, 0.3, 0.32]);
+    expect(calls.colors()).toEqual([
+      [0.9, 0.2, 0.1],
+      [0.1, 0.3, 0.9],
+      [0.9, 0.2, 0.1],
+    ]);
+  });
+
+  it('treats a zero mix as no tint', () => {
+    const { core, gl } = recorder();
+    const calls = tintCalls(gl);
+    new MeshRenderer(core, topology()).render(CAMERA, SETTINGS, null, { tint: [1, 0, 0, 0] });
+    expect(calls.mixes()).toEqual([0]);
+    expect(calls.colors()).toEqual([]);
+  });
+
+  it('uploads a tint again after a highlight pass took the uniforms', () => {
+    const { core, gl } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    renderer.setHighlightTriangles([1]);
+    const calls = tintCalls(gl);
+    const settings = { ...SETTINGS, highlightMix: 0.45 };
+    renderer.withDrawBatch(() => {
+      renderer.render(CAMERA, settings, null, { tint: RED, highlight: true });
+      calls.clear();
+      renderer.render(CAMERA, settings, null, { clear: false, tint: RED });
+    });
+    // The highlight dropped the cached bind, so the reset comes back with it.
+    expect(calls.mixes()).toEqual([0, 0.32]);
+  });
+});
+
 describe('scoped range draw batches', () => {
   it('uploads shared uniforms once per pipeline while preserving every range draw', () => {
     const { core, gl, draws, arrayDraws } = recorder();

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { transfer } from 'comlink';
-import type { OrbitView, RenderSettings } from '@treemaker/origami-simulator';
+import type {
+  CameraUniforms,
+  OrbitView,
+  RenderSettings,
+} from '@treemaker/origami-simulator';
 import {
   releaseSimulatorClient,
   retainSimulatorClient,
@@ -14,6 +18,7 @@ import {
 import { useSimulatorPerfLog } from '../simulator/useSimulatorPerfLog';
 import { folded3dMeshPayload } from './folded3dWindow';
 import type { Folded3dMesh } from './folded3dMesh';
+import type { SpatialFaceFills } from './spatialFaceFills';
 
 /**
  * Drives one 3D folded figure's mesh in the simulator worker.
@@ -50,17 +55,41 @@ export interface Folded3dMeshRuntime {
    * attribute to anything.
    */
   shallowDepthBuffer: boolean;
-  /** Move the camera and redraw. No-op until the mesh is loaded. */
-  setCamera: (view: OrbitView, width: number, height: number) => void;
+  /**
+   * Move the camera and redraw. No-op until the mesh is loaded.
+   *
+   * `principal` is where the eye's axis meets the frame, in these device
+   * pixels from its centre (`CameraUniforms.principal`): a pane that pans
+   * slides the picture with it and leaves the eye, and so the perspective,
+   * where it was. Absent is the centre.
+   */
+  setCamera: (
+    view: OrbitView,
+    width: number,
+    height: number,
+    principal?: readonly [number, number]
+  ) => void;
   /** Change colours or style and redraw. */
   setRenderSettings: (settings: RenderSettings) => void;
+  /**
+   * Tint the mesh's material faces from the next frame on (`SpatialFaceFills`:
+   * a tool's moving set, paper a fold refuses), or none with null. Sent once
+   * per change, not with every camera; kept across a reload. The faces are
+   * the current mesh's, so set them with the mesh they name.
+   */
+  setFaceFills: (fills: SpatialFaceFills | null) => void;
 }
 
 export function useFolded3dMeshRuntime(options: {
   /** The mesh to draw, or null while there is nothing to draw. */
   mesh: Folded3dMesh | null;
-  /** Called with each rendered frame. Ownership transfers to the caller. */
-  onFrame: (bitmap: ImageBitmap) => void;
+  /**
+   * Called with each rendered frame. Ownership of the bitmap transfers to the
+   * caller. `camera` is the one it was drawn with, in the bitmap's pixels: an
+   * overlay or a CPU pick on this picture (`pickSpatialMesh`) projects through
+   * it, so they answer for the frame on screen rather than the newest request.
+   */
+  onFrame: (bitmap: ImageBitmap, camera: CameraUniforms) => void;
 }): Folded3dMeshRuntime {
   const { mesh, onFrame } = options;
   const [status, setStatus] = useState<Folded3dMeshStatus>('idle');
@@ -88,8 +117,13 @@ export function useFolded3dMeshRuntime(options: {
     view: OrbitView;
     width: number;
     height: number;
+    principal?: readonly [number, number];
   } | null>(null);
   const settingsRef = useRef<RenderSettings | null>(null);
+  // The fills, and whether the worker's mesh has them yet. Sent only when they
+  // change: a camera frame is the hot path and a fill list can name every face.
+  const fillsRef = useRef<SpatialFaceFills | null>(null);
+  const fillsPendingRef = useRef(false);
 
   // A mounted runtime is what "someone is drawing with the simulator" means, so
   // the worker's lifetime hangs off it exactly as it does for a simulation.
@@ -132,11 +166,16 @@ export function useFolded3dMeshRuntime(options: {
     const request = {};
     busyRef.current = request;
     dirtyRef.current = false;
+    // Fills ride along only when they changed; absent keeps the worker's.
+    const fills: [] | [SpatialFaceFills | null] = fillsPendingRef.current
+      ? [fillsRef.current]
+      : [];
+    fillsPendingRef.current = false;
     const started = beginCameraMessage();
     void (
       camera
-        ? client.setFolded3dMeshCamera(token, camera, settings ?? undefined)
-        : client.setFolded3dMeshRenderSettings(token, settings!)
+        ? client.setFolded3dMeshCamera(token, camera, settings ?? undefined, ...fills)
+        : client.setFolded3dMeshRenderSettings(token, settings!, ...fills)
     )
       .then((frame) => {
         if (
@@ -151,7 +190,7 @@ export function useFolded3dMeshRuntime(options: {
           tokenRef.current = undefined;
           setStatus('loading');
           setReloadNonce((nonce) => nonce + 1);
-        } else if (frame.bitmap) onFrameRef.current(frame.bitmap);
+        } else if (frame.bitmap) onFrameRef.current(frame.bitmap, frame.camera);
       })
       .catch(() => undefined)
       .finally(() => {
@@ -201,6 +240,8 @@ export function useFolded3dMeshRuntime(options: {
           return;
         }
         tokenRef.current = info.token;
+        // A mesh just loaded has no fills: the current ones go with its first frame.
+        fillsPendingRef.current = fillsRef.current !== null;
         setShallowDepthBuffer(info.shallowDepthBuffer);
         setStatus('ready');
         // Draw immediately at whatever the window already knows, so a reload
@@ -227,8 +268,15 @@ export function useFolded3dMeshRuntime(options: {
   }, [mesh, reloadNonce, flush]);
 
   const setCamera = useCallback(
-    (view: OrbitView, width: number, height: number) => {
-      cameraRef.current = { view, width, height };
+    (
+      view: OrbitView,
+      width: number,
+      height: number,
+      principal?: readonly [number, number]
+    ) => {
+      cameraRef.current = principal
+        ? { view, width, height, principal }
+        : { view, width, height };
       dirtyRef.current = true;
       flush();
     },
@@ -244,6 +292,17 @@ export function useFolded3dMeshRuntime(options: {
     [flush]
   );
 
+  const setFaceFills = useCallback(
+    (fills: SpatialFaceFills | null) => {
+      if (fills === fillsRef.current) return;
+      fillsRef.current = fills;
+      fillsPendingRef.current = true;
+      dirtyRef.current = true;
+      flush();
+    },
+    [flush]
+  );
+
   // A folded figure draws into the same shared buffer as every simulation, so
   // it is subject to the same costs and belongs in the same readout. Without
   // this, a page showing only folded figures logged nothing while doing exactly
@@ -251,5 +310,11 @@ export function useFolded3dMeshRuntime(options: {
   // figures still produces one line per second.
   useSimulatorPerfLog();
 
-  return { status, shallowDepthBuffer, setCamera, setRenderSettings };
+  return {
+    status,
+    shallowDepthBuffer,
+    setCamera,
+    setRenderSettings,
+    setFaceFills,
+  };
 }

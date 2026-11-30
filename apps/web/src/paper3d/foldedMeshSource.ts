@@ -14,6 +14,11 @@ import type { SpatialMeshOrder } from './folded3dMaterial';
 import { renderSpatialMesh } from './spatialMeshRenderer';
 import { prepareSpatialDrawPlan, type SpatialDrawPlane } from './spatialDrawPlan';
 import { prepareSpatialInkPlan, type SpatialInkGroup } from './spatialInkPlan';
+import {
+  resolveSpatialFaceTints,
+  type SpatialFaceFills,
+  type SpatialFaceTint,
+} from './spatialFaceFills';
 
 /**
  * A 3D folded figure as something the worker can draw, with no solver behind it.
@@ -67,6 +72,9 @@ export interface Folded3dMeshPayload {
 }
 
 export class FoldedMeshSource {
+  /** Each material face's tint, or null for none; see {@link setFaceFills}. */
+  private faceTints: (SpatialFaceTint | undefined)[] | null = null;
+
   private constructor(
     private readonly core: GlCore,
     private readonly mesh: MeshRenderer,
@@ -164,6 +172,17 @@ export class FoldedMeshSource {
     };
   }
 
+  /**
+   * Tint chosen faces in every frame from now on, or none with null. A
+   * spatial mesh's material faces only: a skins mesh draws whole skins, not
+   * faces, so it keeps its paper as it is.
+   */
+  setFaceFills(fills: SpatialFaceFills | null): void {
+    this.faceTints = this.spatial
+      ? resolveSpatialFaceTints(fills, this.spatial.ranges.length)
+      : null;
+  }
+
   /** Draw the figure — see {@link folded3dDrawPasses} for the one-or-two decision. */
   render(
     camera: CameraUniforms,
@@ -173,7 +192,7 @@ export class FoldedMeshSource {
     if (this.spatial) {
       renderSpatialMesh(
         this.core.gl, this.mesh, this.spatial, this.spatialPlan!, this.spatialInk!,
-        camera, settings, target
+        camera, settings, target, this.faceTints
       );
       return;
     }

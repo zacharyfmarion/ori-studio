@@ -591,19 +591,30 @@ uniform float u_depthRange;
 uniform float u_camDist;
 uniform float u_perspectiveDepth;
 uniform float u_displacementScale;
+// CameraUniforms.principal: where the eye's axis meets the frame, in device px
+// from its centre, x right and y down. Zero is the centre.
+uniform vec2 u_principal;
 
 vec3 toView(vec3 world){
   return u_view * (world - u_center);
+}
+
+// The principal point in NDC, whose y is up.
+vec2 principalNdc(){
+  return vec2(u_principal.x, -u_principal.y) / (u_viewport * 0.5);
 }
 
 // One-point perspective: eye at +camDist along the view axis, so nearer points
 // (larger depth) magnify and farther ones shrink -> parallels converge.
 vec2 toNdc(vec3 view){
   float persp = u_camDist / max(u_camDist - view.z, 0.001);
-  return vec2(
+  vec2 ndc = vec2(
     view.x*persp*u_scale/(u_viewport.x*0.5),
     view.y*persp*u_scale/(u_viewport.y*0.5)
   );
+  // Chosen rather than always added, so a centred frame computes exactly what
+  // it did before the principal point existed.
+  return u_principal == vec2(0.0) ? ndc : ndc + principalNdc();
 }
 
 float toNdcDepth(float depth){
@@ -616,7 +627,9 @@ float toNdcDepth(float depth){
 }
 `;
 
-const FACE_VERT = `#version 300 es
+// Exported for the test that runs its projection as JS against the CPU's
+// (`projectionParity.test.ts`); WebGL2 does not exist in Node to link it.
+export const FACE_VERT = `#version 300 es
 precision highp float;
 uniform sampler2D u_lastPosition;
 uniform sampler2D u_originalPosition;
@@ -643,7 +656,10 @@ void main(){
     float w = u_camDist - view.z;
     float near = u_camDist * 0.1;
     float far = u_camDist + 2.0 * u_depthRange;
-    gl_Position = vec4(view.xy * u_camDist * u_scale / (u_viewport * 0.5), (far + near) / (far - near) * w - 2.0 * far * near / (far - near), w);
+    vec2 clip = view.xy * u_camDist * u_scale / (u_viewport * 0.5);
+    // Times w, so the divide leaves toNdc's shift.
+    if (u_principal != vec2(0.0)) clip += principalNdc() * w;
+    gl_Position = vec4(clip, (far + near) / (far - near) * w - 2.0 * far * near / (far - near), w);
   }
 }`;
 
@@ -961,6 +977,17 @@ export interface MeshDrawOptions {
    * ink in a file.
    */
   highlight?: boolean;
+  /**
+   * Mix this draw's faces toward a colour: `[r, g, b, mix]`, each 0..1, laid
+   * over the lit paper exactly as the highlight is (`mix(paper, tint, mix)`).
+   *
+   * For a caller that draws its faces one range at a time and wants some of
+   * them tinted — a folded figure's moving set, or paper a fold refuses. Faces
+   * only; the creases of the same draw are untouched. Absent, or a mix of 0,
+   * draws the paper as it is, and costs nothing unless the draw before it was
+   * tinted.
+   */
+  tint?: readonly [number, number, number, number];
 }
 
 /**
@@ -989,6 +1016,8 @@ function clampRange(value: number, limit: number): number {
 export const DEFAULT_HIGHLIGHT_COLOR: readonly [number, number, number] = [0.38, 0.69, 0.94];
 /** How far a highlighted face is mixed toward its tint. */
 export const DEFAULT_HIGHLIGHT_MIX = 0.45;
+/** What the tint uniforms hold after a highlight pass: equal to no draw's tint. */
+const HIGHLIGHT_TINT_LOADED: readonly [number, number, number, number] = [NaN, NaN, NaN, NaN];
 
 export interface MeshRendererOptions {
   /** True perspective depth and interpolation for deformable spatial paper. */
@@ -1027,6 +1056,12 @@ export class MeshRenderer {
   private highlightVao: WebGLVertexArrayObject | null = null;
   /** Indices (three per triangle) in the highlight buffer. */
   private highlightCount = 0;
+  /**
+   * The tint the face program's `u_tintColor`/`u_tintMix` hold now, or null
+   * while they mix nothing — so a run of untinted draws uploads nothing, and a
+   * tinted one only when it differs from the draw before it.
+   */
+  private loadedTint: readonly [number, number, number, number] | null = null;
   /** Scoped to one synchronous frame; nothing survives another context user. */
   private drawBatch: {
     bound?: 'face' | 'edge';
@@ -1235,8 +1270,10 @@ export class MeshRenderer {
           settings.strainClip ?? 5
         );
         this.setFloat(this.faceProgram, this.faceUniforms, 'u_tintMix', 0);
+        this.loadedTint = null;
         if (batch) batch.face = { camera, settings };
       }
+      this.loadTint(options.tint && options.tint[3] > 0 ? options.tint : null);
 
       const first = clampRange(options.faceRange?.start ?? 0, this.faceCount);
       const count = clampRange(
@@ -1269,6 +1306,8 @@ export class MeshRenderer {
           'u_tintMix',
           settings.highlightMix ?? DEFAULT_HIGHLIGHT_MIX
         );
+        // Not a tint any draw asked for, so the next tinted draw always uploads.
+        this.loadedTint = HIGHLIGHT_TINT_LOADED;
         gl.drawElements(gl.TRIANGLES, this.highlightCount, gl.UNSIGNED_INT, 0);
       }
     }
@@ -1423,9 +1462,23 @@ export class MeshRenderer {
     this.setMat3(program, cache, 'u_view', camera.rotation);
     this.setFloat(program, cache, 'u_scale', camera.scale);
     this.setVec2(program, cache, 'u_viewport', [camera.width, camera.height]);
+    // Always uploaded: a uniform keeps its value, so a centred camera after a
+    // shifted one has to put the zero back.
+    this.setVec2(program, cache, 'u_principal', camera.principal ? [camera.principal[0], camera.principal[1]] : [0, 0]);
     this.setFloat(program, cache, 'u_depthRange', camera.depthRange);
     this.setFloat(program, cache, 'u_camDist', camera.camDist);
     this.setFloat(program, cache, 'u_perspectiveDepth', this.perspectiveDepth ? 1 : 0);
+  }
+
+  /** Put `tint` in the face program's tint uniforms, unless they hold it already. */
+  private loadTint(tint: readonly [number, number, number, number] | null): void {
+    const loaded = this.loadedTint;
+    if (!tint && !loaded) return;
+    if (tint && loaded && tint.every((value, i) => value === loaded[i])) return;
+    if (tint) this.setVec3(this.faceProgram, this.faceUniforms, 'u_tintColor', [tint[0], tint[1], tint[2]]);
+    this.setFloat(this.faceProgram, this.faceUniforms, 'u_tintMix', tint ? tint[3] : 0);
+    // A copy, so a caller reusing its array cannot make a stale upload look current.
+    this.loadedTint = tint ? [tint[0], tint[1], tint[2], tint[3]] : null;
   }
 
   private setDash(dash: CreaseDash | undefined, scale: number): void {

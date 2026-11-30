@@ -196,6 +196,18 @@ export interface CameraUniforms {
    * of the radius is gentler perspective.
    */
   camDist: number;
+  /**
+   * Where the eye's axis meets the frame, as an offset from the frame's centre
+   * in the same device pixels as {@link width} (x right, y down). Absent means
+   * the centre, which is every camera that existed before this did.
+   *
+   * A lens shift, not a move of the eye: the picture slides across the frame
+   * and its perspective, depth and visibility stay exactly as they were. That
+   * is what a pane that pans wants — the paper follows the drag, and nothing
+   * on it turns or reorders while it does. Zoom stays the caller's
+   * ({@link scale}).
+   */
+  principal?: readonly [number, number];
 }
 
 const PADDING_FRACTION = 0.08;
@@ -227,11 +239,13 @@ export function cameraUniforms(
   center: [number, number, number],
   radius: number,
   width: number,
-  height: number
+  height: number,
+  /** See {@link CameraUniforms.principal}; left off the camera when absent. */
+  principal?: readonly [number, number]
 ): CameraUniforms {
   const safeRadius = Math.max(1e-3, radius);
   const scale = (fitExtent(width, height) / (2 * safeRadius)) * view.zoom;
-  return {
+  const camera: CameraUniforms = {
     center,
     rotation: viewRotationFor(view),
     scale,
@@ -242,6 +256,7 @@ export function cameraUniforms(
     depthRange: safeRadius * 2,
     camDist: safeRadius * CAM_DISTANCE_FACTOR,
   };
+  return principal ? { ...camera, principal: [principal[0], principal[1]] } : camera;
 }
 
 /**
@@ -352,10 +367,12 @@ export function projectViewPoint(
   // and farther ones shrink, so receding parallels converge.
   const persp = perspective ? camera.camDist / Math.max(camera.camDist - view[2], 0.001) : 1;
   // NDC -> pixels. NDC y is up and pixel y is down, hence the subtraction.
-  return [
-    camera.width / 2 + view[0] * persp * camera.scale,
-    camera.height / 2 - view[1] * persp * camera.scale,
-  ];
+  // The principal point moves the frame's centre; added only when there is
+  // one, so a centred camera computes exactly the numbers it always did.
+  const x = camera.width / 2 + view[0] * persp * camera.scale;
+  const y = camera.height / 2 - view[1] * persp * camera.scale;
+  const principal = camera.principal;
+  return principal ? [x + principal[0], y + principal[1]] : [x, y];
 }
 
 /**
@@ -370,9 +387,11 @@ export function cursorRay(
   options: ProjectVerticesOptions = {}
 ): { origin: [number, number, number]; direction: [number, number, number] } {
   const perspective = options.perspective ?? true;
-  // Where the pixel's line crosses depth 0, where the perspective factor is 1.
-  const x = (point.x - camera.width / 2) / camera.scale;
-  const y = -(point.y - camera.height / 2) / camera.scale;
+  // Where the pixel's line crosses depth 0, where the perspective factor is 1,
+  // measured from where the eye's axis meets the frame.
+  const [px, py] = camera.principal ?? [0, 0];
+  const x = (point.x - px - camera.width / 2) / camera.scale;
+  const y = -(point.y - py - camera.height / 2) / camera.scale;
   const viewOrigin: [number, number, number] = perspective ? [0, 0, camera.camDist] : [x, y, 0];
   const viewDirection: [number, number, number] = perspective ? [x, y, -camera.camDist] : [0, 0, -1];
   const length = Math.hypot(viewDirection[0], viewDirection[1], viewDirection[2]);
