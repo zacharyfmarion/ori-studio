@@ -1,11 +1,13 @@
 /** Sequential composite replay over the ordinary public engine operations. */
 import { foldReturnHistory } from '../document/foldReturn';
 import type { FoldChoices, FoldRepeatOp } from '../document/foldSequenceDocument';
-import type {
-  FoldEngineOp,
-  FoldEngineOutcome,
-  FoldEngineRefused,
-  FoldStepLanded,
+import {
+  isPlacedFoldState,
+  type FoldEngineOp,
+  type FoldEngineOutcome,
+  type FoldEngineRefused,
+  type FoldStateSummary,
+  type FoldStepLanded,
 } from '../engine/foldEngineWire';
 import type { FoldWasmEngine } from '../engine/foldEngineCalls';
 
@@ -55,6 +57,9 @@ export function createRepeatExecution(
       if (!bounded(op, 0)) return repeatRefusal('repeat_limit');
       if (fingerprint(parent) !== op.parentState) return repeatRefusal('repeat_parent_changed');
       if (!op.steps.length || op.steps.length > 128) return repeatRefusal('repeat_limit');
+      // Repeat runs on flat paper only (`implementation-plans/fold-3d-folds.md`, D6): from a
+      // flat state, every state it lands flat, or it is refused as passing through a 3D one.
+      if (isPlacedFoldState(engine.summary(parent) as FoldStateSummary)) return repeatRefusal('repeat_placed');
       const owned: number[] = [];
       let current = parent;
       try {
@@ -70,10 +75,14 @@ export function createRepeatExecution(
               : apply(current, entry.op, entry.choices);
           if (answer.status !== 'ok') {
             release(owned);
-            return repeatRefusal(answer.refusal.code, i);
+            return repeatRefusal(answer.refusal.code === 'placed_parent' ? 'repeat_placed' : answer.refusal.code, i);
           }
           current = answer.state;
           owned.push(current);
+          if (isPlacedFoldState(answer.summary)) {
+            release(owned);
+            return repeatRefusal('repeat_placed', i);
+          }
           if (fingerprint(current) !== entry.expect) {
             release(owned);
             return repeatRefusal('repeat_step_changed', i);
