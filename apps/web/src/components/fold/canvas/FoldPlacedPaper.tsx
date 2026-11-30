@@ -28,12 +28,15 @@ export function FoldPlacedPaper({
   onStatus: (status: Folded3dMeshStatus) => void;
 }) {
   useFold3dViewShownEvent();
-  const { drawer } = layer;
+  const { drawer, canvasRef } = layer;
   useEffect(() => {
     if (drawer === 'gpu') return;
+    // A frame the GPU drew before the worker failed would show through under the pane's own picture.
+    const canvas = canvasRef.current;
+    canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
     onStatus(drawer === 'cpu' ? 'ready' : 'loading');
     return () => onStatus('idle');
-  }, [drawer, onStatus]);
+  }, [drawer, canvasRef, onStatus]);
   return (
     <>
       {drawer === 'gpu' && <FoldPlacedGpuRuntime layer={layer} onStatus={onStatus} />}

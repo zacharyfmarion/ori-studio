@@ -80,6 +80,19 @@ describe('FoldPlacedPaper', () => {
     expect(runtime.mounted).toBeGreaterThan(0);
   });
 
+  it('clears a frame the GPU drew once the pane draws the picture itself, so it cannot show through under it', () => {
+    const clearRect = vi.fn();
+    runtime.status = 'ready';
+    const layer = layerOf('gpu');
+    mount(layer);
+    // The canvas the GPU's frames are painted on, as mounted.
+    const canvas = layer.canvasRef.current!;
+    expect(canvas).toBe(host!.querySelector('[data-fold-paper-bitmap]'));
+    canvas.getContext = (() => ({ clearRect })) as unknown as typeof canvas.getContext;
+    mount({ ...layer, drawer: 'cpu' });
+    expect(clearRect).toHaveBeenCalledWith(0, 0, canvas.width, canvas.height);
+  });
+
   it('hands a mesh the worker cannot load to the main-thread drawer, showing no error', () => {
     runtime.status = 'error';
     const failed = vi.fn();
