@@ -825,10 +825,15 @@ engine moves to a shared libm. The random 3D campaign's digest is native so
 far. With the motion in the fold, a sample of that campaign runs in wasm too
 and every verdict must match native's (#677: `wasm-pack test --node --release
 crates/oristudio-fold --features kernel --test spatial_fold_campaigns`, by
-hand; no CI job runs it, so it runs again before the final PR). D12 carries
-a constraint the motion relies on: Edit's angle bar times the largest face
-(1.4 × 1e-7) must stay below TOL (1e-6), or crossings deeper than TOL could
-hide inside Edit's coplanar band.
+hand; no CI job runs it, so it runs again before the final PR). Native
+platforms differ too: comparing a hand-picked tuck's landing with flat
+paper's, Linux's libm put the root's isometry 2e-16 from where macOS put it
+(#706's CI), so tests that compare the 3D path with flat paper's compare the
+root's placement within 1e-12 and everything else bit for bit; the flat
+equivalence campaign's "bit for bit" is macOS's, as it runs only locally.
+D12 carries a constraint the motion relies on: Edit's angle bar times the
+largest face (1.4 × 1e-7) must stay below TOL (1e-6), or crossings deeper
+than TOL could hide inside Edit's coplanar band.
 
 **Landing and ordering.**
 

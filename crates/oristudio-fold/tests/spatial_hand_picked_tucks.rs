@@ -33,9 +33,9 @@ use std::collections::BTreeMap;
 use oristudio_fold::random::{Op, Rng, Sequence, plain_fold};
 use oristudio_fold::spatial::fold_against;
 use oristudio_fold::{
-    CompoundRefused, Direction, FaceId, Fix, FoldParent, FoldRefusal, Letter, Normalised,
+    CompoundRefused, Direction, FaceId, Fix, FoldParent, FoldRefusal, Isometry, Letter, Normalised,
     PlainFold, Seed, Side, SpatialFold, SpatialParts, SpatialRefusal, SpatialState, State,
-    TuckChoices, TuckFold, TuckOutcome, TuckSide, Turn, UpSide,
+    StateParts, TuckChoices, TuckFold, TuckOutcome, TuckSide, Turn, UpSide,
 };
 use oristudio_geometry::Line;
 
@@ -45,14 +45,57 @@ type Point = [f64; 2];
 /// orders (flat paper's completion), or refused (with its code and fixes).
 #[derive(Debug, Clone, PartialEq)]
 enum Answer {
-    Landed(String),
+    Landed(Landing),
     Choose,
     Refused { code: String, fixes: Vec<Fix> },
 }
 
+/// A landed state, compared exactly except its root's placement.
+///
+/// The 3D path reaches the root's isometry through other arithmetic than flat
+/// paper's tuck, so the two can part in the last bits where the platform's
+/// trigonometry rounds differently: Linux's libm put `0.9855153936240937`
+/// where macOS put `0.9855153936240939` on seed 2, sequence 37, step 3
+/// (#706's CI). Every other part, the layer order included, must match bit for
+/// bit; the isometry's entries match within 1e-12.
+#[derive(Debug, Clone, PartialEq)]
+struct Landing {
+    /// The parts, with the root's isometry zeroed.
+    parts: String,
+    /// The root's isometry.
+    root: [f64; 6],
+}
+
+impl Landing {
+    fn of(parts: &StateParts) -> Self {
+        let mut rest = parts.clone();
+        rest.root_isometry = Isometry([0.0; 6]);
+        Self {
+            parts: format!("{rest:?}"),
+            root: parts.root_isometry.0,
+        }
+    }
+
+    fn assert_same(&self, other: &Self, case: &str) {
+        assert_eq!(self.parts, other.parts, "{case}: flat paper's state");
+        let off = self
+            .root
+            .iter()
+            .zip(&other.root)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f64, f64::max);
+        assert!(
+            off <= 1e-12,
+            "{case}: flat paper's root placement, {:?} against {:?}",
+            self.root,
+            other.root
+        );
+    }
+}
+
 fn flat_tuck(flat: &State, plain: &PlainFold, at: Point) -> Answer {
     match flat.tuck_fold(&tuck_of(plain, at), &TuckChoices::default()) {
-        Ok(TuckOutcome::Landed(folded)) => Answer::Landed(format!("{:?}", folded.state.parts())),
+        Ok(TuckOutcome::Landed(folded)) => Answer::Landed(Landing::of(folded.state.parts())),
         Ok(TuckOutcome::ChooseOrder(_)) => Answer::Choose,
         Err(CompoundRefused::Refused(refused)) => Answer::Refused {
             code: refused.refusal.code().to_string(),
@@ -76,7 +119,7 @@ fn tuck_of(plain: &PlainFold, at: Point) -> TuckFold {
 fn picked(read: &SpatialState, op: &SpatialFold, at: Point) -> Answer {
     match fold_against(read, op, &[at]) {
         Ok(Some(folded)) => match &folded.state {
-            Normalised::Flat { state, .. } => Answer::Landed(format!("{:?}", state.parts())),
+            Normalised::Flat { state, .. } => Answer::Landed(Landing::of(state.parts())),
             Normalised::Spatial(state) => panic!("flat paper's tuck landed 3D: {state:?}"),
         },
         Ok(None) => panic!("one target answered none"),
@@ -151,7 +194,7 @@ fn on_random_flat_states_read_in_3d_a_target_picked_by_hand_answers_as_flat_pape
             let theirs = flat_tuck(flat, plain, at);
             match (&ours, &theirs) {
                 (Answer::Landed(a), Answer::Landed(b)) => {
-                    assert_eq!(a, b, "{case}: flat paper's state");
+                    a.assert_same(b, &case);
                     tally.landed += 1;
                 }
                 (Answer::Refused { code, .. }, Answer::Landed(_) | Answer::Choose)
