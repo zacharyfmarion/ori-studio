@@ -150,6 +150,17 @@ describe('FoldToolWindow', () => {
     expect(queryByRole(window, 'group', 'Kind')).toBeNull();
   });
 
+  it('opens the Locate line list as tall as the window allows, so every construction shows without a scroll', () => {
+    render({ lineMode: 'axiom-1' });
+    const trigger = byRole(fold()!, 'combobox', 'Locate line');
+    act(() => {
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    const list = document.querySelector('[role="listbox"]');
+    expect(list?.querySelectorAll('[role="option"]').length).toBe(9);
+    expect(list?.closest('[data-fit]')?.getAttribute('data-fit')).toBe('available');
+  });
+
   it('offers Automatic, Inside and Outside before a line is located', () => {
     const calls = { ...verbs(), setReverseKind: vi.fn() };
     render({ tool: 'inside-reverse', picks: 1 }, calls);
