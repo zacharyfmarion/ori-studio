@@ -398,6 +398,45 @@ capture, the simulator and Fold's pane recommended this, and the owner took it
     a flat parent costs 1.9 times what it did without the stop at the hinges'
     limit, and on a standing flap 2.0 times (124–127 ms at the cap): accepted,
     since it runs once per located line.
+- **After wave 2 of Phase 2:**
+  - **The mask** (#704) now builds one sorted list per display layer and
+    counts its 250k budget in list entries; its output is identical on every
+    model the old core admitted. The 16 states the old mask alone refused are
+    admitted; the face-cap mask work fell from 607M–984M to 14,336.
+  - **The face cap is still refused**, now at the draw budget (relations
+    2.86M–3.73M against 50k, draws 5.71M–7.45M against 2M). Four more places
+    scale with display-layer products: the fill plan's runs (a layer's faces
+    are not consecutive), the ink plan's per-face owners (360k–430k ink mask
+    draw calls per frame), the draw plan's per-face inversion and cycle check
+    (152–263 ms), and the vector scene's per-face sets with an always-on
+    fallback pass (`packages/layer-spread/src/fragments.ts`, 3.6–6.8 s). With
+    the draw budget lifted by hand, the spread solve there takes 441–1,229 ms
+    (checklist).
+  - **The order budget** still refuses 26 campaign states: deep stacks of
+    one-face layers whose pairs are counted per cell, repeats included (the
+    worst has 1,485,833 pairs but 6,487 distinct ones). Counting each pair
+    once would admit them, but changes the planes the material hands on
+    (checklist).
+  - **Options** (#702): `CameraUniforms.principal`, an offset in device px
+    (in `packages/origami-simulator`, where the camera and shaders live),
+    shifts the picture without moving the eye; no orthographic option, since
+    D15 chose perspective and the spatial path's clipping and visibility need
+    an eye point. `setFaceFills` composes tints and refused ink as the flat
+    painter's source-over overlays, on the material mesh only (a state the
+    core refuses draws the skins mesh untinted: step 7 needs an answer).
+    `onFrame(bitmap, camera)` reports the camera each frame used, which can
+    be smaller than asked when the shared buffer is clamped, so Fold's
+    adapter maps pointer px into it. `spatialRestMesh` draws a state at
+    spread 0 with no solve, vertex for vertex the spread mesh at 0. CPU and
+    GPU projection are pinned to each other.
+  - **Queries** (#703, `paper3d/spatialScreenIndex.ts`): where a sheet point
+    is drawn, whether it is visible (a point on a hinge must be on top in
+    every plane holding it), and picks behind a screen grid, equal to
+    `pickSpatialMesh` on every fixture. In a cycle every layer is visible,
+    as the GPU inks it, though the fill shows one; so every layer of such a
+    cycle offers snap targets (no kernel cycle seen yet). The index takes the
+    material's sheet points as an argument, and its timings used one-face
+    layers.
 - **Order of work,** one PR each: (1) move the core to `paper3d/`, no
   behaviour change; (2) extract `useOrbitCamera` (the view cube CSS move stays
   its own PR, D13); (3) core options (projection, principal point, per-face
@@ -723,12 +762,15 @@ state looks clean, and paper can't do that.
     short passes validity 8b. A slider stacked on one sheet that reaches a
     third sheet lying under it meets that sheet "for the first time" and
     stops, though the middle sheet separates them: conservative, and kept.
-  - Reached so far only by hand-built parents: no campaign fold has a face in
-    a plane perpendicular to ℓ, so the campaigns' unchanged digests show only
-    that nothing else moved. "Comes apart and meets again" is unreached in
-    the strip chain, and sheets out of order are refused by validity 6
-    before a fold starts; both rules are pinned by motion tests fed real
-    polygons.
+  - The random 3D campaign reaches them through 400 jittered strip chains
+    (#705; digest `dfa8118d8bdbf364`): sliding made 69 times and refused 1,192
+    times, walls 909, edge-on stops 120, every made state and every offered
+    stop rebuilt through the gate and realised by the oracle (5 of 2,315
+    stops only at the oracle's plane bar of 1e-8 rad, not 1e-9; not
+    investigated). The digest campaign's own states still never slide.
+    "Comes apart and meets again" is unreached, and sheets out of order are
+    refused by validity 6 before a fold starts; both rules are pinned by
+    motion tests fed real polygons.
   - A coincidence of planes is an instant when the moving paper moves no
     farther than the contact band across Edit's angular band (its half width
     times the moving polygon's largest radius at most the contact tolerance);
@@ -840,10 +882,18 @@ hide inside Edit's coplanar band.
     (35f40a740, fixture `tuck-target-layer.osf`) is in the compound tuck; the
     plane view needs a layer-aware tuck and a plane-view
     `flat_components_within` (checklist).
-  - The chooser's picks and hand-picked targets are both `landing:
-    against`, so on a 3D parent `against` lands only as the chooser offers
-    it; every other target is `placed_parent`. A partial-turn tuck there is
-    `tuck_needs_full_turn`.
+  - Hand-picked targets (`landing: against`) land on a 3D parent too (#705),
+    or are refused with flat paper's codes where the plane view can say them.
+    A plane view's tuck has no completion, so on random flat states read in
+    3D, 9 of the 28 targets flat paper's tuck lands are `tuck_infeasible`
+    here, and 24 of 162 refusals offer other targets (checklist). A tuck
+    reads its line strictly: a near miss on any of the plane's paper refuses
+    it, as flat paper's tuck does. A partial-turn tuck is
+    `tuck_needs_full_turn`. A turned-back crease standing at ρ is swept back
+    180° + |ρ|, as written here; the code had swept less (fixed in #705).
+  - Axiom lines on a 3D parent resolve from anchors in the reference face's
+    plane (#705); a side named by `moving` beats the axiom's implied side,
+    as on flat paper.
   - A crease standing at 90° set to 180° lands flat but gets one order: its
     placements are a checklist item, as on a flat parent (#676).
 
@@ -1044,8 +1094,11 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
     that plane's own paper, seen from a named side: what other planes hide
     depends on the camera, so Phase 2's picks drop those. Divide line needs
     only that query (its mark is an annotation). The Precrease tool's
-    preview queries (analyse, action, depth choices, cross-section) still
-    refuse a 3D parent and have no wire shape yet (checklist).
+    preview queries answer on a 3D parent (#705): `analyse` and `action` see
+    from the reference face's front (`plane_action` takes the side), and the
+    cross-section and axiom candidates, which take no op, are
+    `plane_cross_section` and `plane_axiom_candidates`. Their TypeScript calls
+    (`createFoldEnginePlaneCalls`) are not wired into the worker yet.
 
 ### Document and compatibility
 
@@ -1477,18 +1530,22 @@ overrule). "Size" was how much the answer changed the plan.
   180° on a 3D parent; the reach names paper met at the hinges' own limit
   (`WayReach` carries that stop); the cost of many sliding sheets at the
   face cap (#689)
-- [ ] A campaign draw that stacks paper in a plane perpendicular to ℓ: #689's
-  draw carries paper beside staying paper there (72 folds) but never stacked
-  on it, so no campaign fold yet reaches sliding, walls or an edge-on stop
+- [x] A campaign draw that stacks paper in a plane perpendicular to ℓ: the
+  strip chains (#705) reach sliding, walls and edge-on stops
 
 ### Phase 2 — the 3D pane
 - [x] (D8) Core moved to `paper3d/` (#686); `useOrbitCamera` extracted, orbit
   code in `paper3d/orbit/` (#687)
-- [ ] Core options (projection, principal point, per-face fills, camera per
-  frame, rest-pose mesh) with CPU/GPU parity tests; core queries and screen
-  index
-- [ ] The core's visibility mask scales with display layers, so a precreased
-  model at the face cap takes the material path (#688: 984M against 250k)
+- [x] Core options (principal point, per-face fills, camera per frame,
+  rest-pose mesh) with CPU/GPU parity tests (#702); core queries and screen
+  index (#703)
+- [x] The core's visibility mask scales with display layers (#704)
+- [ ] The fill, ink and draw plans and the vector scene scale with display
+  layers too, so a precreased model at the face cap takes the material path
+  (#704: now refused at the draw budget)
+- [ ] The order budget counts each pair once (26 campaign states)
+- [ ] A plane view's tuck completes, so hand-picked targets land where flat
+  paper's do (#705: 9 of 28)
 - [ ] 3D paper layer in `PaperPane`; the switch per D16 (test)
 - [ ] Orbit store; opt-in orbit mode in `cpSurfaceInput`
 - [ ] Entry tween and default view; back to 2D, following a re-base (D5),
@@ -1502,9 +1559,10 @@ overrule). "Size" was how much the answer changed the plan.
   the 3D fold at the face cap measured in wasm (#688; see "The 3D paper
   core", Measured)
 - [ ] Edit's `stack_of` made faster with the same output if it shows
-- [ ] Tucks and axiom lines on 3D parents, on the plane view; the Precrease
+- [x] Tucks and axiom lines on 3D parents, on the plane view; the Precrease
   tool's preview queries (analyse, action, depth choices, cross-section)
-  routed on 3D parents, with their wire shapes
+  routed on 3D parents, with their wire shapes (#705; the picks themselves
+  are the "Picks on the 3D model" item)
 
 ### Phase 3 — making 3D folds
 - [ ] Fold angle slider in Extent's slot: detents, valid range, editable
