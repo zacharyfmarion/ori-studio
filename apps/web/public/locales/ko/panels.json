@@ -1092,6 +1092,7 @@
         "mountainPrecrease": "산접기했다 펼치기.",
         "mountainPrecreaseAllPlaces_other": "{{count}}곳 모두 산접기했다 펼치기.",
         "mountainPrecreaseBothSides": "양쪽 모두 산접기했다 펼치기.",
+        "mountainToAngle": "{{angle}}까지 산접기.",
         "openSink": "열린 가라앉혀 접기.",
         "outsideCrimp": "바깥으로 계단 뒤집어 접기.",
         "outsideReverse": "바깥 뒤집어 접기.",
@@ -1126,7 +1127,8 @@
         "valley": "골접기.",
         "valleyAllPlaces_other": "{{count}}곳 모두 골접기.",
         "valleyBothSides": "양쪽 모두 골접기.",
-        "valleyPointsOntoLines": "두 점이 각각 표시된 선에 오도록 골접기."
+        "valleyPointsOntoLines": "두 점이 각각 표시된 선에 오도록 골접기.",
+        "valleyToAngle": "{{angle}}까지 골접기."
       },
       "join": "{{first}}단계와 {{next}}단계 연결",
       "joinMirror": "{{first}}단계와 {{next}}단계를 한 단계로 연결합니다. 서로 거울상입니다.",
@@ -2016,6 +2018,13 @@
     },
     "sentence": {
       "adjustOrder": "새 접는 선 없이 겹침 순서를 조정합니다.",
+      "angle": {
+        "flat": "플랩을 평평하게 접습니다.",
+        "further": "플랩을 {{angle}}까지 접습니다.",
+        "open": "플랩을 {{angle}}까지 펼칩니다.",
+        "over": "플랩을 반대쪽으로 넘겨 {{angle}}까지 접습니다.",
+        "stop": "{{sentence}} {{angle}}에서 멈춥니다."
+      },
       "behind": {
         "petal": "플랩을 뒤쪽으로 꽃잎 접기로 접습니다.",
         "petalScores": "플랩을 뒤쪽으로 꽃잎 접기로 접으며, 들어 올리면서 경첩을 접습니다.",
@@ -2365,6 +2374,33 @@
           "flaps_other": "표시된 플랩 {{count}}개만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 산접기합니다."
         }
       },
+      "mountainPartial": {
+        "o4": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 산접기합니다.",
+          "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 산접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 산접기합니다."
+        },
+        "o5": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 산접기합니다."
+        },
+        "o6": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 산접기합니다."
+        },
+        "o7": {
+          "all": "모든 층을 한꺼번에, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "depth_other": "맨 아래 {{count}}겹만, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다."
+        },
+        "towards": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "depth_other": "맨 아래 {{count}}겹만, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 산접기합니다."
+        }
+      },
       "mountainPrecrease": {
         "crease": {
           "all": "모든 층을 한꺼번에, 기존 접은 선을 따라 산접기했다가 펼칩니다.",
@@ -2557,6 +2593,33 @@
           "flaps_other": "표시된 플랩 {{count}}개만, {{self}}이(가) 자기 자신 위로 겹치고 {{a}}이(가) {{b}} 위에 오도록 골접기합니다."
         }
       },
+      "valleyPartial": {
+        "o4": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 골접기합니다.",
+          "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 골접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 지나 {{b}}에 수직으로 {{angle}}까지 골접기합니다."
+        },
+        "o5": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) 중심으로 {{b}}을(를) {{c}} 쪽으로 {{angle}}까지 골접기합니다."
+        },
+        "o6": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 쪽으로, {{c}}을(를) {{d}} 쪽으로 {{angle}}까지 골접기합니다."
+        },
+        "o7": {
+          "all": "모든 층을 한꺼번에, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "depth_other": "맨 위 {{count}}겹만, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{self}}에 수직으로, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다."
+        },
+        "towards": {
+          "all": "모든 층을 한꺼번에, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "depth_other": "맨 위 {{count}}겹만, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다.",
+          "flaps_other": "표시된 플랩 {{count}}개만, {{a}}을(를) {{b}} 쪽으로 {{angle}}까지 골접기합니다."
+        }
+      },
       "valleyPrecrease": {
         "crease": {
           "all": "모든 층을 한꺼번에, 기존 접은 선을 따라 골접기했다가 펼칩니다.",
@@ -2671,6 +2734,8 @@
       "firstLine": "첫 번째 선",
       "flat": "평평함",
       "flatHelp": "한 번 접었다가 펼친 선입니다. 지금은 평평하며 어느 쪽으로 접혔는지 기억합니다.",
+      "foldAngle": "접기 각도",
+      "foldAngleHelp": "얼마나 접는지입니다. 180°는 평평하게 접고, 0°는 펼친 채로 둡니다.",
       "hinge": "경첩",
       "hingeHelp": "플랩이 들어 올려지는 선입니다. 이미 있는 접은 선이거나 두 점을 지나는 선이며, 두 점을 지나는 선은 접으면서 맨 위 층에 접습니다.",
       "imported": "가져온 전개도: 이 단계는 접힌 상태를 전개도의 상태로 바꿉니다.",
@@ -2728,6 +2793,7 @@
       "badgeImported": "가져옴",
       "badgeInsideReverse": "안으로 뒤집기",
       "badgeMountain": "산접기",
+      "badgeMountainAngle": "산접기 {{angle}}",
       "badgeNewer": "최신",
       "badgeOutsideReverse": "바깥 뒤집기",
       "badgePetal": "꽃잎",
@@ -2738,6 +2804,7 @@
       "badgeSwivelInside": "안쪽 회전",
       "badgeTuck": "끼워 넣기",
       "badgeValley": "골접기",
+      "badgeValleyAngle": "골접기 {{angle}}",
       "behind": {
         "petal": "뒤쪽으로 꽃잎 접기",
         "rabbitEar": "뒤쪽으로 토끼 귀 접기",

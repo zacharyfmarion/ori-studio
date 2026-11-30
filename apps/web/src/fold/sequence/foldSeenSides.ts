@@ -1,0 +1,75 @@
+/**
+ * Which side of the paper a step's picture shows at a sheet point: what a 3D
+ * step's words read its letter by (`implementation-plans/fold-3d-folds.md`
+ * §4, D4).
+ *
+ * A step on 3D paper stores its letter on the paper (D4): Valley or Mountain
+ * read on the front of the face at `on`, so it replays the same whatever the
+ * camera. Its words read it as the reader sees that face in the step's
+ * picture, as every flat step's words always have ("as seen in the view"),
+ * and as the folder read it when they picked the line (§3, "Valley means
+ * towards you"): the stored letter where the picture shows the face's front,
+ * the other where it shows its back. The picture is the parent's — the state
+ * the fold is made on — in its view on flat paper, at its default view in 3D
+ * (`foldStateDefaultView`, the view its card is drawn at). So a flat sheet
+ * turned over reads a Valley raised from it as a Valley, as its flat fold
+ * would read, not as the Mountain it is from the front.
+ *
+ * Pure: no React, no store, no engine.
+ */
+import type { FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldPlacedScene } from '../engine/foldEngineWire';
+import { applyMat3, dot, foldHomeRotation, foldKernelFrame, kernelDirectionToModel, kernelToModel } from '../canvas/placed/foldPlacedCamera';
+import { foldEyeDirection, foldStateDefaultView } from '../canvas/placed/foldPlacedViews';
+import { ringContains, type FoldStateFrame } from './foldStateFrame';
+
+/** A 3D state's faces as its default view shows them: each face's ring on the sheet, and the side the eye sees. */
+export interface FoldPlacedSides {
+  readonly faces: readonly { readonly sheet: readonly SheetPoint[]; readonly seen: FoldPaperSide | null }[];
+}
+
+/** Below this the eye looks along the face: neither side is shown. */
+const EDGE_ON = 1e-6;
+
+/** The side of the face at `on` a flat state's picture shows: its front where the face's map to the screen keeps the sheet's turn. */
+export function flatSeenSide(frame: FoldStateFrame, on: SheetPoint): FoldPaperSide | null {
+  const face = frame.faces.find((each) => ringContains(each.sheet, on));
+  if (!face) return null;
+  const [a, b, , d, e] = face.toScene;
+  return a * e - b * d > 0 ? 'front' : 'back';
+}
+
+/**
+ * A 3D state's faces at its default view: each face's ring in Fold's sheet
+ * points (the picture's material, through the payload's frame) and whether
+ * the eye there sees its front (its normal toward the eye) or its back. Null
+ * where the picture carries no material.
+ */
+export function foldPlacedSides(scene: FoldPlacedScene): FoldPlacedSides | null {
+  const { render } = scene.spatial;
+  const material = render.material;
+  if (!material) return null;
+  const kernel = foldKernelFrame(scene.spatial);
+  const home = foldHomeRotation(scene.view);
+  const eye = foldEyeDirection(foldStateDefaultView(scene.spatial, home));
+  const faces = material.faces.map((ring, face) => {
+    const sheet = ring.map((v): SheetPoint => {
+      const [x, y] = material.sheet[v] ?? [0, 0];
+      const model = kernelToModel(kernel, [x, y, 0]);
+      return [model[0], model[1]];
+    });
+    const normal = applyMat3(
+      home,
+      kernelDirectionToModel(kernel, [render.face_normals[face * 3] ?? 0, render.face_normals[face * 3 + 1] ?? 0, render.face_normals[face * 3 + 2] ?? 0])
+    );
+    const facing = dot(normal, eye);
+    const seen: FoldPaperSide | null = facing > EDGE_ON ? 'front' : facing < -EDGE_ON ? 'back' : null;
+    return { sheet, seen };
+  });
+  return { faces };
+}
+
+/** The side of the face at `on` a 3D state's default view shows; null off its paper or edge on. */
+export function placedSeenSide(sides: FoldPlacedSides, on: SheetPoint): FoldPaperSide | null {
+  return sides.faces.find((face) => ringContains(face.sheet, on))?.seen ?? null;
+}

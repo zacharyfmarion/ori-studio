@@ -17,6 +17,7 @@
 import type { TFunction } from 'i18next';
 import type { FoldStateFrame } from '../../fold/sequence/foldStateFrame';
 import { foldStepSentence, type FoldSentenceLine, type FoldSentenceStep } from '../../fold/stepSentence';
+import { foldAngleText } from '../../fold/stepSentenceAngle';
 import { entirelyPrecreased } from './foldCreaseCoverage';
 
 /** An Axiom 6 step entirely on existing creases takes the ordinary fold instruction. */
@@ -143,12 +144,22 @@ function vertexSentence(t: TFunction, step: Extract<FoldSentenceStep, { op: 'ver
 /** One Fold step's instruction in the Diagram, in the reader's language. */
 export function foldDiagramSentence(t: TFunction, step: FoldSentenceStep): string {
   switch (step.op) {
-    case 'fold':
+    case 'fold': {
       if (step.inserted) return foldDiagramSentence(t, { op: 'tuck', direction: step.direction, line: step.line });
+      const angle = step.angle;
+      // Short of flat: where it stops, never where it would land.
+      if (angle?.change === 'partial') {
+        return step.direction === 'valley'
+          ? t('panels:diagram.fold.instruction.valleyToAngle', 'Valley fold to {{angle}}.', { angle: foldAngleText(angle.degrees) })
+          : t('panels:diagram.fold.instruction.mountainToAngle', 'Mountain fold to {{angle}}.', { angle: foldAngleText(angle.degrees) });
+      }
+      // A fold that stands, set to another angle: Fold's own words name nothing a picture letters.
+      if (angle && angle.change !== 'none') return foldStepSentence(t, step);
       if (pointsOntoLines(step.line)) return alignmentSentence(t, step.direction);
       return step.direction === 'valley'
         ? t('panels:diagram.fold.instruction.valley', 'Valley fold.')
         : t('panels:diagram.fold.instruction.mountain', 'Mountain fold.');
+    }
     case 'precrease':
       if (namesAlignment(step)) {
         return then(t, alignmentSentence(t, step.direction), t('panels:diagram.fold.instruction.unfold', 'Unfold.'));
@@ -216,10 +227,15 @@ export function foldDiagramSentence(t: TFunction, step: FoldSentenceStep): strin
   }
 }
 
+/** A fold whose words say its angle: "Valley fold on both sides." would drop it, so the step's own words are said for each. */
+function saysAngle(step: Extract<FoldSentenceStep, { op: 'fold' }>): boolean {
+  return step.angle !== undefined && step.angle.change !== 'none';
+}
+
 /** One step's words, said for both sides of a merged step. */
 function bothSidesWords(t: TFunction, step: FoldSentenceStep): string {
   if (step.op === 'precrease') return bothSidesSentence(t, step);
-  if (step.op === 'fold' && !step.inserted) {
+  if (step.op === 'fold' && !step.inserted && !saysAngle(step)) {
     return step.direction === 'valley'
       ? t('panels:diagram.fold.instruction.valleyBothSides', 'Valley fold on both sides.')
       : t('panels:diagram.fold.instruction.mountainBothSides', 'Mountain fold on both sides.');
@@ -233,7 +249,7 @@ function bothSidesWords(t: TFunction, step: FoldSentenceStep): string {
 function allPlacesWords(t: TFunction, step: FoldSentenceStep, count: number): string {
   // An Axiom 6 precrease keeps its own words, said once for every place.
   if (step.op === 'precrease' && !namesAlignment(step)) return allPlacesSentence(t, precreaseWords(step), count);
-  if (step.op === 'fold' && !step.inserted) {
+  if (step.op === 'fold' && !step.inserted && !saysAngle(step)) {
     return step.direction === 'valley'
       ? t('panels:diagram.fold.instruction.valleyAllPlaces', {
           count,
