@@ -16,14 +16,24 @@
  *
  * - holds the counts to the core's own code: `prepareSpatialMaterial`
  *   throws the predicted error or admits the model; when it admits it, its
- *   ordered pairs, its triangles per face, and `spatialVisibility`'s
- *   relations and draws on its planes are the counts, and so is
- *   `folded3dMeshExtent`'s skins vertex count;
+ *   distinct ordered pairs, its triangles per face, `spatialDrawWork`'s
+ *   relations and draws, and `spatialVisibility`'s face-by-face expansion
+ *   on its planes are the counts, and so is `folded3dMeshExtent`'s skins
+ *   vertex count;
  * - times the material build (`prepareSpatialMaterial`, then
  *   `spatialMaterialMesh` on a zero spread, as `spatialBaseMesh` builds it
  *   twice), or how long it takes to refuse, the mask itself on what it
  *   admits (`spatialVisibility` on its planes, as `prepareSpatialMaterial`
- *   calls it), and the skins mesh (`folded3dMesh`), the fastest of three each.
+ *   calls it), the GPU's draw and ink plans on its mesh (`spatialDrawLayout`,
+ *   `prepareSpatialDrawPlan`, `prepareSpatialInkPlan`, as
+ *   `FoldedMeshSource.create` builds them), and the skins mesh
+ *   (`folded3dMesh`), the fastest of three each; and counts the draw calls
+ *   one frame of those plans issues, at the eye on each side of the first
+ *   plane (`renderSpatialMesh` against a recording mesh renderer).
+ * - With SPATIAL_BUDGETS_TIMING set, also times the vector scene
+ *   (`spatialPaperScene`, which cards, the Diagram, export and the no-GPU
+ *   path draw) at one camera, and the spatial spread solve (D17, the wasm
+ *   `solve_spatial_spread` the spread service runs), on what it admits.
  *
  * With SPATIAL_BUDGETS_NATIVE naming the native file as well, every record of
  * the first is matched to the native one of the same state: the same render
@@ -31,8 +41,15 @@
  * names a file for the rows; otherwise they go to stderr.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { spatialVisibility } from '@oristudio/layer-spread';
+import { spatialPlaneSide, spatialVisibility, type Point3 } from '@oristudio/layer-spread';
+import {
+  cameraUniforms,
+  type CameraUniforms,
+  type MeshRenderer,
+  type RenderSettings,
+} from '@treemaker/origami-simulator';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import {
   prepareSpatialMaterial,
@@ -40,11 +57,20 @@ import {
   type SpatialMaterial,
   type SpatialSpreadSolution,
 } from './folded3dMaterial';
-import { folded3dMesh, folded3dMeshExtent } from './folded3dMesh';
+import { folded3dMesh, folded3dMeshExtent, type Folded3dMesh } from './folded3dMesh';
+import { modelRadius } from './folded3dModelReader';
+import { spatialPaperScene } from './folded3dSpatialScene';
+import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
+import { spatialDrawLayout } from './spatialDrawLayout';
+import { prepareSpatialDrawPlan } from './spatialDrawPlan';
+import { spatialDrawWork } from './spatialDrawWork';
+import { prepareSpatialInkPlan } from './spatialInkPlan';
+import { renderSpatialMesh } from './spatialMeshRenderer';
 
 const RECORDS = process.env.SPATIAL_BUDGETS_RECORDS;
 const NATIVE = process.env.SPATIAL_BUDGETS_NATIVE;
 const OUT = process.env.SPATIAL_BUDGETS_OUT;
+const TIMING = process.env.SPATIAL_BUDGETS_TIMING;
 
 interface Counts {
   faces: number;
@@ -52,10 +78,13 @@ interface Counts {
   cells: number;
   deepest: number;
   pairs: number;
+  pair_visits: number;
   mask_work: number;
   relations: number;
   triangles: number;
   draws: number;
+  face_relations: number;
+  face_draws: number;
   skin_vertices: number;
 }
 
@@ -107,26 +136,97 @@ function observed(model: OristudioCpFolded3dRenderModel, material: SpatialMateri
   const faces = material.input.faces;
   const perFace = faces.map(() => 0);
   material.input.triangle_faces.forEach((f) => perFace[f]++);
-  // The same call `prepareSpatialMaterial` makes, and its counts face by face
-  // (`spatialDrawWork` sums them a display layer at a time).
+  // The mask `prepareSpatialMaterial` checks, written out face by face: the
+  // per-face plans' work, which the Rust harness keeps for comparison.
   const visibility = spatialVisibility(faces.length, material.planes, [0, 0, 0]);
-  let relations = 0,
-    draws = 0;
+  let faceRelations = 0,
+    faceDraws = 0;
   visibility.above.forEach((blockers, f) =>
     blockers.forEach((b) => {
-      draws += perFace[f]! + perFace[b]!;
-      relations++;
+      faceDraws += perFace[f]! + perFace[b]!;
+      faceRelations++;
     })
   );
+  const work = spatialDrawWork(material.source.faces, material.planes, material.input.triangle_faces);
   return {
     faces: model.face_count,
     positions: material.source.positions.length,
     pairs: material.planes.reduce((sum, plane) => sum + plane.orders.length, 0),
     triangles: material.input.triangles.length,
-    relations,
-    draws,
+    relations: work.relations,
+    draws: work.draws,
+    face_relations: faceRelations,
+    face_draws: faceDraws,
     skin_vertices: folded3dMeshExtent(model).vertexCount,
   };
+}
+
+/** The draw calls one frame of the GPU plans issues (`MeshRenderer.render`
+ * calls), at `camera`. */
+function frameCalls(
+  plan: ReturnType<typeof prepareSpatialDrawPlan>,
+  ink: ReturnType<typeof prepareSpatialInkPlan>,
+  order: NonNullable<Folded3dMesh['spatial']>,
+  camera: CameraUniforms
+): number {
+  let draws = 0,
+    clears = 0;
+  const gl = new Proxy({ clear: () => void clears++ } as Record<string, unknown>, {
+    get: (target, key) => target[key as string] ?? (() => undefined),
+  }) as unknown as WebGL2RenderingContext;
+  const mesh = {
+    withDrawBatch: (draw: () => void) => draw(),
+    // A draw of either half that has something in its range.
+    render: (_c: unknown, used: RenderSettings, _t: unknown, options: { faceRange?: { count: number }; edgeRange?: { count: number } } = {}) => {
+      if (used.showFaces && (options.faceRange?.count ?? 1) > 0) draws++;
+      if (used.showEdges && (options.edgeRange?.count ?? 1) > 0) draws++;
+    },
+  } as unknown as MeshRenderer;
+  renderSpatialMesh(gl, mesh, order, plan, ink, camera, SETTINGS, null);
+  return draws + clears;
+}
+
+const SETTINGS = {
+  frontColor: [1, 1, 1],
+  backColor: [1, 1, 1],
+  mountainColor: [1, 0, 0],
+  valleyColor: [0, 0, 1],
+  borderColor: [0, 0, 0],
+  lightDir: [0, 0, 1],
+  background: [0, 0, 0],
+  showFaces: true,
+  showEdges: true,
+  lighting: true,
+  edgeWidthPx: 1,
+  mountainWidthPx: 1,
+  valleyWidthPx: 1,
+  faceAlpha: 1,
+} satisfies RenderSettings;
+
+/** Two cameras on either side of the first plane, for `frameCalls`. */
+function sideCameras(mesh: Folded3dMesh, radius: number): CameraUniforms[] {
+  const plane = mesh.spatial!.planes[0]!;
+  const found = new Map<string, CameraUniforms>();
+  for (let yaw = 0; yaw < 6.3 && found.size < 2; yaw += 0.7)
+    for (const pitch of [-1.2, -0.6, 0.6, 1.2]) {
+      const camera = cameraUniforms({ yaw, pitch, zoom: 1 }, [0, 0, 0], radius, 800, 800);
+      const eye = camera.center.map((v, i) => v + camera.camDist * camera.rotation[6 + i]!) as Point3;
+      found.set(spatialPlaneSide(plane, eye), found.get(spatialPlaneSide(plane, eye)) ?? camera);
+    }
+  return [...found.values()];
+}
+
+/** The layer-spread wasm's spread solve, loaded on first use. */
+let solveSpread: ((input: unknown) => SpatialSpreadSolution) | null = null;
+async function spreadSolver() {
+  if (!solveSpread) {
+    const wasm = await import('../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm');
+    wasm.initSync({
+      module: readFileSync(resolve('src/generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm_bg.wasm')),
+    });
+    solveSpread = (input) => wasm.solve_spatial_spread(input) as SpatialSpreadSolution;
+  }
+  return solveSpread;
 }
 
 /** The widest gap between two values' numbers when they have one shape (the
@@ -169,11 +269,15 @@ const ZERO = (material: SpatialMaterial): SpatialSpreadSolution => ({
 const fmt = (ms: number) => (ms < 10 ? ms.toFixed(2) : ms.toFixed(1));
 
 describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', () => {
-  it('counts as the Rust harness does, and costs what it costs', () => {
+  it('counts as the Rust harness does, and costs what it costs', async () => {
     const records = readRecords(RECORDS!);
     expect(records.length).toBeGreaterThan(0);
     const rows: string[] = [
-      'campaign\tlabel\tfaces\tpairs\tmask_work\trelations\tdraws\tskin_vertices\tverdict\tmaterial_ms\tmask_ms\tmesh_ms\tskins\tskins_ms',
+      [
+        'campaign', 'label', 'faces', 'pairs', 'pair_visits', 'mask_work', 'relations', 'draws',
+        'face_relations', 'face_draws', 'skin_vertices', 'verdict', 'material_ms', 'mask_ms', 'mesh_ms',
+        'draw_plan_ms', 'ink_plan_ms', 'frame_calls', 'scene_ms', 'spread_ms', 'spread', 'skins', 'skins_ms',
+      ].join('\t'),
     ];
     let checked = 0;
     for (const record of records) {
@@ -181,7 +285,13 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
       const material = fastest(() => prepared(render));
       expect(material.value.verdict, record.label).toBe(record.verdict);
       let meshMs = NaN,
-        maskMs = NaN;
+        maskMs = NaN,
+        drawMs = NaN,
+        inkMs = NaN,
+        sceneMs = NaN,
+        spreadMs = NaN,
+        calls = '-',
+        spread = '-';
       if (material.value.material) {
         const built = material.value.material;
         maskMs = fastest(() =>
@@ -195,6 +305,8 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
           triangles: counts.triangles,
           relations: counts.relations,
           draws: counts.draws,
+          face_relations: counts.face_relations,
+          face_draws: counts.face_draws,
           skin_vertices: counts.skin_vertices,
         });
         // Each face's triangles are its ring less two.
@@ -205,29 +317,64 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
           record.label
         ).toBe(true);
         const solution = ZERO(built);
-        meshMs = fastest(() => {
+        const timedMesh = fastest(() => {
           spatialMaterialMesh(render, built, solution, 0);
           return spatialMaterialMesh(render, built, solution, 1);
-        }).ms;
+        });
+        meshMs = timedMesh.ms;
+        const mesh = timedMesh.value;
+        // The plans as `FoldedMeshSource.create` builds them.
+        const plans = fastest(() => {
+          const laid = spatialDrawLayout(mesh.spatial!, mesh.topology.faceIndices);
+          return { laid, plan: prepareSpatialDrawPlan(laid.order) };
+        });
+        drawMs = plans.ms;
+        const { laid, plan } = plans.value;
+        const ink = fastest(() => prepareSpatialInkPlan(laid.order, plan, mesh.topology.edgeIndices));
+        inkMs = ink.ms;
+        const radius = modelRadius(render);
+        const cameras = sideCameras(mesh, radius);
+        calls = cameras.map((camera) => frameCalls(plan, ink.value, laid.order, camera)).join('/');
+        if (TIMING) {
+          sceneMs = fastest(() => spatialPaperScene(mesh, cameras[0]!, DEFAULT_PAPER_STYLE)).ms;
+          const solve = await spreadSolver();
+          try {
+            const solved = fastest(() => solve(built.input));
+            spreadMs = solved.ms;
+            spread = `${solved.value.status} reach ${solved.value.reach}`;
+          } catch (error) {
+            spread = `error: ${error instanceof Error ? error.message : String(error)}`;
+          }
+        }
         checked++;
       } else {
         expect(folded3dMeshExtent(render).vertexCount, record.label).toBe(counts.skin_vertices);
       }
       const skins = fastest(() => folded3dMesh(render));
+      const ms = (v: number) => (Number.isNaN(v) ? '-' : fmt(v));
       rows.push(
         [
           record.campaign,
           record.label,
           counts.faces,
           counts.pairs,
+          counts.pair_visits,
           counts.mask_work,
           counts.relations,
           counts.draws,
+          counts.face_relations,
+          counts.face_draws,
           counts.skin_vertices,
           record.verdict,
           fmt(material.ms),
-          Number.isNaN(maskMs) ? '-' : fmt(maskMs),
-          Number.isNaN(meshMs) ? '-' : fmt(meshMs),
+          ms(maskMs),
+          ms(meshMs),
+          ms(drawMs),
+          ms(inkMs),
+          calls,
+          ms(sceneMs),
+          ms(spreadMs),
+          spread,
           skins.value.kind,
           fmt(skins.ms),
         ].join('\t')
