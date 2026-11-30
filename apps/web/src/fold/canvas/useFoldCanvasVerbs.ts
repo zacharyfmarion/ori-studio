@@ -99,7 +99,7 @@ import {
 } from './foldPicking';
 import type { FoldToolPreview } from './useFoldToolPreview';
 import type { FoldStateView } from './useFoldStateView';
-import { foldPlacedHit, foldPlacedHitIndex, type FoldPlacedPicking } from './placed/foldPlacedPicking';
+import { foldPlacedHitTest, type FoldPlacedPicking } from './placed/foldPlacedPicking';
 import { swivelMeetingPick, swivelMeetings } from './vertex/swivelMeeting';
 import { swivelOtherEndTaken } from './vertex/swivelOtherEnd';
 
@@ -719,11 +719,7 @@ export function useFoldCanvasVerbs(
         // A 3D state: a plane's index, the first pick's or the paper's under
         // the point, and every pick carries where it was made.
         const placed = live.current.placed;
-        if (placed) {
-          const found = foldPlacedHitIndex(placed, pane, at, state().picks);
-          const hit = found ? hitIn(found.index, pane, at, radii) : null;
-          return found && hit ? foldPlacedHit(placed.map, found.index, found.plane, hit, at) : null;
-        }
+        if (placed) return foldPlacedHitTest(placed, pane, at, state().picks, radii.point, (index) => hitIn(index, pane, at, radii));
         return hitIn(null, pane, at, radii);
       },
 

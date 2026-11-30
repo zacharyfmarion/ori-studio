@@ -14,6 +14,7 @@ import type { FoldReached } from '../engine/foldEngineReachWire';
 import { isFoldPlacedParent } from '../engine/foldEngineSpatialWire';
 import {
   type FoldActed,
+  type FoldAnalysed,
   type FoldEngineOp,
   type FoldEngineOutcome,
   type FoldLandmarks,
@@ -86,6 +87,18 @@ const actionQueries = argumentQueries<FoldEngineOutcome<FoldActed>>();
  */
 export function foldActionQuery(op: FoldEngineOp, choices?: FoldChoices): FoldStateCall<FoldEngineOutcome<FoldActed>> {
   return actionQueries(foldStepInputKey({ op, choices }), () => (engine, state) => engine.action(state, op, choices));
+}
+
+const analysisQueries = argumentQueries<FoldEngineOutcome<FoldAnalysed>>();
+
+/**
+ * What a fold would move from a state, or why the engine refuses it
+ * (`analyse`), as a pure query: what a 3D state's lines are judged by before
+ * they light (`placed/foldPlacedRefusedLines.ts`). The tool's own preview
+ * asks through `FoldSession.analyse`, which keeps one line's at a time.
+ */
+export function foldAnalyseQuery(op: FoldEngineOp, choices?: FoldChoices): FoldStateCall<FoldEngineOutcome<FoldAnalysed>> {
+  return analysisQueries(foldStepInputKey({ op, choices }), () => (engine, state) => engine.analyse(state, op, choices));
 }
 
 const landmarkQueries = argumentQueries<FoldLandmarks | null>();

@@ -90,6 +90,14 @@ export interface FoldPaneSpreadMap {
    */
   offPaper?(drawn: Point): Point | null;
   /**
+   * Where the pane draws a point given in the scene frame, the inverse of
+   * {@link offPaper}: a pick known only by its scene point (a free line's
+   * end clicked off the paper) is drawn there. Absent where the pane draws
+   * the scene frame as it is (a flat state); on a 3D state the scene frame is
+   * a plane's, and null is a point behind the eye.
+   */
+  fromScene?(point: Point): Point | null;
+  /**
    * The pane draws the paper in perspective (a 3D state): a point half way
    * along a line is not drawn half way between the line's drawn ends.
    */

@@ -11,12 +11,13 @@
  * Pure: no React, no store, no engine.
  */
 import type { Point } from '../../../lib/geometry';
-import type { FillGeometry } from '../../../cp-workspace/renderer/types';
+import type { FillGeometry, Rgba } from '../../../cp-workspace/renderer/types';
 import { FOLDED_3D_FACE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
 import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import type { FoldModelLine } from '../../document/foldSequenceDocument';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import { lineAcrossPaper } from '../../tools/foldStepBuilder';
+import type { FoldPaneSpreadMap } from '../foldPaneSpreadMap';
 import type { FoldPickIndex } from '../foldPicking';
 
 /** How far paper of other planes is mixed toward the pane's ground once a plane is picked: a little. */
@@ -75,6 +76,46 @@ export function foldPlacedFill(fill: FillGeometry | null, toPane: ((point: Point
     count: keep.length * 3,
     ...(fill.depth ? { depth: pick(fill.depth, 1) } : {}),
   };
+}
+
+/**
+ * The creases a refused fold names as holding its paper, on each pane ("Held
+ * paper": "the crease that holds the paper is marked"): on the crease
+ * pattern where they lie on the sheet, on the 3D picture where `map` draws
+ * their ends. A crease the map cannot place is left off the picture.
+ */
+export function foldPlacedHeldLines(
+  scene: Pick<FoldPlacedScene, 'creases'> | null,
+  edges: readonly number[] | undefined,
+  map: FoldPaneSpreadMap | null
+): { folded: [Point, Point][]; creasePattern: [Point, Point][] } {
+  const folded: [Point, Point][] = [];
+  const creasePattern: [Point, Point][] = [];
+  if (!scene || !edges?.length) return { folded, creasePattern };
+  const held = new Set(edges);
+  for (const crease of scene.creases) {
+    if (!held.has(crease.id)) continue;
+    creasePattern.push([{ x: crease.from.x, y: crease.from.y }, { x: crease.to.x, y: crease.to.y }]);
+    const a = map?.sheet([crease.from.x, crease.from.y]) ?? null;
+    const b = map?.sheet([crease.to.x, crease.to.y]) ?? null;
+    if (a && b) folded.push([a, b]);
+  }
+  return { folded, creasePattern };
+}
+
+/** How strongly the faces a refusal names are inked over their paper on the picture: the flat painter's refused tint. */
+export const FOLD_REFUSED_MIX = 0.32;
+
+/**
+ * The faces a refused fold names (by id, as the engine names them) inked in
+ * `danger` on the 3D picture, as the flat painter inks them over a flat
+ * state's paper (`refusedFaceInks`). Null for none.
+ */
+export function foldPlacedRefusedFills(scene: FoldPlacedScene | null, faces: readonly number[] | undefined, danger: Rgba | null): SpatialFaceFills | null {
+  if (!scene || !faces?.length || !danger) return null;
+  const named = new Set(faces);
+  const drawn = scene.spatial.face_ids.flatMap((id, face) => (named.has(id) ? [face] : []));
+  return drawn.length > 0 ? [{ faces: drawn, color: [danger[0], danger[1], danger[2]], mix: FOLD_REFUSED_MIX }] : null;
 }
 
 /** `#rrggbb` as 0..1 channels. */

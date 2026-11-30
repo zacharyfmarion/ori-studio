@@ -40,6 +40,7 @@ import {
   type FoldPick,
   type FoldPickIndex,
   type FoldPickPlaced,
+  type FoldSegmentPick,
 } from '../foldPicking';
 import type { FoldPlacedMap } from './foldPlacedMap';
 import { foldPlaneScene } from './foldPlaneScene';
@@ -53,6 +54,13 @@ export interface FoldPlacedPicking {
    * are in.
    */
   index(plane: number, from?: FoldPickPlaced): FoldPickIndex | null;
+  /**
+   * Whether the engine refuses the fold along a line picked on `plane` both
+   * ways (`foldPlacedRefusedLines.ts`): such a line is not offered. Absent
+   * while no line a click takes is its fold line (only Existing crease mode
+   * judges lines).
+   */
+  refuses?(plane: number, line: FoldSegmentPick): boolean;
 }
 
 /**
@@ -64,9 +72,12 @@ export interface FoldPlacedPicking {
  */
 export function foldPlacedPlaneMap(map: FoldPlacedMap, plane: number, frame: FoldPlaneFrame, scene: FoldScene): FoldPaneSpreadMap {
   const sheet = (point: SheetPoint) => map.sheetIn(plane, point) ?? map.sheet(point);
+  const fromScene = (point: Point) => map.fromPlane(frame, point);
   return {
     sheet,
-    segment: (ends, [a, b]) => [sheet(ends[0]) ?? a, sheet(ends[1]) ?? b],
+    // An end on no paper of the plane is drawn where the plane's frame has it (behind the eye, as it is: the pane cannot draw it).
+    segment: (ends, [a, b]) => [sheet(ends[0]) ?? fromScene(a) ?? a, sheet(ends[1]) ?? fromScene(b) ?? b],
+    fromScene,
     under: (drawn) => {
       const paper = map.paperAt(drawn);
       const transform = paper && paper.plane === plane ? scene.face_transforms[paper.face] : undefined;
@@ -187,13 +198,33 @@ export function foldPlacedPlaneIndex(
   };
 }
 
-/** The plane a click at `at` on `pane` picks on: the first pick's, or that of the paper under the point. */
-export function foldPlacedPlaneAt(map: FoldPlacedMap, pane: FoldPaneId, at: Point, picks: readonly FoldPick[]): number | null {
+/** The directions a point off the paper looks for paper in, within its reach: eight round it. */
+const AROUND = Array.from({ length: 8 }, (_, k) => ({ x: Math.cos((k * Math.PI) / 4), y: Math.sin((k * Math.PI) / 4) }));
+
+/**
+ * The plane a click at `at` on `pane` picks on: the first pick's, or that of
+ * the paper under the point — on the folded pane the frontmost, on the
+ * crease-pattern pane the face holding it. Just off the paper, the nearest
+ * paper within `reach` (the pane's frame), so a target on the paper's outline
+ * snaps from all round it, as a flat state's does.
+ */
+export function foldPlacedPlaneAt(map: FoldPlacedMap, pane: FoldPaneId, at: Point, picks: readonly FoldPick[], reach = 0): number | null {
   const fixed = picks[0]?.placed?.plane;
   if (fixed !== undefined) return fixed;
-  if (pane === 'folded') return map.paperAt(at)?.plane ?? null;
-  const [face] = map.facesAt([at.x, at.y]);
-  return face === undefined ? null : map.planeOf(face);
+  const planeAt = (point: Point): number | null => {
+    if (pane === 'folded') return map.paperAt(point)?.plane ?? null;
+    const [face] = map.facesAt([point.x, point.y]);
+    return face === undefined ? null : map.planeOf(face);
+  };
+  const under = planeAt(at);
+  if (under !== null || !(reach > 0)) return under;
+  for (const share of [0.5, 1]) {
+    for (const direction of AROUND) {
+      const plane = planeAt({ x: at.x + direction.x * reach * share, y: at.y + direction.y * reach * share });
+      if (plane !== null) return plane;
+    }
+  }
+  return null;
 }
 
 /** A sheet point a pick names: its point, a line's middle, a free point's paper. */
@@ -240,11 +271,35 @@ export function foldPlacedHitIndex(
   picking: FoldPlacedPicking,
   pane: FoldPaneId,
   at: Point,
-  picks: readonly FoldPick[]
+  picks: readonly FoldPick[],
+  reach = 0
 ): { index: FoldPickIndex; plane: number } | null {
-  const plane = foldPlacedPlaneAt(picking.map, pane, at, picks);
+  const plane = foldPlacedPlaneAt(picking.map, pane, at, picks, reach);
   const index = plane === null ? null : picking.index(plane, picks[0]?.placed);
   return index && plane !== null ? { index, plane } : null;
+}
+
+/**
+ * What a click at `at` on `pane` takes on a 3D state: what `resolve` finds
+ * in a plane's index — the first pick's plane, or the paper's under the
+ * point (just off the paper, within `reach`) — a line the engine refuses
+ * taken away (it never lights), and its pick carrying where it was made.
+ */
+export function foldPlacedHitTest(
+  picking: FoldPlacedPicking,
+  pane: FoldPaneId,
+  at: Point,
+  picks: readonly FoldPick[],
+  reach: number,
+  resolve: (index: FoldPickIndex) => FoldHit | null
+): FoldHit | null {
+  const found = foldPlacedHitIndex(picking, pane, at, picks, reach);
+  const hit = found ? resolve(found.index) : null;
+  if (!found || !hit) return null;
+  const refused = hit.pick?.kind === 'segment' && picking.refuses?.(found.plane, hit.pick) === true;
+  const placed = foldPlacedHit(picking.map, found.index, found.plane, refused ? { ...hit, pick: null } : hit, at);
+  // The first pick names the fold's plane and reads its letter: one that cannot say where it was made (a free end off the paper) takes nothing.
+  return picks.length === 0 && placed.pick && !placed.pick.placed ? { ...placed, pick: null } : placed;
 }
 
 /**
