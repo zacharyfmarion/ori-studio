@@ -539,7 +539,16 @@ impl Placed<'_> {
 /// Realise `parts` on the poses derived for them, Edit's plane of each face
 /// beside, and test it.
 pub fn realise(parts: &SpatialParts, poses: &[Pose], edit_planes: &[usize]) -> Realised {
-    let bars = Bars::DEFAULT;
+    realise_with(parts, poses, edit_planes, Bars::DEFAULT)
+}
+
+/// [`realise`] at `bars`.
+pub fn realise_with(
+    parts: &SpatialParts,
+    poses: &[Pose],
+    edit_planes: &[usize],
+    bars: Bars,
+) -> Realised {
     let nf = parts.faces.len();
     let mut out = Realised::default();
     let rings: Vec<Vec<Vec3>> = (0..nf)

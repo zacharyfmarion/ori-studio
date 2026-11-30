@@ -24,6 +24,8 @@ use crate::thick::{self, add, cross, dot, scale, sub};
 
 pub use Letter::{Mountain, Valley};
 
+pub mod strip_chain;
+
 pub fn square() -> State {
     State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"))
 }

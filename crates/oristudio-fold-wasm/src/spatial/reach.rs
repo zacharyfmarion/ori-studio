@@ -178,7 +178,7 @@ fn line_reach(
         ),
         StateRef::Spatial(spatial) => (
             FoldParent::Spatial(spatial),
-            placed_fold(spatial, &located, letter)?,
+            placed_fold(spatial, &located, letter, choices.root.as_ref())?,
         ),
     };
     let reach = parent.reach(&fold);

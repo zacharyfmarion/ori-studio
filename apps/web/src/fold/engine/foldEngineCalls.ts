@@ -89,7 +89,7 @@ export function requireObject<T>(name: string, value: T): T {
   return value;
 }
 
-function requireChoices(choices: FoldChoices | undefined): FoldChoices | undefined {
+export function requireChoices(choices: FoldChoices | undefined): FoldChoices | undefined {
   return choices === undefined ? undefined : requireObject('choices', choices);
 }
 
@@ -104,7 +104,7 @@ export function requirePoint<T extends readonly [number, number]>(name: string, 
   return value;
 }
 
-function requireSide(value: FoldSide): FoldSide {
+export function requireSide(value: FoldSide): FoldSide {
   if (value !== 'positive' && value !== 'negative') {
     throw invalidInput(`side must be 'positive' or 'negative', got ${String(value)}`);
   }

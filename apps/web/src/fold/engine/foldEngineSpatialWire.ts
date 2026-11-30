@@ -15,6 +15,7 @@
  */
 
 import type { OristudioCpFolded3dAuxLines, OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
+import type { FoldPaperSide } from '../document/foldSequenceDocument';
 // Types only: `foldEngineWire.ts` imports this module's lists, so nothing here runs from it.
 import type { FoldReport } from './foldEngineWire';
 
@@ -136,6 +137,39 @@ export interface FoldSpatialScene {
 
 /** A point or direction in Fold's model frame, `[x, y, z]`. */
 export type FoldVec3 = [number, number, number];
+
+/** A plane's frame in Fold's model frame: a plane point `[x, y]` lies at `origin + x·u + y·v`, and `up` is `u × v`. */
+export interface FoldPlaneFrame {
+  origin: FoldVec3;
+  u: FoldVec3;
+  v: FoldVec3;
+  up: FoldVec3;
+}
+
+/**
+ * Where a 3D parent's analysis is read (`Analysed::spatial`): the plane of
+ * the op's reference face, whose frame the analysis's line is in, and the
+ * faces off that plane that move with the fold (every face that moves is in
+ * the analysis's `moving`).
+ */
+export interface FoldPlaneAnalysed {
+  plane: number;
+  frame: FoldPlaneFrame;
+  carried: number[];
+}
+
+/**
+ * How a 3D parent's picture or section is drawn (`PlaneSeen`): the plane,
+ * its frame, the side of the reference face it is seen from, and whether
+ * that side turns the plane over, so that a point `[x, y]` of the answer is
+ * the plane's point `[−x, y]`.
+ */
+export interface FoldPlaneSeen {
+  plane: number;
+  frame: FoldPlaneFrame;
+  seen: FoldPaperSide;
+  flipped: boolean;
+}
 
 /** A hinge a 3D fold turned: its crease in the landed state, and its signed angle before and after, in 1e-7° units, valley positive. */
 export interface FoldHinge {

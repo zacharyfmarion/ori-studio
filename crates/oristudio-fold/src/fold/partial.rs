@@ -131,7 +131,7 @@ pub(crate) fn extent_along<L: Layers>(
 /// Whether the sheet point lies on paper of the state that `layers` do not
 /// hold (boundaries included): one plane of a 3D state's other paper. Never
 /// on a flat state, which holds every face.
-fn off_the_layers<L: Layers>(layers: &L, point: Point) -> bool {
+pub(crate) fn off_the_layers<L: Layers>(layers: &L, point: Point) -> bool {
     (0..layers.faces().len()).any(|f| !layers.contains(f) && holds(&layers.sheet_polygon(f), point))
 }
 

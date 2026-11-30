@@ -13,9 +13,12 @@
 //! - Turn over and Rotate turn a 3D state's home camera;
 //! - what needs flat paper refuses a 3D parent as `placed_parent`, a refusal
 //!   or, for a plain-value query, thrown: the compound tools, Adjust order,
-//!   a compound fold's order chooser, the flat landmarks and every tool's
-//!   query (a precrease and a plane's landmarks are `spatial_precrease.rs`'s,
-//!   a plain fold's order chooser on a 3D parent `spatial_placements.rs`'s);
+//!   a compound fold's order chooser and its queries, the flat landmarks,
+//!   the model-frame section and axiom candidates (a precrease and a plane's
+//!   landmarks are `spatial_precrease.rs`'s, a plain fold's order chooser on
+//!   a 3D parent `spatial_placements.rs`'s, a plain fold's analysis,
+//!   picture, depth picks, a plane's section and axiom candidates
+//!   `spatial_queries.rs`'s);
 //! - a refused 3D fold carries its own fixes: a stop that lies flat off the
 //!   table is offered only with `up`, and a fold that stands turns the other
 //!   way as far back, to 2ρ − target; what each fix stores lands;
@@ -362,10 +365,6 @@ fn what_needs_flat_paper_refuses_a_3d_parent() {
     let mut bridge = Bridge::new();
     let (_, raised) = raised(&mut bridge);
     let line = json!({ "via": "free", "through": [[0.0, 0.25], [1.0, 0.25]] });
-    let axiom = json!({
-        "via": "axiom", "axiom": 1,
-        "inputs": [{ "kind": "point", "at": [0.0, 0.25] }, { "kind": "point", "at": [0.4, 0.25] }]
-    });
     for (step, named) in [
         // Spelled for flat paper: as seen, which 3D paper has not.
         (
@@ -377,10 +376,6 @@ fn what_needs_flat_paper_refuses_a_3d_parent() {
             "inside-reverse",
         ),
         (
-            json!({ "kind": "mountain", "line": axiom, "moving": [0.25, 0.1], "seed": { "scope": "all" }, "on": [0.25, 0.1] }),
-            "mountain",
-        ),
-        (
             json!({ "kind": "unfold", "crease": [0.5, 0.5], "direction": "valley", "seed": { "scope": "all" } }),
             "unfold",
         ),
@@ -388,20 +383,33 @@ fn what_needs_flat_paper_refuses_a_3d_parent() {
         let refusal = match bridge.apply(raised, &op(step.clone()), &Choices::default()) {
             Ok(Outcome::Refused(r)) => json_of(&r),
             Ok(Outcome::Ok(_)) => panic!("{step} landed"),
-            // An axiom line's root is a stored choice.
             Err(e) => panic!("{step}: {e}"),
         };
         assert_eq!(refusal["refusal"]["code"], json!("placed_parent"), "{step}");
         assert_eq!(refusal["refusal"]["op"], json!(named), "{step}");
     }
-    // The tools' queries refuse too; a plain-value one throws.
-    let valley = op(book("valley", json!({ "on": [0.25, 0.5] })));
-    let analysed = json_of(
-        &bridge
-            .analyse(raised, &valley, &Choices::default())
-            .unwrap_or_else(|e| panic!("{e}")),
+    // An axiom line reads its plane's (`spatial_queries.rs`): its root is a
+    // stored choice, which this step has not.
+    let axiom = json!({
+        "kind": "mountain",
+        "line": {
+            "via": "axiom", "axiom": 1,
+            "inputs": [{ "kind": "point", "at": [0.0, 0.25] }, { "kind": "point", "at": [0.4, 0.25] }]
+        },
+        "moving": [0.25, 0.1],
+        "seed": { "scope": "all" },
+        "on": [0.25, 0.1]
+    });
+    let refusal = match bridge.apply(raised, &op(axiom.clone()), &Choices::default()) {
+        Ok(Outcome::Refused(r)) => json_of(&r),
+        other => panic!("{axiom}: landed {}", other.is_ok()),
+    };
+    assert_eq!(
+        refusal["refusal"]["code"],
+        json!("root_missing"),
+        "{refusal}"
     );
-    assert_eq!(analysed["refusal"]["code"], json!("placed_parent"));
+    // A plain-value query of flat paper throws.
     let thrown = bridge.landmarks(raised, &[]).err();
     assert_eq!(
         thrown.as_ref().map(BridgeError::code),
@@ -417,12 +425,15 @@ fn what_needs_flat_paper_refuses_a_3d_parent() {
     assert!(bridge.default_pinch_length(raised).is_ok());
 }
 
-/// Adjust order, a compound fold's order chooser and the tools' queries
-/// need flat paper (D6): each refuses a 3D parent as `placed_parent`,
-/// naming what asked, and a call answering a plain value throws it. A plain
-/// fold's order chooser runs on a 3D parent (`spatial_placements.rs`).
+/// Adjust order, a compound fold's order chooser and its queries need flat
+/// paper (D6): each refuses a 3D parent as `placed_parent`, naming what
+/// asked, and a call answering a plain value throws it; so do the
+/// model-frame section and axiom candidates, which name no plane. A plain
+/// fold's order chooser runs on a 3D parent (`spatial_placements.rs`), and
+/// its analysis, picture and depth picks answer there
+/// (`spatial_queries.rs`).
 #[test]
-fn adjust_order_the_order_chooser_and_the_tools_queries_refuse_a_3d_parent() {
+fn adjust_order_and_a_compound_folds_chooser_and_queries_refuse_a_3d_parent() {
     let mut bridge = Bridge::new();
     let (sheet, raised) = raised(&mut bridge);
     let none = Choices::default();
@@ -459,9 +470,6 @@ fn adjust_order_the_order_chooser_and_the_tools_queries_refuse_a_3d_parent() {
 
     // The order chooser: a compound fold's orders.
     let line = json!({ "via": "free", "through": [[0.0, 0.25], [1.0, 0.25]] });
-    let valley = op(
-        json!({ "kind": "valley", "line": line, "moving": [0.25, 0.1], "seed": { "scope": "all" }, "on": [0.25, 0.1] }),
-    );
     let reverse = op(
         json!({ "kind": "inside-reverse", "line": line, "moving": [0.25, 0.1], "seed": { "scope": "all" } }),
     );
@@ -484,18 +492,27 @@ fn adjust_order_the_order_chooser_and_the_tools_queries_refuse_a_3d_parent() {
         ),
         "inside-reverse",
     );
-    placed(
-        answered(bridge.action(raised, &valley, &none).map(|a| json_of(&a))),
-        "valley",
+    // A plain fold's analysis, picture and depth picks answer on the plane
+    // of its reference face (`spatial_queries.rs`), its line's anchors on
+    // that plane's paper (the table's, x < 0.5), parallel to the hinge so
+    // nothing holds it.
+    let table = json!({ "via": "free", "through": [[0.25, 0.0], [0.25, 1.0]] });
+    let valley = op(
+        json!({ "kind": "valley", "line": table, "moving": [0.1, 0.5], "seed": { "scope": "all" }, "on": [0.1, 0.5] }),
     );
-    placed(
+    for answer in [
+        answered(bridge.analyse(raised, &valley, &none).map(|a| json_of(&a))),
+        answered(bridge.action(raised, &valley, &none).map(|a| json_of(&a))),
         answered(
             bridge
-                .depth_choices(raised, &valley, &none, [0.25, 0.1])
+                .depth_choices(raised, &valley, &none, [0.1, 0.5])
                 .map(|a| json_of(&a)),
         ),
-        "valley",
-    );
+    ] {
+        assert_eq!(answer["status"], json!("ok"), "{answer}");
+    }
+    // The model-frame section and axiom candidates read no plane: theirs are
+    // `plane_cross_section` and `plane_axiom_candidates`.
     let model = Line::new([0.0, 1.0], 0.25).unwrap_or_else(|| panic!("a line"));
     placed(
         answered(

@@ -321,7 +321,8 @@ impl Bridge {
                         "placement needs a plain fold".into(),
                     ));
                 };
-                let fold = match settle(crate::spatial::placed_fold(parent, plain, letter))? {
+                let root = choices.root.as_ref();
+                let fold = match settle(crate::spatial::placed_fold(parent, plain, letter, root))? {
                     Ok(fold) => fold,
                     Err(refused) => return Ok(Outcome::Refused(refused)),
                 };
