@@ -27,7 +27,7 @@ use oristudio_geometry::Line;
 use crate::canonical::canonical_keys;
 use crate::compound::{CompoundLanded, asks_its_own};
 use crate::joins::section_joins;
-use crate::partial::{mark, partial_extent};
+use crate::partial::{chosen_depth_choices, mark, special};
 use crate::resolve::{Rejection, Resolved, axiom_of, finite_point, model_line, resolve};
 use crate::wire::{
     Acted, Analysed, Applied, BridgeError, Candidates, Choices, CreaseCounts, DepthChosen, Fix,
@@ -119,9 +119,10 @@ impl Bridge {
         choices: &Choices,
     ) -> Result<Outcome<Analysed>, BridgeError> {
         let parent = self.state(state)?;
-        // A partial precrease answers with what it would mark (`partial`).
-        if let Some(extent) = partial_extent(op)? {
-            return Ok(mark(parent, op, choices, &extent)?
+        // A partial precrease, or one through chosen layers, answers with
+        // what it would crease (`partial`).
+        if let Some(special) = special(op)? {
+            return Ok(mark(parent, op, choices, &special)?
                 .map(|folded| Analysed {
                     analysis: folded.report.analysis,
                 })
@@ -143,9 +144,10 @@ impl Bridge {
         choices: &Choices,
     ) -> Result<Outcome<Acted>, BridgeError> {
         let parent = self.state(state)?;
-        // A partial precrease pictures its extent only (`partial`).
-        if let Some(extent) = partial_extent(op)? {
-            return Ok(mark(parent, op, choices, &extent)?
+        // A partial precrease pictures its extent only, one through chosen
+        // layers those layers only (`partial`).
+        if let Some(special) = special(op)? {
+            return Ok(mark(parent, op, choices, &special)?
                 .and_then(|folded| {
                     folded
                         .action(parent, ActionKind::Precrease)
@@ -181,6 +183,10 @@ impl Bridge {
     ) -> Result<Outcome<DepthChosen>, BridgeError> {
         let parent = self.state(state)?;
         finite_point("at", at)?;
+        // A precrease through chosen layers: the layers each depth creases.
+        if let Some(chosen) = chosen_depth_choices(parent, op, choices, at)? {
+            return Ok(chosen.map(|choices| DepthChosen { choices }).into());
+        }
         let plain = match settle(resolve(parent, op, choices))? {
             Ok(resolved) => resolved.plain(parent).ok_or_else(|| no_plain_fold(op))?,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
@@ -253,10 +259,10 @@ impl Bridge {
             parent: state,
             kind,
         };
-        // A partial precrease lands crease marks, held as a fold
-        // (`partial`).
-        if let Some(extent) = partial_extent(op)? {
-            return Ok(match mark(parent, op, choices, &extent)? {
+        // A partial precrease lands crease marks, one through chosen layers
+        // creases them alone; each is held as a fold (`partial`).
+        if let Some(special) = special(op)? {
+            return Ok(match mark(parent, op, choices, &special)? {
                 Ok(folded) => Outcome::Ok(self.hold_step(fold(folded, ActionKind::Precrease))),
                 Err(refusal) => Outcome::Refused(refusal),
             });

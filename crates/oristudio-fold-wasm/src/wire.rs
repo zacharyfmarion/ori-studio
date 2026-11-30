@@ -238,13 +238,33 @@ pub struct AlongLine {
 
 /// A precrease (`FoldPrecreaseOp`): a fold along a line's fields and, for a
 /// partial precrease, the stretch of the line it creases. Without `extent`
-/// it is the whole line.
+/// it is the whole line. With `layers: 'chosen'` it creases only the layers
+/// its seed names and those the line joins to them
+/// (`oristudio_fold::State::precrease_chosen`); without it, every layer a
+/// fold of the seed carries.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PrecreaseOp {
     #[serde(flatten)]
     pub along: AlongLine,
     #[serde(default)]
     pub extent: Option<ExtentInput>,
+    #[serde(default)]
+    pub layers: Option<PrecreaseLayers>,
+}
+
+/// Which layers a precrease creases (`FoldPrecreaseOp.layers`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrecreaseLayers {
+    /// The layers the seed names, and those the line joins to them.
+    Chosen,
+}
+
+impl PrecreaseOp {
+    /// Whether it creases only the layers its seed chooses.
+    pub fn chosen(&self) -> bool {
+        self.layers == Some(PrecreaseLayers::Chosen)
+    }
 }
 
 /// `FoldPrecreaseExtent`: a segment between two points of the line, or a
@@ -623,6 +643,9 @@ impl From<BridgeRefusal> for Refusal {
 pub enum Fix {
     /// Include these flaps, which the closure would move anyway.
     IncludeFlaps { flaps: Vec<usize> },
+    /// Choose these layers too, which the line joins to the chosen ones:
+    /// one sheet point on each, to add to the seed's points.
+    IncludeLayers { at: Vec<Point> },
     /// The same fold the other way is valid.
     OppositeDirection,
     /// Everything would move: pick one of these flaps to fold.
@@ -657,6 +680,7 @@ impl From<EngineFix> for Fix {
     fn from(fix: EngineFix) -> Fix {
         match fix {
             EngineFix::IncludeFlaps { flaps } => Fix::IncludeFlaps { flaps },
+            EngineFix::IncludeLayers { at } => Fix::IncludeLayers { at },
             EngineFix::OppositeDirection => Fix::OppositeDirection,
             EngineFix::PickFlap { flaps } => Fix::PickFlap { flaps },
             EngineFix::UseLine { line, side } => Fix::UseLine {

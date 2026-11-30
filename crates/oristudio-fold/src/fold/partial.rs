@@ -31,7 +31,7 @@
 
 use crate::crease_marks::{self, CreaseMark, Extent};
 use crate::fold::section::clip_line;
-use crate::fold::{FoldReport, Folded, Placement, PlainFold, ResolvedSeed, closure::Analysis};
+use crate::fold::{FoldAnalysis, FoldReport, Folded, Placement, PlainFold, ResolvedSeed};
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{CreaseKind, Letter};
 use crate::refusal::{FoldRefusal, Refused};
@@ -65,14 +65,40 @@ impl State {
         let (line, _) = analysis.axis().line_and_side();
         let [t0, t1] = self.extent_along(&line, extent)?;
         let step = self.step() + 1;
-        let marks = self.marks_within(&analysis, &line, [t0, t1], step)?;
-        let state = super::partial_existing::land(self, marks, step)?;
+        // The faces the whole precrease would split: in U, with a vertex on
+        // either side of ℓ.
+        let split: Vec<bool> = (0..analysis.moving.len())
+            .map(|f| analysis.moving[f] && analysis.has_stationary[f])
+            .collect();
+        let marks = self.marks_within(
+            &analysis.classified.classes,
+            analysis.direction,
+            &split,
+            Some(&analysis.moving),
+            &line,
+            [t0, t1],
+            step,
+        )?;
         let public = self.public_analysis(&analysis);
+        self.marked(marks, public, &line, [t0, t1], step)
+    }
+
+    /// The partial precrease that lands `marks` as step `step`, its analysis
+    /// `analysis`, along `[t0, t1]` of `line`.
+    pub(super) fn marked(
+        &self,
+        marks: Vec<CreaseMark>,
+        analysis: FoldAnalysis,
+        line: &Line,
+        [t0, t1]: [f64; 2],
+        step: u32,
+    ) -> Result<Folded, Refused> {
+        let state = super::partial_existing::land(self, marks, step)?;
         Ok(Folded {
             state,
             report: FoldReport {
-                moving_faces: public.moving.clone(),
-                analysis: public,
+                moving_faces: analysis.moving.clone(),
+                analysis,
                 created: Vec::new(),
                 unfolded: Vec::new(),
                 refolded: Vec::new(),
@@ -84,7 +110,7 @@ impl State {
 
     /// The extent as an interval of `line`'s parameter (see the module
     /// docs).
-    fn extent_along(&self, line: &Line, extent: &Extent) -> Result<[f64; 2], Refused> {
+    pub(super) fn extent_along(&self, line: &Line, extent: &Extent) -> Result<[f64; 2], Refused> {
         let along = |point: Point| -> Result<f64, Refused> {
             self.resolve_point(point)
                 .map(|image| line.parameter(image))
@@ -110,23 +136,30 @@ impl State {
         Ok([lo, hi])
     }
 
-    /// The marks the faces of U that ℓ crosses get within `[t0, t1]` of
-    /// `line`, merged; refused when the extent holds no paper, or none of
-    /// U's.
-    fn marks_within(
+    /// The marks the faces `split` marks (by position; each crossed by ℓ)
+    /// get within `[t0, t1]` of `line`, merged, with the letter a fold in
+    /// `direction` (the model frame's) would leave; refused when the extent
+    /// holds no paper, or none of theirs. `moving` (U, by position) lets the
+    /// flat creases along ℓ that a full fold would refold take part; none
+    /// leaves them as they are.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn marks_within(
         &self,
-        analysis: &Analysis,
+        classes: &[i8],
+        direction: Direction,
+        split: &[bool],
+        moving: Option<&[bool]>,
         line: &Line,
         [t0, t1]: [f64; 2],
         step: u32,
     ) -> Result<Vec<CreaseMark>, Refused> {
         let geometry = self.geometry();
-        let (origin, direction) = (line.foot(), line.direction());
-        let valley = analysis.direction == Direction::Valley;
+        let (origin, along) = (line.foot(), line.direction());
+        let valley = direction == Direction::Valley;
         let mut paper: Vec<[f64; 2]> = Vec::new();
         let mut pieces: Vec<CreaseMark> = Vec::new();
         for (f, image) in geometry.images.iter().enumerate() {
-            let Some([lo, hi]) = clip_line(image, origin, direction, 0.0) else {
+            let Some([lo, hi]) = clip_line(image, origin, along, 0.0) else {
                 continue;
             };
             let (lo, hi) = (lo.max(t0), hi.min(t1));
@@ -134,9 +167,7 @@ impl State {
                 continue;
             }
             paper.push([lo, hi]);
-            // The faces the whole precrease would split: in U, with a vertex
-            // on either side of ℓ.
-            if !(analysis.moving[f] && analysis.has_stationary[f]) {
+            if !split[f] {
                 continue;
             }
             let t = geometry.isometries[f];
@@ -159,18 +190,18 @@ impl State {
         // face straddles the line. It participates exactly when a full fold
         // would refold it: one incident face moves and the other stays.
         for (k, crease) in self.creases().iter().enumerate() {
+            let Some(moving) = moving else {
+                break;
+            };
             if !matches!(crease.kind, CreaseKind::Flat(_))
-                || !crease
-                    .vertices
-                    .iter()
-                    .all(|v| analysis.classified.classes[v.index()] == 0)
+                || !crease.vertices.iter().all(|v| classes[v.index()] == 0)
             {
                 continue;
             }
             let [f, g] = self.topology().crease_faces[k].as_slice() else {
                 continue;
             };
-            if analysis.moving[*f] == analysis.moving[*g] {
+            if moving[*f] == moving[*g] {
                 continue;
             }
             let [a, b] = crease

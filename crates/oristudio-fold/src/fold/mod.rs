@@ -16,7 +16,10 @@
 //! ([`State::crease_line`]), the flap picked by a seed; turning over and
 //! rotating change the view. A precrease of part of its line — a segment or
 //! a pinch — goes through the same analysis and lands crease marks instead
-//! (`partial`, [`State::precrease_extent`]).
+//! (`partial`, [`State::precrease_extent`]). A precrease through chosen
+//! layers creases only the layers its seed names and those the paper joins
+//! to them on the line, whole or partial (`chosen`,
+//! [`State::precrease_chosen`]).
 //!
 //! # Inputs
 //!
@@ -26,6 +29,7 @@
 
 mod action;
 pub(crate) mod apply;
+mod chosen;
 pub(crate) mod closure;
 pub(crate) mod line;
 mod partial;

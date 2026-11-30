@@ -429,6 +429,20 @@ pub enum FoldRefusal {
     #[error("the extent crosses none of the layers the precrease goes through")]
     ExtentMissesLayers,
 
+    // --- A precrease through chosen layers (`crate::fold::chosen`) ------
+    /// A chosen layer, the one a seed's sheet point lies on, is not one the
+    /// line crosses within the extent: the line misses it there, or only
+    /// runs along it.
+    #[error("the layer at sheet point {point:?} does not cross the line within the extent")]
+    LayerNotCrossed { point: Point },
+    /// The chosen layers cannot be creased alone: the line crosses a fold or
+    /// a crease joining them to these faces, which must be creased with them.
+    /// Only under [`crate::ClosurePolicy::Refuse`]; otherwise they are.
+    #[error(
+        "the chosen layers can't be creased alone: the line crosses a fold joining them to faces {faces:?}"
+    )]
+    LayersJoined { faces: Vec<FaceId> },
+
     /// A defect, never the input's fault.
     #[error("internal error: {message}")]
     Internal { message: String },
@@ -530,6 +544,8 @@ impl FoldRefusal {
             FoldRefusal::ExtentTooShort { .. } => "extent_too_short",
             FoldRefusal::ExtentMissesPaper => "extent_misses_paper",
             FoldRefusal::ExtentMissesLayers => "extent_misses_layers",
+            FoldRefusal::LayerNotCrossed { .. } => "layer_not_crossed",
+            FoldRefusal::LayersJoined { .. } => "layers_joined",
             FoldRefusal::Internal { .. } => "internal",
         }
     }
@@ -579,7 +595,8 @@ impl FoldRefusal {
             | FoldRefusal::SinkNoAxis { faces }
             | FoldRefusal::SinkLineTilted { faces, .. }
             | FoldRefusal::SinkNoPocket { faces }
-            | FoldRefusal::UnsinkNotSunk { faces } => faces.clone(),
+            | FoldRefusal::UnsinkNotSunk { faces }
+            | FoldRefusal::LayersJoined { faces } => faces.clone(),
             FoldRefusal::ReverseTipNotFree { blocking, .. }
             | FoldRefusal::CrimpTipNotFree { blocking, .. } => blocking.clone(),
             FoldRefusal::TuckInfeasible { target, faces, .. } => {
@@ -660,6 +677,9 @@ pub struct Flap {
 pub enum Fix {
     /// Include these flaps, which the closure would move anyway.
     IncludeFlaps { flaps: Vec<usize> },
+    /// Choose these layers too, which the line joins to the chosen ones: one
+    /// sheet point on each, as a seed names a layer.
+    IncludeLayers { at: Vec<Point> },
     /// The same fold the other way is valid.
     OppositeDirection,
     /// Everything would move: pick one of these flaps to fold.
