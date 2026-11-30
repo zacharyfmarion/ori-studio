@@ -261,6 +261,20 @@ export interface Folded3dSkin {
   hingeGroups: readonly Folded3dHingeGroup[];
 }
 
+/**
+ * The kernel face each stretch of a mesh's face index buffer draws.
+ *
+ * Run `i` is indices `[start[i], start[i + 1])` and draws face `face[i]`;
+ * `start` carries the buffer's end as a final sentinel, so it is one longer
+ * than `face`. A run is where a draw list takes a slot — once in a skin, once
+ * in the translucent or undetermined run — merged with the run before it when
+ * that drew the same face. Every index is in exactly one run.
+ */
+export interface Folded3dFaceRuns {
+  start: Uint32Array;
+  face: Int32Array;
+}
+
 /** One run of hinge creases and the condition that admits it. */
 export interface Folded3dHingeGroup {
   /** The plane on the far side of the bend. */
@@ -318,6 +332,13 @@ export interface Folded3dMesh {
   /** Deepest `cell_stack` in this model. Reported, not used for placement. */
   maxStackDepth: number;
   slots: Folded3dMeshSlots;
+  /**
+   * Which kernel face each stretch of `topology.faceIndices` draws: the skins
+   * mesh's per-face fills split its draws by it (`skinsFaceFills.ts`), so a
+   * frame tints the faces a tool names. Absent on a spatial mesh, whose
+   * faces are its material ranges.
+   */
+  faceRuns?: Folded3dFaceRuns;
   /**
    * Two per plane that has any determined cell — see {@link Folded3dSkin}.
    * This is what an opaque figure draws.
@@ -694,6 +715,19 @@ export function folded3dMesh(
   const hingePartner: number[] = [];
   const hingeSide: number[] = [];
   const slotIndexStart: number[] = new Array<number>(slotCell.length).fill(0);
+  // Which face each stretch of `faceIndices` draws (`Folded3dFaceRuns`).
+  const runStart: number[] = [];
+  const runFace: number[] = [];
+  const appendTriangles = (slot: number): void => {
+    const triangles = slotTriangles[slot]!;
+    if (triangles.length === 0) return;
+    const face = slotFace[slot]!;
+    if (runFace[runFace.length - 1] !== face) {
+      runStart.push(faceIndices.length);
+      runFace.push(face);
+    }
+    for (const index of triangles) faceIndices.push(index);
+  };
 
   const appendCrease = (crease: SlotCrease): void => {
     edgeIndices.push(crease.a, crease.b);
@@ -709,12 +743,12 @@ export function folded3dMesh(
    */
   const appendSlot = (slot: number, record = false): void => {
     if (record) slotIndexStart[slot] = faceIndices.length;
-    for (const index of slotTriangles[slot]!) faceIndices.push(index);
+    appendTriangles(slot);
     for (const crease of slotCreases[slot]!) appendCrease(crease);
   };
 
   const appendSlotFaces = (slot: number): void => {
-    for (const index of slotTriangles[slot]!) faceIndices.push(index);
+    appendTriangles(slot);
   };
 
   const appendSlotCreases = (
@@ -868,6 +902,10 @@ export function folded3dMesh(
         depth: Int32Array.from(slotDepth),
         indexStart: Uint32Array.from(slotIndexStart),
         vertexStart: Uint32Array.from(slotVertexStart),
+      },
+      faceRuns: {
+        start: Uint32Array.from([...runStart, faceIndices.length]),
+        face: Int32Array.from(runFace),
       },
       skins,
       translucent: {

@@ -37,7 +37,7 @@ export function foldPlacedMesh(spatial: FoldSpatialScene): FoldPlacedMesh | null
   try {
     return { mesh: spatialRestMesh(render, spatialSource(render), aux), kind: 'material', kernel, centroid };
   } catch {
-    // A state the material path refuses (its budgets): the skins mesh draws it, untinted.
+    // A state the material path refuses (its budgets): the skins mesh draws it, with no spread.
   }
   const skins = folded3dMesh(render, aux);
   return skins.kind === 'mesh' ? { mesh: skins.mesh, kind: 'skins', kernel, centroid } : null;

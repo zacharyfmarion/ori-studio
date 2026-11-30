@@ -879,6 +879,29 @@ describe('useFoldPlacedPane', () => {
       context.mockRestore();
     });
 
+    it('lays the picks’ face fills over the skins fallback once its frame settles, as over the material mesh', () => {
+      const state = realState('hinge_90', 'skins');
+      const fills: SpatialFaceFills = [{ faces: [1], color: [0, 0, 0], mix: 0.35 }];
+      const { result } = render({ view: state.view, flat: null, faceFills: fills });
+      const setCamera = vi.fn();
+      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.onFrame(frameAt(400, 300)));
+      const layer = result.current!.layer!;
+      expect(layer.mesh).toBe(state.skins);
+      // No fills over a picture the picks cannot read yet.
+      expect(layer.fills).toBeNull();
+      (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+      const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
+      const camera = drawnCamera({ view: orbitView, center: layer.mesh.center, radius: layer.mesh.radius, width, height, principal }, width, height);
+      act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
+      expect(result.current!.settled).not.toBeNull();
+      // The runtime tints the skins by these faces (`skinsFaceFills.ts`), which the skins mesh's runs name.
+      expect(result.current!.layer!.fills).toBe(fills);
+      expect([...state.skins.faceRuns!.face]).toContain(1);
+      context.mockRestore();
+    });
+
     it('says a 3D state the skins fallback draws cannot spread, and asks for no solve', () => {
       const state = realState('hinge_90', 'skins');
       const { result } = render({ view: state.view, flat: null, spread: 1 });
