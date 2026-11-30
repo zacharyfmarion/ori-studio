@@ -33,6 +33,18 @@
 //! itself. Such a pair is left out. A witness in no face, a pair across two
 //! planes, or two pairs that order one pair of Edit's faces both ways is a
 //! [`GivenOrderError`]: the order does not describe these creases.
+//!
+//! # What a figure keeps
+//!
+//! The figure keeps the order it was given, so a project file reopened folds
+//! it with that order again. An order grows with the model, a witness per
+//! face and a triple per ordered pair, so it is kept the way the flat
+//! chosen-order record is (`apps/web/src/lib/layerOrder/layerOrderRecord.ts`):
+//! one compact JSON string on the snapshot's wire ([`text`]), which a project
+//! file that pretty-prints the figure writes on one line, within a budget,
+//! [`GIVEN_ORDER_MAX_BYTES`]. An order past it is refused before anything is
+//! measured ([`GivenOrderError::TooLarge`]): a figure that could not be saved
+//! as it is shown is not made.
 
 use std::collections::BTreeMap;
 
@@ -46,6 +58,11 @@ use crate::folding3d::planes::PlaneIndex;
 
 type Point = [f64; 2];
 
+/// The most a given order may be, as the compact JSON a figure keeps it in
+/// ([`Fold3dGivenOrder::encoded_len`]): the flat chosen-order record's budget,
+/// `LAYER_ORDER_RECORD_MAX_BYTES`, for the same reason. See the module docs.
+pub const GIVEN_ORDER_MAX_BYTES: usize = 1024 * 1024;
+
 /// A layer order given with the creases (see the module docs): FOLD
 /// `faceOrders` over faces named by witnesses.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -56,6 +73,61 @@ pub struct Fold3dGivenOrder {
     /// `(f, g, s)` over `faces`: `s = 1` when `f` lies on the side `g`'s
     /// front faces, `-1` when it lies on `g`'s back side.
     pub orders: Vec<(u32, u32, i8)>,
+}
+
+impl Fold3dGivenOrder {
+    /// The length in bytes of the order as a figure keeps it: its compact
+    /// JSON, the string [`text`] writes. Counted, not written. serde_json
+    /// writes these types without fail; were it ever to fail, the order could
+    /// not be kept, and it counts as past every budget.
+    pub fn encoded_len(&self) -> usize {
+        struct Count(usize);
+        impl std::io::Write for Count {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0 += bytes.len();
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut count = Count(0);
+        match serde_json::to_writer(&mut count, self) {
+            Ok(()) => count.0,
+            Err(_) => usize::MAX,
+        }
+    }
+}
+
+/// A snapshot's given order on the wire: one compact JSON string of
+/// [`Fold3dGivenOrder`], never the nested arrays, so a project file that
+/// pretty-prints the figure writes it on one line (see the module docs).
+pub(crate) mod text {
+    use serde::de::Error as _;
+    use serde::ser::Error as _;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    use super::Fold3dGivenOrder;
+
+    pub fn serialize<S: Serializer>(
+        order: &Option<Fold3dGivenOrder>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        match order {
+            Some(order) => {
+                serializer.serialize_some(&serde_json::to_string(order).map_err(S::Error::custom)?)
+            }
+            None => serializer.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Fold3dGivenOrder>, D::Error> {
+        Option::<String>::deserialize(deserializer)?
+            .map(|text| serde_json::from_str(&text).map_err(D::Error::custom))
+            .transpose()
+    }
 }
 
 /// Why a given order does not describe the creases folded. Each is the
@@ -76,6 +148,9 @@ pub enum GivenOrderError {
     AcrossPlanes { order: usize },
     /// Two orders put one pair of the figure's faces both ways.
     Contradiction { faces: [usize; 2] },
+    /// The order is too large for the figure to keep: its compact JSON is
+    /// `bytes` long, past `budget` ([`GIVEN_ORDER_MAX_BYTES`]).
+    TooLarge { bytes: usize, budget: usize },
 }
 
 impl std::fmt::Display for GivenOrderError {
@@ -99,6 +174,12 @@ impl std::fmt::Display for GivenOrderError {
                     f,
                     "faces {} and {} are ordered both ways",
                     faces[0], faces[1]
+                )
+            }
+            Self::TooLarge { bytes, budget } => {
+                write!(
+                    f,
+                    "the order is {bytes} bytes, past the {budget} a figure keeps"
                 )
             }
         }
@@ -177,6 +258,11 @@ fn locate(placement: &Placement3d, witnesses: &[Point]) -> Result<Vec<usize>, Gi
                 .collect()
         })
         .collect();
+    locate_in(&rings, witnesses)
+}
+
+/// [`locate`] over the unfolded rings themselves.
+fn locate_in(rings: &[Vec<Point>], witnesses: &[Point]) -> Result<Vec<usize>, GivenOrderError> {
     let boxes: Vec<[f64; 4]> = rings.iter().map(|ring| bounding_box(ring)).collect();
     witnesses
         .iter()
@@ -248,5 +334,50 @@ mod tests {
         assert!(!inside(&ring, [0.75, 0.75]));
         assert!(!inside(&ring, [1.5, 0.25]));
         assert_eq!(bounding_box(&ring), [0.0, 0.0, 1.0, 1.0]);
+    }
+
+    /// Each witness is found in the one face it lies in; a witness in two
+    /// faces (rings that overlap, which a placement never makes) or in none
+    /// is refused, naming it.
+    #[test]
+    fn a_witness_lies_in_exactly_one_face() {
+        let square = |x0: f64, y0: f64| {
+            vec![
+                [x0, y0],
+                [x0 + 1.0, y0],
+                [x0 + 1.0, y0 + 1.0],
+                [x0, y0 + 1.0],
+            ]
+        };
+        let side_by_side = [square(0.0, 0.0), square(1.0, 0.0)];
+        assert_eq!(
+            locate_in(&side_by_side, &[[0.5, 0.5], [1.5, 0.5], [0.25, 0.75]]),
+            Ok(vec![0, 1, 0])
+        );
+        assert_eq!(
+            locate_in(&side_by_side, &[[0.5, 0.5], [3.0, 0.5]]),
+            Err(GivenOrderError::NoFace {
+                witness: 1,
+                point: [3.0, 0.5]
+            })
+        );
+        let overlapping = [square(0.0, 0.0), square(0.5, 0.0)];
+        assert_eq!(
+            locate_in(&overlapping, &[[0.25, 0.5], [0.75, 0.5]]),
+            Err(GivenOrderError::TwoFaces { witness: 1 })
+        );
+    }
+
+    /// The budget counts the order's compact JSON, the string a snapshot
+    /// carries, byte for byte.
+    #[test]
+    fn the_encoded_length_is_the_kept_strings() {
+        let order = Fold3dGivenOrder {
+            faces: vec![[-133.333_333_333_333_34, 0.1], [2.0, 1e-7]],
+            orders: vec![(0, 1, 1), (1, 0, -1)],
+        };
+        let text = serde_json::to_string(&order).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(order.encoded_len(), text.len());
+        assert!(!text.contains(char::is_whitespace), "{text}");
     }
 }

@@ -96,9 +96,15 @@ pub struct Fold3dSnapshot {
     /// reopened from a file is folded with again, so it comes back showing the
     /// order it was saved with. Left out of the wire when there is none, so a
     /// searched figure's snapshot is what it always was. Unlike the rest of
-    /// this type it grows with the model: a witness per face and a triple per
-    /// ordered pair.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// this type it grows with the model, a witness per face and a triple per
+    /// ordered pair, so on the wire it is one compact JSON string
+    /// (`crate::folding3d::given`, "What a figure keeps"), within
+    /// [`crate::folding3d::GIVEN_ORDER_MAX_BYTES`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::folding3d::given::text"
+    )]
     pub given_order: Option<Fold3dGivenOrder>,
 }
 

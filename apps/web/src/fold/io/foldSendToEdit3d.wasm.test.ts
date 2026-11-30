@@ -157,7 +157,12 @@ describe.skipIf(!available)('Send to Edit of a 3D state, Fold to Edit, over both
         expect(given.status, name).toBe('placed');
         if (given.status !== 'placed') continue;
         expect(given.snapshot.verdict, name).toEqual({ verdict: 'folded' });
-        expect(given.snapshot.given_order, name).toEqual(order);
+        // Kept as one compact string, which reads back to the order sent: the
+        // project file pretty-prints the figure, and writes it on one line.
+        const kept = given.snapshot.given_order;
+        expect(typeof kept, name).toBe('string');
+        expect(JSON.parse(kept ?? 'null'), name).toEqual(order);
+        expect(JSON.stringify({ given_order: kept }, null, 2).split('\n'), name).toHaveLength(3);
         expect([given.snapshot.current_fold_case, given.snapshot.has_next_solution], name).toEqual([1, false]);
         expect(given.render.undetermined_cells, name).toBe(0);
         // Edit's own 3D fold of the same creases puts the faces in the same places.

@@ -984,9 +984,14 @@ export interface OristudioCpFolded3dSnapshot {
   /**
    * The layer order the figure was given with its creases rather than
    * searched for (a 3D Send to Edit from Fold), when it was: what a reopened
-   * figure is folded with again. Absent on a searched figure.
+   * figure is folded with again. Absent on a searched figure. One compact
+   * JSON string of an {@link OristudioCpFold3dGivenOrder}, never the nested
+   * arrays: it grows with the model, and the project file pretty-prints the
+   * figure. The kernel refuses an order past its budget (1 MiB, the flat
+   * layer order record's) as `fold_3d_given_order_too_large`, so a figure
+   * never holds one it could not save.
    */
-  given_order?: OristudioCpFold3dGivenOrder;
+  given_order?: string;
 }
 
 /**

@@ -27,7 +27,7 @@ use crate::folding::{
     folded_figure_snapshot_with_inputs, folding_estimate_to_case,
 };
 use crate::folding3d::aux_lines::Folded3dAuxLines;
-use crate::folding3d::given::Fold3dGivenOrder;
+use crate::folding3d::given::{Fold3dGivenOrder, GivenOrderError};
 use crate::folding3d::model::Folded3dRenderModel;
 use crate::folding3d::order::Advance;
 use crate::folding3d::session::{Fold3dSession, Fold3dSessionError};
@@ -1542,7 +1542,10 @@ impl CpSession {
     /// Edit of a 3D state, and such a figure folded again when it is reopened.
     /// Its own entry point, so Edit's own 3D fold and its search never see a
     /// given order. An order that does not fit the creases is thrown as
-    /// `fold_3d_given_order`; a refusal is a result, as for the search.
+    /// `fold_3d_given_order`, and one too large for the figure to keep
+    /// ([`crate::folding3d::GIVEN_ORDER_MAX_BYTES`]) as
+    /// `fold_3d_given_order_too_large`; a refusal is a result, as for the
+    /// search.
     pub fn folded_figure_fold_3d_with_order(
         &mut self,
         document_handle: u32,
@@ -1572,6 +1575,9 @@ impl CpSession {
             Err(error) if error.is_cancelled() => {
                 Err(EngineError::new(FOLD_CANCELLED_CODE, error.to_string()))
             }
+            Err(error @ Fold3dSessionError::Given(GivenOrderError::TooLarge { .. })) => Err(
+                EngineError::new("fold_3d_given_order_too_large", error.to_string()),
+            ),
             Err(error @ Fold3dSessionError::Given(_)) => {
                 Err(EngineError::new("fold_3d_given_order", error.to_string()))
             }

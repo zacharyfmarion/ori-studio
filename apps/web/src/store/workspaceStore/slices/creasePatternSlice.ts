@@ -181,6 +181,7 @@ import {
 } from '../../../engine/oristudioCpTypes';
 import type {
   OristudioCpDocumentSnapshot,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dRefusal,
   OristudioCpFolded3dSnapshot,
   OristudioCpFoldedFigureDisplayStyle,
@@ -2938,8 +2939,20 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
             return false;
           }
           // Only a genuine engine failure reaches here: a refusal is a result.
+          // A given order too large for the figure to keep says so as a chosen
+          // one does: it could not be saved as shown, so nothing was folded.
           const normalized = engineError(error);
-          set({ oristudioCpError: normalized.message, error: normalized });
+          const reported =
+            normalized.code === 'fold_3d_given_order_too_large'
+              ? {
+                  ...normalized,
+                  message: i18n.t(
+                    'errors:cp.layerOrderTooLargeToFold',
+                    'This layer order is too large to save with a folded model, so nothing was folded.'
+                  ),
+                }
+              : normalized;
+          set({ oristudioCpError: reported.message, error: reported });
           completed('error');
           return false;
         }
@@ -4031,13 +4044,15 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // this loop takes one per replay step on load.
         // A figure whose order was given with its creases (a 3D Send to Edit)
         // folds with that order again, never with a search's, or it would
-        // come back showing an order nobody sent.
+        // come back showing an order nobody sent. The snapshot keeps it as
+        // compact JSON; text that does not read throws, and the figure stays
+        // as it was.
         const givenOrder = figure.folded3d?.given_order;
         const result = givenOrder
           ? await fold3dWithOrderOristudioCpDocument(
               route.lineIds,
               figure.startingFaceId ?? 1,
-              givenOrder,
+              JSON.parse(givenOrder) as OristudioCpFold3dGivenOrder,
               figure.folded3d?.model,
               FOLD_RUN_NONE
             )

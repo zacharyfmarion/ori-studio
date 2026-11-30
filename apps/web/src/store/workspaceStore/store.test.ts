@@ -3881,9 +3881,11 @@ describe('workspace store slices', () => {
       resetStores(seedSnapshot());
       seedDocument(nonFlatSquare(), []);
       const givenOrder = { faces: [[-100, 50], [100, -50]] as [number, number][], orders: [[0, 1, 1]] as [number, number, number][] };
+      // The kernel keeps the order on the snapshot as one compact string.
+      const kept = JSON.stringify(givenOrder);
       oristudioCpMocks.fold3dWithOrderOristudioCpDocument.mockResolvedValueOnce({
         ...folded3dPlaced(),
-        snapshot: folded3dSnapshot({ given_order: givenOrder }),
+        snapshot: folded3dSnapshot({ given_order: kept }),
       });
 
       await expect(
@@ -3901,7 +3903,7 @@ describe('workspace store slices', () => {
       // A send's creases are a state Fold's gate admitted: no "fold anyway?" over the canvas.
       expect(oristudioCpMocks.runOristudioCpCheckCommand).not.toHaveBeenCalled();
       const figure = useWorkspaceStore.getState().oristudioCpFoldedFigures[0];
-      expect(figure?.folded3d?.given_order).toEqual(givenOrder);
+      expect(figure?.folded3d?.given_order).toBe(kept);
       const vias = analyticsMocks.track.mock.calls
         .filter(([event]) => event === 'fold attempted' || event === 'fold completed')
         .map(([event, properties]) => [event, (properties as { via?: string }).via]);
@@ -3909,6 +3911,26 @@ describe('workspace store slices', () => {
         ['fold attempted', 'fold_send'],
         ['fold completed', 'fold_send'],
       ]);
+    });
+
+    it('says a given order too large for the figure to keep is too large, folding nothing', async () => {
+      resetStores(seedSnapshot());
+      seedDocument(nonFlatSquare(), []);
+      oristudioCpMocks.fold3dWithOrderOristudioCpDocument.mockRejectedValueOnce({
+        code: 'fold_3d_given_order_too_large',
+        message: 'the given layer order does not fit: the order is 1048577 bytes, past the 1048576 a figure keeps',
+      });
+
+      await expect(
+        useWorkspaceStore
+          .getState()
+          .foldOristudioCpDocument({ startingFaceId: 1, lineIds: WHOLE_REGION, givenOrder: { faces: [], orders: [] } })
+      ).resolves.toBe(false);
+
+      const message = 'This layer order is too large to save with a folded model, so nothing was folded.';
+      expect(useWorkspaceStore.getState().oristudioCpError).toBe(message);
+      expect(useWorkspaceStore.getState().error).toEqual({ code: 'fold_3d_given_order_too_large', message });
+      expect(useWorkspaceStore.getState().oristudioCpFoldedFigures).toHaveLength(0);
     });
 
     it('refuses a given order on creases that fold flat, folding nothing', async () => {
@@ -4741,10 +4763,12 @@ describe('workspace store slices', () => {
           faces: [[-100, 50], [100, -50]] as [number, number][],
           orders: [[0, 1, -1]] as [number, number, number][],
         };
-        const figure = await reopened3dFigure({ folded3d: folded3dSnapshot({ given_order: givenOrder }) });
+        // Saved as the kernel keeps it, one compact string; folded with what it reads as.
+        const kept = JSON.stringify(givenOrder);
+        const figure = await reopened3dFigure({ folded3d: folded3dSnapshot({ given_order: kept }) });
         oristudioCpMocks.fold3dWithOrderOristudioCpDocument.mockResolvedValueOnce({
           ...folded3dPlaced(),
-          snapshot: folded3dSnapshot({ given_order: givenOrder }),
+          snapshot: folded3dSnapshot({ given_order: kept }),
         });
 
         await expect(
@@ -4761,7 +4785,19 @@ describe('workspace store slices', () => {
         expect(oristudioCpMocks.fold3dOristudioCpDocument).not.toHaveBeenCalled();
         expect(oristudioCpMocks.fold3dOristudioCpFigureAnother).not.toHaveBeenCalled();
         expect(figureNow().handle).not.toBeNull();
-        expect(figureNow().folded3d?.given_order).toEqual(givenOrder);
+        expect(figureNow().folded3d?.given_order).toBe(kept);
+      });
+
+      it('leaves a figure whose saved order does not read as it was, folding nothing', async () => {
+        const figure = await reopened3dFigure({ folded3d: folded3dSnapshot({ given_order: '{"faces": [' }) });
+
+        await expect(
+          useWorkspaceStore.getState().rehydrateOristudioCpFolded3dFigure(figure.id)
+        ).resolves.toBe(false);
+
+        expect(oristudioCpMocks.fold3dWithOrderOristudioCpDocument).not.toHaveBeenCalled();
+        expect(oristudioCpMocks.fold3dOristudioCpDocument).not.toHaveBeenCalled();
+        expect(figureNow().handle).toBeNull();
       });
 
       it('refuses geometry that would land on a different solution', async () => {

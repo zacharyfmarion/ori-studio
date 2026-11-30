@@ -34,7 +34,9 @@ use crate::folding3d::admit::{Admission, admit_with};
 use crate::folding3d::aux_lines::{Folded3dAuxLines, folded3d_aux_lines};
 use crate::folding3d::cells::CellIndex;
 use crate::folding3d::census::{Fold3dCensus, census_placement, tolerance_refusal};
-use crate::folding3d::given::{Fold3dGivenOrder, GivenOrderError, given_ordering};
+use crate::folding3d::given::{
+    Fold3dGivenOrder, GIVEN_ORDER_MAX_BYTES, GivenOrderError, given_ordering,
+};
 use crate::folding3d::interchange::{FoldedFormTooLarge, folded_form_frame};
 use crate::folding3d::model::{Folded3dRenderModel, RenderModelError, render_model};
 use crate::folding3d::order::{Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering};
@@ -180,13 +182,22 @@ impl Fold3dSession {
     /// does not fit the creases is [`Fold3dSessionError::Given`]. An
     /// arrangement that does not trace is the verdict it is for a searched
     /// figure, and a cell holding a pair the order leaves out is reported
-    /// undetermined, never tie-broken.
+    /// undetermined, never tie-broken. An order too large for the figure to
+    /// keep is refused first, before anything is measured
+    /// ([`GivenOrderError::TooLarge`], [`GIVEN_ORDER_MAX_BYTES`]).
     pub fn with_given_order(
         segments: &[LineSegment],
         starting_face_id: i32,
         model: FoldedFigureModel,
         given: Fold3dGivenOrder,
     ) -> Result<Self, Fold3dSessionError> {
+        let bytes = given.encoded_len();
+        if bytes > GIVEN_ORDER_MAX_BYTES {
+            return Err(Fold3dSessionError::Given(GivenOrderError::TooLarge {
+                bytes,
+                budget: GIVEN_ORDER_MAX_BYTES,
+            }));
+        }
         let tolerances = Fold3dTolerances::DEFAULT;
         let Measured {
             admission,
