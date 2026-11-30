@@ -132,7 +132,8 @@ function drawWith(key: string, source: DiagramFoldStepSource, spread: LayerSprea
   const input = inputs.get(key);
   // An input is only ever read once Fold's code has loaded (`readInput`).
   const fold = loadedFold();
-  if (!fold || !input || input === 'reading' || source.render.mode !== 'folded-flat') return null;
+  // A state that went 3D since is not drawn flat: the drag's end captures it in 3D.
+  if (!fold || !input || input === 'reading' || source.render.mode !== 'folded-flat' || input.picture.shown.spatial) return null;
   const { captured } = fold.foldStepPicture(input.picture, { ...source.render, spread });
   return captured.kind === 'picture' && captured.picture.kind === 'scene' ? captured.picture : null;
 }

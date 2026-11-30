@@ -62,7 +62,17 @@ export interface Folded3dSceneFigure extends Partial<FoldedFigureDrawing> {
   spread?: FoldedFigureSpread | null;
   camera?: FoldedFigureCamera | null;
   displayStyle: OristudioCpFoldedFigureDisplayStyle;
-  folded3d?: OristudioCpFolded3dSnapshot | null;
+  folded3d?: Folded3dSceneFold | null;
+}
+
+/**
+ * What a scene reads of the 3D fold beside its render model: whether it
+ * closed, and the kernel tolerances it was folded at. An Edit figure's
+ * snapshot, or a Fold state's, which passed the same gate.
+ */
+export interface Folded3dSceneFold {
+  verdict: Pick<OristudioCpFolded3dSnapshot['verdict'], 'verdict'>;
+  diagnostics: Pick<OristudioCpFolded3dSnapshot['diagnostics'], 'tolerances'>;
 }
 
 export interface Folded3dFigureSceneOptions {

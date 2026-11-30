@@ -20,7 +20,6 @@
 
 import type { TFunction } from 'i18next';
 import { isLockedStep, turnKindOf, type FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
-import { foldStateSpread } from '../../fold/document/foldStepSpread';
 import { foldedLineOf } from '../../fold/engine/foldEngineCompoundWire';
 import { foldCardHandleKey } from '../../fold/sequence/foldCardPictureSource';
 import { foldNodeSentenceStep } from '../../fold/sequence/foldSentenceStep';
@@ -30,13 +29,13 @@ import type { TurnKind } from '../../lib/steps/turn';
 import { turnName } from '../../lib/steps/turnWords';
 import { spreadFailedPicture } from '../capture/captureFolded';
 import {
-  DEFAULT_LAYER_SPREAD,
   randomDiagramId,
   spreadFailedOf,
   spreadFailedRender,
   type DiagramCpRender,
   type DiagramFoldMoment,
   type DiagramIdFactory,
+  type DiagramStyle,
   type SentDiagramEntry,
   type SentFoldStep,
 } from '../document/diagramDocument';
@@ -45,7 +44,7 @@ import type { PullCard } from '../references/referencesBrowserSelection';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
 import { diagramCreaseWords, foldDiagramMergedSentence, foldDiagramSentence } from './foldDiagramSentence';
 import type { FoldJoinOffer, FoldMergeKind } from './foldMergeLayout';
-import { captureFoldStep, type FoldStepCaptureResult } from './foldStepCapture';
+import { captureFoldStep, foldShownSpread, type FoldStepCaptureResult } from './foldStepCapture';
 import type { FoldMergedRun } from './foldStepMerge';
 
 /**
@@ -137,20 +136,18 @@ export const FOLD_PULL_RENDER: Extract<DiagramCpRender, { mode: 'folded-flat' }>
 };
 
 /**
- * How a pulled Fold step is shown: its layers spread as Fold spreads the
- * state it shows (`foldStateSpread`) — the state before the step is its
- * parent's picture, the state after it the step's own — else at the
- * Diagram's default spread (`DEFAULT_LAYER_SPREAD`): a state Fold shows
- * unspread, its spread turned off included, is spread all the same (owner,
- * 2026-11-03), and so is one of a sequence that is not the one given.
+ * How a pulled Fold step is shown: folded, its layers spread as Fold spreads
+ * the state it shows, else at the Diagram's default spread
+ * (`foldShownSpread`). A 3D state is drawn in 3D at its default view, spread
+ * by the same share (`foldStepRenderFor`): the capture turns this into its
+ * `folded-3d` render.
  */
 export function foldPullRender(
   document: FoldSequenceDocument | null,
   sequence: string,
   target: Pick<FoldPullStepTarget, 'step' | 'moment'>
 ): Extract<DiagramCpRender, { mode: 'folded-flat' }> {
-  const spread = document?.id === sequence ? foldStateSpread(document, target.step, target.moment) : null;
-  return { ...FOLD_PULL_RENDER, spread: spread ?? DEFAULT_LAYER_SPREAD };
+  return { ...FOLD_PULL_RENDER, spread: foldShownSpread(document, sequence, target) };
 }
 
 const NO_OFFERS: ReadonlyMap<string, FoldJoinOffer> = new Map();
@@ -192,8 +189,11 @@ export function foldBrowserCards(
     const entry = entries[index]!;
     const parent = frames[index - 1] ?? null, child = frames[index] ?? null;
     if (entry.node) {
+      // Constructed only between flat states (`diagramFoldConstruction`), so its letter is read off the parent's frame.
       const constructed = diagramFoldConstruction(document.steps, entry.node, parent, child);
-      if (constructed !== entry.node) return foldNodeSentenceStep(constructed, { parent, child, report: foldedLineOf(entry.session) });
+      if (constructed !== entry.node) {
+        return foldNodeSentenceStep(constructed, { parent, child, report: foldedLineOf(entry.session), spatial: entry.session.spatial ?? null });
+      }
     }
     return diagramCreaseWords(words[index] ?? { op: 'unknown' }, parent, child);
   };
@@ -282,6 +282,13 @@ export interface FoldPulled {
    * as a drawing ({@link captureFoldTarget}).
    */
   spreadFailed: number;
+  /**
+   * The Fold steps of targets left out because their paper stands up out of
+   * flat where the Diagram cannot picture it — a run of steps drawn as one
+   * through a 3D state (`foldRunCapture.ts`) — each target's first step, in
+   * order; counted among `failed` too. A notice names them.
+   */
+  placed: string[];
 }
 
 /**
@@ -303,12 +310,14 @@ export async function captureFoldTarget(
   sequence: string,
   target: FoldPullStepTarget,
   render: Extract<DiagramCpRender, { mode: 'folded-flat' }>,
-  options: { t: TFunction; newId?: DiagramIdFactory }
+  options: { t: TFunction; newId?: DiagramIdFactory; style?: DiagramStyle }
 ): Promise<FoldStepCaptureResult> {
   const { through } = target;
   const request = { sequence, step: target.step, ...(through !== undefined ? { through } : {}), moment: target.moment };
   const result = await captureFoldStep(session, { ...request, render }, options);
   if (render.spread?.kind !== 'connected' || result.status !== 'captured' || result.captured.kind !== 'over-budget') return result;
+  // A 3D state drawn in 3D has no flat spread to drop: one too detailed is left out, as one unspread is.
+  if (result.source.render.mode !== 'folded-flat') return result;
   const { spread: _spread, presentation: _presentation, ...unspread } = render;
   const drawn = await captureFoldStep(session, { ...request, render: unspread }, options);
   if (drawn.status !== 'captured' || drawn.captured.kind !== 'picture' || drawn.captured.picture.kind !== 'scene') return result;
@@ -338,17 +347,20 @@ export function sentFoldStep(result: FoldStepCaptureResult): SentFoldStep | null
  * out and counted; so is one too detailed to keep as a drawing even unspread,
  * which a pull has no bitmap for. One whose layers could not be spread, or
  * whose spread picture is too detailed, is added unspread, its spread kept,
- * and counted ({@link captureFoldTarget}).
+ * and counted ({@link captureFoldTarget}). A 3D state is drawn in 3D, in
+ * `style`'s light; one the Diagram cannot picture is left out and named
+ * (`placed`).
  */
 export async function pullFoldTargets(
   session: FoldSession,
   sequence: string,
   targets: readonly FoldPullTarget[],
-  { t, newId = randomDiagramId }: { t: TFunction; newId?: DiagramIdFactory }
+  { t, newId = randomDiagramId, style }: { t: TFunction; newId?: DiagramIdFactory; style?: DiagramStyle }
 ): Promise<FoldPulled> {
   const sent: SentDiagramEntry[] = [];
   let failed = 0;
   let spreadFailed = 0;
+  const placed: string[] = [];
   // Held across every capture, so the engine is not started and stopped once a step.
   const release = session.retain();
   try {
@@ -358,9 +370,11 @@ export async function pullFoldTargets(
         continue;
       }
       const render = foldPullRender(session.store.getState().sequence, sequence, target);
-      const step = sentFoldStep(await captureFoldTarget(session, sequence, target, render, { t, newId }));
+      const result = await captureFoldTarget(session, sequence, target, render, { t, newId, ...(style ? { style } : {}) });
+      const step = sentFoldStep(result);
       if (!step) {
         failed += 1;
+        if (result.status === 'unknown' && result.why === 'placed') placed.push(target.step);
         continue;
       }
       if (spreadFailedOf(step.picture)) spreadFailed += 1;
@@ -369,5 +383,5 @@ export async function pullFoldTargets(
   } finally {
     release();
   }
-  return { sent, failed, spreadFailed };
+  return { sent, failed, spreadFailed, placed };
 }

@@ -30,11 +30,13 @@ import { shownFoldSequence } from '../../store/workspaceStore/foldState';
 import { loadFold } from '../../workspaces/foldGateway';
 import {
   anchorTakesCard,
+  DEFAULT_DIAGRAM_STYLE,
   isTurn,
   stepIndex,
   type DiagramPullAnchor,
   type SentDiagramEntry,
 } from '../document/diagramDocument';
+import { formatStepNumbers } from '../stepNumberList';
 import { mergedPullTargets } from './foldPrecreaseMerge';
 import type { FoldPullTarget } from './foldPull';
 import type { FoldMergedRun } from './foldStepMerge';
@@ -79,16 +81,22 @@ export async function pullFromFold(
   const loadId = store.diagramLoadId;
   const t = i18n.t.bind(i18n);
   const fold = await loadFold();
-  const { sent, failed, spreadFailed } = await fold.pullFoldTargets(fold.foldSession(), shown.document.id, targets, { t });
-  if (failed > 0) {
+  // A 3D step is drawn in the diagram's light: the one it has, or a new one's.
+  const style = store.diagram?.style ?? DEFAULT_DIAGRAM_STYLE;
+  const { sent, failed, spreadFailed, placed } = await fold.pullFoldTargets(fold.foldSession(), shown.document.id, targets, {
+    t,
+    style,
+  });
+  if (failed > placed.length) {
     toast.error(
       t('toasts:diagram.fold.someFailed', {
-        count: failed,
+        count: failed - placed.length,
         defaultValue_one: 'A step couldn’t be captured from Fold, so it was left out.',
         defaultValue_other: '{{count}} steps couldn’t be captured from Fold, so they were left out.',
       })
     );
   }
+  if (placed.length > 0) sayPlacedLeftOut(shown.document, placed);
   if (spreadFailed > 0) {
     toast.message(
       t('toasts:diagram.fold.someSpreadFailed', {
@@ -119,6 +127,33 @@ export async function pullFromFold(
   });
   trackPulledEntries(pulled, anchor);
   return added;
+}
+
+/** A Fold step's number as Fold numbers it on its path: each step that folds, from 1; turns are not numbered. */
+function foldStepNumber(document: FoldSequenceDocument, stepId: string): number | null {
+  const path = pathTo(foldStepTree(document.steps), stepId);
+  if (!path) return null;
+  return path.filter((node) => isLockedStep(node) || (node.op.kind !== 'turn' && node.op.kind !== 'rotate')).length;
+}
+
+/**
+ * Name the steps a pull left out because their paper stands up out of flat
+ * where the Diagram cannot picture it: a merged step through a 3D state
+ * (`PLACED`). By their numbers in Fold, so the reader can find them there
+ * and add them one by one.
+ */
+function sayPlacedLeftOut(document: FoldSequenceDocument, stepIds: readonly string[]): void {
+  const t = i18n.t.bind(i18n);
+  const numbers = stepIds.map((id) => foldStepNumber(document, id)).filter((number): number is number => number !== null);
+  const steps = formatStepNumbers(numbers, i18n.language, t);
+  toast.error(
+    t('toasts:diagram.fold.placedLeftOut', {
+      count: stepIds.length,
+      steps,
+      defaultValue_one: 'Step {{steps}} stands up out of flat, which a merged step can’t picture yet, so it was left out.',
+      defaultValue_other: 'Steps {{steps}} stand up out of flat, which a merged step can’t picture yet, so they were left out.',
+    })
+  );
 }
 
 /**

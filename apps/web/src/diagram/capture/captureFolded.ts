@@ -32,7 +32,7 @@ import {
   type FoldedFigureCamera,
 } from '../../paper3d/folded3dCamera';
 import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
-import { settledFolded3dFigureScene } from '../../cp-workspace/folded/folded3dStoredScene';
+import { settledFolded3dFigureScene, type Folded3dSceneFold } from '../../cp-workspace/folded/folded3dStoredScene';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import { foldedFigureExportDocument } from '../../cp-workspace/folded/foldedFigureExport';
 import { foldedFlatPaperScene } from '../../cp-workspace/folded/foldedFlatScene';
@@ -327,9 +327,13 @@ export function fixedPicture(svg: string, env?: SanitizeEnv): DiagramFixedPictur
  * Its scale is approximate — the camera has perspective — so it carries no
  * paper scale, and is fitted to its cell (D10). It records the light it was
  * built under, so a change of style can say it needs refreshing (D5).
+ *
+ * The fold is an Edit figure's, or a Fold state's spatial payload — Edit's
+ * render model with Fold's order as its stacks — which passed Edit's gate
+ * (`foldStep3dPicture.ts`): one path for both.
  */
 export async function capture3dPicture(
-  fold: { snapshot: OristudioCpFold3dStepResult['snapshot']; render: OristudioCpFold3dStepResult['render'] },
+  fold: { snapshot: Folded3dSceneFold; render: OristudioCpFold3dStepResult['render'] },
   camera: FoldedFigureCamera,
   style: DiagramStyle,
   aux: OristudioCpFolded3dAuxLines | null,
