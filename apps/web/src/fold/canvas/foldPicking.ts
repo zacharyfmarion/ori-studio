@@ -58,6 +58,14 @@ export interface FoldPickPlaced {
   on: SheetPoint;
   /** The side of that face that faced the eye at the pick. */
   seen: FoldPaperSide;
+  /** That face, by its index in the render model. */
+  face?: number;
+  /**
+   * For each plane of the state, by index, whether the eye saw it from its
+   * render frame's up at the pick (`FoldPlacedMap.seesUp`): which side of
+   * any paper faced the eye then, as D5's `up` reads it (`tools/needsUpRetry`).
+   */
+  seesUp?: readonly boolean[];
 }
 
 /**

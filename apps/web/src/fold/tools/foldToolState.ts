@@ -508,6 +508,17 @@ export function isLocated(state: FoldToolState): boolean {
   return model !== null && state.picks.length >= model.steps.length;
 }
 
+/**
+ * Whether the tools locate a fold that stands (`implementation-plans/fold-3d-folds.md`,
+ * "Changing a fold that stands"): Valley or Mountain along a crease picked on
+ * a 3D state, in Existing crease mode, which always builds one. Its crease is
+ * made already, so Precrease is not offered, on the rail or by its key.
+ */
+export function locatesFoldThatStands(state: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks' | 'override'>): boolean {
+  const first = state.picks[0];
+  return takesFoldAngle(state.tool) && state.lineMode === 'crease' && first?.kind === 'segment' && first.placed !== undefined && state.override === null;
+}
+
 /** Whether anything is under way that Escape would let go. */
 export function hasToolInput(state: FoldToolState): boolean {
   return (

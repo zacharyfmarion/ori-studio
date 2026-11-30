@@ -369,8 +369,9 @@ export function FoldToolWindow({
                 value: option.value,
                 label: option.label,
                 icon: <FoldKindMark kind={option.value} />,
-                // A letter names nothing to someone who has not met it.
-                tooltip: option.label,
+                // A letter names nothing to someone who has not met it; a kind that cannot fold here says why.
+                tooltip: option.reason ? `${option.label} - ${option.reason}` : option.label,
+                disabled: option.disabled,
               }))}
               onChange={kind.set}
             />

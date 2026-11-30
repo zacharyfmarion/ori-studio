@@ -961,6 +961,7 @@
       "segmentFromTouch": "沿线轻点折痕开始的位置。",
       "segmentTo": "单击它结束的位置。",
       "segmentToTouch": "轻点它结束的位置。",
+      "setAngle": "设置折叠角度。",
       "sinkFinish": "选择角，然后按 Enter。",
       "sinkFinishTouch": "选择角，然后轻点“{{action}}”。",
       "tuckFinish": "选择要塞入的翼片和塞入的那一层，然后按 Enter。",
@@ -1313,6 +1314,7 @@
     },
     "window": {
       "cancel": "取消",
+      "creaseMade": "这条折痕已经折出",
       "finding": "正在查找折线处的层…",
       "instructions": "操作说明",
       "kind": "折法",

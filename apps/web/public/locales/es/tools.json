@@ -1003,6 +1003,7 @@
       "segmentFromTouch": "Toca donde empieza el pliegue a lo largo de la línea.",
       "segmentTo": "Haz clic donde termina.",
       "segmentToTouch": "Toca donde termina.",
+      "setAngle": "Ajusta el ángulo de pliegue.",
       "sinkFinish": "Elige la punta y pulsa Intro.",
       "sinkFinishTouch": "Elige la punta y toca {{action}}.",
       "tuckFinish": "Elige las solapas y la capa contra la que remeter, y pulsa Intro.",
@@ -1365,6 +1366,7 @@
     },
     "window": {
       "cancel": "Cancelar",
+      "creaseMade": "El pliegue ya está marcado",
       "finding": "Buscando las capas en la línea…",
       "instructions": "Instrucciones",
       "kind": "Pliegue",
