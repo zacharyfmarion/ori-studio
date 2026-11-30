@@ -126,7 +126,8 @@ describe('the posed preview', () => {
     const working: FoldPendingStep = { status: 'working', request: { op: op(120) }, parent };
     const held = show(working, located(120), previewAt(120));
     expect(held.posed).toBe(true);
-    expect(held.view.placedScene).toEqual(sceneOf(2));
+    // The last answer, posed at the angle asked.
+    expect(held.view.placedScene).toMatchObject({ id: 2, reposedBy: 30 });
     // Another line asked: the answer is not that line's.
     const elsewhere = createFoldTools();
     elsewhere.pick({ kind: 'free', pane: 'folded', scene: { x: 0.25, y: 0 }, sheet: [0.25, 0] });
@@ -135,15 +136,42 @@ describe('the posed preview', () => {
     expect(other.view.placedScene).not.toEqual(sceneOf(2));
   });
 
-  it('stays 3D back at 180° until the tool lets go (the latch), then goes flat', () => {
+  it('stays 3D back at 180° until the tool lets go (the latch), with today’s preview on the state turned, then goes flat', () => {
     scenes.set(2, sceneOf(2));
     show(landedAt(2, 90), located(90), previewAt(90));
     const back = show(landedAt(3, undefined, flatSummary), located(180), previewAt(180));
-    expect(back.posed).toBe(true);
+    // The tools' own state, turned: their line, picks and moving set are drawn on it (not posed), the arrow and clicks are not (turned).
+    expect(back).toMatchObject({ posed: false, turned: true, anchor: null });
     expect(back.view).toMatchObject({ placed: true, flatShown: true });
     const idle = show({ status: 'idle' }, located());
-    expect(idle.posed).toBe(false);
+    expect(idle).toMatchObject({ posed: false, turned: false });
     expect(idle.view).toBe(view);
+  });
+
+  it('keeps the released angle on screen, re-posed, until the engine’s answer for it lands', async () => {
+    scenes.set(2, sceneOf(2));
+    scenes.set(3, sceneOf(3));
+    show(landedAt(2, 90), located(90), previewAt(90));
+    await act(async () => {
+      setFoldAngleDrag(60);
+      await new Promise((done) => setTimeout(done, 40));
+    });
+    expect(shown.current?.view.placedScene).toMatchObject({ id: 2, reposedBy: -30 });
+    // Let go at 60°, as the row does: the drag cleared, the tools set to 60°, the answer for 90° still the last landed.
+    await act(async () => {
+      setFoldAngleDrag(null);
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    const released = show(landedAt(2, 90), located(60), previewAt(60));
+    expect(released.view.placedScene).toMatchObject({ id: 2, reposedBy: -30 });
+    expect(released.anchor).toEqual(sceneOf(2));
+    // The engine asked for 60°: still re-posed, never back at 90° meanwhile.
+    const asking = show({ status: 'working', request: { op: op(60) }, parent }, located(60), previewAt(60));
+    expect(asking.view.placedScene).toMatchObject({ id: 2, reposedBy: -30 });
+    // Its answer lands: the engine's own scene, nothing re-posed.
+    const answered = show(landedAt(3, 60), located(60), previewAt(60));
+    expect(answered.view.placedScene).toEqual(sceneOf(3));
+    expect(answered.anchor).toBeNull();
   });
 
   it('re-poses the answer under a drag, keeping its frame, and asks the engine nothing', async () => {
