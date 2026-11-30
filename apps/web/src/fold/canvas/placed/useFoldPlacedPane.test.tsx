@@ -852,6 +852,33 @@ describe('useFoldPlacedPane', () => {
       context.mockRestore();
     });
 
+    it('lays the picks’ face fills over the spread mesh too: the state’s own faces, vertex for vertex', () => {
+      const state = realState('hinge_90');
+      solve.mesh = spatialBaseMesh(state.render, state.view.placedScene!.spatial.aux_lines, {
+        version: 'spatial-vector-v1',
+        status: 'Solved',
+        constraint_residual: 0,
+        mean_gap: 0.1,
+        max_order_violation: 0,
+        displacements: state.prepared.source.positions.map(() => [0, 0, 0.01]),
+      });
+      const fills: SpatialFaceFills = [{ faces: [1], color: [0, 0, 0], mix: 0.35 }];
+      const { result } = render({ view: state.view, flat: null, spread: 1, faceFills: fills });
+      const setCamera = vi.fn();
+      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.onFrame(frameAt(400, 300)));
+      const layer = result.current!.layer!;
+      expect(layer.mesh).toBe(solve.mesh);
+      (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+      const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
+      const camera = drawnCamera({ view: orbitView, center: layer.mesh.center, radius: layer.mesh.radius, width, height, principal }, width, height);
+      act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
+      expect(result.current!.settled).not.toBeNull();
+      expect(result.current!.layer!.fills).toBe(fills);
+      context.mockRestore();
+    });
+
     it('says a 3D state the skins fallback draws cannot spread, and asks for no solve', () => {
       const state = realState('hinge_90', 'skins');
       const { result } = render({ view: state.view, flat: null, spread: 1 });
@@ -900,6 +927,41 @@ describe('useFoldPlacedPane', () => {
       const direct = between(frames[0]!, frames.at(-1)!);
       expect(direct).toBeCloseTo(Math.PI, 4);
       expect(travelled).toBeLessThan(direct + 1e-3);
+    });
+
+    it('hides the picks’ overlays while Turn over turns the model, and settles their frame on the turned model when it lands', async () => {
+      setFoldOrbit('fold-test', { yaw: 0.7, pitch: -0.6, roll: 0 });
+      const settled = vi.fn();
+      const { result, rerender } = render({ view: view('s1', '3d'), flat: null, onSettled: settled });
+      const setCamera = vi.fn();
+      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.onFrame(FRAME));
+      // The worker's frame at the camera last asked for.
+      const paintAsked = () => {
+        const layer = result.current!.layer!;
+        (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+        const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
+        act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, cameraUniforms(orbitView, [0, 0, 0], 260, width, height, principal)));
+        return orbitView as OrbitView;
+      };
+      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+      paintAsked();
+      expect(settled).toHaveBeenCalledTimes(1);
+      window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+      const turned: FoldStateView = { ...view('s5', '3d'), summary: { ...summary(true), view: { flipped: true, rotation: 0 } } };
+      rerender({ view: turned, flat: null, onSettled: settled });
+      // Part way round: the overlays placed on the last frame hide, and nothing settles.
+      await act(() => new Promise((done) => setTimeout(done, 110)));
+      paintAsked();
+      expect(result.current!.turning).toBe(true);
+      expect(settled).toHaveBeenCalledTimes(1);
+      // Landed at the orbit kept about the turned home camera: the frame settles there, the overlays back.
+      await act(() => new Promise((done) => setTimeout(done, 400)));
+      const end = paintAsked();
+      expect(result.current!.turning).toBe(false);
+      expect(settled).toHaveBeenCalledTimes(2);
+      expect(result.current!.settled!.camera.rotation).toEqual(cameraUniforms(end, [0, 0, 0], 260, 800, 600).rotation);
+      context.mockRestore();
     });
 
     it('faces the paper as it is drawn, spread included: a point only the spread paper covers', async () => {

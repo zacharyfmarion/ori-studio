@@ -961,8 +961,9 @@ export function useFoldPlacedPane(options: {
   }, [showsFlatWhile3d]);
   const mesh = drawn3d ? spread.mesh : keptMesh;
   const failed = useCallback(() => setGpuFailed(true), []);
-  // Fills name the faces of the mesh they were made for: none over another one.
-  const fills = drawn3d && settled?.built.mesh === mesh ? faceFills : null;
+  // Fills name the faces of the state they were made for: none over another state's mesh. The spread mesh
+  // is the state's own faces, vertex for vertex (`spatialBaseMesh`), so they hold over it too.
+  const fills = drawn3d && settled?.built === built ? faceFills : null;
   const layer = useMemo<FoldPlacedLayer | null>(
     () => (mesh ? { canvasRef: bitmapRef, onFrame, mesh, settings, paint, attach, drawer, cpu, failed, fills } : null),
     [mesh, onFrame, settings, paint, attach, drawer, cpu, failed, fills]
