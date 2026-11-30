@@ -82,6 +82,14 @@ export interface ExternalPaperLayer {
   onFrame: (frame: CpSurfacePaperFrame) => void;
   presentedFrame: () => CpSurfacePaperFrame | null;
   registerRedraw: (redraw: () => void) => () => void;
+  /**
+   * What the layer has drawn, when it is part of the pane's picture (Fold's
+   * spread paper under its tools): a picture shown moved (`picture`) carries
+   * it under the canvas's own, on the copy's ground, so the paper turns with
+   * the overlays. Absent, the layer is not the picture's (a 3D layer the
+   * copy fades over) and shows through.
+   */
+  picture?: () => CanvasImageSource | null;
 }
 
 export interface PaperPaneProps<Hit> {
@@ -283,6 +291,11 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
   const pictureRef = useRef<HTMLCanvasElement | null>(null);
   const surfaceRef = useRef<HTMLCanvasElement | null>(null);
   const shownRef = useRef<PaperPanePictureShown | null>(null);
+  const externalPicture = externalPaper?.picture;
+  const externalPictureRef = useRef(externalPicture);
+  useLayoutEffect(() => {
+    externalPictureRef.current = externalPicture;
+  });
   const copyPicture = useCallback(() => {
     const copy = pictureRef.current;
     const surface = surfaceRef.current;
@@ -292,6 +305,9 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     const context = copy.getContext('2d');
     if (!context) return;
     context.clearRect(0, 0, copy.width, copy.height);
+    // The external paper that is part of the picture, under the canvas's own drawing, stretched over the same box.
+    const under = externalPictureRef.current?.();
+    if (under) context.drawImage(under, 0, 0, copy.width, copy.height);
     context.drawImage(surface, 0, 0);
   }, []);
   const externalFrameOf = externalPaper?.onFrame;
@@ -459,8 +475,9 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     >
       {externalPaper?.layer}
       {picture && (
-        // Over an opaque canvas the copy carries its ground, and the canvas's ground shows where it no longer covers.
-        <div className={styles.picture} data-paper-picture="" data-ground={externalPaper ? undefined : ''} aria-hidden="true">
+        // Over an opaque canvas, or an external paper that is part of the picture (the copy carries it), the copy
+        // carries its ground, and the ground shows where it no longer covers; over any other external layer, that layer.
+        <div className={styles.picture} data-paper-picture="" data-ground={externalPaper && !externalPicture ? undefined : ''} aria-hidden="true">
           <canvas ref={pictureRef} className={styles.pictureCanvas} />
         </div>
       )}
