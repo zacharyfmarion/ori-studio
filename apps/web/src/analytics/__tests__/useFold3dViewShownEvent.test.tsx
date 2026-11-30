@@ -39,9 +39,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The folded pane's 3D view, as it mounts: `step` is the 3D state on screen. */
-function View({ step }: { step: string }) {
-  useFold3dViewShownEvent();
+/** The folded pane's 3D view, as it mounts: `step` is the 3D state on screen, `drawer` who draws it. */
+function View({ step, drawer = 'gpu' }: { step: string; drawer?: 'gpu' | 'cpu' | null }) {
+  useFold3dViewShownEvent(drawer);
   return createElement('span', { 'data-step': step });
 }
 
@@ -52,13 +52,26 @@ function render(client: PostHogClientLike, node: ReactNode) {
 }
 
 describe('useFold3dViewShownEvent', () => {
-  it('fires once as the 3D view mounts, with no properties, and not again across 3D steps', () => {
+  it('fires once as the 3D view mounts, saying only who draws it, and not again across 3D steps', () => {
     const client = makeFakeClient();
     render(client, createElement(View, { step: 's1' }));
     render(client, createElement(View, { step: 's2' }));
     const shown = events(client, 'fold 3d view shown');
     expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ drawer: 'gpu' });
     expect(shown[0] ?? {}).not.toHaveProperty('yaw');
+  });
+
+  it('waits for the worker’s answer, and carries the first one: the pane’s own canvas where the worker cannot draw', () => {
+    const client = makeFakeClient();
+    render(client, createElement(View, { step: 's1', drawer: null }));
+    expect(events(client, 'fold 3d view shown')).toHaveLength(0);
+    render(client, createElement(View, { step: 's1', drawer: 'cpu' }));
+    // A mesh the worker failed to load later does not count the view again.
+    render(client, createElement(View, { step: 's2', drawer: 'gpu' }));
+    const shown = events(client, 'fold 3d view shown');
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ drawer: 'cpu' });
   });
 
   it('fires again each time the pane goes 3D after being flat', () => {

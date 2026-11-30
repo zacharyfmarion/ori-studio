@@ -1882,8 +1882,10 @@ export const ANALYTICS_EVENTS = {
   foldFreeLineSnapChanged: 'fold free line snapping changed',
   /**
    * The folded pane turned 3D: once each time it goes from flat to 3D,
-   * fired from the 3D view as it mounts (`useFold3dViewShownEvent`). No
-   * properties. Whether 3D states are reached at all.
+   * fired from the 3D view as it mounts (`useFold3dViewShownEvent`), once the
+   * worker has said whether it can draw. `drawer`: `gpu` (the worker) or
+   * `cpu` (the pane's own canvas, where the worker cannot). Whether 3D
+   * states are reached at all, and how often the slow path draws them.
    */
   fold3dViewShown: 'fold 3d view shown',
   /**

@@ -26,6 +26,7 @@ import {
   foldOrbitView,
   foldPlacedBounds,
   foldPlacedCamera,
+  foldPlacedCameraUniforms,
   foldPlacedPivot,
   foldPointerInDrawnFrame,
   foldTableShrink,
@@ -252,6 +253,19 @@ describe('foldPointerInDrawnFrame', () => {
     expect(foldPointerInDrawnFrame({ x: 100, y: 50 }, box, { width: 600, height: 400 })).toEqual({ x: 0, y: 0 });
     expect(foldPointerInDrawnFrame({ x: 550, y: 350 }, box, { width: 900, height: 600 })).toEqual({ x: 900, y: 600 });
     expect(foldPointerInDrawnFrame({ x: 1, y: 1 }, { ...box, width: 0 }, { width: 10, height: 10 })).toBeNull();
+  });
+
+  it('builds the camera the worker draws a whole frame with, for the main-thread picture (`drawnCamera` at full size)', () => {
+    const h = foldHomeRotation({ flipped: true, rotation: 0.4 });
+    const pivot = foldPlacedPivot(kernel, h, CENTROID, RADIUS);
+    const frame = frameOf(1.4, [700, 380], 0.2, { width: 1800, height: 1000, dpr: 2 });
+    for (const angles of [FOLD_TOP_VIEW, { yaw: 0.7, pitch: -0.65, roll: 0.2 }]) {
+      const request = foldPlacedCamera(frame, pivot, foldOrbitView(angles, foldHomeOrient(h, kernel)));
+      const mesh = { center: [0, 0, 0] as [number, number, number], radius: RADIUS };
+      expect(foldPlacedCameraUniforms(request, mesh)).toEqual(
+        drawnCamera({ view: request.view, center: mesh.center, radius: RADIUS, width: request.width, height: request.height, principal: request.principal }, request.width, request.height)
+      );
+    }
   });
 
   it('finds the vertex under the pointer in a clamped frame, drawn with the principal point the worker scales (`drawnCamera`)', () => {

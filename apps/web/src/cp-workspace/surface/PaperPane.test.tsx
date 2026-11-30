@@ -236,6 +236,32 @@ describe('a paper pane', () => {
     expect(copied.drawImage.mock.calls.length).toBe(settled);
   });
 
+  it('carries an external paper that is part of its picture in the moved copy, under its own drawing, on the copy’s ground', () => {
+    const copied = { drawImage: vi.fn(), clearRect: vi.fn() };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((kind: string) =>
+      kind === '2d' ? copied : { getExtension: () => ({ loseContext: () => {} }), isContextLost: () => false }) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    let show: ((shown: { transform: string; opacity: number } | null) => void) | null = null;
+    const paper = document.createElement('canvas');
+    const external = { onFrame: () => undefined, presentedFrame: () => null, registerRedraw: () => () => {} };
+    const picture = { onFrame: () => undefined, bind: (next: typeof show) => (show = next) };
+    // The spread paper under the tools: the hand-off from 3D turns it with them.
+    const canvas = mount({ externalPaper: { ...external, layer: <div />, picture: () => paper }, picture });
+    const layer = host!.querySelector<HTMLElement>('[data-paper-picture]')!;
+    expect(layer.hasAttribute('data-ground')).toBe(true);
+    act(() => show!({ transform: 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)', opacity: 1 }));
+    const copy = layer.querySelector('canvas')!;
+    const drawn = copied.drawImage.mock.calls.map((call) => call[0]);
+    expect(drawn.slice(-2)).toEqual([paper, canvas]);
+    expect(copied.drawImage.mock.calls.at(-2)).toEqual([paper, 0, 0, copy.width, copy.height]);
+    act(() => show!(null));
+    // An external layer that is not the picture's (a 3D layer the copy fades over) shows through, and is not copied.
+    copied.drawImage.mockClear();
+    mount({ externalPaper: { ...external, layer: <div /> }, picture });
+    expect(host!.querySelector<HTMLElement>('[data-paper-picture]')!.hasAttribute('data-ground')).toBe(false);
+    act(() => show!({ transform: 'none', opacity: 0.5 }));
+    expect(copied.drawImage.mock.calls.map((call) => call[0])).toEqual([canvas]);
+  });
+
   it('paints its scene through the shared painter in the look it is handed, the policy as given', () => {
     const scene = sceneOf([
       face([SQUARE]),
