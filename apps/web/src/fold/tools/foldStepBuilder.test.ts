@@ -58,6 +58,32 @@ describe('a free line drawn on the crease pattern', () => {
     expect(freeLineAsDrawn(scene, across, [0.1, 0.2], [0.75, 0.2])).toBe(true);
   });
 
+  it('builds a precrease through chosen layers when layers or a depth are picked, and the carried one otherwise', () => {
+    const index = foldPickIndex(bookScene(), null, []);
+    const first = resolveFoldPick(index, 'folded', { x: 0.25, y: -0.1 }, RADII, FREE);
+    const second = resolveFoldPick(index, 'folded', { x: 0.25, y: 1.1 }, RADII, FREE);
+    if (!first || !second) throw new Error('no picks');
+    const precrease = (seed: Parameters<typeof buildFoldStep>[0]['seed']) => {
+      const built = buildFoldStep(
+        { kind: 'precrease', lineMode: 'free', picks: [first, second], candidate: null, swapped: false, seed, precreaseDirection: 'valley' },
+        index
+      );
+      if (built.status !== 'built' || built.op.kind !== 'precrease') throw new Error(built.status);
+      return built.op;
+    };
+    const layers = precrease({ scope: 'layers', layers: [{ faces: [1], witness: [0.6, 0.5] }] });
+    expect(layers.layers).toBe('chosen');
+    // Each layer by its row's witness, as a flaps seed reads it.
+    expect(layers.seed).toEqual({ scope: 'flaps', at: [[0.6, 0.5]] });
+    const depth = precrease({ scope: 'depth', at: [0.6, 0.5], scene: { x: 0.4, y: 0.5 }, choice: 1 });
+    expect(depth.layers).toBe('chosen');
+    expect(depth.seed).toEqual({ scope: 'depth', at: [0.6, 0.5], layers: 1 });
+    // The default top flap, resolved to its flap, and every layer: as a precrease always was.
+    const top = precrease({ scope: 'flaps', flaps: [{ faces: [1], witness: [0.6, 0.5] }] });
+    expect('layers' in top).toBe(false);
+    expect('layers' in precrease({ scope: 'all' })).toBe(false);
+  });
+
   it('is not judged for a line drawn on the folded form', () => {
     const index = foldPickIndex(bookScene(), null, []);
     const first = resolveFoldPick(index, 'folded', { x: 0.25, y: -0.1 }, RADII, FREE);

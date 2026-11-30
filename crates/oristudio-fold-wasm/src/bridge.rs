@@ -27,12 +27,12 @@ use oristudio_geometry::Line;
 use crate::canonical::canonical_keys;
 use crate::compound::{CompoundLanded, asks_its_own};
 use crate::joins::section_joins;
-use crate::partial::{mark, partial_extent};
+use crate::partial::{chosen_depth_choices, chosen_layer_groups, mark, special};
 use crate::resolve::{Rejection, Resolved, axiom_of, finite_point, model_line, resolve};
 use crate::wire::{
     Acted, Analysed, Applied, BridgeError, Candidates, Choices, CreaseCounts, DepthChosen, Fix,
-    LineInput, Op, Outcome, Paper, Point, Refusal, Section, Sectioned, SheetMade, StepActed,
-    StoredStep, Summarised, Summary, TopVisible,
+    LayerGroupJoined, LayerGrouped, LayerJoin, LineInput, Op, Outcome, Paper, Point, Refusal,
+    Section, Sectioned, SheetMade, StepActed, StoredStep, Summarised, Summary, TopVisible,
 };
 
 /// Every landed state the caller still holds.
@@ -119,9 +119,10 @@ impl Bridge {
         choices: &Choices,
     ) -> Result<Outcome<Analysed>, BridgeError> {
         let parent = self.state(state)?;
-        // A partial precrease answers with what it would mark (`partial`).
-        if let Some(extent) = partial_extent(op)? {
-            return Ok(mark(parent, op, choices, &extent)?
+        // A partial precrease, or one through chosen layers, answers with
+        // what it would crease (`partial`).
+        if let Some(special) = special(op)? {
+            return Ok(mark(parent, op, choices, &special)?
                 .map(|folded| Analysed {
                     analysis: folded.report.analysis,
                 })
@@ -143,9 +144,10 @@ impl Bridge {
         choices: &Choices,
     ) -> Result<Outcome<Acted>, BridgeError> {
         let parent = self.state(state)?;
-        // A partial precrease pictures its extent only (`partial`).
-        if let Some(extent) = partial_extent(op)? {
-            return Ok(mark(parent, op, choices, &extent)?
+        // A partial precrease pictures its extent only, one through chosen
+        // layers those layers only (`partial`).
+        if let Some(special) = special(op)? {
+            return Ok(mark(parent, op, choices, &special)?
                 .and_then(|folded| {
                     folded
                         .action(parent, ActionKind::Precrease)
@@ -181,6 +183,10 @@ impl Bridge {
     ) -> Result<Outcome<DepthChosen>, BridgeError> {
         let parent = self.state(state)?;
         finite_point("at", at)?;
+        // A precrease through chosen layers: the layers each depth creases.
+        if let Some(chosen) = chosen_depth_choices(parent, op, choices, at)? {
+            return Ok(chosen.map(|choices| DepthChosen { choices }).into());
+        }
         let plain = match settle(resolve(parent, op, choices))? {
             Ok(resolved) => resolved.plain(parent).ok_or_else(|| no_plain_fold(op))?,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
@@ -190,6 +196,47 @@ impl Bridge {
             .and_then(|fold| parent.depth_choices(&fold, at).map_err(Refusal::from))
             .map(|choices| DepthChosen { choices })
             .into())
+    }
+
+    /// The layers a precrease along the op's line (within its extent) can
+    /// only crease together, each group with the creases that join it, in
+    /// `state`'s scene frame and on the sheet: what each pick of a
+    /// precrease's Layers section creases. Its seed is not read.
+    pub fn chosen_layer_groups(
+        &self,
+        state: u32,
+        op: &Op,
+        choices: &Choices,
+    ) -> Result<Outcome<LayerGrouped>, BridgeError> {
+        let parent = self.state(state)?;
+        let to_scene = parent.view().transform();
+        let groups = chosen_layer_groups(parent, op, choices)?.map(|groups| LayerGrouped {
+            groups: groups
+                .into_iter()
+                .map(|group| LayerGroupJoined {
+                    joins: group
+                        .joins
+                        .iter()
+                        .filter_map(|&edge| {
+                            let crease = parent.creases().iter().find(|c| c.id == edge)?;
+                            let [a, b] = crease.vertices;
+                            let (from, to) = (parent.vertex_image(a)?, parent.vertex_image(b)?);
+                            let vertices = &parent.parts().vertices;
+                            let sheet = [vertices.get(a.0 as usize)?, vertices.get(b.0 as usize)?]
+                                .map(|p| *p);
+                            Some(LayerJoin {
+                                edge,
+                                from: to_scene.apply(from).into(),
+                                to: to_scene.apply(to).into(),
+                                sheet,
+                            })
+                        })
+                        .collect(),
+                    faces: group.faces,
+                })
+                .collect(),
+        });
+        Ok(groups.into())
     }
 
     /// The paper along a model-frame line on one side of it, as the layer
@@ -253,10 +300,10 @@ impl Bridge {
             parent: state,
             kind,
         };
-        // A partial precrease lands crease marks, held as a fold
-        // (`partial`).
-        if let Some(extent) = partial_extent(op)? {
-            return Ok(match mark(parent, op, choices, &extent)? {
+        // A partial precrease lands crease marks, one through chosen layers
+        // creases them alone; each is held as a fold (`partial`).
+        if let Some(special) = special(op)? {
+            return Ok(match mark(parent, op, choices, &special)? {
                 Ok(folded) => Outcome::Ok(self.hold_step(fold(folded, ActionKind::Precrease))),
                 Err(refusal) => Outcome::Refused(refusal),
             });

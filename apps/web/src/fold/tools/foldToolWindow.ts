@@ -43,6 +43,7 @@ import {
   isWoven,
   type FoldFlapChip,
   type FoldSectionPickerModel,
+  type FoldSeedView,
 } from './crossSection';
 import {
   FOLD_KINDS,
@@ -67,6 +68,7 @@ import { crimpToolWindow } from './crimp/crimpToolWindow';
 import type { FoldRailVerbs, FoldToolsView } from './foldRailGroups';
 import type { FoldDivideSettings } from './foldToolState';
 import type { FoldExtentMode } from './precrease/precreaseExtent';
+import type { FoldLayerPick } from './precrease/precreaseLayers';
 import {
   extentCommitLabel,
   extentControl,
@@ -161,6 +163,25 @@ export interface FoldPreview {
   searching?: boolean;
   /** A precrease of part of its line whose points along it are still to be clicked: nothing to commit yet. */
   incomplete?: boolean;
+  /**
+   * A precrease's rows pick layers, not flaps (`precrease/precreaseLayers`):
+   * which the line crosses, and the rows chosen and creased with them, by row
+   * index — none chosen while the default top flap is folded. Absent for
+   * every other fold.
+   */
+  layers?: FoldPreviewLayers;
+}
+
+/** A precrease's rows as its Layers section reads them (`FoldPreview.layers`). */
+export interface FoldPreviewLayers {
+  /** Per section row: the line crosses it (within the extent), so it can be chosen. */
+  offered: readonly boolean[];
+  /** Per section row, what picking it chooses: the rows joined to it on the line come with it. */
+  picks: readonly FoldLayerPick[];
+  chosen: readonly number[];
+  creased: readonly number[];
+  /** The row under the pointer, whose pick the window explains when it joins several; null when none. */
+  hovered: number | null;
 }
 
 export interface FoldToolWindowView extends FoldToolsView {
@@ -223,8 +244,12 @@ export interface FoldToolWindowVerbs
   swapSide: () => void;
   /** Pick or unpick a flap (an index into the section's flaps). */
   toggleFlap: (flap: number) => void;
+  /** A precrease's: pick or unpick a row's own layer (an index into the section's rows). */
+  toggleLayer?: (row: number) => void;
   /** The flap under the pointer in the picker or the chips, for the canvas to light; null when none. */
   hoverFlap?: (flap: number | null) => void;
+  /** A precrease's: the row under the pointer, whose pick the canvas lights; null when none. */
+  hoverLayer?: (row: number | null) => void;
   cancel: () => void;
   commit: () => void;
   /** Change how the next Divide-line mark divides its segment. */
@@ -326,10 +351,20 @@ export interface FoldLayersSection {
   finding: string | null;
   /** How the picker works, under it. */
   help: string;
+  /**
+   * A precrease's: why layers picked as one crease together — those under
+   * the pointer, else those chosen — when a fold the line crosses joins
+   * several; null otherwise.
+   */
+  joined: string | null;
   chips: readonly FoldFlapChip[];
   disabled: boolean;
   toggle: (flap: number) => void;
+  /** A precrease's row picks its own layer (`FoldSectionPickerModel.picks`). */
+  toggleLayer?: (row: number) => void;
   hover: (flap: number | null) => void;
+  /** A precrease's: the row under the pointer, for the canvas to light what picking it creases. */
+  hoverLayer?: (row: number | null) => void;
 }
 
 export interface FoldWindowButton {
@@ -616,7 +651,7 @@ export function layersSection(
   coarse = false
 ): FoldLayersSection {
   const { section } = preview;
-  const seed = {
+  const flaps = {
     picked: new Set(
       preview.seed === 'all' ? (section?.flaps.map((_, flap) => flap) ?? []) : preview.seed
     ),
@@ -624,9 +659,12 @@ export function layersSection(
     needed: neededFlaps(preview.refused),
     locked: new Set(preview.locked ?? []),
   };
+  const seed = section && preview.layers ? layerSeedView(section, preview.layers, flaps) : flaps;
   const picker = section ? foldSectionPicker(t, section, seed, { interval: preview.interval }) : null;
   const woven = section !== null && isWoven(section);
-  const help = coarse
+  const help = preview.layers
+    ? precreaseLayersHelp(t, woven, coarse)
+    : coarse
     ? woven
       ? t(
           'tools:fold.window.layersHelpWovenTouch',
@@ -651,11 +689,83 @@ export function layersSection(
     picker,
     finding: picker ? null : t('tools:fold.window.finding', 'Finding the layers at the line…'),
     help,
+    joined: picker && preview.layers ? joinedLayersNote(t, picker, preview.layers) : null,
     chips: section ? foldFlapChips(t, section, seed) : [],
     disabled,
     toggle: (flap) => verbs.toggleFlap(flap),
+    ...(preview.layers && verbs.toggleLayer ? { toggleLayer: verbs.toggleLayer } : {}),
     hover: (flap) => verbs.hoverFlap?.(flap),
+    ...(preview.layers && verbs.hoverLayer ? { hoverLayer: verbs.hoverLayer } : {}),
   };
+}
+
+/**
+ * Why a precrease's layers picked as one crease together: those the row
+ * under the pointer picks, else those chosen, when a fold the line crosses
+ * joins several — "Layers 1 and 2 are joined by a fold the line crosses, so
+ * they crease together." Layers by their numbers in the picker; a woven
+ * stack's rows not on show are left unnamed. Null when no pick joins any.
+ */
+function joinedLayersNote(t: TFunction, picker: FoldSectionPickerModel, layers: FoldPreviewLayers): string | null {
+  const numberOf = new Map(picker.rows.map((row) => [row.index, row.layer]));
+  const joined = (row: number) => {
+    const rows = layers.picks[row]?.rows ?? [];
+    return rows.length > 1 ? rows : null;
+  };
+  const hovered = layers.hovered === null ? null : joined(layers.hovered);
+  const shown = hovered ?? layers.chosen.map(joined).find((rows) => rows !== null) ?? null;
+  const numbers = (shown ?? []).flatMap((row) => numberOf.get(row) ?? []).sort((a, b) => a - b);
+  if (numbers.length < 2) return null;
+  return t(
+    'tools:fold.window.layersJoined',
+    'Layers {{layers, list}} are joined by a fold the line crosses, so they crease together.',
+    { layers: numbers.map(String) }
+  );
+}
+
+/**
+ * A precrease's seed view: its rows by layer, and its chips by the layers of
+ * each flap — pressed while every layer of it the line crosses is chosen,
+ * creased with them while any is. While nothing is chosen, the flaps the
+ * default top flap takes.
+ */
+function layerSeedView(section: FoldCrossSection, layers: FoldPreviewLayers, flaps: FoldSeedView): FoldSeedView {
+  const chosen = new Set(layers.chosen);
+  const creased = new Set(layers.creased);
+  const view = { offered: layers.offered, chosen, creased };
+  if (chosen.size === 0) return { ...flaps, locked: new Set(), layers: view };
+  const picked = new Set<number>();
+  const added = new Set<number>();
+  section.flaps.forEach((_, flap) => {
+    const rows = section.rows.flatMap((row, index) => (row.flap === flap && layers.offered[index] ? [index] : []));
+    if (rows.length > 0 && rows.every((index) => chosen.has(index))) picked.add(flap);
+    else if (rows.some((index) => creased.has(index))) added.add(flap);
+  });
+  return { picked, added, needed: flaps.needed, locked: new Set(), layers: view };
+}
+
+/** How a precrease's Layers section works, under it. */
+function precreaseLayersHelp(t: TFunction, woven: boolean, coarse: boolean): string {
+  if (woven) {
+    return coarse
+      ? t(
+          'tools:fold.window.precreaseLayersHelpWovenTouch',
+          'These layers weave through each other, so the stack shown is the one where you last touched the line. Tap layers to crease only them.'
+        )
+      : t(
+          'tools:fold.window.precreaseLayersHelpWoven',
+          'These layers weave through each other, so the stack shown is the one under the pointer. Click layers to crease only them.'
+        );
+  }
+  return coarse
+    ? t(
+        'tools:fold.window.precreaseLayersHelpTouch',
+        'Tap layers to crease only them. Layers a bracket joins on the line are creased together.'
+      )
+    : t(
+        'tools:fold.window.precreaseLayersHelp',
+        'Click layers to crease only them. Layers a bracket joins on the line are creased together.'
+      );
 }
 
 /**

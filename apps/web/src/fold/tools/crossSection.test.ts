@@ -14,7 +14,13 @@ import {
 
 const t = i18n.t.bind(i18n);
 
-const row = (faces: number[], spans: [number, number][], flap: number): FoldCrossSectionRow => ({ faces, spans, flap });
+const row = (faces: number[], spans: [number, number][], flap: number): FoldCrossSectionRow => ({
+  faces,
+  spans,
+  flap,
+  witness: [0.5, 0.5],
+  crossed: true,
+});
 
 /** The fields of the bridge's section these tests do not read. */
 const along = {
@@ -209,6 +215,33 @@ describe('foldSectionPicker', () => {
   it('marks the rows of a flap a refusal says is in the way', () => {
     const rows = foldSectionPicker(t, twice, seed([1], [], [0])).rows;
     expect(rows.map((r) => r.needed)).toEqual([true, true, false, false]);
+  });
+});
+
+describe('foldSectionPicker for a precrease through chosen layers', () => {
+  const offered = [true, true, true, false];
+
+  it('picks layers, reading rows by their flaps while none is chosen', () => {
+    const picker = foldSectionPicker(t, twice, { ...seed([0]), layers: { offered, chosen: new Set(), creased: new Set() } });
+    expect(picker.picks).toBe('layers');
+    expect(picker.rows.map((r) => r.state)).toEqual(['picked', 'picked', 'excluded', 'excluded']);
+    expect(picker.rows.map((r) => r.index)).toEqual([0, 1, 2, 3]);
+    // A row the line does not cross is not offered, and says why.
+    expect(picker.rows.map((r) => r.unavailableReason !== null)).toEqual([false, false, false, true]);
+    expect(picker.rows[3]!.unavailableReason).toMatch(/doesn’t cross this layer/);
+  });
+
+  it('reads rows by the layers chosen and those creased with them, once any is chosen', () => {
+    const picker = foldSectionPicker(t, twice, {
+      ...seed([0]),
+      layers: { offered, chosen: new Set([1]), creased: new Set([0, 1]) },
+    });
+    expect(picker.rows.map((r) => r.state)).toEqual(['added', 'picked', 'excluded', 'excluded']);
+    expect(picker.rows.every((r) => !r.locked)).toBe(true);
+  });
+
+  it('picks flaps for every other fold', () => {
+    expect(foldSectionPicker(t, twice, seed([0])).picks).toBe('flaps');
   });
 });
 

@@ -101,6 +101,7 @@ import type {
   FoldEngineOp,
   FoldEngineOutcome,
   FoldLandmarks,
+  FoldLayerGrouped,
   FoldModelPoint,
   FoldScene,
   FoldSectioned,
@@ -330,6 +331,15 @@ const api = {
     choices?: FoldChoices
   ): Promise<FoldEngineOutcome<FoldDepthChosen>> {
     return call((calls) => calls.depthChoices(state, op, at, choices));
+  },
+
+  /** The layers a precrease along the op's line can only crease together: its Layers section's picks. */
+  async chosenLayerGroups(
+    state: number,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ): Promise<FoldEngineOutcome<FoldLayerGrouped>> {
+    return call((calls) => calls.chosenLayerGroups(state, op, choices));
   },
 
   /** The layers along a model line on one side of it, with their joins (D14 tier 2). */

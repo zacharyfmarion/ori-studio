@@ -439,7 +439,12 @@ fn flaps_of(
 
 /// An interior sheet point of face `f` whose image is on the moving side: its
 /// moving piece's centroid, taken back to the sheet.
-fn witness(state: &State, f: usize, pieces: &[Option<Vec<Point>>], axis: &Axis) -> Point {
+pub(crate) fn witness(
+    state: &State,
+    f: usize,
+    pieces: &[Option<Vec<Point>>],
+    axis: &Axis,
+) -> Point {
     let geometry = state.geometry();
     let centroid = pieces[f]
         .as_deref()

@@ -19,6 +19,7 @@ import type {
   FoldAxiomLine,
   FoldCrossSection,
   FoldEngineRefused,
+  FoldLayerGroup,
   FoldScene,
   FoldStateSummary,
   FoldStepSummarised,
@@ -47,6 +48,7 @@ import {
   type FoldToolState,
 } from '../tools/foldToolState';
 import { foldExtentState, type FoldExtentState } from '../tools/precrease/precreaseExtent';
+import { usePrecreaseLayerGroups } from '../tools/precrease/usePrecreaseLayerGroups';
 import { lineSideKeyOf } from '../tools/topFlapSeed';
 import { foldAlongLine, type FoldAlongLine } from './foldAlongLine';
 import type { FoldPick } from './foldPicking';
@@ -157,6 +159,13 @@ export interface FoldToolPreview {
   sink: FoldSinkPreview | null;
   /** A partial precrease's: its points along the line, and the line on each pane. */
   extent: FoldExtentPreview | null;
+  /**
+   * A precrease's: the layers it can only crease together, each one pick of
+   * its Layers section, with the creases that join them
+   * (`tools/precrease/usePrecreaseLayerGroups`). Null for any other tool,
+   * and while they are asked.
+   */
+  layerGroups?: readonly FoldLayerGroup[] | null;
   /**
    * The Rotate tool's: the state on screen as the rotation lands it — the
    * same model, seen turned — which the folded pane shows in its place.
@@ -329,6 +338,9 @@ export function useFoldToolPreview(
       index
     );
   }, [index, seeded, candidate, secondCandidate, extentState]);
+  // A precrease's Layers section picks layers a group at a time: the layers
+  // its line can only crease together.
+  const layerGroups = usePrecreaseLayerGroups(session, plainBuild);
   // While its points are still being clicked, the whole line's build stands
   // in for it: what moves and the layers at the line are the whole
   // precrease's (the engine marks through the same layers), but nothing is
@@ -653,6 +665,7 @@ export function useFoldToolPreview(
     landing,
     held,
     extent,
+    layerGroups,
     unfold,
     repeat,
     adjustOrder,

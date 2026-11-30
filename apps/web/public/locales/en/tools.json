@@ -637,6 +637,14 @@
         "neither": "Neither kind of reverse fold fits here: no way of stacking the layers lets the tip turn. Move the line, or reverse other flaps.",
         "text": "No way of stacking the layers lets the tip turn this way here. The other kind of reverse fold may fit."
       },
+      "layerNotCrossed": {
+        "text": "A chosen layer doesn’t cross the line here, so it can’t be creased. Choose only layers the line crosses.",
+        "title": "The line misses a layer"
+      },
+      "layersJoined": {
+        "text": "The line crosses a fold that joins these layers to others, so the crease runs on into them. Choose those layers too.",
+        "title": "More layers would be creased"
+      },
       "markOffSheet": {
         "text": "Part of the mark would lie off the sheet. Click its points along the line inside the paper.",
         "title": "The mark would leave the paper"
@@ -814,6 +822,7 @@
     "section": {
       "label": "Layers at the fold line, top to bottom",
       "labelWoven": "Layers at the fold line under the pointer, top to bottom",
+      "notCrossed": "The line doesn’t cross this layer here, so it can’t be creased.",
       "row": "Layer {{layer}}, {{flap}}",
       "rowAdded": "Layer {{layer}}, {{flap}}, moves with the fold",
       "rowAddedBeside": "Layer {{layer}}, {{flap}}, moves with the fold, beside layer {{above}}",
@@ -1280,10 +1289,15 @@
       "layersHelpTouch": "Tap a layer to include or exclude its flap. Brackets show where a fold joins two layers.",
       "layersHelpWoven": "These layers weave through each other, so the stack shown is the one under the pointer. Click a layer to include or exclude its flap.",
       "layersHelpWovenTouch": "These layers weave through each other, so the stack shown is the one where you last touched the line. Tap a layer to include or exclude its flap.",
+      "layersJoined": "Layers {{layers, list}} are joined by a fold the line crosses, so they crease together.",
       "layersMoving_one": "{{moving}} of {{count}} layer moving",
       "layersMoving_other": "{{moving}} of {{count}} layers moving",
       "lineMode": "Locate line",
       "movingSide": "Moving side",
+      "precreaseLayersHelp": "Click layers to crease only them. Layers a bracket joins on the line are creased together.",
+      "precreaseLayersHelpTouch": "Tap layers to crease only them. Layers a bracket joins on the line are creased together.",
+      "precreaseLayersHelpWoven": "These layers weave through each other, so the stack shown is the one under the pointer. Click layers to crease only them.",
+      "precreaseLayersHelpWovenTouch": "These layers weave through each other, so the stack shown is the one where you last touched the line. Tap layers to crease only them.",
       "settings_one": "{{count}} setting",
       "settings_other": "{{count}} settings",
       "snapFreeLine": "Snap to points",

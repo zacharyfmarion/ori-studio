@@ -47,6 +47,7 @@ import { turnName } from '../lib/steps/turnWords';
 import type { FoldVertexOpKind } from './document/foldSequenceDocument';
 import { vertexSentence } from './stepSentenceVertex';
 import {
+  chosenLayersPrecreaseSentence,
   crimpSentence,
   plainFoldSentence,
   reverseFoldSentence,
@@ -102,6 +103,12 @@ export type FoldLayerScope =
   | { kind: 'depth'; layers: number }
   /** Picked flaps. */
   | { kind: 'flaps'; flaps: number };
+
+/**
+ * Which layers a precrease takes: a fold's scope, or `layers` chosen one by
+ * one (`FoldPrecreaseOp.layers: 'chosen'`), which only a precrease can take.
+ */
+export type FoldPrecreaseScope = FoldLayerScope | { kind: 'layers'; layers: number };
 
 /** Which way a point sinks, or the unsink back. */
 export type FoldSinkSentenceKind = 'open' | 'closed' | 'unsink';
@@ -165,7 +172,7 @@ export type FoldSentenceStep =
    * Fold and unfold: the creases stay, flat, remembering their letters — or,
    * with an extent, only part of the line is creased.
    */
-  | { op: 'precrease'; direction: FoldDirection; line: FoldSentenceLine; scope: FoldLayerScope; extent?: FoldSentenceExtent }
+  | { op: 'precrease'; direction: FoldDirection; line: FoldSentenceLine; scope: FoldPrecreaseScope; extent?: FoldSentenceExtent }
   /**
    * A fold along a bend that lays its layers flat again (plan D3): always
    * along an existing crease, so it has no line to describe.
@@ -354,7 +361,12 @@ export function foldStepSentence(t: TFunction, step: FoldSentenceStep): string {
       if (step.inserted) return foldStepSentence(t, { op: 'tuck', direction: step.direction, line: step.line });
       return plainFoldSentence(t, plainOp(step.op, step.direction), lineClause(t, step.line), step.scope);
     case 'precrease': {
-      const sentence = plainFoldSentence(t, plainOp(step.op, step.direction), lineClause(t, step.line), step.scope);
+      const clause = lineClause(t, step.line);
+      // Layers chosen one by one are named as layers, never as flaps.
+      const sentence =
+        step.scope.kind === 'layers'
+          ? chosenLayersPrecreaseSentence(t, step.direction, clause, step.scope.layers)
+          : plainFoldSentence(t, plainOp(step.op, step.direction), clause, step.scope);
       // Part of the line only: the precrease as it is located, then how much of it is creased.
       return step.extent ? extentSentence(t, sentence, step.line, step.extent) : sentence;
     }

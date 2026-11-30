@@ -26,6 +26,7 @@ import {
   chooserBounds,
   chooserKeys,
   foldAlongOverlay,
+  foldCanvasHover,
   foldChoiceNote,
   foldCrimpWindowView,
   foldFreeLineStart,
@@ -185,7 +186,10 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const collapseMarks = useFoldCreaseCollapseMarks(preview.creaseCollapse, view.scene, inks);
   const pending = collapseMarks.pending ?? fanMarks?.pending ?? petalMarks.pending ?? swivelMarks.pending ?? takenLines ?? repeatCreases;
   const regions = fanMarks?.regions ?? petalMarks.regions ?? squashMarks.regions;
-  const paint = useFoldCanvasPaint(view, preview, display, toolState.hoveredFlap, inks, shownSpread, pending, orderScene, paneSpread.connected ?? undefined, shownSpread?.kind === 'connected');
+  // What the Layers section lights: the flap under the pointer, or what a precrease's pick there creases, and its folded edges.
+  const sheetScale = view.scene?.sheet ?? null;
+  const layersHover = useMemo(() => foldCanvasHover(toolState, preview, sheetScale), [toolState, preview, sheetScale]);
+  const paint = useFoldCanvasPaint(view, preview, display, layersHover.faces, inks, shownSpread, pending, orderScene, paneSpread.connected ?? undefined, shownSpread?.kind === 'connected');
   const componentPairs = importChoice?.opened.components[importChoice.component]?.pairs ?? [];
   const orderTint = inks && resolvingOrder && !shownSpread ? foldRegionTint({
     polygons: [inspection.rows.filter((row) => inspection.selected === null ? row.changed || componentPairs.some(([a, b]) => row.faces_top_to_bottom.includes(a) && row.faces_top_to_bottom.includes(b)) : row.index === inspection.selected).map((row) => row.polygon)],
@@ -246,9 +250,10 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
             along: along?.[pane] ?? null,
             regions: regions?.[pane] ?? null,
             offered: swivelOffered?.[pane] ?? null,
+            joins: layersHover.joins,
           })
         : { points: null, strokes: null },
-    [inks, view.scene, view.marks, shownPicks, freeFrom, located, vertexMarks, creasePatternMarks, paneSpread.map, along, regions, swivelOffered]
+    [inks, view.scene, view.marks, shownPicks, freeFrom, located, vertexMarks, creasePatternMarks, paneSpread.map, along, regions, swivelOffered, layersHover.joins]
   );
   const foldedOverlay = useMemo(() => overlayFor('folded'), [overlayFor]);
   const creaseOverlay = useMemo(() => overlayFor('crease-pattern', foldedEcho), [overlayFor, foldedEcho]);
@@ -299,7 +304,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       freeLineSnap: toolState.freeLineSnap,
       readOnly,
       picks: toolState.picks.length,
-      preview: foldWindowPreview(toolState, preview, woven.interval, queued),
+      preview: foldWindowPreview(toolState, preview, woven.interval, queued, sheetScale),
       divide: { settings: toolState.divide, marks: marksHere },
       ...(reverseView ? { reverse: reverseView } : {}),
       secondLineMode: toolState.secondLineMode,

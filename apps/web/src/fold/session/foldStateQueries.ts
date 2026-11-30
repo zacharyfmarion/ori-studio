@@ -14,6 +14,7 @@ import {
   type FoldEngineOp,
   type FoldEngineOutcome,
   type FoldLandmarks,
+  type FoldLayerGrouped,
   type FoldScene,
   type FoldSectioned,
   type FoldSide,
@@ -106,4 +107,21 @@ const sectionQueries = argumentQueries<FoldEngineOutcome<FoldSectioned>>();
  */
 export function foldCrossSectionQuery(line: FoldModelLine, side: FoldSide): FoldStateCall<FoldEngineOutcome<FoldSectioned>> {
   return sectionQueries(`${canonicalJson(line)}|${side}`, () => (engine, state) => engine.crossSection(state, line, side));
+}
+
+const layerGroupQueries = argumentQueries<FoldEngineOutcome<FoldLayerGrouped>>();
+
+/**
+ * The layers a precrease along a line (within its extent) can only crease
+ * together (`chosenLayerGroups`): what each pick of its Layers section
+ * creases (`tools/precrease/usePrecreaseLayerGroups`). Asked under `key`,
+ * the line, side and extent alone, since the op's seed does not change the
+ * answer.
+ */
+export function foldLayerGroupsQuery(
+  key: string,
+  op: FoldEngineOp,
+  choices?: FoldChoices
+): FoldStateCall<FoldEngineOutcome<FoldLayerGrouped>> {
+  return layerGroupQueries(key, () => (engine, state) => engine.chosenLayerGroups(state, op, choices));
 }

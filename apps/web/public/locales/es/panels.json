@@ -1218,8 +1218,8 @@
         "unfoldToStep": "Desdobla hasta el paso {{number}}.",
         "unsink": "Deshacer hundido.",
         "valley": "Pliegue valle.",
-        "valleyAllPlaces_many": "Pliegue valle en los {{count}} lugares.",
         "valleyAllPlaces_one": "Pliegue valle en {{count}} lugar.",
+        "valleyAllPlaces_many": "Pliegue valle en los {{count}} lugares.",
         "valleyAllPlaces_other": "Pliegue valle en los {{count}} lugares.",
         "valleyBothSides": "Pliegue valle en ambos lados.",
         "valleyPointsOntoLines": "Haz un pliegue valle llevando los puntos a las dos líneas indicadas."
@@ -2755,7 +2755,10 @@
           "depth_other": "Dobla solo las {{count}} capas de abajo en monte por el pliegue existente y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en monte por el pliegue existente y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en monte por el pliegue existente y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte por el pliegue existente y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte por el pliegue existente y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en monte por el pliegue existente y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en monte por el pliegue existente y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en monte por el pliegue existente y desdobla."
         },
         "free": {
           "all": "Dobla todas las capas en monte por la línea marcada y desdobla.",
@@ -2764,7 +2767,10 @@
           "depth_other": "Dobla solo las {{count}} capas de abajo en monte por la línea marcada y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en monte por la línea marcada y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en monte por la línea marcada y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte por la línea marcada y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte por la línea marcada y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en monte por la línea marcada y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en monte por la línea marcada y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en monte por la línea marcada y desdobla."
         },
         "o1": {
           "all": "Dobla todas las capas en monte por la línea que pasa por {{a}} y {{b}} y desdobla.",
@@ -2773,7 +2779,10 @@
           "depth_other": "Dobla solo las {{count}} capas de abajo en monte por la línea que pasa por {{a}} y {{b}} y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en monte por la línea que pasa por {{a}} y {{b}} y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en monte por la línea que pasa por {{a}} y {{b}} y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte por la línea que pasa por {{a}} y {{b}} y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte por la línea que pasa por {{a}} y {{b}} y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en monte por la línea que pasa por {{a}} y {{b}} y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en monte por la línea que pasa por {{a}} y {{b}} y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en monte por la línea que pasa por {{a}} y {{b}} y desdobla."
         },
         "o2": {
           "all": "Dobla todas las capas en monte, llevando {{a}} sobre {{b}}, y desdobla.",
@@ -2782,7 +2791,10 @@
           "depth_other": "Dobla solo las {{count}} capas de abajo en monte, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en monte, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en monte, llevando {{a}} sobre {{b}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte, llevando {{a}} sobre {{b}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en monte, llevando {{a}} sobre {{b}}, y desdobla."
         },
         "o2Half": {
           "all": "Dobla todas las capas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
@@ -2791,7 +2803,10 @@
           "depth_other": "Dobla solo las {{count}} capas de abajo por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla."
         },
         "o3": {
           "all": "Dobla todas las capas en monte, llevando {{a}} sobre {{b}}, y desdobla.",
@@ -2800,7 +2815,10 @@
           "depth_other": "Dobla solo las {{count}} capas de abajo en monte, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en monte, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en monte, llevando {{a}} sobre {{b}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte, llevando {{a}} sobre {{b}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en monte, llevando {{a}} sobre {{b}}, y desdobla."
         },
         "o3Half": {
           "all": "Dobla todas las capas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
@@ -2809,7 +2827,10 @@
           "depth_other": "Dobla solo las {{count}} capas de abajo por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas por la mitad en monte, llevando {{a}} sobre {{b}}, y desdobla."
         },
         "o4": {
           "all": "Dobla todas las capas en monte por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
@@ -2818,7 +2839,10 @@
           "depth_other": "Dobla solo las {{count}} capas de abajo en monte por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en monte por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en monte por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en monte por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en monte por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en monte por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla."
         },
         "o5": {
           "all": "Dobla todas las capas en monte por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
@@ -2827,7 +2851,10 @@
           "depth_other": "Dobla solo las {{count}} capas de abajo en monte por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en monte por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en monte por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte por {{a}}, llevando {{b}} sobre {{c}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en monte por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en monte por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en monte por {{a}}, llevando {{b}} sobre {{c}}, y desdobla."
         },
         "o6": {
           "all": "Dobla todas las capas en monte, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
@@ -2836,7 +2863,10 @@
           "depth_other": "Dobla solo las {{count}} capas de abajo en monte, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en monte, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en monte, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en monte, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en monte, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en monte, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla."
         },
         "o7": {
           "all": "Dobla todas las capas en monte de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
@@ -2845,7 +2875,10 @@
           "depth_other": "Dobla solo las {{count}} capas de abajo en monte de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en monte de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en monte de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en monte de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en monte de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en monte de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en monte de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla."
         }
       },
       "openSink": "Hunde la punta en hundido abierto: empújala hacia dentro dando la vuelta a cada capa.",
@@ -3077,7 +3110,10 @@
           "depth_other": "Dobla solo las {{count}} capas de arriba en valle por el pliegue existente y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en valle por el pliegue existente y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en valle por el pliegue existente y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle por el pliegue existente y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle por el pliegue existente y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en valle por el pliegue existente y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en valle por el pliegue existente y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en valle por el pliegue existente y desdobla."
         },
         "free": {
           "all": "Dobla todas las capas en valle por la línea marcada y desdobla.",
@@ -3086,7 +3122,10 @@
           "depth_other": "Dobla solo las {{count}} capas de arriba en valle por la línea marcada y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en valle por la línea marcada y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en valle por la línea marcada y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle por la línea marcada y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle por la línea marcada y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en valle por la línea marcada y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en valle por la línea marcada y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en valle por la línea marcada y desdobla."
         },
         "o1": {
           "all": "Dobla todas las capas en valle por la línea que pasa por {{a}} y {{b}} y desdobla.",
@@ -3095,7 +3134,10 @@
           "depth_other": "Dobla solo las {{count}} capas de arriba en valle por la línea que pasa por {{a}} y {{b}} y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en valle por la línea que pasa por {{a}} y {{b}} y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en valle por la línea que pasa por {{a}} y {{b}} y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle por la línea que pasa por {{a}} y {{b}} y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle por la línea que pasa por {{a}} y {{b}} y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en valle por la línea que pasa por {{a}} y {{b}} y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en valle por la línea que pasa por {{a}} y {{b}} y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en valle por la línea que pasa por {{a}} y {{b}} y desdobla."
         },
         "o2": {
           "all": "Dobla todas las capas en valle, llevando {{a}} sobre {{b}}, y desdobla.",
@@ -3104,7 +3146,10 @@
           "depth_other": "Dobla solo las {{count}} capas de arriba en valle, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en valle, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en valle, llevando {{a}} sobre {{b}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle, llevando {{a}} sobre {{b}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en valle, llevando {{a}} sobre {{b}}, y desdobla."
         },
         "o2Half": {
           "all": "Dobla todas las capas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
@@ -3113,7 +3158,10 @@
           "depth_other": "Dobla solo las {{count}} capas de arriba por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla."
         },
         "o3": {
           "all": "Dobla todas las capas en valle, llevando {{a}} sobre {{b}}, y desdobla.",
@@ -3122,7 +3170,10 @@
           "depth_other": "Dobla solo las {{count}} capas de arriba en valle, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en valle, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en valle, llevando {{a}} sobre {{b}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle, llevando {{a}} sobre {{b}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en valle, llevando {{a}} sobre {{b}}, y desdobla."
         },
         "o3Half": {
           "all": "Dobla todas las capas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
@@ -3131,7 +3182,10 @@
           "depth_other": "Dobla solo las {{count}} capas de arriba por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas por la mitad en valle, llevando {{a}} sobre {{b}}, y desdobla."
         },
         "o4": {
           "all": "Dobla todas las capas en valle por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
@@ -3140,7 +3194,10 @@
           "depth_other": "Dobla solo las {{count}} capas de arriba en valle por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en valle por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en valle por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en valle por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en valle por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en valle por {{a}}, de modo que {{b}} caiga sobre su propia línea, y desdobla."
         },
         "o5": {
           "all": "Dobla todas las capas en valle por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
@@ -3149,7 +3206,10 @@
           "depth_other": "Dobla solo las {{count}} capas de arriba en valle por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en valle por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en valle por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle por {{a}}, llevando {{b}} sobre {{c}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en valle por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en valle por {{a}}, llevando {{b}} sobre {{c}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en valle por {{a}}, llevando {{b}} sobre {{c}}, y desdobla."
         },
         "o6": {
           "all": "Dobla todas las capas en valle, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
@@ -3158,7 +3218,10 @@
           "depth_other": "Dobla solo las {{count}} capas de arriba en valle, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en valle, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en valle, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en valle, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en valle, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en valle, llevando {{a}} sobre {{b}} y {{c}} sobre {{d}}, y desdobla."
         },
         "o7": {
           "all": "Dobla todas las capas en valle de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
@@ -3167,7 +3230,10 @@
           "depth_other": "Dobla solo las {{count}} capas de arriba en valle de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
           "flaps_one": "Dobla solo la solapa indicada en valle de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
           "flaps_many": "Dobla solo las {{count}} solapas indicadas en valle de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
-          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla."
+          "flaps_other": "Dobla solo las {{count}} solapas indicadas en valle de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
+          "layers_one": "Dobla solo la capa indicada en valle de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
+          "layers_many": "Dobla solo las {{count}} capas indicadas en valle de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla.",
+          "layers_other": "Dobla solo las {{count}} capas indicadas en valle de modo que {{self}} caiga sobre su propia línea y {{a}} caiga sobre {{b}}, y desdobla."
         }
       }
     },

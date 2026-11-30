@@ -13,6 +13,7 @@ import type {
   FoldStepExtent,
   FoldStepLayerScope,
   FoldStepPleatEnd,
+  FoldStepPrecreaseLayers,
   FoldStepRotationAmount,
   FoldStepVertexForm,
   FoldStepVia,
@@ -22,7 +23,14 @@ import { spreadProperties, spreadTracking } from './trackDiagram';
 
 /** What a committed step says beyond its kind: how its line was located, how far it turned, or how it named its lines. */
 type FoldStepAddedDetails =
-  | { layerScope: FoldStepLayerScope; via: FoldStepVia; extent?: FoldStepExtent; targetCount?: number; pleatEnd?: FoldStepPleatEnd }
+  | {
+      layerScope: FoldStepLayerScope;
+      via: FoldStepVia;
+      extent?: FoldStepExtent;
+      precreaseLayers?: FoldStepPrecreaseLayers;
+      targetCount?: number;
+      pleatEnd?: FoldStepPleatEnd;
+    }
   | { amount: FoldStepRotationAmount }
   | { vertex: FoldStepVertexForm }
   /** A Collapse: how many stretches it changed, and how many orders it had to choose among. */
@@ -46,7 +54,9 @@ type FoldStepAddedDetails =
  * none of which dispatches a `MENU_ACTION_ID`. A turn takes no layers and
  * locates no line, so it carries `op_kind` alone, and a rotation how far it
  * turned (`amount`: its preset, or `other` for an exact angle — never the
- * angle); a precrease says how much of its line it creased (`extent`). A
+ * angle); a precrease says how much of its line it creased (`extent`) and
+ * whether through the layers its seed carries or only those chosen
+ * (`precrease_layers`). A
  * vertex fold locates no line either: a petal fold says how its hinge was
  * named (`hinge`), a swivel its form — by its edge at a free vertex, by its
  * edge on a folded edge, or by its rays — and, by its edge, its target
@@ -83,6 +93,7 @@ function detailProperties(details: FoldStepAddedDetails | undefined): Record<str
     layer_scope: details.layerScope,
     via: details.via,
     ...(details.extent ? { extent: details.extent } : {}),
+    ...(details.precreaseLayers ? { precrease_layers: details.precreaseLayers } : {}),
     ...(details.targetCount !== undefined ? { target_count_bucket: bucketCount(details.targetCount, COUNT_BUCKETS) } : {}),
     ...(details.pleatEnd ? { pleat_end: details.pleatEnd } : {}),
   };
