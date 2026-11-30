@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type {
   FoldedFigurePlacement,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFoldedFigureDisplayStyle,
   OristudioCpFoldedFigureModel,
 } from '../../engine/oristudioCpTypes';
@@ -59,6 +60,28 @@ export function foldCreases(
       useWorkspaceStore.getState().foldOristudioCpDocument({
         startingFaceId: FOLD_STARTING_FACE_ID,
         lineIds: [...lineIds],
+      })
+  );
+}
+
+/**
+ * Fold these creases into a new 3D figure with the layer order they came
+ * with (a 3D Send to Edit from Fold, `openSentFoldedFigure.ts`), as one
+ * entry, the same "Fold model" a press makes.
+ */
+export function foldCreasesWithGivenOrder(
+  lineIds: readonly number[],
+  givenOrder: OristudioCpFold3dGivenOrder,
+  t: TFunction
+): Promise<boolean | undefined> {
+  return foldedFigureGesture.run(
+    'verb',
+    t('panels:creasePattern.foldModelAction', 'Fold model'),
+    () =>
+      useWorkspaceStore.getState().foldOristudioCpDocument({
+        startingFaceId: FOLD_STARTING_FACE_ID,
+        lineIds: [...lineIds],
+        givenOrder,
       })
   );
 }

@@ -23,7 +23,7 @@
  * Pure: no React, no store, no engine.
  */
 import type { Point } from '../../../lib/geometry';
-import type { SheetPoint } from '../../document/foldSequenceDocument';
+import type { FoldPaperSide, SheetPoint } from '../../document/foldSequenceDocument';
 import type { FoldPlaneLandmarks } from '../../engine/foldEnginePlaneCalls';
 import type { FoldPlaneFrame } from '../../engine/foldEngineSpatialWire';
 import type { FoldLandmarks, FoldPlacedScene, FoldScene } from '../../engine/foldEngineWire';
@@ -242,17 +242,25 @@ function pickSheet(pick: FoldPick): SheetPoint | null {
  * is there.
  */
 export function foldPlacedPickStamp(map: FoldPlacedMap, pane: FoldPaneId, at: Point, pick: FoldPick, plane: number): FoldPickPlaced | null {
+  // Which side of each plane the eye saw, for D5's `up` (`tools/needsUpRetry`).
+  const stamp = (face: number, near: SheetPoint, seen: FoldPaperSide): FoldPickPlaced => ({
+    plane,
+    on: map.inside(face, near),
+    seen,
+    face,
+    seesUp: Array.from({ length: map.planes }, (_, each) => map.seesUp(each)),
+  });
   if (pane === 'folded') {
     const paper = map.paperAt(at);
-    if (paper && paper.plane === plane) return { plane, on: map.inside(paper.face, paper.sheet), seen: paper.seen };
+    if (paper && paper.plane === plane) return stamp(paper.face, paper.sheet, paper.seen);
   } else {
     const sheet: SheetPoint = [at.x, at.y];
     const face = map.facesAt(sheet).find((each) => map.planeOf(each) === plane);
-    if (face !== undefined) return { plane, on: map.inside(face, sheet), seen: map.seen(face) };
+    if (face !== undefined) return stamp(face, sheet, map.seen(face));
   }
   const sheet = pickSheet(pick);
   const face = sheet ? map.facesAt(sheet).find((each) => map.planeOf(each) === plane) : undefined;
-  return sheet && face !== undefined ? { plane, on: map.inside(face, sheet), seen: map.seen(face) } : null;
+  return sheet && face !== undefined ? stamp(face, sheet, map.seen(face)) : null;
 }
 
 /** A pick with where it was made on a 3D state, or as it is when that cannot be said. */

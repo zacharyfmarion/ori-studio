@@ -64,8 +64,13 @@
 //!   /** Let imports go; how many were held. */
 //!   release_imports(imports: Uint32Array): number;
 //!   live_imports(): number;
-//!   /** Send to Edit: the state's crease pattern as FOLD text. */
-//!   send_to_edit(state: number, title?: string): string;
+//!   /** Send to Edit: the state's crease pattern as FOLD text; a 3D state's
+//!    *  with its layer order, FOLD `faceOrders` over witnesses in the text's
+//!    *  coordinates, and the text's line bounds. */
+//!   send_to_edit(state: number, title?: string): { text: string;
+//!     folded?: { order: { faces: [number, number][];
+//!       orders: [number, number, 1 | -1][] };
+//!       bounds: [number, number, number, number] } };
 //!   /** The FOLD file of a path of states, first to last. */
 //!   export_fold(states: Uint32Array, title?: string): Outcome<{ text: string }>;
 //! }
@@ -290,9 +295,10 @@ impl FoldEngine {
         u32::try_from(self.imports.len()).unwrap_or(u32::MAX)
     }
 
-    /// Send to Edit: the state's crease pattern as FOLD text.
-    pub fn send_to_edit(&self, state: u32, title: Option<String>) -> Result<String, JsValue> {
-        send_to_edit(&self.inner, state, title.as_deref()).map_err(thrown)
+    /// Send to Edit: the state's crease pattern as FOLD text, and a 3D
+    /// state's layer order for Edit's 3D figure.
+    pub fn send_to_edit(&self, state: u32, title: Option<String>) -> Result<JsValue, JsValue> {
+        to_js_value(&send_to_edit(&self.inner, state, title.as_deref()).map_err(thrown)?)
     }
 
     /// The FOLD file of the path `states` names, first step shown to last.

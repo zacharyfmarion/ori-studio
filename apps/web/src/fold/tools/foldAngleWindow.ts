@@ -34,6 +34,12 @@ export interface FoldAngleWindowView {
     below: FoldAngleBlocker | null;
     above: FoldAngleBlocker | null;
   } | null;
+  /**
+   * A fold that stands on a 3D state, changed along its hinge alone
+   * (`FoldAnglePreview.hinge`): no moving side or layers to choose, and
+   * nothing to commit while `unchanged`. Absent for any other fold.
+   */
+  hinge?: { unchanged: boolean };
 }
 
 /** A value the Fold angle snaps to, with what its tick says on hover, and whether it is the touch angle. */

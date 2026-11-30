@@ -248,17 +248,15 @@ describe('buildFoldActions', () => {
     expect(bound.importCp).toHaveBeenCalledOnce();
   });
 
-  it('on a 3D step, greys out Repeat and Send to Edit with why, and keeps Unfold, Import CP and the turns (fold-3d-folds D6)', () => {
+  it('on a 3D step, greys out Repeat with why, and keeps Send to Edit, Unfold, Import CP and the turns (fold-3d-folds D6, "Send to Edit")', () => {
     const bound = { ...deps(), repeat: vi.fn() };
     const actions = buildFoldActions(at({ placed: true, pathPlaced: true }), bound);
     expect(command(actions, 'repeat')).toMatchObject({
       disabled: true,
       hint: 'Needs flat paper. Fold or unfold every flap until the model lies flat.',
     });
-    expect(command(actions, 'send-to-edit')).toMatchObject({
-      disabled: true,
-      hint: 'This step stands up out of flat. Send to Edit takes flat steps for now.',
-    });
+    // A 3D step goes to Edit with its angles: no hint, as a flat step.
+    expect(command(actions, 'send-to-edit')).toMatchObject({ disabled: false, hint: undefined });
     for (const id of ['unfold-last', 'unfold-to', 'import-cp', 'turn-over', 'rotate', 'export-steps'] as const) {
       expect(command(actions, id).disabled).toBe(false);
     }

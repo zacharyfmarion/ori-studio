@@ -666,7 +666,9 @@ fn assert_offers_itself(
     imports: &mut Imports,
     state: u32,
 ) -> (u32, Vec<usize>) {
-    let text = send_to_edit(bridge, state, None).unwrap_or_default();
+    let text = send_to_edit(bridge, state, None)
+        .map(|sent| sent.text)
+        .unwrap_or_default();
     let opened = match imports.open(
         bridge,
         CpFile::of(CpFormat::Fold),
@@ -716,7 +718,9 @@ fn opening_after_a_state_offers_its_order_and_a_pick_lands_it() {
     let mut bridge = Bridge::new();
     let mut imports = Imports::new();
     let state = four_layers(&mut bridge);
-    let text = send_to_edit(&bridge, state, Some("Four layers")).unwrap_or_default();
+    let sent = send_to_edit(&bridge, state, Some("Four layers")).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(sent.folded, None, "a flat state sends its pattern alone");
+    let text = sent.text;
     assert!(text.contains("\"Four layers\""), "the title: {text}");
     // The four layers' letters decide their order.
     let (import, sizes) = assert_offers_itself(&mut bridge, &mut imports, state);

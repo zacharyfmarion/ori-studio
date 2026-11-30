@@ -19,12 +19,13 @@ export interface FoldUpRetry {
 
 /**
  * The `needs_up` retry (`tools/needsUpRetry.ts`): a fold that leaves the
- * model flat off the table, asked again once with `up` set to the side of
- * the first pick's face the eye saw (`seen`). The retry is kept by the built
- * step's key, so a new line, side or seed builds a step that is asked as it
+ * model flat off the table, asked again once with `up` set to `side`, the
+ * side D5 names for the built step (`foldUpSide`: the staying paper's side
+ * that faced the camera comes up). The retry is kept by the built step's
+ * key, so a new line, side, seed or angle builds a step that is asked as it
  * is first.
  */
-export function useFoldUpRetry(built: FoldToolStep | null, seen: FoldPaperSide | undefined): FoldUpRetry {
+export function useFoldUpRetry(built: FoldToolStep | null, side: FoldPaperSide | undefined): FoldUpRetry {
   const [asked, setAsked] = useState<{ key: string; up: FoldPaperSide } | null>(null);
   const retried = built !== null && asked !== null && asked.key === built.key ? asked : null;
   const step = useMemo<FoldToolStep | null>(() => {
@@ -36,7 +37,7 @@ export function useFoldUpRetry(built: FoldToolStep | null, seen: FoldPaperSide |
     step,
     retrying: (refused) => {
       if (!built || retried) return false;
-      const up = needsUpRetry(built.op, refused, seen);
+      const up = needsUpRetry(built.op, refused, side);
       if (up === null) return false;
       // Set while rendering, as a value derived from the last render is: the next render asks with `up`.
       setAsked({ key: built.key, up });

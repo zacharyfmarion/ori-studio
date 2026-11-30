@@ -100,4 +100,32 @@ describe('useFoldRailGroups on a 3D state', () => {
     expect(foldTools().store.getState().tool).toBe('squash');
     expect(toasts.info).toHaveBeenCalledTimes(1);
   });
+
+  it('greys out Precrease while a fold that stands is located, its crease made already, and offers it again once let go', () => {
+    act(() => root.render(<Probe />));
+    expect(item('precrease')).toMatchObject({ available: true, reason: null });
+    const tools = foldTools();
+    act(() => {
+      tools.selectLineMode('crease');
+      tools.pick({
+        kind: 'segment',
+        edge: 3,
+        segment: 'bend',
+        sheet: [[0.5, 0], [0.5, 1]],
+        scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }],
+        placed: { plane: 1, on: [0.75, 0.5], seen: 'front' },
+      });
+    });
+    expect(item('precrease')).toMatchObject({ available: false, reason: 'The crease is made already' });
+    expect(item('mountain').available).toBe(true);
+    // Picked on the rail anyway, it is not taken, and says why.
+    act(() => item('precrease').select());
+    expect(tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'crease' });
+    expect(tools.store.getState().picks).toHaveLength(1);
+    expect(toasts.info).toHaveBeenCalledExactlyOnceWith('The crease is made already');
+    // Let go, Precrease is offered again.
+    act(() => tools.clear());
+    expect(item('precrease')).toMatchObject({ available: true, reason: null });
+    act(() => tools.selectLineMode('free'));
+  });
 });

@@ -982,6 +982,7 @@
       "segmentFromTouch": "Tippe entlang der Linie dorthin, wo die Faltlinie beginnt.",
       "segmentTo": "Klicke dorthin, wo sie endet.",
       "segmentToTouch": "Tippe dorthin, wo sie endet.",
+      "setAngle": "Stelle den Faltwinkel ein.",
       "sinkFinish": "Wähle die Spitze, dann drücke die Eingabetaste.",
       "sinkFinishTouch": "Wähle die Spitze, dann tippe auf {{action}}.",
       "tuckFinish": "Wähle die Laschen und die Lage, an der eingesteckt wird, dann drücke die Eingabetaste.",
@@ -1339,6 +1340,7 @@
     },
     "window": {
       "cancel": "Abbrechen",
+      "creaseMade": "Die Faltlinie ist schon gefalzt",
       "finding": "Lagen an der Linie werden ermittelt …",
       "instructions": "Anleitung",
       "kind": "Faltung",

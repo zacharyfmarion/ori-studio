@@ -6871,7 +6871,6 @@
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "panels:fold.actions.exportPlacedHint": "e0b78540f341",
-    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
     "panels:fold.repeat.placedNone": "569dfac6c0ba",
     "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
     "panels:fold.repeat.placedStep": "6052ec12af9c",
@@ -6951,7 +6950,9 @@
     "tools:fold.angle.standing": "8f827bd26a1e",
     "tools:fold.angle.touch": "579b17f071f4",
     "tools:fold.fix.foldTo": "b60266cf624d",
-    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7",
+    "tools:fold.steps.setAngle": "9af2a4ff02f5",
+    "tools:fold.window.creaseMade": "6c3f88e688de"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -13825,7 +13826,6 @@
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "panels:fold.actions.exportPlacedHint": "e0b78540f341",
-    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
     "panels:fold.repeat.placedNone": "569dfac6c0ba",
     "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
     "panels:fold.repeat.placedStep": "6052ec12af9c",
@@ -13905,7 +13905,9 @@
     "tools:fold.angle.standing": "8f827bd26a1e",
     "tools:fold.angle.touch": "579b17f071f4",
     "tools:fold.fix.foldTo": "b60266cf624d",
-    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7",
+    "tools:fold.steps.setAngle": "9af2a4ff02f5",
+    "tools:fold.window.creaseMade": "6c3f88e688de"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -20781,7 +20783,6 @@
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "panels:fold.actions.exportPlacedHint": "e0b78540f341",
-    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
     "panels:fold.repeat.placedNone": "569dfac6c0ba",
     "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
     "panels:fold.repeat.placedStep": "6052ec12af9c",
@@ -20861,7 +20862,9 @@
     "tools:fold.angle.standing": "8f827bd26a1e",
     "tools:fold.angle.touch": "579b17f071f4",
     "tools:fold.fix.foldTo": "b60266cf624d",
-    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7",
+    "tools:fold.steps.setAngle": "9af2a4ff02f5",
+    "tools:fold.window.creaseMade": "6c3f88e688de"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27345,7 +27348,6 @@
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "panels:fold.actions.exportPlacedHint": "e0b78540f341",
-    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
     "panels:fold.repeat.placedNone": "569dfac6c0ba",
     "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
     "panels:fold.repeat.placedStep": "6052ec12af9c",
@@ -27405,7 +27407,9 @@
     "tools:fold.angle.standing": "8f827bd26a1e",
     "tools:fold.angle.touch": "579b17f071f4",
     "tools:fold.fix.foldTo": "b60266cf624d",
-    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7",
+    "tools:fold.steps.setAngle": "9af2a4ff02f5",
+    "tools:fold.window.creaseMade": "6c3f88e688de"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -33889,7 +33893,6 @@
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "panels:fold.actions.exportPlacedHint": "e0b78540f341",
-    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
     "panels:fold.repeat.placedNone": "569dfac6c0ba",
     "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
     "panels:fold.repeat.placedStep": "6052ec12af9c",
@@ -33949,7 +33952,9 @@
     "tools:fold.angle.standing": "8f827bd26a1e",
     "tools:fold.angle.touch": "579b17f071f4",
     "tools:fold.fix.foldTo": "b60266cf624d",
-    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7",
+    "tools:fold.steps.setAngle": "9af2a4ff02f5",
+    "tools:fold.window.creaseMade": "6c3f88e688de"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -40823,7 +40828,6 @@
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "panels:fold.actions.exportPlacedHint": "e0b78540f341",
-    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
     "panels:fold.repeat.placedNone": "569dfac6c0ba",
     "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
     "panels:fold.repeat.placedStep": "6052ec12af9c",
@@ -40903,7 +40907,9 @@
     "tools:fold.angle.standing": "8f827bd26a1e",
     "tools:fold.angle.touch": "579b17f071f4",
     "tools:fold.fix.foldTo": "b60266cf624d",
-    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7",
+    "tools:fold.steps.setAngle": "9af2a4ff02f5",
+    "tools:fold.window.creaseMade": "6c3f88e688de"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -47777,7 +47783,6 @@
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "panels:fold.actions.exportPlacedHint": "e0b78540f341",
-    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
     "panels:fold.repeat.placedNone": "569dfac6c0ba",
     "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
     "panels:fold.repeat.placedStep": "6052ec12af9c",
@@ -47857,7 +47862,9 @@
     "tools:fold.angle.standing": "8f827bd26a1e",
     "tools:fold.angle.touch": "579b17f071f4",
     "tools:fold.fix.foldTo": "b60266cf624d",
-    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7",
+    "tools:fold.steps.setAngle": "9af2a4ff02f5",
+    "tools:fold.window.creaseMade": "6c3f88e688de"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -54341,7 +54348,6 @@
     "panels:fold.canvas.view3d.topTitle": "c2030a2d2c62",
     "panels:fold.canvas.view3dUnavailable": "0e72dac308c8",
     "panels:fold.actions.exportPlacedHint": "e0b78540f341",
-    "panels:fold.actions.sendPlacedHint": "50ba1db78262",
     "panels:fold.repeat.placedNone": "569dfac6c0ba",
     "panels:fold.repeat.placedParent": "d8c34d7ecdc3",
     "panels:fold.repeat.placedStep": "6052ec12af9c",
@@ -54401,6 +54407,8 @@
     "tools:fold.angle.standing": "8f827bd26a1e",
     "tools:fold.angle.touch": "579b17f071f4",
     "tools:fold.fix.foldTo": "b60266cf624d",
-    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7",
+    "tools:fold.steps.setAngle": "9af2a4ff02f5",
+    "tools:fold.window.creaseMade": "6c3f88e688de"
   }
 }

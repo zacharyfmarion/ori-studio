@@ -54,6 +54,8 @@ export interface FoldToolsView {
   atSheet?: boolean;
   /** The step on screen is 3D: the tools that need flat paper are greyed out (D6). */
   placed?: boolean;
+  /** A fold that stands is located (`locatesFoldThatStands`): its crease is made already, so Precrease is greyed out. */
+  standing?: boolean;
 }
 
 /** The calls the rail and the tool sheet make; the store binds them. */
@@ -174,8 +176,10 @@ export function foldRailGroups(t: TFunction, view: FoldToolsView, verbs: FoldRai
     select: () => verbs.turn(FOLD_MODEL_TURNS[id]),
   });
 
+  // A fold that stands: its crease is made already, as the tool window's own Precrease says.
+  const made = view.standing ? t('tools:fold.window.creaseMade', 'The crease is made already') : null;
   const groups: [FoldRailGroupId, readonly FoldRailItem[]][] = [
-    ['fold', FOLD_GROUP_TOOLS.map((id) => tool(id))],
+    ['fold', FOLD_GROUP_TOOLS.map((id) => tool(id, locked ?? (id === 'precrease' ? made : null)))],
     ['sink', FOLD_SINK_TOOLS.map((id) => tool(id))],
     ['reference', [tool('divide-line')]],
     ['locate', FOLD_LINE_MODES.map(lineMode)],

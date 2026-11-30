@@ -982,6 +982,7 @@
       "segmentFromTouch": "Tap where the crease starts along the line.",
       "segmentTo": "Click where it ends.",
       "segmentToTouch": "Tap where it ends.",
+      "setAngle": "Set the fold angle.",
       "sinkFinish": "Pick the point, then press Enter.",
       "sinkFinishTouch": "Pick the point, then tap {{action}}.",
       "tuckFinish": "Pick the flaps and the layer to tuck against, then press Enter.",
@@ -1339,6 +1340,7 @@
     },
     "window": {
       "cancel": "Cancel",
+      "creaseMade": "The crease is made already",
       "finding": "Finding the layers at the line…",
       "instructions": "Instructions",
       "kind": "Fold",

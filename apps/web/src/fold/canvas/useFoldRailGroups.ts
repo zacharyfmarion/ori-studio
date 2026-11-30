@@ -1,4 +1,4 @@
-import { activeFoldLineMode } from '../tools/foldToolState';
+import { activeFoldLineMode, locatesFoldThatStands } from '../tools/foldToolState';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { foldRailGroups, type FoldRailGroup } from '../tools/foldRailGroups';
@@ -37,11 +37,13 @@ export function useFoldRailGroups(): readonly FoldRailGroup[] {
   const atSheet = useFoldSessionState((snapshot) => snapshot.cursor === null);
   // A 3D step greys out the tools that need flat paper; a step flat again brings them back (D6).
   const placed = useFoldSessionState(foldCursorPlaced);
+  // A fold that stands, located: Precrease is greyed out, its crease made already.
+  const standing = useFoldTools(locatesFoldThatStands);
   return useMemo(() => {
     const tools = foldTools();
     return foldRailGroups(
       t,
-      { tool, lineMode, construction: { swivelInput, squashHinge, lineTaken }, readOnly, atSheet, placed },
+      { tool, lineMode, construction: { swivelInput, squashHinge, lineTaken }, readOnly, atSheet, placed, standing },
       {
         selectTool: (id) => {
           selectFoldTool(tools, id, { placed, t });
@@ -52,5 +54,5 @@ export function useFoldRailGroups(): readonly FoldRailGroup[] {
         turn: (turn) => withFoldCanvasVerbs((verbs) => verbs.turn(turn)),
       }
     );
-  }, [t, tool, lineMode, swivelInput, squashHinge, lineTaken, readOnly, atSheet, placed]);
+  }, [t, tool, lineMode, swivelInput, squashHinge, lineTaken, readOnly, atSheet, placed, standing]);
 }

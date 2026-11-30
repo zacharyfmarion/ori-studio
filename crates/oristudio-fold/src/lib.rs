@@ -123,7 +123,7 @@ pub mod witness;
 #[cfg(feature = "kernel")]
 pub use fold_file::{FoldExportError, export_fold_sequence, export_fold_sequence_json};
 #[cfg(feature = "kernel")]
-pub use kernel::{KernelFrame, fold_cp_to_model};
+pub use kernel::{KernelFrame, fold_cp_to_model, spatial_cp_to_model, spatial_send_order};
 #[cfg(feature = "kernel")]
 pub use spatial::{
     Admitted, FoldAngle, FoldParent, Hinge, Normalised, Reach, SideOrder, SpatialFold,
