@@ -22,7 +22,13 @@
  *   that is an upright rectangle (the flat sheet, or one folded to a
  *   rectangle), at its corners and along whole sides, in the frame the step's
  *   picture is drawn in — the parent's scene. Anything else goes by its
- *   letter.
+ *   letter. A 3D state has no such frame (`useFoldStateFrames`), so nothing
+ *   is named by compass, nor folded "in half", off one.
+ * - **3D steps** (`implementation-plans/fold-3d-folds.md` §4). Their letter is
+ *   stored on the paper (D4) and said as the parent's picture shows that
+ *   paper (`seenLetter`); how far the fold goes is read off the op and, for a
+ *   fold that stands, the engine's report of the hinge it turned
+ *   (`sentenceAngle`).
  *
  * The plan names the landmarks query for the positions (D14); the parent's
  * scene answers the same question for every input, marks included, from data
@@ -42,15 +48,19 @@ import {
   type SheetPoint,
 } from '../document/foldSequenceDocument';
 import type { FoldedLine } from '../engine/foldEngineCompoundWire';
+import type { FoldSpatialFoldReport } from '../engine/foldEngineSpatialWire';
 import type { FoldEngineLine, FoldEngineOp } from '../engine/foldEngineWire';
 import type {
+  FoldDirection,
   FoldLayerScope,
+  FoldSentenceAngle,
   FoldSentenceExtent,
   FoldSentenceLine,
   FoldSentenceReference,
   FoldSentenceStep,
   RepeatEarlierRange,
 } from '../stepSentence';
+import { flatSeenSide, placedSeenSide, type FoldPlacedSides } from './foldSeenSides';
 import { sceneToModel, sheetToScene, type FoldStateFrame } from './foldStateFrame';
 
 /** What the engine said about the states either side of a step. Each is null while unknown. */
@@ -78,6 +88,19 @@ export interface FoldSentenceContext {
    * many (`squashPocketsOf`). Absent or null for any other step.
    */
   pockets?: number | null;
+  /**
+   * A 3D fold's report (`FoldStepLanded.spatial`): the hinges it turned,
+   * each crease's angle before and after, which say how a fold that stands
+   * changed. Absent or null for any other step, or while unknown.
+   */
+  spatial?: Pick<FoldSpatialFoldReport, 'hinges'> | null;
+  /**
+   * The state the step folds from, when it is 3D: which side of each face
+   * its default view shows (`foldPlacedSides`), which a 3D step's letter is
+   * read by. A flat parent's is read off `parent`. Absent or null while
+   * unknown, when the stored letter is said.
+   */
+  placedParent?: FoldPlacedSides | null;
 }
 
 /** How close a point is to a corner or a side, in sheet units, to be named as one. */
@@ -119,15 +142,21 @@ export function repeatEarlierOf(
 export function foldSentenceStepOf(op: FoldEngineOp, context: FoldSentenceContext): FoldSentenceStep {
   switch (op.kind) {
     case 'valley':
-    case 'mountain':
-      if (op.landing?.kind === 'against') return { op: 'fold', direction: op.kind, line: sentenceLine(op.line, null, context), scope: scopeOf(op.seed), inserted: true };
+    case 'mountain': {
+      // A 3D step's letter, stored on the paper (D4), as the step's picture shows that paper.
+      const direction = seenLetter(op.kind, op.on, context);
+      if (op.landing?.kind === 'against') return { op: 'fold', direction, line: sentenceLine(op.line, null, context), scope: scopeOf(op.seed), inserted: true };
       // A fold along a bend that laid its flap flat, as the tools store one (plan D3): an unfold.
-      if (context.report?.unfolds) return { op: 'unfold', direction: op.kind, scope: scopeOf(op.seed) };
-      return { op: 'fold', direction: op.kind, line: sentenceLine(op.line, op.seed, context), scope: scopeOf(op.seed) };
+      if (context.report?.unfolds) return { op: 'unfold', direction, scope: scopeOf(op.seed) };
+      const angle = sentenceAngle(op, context.spatial ?? null);
+      // A fold that stands, set to 0°: the unfold it is.
+      if (angle === 'unfold') return { op: 'unfold', direction, scope: scopeOf(op.seed) };
+      return { op: 'fold', direction, line: sentenceLine(op.line, op.seed, context), scope: scopeOf(op.seed), ...(angle ? { angle } : {}) };
+    }
     case 'precrease':
       return {
         op: 'precrease',
-        direction: op.direction,
+        direction: seenLetter(op.direction, op.on, context),
         line: sentenceLine(op.line, op.seed, context),
         scope: scopeOf(op.seed),
         ...(op.extent ? { extent: sentenceExtent(op.extent, context.parent) } : {}),
@@ -224,6 +253,64 @@ export function foldSentenceStepOf(op: FoldEngineOp, context: FoldSentenceContex
 
 /** A sink op's kind, as its sentence reads it. */
 const SINK_KINDS = { 'open-sink': 'open', 'closed-sink': 'closed', unsink: 'unsink' } as const;
+
+/** A hinge's angles are in Edit's units, 1e-7° (`FoldHinge`). */
+const UNITS_PER_DEGREE = 1e7;
+/** Below this an angle is 0° or 180°: Edit's unit, so anything this close is flat. */
+const FLAT_DEGREES = 1e-6;
+
+/**
+ * The letter a 3D step's words say: its stored letter, read on the front of
+ * the face at `on` (D4), as the step's picture shows that face — the
+ * parent's, in its view or at its default view (`foldSeenSides`). The stored
+ * letter where the picture shows the face's front or the side is not known;
+ * the other where it shows its back. A step with no `on` stored its letter
+ * as seen already.
+ */
+function seenLetter(letter: FoldDirection, on: SheetPoint | undefined, context: FoldSentenceContext): FoldDirection {
+  if (!on) return letter;
+  const side = context.parent ? flatSeenSide(context.parent, on) : context.placedParent ? placedSeenSide(context.placedParent, on) : null;
+  if (side !== 'back') return letter;
+  return letter === 'valley' ? 'mountain' : 'valley';
+}
+
+/**
+ * How far a valley or mountain fold of a 3D step goes, as its words say it
+ * (`implementation-plans/fold-3d-folds.md` §4): null for a fold folded flat
+ * as every fold before 3D folds was (no angle, no reference face).
+ *
+ * - Along a line, the angle is the turn (D3), the angle a fresh crease ends
+ *   at: short of 180° a new fold stops part way (`partial`).
+ * - Along a crease, it is the angle that crease ends at, which the step's
+ *   report (`hinges`) gives with the angle before. A crease that stood, or
+ *   was folded flat, is changed: folded further, opened, swung over through
+ *   open to its other side, or folded flat. One that lay open (a precrease)
+ *   is a new fold, as along a line. Set to 0° it is an unfold. Without the
+ *   report, the op alone: a new fold.
+ */
+function sentenceAngle(
+  op: { kind: 'valley' | 'mountain'; line: FoldEngineLine | FoldLineInput; angle?: number; on?: SheetPoint },
+  spatial: Pick<FoldSpatialFoldReport, 'hinges'> | null
+): FoldSentenceAngle | 'unfold' | null {
+  if (op.angle === undefined && op.on === undefined) return null;
+  const target = op.angle ?? 180;
+  const newFold = (degrees: number): FoldSentenceAngle =>
+    degrees < 180 - FLAT_DEGREES ? { change: 'partial', degrees } : { change: 'none', degrees: 180 };
+  if (op.line.via !== 'crease' || op.angle === undefined) return newFold(target);
+  if (target <= FLAT_DEGREES) return 'unfold';
+  const hinges = spatial?.hinges ?? [];
+  const hinge = hinges.find((each) => Math.abs(Math.abs(each.to / UNITS_PER_DEGREE) - target) <= FLAT_DEGREES) ?? hinges[0];
+  if (!hinge) return newFold(target);
+  const from = hinge.from / UNITS_PER_DEGREE;
+  const to = hinge.to / UNITS_PER_DEGREE;
+  const degrees = Math.abs(to);
+  if (degrees <= FLAT_DEGREES) return 'unfold';
+  if (Math.abs(from) <= FLAT_DEGREES) return newFold(degrees);
+  if (Math.sign(from) !== Math.sign(to)) return { change: 'over', degrees };
+  if (degrees >= 180 - FLAT_DEGREES) return Math.abs(from) >= 180 - FLAT_DEGREES ? { change: 'none', degrees: 180 } : { change: 'flat', degrees: 180 };
+  if (Math.abs(degrees - Math.abs(from)) <= FLAT_DEGREES) return { change: 'none', degrees };
+  return { change: degrees > Math.abs(from) ? 'further' : 'open', degrees };
+}
 
 /** A partial precrease's points, named as an axiom's inputs are, in the parent's frame. */
 function sentenceExtent(extent: FoldPrecreaseExtent, parent: FoldStateFrame | null): FoldSentenceExtent {

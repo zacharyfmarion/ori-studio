@@ -1135,6 +1135,7 @@
         "mountainPrecreaseAllPlaces_one": "Mountain fold and unfold in {{count}} place.",
         "mountainPrecreaseAllPlaces_other": "Mountain fold and unfold in all {{count}} places.",
         "mountainPrecreaseBothSides": "Mountain fold and unfold on both sides.",
+        "mountainToAngle": "Mountain fold to {{angle}}.",
         "openSink": "Open sink.",
         "outsideCrimp": "Outside crimp.",
         "outsideReverse": "Outside reverse fold.",
@@ -1174,7 +1175,8 @@
         "valleyAllPlaces_one": "Valley fold in {{count}} place.",
         "valleyAllPlaces_other": "Valley fold in all {{count}} places.",
         "valleyBothSides": "Valley fold on both sides.",
-        "valleyPointsOntoLines": "Valley fold the points onto the two indicated lines."
+        "valleyPointsOntoLines": "Valley fold the points onto the two indicated lines.",
+        "valleyToAngle": "Valley fold to {{angle}}."
       },
       "join": "Join step {{first}} and step {{next}}",
       "joinMirror": "Join steps {{first}} and {{next}} into one step: they mirror each other.",
@@ -2105,6 +2107,13 @@
     },
     "sentence": {
       "adjustOrder": "Adjust the layer order, with no new crease.",
+      "angle": {
+        "flat": "Fold the flap flat.",
+        "further": "Fold the flap to {{angle}}.",
+        "open": "Open the flap to {{angle}}.",
+        "over": "Fold the flap over to the other side, to {{angle}}.",
+        "stop": "{{sentence}} Stop at {{angle}}."
+      },
       "behind": {
         "petal": "Petal-fold the flap behind.",
         "petalScores": "Petal-fold the flap behind, creasing its hinge as it lifts.",
@@ -2566,6 +2575,43 @@
           "flaps_other": "Mountain fold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the {{count}} flaps shown."
         }
       },
+      "mountainPartial": {
+        "o4": {
+          "all": "Mountain fold square to {{b}}, pivoting on {{a}}, to {{angle}}.",
+          "depth_one": "Mountain fold square to {{b}}, pivoting on {{a}}, folding only the bottom layer, to {{angle}}.",
+          "depth_other": "Mountain fold square to {{b}}, pivoting on {{a}}, folding only the bottom {{count}} layers, to {{angle}}.",
+          "flaps_one": "Mountain fold square to {{b}}, pivoting on {{a}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Mountain fold square to {{b}}, pivoting on {{a}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o5": {
+          "all": "Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, to {{angle}}.",
+          "depth_one": "Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the bottom layer, to {{angle}}.",
+          "depth_other": "Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the bottom {{count}} layers, to {{angle}}.",
+          "flaps_one": "Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Mountain fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o6": {
+          "all": "Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, to {{angle}}.",
+          "depth_one": "Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the bottom layer, to {{angle}}.",
+          "depth_other": "Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the bottom {{count}} layers, to {{angle}}.",
+          "flaps_one": "Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Mountain fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o7": {
+          "all": "Mountain fold {{a}} towards {{b}}, square to {{self}}, to {{angle}}.",
+          "depth_one": "Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the bottom layer, to {{angle}}.",
+          "depth_other": "Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the bottom {{count}} layers, to {{angle}}.",
+          "flaps_one": "Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Mountain fold {{a}} towards {{b}}, square to {{self}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "towards": {
+          "all": "Mountain fold {{a}} towards {{b}}, to {{angle}}.",
+          "depth_one": "Mountain fold {{a}} towards {{b}}, folding only the bottom layer, to {{angle}}.",
+          "depth_other": "Mountain fold {{a}} towards {{b}}, folding only the bottom {{count}} layers, to {{angle}}.",
+          "flaps_one": "Mountain fold {{a}} towards {{b}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Mountain fold {{a}} towards {{b}}, folding only the {{count}} flaps shown, to {{angle}}."
+        }
+      },
       "mountainPrecrease": {
         "crease": {
           "all": "Mountain fold and unfold along the existing crease, through all layers.",
@@ -2823,6 +2869,43 @@
           "flaps_other": "Valley fold {{self}} onto itself so that {{a}} lands on {{b}}, folding only the {{count}} flaps shown."
         }
       },
+      "valleyPartial": {
+        "o4": {
+          "all": "Valley fold square to {{b}}, pivoting on {{a}}, to {{angle}}.",
+          "depth_one": "Valley fold square to {{b}}, pivoting on {{a}}, folding only the top layer, to {{angle}}.",
+          "depth_other": "Valley fold square to {{b}}, pivoting on {{a}}, folding only the top {{count}} layers, to {{angle}}.",
+          "flaps_one": "Valley fold square to {{b}}, pivoting on {{a}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Valley fold square to {{b}}, pivoting on {{a}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o5": {
+          "all": "Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, to {{angle}}.",
+          "depth_one": "Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the top layer, to {{angle}}.",
+          "depth_other": "Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the top {{count}} layers, to {{angle}}.",
+          "flaps_one": "Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Valley fold, pivoting on {{a}}, turning {{b}} towards {{c}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o6": {
+          "all": "Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, to {{angle}}.",
+          "depth_one": "Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the top layer, to {{angle}}.",
+          "depth_other": "Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the top {{count}} layers, to {{angle}}.",
+          "flaps_one": "Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Valley fold {{a}} towards {{b}} and {{c}} towards {{d}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "o7": {
+          "all": "Valley fold {{a}} towards {{b}}, square to {{self}}, to {{angle}}.",
+          "depth_one": "Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the top layer, to {{angle}}.",
+          "depth_other": "Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the top {{count}} layers, to {{angle}}.",
+          "flaps_one": "Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Valley fold {{a}} towards {{b}}, square to {{self}}, folding only the {{count}} flaps shown, to {{angle}}."
+        },
+        "towards": {
+          "all": "Valley fold {{a}} towards {{b}}, to {{angle}}.",
+          "depth_one": "Valley fold {{a}} towards {{b}}, folding only the top layer, to {{angle}}.",
+          "depth_other": "Valley fold {{a}} towards {{b}}, folding only the top {{count}} layers, to {{angle}}.",
+          "flaps_one": "Valley fold {{a}} towards {{b}}, folding only the flap shown, to {{angle}}.",
+          "flaps_other": "Valley fold {{a}} towards {{b}}, folding only the {{count}} flaps shown, to {{angle}}."
+        }
+      },
       "valleyPrecrease": {
         "crease": {
           "all": "Valley fold and unfold along the existing crease, through all layers.",
@@ -2964,6 +3047,8 @@
       "firstLine": "First line",
       "flat": "Flat",
       "flatHelp": "Folded once and unfolded: these lie flat now, and remember which way they went.",
+      "foldAngle": "Fold angle",
+      "foldAngleHelp": "How far the fold goes: 180° folds it flat, 0° leaves it open.",
       "hinge": "Hinge",
       "hingeHelp": "The line the flap lifts along: a crease already there, or the line through two points, which the fold creases through the top layer.",
       "imported": "Imported crease pattern: this step replaces the folded state with the pattern’s own.",
@@ -3025,6 +3110,7 @@
       "badgeImported": "Imported",
       "badgeInsideReverse": "Inside reverse",
       "badgeMountain": "Mountain",
+      "badgeMountainAngle": "Mountain {{angle}}",
       "badgeNewer": "Newer",
       "badgeOutsideReverse": "Outside reverse",
       "badgePetal": "Petal",
@@ -3035,6 +3121,7 @@
       "badgeSwivelInside": "Inside swivel",
       "badgeTuck": "Tuck",
       "badgeValley": "Valley",
+      "badgeValleyAngle": "Valley {{angle}}",
       "behind": {
         "petal": "Petal fold behind",
         "rabbitEar": "Rabbit ear behind",

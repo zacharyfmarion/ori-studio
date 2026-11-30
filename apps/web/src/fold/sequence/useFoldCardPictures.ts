@@ -9,7 +9,9 @@ import { foldSession } from '../../store/workspaceStore/foldSession';
 import { useFoldPaneDisplay } from '../canvas/foldPaneDisplay';
 import type { FoldPaneDisplay } from '../canvas/foldPaneScenes';
 import { connectedFoldStatePictureUrl, foldSpreadPictureKey, foldStatePictureKey, foldStatePictureUrl } from '../canvas/foldStatePicture';
-import { flatSceneOf, type FoldScene } from '../engine/foldEngineWire';
+import { foldPlacedPictureUrl, spreadFoldPlacedPictureUrl } from '../canvas/placed/foldPlacedPicture';
+import { foldPlacedSpreadAmount } from '../canvas/placed/foldPlacedSpread';
+import { isPlacedFoldScene, type FoldStateScene } from '../engine/foldEngineWire';
 import type { FoldSession } from '../session/foldSession';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { foldCardHandleKey, type FoldCardPictureSource } from './foldCardPictureSource';
@@ -17,7 +19,9 @@ export { foldCardPictureSource, type FoldCardPictureSource } from './foldCardPic
 
 /**
  * The step strip's card pictures (plan D14): each step's folded state as the
- * folded pane paints it, in the user's paper style (`foldStatePicture`).
+ * folded pane paints it, in the user's paper style (`foldStatePicture`); a
+ * 3D state as the 3D paper core draws it, at the state's default view, never
+ * the live orbit (`foldPlacedPicture`, `implementation-plans/fold-3d-folds.md` §4).
  *
  * A picture costs a scene and a paint, so:
  *
@@ -66,7 +70,8 @@ const pictures = createStore<{ byKey: ReadonlyMap<string, string | null>; failed
 interface PaintJob {
   key: string;
   look: string;
-  scene: FoldScene;
+  /** Flat, for the flat painter; or 3D, for the 3D paper core's picture builder (plan D8), never the flat painter. */
+  scene: FoldStateScene;
   style: PaperStyle;
   display: FoldPaneDisplay;
   spread: LayerSpreadOptions | null;
@@ -166,6 +171,31 @@ function keep(painted: readonly { key: string; url: string | null }[]): void {
   pictures.setState({ byKey: next, failed: painted.some(({ key }) => failed.has(key)) ? without(failed, [...fresh]) : failed });
 }
 
+/**
+ * A job's picture: a 3D state's by the 3D paper core's builder at its default
+ * view, its spread solved first when it has one (`foldPlacedPicture`); a flat
+ * state's by the flat painter, a connected spread's settled first. Undefined
+ * when the job was let go of while its solve ran.
+ */
+async function paint(job: PaintJob): Promise<string | null | undefined> {
+  const { scene, spread, style, display } = job;
+  if (isPlacedFoldScene(scene)) {
+    const amount = foldPlacedSpreadAmount(spread);
+    if (!(amount > 0)) return foldPlacedPictureUrl(scene, style);
+    return settled(job, (signal) => spreadFoldPlacedPictureUrl(scene, style, amount, signal));
+  }
+  if (spread?.kind !== 'connected') return foldStatePictureUrl(scene, style, display, spread);
+  return settled(job, (signal) => connectedFoldStatePictureUrl(scene, style, display, spread, signal));
+}
+
+/** A picture that waits on a solve: abortable while it runs (`captures`), and dropped if its card let it go meanwhile. */
+async function settled(job: PaintJob, solve: (signal: AbortSignal) => Promise<string | null>): Promise<string | null | undefined> {
+  const controller = new AbortController();
+  captures.set(job.key, controller);
+  const url = await solve(controller.signal);
+  return job.look !== currentLook || unwanted(job.key) ? undefined : url;
+}
+
 async function drain(): Promise<void> {
   const start = performance.now();
   const painted: { key: string; url: string | null }[] = [];
@@ -179,12 +209,8 @@ async function drain(): Promise<void> {
       continue;
     }
     try {
-      let url: string | null;
-      if (job.spread?.kind === 'connected') {
-        const controller = new AbortController(); captures.set(job.key, controller);
-        url = await connectedFoldStatePictureUrl(job.scene, job.style, job.display, job.spread, controller.signal);
-        if (job.look !== currentLook || unwanted(job.key)) continue;
-      } else url = foldStatePictureUrl(job.scene, job.style, job.display, job.spread);
+      const url = await paint(job);
+      if (url === undefined) continue;
       painted.push({ key: job.key, url });
     } catch (error) {
       // Not the user's to act on: the card says it can't be drawn, and asks again when it next mounts.
@@ -225,12 +251,10 @@ export function requestFoldCardPicture(
   if (pictures.getState().byKey.has(key) || asked.has(key)) return;
   asked.add(key);
   const { spread } = source;
-  // A 3D state's card is the 3D paper core's to draw (plan D8), never the
-  // flat painter's: until then it has no picture, and is not asked again.
+  // A 3D state's card is the 3D paper core's to draw (plan D8), never the flat painter's (`paint`).
   const held = session.peek(source.state, FOLD_SCENE_QUERY);
   if (held) {
-    const scene = flatSceneOf(held.value);
-    if (scene) enqueue({ key, look, scene, style, display, spread });
+    enqueue({ key, look, scene: held.value, style, display, spread });
     return;
   }
   session.query(source.state, FOLD_SCENE_QUERY).then(
@@ -238,8 +262,7 @@ export function requestFoldCardPicture(
       // A state that went with its engine is asked again under its next handle;
       // one no card wants any more, when a card wants it again.
       if (answer.status === 'answered' && !unwanted(key)) {
-        const scene = flatSceneOf(answer.value);
-        if (scene) enqueue({ key, look, scene, style, display, spread });
+        enqueue({ key, look, scene: answer.value, style, display, spread });
         return;
       }
       asked.delete(key);

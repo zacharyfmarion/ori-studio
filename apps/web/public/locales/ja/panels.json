@@ -1092,6 +1092,7 @@
         "mountainPrecrease": "山折りで折りすじをつける。",
         "mountainPrecreaseAllPlaces_other": "{{count}} か所すべてに山折りで折りすじをつける。",
         "mountainPrecreaseBothSides": "両側に山折りで折りすじをつける。",
+        "mountainToAngle": "{{angle}} まで山折り。",
         "openSink": "開いた沈め折り。",
         "outsideCrimp": "段かぶせ折り。",
         "outsideReverse": "かぶせ折り。",
@@ -1126,7 +1127,8 @@
         "valley": "谷折り。",
         "valleyAllPlaces_other": "{{count}} か所すべてで谷折り。",
         "valleyBothSides": "両側で谷折り。",
-        "valleyPointsOntoLines": "2つの点がそれぞれ図の線に重なるように谷折りする。"
+        "valleyPointsOntoLines": "2つの点がそれぞれ図の線に重なるように谷折りする。",
+        "valleyToAngle": "{{angle}} まで谷折り。"
       },
       "join": "ステップ {{first}} とステップ {{next}} をつなげる",
       "joinMirror": "ステップ {{first}} と {{next}} を 1 つのステップにつなげます。互いに鏡像です。",
@@ -2021,6 +2023,13 @@
     },
     "sentence": {
       "adjustOrder": "新しい折り筋をつけずに、重なり順を調整します。",
+      "angle": {
+        "flat": "フラップを平らになるまで折ります。",
+        "further": "フラップを {{angle}} まで折ります。",
+        "open": "フラップを {{angle}} まで開きます。",
+        "over": "フラップを反対側へ倒し、{{angle}} まで折ります。",
+        "stop": "{{sentence}}{{angle}} で止めます。"
+      },
       "behind": {
         "petal": "フラップを裏側へ花弁折りします。",
         "petalScores": "フラップを裏側へ花弁折りし、持ち上げながら蝶番に折り筋をつけます。",
@@ -2370,6 +2379,33 @@
           "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように山折りします。"
         }
       },
+      "mountainPartial": {
+        "o4": {
+          "all": "すべての層をまとめて、{{a}} を通り {{b}} に直角な線で、{{angle}} まで山折りします。",
+          "depth_other": "下の {{count}} 枚だけを、{{a}} を通り {{b}} に直角な線で、{{angle}} まで山折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を通り {{b}} に直角な線で、{{angle}} まで山折りします。"
+        },
+        "o5": {
+          "all": "すべての層をまとめて、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで山折りします。",
+          "depth_other": "下の {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで山折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで山折りします。"
+        },
+        "o6": {
+          "all": "すべての層をまとめて、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで山折りします。",
+          "depth_other": "下の {{count}} 枚だけを、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで山折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで山折りします。"
+        },
+        "o7": {
+          "all": "すべての層をまとめて、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。",
+          "depth_other": "下の {{count}} 枚だけを、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。"
+        },
+        "towards": {
+          "all": "すべての層をまとめて、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。",
+          "depth_other": "下の {{count}} 枚だけを、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} のほうへ {{angle}} まで山折りします。"
+        }
+      },
       "mountainPrecrease": {
         "crease": {
           "all": "すべての層をまとめて、既存の折り筋で山折りして戻します。",
@@ -2562,6 +2598,33 @@
           "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} を自身に重ね、{{a}} が {{b}} に載るように谷折りします。"
         }
       },
+      "valleyPartial": {
+        "o4": {
+          "all": "すべての層をまとめて、{{a}} を通り {{b}} に直角な線で、{{angle}} まで谷折りします。",
+          "depth_other": "上の {{count}} 枚だけを、{{a}} を通り {{b}} に直角な線で、{{angle}} まで谷折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を通り {{b}} に直角な線で、{{angle}} まで谷折りします。"
+        },
+        "o5": {
+          "all": "すべての層をまとめて、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで谷折りします。",
+          "depth_other": "上の {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで谷折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を支点に、{{b}} を {{c}} のほうへ {{angle}} まで谷折りします。"
+        },
+        "o6": {
+          "all": "すべての層をまとめて、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで谷折りします。",
+          "depth_other": "上の {{count}} 枚だけを、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで谷折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} のほうへ、{{c}} を {{d}} のほうへ {{angle}} まで谷折りします。"
+        },
+        "o7": {
+          "all": "すべての層をまとめて、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。",
+          "depth_other": "上の {{count}} 枚だけを、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{self}} に直角な線で、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。"
+        },
+        "towards": {
+          "all": "すべての層をまとめて、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。",
+          "depth_other": "上の {{count}} 枚だけを、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。",
+          "flaps_other": "示したフラップ {{count}} 枚だけを、{{a}} を {{b}} のほうへ {{angle}} まで谷折りします。"
+        }
+      },
       "valleyPrecrease": {
         "crease": {
           "all": "すべての層をまとめて、既存の折り筋で谷折りして戻します。",
@@ -2676,6 +2739,8 @@
       "firstLine": "1 本目の線",
       "flat": "平ら",
       "flatHelp": "一度折ってから開いた折り筋です。今は平らで、どちらに折ったかを覚えています。",
+      "foldAngle": "折り角度",
+      "foldAngleHelp": "どこまで折るか。180° で平らに折り、0° で開いたままにします。",
       "hinge": "蝶番",
       "hingeHelp": "フラップを持ち上げる線。すでにある折り筋か、2 点を通る線です。2 点を通る線には、折りながら一番上の層に折り筋をつけます。",
       "imported": "インポートした展開図：このステップは折った状態を展開図のものに置き換えます。",
@@ -2733,6 +2798,7 @@
       "badgeImported": "インポート",
       "badgeInsideReverse": "中割り折り",
       "badgeMountain": "山折り",
+      "badgeMountainAngle": "山折り {{angle}}",
       "badgeNewer": "新しい版",
       "badgeOutsideReverse": "かぶせ折り",
       "badgePetal": "花弁",
@@ -2743,6 +2809,7 @@
       "badgeSwivelInside": "内側スイベル",
       "badgeTuck": "差し込み",
       "badgeValley": "谷折り",
+      "badgeValleyAngle": "谷折り {{angle}}",
       "behind": {
         "petal": "裏側へ花弁折り",
         "rabbitEar": "裏側へうさぎの耳折り",

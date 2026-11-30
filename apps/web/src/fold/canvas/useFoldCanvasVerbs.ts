@@ -1,5 +1,6 @@
 import { reportError } from '../../monitoring';
-import { trackFoldOrderResolved, trackFoldFreeLineSnapChanged, trackFoldMarkAdded } from '../../analytics/trackFold';
+import { trackFoldOrderResolved, trackFoldFreeLineSnapChanged, trackFoldMarkAdded, type FoldStep3dDetails } from '../../analytics/trackFold';
+import { foldPlacedPlaneFrame, foldStep3dDetails } from './foldStep3dTracking';
 import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useFoldImportUiStore } from '../io/foldImportUiStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -386,7 +387,13 @@ function vertexFormOf(op: FoldOp, shared: FoldSwivelShared | undefined): FoldSte
  * was committed, so a flaps seed is the top flap taken by default, not
  * flaps the folder picked (`layer_scope: top`).
  */
-function trackCommitted(op: FoldOp, defaulted: boolean, shared: FoldSwivelShared | undefined, collapseOrders = 1): void {
+function trackCommitted(
+  op: FoldOp,
+  defaulted: boolean,
+  shared: FoldSwivelShared | undefined,
+  collapseOrders = 1,
+  fold3d?: FoldStep3dDetails
+): void {
   const kind = opKindOf(op);
   if (!kind) return;
   // A rotation says how far it turned, bucketed: a preset, or `other` for an exact angle.
@@ -421,6 +428,8 @@ function trackCommitted(op: FoldOp, defaulted: boolean, shared: FoldSwivelShared
     ...((op.kind === 'valley' || op.kind === 'mountain') && op.landing?.kind === 'against' ? { targetCount: op.landing.targets.length } : {}),
     // A pleat says which end moved: the valley's by default, the mountain's with Swap.
     ...(op.kind === 'pleat' ? { pleatEnd: op.end ?? 'valley' } : {}),
+    // A 3D step says how far it went and on what paper (`foldStep3dDetails`).
+    ...(fold3d ? { fold3d } : {}),
   });
 }
 
@@ -496,10 +505,18 @@ export function useFoldCanvasVerbs(
       const defaulted = tools.store.getState().seed.scope === 'top';
       const shared = tools.store.getState().otherEnd?.shared;
       const collapseOrders = live.current.preview.creaseCollapse?.orders ?? 1;
+      // A 3D step's plane: the one its line was picked on, in the state it folds.
+      const pickedPlane = tools.store.getState().picks[0]?.placed?.plane;
+      const placedScene = live.current.view.placedScene;
+      const fold3d = foldStep3dDetails(
+        op,
+        live.current.view.placed === true,
+        placedScene && pickedPlane !== undefined ? foldPlacedPlaneFrame(placedScene, pickedPlane) : null
+      );
       void live.current.session.commitStep(op, choices).then((outcome) => {
         committing.current = false;
         if (outcome.status !== 'committed') return;
-        trackCommitted(op, defaulted, shared, collapseOrders);
+        trackCommitted(op, defaulted, shared, collapseOrders, fold3d);
         tools.clear();
         // A rotation applied puts Rotate down, as Turn over is done at once:
         // left in hand, it would preview another turn on the step just made.

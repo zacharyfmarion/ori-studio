@@ -4,9 +4,10 @@ import { createStore } from 'zustand/vanilla';
 import { reportError } from '../../monitoring';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
-import { flatSceneOf, type FoldScene, type FoldStateScene } from '../engine/foldEngineWire';
+import { flatSceneOf, isPlacedFoldScene, type FoldPlacedScene, type FoldScene, type FoldStateScene } from '../engine/foldEngineWire';
 import type { FoldSession } from '../session/foldSession';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
+import { foldPlacedSides, type FoldPlacedSides } from './foldSeenSides';
 import { foldStateFrame, type FoldStateFrame } from './foldStateFrame';
 
 /**
@@ -23,7 +24,15 @@ import { foldStateFrame, type FoldStateFrame } from './foldStateFrame';
  */
 const MAX_FRAMES = 192;
 
-const frames = createStore<{ byHandle: ReadonlyMap<string, FoldStateFrame> }>(() => ({ byHandle: new Map() }));
+/**
+ * The flat states' frames, and in their place the 3D states' sides at their
+ * default views (`foldPlacedSides`), which a 3D step's words read its letter
+ * by (`foldSentenceStep`).
+ */
+const frames = createStore<{ byHandle: ReadonlyMap<string, FoldStateFrame>; placed: ReadonlyMap<string, FoldPlacedSides> }>(() => ({
+  byHandle: new Map(),
+  placed: new Map(),
+}));
 
 /** Asked and not yet answered, so a state is asked once however many surfaces want it. */
 const asking = new Set<string>();
@@ -32,6 +41,19 @@ const handleKey = (state: FoldEngineStateHandle) => `${state.generation}:${state
 
 /** Frames built from a scene the session already had, by the scene: built once, kept until it goes. */
 const builtFrom = new WeakMap<FoldScene, FoldStateFrame>();
+/** The same for a 3D state's sides; null where its picture has none to read. */
+const sidesFrom = new WeakMap<FoldPlacedScene, FoldPlacedSides | null>();
+
+/** A 3D state's faces as its default view shows them; null for a flat state. */
+function sidesOf(scene: FoldStateScene): FoldPlacedSides | null {
+  if (!isPlacedFoldScene(scene)) return null;
+  let sides = sidesFrom.get(scene);
+  if (sides === undefined) {
+    sides = foldPlacedSides(scene);
+    sidesFrom.set(scene, sides);
+  }
+  return sides;
+}
 
 /**
  * A flat state's frame. A 3D state has none: a frame reads its paper on the
@@ -50,30 +72,42 @@ function frameOf(scene: FoldStateScene): FoldStateFrame | null {
   return frame;
 }
 
-function keep(state: FoldEngineStateHandle, frame: FoldStateFrame): void {
-  const next = new Map<string, FoldStateFrame>();
-  for (const [key, held] of frames.getState().byHandle) {
-    if (Number(key.split(':')[0]) >= state.generation) next.set(key, held);
+/** `held` with `value` kept for `state`, newest last: older engines' handles let go, and the oldest past the cap. */
+function kept<T>(held: ReadonlyMap<string, T>, state: FoldEngineStateHandle, value: T): Map<string, T> {
+  const next = new Map<string, T>();
+  for (const [key, each] of held) {
+    if (Number(key.split(':')[0]) >= state.generation) next.set(key, each);
   }
-  next.set(handleKey(state), frame);
+  next.set(handleKey(state), value);
   for (const oldest of next.keys()) {
     if (next.size <= MAX_FRAMES) break;
     next.delete(oldest);
   }
-  frames.setState({ byHandle: next });
+  return next;
+}
+
+/** Keep what a state's scene gives: a flat state's frame, or a 3D state's sides. */
+function keep(state: FoldEngineStateHandle, scene: FoldStateScene): void {
+  const frame = frameOf(scene);
+  if (frame) {
+    frames.setState({ byHandle: kept(frames.getState().byHandle, state, frame) });
+    return;
+  }
+  const sides = sidesOf(scene);
+  if (sides) frames.setState({ placed: kept(frames.getState().placed, state, sides) });
 }
 
 /** Ask the engine for a state's frame, unless it is held or on its way. */
 export function requestFoldStateFrame(session: FoldSession, state: FoldEngineStateHandle): void {
   const key = handleKey(state);
-  if (frames.getState().byHandle.has(key) || asking.has(key)) return;
+  const { byHandle, placed } = frames.getState();
+  if (byHandle.has(key) || placed.has(key) || asking.has(key)) return;
   asking.add(key);
   session.query(state, FOLD_SCENE_QUERY).then(
     (answer) => {
       asking.delete(key);
       // A state that went with its engine is asked again under its next handle.
-      const frame = answer.status === 'answered' ? frameOf(answer.value) : null;
-      if (frame) keep(state, frame);
+      if (answer.status === 'answered') keep(state, answer.value);
     },
     (error: unknown) => {
       asking.delete(key);
@@ -91,7 +125,7 @@ export function heldFoldStateFrame(state: FoldEngineStateHandle | null): FoldSta
 /** Forget every frame: for tests. */
 export function clearFoldStateFrames(): void {
   asking.clear();
-  frames.setState({ byHandle: new Map() });
+  frames.setState({ byHandle: new Map(), placed: new Map() });
 }
 
 /**
@@ -115,5 +149,29 @@ export function useFoldStateFrames(states: readonly (FoldEngineStateHandle | nul
         return scene ? frameOf(scene.value) : null;
       }),
     [session, byHandle, states]
+  );
+}
+
+/**
+ * The sides of these states at their default views, in order: a 3D state's
+ * (`foldPlacedSides`), null for a flat state, one not held yet — it is asked
+ * for, as its frame would be — and for no state.
+ */
+export function useFoldPlacedSides(states: readonly (FoldEngineStateHandle | null)[]): (FoldPlacedSides | null)[] {
+  const session = foldSession();
+  const placed = useStore(frames, (snapshot) => snapshot.placed);
+  useEffect(() => {
+    for (const state of states) if (state) requestFoldStateFrame(session, state);
+  }, [session, states]);
+  return useMemo(
+    () =>
+      states.map((state) => {
+        if (!state) return null;
+        const held = placed.get(handleKey(state));
+        if (held) return held;
+        const scene = session.peek(state, FOLD_SCENE_QUERY);
+        return scene ? sidesOf(scene.value) : null;
+      }),
+    [session, placed, states]
   );
 }

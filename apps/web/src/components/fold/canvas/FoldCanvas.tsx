@@ -70,6 +70,7 @@ import { useWorkspaceStore } from '../../../store/workspaceStore';
 import { shownFoldSequence } from '../../../store/workspaceStore/foldState';
 import { FoldToolWindow } from '../FoldToolWindow';
 import { FoldActionLayer } from './FoldActionLayer';
+import { FoldCreaseAngleBadges } from './FoldCreaseAngleBadges';
 import { FoldPane } from './FoldPane';
 import { useFoldPhoneBarGroups } from './useFoldPhoneBarGroups';
 import { FoldViewportToolbar } from './FoldViewportToolbar';
@@ -489,6 +490,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
               pane="crease-pattern"
               scene={null}
               creases={cpStrokes}
+              // Each crease standing short of flat badged with its angle, as Edit's canvas badges it.
+              layers={(camera) => <FoldCreaseAngleBadges lines={paint.creasePattern.lines} view={camera} />}
               contentBounds={paint.creasePattern.contentBounds}
               keepInViewKey={paint.creasePattern.keepInView}
               hitTest={(at, radii) => verbs.hitTest('crease-pattern', at, radii)}
