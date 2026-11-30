@@ -12,6 +12,7 @@ import type {
 } from './folded3dMesh';
 import type { SpatialMeshOrder } from './folded3dMaterial';
 import { renderSpatialMesh } from './spatialMeshRenderer';
+import { spatialDrawLayout } from './spatialDrawLayout';
 import { prepareSpatialDrawPlan, type SpatialDrawPlane } from './spatialDrawPlan';
 import { prepareSpatialInkPlan, type SpatialInkGroup } from './spatialInkPlan';
 import {
@@ -101,9 +102,14 @@ export class FoldedMeshSource {
     if (!core) return null;
     const dim = payload.textureDim;
     try {
-      const spatialPlan = payload.spatial
-        ? prepareSpatialDrawPlan(payload.spatial)
-        : undefined;
+      // A spatial mesh's triangles go to the GPU a display layer at a time,
+      // so a layer's masks are runs (`spatialDrawLayout`); the plans and the
+      // renderer use the ranges of that copy.
+      const layout = payload.spatial
+        ? spatialDrawLayout(payload.spatial, new Uint32Array(payload.faceIndices))
+        : null;
+      const spatial = layout?.order;
+      const spatialPlan = spatial ? prepareSpatialDrawPlan(spatial) : undefined;
       if (payload.spatial) {
         core.gl.bindFramebuffer(core.gl.FRAMEBUFFER, null);
         if (Number(core.gl.getParameter(core.gl.STENCIL_BITS)) < 3) throw new Error('Spatial visibility needs stencil coverage');
@@ -128,7 +134,7 @@ export class FoldedMeshSource {
       const mesh = new MeshRenderer(
         core,
         {
-          faceIndices: new Uint32Array(payload.faceIndices),
+          faceIndices: layout?.faceIndices ?? new Uint32Array(payload.faceIndices),
           edgeIndices: new Uint32Array(payload.edgeIndices),
           edgeAssignments: new Uint8Array(payload.edgeAssignments),
           auxEnds: new Uint8Array(payload.auxEnds),
@@ -144,10 +150,10 @@ export class FoldedMeshSource {
         payload.undetermined,
         payload.undeterminedFaceAlpha,
         readDepthBits(core),
-        payload.spatial,
+        spatial,
         spatialPlan,
-        payload.spatial && spatialPlan
-          ? prepareSpatialInkPlan(payload.spatial, spatialPlan, new Uint32Array(payload.edgeIndices))
+        spatial && spatialPlan
+          ? prepareSpatialInkPlan(spatial, spatialPlan, new Uint32Array(payload.edgeIndices))
           : undefined
       );
     } catch {

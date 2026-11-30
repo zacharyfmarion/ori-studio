@@ -57,19 +57,39 @@ export function renderSpatialMesh(
     showFaces: false,
     showEdges: settings.showEdges,
   };
+  /** Paint `faces` in order, one draw per run of them that lies end to end
+   * in the index buffer with one tint: the same triangles in the same order
+   * under the same state, which is the same picture as a draw per face. */
   const draw = (
-    face: number,
+    faces: readonly number[],
     configureDrawState: (gl: WebGL2RenderingContext) => void,
     paints = false
   ) => {
-    const range = order.ranges[face]!;
-    mesh.render(camera, fillSettings, target, {
-      clear: false,
-      faceRange: { start: range.faceIndexStart, count: range.faceIndexCount },
-      edgeRange: { start: range.edgeStart, count: range.edgeCount },
-      configureDrawState,
-      tint: paints ? faceTints?.[face] : undefined,
-    });
+    let start = 0,
+      count = 0,
+      tint: SpatialFaceTint | undefined;
+    const flush = () => {
+      if (count)
+        mesh.render(camera, fillSettings, target, {
+          clear: false,
+          faceRange: { start, count },
+          configureDrawState,
+          tint,
+        });
+    };
+    for (const face of faces) {
+      const range = order.ranges[face]!;
+      const own = paints ? faceTints?.[face] : undefined;
+      if (count && start + count === range.faceIndexStart && sameTint(tint, own)) {
+        count += range.faceIndexCount;
+        continue;
+      }
+      flush();
+      start = range.faceIndexStart;
+      count = range.faceIndexCount;
+      tint = own;
+    }
+    flush();
   };
   const mark = (g: WebGL2RenderingContext) => {
     g.colorMask(false, false, false, false);
@@ -114,7 +134,7 @@ export function renderSpatialMesh(
           faceRange,
           configureDrawState: mark,
         });
-      for (const face of faces) draw(face, survivor(false));
+      draw(faces, survivor(false));
     }
     coveragePlane = plane;
   };
@@ -132,16 +152,14 @@ export function renderSpatialMesh(
               faceRange,
               configureDrawState: mark,
             });
-          for (const face of faces) {
-            draw(
-              face,
-              survivor(settings.showFaces, cyclic || blockers.length > 0),
-              settings.showFaces
-            );
-          }
+          draw(
+            faces,
+            survivor(settings.showFaces, cyclic || blockers.length > 0),
+            settings.showFaces
+          );
         }
         // Only all-masked pixels have bit 2 clear.
-        if (cyclic) for (const face of plane.faces) draw(face, fallback, true);
+        if (cyclic) draw(plane.faces, fallback, true);
       }
       if (!settings.showEdges) return;
       for (const group of inkPlan) {
@@ -191,4 +209,12 @@ export function renderSpatialMesh(
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
   }
+}
+
+/** Whether two faces' tints set the same uniforms: none, or equal values. */
+function sameTint(
+  a: SpatialFaceTint | undefined,
+  b: SpatialFaceTint | undefined
+): boolean {
+  return a === b || (!!a && !!b && a.every((v, i) => v === b[i]));
 }
