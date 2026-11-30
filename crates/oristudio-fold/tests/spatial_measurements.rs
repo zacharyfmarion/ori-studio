@@ -475,10 +475,29 @@ fn side_schedule(
 /// `spatialRankFields.ts`'s band: the ranks one rank field tells apart.
 const RANK_BAND: usize = 30;
 
+/// A rank field as the count sees it: the triangles a load draws, and its
+/// draws (a call each: the band's layers, and one for every layer over it).
+struct RankField {
+    triangles: u64,
+    draws: u64,
+}
+
+/// `spatialMaskRuns`: the index runs a mask takes on the GPU, which lays a
+/// plane's layers out whole in [`layer_order`] (`position`, each layer's
+/// place there): one per run of layers next to each other.
+fn mask_runs(mask: &[usize], position: &[usize]) -> u64 {
+    let mut at: Vec<usize> = mask.iter().map(|&l| position[l]).collect();
+    at.sort_unstable();
+    at.iter()
+        .enumerate()
+        .filter(|&(i, &p)| i == 0 || p != at[i - 1] + 1)
+        .count() as u64
+}
+
 /// `spatialRankFields`, for counting: per side, each mask's rank field (an
-/// index into `fields`, the triangles each field draws), or `None`. A mask
-/// may test one when its layers are exactly the top ones of their component
-/// in that side's order (on the back, turned over): ranked at or over
+/// index into `fields`), or `None`, and its index runs. A mask may test a
+/// field when its layers are exactly the top ones of their component in that
+/// side's order (on the back, turned over): ranked at or over
 /// `s = n − |mask|`. Its field is the component's band of ranks from
 /// `30 ⌊(s − 1) / 30⌋` up, drawing every layer from there to the top. A
 /// cyclic plane has none.
@@ -486,24 +505,36 @@ fn rank_fields(
     plane: &PlaneLayers,
     sides: &[SideSchedule; 2],
     triangles: &[u64],
-    fields: &mut Vec<u64>,
-) -> [Vec<Option<usize>>; 2] {
+    fields: &mut Vec<RankField>,
+) -> PlaneRanks {
+    let components = layer_order(&plane.upper);
+    let mut component = vec![0usize; plane.upper.len()];
+    let mut position = vec![0usize; plane.upper.len()];
+    for (i, &layer) in components.iter().flatten().enumerate() {
+        position[layer] = i;
+    }
+    for (c, own) in components.iter().enumerate() {
+        for &layer in own {
+            component[layer] = c;
+        }
+    }
+    let runs = [0, 1].map(|s| {
+        sides[s]
+            .mask_layers
+            .iter()
+            .map(|mask| mask_runs(mask, &position))
+            .collect()
+    });
     if plane.cyclic {
-        return [0, 1].map(|s| vec![None; sides[s].mask_layers.len()]);
+        let tests = [0, 1].map(|s| vec![None; sides[s].mask_layers.len()]);
+        return PlaneRanks { tests, runs };
     }
     let layer_triangles: Vec<u64> = plane
         .members
         .iter()
         .map(|faces| faces.iter().map(|&f| triangles[f]).sum())
         .collect();
-    let components = layer_order(&plane.upper);
-    let mut component = vec![0usize; plane.upper.len()];
-    for (c, own) in components.iter().enumerate() {
-        for &layer in own {
-            component[layer] = c;
-        }
-    }
-    [0, 1].map(|s| {
+    let tests = [0, 1].map(|s| {
         let ordered: Vec<Vec<usize>> = components
             .iter()
             .map(|own| {
@@ -532,47 +563,69 @@ fn rank_fields(
                 if mask.iter().any(|&l| component[l] != c || rank[l] < s0) {
                     return None;
                 }
-                let band = (s0 - 1) / RANK_BAND;
-                Some(*field_of.entry((c, band)).or_insert_with(|| {
-                    fields.push(
-                        own[band * RANK_BAND..]
-                            .iter()
-                            .map(|&l| layer_triangles[l])
-                            .sum(),
-                    );
+                let foot = (s0 - 1) / RANK_BAND * RANK_BAND;
+                Some(*field_of.entry((c, foot)).or_insert_with(|| {
+                    fields.push(RankField {
+                        triangles: own[foot..].iter().map(|&l| layer_triangles[l]).sum(),
+                        draws: ((own.len() - foot).min(RANK_BAND)
+                            + usize::from(own.len() > foot + RANK_BAND))
+                            as u64,
+                    });
                     fields.len() - 1
                 }))
             })
             .collect()
-    })
+    });
+    PlaneRanks { tests, runs }
+}
+
+/// A plane's masks as the ink sees them, per side: each mask's rank field,
+/// if it may test one, and its index runs.
+struct PlaneRanks {
+    tests: [Vec<Option<usize>>; 2],
+    runs: [Vec<u64>; 2],
 }
 
 /// What one owner's runs of creases cost on each side of its plane
-/// (`spatialInkRank.ts`'s `SpatialInkOwnerWork`).
+/// (`spatialInkRank.ts`'s `SpatialInkOwnerWork`): its masks' triangles and
+/// index runs, and the field it may test instead.
 struct OwnerWork {
     plane: usize,
     masks: [u64; 2],
+    runs: [u64; 2],
     fields: [Option<usize>; 2],
 }
 
 /// `spatialInkSchedule`, for counting: the mask triangles the ink draws per
 /// plane and side. A run with one owner that may test a field on a side
 /// belongs to that plane and side's window of runs testing the same field,
-/// which loads it once if that draws fewer triangles than their masks; a run
-/// that may load a field on either side of another plane ends every other
-/// plane's windows, and one of the same plane testing another field on that
-/// side ends that side's. Every other run draws its owners' masks.
+/// which loads it once if that draws fewer triangles than their masks and no
+/// more calls (a clear and its draws, against a clear and a call per index
+/// run of each run's mask); a run that may load a field on either side of
+/// another plane ends every other plane's windows, and one of the same plane
+/// testing another field on that side ends that side's. Every other run
+/// draws its owners' masks.
 fn ink_schedule(
     runs: &[Vec<usize>],
     owners: &[OwnerWork],
-    fields: &[u64],
+    fields: &[RankField],
     plane_count: usize,
 ) -> Vec<[u64; 2]> {
     struct Window {
         field: usize,
         masks: u64,
+        calls: u64,
         at: usize,
     }
+    let cost = |w: &Window| {
+        let load = &fields[w.field];
+        // A clear and its draws, no more calls than the window's masks take.
+        if load.triangles < w.masks && load.draws < w.calls {
+            load.triangles
+        } else {
+            w.masks
+        }
+    };
     let mut ink = vec![[0u64; 2]; plane_count];
     let mut open: HashMap<(usize, usize), Window> = HashMap::new();
     let (mut loading, mut streak_plane, mut streak_start) = (0usize, usize::MAX, 0usize);
@@ -592,7 +645,9 @@ fn ink_schedule(
         }
         let at = loading;
         loading += 1;
-        for (side, (&field, &masks)) in o.fields.iter().zip(&o.masks).enumerate() {
+        for (side, (&field, (&masks, &runs))) in
+            o.fields.iter().zip(o.masks.iter().zip(&o.runs)).enumerate()
+        {
             let Some(field) = field else {
                 ink[o.plane][side] += masks;
                 continue;
@@ -604,17 +659,27 @@ fn ink_schedule(
             if extends {
                 let w = open.get_mut(&key).expect("an open window");
                 w.masks += masks;
+                w.calls += 1 + runs;
                 w.at = at;
             } else {
                 if let Some(w) = open.remove(&key) {
-                    ink[o.plane][side] += fields[w.field].min(w.masks);
+                    ink[o.plane][side] += cost(&w);
                 }
-                open.insert(key, Window { field, masks, at });
+                let calls = 1 + runs;
+                open.insert(
+                    key,
+                    Window {
+                        field,
+                        masks,
+                        calls,
+                        at,
+                    },
+                );
             }
         }
     }
-    for ((plane, side), w) in open {
-        ink[plane][side] += fields[w.field].min(w.masks);
+    for ((plane, side), w) in &open {
+        ink[*plane][*side] += cost(w);
     }
     ink
 }
@@ -709,11 +774,11 @@ fn frame_draws(
                 .map(|s| s.groups.iter().map(|&(_, m)| s.mask_triangles[m]).sum())
         })
         .collect();
-    let mut field_triangles: Vec<u64> = Vec::new();
-    let tests: Vec<[Vec<Option<usize>>; 2]> = planes
+    let mut fields: Vec<RankField> = Vec::new();
+    let ranks: Vec<PlaneRanks> = planes
         .iter()
         .zip(&schedules)
-        .map(|(plane, sides)| rank_fields(plane, sides, &triangles, &mut field_triangles))
+        .map(|(plane, sides)| rank_fields(plane, sides, &triangles, &mut fields))
         .collect();
     let coverage: Vec<[u64; 2]> = schedules
         .iter()
@@ -742,7 +807,8 @@ fn frame_draws(
                         schedules[p][s].mask_triangles[masks[s]]
                             + if cyclic { coverage[p][s] } else { 0 }
                     }),
-                    fields: [0, 1].map(|s| tests[p][s][masks[s]]),
+                    runs: [0, 1].map(|s| ranks[p].runs[s][masks[s]]),
+                    fields: [0, 1].map(|s| ranks[p].tests[s][masks[s]]),
                 });
                 owners.len() - 1
             })
@@ -791,7 +857,7 @@ fn frame_draws(
         }
     }
     let runs: Vec<Vec<usize>> = runs.into_iter().map(|(_, owners)| owners).collect();
-    let ink = ink_schedule(&runs, &owners, &field_triangles, plane_count);
+    let ink = ink_schedule(&runs, &owners, &fields, plane_count);
     fill.iter()
         .zip(&ink)
         .map(|(fill, ink)| (fill[0] + ink[0]).max(fill[1] + ink[1]))

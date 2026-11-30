@@ -21,6 +21,18 @@ export interface SpatialRankTest {
   field: number;
   ref: number;
 }
+
+/** The index runs `mask` (display layers of one plane) takes on the GPU,
+ * which lays a plane's layers out whole in their `spatialLayerOrder`
+ * (`spatialDrawLayout`), `position` each layer's place there: one per run
+ * of layers next to each other. */
+export function spatialMaskRuns(
+  mask: readonly number[],
+  position: readonly number[]
+): number {
+  const at = mask.map((layer) => position[layer]!).sort((a, b) => a - b);
+  return at.filter((p, i) => i === 0 || p !== at[i - 1]! + 1).length;
+}
 export interface SpatialRankField {
   plane: number;
   /** The layers the field draws, each with the value it writes, in drawing
@@ -47,16 +59,25 @@ export interface SpatialRankField {
  * Each field covers one band of {@link BAND} ranks and writes {@link ABOVE}
  * for every layer over it, so a component of any depth needs one field per
  * band of `s`, each drawing the layers from the band's foot up.
- * `triangles[f]` is face `f`'s triangle count.
+ * `triangles[f]` is face `f`'s triangle count. `runs` is every mask's
+ * index runs (`spatialMaskRuns`), per plane and side.
  */
 export function spatialRankFields(
   schedule: readonly SpatialPlaneSchedule[],
   triangles: readonly number[]
 ): {
   tests: (SpatialRankTest | null)[][][];
+  runs: number[][][];
   fields: SpatialRankField[];
 } {
   const fields: SpatialRankField[] = [];
+  const runs = schedule.map(({ order, front, back }) => {
+    const position: number[] = [];
+    order.layers.forEach((layer, i) => (position[layer] = i));
+    return [front, back].map((side) =>
+      side.masks.map(({ layers }) => spatialMaskRuns(layers, position))
+    );
+  });
   const tests = schedule.map(({ layers, order, front, back }, plane) => {
     const sides = [front, back];
     if (layers.cyclic) return sides.map((side) => side.masks.map(() => null));
@@ -101,7 +122,7 @@ export function spatialRankFields(
       });
     });
   });
-  return { tests, fields };
+  return { tests, runs, fields };
 }
 
 /** What one owner's runs of creases cost on each side of its plane. */
@@ -110,6 +131,8 @@ export interface SpatialInkOwnerWork {
   /** Front then back: the triangles its own mask draws, a cycle's survivor
    * coverage included. */
   masks: readonly [number, number];
+  /** Front then back: the index runs its mask draws in, a draw call each. */
+  runs: readonly [number, number];
   /** Front then back: the rank field it may test instead, or -1. */
   fields: readonly [number, number];
 }
@@ -122,21 +145,23 @@ export interface SpatialInkOwnerWork {
  * Runs keep their order. A run whose one owner may test a field, on the side
  * its plane shows, belongs to a window: the runs of that plane and side that
  * test the same field with no load of another field between. A field stays
- * in the stencil until another is loaded, so a window loads its field once,
- * and takes it when that draws fewer triangles than its runs' own masks.
- * Any run that may load a field on either side of its plane ends the other
- * planes' windows, since the eye decides which side it shows; a run of the
- * same plane that tests another field on that side ends it too. Runs that
- * draw their masks (several owners, a cyclic plane, a mask that is not the
- * top of its component, or no mask) load nothing and end nothing.
+ * in the stencil until another is loaded, so a window loads its field once.
+ * It takes the field when that draws fewer triangles than its runs' own
+ * masks and no more draw calls (a clear and a call per layer of the band,
+ * against a clear and a call per index run of each run's mask). Any run that
+ * may load a field on either side of its plane ends the other planes'
+ * windows, since the eye decides which side it shows; a run of the same
+ * plane that tests another field on that side ends it too. Runs that draw
+ * their masks (several owners, a cyclic plane, a mask that is not the top of
+ * its component, or no mask) load nothing and end nothing.
  *
- * So no frame draws more than `work` on the sides it shows, and a run added
- * anywhere never makes `work` smaller: an aux piece's run, which the budget
- * counts before the mesh exists, can only cost more than it shows.
+ * So no frame draws more triangles than `work` on the sides it shows, given
+ * these runs; the plan and the budget give it the same runs
+ * (`prepareSpatialInkPlan`, `spatialDrawWork`).
  */
 export function spatialInkSchedule(
   runs: readonly (readonly SpatialInkOwnerWork[])[],
-  fieldTriangles: readonly number[],
+  fields: readonly Pick<SpatialRankField, 'triangles' | 'draws'>[],
   planeCount: number
 ): { rank: [boolean, boolean][]; work: [number, number][] } {
   const work = Array.from(
@@ -145,19 +170,21 @@ export function spatialInkSchedule(
   );
   const rank = runs.map(() => [false, false] as [boolean, boolean]);
   /** Per plane and side (`2 p + side`): the open window, its runs, what
-   * their own masks draw, and its last run's place among the loading runs. */
+   * their own masks draw in triangles and calls, and its last run's place
+   * among the loading runs. */
   const open = new Map<
     number,
-    { field: number; runs: number[]; masks: number; at: number }
+    { field: number; runs: number[]; masks: number; calls: number; at: number }
   >();
   const close = (key: number) => {
     const window = open.get(key);
     if (!window) return;
     open.delete(key);
     const side = key & 1;
-    const load = fieldTriangles[window.field]!;
-    const takes = load < window.masks;
-    work[key >> 1]![side] += takes ? load : window.masks;
+    const load = fields[window.field]!;
+    const takes =
+      load.triangles < window.masks && 1 + load.draws.length <= window.calls;
+    work[key >> 1]![side] += takes ? load.triangles : window.masks;
     if (takes) for (const r of window.runs) rank[r]![side] = true;
   };
   // The loading runs so far, and where the current streak of one plane's began.
@@ -186,13 +213,15 @@ export function spatialInkSchedule(
       }
       const key = 2 * only.plane + side;
       const window = open.get(key);
+      const [masks, calls] = [only.masks[side], 1 + only.runs[side]];
       if (window && window.field === field && window.at >= streakStart) {
         window.runs.push(r);
-        window.masks += only.masks[side];
+        window.masks += masks;
+        window.calls += calls;
         window.at = at;
       } else {
         close(key);
-        open.set(key, { field, runs: [r], masks: only.masks[side], at });
+        open.set(key, { field, runs: [r], masks, calls, at });
       }
     }
   });

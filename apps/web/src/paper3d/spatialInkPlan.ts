@@ -59,7 +59,7 @@ export function prepareSpatialInkPlan(
   )
 ): SpatialInkGroup[] {
   const triangles = order.ranges.map((r) => r.faceIndexCount / 3);
-  const { tests, fields } = spatialRankFields(schedule, triangles);
+  const { tests, runs: maskRuns, fields } = spatialRankFields(schedule, triangles);
   const gpuFields: SpatialInkField[] = fields.map(({ plane, draws }) => ({
     draws: draws.map(({ layers, value }) => ({
       ranges: mergeMaskRanges(
@@ -117,6 +117,7 @@ export function prepareSpatialInkPlan(
               count(owner.front) + coverage[0]!,
               count(owner.back) + coverage[1]!,
             ],
+            runs: [maskRuns[p]![0]![f]!, maskRuns[p]![1]![b]!],
             fields: [test[0]?.field ?? -1, test[1]?.field ?? -1],
           });
           ranks.set(
@@ -127,20 +128,42 @@ export function prepareSpatialInkPlan(
         owners[face] = owner;
       }
   });
-  const runs = spatialInkRuns(spatialInkOwnership(order, indices), (f) => owners[f]!);
+  // Each face's creases, then a row of its own with no crease, where the
+  // draw budget puts its aux pieces before the mesh exists: the runs, and so
+  // the schedule's choices, are the budget's (`spatialDrawWork`). A run left
+  // with no crease draws nothing.
+  const rows = spatialInkOwnership(order, indices);
+  const withAux: (readonly number[] | undefined)[] = [];
+  const edgeOf: number[] = [];
+  rows.forEach((row, e) => {
+    withAux.push(row);
+    edgeOf.push(e);
+    const face = order.edgeFaces[e]!;
+    if (order.edgeFaces[e + 1] !== face) {
+      withAux.push([face]);
+      edgeOf.push(-1);
+    }
+  });
+  const runs = spatialInkRuns(withAux, (f) => owners[f]!);
   const { rank } = spatialInkSchedule(
     runs.map((run) => run.owners.map((o) => works.get(o)!)),
-    fields.map((f) => f.triangles),
+    fields,
     planes.length
   );
-  return runs.map((run, r) => {
-    const [front, back] = rank[r]!;
-    if (!front && !back) return run;
-    const tested = ranks.get(run.owners[0]!)!;
-    return {
-      ...run,
-      rank: { front: front ? tested[0]! : null, back: back ? tested[1]! : null },
+  return runs.flatMap((run, r) => {
+    const edges = edgeOf
+      .slice(run.edges.start, run.edges.start + run.edges.count)
+      .filter((e) => e >= 0);
+    if (!edges.length) return [];
+    const group: SpatialInkGroup = {
+      owners: run.owners,
+      edges: { start: edges[0]!, count: edges.length },
     };
+    const [front, back] = rank[r]!;
+    if (!front && !back) return [group];
+    const tested = ranks.get(run.owners[0]!)!;
+    group.rank = { front: front ? tested[0]! : null, back: back ? tested[1]! : null };
+    return [group];
   });
 }
 

@@ -3,6 +3,7 @@ import type { SpatialPlane } from '@oristudio/layer-spread';
 import { spatialDrawSchedule } from './spatialDrawPlan';
 import {
   spatialInkSchedule,
+  spatialMaskRuns,
   spatialRankFields,
   type SpatialInkOwnerWork,
 } from './spatialInkRank';
@@ -66,6 +67,16 @@ describe('the ink’s rank fields', () => {
     expect(all[1]!.draws.flatMap((d) => d.layers)).toEqual([1, 3, 4]);
   });
 
+  it('counts a mask’s index runs by its layers’ places on the GPU', () => {
+    // Layers laid out 4, 0, 3, 1, 2.
+    const position = [1, 3, 4, 2, 0];
+    expect(spatialMaskRuns([], position)).toBe(0);
+    expect(spatialMaskRuns([0, 4], position)).toBe(1);
+    expect(spatialMaskRuns([1, 2, 3], position)).toBe(1);
+    expect(spatialMaskRuns([4, 3], position)).toBe(2);
+    expect(spatialMaskRuns([0, 1, 2, 3, 4], position)).toBe(1);
+  });
+
   it('gives a cyclic plane none', () => {
     const { front, back, fields: all } = fields(3, [...chain(3), [2, 0]]);
     expect([...front, ...back].every((t) => t === null)).toBe(true);
@@ -86,19 +97,23 @@ describe('the ink’s rank fields', () => {
   });
 });
 
-/** An owner on `plane` whose masks draw `masks` and which may test `fields`. */
+/** An owner on `plane` whose masks draw `masks`, one index run each, and
+ * which may test `fields`. */
 const owner = (plane: number, masks: [number, number], fields: [number, number] = [-1, -1]): SpatialInkOwnerWork => ({
   plane,
   masks,
+  runs: [1, 1],
   fields,
 });
+/** Fields of these triangles, each drawn in one call. */
+const loads = (...triangles: number[]) => triangles.map((t) => ({ triangles: t, draws: [{ layers: [0], value: 1 }] }));
 
 describe('the ink’s schedule', () => {
   const x = owner(0, [10, 10], [0, 0]);
   it('loads a field once for a window of runs, past runs that load nothing', () => {
     const u = owner(0, [5, 7]);
     const z = owner(1, [3, 3]);
-    const { rank, work } = spatialInkSchedule([[x], [u], [x], [z], [x]], [12, 12], 2);
+    const { rank, work } = spatialInkSchedule([[x], [u], [x], [z], [x]], loads(12, 12), 2);
     expect(work).toEqual([
       [12 + 5, 12 + 7],
       [3, 3],
@@ -108,22 +123,22 @@ describe('the ink’s schedule', () => {
 
   it('ends a window at a run of another plane that may load a field, on either side', () => {
     for (const y of [owner(1, [1, 1], [1, -1]), owner(1, [1, 1], [-1, 1])]) {
-      const { work } = spatialInkSchedule([[x], [x], [y], [x], [x]], [12, 4], 2);
+      const { work } = spatialInkSchedule([[x], [x], [y], [x], [x]], loads(12, 4), 2);
       expect(work[0]).toEqual([24, 24]);
     }
   });
 
   it('ends a window at a run of its plane testing another field on its side, not the other', () => {
     const other = owner(0, [10, 10], [1, 0]);
-    const { work } = spatialInkSchedule([[x], [x], [other], [x], [x]], [12, 12], 1);
+    const { work } = spatialInkSchedule([[x], [x], [other], [x], [x]], loads(12, 12), 1);
     // Front: field 0 for two runs, field 1 for one (its mask, 10, is less),
     // field 0 again; back: one window of five runs.
     expect(work[0]).toEqual([12 + 10 + 12, 12]);
   });
 
-  it('keeps the masks where they draw no more than the field', () => {
+  it('keeps the masks where they draw no more triangles than the field', () => {
     const y = owner(0, [10, 10], [0, 1]);
-    const { rank, work } = spatialInkSchedule([[y], [y]], [20, 19], 1);
+    const { rank, work } = spatialInkSchedule([[y], [y]], loads(20, 19), 1);
     expect(work[0]).toEqual([20, 19]);
     expect(rank).toEqual([
       [false, true],
@@ -131,9 +146,26 @@ describe('the ink’s schedule', () => {
     ]);
   });
 
+  it('keeps the masks where the field takes more draw calls', () => {
+    // Three runs, a clear and one index run each: six calls. A field of six
+    // layers takes seven, of five six.
+    const field = (layers: number) => ({
+      triangles: 1,
+      draws: Array.from({ length: layers }, (_, i) => ({ layers: [i], value: i + 1 })),
+    });
+    for (const [layers, takes] of [
+      [6, false],
+      [5, true],
+    ] as const) {
+      const { rank, work } = spatialInkSchedule([[x], [x], [x]], [field(layers)], 1);
+      expect(rank.every((r) => r[0] === takes)).toBe(true);
+      expect(work[0]![0]).toBe(takes ? 1 : 30);
+    }
+  });
+
   it('masks a run of several owners with each one’s mask, on its own plane', () => {
     const hinge = [owner(0, [1, 2], [0, 0]), owner(1, [3, 4], [1, 1])];
-    const { rank, work } = spatialInkSchedule([hinge], [0, 0], 2);
+    const { rank, work } = spatialInkSchedule([hinge], loads(0, 0), 2);
     expect(work).toEqual([
       [1, 2],
       [3, 4],

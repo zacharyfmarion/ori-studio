@@ -32,11 +32,13 @@ export interface SpatialDrawWork {
  * `spatialInkSchedule` has them, each by its owners' masks or by a window's
  * one load of a rank field. Two things the material cannot see are counted
  * at their most. A face's aux pieces follow its ring edges as creases of its
- * own owner, so every face is given one there; the schedule never costs less
- * for a run added. And a crease owned on a cyclic plane first masks with
- * that plane's survivor coverage (its groups' masks and faces again), which
- * the renderer keeps between runs when it can; every such owner is charged
- * it. So the count is never less than what a frame draws.
+ * own owner, so every face is given a row of them there; the ink plan adds
+ * the same row after every face's creases, so it schedules these very runs,
+ * and drops a run that is left with no crease. And a crease owned on a
+ * cyclic plane first masks with that plane's survivor coverage (its groups'
+ * masks and faces again), which the renderer keeps between runs when it
+ * can; every such owner is charged it. So the count is never less than what
+ * a frame draws.
  */
 export function spatialDrawWork(
   faces: readonly (readonly number[])[],
@@ -67,7 +69,7 @@ export function spatialDrawWork(
       return { maskTriangles, maskOf, groups, coverage };
     })
   );
-  const { tests, fields } = spatialRankFields(schedule, triangles);
+  const { tests, runs: maskRuns, fields } = spatialRankFields(schedule, triangles);
 
   // Each face's owner: its plane and its masks on both sides.
   const ownerOf: number[] = [];
@@ -89,6 +91,7 @@ export function spatialDrawWork(
             front!.maskTriangles[frontMask]! + cover[0]!,
             back!.maskTriangles[backMask]! + cover[1]!,
           ],
+          runs: [maskRuns[p]![0]![frontMask]!, maskRuns[p]![1]![backMask]!],
           fields: [
             tests[p]![0]![frontMask]?.field ?? -1,
             tests[p]![1]![backMask]?.field ?? -1,
@@ -120,7 +123,7 @@ export function spatialDrawWork(
   const runs = spatialInkRuns(rows, (f) => owners[ownerOf[f]!]!);
   const ink = spatialInkSchedule(
     runs.map((run) => run.owners),
-    fields.map((f) => f.triangles),
+    fields,
     schedule.length
   );
 
