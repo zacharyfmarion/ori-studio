@@ -14,7 +14,6 @@ import { foldPreviewWants } from '../engine/foldEnginePreview';
 import type { FoldRootSectionHint } from '../engine/foldEngineRoots';
 import {
   flatSceneOf,
-  type FoldActionGeometry,
   type FoldAnalysis,
   type FoldAxiomCandidate,
   type FoldAxiomLine,
@@ -76,6 +75,7 @@ import { useFoldSinkStep, type FoldSinkPreview } from './useFoldSinkStep';
 import { tuckRefusedWithFlaps, useFoldTuckStep, type FoldTuckPreview } from './useFoldTuckStep';
 import { useFoldVertexStep, type FoldVertexPreview } from './vertex/useFoldVertexStep';
 import { useFoldUpRetry } from './useFoldUpRetry';
+import { foldShownAction, type FoldShownAction } from './placed/foldPlacedArrow';
 import type { FoldStateView } from './useFoldStateView';
 
 /** The step a fold tool previews and commits: the document's op and choices, keyed as the session keys them. */
@@ -152,8 +152,8 @@ export interface FoldToolPreview {
   analysis: FoldAnalysis | null;
   /** Tier 2: the layers at the line, with their flaps. */
   section: FoldCrossSection | null;
-  /** The fold's picture on the state on screen: its line and its arrow. */
-  action: FoldActionGeometry | null;
+  /** The fold's picture on the state on screen: its line and its arrow; on a 3D state, with the plane it is drawn in. */
+  action: FoldShownAction | null;
   /** Tier 3: the state it lands, once it has. */
   landed: FoldLandedPreview | null;
   /** Why it does not land; null while it does, or has not been asked. */
@@ -521,7 +521,7 @@ export function useFoldToolPreview(
   );
   const heldAction = state && actionQuery ? peek(state, actionQuery) : null;
   const asked = useRef<string | null>(null);
-  const [action, setAction] = useState<{ key: string; action: FoldActionGeometry | null } | null>(null);
+  const [action, setAction] = useState<{ key: string; action: FoldShownAction | null } | null>(null);
   useEffect(() => {
     // Repeat asks for its previews itself (`useFoldRepeatTool`): this asks for none, and lets none go.
     if (repeating) { asked.current = null; return undefined; }
@@ -541,7 +541,7 @@ export function useFoldToolPreview(
     void query(state, actionQuery).then(
       (answer) => {
         if (!current || answer.status !== 'answered') return;
-        setAction({ key: step.key, action: answer.value.status === 'ok' ? answer.value.action : null });
+        setAction({ key: step.key, action: answer.value.status === 'ok' ? foldShownAction(answer.value) : null });
       },
       (error: unknown) => reportError(error, { surface: 'fold:action' })
     );
@@ -553,7 +553,7 @@ export function useFoldToolPreview(
   }, [repeating, analyse, preview, cancel, query, actionQuery, step?.key, stateKey, stepComing]);
   const shownAction = heldAction
     ? heldAction.value.status === 'ok'
-      ? heldAction.value.action
+      ? foldShownAction(heldAction.value)
       : null
     : action && step && action.key === step.key
       ? action.action

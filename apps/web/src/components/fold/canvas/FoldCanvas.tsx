@@ -80,6 +80,7 @@ import { foldPlacedSpreadAmount } from '../../../fold/canvas/placed/foldPlacedSp
 import { useFoldPlacedTools } from '../../../fold/canvas/placed/useFoldPlacedTools';
 import { useFoldPlacedOverlays } from '../../../fold/canvas/placed/useFoldPlacedOverlays';
 import { useFoldPosedPreview } from '../../../fold/canvas/placed/useFoldPosedPreview';
+import { useFoldPlacedArrow } from '../../../fold/canvas/placed/useFoldPlacedArrow';
 import { useFoldCameraSequence } from '../../../fold/canvas/placed/foldCameraSequence';
 import { foldViewActions } from '../../../fold/canvas/placed/foldViewVerbs';
 import { SimulatorViewCube } from '../../../paper3d/orbit/viewCube/SimulatorViewCube';
@@ -248,6 +249,15 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     ...(posed.posed || posed.turned ? {} : { onSettled: placedTools.onSettled }),
   });
   const viewActions = useMemo(() => (placed.verbs ? foldViewActions(t, placed.verbs) : []), [placed.verbs, t]);
+  // On a 3D picture — a 3D state, or a posed result — the fold's arrow is drawn on the plane it happens in.
+  const placedArrow = useFoldPlacedArrow({
+    placed: posed.view.placed === true,
+    posed,
+    action: resolvingOrder ? null : preview.action,
+    index: toolView.index,
+    settled: placed.settled,
+    seen: toolState.picks[0]?.placed?.seen ?? null,
+  });
 
   // --- The tool's feedback on each pane: a crimp's first line while its
   // second is located; a vertex fold's vertex and choices on the folded one
@@ -462,9 +472,10 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
                   </ViewportStatusReadout>}
                   {inks && (
                     <FoldActionLayer
-                      // A 3D picture of a fold — a 3D state's, a posed result, the flat state turned — is in a frame this layer cannot place yet.
-                      action={resolvingOrder || posed.view.placed ? null : preview.action}
-                      letters={letters}
+                      action={resolvingOrder ? null : preview.action}
+                      // On a 3D picture, the arrow as the picture draws it; the letters are the state the tools pick on's.
+                      placed={placedArrow}
+                      letters={posed.posed || posed.turned ? undefined : letters}
                       view={camera}
                       style={style}
                       outline={view.scene?.subfaces.flatMap((cell) => cell.polygon) ?? []}
