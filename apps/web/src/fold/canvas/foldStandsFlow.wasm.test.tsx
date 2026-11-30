@@ -30,6 +30,8 @@ import {
 } from './foldToolFlow.fixtures';
 import type { FoldStateView } from './useFoldStateView';
 import i18n from '../../i18n';
+import { foldSentenceStepOf } from '../sequence/foldSentenceStep';
+import { foldStepSentence } from '../stepSentence';
 
 /**
  * Changing a fold that stands, and Unfold and Refold, on 3D states, end to
@@ -190,17 +192,23 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(window.layers).toBeNull();
     expect(window.footer?.commit.disabled).toBe(true);
     expect(window.kind?.options.find((option) => option.value === 'precrease')?.disabled).toBe(true);
-    // Enter there commits nothing.
+    // Enter there commits nothing; P keeps the fold (its crease is made already), and S, with no side to swap, falls through.
+    const letter = flow.tools.store.getState().tool;
     let taken = true;
+    let swapped = true;
     await act(async () => {
       taken = flow.seen.current!.verbs.commit();
+      flow.seen.current!.verbs.selectTool('precrease');
+      swapped = flow.seen.current!.verbs.swapSide();
       await settle();
     });
     expect(taken).toBe(false);
+    expect(swapped).toBe(false);
+    expect(flow.tools.store.getState()).toMatchObject({ tool: letter, swapped: false });
 
     const opened = await setAngle(flow, 45);
     expect(opened.refused).toBeNull();
-    expect(opened.step?.op).toMatchObject({ line: { via: 'crease' }, angle: 45, seed: { scope: 'all' } });
+    expect(opened.step?.op).toMatchObject({ line: { via: 'crease' }, angle: 45, seed: { scope: 'flaps' } });
     const first = await commitPreviewed(session, flow.seen);
     const stood = first.op;
     if (stood.kind !== 'valley' && stood.kind !== 'mountain') throw new Error(stood.kind);
@@ -262,7 +270,9 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(unfold.angle).toMatchObject({ value: 0, along: 'bend', hinge: { unchanged: false } });
     expect(unfold.refused).toBeNull();
     const unfolded = await commitPreviewed(session, flow.seen);
-    expect(unfolded.op).toMatchObject({ line: { via: 'crease' }, angle: 0, seed: { scope: 'all' } });
+    expect(unfolded.op).toMatchObject({ line: { via: 'crease' }, angle: 0, seed: { scope: 'flaps' } });
+    // Its words say the one flap it turns, as today's unfold of one flap does.
+    expect(foldStepSentence(t, foldSentenceStepOf(unfolded.op, { report: null, parent: null, child: null }))).toBe('Unfold the flap shown.');
     const unfoldedOp = committedOp();
     if (unfoldedOp.kind !== 'valley' && unfoldedOp.kind !== 'mountain') throw new Error(unfoldedOp.kind);
     expect(unfoldedOp.on && unfoldedOp.on[0] + unfoldedOp.on[1]).toBeLessThan(0.25);
@@ -278,7 +288,7 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(refold.angle).toMatchObject({ value: 180, along: 'crease' });
     expect(refold.refused).toBeNull();
     const refolded = await commitPreviewed(session, flow.seen);
-    expect(refolded.op).toMatchObject({ line: { via: 'crease' }, angle: 180, seed: { scope: 'all' } });
+    expect(refolded.op).toMatchObject({ line: { via: 'crease' }, angle: 180, seed: { scope: 'flaps' } });
     expect(cursor().summary?.spatial).toBe(true);
   });
 

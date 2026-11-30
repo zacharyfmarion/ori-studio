@@ -204,8 +204,8 @@ describe('the step the angle builds', () => {
       );
     const stands = (built: ReturnType<typeof along>) => {
       if (built.status !== 'built' || built.op.kind !== 'valley') throw new Error('not built');
-      // The flap clicked turns: its moving point is the reference face's, and every layer is its seed (the engine reads neither).
-      expect(built.op).toMatchObject({ line: { via: 'crease', at: [0.5, 0.5] }, on: [0.75, 0.5], moving: [0.75, 0.5], seed: { scope: 'all' }, landing: { kind: 'outer' } });
+      // The flap clicked turns: its moving point and its one seed flap are the reference face's (the engine reads neither).
+      expect(built.op).toMatchObject({ line: { via: 'crease', at: [0.5, 0.5] }, on: [0.75, 0.5], moving: [0.75, 0.5], seed: { scope: 'flaps', at: [[0.75, 0.5]] }, landing: { kind: 'outer' } });
       return built.op.angle;
     };
     // A crease that stands starts where it stands; set, the row's angle.

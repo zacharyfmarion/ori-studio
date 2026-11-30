@@ -633,15 +633,17 @@ function flatDefault(along: FoldAngleAlong): number {
  * to (D3) — 0° to unfold a crease folded flat, 180° to refold a precrease,
  * any other to pose one that stands. It turns the flap at its reference face
  * (`on`, the flap clicked) and nothing else, so the moving point it stores is
- * that face's, inside that flap, and its seed is every layer: the engine
- * reads neither (bridge, "As built (wave 4)"), and one step turns one flap
- * where the flat tools would unfold or refold several at once. An op that
- * names no face is returned as it is, with its angle.
+ * that face's, inside that flap, and its seed is that one flap, as the
+ * engine resolves it (`crease_fold`'s `Seed::Flaps { at: [on] }`): one step
+ * turns one flap where the flat tools would unfold or refold several at
+ * once, and its words say "the flap". The engine reads neither the moving
+ * point nor the seed of a fold that stands (bridge, "As built (wave 4)"). An
+ * op that names no face is returned as it is, with its angle.
  */
 export function foldThatStands(plain: FoldPlainOp, angle: number): FoldPlainOp {
   if (!plain.on) return { ...plain, angle };
   const { moving: _moving, seed: _seed, ...rest } = plain;
-  return { ...rest, moving: plain.on, seed: { scope: 'all' }, angle };
+  return { ...rest, moving: plain.on, seed: { scope: 'flaps', at: [plain.on] }, angle };
 }
 
 /** The top face under a point of a flat state's scene: the sheet point there, and which side of the face the viewer sees. */

@@ -854,7 +854,8 @@ export function useFoldCanvasVerbs(
         tools.clear();
       },
 
-      swapSide: tools.swapSide,
+      // A fold that stands turns the flap clicked: it has no moving side to swap, and S falls through.
+      swapSide: () => (live.current.preview.angle?.hinge ? false : tools.swapSide()),
 
       toggleFlap: (flap) => {
         const { section, reverse, crimp, seed } = live.current.preview;
