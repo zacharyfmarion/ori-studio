@@ -404,7 +404,7 @@ export function useFoldPlacedPane(options: {
         setPhase('entering');
         setFading(change.crossfade);
         const surface = surfaceRef.current;
-        tween(change.from, change.to, null, null, (progress) => {
+        tween(change.from, change.to, change.pivotFrom, change.pivotFrom ? (pivot?.display ?? null) : null, (progress) => {
           if (surface && change.crossfade) surface.style.opacity = String(1 - progress);
         }, endEntry);
         return;
@@ -444,6 +444,7 @@ export function useFoldPlacedPane(options: {
     shownKey,
     home,
     homeKey,
+    pivot,
     switchPivot,
     orbit,
     orient,

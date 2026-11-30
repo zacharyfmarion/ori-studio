@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import { FOLD_TOP_VIEW, applyMat3, foldHomeRotation, rotationAbout, type FoldOrbitAngles, type Vec3 } from './foldPlacedCamera';
 import { foldPaneSwitch, type FoldPaneLast, type FoldSwitchInput, type FoldSwitchPivot } from './foldPaneSwitch';
-import { FOLD_NO_MOTION, foldFollowingOrbit, foldFrameMotionOf, type FoldFrameMotion } from './foldPlacedViews';
+import { FOLD_NO_MOTION, foldFollowingOrbit, foldFrameMotionOf, invertFrameMotion, type FoldFrameMotion } from './foldPlacedViews';
 import type { FoldShownAt } from './foldShownFrames';
 
 /**
@@ -60,7 +60,7 @@ describe('into 3D', () => {
     const waiting = foldPaneSwitch(flatAt(null), input({ cursor: 's1', on: true, flatShown: false }));
     expect(waiting).toEqual({ next: null, change: { kind: 'none' } });
     const entered = foldPaneSwitch(flatAt(null), input({ cursor: 's1', on: true, flatShown: false, placedShown: true, pivot: RAISED }));
-    expect(entered.change).toEqual({ kind: 'enter', from: FOLD_TOP_VIEW, to: DEFAULT, crossfade: true });
+    expect(entered.change).toEqual({ kind: 'enter', from: FOLD_TOP_VIEW, to: DEFAULT, crossfade: true, pivotFrom: null });
     expect(entered.next).toMatchObject({ placed: true, shownKey: 's1|', pivot: RAISED });
   });
 
@@ -80,6 +80,10 @@ describe('into 3D', () => {
     if (entered.change.kind !== 'enter') return;
     expect(entered.change.from).toEqual(foldFollowingOrbit(FOLD_TOP_VIEW, home, home, rebased));
     expect(Math.abs(entered.change.from.pitch)).toBeGreaterThan(0.1);
+    // The pivot starts where the flat step before drew the same paper: the re-base undone.
+    const inv = invertFrameMotion(rebased);
+    const before = applyMat3(inv.r, RAISED.model).map((v, i) => v + inv.t[i]!);
+    entered.change.pivotFrom!.forEach((v, i) => expect(v).toBeCloseTo(applyMat3(home, before as unknown as Vec3)[i]!, 12));
   });
 });
 

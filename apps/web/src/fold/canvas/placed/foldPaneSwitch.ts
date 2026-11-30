@@ -22,7 +22,7 @@
  */
 import type { Mat3 } from '@treemaker/origami-simulator';
 import { applyMat3, FOLD_TOP_VIEW, type FoldOrbitAngles, type FoldPlacedPivot, type Vec3 } from './foldPlacedCamera';
-import { foldFollowingOrbit, isFrameMotionIdentity, type FoldFrameMotion } from './foldPlacedViews';
+import { foldFollowingOrbit, invertFrameMotion, isFrameMotionIdentity, type FoldFrameMotion } from './foldPlacedViews';
 import type { FoldShownAt } from './foldShownFrames';
 
 /** A 3D mesh's pivot: in its state's model frame and display frame, with its scales. */
@@ -70,7 +70,12 @@ export interface FoldSwitchInput {
 export type FoldSwitch =
   /** Nothing to do yet: the same state, or the next one's scene is still on its way. */
   | { kind: 'none' }
-  | { kind: 'enter'; from: FoldOrbitAngles; to: FoldOrbitAngles; crossfade: boolean }
+  /**
+   * Into 3D: turn from `from` to `to`; `pivotFrom`, across a re-base, is where
+   * the flat state before drew the paper the camera turns about (display
+   * frame of that state), eased to the pivot's own place.
+   */
+  | { kind: 'enter'; from: FoldOrbitAngles; to: FoldOrbitAngles; crossfade: boolean; pivotFrom: Vec3 | null }
   /** Still 3D: show `orbit` from now on; `warp`, a flat state shown while 3D, turned about it. */
   | { kind: 'stay'; orbit: FoldOrbitAngles; rebased: boolean; warp: FoldPlacedPivot | null }
   /** Back to 2D: ease from `from` to the top view, the flat picture turned about `warp`. */
@@ -115,10 +120,16 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
   if (input.on && (!last || !last.placed)) {
     // Into 3D once the state's own mesh is in.
     if (!input.placedShown || !input.pivot) return { next: null, change: { kind: 'none' } };
-    const start = last ? foldFollowingOrbit(FOLD_TOP_VIEW, last.home, input.home, input.motion(last.shown)) : FOLD_TOP_VIEW;
+    const motion = last ? input.motion(last.shown) : null;
+    const start = last && motion ? foldFollowingOrbit(FOLD_TOP_VIEW, last.home, input.home, motion) : FOLD_TOP_VIEW;
+    // Across a re-base, the pivot starts where the flat step before showed that paper.
+    const pivotFrom =
+      last && motion && !isFrameMotionIdentity(motion)
+        ? applyMat3(last.home, carry(invertFrameMotion(motion), input.pivot.model))
+        : null;
     return {
       next: record(input.pivot),
-      change: { kind: 'enter', from: start, to: input.stored ?? input.defaultView, crossfade: last !== null },
+      change: { kind: 'enter', from: start, to: input.stored ?? input.defaultView, crossfade: last !== null, pivotFrom },
     };
   }
   if (!last) return { next: record(null), change: { kind: 'none' } };

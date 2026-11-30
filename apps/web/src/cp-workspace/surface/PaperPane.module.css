@@ -9,6 +9,9 @@
   min-height: 0;
   overflow: hidden;
   outline: none;
+  /* The canvas's own ground, for wherever it does not cover the box: a host
+     that turns the drawn picture (Fold's hand-off from 3D) uncovers the rest. */
+  background: var(--bg-primary);
 }
 
 .surface {
