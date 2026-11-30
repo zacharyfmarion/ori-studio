@@ -87,6 +87,19 @@ export type FoldStepPleatEnd = 'valley' | 'mountain';
 export type FoldStepRotationAmount = 'eighth' | 'quarter' | 'half' | 'other';
 
 /**
+ * How far a 3D Fold step's valley or mountain fold goes (`fold_angle`, since
+ * 2026-11-30): folded flat, open, one of the Fold angle slider's detents, or
+ * any other angle — never the angle itself, as for a rotation's `amount`.
+ */
+export type FoldStepAngle = 'flat' | 'open' | 'deg45' | 'deg90' | 'deg135' | 'other';
+
+/** Which part of the Fold angle control set a 3D step's angle (`fold_angle_input`): the slider, or its exact field. */
+export type FoldStepAngleInput = 'slider' | 'typed';
+
+/** Whether the paper a 3D step's line was picked on lay on the table or stood off it (`fold_plane`). */
+export type FoldStepPlane = 'table' | 'raised';
+
+/**
  * How a Fold vertex fold named what it takes (`fold step added`, since
  * 2026-10-12): a petal fold's hinge — a crease already there, or its two
  * ends, which the fold creases (`hinge`) — and a swivel's form, by its edge

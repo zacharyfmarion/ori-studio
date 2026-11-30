@@ -10,7 +10,9 @@
  */
 import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simulator';
 import { FOLDED_3D_EDGE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
+import type { Point } from '../../../lib/geometry';
 import type { FoldRigidMotion, FoldSpatialFoldReport, FoldSpatialScene } from '../../engine/foldEngineSpatialWire';
+import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import {
   IDENTITY,
   applyMat3,
@@ -68,9 +70,7 @@ export function foldRaisedHinge(
   report?: Pick<FoldSpatialFoldReport, 'hinges' | 'fold'> | null
 ): FoldRaisedHinge | null {
   const { render } = spatial;
-  const kernel = foldKernelFrame(spatial);
-  const units = 1e7;
-  const stepHinge = report?.hinges.filter((hinge) => isOpen(hinge.to / units)).at(-1) ?? null;
+  const stepHinge = report?.hinges.filter((hinge) => isOpen(hinge.to / ANGLE_UNITS)).at(-1) ?? null;
   let edge = stepHinge ? spatial.edge_ids.indexOf(stepHinge.edge) : -1;
   if (edge < 0) {
     let newest = -1;
@@ -83,7 +83,68 @@ export function foldRaisedHinge(
       }
     }
   }
+  return hingeOfEdge(spatial, home, edge, stepHinge, new Set(report?.fold.moving_faces ?? []));
+}
+
+/** Edit's angle unit on the wire: 1e-7°. */
+const ANGLE_UNITS = 1e7;
+
+/** Within this two faces stand equally far from level with the table, and their places on the sheet decide. */
+const LEVEL_TIE = 1e-9;
+
+/** `fs1`'s unit for a sheet coordinate: 1e-9 of the sheet, so the last bits of a sine never reorder two creases. */
+const SHEET_UNITS = 1e9;
+
+/**
+ * A crease's place on the sheet as `fs1` spells it (its `c:` key): its end
+ * points in {@link SHEET_UNITS}, the smaller first.
+ */
+function sheetPlace(from: Point, to: Point): readonly [number, number, number, number] {
+  const a = [Math.round(from.x * SHEET_UNITS), Math.round(from.y * SHEET_UNITS)] as const;
+  const b = [Math.round(to.x * SHEET_UNITS), Math.round(to.y * SHEET_UNITS)] as const;
+  return a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? [a[0], a[1], b[0], b[1]] : [b[0], b[1], a[0], a[1]];
+}
+
+function placeBefore(a: readonly number[], b: readonly number[]): boolean {
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return a[i]! < b[i]!;
+  }
+  return false;
+}
+
+/** A face's place on the sheet: the mean of its ring's sheet points, or null where the picture carries no material. */
+function faceWitness(render: FoldSpatialScene['render'], face: number): [number, number] | null {
+  const ring = render.material?.faces[face];
+  if (!ring || ring.length === 0) return null;
+  let x = 0;
+  let y = 0;
+  for (const v of ring) {
+    const point = render.material!.sheet[v];
+    if (!point) return null;
+    x += point[0];
+    y += point[1];
+  }
+  return [x / ring.length, y / ring.length];
+}
+
+/**
+ * The hinge of render edge `edge`: its direction, and the side of its flap
+ * the eye saw before the flap was raised. The flap is the face in `moved` (by
+ * Fold's face id) when one of the two is; otherwise the face that stands
+ * further from level with the table, and between two that stand equally far,
+ * the one later on the sheet. `stepHinge` is the step's report of the crease,
+ * when a step turned it.
+ */
+function hingeOfEdge(
+  spatial: Pick<FoldSpatialScene, 'render' | 'face_ids' | 'model_to_kernel'>,
+  home: Mat3,
+  edge: number,
+  stepHinge: FoldSpatialFoldReport['hinges'][number] | null,
+  moved: ReadonlySet<number>
+): FoldRaisedHinge | null {
   if (edge < 0) return null;
+  const { render } = spatial;
+  const kernel = foldKernelFrame(spatial);
   const faceA = render.edge_attr[edge * FOLDED_3D_EDGE_ATTR_STRIDE] ?? -1;
   const faceB = render.edge_attr[edge * FOLDED_3D_EDGE_ATTR_STRIDE + 1] ?? -1;
   if (faceA < 0 || faceB < 0) return null;
@@ -97,16 +158,21 @@ export function foldRaisedHinge(
       home,
       kernelDirectionToModel(kernel, [render.face_normals[face * 3]!, render.face_normals[face * 3 + 1]!, render.face_normals[face * 3 + 2]!])
     );
-  const moved = new Set(report?.fold.moving_faces ?? []);
   const movedA = moved.has(spatial.face_ids[faceA] ?? -1);
   const movedB = moved.has(spatial.face_ids[faceB] ?? -1);
   // Without a report, the paper that stayed is the face nearer level with the table.
-  const flapIsB = movedA !== movedB ? movedB : Math.abs(front(faceA)[2]) >= Math.abs(front(faceB)[2]);
+  const levelA = Math.abs(front(faceA)[2]);
+  const levelB = Math.abs(front(faceB)[2]);
+  const laterB = () => {
+    const [wa, wb] = [faceWitness(render, faceA), faceWitness(render, faceB)];
+    return !wa || !wb || !placeBefore(wb, wa);
+  };
+  const flapIsB = movedA !== movedB ? movedB : Math.abs(levelA - levelB) > LEVEL_TIE ? levelA > levelB : laterB();
   const stayed = front(flapIsB ? faceA : faceB);
   const flap = front(flapIsB ? faceB : faceA);
   // The paper that stayed faces the eye with the side whose normal points at it.
   const side = stayed[2] >= 0 ? 1 : -1;
-  const wasFlat = stepHinge !== null && Math.abs(Math.abs(stepHinge.from / units) - 180) <= FLAT_DEGREES;
+  const wasFlat = stepHinge !== null && Math.abs(Math.abs(stepHinge.from / ANGLE_UNITS) - 180) <= FLAT_DEGREES;
   const sign = wasFlat ? -side : side;
   const seen = normalize([flap[0] * sign, flap[1] * sign, flap[2] * sign]);
   return seen ? { axis, seen } : null;
@@ -136,6 +202,44 @@ export function foldDefaultView(hinge: FoldRaisedHinge | null, tilt = FOLD_DEFAU
   const eyeFor = (angle: number) => applyMat3(rotationAbout(axis, angle), up);
   const angle = dot(eyeFor(tilt), hinge.seen) >= dot(eyeFor(-tilt), hinge.seen) ? tilt : -tilt;
   return foldOrbitAnglesOf(transposeMat3(rotationAbout(axis, angle)));
+}
+
+/**
+ * A state's raised hinge read off the state alone, as its `fs1` reads it:
+ * of the creases that stand, the one first by its place on the sheet (its
+ * end points, the smaller first, as `fs1`'s `c:` key spells a crease), and
+ * of its faces the flap the one further from level with the table. Never a
+ * crease's id or a face's number, which follow the order the paper was
+ * folded in and which `fs1` leaves out, so two histories that reach one
+ * state read one hinge.
+ */
+export function foldStateHinge(scene: Pick<FoldPlacedScene, 'spatial' | 'creases'>, home: Mat3): FoldRaisedHinge | null {
+  const { spatial } = scene;
+  const { render } = spatial;
+  const places = new Map(scene.creases.map((crease) => [crease.id, sheetPlace(crease.from, crease.to)]));
+  let edge = -1;
+  let first: readonly number[] | null = null;
+  for (let e = 0; e < render.edge_count; e += 1) {
+    if (!isOpen(render.edge_fold_degrees[e] ?? 0)) continue;
+    const place = places.get(spatial.edge_ids[e] ?? -1);
+    if (place && (!first || placeBefore(place, first))) {
+      first = place;
+      edge = e;
+    }
+  }
+  return hingeOfEdge(spatial, home, edge, null, new Set());
+}
+
+/**
+ * A state's default view read off the state alone, with no step's report
+ * ({@link foldStateHinge}). Two steps that land one state (one `fs1`) can
+ * have turned different paper, so the pane's view after a step may differ;
+ * this one is the state's, which its card is drawn at and its words are read
+ * from (`implementation-plans/fold-3d-folds.md` §4: the card key names one
+ * picture).
+ */
+export function foldStateDefaultView(scene: Pick<FoldPlacedScene, 'spatial' | 'creases'>, home: Mat3): FoldOrbitAngles {
+  return foldDefaultView(foldStateHinge(scene, home));
 }
 
 /** The eye direction an orbit looks from, in the display frame. */

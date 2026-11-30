@@ -23,6 +23,7 @@ import { FieldRow } from '../ui/fieldRows/FieldRow';
 import { NumberRow } from '../ui/fieldRows/NumberRow';
 import { SegmentedRow } from '../ui/fieldRows/SegmentedRow';
 import { SelectRow } from '../ui/fieldRows/SelectRow';
+import { SliderRow } from '../ui/fieldRows/SliderRow';
 import { TextRow } from '../ui/fieldRows/TextRow';
 import { ToggleRow } from '../ui/fieldRows/ToggleRow';
 import { SegmentedControl } from '../ui/SegmentedControl';
@@ -158,6 +159,7 @@ export function FoldToolWindow({
     secondLine,
     kind,
     extent,
+    foldAngle,
     movingSide,
     layers,
     refusal,
@@ -377,6 +379,29 @@ export function FoldToolWindow({
       )}
       {/* A precrease's extent: the whole line, a segment or a pinch, under a heading of its own so the three names fit. */}
       {extent && <ChoiceSegments<FoldExtentMode> choice={extent} section="extent" />}
+      {/* A valley's or mountain's fold angle, in the slot Extent fills for Precrease: switching them moves nothing above. */}
+      {foldAngle && (
+        <div className={styles.section} data-fold-angle="">
+          <SliderRow
+            label={foldAngle.label}
+            value={foldAngle.value}
+            min={foldAngle.min}
+            max={foldAngle.max}
+            step={foldAngle.step}
+            bigStep={foldAngle.bigStep}
+            range={foldAngle.range}
+            blocked={foldAngle.blocked}
+            detents={foldAngle.detents}
+            format={foldAngle.format}
+            exact={foldAngle.exact}
+            disabled={foldAngle.disabled}
+            divider={false}
+            onCommit={foldAngle.set}
+            onDrag={foldAngle.drag}
+            onEnter={foldAngle.commit}
+          />
+        </div>
+      )}
       {/* Rotate's amount — a part of a turn, or an exact angle — then which way the model turns. */}
       {rotate && (
         <div className={styles.section} data-fold-rotate="">

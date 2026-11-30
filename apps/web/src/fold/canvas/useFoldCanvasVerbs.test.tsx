@@ -5,7 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const tracked = vi.hoisted(() => ({ added: vi.fn(), offered: vi.fn() }));
 vi.mock('../../analytics', () => ({ trackFoldStepAdded: tracked.added, trackFoldChoiceOffered: tracked.offered }));
 
+/** The app's session as the tools' gate reads it: a snapshot a test sets, the real session otherwise. */
+const gateSession = vi.hoisted(() => ({ snapshot: null as unknown }));
+vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../store/workspaceStore/foldSession')>();
+  return {
+    ...actual,
+    foldSession: () =>
+      gateSession.snapshot ? ({ store: { getState: () => gateSession.snapshot } } as never) : actual.foldSession(),
+  };
+});
+
+import { toast } from 'sonner';
+import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldOp } from '../document/foldSequenceDocument';
+import type { FoldStateSummary } from '../engine/foldEngineWire';
+import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import {
   createFoldTools,
@@ -153,6 +168,56 @@ describe('the Fold canvas’s commit', () => {
     // A moving side of one flap: the default is every layer, and reads so.
     await commitWith(BOOK);
     expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free' });
+  });
+
+  it('counts a 3D step’s angle, bucketed, and the paper its line was picked on; a flat step says neither', async () => {
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'committed' as const, id: 'fstep-3d', fingerprint: 'fs1:0' } as never)
+    );
+    const surface = session(commitStep);
+    const tools = createFoldTools();
+    const raised: FoldOp = { ...BOOK, angle: 90, on: [0.75, 0.5] } as FoldOp;
+    const commitWith = async (op: FoldOp, view: FoldStateView, plane?: number) => {
+      act(() => tools.store.setState({ picks: plane === undefined ? [] : ([{ placed: { plane, on: [0.75, 0.5], seen: 'front' } }] as never) }));
+      act(() => root.render(<Harness session={surface} tools={tools} view={view} preview={preview({ step: { op, key: JSON.stringify(op) } })} />));
+      await act(async () => void bound!.verbs.commit());
+    };
+    // Raised from flat paper: on the table.
+    await commitWith(raised, {} as FoldStateView);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } });
+    // On 3D paper, the plane its line was picked on: plane 0 lies on the table, plane 1 stands at x = ½.
+    const placedScene = {
+      spatial: {
+        model_to_kernel: [
+          [1, 0, 0, 0],
+          [0, 1, 0, 0],
+          [0, 0, 1, 0],
+        ],
+        render: { plane_count: 2, plane_frames: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0.5, 0, 0, 0, 1, 0, 0, 0, 1] },
+      },
+    };
+    const on3d = { placed: true, placedScene } as unknown as FoldStateView;
+    await commitWith({ ...raised, angle: 37 } as FoldOp, on3d, 1);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'other', plane: 'raised' } });
+    await commitWith(raised, on3d, 0);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } });
+    // Folded flat on 3D paper, with no angle stored: still a 3D step, at 180°.
+    await commitWith({ ...BOOK, on: [0.75, 0.5] } as FoldOp, on3d, 1);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'flat', plane: 'raised' } });
+    // On 3D paper with no pick to read a plane off: the plane goes unsaid.
+    await commitWith(raised, on3d);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90' } });
+    // A flat-only step: nothing new.
+    await commitWith(BOOK, {} as FoldStateView);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free' });
+    // Which part of the Fold angle row set the angle: the slider, or its exact field.
+    act(() => tools.store.setState({ angleInput: 'typed' }));
+    await commitWith(raised, {} as FoldStateView);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
+      layerScope: 'all',
+      via: 'free',
+      fold3d: { angle: 'deg90', plane: 'table', angleInput: 'typed' },
+    });
   });
 
   it('applies Rotate’s turn as a step, says how far in a bucket, and puts Rotate down; Escape puts it down unapplied', async () => {
@@ -304,6 +369,41 @@ describe('the Fold canvas’s commit', () => {
     });
     expect(claimed).toBe(false);
     expect(bound!.queued).toBe(false);
+  });
+});
+
+describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
+  /** The session with step `a` on screen, landed 3D or flat by its summary. */
+  const onStep = (spatial: boolean) => {
+    const summary = { step: 1, ...(spatial ? { spatial: true } : {}) } as unknown as FoldStateSummary;
+    const node = { ...FOLD_PENDING_NODE, status: 'ok' as const, state: { generation: 1, id: 1 }, summary };
+    gateSession.snapshot = {
+      sequence: sequenceOf([step('a', null, valleyAt(0.5))]),
+      cursor: 'a',
+      sheet: node,
+      nodes: new Map([['a', node]]),
+    };
+  };
+  afterEach(() => {
+    gateSession.snapshot = null;
+    vi.restoreAllMocks();
+  });
+
+  it('takes no tool that needs flat paper by its key, and says why; every tool on a flat step', () => {
+    const info = vi.spyOn(toast, 'info');
+    onStep(true);
+    const tools = createFoldTools();
+    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview({ step: null })} />));
+    // A key reaches the tools through the canvas's verbs (`useFoldCanvasShortcuts`), not the rail.
+    act(() => bound!.verbs.selectTool('squash'));
+    expect(tools.store.getState().tool).toBe('valley');
+    expect(info).toHaveBeenCalledExactlyOnceWith('Needs flat paper. Fold or unfold every flap until the model lies flat.');
+    act(() => bound!.verbs.selectTool('mountain'));
+    expect(tools.store.getState().tool).toBe('mountain');
+    onStep(false);
+    act(() => bound!.verbs.selectTool('squash'));
+    expect(tools.store.getState().tool).toBe('squash');
+    expect(info).toHaveBeenCalledTimes(1);
   });
 });
 

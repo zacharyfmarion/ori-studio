@@ -61,7 +61,7 @@ import {
   sameFoldPlacedCpuPicture,
   type FoldPlacedCpuInputs,
 } from './foldPlacedCpuScene';
-import { foldMeshPivot, foldPlacedMesh } from './foldPlacedMesh';
+import { foldAnchoredMesh, foldMeshPivot, foldPlacedMesh } from './foldPlacedMesh';
 import { foldPosedMesh } from './foldPlacedSpread';
 import { foldDefaultView, foldEyeDirection, foldOrbitTurnAt, foldRaisedHinge } from './foldPlacedViews';
 import { foldShownFrameMotion, foldShownKey, type FoldShownAt } from './foldShownFrames';
@@ -248,9 +248,16 @@ export function useFoldPlacedPane(options: {
   faceFills?: SpatialFaceFills | null;
   /** Told each frame the camera settles on (`settled`), for the picks' map: held above, where the tools read it. */
   onSettled?: (settled: FoldPlacedSettled) => void;
+  /**
+   * While the scene shown is the client's re-pose of a preview under a drag
+   * (`foldReposedScene`), the answer it was re-posed from: its frame is kept
+   * (`foldAnchoredMesh`), so only the moving paper moves.
+   */
+  anchor?: FoldPlacedScene | null;
 }): FoldPlacedPane {
   const { view, sequenceId, style, flatScene, phone, spread: spreadAmount = 0 } = options;
   const faceFills = options.faceFills ?? null;
+  const anchor = options.anchor ?? null;
   const placed = view.placed === true;
   const flatShown = view.flatShown === true;
   const placedShown = view.placedShown === true;
@@ -270,7 +277,10 @@ export function useFoldPlacedPane(options: {
   const rotation = view.summary?.view.rotation ?? 0;
   const homeKey = `${flipped}|${rotation}`;
   const home = useMemo(() => foldHomeRotation({ flipped, rotation }), [flipped, rotation]);
-  const built = useMemo(() => (on && scene3d ? foldPlacedMesh(scene3d.spatial) : null), [on, scene3d]);
+  const built = useMemo(() => {
+    const mesh = on && scene3d ? foldPlacedMesh(scene3d.spatial) : null;
+    return mesh && anchor && anchor !== scene3d ? foldAnchoredMesh(mesh, anchor.spatial) : mesh;
+  }, [on, scene3d, anchor]);
   // The kernel frame is the sheet's, the same for every state of a sequence: a flat state keeps the last.
   const kernel = useLastPresent<FoldKernelFrame>(built?.kernel ?? null);
   const orient = useMemo(() => (kernel ? foldHomeOrient(home, kernel) : IDENTITY), [home, kernel]);

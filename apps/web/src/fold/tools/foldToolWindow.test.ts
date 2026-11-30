@@ -364,14 +364,15 @@ describe('foldToolWindow for a precrease of part of its line', () => {
     expect(model?.meta).toBe('2 settings');
     expect(model?.extent).toMatchObject({ label: 'Extent', value: 'pinch' });
     expect(model?.extent?.options.map((option) => option.short)).toEqual(['Whole line', 'Segment', 'Pinch']);
-    expect(model?.extent?.note).toBe('Crease only a short mark, centred on a point you click along the line.');
+    // The key that steps through the extents is said under them, not in the instructions above the Fold row.
+    expect(model?.extent?.note).toBe('Crease only a short mark, centred on a point you click along the line. Press E to step through the extents.');
     expect(model?.instructions.items).toEqual([
       'Click the point to move.',
       'Click where it should land.',
       'Click where to pinch along the line.',
       'Pick the fold and the layers, then press Enter.',
     ]);
-    expect(model?.instructions.notes.at(-1)).toBe('Press E to step through the extents.');
+    expect(model?.instructions.notes).not.toContain('Press E to step through the extents.');
     model?.extent?.set('segment');
     expect(calls.setExtent).toHaveBeenCalledWith('segment');
     // The whole line says nothing more, and another tool has no extent.
@@ -379,6 +380,20 @@ describe('foldToolWindow for a precrease of part of its line', () => {
     expect(whole?.extent?.note).toBeNull();
     expect(whole?.instructions.items).toHaveLength(3);
     expect(foldToolWindow(t, view({ extent: { mode: 'pinch', picked: 0 } }), calls, mouse)?.extent).toBeUndefined();
+  });
+
+  it('says the same above the Fold row as a valley, its key under Extent, so switching between them moves nothing above it', () => {
+    const keys = { ...mouse, keyLabel: (id: string) => (id === 'fold.cycleExtent' ? 'E' : undefined) } as FoldToolHost;
+    const calls = withExtent();
+    const angle = { value: 180, reach: { range: { from: 1, to: 180 }, touch: null, standing: null, below: null, above: null } };
+    for (const picks of [0, 2]) {
+      const shown = picks > 0 ? preview({ angle }) : null;
+      const precreased = foldToolWindow(t, precrease({ picks, extent: { mode: 'whole', picked: 0 }, preview: shown }), calls, keys);
+      const valley = foldToolWindow(t, view({ picks, preview: shown, extent: { mode: 'whole', picked: 0 } }), calls, keys);
+      expect(precreased?.instructions).toEqual(valley?.instructions);
+      if (picks > 0) expect(precreased?.meta).toBe(valley?.meta);
+      expect(precreased?.extent?.note).toBe('Press E to step through the extents.');
+    }
   });
 
   it('marks the click along the line in hand and holds the commit until every point is in', () => {

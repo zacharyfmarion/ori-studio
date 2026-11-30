@@ -294,6 +294,18 @@
       "open": "Lagenreihenfolge bearbeiten…",
       "unreadable": "Der Dialog „Lagenreihenfolge“ kann die Lagen dieses Schritts nicht lesen."
     },
+    "angle": {
+      "exact": "Genauer Faltwinkel in Grad",
+      "exactHint": "Genauen Winkel eingeben",
+      "inTheWay": {
+        "base": "Die Basis ist im Weg",
+        "paper": "Papier ist im Weg",
+        "standing": "Eine aufgestellte Lasche ist im Weg"
+      },
+      "label": "Faltwinkel",
+      "standing": "Steht jetzt bei {{angle}}",
+      "touch": "Bis zur Berührung: {{angle}}"
+    },
     "categoryLabel": "Falt-Arbeitsbereich",
     "chooser": {
       "noKeys": {
@@ -369,6 +381,7 @@
       "crimpFlap": "Nur Lasche {{number}} crimpen",
       "crimpThisFlap": "Nur diese Lasche crimpen",
       "foldOntoLine": "Stattdessen die Kante auf die Linie falten",
+      "foldTo": "Bis {{angle}} falten, wo es berührt",
       "includeFlap": "Lasche {{number}} einbeziehen",
       "includeFlaps_one": "Die {{count}} Lasche einbeziehen",
       "includeFlaps_other": "Die {{count}} Laschen einbeziehen",
@@ -376,6 +389,7 @@
       "insideInstead": "Stattdessen innerer Gegenbruch",
       "mountainInstead": "Stattdessen Bergfalte",
       "openSinkInstead": "Stattdessen offen versenken",
+      "otherWayTo": "Andersherum falten, bis {{angle}}",
       "outsideCrimpInstead": "Stattdessen äußerer Crimp",
       "outsideInstead": "Stattdessen äußerer Gegenbruch",
       "pickFlap": "Nur Lasche {{number}} falten",
@@ -529,6 +543,10 @@
       "title": "Falt-Werkzeuge",
       "trigger": "Werkzeuge"
     },
+    "placed": {
+      "putDown": "{{tool}} braucht flaches Papier und wurde deshalb abgelegt.",
+      "unavailable": "Braucht flaches Papier. Falte oder entfalte jede Lasche, bis das Modell flach liegt."
+    },
     "pleat": {
       "blocked": "Beide Faltungen müssen in die ausgewählte Klappe passen, ohne anderes Papier zu bewegen. Prüfe die Linien und ausgewählten Lagen.",
       "intro": "Lege am noch ungefalteten Modell zuerst die Berglinie und dann die Tallinie fest.",
@@ -668,6 +686,10 @@
         "text": "Die Linie verläuft knapp neben einem Punkt des Papiers: zu nah, um sauber zu falten, zu weit weg, um durch ihn zu gehen.",
         "title": "Zu nah an einem Punkt"
       },
+      "needsUp": {
+        "text": "Diese Faltung legt das Papier an neuer Stelle flach hin, und nichts gibt an, welche Seite nach oben zeigen soll.",
+        "title": "Unklar, welche Seite nach oben zeigt"
+      },
       "noMovingSide": {
         "text": "Auf der Seite der Linie, die sich bewegen würde, liegt kein Papier. Tausche die bewegte Seite oder lege die Linie aufs Papier.",
         "title": "Nichts zu falten"
@@ -691,6 +713,9 @@
       "nothingStays": {
         "text": "Jede Lage liegt auf der bewegten Seite, also bliebe nichts liegen. Wähle eine Lasche zum Falten.",
         "title": "Alles würde sich bewegen"
+      },
+      "notInPlane": {
+        "text": "Diese Stelle liegt nicht auf dem Papier, das gefaltet wird. Wähle auf dem Papier, auf dem die Linie gewählt wurde."
       },
       "noTurn": {
         "text": "Dieser Winkel dreht das Papier nicht. Wähle einen anderen Winkel.",

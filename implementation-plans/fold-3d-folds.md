@@ -229,6 +229,26 @@ below), so it can name the crease that holds the paper.
   commits it directly.
 - **Words.** The badge reads "Valley 90°" and the Step pane gets a Fold angle
   row. Sentences: see §4.
+- **As built (#715):** the row is `fold/tools/foldAngleWindow.ts` in
+  `FoldToolWindow`; `SliderRow` gained opt-in props (a range with a hairline
+  past it, detents a drag snaps to, Shift+arrow 15°, Enter to commit, the
+  readout as an exact field), styled in its own module. The track comes from
+  the reach (`useFoldAngleReach`), read through `to` and `standing`; the
+  hairline names "The base is in the way" or "A standing flap is in the
+  way", by the plane of the face in the way. Escape on the slider resets the
+  angle. My calls, recorded:
+  - The posed result shows only for a fold short of flat. A full fold on a 3D
+    parent, or a fold that stands set to 0° or 180°, keeps the parent's
+    preview, because it can land flat with the order chooser and tucks.
+  - On a 3D parent whose reach stops short, the default stays 180° (today's
+    result) on the hairline, refused with the stop's fix one click away,
+    rather than clamped to the touch.
+  - Home gives 1° on a line, not 0°: a 0° turn folds nothing.
+  - The first drag away from 180° on flat paper has no 3D answer to re-pose,
+    so the result appears on release.
+  - Back at 180° after a partial angle, the latched pane shows the turned
+    flat picture and takes no clicks there; picks go through the
+    crease-pattern pane meanwhile.
 
 #### 2. The pane turns 3D
 
@@ -646,6 +666,30 @@ paper its line is picked on. Raised or flat makes no difference to the tool.
   - The Diagram's terse words gain "Valley fold to 90°." and "Mountain fold to
     90°." (`diagram/fold/foldDiagramSentence.ts`).
   - All 8 locales; `i18n:check` must pass.
+- **As built (#716):**
+  - Creases short of flat carry their angle on the crease-pattern pane (Edit's
+    ramp), and Edit's badge plan labels them; the badges' styles moved into
+    `FoldAngleBadgeLayer.module.css`.
+  - A 3D card is drawn by the core's picture builder at a default view read
+    from the state alone (`foldStateDefaultView`). fs1 names no crease by its
+    id, so cards and a step's words turn about the standing crease first by
+    its place on the sheet, while the pane right after a step turns about
+    that step's own hinge: with two standing flaps the card's tilt can differ
+    from the pane's (accepted). The card key includes the light. A card's
+    SVG markup can differ between histories while showing the same picture.
+  - The words read the letter as the step's picture shows the paper (#716's
+    call): the stored front-relative letter, flipped when the parent's
+    picture (on flat paper its view, in 3D its default view, the card's)
+    shows that face's back (`fold/sequence/foldSeenSides.ts`). So a Valley
+    raised from a turned-over sheet reads "Valley fold … Stop at 90°.", as
+    the same fold made flat does; storage stays front-relative (D4). The
+    letter can flip once on opening a file, when the parent's sides arrive.
+    A fold that stands reads from the engine's hinge report
+    (further, open, flat, over to the other side: "Fold the flap over to the
+    other side, to 45°."). Partial axiom variants are family × letter ×
+    layer scope (Axioms 2 and 3 share one family), 30 keys.
+  - `fold step added` carries `fold_angle`, `fold_plane` (from the first
+    pick's plane) and `fold_angle_input` on 3D steps.
 
 ### Engine
 
@@ -1659,8 +1703,15 @@ overrule). "Size" was how much the answer changed the plan.
   fallback
 - [x] Picks on the 3D model: placed map, visible landmarks, plane-scoped snapping
   (#712)
-- [ ] A `needs_up` retry with the first pick's side; picks on the skins
-  fallback; the fold's arrow on 3D states
+- [x] A `needs_up` retry (#714)
+- [ ] The `needs_up` retry's side: #714 sends the side the first pick saw,
+  but D5's top is the side of the paper that stayed still that faced the
+  camera, and the engine reads `up` on the face at `on` after the re-base;
+  the two agree only when `on` is on paper that stays. Send the side that
+  makes the staying paper's camera-facing side the top.
+- [ ] Picks on the skins fallback; the fold's arrow on 3D states; the located
+  line and the moving tint follow the layers' spread (they draw on the
+  unspread plane, #713)
 - [x] Layer spread on 3D states through the core's spatial spread (D17) (#711)
 - [x] Main-thread fallback; frame rate measured near 4,096 faces, with the
   GPU calls per frame (#708: up to 7,841) and the ink's face-order cost
@@ -1677,18 +1728,23 @@ overrule). "Size" was how much the answer changed the plan.
   are the "Picks on the 3D model" item)
 
 ### Phase 3 — making 3D folds
-- [ ] Fold angle slider in Extent's slot: detents, valid range, editable
+- [x] Fold angle slider in Extent's slot: detents, valid range, editable
   readout (a `SliderRow` prop); one-shot; defaults
-- [ ] Posed preview and held answer
-- [ ] Picks fixed to a plane; valley read from the side seen
+- [x] Posed preview and held answer (#715)
+- [x] Picks fixed to a plane; valley read from the side seen (#712)
 - [ ] Changing a fold that stands (click in 3D or CP pane)
-- [ ] Tool gating in the rail and `selectTool`; refusals with fixes; Repeat
-  refuses a range through a 3D state
+- [x] Tool gating in the rail and `selectTool`; refusals with fixes; Repeat
+  refuses a range through a 3D state (#714; a flat-paper tool in hand when a
+  3D state lands is put down with a toast; Collapse is greyed too, as the
+  bridge refuses it)
 - [ ] Unfold and Refold on 3D states store a fold that stands per flap
-- [ ] CP-pane angle strokes; strip cards; badges, Step pane, sentences (8 locales)
-- [ ] Send to Edit with magnitudes; until then, Send to Edit and FOLD export
-  on a 3D state answer with the hint, never an unhandled rejection
-- [ ] Analytics: `fold_angle`, `fold_plane`, `fold 3d view shown`, `fold view orbited`
+- [x] CP-pane angle strokes; strip cards; badges, Step pane, sentences (8 locales)
+  (#716)
+- [ ] Send to Edit with magnitudes (the hint until then is in, #714: Export
+  FOLD disabled on a 3D path, the hand-offs catch `placed_parent`; the menu
+  bar's Send to Edit and Repeat answer with the hint rather than greying)
+- [x] Analytics: `fold_angle`, `fold_plane`, `fold 3d view shown`, `fold view orbited`
+  (#709, #716)
 
 ### Phase 4 — Diagram and FOLD in 3D
 - [ ] `folded-3d` fold-step renders; capture from the `spatial` payload; a

@@ -140,6 +140,7 @@
     "foldDeleteStep": "Eliminar paso",
     "foldExportFold": "Exportar FOLD...",
     "foldExportFoldHint": "Exportar los pasos mostrados como un archivo FOLD, un fotograma por paso",
+    "foldExportPlaced": "Un paso de este camino tiene el papel levantado fuera del plano. Exportar FOLD solo admite pasos planos por ahora.",
     "foldExportStep": "Exportar paso...",
     "foldExportStepHint": "Exportar el patrón de pliegues del paso en pantalla como SVG o PNG",
     "foldExportSteps": "Exportar pasos...",

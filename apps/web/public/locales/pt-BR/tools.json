@@ -302,6 +302,18 @@
       "open": "Editar ordem das camadas…",
       "unreadable": "A caixa de diálogo Ordem das camadas não consegue ler as camadas deste passo."
     },
+    "angle": {
+      "exact": "Ângulo de dobra exato, em graus",
+      "exactHint": "Digite um ângulo exato",
+      "inTheWay": {
+        "base": "A base está no caminho",
+        "paper": "Há papel no caminho",
+        "standing": "Uma aba levantada está no caminho"
+      },
+      "label": "Ângulo de dobra",
+      "standing": "Onde está agora: {{angle}}",
+      "touch": "Até encostar: {{angle}}"
+    },
     "categoryLabel": "Espaço de dobra",
     "chooser": {
       "noKeys": {
@@ -380,6 +392,7 @@
       "crimpFlap": "Fazer crimp só na aba {{number}}",
       "crimpThisFlap": "Fazer crimp só nesta aba",
       "foldOntoLine": "Dobrar a borda sobre a linha em vez disso",
+      "foldTo": "Dobrar até {{angle}}, onde encosta",
       "includeFlap": "Incluir a aba {{number}}",
       "includeFlaps_one": "Incluir {{count}} aba",
       "includeFlaps_many": "Incluir as {{count}} abas",
@@ -388,6 +401,7 @@
       "insideInstead": "Dobra invertida interna em vez disso",
       "mountainInstead": "Dobra montanha em vez disso",
       "openSinkInstead": "Afundamento aberto em vez disso",
+      "otherWayTo": "Dobrar para o outro lado, até {{angle}}",
       "outsideCrimpInstead": "Crimp externo em vez disso",
       "outsideInstead": "Dobra invertida externa em vez disso",
       "pickFlap": "Dobrar só a aba {{number}}",
@@ -548,6 +562,10 @@
       "title": "Ferramentas de dobra",
       "trigger": "Ferramentas"
     },
+    "placed": {
+      "putDown": "{{tool}} precisa de papel plano, então a ferramenta foi deixada de lado.",
+      "unavailable": "Precisa de papel plano. Dobre ou desdobre cada aba até o modelo ficar plano."
+    },
     "pleat": {
       "blocked": "As duas dobras devem caber na aba selecionada sem mover outras partes do papel. Verifique as linhas e as camadas selecionadas.",
       "intro": "Localize primeiro a linha de montanha e depois a de vale no modelo antes de dobrá-lo.",
@@ -688,6 +706,10 @@
         "text": "A linha passa logo ao lado de um ponto do papel: perto demais para dobrar com precisão, longe demais para passar por ele.",
         "title": "Perto demais de um ponto"
       },
+      "needsUp": {
+        "text": "Esta dobra deixa o papel plano em outro lugar, e nada diz qual lado deve ficar para cima.",
+        "title": "Não dá para saber qual lado fica para cima"
+      },
       "noMovingSide": {
         "text": "Não há papel do lado da linha que se moveria. Troque o lado que se move ou leve a linha para cima do papel.",
         "title": "Nada para dobrar"
@@ -711,6 +733,9 @@
       "nothingStays": {
         "text": "Todas as camadas estão do lado que se move, então nada ficaria parado. Escolha uma aba para dobrar.",
         "title": "Tudo se moveria"
+      },
+      "notInPlane": {
+        "text": "Esse lugar não está no papel que está sendo dobrado. Escolha no papel em que a linha foi escolhida."
       },
       "noTurn": {
         "text": "Esse ângulo não gira o papel. Escolha outro ângulo.",

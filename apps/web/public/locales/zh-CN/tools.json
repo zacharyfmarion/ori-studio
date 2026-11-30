@@ -286,6 +286,18 @@
       "open": "编辑层叠顺序…",
       "unreadable": "“层叠顺序”对话框无法读取这一步的层。"
     },
+    "angle": {
+      "exact": "精确折叠角度（度）",
+      "exactHint": "输入精确角度",
+      "inTheWay": {
+        "base": "底座挡住了",
+        "paper": "有纸挡住",
+        "standing": "一个立起的翼片挡住了"
+      },
+      "label": "折叠角度",
+      "standing": "当前角度：{{angle}}",
+      "touch": "折到相碰为止：{{angle}}"
+    },
     "categoryLabel": "折叠工作区",
     "chooser": {
       "noKeys": {
@@ -358,12 +370,14 @@
       "crimpFlap": "只压褶翼片 {{number}}",
       "crimpThisFlap": "只压褶这个翼片",
       "foldOntoLine": "改为把边折到这条线上",
+      "foldTo": "折到 {{angle}}，即相碰处",
       "includeFlap": "包含翼片 {{number}}",
       "includeFlaps_other": "包含这 {{count}} 个翼片",
       "insideCrimpInstead": "改为内翻阶梯折",
       "insideInstead": "改为内翻折",
       "mountainInstead": "改为山折",
       "openSinkInstead": "改为开放沉折",
+      "otherWayTo": "反向折到 {{angle}}",
       "outsideCrimpInstead": "改为外翻阶梯折",
       "outsideInstead": "改为外翻折",
       "pickFlap": "只折翼片 {{number}}",
@@ -510,6 +524,10 @@
       "title": "折叠工具",
       "trigger": "工具"
     },
+    "placed": {
+      "putDown": "{{tool}}需要平放的纸，因此已放下该工具。",
+      "unavailable": "需要平放的纸。请折叠或展开每个翼片，直到模型平放。"
+    },
     "pleat": {
       "blocked": "两次折叠都必须在所选纸瓣内完成，且不能带动其他纸张。请检查折线和所选纸层。",
       "intro": "在折叠前的模型上，先确定山折线，再确定谷折线。",
@@ -648,6 +666,10 @@
         "text": "折线紧挨着纸上的一个点经过：太近，无法折得干净；太远，又无法穿过它。",
         "title": "离一个点太近"
       },
+      "needsUp": {
+        "text": "这次折叠会让纸在新的位置平放，但没有指明哪一面应朝上。",
+        "title": "无法确定哪一面朝上"
+      },
       "noMovingSide": {
         "text": "折线会移动的那一侧没有纸。请交换移动的一侧，或把折线移到纸上。",
         "title": "没有可折的部分"
@@ -671,6 +693,9 @@
       "nothingStays": {
         "text": "所有层都在移动的一侧，没有任何部分会留在原处。请选择一个要折的翼片。",
         "title": "所有部分都会移动"
+      },
+      "notInPlane": {
+        "text": "该位置不在正在折叠的纸上。请在选取折线的那张纸上选择。"
       },
       "noTurn": {
         "text": "这个角度不会转动纸。请选择其他角度。",

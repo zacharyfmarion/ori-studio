@@ -4173,68 +4173,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* Promote the badge layer to its own compositor layer, for the same reason the
-   SVG crease-pattern layer above is promoted: a pan only translates it, and
-   without this the whole layer re-rasterizes every frame — 300 text nodes'
-   worth — where a promoted layer is a cheap GPU composite of a cached raster.
-   Only correct in company with `usePannedOverlayView`, which is what stops the
-   badges themselves being rewritten per frame; a promoted layer whose contents
-   change every frame repaints anyway.
-
-   The cost is that the text is rasterized once and resampled while moving, so
-   digits can soften mid-motion and snap crisp on settle. */
-.cp-fold-angle-layer {
-  will-change: transform;
-}
-
-/* Fold-angle readouts drawn at crease midpoints. The lightness ramp is a gist
-   channel; this is the readout, and its dot form is the low-zoom degradation of
-   the same badge rather than a separate affordance. */
-.cp-fold-angle-layer__badge {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  color: var(--text-primary);
-  font-family: 'SF Mono', 'Fira Code', monospace;
-  font-size: 0.6rem;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  white-space: nowrap;
-  user-select: none;
-}
-
-.cp-fold-angle-layer__badge[data-detail='number'] {
-  padding: 1px 5px;
-  /* Sit on the crease without hiding it: a scrim tied to the canvas colour so
-     the digits stay legible over the line in either theme. */
-  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
-  border: 1px solid var(--border-subtle);
-}
-
-.cp-fold-angle-layer__badge[data-detail='dot'] {
-  width: 5px;
-  height: 5px;
-  background: var(--text-secondary);
-  border: 1px solid color-mix(in srgb, var(--bg-primary) 70%, transparent);
-}
-
-/* A candidate crease the vertex-completion tool would create, not one that
-   exists. Accented so it reads as a proposal alongside the document's own
-   readouts, which it is deliberately shown next to. */
-.cp-fold-angle-layer__badge[data-candidate='true'][data-detail='number'] {
-  color: var(--accent-primary);
-  border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--bg-primary) 92%, transparent);
-}
-
-.cp-fold-angle-layer__badge[data-candidate='true'][data-detail='dot'] {
-  background: var(--accent-primary);
-}
-
 /* Why the active tool has no answer for the click just made. Quiet: it reports
    a legitimate outcome of the solve, not a mistake the user made. */
 .cp-context-panel__unavailable {

@@ -1,5 +1,6 @@
 import { reportError } from '../../monitoring';
-import { trackFoldOrderResolved, trackFoldFreeLineSnapChanged, trackFoldMarkAdded } from '../../analytics/trackFold';
+import { trackFoldOrderResolved, trackFoldFreeLineSnapChanged, trackFoldMarkAdded, type FoldStep3dDetails } from '../../analytics/trackFold';
+import { foldPlacedPlaneFrame, foldStep3dDetails } from './foldStep3dTracking';
 import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useFoldImportUiStore } from '../io/foldImportUiStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -48,7 +49,7 @@ import { steppedTuckTarget } from '../tools/tuck/tuckStep';
 import { openingForKind } from '../tools/reverse/reverseStep';
 import { rotationBucket } from '../tools/rotate/rotateTool';
 import type { FoldUseLineFix } from '../tools/refusalNotice';
-import { defaultMovingSign, freeLineThrough, freePicksAlong, movingPoint } from '../tools/foldStepBuilder';
+import { defaultMovingSign, foldOpAtDefault, freeLineThrough, freePicksAlong, movingPoint } from '../tools/foldStepBuilder';
 import {
   flapSeed,
   foldToolInput,
@@ -56,10 +57,12 @@ import {
   isLocated,
   picksAlongLine,
   swivelMeetingLine,
+  takesFoldAngle,
   takesLocatedLine,
   type FoldTools,
   type FoldToolState,
 } from '../tools/foldToolState';
+import { setFoldAngleDrag } from './foldAngleDrag';
 import { extentClicks, nextExtentMode, type FoldExtentMode } from '../tools/precrease/precreaseExtent';
 import {
   fanGiven,
@@ -100,6 +103,7 @@ import {
 import type { FoldToolPreview } from './useFoldToolPreview';
 import type { FoldStateView } from './useFoldStateView';
 import { foldPlacedHitTest, type FoldPlacedPicking } from './placed/foldPlacedPicking';
+import { selectFoldTool } from './foldToolGate';
 import { swivelMeetingPick, swivelMeetings } from './vertex/swivelMeeting';
 import { swivelOtherEndTaken } from './vertex/swivelOtherEnd';
 
@@ -147,6 +151,12 @@ export interface FoldCanvasVerbs {
   hoverFlap: (flap: number | null) => void;
   includeFlaps: (flaps: readonly number[]) => void;
   foldOtherWay: () => void;
+  /** A valley's or mountain's fold angle, set by its row (`fold/tools/foldAngleWindow`). */
+  setFoldAngle: (angle: number, input: 'slider' | 'typed') => void;
+  /** The row's value under a drag, which the folded pane re-poses its picture to; null once let go. */
+  dragFoldAngle: (angle: number | null) => void;
+  /** Set the row to a fix's angle: the letter the op then stores, and the angle (`stop_at`, `opposite_direction` with `to`). */
+  foldTo: (to: { kind?: 'valley' | 'mountain'; angle: number }) => void;
   pickFlap: (flap: FoldFlap) => void;
   useLine: (fix: FoldUseLineFix) => void;
   /**
@@ -385,7 +395,13 @@ function vertexFormOf(op: FoldOp, shared: FoldSwivelShared | undefined): FoldSte
  * was committed, so a flaps seed is the top flap taken by default, not
  * flaps the folder picked (`layer_scope: top`).
  */
-function trackCommitted(op: FoldOp, defaulted: boolean, shared: FoldSwivelShared | undefined, collapseOrders = 1): void {
+function trackCommitted(
+  op: FoldOp,
+  defaulted: boolean,
+  shared: FoldSwivelShared | undefined,
+  collapseOrders = 1,
+  fold3d?: FoldStep3dDetails
+): void {
   const kind = opKindOf(op);
   if (!kind) return;
   // A rotation says how far it turned, bucketed: a preset, or `other` for an exact angle.
@@ -420,6 +436,8 @@ function trackCommitted(op: FoldOp, defaulted: boolean, shared: FoldSwivelShared
     ...((op.kind === 'valley' || op.kind === 'mountain') && op.landing?.kind === 'against' ? { targetCount: op.landing.targets.length } : {}),
     // A pleat says which end moved: the valley's by default, the mountain's with Swap.
     ...(op.kind === 'pleat' ? { pleatEnd: op.end ?? 'valley' } : {}),
+    // A 3D step says how far it went and on what paper (`foldStep3dDetails`).
+    ...(fold3d ? { fold3d } : {}),
   });
 }
 
@@ -495,10 +513,20 @@ export function useFoldCanvasVerbs(
       const defaulted = tools.store.getState().seed.scope === 'top';
       const shared = tools.store.getState().otherEnd?.shared;
       const collapseOrders = live.current.preview.creaseCollapse?.orders ?? 1;
+      // A 3D step's plane: the one its line was picked on, in the state it folds.
+      const pickedPlane = tools.store.getState().picks[0]?.placed?.plane;
+      const placedScene = live.current.view.placedScene;
+      const fold3d = foldStep3dDetails(
+        op,
+        live.current.view.placed === true,
+        placedScene && pickedPlane !== undefined ? foldPlacedPlaneFrame(placedScene, pickedPlane) : null,
+        // Which part of the Fold angle row set the angle (`fold_angle_input`), read before the commit clears it.
+        tools.store.getState().angleInput ?? undefined
+      );
       void live.current.session.commitStep(op, choices).then((outcome) => {
         committing.current = false;
         if (outcome.status !== 'committed') return;
-        trackCommitted(op, defaulted, shared, collapseOrders);
+        trackCommitted(op, defaulted, shared, collapseOrders, fold3d);
         tools.clear();
         // A rotation applied puts Rotate down, as Turn over is done at once:
         // left in hand, it would preview another turn on the step just made.
@@ -706,7 +734,10 @@ export function useFoldCanvasVerbs(
     };
 
     return {
-      selectTool: tools.selectTool,
+      // A tool that needs flat paper, on a 3D state: a key to it says why (D6).
+      selectTool: (id) => {
+        selectFoldTool(tools, id);
+      },
       selectLineMode: tools.selectLineMode,
 
       turn: (turn) => {
@@ -841,6 +872,26 @@ export function useFoldCanvasVerbs(
         else if (tool.tool === 'precrease') tools.setPrecreaseDirection(tool.precreaseDirection === 'valley' ? 'mountain' : 'valley');
         else if (tool.tool === 'tuck') tools.setTuckDirection(tool.tuckDirection === 'valley' ? 'mountain' : 'valley');
         else if (isVertexTool(tool.tool)) vertexOtherWay();
+      },
+
+      // The fold angle: the row's value goes to the tools, where the next step is built from it;
+      // a drag only re-poses the picture (`foldAngleDrag`), and asks the engine nothing.
+      setFoldAngle: (angle, input) => {
+        setFoldAngleDrag(null);
+        tools.setAngle(angle, input);
+      },
+      dragFoldAngle: (angle) => setFoldAngleDrag(angle),
+      foldTo: ({ kind, angle }) => {
+        const tool = state().tool;
+        if (!takesFoldAngle(tool)) return;
+        // The fix names the letter the op stores; the tool is the letter as seen, which differs from it
+        // exactly where the stored one does from the step's own.
+        const stored = live.current.preview.step?.op.kind;
+        if (kind && (stored === 'valley' || stored === 'mountain') && kind !== stored) {
+          tools.selectTool(tool === 'valley' ? 'mountain' : 'valley');
+        }
+        setFoldAngleDrag(null);
+        tools.setAngle(angle, 'slider');
       },
 
       // The ways listed are the kind's: the way on screen stays shown when it lands as this kind too.
@@ -1047,6 +1098,15 @@ export function useFoldCanvasVerbs(
         if (!through || !moving) return;
         const { moving: _moving, ...rest } = op;
         const seed = op.seed.scope === 'all' ? { moving: moving.sheet } : {};
+        const tool = state().tool;
+        if (takesFoldAngle(tool) && (rest.kind === 'valley' || rest.kind === 'mountain')) {
+          // A valley's or mountain's line: the Fold angle row stays, and its angle is applied to this line as to
+          // the picks' own — so the op is kept at the row's default, with what the angle is read about.
+          const placed = state().picks[0]?.placed !== undefined;
+          const plain = foldOpAtDefault({ ...rest, line: { via: 'free', through }, ...seed }, tool, placed);
+          tools.setOverride({ op: plain, angled: { sceneLine, movingSign: fix.side === 'positive' ? 1 : -1 } });
+          return;
+        }
         tools.setOverride({ op: { ...rest, line: { via: 'free', through }, ...seed } });
       },
 

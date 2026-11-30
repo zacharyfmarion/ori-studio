@@ -245,8 +245,10 @@ export interface WorkspaceCapabilityInput {
    * changed (plan D7) — and whether a numbered step is at the reader or
    * before it on its path — the page Export Step opens on; a turn before the
    * first step has none. Absent reads as an empty sequence that can change.
+   * `pathPlaced`: the active path holds a fold that stands, so a 3D state,
+   * which the FOLD export cannot write yet.
    */
-  foldSequence?: { stepCount: number; readOnly: boolean; pageAtCursor: boolean };
+  foldSequence?: { stepCount: number; readOnly: boolean; pageAtCursor: boolean; pathPlaced?: boolean };
   /** Whether Edit has a flat, solved folded figure a Fold sequence can start from. */
   hasFoldStartingFigure?: boolean;
 }
@@ -1241,6 +1243,12 @@ function foldIoCapabilities(
   // The step on screen's page: none with the sheet on screen, or a turn before the first step.
   const pageBlock =
     outBlock ?? (sequence.pageAtCursor ? null : t('common:capability.foldGoToStep', 'Go to a step to export it'));
+  // A path holding a 3D state has no flat frames to write (`implementation-plans/fold-3d-folds.md`, "Downstream").
+  const foldFileBlock =
+    outBlock ??
+    (sequence.pathPlaced
+      ? t('common:capability.foldExportPlaced', 'A step on this path stands up out of flat. FOLD export takes flat steps for now.')
+      : null);
   return {
     'fold.import-cp': importing(
       t('common:capability.foldImportCp', 'Import CP...'),
@@ -1279,9 +1287,10 @@ function foldIoCapabilities(
         'Add every step up to the one on screen to the end of the diagram, linked to them'
       )
     ),
-    'fold.export-fold': out(
+    'fold.export-fold': fold(
       t('common:capability.foldExportFold', 'Export FOLD...'),
-      t('common:capability.foldExportFoldHint', 'Export the steps shown as one FOLD file, a frame per step')
+      t('common:capability.foldExportFoldHint', 'Export the steps shown as one FOLD file, a frame per step'),
+      foldFileBlock
     ),
     'fold.export-step': fold(
       t('common:capability.foldExportStep', 'Export Step...'),

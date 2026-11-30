@@ -140,6 +140,7 @@
     "foldDeleteStep": "删除步骤",
     "foldExportFold": "导出 FOLD...",
     "foldExportFoldHint": "将显示的步骤导出为一个 FOLD 文件，每步一帧",
+    "foldExportPlaced": "此路径上有一个纸张立起、不再平放的步骤。导出 FOLD 目前只适用于平放的步骤。",
     "foldExportStep": "导出此步骤...",
     "foldExportStepHint": "将屏幕上步骤的折痕图导出为 SVG 或 PNG",
     "foldExportSteps": "导出步骤...",

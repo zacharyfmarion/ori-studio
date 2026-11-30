@@ -140,6 +140,7 @@
     "foldDeleteStep": "Supprimer l’étape",
     "foldExportFold": "Exporter FOLD...",
     "foldExportFoldHint": "Exporter les étapes affichées dans un seul fichier FOLD, une image par étape",
+    "foldExportPlaced": "Une étape de ce chemin a le papier dressé hors du plat. L’export FOLD ne prend que des étapes à plat pour l’instant.",
     "foldExportStep": "Exporter l’étape...",
     "foldExportStepHint": "Exporter le patron de plis de l’étape affichée en SVG ou PNG",
     "foldExportSteps": "Exporter les étapes...",
