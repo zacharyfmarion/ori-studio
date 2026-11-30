@@ -774,23 +774,26 @@ impl SpatialTuckChoice {
     /// ([`super::fold_against_stored`]), so a pick lands as the step that
     /// stores it.
     pub fn pick(&self, choice: &[usize]) -> Result<SpatialTuckFolded, SpatialRefused> {
-        let (landed, stored) = self.pick_landed(choice)?;
+        let (landed, stored) = self.pick_landed(choice, true)?;
         Ok(SpatialTuckFolded {
             folded: landed.folded,
             stored: Some(stored),
         })
     }
 
-    /// [`SpatialTuckChoice::pick`], with which way its hinges ended.
+    /// [`SpatialTuckChoice::pick`], with which way its hinges ended; a
+    /// refusal with its fixes when `diagnose` says so (the order chooser's
+    /// picks read none).
     pub(super) fn pick_landed(
         &self,
         choice: &[usize],
+        diagnose: bool,
     ) -> Result<(Box<Landed>, WitnessOrder), SpatialRefused> {
         let stored = self.stored(choice)?;
         let choices = TuckChoices {
             order: Some(stored.clone()),
         };
-        match super::placements::against(&self.parent, &self.op, self.at, &choices, true) {
+        match super::placements::against(&self.parent, &self.op, self.at, &choices, diagnose) {
             Ok(super::placements::Against::Landed(landed, _)) => Ok((landed, stored)),
             Ok(super::placements::Against::Choose(_)) => {
                 Err(internal("a picked order left a choice".to_string()))

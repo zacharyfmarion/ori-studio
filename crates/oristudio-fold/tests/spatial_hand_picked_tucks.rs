@@ -39,11 +39,15 @@ mod support;
 mod thick;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
+use oristudio_fold::complete::Deadline;
 use oristudio_fold::random::{Op, Rng, Sequence, plain_fold};
 use oristudio_fold::spatial::{
-    SpatialPlacement, SpatialPlacementSearch, SpatialTuckOutcome, fold_against, fold_against_stored,
+    SpatialPlacement, SpatialPlacementSearch, SpatialTuckOutcome, SpatialTuckRefused, fold_against,
+    fold_against_stored,
 };
+use oristudio_fold::witness::{Broken, WitnessOrder};
 use oristudio_fold::{
     CompletionLimits, CompoundRefused, Direction, FaceId, Fix, FoldLanding, FoldParent,
     FoldPlacementSearch, FoldRefusal, Isometry, Letter, Normalised, PlainFold, Seed, Sheet, Side,
@@ -559,19 +563,7 @@ fn on_a_3d_parent_a_tuck_that_leaves_a_choice_offers_its_orders() {
     assert!(offered_on_read > 0, "the chooser offers none of its orders");
     for letter in [Letter::Valley, Letter::Mountain] {
         let case = format!("beyond y = 0.8 raised, {letter:?}");
-        let raise = SpatialFold::new(
-            op.on,
-            Line::new([0.0, 1.0], 0.8).unwrap_or_else(|| panic!("no line")),
-            Side::Positive,
-            letter,
-            Turn::from_units(900_000_000).unwrap_or_else(|| panic!("no turn")),
-        );
-        let raised = FoldParent::Flat(&flat)
-            .fold(&raise)
-            .unwrap_or_else(|e| panic!("{case}: {e}"));
-        let Normalised::Spatial(parent) = raised.state else {
-            panic!("{case}: the raise lands flat");
-        };
+        let parent = raised_beyond(&flat, &op, letter);
         let Ok(Some(SpatialTuckOutcome::ChooseOrder(choice))) =
             fold_against(&parent, &op, &[target])
         else {
@@ -606,8 +598,10 @@ fn on_a_3d_parent_a_tuck_that_leaves_a_choice_offers_its_orders() {
             );
             landed.push(format!("{:?}", state.parts()));
         }
-        landed.dedup();
-        assert_eq!(landed.len(), picks.len(), "{case}: the picks differ");
+        let mut distinct = landed.clone();
+        distinct.sort();
+        distinct.dedup();
+        assert_eq!(distinct.len(), picks.len(), "{case}: the picks differ");
         let offered = offered_at(&parent, &op, target);
         assert_eq!(
             offered.len(),
@@ -642,17 +636,193 @@ fn on_a_3d_parent_a_tuck_that_leaves_a_choice_offers_its_orders() {
     }
 }
 
-/// The order chooser's tucked orders against the face at the sheet point
-/// `target`, the search run to the end.
-fn offered_at(parent: &SpatialState, op: &SpatialFold, target: Point) -> Vec<SpatialPlacement> {
-    let mut search = SpatialPlacementSearch::new(parent, op);
+/// `flat` with its paper beyond y = 0.8 raised to stand at 90°, as
+/// `letter` on the face `op` folds on: a 3D parent.
+fn raised_beyond(flat: &State, op: &SpatialFold, letter: Letter) -> SpatialState {
+    let raise = SpatialFold::new(
+        op.on,
+        Line::new([0.0, 1.0], 0.8).unwrap_or_else(|| panic!("no line")),
+        Side::Positive,
+        letter,
+        Turn::from_units(900_000_000).unwrap_or_else(|| panic!("no turn")),
+    );
+    let raised = FoldParent::Flat(flat)
+        .fold(&raise)
+        .unwrap_or_else(|e| panic!("the raise, {letter:?}: {e}"));
+    let Normalised::Spatial(parent) = raised.state else {
+        panic!("the raise lands flat, {letter:?}");
+    };
+    parent
+}
+
+/// The search advanced with `limits` until its count is exact.
+fn run(search: &mut SpatialPlacementSearch, limits: &CompletionLimits, case: &str) {
     for _ in 0..64 {
         if search.count().exact {
             break;
         }
-        search.advance(&CompletionLimits::default(), 8);
+        search.advance(limits, 8);
     }
-    assert!(search.count().exact, "the search did not finish");
+    assert!(search.count().exact, "{case}: the search did not finish");
+}
+
+/// A clock that ticks once a read: a deadline is a number of reads, so a
+/// search sliced by it slices alike on every platform.
+static TICKS: AtomicU64 = AtomicU64::new(0);
+
+fn tick() -> f64 {
+    TICKS.fetch_add(1, Ordering::Relaxed) as f64
+}
+
+/// The default limits with a deadline `reads` reads of [`tick`] away.
+fn reads_away(reads: u64) -> CompletionLimits {
+    CompletionLimits {
+        deadline: Some(Deadline {
+            now_ms: tick,
+            at_ms: (TICKS.load(Ordering::Relaxed) + reads) as f64,
+        }),
+        ..CompletionLimits::default()
+    }
+}
+
+/// Every order the search offers, as its landed parts, sorted.
+fn offered(search: &SpatialPlacementSearch) -> Vec<String> {
+    let mut states: Vec<String> = search
+        .candidates()
+        .iter()
+        .map(|c| match &c.folded.state {
+            Normalised::Flat { state, rebase } => format!("{:?} {rebase:?}", state.parts()),
+            Normalised::Spatial(state) => format!("{:?}", state.parts()),
+        })
+        .collect();
+    states.sort();
+    states
+}
+
+/// The order chooser on a 3D parent searched in slices, as the bridge
+/// searches it (a deadline a call, at most 150 ms), finds every order it
+/// finds searched whole: a target whose slice ran out while its tuck was
+/// being completed lands all the same, one target being one 3D fold, run
+/// whole (#707's review: such a completion was refused on the clock and
+/// its target dropped, the count still exact). A completion that lists one
+/// order of a component that has two leaves the count inexact, as flat
+/// paper's search leaves it (its retry), even where the order it did not
+/// list is no order of this fold, and the same search given the default
+/// budget then finishes with every order. On the choice case read in 3D
+/// and raised, sliced by a clock that ticks once a read.
+///
+/// A completion out of nodes is retried the same way, but no case here
+/// reaches it: a tuck whose order is unique needs no search node, and this
+/// case's two orders are its placements' local reading's, whose budget the
+/// shared `land_placed` reports as the strict reading's conflict, on flat
+/// paper as on the plane view.
+#[test]
+fn the_3d_chooser_drops_no_order_to_its_deadline_or_its_budget() {
+    let ChoiceCase { flat, tuck, .. } = choice_case();
+    let op =
+        SpatialFold::from_plain(&flat, &tuck, Turn::FULL).unwrap_or_else(|| panic!("no 3D fold"));
+    let read = SpatialState::make(SpatialParts::from_state(&flat))
+        .unwrap_or_else(|e| panic!("read in 3D: {e}"));
+    let parents = [
+        ("read in 3D", read),
+        ("raised", raised_beyond(&flat, &op, Letter::Valley)),
+    ];
+    for (name, parent) in &parents {
+        let mut whole = SpatialPlacementSearch::new(parent, &op);
+        run(&mut whole, &CompletionLimits::default(), name);
+        let all = offered(&whole);
+        assert!(
+            whole.candidates().iter().any(|c| c.completion.is_some()),
+            "{name}: no order of the choice is offered"
+        );
+        for reads in [2, 3, 5, 8] {
+            let case = format!("{name}: {reads} reads a slice");
+            let mut sliced = SpatialPlacementSearch::new(parent, &op);
+            for _ in 0..2000 {
+                if sliced.count().exact {
+                    break;
+                }
+                sliced.advance(&reads_away(reads), 128);
+            }
+            assert!(sliced.count().exact, "{case}: the search did not finish");
+            let found = offered(&sliced);
+            assert_eq!(found.len(), all.len(), "{case}: orders found");
+            assert!(found == all, "{case}: other orders");
+        }
+        // A completion that lists one order of a component of two.
+        let case = format!("{name}: one order a component");
+        let cut = CompletionLimits {
+            per_component: 1,
+            ..CompletionLimits::default()
+        };
+        let mut short = SpatialPlacementSearch::new(parent, &op);
+        for _ in 0..4 {
+            short.advance(&cut, 128);
+        }
+        let found = offered(&short);
+        assert!(
+            !short.count().exact,
+            "{case}: exact with {} of {} orders",
+            found.len(),
+            all.len()
+        );
+        assert!(found.iter().all(|s| all.contains(s)), "{case}");
+        run(&mut short, &CompletionLimits::default(), &case);
+        assert!(offered(&short) == all, "{case}, then the default budget");
+    }
+}
+
+/// A stored order that leaves the choice open is broken, as flat paper's
+/// replay says: one that stores no pair, on the choice case read in 3D and
+/// raised, never lands the first of the orders it leaves (the replay's
+/// `Broken::NotUnique`). This case's orders are the placements' local
+/// reading's, its strict reading having none, so the step names the strict
+/// reading's conflict, on flat paper as on the plane view.
+#[test]
+fn a_stored_order_that_leaves_the_choice_open_is_broken_as_on_flat_paper() {
+    let ChoiceCase { flat, tuck, target } = choice_case();
+    let none = WitnessOrder {
+        faces: Vec::new(),
+        orders: Vec::new(),
+    };
+    let stored = TuckChoices {
+        order: Some(none.clone()),
+    };
+    let theirs = match flat.tuck_fold(&tuck_of(&tuck, target), &stored) {
+        Err(CompoundRefused::Broken(broken)) => broken,
+        Ok(_) => panic!("flat paper landed a stored order that leaves a choice"),
+        Err(CompoundRefused::Refused(refused)) => panic!("flat paper refused: {refused:?}"),
+    };
+    assert!(
+        matches!(theirs, Broken::Completion { .. }),
+        "flat paper: {theirs:?}"
+    );
+    let op =
+        SpatialFold::from_plain(&flat, &tuck, Turn::FULL).unwrap_or_else(|| panic!("no 3D fold"));
+    let read = SpatialState::make(SpatialParts::from_state(&flat))
+        .unwrap_or_else(|e| panic!("read in 3D: {e}"));
+    for (name, parent) in [
+        ("read in 3D", read),
+        ("raised", raised_beyond(&flat, &op, Letter::Valley)),
+    ] {
+        match fold_against_stored(&parent, &op, &[target], &none) {
+            // The raise splits faces, so its ids are its own.
+            Err(SpatialTuckRefused::Broken(ours)) if name == "raised" => assert!(
+                matches!(ours, Broken::Completion { .. }),
+                "{name}: {ours:?}"
+            ),
+            Err(SpatialTuckRefused::Broken(ours)) => assert_eq!(ours, theirs, "{name}"),
+            Ok(landed) => panic!("{name}: landed {landed:?}"),
+            Err(SpatialTuckRefused::Refused(refused)) => panic!("{name}: refused {refused:?}"),
+        }
+    }
+}
+
+/// The order chooser's tucked orders against the face at the sheet point
+/// `target`, the search run to the end.
+fn offered_at(parent: &SpatialState, op: &SpatialFold, target: Point) -> Vec<SpatialPlacement> {
+    let mut search = SpatialPlacementSearch::new(parent, op);
+    run(&mut search, &CompletionLimits::default(), "offered");
     let face = parent.face_at(target);
     assert!(face.is_some(), "no face at {target:?}");
     search

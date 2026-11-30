@@ -118,6 +118,11 @@ pub struct SpatialPlacementSearch {
     scope: Option<Scope>,
     /// The next target to try.
     next: usize,
+    /// Targets whose tuck a budget cut short: its completion out of nodes,
+    /// or listing only part of a component's orders. Tried again once
+    /// every target was, at most once a call, as flat paper's search
+    /// retries them; while one is left the count is not exact.
+    retry: VecDeque<Point>,
     /// Tucks whose completion left a choice, with the next of their orders
     /// to land.
     pending: VecDeque<Pending>,
@@ -158,6 +163,7 @@ impl SpatialPlacementSearch {
             single: false,
             scope: None,
             next: 0,
+            retry: VecDeque::new(),
             pending: VecDeque::new(),
             candidates: Vec::new(),
             refusal: None,
@@ -246,8 +252,9 @@ impl SpatialPlacementSearch {
         self.refusal.as_ref()
     }
 
-    /// The orders found so far; exact once every target was tried and every
-    /// order of each tuck that left a choice landed.
+    /// The orders found so far; exact once every target was tried, none
+    /// cut short by a budget, and every order of each tuck that left a
+    /// choice landed.
     pub fn count(&self) -> ChoiceCount {
         ChoiceCount {
             orders: self.candidates.len() as u64,
@@ -257,16 +264,21 @@ impl SpatialPlacementSearch {
 
     fn finished(&self) -> bool {
         self.pending.is_empty()
+            && self.retry.is_empty()
             && self
                 .scope
                 .as_ref()
                 .is_none_or(|scope| self.next >= scope.targets.len())
     }
 
-    /// Try up to `attempts` more targets, and land up to `attempts` more
-    /// orders of the tucks that left a choice, stopping when `limits` runs
-    /// out of time. One target is one 3D fold, which a deadline does not
-    /// interrupt.
+    /// Try up to `attempts` more targets, then those a budget cut short
+    /// (each at most once a call), and land up to `attempts` more orders of
+    /// the tucks that left a choice, stopping when `limits` runs out of
+    /// time. One target is one 3D fold, which a deadline does not
+    /// interrupt: the deadline is read between targets, and a target's
+    /// completion meters only its nodes. A slice shorter than one 3D fold
+    /// (the bridge's, against a fold at the face cap) still lands the
+    /// target it began, rather than refusing it on the clock.
     pub fn advance(&mut self, limits: &CompletionLimits, attempts: usize) {
         let Some(scope) = self.scope.clone() else {
             return;
@@ -275,17 +287,29 @@ impl SpatialPlacementSearch {
         self.drain(&scope, limits, &mut left);
         let Ok((plane, layers)) = plane_at(&self.parent, self.op.on) else {
             self.next = scope.targets.len();
+            self.retry.clear();
             return;
         };
         let located = Parent::spatial(&self.parent);
+        let whole = CompletionLimits {
+            deadline: None,
+            ..*limits
+        };
+        let mut retry = std::mem::take(&mut self.retry);
         for _ in 0..attempts.max(1) {
             if limits.out_of_time() {
                 break;
             }
-            let Some(&(_, at)) = scope.targets.get(self.next) else {
-                break;
+            let at = match scope.targets.get(self.next) {
+                Some(&(_, at)) => {
+                    self.next += 1;
+                    at
+                }
+                None => match retry.pop_front() {
+                    Some(at) => at,
+                    None => break,
+                },
             };
-            self.next += 1;
             let op = on_top(&self.op);
             let choices = TuckChoices::default();
             match tucked(
@@ -296,7 +320,7 @@ impl SpatialPlacementSearch {
                 scope.landing,
                 at,
                 &choices,
-                limits,
+                &whole,
                 false,
             ) {
                 Ok(Tucked::Landed(landed, completion)) => {
@@ -312,15 +336,18 @@ impl SpatialPlacementSearch {
                         next: 0,
                     });
                 }
+                Err(untucked) if out_of_budget(&untucked) => self.retry.push_back(at),
                 Err(_) => {}
             }
         }
+        self.retry.extend(retry);
         self.drain(&scope, limits, &mut left);
     }
 
     /// Land up to `left` more orders of the tucks that left a choice, as
     /// flat paper's search drains them: each order by its stored order, so
-    /// it lands as offered.
+    /// it lands as offered. A choice whose completion listed only part of a
+    /// component's orders is tried again once its listed orders landed.
     fn drain(&mut self, scope: &Scope, limits: &CompletionLimits, left: &mut usize) {
         while *left > 0 && !limits.out_of_time() {
             let Some(mut pending) = self.pending.pop_front() else {
@@ -338,7 +365,7 @@ impl SpatialPlacementSearch {
                 }
             }
             if pending.next < count.orders {
-                if let Ok((landed, stored)) = pending.choice.pick_landed(&indices) {
+                if let Ok((landed, stored)) = pending.choice.pick_landed(&indices, false) {
                     let landing = FoldLanding::Against {
                         targets: vec![pending.at],
                     };
@@ -349,9 +376,23 @@ impl SpatialPlacementSearch {
             }
             if pending.next < count.orders {
                 self.pending.push_front(pending);
+            } else if !count.exact {
+                self.retry.push_back(pending.at);
             }
         }
     }
+}
+
+/// Whether a target's tuck stopped short of deciding: its completion ran
+/// out of nodes. A later call, or a larger budget, may decide it.
+fn out_of_budget(untucked: &Untucked) -> bool {
+    matches!(
+        untucked,
+        Untucked::Refused(SpatialRefused {
+            refusal: SpatialRefusal::Flat(FoldRefusal::BudgetExceeded { .. }),
+            ..
+        })
+    )
 }
 
 /// Keep `landed` when it is an order of the search's fold: it moves exactly
@@ -639,7 +680,8 @@ fn fold_against_with(
                     letter: opposite(op.letter),
                     ..on_top(op)
                 };
-                if against(parent, &other, at, &TuckChoices::default(), true).is_ok() {
+                // Only whether it lands is read: no fixes.
+                if against(parent, &other, at, &TuckChoices::default(), false).is_ok() {
                     refused.fixes.push(Fix::OppositeDirection);
                 }
             }

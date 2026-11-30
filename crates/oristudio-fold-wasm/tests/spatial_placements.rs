@@ -1031,7 +1031,28 @@ fn a_tuck_that_leaves_a_choice_lands_the_order_the_chooser_stored() {
     assert_eq!(needed["refusal"]["choice"], json!("completion"), "{needed}");
 
     // The chooser's orders: the tucked one at the target, with its order.
-    let first = ask(&mut bridge, parent, &asked, 0);
+    // Searched to the end, asked again while it says it is searching (one
+    // call is one slice of at most 150 ms, which a slow runner can spend
+    // before the target with the choice).
+    let mut first = Value::Null;
+    for _ in 0..10_000 {
+        first = json_of(
+            &bridge
+                .order_selection(
+                    parent,
+                    &op(asked.clone()),
+                    &Choices::default(),
+                    &OrderQuery {
+                        search_ms: Some(60_000.0),
+                        ..Default::default()
+                    },
+                )
+                .unwrap_or_else(|e| panic!("{asked}: {e}")),
+        );
+        if first.get("searching") != Some(&json!(true)) {
+            break;
+        }
+    }
     assert_eq!(first["status"], json!("ok"), "{first}");
     assert_eq!(first["count"]["exact"], json!(true), "{first}");
     let count = first["count"]["orders"].as_u64().unwrap_or(0);
