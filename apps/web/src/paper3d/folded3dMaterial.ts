@@ -25,6 +25,7 @@ import {
 } from './folded3dMesh';
 import { modelCentroid, modelRadius } from './folded3dModelReader';
 import { clampSpatialSpreadAmount } from './spatialSpreadAmount';
+import { spatialDrawWork } from './spatialDrawWork';
 
 export interface SpatialSpreadInput {
   positions: Point3[];
@@ -64,41 +65,33 @@ const dot = (a: number[], b: number[]) =>
   a.reduce((s, x, i) => s + x * b[i]!, 0);
 
 /**
- * What the draw budget counts on a mask: `relations`, every face's blockers,
- * and `draws`, per blocker its triangles and the face's own — both
- * directions' triangle work when each face masks with its own blockers, as
- * the ink pass does (`prepareSpatialInkPlan` keeps an owner per face).
- * Faces that hold the same list have the same blockers, so each list counts
- * once, times the faces holding it: the sums over every face's list, which
- * `spatialVisibility` shares across a display layer's faces.
+ * Distinct ordered pairs of faces the cell stacks write (`plane.orders`, each
+ * pair once, in the order the cells first write it): 250,000. The mask holds
+ * a pair of display layers once however many cells repeat it, and nothing
+ * else reads the pairs, so a repeat is no work after the first; a deep stack
+ * of one-face layers writes each pair in every cell it spans (the worst
+ * campaign state: 1,485,833 written, 6,487 distinct).
  */
-export function spatialDrawWork(
-  above: readonly (readonly number[])[],
-  triangleFaces: readonly number[]
-): { relations: number; draws: number } {
-  const counts = above.map(() => 0);
-  for (const f of triangleFaces) counts[f]++;
-  const holders = new Map<
-    readonly number[],
-    { n: number; triangles: number }
-  >();
-  above.forEach((list, face) => {
-    const seen = holders.get(list);
-    if (seen) {
-      seen.n++;
-      seen.triangles += counts[face]!;
-    } else holders.set(list, { n: 1, triangles: counts[face]! });
-  });
-  let relations = 0,
-    draws = 0;
-  for (const [blockers, { n, triangles }] of holders) {
-    let blocking = 0;
-    for (const b of blockers) blocking += counts[b]!;
-    relations += n * blockers.length;
-    draws += blockers.length * triangles + n * blocking;
-  }
-  return { relations, draws };
-}
+const SPATIAL_ORDER_PAIRS = 250_000;
+/**
+ * Pairs the cell loop may visit, repeats included: what bounds the loop now
+ * that repeats are not counted against {@link SPATIAL_ORDER_PAIRS}. Each
+ * visit is a bit test, so the most the loop does is about 30 ms in Node; the
+ * worst campaign state visits 1,485,833.
+ */
+const SPATIAL_ORDER_VISITS = 8_000_000;
+/**
+ * The draw budget, in the units the GPU plans work in (`spatialDrawWork`):
+ * distinct pairs of display layers, 50,000, which the plans' cycle check and
+ * grouping walk; and the mask triangles one frame draws, 2,000,000, the
+ * per-frame triangle work this budget has always stood for. Before the plans
+ * worked a display layer at a time, both counted face by face — every face's
+ * blockers, and each one's triangles — because every face masked with its
+ * own blockers; a precreased stack at the face cap then counted 2.9M–3.7M
+ * relations and 5.7M–7.5M draws for work it now does in a few hundred masks.
+ */
+const SPATIAL_RELATIONS = 50_000;
+const SPATIAL_DRAWS = 2_000_000;
 
 /** One immutable material source per kernel ordering solution. */
 export function prepareSpatialMaterial(
@@ -188,7 +181,11 @@ export function prepareSpatialMaterial(
     }
   );
   const cells: SpatialSpreadInput['cells'] = [];
-  let orderWork = 0;
+  const faceCount = faces.length;
+  const written = new Uint32Array(Math.ceil((faceCount * faceCount) / 32));
+  const isFace = (f: number) => Number.isInteger(f) && f >= 0 && f < faceCount;
+  let pairs = 0,
+    visits = 0;
   for (let c = 0; c < model.cell_count; c++) {
     const [p, start, count, stackStart, stackCount, unknown] =
       model.cell_attr.slice(7 * c, 7 * c + 6) as [
@@ -204,10 +201,22 @@ export function prepareSpatialMaterial(
     const plane = planes[p]!;
     if (stack.length > 1) {
       plane.witnesses.push({ cell: c, stack });
+      visits += (stack.length * (stack.length - 1)) / 2;
+      if (visits > SPATIAL_ORDER_VISITS) throw new Error('Spatial order budget');
       for (let i = 0; i < stack.length; i++)
         for (let j = i + 1; j < stack.length; j++) {
-          if (++orderWork > 250_000) throw new Error('Spatial order budget');
-          plane.orders.push([stack[j]!, stack[i]!]);
+          const lo = stack[j]!,
+            hi = stack[i]!;
+          // A pair of real faces is written once; anything else is passed on
+          // for `spatialVisibility` to refuse, as it always has been.
+          if (isFace(lo) && isFace(hi)) {
+            const bit = lo * faceCount + hi;
+            if (written[bit >>> 5]! & (1 << (bit & 31))) continue;
+            written[bit >>> 5]! |= 1 << (bit & 31);
+          }
+          if (++pairs > SPATIAL_ORDER_PAIRS)
+            throw new Error('Spatial order budget');
+          plane.orders.push([lo, hi]);
         }
     }
     const frame = model.plane_frames.slice(12 * p, 12 * p + 12);
@@ -230,10 +239,11 @@ export function prepareSpatialMaterial(
         normal: plane.normal,
       });
   }
-  // Admit both directions' worst triangle work before a window can load it.
-  const { above } = spatialVisibility(faces.length, planes, [0, 0, 0]);
-  const { relations, draws } = spatialDrawWork(above, triangle_faces);
-  if (relations > 50_000 || draws > 2_000_000)
+  // The mask's own budget first, then the most one frame of the GPU plans
+  // draws, both before a window can load the mesh.
+  spatialVisibility(faces.length, planes, [0, 0, 0]);
+  const { relations, draws } = spatialDrawWork(faces, planes, triangle_faces);
+  if (relations > SPATIAL_RELATIONS || draws > SPATIAL_DRAWS)
     throw new Error('Spatial draw budget');
   return {
     source,
@@ -324,6 +334,36 @@ function materialMesh(
     triangleFaces: number[] = [],
     edgeFaces: number[] = [];
   const edgeMap = new Map(source.edges.map((e, i) => [key(...e), i]));
+  // Each face's triangles and aux pieces in their order, and each plane's
+  // material in its own frame, found once rather than once per face.
+  const trianglesOf = source.faces.map(() => [] as number[]);
+  input.triangle_faces.forEach((f, t) => trianglesOf[f]!.push(t));
+  const linesOf = source.faces.map(() => [] as number[]);
+  aux?.faces.forEach((f, line) => linesOf[f]?.push(line));
+  const planeXy = new Map<number, Point[]>();
+  /** The material in `face`'s plane frame, and the face's own triangles in
+   * their order: all of the binding `faceLineSegments` and `faceWeights`
+   * read for that face, which skip every other face's triangles. */
+  const faceBinding = (face: number) => {
+    const plane = model.face_attr[4 * face]!;
+    let xy = planeXy.get(plane);
+    if (!xy) {
+      const frame = model.plane_frames.slice(12 * plane, 12 * plane + 12);
+      xy = source.positions.map(
+        (p) => [dot(p, frame.slice(6, 9)), dot(p, frame.slice(9, 12))] as Point
+      );
+      planeXy.set(plane, xy);
+    }
+    const own = trianglesOf[face]!;
+    return {
+      xy,
+      binding: {
+        xy,
+        triangles: own.map((t) => input.triangles[t]!),
+        triangleFaces: own.map(() => face),
+      } as SpreadInput,
+    };
+  };
   const addEdge = (
     a: number,
     b: number,
@@ -339,13 +379,13 @@ function materialMesh(
   source.faces.forEach((ring, face) => {
     const faceIndexStart = faceIndices.length,
       edgeStart = assignments.length;
-    input.triangles.forEach((ids, t) => {
-      if (input.triangle_faces[t] !== face) return;
+    for (const t of trianglesOf[face]!) {
+      const ids = input.triangles[t]!;
       // Material rings are CCW about the paper front. The simulator view is a
       // reflection, so reverse once, just as the legacy cell mesh does.
       faceIndices.push(ids[0], ids[2], ids[1]);
       triangleFaces.push(face);
-    });
+    }
     ring.forEach((a, i) => {
       const b = ring[(i + 1) % ring.length]!,
         edge = edgeMap.get(key(a, b));
@@ -364,19 +404,11 @@ function materialMesh(
         face
       );
     });
-    if (aux) {
+    if (aux && linesOf[face]!.length) {
       const plane = model.face_attr[4 * face]!,
         frame = model.plane_frames.slice(12 * plane, 12 * plane + 12);
-      const xy = source.positions.map(
-        (p) => [dot(p, frame.slice(6, 9)), dot(p, frame.slice(9, 12))] as Point
-      );
-      const binding = {
-        xy,
-        triangles: input.triangles,
-        triangleFaces: input.triangle_faces,
-      } as SpreadInput;
-      for (let line = 0; line < aux.faces.length; line++) {
-        if (aux.faces[line] !== face) continue;
+      const { xy, binding } = faceBinding(face);
+      for (const line of linesOf[face]!) {
         const ends = [0, 1].map((k) => {
           const p = aux.points.slice(6 * line + 3 * k, 6 * line + 3 * k + 3);
           return [
