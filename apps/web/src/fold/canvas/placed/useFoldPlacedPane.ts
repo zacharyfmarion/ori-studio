@@ -349,19 +349,16 @@ export function useFoldPlacedPane(options: {
   // the simulator's worker is started only for a 3D state, never for flat folding.
   const runtimeRef = useRef<FoldPlacedRuntime | null>(null);
 
-  /**
-   * The main-thread picture at this frame's camera: the camera the worker
-   * would draw with, and the core's vector scene of the posed mesh at it,
-   * carried into user space. Rebuilt only when what it shows moved, not on a
-   * pan or a zoom (`sameFoldPlacedCpuPicture`).
-   */
   /** When the last main-thread picture was built, and the one deferred to the next animation frame. */
   const cpuBuiltAtRef = useRef(-Infinity);
   const cpuDeferredRef = useRef<number | null>(null);
   /** The newest `push`, for a deferred build to draw at the camera the pane has by then. */
   const pushRef = useRef<() => void>(() => undefined);
   /**
-   * The main-thread picture for this frame. The camera of the frame on
+   * The main-thread picture for this frame: the core's vector scene of the
+   * posed mesh at the camera the worker would draw with, carried into user
+   * space, and rebuilt only when what it shows moved, not on a pan or a zoom
+   * (`sameFoldPlacedCpuPicture`). The camera of the frame on
    * screen is taken at once (what Face this paper picks through); the
    * picture is built now, or — when one was built less than a frame ago —
    * once at the next animation frame, at the newest camera. An orbit reports
