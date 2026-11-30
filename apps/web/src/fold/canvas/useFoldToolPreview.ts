@@ -9,7 +9,7 @@ import { useFoldCreaseCollapseTool, type FoldCreaseCollapseTool } from '../creas
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { trackFoldRefused } from '../../analytics';
 import { reportError } from '../../monitoring';
-import type { FoldChoices, FoldOp, FoldPlainOp } from '../document/foldSequenceDocument';
+import { canonicalFoldAngle, type FoldChoices, type FoldOp, type FoldPlainOp } from '../document/foldSequenceDocument';
 import { foldPreviewWants } from '../engine/foldEnginePreview';
 import type { FoldRootSectionHint } from '../engine/foldEngineRoots';
 import {
@@ -62,7 +62,10 @@ import {
 import { foldExtentState, type FoldExtentState } from '../tools/precrease/precreaseExtent';
 import { lineSideKeyOf } from '../tools/topFlapSeed';
 import { foldAlongLine, type FoldAlongLine } from './foldAlongLine';
-import type { FoldPick } from './foldPicking';
+import { sheetToScene, type FoldPick } from './foldPicking';
+import { sideOf } from './foldCanvasGeometry';
+import { foldHingeAlong } from './foldStandingCreases';
+import { foldUpSide } from '../tools/needsUpRetry';
 import type { FoldMoverFix } from '../tools/moverStays';
 import { useFoldMoverFix } from './useFoldMoverFix';
 import { useFoldReverseSeedFix } from './useFoldReverseSeedFix';
@@ -118,10 +121,20 @@ export interface FoldAnglePreview {
   reach: FoldAngleWindowView['reach'];
   /** The reach is still being asked. */
   asking: boolean;
+  /**
+   * A fold that stands on a 3D state (plan, "Changing a fold that stands"):
+   * its flap is the one clicked, so there is no moving side or layers to
+   * choose; `unchanged` while the row is at the angle the crease stands at,
+   * where there is nothing to commit. Absent for any other fold.
+   */
+  hinge?: { unchanged: boolean };
 }
 
 /** The angle a fold's reach is asked at: any short of flat, so the op names its reference face as an angled one does. */
 const REACH_ANGLE = 90;
+
+/** Two angles a step would store the same (`canonicalFoldAngle`). */
+const sameFoldAngle = (a: number, b: number) => canonicalFoldAngle(a) === canonicalFoldAngle(b);
 
 /** Everything the canvas knows of the fold the tools describe, tier by tier (plan D14). */
 export interface FoldToolPreview {
@@ -385,6 +398,11 @@ export function useFoldToolPreview(
   const offer = useMemo(() => (reached && reachOp ? foldAngleReach(reached, reachOp) : null), [reached, reachOp]);
   // Where a crease stands now, with the op's letter: what the row starts at (`foldAngleDefault`).
   const standing = offer?.standing ?? null;
+  // A crease that stands open starts at its angle with either letter: with
+  // the other letter that angle is the crease swung through flat to the
+  // other side, so switching the letter keeps the row's number.
+  const open = reached?.standing && reached.standing.angle > 0 && reached.standing.angle < 180 ? reached.standing.angle : null;
+  const startAt = standing ?? open;
   const plainBuild = useMemo<FoldStepBuild>(() => {
     if (index && seeded.tool === 'pleat') return buildPleatStep({ ...seeded, candidate, secondCandidate }, index);
     if (!index || !isFoldKind(seeded.tool)) return { status: 'unlocated' };
@@ -398,12 +416,21 @@ export function useFoldToolPreview(
         seed: seeded.seed,
         precreaseDirection: seeded.precreaseDirection,
         ...(extentState.status === 'ready' ? { extent: extentState.extent } : {}),
-        ...(takesFoldAngle(seeded.tool) ? { angle: seeded.angle, standing } : {}),
+        ...(takesFoldAngle(seeded.tool) ? { angle: seeded.angle, standing: startAt } : {}),
       },
       index
     );
-  }, [index, seeded, candidate, secondCandidate, extentState, standing]);
+  }, [index, seeded, candidate, secondCandidate, extentState, startAt]);
   const placedScene = view.placedScene ?? null;
+  // A fold that stands on a 3D state (`implementation-plans/fold-3d-folds.md`,
+  // "Changing a fold that stands"; Unfold and Refold there): Existing crease
+  // mode's own fold, set by its angle alone. At the angle the crease stands
+  // at there is nothing to commit, and while the reach has yet to say where
+  // that is, nothing is built, so neither the unset op nor a guess is shown.
+  const hingeAlong = angled && !tools.override && placedPicks && plainBuild.status === 'built' ? plainBuild.along : undefined;
+  const hinge = hingeAlong !== undefined && hingeAlong !== 'line';
+  const unchanged = hinge && standing !== null && sameFoldAngle(seeded.angle ?? foldAngleDefault(hingeAlong, startAt), standing);
+  const hingeIdle = unchanged || (hinge && seeded.angle === null && reachAnswer === null);
   const angle = useMemo<FoldAnglePreview | null>(() => {
     // A fix's line is a line; the picks' own fold says what it is along.
     const along = overrideLine ? 'line' : plainBuild.status === 'built' ? plainBuild.along : undefined;
@@ -411,14 +438,15 @@ export function useFoldToolPreview(
     // What is in the way is named on the state on screen, whose faces the reach names.
     const scene = view.placed ? placedScene : null;
     return {
-      value: seeded.angle ?? foldAngleDefault(along, standing),
+      value: seeded.angle ?? foldAngleDefault(along, startAt),
       along,
       reach: offer
         ? { ...offer, below: foldBlockerOf(offer.below, scene), above: foldBlockerOf(offer.above, scene) }
         : null,
       asking: reachAnswer === null,
+      ...(hinge ? { hinge: { unchanged } } : {}),
     };
-  }, [angled, overrideLine, plainBuild, seeded.angle, standing, offer, reachAnswer, view.placed, placedScene]);
+  }, [angled, overrideLine, plainBuild, seeded.angle, startAt, offer, reachAnswer, view.placed, placedScene, hinge, unchanged]);
   // While its points are still being clicked, the whole line's build stands
   // in for it: what moves and the layers at the line are the whole
   // precrease's (the engine marks through the same layers), but nothing is
@@ -464,13 +492,31 @@ export function useFoldToolPreview(
     if (held && overrideLine && !lined) return null;
     const override = held && lined ? { op: lined, ...(held.choices ? { choices: held.choices } : {}) } : held;
     // Until the top flap is known, the build is every layer's, which is not what will fold.
-    const built = build.status === 'built' && !findingSeed ? { op: build.op, choices: build.choices } : null;
+    // A fold that stands at its own angle, or before the reach says it, is no step.
+    const built = build.status === 'built' && !findingSeed && !hingeIdle ? { op: build.op, choices: build.choices } : null;
     const chosen = override ?? (vertexing ? vertexBuilt : built);
     if (!chosen) return null;
     return { op: chosen.op, ...(chosen.choices ? { choices: chosen.choices } : {}), key: foldStepInputKey(chosen) };
-  }, [repeating, repeatStep, unfolding, unfoldStep, collapsing, collapseStep, rotating, rotation, extentPending, compounding, vertexing, tools.override, overrideLine, overrideAt, seeded.angle, build, findingSeed, vertexBuilt]);
-  // A fold that leaves the model flat off the table is asked again with `up`, the side the first pick saw (D5).
-  const upRetry = useFoldUpRetry(baseStep, picks[0]?.placed?.seen);
+  }, [repeating, repeatStep, unfolding, unfoldStep, collapsing, collapseStep, rotating, rotation, extentPending, compounding, vertexing, tools.override, overrideLine, overrideAt, seeded.angle, build, findingSeed, hingeIdle, vertexBuilt]);
+  // A fold that leaves the model flat off the table is asked again with `up`:
+  // the side D5 names, the staying paper's side that faced the camera (`foldUpSide`).
+  const upSide = useMemo(() => {
+    const op = baseStep?.op;
+    const first = picks[0]?.placed;
+    if (!first || !op || (op.kind !== 'valley' && op.kind !== 'mountain')) return first?.seen;
+    if (!placedScene) return first.seen;
+    if (op.line.via === 'crease') {
+      const crease = picks[0]?.kind === 'segment' && !picks[0].creaseMark ? picks[0].edge : null;
+      return foldUpSide(op, { scene: placedScene, first, hinge: crease });
+    }
+    // Along a line: whether the face at `on` moves, and the crease that stands along the line.
+    const along = overrideLine ?? (plainBuild.status === 'built' ? plainBuild : null);
+    const at = index && op.on ? sheetToScene(index.scene, op.on) : null;
+    if (!along || !index || !at) return first.seen;
+    const moves = Math.sign(sideOf(along.sceneLine, at)) === along.movingSign;
+    return foldUpSide(op, { scene: placedScene, first, hinge: foldHingeAlong(placedScene, index, along.sceneLine), moves });
+  }, [baseStep, picks, placedScene, overrideLine, plainBuild, index]);
+  const upRetry = useFoldUpRetry(baseStep, upSide);
   const resolvedOrders = useFoldOrderResolution(session, upRetry.step, foldToolInputKey(tools));
   const step = resolvedOrders.step;
   // --- The last answer for the tools' line, which stands in while a new

@@ -626,6 +626,24 @@ function flatDefault(along: FoldAngleAlong): number {
   return along === 'bend' ? 0 : 180;
 }
 
+/**
+ * A fold that stands on a 3D state (`implementation-plans/fold-3d-folds.md`,
+ * "Changing a fold that stands"; Unfold and Refold on 3D states): a valley or
+ * mountain along an existing crease, at `angle`, the angle the crease is set
+ * to (D3) — 0° to unfold a crease folded flat, 180° to refold a precrease,
+ * any other to pose one that stands. It turns the flap at its reference face
+ * (`on`, the flap clicked) and nothing else, so the moving point it stores is
+ * that face's, inside that flap, and its seed is every layer: the engine
+ * reads neither (bridge, "As built (wave 4)"), and one step turns one flap
+ * where the flat tools would unfold or refold several at once. An op that
+ * names no face is returned as it is, with its angle.
+ */
+export function foldThatStands(plain: FoldPlainOp, angle: number): FoldPlainOp {
+  if (!plain.on) return { ...plain, angle };
+  const { moving: _moving, seed: _seed, ...rest } = plain;
+  return { ...rest, moving: plain.on, seed: { scope: 'all' }, angle };
+}
+
 /** The top face under a point of a flat state's scene: the sheet point there, and which side of the face the viewer sees. */
 function flatFaceAt(index: FoldPickIndex, scene: Point): { sheet: SheetPoint; seen: FoldPaperSide } | null {
   const top = index.stacks.stackAt(scene, 1e-9)?.faces[0];
@@ -656,10 +674,9 @@ function angledFoldOp(
   // A full turn along a line is today's fold, flat paper or 3D.
   if (along === 'line' && angle === 180) return plain;
   if (!at.placed && angle === flatDefault(along)) return plain;
-  // Along a crease of a 3D state, the row untouched asks what it asked before
-  // there was a row; once set, a fold that stands turns the flap at `on`.
-  if (at.placed && along !== 'line' && intent.angle === null) return plain;
-  if (at.placed) return { ...plain, angle, ...(along !== 'line' && plain.moving && plain.on ? { moving: plain.on } : {}) };
+  // Along a crease of a 3D state, always a fold that stands (`foldThatStands`).
+  if (at.placed && along !== 'line') return foldThatStands(plain, angle);
+  if (at.placed) return { ...plain, angle };
   const point =
     along === 'line' || !at.crease
       ? movingPoint(at.index, at.sceneLine, at.movingSign)?.scene

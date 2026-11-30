@@ -1003,6 +1003,7 @@
       "segmentFromTouch": "Toque ao longo da linha onde o vinco começa.",
       "segmentTo": "Clique onde ele termina.",
       "segmentToTouch": "Toque onde ele termina.",
+      "setAngle": "Ajuste o ângulo de dobra.",
       "sinkFinish": "Escolha a ponta e pressione Enter.",
       "sinkFinishTouch": "Escolha a ponta e toque em {{action}}.",
       "tuckFinish": "Escolha as abas e a camada onde encaixar, e pressione Enter.",
@@ -1365,6 +1366,7 @@
     },
     "window": {
       "cancel": "Cancelar",
+      "creaseMade": "O vinco já está marcado",
       "finding": "Procurando as camadas na linha…",
       "instructions": "Instruções",
       "kind": "Dobra",

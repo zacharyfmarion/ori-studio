@@ -489,3 +489,47 @@ it('says while a pleat’s layer orders are searched for, beside the Escape that
   ]);
   expect(searching.footer?.cancel?.shortcut).toBe('viewport.cancel');
 });
+
+describe('foldToolWindow for a fold that stands on a 3D state', () => {
+  const reach = { range: { from: 0, to: 180 }, touch: null, standing: 90, below: null, above: null };
+  const stands = (unchanged: boolean, extra: Partial<FoldPreview> = {}) =>
+    view({ lineMode: 'crease', picks: 1, preview: preview({ angle: { value: unchanged ? 90 : 45, reach, hinge: { unchanged } }, ...extra }) });
+
+  it('shows the Fold row and Fold angle only: no moving side or layers, and Precrease disabled with why', () => {
+    const calls = verbs();
+    const model = foldToolWindow(t, stands(false), calls, mouse)!;
+    expect(model.phase).toBe('preview');
+    expect(model.movingSide).toBeNull();
+    expect(model.layers).toBeNull();
+    expect(model.foldAngle?.value).toBe(45);
+    expect(model.meta).toBe('2 settings');
+    expect(model.instructions.items).toEqual(['Set the fold angle.', 'Press Enter to fold.']);
+    expect(model.kind?.options.map((option) => [option.value, option.disabled ?? false])).toEqual([
+      ['valley', false],
+      ['mountain', false],
+      ['precrease', true],
+    ]);
+    expect(model.kind?.options.find((option) => option.value === 'precrease')?.reason).toBe('The crease is made already');
+    model.kind?.set('precrease');
+    expect(calls.selectTool).not.toHaveBeenCalled();
+    model.kind?.set('mountain');
+    expect(calls.selectTool).toHaveBeenCalledWith('mountain');
+    expect(model.footer?.commit.disabled).toBe(false);
+  });
+
+  it('offers nothing to commit at the angle it stands at, and no refusal', () => {
+    const model = foldToolWindow(t, stands(true), verbs(), mouse)!;
+    expect(model.foldAngle?.value).toBe(90);
+    expect(model.footer?.commit.disabled).toBe(true);
+    expect(model.footer?.cancel?.disabled).toBe(false);
+    expect(model.refusal).toBeNull();
+  });
+
+  it('leaves a fold along a line, and flat paper, as they were', () => {
+    const line = foldToolWindow(t, view({ lineMode: 'crease', picks: 1, preview: preview({ angle: { value: 180, reach } }) }), verbs(), mouse)!;
+    expect(line.movingSide).not.toBeNull();
+    expect(line.layers).not.toBeNull();
+    expect(line.meta).toBe('4 settings');
+    expect(line.kind?.options.every((option) => option.disabled === undefined)).toBe(true);
+  });
+});

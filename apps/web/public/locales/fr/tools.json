@@ -1003,6 +1003,7 @@
       "segmentFromTouch": "Touchez la ligne là où le pli commence.",
       "segmentTo": "Cliquez là où il se termine.",
       "segmentToTouch": "Touchez là où il se termine.",
+      "setAngle": "Réglez l’angle de pli.",
       "sinkFinish": "Choisissez la pointe, puis appuyez sur Entrée.",
       "sinkFinishTouch": "Choisissez la pointe, puis touchez {{action}}.",
       "tuckFinish": "Choisissez les rabats et la couche contre laquelle rentrer, puis appuyez sur Entrée.",
@@ -1365,6 +1366,7 @@
     },
     "window": {
       "cancel": "Annuler",
+      "creaseMade": "Le pli est déjà marqué",
       "finding": "Recherche des couches sur la ligne…",
       "instructions": "Instructions",
       "kind": "Pli",

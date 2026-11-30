@@ -961,6 +961,7 @@
       "segmentFromTouch": "線に沿って、折り筋の始まる位置をタップします。",
       "segmentTo": "終わる位置をクリックします。",
       "segmentToTouch": "終わる位置をタップします。",
+      "setAngle": "折り角度を設定します。",
       "sinkFinish": "角を選んでから Enter を押します。",
       "sinkFinishTouch": "角を選んでから「{{action}}」をタップします。",
       "tuckFinish": "差し込むフラップと差し込み先の層を選んでから Enter を押します。",
@@ -1313,6 +1314,7 @@
     },
     "window": {
       "cancel": "キャンセル",
+      "creaseMade": "この折り線はすでについています",
       "finding": "線上の層を探しています…",
       "instructions": "手順",
       "kind": "折り",

@@ -316,7 +316,8 @@ export interface FoldKindControl {
   label: string;
   /** Null while the tool in hand is no plain fold. */
   value: FoldKind | null;
-  options: readonly { value: FoldKind; label: string }[];
+  /** A kind that cannot fold what is located is disabled, with why (`reason`) said in its tooltip. */
+  options: readonly { value: FoldKind; label: string; disabled?: boolean; reason?: string }[];
   disabled: boolean;
   set: (kind: FoldKind) => void;
 }
@@ -601,6 +602,24 @@ function previewInstructions(
 }
 
 /**
+ * What a fold that stands asks (`FoldAngleWindowView.hinge`): its angle, then
+ * the commit. Nothing else is chosen.
+ */
+function hingeInstructions(t: TFunction, kind: FoldKind, host: FoldToolHost, preview: FoldPreview): FoldToolInstructions {
+  return {
+    heading: t('tools:fold.window.instructions', 'Instructions'),
+    items: [
+      t('tools:fold.steps.setAngle', 'Set the fold angle.'),
+      host.coarse
+        ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', { action: foldToolLabel(t, kind) })
+        : t('tools:fold.steps.commit', 'Press Enter to fold.'),
+    ],
+    current: 0,
+    notes: queuedNote(t, preview),
+  };
+}
+
+/**
  * Enter pressed before the preview landed — or before its step was built, a
  * reverse fold's tip still being asked about: said, so the press is not
  * taken for lost. A queued commit is only ever one still waiting.
@@ -777,29 +796,43 @@ function toolWindow(
   const foldAngle = kind !== 'precrease' && preview.angle ? foldAngleControl(t, preview.angle, verbs, readOnly) : null;
   // A fold blocked at every angle: its refusal names what is in the way.
   const inTheWay = kind !== 'precrease' ? blockedEverywhere(preview.angle) : null;
+  // A fold that stands on a 3D state, changed along its hinge: the Fold row
+  // and its angle only, as a reverse fold hides what it does not choose. Its
+  // flap is the one clicked, and its crease is made already: no moving side,
+  // no layers, nothing to precrease.
+  const hinge = kind !== 'precrease' ? preview.angle?.hinge : undefined;
+  const made = t('tools:fold.window.creaseMade', 'The crease is made already');
   return {
     phase: 'preview',
     title,
-    meta: settingsMeta(t, extent || foldAngle ? 4 : 3),
-    instructions: previewInstructions(t, kind, host, preview, extentView, action),
+    meta: settingsMeta(t, hinge ? 2 : extent || foldAngle ? 4 : 3),
+    instructions: hinge ? hingeInstructions(t, kind, host, preview) : previewInstructions(t, kind, host, preview, extentView, action),
     lineMode: null,
     kind: {
       label: t('tools:fold.window.kind', 'Fold'),
       value: kind,
-      options: FOLD_KINDS.map((value) => ({ value, label: foldToolLabel(t, value) })),
+      options: FOLD_KINDS.map((value) => ({
+        value,
+        label: foldToolLabel(t, value),
+        ...(hinge && value === 'precrease' ? { disabled: true, reason: made } : {}),
+      })),
       disabled: readOnly,
-      set: (next) => verbs.selectTool(next),
+      set: (next) => {
+        if (!(hinge && next === 'precrease')) verbs.selectTool(next);
+      },
     },
-    movingSide: {
-      label: t('tools:fold.window.movingSide', 'Moving side'),
-      swapLabel: t('tools:fold.window.swap', 'Swap'),
-      shortcut: 'fold.swapSide',
-      disabled: readOnly,
-      swap: verbs.swapSide,
-    },
+    movingSide: hinge
+      ? null
+      : {
+          label: t('tools:fold.window.movingSide', 'Moving side'),
+          swapLabel: t('tools:fold.window.swap', 'Swap'),
+          shortcut: 'fold.swapSide',
+          disabled: readOnly,
+          swap: verbs.swapSide,
+        },
     // A fold refused before its layers were found has none to show: the
     // refusal says why, and "finding the layers" would never end.
-    layers: preview.section || !preview.refused ? layersSection(t, preview, verbs, readOnly, host.coarse) : null,
+    layers: !hinge && (preview.section || !preview.refused) ? layersSection(t, preview, verbs, readOnly, host.coarse) : null,
     refusal: preview.refused
       ? foldRefusalNotice(
           t,
@@ -828,7 +861,7 @@ function toolWindow(
       commit: {
         label: action,
         shortcut: 'fold.commit',
-        disabled: readOnly || preview.landing || preview.refused !== null || preview.incomplete === true,
+        disabled: readOnly || preview.landing || preview.refused !== null || preview.incomplete === true || hinge?.unchanged === true,
         run: verbs.commit,
       },
     },

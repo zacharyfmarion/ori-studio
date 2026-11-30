@@ -1,3 +1,5 @@
+import { toast } from 'sonner';
+import i18n from '../../i18n';
 import { reportError } from '../../monitoring';
 import { trackFoldOrderResolved, trackFoldFreeLineSnapChanged, trackFoldMarkAdded, type FoldStep3dDetails } from '../../analytics/trackFold';
 import { foldPlacedPlaneFrame, foldStep3dDetails } from './foldStep3dTracking';
@@ -104,6 +106,7 @@ import type { FoldToolPreview } from './useFoldToolPreview';
 import type { FoldStateView } from './useFoldStateView';
 import { foldPlacedHitTest, type FoldPlacedPicking } from './placed/foldPlacedPicking';
 import { selectFoldTool } from './foldToolGate';
+import { foldFlapHinge, foldStandingLetter } from './foldStandingCreases';
 import { swivelMeetingPick, swivelMeetings } from './vertex/swivelMeeting';
 import { swivelOtherEndTaken } from './vertex/swivelOtherEnd';
 
@@ -255,11 +258,11 @@ export interface FoldCanvasVerbBinding {
  * landing; review ambiguous orders, otherwise commit once landed; drop it
  * when it was refused, the input
  * changed, or nothing can be committed — a fan none of whose fourth creases
- * lands among them.
+ * lands among them, a fold that stands left at the angle it stands at.
  */
 export function queuedCommit(
   queued: string | null,
-  preview: Pick<FoldToolPreview, 'step' | 'refused' | 'landing'> & Partial<Pick<FoldToolPreview, 'vertex' | 'orderResolution' | 'held'>>,
+  preview: Pick<FoldToolPreview, 'step' | 'refused' | 'landing'> & Partial<Pick<FoldToolPreview, 'vertex' | 'orderResolution' | 'held' | 'angle'>>,
   readOnly: boolean,
   input: string
 ): 'idle' | 'wait' | 'review' | 'commit' | 'drop' {
@@ -268,6 +271,8 @@ export function queuedCommit(
   // A refusal held over from the last seed (`foldShownPreview`) is not this step's.
   const refused = preview.held ? null : preview.refused;
   if (input !== queued || readOnly) return 'drop';
+  // A fold that stands, its reach in, at the angle it stands at: there is nothing to commit.
+  if (!step && preview.angle?.hinge?.unchanged) return 'drop';
   const resolution = preview.orderResolution;
   if (resolution && (resolution.inputKey !== input || resolution.waiting)) return 'wait';
   if (resolution?.required) return 'review';
@@ -730,12 +735,24 @@ export function useFoldCanvasVerbs(
         const onFold = free ? resolveFoldEdgePoint(index, pane, at, radii, null) : null;
         return { pane, at, pick: onFold ?? (free ? pick : resolveFoldEdgePoint(index, pane, at, radii, pick)) };
       }
+      // On a 3D state, Existing crease mode's first click on a flap, off every
+      // crease, takes the crease it stands on (`foldFlapHinge`).
+      const placedScene = live.current.view.placedScene;
+      if (!pick && picked && placedScene && takesFoldAngle(tool.tool) && tool.lineMode === 'crease' && tool.picks.length === 0) {
+        return { pane, at, pick: foldFlapHinge(placedScene, picked, pane, at) };
+      }
       return { pane, at, pick };
     };
 
     return {
       // A tool that needs flat paper, on a 3D state: a key to it says why (D6).
+      // So does Precrease while a fold that stands is located, as its
+      // disabled kind does: the crease is made already.
       selectTool: (id) => {
+        if (id === 'precrease' && live.current.preview.angle?.hinge) {
+          toast.info(i18n.t('tools:fold.window.creaseMade', 'The crease is made already'));
+          return;
+        }
         selectFoldTool(tools, id);
       },
       selectLineMode: tools.selectLineMode,
@@ -787,7 +804,8 @@ export function useFoldCanvasVerbs(
             }
             if (tool.extentPicks.length < extentClicks(tool.extent)) return;
           }
-          if (hit.pane === 'folded' && isLineTool(tool.tool)) pickDepth(hit.at);
+          // A fold that stands turns the flap clicked: it has no layers to pick.
+          if (hit.pane === 'folded' && isLineTool(tool.tool) && !live.current.preview.angle?.hinge) pickDepth(hit.at);
           // A squash's spine lands toward the point clicked on the folded paper.
           else if (hit.pane === 'folded' && tool.tool === 'squash') aimSquash(hit.at);
           // A fan's hinge region, picked again in another region, on either pane.
@@ -807,6 +825,10 @@ export function useFoldCanvasVerbs(
           tools.repick(hit.pick);
           return;
         }
+        // A crease that stands, picked first: the letter that keeps it where it
+        // stands is taken up, so the Fold angle row starts at its angle.
+        const standing = tool.picks.length === 0 && takesFoldAngle(tool.tool) ? foldStandingLetter(live.current.view.placedScene, hit.pick) : null;
+        if (standing && standing !== tool.tool) tools.selectTool(standing);
         tools.pick(hit.pick);
         if (tool.tool !== 'divide-line') return;
         // The Divide line takes one click: the mark is made at once.
@@ -1202,6 +1224,8 @@ export function useFoldCanvasVerbs(
         if (!step && fanHasNoFourth(vertex?.base ?? null)) return false;
         // A partial precrease whose points along the line are still to be clicked has nothing to commit.
         if (extent?.state.status === 'incomplete') return false;
+        // Nor has a fold that stands at the angle it stands at.
+        if (!step && live.current.preview.angle?.hinge?.unchanged) return false;
         // Located, its step still being built (a reverse fold's tip, an
         // axiom's roots, being asked about) or still landing: committed once
         // it lands, never silently dropped.

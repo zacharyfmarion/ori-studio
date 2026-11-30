@@ -961,6 +961,7 @@
       "segmentFromTouch": "선을 따라 접는 선이 시작하는 곳을 탭하세요.",
       "segmentTo": "끝나는 곳을 클릭하세요.",
       "segmentToTouch": "끝나는 곳을 탭하세요.",
+      "setAngle": "접기 각도를 정하세요.",
       "sinkFinish": "꼭지를 고른 뒤 Enter 키를 누르세요.",
       "sinkFinishTouch": "꼭지를 고른 뒤 {{action}}을(를) 탭하세요.",
       "tuckFinish": "끼워 넣을 플랩과 끼워 넣을 겹을 고른 뒤 Enter 키를 누르세요.",
@@ -1313,6 +1314,7 @@
     },
     "window": {
       "cancel": "취소",
+      "creaseMade": "이 접는 선은 이미 접혀 있습니다",
       "finding": "선 위의 겹을 찾는 중…",
       "instructions": "사용법",
       "kind": "접기",

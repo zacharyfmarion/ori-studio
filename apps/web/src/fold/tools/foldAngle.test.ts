@@ -187,28 +187,62 @@ describe('the step the angle builds', () => {
     expect(full.op).not.toHaveProperty('angle');
   });
 
-  it('along a crease of a 3D state asks what it asked before until the row is set, then a fold that stands turns the flap at `on`', () => {
+  it('along a crease of a 3D state is always a fold that stands, turning the flap clicked, its row untouched or set', () => {
     const placed = { plane: 0, on: [0.75, 0.5] as [number, number], seen: 'front' as const };
-    const crease: FoldSegmentPick = {
+    const segment = (kind: FoldSegmentPick['segment']): FoldSegmentPick => ({
       kind: 'segment',
       edge: 4,
-      segment: 'crease',
+      segment: kind,
       sheet: [[0.5, 0], [0.5, 1]],
       scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }],
       placed,
+    });
+    const along = (kind: FoldSegmentPick['segment'], angle: number | null, standing: number | null = null) =>
+      buildFoldStep(
+        { kind: 'valley', lineMode: 'crease', picks: [segment(kind)], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley', angle, standing },
+        square()
+      );
+    const stands = (built: ReturnType<typeof along>) => {
+      if (built.status !== 'built' || built.op.kind !== 'valley') throw new Error('not built');
+      // The flap clicked turns: its moving point is the reference face's, and every layer is its seed (the engine reads neither).
+      expect(built.op).toMatchObject({ line: { via: 'crease', at: [0.5, 0.5] }, on: [0.75, 0.5], moving: [0.75, 0.5], seed: { scope: 'all' }, landing: { kind: 'outer' } });
+      return built.op.angle;
+    };
+    // A crease that stands starts where it stands; set, the row's angle.
+    expect(stands(along('bend', null, 90))).toBe(90);
+    expect(stands(along('bend', 45, 90))).toBe(45);
+    // Unfold: a crease folded flat opens to 0°, one flap per step.
+    expect(stands(along('bend', null, 180))).toBe(0);
+    expect(stands(along('bend', null))).toBe(0);
+    // Refold: a precrease folds to 180°, stored as a fold that stands, not a line fold.
+    expect(stands(along('crease', null, 0))).toBe(180);
+    expect(stands(along('crease', 180))).toBe(180);
+    // Unfolding on a 3D state takes no top flap by depth: the clicked one turns.
+    const unfold = along('bend', 0);
+    if (unfold.status !== 'built') throw new Error(unfold.status);
+    expect(unfold.op).not.toMatchObject({ seed: { scope: 'depth' } });
+  });
+
+  it('a fold that stands on flat paper is unchanged: today’s unfold at its default, its own reference face at any other angle', () => {
+    const book = foldPickIndex(bookScene(), null, []);
+    const bend: FoldSegmentPick = {
+      kind: 'segment',
+      edge: 6,
+      segment: 'bend',
+      sheet: [[0.5, 0], [0.5, 1]],
+      scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }],
     };
     const along = (angle: number | null) =>
       buildFoldStep(
-        { kind: 'valley', lineMode: 'crease', picks: [crease], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley', angle, standing: 90 },
-        square()
+        { kind: 'valley', lineMode: 'crease', picks: [bend], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley', angle },
+        book
       );
-    const untouched = along(null);
-    if (untouched.status !== 'built') throw new Error(untouched.status);
-    expect(untouched.op).not.toHaveProperty('angle');
-    const set = along(45);
-    if (set.status !== 'built' || set.op.kind !== 'valley') throw new Error('not built');
-    expect(set.op).toMatchObject({ angle: 45, on: [0.75, 0.5] });
-    if (set.op.moving) expect(set.op.moving).toEqual([0.75, 0.5]);
+    const today = along(null);
+    if (today.status !== 'built') throw new Error(today.status);
+    // Today's unfold: the top flap by depth beside the bend, no angle, no reference face.
+    expect(today.op).toMatchObject({ seed: { scope: 'depth', layers: 1 } });
+    expect(today.op).not.toHaveProperty('on');
+    expect(today.op).not.toHaveProperty('moving');
   });
 });
 
