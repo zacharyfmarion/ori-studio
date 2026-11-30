@@ -116,7 +116,7 @@ describe('foldRefusalNotice', () => {
     expect(words('fold_sweeps_through_paper').title).toBe('Paper is in the way');
   });
 
-  it('gives the fixes a 3D fold offers a button where the client can take them, and leaves a stop and a standing fold’s other way to the angle control', () => {
+  it('gives the closure’s and a line fold’s fixes on a 3D fold a button, in the engine’s order', () => {
     const calls = verbs();
     const refused: FoldRefused = {
       refusal: { code: 'fold_sweeps_through_paper' } as FoldRefusalBody,
@@ -129,7 +129,10 @@ describe('foldRefusalNotice', () => {
       ] as FoldRefused['fixes'],
     };
     const notice = foldRefusalNotice(t, refused, context(), calls);
-    expect(notice.actions.map((action) => action.label)).toEqual(['Include flap 1', 'Mountain fold instead']);
+    // The stop and a standing fold's other way are the angle control's buttons (the slider's work), after these.
+    expect(notice.actions.slice(0, 2).map((action) => action.label)).toEqual(['Include flap 1', 'Mountain fold instead']);
+    notice.actions[0]!.run();
+    expect(calls.includeFlaps).toHaveBeenCalledExactlyOnceWith([1]);
     notice.actions[1]!.run();
     expect(calls.foldOtherWay).toHaveBeenCalledOnce();
   });
