@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { spatialVisibility } from '@oristudio/layer-spread';
 import fixture from '../../../../tests/fixtures/fold-angle-3d/spread-strip.render.json';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import {
@@ -211,4 +212,133 @@ it('binds auxiliary ink across triangles and marks only its original outline end
         6
       );
   }
+});
+
+/** A display layer of the stacks below: `quads` unit squares in a row, joined
+ * across flat creases, or one regular polygon of `sides` corners. */
+type StackedLayer = { quads: number } | { sides: number };
+
+/** A render model of display layers lying in the plane z = 0, and one cell
+ * per stack, naming the first face of each layer it stacks, top first. */
+function stackedModel(
+  layers: StackedLayer[],
+  stacks: number[][]
+): OristudioCpFolded3dRenderModel {
+  const sheet: [number, number][] = [],
+    faces: number[][] = [],
+    edges: [number, number][] = [],
+    fold_degrees: (number | null)[] = [],
+    firstFace: number[] = [];
+  const corner = (x: number, y: number) => sheet.push([x, y]) - 1;
+  const crease = (a: number, b: number, degrees: number | null) => {
+    edges.push([a, b]);
+    fold_degrees.push(degrees);
+  };
+  for (const layer of layers) {
+    firstFace.push(faces.length);
+    if ('quads' in layer) {
+      const row = (y: number) =>
+        Array.from({ length: layer.quads + 1 }, (_, x) => corner(x, y));
+      const bottom = row(0),
+        top = row(1);
+      for (let i = 0; i < layer.quads; i++) {
+        faces.push([bottom[i]!, bottom[i + 1]!, top[i + 1]!, top[i]!]);
+        crease(bottom[i]!, bottom[i + 1]!, null);
+        crease(top[i + 1]!, top[i]!, null);
+      }
+      for (let i = 0; i <= layer.quads; i++)
+        crease(bottom[i]!, top[i]!, i > 0 && i < layer.quads ? 0 : null);
+    } else {
+      const ring = Array.from({ length: layer.sides }, (_, i) => {
+        const angle = (2 * Math.PI * i) / layer.sides;
+        return corner(Math.cos(angle), Math.sin(angle));
+      });
+      faces.push(ring);
+      ring.forEach((a, i) => crease(a, ring[(i + 1) % ring.length]!, null));
+    }
+  }
+  const cell_attr: number[] = [],
+    cell_stack: number[] = [];
+  stacks.forEach((stack, c) => {
+    cell_attr.push(0, 3 * c, 3, cell_stack.length, stack.length, 0, 0);
+    cell_stack.push(...stack.map((layer) => firstFace[layer]!));
+  });
+  const xs = sheet.map(([x]) => x);
+  return {
+    schema_version: model.schema_version,
+    material: {
+      version: 1,
+      sheet,
+      positions: sheet.map(([x, y]) => [x, y, 0]),
+      faces,
+      edges,
+      fold_degrees,
+    },
+    span: Math.max(...xs) - Math.min(...xs),
+    face_count: faces.length,
+    plane_count: 1,
+    cell_count: stacks.length,
+    edge_count: 0,
+    ring_points: [],
+    face_attr: faces.flatMap(() => [0, 0, 0, 0]),
+    face_normals: [],
+    plane_frames: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
+    cell_points: stacks.flatMap(() => [0, 0, 0, 0.5, 0, 0, 0, 0.5, 0]),
+    cell_attr,
+    cell_stack,
+    edge_points: [],
+    edge_attr: [],
+    edge_fold_degrees: [],
+    undetermined_cells: 0,
+  };
+}
+
+/** The draw budget's two counts on what the material admitted, face by face. */
+function admittedWork(model: OristudioCpFolded3dRenderModel) {
+  const { input, planes } = prepareSpatialMaterial(model);
+  const counts = input.faces.map(() => 0);
+  input.triangle_faces.forEach((f) => counts[f]++);
+  let relations = 0,
+    draws = 0;
+  spatialVisibility(input.faces.length, planes, [0, 0, 0]).above.forEach(
+    (blockers, f) =>
+      blockers.forEach((b) => {
+        relations++;
+        draws += counts[f]! + counts[b]!;
+      })
+  );
+  return { relations, draws };
+}
+
+describe('the spatial draw budget', () => {
+  it('admits 50,000 blocker relations and refuses the 50,001st', () => {
+    // Every quad of a layer of 200 under every quad of a layer of 250, and
+    // two lone quads that a second cell stacks.
+    const layers = [{ quads: 250 }, { quads: 200 }, { quads: 1 }, { quads: 1 }];
+    expect(admittedWork(stackedModel(layers, [[0, 1]]))).toEqual({
+      relations: 50_000,
+      draws: 50_000 * (2 + 2),
+    });
+    expect(() =>
+      prepareSpatialMaterial(stackedModel(layers, [[0, 1], [2, 3]]))
+    ).toThrow('Spatial draw budget');
+  });
+  it('admits 2,000,000 triangle draws and refuses more', () => {
+    // A layer of 2,000 quads over one 1,000-gon: 2,000 relations, each the
+    // polygon's 998 triangles and a quad's two. Two lone triangles that a
+    // second cell stacks add one relation and two draws.
+    const layers = [
+      { quads: 2_000 },
+      { sides: 1_000 },
+      { sides: 3 },
+      { sides: 3 },
+    ];
+    expect(admittedWork(stackedModel(layers, [[0, 1]]))).toEqual({
+      relations: 2_000,
+      draws: 2_000_000,
+    });
+    expect(() =>
+      prepareSpatialMaterial(stackedModel(layers, [[0, 1], [2, 3]]))
+    ).toThrow('Spatial draw budget');
+  });
 });

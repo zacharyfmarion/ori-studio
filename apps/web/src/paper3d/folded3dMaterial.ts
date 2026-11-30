@@ -68,32 +68,30 @@ const dot = (a: number[], b: number[]) =>
  * and `draws`, per blocker its triangles and the face's own — both
  * directions' triangle work when each face masks with its own blockers, as
  * the ink pass does (`prepareSpatialInkPlan` keeps an owner per face).
- * `layers` names each face's display layer, whose faces share one list of
- * blockers (`spatialVisibility`), so each layer counts once, times its
- * faces: the sums over every face's list, without visiting each.
+ * Faces that hold the same list have the same blockers, so each list counts
+ * once, times the faces holding it: the sums over every face's list, which
+ * `spatialVisibility` shares across a display layer's faces.
  */
 export function spatialDrawWork(
   above: readonly (readonly number[])[],
-  layers: readonly number[],
   triangleFaces: readonly number[]
 ): { relations: number; draws: number } {
   const counts = above.map(() => 0);
   for (const f of triangleFaces) counts[f]++;
-  const layer = new Map<
-    number,
-    { face: number; n: number; triangles: number }
+  const holders = new Map<
+    readonly number[],
+    { n: number; triangles: number }
   >();
-  layers.forEach((id, face) => {
-    const seen = layer.get(id);
+  above.forEach((list, face) => {
+    const seen = holders.get(list);
     if (seen) {
       seen.n++;
       seen.triangles += counts[face]!;
-    } else layer.set(id, { face, n: 1, triangles: counts[face]! });
+    } else holders.set(list, { n: 1, triangles: counts[face]! });
   });
   let relations = 0,
     draws = 0;
-  for (const { face, n, triangles } of layer.values()) {
-    const blockers = above[face]!;
+  for (const [blockers, { n, triangles }] of holders) {
     let blocking = 0;
     for (const b of blockers) blocking += counts[b]!;
     relations += n * blockers.length;
@@ -234,7 +232,7 @@ export function prepareSpatialMaterial(
   }
   // Admit both directions' worst triangle work before a window can load it.
   const { above } = spatialVisibility(faces.length, planes, [0, 0, 0]);
-  const { relations, draws } = spatialDrawWork(above, groups, triangle_faces);
+  const { relations, draws } = spatialDrawWork(above, triangle_faces);
   if (relations > 50_000 || draws > 2_000_000)
     throw new Error('Spatial draw budget');
   return {
