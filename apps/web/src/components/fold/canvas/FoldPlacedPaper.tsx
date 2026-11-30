@@ -10,7 +10,7 @@ import { FoldPaperBitmap } from './FoldPaperBitmap';
  * pane turns 3D"): the 3D paper core's GPU runtime on the state's mesh, its
  * frames painted under the pane's transparent tool canvas as `PaperPane`'s
  * external layer. It mounts as the pane goes 3D and stays mounted across 3D
- * steps, which is when `fold 3d view shown` counts; the simulator's worker
+ * steps, which is when `fold 3d view shown` counts, with who draws it; the simulator's worker
  * starts with it, so flat folding never starts one. Where the camera is,
  * and what is painted, is `useFoldPlacedPane`'s.
  *
@@ -27,8 +27,8 @@ export function FoldPlacedPaper({
   /** Whether its picture is in: the pane shows the loading mark, or that 3D cannot be drawn here. */
   onStatus: (status: Folded3dMeshStatus) => void;
 }) {
-  useFold3dViewShownEvent();
   const { drawer, canvasRef } = layer;
+  useFold3dViewShownEvent(drawer);
   useEffect(() => {
     if (drawer === 'gpu') return;
     // A frame the GPU drew before the worker failed would show through under the pane's own picture.
