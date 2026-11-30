@@ -67,6 +67,11 @@ export interface FoldPlaneLandmarks extends FoldLandmarks {
 
 /** One plane's cross-section: a flat state's, in the plane's frame as `spatial` says it is seen. */
 export interface FoldPlaneSectioned {
+  /**
+   * A flat state's section with every frame read as the plane's: its `line` is in the plane's frame (not the
+   * model frame), and its `from` and `to` in the plane's frame under the view `spatial` names (its points `[−x, y]`
+   * when `spatial.flipped`), not the scene frame.
+   */
   section: FoldCrossSection;
   spatial: FoldPlaneSeen;
 }

@@ -1337,6 +1337,34 @@ fn assert_random_3d(tally: &Campaign3d) {
         "{} failures",
         tally.failures.len()
     );
+    // What the strip chains are for (#705, task item 4): sliding folds made,
+    // folds stopped at walls, and stops edge on.
+    for (case, verdict) in [
+        ("sliding", "made"),
+        ("wall", "refused as fold_sweeps_through_paper"),
+        ("edge on", "refused as edge_on_contact"),
+    ] {
+        assert!(
+            motion_reached(tally, case, verdict) > 0,
+            "no fold reached the motion check's {case} case and was {verdict}"
+        );
+    }
+}
+
+/// How many of the campaign's folds met the motion check's `case`
+/// (`motion_cases`: `sliding`, `wall`, `edge on`) and were `verdict`, by
+/// every draw.
+fn motion_reached(tally: &Campaign3d, case: &str, verdict: &str) -> usize {
+    tally
+        .motion
+        .iter()
+        .filter(|(key, _)| {
+            key.split_once(": ").is_some_and(|(drawn, made)| {
+                drawn.ends_with(&format!(" {case}")) && made == verdict
+            })
+        })
+        .map(|(_, n)| n)
+        .sum()
 }
 
 /// The random 3D campaign on a sample: the first eight sequences of each

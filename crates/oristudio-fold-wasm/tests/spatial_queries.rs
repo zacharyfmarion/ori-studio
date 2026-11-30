@@ -322,6 +322,32 @@ fn a_3d_parents_depth_picks_and_section_are_its_planes() {
         .plane_cross_section(STANDING, &line, side, oristudio_fold::UpSide::Front)
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(sectioned["section"]["rows"], json_of(&engine)["rows"]);
+    // `side` is relative to the normal as given: the same line spelled
+    // with its normal reversed, and the side with it, is the same section;
+    // the other side is another.
+    // As a caller spells it: `Line::new` would turn it back.
+    let reversed = Line {
+        n: [-line.n[0], -line.n[1]],
+        d: -line.d,
+    };
+    let sectioned_reversed = json_of(
+        &bridge
+            .plane_cross_section(
+                raised,
+                STANDING,
+                &reversed,
+                side.opposite(),
+                PaperSide::Front,
+            )
+            .unwrap_or_else(|e| panic!("{e}")),
+    );
+    let other_side = json_of(
+        &bridge
+            .plane_cross_section(raised, STANDING, &line, side.opposite(), PaperSide::Front)
+            .unwrap_or_else(|e| panic!("{e}")),
+    );
+    assert_eq!(sectioned_reversed, sectioned, "the normal reversed");
+    assert_ne!(other_side, sectioned, "the other side");
 
     // A flat state's section is `cross_section`'s; an `on` inside no face
     // names no plane.
@@ -474,6 +500,88 @@ fn an_axiom_line_on_a_3d_parent_reads_its_plane() {
         land(&mut bridge, raised, &along_free, &Choices::default()),
     );
     assert_eq!(keys(&bridge, a), keys(&bridge, b));
+}
+
+/// What an axiom fold carries must move, on a 3D parent as on flat paper
+/// (`bridge.rs`'s book): the square folded in half, its top beyond y = 0.8
+/// raised to stand at 90°, the stacked corner at (0, 0) folded onto
+/// (0.3, 0.3) in the table plane, the top layer only. Named by the top
+/// layer's copy it lands; by the bottom layer's, which the fold leaves
+/// where it is, it is `mover_stays` to apply, analyse, picture and
+/// precrease, naming that point.
+#[test]
+fn an_axiom_fold_that_leaves_what_it_carries_behind_is_refused() {
+    let mut bridge = Bridge::new();
+    let sheet = square(&mut bridge);
+    let book = land(
+        &mut bridge,
+        sheet,
+        &json!({
+            "kind": "valley",
+            "line": { "via": "free", "through": [[0.5, 0.0], [0.5, 1.0]] },
+            "moving": [0.75, 0.5],
+            "seed": { "scope": "all" },
+            "landing": { "kind": "outer" }
+        }),
+        &Choices::default(),
+    );
+    // On the bottom layer, whose front looks up: a valley turns toward the
+    // table plane's up, so the depth pick's one layer is the top one.
+    let on = [0.05, 0.05];
+    let raised = land(
+        &mut bridge,
+        book,
+        &json!({
+            "kind": "valley",
+            "line": { "via": "free", "through": [[0.0, 0.8], [0.5, 0.8]] },
+            "moving": [0.25, 0.9],
+            "seed": { "scope": "all" },
+            "landing": { "kind": "outer" },
+            "angle": 90.0,
+            "on": [0.25, 0.9]
+        }),
+        &Choices::default(),
+    );
+    let carry = |kind: &str, p: [f64; 2]| {
+        let mut step = json!({
+            "kind": kind,
+            "line": { "via": "axiom", "axiom": 2, "inputs": [
+                { "kind": "point", "at": p }, { "kind": "point", "at": [0.3, 0.3] }
+            ] },
+            "seed": { "scope": "depth", "at": [0.95, 0.05], "layers": 1 },
+            "on": on
+        });
+        if kind == "precrease" {
+            step["direction"] = json!("valley");
+        } else {
+            step["landing"] = json!({ "kind": "outer" });
+        }
+        step
+    };
+    let diagonal = std::f64::consts::FRAC_1_SQRT_2;
+    let rooted: Choices = serde_json::from_value(
+        json!({ "root": { "n": [diagonal, diagonal], "d": 0.3 * diagonal } }),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    land(&mut bridge, raised, &carry("valley", [1.0, 0.0]), &rooted);
+    let stays = json!({ "code": "mover_stays", "point": [0.0, 0.0] });
+    for kind in ["valley", "precrease"] {
+        let step = carry(kind, [0.0, 0.0]);
+        let refused = applied(&mut bridge, raised, &step, &rooted);
+        assert_eq!(refused["refusal"], stays, "{kind}: {refused}");
+        let analysed = json_of(
+            &bridge
+                .analyse(raised, &op(step.clone()), &rooted)
+                .unwrap_or_else(|e| panic!("{e}")),
+        );
+        assert_eq!(analysed["refusal"], stays, "{kind}: {analysed}");
+        let pictured = json_of(
+            &bridge
+                .action(raised, &op(step), &rooted)
+                .unwrap_or_else(|e| panic!("{e}")),
+        );
+        assert_eq!(pictured["refusal"], stays, "{kind}: {pictured}");
+    }
 }
 
 #[test]

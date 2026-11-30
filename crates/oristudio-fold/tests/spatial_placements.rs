@@ -763,7 +763,13 @@ fn top_standing(letter: oristudio_fold::Letter, direction: Direction) -> Spatial
 /// lands.
 #[test]
 fn a_tuck_that_turns_a_standing_crease_back_is_swept_all_the_way_back() {
-    let hanging = SpatialFold::new([0.5, 0.25], y_eq(0.5), Side::Negative, Mountain, turn(150.0));
+    let hanging = SpatialFold::new(
+        [0.5, 0.25],
+        y_eq(0.5),
+        Side::Negative,
+        Mountain,
+        turn(150.0),
+    );
     let hanging = spatial(
         folded(FoldParent::Flat(&square()), &hanging, "the bottom hanging"),
         "the bottom hanging",

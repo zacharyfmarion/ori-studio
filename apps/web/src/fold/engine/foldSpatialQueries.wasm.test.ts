@@ -35,7 +35,9 @@ import type { FoldEngineOutcome, FoldEngineRefused } from './foldEngineWire';
  *   it is hinged to (no order the chooser offers), replayed from a file,
  *   lands the flat parent's own tuck of the same crease set from 0°;
  * - a target the block does not reach is refused as flat paper refuses it,
- *   offering the target that takes the tuck.
+ *   offering the target that takes the tuck; the preview of such a tuck
+ *   (analyse, action) is refused alike, and the preview of the fix moves
+ *   what it lands moving.
  *
  * The crate's own tests prove the geometry natively. Skipped when the
  * bridge has not been built (a fresh worktree before `build:wasm`); CI
@@ -294,6 +296,17 @@ describe.skipIf(!available)('Tucks, axiom lines and previews on a 3D parent over
     expect(missed.fixes).toEqual([expect.objectContaining({ fix: 'tuck_target' })]);
     const fix = missed.fixes[0];
     if (fix?.fix !== 'tuck_target') throw new Error('no tuck target');
-    landed(calls.step(state, { ...topDown, landing: { kind: 'against', targets: [fix.at] } }));
+    const fixed: FoldPlainOp = { ...topDown, landing: { kind: 'against', targets: [fix.at] } };
+    const made = landed(calls.step(state, fixed));
+
+    // Its preview answers as the tuck: refused where the tuck is before it
+    // lands (without the fixes, which cost a landing each, as flat paper's
+    // analysis leaves them out), and moving what the tuck lands moving.
+    for (const answer of [calls.analyse(state, topDown), calls.action(state, topDown)]) {
+      expect(refused(answer).refusal.code).toBe('tuck_infeasible');
+    }
+    const analysed = landed(calls.analyse(state, fixed));
+    expect(analysed.analysis.moving).toEqual(made.spatial?.fold.moving);
+    expect(landed(calls.action(state, fixed)).action.moving).toEqual(analysed.analysis.moving);
   });
 });
