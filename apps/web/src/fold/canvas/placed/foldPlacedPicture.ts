@@ -40,7 +40,7 @@ const CARD_BOX_PX = 300;
 /** The camera a card is drawn at: the state's default view under its home camera, the model filling the box. */
 export function foldPlacedCardCamera(scene: FoldPlacedScene, built: Pick<FoldPlacedMesh, 'kernel'>, mesh: Pick<Folded3dMesh, 'center' | 'radius'>): CameraUniforms {
   const home = foldHomeRotation(scene.view);
-  const view = foldOrbitView(foldStateDefaultView(scene.spatial, home), foldHomeOrient(home, built.kernel));
+  const view = foldOrbitView(foldStateDefaultView(scene, home), foldHomeOrient(home, built.kernel));
   return cameraUniforms(
     { ...view, zoom: folded3dFrameFillZoom(CARD_BOX_PX, CARD_BOX_PX) },
     mesh.center,

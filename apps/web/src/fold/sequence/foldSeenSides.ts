@@ -51,7 +51,7 @@ export function foldPlacedSides(scene: FoldPlacedScene): FoldPlacedSides | null 
   if (!material) return null;
   const kernel = foldKernelFrame(scene.spatial);
   const home = foldHomeRotation(scene.view);
-  const eye = foldEyeDirection(foldStateDefaultView(scene.spatial, home));
+  const eye = foldEyeDirection(foldStateDefaultView(scene, home));
   const faces = material.faces.map((ring, face) => {
     const sheet = ring.map((v): SheetPoint => {
       const [x, y] = material.sheet[v] ?? [0, 0];
