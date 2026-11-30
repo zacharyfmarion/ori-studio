@@ -123,7 +123,9 @@ pub use angle::{FoldAngle, Turn, degrees_of, sign_of, signed_units};
 pub use flat::{Normalised, UpSide, Upward};
 pub use fold::{
     FoldParent, Hinge, ON_A_UNIT, Reach, SpatialFold, SpatialFoldReport, SpatialFolded,
-    SpatialPlacement, SpatialPlacementSearch, Stop, WayReach, detent, fold_against,
+    SpatialPlacement, SpatialPlacementSearch, SpatialTuckChoice, SpatialTuckFolded,
+    SpatialTuckOutcome, SpatialTuckRefused, Stop, WayReach, detent, fold_against,
+    fold_against_stored,
 };
 pub use fold::{
     PlaneAction, PlaneAnalysis, PlaneAxiomCandidates, PlaneLandmarks, PlaneLineRefused,

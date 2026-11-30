@@ -34,8 +34,11 @@
 //!    refused ([`SpatialRefusal::EdgeOnContact`]).
 //!    Paper landing flat across the hinge of paper standing up from that
 //!    plane toward it is refused ([`SpatialRefusal::StandingPaperPierces`]).
-//!    A tuck, which needs every mover to land flat in Π, takes the flat
-//!    code's tuck branch on Π.
+//!    A fold asked with a tuck's placement, which needs every mover to land
+//!    flat in Π, takes the flat code's tuck branch on Π (its one order). A
+//!    tuck that completes (`super::tuck`) is landed up to this step
+//!    ([`Split::open`]) for its completion to read, and then in each order
+//!    it gives ([`Split::land_ordered`]).
 //! 5. **The state.** With a crease left open: Edit's gate and validity 1–8b
 //!    ([`Admitted`]). With none: a flat `State` through its own gate, the
 //!    paper that stayed keeping its place, re-based by `up` when it lies off
@@ -54,7 +57,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use oristudio_geometry::convex;
-use oristudio_layer_order::{FacePair, LayerOrder, LayerOrderBuilder};
+use oristudio_layer_order::{
+    ConstraintProblem, FacePair, FoldedView, LayerOrder, LayerOrderBuilder, Violation,
+};
 
 use crate::crease_marks;
 use crate::fold::apply::{Arrival, Arrived, Refold, letter_from_order};
@@ -558,6 +563,48 @@ impl Split {
         child: SpatialParts,
         turned: Turned,
     ) -> Result<Landed, SpatialRefused> {
+        self.landing(plan, turned, None).finish(child)
+    }
+
+    /// [`Split::land`] for a tuck whose completion gave `order` (plan,
+    /// "Tucks and the order chooser"; `super::tuck`): the plane its movers
+    /// land in ordered as `order` says, `above` toward that plane's up as
+    /// landed, where the closed form would place them against the tuck's
+    /// target. Every other step is the landing's own: the carry, the sliver
+    /// guard, standing paper, the letters and the gate.
+    pub(super) fn land_ordered(
+        &self,
+        plan: &Plan<'_, '_>,
+        child: SpatialParts,
+        turned: Turned,
+        order: &LayerOrder,
+    ) -> Result<Landed, SpatialRefused> {
+        self.landing(plan, turned, Some(order)).finish(child)
+    }
+
+    /// Steps 3 and 4 up to the order of the plane the movers land in, for a
+    /// tuck's completion (`super::tuck`): that plane's layer-order problem,
+    /// and what the parent's order carries into it.
+    pub(super) fn open(
+        &self,
+        plan: &Plan<'_, '_>,
+        child: SpatialParts,
+        turned: &Turned,
+    ) -> Result<Open, SpatialRefused> {
+        let landing = self.landing(plan, turned.clone(), None);
+        if child.open.is_empty() {
+            landing.open_flat(child)
+        } else {
+            landing.open_spatial(child)
+        }
+    }
+
+    fn landing<'l, 'p, 'a>(
+        &'l self,
+        plan: &'l Plan<'p, 'a>,
+        turned: Turned,
+        tucked: Option<&'l LayerOrder>,
+    ) -> Landing<'l, 'p, 'a> {
         let parent = plan.parent;
         let rotation = plan.turn.rotation();
         let predicted: Vec<Pose> = self
@@ -572,7 +619,7 @@ impl Split {
                 }
             })
             .collect();
-        let landing = Landing {
+        Landing {
             plan,
             sheets: &self.sheets,
             new_faces: self.new_faces.clone(),
@@ -584,12 +631,87 @@ impl Split {
             turned,
             created: self.created.clone(),
             split_count: self.split_count,
-        };
-        if child.open.is_empty() {
-            landing.flat(child)
-        } else {
-            landing.spatial(child)
+            tucked,
         }
+    }
+}
+
+/// A tuck's landing up to the order of the plane its movers land in
+/// ([`Split::open`]): the layer-order problem a completion runs on there,
+/// and what the parent's order carries into it. Positions are the landed
+/// parts', in id order.
+pub(super) struct Open {
+    /// The landed faces.
+    pub(super) faces: Vec<Face>,
+    /// The landed vertices, in sheet coordinates.
+    pub(super) vertices: Vec<Point>,
+    /// Per position, whether the fold moved it.
+    pub(super) moving: Vec<bool>,
+    /// Per position, its image in the plane the movers land in,
+    /// counter-clockwise; empty off it.
+    pub(super) images: Vec<Vec<Point>>,
+    /// Per position, whether it shows its front to that plane's up; none off
+    /// it.
+    pub(super) front_up: Vec<Option<bool>>,
+    /// The parent's pairs the landing carries into that plane, `[upper,
+    /// lower]` toward its up as landed.
+    pub(super) carried: Vec<[FaceId; 2]>,
+    /// Whether that plane's up as landed is the up of the parent's plane the
+    /// tuck reads its sides toward (`Plan::tuck_plane`).
+    pub(super) same_up: bool,
+    plane: OpenPlane,
+}
+
+/// Where an [`Open`] landing's problem lives.
+enum OpenPlane {
+    /// A flat result: its parts, checked up to their order.
+    Flat(Box<Unordered>),
+    /// A 3D result: Edit's admission, and the plane the movers land in.
+    Spatial {
+        admitted: Box<Admitted>,
+        plane: usize,
+    },
+}
+
+impl Open {
+    /// The plane's faces as the layer order sees them.
+    pub(super) fn view(&self) -> &FoldedView {
+        match &self.plane {
+            OpenPlane::Flat(unordered) => unordered.view(),
+            OpenPlane::Spatial { admitted, plane } => admitted.planes()[*plane].folded_view(),
+        }
+    }
+
+    /// The plane's layer-order problem.
+    pub(super) fn problem(&self) -> &ConstraintProblem {
+        match &self.plane {
+            OpenPlane::Flat(unordered) => unordered.problem(),
+            OpenPlane::Spatial { admitted, plane } => admitted.planes()[*plane].problem(),
+        }
+    }
+
+    /// The sheet polygon of the landed face at position `a`.
+    pub(super) fn sheet_polygon(&self, a: usize) -> Vec<Point> {
+        self.faces[a]
+            .ring
+            .iter()
+            .map(|v| self.vertices[v.index()])
+            .collect()
+    }
+
+    /// The position of the landed face with id `id`.
+    pub(super) fn position(&self, id: FaceId) -> Option<usize> {
+        self.faces.binary_search_by_key(&id, |f| f.id).ok()
+    }
+
+    /// The landed face whose sheet polygon contains `p` by more than the
+    /// tolerance, as a stored choice's witness names one; none off the sheet
+    /// or on a crease.
+    pub(super) fn face_at(&self, p: Point) -> Option<FaceId> {
+        let mut hits = (0..self.faces.len())
+            .filter(|&a| convex::contains_point(&self.sheet_polygon(a), p, TOL));
+        let first = hits.next()?;
+        hits.next().is_none().then_some(self.faces[first].id)
     }
 }
 
@@ -731,9 +853,34 @@ struct Landing<'l, 'p, 'a> {
     created: Vec<EdgeId>,
     /// How many faces it split.
     split_count: usize,
+    /// For a tuck that completed: the order of the plane its movers land
+    /// in, `above` toward that plane's up as landed ([`Split::land_ordered`]).
+    tucked: Option<&'l LayerOrder>,
+}
+
+/// A flat result placed, before its order (step 5 with no crease open).
+struct FlatPlaced {
+    /// The landed parts in the landed frame, their order empty.
+    next: StateParts,
+    geometry: Geometry,
+    /// The re-base that brought the paper to the table, if it lay off it.
+    rebase: Option<Pose>,
+    /// Whether the landed frame's up is the up of the parent's plane the
+    /// tuck reads its sides toward.
+    same_up: bool,
 }
 
 impl Landing<'_, '_, '_> {
+    /// Step 5 on `child`: a flat state with no crease open, Edit's gate and
+    /// validity 1–8b with one.
+    fn finish(self, child: SpatialParts) -> Result<Landed, SpatialRefused> {
+        if child.open.is_empty() {
+            self.flat(child)
+        } else {
+            self.spatial(child)
+        }
+    }
+
     /// The landed fold with its report, once the full folds' letters are
     /// known.
     fn landed(self, state: Normalised) -> Landed {
@@ -753,8 +900,9 @@ impl Landing<'_, '_, '_> {
         }
     }
 
-    /// Step 5 with no crease open: a flat state (D5).
-    fn flat(mut self, child: SpatialParts) -> Result<Landed, SpatialRefused> {
+    /// Step 5 with no crease open, up to the order: the landed parts in the
+    /// landed frame, their geometry checked against the prediction.
+    fn placed_flat(&self, child: SpatialParts) -> Result<FlatPlaced, SpatialRefused> {
         let plan = self.plan;
         let up = plan.op.up.map(|side| Upward {
             on: plan.op.on,
@@ -771,7 +919,7 @@ impl Landing<'_, '_, '_> {
                 flat::landed_root(&child, &geometry, up)?
             }
         };
-        let mut next = child.as_flat(root_isometry);
+        let next = child.as_flat(root_isometry);
         let geometry = Geometry::derive(&next, &self.topology, self.root, TOL)?;
         let to_landed = rebase.unwrap_or(Pose::IDENTITY);
         for (a, n) in self.new_faces.iter().enumerate() {
@@ -794,6 +942,23 @@ impl Landing<'_, '_, '_> {
             .parent
             .frame(plan.tuck_plane)
             .is_some_and(|frame| to_landed.rotate(frame.up)[2] > 0.0);
+        Ok(FlatPlaced {
+            next,
+            geometry,
+            rebase,
+            same_up,
+        })
+    }
+
+    /// Step 5 with no crease open: a flat state (D5).
+    fn flat(mut self, child: SpatialParts) -> Result<Landed, SpatialRefused> {
+        let plan = self.plan;
+        let FlatPlaced {
+            mut next,
+            geometry,
+            rebase,
+            same_up,
+        } = self.placed_flat(child)?;
         let order = self.flat_order(&next, &geometry, same_up)?;
         next.order = order;
         // The full folds' letters from the order, as the flat landing
@@ -845,9 +1010,47 @@ impl Landing<'_, '_, '_> {
         let parts = &self.plan.parent.parts;
         let landed = FlatLayers::new(next, &self.topology, geometry);
         let arrival = Arrival::new(&landed);
-        let touched_old = self.touched_old();
         let front_up = |a: usize| geometry.isometries[a].front_up();
         let mut order = LayerOrderBuilder::with_capacity(parts.order.len());
+        self.flat_carry(geometry, &arrival, &mut order)?;
+        let tuck = self.plan.analysis.tuck.as_ref();
+        let id = |a: usize| next.faces[a].id;
+        arrival.place::<SpatialRefused>(
+            &self.arrived(),
+            |a, b| match (self.tucked, tuck) {
+                // A completed tuck: as its completion ordered the pair.
+                (Some(tucked), _) => above_in(tucked, id(a), id(b)),
+                // The block ends under the faces the tuck puts above it,
+                // which are above toward Π's up.
+                (None, Some(tuck)) => Ok(tuck.ends_above[self.new_faces[b].old] != same_up),
+                (None, None) => Ok(self.arrives_on_front(&landed, a, b)? == front_up(b)),
+            },
+            || {
+                let narrow = Unordered::new(next.clone(), [])?;
+                Ok(!narrow.problem().ambiguities().is_empty())
+            },
+            &mut order,
+        )?;
+        // The completion orders every pair of the plane, the carried and
+        // the placed among them: the order it gave is the landed one, as
+        // flat paper's compound tuck lands it.
+        match self.tucked {
+            Some(tucked) => Ok(tucked.clone()),
+            None => Ok(order.build()),
+        }
+    }
+
+    /// The flat result's carry: the parent's sides, carried onto the landed
+    /// faces at positions of `geometry`, into `order`.
+    fn flat_carry(
+        &self,
+        geometry: &Geometry,
+        arrival: &Arrival<'_, FlatLayers<'_>>,
+        order: &mut LayerOrderBuilder,
+    ) -> Result<(), SpatialRefused> {
+        let parts = &self.plan.parent.parts;
+        let touched_old = self.touched_old();
+        let front_up = |a: usize| geometry.isometries[a].front_up();
         for (pair, lo_on_hi_front) in parts.order.pairs() {
             let (Some(f), Some(g)) = (
                 parts.face_position(pair.lo()),
@@ -858,9 +1061,9 @@ impl Landing<'_, '_, '_> {
             if !touched_old[f] && !touched_old[g] {
                 let (a, b) = (self.child_of[f][0], self.child_of[g][0]);
                 if lo_on_hi_front == front_up(b) {
-                    arrival.set(&mut order, a, b)?;
+                    arrival.set(order, a, b)?;
                 } else {
-                    arrival.set(&mut order, b, a)?;
+                    arrival.set(order, b, a)?;
                 }
                 continue;
             }
@@ -872,34 +1075,109 @@ impl Landing<'_, '_, '_> {
                         continue;
                     }
                     if lo_on_hi_front == front_up(b) {
-                        arrival.set(&mut order, a, b)?;
+                        arrival.set(order, a, b)?;
                     } else {
-                        arrival.set(&mut order, b, a)?;
+                        arrival.set(order, b, a)?;
                     }
                 }
             }
         }
-        let tuck = self.plan.analysis.tuck.as_ref();
-        arrival.place::<SpatialRefused>(
-            &self.arrived(),
-            |a, b| match tuck {
-                // The block ends under the faces the tuck puts above it,
-                // which are above toward Π's up.
-                Some(tuck) => Ok(tuck.ends_above[self.new_faces[b].old] != same_up),
-                None => Ok(self.arrives_on_front(&landed, a, b)? == front_up(b)),
-            },
-            || {
-                let narrow = Unordered::new(next.clone(), [])?;
-                Ok(!narrow.problem().ambiguities().is_empty())
-            },
-            &mut order,
-        )?;
-        Ok(order.build())
+        Ok(())
     }
 
-    /// Step 5 with a crease open: Edit's gate and validity 1–8b.
-    fn spatial(mut self, child: SpatialParts) -> Result<Landed, SpatialRefused> {
-        let mut admitted = Admitted::new(child)?;
+    /// [`Split::open`] with no crease open: the flat result placed, its
+    /// carry, and its parts checked up to their order.
+    fn open_flat(&self, child: SpatialParts) -> Result<Open, SpatialRefused> {
+        let FlatPlaced {
+            next,
+            geometry,
+            same_up,
+            ..
+        } = self.placed_flat(child)?;
+        let landed = FlatLayers::new(&next, &self.topology, &geometry);
+        let arrival = Arrival::new(&landed);
+        let mut carried = LayerOrderBuilder::with_capacity(self.plan.parent.parts.order.len());
+        self.flat_carry(&geometry, &arrival, &mut carried)?;
+        let unordered = Unordered::new(next.clone(), [])?;
+        refuse_ambiguities(unordered.problem())?;
+        Ok(Open {
+            vertices: next.vertices,
+            moving: self.new_faces.iter().map(|n| n.moving).collect(),
+            images: geometry.images,
+            front_up: geometry
+                .isometries
+                .iter()
+                .map(|t| Some(t.front_up()))
+                .collect(),
+            carried: upper_lower(&carried.build()),
+            same_up,
+            faces: next.faces,
+            plane: OpenPlane::Flat(Box::new(unordered)),
+        })
+    }
+
+    /// [`Split::open`] with a crease open: Edit's admission, the carried
+    /// sides, and the plane the movers land in.
+    fn open_spatial(&self, child: SpatialParts) -> Result<Open, SpatialRefused> {
+        let admitted = Admitted::new(child)?;
+        self.check_predicted(&admitted)?;
+        let sides = self.carried_sides(&admitted);
+        let plane = self
+            .new_faces
+            .iter()
+            .position(|n| n.moving)
+            .and_then(|a| admitted.plane_of().get(a).copied())
+            .ok_or_else(|| internal("a tuck with nothing moving".to_string()))?;
+        let view = admitted
+            .planes()
+            .get(plane)
+            .ok_or_else(|| internal(format!("plane {plane} has no view")))?;
+        refuse_ambiguities(view.problem())?;
+        let up = self
+            .plan
+            .parent
+            .frame(self.plan.tuck_plane)
+            .map(|frame| frame.up);
+        let same_up = up.is_some_and(|up| dot(view.frame().up, up) > 0.0);
+        let parts = admitted.parts();
+        let mut carried = Vec::new();
+        for (pair, lo_on_hi_front) in sides.pairs() {
+            let (Some(lo), Some(hi)) = (
+                parts.face_position(pair.lo()),
+                parts.face_position(pair.hi()),
+            ) else {
+                continue;
+            };
+            let (Some(_), Some(hi_up)) = (view.front_up(lo), view.front_up(hi)) else {
+                continue;
+            };
+            carried.push(if lo_on_hi_front == hi_up {
+                [pair.lo(), pair.hi()]
+            } else {
+                [pair.hi(), pair.lo()]
+            });
+        }
+        let nf = parts.faces.len();
+        let open = Open {
+            faces: parts.faces.clone(),
+            vertices: parts.vertices.clone(),
+            moving: self.new_faces.iter().map(|n| n.moving).collect(),
+            images: (0..nf)
+                .map(|a| view.image(a).map(<[Point]>::to_vec).unwrap_or_default())
+                .collect(),
+            front_up: (0..nf).map(|a| view.front_up(a)).collect(),
+            carried,
+            same_up,
+            plane: OpenPlane::Spatial {
+                admitted: Box::new(admitted),
+                plane,
+            },
+        };
+        Ok(open)
+    }
+
+    /// Each landed face where Edit placed it, as the prediction says.
+    fn check_predicted(&self, admitted: &Admitted) -> Result<(), SpatialRefused> {
         let vertices = &admitted.parts().vertices;
         for (a, n) in self.new_faces.iter().enumerate() {
             let points = n.face.ring.iter().map(|v| vertices[v.index()]);
@@ -912,6 +1190,13 @@ impl Landing<'_, '_, '_> {
                 .into());
             }
         }
+        Ok(())
+    }
+
+    /// Step 5 with a crease open: Edit's gate and validity 1–8b.
+    fn spatial(mut self, child: SpatialParts) -> Result<Landed, SpatialRefused> {
+        let mut admitted = Admitted::new(child)?;
+        self.check_predicted(&admitted)?;
         let order = self.spatial_order(&admitted)?;
         // The full folds' letters from the order: a valley's faces each lie
         // on the other's front. A full fold turns the same either way, so
@@ -977,6 +1262,104 @@ impl Landing<'_, '_, '_> {
         let parts = admitted.parts();
         let topology = &admitted.derived.topology;
         let planes = admitted.planes();
+        let mut sides = self.carried_sides(admitted);
+        let arrived = self.arrived();
+        let tuck = self.plan.analysis.tuck.as_ref();
+        let up = self
+            .plan
+            .parent
+            .frame(self.plan.tuck_plane)
+            .map(|frame| frame.up);
+        for view in planes {
+            let members = view.members();
+            let moves = |a: &usize| self.new_faces[*a].moving;
+            // Only a plane holding both movers and stayers has new pairs.
+            let mixed = members.iter().any(moves) && !members.iter().all(moves);
+            if !mixed {
+                continue;
+            }
+            let layers = PlaneLayers::new(parts, topology, view);
+            let arrival = Arrival::new(&layers);
+            let same_up = up.is_some_and(|up| dot(view.frame().up, up) > 0.0);
+            let mut placed = LayerOrderBuilder::default();
+            arrival.place::<SpatialRefused>(
+                &arrived,
+                |a, b| match (self.tucked, tuck) {
+                    // A completed tuck: as its completion ordered the pair,
+                    // toward this plane's up.
+                    (Some(tucked), _) => above_in(tucked, parts.faces[a].id, parts.faces[b].id),
+                    (None, Some(tuck)) => Ok(tuck.ends_above[self.new_faces[b].old] != same_up),
+                    (None, None) => {
+                        let front = self.arrives_on_front(&layers, a, b)?;
+                        let up = view.front_up(b).ok_or_else(|| {
+                            internal(format!("face {} is not in its plane", parts.faces[b].id))
+                        })?;
+                        Ok(front == up)
+                    }
+                },
+                || Ok(!view.problem().ambiguities().is_empty()),
+                &mut placed,
+            )?;
+            let mut placed = placed.build();
+            // The completion orders every pair of the plane: those neither
+            // carried nor placed by arrival too, as flat paper's compound
+            // tuck lands its whole order. A guard: the carry and the
+            // arrival between them order every pair (the movers keep their
+            // placement among themselves, so two of them overlap here only
+            // where they overlapped in the parent, whose order is carried,
+            // and the arrival places every mover against every stayer it
+            // overlaps). It fills what they leave where their overlap tests
+            // part from the problem's at the tolerance; no test reaches it
+            // (#707's review).
+            if let Some(tucked) = self.tucked {
+                for (pair, lo_above) in tucked.pairs() {
+                    let (Some(lo_above), Some(lo), Some(hi)) = (
+                        lo_above,
+                        parts.face_position(pair.lo()),
+                        parts.face_position(pair.hi()),
+                    ) else {
+                        continue;
+                    };
+                    if !view.contains(lo)
+                        || !view.contains(hi)
+                        || sides.contains(pair)
+                        || placed.above(pair.lo(), pair.hi()).is_some()
+                    {
+                        continue;
+                    }
+                    let [upper, lower] = if lo_above {
+                        [pair.lo(), pair.hi()]
+                    } else {
+                        [pair.hi(), pair.lo()]
+                    };
+                    placed
+                        .set_above(upper, lower)
+                        .map_err(|e| internal(format!("a completed tuck's order: {e}")))?;
+                }
+            }
+            for (pair, lo_above) in placed.pairs() {
+                let (Some(lo_above), Some(lo), Some(hi)) = (
+                    lo_above,
+                    parts.face_position(pair.lo()),
+                    parts.face_position(pair.hi()),
+                ) else {
+                    continue;
+                };
+                let Some(hi_up) = view.front_up(hi) else {
+                    continue;
+                };
+                sides.set_pair(pair, lo_above == hi_up);
+                self.pierce(admitted, view, &sides, lo, hi)?;
+            }
+        }
+        Ok(sides)
+    }
+
+    /// A 3D result's carry: the parent's sides, carried onto the landed
+    /// faces that `admitted` placed.
+    fn carried_sides(&self, admitted: &Admitted) -> SideOrder {
+        let parts = admitted.parts();
+        let planes = admitted.planes();
         let plane_of = admitted.plane_of();
         let poses = admitted.poses();
         let same_facing = |a: usize, b: usize| dot(poses[a].normal(), poses[b].normal()) > 0.0;
@@ -1011,57 +1394,7 @@ impl Landing<'_, '_, '_> {
                 }
             }
         }
-
-        let arrived = self.arrived();
-        let tuck = self.plan.analysis.tuck.as_ref();
-        let up = self
-            .plan
-            .parent
-            .frame(self.plan.tuck_plane)
-            .map(|frame| frame.up);
-        for view in planes {
-            let members = view.members();
-            let moves = |a: &usize| self.new_faces[*a].moving;
-            // Only a plane holding both movers and stayers has new pairs.
-            let mixed = members.iter().any(moves) && !members.iter().all(moves);
-            if !mixed {
-                continue;
-            }
-            let layers = PlaneLayers::new(parts, topology, view);
-            let arrival = Arrival::new(&layers);
-            let same_up = up.is_some_and(|up| dot(view.frame().up, up) > 0.0);
-            let mut placed = LayerOrderBuilder::default();
-            arrival.place::<SpatialRefused>(
-                &arrived,
-                |a, b| match tuck {
-                    Some(tuck) => Ok(tuck.ends_above[self.new_faces[b].old] != same_up),
-                    None => {
-                        let front = self.arrives_on_front(&layers, a, b)?;
-                        let up = view.front_up(b).ok_or_else(|| {
-                            internal(format!("face {} is not in its plane", parts.faces[b].id))
-                        })?;
-                        Ok(front == up)
-                    }
-                },
-                || Ok(!view.problem().ambiguities().is_empty()),
-                &mut placed,
-            )?;
-            for (pair, lo_above) in placed.build().pairs() {
-                let (Some(lo_above), Some(lo), Some(hi)) = (
-                    lo_above,
-                    parts.face_position(pair.lo()),
-                    parts.face_position(pair.hi()),
-                ) else {
-                    continue;
-                };
-                let Some(hi_up) = view.front_up(hi) else {
-                    continue;
-                };
-                sides.set_pair(pair, lo_above == hi_up);
-                self.pierce(admitted, view, &sides, lo, hi)?;
-            }
-        }
-        Ok(sides)
+        sides
     }
 
     /// The parent's faces whose pairs the carry reads anew: those that moved
@@ -1204,6 +1537,48 @@ impl Landing<'_, '_, '_> {
         }
         Ok(())
     }
+}
+
+/// Whether `f` lies above `g` in a completed tuck's `order`; a pair it does
+/// not hold is one the landing needs and the completion did not give.
+fn above_in(order: &LayerOrder, f: FaceId, g: FaceId) -> Result<bool, SpatialRefused> {
+    order.above(f, g).ok_or_else(|| {
+        SpatialRefusal::OrderMissingPairs {
+            pairs: FacePair::new(f, g).into_iter().collect(),
+        }
+        .into()
+    })
+}
+
+/// Every determined pair of `order` as `[upper, lower]`.
+fn upper_lower(order: &LayerOrder) -> Vec<[FaceId; 2]> {
+    order
+        .pairs()
+        .filter_map(|(pair, lo_above)| {
+            Some(if lo_above? {
+                [pair.lo(), pair.hi()]
+            } else {
+                [pair.hi(), pair.lo()]
+            })
+        })
+        .collect()
+}
+
+/// A landed plane whose overlaps the layer order cannot read at the
+/// tolerance has no order to complete: refused as the compound pipeline
+/// refuses one (`crate::compound::prepare`).
+fn refuse_ambiguities(problem: &ConstraintProblem) -> Result<(), SpatialRefused> {
+    if problem.ambiguities().is_empty() {
+        return Ok(());
+    }
+    Err(FoldRefusal::LayerOrder {
+        violations: problem
+            .ambiguities()
+            .iter()
+            .map(|&ambiguity| Violation::AmbiguousOverlap { ambiguity })
+            .collect(),
+    }
+    .into())
 }
 
 fn internal(message: String) -> SpatialRefused {

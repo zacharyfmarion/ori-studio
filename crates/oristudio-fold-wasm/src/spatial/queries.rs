@@ -160,12 +160,10 @@ impl Asked {
     /// moving set it lands and its refusals before it lands, as flat
     /// paper's bridge answers it (`State::analyse_tuck_fold`,
     /// `tuck_action`), not the plain fold's.
-    pub(crate) fn tucked(&self, choices: &Choices) -> Result<Option<Point>, Rejection> {
+    pub(crate) fn tucked(&self) -> Result<Option<Point>, Rejection> {
         match &self.landing {
             FoldLanding::Outer => Ok(None),
-            FoldLanding::Against { targets } => {
-                tucked_target(targets, self.fold.letter, choices).map(Some)
-            }
+            FoldLanding::Against { targets } => tucked_target(targets, self.fold.letter).map(Some),
         }
     }
 
@@ -199,7 +197,7 @@ pub(crate) fn placed_analysis(
 ) -> Result<Analysed, Rejection> {
     let asked = Asked::of(parent, op, choices)?;
     let refused = |refused: oristudio_fold::SpatialRefused| Rejection::Refused(refused.into());
-    let tucked = asked.tucked(choices)?;
+    let tucked = asked.tucked()?;
     let (analysis, plane, carried) = if asked.extent.is_whole() {
         let answer = match tucked {
             Some(at) => parent.plane_tuck_analysis(&asked.fold, at),
@@ -240,7 +238,7 @@ pub(crate) fn placed_action(
 ) -> Result<Acted, Rejection> {
     let asked = Asked::of(parent, op, choices)?;
     let refused = |refused: oristudio_fold::SpatialRefused| Rejection::Refused(refused.into());
-    let drawn = match asked.tucked(choices)? {
+    let drawn = match asked.tucked()? {
         Some(at) => parent.plane_tuck_action(&asked.fold, at, seen.into()),
         None => parent.plane_action(&asked.fold, asked.kind, seen.into(), &asked.extent),
     }

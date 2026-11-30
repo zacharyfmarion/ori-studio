@@ -23,7 +23,7 @@ use oristudio_layer_order::LayerOrder;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::complete::{ChoiceCount, CompletionRefusal};
+use crate::complete::{ChoiceCount, CompletionRefusal, Completions, FixedKind, FixedPair};
 use crate::pattern::FaceId;
 use crate::refusal::FoldRefusal;
 use crate::state::State;
@@ -161,6 +161,40 @@ impl WitnessOrder {
             |f| state.face_witness(f),
             |f| state.front_up(f),
         )
+    }
+
+    /// The one order this stored choice replays to (plan D6): its witnesses
+    /// resolved ([`WitnessOrder::resolve`]), its pairs fixed as seeds beside
+    /// `fixed`, and the whole `complete`d. A witness that lands in no face
+    /// or shares one, a conflict, or more than one order means it is
+    /// broken. Flat paper's replay and a plane view's tuck share it.
+    pub(crate) fn replayed_order(
+        &self,
+        face_at: impl Fn(Point) -> Option<FaceId>,
+        front_up: impl Fn(FaceId) -> Option<bool>,
+        fixed: &[FixedPair],
+        complete: impl FnOnce(&[FixedPair]) -> Result<Completions, CompletionRefusal>,
+    ) -> Result<LayerOrder, Broken> {
+        let pairs = self
+            .resolve(face_at, front_up)
+            .map_err(|witness| Broken::Witness { witness })?;
+        let mut all = fixed.to_vec();
+        all.extend(pairs.into_iter().map(|[upper, lower]| FixedPair {
+            upper,
+            lower,
+            kind: FixedKind::Seed,
+        }));
+        let completions = complete(&all).map_err(|refusal| Broken::Completion { refusal })?;
+        if !completions.is_unique() {
+            return Err(Broken::NotUnique {
+                orders: completions.count(),
+            });
+        }
+        completions
+            .order(&vec![0; completions.components().len()])
+            .ok_or(Broken::NotUnique {
+                orders: completions.count(),
+            })
     }
 
     /// The pairs `[upper, lower]`, each witness mapped to the face `face_at`
