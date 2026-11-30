@@ -40,6 +40,9 @@
 //! - such a tuck turned back is swept back by all 180° + 90° it turns:
 //!   with paper hanging below the base in the way, it is refused where it
 //!   meets it, past the op's own 90°;
+//! - the base turned flat against the standing top and tucked against it
+//!   ends on the side of the top flat paper's tuck puts it, whichever side
+//!   of the result is up (the landing plane's up facing either way);
 //! - where a precrease splits the target's layer under the block, a plane
 //!   view offers the tuck as flat paper does, the layer whole over the
 //!   block: on the same layers read as a 3D state each order lands flat
@@ -60,8 +63,9 @@ use oristudio_fold::spatial::{
 };
 use oristudio_fold::{
     CompletionLimits, CompoundRefused, Direction, FoldLanding, FoldParent, FoldPlacementSearch,
-    Normalised, Placement, Side, SpatialFold, SpatialFolded, SpatialParts, SpatialRefusal,
-    SpatialRefused, SpatialState, State, TuckChoices, TuckFold, TuckOutcome, Turn, WitnessOrder,
+    Isometry, Normalised, Placement, Side, SpatialFold, SpatialFolded, SpatialParts,
+    SpatialRefusal, SpatialRefused, SpatialState, State, StateParts, TuckChoices, TuckFold,
+    TuckOutcome, Turn, UpSide, WitnessOrder,
 };
 use spatial_support::*;
 use support::{Point, all, fold, y_eq};
@@ -325,6 +329,30 @@ fn short_of_flat_or_carrying_paper_off_the_plane_there_is_one_order() {
         .err()
         .unwrap_or_else(|| panic!("a tuck against the face it folds landed"));
     assert_eq!(refused.code(), "tuck_target_moves");
+    // The same with the table precreased at x = 0.1, tucked against the
+    // face short of it, which stays and which the block, landing over
+    // x = 0.25 to 0.5, does not reach: what it carries off the plane is
+    // said before the target it misses (`TuckPaper::check_moving`).
+    let precreased = support::precrease(
+        &square(),
+        &all(support::x_eq(0.1), [0.05, 0.5], Direction::Valley),
+    )
+    .state;
+    let strip = SpatialFold::new(
+        [0.99, 0.5],
+        support::x_eq(0.75),
+        Side::Positive,
+        Valley,
+        turn(90.0),
+    );
+    let standing = spatial(
+        folded(FoldParent::Flat(&precreased), &strip, "a strip raised"),
+        "a strip raised",
+    );
+    let refused = fold_against(&standing, &carrying, &[[0.05, 0.5]])
+        .err()
+        .unwrap_or_else(|| panic!("a carried tuck that misses its target landed"));
+    assert_eq!(refused.code(), "tuck_needs_flat_landing");
 
     // The strip folded up, its tip (over y = 0.6 to 0.7) raised to stand at
     // 90°; the strip's top layer beyond y = 0.5 folded down onto the base,
@@ -350,10 +378,60 @@ fn short_of_flat_or_carrying_paper_off_the_plane_there_is_one_order() {
     assert_eq!(refused.code(), "tuck_needs_flat_landing");
 }
 
+/// A tuck's answer as a comparison with flat paper reads it: a landed
+/// state's parts (`text`), with its root's placement apart, `choose` when
+/// several orders fit, or its refusal's code and fixes.
+///
+/// The 3D path reaches the root's isometry through other arithmetic than
+/// flat paper's tuck, so the two can part in the last bits where another
+/// platform's libm rounds differently (`spatial_hand_picked_tucks.rs`'s
+/// `Landing`): every other part must match bit for bit, the isometry's
+/// entries within 1e-12.
+#[derive(Debug)]
+struct Answer {
+    text: String,
+    root: Option<[f64; 6]>,
+}
+
+impl Answer {
+    fn landed(parts: &StateParts) -> Answer {
+        let mut rest = parts.clone();
+        rest.root_isometry = Isometry([0.0; 6]);
+        Answer {
+            text: format!("{rest:?}"),
+            root: Some(parts.root_isometry.0),
+        }
+    }
+
+    fn of(state: &Normalised) -> Answer {
+        match state {
+            Normalised::Flat { state, .. } => Answer::landed(state.parts()),
+            Normalised::Spatial(_) => Answer::other(parts_of(state)),
+        }
+    }
+
+    fn other(text: String) -> Answer {
+        Answer { text, root: None }
+    }
+
+    fn is_landed(&self) -> bool {
+        self.root.is_some() || self.text.starts_with("SpatialParts")
+    }
+}
+
+impl PartialEq for Answer {
+    fn eq(&self, other: &Answer) -> bool {
+        self.text == other.text
+            && match (self.root, other.root) {
+                (Some(a), Some(b)) => a.iter().zip(&b).all(|(a, b)| (a - b).abs() <= 1e-12),
+                (a, b) => a.is_none() && b.is_none(),
+            }
+    }
+}
+
 /// Flat paper's tuck (`State::tuck_fold`) of the plain fold `plain` against
-/// the face at `target`: its landed state's parts, `choose` when several
-/// orders fit, or its refusal's code and fixes.
-fn flat_tuck(flat: &State, plain: &oristudio_fold::PlainFold, target: Point) -> String {
+/// the face at `target`.
+fn flat_tuck(flat: &State, plain: &oristudio_fold::PlainFold, target: Point) -> Answer {
     let tuck = TuckFold {
         line: plain.line,
         side: plain.side,
@@ -363,23 +441,22 @@ fn flat_tuck(flat: &State, plain: &oristudio_fold::PlainFold, target: Point) -> 
         additional_targets: Vec::new(),
     };
     match flat.tuck_fold(&tuck, &TuckChoices::default()) {
-        Ok(TuckOutcome::Landed(folded)) => format!("{:?}", folded.state.parts()),
-        Ok(TuckOutcome::ChooseOrder(_)) => "choose".to_string(),
+        Ok(TuckOutcome::Landed(folded)) => Answer::landed(folded.state.parts()),
+        Ok(TuckOutcome::ChooseOrder(_)) => Answer::other("choose".to_string()),
         Err(CompoundRefused::Refused(refused)) => {
-            format!("{} {:?}", refused.refusal.code(), refused.fixes)
+            Answer::other(format!("{} {:?}", refused.refusal.code(), refused.fixes))
         }
-        Err(CompoundRefused::Broken(broken)) => format!("broken {broken}"),
+        Err(CompoundRefused::Broken(broken)) => Answer::other(format!("broken {broken}")),
     }
 }
 
-/// The 3D tuck of `op` against `target` picked by hand: its landed state's
-/// parts, `choose` when several orders fit, or its refusal's code and fixes.
-fn picked_tuck(parent: &SpatialState, op: &SpatialFold, target: Point) -> String {
+/// The 3D tuck of `op` against `target` picked by hand.
+fn picked_tuck(parent: &SpatialState, op: &SpatialFold, target: Point) -> Answer {
     match fold_against(parent, op, &[target]) {
-        Ok(Some(SpatialTuckOutcome::Landed(folded))) => parts_of(&folded.folded.state),
-        Ok(Some(SpatialTuckOutcome::ChooseOrder(_))) => "choose".to_string(),
+        Ok(Some(SpatialTuckOutcome::Landed(folded))) => Answer::of(&folded.folded.state),
+        Ok(Some(SpatialTuckOutcome::ChooseOrder(_))) => Answer::other("choose".to_string()),
         Ok(None) => panic!("{target:?}: one target lands none"),
-        Err(refused) => format!("{} {:?}", refused.code(), refused.fixes),
+        Err(refused) => Answer::other(format!("{} {:?}", refused.code(), refused.fixes)),
     }
 }
 
@@ -436,7 +513,7 @@ fn a_target_the_fold_moves_is_refused_as_flat_papers_tuck_refuses_it() {
     assert!(refused.fixes.is_empty(), "{:?}", refused.fixes);
     let flat = all(support::x_eq(0.25), [0.1, 0.5], Direction::Valley);
     assert_eq!(
-        flat_tuck(&square(), &flat, [0.5, 0.5]),
+        flat_tuck(&square(), &flat, [0.5, 0.5]).text,
         "tuck_target_moves []"
     );
     // Its search offers the outer landing alone.
@@ -497,7 +574,7 @@ fn a_tuck_against_paper_the_fold_does_not_reach_is_refused_as_on_flat_paper() {
         Direction::Valley,
     );
     assert_eq!(
-        flat_tuck(&strip_folded_up(), &corner, strip),
+        flat_tuck(&strip_folded_up(), &corner, strip).text,
         "tuck_infeasible []"
     );
 }
@@ -520,7 +597,7 @@ fn a_missed_target_offers_the_targets_that_take_the_tuck_as_flat_paper_does() {
     let plain = all(y_eq(0.8), [0.5, 0.9], Direction::Valley);
     // Sheet points: the strip, sheet y < 0.35, lies at 0.7 − y.
     let (rest, end): (Point, Point) = ([0.5, 0.28], [0.5, 0.05]);
-    let flat_answer = flat_tuck(&flat, &plain, rest);
+    let flat_answer = flat_tuck(&flat, &plain, rest).text;
     assert!(
         flat_answer.starts_with("tuck_infeasible"),
         "flat paper: {flat_answer}"
@@ -618,10 +695,10 @@ fn a_target_picked_by_hand_on_flat_paper_read_in_3d_lands_as_flat_papers_tuck() 
                         && support::face(flat, at) == support::face(flat, [0.5, 0.5])
                     {
                         completed += 1;
-                        assert!(ours.starts_with("State"), "{case}: {ours}");
+                        assert!(ours.is_landed(), "{case}: {ours:?}");
                     }
                     assert_eq!(ours, theirs, "{case}: flat paper's answer");
-                    if ours.starts_with("State") {
+                    if ours.is_landed() {
                         landed += 1;
                     } else {
                         refused += 1;
@@ -1075,7 +1152,7 @@ fn a_crease_standing_at_90_set_to_180_has_the_orders_a_flat_parent_offers() {
             base.report.hinges
         );
         assert_eq!(
-            parts_of(&base.state),
+            Answer::of(&base.state),
             flat_tuck(&flat, &plain, [0.5, 0.5]),
             "{case}: flat paper's tuck against the base"
         );
@@ -1121,6 +1198,80 @@ fn a_crease_standing_at_90_set_to_180_has_the_orders_a_flat_parent_offers() {
             .err()
             .unwrap_or_else(|| panic!("{case}: a tuck short of flat landed"));
         assert_eq!(refused.code(), "tuck_needs_full_turn", "{case}");
+    }
+}
+
+/// Whether the base (the sheet point [0.5, 0.5]) lies on the front of the
+/// top ([0.5, 0.9]) in a flat state: the side of the top's paper it is
+/// on, whichever way the state lies.
+fn base_on_the_tops_front(state: &State, case: &str) -> bool {
+    let (base, top) = (
+        support::face(state, [0.5, 0.5]),
+        support::face(state, [0.5, 0.9]),
+    );
+    let above = state
+        .above(base, top)
+        .unwrap_or_else(|| panic!("{case}: the base and the top do not overlap"));
+    let front_up = state
+        .front_up(top)
+        .unwrap_or_else(|| panic!("{case}: no top"));
+    above == front_up
+}
+
+/// A fold that stands set to flat lands its movers in a plane whose up can
+/// face the other way from the up of the plane its tuck reads its sides in
+/// (`PlanePrepared::seeds` turns the placements over then). The base, on
+/// the table, turned about the crease the top stands at to lie flat
+/// against the top, tucked by hand against the top (the face it is hinged
+/// to, so it goes round the other way): with the result's up either side,
+/// the base ends on the top's back for a valley and on its front for a
+/// mountain, as flat paper's tuck of the same crease set from 0° lands it.
+#[test]
+fn a_tuck_landing_in_a_plane_facing_the_other_way_lands_on_flat_papers_side() {
+    for (letter, direction) in [(Valley, Direction::Valley), (Mountain, Direction::Mountain)] {
+        let parent = top_standing(letter, direction);
+        let sign = if letter == Valley { 1 } else { -1 };
+        let (flat, _) = top_creased(direction);
+        let base_moves = all(y_eq(0.8), [0.5, 0.5], direction);
+        let theirs = match flat.tuck_fold(
+            &TuckFold {
+                line: base_moves.line,
+                side: base_moves.side,
+                direction: base_moves.direction,
+                seed: base_moves.seed.clone(),
+                target: [0.5, 0.9],
+                additional_targets: Vec::new(),
+            },
+            &TuckChoices::default(),
+        ) {
+            Ok(TuckOutcome::Landed(folded)) => {
+                base_on_the_tops_front(&folded.state, &format!("{letter:?} flat paper"))
+            }
+            other => panic!("{letter:?}: flat paper's tuck: {other:?}"),
+        };
+        assert_eq!(
+            theirs,
+            letter == Mountain,
+            "{letter:?}: flat paper's base on the top's front"
+        );
+        for up in [UpSide::Front, UpSide::Back] {
+            let case = format!("{letter:?} up {up:?}");
+            let op = FoldParent::Spatial(&parent)
+                .crease_fold([0.5, 0.5], [0.5, 0.8], sign * units(180.0))
+                .unwrap_or_else(|e| panic!("{case}: {e}"))
+                .with_up(up);
+            let landed = against(&parent, &op, &[[0.5, 0.9]], None)
+                .unwrap_or_else(|e| panic!("{case}: refused as {}: {e}", e.code()))
+                .unwrap_or_else(|| panic!("{case}: landed none"));
+            let Normalised::Flat { state, .. } = &landed.state else {
+                panic!("{case}: landed open");
+            };
+            assert_eq!(
+                base_on_the_tops_front(state, &case),
+                theirs,
+                "{case}: the base on the top's front"
+            );
+        }
     }
 }
 
