@@ -14,11 +14,12 @@
 //!   folded flat beside paper of one plane (`super::landing_plane`). Its
 //!   placements are offered as a flat parent offers the same crease's at a
 //!   full turn (#676): the outer landing, then a tuck against each face of
-//!   that plane the flap lands on, placed with its whole flat layer there
-//!   on the side the flap arrives from (`super::arrives_under`: the flap
-//!   goes under the target arriving from that plane's up, over it from
-//!   below). The motion check judges each the way its hinges ended, as
-//!   every tuck.
+//!   that plane the flap lands on, placed as flat paper's compound tuck
+//!   places its block (against the target and every layer that meets it
+//!   there) on the side the flap arrives from (`super::arrives_under`: the
+//!   flap goes under the target arriving from that plane's up, over it
+//!   from below), and completed. The motion check judges each the way its
+//!   hinges ended, as every tuck.
 //! - **The selection** is the seed's material-connected flaps in Π, as on
 //!   flat paper (`State::placement_scope`): every candidate moves exactly
 //!   them. The targets are the faces of the landing plane that stay and
@@ -61,7 +62,9 @@ use oristudio_geometry::convex;
 
 use crate::complete::{ChoiceCount, CompletionLimits};
 use crate::compound::no_order;
-use crate::compound::tuck::{Placed, TuckChoices, TuckSide, Unplaced, land_placed, lands_against};
+use crate::compound::tuck::{
+    Placed, TuckChoices, TuckSide, Unplaced, land_placed, lands_against, offered_targets,
+};
 use crate::fold::closure::{self, MovingSide};
 use crate::fold::layers::Layers;
 use crate::fold::line::{self, Axis};
@@ -842,11 +845,6 @@ fn landed_layers<'p>(
     Ok(PlaneLayers::new(&parent.parts, parent.topology, view))
 }
 
-/// The most other targets a refused tuck tries, and offers, as its fixes:
-/// flat paper's (`crate::compound::tuck`).
-const MAX_FIX_TARGETS_TRIED: usize = 8;
-const MAX_FIX_TARGETS: usize = 3;
-
 /// The fold `op` (on top) tucked in Π against the face at `at`: under it
 /// for a fold toward Π's up, over it away from it. The letter read on the
 /// reference face's front, as the fold reads it, when that face is in Π;
@@ -869,8 +867,9 @@ fn tucked_in_plane<L: Layers>(
 /// The tuck of `op` (on top), a fold that stands set to flat, landing its
 /// movers flat in the parent's plane `landing`, against the face at `at`
 /// there (see `super::tuck`): Π's own closure, as the fold folds on top,
-/// its block placed against the target's whole flat layer there on the
-/// side it arrives from, and completed. Refused as a tuck in Π is: at a
+/// its block placed as flat paper's compound tuck places it (`land_placed`:
+/// against the target and every layer that meets it there) on the side it
+/// arrives from, and completed. Refused as a tuck in Π is: at a
 /// target the fold moves (`tuck_target_moves`, by what it carries off Π:
 /// `tuck_needs_flat_landing`), one the block lands nowhere on and one no
 /// order fits (`tuck_infeasible`), with the targets that take the tuck.
@@ -1026,32 +1025,20 @@ impl LandingTuck {
     }
 
     /// The other targets of the same block whose tuck lands, as a refusal
-    /// offers them: flat paper's rule (`State::tuck_fixes`), the faces of
+    /// offers them: flat paper's rule (`offered_targets`) over the faces of
     /// the landing plane (whose layers are `landed`) that the block lands
-    /// on, those the order relates to the target first, then by position;
-    /// eight tried, three offered, each one landing an order of `prepared`.
+    /// on, each one landing an order of `prepared`.
     fn other_targets<M: Layers>(
         &self,
         landed: &M,
         prepared: &PlanePrepared<'_, '_>,
         limits: &CompletionLimits,
     ) -> Vec<Fix> {
-        let faces = landed.faces();
-        let target = faces[self.target].id;
-        let mut near: Vec<usize> = (0..faces.len())
+        let near: Vec<usize> = (0..landed.faces().len())
             .filter(|&f| f != self.target && self.lands_on(landed, f))
             .collect();
-        near.sort_by_key(|&f| (landed.above(faces[f].id, target).is_none(), f));
-        near.into_iter()
-            .take(MAX_FIX_TARGETS_TRIED)
-            .filter(|&f| lands_against(landed, self.under, prepared, f, limits))
-            .take(MAX_FIX_TARGETS)
-            .filter_map(|f| {
-                Some(Fix::TuckTarget {
-                    face: faces[f].id,
-                    at: convex::centroid(&landed.sheet_polygon(f))?,
-                })
-            })
-            .collect()
+        offered_targets(landed, self.target, near, |&f| {
+            lands_against(landed, self.under, prepared, f, limits)
+        })
     }
 }

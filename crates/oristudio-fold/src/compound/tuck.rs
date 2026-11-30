@@ -1191,9 +1191,8 @@ fn tuck_fixes<P: TuckPaper>(
 ) -> Vec<Fix> {
     let layers = paper.layers();
     let faces = layers.faces();
-    let target_id = faces[target].id;
     let under = tuck.under();
-    let mut near: Vec<usize> = (0..faces.len())
+    let near: Vec<usize> = (0..faces.len())
         .filter(|&f| f != target && tuck.lands_on(layers, moving, f))
         .filter(|&f| {
             tuck.side.pieces[f].is_none()
@@ -1202,13 +1201,29 @@ fn tuck_fixes<P: TuckPaper>(
                     .is_ok_and(|other| other == moving)
         })
         .collect();
+    offered_targets(layers, target, near, |&f| {
+        lands_read(layers, unplaced, &[faces[f].id], under, limits) == Some(true)
+            && paper.verify(tuck, unplaced, f, limits)
+    })
+}
+
+/// The targets a refused tuck against the face at position `target` of
+/// `layers` offers, of `near`, the other faces its block lands on: those
+/// the order relates to T first, then by position; eight tried and three
+/// offered, each one `takes` says takes the tuck, named by a sheet point
+/// inside it.
+pub(crate) fn offered_targets<L: Layers>(
+    layers: &L,
+    target: usize,
+    mut near: Vec<usize>,
+    takes: impl FnMut(&usize) -> bool,
+) -> Vec<Fix> {
+    let faces = layers.faces();
+    let target_id = faces[target].id;
     near.sort_by_key(|&f| (layers.above(faces[f].id, target_id).is_none(), f));
     near.into_iter()
         .take(MAX_FIX_TARGETS_TRIED)
-        .filter(|&f| {
-            lands_read(layers, unplaced, &[faces[f].id], under, limits) == Some(true)
-                && paper.verify(tuck, unplaced, f, limits)
-        })
+        .filter(takes)
         .take(MAX_FIX_TARGETS)
         .filter_map(|f| {
             Some(Fix::TuckTarget {

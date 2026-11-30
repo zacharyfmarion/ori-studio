@@ -537,32 +537,14 @@ impl TuckPrepared for PlanePrepared<'_, '_> {
         limits: &CompletionLimits,
     ) -> Result<Landed, Replay<Failed>> {
         let open = &self.landing.open;
-        let pairs = stored
-            .resolve(
+        let order = stored
+            .replayed_order(
                 |p| open.face_at(p),
                 |f| open.position(f).and_then(|a| open.front_up[a]),
+                &self.fixed,
+                |all| self.complete(all, limits),
             )
-            .map_err(|witness| Replay::Broken(Broken::Witness { witness }))?;
-        let mut all = self.fixed.clone();
-        all.extend(pairs.into_iter().map(|[upper, lower]| FixedPair {
-            upper,
-            lower,
-            kind: FixedKind::Seed,
-        }));
-        let completions = self
-            .complete(&all, limits)
-            .map_err(|refusal| Replay::Broken(Broken::Completion { refusal }))?;
-        let not_unique = || {
-            Replay::Broken(Broken::NotUnique {
-                orders: completions.count(),
-            })
-        };
-        if !completions.is_unique() {
-            return Err(not_unique());
-        }
-        let order = completions
-            .order(&vec![0; completions.components().len()])
-            .ok_or_else(not_unique)?;
+            .map_err(Replay::Broken)?;
         self.land_order(order).map_err(Replay::Refused)
     }
 

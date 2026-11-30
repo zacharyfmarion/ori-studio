@@ -1303,7 +1303,14 @@ impl Landing<'_, '_, '_> {
             let mut placed = placed.build();
             // The completion orders every pair of the plane: those neither
             // carried nor placed by arrival too, as flat paper's compound
-            // tuck lands its whole order.
+            // tuck lands its whole order. A guard: the carry and the
+            // arrival between them order every pair (the movers keep their
+            // placement among themselves, so two of them overlap here only
+            // where they overlapped in the parent, whose order is carried,
+            // and the arrival places every mover against every stayer it
+            // overlaps). It fills what they leave where their overlap tests
+            // part from the problem's at the tolerance; no test reaches it
+            // (#707's review).
             if let Some(tucked) = self.tucked {
                 for (pair, lo_above) in tucked.pairs() {
                     let (Some(lo_above), Some(lo), Some(hi)) = (
