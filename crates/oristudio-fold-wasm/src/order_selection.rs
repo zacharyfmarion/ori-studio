@@ -247,12 +247,12 @@ impl Search {
                 .candidates()
                 .get(index)
                 .map(|c| (c.landing.clone(), c.completion.clone())),
-            // The tuck on a plane's view places its paper in closed form:
-            // no completion.
+            // The tuck on a plane's view completes as flat paper's does:
+            // the order chosen among several, which the step stores.
             Search::Placed { search, .. } => search
                 .candidates()
                 .get(index)
-                .map(|c| (c.landing.clone(), None)),
+                .map(|c| (c.landing.clone(), c.completion.clone())),
         }
     }
 

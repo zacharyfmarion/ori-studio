@@ -644,7 +644,7 @@ pub(crate) fn first(limits: &CompletionLimits) -> CompletionLimits {
 
 /// Whether a search for the first order found one: none when its budget ran
 /// out first, so the answer is undecided rather than no.
-fn decided(completed: Result<Completions, CompletionRefusal>) -> Option<bool> {
+pub(crate) fn decided(completed: Result<Completions, CompletionRefusal>) -> Option<bool> {
     match completed {
         Ok(_) => Some(true),
         Err(CompletionRefusal::BudgetExceeded { .. }) => None,

@@ -51,7 +51,7 @@
 use std::collections::VecDeque;
 
 use oristudio_geometry::{Line, convex};
-use oristudio_layer_order::{EdgeKind, FacePair, Violation};
+use oristudio_layer_order::{ConstraintProblem, EdgeKind, FacePair, LayerOrder, Violation};
 use serde::{Deserialize, Serialize};
 
 use crate::complete::{ChoiceCount, CompletionLimits, CompletionRefusal, Completions};
@@ -61,6 +61,7 @@ use crate::compound::{
     prepare,
 };
 use crate::fold::closure::{MovingSide, moving_side, resolve_seed};
+use crate::fold::layers::Layers;
 use crate::fold::line::{self, Axis, Classified};
 use crate::fold::section::tuck_target_layers;
 use crate::fold::{
@@ -68,7 +69,7 @@ use crate::fold::{
 };
 use crate::index::BoxIndex;
 use crate::numerics::TOL;
-use crate::pattern::FaceId;
+use crate::pattern::{Face, FaceId};
 use crate::refusal::{Fix, FoldRefusal, Refused, Side};
 use crate::state::State;
 use crate::view::Direction;
@@ -280,14 +281,17 @@ enum Reach {
     Face,
 }
 
-/// A tuck's line, moving side and seed on a state, before its target.
-struct Tuck {
-    classified: Classified,
-    side: MovingSide,
-    /// In the model frame.
-    direction: Direction,
+/// A tuck's line, moving side and seed on a state, before its target: on
+/// flat paper, or on one plane of a 3D state (its [`Layers`], see
+/// [`TuckPaper`]).
+pub(crate) struct Tuck {
+    pub(crate) classified: Classified,
+    pub(crate) side: MovingSide,
+    /// In the layers' frame (the model frame, on flat paper): a valley turns
+    /// toward their up.
+    pub(crate) direction: Direction,
     /// Seed face positions.
-    seed: Vec<usize>,
+    pub(crate) seed: Vec<usize>,
     /// Per face position, its moving piece's box (an empty box for none).
     boxes: Vec<[f64; 4]>,
     index: BoxIndex,
@@ -298,14 +302,45 @@ struct Tuck {
 }
 
 impl Tuck {
-    fn placement(&self) -> TuckSide {
+    /// The tuck along `classified` on `layers`, moving `direction` from
+    /// what `seed` names: its moving side, seed and target layers. Refused
+    /// as a fold's moving side and seed are.
+    pub(crate) fn new<L: Layers>(
+        layers: &L,
+        classified: Classified,
+        direction: Direction,
+        seed: &ResolvedSeed,
+    ) -> Result<Tuck, Refused> {
+        let side = moving_side(layers, &classified)?;
+        let seed = resolve_seed(layers, &side.pieces, direction, seed, &classified.axis)?;
+        let boxes: Vec<[f64; 4]> = side
+            .pieces
+            .iter()
+            .map(|p| convex::bounding_box(p.as_deref().unwrap_or(&[])))
+            .collect();
+        let index = BoxIndex::new(boxes.clone());
+        // The seed's flaps fold: their F crease with T, if any, is the fold
+        // itself, so T's layer stops at them.
+        let layer = tuck_target_layers(layers, &side.flap_of, &seed);
+        Ok(Tuck {
+            classified,
+            side,
+            direction,
+            seed,
+            boxes,
+            index,
+            layer,
+        })
+    }
+
+    pub(crate) fn placement(&self) -> TuckSide {
         match self.direction {
             Direction::Valley => TuckSide::Under,
             Direction::Mountain => TuckSide::Over,
         }
     }
 
-    fn under(&self) -> bool {
+    pub(crate) fn under(&self) -> bool {
         self.placement() == TuckSide::Under
     }
 
@@ -322,9 +357,9 @@ impl Tuck {
     /// position (see the module docs), a layer's relation to T read where
     /// `reach` says. Refused when everything would move, or a target's layer
     /// would.
-    fn closure(
+    fn closure<L: Layers>(
         &self,
-        state: &State,
+        state: &L,
         targets: &[usize],
         reach: Reach,
     ) -> Result<Vec<bool>, Refused> {
@@ -346,9 +381,9 @@ impl Tuck {
                 self.side.pieces[c].as_ref().is_none_or(|piece| {
                     let meets: &[Point] = match reach {
                         Reach::Piece => piece,
-                        Reach::Face => &state.geometry().images[c],
+                        Reach::Face => &state.images()[c],
                     };
-                    convex::penetration(meets, &state.geometry().images[t]) <= TOL
+                    convex::penetration(meets, &state.images()[t]) <= TOL
                         || state.above(faces[c].id, faces[t].id) == Some(!under)
                 })
             })
@@ -478,14 +513,15 @@ impl Tuck {
         orders.count().exact.then_some(orders)
     }
 
-    /// Whether the face at position `f` stays whole and the block, landed,
-    /// lies over it somewhere: a layer it could be tucked against.
-    fn lands_on(&self, state: &State, moving: &[bool], f: usize) -> bool {
-        if moving[f] {
+    /// Whether the face at position `f` of `state` stays whole and the
+    /// block, landed, lies over it somewhere: a layer it could be tucked
+    /// against.
+    pub(crate) fn lands_on<L: Layers>(&self, state: &L, moving: &[bool], f: usize) -> bool {
+        if moving[f] || !state.contains(f) {
             return false;
         }
         let reflection = self.classified.axis.reflection();
-        let image = &state.geometry().images[f];
+        let image = &state.images()[f];
         (0..moving.len()).filter(|&m| moving[m]).any(|m| {
             self.side.pieces[m].as_ref().is_some_and(|piece| {
                 let landed: Vec<Point> = piece.iter().rev().map(|&p| reflection.apply(p)).collect();
@@ -509,22 +545,210 @@ enum Reading {
     Local,
 }
 
+// ---------------------------------------------------------------------------
+// The seam a tuck lands through (`implementation-plans/fold-3d-folds.md`,
+// "Tucks and the order chooser"): the closure, the placements, the
+// completion and the diagnosis below run on any paper the tuck reads as
+// `Layers`, and land through that paper's own landing. Flat paper lands
+// through the compound pipeline ([`Prepared`]); one plane of a 3D state
+// (`crate::spatial`'s plane view) through the 3D fold's landing, so a tuck
+// on a 3D parent completes as flat paper's does.
+
+/// The paper a tuck is made on, and how a block lands on it (see above).
+pub(crate) trait TuckPaper {
+    /// The paper as the closure, the targets and the placements read it:
+    /// a flat state, or the plane the tuck is made in.
+    type Layers: Layers;
+    /// A block landed but for its order.
+    type Prepared: TuckPrepared;
+
+    fn layers(&self) -> &Self::Layers;
+
+    /// What a moving set needs beside what the closure says: nothing on
+    /// flat paper; on a plane view, that it carries no paper off the plane.
+    fn check_moving(&self, tuck: &Tuck, moving: &[bool]) -> Result<(), Refusal<Self>>;
+
+    /// The block `moving` landed but for its order: the compound pipeline's
+    /// steps 2–7 on flat paper, the 3D fold's split, turn and landing up to
+    /// the order on a plane view.
+    fn prepare(&self, tuck: &Tuck, moving: &[bool]) -> Result<Self::Prepared, Refusal<Self>>;
+
+    /// The faces a landing's refusal traces its conflict to, when it says
+    /// that the order the completion gave is none the paper takes: a tuck
+    /// no order fits. None on flat paper, whose completion is the paper's
+    /// own order.
+    fn no_order_fits(&self, refusal: &Refusal<Self>) -> Option<Vec<FaceId>>;
+
+    /// Whether a landing the paper refuses offers the targets that take the
+    /// tuck, beside its own refusal (a 3D fold's motion, say).
+    fn offers_targets(&self) -> bool;
+
+    /// Whether the tuck of `moving` against the face at position `f`, which
+    /// the completion admits, lands on this paper: a target a refusal
+    /// offers must. Always on flat paper, whose completion is its landing.
+    fn verify(
+        &self,
+        tuck: &Tuck,
+        unplaced: &Self::Prepared,
+        f: usize,
+        limits: &CompletionLimits,
+    ) -> bool;
+}
+
+/// What a paper's landing refuses with.
+pub(crate) type Refusal<P> = <<P as TuckPaper>::Prepared as TuckPrepared>::Refusal;
+
+/// A tuck's block landed but for its order: what its placements and its
+/// completion read, and what lands an order.
+pub(crate) trait TuckPrepared: Clone {
+    /// A landed tuck.
+    type Folded;
+    type Refusal: From<FoldRefusal>;
+
+    /// The landed faces, in id order: what every position below names.
+    fn landed_faces(&self) -> &[Face];
+
+    /// Per landed position, its image in the frame the order is read in;
+    /// empty for a face off the paper the block lands on.
+    fn landed_images(&self) -> &[Vec<Point>];
+
+    /// Per landed position, its block; none for a face that stays.
+    fn landed_blocks(&self) -> &[Option<usize>];
+
+    /// The layer-order problem the block lands in.
+    fn order_problem(&self) -> &ConstraintProblem;
+
+    /// Fix `pairs`, `[upper, lower]` as the parent's paper reads its up,
+    /// beside what is carried: seeds in every completion and replay.
+    fn add_placements(&mut self, pairs: Vec<[FaceId; 2]>);
+
+    /// Whether the same block placed by `pairs` in place of every placement
+    /// it has has an order; none when the budget ran out first.
+    fn lands_placed_by(&self, pairs: Vec<[FaceId; 2]>, limits: &CompletionLimits) -> Option<bool>;
+
+    /// Whether some order fits what is fixed; none when the budget ran out.
+    fn first_landing(&self, limits: &CompletionLimits) -> Option<bool>;
+
+    /// Every order what is fixed allows.
+    fn all_orders(&self, limits: &CompletionLimits) -> Result<Completions, CompletionRefusal>;
+
+    /// A stored choice replayed: its pairs fixed, exactly one order, landed.
+    fn replay_stored(
+        &self,
+        stored: &WitnessOrder,
+        limits: &CompletionLimits,
+    ) -> Result<Self::Folded, Replay<Self::Refusal>>;
+
+    /// The block landed in `order`, a whole order of the problem.
+    fn land_order(&self, order: LayerOrder) -> Result<Self::Folded, Self::Refusal>;
+}
+
+/// Why a stored choice did not land again.
+pub(crate) enum Replay<R> {
+    /// It no longer resolves.
+    Broken(Broken),
+    /// It resolves to an order the paper's landing refuses: a plane view's
+    /// (`crate::spatial`, which the `kernel` feature builds); flat paper's
+    /// gate refusal is its replay's `Broken::Gate`.
+    #[cfg_attr(not(feature = "kernel"), allow(dead_code))]
+    Refused(R),
+}
+
+/// Flat paper: its own layers, landing through the compound pipeline.
+impl TuckPaper for State {
+    type Layers = State;
+    type Prepared = Prepared;
+
+    fn layers(&self) -> &State {
+        self
+    }
+
+    fn check_moving(&self, _: &Tuck, _: &[bool]) -> Result<(), FoldRefusal> {
+        Ok(())
+    }
+
+    fn prepare(&self, tuck: &Tuck, moving: &[bool]) -> Result<Prepared, FoldRefusal> {
+        tuck.prepare(self, moving)
+    }
+
+    fn no_order_fits(&self, _: &FoldRefusal) -> Option<Vec<FaceId>> {
+        None
+    }
+
+    fn offers_targets(&self) -> bool {
+        false
+    }
+
+    fn verify(&self, _: &Tuck, _: &Prepared, _: usize, _: &CompletionLimits) -> bool {
+        true
+    }
+}
+
+impl TuckPrepared for Prepared {
+    type Folded = CompoundFolded;
+    type Refusal = FoldRefusal;
+
+    fn landed_faces(&self) -> &[Face] {
+        &self.unordered().parts().faces
+    }
+
+    fn landed_images(&self) -> &[Vec<Point>] {
+        &self.unordered().geometry().images
+    }
+
+    fn landed_blocks(&self) -> &[Option<usize>] {
+        self.blocks_of()
+    }
+
+    fn order_problem(&self) -> &ConstraintProblem {
+        self.unordered().problem()
+    }
+
+    fn add_placements(&mut self, pairs: Vec<[FaceId; 2]>) {
+        self.place(pairs);
+    }
+
+    fn lands_placed_by(&self, pairs: Vec<[FaceId; 2]>, limits: &CompletionLimits) -> Option<bool> {
+        self.lands_placed(pairs, limits)
+    }
+
+    fn first_landing(&self, limits: &CompletionLimits) -> Option<bool> {
+        self.landing(limits)
+    }
+
+    fn all_orders(&self, limits: &CompletionLimits) -> Result<Completions, CompletionRefusal> {
+        self.complete(&[], limits)
+    }
+
+    fn replay_stored(
+        &self,
+        stored: &WitnessOrder,
+        limits: &CompletionLimits,
+    ) -> Result<CompoundFolded, Replay<FoldRefusal>> {
+        self.replay(stored, limits).map_err(Replay::Broken)
+    }
+
+    fn land_order(&self, order: LayerOrder) -> Result<CompoundFolded, FoldRefusal> {
+        self.land(order)
+    }
+}
+
 /// The placements of a tuck against `target` (see the module docs), each as
 /// `[upper, lower]` over the landed faces of `prepared`: the block against
 /// T, and against every layer that meets T, by which side of T it is on, as
-/// `reading` reads where they meet.
-fn placements(
-    state: &State,
-    prepared: &Prepared,
+/// `reading` reads where they meet. `state` is the paper the tuck is made
+/// on, whose order says which side of T a layer is on.
+fn placements<L: Layers, Q: TuckPrepared>(
+    state: &L,
+    prepared: &Q,
     target: FaceId,
     under: bool,
     reading: Reading,
 ) -> Vec<[FaceId; 2]> {
-    let unordered = prepared.unordered();
-    let landed = &unordered.parts().faces;
-    let images = &unordered.geometry().images;
-    let blocks = prepared.blocks_of();
-    let problem = unordered.problem();
+    let landed = prepared.landed_faces();
+    let images = prepared.landed_images();
+    let blocks = prepared.landed_blocks();
+    let problem = prepared.order_problem();
     let position = |id: FaceId| landed.binary_search_by_key(&id, |f| f.id).ok();
     let at_target = position(target);
     // Whether the block's face at `a` and the layer at `b` overlap over T.
@@ -539,7 +763,7 @@ fn placements(
     // score split; either way it stands where that parent face stood.
     let parent_of = |at: usize| {
         let face = &landed[at];
-        if state.face(face.id).is_some() {
+        if state.face_position(face.id).is_some() {
             face.id
         } else {
             face.parent.unwrap_or(face.id)
@@ -580,9 +804,9 @@ fn placements(
 
 /// The placements of a tuck against every one of `targets`, as `reading`
 /// reads them.
-fn placements_all(
-    state: &State,
-    prepared: &Prepared,
+fn placements_all<L: Layers, Q: TuckPrepared>(
+    state: &L,
+    prepared: &Q,
     targets: &[FaceId],
     under: bool,
     reading: Reading,
@@ -596,53 +820,60 @@ fn placements_all(
 /// Whether the block of `prepared` lands against every one of `targets` in
 /// some order, read strictly or, where that lands in none, locally; none
 /// when the budget ran out first.
-fn lands_read(
-    state: &State,
-    prepared: &Prepared,
+fn lands_read<L: Layers, Q: TuckPrepared>(
+    state: &L,
+    prepared: &Q,
     targets: &[FaceId],
     under: bool,
     limits: &CompletionLimits,
 ) -> Option<bool> {
     let strict = placements_all(state, prepared, targets, under, Reading::Strict);
-    match prepared.lands_placed(strict, limits) {
+    match prepared.lands_placed_by(strict, limits) {
         Some(false) => {
             let local = placements_all(state, prepared, targets, under, Reading::Local);
-            prepared.lands_placed(local, limits)
+            prepared.lands_placed_by(local, limits)
         }
         decided => decided,
     }
 }
 
-/// A tuck placed against its targets: replayed, unique, or a choice.
-enum Placed {
-    Replayed(CompoundFolded, WitnessOrder),
-    Unique(CompoundFolded),
-    Choose(Box<Pending>),
+/// A tuck placed against its targets: replayed, unique, or a choice among
+/// the orders the completion leaves, each landed by
+/// [`TuckPrepared::land_order`] on the placed block.
+pub(crate) enum Placed<Q: TuckPrepared> {
+    Replayed(Q::Folded, WitnessOrder),
+    Unique(Q::Folded),
+    Choose(Box<Q>, Completions),
 }
 
-impl Placed {
+impl Placed<Prepared> {
     fn outcome(self, context: Context) -> Result<TuckOutcome, CompoundRefused> {
         Ok(match self {
             Placed::Replayed(folded, stored) => {
                 TuckOutcome::Landed(Box::new(context.report(folded, Some(stored))))
             }
             Placed::Unique(folded) => TuckOutcome::Landed(Box::new(context.report(folded, None))),
-            Placed::Choose(pending) => TuckOutcome::ChooseOrder(Box::new(TuckChoice {
-                pending: *pending,
-                context,
-            })),
+            Placed::Choose(prepared, completions) => {
+                TuckOutcome::ChooseOrder(Box::new(TuckChoice {
+                    pending: Pending {
+                        prepared: *prepared,
+                        completions,
+                    },
+                    context,
+                }))
+            }
         })
     }
 }
 
 /// Why a tuck placed against its targets did not land.
-enum Unplaced {
+pub(crate) enum Unplaced<R> {
     /// Its stored choice no longer resolves.
     Broken(Broken),
     /// No order fits either reading.
     NoOrder(CompletionRefusal),
     /// The order chosen did not land.
-    Fold(FoldRefusal),
+    Fold(R),
 }
 
 /// The tuck `unplaced` placed against `targets` and landed: its stored
@@ -650,38 +881,41 @@ enum Unplaced {
 /// strictly first; only where that reading has no order at all are they read
 /// locally ([`Reading::Local`]), so every tuck that landed before lands as
 /// it did, and a stored choice a strict reading breaks stays broken.
-fn land_placed(
-    state: &State,
-    unplaced: &Prepared,
+pub(crate) fn land_placed<L: Layers, Q: TuckPrepared>(
+    state: &L,
+    unplaced: &Q,
     targets: &[FaceId],
     under: bool,
     choices: &TuckChoices,
     limits: &CompletionLimits,
-) -> Result<Placed, Unplaced> {
+) -> Result<Placed<Q>, Unplaced<Q::Refusal>> {
     let place = |reading: Reading| {
         let mut prepared = unplaced.clone();
-        prepared.place(placements_all(state, unplaced, targets, under, reading));
+        prepared.add_placements(placements_all(state, unplaced, targets, under, reading));
         prepared
     };
     let strict = place(Reading::Strict);
     if let Some(stored) = &choices.order {
-        return match strict.replay(stored, limits) {
+        return match strict.replay_stored(stored, limits) {
             Ok(folded) => Ok(Placed::Replayed(folded, stored.clone())),
-            Err(broken) if strict.landing(limits) == Some(false) => place(Reading::Local)
-                .replay(stored, limits)
-                .map(|folded| Placed::Replayed(folded, stored.clone()))
-                .map_err(|_| Unplaced::Broken(broken)),
-            Err(broken) => Err(Unplaced::Broken(broken)),
+            Err(Replay::Broken(broken)) if strict.first_landing(limits) == Some(false) => {
+                place(Reading::Local)
+                    .replay_stored(stored, limits)
+                    .map(|folded| Placed::Replayed(folded, stored.clone()))
+                    .map_err(|_| Unplaced::Broken(broken))
+            }
+            Err(Replay::Broken(broken)) => Err(Unplaced::Broken(broken)),
+            Err(Replay::Refused(refusal)) => Err(Unplaced::Fold(refusal)),
         };
     }
-    let (prepared, completions) = match strict.complete(&[], limits) {
+    let (prepared, completions) = match strict.all_orders(limits) {
         Ok(completions) => (strict, completions),
         Err(refusal @ CompletionRefusal::BudgetExceeded { .. }) => {
             return Err(Unplaced::NoOrder(refusal));
         }
         Err(refusal) => {
             let local = place(Reading::Local);
-            match local.complete(&[], limits) {
+            match local.all_orders(limits) {
                 Ok(completions) => (local, completions),
                 Err(_) => return Err(Unplaced::NoOrder(refusal)),
             }
@@ -691,17 +925,322 @@ fn land_placed(
         let order = completions
             .order(&vec![0; completions.components().len()])
             .ok_or_else(|| {
-                Unplaced::Fold(FoldRefusal::Internal {
-                    message: "a unique completion has no order".to_string(),
-                })
+                Unplaced::Fold(
+                    FoldRefusal::Internal {
+                        message: "a unique completion has no order".to_string(),
+                    }
+                    .into(),
+                )
             })?;
-        let folded = prepared.land(order).map_err(Unplaced::Fold)?;
+        let folded = prepared.land_order(order).map_err(Unplaced::Fold)?;
         return Ok(Placed::Unique(folded));
     }
-    Ok(Placed::Choose(Box::new(Pending {
-        prepared,
-        completions,
-    })))
+    Ok(Placed::Choose(Box::new(prepared), completions))
+}
+
+/// Why a tuck did not land ([`tuck_placed`]).
+pub(crate) enum TuckFailed<R> {
+    /// Refused as flat paper's tuck refuses it, with flat paper's fixes:
+    /// what its closure says, a block landing nowhere on a target, no order
+    /// fitting.
+    Refused(Refused),
+    /// The paper's own landing refused it (its check of what moves, its
+    /// preparation, the order the completion gave), with the targets that
+    /// take the tuck where the paper offers them
+    /// ([`TuckPaper::offers_targets`]; none on flat paper, so only a plane
+    /// view, which the `kernel` feature builds, reads them).
+    Landing {
+        refusal: R,
+        #[cfg_attr(not(feature = "kernel"), allow(dead_code))]
+        fixes: Vec<Fix>,
+    },
+    /// A stored choice no longer resolves.
+    Broken(Broken),
+}
+
+/// What [`tuck_placed`] answers: what moves, per face position, and the
+/// tuck placed; or why it did not land.
+pub(crate) type TuckPlaced<P> =
+    Result<(Vec<bool>, Placed<<P as TuckPaper>::Prepared>), TuckFailed<Refusal<P>>>;
+
+/// A tuck landed or placed against the faces at positions `targets` of
+/// `paper`'s layers (flat paper's `State::tuck_fold`, the steps of the
+/// module docs, on any [`TuckPaper`]): what it moves, per face position,
+/// and its stored choice replayed, its one order landed, or the orders to
+/// choose from. Refused naming T and the faces a conflict traces to when no
+/// order fits, naming none when the block lands nowhere on T, each with the
+/// targets near T that take the tuck when `diagnose` says so. Search trials
+/// do not diagnose.
+pub(crate) fn tuck_placed<P: TuckPaper>(
+    paper: &P,
+    tuck: &Tuck,
+    targets: &[usize],
+    choices: &TuckChoices,
+    limits: &CompletionLimits,
+    diagnose: bool,
+) -> TuckPlaced<P> {
+    let layers = paper.layers();
+    let faces = layers.faces();
+    let target = targets[0];
+    let target_id = faces[target].id;
+    let moving = tuck_moving(paper, tuck, targets, limits).map_err(TuckFailed::Refused)?;
+    paper
+        .check_moving(tuck, &moving)
+        .map_err(|refusal| TuckFailed::Landing {
+            refusal,
+            fixes: Vec::new(),
+        })?;
+    for &t in targets {
+        if !tuck.lands_on(layers, &moving, t) {
+            let mut problem = if diagnose {
+                tuck_missed(paper, tuck, &moving, t, limits)
+            } else {
+                FoldRefusal::TuckInfeasible {
+                    target: target_id,
+                    placement: tuck.placement(),
+                    faces: Vec::new(),
+                }
+                .into()
+            };
+            // Single-target alternatives do not establish that every retained
+            // target can still take the tuck. Never offer an unverified fix.
+            if targets.len() > 1 {
+                problem.fixes.clear();
+            }
+            return Err(TuckFailed::Refused(problem));
+        }
+    }
+    let under = tuck.under();
+    let unplaced = paper
+        .prepare(tuck, &moving)
+        .map_err(|refusal| TuckFailed::Landing {
+            refusal,
+            fixes: Vec::new(),
+        })?;
+    let ids: Vec<FaceId> = targets.iter().map(|&t| faces[t].id).collect();
+    match land_placed(layers, &unplaced, &ids, under, choices, limits) {
+        Ok(placed) => Ok((moving, placed)),
+        Err(Unplaced::Broken(broken)) => Err(TuckFailed::Broken(broken)),
+        Err(Unplaced::Fold(refusal)) => {
+            if diagnose && let Some(faces) = paper.no_order_fits(&refusal) {
+                let mut problem = Refused {
+                    refusal: FoldRefusal::TuckInfeasible {
+                        target: target_id,
+                        placement: tuck.placement(),
+                        faces,
+                    },
+                    fixes: tuck_fixes(paper, tuck, &moving, &unplaced, target, limits),
+                };
+                if targets.len() > 1 {
+                    problem.fixes.clear();
+                }
+                return Err(TuckFailed::Refused(problem));
+            }
+            let fixes = if diagnose && paper.offers_targets() && targets.len() == 1 {
+                tuck_fixes(paper, tuck, &moving, &unplaced, target, limits)
+            } else {
+                Vec::new()
+            };
+            Err(TuckFailed::Landing { refusal, fixes })
+        }
+        Err(Unplaced::NoOrder(refusal)) => {
+            if !diagnose {
+                return Err(TuckFailed::Refused(no_order(refusal).into()));
+            }
+            let mut problem = diagnose_tuck(
+                paper,
+                tuck,
+                &moving,
+                &unplaced,
+                target,
+                no_order(refusal),
+                limits,
+            );
+            if targets.len() > 1 {
+                problem.fixes.clear();
+            }
+            Err(TuckFailed::Refused(problem))
+        }
+    }
+}
+
+/// The faces a tuck against the faces at positions `targets` moves, per
+/// face position: its closure read by the layers' pieces on the moving side
+/// ([`Reach::Piece`]), unless that tuck would move T or lands in no order
+/// and the closure read by whole faces ([`Reach::Face`]) lands. The two
+/// differ only by layers that cross ℓ and lie beyond T; when they agree, or
+/// the first lands (or is undecided within `limits`), it is the first, so
+/// every tuck that landed before moves what it did.
+pub(crate) fn tuck_moving<P: TuckPaper>(
+    paper: &P,
+    tuck: &Tuck,
+    targets: &[usize],
+    limits: &CompletionLimits,
+) -> Result<Vec<bool>, Refused> {
+    let by_piece = tuck.closure(paper.layers(), targets, Reach::Piece);
+    tuck_moving_given(paper, tuck, targets, by_piece, limits)
+}
+
+/// [`tuck_moving`], the closure read by pieces given.
+fn tuck_moving_given<P: TuckPaper>(
+    paper: &P,
+    tuck: &Tuck,
+    targets: &[usize],
+    by_piece: Result<Vec<bool>, Refused>,
+    limits: &CompletionLimits,
+) -> Result<Vec<bool>, Refused> {
+    let Ok(by_face) = tuck.closure(paper.layers(), targets, Reach::Face) else {
+        return by_piece;
+    };
+    if let Ok(moving) = &by_piece
+        && (*moving == by_face || tuck_lands(paper, tuck, moving, targets, limits) != Some(false))
+    {
+        return by_piece;
+    }
+    if tuck_lands(paper, tuck, &by_face, targets, limits) == Some(true) {
+        Ok(by_face)
+    } else {
+        by_piece
+    }
+}
+
+/// Whether the block `moving` lands on every face at positions `targets`
+/// and some order puts it against all of them; none when the budget ran
+/// out first.
+fn tuck_lands<P: TuckPaper>(
+    paper: &P,
+    tuck: &Tuck,
+    moving: &[bool],
+    targets: &[usize],
+    limits: &CompletionLimits,
+) -> Option<bool> {
+    let layers = paper.layers();
+    if !targets.iter().all(|&t| tuck.lands_on(layers, moving, t)) {
+        return Some(false);
+    }
+    let Ok(prepared) = paper.prepare(tuck, moving) else {
+        return Some(false);
+    };
+    // Strict only: which closure a tuck moves is decided as it always
+    // was, so every tuck that landed before moves what it did.
+    let ids: Vec<FaceId> = targets.iter().map(|&t| layers.faces()[t].id).collect();
+    let pairs = placements_all(layers, &prepared, &ids, tuck.under(), Reading::Strict);
+    prepared.lands_placed_by(pairs, limits)
+}
+
+/// A tuck against the face at `target` that no order fits: refused naming
+/// T and the faces the conflict traces to, offering the targets near T that
+/// the same moving set takes — the layers that meet T first.
+fn diagnose_tuck<P: TuckPaper>(
+    paper: &P,
+    tuck: &Tuck,
+    moving: &[bool],
+    unplaced: &P::Prepared,
+    target: usize,
+    refusal: FoldRefusal,
+    limits: &CompletionLimits,
+) -> Refused {
+    let FoldRefusal::NoOrder { faces } = refusal else {
+        return refusal.into();
+    };
+    Refused {
+        refusal: FoldRefusal::TuckInfeasible {
+            target: paper.layers().faces()[target].id,
+            placement: tuck.placement(),
+            faces,
+        },
+        fixes: tuck_fixes(paper, tuck, moving, unplaced, target, limits),
+    }
+}
+
+/// A tuck against the face at `target` that its block lands nowhere on:
+/// no placement names T, so a completion would land the plain fold and
+/// call it a tuck. Refused as a tuck no order fits, naming no conflict,
+/// with the targets near T that the same moving set takes.
+fn tuck_missed<P: TuckPaper>(
+    paper: &P,
+    tuck: &Tuck,
+    moving: &[bool],
+    target: usize,
+    limits: &CompletionLimits,
+) -> Refused {
+    let fixes = match paper.prepare(tuck, moving) {
+        Ok(unplaced) => tuck_fixes(paper, tuck, moving, &unplaced, target, limits),
+        Err(_) => Vec::new(),
+    };
+    Refused {
+        refusal: FoldRefusal::TuckInfeasible {
+            target: paper.layers().faces()[target].id,
+            placement: tuck.placement(),
+            faces: Vec::new(),
+        },
+        fixes,
+    }
+}
+
+/// The targets near the face at `target` that the same moving set takes,
+/// as a refusal offers them: the layers that meet T first, eight tried and
+/// three offered, each one the paper lands ([`TuckPaper::verify`]).
+fn tuck_fixes<P: TuckPaper>(
+    paper: &P,
+    tuck: &Tuck,
+    moving: &[bool],
+    unplaced: &P::Prepared,
+    target: usize,
+    limits: &CompletionLimits,
+) -> Vec<Fix> {
+    let layers = paper.layers();
+    let faces = layers.faces();
+    let target_id = faces[target].id;
+    let under = tuck.under();
+    let mut near: Vec<usize> = (0..faces.len())
+        .filter(|&f| f != target && tuck.lands_on(layers, moving, f))
+        .filter(|&f| {
+            tuck.side.pieces[f].is_none()
+                || tuck
+                    .closure(layers, &[f], Reach::Piece)
+                    .is_ok_and(|other| other == moving)
+        })
+        .collect();
+    near.sort_by_key(|&f| (layers.above(faces[f].id, target_id).is_none(), f));
+    near.into_iter()
+        .take(MAX_FIX_TARGETS_TRIED)
+        .filter(|&f| {
+            lands_read(layers, unplaced, &[faces[f].id], under, limits) == Some(true)
+                && paper.verify(tuck, unplaced, f, limits)
+        })
+        .take(MAX_FIX_TARGETS)
+        .filter_map(|f| {
+            Some(Fix::TuckTarget {
+                face: faces[f].id,
+                at: convex::centroid(&layers.sheet_polygon(f))?,
+            })
+        })
+        .collect()
+}
+
+/// Whether the tuck of the block `unplaced` against the face at position
+/// `f` of `layers` (under it or over it, as `under` says) lands an order:
+/// the one its completion leaves, or the first of several (a target's fix,
+/// on a paper whose landing can refuse an order its completion admits: a
+/// plane view's, which the `kernel` feature builds).
+#[cfg_attr(not(feature = "kernel"), allow(dead_code))]
+pub(crate) fn lands_against<L: Layers, Q: TuckPrepared>(
+    layers: &L,
+    under: bool,
+    unplaced: &Q,
+    f: usize,
+    limits: &CompletionLimits,
+) -> bool {
+    let id = layers.faces()[f].id;
+    let choices = TuckChoices::default();
+    match land_placed(layers, unplaced, &[id], under, &choices, limits) {
+        Ok(Placed::Unique(_) | Placed::Replayed(..)) => true,
+        Ok(Placed::Choose(prepared, completions)) => completions
+            .order(&vec![0; completions.components().len()])
+            .is_some_and(|order| prepared.land_order(order).is_ok()),
+        Err(_) => false,
+    }
 }
 
 impl State {
@@ -741,7 +1280,7 @@ impl State {
             } else {
                 Ok(open.clone())
             };
-            let Ok(moving) = self.tuck_moving_given(&tuck, &[f], by_piece, limits) else {
+            let Ok(moving) = tuck_moving_given(self, &tuck, &[f], by_piece, limits) else {
                 continue;
             };
             if !tuck.lands_on(self, &moving, f) {
@@ -847,125 +1386,20 @@ impl State {
         let targets = self
             .tuck_target_positions(op)
             .map_err(|r| refused(r.into()))?;
-        let target = targets[0];
-        let target_id = self.faces()[target].id;
-        let moving = self.tuck_moving(&tuck, &targets, limits).map_err(refused)?;
-        for &target in &targets {
-            if !tuck.lands_on(self, &moving, target) {
-                let mut problem = if diagnose {
-                    self.tuck_missed(&tuck, &moving, target, limits)
-                } else {
-                    FoldRefusal::TuckInfeasible {
-                        target: target_id,
-                        placement: tuck.placement(),
-                        faces: Vec::new(),
-                    }
-                    .into()
-                };
-                // Single-target alternatives do not establish that every retained
-                // target can still take the tuck. Never offer an unverified fix.
-                if targets.len() > 1 {
-                    problem.fixes.clear();
-                }
-                return Err(refused(problem));
-            }
-        }
-        let under = tuck.under();
-        let unplaced = tuck.prepare(self, &moving).map_err(|r| refused(r.into()))?;
         let context = Context {
             line: tuck.line(),
             side: tuck.side(),
             snap: tuck.classified.snap,
             direction: tuck.direction,
             placement: tuck.placement(),
-            target: target_id,
+            target: self.faces()[targets[0]].id,
         };
-        let ids: Vec<FaceId> = targets.iter().map(|&t| self.faces()[t].id).collect();
-        match land_placed(self, &unplaced, &ids, under, choices, limits) {
-            Ok(placed) => placed.outcome(context),
-            Err(Unplaced::Broken(broken)) => Err(CompoundRefused::Broken(broken)),
-            Err(Unplaced::Fold(refusal)) => Err(refused(refusal.into())),
-            Err(Unplaced::NoOrder(refusal)) => {
-                if !diagnose {
-                    return Err(refused(no_order(refusal).into()));
-                }
-                let mut problem = self.diagnose_tuck(
-                    &tuck,
-                    &moving,
-                    &unplaced,
-                    target,
-                    no_order(refusal),
-                    limits,
-                );
-                if targets.len() > 1 {
-                    problem.fixes.clear();
-                }
-                Err(refused(problem))
-            }
+        match tuck_placed(self, &tuck, &targets, choices, limits, diagnose) {
+            Ok((_, placed)) => placed.outcome(context),
+            Err(TuckFailed::Refused(problem)) => Err(refused(problem)),
+            Err(TuckFailed::Landing { refusal, .. }) => Err(refused(refusal.into())),
+            Err(TuckFailed::Broken(broken)) => Err(CompoundRefused::Broken(broken)),
         }
-    }
-
-    /// The faces a tuck against the faces at positions `targets` moves, per
-    /// face position: its closure read by the layers' pieces on the moving
-    /// side ([`Reach::Piece`]), unless that tuck would move T or lands in no
-    /// order and the closure read by whole faces ([`Reach::Face`]) lands.
-    /// The two differ only by layers that cross ℓ and lie beyond T; when
-    /// they agree, or the first lands (or is undecided within `limits`), it
-    /// is the first, so every tuck that landed before moves what it did.
-    fn tuck_moving(
-        &self,
-        tuck: &Tuck,
-        targets: &[usize],
-        limits: &CompletionLimits,
-    ) -> Result<Vec<bool>, Refused> {
-        let by_piece = tuck.closure(self, targets, Reach::Piece);
-        self.tuck_moving_given(tuck, targets, by_piece, limits)
-    }
-
-    /// [`State::tuck_moving`], the closure read by pieces given.
-    fn tuck_moving_given(
-        &self,
-        tuck: &Tuck,
-        targets: &[usize],
-        by_piece: Result<Vec<bool>, Refused>,
-        limits: &CompletionLimits,
-    ) -> Result<Vec<bool>, Refused> {
-        let Ok(by_face) = tuck.closure(self, targets, Reach::Face) else {
-            return by_piece;
-        };
-        if let Ok(moving) = &by_piece
-            && (*moving == by_face || self.tuck_lands(tuck, moving, targets, limits) != Some(false))
-        {
-            return by_piece;
-        }
-        if self.tuck_lands(tuck, &by_face, targets, limits) == Some(true) {
-            Ok(by_face)
-        } else {
-            by_piece
-        }
-    }
-
-    /// Whether the block `moving` lands on every face at positions `targets`
-    /// and some order puts it against all of them; none when the budget ran
-    /// out first.
-    fn tuck_lands(
-        &self,
-        tuck: &Tuck,
-        moving: &[bool],
-        targets: &[usize],
-        limits: &CompletionLimits,
-    ) -> Option<bool> {
-        if !targets.iter().all(|&t| tuck.lands_on(self, moving, t)) {
-            return Some(false);
-        }
-        let Ok(prepared) = tuck.prepare(self, moving) else {
-            return Some(false);
-        };
-        // Strict only: which closure a tuck moves is decided as it always
-        // was, so every tuck that landed before moves what it did.
-        let ids: Vec<FaceId> = targets.iter().map(|&t| self.faces()[t].id).collect();
-        let pairs = placements_all(self, &prepared, &ids, tuck.under(), Reading::Strict);
-        prepared.lands_placed(pairs, limits)
     }
 
     fn tuck_target_positions(&self, op: &TuckFold) -> Result<Vec<usize>, FoldRefusal> {
@@ -1044,121 +1478,8 @@ impl State {
     fn tuck(&self, op: &TuckFold) -> Result<Tuck, Refused> {
         let classified =
             line::classify(&self.geometry().vertex_images, Axis::new(&op.line, op.side))?;
-        let side = moving_side(self, &classified)?;
         let direction = self.view().model_direction(op.direction);
-        let seed = resolve_seed(
-            self,
-            &side.pieces,
-            direction,
-            &ResolvedSeed::from(&op.seed),
-            &classified.axis,
-        )?;
-        let boxes: Vec<[f64; 4]> = side
-            .pieces
-            .iter()
-            .map(|p| convex::bounding_box(p.as_deref().unwrap_or(&[])))
-            .collect();
-        let index = BoxIndex::new(boxes.clone());
-        // The seed's flaps fold: their F crease with T, if any, is the fold
-        // itself, so T's layer stops at them.
-        let layer = tuck_target_layers(self, &side.flap_of, &seed);
-        Ok(Tuck {
-            classified,
-            side,
-            direction,
-            seed,
-            boxes,
-            index,
-            layer,
-        })
-    }
-
-    /// A tuck against the face at `target` that no order fits: refused
-    /// naming T and the faces the conflict traces to, offering the targets
-    /// near T that the same moving set takes — the layers that meet T first.
-    fn diagnose_tuck(
-        &self,
-        tuck: &Tuck,
-        moving: &[bool],
-        unplaced: &Prepared,
-        target: usize,
-        refusal: FoldRefusal,
-        limits: &CompletionLimits,
-    ) -> Refused {
-        let FoldRefusal::NoOrder { faces } = refusal else {
-            return refusal.into();
-        };
-        Refused {
-            refusal: FoldRefusal::TuckInfeasible {
-                target: self.faces()[target].id,
-                placement: tuck.placement(),
-                faces,
-            },
-            fixes: self.tuck_fixes(tuck, moving, unplaced, target, limits),
-        }
-    }
-
-    /// A tuck against the face at `target` that its block lands nowhere on:
-    /// no placement names T, so a completion would land the plain fold and
-    /// call it a tuck. Refused as a tuck no order fits, naming no conflict,
-    /// with the targets near T that the same moving set takes.
-    fn tuck_missed(
-        &self,
-        tuck: &Tuck,
-        moving: &[bool],
-        target: usize,
-        limits: &CompletionLimits,
-    ) -> Refused {
-        let fixes = match tuck.prepare(self, moving) {
-            Ok(unplaced) => self.tuck_fixes(tuck, moving, &unplaced, target, limits),
-            Err(_) => Vec::new(),
-        };
-        Refused {
-            refusal: FoldRefusal::TuckInfeasible {
-                target: self.faces()[target].id,
-                placement: tuck.placement(),
-                faces: Vec::new(),
-            },
-            fixes,
-        }
-    }
-
-    /// The targets near the face at `target` that the same moving set
-    /// takes, as a refusal offers them: the layers that meet T first.
-    fn tuck_fixes(
-        &self,
-        tuck: &Tuck,
-        moving: &[bool],
-        unplaced: &Prepared,
-        target: usize,
-        limits: &CompletionLimits,
-    ) -> Vec<Fix> {
-        let target_id = self.faces()[target].id;
-        let under = tuck.under();
-        let mut near: Vec<usize> = (0..self.faces().len())
-            .filter(|&f| f != target && tuck.lands_on(self, moving, f))
-            .filter(|&f| {
-                tuck.side.pieces[f].is_none()
-                    || tuck
-                        .closure(self, &[f], Reach::Piece)
-                        .is_ok_and(|other| other == moving)
-            })
-            .collect();
-        near.sort_by_key(|&f| (self.above(self.faces()[f].id, target_id).is_none(), f));
-        near.into_iter()
-            .take(MAX_FIX_TARGETS_TRIED)
-            .filter(|&f| {
-                lands_read(self, unplaced, &[self.faces()[f].id], under, limits) == Some(true)
-            })
-            .take(MAX_FIX_TARGETS)
-            .filter_map(|f| {
-                let face = self.faces()[f].id;
-                Some(Fix::TuckTarget {
-                    face,
-                    at: self.face_witness(face)?,
-                })
-            })
-            .collect()
+        Tuck::new(self, classified, direction, &ResolvedSeed::from(&op.seed))
     }
 }
 
@@ -1194,7 +1515,7 @@ impl State {
     pub fn analyse_tuck_fold(&self, op: &TuckFold) -> Result<FoldAnalysis, Refused> {
         let tuck = self.tuck(op)?;
         let targets = self.tuck_target_positions(op)?;
-        let moving = self.tuck_moving(&tuck, &targets, &CompletionLimits::default())?;
+        let moving = tuck_moving(self, &tuck, &targets, &CompletionLimits::default())?;
         for target in targets {
             if !tuck.lands_on(self, &moving, target) {
                 return Err(FoldRefusal::TuckInfeasible {

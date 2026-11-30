@@ -19,14 +19,17 @@
 //!   there is one order and nothing to search;
 //! - a stored tucked landing with more than one target lands none (the
 //!   compound tuck's, on flat paper only); a tuck short of a full turn, or
-//!   one carrying paper off the plane, is refused with its own code;
+//!   one carrying paper off the plane, is refused with its own code (after
+//!   flat paper's own, a target the fold folds being `tuck_target_moves`);
 //! - a target picked by hand (plan, "Tucks and the order chooser") lands
-//!   through the same tuck, or is refused as flat paper's tuck refuses it:
-//!   the face the fold folds is `tuck_target_moves`, paper the block does
-//!   not reach `tuck_infeasible`, with the targets that take the tuck as
-//!   fixes; on flat paper read in 3D every target lands flat paper's own
-//!   tuck, or is refused with flat paper's code, but one: a target whose
-//!   tuck flat paper's completion orders against a layer it does not meet;
+//!   through the same tuck, flat paper's compound tuck on the plane view, or
+//!   is refused as flat paper's tuck refuses it: the face the fold folds is
+//!   `tuck_target_moves`, paper the block does not reach `tuck_infeasible`,
+//!   with the targets that take the tuck as fixes; on flat paper read in 3D
+//!   every target answers as flat paper's own tuck, a target whose order the
+//!   completion finds among them; beside a raised flap the same tuck, which
+//!   the plain fold's closed form refuses, lands, the block against every
+//!   layer it meets as flat paper lays it;
 //! - a crease standing at 90° set to 180° lands flat in the plane its hinge
 //!   holds still, short of a full turn, and has the orders a flat parent
 //!   offers the same crease set from 0°, outer and tucked between the strip
@@ -51,14 +54,44 @@ mod spatial_support;
 mod support;
 mod thick;
 
-use oristudio_fold::spatial::{SpatialPlacement, SpatialPlacementSearch, fold_against};
+use oristudio_fold::spatial::{
+    SpatialPlacement, SpatialPlacementSearch, SpatialTuckOutcome, SpatialTuckRefused, fold_against,
+    fold_against_stored,
+};
 use oristudio_fold::{
     CompletionLimits, CompoundRefused, Direction, FoldLanding, FoldParent, FoldPlacementSearch,
-    Normalised, Placement, Side, SpatialFold, SpatialParts, SpatialRefusal, SpatialState, State,
-    TuckChoices, TuckFold, TuckOutcome, Turn,
+    Normalised, Placement, Side, SpatialFold, SpatialFolded, SpatialParts, SpatialRefusal,
+    SpatialRefused, SpatialState, State, TuckChoices, TuckFold, TuckOutcome, Turn, WitnessOrder,
 };
 use spatial_support::*;
 use support::{Point, all, fold, y_eq};
+
+/// A tucked landing landed as a step lands it: by the order its pick
+/// stored, or through `fold_against`, whose completion must then leave
+/// one order.
+fn against(
+    parent: &SpatialState,
+    op: &SpatialFold,
+    targets: &[Point],
+    completion: Option<&WitnessOrder>,
+) -> Result<Option<SpatialFolded>, SpatialRefused> {
+    match completion {
+        Some(stored) => {
+            fold_against_stored(parent, op, targets, stored).map_err(|refused| match refused {
+                SpatialTuckRefused::Refused(refused) => refused,
+                SpatialTuckRefused::Broken(broken) => panic!("the stored order broke: {broken}"),
+            })
+        }
+        None => fold_against(parent, op, targets).map(|outcome| {
+            outcome.map(|outcome| match outcome {
+                SpatialTuckOutcome::Landed(folded) => folded.folded,
+                SpatialTuckOutcome::ChooseOrder(choice) => {
+                    panic!("{targets:?}: {:?} orders to choose from", choice.count())
+                }
+            })
+        }),
+    }
+}
 
 /// The square with its bottom strip, y < 0.35, folded up over the base: a
 /// flap of one layer over y = 0.35 to 0.7.
@@ -142,9 +175,11 @@ fn parts_of(state: &Normalised) -> String {
 fn lands_as_offered(parent: &SpatialState, op: &SpatialFold, placement: &SpatialPlacement) {
     let again = match &placement.landing {
         FoldLanding::Outer => folded(FoldParent::Spatial(parent), op, "outer again"),
-        FoldLanding::Against { targets } => fold_against(parent, op, targets)
-            .unwrap_or_else(|e| panic!("refused as {}: {e}", e.code()))
-            .unwrap_or_else(|| panic!("{targets:?}: not offered")),
+        FoldLanding::Against { targets } => {
+            against(parent, op, targets, placement.completion.as_ref())
+                .unwrap_or_else(|e| panic!("refused as {}: {e}", e.code()))
+                .unwrap_or_else(|| panic!("{targets:?}: not offered"))
+        }
     };
     let (Normalised::Spatial(a), Normalised::Spatial(b)) = (&again.state, &placement.folded.state)
     else {
@@ -249,7 +284,7 @@ fn a_fold_asked_with_a_tuck_placement_offers_that_landing_as_its_outer_order() {
     // It is the tuck the search offers at the strip for the fold asked
     // without a placement, which is not the outer landing there.
     let plain = top_folded_down(&parent);
-    let tucked = fold_against(&parent, &plain, &[strip])
+    let tucked = against(&parent, &plain, &[strip], None)
         .unwrap_or_else(|e| panic!("refused as {}: {e}", e.code()))
         .unwrap_or_else(|| panic!("the strip's tuck is not offered"));
     assert_eq!(parts_of(&tucked.state), parts_of(&asked.state));
@@ -284,8 +319,32 @@ fn short_of_flat_or_carrying_paper_off_the_plane_there_is_one_order() {
     let search = SpatialPlacementSearch::new(&standing, &carrying);
     assert!(search.is_single());
     assert!(search.candidates().is_empty());
-    // Its tuck is refused with its own code.
+    // Its tuck against the face it folds is refused as flat paper's tuck
+    // refuses it, the target moving, before anything it carries.
     let refused = fold_against(&standing, &carrying, &[[0.25, 0.5]])
+        .err()
+        .unwrap_or_else(|| panic!("a tuck against the face it folds landed"));
+    assert_eq!(refused.code(), "tuck_target_moves");
+
+    // The strip folded up, its tip (over y = 0.6 to 0.7) raised to stand at
+    // 90°; the strip's top layer beyond y = 0.5 folded down onto the base,
+    // carrying the tip, tucked against the base, which stays: refused with
+    // its own code.
+    let flat = strip_folded_up();
+    let tip = SpatialFold::new([0.5, 0.9], y_eq(0.6), Side::Positive, Valley, turn(90.0))
+        .with_seed(oristudio_fold::Seed::Flaps {
+            at: vec![[0.5, 0.05]],
+        });
+    let tip_raised = spatial(
+        folded(FoldParent::Flat(&flat), &tip, "the strip's tip raised"),
+        "the strip's tip raised",
+    );
+    let strip = SpatialFold::new([0.5, 0.9], y_eq(0.5), Side::Positive, Valley, Turn::FULL)
+        .with_seed(oristudio_fold::Seed::Flaps {
+            at: vec![[0.5, 0.15]],
+        });
+    assert!(SpatialPlacementSearch::new(&tip_raised, &strip).is_single());
+    let refused = fold_against(&tip_raised, &strip, &[[0.5, 0.45]])
         .err()
         .unwrap_or_else(|| panic!("a carried tuck landed"));
     assert_eq!(refused.code(), "tuck_needs_flat_landing");
@@ -314,10 +373,11 @@ fn flat_tuck(flat: &State, plain: &oristudio_fold::PlainFold, target: Point) -> 
 }
 
 /// The 3D tuck of `op` against `target` picked by hand: its landed state's
-/// parts, or its refusal's code and fixes.
+/// parts, `choose` when several orders fit, or its refusal's code and fixes.
 fn picked_tuck(parent: &SpatialState, op: &SpatialFold, target: Point) -> String {
     match fold_against(parent, op, &[target]) {
-        Ok(Some(folded)) => parts_of(&folded.state),
+        Ok(Some(SpatialTuckOutcome::Landed(folded))) => parts_of(&folded.folded.state),
+        Ok(Some(SpatialTuckOutcome::ChooseOrder(_))) => "choose".to_string(),
         Ok(None) => panic!("{target:?}: one target lands none"),
         Err(refused) => format!("{} {:?}", refused.code(), refused.fixes),
     }
@@ -499,7 +559,7 @@ fn a_missed_target_offers_the_targets_that_take_the_tuck_as_flat_paper_does() {
             flat_answer.contains(&format!("face: {fix_face:?}")),
             "{case}: {flat_answer}"
         );
-        let landed = fold_against(parent, &op, &[fix_at])
+        let landed = against(parent, &op, &[fix_at], None)
             .unwrap_or_else(|e| panic!("{case}: the fix refused as {}", e.code()))
             .unwrap_or_else(|| panic!("{case}: the fix lands none"));
         if let Normalised::Spatial(state) = &landed.state {
@@ -513,16 +573,14 @@ fn a_missed_target_offers_the_targets_that_take_the_tuck_as_flat_paper_does() {
 
 /// On flat paper read in 3D, a target picked by hand lands flat paper's own
 /// tuck (`State::tuck_fold`), bit for bit, or is refused with flat paper's
-/// code: three flat states (the strip folded up, folded under, and folded
-/// up with a precrease splitting it), the base's top folded down at y = 0.8
-/// and the paper beyond y = 0.5, a valley and a mountain, against every
-/// face. One differs, and is pinned: where a precrease splits the base, a
-/// tuck under the base's rest below it, which the block meets only beside
-/// the face it is hinged to, is landed by flat paper's completion (the
-/// mountain fold's state) and refused by the plane view's closed form as a
-/// tuck no order fits (`tuck_infeasible`: its one order, the block over its
-/// own hinge face and under the rest across a 0° crease, is the gate's
-/// `layer_order`), offering the targets that take the tuck.
+/// code and fixes: three flat states (the strip folded up, folded under, and
+/// folded up with a precrease splitting it), the base's top folded down at
+/// y = 0.8 and the paper beyond y = 0.5, a valley and a mountain, against
+/// every face. Among them, where a precrease splits the base, the tuck under
+/// the base's rest below it, which the block meets only beside the face it is
+/// hinged to: flat paper's completion lands it (the mountain fold's state),
+/// and so does the plane view's now that it completes, where its closed form
+/// had refused it (#705).
 #[test]
 fn a_target_picked_by_hand_on_flat_paper_read_in_3d_lands_as_flat_papers_tuck() {
     let precreased = support::precrease(
@@ -535,7 +593,7 @@ fn a_target_picked_by_hand_on_flat_paper_read_in_3d_lands_as_flat_papers_tuck() 
         ("strip under", strip_folded(Direction::Mountain)),
         ("precreased", precreased),
     ];
-    let (mut landed, mut refused) = (0, 0);
+    let (mut landed, mut refused, mut completed) = (0, 0, 0);
     for (name, flat) in &flats {
         let read = SpatialState::make(SpatialParts::from_state(flat))
             .unwrap_or_else(|e| panic!("{name}: read as 3D: {e:?}"));
@@ -554,29 +612,30 @@ fn a_target_picked_by_hand_on_flat_paper_read_in_3d_lands_as_flat_papers_tuck() 
                     let case = format!("{name} {letter:?} at {line:?} against {at:?}");
                     let ours = picked_tuck(&read, &op, at);
                     let theirs = flat_tuck(flat, &plain, at);
-                    let differs = *name == "precreased"
+                    // Its closed form refused it; the completion lands it.
+                    if *name == "precreased"
                         && line == y_eq(0.8)
-                        && support::face(flat, at) == support::face(flat, [0.5, 0.5]);
-                    if differs {
-                        assert!(theirs.starts_with("State"), "{case}: flat: {theirs}");
-                        assert!(ours.starts_with("tuck_infeasible"), "{case}: {ours}");
-                        assert!(ours.contains("TuckTarget"), "{case}: {ours}");
-                        continue;
+                        && support::face(flat, at) == support::face(flat, [0.5, 0.5])
+                    {
+                        completed += 1;
+                        assert!(ours.starts_with("State"), "{case}: {ours}");
                     }
+                    assert_eq!(ours, theirs, "{case}: flat paper's answer");
                     if ours.starts_with("State") {
                         landed += 1;
-                        assert_eq!(ours, theirs, "{case}: flat paper's state");
                     } else {
                         refused += 1;
-                        let code = |answer: &str| answer.split(' ').next().map(str::to_string);
-                        assert_eq!(code(&ours), code(&theirs), "{case}: {ours} | {theirs}");
                     }
                 }
             }
         }
     }
-    assert!(landed >= 6, "{landed} landed");
+    assert!(landed >= 7, "{landed} landed");
     assert!(refused >= 6, "{refused} refused");
+    assert_eq!(
+        completed, 2,
+        "a valley and a mountain under the base's rest"
+    );
 }
 
 /// The strip up and every layer precreased at y = 0.65, so the strip under
@@ -682,9 +741,11 @@ fn a_target_layer_a_precrease_splits_under_the_block_is_tucked_under_whole_on_a_
         realised(&as_3d, &format!("the 3D read at {:?}", candidate.landing));
         let again = match &candidate.landing {
             FoldLanding::Outer => folded(FoldParent::Spatial(&read), &op, "outer again"),
-            FoldLanding::Against { targets } => fold_against(&read, &op, targets)
-                .unwrap_or_else(|e| panic!("refused as {}: {e}", e.code()))
-                .unwrap_or_else(|| panic!("{targets:?}: not offered")),
+            FoldLanding::Against { targets } => {
+                against(&read, &op, targets, candidate.completion.as_ref())
+                    .unwrap_or_else(|e| panic!("refused as {}: {e}", e.code()))
+                    .unwrap_or_else(|| panic!("{targets:?}: not offered"))
+            }
         };
         assert_eq!(parts_of(&again.state), parts_of(&candidate.folded.state));
     }
@@ -732,6 +793,89 @@ fn a_target_layer_a_precrease_splits_under_the_block_is_tucked_under_whole_on_a_
         "the tuck against the split layer",
     );
     assert_eq!(tuck.code(), "plane_order");
+}
+
+/// The strip up and every layer precreased at y = 0.65, then the stack's
+/// bottom raised to stand at 90° (a 3D parent), the base's top folded down
+/// at y = 0.8 and tucked under the base's rest, which the block meets only
+/// beside the face it is hinged to: the plain fold's closed-form tuck, its
+/// one order placed against that face, is refused there (`plane_order`)
+/// either way round, but the plane view's tuck completes and lands it, a
+/// valley and a mountain (#705 had refused it as `tuck_infeasible`). The
+/// landed 3D state passed Edit's gate, the thick-layer oracle realises it,
+/// and in the table plane the block lies against every layer it meets as
+/// flat paper's tuck of the same layers lays it (the state read in 3D,
+/// flat paper's own tuck: `a_target_picked_by_hand_on_flat_paper_...`).
+#[test]
+fn beside_a_raised_flap_a_tuck_the_closed_form_refused_completes_as_on_flat_paper() {
+    let flat = support::precrease(
+        &strip_folded_up(),
+        &all(y_eq(0.65), [0.5, 0.9], Direction::Valley),
+    )
+    .state;
+    let parent = bottom_raised(&flat);
+    let rest: Point = [0.5, 0.55];
+    // Sheet points of the layers the block lands on: the base's rest, the
+    // face the block is hinged to, the strip's end and its rest (the strip,
+    // sheet y < 0.35, lies at 0.7 − y).
+    let layers: [Point; 4] = [rest, [0.5, 0.7], [0.5, 0.02], [0.5, 0.15]];
+    let block: Point = [0.5, 0.9];
+    for (letter, direction) in [(Valley, Direction::Valley), (Mountain, Direction::Mountain)] {
+        let case = format!("{letter:?}");
+        let line = plane_line(
+            FoldParent::Spatial(&parent),
+            block,
+            [0.0, 0.8],
+            [1.0, 0.8],
+            block,
+        );
+        let op = op_in(block, line, letter, 180.0);
+        for placement in [Placement::Under { at: rest }, Placement::Over { at: rest }] {
+            let closed = refused(
+                FoldParent::Spatial(&parent),
+                &op.clone().with_placement(placement),
+                "the closed-form tuck",
+            );
+            assert_eq!(closed.code(), "plane_order", "{case}");
+        }
+        let landed = against(&parent, &op, &[rest], None)
+            .unwrap_or_else(|e| panic!("{case}: refused as {}: {e}", e.code()))
+            .unwrap_or_else(|| panic!("{case}: lands none"));
+        let Normalised::Spatial(state) = &landed.state else {
+            panic!("{case}: landed flat");
+        };
+        realised(state, &case);
+        // Flat paper's tuck of the same layers, unraised.
+        let plain = all(y_eq(0.8), block, direction);
+        let tuck = TuckFold {
+            line: plain.line,
+            side: plain.side,
+            direction: plain.direction,
+            seed: plain.seed.clone(),
+            target: rest,
+            additional_targets: Vec::new(),
+        };
+        let Ok(TuckOutcome::Landed(theirs)) = flat.tuck_fold(&tuck, &TuckChoices::default()) else {
+            panic!("{case}: flat paper's tuck does not land one order");
+        };
+        let theirs = &theirs.state;
+        let moved = face(state, [0.5, 0.95]);
+        let their_moved = support::face(theirs, [0.5, 0.95]);
+        let mut compared = 0;
+        for at in layers {
+            let (ours, flat_above) = (
+                above_in_plane(state, moved, face(state, at)),
+                theirs.above(their_moved, support::face(theirs, at)),
+            );
+            assert_eq!(ours, flat_above, "{case}: the block against {at:?}");
+            compared += usize::from(ours.is_some());
+        }
+        assert_eq!(
+            compared,
+            layers.len(),
+            "{case}: the block meets every layer"
+        );
+    }
 }
 
 /// The bottom strip, y < 0.35, folded over the base as `direction` (up for
@@ -893,9 +1037,11 @@ fn a_crease_standing_at_90_set_to_180_has_the_orders_a_flat_parent_offers() {
             );
             let again = match &candidate.landing {
                 FoldLanding::Outer => folded(FoldParent::Spatial(&parent), &op, "outer again"),
-                FoldLanding::Against { targets } => fold_against(&parent, &op, targets)
-                    .unwrap_or_else(|e| panic!("{at_landing}: refused as {}: {e}", e.code()))
-                    .unwrap_or_else(|| panic!("{at_landing}: not offered")),
+                FoldLanding::Against { targets } => {
+                    against(&parent, &op, targets, candidate.completion.as_ref())
+                        .unwrap_or_else(|e| panic!("{at_landing}: refused as {}: {e}", e.code()))
+                        .unwrap_or_else(|| panic!("{at_landing}: not offered"))
+                }
             };
             assert_eq!(parts_of(&again.state), parts_of(&candidate.folded.state));
             let Normalised::Flat { state, rebase } = &candidate.folded.state else {
@@ -917,7 +1063,7 @@ fn a_crease_standing_at_90_set_to_180_has_the_orders_a_flat_parent_offers() {
         // the crease going round the other way, from ±90° to ∓180°, the
         // motion swept back by 270°, and lands flat paper's tuck of the
         // same crease set from 0° against the base, bit for bit.
-        let base = fold_against(&parent, &op, &[[0.5, 0.5]])
+        let base = against(&parent, &op, &[[0.5, 0.5]], None)
             .unwrap_or_else(|e| panic!("{case}: the base refused as {}: {e}", e.code()))
             .unwrap_or_else(|| panic!("{case}: the base lands none"));
         assert!(

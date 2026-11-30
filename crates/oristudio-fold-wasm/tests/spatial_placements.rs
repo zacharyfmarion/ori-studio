@@ -19,9 +19,13 @@
 //! - short of a full turn otherwise, and for a fold that carries paper off
 //!   its plane, the chooser answers one order and nothing to choose; such a
 //!   tuck is `tuck_needs_full_turn` and `tuck_needs_flat_landing`;
-//! - a tucked landing with more than one target, or a stored completion, is
-//!   the compound tuck's (`placed_parent`); an empty list of targets is the
-//!   caller's mistake;
+//! - a tucked landing with more than one target is the compound tuck's
+//!   (`placed_parent`); an empty list of targets is the caller's mistake; a
+//!   stored completion replays as on flat paper, landing a tuck whose order
+//!   it agrees with and `choice_broken` where it contradicts it;
+//! - a tuck that leaves a choice of orders is `choice_needed`
+//!   (`completion`) until the step stores the order the chooser offered with
+//!   it, which then lands, as on flat paper;
 //! - a target picked by hand lands as flat paper's tuck lands it, or is
 //!   refused with flat paper's code and fixes: the base a crease standing at
 //!   90° is hinged to, set to 180°, lands the flat parent's tuck of the same
@@ -445,13 +449,17 @@ fn short_of_flat_or_carrying_paper_off_its_plane_a_fold_has_one_order() {
     assert_eq!(one["status"], json!("ok"), "{one}");
     assert_eq!(one["count"], json!({ "orders": 1, "exact": true }));
     assert!(one.get("landing").is_none(), "{one}");
+    // Its tuck against the face it folds is refused as flat paper's tuck
+    // refuses it, the target moving, before anything it carries (the
+    // engine's `spatial_placements.rs` pins `tuck_needs_flat_landing` for
+    // a target that stays).
     let tuck = with(
         carrying,
         json!({ "landing": { "kind": "against", "targets": [[0.1, 0.5]] } }),
     );
     assert_eq!(
         refusal_code(&mut bridge, raised, &tuck, &Choices::default()),
-        json!("tuck_needs_flat_landing")
+        json!("tuck_target_moves")
     );
 }
 
@@ -485,20 +493,38 @@ fn a_tucked_landing_the_chooser_would_not_offer_is_refused() {
         ),
         json!("placed_parent")
     );
-    // The chooser offers no completion here.
-    let completion: Choices = serde_json::from_value(json!({
-        "completion": { "faces": [[0.5, 0.05], [0.5, 0.6]], "orders": [[0, 1, 1]] }
-    }))
-    .unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(
-        refusal_code(
+    // A stored completion is the order a tuck's choice was made in, which
+    // its apply replays as flat paper's does: this tuck has one order, so a
+    // stored pair that agrees with it lands it, and one that contradicts it
+    // is broken (`choice_broken`), on the 3D parent as on the flat parent
+    // the same layers make unraised.
+    let (mut flat, strip) = replayed(&[(strip_up(), Choices::default())]);
+    let flat_against = with(
+        along("valley", [0.0, 0.8], [1.0, 0.8], [0.5, 0.9]),
+        json!({ "landing": { "kind": "against", "targets": [[0.5, 0.05]] } }),
+    );
+    for (orders, answer) in [(json!([[0, 1, 1]]), "ok"), (json!([[0, 1, -1]]), "refused")] {
+        let completion: Choices = serde_json::from_value(json!({
+            "completion": { "faces": [[0.5, 0.05], [0.5, 0.6]], "orders": orders }
+        }))
+        .unwrap_or_else(|e| panic!("{e}"));
+        let ours = apply(
             &mut bridge,
             parent,
             &against(json!([[0.5, 0.05]])),
-            &completion
-        ),
-        json!("placed_parent")
-    );
+            &completion,
+        );
+        let theirs = apply(&mut flat, strip, &flat_against, &completion);
+        assert_eq!(ours["status"], json!(answer), "{orders}: {ours}");
+        if answer == "refused" {
+            assert_eq!(ours["refusal"]["code"], json!("choice_broken"), "{ours}");
+        }
+        assert_eq!(ours["status"], theirs["status"], "{orders}: {theirs}");
+        assert_eq!(
+            ours["refusal"]["code"], theirs["refusal"]["code"],
+            "{orders}: {ours} | {theirs}"
+        );
+    }
     // Under the base's own part that stays, the face the fold folds: the
     // fold takes that face along, so it is no target, as flat paper's tuck
     // of the same fold of the strip folded up says.
@@ -734,8 +760,9 @@ fn a_target_picked_by_hand_lands_as_on_flat_paper() {
 /// (`analyse_tuck_fold`, `tuck_action`), not as the plain fold: the face
 /// the fold folds is `tuck_target_moves` to analyse and to picture, as to
 /// apply and as on flat paper; the strip, which the tuck lands against, is
-/// analysed and pictured with the moving set it lands; two targets and a
-/// stored completion are `placed_parent`, as to apply.
+/// analysed and pictured with the moving set it lands; two targets are
+/// `placed_parent`, as to apply; a stored completion changes no preview, as
+/// on flat paper.
 #[test]
 fn a_tuck_picked_by_hand_is_previewed_as_the_tuck_it_lands() {
     let (mut bridge, parent) = replayed(&[
@@ -815,24 +842,240 @@ fn a_tuck_picked_by_hand_is_previewed_as_the_tuck_it_lands() {
     assert_eq!(acted["action"]["moving"], analysed["analysis"]["moving"]);
     assert_eq!(analysed["spatial"]["plane"], landed["spatial"]["plane"]);
 
-    // What its apply leaves to flat paper.
+    // What its apply leaves to flat paper: two targets.
+    let (analysed, acted) = previewed(&bridge, &against(json!([[0.5, 0.05], [0.5, 0.6]])), &none);
+    for answer in [&analysed, &acted] {
+        assert_eq!(
+            answer["refusal"]["code"],
+            json!("placed_parent"),
+            "{answer}"
+        );
+    }
+    // A stored completion, the order a choice was made in, changes nothing
+    // a preview reads, as on flat paper: the same answers.
     let completion: Choices = serde_json::from_value(json!({
         "completion": { "faces": [[0.5, 0.05], [0.5, 0.6]], "orders": [[0, 1, 1]] }
     }))
     .unwrap_or_else(|e| panic!("{e}"));
-    for (step, choices) in [
-        (against(json!([[0.5, 0.05], [0.5, 0.6]])), &none),
-        (strip_tuck.clone(), &completion),
-    ] {
-        let (analysed, acted) = previewed(&bridge, &step, choices);
-        for answer in [&analysed, &acted] {
-            assert_eq!(
-                answer["refusal"]["code"],
-                json!("placed_parent"),
-                "{answer}"
-            );
+    let unstored = previewed(&bridge, &strip_tuck, &none);
+    let stored = previewed(&bridge, &strip_tuck, &completion);
+    assert_eq!(stored, unstored);
+    assert_eq!(stored.0["status"], json!("ok"), "{}", stored.0);
+}
+
+/// A fold of the engine's fixture `tuck-choice.json` as an op: its model
+/// line and side, its seed, landing as `landing` says, with `extra`.
+fn fixture_fold(fold: &Value, landing: Value, extra: Value) -> Value {
+    let kind = fold["direction"].as_str().unwrap_or("valley");
+    let mut seed = fold["seed"].clone();
+    if let Some(seed) = seed.as_object_mut()
+        && let Some(scope) = seed.remove("seed")
+    {
+        seed.insert("scope".to_string(), scope);
+    }
+    with(
+        json!({
+            "kind": kind,
+            "line": { "via": "model", "line": fold["line"] },
+            "side": fold["side"],
+            "seed": seed,
+            "landing": landing,
+        }),
+        extra,
+    )
+}
+
+/// The model-frame `line` of the flat `state` as anchors: two sheet points
+/// of one face whose images lie on it, short of y = 0.75 in the model
+/// frame, and a sheet point of that face whose image lies on `side` of it.
+fn anchored(
+    state: &oristudio_fold::State,
+    line: &oristudio_geometry::Line,
+    side: oristudio_fold::Side,
+) -> ([[f64; 2]; 2], [f64; 2]) {
+    let along = [-line.n[1], line.n[0]];
+    let foot = [line.n[0] * line.d, line.n[1] * line.d];
+    let at = |t: f64| [foot[0] + t * along[0], foot[1] + t * along[1]];
+    let toward = match side {
+        oristudio_fold::Side::Positive => 1.0,
+        oristudio_fold::Side::Negative => -1.0,
+    };
+    let mut best: Option<(f64, [[f64; 2]; 2], [f64; 2])> = None;
+    for face in state.faces() {
+        let (Some(image), Some(iso)) = (state.face_image(face.id), state.isometry(face.id)) else {
+            continue;
+        };
+        let inside: Vec<f64> = (-400..=400)
+            .map(|k| f64::from(k) / 200.0)
+            .filter(|&t| {
+                let p = at(t);
+                p[1] < 0.75 && oristudio_geometry::convex::contains_point(image, p, 1e-3)
+            })
+            .collect();
+        let (Some(&lo), Some(&hi)) = (inside.first(), inside.last()) else {
+            continue;
+        };
+        let mid = at(0.5 * (lo + hi));
+        let off = [
+            mid[0] + toward * 0.005 * line.n[0],
+            mid[1] + toward * 0.005 * line.n[1],
+        ];
+        if hi - lo < 0.05 || !oristudio_geometry::convex::contains_point(image, off, 1e-3) {
+            continue;
+        }
+        let back = iso.inverse();
+        let points = [
+            back.apply(at(lo + (hi - lo) / 3.0)),
+            back.apply(at(hi - (hi - lo) / 3.0)),
+        ];
+        if best.as_ref().is_none_or(|(length, ..)| hi - lo > *length) {
+            best = Some((hi - lo, points, back.apply(off)));
         }
     }
+    let (_, through, moving) = best.unwrap_or_else(|| panic!("no face holds the line"));
+    (through, moving)
+}
+
+/// The engine's fixture of a tuck that leaves a choice of orders: its five
+/// folds of the square, the tuck and its target; the paper beyond y = 0.8
+/// then raised to stand at 90° on its reference face's front, a 3D parent
+/// on which the tuck leaves the same choice (the engine's
+/// `spatial_hand_picked_tucks.rs`). Through the bridge: the tuck is
+/// `choice_needed` (`completion`) until the step stores an order; the
+/// order chooser offers its tucked order with the order it stores, and that
+/// step lands 3D, lands again the same, and lands the same replayed from
+/// the sheet by a new bridge, as a file is.
+#[test]
+fn a_tuck_that_leaves_a_choice_lands_the_order_the_chooser_stored() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../oristudio-fold/tests/fixtures/tuck-choice.json"
+    );
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let case: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+    let outer = json!({ "kind": "outer" });
+    let mut steps: Vec<(Value, Choices)> = case["folds"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no folds"))
+        .iter()
+        .map(|fold| {
+            (
+                fixture_fold(fold, outer.clone(), json!({})),
+                Choices::default(),
+            )
+        })
+        .collect();
+    // The tuck's reference face, as the engine reads a flat parent's fold
+    // in 3D (`SpatialFold::from_plain`): the root face.
+    let tuck: oristudio_fold::PlainFold =
+        serde_json::from_value(case["tuck"].clone()).unwrap_or_else(|e| panic!("{e}"));
+    let mut flat = oristudio_fold::State::flat(
+        oristudio_fold::Sheet::square(),
+        oristudio_fold::StartSide::Front,
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for fold in case["folds"].as_array().into_iter().flatten() {
+        let fold: oristudio_fold::PlainFold =
+            serde_json::from_value(fold.clone()).unwrap_or_else(|e| panic!("{e}"));
+        flat = flat.fold(&fold).unwrap_or_else(|e| panic!("{e}")).state;
+    }
+    let spatial = oristudio_fold::SpatialFold::from_plain(&flat, &tuck, oristudio_fold::Turn::FULL)
+        .unwrap_or_else(|| panic!("no 3D fold"));
+    let on = json!(spatial.on);
+    let letter = match spatial.letter {
+        oristudio_fold::Letter::Valley => "valley",
+        oristudio_fold::Letter::Mountain => "mountain",
+    };
+    steps.push((
+        json!({
+            "kind": "valley",
+            "line": { "via": "model", "line": { "n": [0.0, 1.0], "d": 0.8 } },
+            "side": "positive",
+            "seed": { "scope": "all" },
+            "landing": { "kind": "outer" },
+            "angle": 90.0,
+            "on": on,
+        }),
+        Choices::default(),
+    ));
+    let (mut bridge, parent) = replayed(&steps);
+    assert_eq!(
+        json_of(&bridge.summary(parent).unwrap_or_else(|e| panic!("{e}")))["spatial"],
+        json!(true),
+        "a 3D parent"
+    );
+    // A 3D parent takes its lines from anchors: the tuck's line through two
+    // sheet points of a face that stays on the table, below the raise, and
+    // its moving side by a sheet point there.
+    let (through, moving) = anchored(&flat, &tuck.line, tuck.side);
+    let asked = with(
+        fixture_fold(&case["tuck"], outer.clone(), json!({ "on": on })),
+        json!({
+            "kind": letter,
+            "line": { "via": "free", "through": through },
+            "moving": moving,
+            "side": Value::Null,
+        }),
+    );
+    let tucked = with(
+        asked.clone(),
+        json!({ "landing": { "kind": "against", "targets": [case["target"]] } }),
+    );
+    let none = Choices::default();
+    let needed = apply(&mut bridge, parent, &tucked, &none);
+    assert_eq!(
+        needed["refusal"]["code"],
+        json!("choice_needed"),
+        "{needed}"
+    );
+    assert_eq!(needed["refusal"]["choice"], json!("completion"), "{needed}");
+
+    // The chooser's orders: the tucked one at the target, with its order.
+    let first = ask(&mut bridge, parent, &asked, 0);
+    assert_eq!(first["status"], json!("ok"), "{first}");
+    assert_eq!(first["count"]["exact"], json!(true), "{first}");
+    let count = first["count"]["orders"].as_u64().unwrap_or(0);
+    let mut stored = 0;
+    for index in 0..count {
+        let chosen = ask(&mut bridge, parent, &asked, index);
+        let landing = chosen["landing"].clone();
+        // The target's face, named by its centroid as the parent reads it.
+        let near = |p: &Value, q: &Value| {
+            (0..2).all(|i| {
+                let (a, b) = (p[i].as_f64(), q[i].as_f64());
+                a.zip(b).is_some_and(|(a, b)| (a - b).abs() < 1e-9)
+            })
+        };
+        let at_target = landing["targets"]
+            .as_array()
+            .is_some_and(|targets| targets.len() == 1 && near(&targets[0], &case["target"]));
+        if !at_target {
+            continue;
+        }
+        assert_ne!(chosen["completion"], Value::Null, "{chosen}");
+        let choices: Choices = serde_json::from_value(json!({
+            "completion": chosen["completion"]
+        }))
+        .unwrap_or_else(|e| panic!("{e}"));
+        let step = with(asked.clone(), json!({ "landing": landing }));
+        let state = land(&mut bridge, parent, &step, &choices);
+        assert_eq!(
+            json_of(&bridge.summary(state).unwrap_or_else(|e| panic!("{e}")))["spatial"],
+            json!(true),
+            "lands 3D"
+        );
+        let again = land(&mut bridge, parent, &step, &choices);
+        assert_eq!(keys(&bridge, state), keys(&bridge, again), "again");
+        let mut sequence = steps.clone();
+        sequence.push((step, choices));
+        let (fresh, end) = replayed(&sequence);
+        assert_eq!(keys(&bridge, state), keys(&fresh, end), "replayed");
+        stored += 1;
+    }
+    assert!(
+        stored > 0,
+        "the chooser offers no tucked order at the target"
+    );
 }
 
 /// A choice the op takes none of is refused before anything resolves, by
