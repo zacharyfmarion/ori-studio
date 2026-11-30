@@ -584,6 +584,36 @@ fn a_sheet_meeting_paper_at_a_hinge_stops_where_it_first_covers_the_hinge() {
     );
 }
 
+/// What the random 3D campaign counts as sliding (`carried_across`, its
+/// `motion_cases`; #689's review): a fold that carries paper in a plane
+/// perpendicular to ℓ stacked on paper there that stays. Turned in the
+/// table, C lying on D slides (S1); C beside D (Ws at 260°) turns past it,
+/// stacked on nothing, though D lies in that plane and stays, which the
+/// campaign used to count as sliding.
+#[test]
+fn only_paper_carried_stacked_on_paper_that_stays_counts_as_sliding() {
+    let stacked = parent(Layout::S1);
+    let beside = parent(Layout {
+        ws: 260.0,
+        precrease: None,
+        stacked: false,
+        ..Layout::S1
+    });
+    for (state, expected) in [(&stacked, (true, true)), (&beside, (true, false))] {
+        let (c, d) = (face(state, C), face(state, D1));
+        let landed = folded(
+            FoldParent::Spatial(state),
+            &about_e1(state, Mountain, 10.0),
+            "turned 10°",
+        );
+        assert_eq!(landed.report.carried, vec![c]);
+        assert!(!landed.report.fold.analysis.moving.contains(&d));
+        let lies = |id: FaceId| state.face_position(id).map(|f| state.plane_of()[f]);
+        assert_eq!(lies(c), lies(d), "C and D share the table");
+        assert_eq!(carried_across(state, &landed.report), expected);
+    }
+}
+
 /// Why sheets stacked out of order (`Start::OutOfOrder`, the motion's
 /// `sheets_whose_stacked_pairs_disagree_stop_the_fold_as_it_starts`) are not
 /// reached by a fold here: with D precreased where C lies across it, C must

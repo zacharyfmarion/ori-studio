@@ -12,10 +12,15 @@
 //!   three drawn 3D folds in turn: on the plane of a random face along a
 //!   line through two of its vertex images, along the line another plane
 //!   cuts it in, along the up of a plane perpendicular to it (so paper there
-//!   slides, `drawn_perpendicular`), or a fold that stands set to a random
-//!   angle from a flap clicked in its crease's planes. The folds whose motion
-//!   met sliding paper, a wall or an edge-on stop are counted by verdict
-//!   (`motion_cases`). Every state made is rebuilt from its
+//!   turns in its plane, `drawn_perpendicular`), or a fold that stands set
+//!   to a random angle from a flap clicked in its crease's planes. The folds
+//!   whose motion carried paper in a plane perpendicular to ℓ (stacked on
+//!   staying paper there, and so sliding, or beside it), met a wall or
+//!   stopped edge on are counted by verdict (`motion_cases`). Over the whole
+//!   campaign none slides, meets a wall or stops edge on: the paper the
+//!   perpendicular draw carries turns beside the paper that stays, stacked
+//!   on none of it, so those rules are still reached only by hand-built
+//!   parents (`tests/spatial_fold_sliding.rs`). Every state made is rebuilt from its
 //!   parts through the full gate (Edit's included; a flat one through the
 //!   flat gate, and Edit's on its parts read in 3D) and realised by the
 //!   thick-layer oracle; every fold that stands it makes sets its crease to
@@ -534,10 +539,11 @@ fn drawn_through(state: &SpatialState, rng: &mut Rng) -> Option<SpatialFold> {
 /// planes (to Edit's angle bar, 1e-7), one of them Π, named by a random face
 /// of it; ℓ through a random vertex image of Π along the other plane's up,
 /// so that plane is perpendicular to ℓ and its paper, carried, turns
-/// within it, sliding over the paper there that stays; a random side and
-/// letter, every layer, with `up`, its turn a placeholder. None when no two
-/// planes are perpendicular: the chains raised by 90° (`drawn_raise`) start
-/// with such a pair.
+/// within it past the paper there that stays; a random side and letter,
+/// every layer, with `up`, its turn a placeholder. None when no two planes
+/// are perpendicular: the chains raised by 90° (`drawn_raise`) start with
+/// such a pair. The paper it carries lies beside the paper that stays,
+/// never stacked on it (`motion_cases`), so it reaches no sliding pair.
 fn drawn_perpendicular(state: &SpatialState, rng: &mut Rng) -> Option<SpatialFold> {
     let parts = state.parts();
     let planes = state.planes();
@@ -668,57 +674,31 @@ fn drawn_raise(rng: &mut Rng) -> Turn {
 }
 
 /// What the motion check met in the fold `op` on `state`, read from what the
-/// fold reports: `sliding` when paper moved in a plane perpendicular to ℓ
-/// (to the engine's bar for sheets, TOL) that holds paper that stays, or the
-/// stop that refused it is such paper's; `wall` when that stop is a sliding
-/// sheet's wall (`Start::IntoWall`); `edge on` when it is edge on. A stop
-/// is the reach's first crossing, or the paper met at the hinges' limit,
-/// naming the faces the refusal names. Empty when the motion met none of
-/// them.
+/// fold reports: `sliding` when it carried paper in a plane perpendicular to
+/// ℓ stacked on paper there that stays, which the check judges per sheet
+/// (`carried_across`; plan, "Sliding is per sheet"); `wall` when the stop
+/// that refused it is a sliding sheet's wall (`Start::IntoWall`); `edge on`
+/// when that stop is edge on. A stop is the reach's first crossing, or the
+/// paper met at the hinges' limit, naming the faces the refusal names; a
+/// refused fold's movers are those of the same fold to its stop's detent,
+/// which is made. Paper carried in such a plane beside staying paper but
+/// stacked on none of it is `carried across, stacked on nothing staying`:
+/// it turns past that paper without touching it. Empty when the motion met
+/// none of them (#689's review: counting paper carried beside staying paper
+/// as sliding overstated what the campaign reaches).
 fn motion_cases(
     state: &SpatialState,
     op: &SpatialFold,
     outcome: &Result<oristudio_fold::SpatialFolded, SpatialRefused>,
 ) -> Vec<&'static str> {
-    let Some((_, d, _)) = line_of(state, op) else {
-        return Vec::new();
-    };
-    let plane = |id: oristudio_fold::FaceId| state.face_position(id).map(|f| state.plane_of()[f]);
-    let perpendicular = |p: usize| {
-        let c = cross(d, state.planes()[p].frame().up);
-        dot(c, c).sqrt() <= 1e-6
+    let across = |report: &SpatialFoldReport| match carried_across(state, report) {
+        (_, true) => Some("sliding"),
+        (true, false) => Some("carried across, stacked on nothing staying"),
+        (false, false) => None,
     };
     let mut cases = Vec::new();
     match outcome {
-        Ok(landed) => {
-            let report = &landed.report;
-            let movers: Vec<oristudio_fold::FaceId> = report
-                .fold
-                .analysis
-                .moving
-                .iter()
-                .chain(&report.carried)
-                .copied()
-                .collect();
-            let across: Vec<usize> = movers
-                .iter()
-                .filter_map(|&m| plane(m))
-                .filter(|&p| perpendicular(p))
-                .collect();
-            let slid = across.iter().any(|&p| {
-                state
-                    .parts()
-                    .faces
-                    .iter()
-                    .enumerate()
-                    .any(|(s, face)| state.plane_of()[s] == p && !movers.contains(&face.id))
-            });
-            if slid {
-                cases.push("sliding");
-            } else if !across.is_empty() {
-                cases.push("carried across, nothing staying there");
-            }
-        }
+        Ok(landed) => cases.extend(across(&landed.report)),
         Err(refused) => {
             let (SpatialRefusal::SweepsThroughPaper { faces, .. }
             | SpatialRefusal::EdgeOnContact { faces }) = &refused.refusal
@@ -735,9 +715,12 @@ fn motion_cases(
             else {
                 return cases;
             };
-            if plane(stop.faces[0]).is_some_and(perpendicular) {
-                cases.push("sliding");
-            }
+            let to_the_stop = stop.turn().and_then(|turn| {
+                FoldParent::Spatial(state)
+                    .fold(&SpatialFold { turn, ..op.clone() })
+                    .ok()
+            });
+            cases.extend(to_the_stop.and_then(|made| across(&made.report)));
             if stop.start == Start::IntoWall {
                 cases.push("wall");
             }
@@ -886,9 +869,10 @@ struct Campaign3d {
     /// plane through ℓ took part, and how: carried by a fold made, or the
     /// moving face of the motion's stop.
     through: BTreeMap<String, usize>,
-    /// The folds whose motion met sliding paper, a wall or an edge-on stop
-    /// (`motion_cases`), by the kind of fold drawn, what it met and its
-    /// verdict.
+    /// The folds whose motion carried paper in a plane perpendicular to ℓ
+    /// (sliding when stacked on staying paper there), met a wall or stopped
+    /// edge on (`motion_cases`), by the kind of fold drawn, what it met and
+    /// its verdict.
     motion: BTreeMap<String, usize>,
     /// 3D states whose scene payload holds (`payload::checked`): every chain
     /// start, every 3D state made and every flat one read in 3D.
