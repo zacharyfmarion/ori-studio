@@ -97,7 +97,7 @@ interface HarnessInput {
 }
 
 /** The hooks as `FoldCanvas` mounts them, what they answer handed out after each render. */
-function Harness({ input, out }: { input: HarnessInput; out: MutableRefObject<Mounted | null> }) {
+function Harness({ input, outRef }: { input: HarnessInput; outRef: MutableRefObject<Mounted | null> }) {
   const tools = useFoldPlacedTools(input);
   const overlays = useFoldPlacedOverlays({
     placed: input.view.placed === true,
@@ -109,7 +109,7 @@ function Harness({ input, out }: { input: HarnessInput; out: MutableRefObject<Mo
     inks: INKS,
   });
   useLayoutEffect(() => {
-    out.current = { tools, overlays };
+    outRef.current = { tools, overlays };
   });
   return null;
 }
@@ -133,7 +133,7 @@ afterEach(() => {
 });
 
 function render(input: HarnessInput) {
-  act(() => root?.render(<Harness input={input} out={out} />));
+  act(() => root?.render(<Harness input={input} outRef={out} />));
 }
 
 /** The settled frame at an orbit, as the 3D pane reports it. */
