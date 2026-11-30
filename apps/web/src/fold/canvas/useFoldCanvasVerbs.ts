@@ -1,6 +1,6 @@
 import { reportError } from '../../monitoring';
 import { trackFoldOrderResolved, trackFoldFreeLineSnapChanged, trackFoldMarkAdded, type FoldStep3dDetails } from '../../analytics/trackFold';
-import { foldStep3dDetails } from './foldStep3dTracking';
+import { foldPlacedPlaneFrame, foldStep3dDetails } from './foldStep3dTracking';
 import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useFoldImportUiStore } from '../io/foldImportUiStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -504,7 +504,14 @@ export function useFoldCanvasVerbs(
       const defaulted = tools.store.getState().seed.scope === 'top';
       const shared = tools.store.getState().otherEnd?.shared;
       const collapseOrders = live.current.preview.creaseCollapse?.orders ?? 1;
-      const fold3d = foldStep3dDetails(op, live.current.view.placed === true, live.current.preview.analysis?.spatial);
+      // A 3D step's plane: the one its line was picked on, in the state it folds.
+      const pickedPlane = tools.store.getState().picks[0]?.placed?.plane;
+      const placedScene = live.current.view.placedScene;
+      const fold3d = foldStep3dDetails(
+        op,
+        live.current.view.placed === true,
+        placedScene && pickedPlane !== undefined ? foldPlacedPlaneFrame(placedScene, pickedPlane) : null
+      );
       void live.current.session.commitStep(op, choices).then((outcome) => {
         committing.current = false;
         if (outcome.status !== 'committed') return;

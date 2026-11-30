@@ -12,7 +12,10 @@
  */
 import { foldStepAngleBucket, type FoldStep3dDetails } from '../../analytics/trackFold';
 import type { FoldStepAngleInput } from '../../analytics/events';
+import { planeFrame } from '../../paper3d/folded3dModelReader';
 import type { FoldPlaneFrame } from '../engine/foldEngineSpatialWire';
+import type { FoldPlacedScene } from '../engine/foldEngineWire';
+import { foldKernelFrame, kernelDirectionToModel, kernelToModel } from './placed/foldPlacedCamera';
 
 /** Paper on the table: level within this of z = 0, sheet units (the sheet's longer side is 1). */
 const TABLE_DISTANCE = 1e-6;
@@ -25,21 +28,33 @@ export function isTablePlane(frame: Pick<FoldPlaneFrame, 'origin' | 'up'>): bool
 }
 
 /**
+ * A 3D state's plane, by its index among the state's planes (a pick's
+ * `placed.plane`), in Fold's model frame; null for no such plane.
+ */
+export function foldPlacedPlaneFrame(scene: FoldPlacedScene, plane: number): Pick<FoldPlaneFrame, 'origin' | 'up'> | null {
+  const { render } = scene.spatial;
+  if (!(plane >= 0 && plane < render.plane_count)) return null;
+  const kernel = foldKernelFrame(scene.spatial);
+  const frame = planeFrame(render, plane);
+  return { origin: kernelToModel(kernel, frame.origin), up: kernelDirectionToModel(kernel, frame.up) };
+}
+
+/**
  * A committed op's 3D details, or none for a flat-only step: `parentPlaced`
- * says the state it was folded on is 3D, `plane` the plane its line was read
- * in (the analysis's, `FoldAnalysis.spatial`; absent on flat paper, which is
- * the table).
+ * says the state it was folded on is 3D, `plane` the plane its line was
+ * picked on, in Fold's model frame (`foldPlacedPlaneFrame`; not needed on flat
+ * paper, which is the table).
  */
 export function foldStep3dDetails(
   op: { kind: string; angle?: number },
   parentPlaced: boolean,
-  plane: { frame: Pick<FoldPlaneFrame, 'origin' | 'up'> } | null | undefined,
+  plane: Pick<FoldPlaneFrame, 'origin' | 'up'> | null | undefined,
   angleInput?: FoldStepAngleInput
 ): FoldStep3dDetails | undefined {
   if (op.kind !== 'valley' && op.kind !== 'mountain') return undefined;
   if (op.angle === undefined && !parentPlaced) return undefined;
-  // Flat paper lies on the table; 3D paper's plane is the analysis's, unsaid while it is not known.
-  const where = !parentPlaced ? 'table' : plane ? (isTablePlane(plane.frame) ? 'table' : 'raised') : undefined;
+  // Flat paper lies on the table; 3D paper's plane is the pick's, unsaid while it is not known.
+  const where = !parentPlaced ? 'table' : plane ? (isTablePlane(plane) ? 'table' : 'raised') : undefined;
   return {
     angle: foldStepAngleBucket(op.angle ?? 180),
     ...(where ? { plane: where } : {}),

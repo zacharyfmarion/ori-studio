@@ -11,7 +11,12 @@ const t = i18n.t.bind(i18n);
 const ALL: FoldLayerScope = { kind: 'all' };
 const corner = (at: 'sw' | 'se' | 'nw' | 'ne'): FoldSentenceReference => ({ kind: 'corner', corner: at });
 
-const fold = (line: FoldSentenceLine, angle: Extract<FoldSentenceStep, { op: 'fold' }>['angle'], direction: 'valley' | 'mountain' = 'valley', scope = ALL): FoldSentenceStep => ({
+const fold = (
+  line: FoldSentenceLine,
+  angle: Extract<FoldSentenceStep, { op: 'fold' }>['angle'],
+  direction: 'valley' | 'mountain' = 'valley',
+  scope: FoldLayerScope = ALL
+): FoldSentenceStep => ({
   op: 'fold',
   direction,
   line,

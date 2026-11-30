@@ -162,23 +162,36 @@ describe('the Fold canvas’s commit', () => {
     const surface = session(commitStep);
     const tools = createFoldTools();
     const raised: FoldOp = { ...BOOK, angle: 90, on: [0.75, 0.5] } as FoldOp;
-    const commitWith = async (op: FoldOp, view: FoldStateView, analysis: FoldToolPreview['analysis'] = null) => {
-      act(() =>
-        root.render(<Harness session={surface} tools={tools} view={view} preview={preview({ step: { op, key: JSON.stringify(op) }, analysis })} />)
-      );
+    const commitWith = async (op: FoldOp, view: FoldStateView, plane?: number) => {
+      act(() => tools.store.setState({ picks: plane === undefined ? [] : ([{ placed: { plane, on: [0.75, 0.5], seen: 'front' } }] as never) }));
+      act(() => root.render(<Harness session={surface} tools={tools} view={view} preview={preview({ step: { op, key: JSON.stringify(op) } })} />));
       await act(async () => void bound!.verbs.commit());
     };
     // Raised from flat paper: on the table.
     await commitWith(raised, {} as FoldStateView);
     expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } });
-    // On 3D paper, the plane the analysis read the line in: standing off the table.
-    const standing = { frame: { origin: [0.5, 0, 0] as [number, number, number], u: [0, 1, 0] as [number, number, number], v: [0, 0, 1] as [number, number, number], up: [1, 0, 0] as [number, number, number] }, plane: 1, carried: [] };
-    const analysis = { spatial: standing } as unknown as FoldToolPreview['analysis'];
-    await commitWith({ ...raised, angle: 37 } as FoldOp, { placed: true } as FoldStateView, analysis);
+    // On 3D paper, the plane its line was picked on: plane 0 lies on the table, plane 1 stands at x = ½.
+    const placedScene = {
+      spatial: {
+        model_to_kernel: [
+          [1, 0, 0, 0],
+          [0, 1, 0, 0],
+          [0, 0, 1, 0],
+        ],
+        render: { plane_count: 2, plane_frames: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0.5, 0, 0, 0, 1, 0, 0, 0, 1] },
+      },
+    };
+    const on3d = { placed: true, placedScene } as unknown as FoldStateView;
+    await commitWith({ ...raised, angle: 37 } as FoldOp, on3d, 1);
     expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'other', plane: 'raised' } });
+    await commitWith(raised, on3d, 0);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } });
     // Folded flat on 3D paper, with no angle stored: still a 3D step, at 180°.
-    await commitWith({ ...BOOK, on: [0.75, 0.5] } as FoldOp, { placed: true } as FoldStateView, analysis);
+    await commitWith({ ...BOOK, on: [0.75, 0.5] } as FoldOp, on3d, 1);
     expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'flat', plane: 'raised' } });
+    // On 3D paper with no pick to read a plane off: the plane goes unsaid.
+    await commitWith(raised, on3d);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90' } });
     // A flat-only step: nothing new.
     await commitWith(BOOK, {} as FoldStateView);
     expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free' });
