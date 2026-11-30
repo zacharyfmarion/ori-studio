@@ -792,6 +792,34 @@ describe('sequential Repeat through the public engine', () => {
     const from = e.step(raised.state, saved(raised.state, quarter(0.75, 0.9)));
     expect(from).toMatchObject({ status: 'refused', refusal: { code: 'repeat_failed', reason: 'repeat_placed', step: 0 } });
     expect(e.live()).toBe(count + 1);
+    // From a 3D state, a step that would land flat is refused all the same: Repeat's checks are flat. The right
+    // half raised, then the left half folded flat onto it (`tests/fixtures/fold-examples/raise-flap-3d.osf`, step 2),
+    // which lands where the saved step expects it to.
+    const half: FoldOp = { ...quarter(0.5, 0.75), angle: 90, on: [0.75, 0.5] } as FoldOp;
+    const onto = {
+      kind: 'valley',
+      line: { via: 'crease', at: [0.5, 0.5] },
+      moving: [0.25, 0.5],
+      seed: { scope: 'all' },
+      angle: 180,
+      on: [0.25, 0.5],
+      up: 'front',
+    } as FoldOp;
+    const halfRaised = e.step(sheet.state, half);
+    if (halfRaised.status !== 'ok') throw new Error(JSON.stringify(halfRaised));
+    const book = e.step(halfRaised.state, onto);
+    if (book.status !== 'ok') throw new Error(JSON.stringify(book));
+    expect(book.summary.spatial).toBeFalsy();
+    const landsFlat = {
+      ...(saved(halfRaised.state, onto) as Extract<FoldOp, { kind: 'repeat' }>),
+      steps: [{ op: onto, expect: e.fingerprint(book.state), sourceStep: 'a' }],
+    } as FoldOp;
+    const live = e.live();
+    expect(e.step(halfRaised.state, landsFlat)).toMatchObject({
+      status: 'refused',
+      refusal: { code: 'repeat_failed', reason: 'repeat_placed', step: 0 },
+    });
+    expect(e.live()).toBe(live);
     // Said in Repeat's words for it, wherever a broken step's notice is.
     if (from.status !== 'refused') return;
     expect(foldRefusalWords(i18n.t.bind(i18n), from.refusal, { kind: 'valley' }).text).toBe(

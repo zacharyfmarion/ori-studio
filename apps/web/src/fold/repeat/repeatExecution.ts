@@ -73,9 +73,11 @@ export function createRepeatExecution(
                   Uint32Array.from(foldReturnHistory([parent, ...owned], entry.returnTo!).flatMap(history)),
                 ) as FoldEngineOutcome<FoldStepLanded>)
               : apply(current, entry.op, entry.choices);
+          // `current` is flat here (the parent, checked above, or a state checked below), so no op is refused for
+          // standing on a 3D one (`placed_parent`).
           if (answer.status !== 'ok') {
             release(owned);
-            return repeatRefusal(answer.refusal.code === 'placed_parent' ? 'repeat_placed' : answer.refusal.code, i);
+            return repeatRefusal(answer.refusal.code, i);
           }
           current = answer.state;
           owned.push(current);
