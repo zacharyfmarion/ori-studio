@@ -66,6 +66,9 @@ import { useFoldPlacedSpread, type FoldPlacedSpread } from './useFoldPlacedSprea
 /** How long the camera takes to turn into 3D and back, and to turn a model over: about a quarter second (D9). */
 export const FOLD_VIEW_TWEEN_MS = 250;
 
+/** A frame at 60 Hz: the main-thread picture is built at most once in this long, the rest at the next frame. */
+const FOLD_CPU_FRAME_MS = 16;
+
 /** What the pane asks of the 3D paper core's runtime: the camera of each frame. */
 export type FoldPlacedRuntime = Pick<Folded3dMeshRuntime, 'setCamera'>;
 
@@ -352,6 +355,19 @@ export function useFoldPlacedPane(options: {
    * carried into user space. Rebuilt only when what it shows moved, not on a
    * pan or a zoom (`sameFoldPlacedCpuPicture`).
    */
+  /** When the last main-thread picture was built, and the one deferred to the next animation frame. */
+  const cpuBuiltAtRef = useRef(-Infinity);
+  const cpuDeferredRef = useRef<number | null>(null);
+  /** The newest `push`, for a deferred build to draw at the camera the pane has by then. */
+  const pushRef = useRef<() => void>(() => undefined);
+  /**
+   * The main-thread picture for this frame. The camera of the frame on
+   * screen is taken at once (what Face this paper picks through); the
+   * picture is built now, or — when one was built less than a frame ago —
+   * once at the next animation frame, at the newest camera. An orbit reports
+   * every pointer move, and near the face cap a build takes most of a second
+   * (the PR's measurement), so a drag never queues one build a move behind it.
+   */
   const paintCpu = useCallback(
     (frame: FoldPaneFrame & { userView: ViewTransform }, request: ReturnType<typeof foldPlacedCamera>, orbitView: SimulatorOrbitView) => {
       const { mesh, amount, render, style: shownStyle } = live.current;
@@ -361,7 +377,16 @@ export function useFoldPlacedPane(options: {
       drawnRef.current = camera;
       const pivotAt = pivotAtRef.current ? foldUserPointOf(frame.userView, pivotAtRef.current) : null;
       const inputs: FoldPlacedCpuInputs = { mesh, amount, orbit: orbitView, style: shownStyle, pivotAt };
-      if (sameFoldPlacedCpuPicture(cpuRef.current?.inputs ?? null, inputs)) return;
+      if (cpuDeferredRef.current !== null || sameFoldPlacedCpuPicture(cpuRef.current?.inputs ?? null, inputs)) return;
+      if (performance.now() - cpuBuiltAtRef.current < FOLD_CPU_FRAME_MS) {
+        cpuDeferredRef.current = requestAnimationFrame(() => {
+          cpuDeferredRef.current = null;
+          // Due now: built at the camera the pane has by then.
+          cpuBuiltAtRef.current = -Infinity;
+          pushRef.current();
+        });
+        return;
+      }
       let scene: PaperScene | null = null;
       try {
         scene = foldPlacedCpuScene(posed, render, camera, frame.userView, shownStyle);
@@ -369,9 +394,16 @@ export function useFoldPlacedPane(options: {
         // A scene the vector path cannot build: nothing drawn, and the pane says so, rather than a broken pane.
       }
       cpuRef.current = { inputs, shown: { scene } };
+      cpuBuiltAtRef.current = performance.now();
       for (const listener of cpuListeners.current) listener();
     },
     [posedMesh]
+  );
+  useEffect(
+    () => () => {
+      if (cpuDeferredRef.current !== null) cancelAnimationFrame(cpuDeferredRef.current);
+    },
+    []
   );
 
   /**
@@ -402,6 +434,9 @@ export function useFoldPlacedPane(options: {
     if (by === 'cpu') paintCpu(frame, request, orbitView);
     else runtimeRef.current?.setCamera(request.view, request.width, request.height, request.principal);
   }, [paintCpu]);
+  useLayoutEffect(() => {
+    pushRef.current = push;
+  }, [push]);
   const attach = useCallback(
     (runtime: FoldPlacedRuntime | null) => {
       runtimeRef.current = runtime;

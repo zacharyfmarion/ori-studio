@@ -32,6 +32,7 @@ import {
   foldPlacedCamera,
   kernelDirectionToModel,
   rotationAbout,
+  type FoldKernelFrame,
 } from './foldPlacedCamera';
 import { foldMeshPivot } from './foldPlacedMesh';
 import { foldDefaultView, foldEyeDirection } from './foldPlacedViews';
@@ -459,6 +460,7 @@ describe('useFoldPlacedPane', () => {
   });
 
   describe('drawing it all: the spread, the main-thread picture, Turn over and Rotate, Face this paper', () => {
+    const KERNEL = kernel as unknown as FoldKernelFrame;
     const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'paper3d', '__fixtures__', 'material');
     const model = (name: string) =>
       JSON.parse(readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')) as OristudioCpFolded3dRenderModel;
@@ -485,6 +487,8 @@ describe('useFoldPlacedPane', () => {
         widthPx: 1,
       };
     };
+    /** An animation frame passing, with what it runs. */
+    const nextFrame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done, 0))));
     const toDevice = (frame: ReturnType<typeof frameAt>, [x, y]: readonly number[]) => [
       frame.userView.origin[0] + x! * frame.userView.ex[0] + y! * frame.userView.ey[0],
       frame.userView.origin[1] + x! * frame.userView.ex[1] + y! * frame.userView.ey[1],
@@ -493,7 +497,7 @@ describe('useFoldPlacedPane', () => {
     function gpuCamera(mesh: Folded3dMesh, frame: ReturnType<typeof frameAt>, home = IDENTITY) {
       const angles = foldOrbitOf('fold-test')!;
       const pivot = foldMeshPivot(meshes.built as Parameters<typeof foldMeshPivot>[0], home);
-      const request = foldPlacedCamera(frame, pivot, foldOrbitView(angles, foldHomeOrient(home, kernel as Parameters<typeof foldHomeOrient>[1])));
+      const request = foldPlacedCamera(frame, pivot, foldOrbitView(angles, foldHomeOrient(home, KERNEL)));
       return drawnCamera({ view: request.view, center: mesh.center, radius: mesh.radius, width: request.width, height: request.height, principal: request.principal }, request.width, request.height);
     }
     /**
@@ -535,7 +539,7 @@ describe('useFoldPlacedPane', () => {
       expect(result.current!.layer!.drawer).toBe('cpu');
     });
 
-    it('paints a 3D state on the pane’s own canvas where the worker cannot, at the GPU path’s camera and geometry', () => {
+    it('paints a 3D state on the pane’s own canvas where the worker cannot, at the GPU path’s camera and geometry', async () => {
       const state = realState('hinge_90');
       setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0.1 });
       const frame = frameAt(400, 300);
@@ -561,12 +565,39 @@ describe('useFoldPlacedPane', () => {
       act(() => layer.onFrame(panned));
       expect(layer.cpu.shown()).toBe(shown);
       expectSameGeometry(shown!.scene!, panned, state.rest.positions, state.rest.topology.faceIndices, gpuCamera(state.rest, panned));
-      // An orbit is a new picture.
+      // An orbit is a new picture: at once, or at the next frame when one was built less than a frame ago.
       act(() => {
         result.current!.verbs!.topView();
       });
+      await nextFrame();
       expect(layer.cpu.shown()).not.toBe(shown);
       expectSameGeometry(layer.cpu.shown()!.scene!, panned, state.rest.positions, state.rest.topology.faceIndices, gpuCamera(state.rest, panned));
+    });
+
+    it('builds the main-thread picture at most once a frame while a drag turns the model, at the newest orbit', async () => {
+      const state = realState('hinge_90');
+      gpu.support = false;
+      const frame = frameAt(400, 300);
+      const { result } = render({ view: state.view, flat: null });
+      const layer = result.current!.layer!;
+      act(() => layer.onFrame(frame));
+      await nextFrame();
+      let builds = 0;
+      const stop = layer.cpu.subscribe(() => (builds += 1));
+      const orbit = result.current!.orbit()!;
+      act(() => {
+        orbit.down(at(100, 100));
+        for (let step = 1; step <= 12; step += 1) orbit.move(at(100 + 9 * step, 100 + 4 * step));
+      });
+      // Twelve moves in one task: one build, then one at the next frame.
+      expect(builds).toBeLessThanOrEqual(1);
+      await nextFrame();
+      expect(builds).toBeLessThanOrEqual(2);
+      act(() => {
+        orbit.up(at(208, 148));
+      });
+      stop();
+      expectSameGeometry(layer.cpu.shown()!.scene!, frame, state.rest.positions, state.rest.topology.faceIndices, gpuCamera(state.rest, frame));
     });
 
     it('spreads a 3D state’s layers as the step says: the rest mesh, then the spread mesh when its solve lands, posed by a uniform (D17)', () => {
@@ -647,7 +678,7 @@ describe('useFoldPlacedPane', () => {
       expect(end.pitch).toBeCloseTo(kept.pitch, 9);
       expect(foldOrbitOf('fold-test')).toEqual(kept);
       // Turned over: the same orbit about the turned-over home camera, so the model is seen from its other side.
-      const turnedOrient = foldHomeOrient(foldHomeRotation({ flipped: true, rotation: 0 }), kernel as Parameters<typeof foldHomeOrient>[1]);
+      const turnedOrient = foldHomeOrient(foldHomeRotation({ flipped: true, rotation: 0 }), KERNEL);
       (end.orient as number[]).forEach((value, i) => expect(value).toBeCloseTo(turnedOrient[i]!, 12));
       const moved = rotationOf(end).some((value, i) => Math.abs(value - rotationOf(before)[i]!) > 0.1);
       expect(moved).toBe(true);
@@ -688,7 +719,7 @@ describe('useFoldPlacedPane', () => {
       });
       expect(faced).toBe(true);
       const n = state.render.face_normals;
-      const normal = applyMat3(IDENTITY, kernelDirectionToModel(kernel as Parameters<typeof kernelDirectionToModel>[0], [n[hit!.face * 3]!, n[hit!.face * 3 + 1]!, n[hit!.face * 3 + 2]!]));
+      const normal = applyMat3(IDENTITY, kernelDirectionToModel(KERNEL, [n[hit!.face * 3]!, n[hit!.face * 3 + 1]!, n[hit!.face * 3 + 2]!]));
       const eye = foldEyeDirection(foldOrbitOf('fold-test')!);
       expect(Math.abs(dot(eye, normal))).toBeCloseTo(1, 6);
     });
