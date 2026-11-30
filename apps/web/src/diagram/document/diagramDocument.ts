@@ -15,7 +15,7 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
  * React-free, store-free and DOM-free.
  */
 
-import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type {
   AffineSpreadOptions,
   DepthSpreadOptions,

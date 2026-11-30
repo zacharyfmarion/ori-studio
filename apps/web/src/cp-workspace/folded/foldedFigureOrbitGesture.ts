@@ -41,7 +41,7 @@ import {
   type SimulatorOrbitDrag,
   type SimulatorOrbitPoint,
 } from '../../lib/simulatorOrbit';
-import type { FoldedFigureCamera } from './folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 
 /**
  * Whether a press at `point` should orbit `figureId` rather than reach the tool

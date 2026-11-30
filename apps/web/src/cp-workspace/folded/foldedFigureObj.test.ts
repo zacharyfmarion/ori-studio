@@ -7,8 +7,8 @@ import type {
   OristudioCpFoldedPaperScene,
 } from '../../engine/oristudioCpTypes';
 import { connectedSpreadSource } from './connectedSpreadSource';
-import { posedMaterialPositions, prepareSpatialMaterial, type SpatialSpreadSolution } from './folded3dMaterial';
-import { toSimBasis } from './folded3dMesh';
+import { posedMaterialPositions, prepareSpatialMaterial, type SpatialSpreadSolution } from '../../paper3d/folded3dMaterial';
+import { toSimBasis } from '../../paper3d/folded3dMesh';
 import { perspectiveSpread } from '../../layer-spread/presentation';
 import { FoldedObjUnavailableError } from '../../lib/foldedExport';
 import {

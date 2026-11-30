@@ -1,15 +1,9 @@
 import { NEWER, hasNewerKey, isRecord } from '../../lib/documentFile';
+import { MAX_SPATIAL_SPREAD_AMOUNT } from '../../paper3d/spatialSpreadAmount';
 import type { SpatialSpread } from './foldedFigureSpread';
-
-/** Stored amounts multiply the unit displacement field, independently of the
- * slider's 0–100% range. Raising the maximum leaves saved geometry unchanged. */
-export const MAX_SPATIAL_SPREAD_AMOUNT = 4;
 
 /** The amount Spread layers turns a 3D figure's spread on at, and its Amount's reset: 25%. */
 export const DEFAULT_SPATIAL_SPREAD_AMOUNT = 1;
-
-export const clampSpatialSpreadAmount = (amount: number): number =>
-  Math.max(0, Math.min(MAX_SPATIAL_SPREAD_AMOUNT, amount));
 
 export const spatialSpreadPercent = (amount: number): number =>
   (amount / MAX_SPATIAL_SPREAD_AMOUNT) * 100;

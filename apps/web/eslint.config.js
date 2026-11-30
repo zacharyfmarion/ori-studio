@@ -57,6 +57,27 @@ const noGlobalStylesheets = [
 ];
 
 /*
+ * The 3D paper core (`src/paper3d/`) is shared by Edit, Diagram and Fold. It
+ * reads the crease-pattern workspace only through the render model types in
+ * `engine/`, never `cp-workspace/` (implementation-plans/fold-3d-folds.md,
+ * "The 3D paper core"). The stylesheet rule is repeated because a later
+ * `no-restricted-imports` replaces the earlier one's options.
+ */
+const noPaper3dWorkspaceImports = [
+  'error',
+  {
+    patterns: [
+      ...noGlobalStylesheets[1].patterns,
+      {
+        regex: '(^|/)cp-workspace(/|$)',
+        message:
+          'The 3D paper core does not import cp-workspace/. Take what it needs through the render model types in engine/, or move the code into paper3d/.',
+      },
+    ],
+  },
+];
+
+/*
  * Panels are composition sites, not where behavior accumulates.
  *
  * `max-lines` has no custom-message option, so if it is what sent you here: this
@@ -467,6 +488,10 @@ export default tseslint.config(
     // The global entry points that already imported a plain stylesheet.
     files: GLOBAL_STYLESHEET_IMPORTERS,
     rules: { 'no-restricted-imports': 'off' },
+  },
+  {
+    files: ['src/paper3d/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': noPaper3dWorkspaceImports },
   },
   {
     // The storage layer itself is the single sanctioned localStorage caller.

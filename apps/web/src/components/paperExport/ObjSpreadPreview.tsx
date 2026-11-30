@@ -17,14 +17,14 @@
 import type { OrbitView } from '@treemaker/origami-simulator';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
-import { folded3dMesh } from '../../cp-workspace/folded/folded3dMesh';
+import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import { folded3dMesh } from '../../paper3d/folded3dMesh';
 import {
   folded3dFrameFillZoom,
   folded3dWindowRenderSettings,
   folded3dWindowView,
-} from '../../cp-workspace/folded/folded3dWindow';
-import { useFolded3dMeshRuntime } from '../../cp-workspace/folded/useFolded3dMeshRuntime';
+} from '../../paper3d/folded3dWindow';
+import { useFolded3dMeshRuntime } from '../../paper3d/useFolded3dMeshRuntime';
 import { usePreparedSpatialMesh } from '../../cp-workspace/folded/useSpatialFoldedMesh';
 import type { OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
 import { spreadCameraSide, type SpreadPresentation } from '../../layer-spread/presentation';

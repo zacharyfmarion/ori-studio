@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { clampSpatialSpreadAmount } from '../../cp-workspace/folded/spatialSpreadSettings';
+import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
 import type { DiagramCpRender } from '../document/diagramDocument';
 import type { PoseController } from './poseController';
 

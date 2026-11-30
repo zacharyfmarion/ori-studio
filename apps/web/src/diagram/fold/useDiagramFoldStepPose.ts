@@ -5,7 +5,7 @@ import { useFoldSpreadView } from './useFoldSpreadView';
 import { setDiagramFoldPresentation } from './foldStepActions';
 import type { ConnectedSpreadView } from '../../layer-spread/view';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
-import { type FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import { type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';

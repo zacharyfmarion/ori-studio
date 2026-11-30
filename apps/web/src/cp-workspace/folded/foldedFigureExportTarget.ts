@@ -45,7 +45,7 @@ import { PAPER_STYLE_POLICIES, surfacePaperStyle } from '../../lib/paper/paperSt
 import type { Point } from '../../lib/geometry';
 import type { PaperExportTarget } from '../../paperExport/paperExportTarget';
 import { foldedFigurePivot } from '../adapters/cpFoldedToScene';
-import { folded3dSceneStyleKey } from './folded3dScene';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import { settledFolded3dFigureScene, folded3dStoredSceneInCssPx } from './folded3dStoredScene';
 import { foldedFigureExportDocument } from './foldedFigureExport';
 import { folded3dFigureObjExport, foldedFigureObjSpread, foldedFlatFigureObjExport } from './foldedFigureObj';

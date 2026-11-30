@@ -32,8 +32,8 @@ import type { PaperSceneInput } from '../../paperExport/paperExportTarget';
 import { paperExportDraft } from '../../paperExport/usePaperExportDialog';
 import spreadStrip from '../../../../../tests/fixtures/fold-angle-3d/spread-strip.render.json';
 import golden from './__fixtures__/foldedFigureExportGolden.json';
-import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from './folded3dCamera';
-import { FOLDED_3D_MESH_VERTEX_BUDGET } from './folded3dMesh';
+import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
+import { FOLDED_3D_MESH_VERTEX_BUDGET } from '../../paper3d/folded3dMesh';
 import { folded3dFigureScene } from './folded3dStoredScene';
 import { foldedFigureExportDocument } from './foldedFigureExport';
 import {
@@ -71,7 +71,7 @@ import type { LayerSpreadOptions } from './foldedLayerSpread';
 type Entry = OristudioCpFoldedFigureEntry;
 type LivePicture = Extract<FoldedFigureExportPicture, { kind: 'live-3d' }>;
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../paper3d/__fixtures__');
 const RENDER_MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
   readFileSync(join(FIXTURES, 'hinge_90.rendermodel.json'), 'utf8')
 );

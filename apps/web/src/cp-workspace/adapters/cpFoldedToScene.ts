@@ -66,8 +66,8 @@ import {
   type Rgba,
   type ShadowGeometry,
 } from '../renderer/types';
-import { folded3dFrameHalfSide } from '../folded/folded3dFrame';
-import { folded3dStylePlan } from '../folded/folded3dStyle';
+import { folded3dFrameHalfSide } from '../../paper3d/folded3dFrame';
+import { folded3dStylePlan } from '../../paper3d/folded3dStyle';
 import type { FoldedFlatAuxSegment } from '../folded/foldedFlatAux';
 import { foldedFigureSpreadReach } from '../folded/foldedFigureSpreadReach';
 import { foldedFigureSpreadPlacement } from '../folded/foldedFigureSpreadFrame';

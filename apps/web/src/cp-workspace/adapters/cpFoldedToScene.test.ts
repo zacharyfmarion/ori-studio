@@ -36,7 +36,7 @@ import {
   type FoldedSceneInk,
 } from './cpFoldedToScene';
 import { cpModelToSvg } from '../../lib/creasePatternViewport';
-import { TRANSPARENT_FACE_ALPHA } from '../folded/folded3dStyle';
+import { TRANSPARENT_FACE_ALPHA } from '../../paper3d/folded3dStyle';
 import { IDENTITY_FOLDED_PLACEMENT } from '../../engine/oristudioCpTypes';
 import type {
   FoldedFigurePlacement,
