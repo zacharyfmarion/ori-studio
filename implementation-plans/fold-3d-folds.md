@@ -578,6 +578,19 @@ paper its line is picked on. Raised or flat makes no difference to the tool.
     is valid.
   - Each change is a new step, so the tree stays append-only. It reads as an
     ordinary diagram step ("Open the flap to 45°").
+  - As built (wave 2 of Phase 3): on a 3D state Existing crease mode always
+    stores a fold that stands (`line {via: 'crease'}`, the row's angle, `on`
+    and `moving` on the flap, a flap seed), and the row starts where the
+    crease stands with nothing to commit there. A crease click turns the side
+    clicked, unless only the other side is a flap no other standing crease
+    bounds; a click on a flap away from every crease takes the one crease
+    that bounds it. Clicking the base half turns the base, since the paper
+    clicked is the paper that moves (my call). The first pick takes up the
+    letter that keeps the crease where it stands, as the eye sees it, so the
+    row starts at its angle from either side; that letter stays on the tool
+    after the commit (checklist: give back the letter the user chose).
+    Unfold and Refold on a 3D state are folds that stand, one flap per step
+    ("Unfold the flap shown.").
 - **As built (#712):**
   - The placed map (`fold/canvas/placed/foldPlacedMap.ts`) keeps
     FoldPaneSpreadMap's contract; `onFace` is on the flat map only. It reads
@@ -1340,6 +1353,20 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
   through paper at a 0° crease. Edit needs a way to take a given order for its
   3D figure; that is part of this work. Import CP keeps reading angles by
   colour, so a 3D state does not come back as 3D.
+  - As built (wave 2 of Phase 3): Fold's engine sends a 3D state through
+    `spatial_cp_to_model` (open creases as Red1/Blue2 with their angles;
+    precreases still as unassigned creases, which Edit turns into aux lines
+    and joins its faces across) and `spatial_send_order` (Fold's order as
+    FOLD faceOrders, each face named by an interior point). Edit's figure
+    takes it through new Ori Studio code beside the port
+    (`folding3d/given.rs`, `Fold3dSession::with_given_order`, the
+    `folded_figure_fold_3d_with_order` entry point): no search, and the
+    snapshot keeps the order so a reopened figure folds with it again, up to
+    1 MiB (past it the creases arrive and the figure is refused as too large
+    to save). A send is two undo entries. Where paper only touches, Edit's
+    own `cell_index` can leave a cell with no layer order though Fold sent
+    the pair (none of 17,038 campaign states did; checklist). A second send
+    lands under the first figure's window, as every Import (add) does.
 - **Title block.** Unchanged: it draws M/V solid.
 - **Analytics** (`analytics/trackFold.ts`, `events.ts`). `fold step added`
   gains `fold_angle: 'flat' | 'open' | 'deg45' | 'deg90' | 'deg135' | 'other'`,
@@ -1394,6 +1421,15 @@ against `main` for this feature.
   findings and merge on green CI; PRs that land together are first tested
   merged, locally. What the fix leaves open goes on this checklist, not into
   another round.
+- **Branches, not PRs, and merge on local green** (owner, 2026-11-30, asked
+  whether waiting for CI was needed: "That sounds good. We can always fix
+  the failures on the final PR"). Agents push branches and open no PR (each
+  PR push ran CI, about 20 runs a wave); I combine a wave's branches, run
+  the checks locally, check the browser, open one integration PR into this
+  branch and merge it without waiting for its CI (27–32 min). CI still runs;
+  a Linux-only or oracle failure is fixed in a later commit, at the latest
+  on the final PR to `main`. `ci.yml` runs on pull requests and on pushes to
+  `main` only.
 - **No previews until the end:** `deploy-pr-preview.yml` builds only pull
   requests into `main`, so browser checks on the way run locally (the dev
   server and the Browser pane), and the final PR's preview is what the owner
@@ -1704,14 +1740,13 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] Picks on the 3D model: placed map, visible landmarks, plane-scoped snapping
   (#712)
 - [x] A `needs_up` retry (#714)
-- [ ] The `needs_up` retry's side: #714 sends the side the first pick saw,
-  but D5's top is the side of the paper that stayed still that faced the
-  camera, and the engine reads `up` on the face at `on` after the re-base;
-  the two agree only when `on` is on paper that stays. Send the side that
-  makes the staying paper's camera-facing side the top.
-- [ ] Picks on the skins fallback; the fold's arrow on 3D states; the located
-  line and the moving tint follow the layers' spread (they draw on the
-  unspread plane, #713)
+- [x] The `needs_up` retry's side (wave 2 of Phase 3): the side of the face
+  at `on` that lands on the camera's side of the staying paper's plane, read
+  from which side of each plane the eye saw at the first pick
+- [x] Picks on the skins fallback; the fold's arrow on 3D states (wave 2 of
+  Phase 3); the located line and the moving tint never draw over spread
+  paper, since the pane rests while a pick is in hand (a test pins it)
+- [ ] Per-face fills on the skins fallback (no dimming or refusal ink there)
 - [x] Layer spread on 3D states through the core's spatial spread (D17) (#711)
 - [x] Main-thread fallback; frame rate measured near 4,096 faces, with the
   GPU calls per frame (#708: up to 7,841) and the ink's face-order cost
@@ -1732,17 +1767,20 @@ overrule). "Size" was how much the answer changed the plan.
   readout (a `SliderRow` prop); one-shot; defaults
 - [x] Posed preview and held answer (#715)
 - [x] Picks fixed to a plane; valley read from the side seen (#712)
-- [ ] Changing a fold that stands (click in 3D or CP pane)
+- [x] Changing a fold that stands (click in 3D or CP pane) (wave 2)
+- [ ] Give back the tool's letter the user chose after changing a fold that
+  stands (the crease's own letter stays on the tool after the commit)
 - [x] Tool gating in the rail and `selectTool`; refusals with fixes; Repeat
   refuses a range through a 3D state (#714; a flat-paper tool in hand when a
   3D state lands is put down with a toast; Collapse is greyed too, as the
   bridge refuses it)
-- [ ] Unfold and Refold on 3D states store a fold that stands per flap
+- [x] Unfold and Refold on 3D states store a fold that stands per flap (wave 2)
 - [x] CP-pane angle strokes; strip cards; badges, Step pane, sentences (8 locales)
   (#716)
-- [ ] Send to Edit with magnitudes (the hint until then is in, #714: Export
-  FOLD disabled on a 3D path, the hand-offs catch `placed_parent`; the menu
-  bar's Send to Edit and Repeat answer with the hint rather than greying)
+- [x] Send to Edit with magnitudes, Edit taking Fold's order (wave 2)
+- [ ] Edit's figure of a send on touching paper uses Fold's cell stacks, not
+  Edit's own `cell_index` (which can leave a cell unordered); the Diagram's
+  capture of a 3D pattern folds with a given order (it searches today)
 - [x] Analytics: `fold_angle`, `fold_plane`, `fold 3d view shown`, `fold view orbited`
   (#709, #716)
 
