@@ -95,6 +95,40 @@ describe('the fold’s arrow on a 3D picture', () => {
     expect(planeArrow).toHaveBeenLastCalledWith(action, index, 'front', POSED_PLACE);
   });
 
+  it('keeps a posed result’s arrow while a drag re-poses that answer, until the new frame places it, and no longer', () => {
+    expect(arrowOf({ posed, settled: settledOn(posedScene) })).toBe(ARROW);
+    // The row dragged: a re-pose of the same answer, its frame not on screen yet. The answer's frame keeps the
+    // paper that stayed where it was drawn, so the arrow on it stays where it is.
+    const reposed = { id: 'reposed' } as unknown as FoldPlacedScene;
+    const dragged: FoldPosedPicture = { ...posed, view: { placed: true, placedScene: reposed } as unknown as FoldStateView, anchor: posedScene };
+    planeArrow.mockClear();
+    expect(arrowOf({ posed: dragged, settled: settledOn(posedScene) })).toBe(ARROW);
+    expect(planeArrow).not.toHaveBeenCalled();
+    // That re-pose's frame on screen: placed through it again.
+    const moved = { direction: 'valley' } as FoldPlacedArrowPicture;
+    planeArrow.mockReturnValueOnce(moved);
+    expect(arrowOf({ posed: dragged, settled: settledOn(reposed) })).toBe(moved);
+    // Another re-pose of it, back to the answer's own scene: the last arrow stays.
+    expect(arrowOf({ posed: { ...dragged, view: { placed: true, placedScene: { id: 'again' } } as unknown as FoldStateView }, settled: settledOn(reposed) })).toBe(moved);
+    expect(arrowOf({ posed, settled: settledOn(reposed) })).toBe(moved);
+    // Another answer, whose frame may be another: nothing until it is on screen.
+    const other = { id: 'other' } as unknown as FoldPlacedScene;
+    expect(arrowOf({ posed: { ...posed, view: { placed: true, placedScene: other } as unknown as FoldStateView }, settled: settledOn(reposed) })).toBeNull();
+  });
+
+  it('keeps no arrow for another fold, another side seen, or once the result is let go', () => {
+    expect(arrowOf({ posed, settled: settledOn(posedScene) })).toBe(ARROW);
+    const reposed = { id: 'reposed' } as unknown as FoldPlacedScene;
+    const dragged: FoldPosedPicture = { ...posed, view: { placed: true, placedScene: reposed } as unknown as FoldStateView, anchor: posedScene };
+    const stale = settledOn(posedScene);
+    expect(arrowOf({ posed: dragged, settled: stale, action: { ...action } })).toBeNull();
+    expect(arrowOf({ posed: dragged, settled: stale, seen: 'back' })).toBeNull();
+    expect(arrowOf({ posed: dragged, settled: stale, index: {} as FoldPickIndex })).toBeNull();
+    // Let go: no posed result, and none kept for the next.
+    expect(arrowOf({ posed: { ...notPosed, turned: true } })).toBeNull();
+    expect(arrowOf({ posed: dragged, settled: stale })).toBeNull();
+  });
+
   it('draws none over a flat state a preview keeps 3D, with nothing located, or with no index to place it in', () => {
     expect(arrowOf({ posed: { ...notPosed, turned: true } })).toBeNull();
     expect(arrowOf({ action: null })).toBeNull();
