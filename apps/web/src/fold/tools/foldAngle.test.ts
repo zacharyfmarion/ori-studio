@@ -169,6 +169,9 @@ describe('the step the angle builds', () => {
     expect(foldAngleDefault('crease', 0)).toBe(180);
     expect(foldAngleDefault('bend', 180)).toBe(0);
     expect(foldAngleDefault('crease', 90)).toBe(90);
+    // A hinge standing on a 3D state locates as a bend: where it stands, not 0°.
+    expect(foldAngleDefault('bend', 90)).toBe(90);
+    expect(foldAngleDefault('line', 90)).toBe(180);
   });
 
   it('on a 3D state stores the angle on the face the first pick fixed, and none for a full turn along a line', () => {
@@ -300,6 +303,12 @@ describe('the Fold angle row', () => {
   it('marks where a crease stands now', () => {
     const control = foldAngleControl(t, view({ range: { from: 0, to: 180 }, touch: null, standing: 60, below: null, above: null }, 60), verbs(), false);
     expect(control.detents).toContainEqual({ value: 60, title: 'Where it stands now: 60°' });
+    // Standing at a stock detent, it names that tick rather than adding a second at the same angle; the touch angle names it over all.
+    const at90 = foldAngleControl(t, view({ range: { from: 0, to: 180 }, touch: null, standing: 90, below: null, above: null }, 90), verbs(), false);
+    expect(at90.detents.map((detent) => detent.value)).toEqual([...FOLD_ANGLE_DETENTS]);
+    expect(at90.detents).toContainEqual({ value: 90, title: 'Where it stands now: 90°' });
+    const touching = foldAngleControl(t, view({ range: { from: 0, to: 90 }, touch: 90, standing: 90, below: null, above: 'base' }, 90), verbs(), false);
+    expect(touching.detents.filter((detent) => detent.value === 90)).toEqual([{ value: 90, strong: true, title: 'Until it touches: 90°' }]);
   });
 
   it('blocked at every angle, is one hairline naming what is in the way, and its refusal names it too', () => {

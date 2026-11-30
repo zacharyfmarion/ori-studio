@@ -581,14 +581,44 @@ export function foldAlongOf(located: Pick<FoldAlongLocated, 'line' | 'unfolding'
 
 /**
  * The Fold angle row's default, today's fold, so a flat-only folder's steps
- * are unchanged: 180° for a fold along a line and for a crease folded again,
- * 0° for a bend unfolded, and for a crease that stands (`standing`, between
- * flat and folded flat) the angle it stands at.
+ * are unchanged: for a crease that stands (`standing`, between flat and
+ * folded flat) the angle it stands at — read first, since a hinge standing
+ * on a 3D state locates as a bend; then 0° for a bend unfolded, and 180° for
+ * a fold along a line and for a crease folded again.
  */
 export function foldAngleDefault(along: FoldAngleAlong, standing: number | null = null): number {
+  if (along !== 'line' && standing !== null && standing > 0 && standing < 180) return standing;
   if (along === 'bend') return 0;
-  if (along === 'crease' && standing !== null && standing > 0 && standing < 180) return standing;
   return 180;
+}
+
+/**
+ * A valley or mountain as `buildFoldStep` stores it at the row's default,
+ * from one at any angle: no angle, and on flat paper the letter as seen
+ * (`seenKind`) and no reference face, which only an angle brings there. On a
+ * 3D state (`placed`) its reference face and letter are the picks'.
+ */
+export function foldOpAtDefault(op: FoldPlainOp, seenKind: FoldDirection, placed: boolean): FoldPlainOp {
+  const { angle: _angle, ...rest } = op;
+  if (placed || op.angle === undefined) return rest;
+  const { on: _on, ...flat } = rest;
+  return { ...flat, kind: seenKind };
+}
+
+/**
+ * A valley or mountain along a line at the row's angle (`angle`, null for
+ * the default), from the op as stored at the default (`foldOpAtDefault`):
+ * what `buildFoldStep` stores for the picks' own line, for a line the tools
+ * took from a fix instead (`FoldToolOverride.angled`). Null where no paper
+ * moves to read its letter on.
+ */
+export function foldLineOpAtAngle(
+  plain: FoldPlainOp,
+  seenKind: FoldDirection,
+  angle: number | null,
+  at: { index: FoldPickIndex; sceneLine: FoldModelLine; movingSign: 1 | -1; placed: boolean }
+): FoldPlainOp | null {
+  return angledFoldOp(plain, seenKind, 'line', { angle }, { ...at, crease: null });
 }
 
 /** The angle at which a fold on flat paper is today's op, stored with no angle: refolding a crease flat, unfolding a bend. */

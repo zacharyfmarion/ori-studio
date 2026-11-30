@@ -48,7 +48,7 @@ import { steppedTuckTarget } from '../tools/tuck/tuckStep';
 import { openingForKind } from '../tools/reverse/reverseStep';
 import { rotationBucket } from '../tools/rotate/rotateTool';
 import type { FoldUseLineFix } from '../tools/refusalNotice';
-import { defaultMovingSign, freeLineThrough, freePicksAlong, movingPoint } from '../tools/foldStepBuilder';
+import { defaultMovingSign, foldOpAtDefault, freeLineThrough, freePicksAlong, movingPoint } from '../tools/foldStepBuilder';
 import {
   flapSeed,
   foldToolInput,
@@ -1075,6 +1075,15 @@ export function useFoldCanvasVerbs(
         if (!through || !moving) return;
         const { moving: _moving, ...rest } = op;
         const seed = op.seed.scope === 'all' ? { moving: moving.sheet } : {};
+        const tool = state().tool;
+        if (takesFoldAngle(tool) && (rest.kind === 'valley' || rest.kind === 'mountain')) {
+          // A valley's or mountain's line: the Fold angle row stays, and its angle is applied to this line as to
+          // the picks' own — so the op is kept at the row's default, with what the angle is read about.
+          const placed = state().picks[0]?.placed !== undefined;
+          const plain = foldOpAtDefault({ ...rest, line: { via: 'free', through }, ...seed }, tool, placed);
+          tools.setOverride({ op: plain, angled: { sceneLine, movingSign: fix.side === 'positive' ? 1 : -1 } });
+          return;
+        }
         tools.setOverride({ op: { ...rest, line: { via: 'free', through }, ...seed } });
       },
 

@@ -102,6 +102,13 @@ export const FOLD_EVERY_LAYER: FoldResolvedSeed = { scope: 'all' };
 export interface FoldToolOverride {
   op: FoldOp;
   choices?: FoldChoices;
+  /**
+   * A valley's or mountain's line taken from a fix (a near miss's landmark
+   * line): `op` is stored at the Fold angle row's default, and the row's
+   * angle is applied to it as to the picks' own fold
+   * (`foldLineOpAtAngle`) — about this line in the scene, this side moving.
+   */
+  angled?: { sceneLine: FoldModelLine; movingSign: 1 | -1 };
 }
 
 /** How a Divide-line mark divides its segment (D6), as the window edits it. */

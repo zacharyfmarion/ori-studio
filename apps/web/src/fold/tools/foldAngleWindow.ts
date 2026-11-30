@@ -118,19 +118,21 @@ export function foldAngleControl(t: TFunction, view: FoldAngleWindowView, verbs:
   // Blocked at every angle: one hairline the whole way, naming what is in the way.
   const everywhere = blockedEverywhere(view);
   const range = reach ? (reach.range ?? { from: FOLD_ANGLE_MIN, to: FOLD_ANGLE_MIN }) : undefined;
+  // One tick per angle: a named one takes the place of a stock one at its angle, the touch angle's over all.
   const detents: FoldAngleDetent[] = FOLD_ANGLE_DETENTS.map((value) => ({ value }));
+  const name = (detent: FoldAngleDetent) => {
+    const at = detents.findIndex((each) => each.value === detent.value);
+    if (at >= 0) detents[at] = detent;
+    else detents.push(detent);
+  };
   if (reach?.standing !== null && reach?.standing !== undefined) {
-    detents.push({
+    name({
       value: reach.standing,
       title: t('tools:fold.angle.standing', 'Where it stands now: {{angle}}', { angle: formatFoldAngleDegrees(reach.standing) }),
     });
   }
   if (reach?.touch !== null && reach?.touch !== undefined) {
-    const touch = reach.touch;
-    const at = detents.findIndex((detent) => detent.value === touch);
-    const strong = { value: touch, strong: true, title: t('tools:fold.angle.touch', 'Until it touches: {{angle}}', { angle: formatFoldAngleDegrees(touch) }) };
-    if (at >= 0) detents[at] = strong;
-    else detents.push(strong);
+    name({ value: reach.touch, strong: true, title: t('tools:fold.angle.touch', 'Until it touches: {{angle}}', { angle: formatFoldAngleDegrees(reach.touch) }) });
   }
   const blocked = (blocker: FoldAngleBlocker | null | undefined) => (blocker ? blockerWords(t, blocker) : undefined);
   const { setFoldAngle, dragFoldAngle } = verbs;

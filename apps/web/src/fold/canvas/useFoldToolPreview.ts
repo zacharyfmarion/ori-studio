@@ -6,10 +6,10 @@ import { useFoldOrderResolution, type FoldOrderResolution } from '../orders/useF
 import { useFoldUnfoldTool, type FoldUnfoldTool } from '../return/useFoldUnfoldTool';
 import { useFoldAdjustOrderTool, type FoldAdjustOrderTool } from '../order/useFoldAdjustOrderTool';
 import { useFoldCreaseCollapseTool, type FoldCreaseCollapseTool } from '../creaseCollapse/useFoldCreaseCollapseTool';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { trackFoldRefused } from '../../analytics';
 import { reportError } from '../../monitoring';
-import type { FoldChoices, FoldOp } from '../document/foldSequenceDocument';
+import type { FoldChoices, FoldOp, FoldPlainOp } from '../document/foldSequenceDocument';
 import { foldPreviewWants } from '../engine/foldEnginePreview';
 import type { FoldRootSectionHint } from '../engine/foldEngineRoots';
 import {
@@ -36,6 +36,7 @@ import {
   axiomLineOfPicks,
   buildFoldStep,
   foldAngleDefault,
+  foldLineOpAtAngle,
   locate,
   type FoldAngleAlong,
   type FoldStepBuild,
@@ -349,20 +350,40 @@ export function useFoldToolPreview(
   // Fold angle row's range, its detents and what is in the way. Asked of the
   // fold as it stores an angle (with its reference face), whatever the row
   // shows, since the query sets the angle aside.
-  const angled = takesFoldAngle(seeded.tool) && !tools.override;
+  // A line a fix put in place of the picks' (a near miss's) takes the row's angle as theirs does.
+  const overrideLine = takesFoldAngle(seeded.tool) ? (tools.override?.angled ?? null) : null;
+  const angled = takesFoldAngle(seeded.tool) && (!tools.override || overrideLine !== null);
+  const placedPicks = seeded.picks[0]?.placed !== undefined;
+  // The fix's line at an angle: what is previewed and committed in place of the picks' fold, and asked its reach.
+  const overrideAt = useCallback(
+    (angle: number | null): FoldPlainOp | null => {
+      const override = tools.override;
+      if (!override || !overrideLine || !index || !takesFoldAngle(seeded.tool)) return null;
+      return foldLineOpAtAngle(override.op as FoldPlainOp, seeded.tool, angle, { index, ...overrideLine, placed: placedPicks });
+    },
+    [tools.override, overrideLine, index, seeded.tool, placedPicks]
+  );
   const reachAsk = useMemo(() => {
-    if (!index || !angled || findingSeed || !takesFoldAngle(seeded.tool)) return null;
+    if (!index || !angled || !takesFoldAngle(seeded.tool)) return null;
+    if (overrideLine) {
+      const op = overrideAt(REACH_ANGLE);
+      const choices = tools.override?.choices;
+      return op ? { op, ...(choices ? { choices } : {}) } : null;
+    }
+    if (findingSeed) return null;
     const built = buildFoldStep(
       { kind: seeded.tool, lineMode: seeded.lineMode, picks: seeded.picks, candidate, swapped: seeded.swapped, seed: seeded.seed, precreaseDirection: seeded.precreaseDirection, angle: REACH_ANGLE },
       index
     );
     if (built.status !== 'built' || (built.op.kind !== 'valley' && built.op.kind !== 'mountain')) return null;
     return { op: built.op, ...(built.choices ? { choices: built.choices } : {}) };
-  }, [index, angled, findingSeed, seeded.tool, seeded.lineMode, seeded.picks, candidate, seeded.swapped, seeded.seed, seeded.precreaseDirection]);
+  }, [index, angled, overrideLine, overrideAt, tools.override, findingSeed, seeded.tool, seeded.lineMode, seeded.picks, candidate, seeded.swapped, seeded.seed, seeded.precreaseDirection]);
   const reachOp = reachAsk?.op ?? null;
   const reachAnswer = useFoldAngleReach(session, reachAsk);
   const reached = reachAnswer?.status === 'reached' ? reachAnswer.reached : null;
-  const standing = reached?.standing?.angle ?? null;
+  const offer = useMemo(() => (reached && reachOp ? foldAngleReach(reached, reachOp) : null), [reached, reachOp]);
+  // Where a crease stands now, with the op's letter: what the row starts at (`foldAngleDefault`).
+  const standing = offer?.standing ?? null;
   const plainBuild = useMemo<FoldStepBuild>(() => {
     if (index && seeded.tool === 'pleat') return buildPleatStep({ ...seeded, candidate, secondCandidate }, index);
     if (!index || !isFoldKind(seeded.tool)) return { status: 'unlocated' };
@@ -383,19 +404,20 @@ export function useFoldToolPreview(
   }, [index, seeded, candidate, secondCandidate, extentState, standing]);
   const placedScene = view.placedScene ?? null;
   const angle = useMemo<FoldAnglePreview | null>(() => {
-    if (!angled || plainBuild.status !== 'built' || !plainBuild.along) return null;
-    const offer = reached && reachOp ? foldAngleReach(reached, reachOp) : null;
+    // A fix's line is a line; the picks' own fold says what it is along.
+    const along = overrideLine ? 'line' : plainBuild.status === 'built' ? plainBuild.along : undefined;
+    if (!angled || !along) return null;
     // What is in the way is named on the state on screen, whose faces the reach names.
     const scene = view.placed ? placedScene : null;
     return {
-      value: seeded.angle ?? foldAngleDefault(plainBuild.along, standing),
-      along: plainBuild.along,
+      value: seeded.angle ?? foldAngleDefault(along, standing),
+      along,
       reach: offer
         ? { ...offer, below: foldBlockerOf(offer.below, scene), above: foldBlockerOf(offer.above, scene) }
         : null,
       asking: reachAnswer === null,
     };
-  }, [angled, plainBuild, seeded.angle, standing, reached, reachOp, reachAnswer, view.placed, placedScene]);
+  }, [angled, overrideLine, plainBuild, seeded.angle, standing, offer, reachAnswer, view.placed, placedScene]);
   // While its points are still being clicked, the whole line's build stands
   // in for it: what moves and the layers at the line are the whole
   // precrease's (the engine marks through the same layers), but nothing is
@@ -435,13 +457,17 @@ export function useFoldToolPreview(
     // A plain fold's override is the whole step; a compound fold's is its
     // line, which its build already folds along. A vertex fold's step is
     // its own, built from the engine's answers.
-    const override = compounding || vertexing ? null : tools.override;
+    const held = compounding || vertexing ? null : tools.override;
+    // A valley's or mountain's fix line, at the Fold angle row's angle.
+    const lined = held && overrideLine ? overrideAt(seeded.angle) : null;
+    if (held && overrideLine && !lined) return null;
+    const override = held && lined ? { op: lined, ...(held.choices ? { choices: held.choices } : {}) } : held;
     // Until the top flap is known, the build is every layer's, which is not what will fold.
     const built = build.status === 'built' && !findingSeed ? { op: build.op, choices: build.choices } : null;
     const chosen = override ?? (vertexing ? vertexBuilt : built);
     if (!chosen) return null;
     return { op: chosen.op, ...(chosen.choices ? { choices: chosen.choices } : {}), key: foldStepInputKey(chosen) };
-  }, [repeating, repeatStep, unfolding, unfoldStep, collapsing, collapseStep, rotating, rotation, extentPending, compounding, vertexing, tools.override, build, findingSeed, vertexBuilt]);
+  }, [repeating, repeatStep, unfolding, unfoldStep, collapsing, collapseStep, rotating, rotation, extentPending, compounding, vertexing, tools.override, overrideLine, overrideAt, seeded.angle, build, findingSeed, vertexBuilt]);
   const resolvedOrders = useFoldOrderResolution(session, baseStep, foldToolInputKey(tools));
   const step = resolvedOrders.step;
   // --- The last answer for the tools' line, which stands in while a new

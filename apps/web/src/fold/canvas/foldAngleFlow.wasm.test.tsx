@@ -131,6 +131,62 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('the Fold angle through the real bridge', 
     expect(cursor().summary?.spatial).toBe(true);
   });
 
+  it('keeps the row on a near miss’s line taken in place of the picks’, and folds that line to the row’s angle', async () => {
+    const { tools, seen } = await locatedValley('axiom-2');
+    await setAngle(seen, 90);
+    // "Fold the edge onto the line instead": the landmark line through the middle, the right half moving.
+    await act(async () => {
+      seen.current?.verbs.useLine({ fix: 'use_line', line: { n: [1, 0], d: 0.5 }, side: 'positive' });
+      await settle();
+    });
+    const lined = await untilFlow(() => {
+      const preview = seen.current?.preview;
+      return tools.store.getState().override && preview?.step?.op.line.via === 'free' && !preview.landing && preview.angle?.reach && preview;
+    }, 'the fix’s line at the row’s angle');
+    // The row is still there, at the angle it was set to, and the fix's line folds to it.
+    expect(lined.angle).toMatchObject({ value: 90, along: 'line', reach: { range: { from: 1, to: 180 } } });
+    expect(lined.step?.op).toMatchObject({ kind: 'valley', angle: 90 });
+    expect(lined.step?.op).toHaveProperty('on');
+    // Back at 180° it is today's fold along that line: no angle, no reference face.
+    const flat = await setAngle(seen, 180);
+    expect(flat.step?.op.line.via).toBe('free');
+    expect(JSON.stringify(flat.step?.op)).not.toContain('"angle"');
+    expect(JSON.stringify(flat.step?.op)).not.toContain('"on"');
+    const half = await setAngle(seen, 45);
+    expect(half.step?.op).toMatchObject({ kind: 'valley', angle: 45, line: { via: 'free' } });
+    const committed = await commitPreviewed(session, seen);
+    expect(committed.op).toMatchObject({ kind: 'valley', angle: 45, line: { via: 'free' } });
+    expect(cursor().summary?.spatial).toBe(true);
+  });
+
+  it('sets the row from a fix’s angle and the letter it stores (`foldTo`)', async () => {
+    const { tools, seen } = await locatedValley();
+    await setAngle(seen, 90);
+    // A fold that stands the other way, to 45°: the letter the op stores is the fix's.
+    await act(async () => {
+      seen.current?.verbs.foldTo({ kind: 'mountain', angle: 45 });
+      await settle();
+    });
+    expect(tools.store.getState()).toMatchObject({ tool: 'mountain', angle: 45 });
+    const mountain = await untilFlow(() => {
+      const op = seen.current?.preview.step?.op;
+      return op?.kind === 'mountain' && op.angle === 45 && seen.current?.preview;
+    }, 'the mountain at 45°');
+    expect(mountain.step?.op).toMatchObject({ kind: 'mountain', angle: 45 });
+    // The letter it already stores: the tool stays, the angle moves.
+    await act(async () => {
+      seen.current?.verbs.foldTo({ kind: 'mountain', angle: 30 });
+      await settle();
+    });
+    expect(tools.store.getState()).toMatchObject({ tool: 'mountain', angle: 30 });
+    // A stop along a line names no letter: the angle alone.
+    await act(async () => {
+      seen.current?.verbs.foldTo({ angle: 60 });
+      await settle();
+    });
+    expect(tools.store.getState()).toMatchObject({ tool: 'mountain', angle: 60 });
+  });
+
   it('commits today’s step byte for byte at 180°, whether or not the row was moved', async () => {
     const untouched = await locatedValley();
     const today = JSON.stringify(untouched.seen.current?.preview.step?.op);
