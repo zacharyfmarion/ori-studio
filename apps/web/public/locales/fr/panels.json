@@ -1965,7 +1965,6 @@
       "deleteStep": "Supprimer cette étape",
       "deleteStepAndFollowing": "Supprimer cette étape et les suivantes",
       "exportFold": "Exporter FOLD…",
-      "exportPlacedHint": "Une étape de ce chemin a le papier dressé hors du plat. L’export FOLD ne prend que des étapes à plat pour l’instant.",
       "exportSteps": "Exporter les étapes…",
       "foldKind": "Pli",
       "importCp": "Importer un CP…",

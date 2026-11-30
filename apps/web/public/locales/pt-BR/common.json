@@ -140,7 +140,6 @@
     "foldDeleteStep": "Excluir passo",
     "foldExportFold": "Exportar FOLD...",
     "foldExportFoldHint": "Exportar os passos mostrados como um arquivo FOLD, um quadro por passo",
-    "foldExportPlaced": "Um passo deste caminho tem o papel levantado para fora do plano. Exportar FOLD aceita apenas passos planos por enquanto.",
     "foldExportStep": "Exportar passo...",
     "foldExportStepHint": "Exportar o padrão de vincos do passo na tela como SVG ou PNG",
     "foldExportSteps": "Exportar passos...",

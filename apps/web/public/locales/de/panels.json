@@ -1894,7 +1894,6 @@
       "deleteStep": "Diesen Schritt löschen",
       "deleteStepAndFollowing": "Diesen Schritt und alle folgenden löschen",
       "exportFold": "FOLD exportieren…",
-      "exportPlacedHint": "Auf diesem Pfad steht in einem Schritt das Papier aus der Fläche auf. Der FOLD-Export nimmt vorerst nur flache Schritte.",
       "exportSteps": "Schritte exportieren…",
       "foldKind": "Faltart",
       "importCp": "CP importieren…",

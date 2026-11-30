@@ -129,8 +129,6 @@ export interface FoldActionContext {
    * D6): Repeat needs flat paper.
    */
   placed?: boolean;
-  /** A state of the active path is 3D: the FOLD export writes flat frames only, until Phase 4. */
-  pathPlaced?: boolean;
   /** The plain fold the tools hold, checked in the kind's choice; null while another tool is in hand, or none. */
   foldKind: FoldKind | null;
   /** How many steps the sequence has. */
@@ -248,16 +246,6 @@ function pathBlock(t: TFunction, path: FoldStateStatus, stepCount: number): stri
   }
 }
 
-/** Why a path holding a 3D state cannot be exported as FOLD yet, or null ("Downstream", Phase 4). */
-function placedExportBlock(t: TFunction, context: FoldActionContext): string | null {
-  return context.pathPlaced
-    ? t(
-        'panels:fold.actions.exportPlacedHint',
-        'A step on this path stands up out of flat. FOLD export takes flat steps for now.'
-      )
-    : null;
-}
-
 /**
  * Why the step in context cannot be sent to the Diagram, or null when it can:
  * the flat sheet is no step, and a step is drawn from its landed state.
@@ -293,8 +281,6 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
   // A 3D step goes with its angles and its order, to Edit's 3D figure
   // (`implementation-plans/fold-3d-folds.md`, "Send to Edit").
   const sendBlock = context.stepCount === 0 ? outBlock : stateBlock(t, context.state);
-  // A path holding a 3D state has no flat frames to write until Phase 4's 3D frames.
-  const foldFileBlock = outBlock ?? placedExportBlock(t, context);
   // Repeat's checks are flat: it runs from a flat state only (D6).
   const repeatBlock = addBlock ?? (context.placed ? foldPlacedToolReason(t) : null);
   const importHint = importBlock(t, context);
@@ -401,7 +387,8 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       hint: toDiagram ?? undefined,
       run: () => deps.sendToDiagram('path'),
     },
-    outCommand('export-fold', t('panels:fold.actions.exportFold', 'Export FOLD…'), deps.exportFold, foldFileBlock),
+    // A 3D state is written as a 3D frame (`implementation-plans/fold-3d-folds.md`, "FOLD export").
+    outCommand('export-fold', t('panels:fold.actions.exportFold', 'Export FOLD…'), deps.exportFold),
     outCommand('export-steps', t('panels:fold.actions.exportSteps', 'Export steps…'), deps.exportSteps),
     { kind: 'separator', id: 'before-delete' },
     {

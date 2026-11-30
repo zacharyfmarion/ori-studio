@@ -86,19 +86,6 @@ describe('Fold’s imports and hand-offs as capabilities', () => {
     expect(folded['fold.import-cp'].enabled).toBe(true);
   });
 
-  it('export no FOLD file of a path holding a 3D state, saying why; the rest still leaves it (fold-3d-folds "Downstream")', () => {
-    const placed = capabilities({ foldSequence: { stepCount: 2, readOnly: false, pageAtCursor: true, pathPlaced: true } });
-    expect(placed['fold.export-fold']).toMatchObject({
-      visible: true,
-      enabled: false,
-      reason: 'A step on this path stands up out of flat. FOLD export takes flat steps for now.',
-    });
-    for (const id of OUT.filter((each) => each !== 'fold.export-fold')) expect(placed[id].enabled, id).toBe(true);
-    // No step folded yet says that first.
-    const empty = capabilities({ foldSequence: { stepCount: 0, readOnly: false, pageAtCursor: false, pathPlaced: true } });
-    expect(empty['fold.export-fold'].reason).toBe('Fold a step first');
-  });
-
   it('start from Edit’s folded figure only when Edit has one', () => {
     expect(capabilities({})['fold.start-from-edit-folded-figure']).toMatchObject({
       enabled: false,
