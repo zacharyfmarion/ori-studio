@@ -12,6 +12,7 @@
  */
 import { foldStepTree, pathTo } from '../../document/foldStepTree';
 import type { FoldStepNode } from '../../document/foldSequenceDocument';
+import { isPlacedFoldState } from '../../engine/foldEngineWire';
 import { selectFoldCursorNode, type FoldSessionNode, type FoldSessionSnapshot } from '../../session/foldSessionState';
 import { foldPathHoldsAngle, foldShowsPlaced, isAngledFoldOp } from './foldShownPlaced';
 
@@ -35,6 +36,19 @@ export function foldCursorPlaced(snapshot: Pick<FoldSessionSnapshot, 'sequence' 
   return foldNodePlaced(selectFoldCursorNode(snapshot as FoldSessionSnapshot), () =>
     sequence ? foldPathHoldsAngle(pathTo(foldStepTree(sequence.steps), cursor)) : false
   );
+}
+
+/**
+ * Whether the step on screen has landed 3D, by its summary alone: what puts a
+ * tool that needs flat paper down. A step still landing counts as 3D while
+ * its path holds an angled op ({@link foldCursorPlaced}), but it may yet land
+ * flat, as a fold back to flat from a 3D state does, so it does not count here
+ * until it has landed.
+ */
+export function foldCursorLandedPlaced(snapshot: Pick<FoldSessionSnapshot, 'cursor' | 'nodes' | 'sheet'>): boolean {
+  if (snapshot.cursor === null) return false;
+  const { summary } = selectFoldCursorNode(snapshot as FoldSessionSnapshot);
+  return summary !== null && isPlacedFoldState(summary);
 }
 
 /** A path's steps, the sheet first: each with its document node (null for the sheet) and its replay. */

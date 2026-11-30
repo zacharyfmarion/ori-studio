@@ -8,13 +8,24 @@
  * Keys reach the tools without the rail (`useFoldCanvasShortcuts`), so the
  * gate is here, where the rail's and the canvas's `selectTool` both go
  * through it, rather than in the rail alone.
+ *
+ * A tool already in hand when a 3D state lands on screen (a strip card, an
+ * undo, a file opened) is put down ({@link foldPlacedToolDrop},
+ * `useFoldPlacedToolDrop`), so no tool that needs flat paper is ever in hand
+ * on one.
  */
 import type { TFunction } from 'i18next';
 import { toast } from 'sonner';
 import i18n from '../../i18n';
 import { foldSession } from '../../store/workspaceStore/foldSession';
-import { foldToolPlacedBlock, type FoldToolId } from '../tools/foldToolCatalog';
-import type { FoldTools } from '../tools/foldToolState';
+import {
+  foldToolLabel,
+  foldToolPlacedBlock,
+  isOneStepTool,
+  worksOnPlacedState,
+  type FoldToolId,
+} from '../tools/foldToolCatalog';
+import type { FoldToolState, FoldTools } from '../tools/foldToolState';
 import { foldCursorPlaced } from './placed/foldNodePlaced';
 
 export interface FoldToolGateOptions {
@@ -42,4 +53,22 @@ export function selectFoldTool(
   }
   tools.selectTool(tool);
   return true;
+}
+
+/**
+ * The tool to put in hand in place of the one there, once a 3D state has
+ * landed on screen (`placed`), or null to keep it (D6): a tool that needs
+ * flat paper goes down. A tool held for one step (Repeat, Adjust order,
+ * Collapse) gives back the tool it was taken up from, as Escape would, when
+ * that one works on a 3D state; any other tool gives way to Valley.
+ */
+export function foldPlacedToolDrop(state: Pick<FoldToolState, 'tool' | 'resume'>, placed: boolean): FoldToolId | null {
+  if (!placed || worksOnPlacedState(state.tool)) return null;
+  const { resume } = state;
+  return isOneStepTool(state.tool) && !isOneStepTool(resume) && worksOnPlacedState(resume) ? resume : 'valley';
+}
+
+/** What a toast says when a tool is put down for a 3D state: which tool, and why. */
+export function foldPlacedToolDropped(t: TFunction, tool: FoldToolId): string {
+  return t('tools:fold.placed.putDown', '{{tool}} needs flat paper, so it was put down.', { tool: foldToolLabel(t, tool) });
 }

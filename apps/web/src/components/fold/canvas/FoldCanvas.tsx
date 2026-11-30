@@ -52,6 +52,7 @@ import { useFoldCanvasInks } from '../../../fold/canvas/useFoldCanvasInks';
 import { foldedPreviewScene, restingSpread, useFoldCanvasPaint } from '../../../fold/canvas/useFoldCanvasPaint';
 import { useFoldCreasePatternStrokes } from '../../../fold/canvas/useFoldCreasePatternStrokes';
 import { foldCanvasChoice, marksMadeAt, useFoldCanvasVerbs } from '../../../fold/canvas/useFoldCanvasVerbs';
+import { useFoldPlacedToolDrop } from '../../../fold/canvas/useFoldPlacedToolDrop';
 import { useFoldCanvasShortcuts } from '../../../fold/canvas/useFoldCanvasShortcuts';
 import { useFoldReadOnly } from '../../../fold/canvas/useFoldRailGroups';
 import { useFoldPaneSpread } from '../../../fold/canvas/useFoldPaneSpread';
@@ -113,6 +114,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const view = useFoldStateView();
   const tools = foldTools();
   const toolState = useFoldTools((state) => state);
+  // A tool that needs flat paper goes down once a 3D state lands on screen (D6).
+  useFoldPlacedToolDrop(tools);
   // A 3D state's picks, at the frame its camera settled on: the tools read the
   // plane the first pick fixed, as a flat state's tools read the state.
   const placedTools = useFoldPlacedTools({ session, view, toolState });
