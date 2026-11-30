@@ -1,37 +1,58 @@
 /**
  * One plane of a 3D state, asked of the Fold engine
  * (`implementation-plans/fold-3d-folds.md`, "Bridge, wire, fingerprints":
- * "Precrease and Divide line need the plane view"; UX section 3, "Picking
- * the line"). Mirrors `crates/oristudio-fold-wasm/src/spatial/precrease.rs`
- * and the engine's `PlaneLandmarks`; the Rust side is the truth.
+ * "Precrease and Divide line need the plane view"; the Phase 2 checklist's
+ * "the Precrease tool's preview queries routed on 3D parents, with their
+ * wire shapes" and "axiom lines on 3D parents"; UX section 3, "Picking the
+ * line"). Mirrors `crates/oristudio-fold-wasm/src/spatial/precrease.rs`,
+ * `crates/oristudio-fold-wasm/src/spatial/queries.rs` and the engine's
+ * `PlaneLandmarks`; the Rust side is the truth.
  *
  * A 3D state's paper lies in several planes, each read in its own 2D frame,
- * so its landmarks are a plane's: the plane of a reference face, named by a
- * sheet point inside it as a 3D step names its plane, seen from one side of
- * that face. The canvas does not ask yet: today's flat canvas answers no
- * landmarks for a 3D state (`foldLandmarksQuery`), and the 3D pane's
- * plane-scoped picks are Phase 2. What a plane's landmarks do not see is
- * paper of another plane in front of it, which depends on the camera.
+ * so its landmarks, a fold's picture, a cross-section and an axiom's
+ * candidates are a plane's: the plane of a reference face, named by a sheet
+ * point inside it as a 3D step names its plane, seen from one side of that
+ * face. What the flat calls answer of a 3D parent:
+ *
+ * - `analyse`, `action` and `depthChoices` answer on the plane of the op's
+ *   reference face (`on`), their answers carrying that plane
+ *   (`FoldAnalysed.spatial`, `FoldActed.spatial`); `action` sees it from the
+ *   reference face's front, {@link FoldEnginePlaneCalls.planeAction} from
+ *   either side;
+ * - `crossSection` and `axiomCandidates` read a flat state's model frame
+ *   and refuse a 3D one (`placed_parent`): theirs are
+ *   {@link FoldEnginePlaneCalls.planeCrossSection} and
+ *   {@link FoldEnginePlaneCalls.planeAxiomCandidates}, whose lines are in
+ *   the plane's frame; a candidate's line is the `choices.root` a 3D axiom
+ *   step stores.
+ *
+ * The canvas does not ask yet: today's flat canvas answers no landmarks for
+ * a 3D state (`foldLandmarksQuery`), and the 3D pane's plane-scoped picks are
+ * Phase 2. What a plane's answers do not see is paper of another plane in
+ * front of it, which depends on the camera.
  *
  * Every argument is checked here, at the boundary, as `foldEngineCalls.ts`
  * checks its own. A caller's mistake (a flat state, a point inside no face)
- * throws a `{ code, message }` envelope.
+ * throws a `{ code, message }` envelope; a refusal is a value.
  *
  * Pure: no React, no store, no wasm import (the engine is handed in).
  */
 
-import type { FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
-import { invalidInput, requireHandle, requirePoint } from './foldEngineCalls';
-import type { FoldVec3 } from './foldEngineSpatialWire';
-import type { FoldLandmarks } from './foldEngineWire';
+import type { FoldChoices, FoldModelLine, FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
+import { invalidInput, requireChoices, requireHandle, requireObject, requirePoint, requireSide } from './foldEngineCalls';
+import type { FoldPlaneFrame, FoldPlaneSeen } from './foldEngineSpatialWire';
+import type {
+  FoldActed,
+  FoldAxiomCandidate,
+  FoldAxiomLine,
+  FoldCrossSection,
+  FoldEngineOp,
+  FoldEngineOutcome,
+  FoldLandmarks,
+  FoldSide,
+} from './foldEngineWire';
 
-/** A plane's frame in Fold's model frame: a plane point `[x, y]` lies at `origin + x·u + y·v`, and `up` is `u × v`. */
-export interface FoldPlaneFrame {
-  origin: FoldVec3;
-  u: FoldVec3;
-  v: FoldVec3;
-  up: FoldVec3;
-}
+export type { FoldPlaneFrame } from './foldEngineSpatialWire';
 
 /**
  * One plane's landmarks: a flat state's landmarks, in the plane's 2D frame
@@ -44,9 +65,25 @@ export interface FoldPlaneLandmarks extends FoldLandmarks {
   frame: FoldPlaneFrame;
 }
 
+/** One plane's cross-section: a flat state's, in the plane's frame as `spatial` says it is seen. */
+export interface FoldPlaneSectioned {
+  section: FoldCrossSection;
+  spatial: FoldPlaneSeen;
+}
+
+/** An axiom's folds in one plane: each line in the plane's frame, which a 3D step stores as `choices.root`. */
+export interface FoldPlaneCandidates {
+  candidates: FoldAxiomCandidate[];
+  plane: number;
+  frame: FoldPlaneFrame;
+}
+
 /** The wasm class's plane surface, as the generated `FoldEngine` has it. */
 export interface FoldWasmPlaneEngine {
   plane_landmarks(state: number, on: unknown, seen: unknown, marks: unknown): unknown;
+  plane_action(state: number, op: unknown, choices: unknown, seen: unknown): unknown;
+  plane_cross_section(state: number, on: unknown, line: unknown, side: unknown, seen: unknown): unknown;
+  plane_axiom_candidates(state: number, on: unknown, line: unknown): unknown;
 }
 
 export interface FoldEnginePlaneCalls {
@@ -56,6 +93,26 @@ export interface FoldEnginePlaneCalls {
    * (sheet points) on the plane's paper among its points.
    */
   planeLandmarks(state: number, on: SheetPoint, seen: FoldPaperSide, marks: readonly SheetPoint[]): FoldPlaneLandmarks;
+  /**
+   * The picture of the fold `op` would make on a 3D state, in the plane of
+   * its reference face, seen from that face's `seen` side: `action`'s answer
+   * from the other side too. A flat state is the caller's mistake.
+   */
+  planeAction(state: number, op: FoldEngineOp, seen: FoldPaperSide, choices?: FoldChoices): FoldEngineOutcome<FoldActed>;
+  /**
+   * The paper along `line` (in the plane's frame) on its `side`, in the
+   * plane of the face at `on` of a 3D state, seen from that face's `seen`
+   * side, with where bends join its rows.
+   */
+  planeCrossSection(
+    state: number,
+    on: SheetPoint,
+    line: FoldModelLine,
+    side: FoldSide,
+    seen: FoldPaperSide
+  ): FoldEngineOutcome<FoldPlaneSectioned>;
+  /** An axiom line's folds in the plane of the face at `on` of a 3D state, for the candidate chooser. */
+  planeAxiomCandidates(state: number, on: SheetPoint, line: FoldAxiomLine): FoldEngineOutcome<FoldPlaneCandidates>;
 }
 
 function requirePaperSide(value: FoldPaperSide): FoldPaperSide {
@@ -77,6 +134,30 @@ export function createFoldEnginePlaneCalls(engine: FoldWasmPlaneEngine): FoldEng
         requirePaperSide(seen),
         marks
       ) as FoldPlaneLandmarks;
+    },
+
+    planeAction(state, op, seen, choices) {
+      const handle = requireHandle('state', state);
+      requireObject('op', op);
+      return engine.plane_action(handle, op, requireChoices(choices), requirePaperSide(seen)) as FoldEngineOutcome<FoldActed>;
+    },
+
+    planeCrossSection(state, on, line, side, seen) {
+      const handle = requireHandle('state', state);
+      requireObject('line', line);
+      return engine.plane_cross_section(
+        handle,
+        requirePoint('on', on),
+        line,
+        requireSide(side),
+        requirePaperSide(seen)
+      ) as FoldEngineOutcome<FoldPlaneSectioned>;
+    },
+
+    planeAxiomCandidates(state, on, line) {
+      const handle = requireHandle('state', state);
+      requireObject('line', line);
+      return engine.plane_axiom_candidates(handle, requirePoint('on', on), line) as FoldEngineOutcome<FoldPlaneCandidates>;
     },
   };
 }
