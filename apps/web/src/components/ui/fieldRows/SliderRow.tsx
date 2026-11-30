@@ -1,7 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { GestureSlider } from '../GestureSlider';
 import { FieldRow } from './FieldRow';
 import styles from './SliderRow.module.css';
+
+/** How a value reached the caller: moved on the slider (a drag or a key), or typed into the exact field. */
+export type SliderRowInput = 'slider' | 'typed';
 
 /**
  * How a slider row hands its value over. Either the caller follows the drag —
@@ -19,21 +22,49 @@ type SliderRowValue =
       onGestureCommit?: (label: string) => void;
       commitLabel?: string;
       onCommit?: undefined;
+      onDrag?: undefined;
     }
   | {
-      /** The value where a drag was let go, or a key stepped it to; never the value it started at. */
-      onCommit: (value: number) => void;
+      /**
+       * The value where a drag was let go, a key stepped it to, or an exact
+       * value was typed (`exact`); never the value it started at.
+       */
+      onCommit: (value: number, input: SliderRowInput) => void;
+      /** The value under a held drag as it moves, for a cheap picture of it; null once it is let go. */
+      onDrag?: (value: number | null) => void;
       onChange?: undefined;
       onGestureStart?: undefined;
       onGestureCommit?: undefined;
       commitLabel?: undefined;
     };
 
+/** A value a drag snaps to: drawn as a tick on the track, `strong` for the one that matters most. */
+export interface SliderRowDetent {
+  value: number;
+  /** Said on hover over its tick. */
+  title?: string;
+  strong?: boolean;
+}
+
 /**
  * A slider with a readout in a row, recording one undo entry per drag through
  * {@link GestureSlider}. A caller with nothing to record (an app-wide
  * preference) omits the gesture callbacks; the protocol stays uniform so a
  * renderer never has to know which rows are document edits.
+ *
+ * Three options draw the track themselves (the Fold angle's, plan D7):
+ *
+ * - `range`, the part of `min`–`max` a value may take: only it has a track,
+ *   past it a hairline whose hover says why (`blocked`), and every value —
+ *   dragged, stepped or typed — is clamped into it, so End stops at its end;
+ * - `detents`, which a drag snaps to when near (keys still step exactly);
+ * - `exact`, which makes the readout a button that opens, in its own place
+ *   and size, a field for an exact value: Enter sets it, clamped as a drag is,
+ *   and Escape puts the readout back.
+ *
+ * Shift with an arrow steps by `bigStep`, and `onEnter` is Enter on the
+ * slider itself — a tool's commit, since a slider keeps its keys from the
+ * workspace's shortcuts.
  */
 export function SliderRow({
   label,
@@ -44,6 +75,7 @@ export function SliderRow({
   step = 1,
   disabled,
   nested,
+  divider,
   title,
   format,
   onChange,
@@ -51,9 +83,16 @@ export function SliderRow({
   onGestureCommit,
   commitLabel,
   onCommit,
+  onDrag,
   onReset,
   ariaLabel,
   valueText,
+  range,
+  blocked,
+  detents,
+  bigStep,
+  exact,
+  onEnter,
 }: {
   label: string;
   /** What the setting does, behind a help mark beside its label (`FieldRow.help`). */
@@ -69,14 +108,100 @@ export function SliderRow({
   disabled?: boolean;
   /** A step in, for an option that qualifies the one above it (`FieldRow.nested`). */
   nested?: boolean;
+  /** The rule under the row (`FieldRow.divider`). */
+  divider?: boolean;
   title?: string;
   /** The readout beside the thumb; defaults to the value with the step's decimals. */
   format?: (value: number) => string;
   onReset?: () => void;
+  /** The values a value may take, within `min`–`max`; past them the track is a hairline. Absent for all of them. */
+  range?: { from: number; to: number };
+  /** Why a value below or above `range` cannot be taken, said on hover over its hairline. */
+  blocked?: { below?: string; above?: string };
+  detents?: readonly SliderRowDetent[];
+  /** Shift+arrow's step; the arrows alone take `step`. */
+  bigStep?: number;
+  /** The readout opens a field for an exact value: the field's name, the button's hover, and the value as the field shows it. */
+  exact?: { label: string; title?: string; text?: (value: number) => string };
+  /** Enter on the slider. */
+  onEnter?: () => void;
 } & SliderRowValue) {
-  const held = useHeldDrag(value, onCommit);
+  const lower = Math.max(min, range?.from ?? min);
+  const upper = Math.min(max, range?.to ?? max);
+  const clamp = (next: number) => Math.min(upper, Math.max(lower, next));
+  // A drag snaps to a detent near it; a key steps past one.
+  const dragging = useRef(false);
+  const snap = (next: number) => {
+    if (!dragging.current || !detents) return next;
+    const near = (max - min) / 60;
+    let best: number | null = null;
+    for (const detent of detents) {
+      if (Math.abs(detent.value - next) <= near && (best === null || Math.abs(detent.value - next) < Math.abs(best - next))) best = detent.value;
+    }
+    return best ?? next;
+  };
+  const settle = (next: number) => clamp(snap(next));
+  const held = useHeldDrag(value, onCommit, onDrag);
   const shown = onCommit ? held.value : value;
   const formatted = format ?? defaultFormat(step);
+  const drawsTrack = range !== undefined || detents !== undefined;
+  const sliderRef = useRef<HTMLDivElement | null>(null);
+
+  /** A value set at once, not dragged: a Shift+arrow step, or one typed. */
+  const handOver = (next: number, input: SliderRowInput) => {
+    const at = clamp(next);
+    if (onCommit) {
+      if (at !== value) onCommit(at, input);
+      return;
+    }
+    if (onGestureStart?.() === false) return;
+    onChange?.(at);
+    onGestureCommit?.(commitLabel ?? '');
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!(event.target instanceof HTMLInputElement) || event.target.type !== 'range') return;
+    dragging.current = false;
+    if (event.key === 'Enter' && onEnter) {
+      event.preventDefault();
+      onEnter();
+      return;
+    }
+    if (bigStep === undefined || !event.shiftKey) return;
+    const sign = event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowDown' || event.key === 'ArrowLeft' ? -1 : 0;
+    if (sign === 0) return;
+    event.preventDefault();
+    handOver(shown + sign * bigStep, 'slider');
+  };
+
+  const slider = (
+    <GestureSlider
+      className={drawsTrack ? styles.input : styles.slider}
+      background={drawsTrack ? 'transparent' : undefined}
+      aria-label={ariaLabel ?? label}
+      aria-valuetext={valueText?.(shown)}
+      min={min}
+      max={max}
+      step={step}
+      value={shown}
+      disabled={disabled}
+      onChange={onCommit ? (next) => held.move(settle(next)) : (next) => (onChange ?? noop)(settle(next))}
+      onGestureStart={onCommit ? held.start : (onGestureStart ?? noop)}
+      onGestureCommit={
+        onCommit
+          ? () => {
+              dragging.current = false;
+              held.end();
+            }
+          : (labelled) => {
+              dragging.current = false;
+              (onGestureCommit ?? noop)(labelled);
+            }
+      }
+      commitLabel={commitLabel ?? ''}
+    />
+  );
+  const at = (next: number) => (max > min ? (next - min) / (max - min) : 0);
   return (
     <FieldRow
       label={label}
@@ -84,31 +209,186 @@ export function SliderRow({
       kind="slider"
       disabled={disabled}
       nested={nested}
+      divider={divider}
       title={title}
       readout={
-        // As wide as the wider of the slider's ends, whatever it shows, so a
-        // value with more digits never moves the slider under a drag.
-        <span className={styles.readout} data-min={formatted(min)} data-max={formatted(max)}>
-          <span className={styles.readoutValue}>{formatted(shown)}</span>
-        </span>
+        exact ? (
+          <ExactReadout
+            text={formatted(shown)}
+            edit={exact.text?.(shown) ?? String(shown)}
+            label={exact.label}
+            title={exact.title}
+            disabled={disabled}
+            onSet={(typed) => handOver(typed, 'typed')}
+            onClosed={(set) => {
+              if (set) sliderRef.current?.querySelector<HTMLInputElement>('input[type="range"]')?.focus();
+            }}
+          />
+        ) : (
+          // As wide as the wider of the slider's ends, whatever it shows, so a
+          // value with more digits never moves the slider under a drag.
+          <span className={styles.readout} data-min={formatted(min)} data-max={formatted(max)}>
+            <span className={styles.readoutValue}>{formatted(shown)}</span>
+          </span>
+        )
       }
       onReset={onReset}
     >
-      <GestureSlider
-        className={styles.slider}
-        aria-label={ariaLabel ?? label}
-        aria-valuetext={valueText?.(shown)}
-        min={min}
-        max={max}
-        step={step}
-        value={shown}
-        disabled={disabled}
-        onChange={onCommit ? held.move : (onChange ?? noop)}
-        onGestureStart={onCommit ? held.start : (onGestureStart ?? noop)}
-        onGestureCommit={onCommit ? held.end : (onGestureCommit ?? noop)}
-        commitLabel={commitLabel ?? ''}
-      />
+      {drawsTrack ? (
+        <div
+          ref={sliderRef}
+          className={styles.rail}
+          data-slider-rail=""
+          onPointerDown={() => {
+            dragging.current = true;
+          }}
+          onKeyDown={onKeyDown}
+        >
+          <span className={styles.hairline} aria-hidden="true" />
+          {upper >= lower && (
+            <>
+              <span className={styles.track} data-slider-track="" aria-hidden="true" style={span(at(lower), at(upper))} />
+              <span className={styles.fill} aria-hidden="true" style={span(at(lower), at(Math.max(lower, shown)))} />
+            </>
+          )}
+          {detents
+            ?.filter((detent) => detent.value > min && detent.value < max && detent.value >= lower && detent.value <= upper)
+            .map((detent) => (
+              <span
+                key={detent.value}
+                className={styles.tick}
+                data-slider-detent={detent.value}
+                data-strong={detent.strong ? '' : undefined}
+                title={detent.title}
+                aria-hidden="true"
+                style={place(at(detent.value))}
+              />
+            ))}
+          {slider}
+          {lower > min && (
+            <span
+              className={styles.blocked}
+              data-slider-blocked="below"
+              data-under-thumb={shown < lower ? '' : undefined}
+              title={blocked?.below}
+              style={{ left: 0, ...edge('right', 1 - at(lower)) }}
+            />
+          )}
+          {upper < max && (
+            <span
+              className={styles.blocked}
+              data-slider-blocked="above"
+              data-under-thumb={shown > upper ? '' : undefined}
+              title={blocked?.above}
+              style={{ right: 0, ...edge('left', at(upper)) }}
+            />
+          )}
+        </div>
+      ) : (
+        slider
+      )}
     </FieldRow>
+  );
+}
+
+/** A mark at a fraction of the track: the thumb's centre travels half a thumb in from each end. */
+function place(fraction: number): CSSProperties {
+  return { '--at': fraction } as CSSProperties;
+}
+
+function span(from: number, to: number): CSSProperties {
+  return { '--from': from, '--to': to } as CSSProperties;
+}
+
+/**
+ * A hairline's end a thumb's half beyond the range's end, so the thumb at the
+ * end of the range is never under it: `side` is the edge it is measured from.
+ */
+function edge(side: 'left' | 'right', fraction: number): CSSProperties {
+  return { [side]: `calc(var(--thumb) + (100% - var(--thumb)) * ${fraction})` } as CSSProperties;
+}
+
+/**
+ * The readout as a button that opens, in its place and at its size, a field
+ * for an exact value, its text selected: Enter sets what it holds (`onSet`),
+ * Escape puts the readout back, and leaving it sets it as Enter does.
+ */
+function ExactReadout({
+  text,
+  edit,
+  label,
+  title,
+  disabled,
+  onSet,
+  onClosed,
+}: {
+  text: string;
+  edit: string;
+  label: string;
+  title?: string;
+  disabled?: boolean;
+  onSet: (value: number) => void;
+  onClosed: (set: boolean) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement | null>(null);
+  const button = useRef<HTMLButtonElement | null>(null);
+  const closing = useRef(false);
+  const open = draft !== null;
+  useEffect(() => {
+    if (!open) return;
+    closing.current = false;
+    field.current?.focus();
+    field.current?.select();
+  }, [open]);
+  const close = (set: boolean) => {
+    if (closing.current) return;
+    closing.current = true;
+    const typed = draft === null ? NaN : Number.parseFloat(draft.replace(',', '.'));
+    setDraft(null);
+    if (set && Number.isFinite(typed)) onSet(typed);
+    onClosed(set);
+    if (!set) requestAnimationFrame(() => button.current?.focus());
+  };
+  if (open) {
+    return (
+      <input
+        ref={field}
+        className={styles.exact}
+        data-slider-exact="field"
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        aria-label={label}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            close(true);
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            close(false);
+          }
+        }}
+        onBlur={() => close(true)}
+      />
+    );
+  }
+  return (
+    <button
+      ref={button}
+      type="button"
+      className={styles.exact}
+      data-slider-exact="readout"
+      aria-label={`${label}: ${text}`}
+      title={title}
+      disabled={disabled}
+      onClick={() => setDraft(edit)}
+    >
+      {text}
+    </button>
   );
 }
 
@@ -117,7 +397,11 @@ export function SliderRow({
  * the gesture's three callbacks, the last handing the value over once —
  * unless it ends where it began. Inert for a row whose caller follows the drag.
  */
-function useHeldDrag(value: number, onCommit: ((value: number) => void) | undefined) {
+function useHeldDrag(
+  value: number,
+  onCommit: ((value: number, input: SliderRowInput) => void) | undefined,
+  onDrag: ((value: number | null) => void) | undefined
+) {
   const [moved, setMoved] = useState<number | null>(null);
   const latest = useRef<number | null>(null);
   return {
@@ -128,12 +412,14 @@ function useHeldDrag(value: number, onCommit: ((value: number) => void) | undefi
     move(next: number) {
       latest.current = next;
       setMoved(next);
+      onDrag?.(next);
     },
     end() {
       const next = latest.current;
       latest.current = null;
       setMoved(null);
-      if (next !== null && next !== value) onCommit?.(next);
+      onDrag?.(null);
+      if (next !== null && next !== value) onCommit?.(next, 'slider');
     },
   };
 }

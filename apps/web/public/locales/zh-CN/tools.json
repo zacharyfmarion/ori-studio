@@ -286,6 +286,18 @@
       "open": "编辑层叠顺序…",
       "unreadable": "“层叠顺序”对话框无法读取这一步的层。"
     },
+    "angle": {
+      "exact": "精确折叠角度（度）",
+      "exactHint": "输入精确角度",
+      "inTheWay": {
+        "base": "底座挡住了",
+        "paper": "有纸挡住",
+        "standing": "一个立起的翼片挡住了"
+      },
+      "label": "折叠角度",
+      "standing": "当前角度：{{angle}}",
+      "touch": "折到相碰为止：{{angle}}"
+    },
     "categoryLabel": "折叠工作区",
     "chooser": {
       "noKeys": {
@@ -358,12 +370,14 @@
       "crimpFlap": "只压褶翼片 {{number}}",
       "crimpThisFlap": "只压褶这个翼片",
       "foldOntoLine": "改为把边折到这条线上",
+      "foldTo": "折到 {{angle}}，即相碰处",
       "includeFlap": "包含翼片 {{number}}",
       "includeFlaps_other": "包含这 {{count}} 个翼片",
       "insideCrimpInstead": "改为内翻阶梯折",
       "insideInstead": "改为内翻折",
       "mountainInstead": "改为山折",
       "openSinkInstead": "改为开放沉折",
+      "otherWayTo": "反向折到 {{angle}}",
       "outsideCrimpInstead": "改为外翻阶梯折",
       "outsideInstead": "改为外翻折",
       "pickFlap": "只折翼片 {{number}}",

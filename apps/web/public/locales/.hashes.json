@@ -6941,7 +6941,17 @@
     "panels:fold.step.foldAngle": "ff587e07897c",
     "panels:fold.step.foldAngleHelp": "8a9709707f22",
     "panels:fold.words.badgeMountainAngle": "ea947833b0e6",
-    "panels:fold.words.badgeValleyAngle": "fad646655fb6"
+    "panels:fold.words.badgeValleyAngle": "fad646655fb6",
+    "tools:fold.angle.exact": "b6e336b0f1f7",
+    "tools:fold.angle.exactHint": "4e8444dd8f66",
+    "tools:fold.angle.inTheWay.base": "259d7ac1874e",
+    "tools:fold.angle.inTheWay.paper": "ab9fa9989316",
+    "tools:fold.angle.inTheWay.standing": "7eda2028d953",
+    "tools:fold.angle.label": "ff587e07897c",
+    "tools:fold.angle.standing": "8f827bd26a1e",
+    "tools:fold.angle.touch": "579b17f071f4",
+    "tools:fold.fix.foldTo": "b60266cf624d",
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -13885,7 +13895,17 @@
     "panels:fold.step.foldAngle": "ff587e07897c",
     "panels:fold.step.foldAngleHelp": "8a9709707f22",
     "panels:fold.words.badgeMountainAngle": "ea947833b0e6",
-    "panels:fold.words.badgeValleyAngle": "fad646655fb6"
+    "panels:fold.words.badgeValleyAngle": "fad646655fb6",
+    "tools:fold.angle.exact": "b6e336b0f1f7",
+    "tools:fold.angle.exactHint": "4e8444dd8f66",
+    "tools:fold.angle.inTheWay.base": "259d7ac1874e",
+    "tools:fold.angle.inTheWay.paper": "ab9fa9989316",
+    "tools:fold.angle.inTheWay.standing": "7eda2028d953",
+    "tools:fold.angle.label": "ff587e07897c",
+    "tools:fold.angle.standing": "8f827bd26a1e",
+    "tools:fold.angle.touch": "579b17f071f4",
+    "tools:fold.fix.foldTo": "b60266cf624d",
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -20831,7 +20851,17 @@
     "panels:fold.step.foldAngle": "ff587e07897c",
     "panels:fold.step.foldAngleHelp": "8a9709707f22",
     "panels:fold.words.badgeMountainAngle": "ea947833b0e6",
-    "panels:fold.words.badgeValleyAngle": "fad646655fb6"
+    "panels:fold.words.badgeValleyAngle": "fad646655fb6",
+    "tools:fold.angle.exact": "b6e336b0f1f7",
+    "tools:fold.angle.exactHint": "4e8444dd8f66",
+    "tools:fold.angle.inTheWay.base": "259d7ac1874e",
+    "tools:fold.angle.inTheWay.paper": "ab9fa9989316",
+    "tools:fold.angle.inTheWay.standing": "7eda2028d953",
+    "tools:fold.angle.label": "ff587e07897c",
+    "tools:fold.angle.standing": "8f827bd26a1e",
+    "tools:fold.angle.touch": "579b17f071f4",
+    "tools:fold.fix.foldTo": "b60266cf624d",
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27365,7 +27395,17 @@
     "panels:fold.step.foldAngle": "ff587e07897c",
     "panels:fold.step.foldAngleHelp": "8a9709707f22",
     "panels:fold.words.badgeMountainAngle": "ea947833b0e6",
-    "panels:fold.words.badgeValleyAngle": "fad646655fb6"
+    "panels:fold.words.badgeValleyAngle": "fad646655fb6",
+    "tools:fold.angle.exact": "b6e336b0f1f7",
+    "tools:fold.angle.exactHint": "4e8444dd8f66",
+    "tools:fold.angle.inTheWay.base": "259d7ac1874e",
+    "tools:fold.angle.inTheWay.paper": "ab9fa9989316",
+    "tools:fold.angle.inTheWay.standing": "7eda2028d953",
+    "tools:fold.angle.label": "ff587e07897c",
+    "tools:fold.angle.standing": "8f827bd26a1e",
+    "tools:fold.angle.touch": "579b17f071f4",
+    "tools:fold.fix.foldTo": "b60266cf624d",
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -33899,7 +33939,17 @@
     "panels:fold.step.foldAngle": "ff587e07897c",
     "panels:fold.step.foldAngleHelp": "8a9709707f22",
     "panels:fold.words.badgeMountainAngle": "ea947833b0e6",
-    "panels:fold.words.badgeValleyAngle": "fad646655fb6"
+    "panels:fold.words.badgeValleyAngle": "fad646655fb6",
+    "tools:fold.angle.exact": "b6e336b0f1f7",
+    "tools:fold.angle.exactHint": "4e8444dd8f66",
+    "tools:fold.angle.inTheWay.base": "259d7ac1874e",
+    "tools:fold.angle.inTheWay.paper": "ab9fa9989316",
+    "tools:fold.angle.inTheWay.standing": "7eda2028d953",
+    "tools:fold.angle.label": "ff587e07897c",
+    "tools:fold.angle.standing": "8f827bd26a1e",
+    "tools:fold.angle.touch": "579b17f071f4",
+    "tools:fold.fix.foldTo": "b60266cf624d",
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -40843,7 +40893,17 @@
     "panels:fold.step.foldAngle": "ff587e07897c",
     "panels:fold.step.foldAngleHelp": "8a9709707f22",
     "panels:fold.words.badgeMountainAngle": "ea947833b0e6",
-    "panels:fold.words.badgeValleyAngle": "fad646655fb6"
+    "panels:fold.words.badgeValleyAngle": "fad646655fb6",
+    "tools:fold.angle.exact": "b6e336b0f1f7",
+    "tools:fold.angle.exactHint": "4e8444dd8f66",
+    "tools:fold.angle.inTheWay.base": "259d7ac1874e",
+    "tools:fold.angle.inTheWay.paper": "ab9fa9989316",
+    "tools:fold.angle.inTheWay.standing": "7eda2028d953",
+    "tools:fold.angle.label": "ff587e07897c",
+    "tools:fold.angle.standing": "8f827bd26a1e",
+    "tools:fold.angle.touch": "579b17f071f4",
+    "tools:fold.fix.foldTo": "b60266cf624d",
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -47787,7 +47847,17 @@
     "panels:fold.step.foldAngle": "ff587e07897c",
     "panels:fold.step.foldAngleHelp": "8a9709707f22",
     "panels:fold.words.badgeMountainAngle": "ea947833b0e6",
-    "panels:fold.words.badgeValleyAngle": "fad646655fb6"
+    "panels:fold.words.badgeValleyAngle": "fad646655fb6",
+    "tools:fold.angle.exact": "b6e336b0f1f7",
+    "tools:fold.angle.exactHint": "4e8444dd8f66",
+    "tools:fold.angle.inTheWay.base": "259d7ac1874e",
+    "tools:fold.angle.inTheWay.paper": "ab9fa9989316",
+    "tools:fold.angle.inTheWay.standing": "7eda2028d953",
+    "tools:fold.angle.label": "ff587e07897c",
+    "tools:fold.angle.standing": "8f827bd26a1e",
+    "tools:fold.angle.touch": "579b17f071f4",
+    "tools:fold.fix.foldTo": "b60266cf624d",
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -54321,6 +54391,16 @@
     "panels:fold.step.foldAngle": "ff587e07897c",
     "panels:fold.step.foldAngleHelp": "8a9709707f22",
     "panels:fold.words.badgeMountainAngle": "ea947833b0e6",
-    "panels:fold.words.badgeValleyAngle": "fad646655fb6"
+    "panels:fold.words.badgeValleyAngle": "fad646655fb6",
+    "tools:fold.angle.exact": "b6e336b0f1f7",
+    "tools:fold.angle.exactHint": "4e8444dd8f66",
+    "tools:fold.angle.inTheWay.base": "259d7ac1874e",
+    "tools:fold.angle.inTheWay.paper": "ab9fa9989316",
+    "tools:fold.angle.inTheWay.standing": "7eda2028d953",
+    "tools:fold.angle.label": "ff587e07897c",
+    "tools:fold.angle.standing": "8f827bd26a1e",
+    "tools:fold.angle.touch": "579b17f071f4",
+    "tools:fold.fix.foldTo": "b60266cf624d",
+    "tools:fold.fix.otherWayTo": "96ed6ca385d7"
   }
 }

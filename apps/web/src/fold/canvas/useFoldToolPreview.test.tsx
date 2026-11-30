@@ -16,7 +16,7 @@ import { foldShownPreview } from './foldHeldPreview';
 import type { FoldPendingAnalysis } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { FOLD_TOOL_INITIAL, type FoldToolState } from '../tools/foldToolState';
-import { flatSquareLandmarks, flatSquareScene } from './foldCanvas.fixtures';
+import { bookScene, flatSquareLandmarks, flatSquareScene } from './foldCanvas.fixtures';
 import { foldPickIndex, type FoldPick } from './foldPicking';
 import type { FoldStateView } from './useFoldStateView';
 import { useFoldToolPreview, type FoldToolPreview } from './useFoldToolPreview';
@@ -83,6 +83,8 @@ const engine = {
   crimp: vi.fn(async (): Promise<unknown> => ({ status: 'ok', outcome: 'landed', state: 40, stored: {} })),
   tuck: vi.fn(async (): Promise<unknown> => ({ status: 'ok', outcome: 'landed', state: 41, stored: {} })),
   release: vi.fn(async () => 1),
+  // The Fold angle row's reach (`foldReachQuery`): nothing in the way by default.
+  reach: vi.fn(async (): Promise<unknown> => ({ status: 'ok', valley: { status: 'refused' }, mountain: { status: 'refused' } })),
 };
 
 let analysis: FoldPendingAnalysis = { status: 'idle' };
@@ -131,8 +133,8 @@ const view = { index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []
 
 let seen: FoldToolPreview | null = null;
 /** Captured in an effect, which `act` flushes. */
-function Probe({ tools }: { tools: FoldToolState }) {
-  const preview = useFoldToolPreview(session(), view, tools);
+function Probe({ tools, shownView = view }: { tools: FoldToolState; shownView?: FoldStateView }) {
+  const preview = useFoldToolPreview(session(), shownView, tools);
   useEffect(() => {
     seen = preview;
   });
@@ -153,8 +155,8 @@ afterEach(() => {
   root = null;
 });
 
-const render = async (tools: FoldToolState) => {
-  await act(async () => root?.render(<Probe tools={tools} />));
+const render = async (tools: FoldToolState, shownView?: FoldStateView) => {
+  await act(async () => root?.render(<Probe tools={tools} shownView={shownView} />));
   // The engine's answers, and the renders they make.
   for (let k = 0; k < 3; k += 1) await act(async () => {});
 };
@@ -1025,5 +1027,33 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
     expect(seen?.step).toBeNull();
     expect(seen?.held).toBeNull();
     expect(verbs.cancel).toHaveBeenCalled();
+  });
+});
+
+describe('the Fold angle along a crease', () => {
+  // The book's fold, picked in the existing-crease mode: a bend, which the row unfolds by default.
+  const book = { index: foldPickIndex(bookScene(), null, []) } as unknown as FoldStateView;
+  const bend: FoldPick = { kind: 'segment', edge: 6, segment: 'bend', sheet: [[0.5, 0], [0.5, 1]], scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }] };
+  const ALONG_BEND: FoldToolState = { ...FOLD_TOOL_INITIAL, tool: 'valley', lineMode: 'crease', picks: [bend] };
+  /** A crease standing at 90° with the letter the reach is asked with, as the engine says on a 3D state; each way reaching flat. */
+  const standingAt = (kind: 'valley' | 'mountain', angle: number) => ({
+    status: 'ok',
+    standing: { kind, angle },
+    valley: { status: 'ok', extent: 0, limit: 0, stop: null, to: { extent: { kind: 'valley', angle: 180 }, limit: { kind: 'valley', angle: 180 } } },
+    mountain: { status: 'ok', extent: 0, limit: 0, stop: null, to: { extent: { kind: 'mountain', angle: 180 }, limit: { kind: 'mountain', angle: 180 } } },
+  });
+
+  it('starts a crease that stands at the angle it stands at, as the reach says, and a bend folded flat at 0°', async () => {
+    // The reach is asked with the op's stored letter: the book's right half shows its back, so the valley as seen stores a mountain.
+    engine.reach.mockImplementation(async () => standingAt('mountain', 90));
+    await render(ALONG_BEND, book);
+    expect(engine.reach).toHaveBeenCalled();
+    expect(seen?.angle).toMatchObject({ along: 'bend', value: 90, reach: { standing: 90 } });
+    // Folded flat, it stands at no angle in between: the bend unfolds, as today.
+    engine.reach.mockImplementation(async () => standingAt('mountain', 180));
+    act(() => root?.unmount());
+    root = createRoot(document.createElement('div'));
+    await render(ALONG_BEND, book);
+    expect(seen?.angle).toMatchObject({ along: 'bend', value: 0 });
   });
 });

@@ -302,6 +302,18 @@
       "open": "Editar ordem das camadas…",
       "unreadable": "A caixa de diálogo Ordem das camadas não consegue ler as camadas deste passo."
     },
+    "angle": {
+      "exact": "Ângulo de dobra exato, em graus",
+      "exactHint": "Digite um ângulo exato",
+      "inTheWay": {
+        "base": "A base está no caminho",
+        "paper": "Há papel no caminho",
+        "standing": "Uma aba levantada está no caminho"
+      },
+      "label": "Ângulo de dobra",
+      "standing": "Onde está agora: {{angle}}",
+      "touch": "Até encostar: {{angle}}"
+    },
     "categoryLabel": "Espaço de dobra",
     "chooser": {
       "noKeys": {
@@ -380,6 +392,7 @@
       "crimpFlap": "Fazer crimp só na aba {{number}}",
       "crimpThisFlap": "Fazer crimp só nesta aba",
       "foldOntoLine": "Dobrar a borda sobre a linha em vez disso",
+      "foldTo": "Dobrar até {{angle}}, onde encosta",
       "includeFlap": "Incluir a aba {{number}}",
       "includeFlaps_one": "Incluir {{count}} aba",
       "includeFlaps_many": "Incluir as {{count}} abas",
@@ -388,6 +401,7 @@
       "insideInstead": "Dobra invertida interna em vez disso",
       "mountainInstead": "Dobra montanha em vez disso",
       "openSinkInstead": "Afundamento aberto em vez disso",
+      "otherWayTo": "Dobrar para o outro lado, até {{angle}}",
       "outsideCrimpInstead": "Crimp externo em vez disso",
       "outsideInstead": "Dobra invertida externa em vez disso",
       "pickFlap": "Dobrar só a aba {{number}}",

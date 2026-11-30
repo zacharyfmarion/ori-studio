@@ -49,7 +49,7 @@ import { steppedTuckTarget } from '../tools/tuck/tuckStep';
 import { openingForKind } from '../tools/reverse/reverseStep';
 import { rotationBucket } from '../tools/rotate/rotateTool';
 import type { FoldUseLineFix } from '../tools/refusalNotice';
-import { defaultMovingSign, freeLineThrough, freePicksAlong, movingPoint } from '../tools/foldStepBuilder';
+import { defaultMovingSign, foldOpAtDefault, freeLineThrough, freePicksAlong, movingPoint } from '../tools/foldStepBuilder';
 import {
   flapSeed,
   foldToolInput,
@@ -57,10 +57,12 @@ import {
   isLocated,
   picksAlongLine,
   swivelMeetingLine,
+  takesFoldAngle,
   takesLocatedLine,
   type FoldTools,
   type FoldToolState,
 } from '../tools/foldToolState';
+import { setFoldAngleDrag } from './foldAngleDrag';
 import { extentClicks, nextExtentMode, type FoldExtentMode } from '../tools/precrease/precreaseExtent';
 import {
   fanGiven,
@@ -149,6 +151,12 @@ export interface FoldCanvasVerbs {
   hoverFlap: (flap: number | null) => void;
   includeFlaps: (flaps: readonly number[]) => void;
   foldOtherWay: () => void;
+  /** A valley's or mountain's fold angle, set by its row (`fold/tools/foldAngleWindow`). */
+  setFoldAngle: (angle: number, input: 'slider' | 'typed') => void;
+  /** The row's value under a drag, which the folded pane re-poses its picture to; null once let go. */
+  dragFoldAngle: (angle: number | null) => void;
+  /** Set the row to a fix's angle: the letter the op then stores, and the angle (`stop_at`, `opposite_direction` with `to`). */
+  foldTo: (to: { kind?: 'valley' | 'mountain'; angle: number }) => void;
   pickFlap: (flap: FoldFlap) => void;
   useLine: (fix: FoldUseLineFix) => void;
   /**
@@ -864,6 +872,26 @@ export function useFoldCanvasVerbs(
         else if (isVertexTool(tool.tool)) vertexOtherWay();
       },
 
+      // The fold angle: the row's value goes to the tools, where the next step is built from it;
+      // a drag only re-poses the picture (`foldAngleDrag`), and asks the engine nothing.
+      setFoldAngle: (angle, input) => {
+        setFoldAngleDrag(null);
+        tools.setAngle(angle, input);
+      },
+      dragFoldAngle: (angle) => setFoldAngleDrag(angle),
+      foldTo: ({ kind, angle }) => {
+        const tool = state().tool;
+        if (!takesFoldAngle(tool)) return;
+        // The fix names the letter the op stores; the tool is the letter as seen, which differs from it
+        // exactly where the stored one does from the step's own.
+        const stored = live.current.preview.step?.op.kind;
+        if (kind && (stored === 'valley' || stored === 'mountain') && kind !== stored) {
+          tools.selectTool(tool === 'valley' ? 'mountain' : 'valley');
+        }
+        setFoldAngleDrag(null);
+        tools.setAngle(angle, 'slider');
+      },
+
       // The ways listed are the kind's: the way on screen stays shown when it lands as this kind too.
       setReverseKind: (kind) => {
         const opens = live.current.preview.reverse ?? live.current.preview.crimp;
@@ -1068,6 +1096,15 @@ export function useFoldCanvasVerbs(
         if (!through || !moving) return;
         const { moving: _moving, ...rest } = op;
         const seed = op.seed.scope === 'all' ? { moving: moving.sheet } : {};
+        const tool = state().tool;
+        if (takesFoldAngle(tool) && (rest.kind === 'valley' || rest.kind === 'mountain')) {
+          // A valley's or mountain's line: the Fold angle row stays, and its angle is applied to this line as to
+          // the picks' own — so the op is kept at the row's default, with what the angle is read about.
+          const placed = state().picks[0]?.placed !== undefined;
+          const plain = foldOpAtDefault({ ...rest, line: { via: 'free', through }, ...seed }, tool, placed);
+          tools.setOverride({ op: plain, angled: { sceneLine, movingSign: fix.side === 'positive' ? 1 : -1 } });
+          return;
+        }
         tools.setOverride({ op: { ...rest, line: { via: 'free', through }, ...seed } });
       },
 

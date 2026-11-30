@@ -79,6 +79,8 @@ import { useFoldPlacedPane } from '../../../fold/canvas/placed/useFoldPlacedPane
 import { foldPlacedSpreadAmount } from '../../../fold/canvas/placed/foldPlacedSpread';
 import { useFoldPlacedTools } from '../../../fold/canvas/placed/useFoldPlacedTools';
 import { useFoldPlacedOverlays } from '../../../fold/canvas/placed/useFoldPlacedOverlays';
+import { useFoldPosedPreview } from '../../../fold/canvas/placed/useFoldPosedPreview';
+import { useFoldCameraSequence } from '../../../fold/canvas/placed/foldCameraSequence';
 import { foldViewActions } from '../../../fold/canvas/placed/foldViewVerbs';
 import { SimulatorViewCube } from '../../../paper3d/orbit/viewCube/SimulatorViewCube';
 import { FoldViewCubeCorner } from './FoldViewCubeCorner';
@@ -226,17 +228,24 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const sequenceId = useWorkspaceStore((state) => shownFoldSequence(state)?.document.id ?? 'blank');
   const sheetKey = summary ? summary.sheet.map(([x, y]) => `${x},${y}`).join(';') : 'none';
   const framingKey = `${sequenceId}:${sheetKey}`;
+  // A valley or mountain short of flat shows its result in the folded pane, held while the next angle is asked
+  // and re-posed under a drag; the tools still pick on the state on screen ("Setting the angle", Live preview).
+  const posed = useFoldPosedPreview({ view, session, tools: toolState, preview });
   // A 3D state: the 3D paper core draws it, the orbit turns it, and the switch to and from 2D tweens (plan §2);
   // its layers spread as the step's spread says, through the core's spatial spread (D17).
+  // The camera's sequence: a fresh sheet's first step brings a sequence into being, and the orbit is kept across it.
+  const cameraSequence = useFoldCameraSequence();
   const placed = useFoldPlacedPane({
-    view,
-    sequenceId,
+    view: posed.view,
+    anchor: posed.anchor,
+    sequenceId: cameraSequence,
     style,
     flatScene: paint.folded.scene,
     phone,
     spread: foldPlacedSpreadAmount(shownSpread),
-    faceFills: placedOverlays.faceFills,
-    onSettled: placedTools.onSettled,
+    // A posed result is not the state the tools pick on: they keep the frame they settled on, and its faces no fills.
+    faceFills: posed.posed ? null : placedOverlays.faceFills,
+    ...(posed.posed || posed.turned ? {} : { onSettled: placedTools.onSettled }),
   });
   const viewActions = useMemo(() => (placed.verbs ? foldViewActions(t, placed.verbs) : []), [placed.verbs, t]);
 
@@ -300,9 +309,10 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   // While the model turns — a drag, or the camera turning on its own — the folded pane's overlays
   // hide, and come back once it settles, placed at the frame it settled on.
   const turning3d = placed.orbiting || placed.turning;
+  // Over a posed result the picks' marks, drawn on the state they were made on, would be out of place.
   const foldedOverlay = useMemo(
-    () => (turning3d ? () => NO_PANE_OVERLAY : overlayFor('folded', placedOverlays.echo)),
-    [overlayFor, turning3d, placedOverlays.echo]
+    () => (turning3d || posed.posed ? () => NO_PANE_OVERLAY : overlayFor('folded', placedOverlays.echo)),
+    [overlayFor, turning3d, posed.posed, placedOverlays.echo]
   );
   const creaseOverlay = useMemo(() => overlayFor('crease-pattern', foldedEcho), [overlayFor, foldedEcho]);
 
@@ -424,12 +434,12 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
               preparing={paneSpread.status === 'preparing' || view.pickingStatus === 'preparing'}
               scene={placed.paperScene}
               ink={paint.folded.ink}
-              tint={foldedTint}
+              tint={posed.posed ? null : foldedTint}
               offset={placed.offset ?? paint.folded.offset}
               contentBounds={placed.contentBounds ?? paneSpread.bounds ?? paint.folded.contentBounds}
               keepInViewKey={placed.keepInViewKey ?? (shownSpread?.kind === 'connected' && !paneSpread.bounds ? null : paint.folded.keepInView)}
               keepInViewBounds={placed.contentBounds ?? paneSpread.bounds ?? paint.folded.formBounds}
-              hitTest={(at, radii) => verbs.hitTest('folded', at, radii)}
+              hitTest={(at, radii) => (posed.posed || posed.turned ? null : verbs.hitTest('folded', at, radii))}
               overlay={resolvingOrder ? () => NO_PANE_OVERLAY : foldedOverlay}
               onHover={onFoldedHover}
               onZoomPercentChange={setZoomPercent}
@@ -452,8 +462,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
                   </ViewportStatusReadout>}
                   {inks && (
                     <FoldActionLayer
-                      // A 3D state's picture of a fold is in its plane's frame, which this layer cannot place yet.
-                      action={resolvingOrder || view.placed ? null : preview.action}
+                      // A 3D picture of a fold — a 3D state's, a posed result, the flat state turned — is in a frame this layer cannot place yet.
+                      action={resolvingOrder || posed.view.placed ? null : preview.action}
                       letters={letters}
                       view={camera}
                       style={style}

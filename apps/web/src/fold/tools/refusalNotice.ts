@@ -16,7 +16,9 @@ import type { NoticeAction } from '../../components/ui/Notice';
 import type { FoldNoOpening, FoldReverseKind } from '../engine/foldEngineReverseWire';
 import type { FoldSinkKind, FoldSinkRefusalCode } from '../engine/foldEngineSinkWire';
 import type { FoldCrossSection, FoldEngineRefused, FoldFix, FoldFlap, FoldRefusalCode } from '../engine/foldEngineWire';
+import { FOLD_MAGNITUDE_UNITS_PER_DEGREE } from '../../lib/foldAngle';
 import { flapNumbers, sameFlap } from './crossSection';
+import { formatFoldAngleDegrees } from './foldAngleWindow';
 import type { FoldKind, FoldSinkToolId } from './foldToolCatalog';
 import {
   extentExtraActions,
@@ -66,6 +68,12 @@ export interface FoldFixVerbs extends FoldVertexFixVerbs, FoldExtentFixVerbs {
   useMovingPoint?: () => void;
   /** A reverse fold with only the flaps its drawn line crosses (`reverse/reverseSeedFix`). */
   useNarrowerSeed?: () => void;
+  /**
+   * Set the Fold angle row to a fix's angle, with the letter the op then
+   * stores where it names one: a stop where paper meets paper, or a fold
+   * that stands the other way (`stop_at`, `opposite_direction` with `to`).
+   */
+  foldTo?: (to: { kind?: 'valley' | 'mountain'; angle: number }) => void;
 }
 
 export interface FoldRefusalNoticeModel {
@@ -116,6 +124,8 @@ export interface FoldRefusalContext {
    * the section's flaps. The notice offers them.
    */
   narrowerSeed?: readonly number[];
+  /** A fold blocked at every angle: what is in its way, in plain words, which the notice says (`fold/tools/foldAngleWindow`). */
+  inTheWay?: string;
 }
 
 /**
@@ -598,7 +608,7 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
     case 'standing_paper_pierces':
     case 'edge_on_contact':
       return {
-        title: t('tools:fold.refusal.paperInTheWay.title', 'Paper is in the way'),
+        title: context.inTheWay ?? t('tools:fold.refusal.paperInTheWay.title', 'Paper is in the way'),
         text: t(
           'tools:fold.refusal.paperInTheWay.text',
           'The moving paper would pass through other paper. Fold less far, or fold that paper out of the way first.'
@@ -1066,12 +1076,25 @@ function fixActions(
         },
       ];
     }
-    case 'opposite_direction':
+    case 'opposite_direction': {
       // A fold that stands stores `to`, the angle as far the other way:
       // `foldOtherWay` keeps the angle, so it would store the wrong one. The
-      // fold angle's control takes it (plan D7, Phase 3), as it takes a stop.
-      if (fix.to) return [];
+      // Fold angle row takes it, its letter and its angle (plan D7, #676).
+      const { foldTo } = verbs;
+      if (fix.to) {
+        const to = fix.to;
+        if (!foldTo) return [];
+        return [
+          {
+            id: `other-way-${position}`,
+            label: t('tools:fold.fix.otherWayTo', 'Fold the other way, to {{angle}}', { angle: formatFoldAngleDegrees(to.angle) }),
+            run: () => foldTo(to),
+            disabled,
+          },
+        ];
+      }
       return [{ id: `other-way-${position}`, label: otherWayLabel(t, context.kind), run: verbs.foldOtherWay, disabled }];
+    }
     case 'pick_flap':
       // The engine may list only some of the section's flaps — those that
       // open, those a seed names — so each is numbered by where it is among
@@ -1118,10 +1141,22 @@ function fixActions(
     case 'precrease_first':
       // A rabbit ear's or a swivel's, a petal fold's: its tool's button (`vertexFixActions`), above.
       return [];
-    // A 3D fold's stop where paper stands in its way: the fold angle's own
-    // control (plan D7, Phase 3) takes it; no 3D fold reaches the tools yet.
-    case 'stop_at':
-      return [];
+    // A 3D fold's stop where paper stands in its way (D2): the Fold angle row
+    // goes there — a fold along a line by the stop's turn, a fold that stands
+    // to the angle and letter it stores (`to`).
+    case 'stop_at': {
+      const { foldTo } = verbs;
+      if (!foldTo) return [];
+      const to = fix.to ?? { angle: fix.turn / FOLD_MAGNITUDE_UNITS_PER_DEGREE };
+      return [
+        {
+          id: `stop-${position}`,
+          label: t('tools:fold.fix.foldTo', 'Fold to {{angle}}, where it touches', { angle: formatFoldAngleDegrees(to.angle) }),
+          run: () => foldTo(to),
+          disabled,
+        },
+      ];
+    }
     case 'other_sink': {
       const { otherSink } = verbs;
       if (!otherSink) return [];

@@ -286,6 +286,18 @@
       "open": "겹침 순서 편집…",
       "unreadable": "겹침 순서 대화 상자가 이 단계의 겹을 읽을 수 없습니다."
     },
+    "angle": {
+      "exact": "정확한 접기 각도(도)",
+      "exactHint": "정확한 각도 입력",
+      "inTheWay": {
+        "base": "바닥 종이가 가로막고 있습니다",
+        "paper": "종이가 가로막고 있습니다",
+        "standing": "세워진 플랩이 가로막고 있습니다"
+      },
+      "label": "접기 각도",
+      "standing": "현재 각도: {{angle}}",
+      "touch": "닿을 때까지: {{angle}}"
+    },
     "categoryLabel": "접기 작업 공간",
     "chooser": {
       "noKeys": {
@@ -358,12 +370,14 @@
       "crimpFlap": "플랩 {{number}}만 크림프하기",
       "crimpThisFlap": "이 플랩만 크림프하기",
       "foldOntoLine": "대신 변을 선 위로 접기",
+      "foldTo": "닿는 곳인 {{angle}}까지 접기",
       "includeFlap": "플랩 {{number}} 포함",
       "includeFlaps_other": "플랩 {{count}}개 포함",
       "insideCrimpInstead": "대신 안으로 계단 뒤집어 접기",
       "insideInstead": "대신 안으로 뒤집어 접기",
       "mountainInstead": "대신 산접기",
       "openSinkInstead": "대신 열린 가라앉혀 접기",
+      "otherWayTo": "반대로 {{angle}}까지 접기",
       "outsideCrimpInstead": "대신 바깥으로 계단 뒤집어 접기",
       "outsideInstead": "대신 바깥 뒤집어 접기",
       "pickFlap": "플랩 {{number}}만 접기",

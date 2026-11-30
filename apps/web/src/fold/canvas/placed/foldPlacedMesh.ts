@@ -12,9 +12,9 @@
  * Pure: no React, no worker.
  */
 import { spatialSource } from '../../../cp-workspace/folded/folded3dSpread';
-import { folded3dMesh, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
+import { folded3dMesh, toSimBasis, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import { spatialRestMesh } from '../../../paper3d/folded3dMaterial';
-import { modelCentroid } from '../../../paper3d/folded3dModelReader';
+import { modelCentroid, modelRadius } from '../../../paper3d/folded3dModelReader';
 import type { FoldSpatialScene } from '../../engine/foldEngineSpatialWire';
 import { foldKernelFrame, foldPlacedPivot, type FoldKernelFrame, type FoldPlacedPivot } from './foldPlacedCamera';
 import type { Mat3 } from '@treemaker/origami-simulator';
@@ -41,6 +41,28 @@ export function foldPlacedMesh(spatial: FoldSpatialScene): FoldPlacedMesh | null
   }
   const skins = folded3dMesh(render, aux);
   return skins.kind === 'mesh' ? { mesh: skins.mesh, kind: 'skins', kernel, centroid } : null;
+}
+
+/**
+ * A re-posed scene's mesh (`foldReposedScene`) held in its answer's frame: the
+ * answer's centroid and radius, so the camera, which turns about the centroid
+ * and frames the radius, does not move while the moving paper turns, and the
+ * paper that stays stays where it was drawn.
+ */
+export function foldAnchoredMesh(placed: FoldPlacedMesh, anchor: FoldSpatialScene): FoldPlacedMesh {
+  const centroid = modelCentroid(anchor.render);
+  const shift = toSimBasis([
+    placed.centroid[0] - centroid[0],
+    placed.centroid[1] - centroid[1],
+    placed.centroid[2] - centroid[2],
+  ]);
+  const positions = new Float32Array(placed.mesh.positions.length);
+  for (let at = 0; at < positions.length; at += 3) {
+    positions[at] = (placed.mesh.positions[at] ?? 0) + shift[0];
+    positions[at + 1] = (placed.mesh.positions[at + 1] ?? 0) + shift[1];
+    positions[at + 2] = (placed.mesh.positions[at + 2] ?? 0) + shift[2];
+  }
+  return { ...placed, mesh: { ...placed.mesh, positions, radius: modelRadius(anchor.render) }, centroid };
 }
 
 /** The pivot of a mesh under a home camera. */

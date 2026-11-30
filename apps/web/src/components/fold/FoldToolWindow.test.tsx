@@ -614,6 +614,43 @@ describe('FoldToolWindow', () => {
     expect(queryByRole(fold()!, 'group', 'Extent')).toBeNull();
   });
 
+  it('puts the Fold angle in Extent’s slot for Valley and Mountain once the line is located, and sets the angle', () => {
+    const calls = { ...verbs(), setFoldAngle: vi.fn(), dragFoldAngle: vi.fn(), setExtent: vi.fn() };
+    const angle = {
+      value: 180,
+      reach: { range: { from: 1, to: 134.9999999 }, touch: 134.9999999, standing: null, below: null, above: 'base' as const },
+    };
+    render({ tool: 'valley', picks: 2, preview: preview({ angle }) }, calls);
+    const row = fold()!.querySelector('[data-fold-angle]');
+    expect(row).not.toBeNull();
+    // The section right under the Fold row, where Extent sits for Precrease.
+    expect(row?.previousElementSibling?.contains(byRole(fold()!, 'group', 'Fold'))).toBe(true);
+    const slider = row?.querySelector<HTMLInputElement>('input[type="range"]');
+    expect(slider?.getAttribute('aria-label')).toBe('Fold angle');
+    expect(slider?.value).toBe('180');
+    expect(slider?.disabled).toBe(false);
+    expect(row?.querySelector('[data-slider-blocked="above"]')?.getAttribute('title')).toBe('The base is in the way');
+    // Typed: clamped to where paper touches, stored once per value.
+    act(() => byRole(row as HTMLElement, 'button', 'Exact fold angle, in degrees: 180°').click());
+    const field = row?.querySelector<HTMLInputElement>('[data-slider-exact="field"]');
+    if (!field) throw new Error('no exact field');
+    expect(field.getAttribute('aria-label')).toBe('Exact fold angle, in degrees');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, '150');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(calls.setFoldAngle).toHaveBeenCalledWith(134.9999999, 'typed');
+    // Mountain the same; Precrease has Extent there instead, and while locating there is none.
+    render({ tool: 'mountain', picks: 2, preview: preview({ angle }) }, calls);
+    expect(fold()!.querySelector('[data-fold-angle]')).not.toBeNull();
+    render({ tool: 'precrease', picks: 2, extent: { mode: 'whole', picked: 0 }, preview: preview({ angle }) }, calls);
+    expect(fold()!.querySelector('[data-fold-angle]')).toBeNull();
+    expect(fold()!.querySelector('[data-fold-extent]')).not.toBeNull();
+    render({ tool: 'valley', picks: 1, preview: null }, calls);
+    expect(fold()!.querySelector('[data-fold-angle]')).toBeNull();
+  });
+
   it('draws Rotate’s amount, exact angle and direction, each setting the turn, and applies it as Rotate', () => {
     const calls = { ...verbs(), setRotation: vi.fn() };
     const rotation = { amount: 'quarter', direction: 'cw' } as const;
