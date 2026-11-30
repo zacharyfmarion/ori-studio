@@ -28,11 +28,14 @@
 //!   the flap it turns (`standing`).
 //! - **A 3D parent** folds in 3D. The op must name its reference face; its
 //!   line comes from anchors read in that face's plane (a free line through
-//!   two sheet points, or a crease), never from the model frame or an axiom
-//!   yet. It lands outer, or tucked only as the order chooser offers it
-//!   ([`placements`]). A precrease creases that plane (`precrease`). Turn
-//!   over and Rotate turn its home camera; Import CP lands after it with its
-//!   `up`; everything else needs flat paper (`placed_parent`, D6).
+//!   two sheet points, a crease, or an axiom on inputs there, its root
+//!   stored in that plane's frame), never from the model frame. It lands
+//!   outer, or tucked against one face of the plane its paper lands flat in,
+//!   the order chooser's pick or one picked by hand ([`placements`]). A
+//!   precrease creases that plane (`precrease`). The tools' analysis,
+//!   picture and depth picks answer on that plane (`queries`). Turn over and
+//!   Rotate turn its home camera; Import CP lands after it with its `up`;
+//!   everything else needs flat paper (`placed_parent`, D6).
 //!
 //! Results are always normalised by the engine: a 3D result that lies flat
 //! is a flat `State`, re-based by `up` when the paper that stayed still lay
@@ -56,6 +59,7 @@
 mod body;
 pub(crate) mod placements;
 mod precrease;
+pub(crate) mod queries;
 pub mod reach;
 mod standing;
 
@@ -74,8 +78,8 @@ use oristudio_geometry::Line;
 use serde::Serialize;
 
 use crate::resolve::{
-    Rejection, Resolved, along_line, finite_point, placement_of, plain_landing, resolved_landing,
-    seed_of,
+    Rejection, Resolved, along_line, axiom_of, finite_point, model_line, placement_of,
+    plain_landing, resolved_landing, seed_of,
 };
 use crate::wire::{
     BridgeError, BridgeRefusal, Choices, CreaseTarget, Fix, LineInput, Op, PlainKind, PlainOp,
@@ -431,12 +435,14 @@ fn crease_target(units: i64, from: i64) -> CreaseTarget {
 
 /// A valley or mountain op on the 3D `parent` (see the module docs): the 3D
 /// fold it names, in the plane of its reference face, landing outer; its
-/// `landing` is [`placements::land_placed`]'s to read. Its choices were
-/// checked before.
+/// `landing` is [`placements::land_placed`]'s to read. An axiom line's
+/// stored root, in that plane's frame, is `root`, which the choices hold.
+/// Its choices were checked before.
 pub(crate) fn placed_fold(
     parent: &SpatialState,
     op: &PlainOp,
     letter: Letter,
+    root: Option<&Line>,
 ) -> Result<SpatialFold, Rejection> {
     let kind = if letter == Letter::Valley {
         "valley"
@@ -462,6 +468,8 @@ pub(crate) fn placed_fold(
             .plane_image(on, p)
             .map_err(|refused| Rejection::Refused(refused.into()))
     };
+    // The side an axiom's root moves, when it implies one.
+    let mut implied = None;
     let line = match &op.along.line {
         LineInput::Free { through: [a, b] } => {
             let (ia, ib) = (image(*a)?, image(*b)?);
@@ -489,10 +497,18 @@ pub(crate) fn placed_fold(
             Line::from_points(image(a)?, image(b)?)
                 .ok_or(BridgeRefusal::CreaseNotFound { point: *at })?
         }
-        // An axiom's root is stored in Π's frame, replayed onto the nearest
-        // candidate among the plane's own: not yet (the plane view's
-        // landmarks, with Precrease and Divide line).
-        LineInput::Axiom { .. } => return Err(BridgeRefusal::PlacedParent { op: kind }.into()),
+        // An axiom's inputs read in Π, its root stored in Π's frame and
+        // replayed onto the nearest candidate among the plane's own (the
+        // fold table's first row: Π from the reference face).
+        LineInput::Axiom { axiom, inputs } => {
+            let axiom = axiom_of(*axiom, inputs)?;
+            let (root, _) = model_line(root.ok_or(BridgeRefusal::RootMissing)?)?;
+            let replay = parent
+                .plane_axiom_root(on, &axiom, &root)
+                .map_err(queries::plane_line_rejection)?;
+            implied = replay.candidate.side;
+            replay.candidate.line
+        }
         LineInput::Model { .. } => {
             return Err(BridgeError::InvalidInput(
                 "a 3D state's lines come from anchors: a model line has no plane".to_string(),
@@ -509,13 +525,20 @@ pub(crate) fn placed_fold(
         .into());
     }
     let seed = seed_of(&motion.seed)?;
-    let named = motion.moving.or(match &seed {
-        Seed::All => None,
-        Seed::Depth { at, .. } => Some(*at),
-        Seed::Flaps { at } => at.first().copied(),
-    });
-    let point = named.ok_or(LineRefusal::NoSide)?;
-    let side = Side::of_point(&line, image(point)?).ok_or(LineRefusal::SideOnLine { point })?;
+    // A side the step names beats the one its axiom implies, which beats
+    // the seed's own point, as on flat paper (`oristudio_fold::anchored`).
+    let side = match implied {
+        Some(side) if motion.moving.is_none() => side,
+        _ => {
+            let named = motion.moving.or(match &seed {
+                Seed::All => None,
+                Seed::Depth { at, .. } => Some(*at),
+                Seed::Flaps { at } => at.first().copied(),
+            });
+            let point = named.ok_or(LineRefusal::NoSide)?;
+            Side::of_point(&line, image(point)?).ok_or(LineRefusal::SideOnLine { point })?
+        }
+    };
     let mut fold = SpatialFold::new(on, line, side, letter, turn)
         .with_seed(seed)
         .with_placement(placement_of(motion)?)

@@ -321,6 +321,18 @@ impl<'s, L: Layers> Closure<'s, L> {
         None
     }
 
+    /// The first face of a tuck's target, in position order, that U takes,
+    /// whole or split: no target at all for flat paper's compound tuck,
+    /// whose closure stops at its target and refuses one it reaches
+    /// (`compound::tuck`, `Tuck::closure`). Read only by the 3D fold's tucks
+    /// (`crate::spatial`), which the `kernel` feature builds.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn tuck_target_taken(&self) -> Option<FaceId> {
+        let tuck = self.tuck.as_ref()?;
+        let f = tuck.targets.iter().copied().find(|&f| self.moving[f])?;
+        Some(self.layers.faces()[f].id)
+    }
+
     /// The flaps of the seed's faces, ascending.
     pub(crate) fn picked(&self, seed_faces: &[usize]) -> Vec<usize> {
         let mut picked: Vec<usize> = seed_faces

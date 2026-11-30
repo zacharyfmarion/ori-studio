@@ -7,11 +7,16 @@ import type {
 import type { SpatialMeshOrder } from './folded3dMaterial';
 import type { SpatialDrawPlane } from './spatialDrawPlan';
 import type { SpatialInkGroup } from './spatialInkPlan';
+import type { SpatialFaceTint } from './spatialFaceFills';
 
 /** Two coverage bits reused per plane, plus one shared-crease blocker bit.
  * Survivor coverage is written even on
  * depth failure: another plane must never resurrect a locally buried layer.
- * All planes share the actual geometric depth buffer. */
+ * All planes share the actual geometric depth buffer.
+ *
+ * `faceTints` (`resolveSpatialFaceTints`) tints the draws that paint a face's
+ * paper; coverage and mask passes write no colour and take none. Null draws
+ * every face as it is, with no tint uniform touched. */
 export function renderSpatialMesh(
   gl: WebGL2RenderingContext,
   mesh: MeshRenderer,
@@ -20,7 +25,8 @@ export function renderSpatialMesh(
   inkPlan: readonly SpatialInkGroup[],
   camera: CameraUniforms,
   settings: RenderSettings,
-  target: WebGLFramebuffer | null
+  target: WebGLFramebuffer | null,
+  faceTints: readonly (SpatialFaceTint | undefined)[] | null = null
 ): void {
   const eye = camera.center.map(
     (v, i) => v + camera.camDist * camera.rotation[6 + i]!
@@ -53,7 +59,8 @@ export function renderSpatialMesh(
   };
   const draw = (
     face: number,
-    configureDrawState: (gl: WebGL2RenderingContext) => void
+    configureDrawState: (gl: WebGL2RenderingContext) => void,
+    paints = false
   ) => {
     const range = order.ranges[face]!;
     mesh.render(camera, fillSettings, target, {
@@ -61,6 +68,7 @@ export function renderSpatialMesh(
       faceRange: { start: range.faceIndexStart, count: range.faceIndexCount },
       edgeRange: { start: range.edgeStart, count: range.edgeCount },
       configureDrawState,
+      tint: paints ? faceTints?.[face] : undefined,
     });
   };
   const mark = (g: WebGL2RenderingContext) => {
@@ -127,12 +135,13 @@ export function renderSpatialMesh(
           for (const face of faces) {
             draw(
               face,
-              survivor(settings.showFaces, cyclic || blockers.length > 0)
+              survivor(settings.showFaces, cyclic || blockers.length > 0),
+              settings.showFaces
             );
           }
         }
         // Only all-masked pixels have bit 2 clear.
-        if (cyclic) for (const face of plane.faces) draw(face, fallback);
+        if (cyclic) for (const face of plane.faces) draw(face, fallback, true);
       }
       if (!settings.showEdges) return;
       for (const group of inkPlan) {

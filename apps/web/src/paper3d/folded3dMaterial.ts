@@ -63,6 +63,43 @@ const key = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
 const dot = (a: number[], b: number[]) =>
   a.reduce((s, x, i) => s + x * b[i]!, 0);
 
+/**
+ * What the draw budget counts on a mask: `relations`, every face's blockers,
+ * and `draws`, per blocker its triangles and the face's own — both
+ * directions' triangle work when each face masks with its own blockers, as
+ * the ink pass does (`prepareSpatialInkPlan` keeps an owner per face).
+ * Faces that hold the same list have the same blockers, so each list counts
+ * once, times the faces holding it: the sums over every face's list, which
+ * `spatialVisibility` shares across a display layer's faces.
+ */
+export function spatialDrawWork(
+  above: readonly (readonly number[])[],
+  triangleFaces: readonly number[]
+): { relations: number; draws: number } {
+  const counts = above.map(() => 0);
+  for (const f of triangleFaces) counts[f]++;
+  const holders = new Map<
+    readonly number[],
+    { n: number; triangles: number }
+  >();
+  above.forEach((list, face) => {
+    const seen = holders.get(list);
+    if (seen) {
+      seen.n++;
+      seen.triangles += counts[face]!;
+    } else holders.set(list, { n: 1, triangles: counts[face]! });
+  });
+  let relations = 0,
+    draws = 0;
+  for (const [blockers, { n, triangles }] of holders) {
+    let blocking = 0;
+    for (const b of blockers) blocking += counts[b]!;
+    relations += n * blockers.length;
+    draws += blockers.length * triangles + n * blocking;
+  }
+  return { relations, draws };
+}
+
 /** One immutable material source per kernel ordering solution. */
 export function prepareSpatialMaterial(
   model: OristudioCpFolded3dRenderModel
@@ -194,17 +231,8 @@ export function prepareSpatialMaterial(
       });
   }
   // Admit both directions' worst triangle work before a window can load it.
-  const visibility = spatialVisibility(faces.length, planes, [0, 0, 0]);
-  const counts = faces.map(() => 0);
-  triangle_faces.forEach((f) => counts[f]++);
-  let draws = 0,
-    relations = 0;
-  visibility.above.forEach((blockers, f) =>
-    blockers.forEach((b) => {
-      draws += counts[f]! + counts[b]!;
-      relations++;
-    })
-  );
+  const { above } = spatialVisibility(faces.length, planes, [0, 0, 0]);
+  const { relations, draws } = spatialDrawWork(above, triangle_faces);
   if (relations > 50_000 || draws > 2_000_000)
     throw new Error('Spatial draw budget');
   return {
@@ -251,9 +279,40 @@ export function spatialMaterialMesh(
   amount: number,
   aux?: OristudioCpFolded3dAuxLines | null
 ): Folded3dMesh {
+  return materialMesh(
+    model,
+    prepared,
+    posedMaterialPositions(prepared, solution, amount),
+    aux
+  );
+}
+
+/**
+ * The same mesh with the paper at rest — spread 0 — which needs no spread
+ * solve: what a 3D state draws, picks and projects from its first frame, with
+ * no worker round trip in front of it. The vertices, faces, creases and order
+ * are the ones {@link spatialMaterialMesh} builds at amount 0, so when the
+ * solve lands and the spread mesh (the same positions plus a displacement,
+ * D17) replaces this one, nothing on screen moves. It carries no
+ * displacement; a spread uniform on it has nothing to move.
+ */
+export function spatialRestMesh(
+  model: OristudioCpFolded3dRenderModel,
+  prepared: SpatialMaterial,
+  aux?: OristudioCpFolded3dAuxLines | null
+): Folded3dMesh {
+  return materialMesh(model, prepared, prepared.source.positions, aux);
+}
+
+function materialMesh(
+  model: OristudioCpFolded3dRenderModel,
+  prepared: SpatialMaterial,
+  material: readonly (readonly number[])[],
+  aux?: OristudioCpFolded3dAuxLines | null
+): Folded3dMesh {
   const { source, input } = prepared;
   const center = modelCentroid(model);
-  const posed = posedMaterialPositions(prepared, solution, amount).map(
+  const posed = material.map(
     (p) => p.map((x, a) => x - center[a]!) as Point3
   );
   const positions: number[] = posed.flatMap((p) => toSimBasis(p));

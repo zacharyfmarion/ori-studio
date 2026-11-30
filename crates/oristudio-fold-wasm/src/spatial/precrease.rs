@@ -5,10 +5,12 @@
 //! - **Precrease.** On a 3D parent the op names its plane by its reference
 //!   face (`on`) and its direction is read on that face's front (D4). Its
 //!   line comes from anchors read in that plane, as a valley's does
-//!   ([`placed_fold`]): a free line through two sheet points, or a crease.
-//!   An axiom line is not yet (`placed_parent`: its root would be stored in
-//!   the plane's frame, with the plane's axiom candidates), and a model line
-//!   has no plane (`invalid_input`). `moving` and the seed name the moving
+//!   ([`super::placed_fold`]): a free line through two sheet points, a
+//!   crease, or an axiom on inputs in that plane with its root stored in the
+//!   plane's frame (the plane's axiom candidates, `Bridge::
+//!   plane_axiom_candidates`), whose carried features must be on paper the
+//!   precrease goes through; a model line has no plane (`invalid_input`).
+//!   `moving` and the seed name the moving
 //!   side and what moves, sheet points on the plane's paper. With an
 //!   `extent` it creases part of the line. The engine lands it
 //!   (`SpatialState::precrease`): a 3D state with the new creases at 0°, or
@@ -23,56 +25,41 @@
 
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold::spatial::PlaneLandmarks;
-use oristudio_fold::{
-    Direction, FoldLanding, FoldRefusal, Letter, SpatialFolded, SpatialRefusal, SpatialRefused,
-    SpatialState,
-};
+use oristudio_fold::{FoldRefusal, SpatialFolded, SpatialRefusal, SpatialRefused, SpatialState};
 use wasm_bindgen::prelude::*;
 
-use super::placed_fold;
+use super::queries::Asked;
 use crate::bridge::Bridge;
-use crate::resolve::{Rejection, finite_point, precrease_extent};
-use crate::wire::{AlongLine, BridgeError, BridgeRefusal, Op, PaperSide, PlainOp, Point};
+use crate::resolve::{Rejection, finite_point};
+use crate::wire::{BridgeError, BridgeRefusal, Choices, Op, PaperSide, Point};
 use crate::{FoldEngine, bridge_error, parse, to_js_value};
 
 /// A precrease op on the 3D `parent` (see the module docs), landed but not
-/// held. Its choices were checked before.
-pub(crate) fn placed_precrease(parent: &SpatialState, op: &Op) -> Result<SpatialFolded, Rejection> {
+/// held. Its choices were checked before; an axiom line's stored root, in
+/// the plane's frame, is theirs.
+pub(crate) fn placed_precrease(
+    parent: &SpatialState,
+    op: &Op,
+    choices: &Choices,
+) -> Result<SpatialFolded, Rejection> {
     let Op::Precrease(precrease) = op else {
         return Err(
             BridgeError::InvalidInput(format!("a {} step is no precrease", op.kind())).into(),
         );
     };
-    let placed = || Rejection::from(BridgeRefusal::PlacedParent { op: "precrease" });
-    if precrease.on.is_none() || precrease.along.line.is_axiom() {
-        return Err(placed());
+    if precrease.on.is_none() {
+        return Err(BridgeRefusal::PlacedParent { op: "precrease" }.into());
     }
-    let letter = match precrease.along.direction {
-        Some(Direction::Valley) => Letter::Valley,
-        Some(Direction::Mountain) => Letter::Mountain,
-        None => {
-            return Err(
-                BridgeError::InvalidInput("a precrease needs its direction".to_string()).into(),
-            );
-        }
-    };
-    let extent = precrease_extent(op)?;
     // Its line, side and seed as a valley's in the same plane: no angle and
     // no `up`, and no tuck landing, which a precrease does not read on flat
-    // paper either.
-    let plain = PlainOp {
-        along: AlongLine {
-            landing: FoldLanding::Outer,
-            ..precrease.along.clone()
-        },
-        angle: None,
-        on: precrease.on,
-        up: None,
-    };
-    let fold = placed_fold(parent, &plain, letter)?;
-    parent
-        .precrease(&fold, &extent)
-        .map_err(|refused| Rejection::Refused(refused.into()))
+    // paper either (`queries::Asked`).
+    let asked = Asked::of(parent, op, choices)?;
+    let folded = parent
+        .precrease(&asked.fold, &asked.extent)
+        .map_err(|refused| Rejection::Refused(refused.into()))?;
+    // What an axiom carries must be on paper the precrease goes through.
+    asked.check_movers(parent, &folded.report.fold.analysis.moving)?;
+    Ok(folded)
 }
 
 impl Bridge {

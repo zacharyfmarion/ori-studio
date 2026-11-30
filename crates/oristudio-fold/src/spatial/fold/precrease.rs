@@ -46,7 +46,7 @@ use oristudio_geometry::convex;
 use crate::crease_marks::Extent;
 use crate::fold::partial::{extent_along, marks_within};
 use crate::fold::partial_existing::{PatternMut, reuse};
-use crate::fold::{FoldAnalysis, FoldReport, Placement, Refold};
+use crate::fold::{FoldReport, Placement, Refold};
 use crate::pattern::{CreaseKind, FaceId, opposite};
 use crate::refusal::{Fix, FoldRefusal};
 
@@ -204,13 +204,11 @@ impl SpatialState {
             ..op.clone()
         };
         let (plane, layers) = plane_at(self, op.on)?;
-        let Moves {
-            analysis,
-            moving,
-            turn,
-            ..
-        } = moves(&Parent::spatial(self), plane, &layers, &op)?;
-        let (line, side) = analysis.axis().line_and_side();
+        let moved = moves(&Parent::spatial(self), plane, &layers, &op)?;
+        let public = moved.public(&self.parts.faces);
+        let carried = moved.carried(&self.parts.faces);
+        let Moves { analysis, turn, .. } = moved;
+        let (line, _) = analysis.axis().line_and_side();
         let span = extent_along(&layers, &line, extent)?;
         let step = self.parts.step + 1;
         let marks = marks_within(&layers, &analysis, &line, span, step)?;
@@ -232,35 +230,18 @@ impl SpatialState {
         parts.step = step;
         let state = parts.normalise(None)?;
 
-        let faces = &self.parts.faces;
-        let ids = |keep: &dyn Fn(usize) -> bool| -> Vec<FaceId> {
-            (0..faces.len())
-                .filter(|&f| keep(f))
-                .map(|f| faces[f].id)
-                .collect()
-        };
-        let moved = ids(&|f| moving[f]);
         let report = SpatialFoldReport {
             fold: FoldReport {
-                analysis: FoldAnalysis {
-                    line,
-                    side,
-                    snap: analysis.classified.snap,
-                    direction: analysis.direction,
-                    flaps: analysis.flaps.clone(),
-                    picked: analysis.picked.clone(),
-                    added: analysis.added.clone(),
-                    moving: moved.clone(),
-                },
                 // Nothing lands, so the faces are the parent's.
-                moving_faces: moved,
+                moving_faces: public.moving.clone(),
+                analysis: public,
                 created: Vec::new(),
                 unfolded: Vec::new(),
                 refolded: Vec::new(),
                 split: 0,
             },
             plane,
-            carried: ids(&|f| moving[f] && !analysis.moving[f]),
+            carried,
             hinges: Vec::new(),
             pivot: turn.pivot,
             axis: turn.axis,

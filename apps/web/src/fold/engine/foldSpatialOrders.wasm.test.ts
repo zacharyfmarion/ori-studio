@@ -131,16 +131,17 @@ describe.skipIf(!available)('the order chooser on a 3D parent over the real brid
     );
     expect(fingerprints[0]).not.toBe(fingerprints[1]);
 
-    // A tuck the chooser would not offer needs the plane view's picks, and one short of a full turn is no fold.
+    // A target picked by hand is refused as flat paper's tuck refuses it: the face the fold folds is no
+    // target. A tuck short of a full turn is no fold.
     const tucked = offered[1]?.op;
     if (!tucked) throw new Error('no tucked order');
     expect(refused(calls.step(parent, { ...tucked, landing: { kind: 'against', targets: [[0.5, 0.6]] } })).refusal.code).toBe(
-      'placed_parent'
+      'tuck_target_moves'
     );
     expect(refused(calls.step(parent, { ...tucked, angle: 90 })).refusal.code).toBe('tuck_needs_full_turn');
 
     // The top-right corner lands on the base alone: one order, and a tuck under the strip it does not reach
-    // is no order the chooser offers, though the tuck itself would land.
+    // is refused as flat paper refuses it, with no other target to offer.
     const corner: FoldPlainOp = {
       ...TOP_DOWN,
       line: { via: 'free', through: [[0.8, 1], [1, 0.8]] },
@@ -150,9 +151,9 @@ describe.skipIf(!available)('the order chooser on a 3D parent over the real brid
     const alone = landed(compound.orderSelection(parent, corner, undefined, { index: 0 }));
     expect(alone.count).toEqual({ orders: 1, exact: true });
     expect(alone.landing).toEqual({ kind: 'outer' });
-    expect(refused(calls.step(parent, { ...corner, landing: { kind: 'against', targets: [[0.5, 0.05]] } })).refusal.code).toBe(
-      'placed_parent'
-    );
+    const missed = refused(calls.step(parent, { ...corner, landing: { kind: 'against', targets: [[0.5, 0.05]] } }));
+    expect(missed.refusal.code).toBe('tuck_infeasible');
+    expect(missed.fixes).toEqual([]);
   });
 
   it('answers one order for a fold short of flat on a 3D parent', async () => {

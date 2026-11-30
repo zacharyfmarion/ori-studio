@@ -21,8 +21,9 @@
  *   `folded3dMeshExtent`'s skins vertex count;
  * - times the material build (`prepareSpatialMaterial`, then
  *   `spatialMaterialMesh` on a zero spread, as `spatialBaseMesh` builds it
- *   twice), or how long it takes to refuse, and the skins mesh
- *   (`folded3dMesh`), the fastest of three each.
+ *   twice), or how long it takes to refuse, the mask itself on what it
+ *   admits (`spatialVisibility` on its planes, as `prepareSpatialMaterial`
+ *   calls it), and the skins mesh (`folded3dMesh`), the fastest of three each.
  *
  * With SPATIAL_BUDGETS_NATIVE naming the native file as well, every record of
  * the first is matched to the native one of the same state: the same render
@@ -106,7 +107,8 @@ function observed(model: OristudioCpFolded3dRenderModel, material: SpatialMateri
   const faces = material.input.faces;
   const perFace = faces.map(() => 0);
   material.input.triangle_faces.forEach((f) => perFace[f]++);
-  // The same call `prepareSpatialMaterial` makes, and its loop over the mask.
+  // The same call `prepareSpatialMaterial` makes, and its counts face by face
+  // (`spatialDrawWork` sums them a display layer at a time).
   const visibility = spatialVisibility(faces.length, material.planes, [0, 0, 0]);
   let relations = 0,
     draws = 0;
@@ -171,16 +173,20 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
     const records = readRecords(RECORDS!);
     expect(records.length).toBeGreaterThan(0);
     const rows: string[] = [
-      'campaign\tlabel\tfaces\tpairs\tmask_work\trelations\tdraws\tskin_vertices\tverdict\tmaterial_ms\tmesh_ms\tskins\tskins_ms',
+      'campaign\tlabel\tfaces\tpairs\tmask_work\trelations\tdraws\tskin_vertices\tverdict\tmaterial_ms\tmask_ms\tmesh_ms\tskins\tskins_ms',
     ];
     let checked = 0;
     for (const record of records) {
       const { render, counts } = record;
       const material = fastest(() => prepared(render));
       expect(material.value.verdict, record.label).toBe(record.verdict);
-      let meshMs = NaN;
+      let meshMs = NaN,
+        maskMs = NaN;
       if (material.value.material) {
         const built = material.value.material;
+        maskMs = fastest(() =>
+          spatialVisibility(built.input.faces.length, built.planes, [0, 0, 0])
+        ).ms;
         const seen = observed(render, built);
         expect(seen, record.label).toEqual({
           faces: counts.faces,
@@ -220,6 +226,7 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
           counts.skin_vertices,
           record.verdict,
           fmt(material.ms),
+          Number.isNaN(maskMs) ? '-' : fmt(maskMs),
           Number.isNaN(meshMs) ? '-' : fmt(meshMs),
           skins.value.kind,
           fmt(skins.ms),

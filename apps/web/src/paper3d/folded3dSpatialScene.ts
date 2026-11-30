@@ -1,4 +1,5 @@
 import {
+  barycentric,
   bounds,
   createLineClipper,
   pickSpread,
@@ -25,6 +26,7 @@ import type { Folded3dMesh } from './folded3dMesh';
 import type { PaperStyle } from '../lib/paper/paperStyle';
 import { lightVector } from '../lib/paper/paperStyleResolve';
 import { intersectInkIntervals, spatialInkOwnership } from './spatialInkOwnership';
+import { FOLDED_3D_CREASE_DEPTH_BIAS } from './folded3dWindow';
 
 interface Corner {
   view: Point3;
@@ -132,24 +134,77 @@ export function pickSpatialMesh(
   const projection = projectSpatialMesh(mesh, camera),
     picked = pickSpread(projection.projected, point);
   if (!picked) return null;
-  const ids = projection.projected.triangles[picked.triangle]!;
+  return {
+    face: picked.face,
+    triangle: projection.sourceTriangles[picked.triangle]!,
+    weights: spatialSourceWeights(projection, picked.triangle, picked.weights),
+    depth: picked.depth,
+  };
+}
+
+/**
+ * Screen weights on a projected triangle to perspective-correct weights on
+ * its material triangle (`sourceTriangles`), through the clipped corners'
+ * own weights. The projection's third coordinate is the reciprocal of each
+ * corner's homogeneous w, so weighting by it undoes the perspective divide.
+ */
+export function spatialSourceWeights(
+  projection: SpatialProjection,
+  triangle: number,
+  screen: Readonly<Point3>
+): Point3 {
+  const ids = projection.projected.triangles[triangle]!;
   const reciprocal = ids.map(
-    (v, k) => picked.weights[k]! * projection.projected.positions[v]![2]
+    (v, k) => screen[k]! * projection.projected.positions[v]![2]
   );
   const sum = reciprocal.reduce((a, b) => a + b, 0);
-  const weights = [0, 1, 2].map((axis) =>
+  return [0, 1, 2].map((axis) =>
     ids.reduce(
       (s, v, k) =>
         s + (reciprocal[k]! / sum) * projection.corners[v]!.weights[axis]!,
       0
     )
   ) as Point3;
-  return {
-    face: picked.face,
-    triangle: projection.sourceTriangles[picked.triangle]!,
-    weights,
-    depth: picked.depth,
-  };
+}
+
+/**
+ * The inverse of {@link spatialSourceWeights}: where weights on the material
+ * triangle fall on one of its projected triangles, as screen weights, or null
+ * when they lie outside it by more than a pick's tolerance (the part a near
+ * or far plane clipped away, or another piece of a clipped triangle).
+ */
+export function spatialScreenWeights(
+  projection: SpatialProjection,
+  triangle: number,
+  source: Readonly<Point3>
+): Point3 | null {
+  const ids = projection.projected.triangles[triangle]!;
+  const [a, b, c] = ids.map((v) => projection.corners[v]!.weights);
+  // Weights sum to one, so two of them place a point in the triangle's plane.
+  const local = barycentric(
+    [a![1], a![2]],
+    [b![1], b![2]],
+    [c![1], c![2]],
+    [source[1], source[2]]
+  );
+  if (!local || Math.min(...local) < -1e-9) return null;
+  const homogeneous = ids.map(
+    (v, k) => local[k]! / projection.projected.positions[v]![2]
+  );
+  const sum = homogeneous.reduce((s, w) => s + w, 0);
+  return homogeneous.map((w) => w / sum) as Point3;
+}
+
+/**
+ * The GPU's crease depth bias ({@link FOLDED_3D_CREASE_DEPTH_BIAS}, in NDC)
+ * in the projection's depth unit: a pick's `depth`, the reciprocal eye
+ * distance the perspective depth buffer is affine in. Paper less than this
+ * nearer than a crease does not hide it, on the GPU or in the vector scene.
+ */
+export function spatialCreaseDepthBias(camera: CameraUniforms): number {
+  const near = camera.camDist * 0.1,
+    far = camera.camDist + 2 * camera.depthRange;
+  return FOLDED_3D_CREASE_DEPTH_BIAS / ((2 * far * near) / (far - near));
 }
 
 /** Matching vector surface, with original hidden material retained for editing. */
@@ -212,7 +267,7 @@ export function spatialPaperScene(
   const roles: PaperLineRole[] = ['edge', 'mountain', 'valley', 'aux'];
   const near = camera.camDist * 0.1,
     far = camera.camDist + 2 * camera.depthRange;
-  const bias = 1e-5 / ((2 * far * near) / (far - near));
+  const bias = spatialCreaseDepthBias(camera);
   for (let e = 0; e < mesh.topology.edgeAssignments.length; e++) {
     const role = roles[mesh.topology.edgeAssignments[e]!];
     if (!role) continue;

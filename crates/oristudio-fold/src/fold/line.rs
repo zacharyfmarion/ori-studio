@@ -201,6 +201,17 @@ pub(crate) fn classify_in_plane(
     classify_inner(images, requested, true)
 }
 
+/// [`classify_in_plane`] refusing every near miss on the plane's paper at
+/// once, as [`classify`] does: a tuck's line, which flat paper's tuck
+/// classifies so (`State::tuck`), whatever paper the tuck then moves.
+#[cfg(feature = "kernel")]
+pub(crate) fn classify_in_plane_strictly(
+    images: &[Option<Point>],
+    requested: Axis,
+) -> Result<Classified, Refused> {
+    classify_inner(images, requested, false)
+}
+
 fn classify_inner<P: Copy + Into<Option<Point>>>(
     images: &[P],
     requested: Axis,

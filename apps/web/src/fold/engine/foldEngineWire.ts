@@ -51,6 +51,8 @@ import {
   FOLD_SPATIAL_REFUSAL_CODES,
   type FoldCreaseTarget,
   type FoldOpenCreases,
+  type FoldPlaneAnalysed,
+  type FoldPlaneSeen,
   type FoldRigidMotion,
   type FoldSpatialFoldReport,
   type FoldSpatialScene,
@@ -577,6 +579,12 @@ export interface FoldStepFingerprinted extends FoldStepLanded {
 
 export interface FoldAnalysed {
   analysis: FoldAnalysis;
+  /**
+   * On a 3D parent: the plane of the op's reference face, whose frame the
+   * analysis's line is in, and the paper the fold carries off it. Absent on
+   * a flat parent, whose analysis is in its model frame.
+   */
+  spatial?: FoldPlaneAnalysed;
 }
 
 // ---------------------------------------------------------------------------
@@ -749,6 +757,12 @@ export interface FoldActionGeometry {
 
 export interface FoldActed {
   action: FoldActionGeometry;
+  /**
+   * On a 3D parent: the plane the picture is drawn in and how it is seen
+   * (`action` sees it from the front of the op's reference face). Absent on
+   * a flat parent, whose picture is in its scene frame.
+   */
+  spatial?: FoldPlaneSeen;
 }
 
 /** The picture of the step that landed a state; null for a sheet, a turn, a rotation or an import. */

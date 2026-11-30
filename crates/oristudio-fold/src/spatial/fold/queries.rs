@@ -29,13 +29,21 @@
 use oristudio_geometry::Line;
 use serde::Serialize;
 
+use crate::anchor::{holds, segment_positions_in};
+use crate::anchored::LineRefusal;
+use crate::axioms::{
+    Axiom, AxiomCandidate, AxiomReplay, Mover, candidates_in, movers_on_in, root_in,
+};
+use crate::crease_marks::Extent;
 use crate::fold::layers::Layers;
 use crate::fold::line::{self, Axis, Classified};
-use crate::fold::section::{CrossSection, DepthChoice, cross_section_in, depth_choices_in};
-use crate::fold::{ClosurePolicy, Seed};
+use crate::fold::partial::{extent_along, off_the_layers};
+use crate::fold::section::{Along, CrossSection, DepthChoice, cross_section_in, depth_choices_in};
+use crate::fold::{ActionKind, FoldActionGeometry, Seen, Within, action_along};
+use crate::fold::{ClosurePolicy, FoldAnalysis, Seed};
 use crate::landmarks::{Landmarks, landmarks_in};
 use crate::pattern::{FaceId, Letter, VertexId};
-use crate::refusal::Side;
+use crate::refusal::{FoldRefusal, Side};
 use crate::view::{Direction, View};
 
 use super::super::SpatialState;
@@ -45,6 +53,7 @@ use super::super::layers::PlaneLayers;
 use super::super::pose::PlaneFrame;
 use super::super::refusal::SpatialRefused;
 use super::parent::Parent;
+use super::placements::tuck_moves;
 use super::{SpatialFold, internal, moves, plane_at};
 
 type Point = [f64; 2];
@@ -167,6 +176,303 @@ impl SpatialState {
         }
         Ok(out)
     }
+
+    /// How the plane of the face at `on` is seen from that face's `seen`
+    /// side: its own view, turned over when that side looks away from the
+    /// plane's up, with no rotation. The plane's cross-section and a fold's
+    /// picture there ([`SpatialState::plane_action`]) draw its frame under
+    /// this view, so a point `[x, y]` they answer is the plane's point
+    /// `[−x, y]` when it is turned over.
+    pub fn plane_seen(&self, on: Point, seen: UpSide) -> Result<View, SpatialRefused> {
+        let (_, layers) = plane_at(self, on)?;
+        seen_from(&layers, on, seen)
+    }
+
+    /// What the fold `op` would move in the plane of its reference face,
+    /// without folding (a tool's preview, plan D14 tier 2): the 3D fold's
+    /// steps 1 to 3 (its plane's closure, drag-along across planes, held
+    /// paper and the departure rule), as a flat state's analysis reads, in
+    /// the plane's frame. A refusal is the fold's there, with the flat
+    /// code's fixes; the motion and the landing are not judged, as a flat
+    /// analysis judges neither.
+    pub fn plane_analysis(&self, op: &SpatialFold) -> Result<PlaneAnalysis, SpatialRefused> {
+        let (plane, layers) = plane_at(self, op.on)?;
+        let moved = moves(&Parent::spatial(self), plane, &layers, op)?;
+        Ok(PlaneAnalysis {
+            plane,
+            frame: self.plane_frame(plane)?,
+            analysis: moved.public(&self.parts.faces),
+            carried: moved.carried(&self.parts.faces),
+        })
+    }
+
+    /// The picture of a fold of `kind` in the plane of `op`'s reference
+    /// face, seen from that face's `seen` side, before anything lands (a
+    /// tool's preview, plan D12): a flat state's `fold_action` read in the
+    /// plane, its line across the plane's own paper with the spans where
+    /// moving paper meets it (hidden where paper of the plane that stays
+    /// covers it, as seen), the faces that move (paper carried off the plane
+    /// among them) and the arrow's grip, whose image's depth needs a landed
+    /// state and is none. Its points are the plane's frame under
+    /// [`SpatialState::plane_seen`]'s view. A precrease of part of its line
+    /// (`extent`) is drawn along that part only, and refused where the
+    /// precrease is ([`SpatialState::precrease`]); a whole one, or a fold,
+    /// where [`SpatialState::plane_analysis`] is.
+    pub fn plane_action(
+        &self,
+        op: &SpatialFold,
+        kind: ActionKind,
+        seen: UpSide,
+        extent: &Extent,
+    ) -> Result<PlaneAction, SpatialRefused> {
+        let (plane, layers) = plane_at(self, op.on)?;
+        let view = seen_from(&layers, op.on, seen)?;
+        let (analysis, extent) = if extent.is_whole() {
+            let moved = moves(&Parent::spatial(self), plane, &layers, op)?;
+            (moved.public(&self.parts.faces), None)
+        } else {
+            let analysis = self.precrease(op, extent)?.report.fold.analysis;
+            let [t0, t1] = extent_along(&layers, &analysis.line, extent)?;
+            let line = analysis.line;
+            (analysis, Some([line.point_at(t0), line.point_at(t1)]))
+        };
+        self.action_in(plane, &layers, view, &analysis, kind, extent)
+    }
+
+    /// What the tuck of `op` against the face at the sheet point `at` would
+    /// move, picked by hand (a `landing: against` step), without folding:
+    /// flat paper's `State::analyse_tuck_fold` read on the plane view. Its
+    /// moving set is the one the tuck lands ([`super::fold_against`]), not
+    /// the plain fold's, and it is refused as that tuck is before it lands:
+    /// short of a full turn, at a target off the plane or one the fold
+    /// moves, and at one the block lands nowhere on (`tuck_infeasible`,
+    /// without the targets the tuck offers instead, as on flat paper).
+    pub fn plane_tuck_analysis(
+        &self,
+        op: &SpatialFold,
+        at: Point,
+    ) -> Result<PlaneAnalysis, SpatialRefused> {
+        let (plane, moved) = tuck_moves(self, op, at)?;
+        Ok(PlaneAnalysis {
+            plane,
+            frame: self.plane_frame(plane)?,
+            analysis: moved.public(&self.parts.faces),
+            carried: moved.carried(&self.parts.faces),
+        })
+    }
+
+    /// The picture of the tuck of `op` against the face at the sheet point
+    /// `at`, picked by hand, in the plane of `op`'s reference face, seen
+    /// from that face's `seen` side, before it lands: flat paper's
+    /// `State::tuck_action`, a plain fold's picture of the block the tuck
+    /// moves ([`SpatialState::plane_tuck_analysis`], which refuses where it
+    /// does), as [`SpatialState::plane_action`] draws one.
+    pub fn plane_tuck_action(
+        &self,
+        op: &SpatialFold,
+        at: Point,
+        seen: UpSide,
+    ) -> Result<PlaneAction, SpatialRefused> {
+        let (plane, layers) = plane_at(self, op.on)?;
+        let view = seen_from(&layers, op.on, seen)?;
+        let (_, moved) = tuck_moves(self, op, at)?;
+        let analysis = moved.public(&self.parts.faces);
+        self.action_in(plane, &layers, view, &analysis, ActionKind::Fold, None)
+    }
+
+    /// The picture of a fold of `kind` that moves what `analysis` says, in
+    /// plane `plane`, whose layers are `layers`, seen as `view` says;
+    /// `extent`, the ends of the part of its line a partial precrease marks.
+    fn action_in(
+        &self,
+        plane: usize,
+        layers: &PlaneLayers<'_>,
+        view: View,
+        analysis: &FoldAnalysis,
+        kind: ActionKind,
+        extent: Option<[Point; 2]>,
+    ) -> Result<PlaneAction, SpatialRefused> {
+        let classified = classify(layers, &analysis.line, analysis.side)?;
+        let along = Along::of(layers, classified, view)?;
+        let seen = Seen { view, landed: None };
+        Ok(PlaneAction {
+            plane,
+            frame: self.plane_frame(plane)?,
+            action: action_along(
+                layers,
+                seen,
+                &along,
+                analysis,
+                kind,
+                Within::default(),
+                extent,
+            ),
+        })
+    }
+
+    /// The folds an axiom yields in the plane of the face at `on`, each with
+    /// its root number, its line in the plane's frame and the side it moves:
+    /// a flat state's `axiom_candidates` read in the plane (the fold table's
+    /// first row: Π from the reference face), its inputs resolved on the
+    /// plane's paper and the construction run on the plane's own
+    /// silhouette. An input on paper off the plane is refused `not_in_plane`.
+    pub fn plane_axiom_candidates(
+        &self,
+        on: Point,
+        axiom: &Axiom,
+    ) -> Result<PlaneAxiomCandidates, PlaneLineRefused> {
+        let (plane, layers) = plane_at(self, on)?;
+        inputs_in_plane(&layers, axiom)?;
+        Ok(PlaneAxiomCandidates {
+            plane,
+            frame: self.plane_frame(plane)?,
+            candidates: candidates_in(&layers, axiom)?,
+        })
+    }
+
+    /// Replay of an axiom line on the plane of the face at `on`: the root
+    /// nearest the line a step stored, in the plane's frame (a flat state's
+    /// `axiom_root` read in the plane).
+    pub fn plane_axiom_root(
+        &self,
+        on: Point,
+        axiom: &Axiom,
+        stored: &Line,
+    ) -> Result<AxiomReplay, PlaneLineRefused> {
+        let (_, layers) = plane_at(self, on)?;
+        inputs_in_plane(&layers, axiom)?;
+        Ok(root_in(&layers, axiom, stored)?)
+    }
+
+    /// What a flat state's anchored fold checks once it has moved paper
+    /// (`State::check_resolved_movers`), for an axiom fold in the plane of
+    /// the face at `on` along `line` (its frame) moving `side`: every
+    /// feature the axiom carries from that side lies on a face in `moving`
+    /// (the parent's faces that move, in id order), a point on any face of
+    /// the state holding it, a segment on the plane's faces holding it.
+    pub fn check_plane_axiom_movers(
+        &self,
+        on: Point,
+        axiom: &Axiom,
+        line: &Line,
+        side: Side,
+        moving: &[FaceId],
+    ) -> Result<(), PlaneLineRefused> {
+        let (_, layers) = plane_at(self, on)?;
+        let faces = &self.parts.faces;
+        for mover in movers_on_in(&layers, axiom, line, side)? {
+            let holding: Vec<FaceId> = match mover {
+                Mover::Point(p) => (0..faces.len())
+                    .filter(|&f| {
+                        self.parts
+                            .sheet_polygon(f)
+                            .is_some_and(|polygon| holds(&polygon, p))
+                    })
+                    .map(|f| faces[f].id)
+                    .collect(),
+                Mover::Segment(s) => segment_positions_in(&layers, &s)
+                    .into_iter()
+                    .map(|f| faces[f].id)
+                    .collect(),
+            };
+            if !holding.iter().any(|f| moving.binary_search(f).is_ok()) {
+                return Err(LineRefusal::MoverStays {
+                    point: mover.sheet_point(),
+                }
+                .into());
+            }
+        }
+        Ok(())
+    }
+
+    /// The frame of the state's plane `plane`.
+    fn plane_frame(&self, plane: usize) -> Result<PlaneFrame, SpatialRefused> {
+        Ok(self
+            .planes()
+            .get(plane)
+            .ok_or_else(|| internal(format!("plane {plane} has no view")))?
+            .frame())
+    }
+}
+
+/// Why an axiom line was not answered in a plane of a 3D state: the
+/// plane's refusal (a reference face in no face, an input on paper of
+/// another plane), or the line's, as a flat state's axioms refuse it (an
+/// input off the paper or bent, no root, a feature it carries that does not
+/// move).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlaneLineRefused {
+    Plane(SpatialRefused),
+    Line(LineRefusal),
+}
+
+impl PlaneLineRefused {
+    /// The stable code of whichever refusal it is.
+    pub fn code(&self) -> &'static str {
+        match self {
+            PlaneLineRefused::Plane(refused) => refused.code(),
+            PlaneLineRefused::Line(refusal) => refusal.code(),
+        }
+    }
+}
+
+impl From<SpatialRefused> for PlaneLineRefused {
+    fn from(refused: SpatialRefused) -> PlaneLineRefused {
+        PlaneLineRefused::Plane(refused)
+    }
+}
+
+impl From<LineRefusal> for PlaneLineRefused {
+    fn from(refusal: LineRefusal) -> PlaneLineRefused {
+        PlaneLineRefused::Line(refusal)
+    }
+}
+
+/// What a fold would move in one plane of a 3D state
+/// ([`SpatialState::plane_analysis`]).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlaneAnalysis {
+    /// The plane, by its index among the state's planes.
+    pub plane: usize,
+    /// The plane's frame in the model frame.
+    pub frame: PlaneFrame,
+    /// As a flat state's analysis, in the plane's frame; `moving` holds every
+    /// face of the state that moves, those carried off the plane included.
+    pub analysis: FoldAnalysis,
+    /// The faces off the plane that move with it, in id order.
+    pub carried: Vec<FaceId>,
+}
+
+/// A fold's picture in one plane of a 3D state
+/// ([`SpatialState::plane_action`]).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlaneAction {
+    pub plane: usize,
+    pub frame: PlaneFrame,
+    pub action: FoldActionGeometry,
+}
+
+/// An axiom's folds in one plane of a 3D state
+/// ([`SpatialState::plane_axiom_candidates`]).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlaneAxiomCandidates {
+    pub plane: usize,
+    pub frame: PlaneFrame,
+    /// As a flat state's, each line in the plane's frame.
+    pub candidates: Vec<AxiomCandidate>,
+}
+
+/// Every sheet point an axiom's inputs name is on the plane's paper: one on
+/// paper of another plane is refused `not_in_plane`, as a free line's anchor
+/// is; one off the paper is the construction's to refuse
+/// (`point_off_paper`).
+fn inputs_in_plane(layers: &PlaneLayers<'_>, axiom: &Axiom) -> Result<(), SpatialRefused> {
+    for point in axiom.sheet_points() {
+        if layers.resolve(point).is_none() && off_the_layers(layers, point) {
+            return Err(FoldRefusal::NotInPlane { point }.into());
+        }
+    }
+    Ok(())
 }
 
 /// The view of a plane's layers from the `seen` side of the face at `on`:

@@ -148,28 +148,38 @@ impl Bridge {
     /// the moving set, the flaps, which the seed picked and which the
     /// closure added. A turn or a rotation moves no paper and is not asked.
     /// On flat paper a 3D fold moves what the same fold folded flat would;
-    /// a 3D parent is refused (`placed_parent`): its analysis is the 3D
-    /// fold's, which the engine does not answer apart from folding yet.
+    /// on a 3D parent it is the 3D fold's, in the plane of the op's
+    /// reference face, with that plane and the paper it carries
+    /// (`crate::spatial::queries`).
     pub fn analyse(
         &self,
         state: u32,
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<Analysed>, BridgeError> {
-        let parent = match self.flat_parent(state, op.kind())? {
-            Ok(parent) => parent,
-            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        let parent = match self.state(state)? {
+            StateRef::Flat(parent) => parent,
+            StateRef::Spatial(parent) => {
+                return Ok(settle(crate::spatial::queries::placed_analysis(
+                    parent, op, choices,
+                ))?
+                .into());
+            }
         };
         // A partial precrease answers with what it would mark (`partial`).
         if let Some(extent) = partial_extent(op)? {
             return Ok(mark(parent, op, choices, &extent)?
                 .map(|folded| Analysed {
                     analysis: folded.report.analysis,
+                    spatial: None,
                 })
                 .into());
         }
         Ok(analysis(parent, op, choices)?
-            .map(|(analysis, _)| Analysed { analysis })
+            .map(|(analysis, _)| Analysed {
+                analysis,
+                spatial: None,
+            })
             .into())
     }
 
@@ -177,16 +187,26 @@ impl Bridge {
     /// line with visible and hidden spans, the faces that move and the
     /// arrow's grip, on `state` and in its scene frame, before anything
     /// lands. A 3D fold of flat paper is pictured on it as the same fold
-    /// folded flat is; a 3D parent is refused (`placed_parent`).
+    /// folded flat is; on a 3D parent, in the plane of the op's reference
+    /// face, seen from that face's front, the side its letter is read on
+    /// (D4; [`Bridge::plane_action`] for either side).
     pub fn action(
         &self,
         state: u32,
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<Acted>, BridgeError> {
-        let parent = match self.flat_parent(state, op.kind())? {
-            Ok(parent) => parent,
-            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        let parent = match self.state(state)? {
+            StateRef::Flat(parent) => parent,
+            StateRef::Spatial(parent) => {
+                return Ok(settle(crate::spatial::queries::placed_action(
+                    parent,
+                    op,
+                    choices,
+                    crate::wire::PaperSide::Front,
+                ))?
+                .into());
+            }
         };
         // A partial precrease pictures its extent only (`partial`).
         if let Some(extent) = partial_extent(op)? {
@@ -196,7 +216,10 @@ impl Bridge {
                         .action(parent, ActionKind::Precrease)
                         .map_err(Refusal::from)
                 })
-                .map(|action| Acted { action })
+                .map(|action| Acted {
+                    action,
+                    spatial: None,
+                })
                 .into());
         }
         let action = match settle(resolve(parent, op, choices))? {
@@ -211,13 +234,19 @@ impl Bridge {
                     .map_err(Refusal::from)
             }),
         };
-        Ok(action.map(|action| Acted { action }).into())
+        Ok(action
+            .map(|action| Acted {
+                action,
+                spatial: None,
+            })
+            .into())
     }
 
     /// The distinct moving sets of the top 1, 2, … layers at the sheet point
     /// `at` (the bottom ones for a mountain), for a fold along the op's
-    /// line: the depth picker's preview. The op's seed is replaced. A 3D
-    /// parent is refused (`placed_parent`).
+    /// line: the depth picker's preview. The op's seed is replaced. On a 3D
+    /// parent, the stack of the plane of the op's reference face, counted
+    /// from the side the fold turns toward (`crate::spatial::queries`).
     pub fn depth_choices(
         &self,
         state: u32,
@@ -225,9 +254,14 @@ impl Bridge {
         choices: &Choices,
         at: Point,
     ) -> Result<Outcome<DepthChosen>, BridgeError> {
-        let parent = match self.flat_parent(state, op.kind())? {
-            Ok(parent) => parent,
-            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        let parent = match self.state(state)? {
+            StateRef::Flat(parent) => parent,
+            StateRef::Spatial(parent) => {
+                return Ok(settle(crate::spatial::queries::placed_depth_choices(
+                    parent, op, choices, at,
+                ))?
+                .into());
+            }
         };
         finite_point("at", at)?;
         let plain = match settle(resolve(parent, op, choices))? {
@@ -244,7 +278,8 @@ impl Bridge {
     /// The paper along a model-frame line on one side of it, as the layer
     /// picker shows it (plan D14), with where bends join its rows. `side` is
     /// relative to the normal as given. A 3D state has no one model-frame
-    /// plane to read it in yet (`placed_parent`).
+    /// plane to read it in (`placed_parent`): its sections are a plane's,
+    /// [`Bridge::plane_cross_section`]'s.
     pub fn cross_section(
         &self,
         state: u32,
@@ -272,7 +307,7 @@ impl Bridge {
     /// The folds an axiom yields here, each with its root number, its line
     /// and the side it moves: the candidate chooser's (plan D14). `line` is
     /// the document's axiom line. A 3D state is refused (`placed_parent`):
-    /// its axioms are a plane's, with Precrease and Divide line.
+    /// its axioms are a plane's, [`Bridge::plane_axiom_candidates`]'.
     pub fn axiom_candidates(
         &self,
         state: u32,
@@ -778,9 +813,11 @@ fn apply_placed(
         }
         // On the plane of its reference face (`crate::spatial`).
         Op::Precrease(_) => {
-            settle(crate::spatial::placed_precrease(parent, op))?.map(|folded| Held::Spatial {
-                folded: Box::new(folded),
-                parent: handle,
+            settle(crate::spatial::placed_precrease(parent, op, choices))?.map(|folded| {
+                Held::Spatial {
+                    folded: Box::new(folded),
+                    parent: handle,
+                }
             })
         }
         Op::Turn { axis } => view(parent.turn_over_about(*axis)),
