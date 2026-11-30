@@ -194,7 +194,11 @@ export function createLineClipper(mesh: ProjectedSpread): (face: number, a: Poin
  * over the boxes' extent, about one box per cell, so a short crease visits the
  * few triangles near it instead of every one. Boxes that touch share a cell
  * (both ends floor the same coordinate), so nothing `overlap` would keep is
- * left out; the caller still tests `overlap` itself.
+ * left out; the caller still tests `overlap` itself. Where the boxes are
+ * large — on average as many cells as a row of the grid, as in a stack whose
+ * triangles all cover the same paper — every cell holds most of them and a
+ * query would visit each many times over, so it is every box, as without a
+ * grid.
  */
 function boxIndex(boxes: readonly Box[]): (box: Box) => number[] {
   const every = boxes.map((_, i) => i);
@@ -207,6 +211,9 @@ function boxIndex(boxes: readonly Box[]): (box: Box) => number[] {
   if (!(w > 0 && h > 0) || !Number.isFinite(w + h)) return () => every;
   const column = (x: number) => Math.min(n - 1, Math.max(0, Math.floor((x - x0) / w)));
   const row = (y: number) => Math.min(n - 1, Math.max(0, Math.floor((y - y0) / h)));
+  let entries = 0;
+  for (const b of boxes) entries += (row(b[3]) - row(b[1]) + 1) * (column(b[2]) - column(b[0]) + 1);
+  if (entries >= n * boxes.length) return () => every;
   const cells: number[][] = Array.from({ length: n * n }, () => []);
   boxes.forEach((b, i) => {
     for (let r = row(b[1]); r <= row(b[3]); r++)
