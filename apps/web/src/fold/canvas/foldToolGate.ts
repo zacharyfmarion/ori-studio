@@ -25,7 +25,7 @@ import {
   worksOnPlacedState,
   type FoldToolId,
 } from '../tools/foldToolCatalog';
-import type { FoldToolState, FoldTools } from '../tools/foldToolState';
+import { locatesFoldThatStands, type FoldToolState, type FoldTools } from '../tools/foldToolState';
 import { foldCursorPlaced } from './placed/foldNodePlaced';
 
 export interface FoldToolGateOptions {
@@ -36,9 +36,14 @@ export interface FoldToolGateOptions {
   refused?: (why: string) => void;
 }
 
-/** Take `tool` in hand, or say why the step on screen cannot take it (D6). Whether it was taken. */
+/**
+ * Take `tool` in hand, or say why the step on screen cannot take it (D6), or
+ * why the fold located cannot: Precrease along the crease of a fold that
+ * stands, which is made already (`locatesFoldThatStands`, read from
+ * `tools.store` when it is handed). Whether it was taken.
+ */
 export function selectFoldTool(
-  tools: Pick<FoldTools, 'selectTool'>,
+  tools: Pick<FoldTools, 'selectTool'> & { store?: FoldTools['store'] },
   tool: FoldToolId,
   {
     placed = foldCursorPlaced(foldSession().store.getState()),
@@ -46,7 +51,9 @@ export function selectFoldTool(
     refused = (why) => void toast.info(why),
   }: FoldToolGateOptions = {}
 ): boolean {
-  const why = foldToolPlacedBlock(t, tool, placed);
+  const state = tools.store?.getState();
+  const made = tool === 'precrease' && state !== undefined && locatesFoldThatStands(state);
+  const why = foldToolPlacedBlock(t, tool, placed) ?? (made ? t('tools:fold.window.creaseMade', 'The crease is made already') : null);
   if (why !== null) {
     refused(why);
     return false;

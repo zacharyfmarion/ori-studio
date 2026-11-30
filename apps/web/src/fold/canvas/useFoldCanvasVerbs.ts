@@ -1,5 +1,3 @@
-import { toast } from 'sonner';
-import i18n from '../../i18n';
 import { reportError } from '../../monitoring';
 import { trackFoldOrderResolved, trackFoldFreeLineSnapChanged, trackFoldMarkAdded, type FoldStep3dDetails } from '../../analytics/trackFold';
 import { foldPlacedPlaneFrame, foldStep3dDetails } from './foldStep3dTracking';
@@ -746,13 +744,9 @@ export function useFoldCanvasVerbs(
 
     return {
       // A tool that needs flat paper, on a 3D state: a key to it says why (D6).
-      // So does Precrease while a fold that stands is located, as its
-      // disabled kind does: the crease is made already.
+      // So does Precrease while a fold that stands is located, as the rail
+      // and its disabled kind do: the crease is made already (the gate).
       selectTool: (id) => {
-        if (id === 'precrease' && live.current.preview.angle?.hinge) {
-          toast.info(i18n.t('tools:fold.window.creaseMade', 'The crease is made already'));
-          return;
-        }
         selectFoldTool(tools, id);
       },
       selectLineMode: tools.selectLineMode,
