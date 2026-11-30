@@ -113,11 +113,135 @@ fn usable_edges(pts: &[P3]) -> impl Iterator<Item = usize> + '_ {
     (0..n).filter(move |&i| norm(sub(pts[(i + 1) % n], pts[i])) >= MIN_EDGE)
 }
 
-/// The test on two counter-clockwise footprints drawn in one plane through
-/// the axis, in `(s, z)` (a polygon's `axial_image`): `convex::penetration`
-/// itself, which is the same test drawn in the plane.
-pub(super) fn images_overlap(a: &[P2], b: &[P2], tol: &Tolerances) -> bool {
-    convex::penetration(a, b) > tol.shrink
+/// A counter-clockwise footprint drawn in a plane through the axis, in
+/// `(s, z)` (a polygon's `axial_image`, or its mirror image), with what the
+/// test reads from it: its edge planes (`convex::edge_planes`) and its
+/// bounds. A footprint is met at every coincidence of its plane, and past a
+/// half turn a flat parent's every moving footprint meets every stationary
+/// one, so these are found once per footprint, not once per pair, and most
+/// pairs are settled by their bounds alone ([`Image::overlaps`]).
+#[derive(Debug, Clone)]
+pub(super) struct Image {
+    points: Vec<P2>,
+    planes: Vec<convex::HalfPlane>,
+    /// `[s_lo, z_lo, s_hi, z_hi]`.
+    bounds: [f64; 4],
+    /// How far an edge line of the footprint may turn from one of its convex
+    /// hull's, in radians: the farthest a corner lies outside one of its own
+    /// edge lines, over its shortest edge. Rounding, for paper Fold cuts;
+    /// infinite when the test leaves an edge out (shorter than
+    /// `convex::MIN_EDGE`), whose line it then never reads.
+    bend: f64,
+}
+
+impl Image {
+    pub(super) fn new(points: Vec<P2>) -> Image {
+        let planes = convex::edge_planes(&points);
+        let bounds = points.iter().fold(
+            [
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ],
+            |b, &[s, z]| [b[0].min(s), b[1].min(z), b[2].max(s), b[3].max(z)],
+        );
+        let n = points.len();
+        let shortest = (0..n)
+            .map(|i| {
+                let [a, b] = [points[i], points[(i + 1) % n]];
+                (b[0] - a[0]).hypot(b[1] - a[1])
+            })
+            .fold(f64::INFINITY, f64::min);
+        let outside = planes
+            .iter()
+            .flat_map(|plane| points.iter().map(|&x| -plane.signed_distance(x)))
+            .fold(0.0, f64::max);
+        let bend = if planes.len() == n && shortest > 0.0 {
+            outside / shortest
+        } else {
+            f64::INFINITY
+        };
+        Image {
+            points,
+            planes,
+            bounds,
+            bend,
+        }
+    }
+
+    /// The test on two footprints drawn in one plane through the axis:
+    /// `convex::penetration` itself past `tol.shrink`, which is the same test
+    /// drawn in the plane, answered from the planes kept
+    /// (`convex::overlaps_with_planes`, the same answer).
+    ///
+    /// Two footprints whose bounds overlap by at most half the bar along `s`
+    /// or `z` do not overlap, and are settled without the planes
+    /// ([`Image::settled_apart`]). Over every edge of two convex polygons,
+    /// the separating-axis penetration is the least translation that parts
+    /// them, and moving one along that axis by the bounds' overlap parts
+    /// their bounds, and so them: the penetration is at most that overlap.
+    /// The edge lines read are a footprint's hull's turned by at most its
+    /// bend, which over the pair's span moves a corner's distance from them
+    /// by at most `2 (bend + bend′) span`; that is kept under four tenths of
+    /// the bar, so the penetration stays under nine tenths of it. Neighbours
+    /// that share an edge, whose bounds touch, are the commonest such pair.
+    pub(super) fn overlaps(&self, other: &Image, tol: &Tolerances) -> bool {
+        if self.settled_apart(other, tol) {
+            return false;
+        }
+        convex::overlaps_with_planes(
+            &self.points,
+            &self.planes,
+            &other.points,
+            &other.planes,
+            tol.shrink,
+        )
+    }
+
+    /// Whether the two footprints' bounds alone say they do not overlap
+    /// ([`Image::overlaps`]): their bounds overlap by at most half the bar
+    /// along `s` or `z`, and their bends over their span move a distance by
+    /// at most four tenths of it ([`Image::bends_within`]).
+    pub(super) fn settled_apart(&self, other: &Image, tol: &Tolerances) -> bool {
+        let [a, b] = [self.bounds, other.bounds];
+        let reach = 0.5 * tol.shrink;
+        let apart = a[2] - b[0] <= reach
+            || b[2] - a[0] <= reach
+            || a[3] - b[1] <= reach
+            || b[3] - a[1] <= reach;
+        apart && Image::bends_within(self.bend + other.bend, union(a, b), tol)
+    }
+
+    /// The bounds, `[s_lo, z_lo, s_hi, z_hi]`.
+    pub(super) fn bounds(&self) -> [f64; 4] {
+        self.bounds
+    }
+
+    /// How far an edge line of the footprint may turn from one of its
+    /// hull's, in radians; infinite when the test leaves an edge out.
+    pub(super) fn bend(&self) -> f64 {
+        self.bend
+    }
+
+    /// Whether footprints bending by `bends` together, over bounds
+    /// `[s_lo, z_lo, s_hi, z_hi]`, move a corner's distance from an edge line
+    /// by at most four tenths of the bar: `2 · bends · span ≤ 0.4 · bar`.
+    /// False for an infinite bend.
+    pub(super) fn bends_within(bends: f64, bounds: [f64; 4], tol: &Tolerances) -> bool {
+        let span = (bounds[2] - bounds[0]).max(bounds[3] - bounds[1]);
+        2.0 * bends * span <= 0.4 * tol.shrink
+    }
+}
+
+/// The bounds `[s_lo, z_lo, s_hi, z_hi]` holding both `a` and `b`.
+pub(super) fn union(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
+    [
+        a[0].min(b[0]),
+        a[1].min(b[1]),
+        a[2].max(b[2]),
+        a[3].max(b[3]),
+    ]
 }
 
 #[cfg(test)]
@@ -188,9 +312,97 @@ mod tests {
             (1.0 - 1.1e-6, true),
             (0.9, true),
         ] {
-            assert_eq!(images_overlap(&a, &square(s0), &tol), overlaps, "{s0}");
-            assert_eq!(images_overlap(&square(s0), &a, &tol), overlaps, "{s0}");
+            let (p, q) = (Image::new(a.to_vec()), Image::new(square(s0).to_vec()));
+            assert_eq!(p.overlaps(&q, &tol), overlaps, "{s0}");
+            assert_eq!(q.overlaps(&p, &tol), overlaps, "{s0}");
+            assert_eq!(convex::penetration(&a, &square(s0)) > tol.shrink, overlaps);
         }
+    }
+
+    /// The footprint test settled by the bounds alone (`Image::overlaps`)
+    /// is `convex::penetration` past the bar: random convex footprints, some
+    /// with a corner on an edge (as Fold inserts them), one placed against
+    /// the other along `s` or `z` with their bounds apart, touching, or
+    /// overlapping by a little less or more than half the bar, by the bar,
+    /// or by much more, and overlapping across; every answer agrees, and
+    /// most pairs placed within half the bar are settled by their bounds.
+    #[test]
+    fn a_footprint_test_its_bounds_settle_agrees_with_the_penetration() {
+        let tol = Tolerances::FOLD;
+        let mut rng = Rng::new(0x6f76_6572_6c61);
+        let footprint = |rng: &mut Rng| -> Vec<P2> {
+            let n = 3 + rng.below(4);
+            let (rx, rz) = (0.01 + 0.4 * rng.next_f64(), 0.01 + 0.4 * rng.next_f64());
+            let turn = std::f64::consts::TAU * rng.next_f64();
+            let mut angles: Vec<f64> = (0..n)
+                .map(|_| std::f64::consts::TAU * rng.next_f64())
+                .collect();
+            angles.sort_by(f64::total_cmp);
+            let mut ring: Vec<P2> = angles
+                .iter()
+                .map(|&t| {
+                    let [x, z] = [rx * t.cos(), rz * t.sin()];
+                    [
+                        x * turn.cos() - z * turn.sin(),
+                        x * turn.sin() + z * turn.cos(),
+                    ]
+                })
+                .collect();
+            if rng.chance(0.3) {
+                let i = rng.below(ring.len());
+                let [a, b] = [ring[i], ring[(i + 1) % ring.len()]];
+                let t = 0.2 + 0.6 * rng.next_f64();
+                ring.insert(i + 1, [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+            }
+            ccw(ring)
+        };
+        let bounds = |ring: &[P2]| {
+            ring.iter().fold(
+                [
+                    f64::INFINITY,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::NEG_INFINITY,
+                ],
+                |b, &[s, z]| [b[0].min(s), b[1].min(z), b[2].max(s), b[3].max(z)],
+            )
+        };
+        let overlaps_by = [
+            -1e-3, -1e-9, 0.0, 1e-9, 0.4e-6, 0.5e-6, 0.6e-6, 1e-6, 2e-6, 1e-3,
+        ];
+        let (mut settled, mut within) = (0, 0);
+        for k in 0..40_000 {
+            let p = footprint(&mut rng);
+            let mut q = footprint(&mut rng);
+            let (bp, bq) = (bounds(&p), bounds(&q));
+            let axis = rng.below(2);
+            let across = k % 10 == 9;
+            let by = if across {
+                // Across: anywhere the two bounds meet along `axis`.
+                (bp[axis + 2] - bp[axis] + bq[axis + 2] - bq[axis]) * rng.next_f64()
+            } else {
+                overlaps_by[rng.below(overlaps_by.len())]
+            };
+            // q's low side `by` below p's high side along `axis`, and a
+            // random offset across it within p's bounds.
+            let other = 1 - axis;
+            let mut shift = [0.0; 2];
+            shift[axis] = bp[axis + 2] - by - bq[axis];
+            shift[other] = bp[other] + (bp[other + 2] - bp[other]) * rng.next_f64()
+                - (bq[other] + bq[other + 2]) / 2.0;
+            for x in &mut q {
+                *x = [x[0] + shift[0], x[1] + shift[1]];
+            }
+            let expected = convex::penetration(&p, &q) > tol.shrink;
+            let (a, b) = (Image::new(p), Image::new(q));
+            assert_eq!(a.overlaps(&b, &tol), expected, "pair {k}, by {by}");
+            assert_eq!(b.overlaps(&a, &tol), expected, "pair {k}, by {by}");
+            if !across && by < 0.5e-6 {
+                within += 1;
+                settled += usize::from(a.settled_apart(&b, &tol));
+            }
+        }
+        assert!(settled * 10 >= within * 9, "{settled} of {within} settled");
     }
 
     /// Random convex polygons in one plane perpendicular to the axis, the

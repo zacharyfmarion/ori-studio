@@ -14,7 +14,8 @@
 use oristudio_fold::spatial::{Pose, Vec3};
 use oristudio_fold::{
     EdgeId, FaceId, FoldAngle, FoldParent, Letter, Normalised, Sheet, Side, SpatialFold,
-    SpatialFolded, SpatialRefused, SpatialState, StartSide, State, StateParts, Turn,
+    SpatialFoldReport, SpatialFolded, SpatialRefused, SpatialState, StartSide, State, StateParts,
+    Turn,
 };
 use oristudio_geometry::Line;
 
@@ -221,4 +222,42 @@ pub fn lies_toward(state: &SpatialState, f: FaceId, g: FaceId, toward: Vec3) -> 
 /// relative to that plane's up: the per-plane order the flat code reads.
 pub fn above_in_plane(state: &SpatialState, f: FaceId, g: FaceId) -> Option<bool> {
     state.plane_view_of(f)?.order().above(f, g)
+}
+
+/// Of the fold `report` made on `state`: whether it carried paper (a
+/// moving face, or one it carries) in a plane of `state` perpendicular to
+/// its axis ℓ (to the engine's bar for sheets, TOL), and whether such paper
+/// lay stacked on paper there that stays, the two ordered in the plane's
+/// view. Stacked, the motion check judges the pair per sheet as the paper
+/// slides (plan, "Sliding is per sheet"); beside staying paper and stacked
+/// on none of it, the paper turns past it in that plane without touching.
+pub fn carried_across(state: &SpatialState, report: &SpatialFoldReport) -> (bool, bool) {
+    let length = dot(report.axis, report.axis).sqrt();
+    let d = scale(report.axis, 1.0 / length);
+    let perpendicular = |id: FaceId| {
+        state.face_position(id).is_some_and(|f| {
+            let c = cross(d, state.planes()[state.plane_of()[f]].frame().up);
+            dot(c, c).sqrt() <= 1e-6
+        })
+    };
+    let movers: Vec<FaceId> = report
+        .fold
+        .analysis
+        .moving
+        .iter()
+        .chain(&report.carried)
+        .copied()
+        .collect();
+    let across: Vec<FaceId> = movers
+        .iter()
+        .copied()
+        .filter(|&m| perpendicular(m))
+        .collect();
+    let stacked =
+        across.iter().any(|&m| {
+            state.parts().faces.iter().any(|face| {
+                !movers.contains(&face.id) && above_in_plane(state, m, face.id).is_some()
+            })
+        });
+    (!across.is_empty(), stacked)
 }

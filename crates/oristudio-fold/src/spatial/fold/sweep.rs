@@ -44,7 +44,8 @@ use crate::motion::{
 };
 use crate::pattern::FaceId;
 
-use super::super::angle::{FoldAngle, Turn, degrees_of};
+use super::super::angle::{FoldAngle, Turn, cos_sin, degrees_of};
+use super::super::pose::Pose;
 use super::super::refusal::{SpatialRefusal, SpatialRefused};
 use super::land::{Plan, Split};
 use super::parent::Parent;
@@ -74,6 +75,10 @@ pub struct Stop {
     /// starts lie out of order (`edge_on_contact`). Otherwise the paper meets
     /// face on, at a contact, or from the axis (`fold_sweeps_through_paper`).
     pub edge_on: bool,
+    /// How the first pair's crossing starts (the motion check's
+    /// [`Start`]): it says, beside `edge_on`, a sliding sheet stopped at a
+    /// wall (`Start::IntoWall`, `fold_sweeps_through_paper`).
+    pub start: Start,
 }
 
 impl Stop {
@@ -233,6 +238,149 @@ pub(super) fn stop_at_limit(
 /// units (1°): past every coincidence band at the limit.
 const PAST_THE_LIMIT: u32 = FoldAngle::UNITS_PER_DEGREE;
 
+/// [`stop_at_limit`] for a way the motion check found clear over its whole
+/// `extent` (the reach's `at_limit`), on less paper.
+///
+/// Run past the limit over all the paper, the check sweeps every pair past
+/// the limit, which for paper stacked in a plane through ℓ is every pair of
+/// the stack. With the way clear to its limit, only pairs that touch there
+/// can be the first to cross within half a unit of it: the pairs whose
+/// boxes meet once the moving paper is turned by `extent`, grown by
+/// [`AT_LIMIT_MARGIN`] (far more than the paper moves past the limit within
+/// the tie of two crossing angles). So the check runs, over the same turn as
+/// [`stop_at_limit`]'s, on the polygons of those pairs alone, and gives its
+/// answer: the reach campaign holds the fold past the limit to it
+/// (`tests/spatial_fold_campaigns.rs`). That holds while each pair is judged
+/// by itself; sliding sheets are judged together, so a split with sheets
+/// runs on all its paper.
+///
+/// Paper in planes through ℓ (all of a flat parent's) meets at the limit
+/// face on, every moving footprint coinciding with every stationary one
+/// there; the check tests only the footprints whose bounds meet
+/// (`motion::axial`), so a flat parent's reach costs about one more check
+/// within the extent. Paper in general position that touches at the limit
+/// is still swept over the whole turn, which on a 3D parent at the face cap
+/// makes a reach up to about twice as slow (#689's timings).
+pub(super) fn met_at_limit(
+    split: &Split,
+    plan: &Plan<'_, '_>,
+    extent: u32,
+) -> Result<Option<Stop>, SpatialRefused> {
+    if extent == 0 {
+        return Ok(None);
+    }
+    if *split.sheets().motion() != motion::Sheets::default() {
+        return stop_at_limit(split, plan, extent);
+    }
+    let past = extent
+        .saturating_add(PAST_THE_LIMIT)
+        .min(Turn::WHOLE_UNITS - 1);
+    let mut motion = motion_of(split, plan.parent, plan.turn, Way::Forward, past);
+    let (c, s) = cos_sin(i64::from(extent));
+    let turned = Pose::about_line(plan.turn.pivot, plan.turn.axis, c, s);
+    let grown = |points: &mut dyn Iterator<Item = [f64; 3]>| {
+        let mut b = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for p in points {
+            for i in 0..3 {
+                b[i] = b[i].min(p[i] - AT_LIMIT_MARGIN);
+                b[i + 3] = b[i + 3].max(p[i] + AT_LIMIT_MARGIN);
+            }
+        }
+        b
+    };
+    let moving: Vec<[f64; 6]> = motion
+        .moving
+        .iter()
+        .map(|p| grown(&mut p.points.iter().map(|&x| turned.apply(x))))
+        .collect();
+    let staying: Vec<[f64; 6]> = motion
+        .stationary
+        .iter()
+        .map(|p| grown(&mut p.points.iter().copied()))
+        .collect();
+    let (keep_moving, keep_staying) = meeting(&moving, &staying);
+    if !keep_moving.contains(&true) {
+        return Ok(None);
+    }
+    let mut kept = keep_moving.iter();
+    motion
+        .moving
+        .retain(|_| kept.next().copied().unwrap_or(false));
+    let mut kept = keep_staying.iter();
+    motion
+        .stationary
+        .retain(|_| kept.next().copied().unwrap_or(false));
+    let verdict = motion::check_with(&motion, split.sheets().motion(), &Tolerances::FOLD)
+        .map_err(|e| internal(format!("the motion check refused the fold's paper: {e}")))?;
+    let Some(crossing) = verdict.crossing else {
+        return Ok(None);
+    };
+    let at = crossing.angle.to_degrees() * f64::from(FoldAngle::UNITS_PER_DEGREE);
+    if at > f64::from(extent) + 0.5 {
+        return Ok(None);
+    }
+    stop_of(split, plan, &crossing, true)
+}
+
+/// How far [`met_at_limit`] grows each polygon's box, in the model frame's
+/// units (the sheet's): paper a unit from ℓ moves 1.7e-9 past the limit in
+/// half a unit, and the tie of two crossing angles is 1e-12 rad.
+const AT_LIMIT_MARGIN: f64 = 1e-4;
+
+/// Which of the boxes `moving` meet one of `staying`, and which of those
+/// `staying` meet one of `moving` (`[lo; 3, hi; 3]`, closed): every pair
+/// whose boxes meet on all three axes, found by sweeping the staying boxes
+/// sorted along the axis they spread most along, not pair by pair (a stack
+/// at the face cap has two million pairs).
+fn meeting(moving: &[[f64; 6]], staying: &[[f64; 6]]) -> (Vec<bool>, Vec<bool>) {
+    let mut keep_moving = vec![false; moving.len()];
+    let mut keep_staying = vec![false; staying.len()];
+    let spread = |i: usize| {
+        let (lo, hi) = staying
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), b| {
+                (lo.min(b[i]), hi.max(b[i + 3]))
+            });
+        hi - lo
+    };
+    let axis = (0..3)
+        .max_by(|&i, &j| spread(i).total_cmp(&spread(j)))
+        .unwrap_or(0);
+    let mut order: Vec<usize> = (0..staying.len()).collect();
+    order.sort_by(|&p, &q| {
+        staying[p][axis]
+            .total_cmp(&staying[q][axis])
+            .then(p.cmp(&q))
+    });
+    let lows: Vec<f64> = order.iter().map(|&s| staying[s][axis]).collect();
+    // The widest staying box along the axis, a little wider: a box that
+    // reaches a moving one starts no further back than that from its start.
+    let widest = staying
+        .iter()
+        .map(|b| b[axis + 3] - b[axis])
+        .fold(0.0, f64::max);
+    let back = widest * (1.0 + 1e-9) + 1e-12;
+    let meet = |a: &[f64; 6], b: &[f64; 6]| (0..3).all(|i| a[i] <= b[i + 3] && b[i] <= a[i + 3]);
+    for (m, a) in moving.iter().enumerate() {
+        let from = lows.partition_point(|&lo| lo < a[axis] - back);
+        let to = lows.partition_point(|&lo| lo <= a[axis + 3]);
+        for &s in &order[from..to.max(from)] {
+            if meet(a, &staying[s]) {
+                keep_moving[m] = true;
+                keep_staying[s] = true;
+            }
+        }
+    }
+    (keep_moving, keep_staying)
+}
+
 /// The first crossing as the fold's stop; with `hinges` left out, none when
 /// every pair of it is a hinge folding flat on itself ([`Split::hinge_own`]).
 fn stop_of(
@@ -274,6 +422,7 @@ fn stop_of(
         angle: crossing.angle,
         faces: [named(first.moving)?, named(first.stationary)?],
         edge_on: matches!(first.start, Start::EdgeOn | Start::OutOfOrder),
+        start: first.start,
     }))
 }
 
@@ -370,6 +519,7 @@ mod tests {
         let plan = Plan {
             parent: &parent,
             plane: 0,
+            tuck_plane: 0,
             analysis: &moves.analysis,
             moving: &moves.moving,
             on_axis: &moves.on_axis,
@@ -489,6 +639,7 @@ mod tests {
         let plan = Plan {
             parent: &parent,
             plane: 0,
+            tuck_plane: 0,
             analysis: &moves.analysis,
             moving: &moves.moving,
             on_axis: &moves.on_axis,
@@ -592,6 +743,7 @@ mod tests {
             let plan = Plan {
                 parent: &parent,
                 plane: 0,
+                tuck_plane: 0,
                 analysis: &moves.analysis,
                 moving: &moves.moving,
                 on_axis: &moves.on_axis,

@@ -326,10 +326,9 @@ impl Bridge {
                     Err(refused) => return Ok(Outcome::Refused(refused)),
                 };
                 // Short of flat it does not land: one order (plan, "Setting
-                // the angle").
-                if !fold.turn.is_full() {
-                    return Ok(Outcome::Ok(OrderSelection::unique(None)));
-                }
+                // the angle"), which the search answers (`is_single`
+                // below). A fold that stands set to flat lands short of a
+                // full turn, and has the placements a flat parent offers.
                 Asked::Placed(parent, fold)
             }
         };

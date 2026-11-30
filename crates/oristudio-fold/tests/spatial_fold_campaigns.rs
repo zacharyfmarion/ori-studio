@@ -8,10 +8,19 @@
 //!   is a 3D state through Edit's gate, rebuilt from its parts through the
 //!   full gate again, and realised by the thick-layer oracle.
 //! - **3D folds on 3D parents**: from a quarter of the campaign's landed
-//!   plain folds, raised to a random angle, up to three drawn 3D folds in
-//!   turn: on the plane of a random face along a line through two of its
-//!   vertex images, or a fold that stands set to a random angle from a flap
-//!   clicked in its crease's planes. Every state made is rebuilt from its
+//!   plain folds, raised to a random angle (90° one time in four), up to
+//!   three drawn 3D folds in turn: on the plane of a random face along a
+//!   line through two of its vertex images, along the line another plane
+//!   cuts it in, along the up of a plane perpendicular to it (so paper there
+//!   turns in its plane, `drawn_perpendicular`), or a fold that stands set
+//!   to a random angle from a flap clicked in its crease's planes. The folds
+//!   whose motion carried paper in a plane perpendicular to ℓ (stacked on
+//!   staying paper there, and so sliding, or beside it), met a wall or
+//!   stopped edge on are counted by verdict (`motion_cases`). Over the whole
+//!   campaign none slides, meets a wall or stops edge on: the paper the
+//!   perpendicular draw carries turns beside the paper that stays, stacked
+//!   on none of it, so those rules are still reached only by hand-built
+//!   parents (`tests/spatial_fold_sliding.rs`). Every state made is rebuilt from its
 //!   parts through the full gate (Edit's included; a flat one through the
 //!   flat gate, and Edit's on its parts read in 3D) and realised by the
 //!   thick-layer oracle; every fold that stands it makes sets its crease to
@@ -43,6 +52,7 @@ mod thick;
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+use oristudio_fold::motion::Start;
 use oristudio_fold::random::{Op, Outcome, Rng, Sequence, Step};
 use oristudio_fold::spatial::Vec3;
 use oristudio_fold::{
@@ -454,6 +464,10 @@ fn drawn_fold(state: &SpatialState, rng: &mut Rng) -> Option<Drawn> {
     }
     let (kind, op) = if rng.chance(0.25) {
         ("through", drawn_through(state, rng)?)
+    } else if rng.chance(1.0 / 3.0)
+        && let Some(op) = drawn_perpendicular(state, rng)
+    {
+        ("perpendicular", op)
     } else {
         ("line", drawn_line(state, rng)?)
     };
@@ -517,6 +531,205 @@ fn drawn_through(state: &SpatialState, rng: &mut Rng) -> Option<SpatialFold> {
             .with_seed(Seed::All)
             .with_up(UpSide::Front),
     )
+}
+
+/// A located line along the up of a plane perpendicular to the plane folded
+/// in (#682's review: no draw built paper in a plane perpendicular to ℓ, so
+/// no campaign reached sliding or walls): a random pair of perpendicular
+/// planes (to Edit's angle bar, 1e-7), one of them Π, named by a random face
+/// of it; ℓ through a random vertex image of Π along the other plane's up,
+/// so that plane is perpendicular to ℓ and its paper, carried, turns
+/// within it past the paper there that stays; a random side and letter,
+/// every layer, with `up`, its turn a placeholder. None when no two planes
+/// are perpendicular: the chains raised by 90° (`drawn_raise`) start with
+/// such a pair. The paper it carries lies beside the paper that stays,
+/// never stacked on it (`motion_cases`), so it reaches no sliding pair.
+fn drawn_perpendicular(state: &SpatialState, rng: &mut Rng) -> Option<SpatialFold> {
+    let parts = state.parts();
+    let planes = state.planes();
+    let pairs: Vec<(usize, usize)> = (0..planes.len())
+        .flat_map(|i| (0..planes.len()).map(move |j| (i, j)))
+        .filter(|&(i, j)| i != j && dot(planes[i].frame().up, planes[j].frame().up).abs() <= 1e-7)
+        .collect();
+    let (folded, other) = rng.pick(&pairs)?;
+    let view = &planes[folded];
+    let frame = view.frame();
+    let up = planes[other].frame().up;
+    let (a, b) = (dot(up, frame.u), dot(up, frame.v));
+    let length = a.hypot(b);
+    // ℓ meets the other plane at one point. Its paper on both sides of that
+    // point is held there, unless the point is where two of its flaps part,
+    // each hinged to Π on its own side: then one turns with Π's movers and
+    // slides past the other, which stays. So ℓ passes, nine times in ten,
+    // between such flaps (flaps of the other plane, its faces joined in it,
+    // whose hinges to Π do not overlap along the line the planes meet in), or
+    // failing those, through an end of a flap's hinges; otherwise through
+    // any vertex of Π.
+    let faces_of = |crease: &oristudio_fold::pattern::Crease| -> Vec<usize> {
+        (0..parts.faces.len())
+            .filter(|&f| {
+                let ring = &parts.faces[f].ring;
+                let n = ring.len();
+                (0..n).any(|i| {
+                    let side = [ring[i], ring[(i + 1) % n]];
+                    side == crease.vertices || side == [crease.vertices[1], crease.vertices[0]]
+                })
+            })
+            .collect()
+    };
+    // The other plane's flaps: its faces joined through creases in it.
+    let mut flap: Vec<usize> = (0..parts.faces.len()).collect();
+    fn root(flap: &mut [usize], mut x: usize) -> usize {
+        while flap[x] != x {
+            flap[x] = flap[flap[x]];
+            x = flap[x];
+        }
+        x
+    }
+    let mut hinges: Vec<([oristudio_fold::pattern::VertexId; 2], usize)> = Vec::new();
+    for crease in &parts.creases {
+        let faces = faces_of(crease);
+        let [f, g] = faces[..] else {
+            continue;
+        };
+        let (pf, pg) = (state.plane_of()[f], state.plane_of()[g]);
+        if pf == other && pg == other {
+            let (a, b) = (root(&mut flap, f), root(&mut flap, g));
+            flap[a.max(b)] = a.min(b);
+        } else if parts.open.contains_key(&crease.id) && (pf, pg) == (folded, other) {
+            hinges.push((crease.vertices, g));
+        } else if parts.open.contains_key(&crease.id) && (pf, pg) == (other, folded) {
+            hinges.push((crease.vertices, f));
+        }
+    }
+    let flap: Vec<usize> = (0..flap.len()).map(|f| root(&mut flap, f)).collect();
+    // ℓ along (a, b): its normal (−b, a), and each flap's hinges' span
+    // along that normal, the line the two planes meet in.
+    let normal = [-b / length, a / length];
+    let mut spans: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
+    for &(vertices, q) in &hinges {
+        for v in vertices {
+            let Some(x) = view.vertex_image(v) else {
+                continue;
+            };
+            let t = normal[0] * x[0] + normal[1] * x[1];
+            let span = spans.entry(flap[q]).or_insert((t, t));
+            *span = (span.0.min(t), span.1.max(t));
+        }
+    }
+    let mut spans: Vec<(f64, f64)> = spans.into_values().collect();
+    spans.sort_by(|p, q| p.0.total_cmp(&q.0));
+    // Between flaps whose hinges do not overlap along it: their gap's
+    // middle, or the point they share.
+    let parting: Vec<f64> = spans
+        .windows(2)
+        .filter(|pair| pair[0].1 <= pair[1].0 + 1e-9)
+        .map(|pair| (pair[0].1 + pair[1].0) / 2.0)
+        .collect();
+    let hinged: Vec<f64> = spans.iter().flat_map(|&(lo, hi)| [lo, hi]).collect();
+    let images: Vec<f64> = view
+        .vertex_images()
+        .iter()
+        .map(|&(_, p)| normal[0] * p[0] + normal[1] * p[1])
+        .collect();
+    let d = match (parting.is_empty(), hinged.is_empty()) {
+        (false, _) if rng.chance(0.9) => rng.pick(&parting)?,
+        (true, false) if rng.chance(0.9) => rng.pick(&hinged)?,
+        _ => rng.pick(&images)?,
+    };
+    let line = Line::new(normal, d)?;
+    let f = rng.pick(view.members())?;
+    let ring: Vec<Point> = parts.faces[f]
+        .ring
+        .iter()
+        .map(|v| parts.vertices[v.0 as usize])
+        .collect();
+    let on = convex::centroid(&ring)?;
+    let side = if rng.chance(0.5) {
+        Side::Positive
+    } else {
+        Side::Negative
+    };
+    let letter = if rng.chance(0.5) {
+        Letter::Valley
+    } else {
+        Letter::Mountain
+    };
+    Some(
+        SpatialFold::new(on, line, side, letter, Turn::FULL)
+            .with_seed(Seed::All)
+            .with_up(UpSide::Front),
+    )
+}
+
+/// A chain's raise: 90° one time in four, which stands the raised paper in
+/// a plane perpendicular to the table for the `perpendicular` draws
+/// (`drawn_perpendicular`); otherwise uniform in [1°, 179°].
+fn drawn_raise(rng: &mut Rng) -> Turn {
+    if rng.chance(0.25) {
+        turn(90.0)
+    } else {
+        drawn_turn(rng, 1.0, 179.0)
+    }
+}
+
+/// What the motion check met in the fold `op` on `state`, read from what the
+/// fold reports: `sliding` when it carried paper in a plane perpendicular to
+/// ℓ stacked on paper there that stays, which the check judges per sheet
+/// (`carried_across`; plan, "Sliding is per sheet"); `wall` when the stop
+/// that refused it is a sliding sheet's wall (`Start::IntoWall`); `edge on`
+/// when that stop is edge on. A stop is the reach's first crossing, or the
+/// paper met at the hinges' limit, naming the faces the refusal names; a
+/// refused fold's movers are those of the same fold to its stop's detent,
+/// which is made. Paper carried in such a plane beside staying paper but
+/// stacked on none of it is `carried across, stacked on nothing staying`:
+/// it turns past that paper without touching it. Empty when the motion met
+/// none of them (#689's review: counting paper carried beside staying paper
+/// as sliding overstated what the campaign reaches).
+fn motion_cases(
+    state: &SpatialState,
+    op: &SpatialFold,
+    outcome: &Result<oristudio_fold::SpatialFolded, SpatialRefused>,
+) -> Vec<&'static str> {
+    let across = |report: &SpatialFoldReport| match carried_across(state, report) {
+        (_, true) => Some("sliding"),
+        (true, false) => Some("carried across, stacked on nothing staying"),
+        (false, false) => None,
+    };
+    let mut cases = Vec::new();
+    match outcome {
+        Ok(landed) => cases.extend(across(&landed.report)),
+        Err(refused) => {
+            let (SpatialRefusal::SweepsThroughPaper { faces, .. }
+            | SpatialRefusal::EdgeOnContact { faces }) = &refused.refusal
+            else {
+                return cases;
+            };
+            let Ok(way) = FoldParent::Spatial(state).reach(op).way(op.letter).clone() else {
+                return cases;
+            };
+            let Some(stop) = [way.stop, way.at_limit]
+                .into_iter()
+                .flatten()
+                .find(|stop| stop.faces == *faces)
+            else {
+                return cases;
+            };
+            let to_the_stop = stop.turn().and_then(|turn| {
+                FoldParent::Spatial(state)
+                    .fold(&SpatialFold { turn, ..op.clone() })
+                    .ok()
+            });
+            cases.extend(to_the_stop.and_then(|made| across(&made.report)));
+            if stop.start == Start::IntoWall {
+                cases.push("wall");
+            }
+            if stop.edge_on {
+                cases.push("edge on");
+            }
+        }
+    }
+    cases
 }
 
 /// ℓ of `op` on `state` in the model frame, a point and a unit direction,
@@ -656,6 +869,11 @@ struct Campaign3d {
     /// plane through ℓ took part, and how: carried by a fold made, or the
     /// moving face of the motion's stop.
     through: BTreeMap<String, usize>,
+    /// The folds whose motion carried paper in a plane perpendicular to ℓ
+    /// (sliding when stacked on staying paper there), met a wall or stopped
+    /// edge on (`motion_cases`), by the kind of fold drawn, what it met and
+    /// its verdict.
+    motion: BTreeMap<String, usize>,
     /// 3D states whose scene payload holds (`payload::checked`): every chain
     /// start, every 3D state made and every flat one read in 3D.
     payloads: usize,
@@ -728,9 +946,7 @@ fn random_3d(sequences: u64) -> Campaign3d {
         if !rng.chance(0.25) {
             return;
         }
-        let Some(raise) =
-            SpatialFold::from_plain(&step.parent, op, drawn_turn(&mut rng, 1.0, 179.0))
-        else {
+        let Some(raise) = SpatialFold::from_plain(&step.parent, op, drawn_raise(&mut rng)) else {
             return;
         };
         let Ok(landed) = FoldParent::Flat(&step.parent).fold(&raise) else {
@@ -774,6 +990,18 @@ fn random_3d(sequences: u64) -> Campaign3d {
                     .through
                     .entry(through_case(&state, op, &outcome))
                     .or_default() += 1;
+            }
+            if let Some(op) = &drawn {
+                let verdict = match &outcome {
+                    Ok(_) => "made".to_string(),
+                    Err(refused) => format!("refused as {}", refused.code()),
+                };
+                for case in motion_cases(&state, op, &outcome) {
+                    *tally
+                        .motion
+                        .entry(format!("{kind} {case}: {verdict}"))
+                        .or_default() += 1;
+                }
             }
             match outcome {
                 Ok(landed) => {
@@ -872,6 +1100,9 @@ fn assert_random_3d(tally: &Campaign3d) {
     }
     for (case, n) in &tally.through {
         eprintln!("  through: {case}: {n}");
+    }
+    for (case, n) in &tally.motion {
+        eprintln!("  motion: {case}: {n}");
     }
     for failure in tally.failures.iter().take(40) {
         eprintln!("  {failure}");
@@ -981,6 +1212,9 @@ fn check_way(
     if way.extent < full {
         ReachTally::count(&mut tally.ways, "short extent");
     }
+    if way.at_limit.is_some() {
+        ReachTally::count(&mut tally.ways, "meets paper at its limit");
+    }
     let limit = way.limit();
     let mut turns = Vec::new();
     if limit > 0 {
@@ -1028,8 +1262,18 @@ fn check_way(
                 (Err(e), _) => tally.failures.push(fail(format!("refused as {e}"))),
             }
         } else {
-            match result {
-                Err(e)
+            // Clear to the extent, the fold past it is refused at the paper
+            // the reach says it meets there, or as the hinge folding past
+            // flat when it names none.
+            match (result, &way.stop, &way.at_limit) {
+                (Err(e), None, Some(met)) if e.refusal == met.refusal() => ReachTally::count(
+                    &mut tally.turns,
+                    "past the extent, refused at the paper met there",
+                ),
+                (Err(e), None, None) if e.code() == "folds_past_flat" => {
+                    ReachTally::count(&mut tally.turns, "past the extent, folds past flat")
+                }
+                (Err(e), Some(_), None)
                     if matches!(
                         e.code(),
                         "folds_past_flat" | "fold_sweeps_through_paper" | "edge_on_contact"
@@ -1037,12 +1281,14 @@ fn check_way(
                 {
                     ReachTally::count(&mut tally.turns, "past the extent, refused")
                 }
-                Ok(_) => tally
+                (Ok(_), ..) => tally
                     .failures
                     .push(fail("made past the extent".to_string())),
-                Err(e) => tally
-                    .failures
-                    .push(fail(format!("refused as {}", e.code()))),
+                (Err(e), _, met) => tally.failures.push(fail(format!(
+                    "refused as {} ({e}), the reach meeting {:?} at the limit",
+                    e.code(),
+                    met.as_ref().map(|m| (m.faces, m.detent))
+                ))),
             }
         }
     }
@@ -1056,8 +1302,10 @@ fn check_way(
 /// to its limit and by the limit itself, is made or refused by the landing
 /// (never by the motion or the hinges); by the unit past it, and by a random
 /// turn past it within the extent, it is refused at the reach's stop; past
-/// the extent, by the hinges (or the paper met at their limit). A way the
-/// reach refuses is refused alike by the fold.
+/// the extent, by the hinges, and for a way clear to its limit exactly at
+/// the paper the reach says it meets there (`at_limit`), or as folding past
+/// flat when it names none. A way the reach refuses is refused alike by the
+/// fold.
 fn reach_property(sequences: u64) -> ReachTally {
     let mut tally = ReachTally::default();
     let mut rng = Rng::new(0x07ea_c4ed);
@@ -1178,9 +1426,7 @@ fn verdict_lines(sequences: u64) -> Vec<String> {
         if !rng.chance(0.25) {
             return;
         }
-        let Some(raise) =
-            SpatialFold::from_plain(&step.parent, op, drawn_turn(&mut rng, 1.0, 179.0))
-        else {
+        let Some(raise) = SpatialFold::from_plain(&step.parent, op, drawn_raise(&mut rng)) else {
             return;
         };
         let Ok(landed) = FoldParent::Flat(&step.parent).fold(&raise) else {
