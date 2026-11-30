@@ -19,6 +19,14 @@
 //! - **Action** is the fold's picture in its plane, seen from a side of the
 //!   reference face: [`Bridge::action`] asks it from the front, the side a
 //!   3D op's letter is read on (D4); [`Bridge::plane_action`] from either.
+//! - **A tuck picked by hand** (a valley or mountain landing `against` one
+//!   target) is analysed and pictured as the tuck its apply lands
+//!   (`SpatialState::plane_tuck_analysis`, `plane_tuck_action`): the moving
+//!   set the tuck lands, refused where the tuck is before it lands (a
+//!   target the fold moves, one its paper does not reach), as flat paper's
+//!   bridge answers a tuck (`State::analyse_tuck_fold`, `tuck_action`).
+//!   Its target is read as its apply reads it (`placements::tucked_target`);
+//!   depth choices read the plain fold's stacks, as on flat paper.
 //! - **Depth choices** are the plane's stack at the pick, counted from the
 //!   side the fold turns toward, each with what the whole fold moves.
 //! - **The cross-section and the axiom candidates** take no op, so a 3D
@@ -41,6 +49,7 @@ use oristudio_geometry::Line;
 use wasm_bindgen::prelude::*;
 
 use super::placed_fold;
+use super::placements::tucked_target;
 use crate::bridge::{Bridge, settle};
 use crate::joins::section_joins_in;
 use crate::resolve::{
@@ -70,6 +79,9 @@ pub(crate) struct Asked {
     pub extent: Extent,
     /// An axiom line's axiom, whose movers the fold must move.
     pub axiom: Option<oristudio_fold::Axiom>,
+    /// The op's landing: a valley's or mountain's own, outer for a
+    /// precrease. The fold above lands outer.
+    pub landing: FoldLanding,
 }
 
 impl Asked {
@@ -118,7 +130,8 @@ impl Asked {
                 .into());
             }
         };
-        // A preview reads where the paper goes, not where it lands.
+        let landing = plain.along.landing.clone();
+        // The fold lands outer: a tuck's target is read apart ([`Asked::tucked`]).
         let located = PlainOp {
             along: AlongLine {
                 landing: FoldLanding::Outer,
@@ -136,7 +149,24 @@ impl Asked {
             kind,
             extent: precrease_extent(op)?,
             axiom,
+            landing,
         })
+    }
+
+    /// The target a valley or mountain tucked by hand lands against
+    /// (`landing: against`), read as its apply reads it
+    /// (`placements::tucked_target`); none for one landing outer, or a
+    /// precrease. Analyse and action answer such a step as the tuck: the
+    /// moving set it lands and its refusals before it lands, as flat
+    /// paper's bridge answers it (`State::analyse_tuck_fold`,
+    /// `tuck_action`), not the plain fold's.
+    pub(crate) fn tucked(&self, choices: &Choices) -> Result<Option<Point>, Rejection> {
+        match &self.landing {
+            FoldLanding::Outer => Ok(None),
+            FoldLanding::Against { targets } => {
+                tucked_target(targets, self.fold.letter, choices).map(Some)
+            }
+        }
     }
 
     /// What an axiom fold carries must be among `moving` (the parent's
@@ -169,8 +199,13 @@ pub(crate) fn placed_analysis(
 ) -> Result<Analysed, Rejection> {
     let asked = Asked::of(parent, op, choices)?;
     let refused = |refused: oristudio_fold::SpatialRefused| Rejection::Refused(refused.into());
+    let tucked = asked.tucked(choices)?;
     let (analysis, plane, carried) = if asked.extent.is_whole() {
-        let answer = parent.plane_analysis(&asked.fold).map_err(refused)?;
+        let answer = match tucked {
+            Some(at) => parent.plane_tuck_analysis(&asked.fold, at),
+            None => parent.plane_analysis(&asked.fold),
+        }
+        .map_err(refused)?;
         (answer.analysis, answer.plane, answer.carried)
     } else {
         // What a precrease of part of its line would mark.
@@ -205,9 +240,11 @@ pub(crate) fn placed_action(
 ) -> Result<Acted, Rejection> {
     let asked = Asked::of(parent, op, choices)?;
     let refused = |refused: oristudio_fold::SpatialRefused| Rejection::Refused(refused.into());
-    let drawn = parent
-        .plane_action(&asked.fold, asked.kind, seen.into(), &asked.extent)
-        .map_err(refused)?;
+    let drawn = match asked.tucked(choices)? {
+        Some(at) => parent.plane_tuck_action(&asked.fold, at, seen.into()),
+        None => parent.plane_action(&asked.fold, asked.kind, seen.into(), &asked.extent),
+    }
+    .map_err(refused)?;
     asked.check_movers(parent, &drawn.action.moving)?;
     let view = parent
         .plane_seen(asked.fold.on, seen.into())

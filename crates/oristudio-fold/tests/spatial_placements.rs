@@ -516,9 +516,10 @@ fn a_missed_target_offers_the_targets_that_take_the_tuck_as_flat_paper_does() {
 /// face. One differs, and is pinned: where a precrease splits the base, a
 /// tuck under the base's rest below it, which the block meets only beside
 /// the face it is hinged to, is landed by flat paper's completion (the
-/// mountain fold's state) and refused by the plane view's closed form
-/// (`layer_order`: the block lies over its own hinge face and under the
-/// rest across a 0° crease), offering the targets that take the tuck.
+/// mountain fold's state) and refused by the plane view's closed form as a
+/// tuck no order fits (`tuck_infeasible`: its one order, the block over its
+/// own hinge face and under the rest across a 0° crease, is the gate's
+/// `layer_order`), offering the targets that take the tuck.
 #[test]
 fn a_target_picked_by_hand_on_flat_paper_read_in_3d_lands_as_flat_papers_tuck() {
     let precreased = support::precrease(
@@ -555,7 +556,7 @@ fn a_target_picked_by_hand_on_flat_paper_read_in_3d_lands_as_flat_papers_tuck() 
                         && support::face(flat, at) == support::face(flat, [0.5, 0.5]);
                     if differs {
                         assert!(theirs.starts_with("State"), "{case}: flat: {theirs}");
-                        assert!(ours.starts_with("layer_order"), "{case}: {ours}");
+                        assert!(ours.starts_with("tuck_infeasible"), "{case}: {ours}");
                         assert!(ours.contains("TuckTarget"), "{case}: {ours}");
                         continue;
                     }

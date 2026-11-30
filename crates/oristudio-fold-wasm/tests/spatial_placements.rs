@@ -28,6 +28,9 @@
 //!   crease set from 0°; the face the fold folds is `tuck_target_moves`;
 //!   paper the block does not reach is `tuck_infeasible`, offering the
 //!   targets that take the tuck;
+//! - a tool's preview of such a tuck (analyse, action) answers as the tuck
+//!   its apply lands, as flat paper's bridge answers a tuck: refused where
+//!   the tuck is before it lands, moving what it lands moving;
 //! - an axiom line's orders are its free line's, once its root is stored;
 //!   with none it is `root_missing`;
 //! - the chooser on a 3D parent refuses a choice the op takes none of
@@ -724,6 +727,112 @@ fn a_target_picked_by_hand_lands_as_on_flat_paper() {
         json!({ "landing": { "kind": "against", "targets": [fix["at"].clone()] } }),
     );
     land(&mut bridge, parent, &fixed, &Choices::default());
+}
+
+/// A tool's preview of a tuck picked by hand on a 3D parent answers as the
+/// tuck its apply lands, as flat paper's bridge answers a tuck
+/// (`analyse_tuck_fold`, `tuck_action`), not as the plain fold: the face
+/// the fold folds is `tuck_target_moves` to analyse and to picture, as to
+/// apply and as on flat paper; the strip, which the tuck lands against, is
+/// analysed and pictured with the moving set it lands; two targets and a
+/// stored completion are `placed_parent`, as to apply.
+#[test]
+fn a_tuck_picked_by_hand_is_previewed_as_the_tuck_it_lands() {
+    let (mut bridge, parent) = replayed(&[
+        (strip_up(), Choices::default()),
+        (bottom_raised(), Choices::default()),
+    ]);
+    let against = |targets: Value| {
+        with(
+            top_down(),
+            json!({ "landing": { "kind": "against", "targets": targets } }),
+        )
+    };
+    let none = Choices::default();
+    let previewed = |bridge: &Bridge, step: &Value, choices: &Choices| {
+        let op = op(step.clone());
+        let analysed = json_of(
+            &bridge
+                .analyse(parent, &op, choices)
+                .unwrap_or_else(|e| panic!("{step}: {e}")),
+        );
+        let acted = json_of(
+            &bridge
+                .action(parent, &op, choices)
+                .unwrap_or_else(|e| panic!("{step}: {e}")),
+        );
+        (analysed, acted)
+    };
+
+    // The face the fold folds.
+    let base = against(json!([[0.5, 0.6]]));
+    let (analysed, acted) = previewed(&bridge, &base, &none);
+    for answer in [&analysed, &acted] {
+        assert_eq!(answer["status"], json!("refused"), "{answer}");
+        assert_eq!(
+            answer["refusal"]["code"],
+            json!("tuck_target_moves"),
+            "{answer}"
+        );
+    }
+    assert_eq!(
+        refusal_code(&mut bridge, parent, &base, &none),
+        json!("tuck_target_moves")
+    );
+    let (flat, strip) = replayed(&[(strip_up(), Choices::default())]);
+    let flat_base = with(
+        along("valley", [0.0, 0.8], [1.0, 0.8], [0.5, 0.9]),
+        json!({ "landing": { "kind": "against", "targets": [[0.5, 0.6]] } }),
+    );
+    let flat_analysed = json_of(
+        &flat
+            .analyse(strip, &op(flat_base), &none)
+            .unwrap_or_else(|e| panic!("{e}")),
+    );
+    assert_eq!(
+        flat_analysed["refusal"]["code"],
+        json!("tuck_target_moves"),
+        "{flat_analysed}"
+    );
+
+    // The strip: what the tuck lands moving.
+    let strip_tuck = against(json!([[0.5, 0.05]]));
+    let (analysed, acted) = previewed(&bridge, &strip_tuck, &none);
+    assert_eq!(analysed["status"], json!("ok"), "{analysed}");
+    assert_eq!(acted["status"], json!("ok"), "{acted}");
+    assert!(
+        analysed["analysis"]["moving"]
+            .as_array()
+            .is_some_and(|moving| !moving.is_empty()),
+        "{analysed}"
+    );
+    let landed = apply(&mut bridge, parent, &strip_tuck, &none);
+    assert_eq!(landed["status"], json!("ok"), "{landed}");
+    assert_eq!(
+        analysed["analysis"]["moving"], landed["spatial"]["fold"]["moving"],
+        "{analysed}"
+    );
+    assert_eq!(acted["action"]["moving"], analysed["analysis"]["moving"]);
+    assert_eq!(analysed["spatial"]["plane"], landed["spatial"]["plane"]);
+
+    // What its apply leaves to flat paper.
+    let completion: Choices = serde_json::from_value(json!({
+        "completion": { "faces": [[0.5, 0.05], [0.5, 0.6]], "orders": [[0, 1, 1]] }
+    }))
+    .unwrap_or_else(|e| panic!("{e}"));
+    for (step, choices) in [
+        (against(json!([[0.5, 0.05], [0.5, 0.6]])), &none),
+        (strip_tuck.clone(), &completion),
+    ] {
+        let (analysed, acted) = previewed(&bridge, &step, choices);
+        for answer in [&analysed, &acted] {
+            assert_eq!(
+                answer["refusal"]["code"],
+                json!("placed_parent"),
+                "{answer}"
+            );
+        }
+    }
 }
 
 /// A choice the op takes none of is refused before anything resolves, by

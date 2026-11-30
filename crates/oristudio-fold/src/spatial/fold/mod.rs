@@ -1030,11 +1030,19 @@ fn moves_reading<L: Layers>(
         Direction::Mountain
     };
 
-    // 1. Snap and classify in Π.
+    // 1. Snap and classify in Π. A tuck against a target's layer reads ℓ as
+    // flat paper's tuck does: a near miss anywhere on Π's paper refuses it,
+    // not only on the paper it moves.
     let images: Vec<Option<Point>> = (0..parent.parts.vertices.len())
         .map(|v| layers.vertex_image(VertexId(v as u32)))
         .collect();
-    let classified = line::classify_in_plane(&images, Axis::new(&op.line, op.side))?;
+    let axis = Axis::new(&op.line, op.side);
+    let classified = match reading {
+        Reading::Face => line::classify_in_plane(&images, axis)?,
+        Reading::Layer | Reading::Landing { .. } => {
+            line::classify_in_plane_strictly(&images, axis)?
+        }
+    };
 
     // 2. Π's closure, as the flat fold closes it.
     let side = closure::moving_side(layers, &classified)?;
@@ -1042,13 +1050,25 @@ fn moves_reading<L: Layers>(
     let seed_faces =
         closure::resolve_seed(layers, &side.pieces, direction, &seed, &classified.axis)?;
     // A landing tuck's target lies off Π: Π's closure folds on top.
+    let layered = reading == Reading::Layer;
     let reading = match reading {
         Reading::Face | Reading::Landing { .. } => TuckReading::Face,
         Reading::Layer => TuckReading::Layer { seed: &seed_faces },
     };
     let mut closure = Closure::new(layers, classified, direction, side, &op.placement, reading)?;
     closure.grow(&seed_faces)?;
+    // Read as a layer, a target the closure takes, whole or split, is none
+    // (flat paper's tuck, whose closure stops at its target): said before
+    // anything else the closure says, as flat paper's tuck says it, and
+    // after the 3D fold's own refusals of what it carries.
+    let target_taken = |closure: &Closure<'_, L>| -> Result<(), SpatialRefused> {
+        match closure.tuck_target_taken() {
+            Some(face) if layered => Err(FoldRefusal::TuckTargetMoves { face }.into()),
+            _ => Ok(()),
+        }
+    };
     if let Some(refused) = closure.refusal() {
+        target_taken(&closure)?;
         return Err(refused.into());
     }
 
@@ -1062,6 +1082,7 @@ fn moves_reading<L: Layers>(
     if let Some(refused) =
         closure::nothing_stays(&moving, closure.has_stationary(), closure.flaps())
     {
+        target_taken(&closure)?;
         return Err(refused.into());
     }
     let picked = closure.picked(&seed_faces);
@@ -1075,10 +1096,11 @@ fn moves_reading<L: Layers>(
         }
         .into());
     }
-    let analysis = closure.into_analysis(picked, added);
-    if tuck && (0..moving.len()).any(|f| moving[f] && !analysis.moving[f]) {
+    if tuck && (0..moving.len()).any(|f| moving[f] && !closure.moving()[f]) {
         return Err(SpatialRefusal::TuckNeedsFlatLanding.into());
     }
+    target_taken(&closure)?;
+    let analysis = closure.into_analysis(picked, added);
     Ok(Moves {
         analysis,
         moving,

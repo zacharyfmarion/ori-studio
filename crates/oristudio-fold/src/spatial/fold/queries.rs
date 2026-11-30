@@ -53,6 +53,7 @@ use super::super::layers::PlaneLayers;
 use super::super::pose::PlaneFrame;
 use super::super::refusal::SpatialRefused;
 use super::parent::Parent;
+use super::placements::tuck_moves;
 use super::{SpatialFold, internal, moves, plane_at};
 
 type Point = [f64; 2];
@@ -235,17 +236,73 @@ impl SpatialState {
             let line = analysis.line;
             (analysis, Some([line.point_at(t0), line.point_at(t1)]))
         };
-        let classified = classify(&layers, &analysis.line, analysis.side)?;
-        let along = Along::of(&layers, classified, view)?;
+        self.action_in(plane, &layers, view, &analysis, kind, extent)
+    }
+
+    /// What the tuck of `op` against the face at the sheet point `at` would
+    /// move, picked by hand (a `landing: against` step), without folding:
+    /// flat paper's `State::analyse_tuck_fold` read on the plane view. Its
+    /// moving set is the one the tuck lands ([`super::fold_against`]), not
+    /// the plain fold's, and it is refused as that tuck is before it lands:
+    /// short of a full turn, at a target off the plane or one the fold
+    /// moves, and at one the block lands nowhere on (`tuck_infeasible`,
+    /// without the targets the tuck offers instead, as on flat paper).
+    pub fn plane_tuck_analysis(
+        &self,
+        op: &SpatialFold,
+        at: Point,
+    ) -> Result<PlaneAnalysis, SpatialRefused> {
+        let (plane, moved) = tuck_moves(self, op, at)?;
+        Ok(PlaneAnalysis {
+            plane,
+            frame: self.plane_frame(plane)?,
+            analysis: moved.public(&self.parts.faces),
+            carried: moved.carried(&self.parts.faces),
+        })
+    }
+
+    /// The picture of the tuck of `op` against the face at the sheet point
+    /// `at`, picked by hand, in the plane of `op`'s reference face, seen
+    /// from that face's `seen` side, before it lands: flat paper's
+    /// `State::tuck_action`, a plain fold's picture of the block the tuck
+    /// moves ([`SpatialState::plane_tuck_analysis`], which refuses where it
+    /// does), as [`SpatialState::plane_action`] draws one.
+    pub fn plane_tuck_action(
+        &self,
+        op: &SpatialFold,
+        at: Point,
+        seen: UpSide,
+    ) -> Result<PlaneAction, SpatialRefused> {
+        let (plane, layers) = plane_at(self, op.on)?;
+        let view = seen_from(&layers, op.on, seen)?;
+        let (_, moved) = tuck_moves(self, op, at)?;
+        let analysis = moved.public(&self.parts.faces);
+        self.action_in(plane, &layers, view, &analysis, ActionKind::Fold, None)
+    }
+
+    /// The picture of a fold of `kind` that moves what `analysis` says, in
+    /// plane `plane`, whose layers are `layers`, seen as `view` says;
+    /// `extent`, the ends of the part of its line a partial precrease marks.
+    fn action_in(
+        &self,
+        plane: usize,
+        layers: &PlaneLayers<'_>,
+        view: View,
+        analysis: &FoldAnalysis,
+        kind: ActionKind,
+        extent: Option<[Point; 2]>,
+    ) -> Result<PlaneAction, SpatialRefused> {
+        let classified = classify(layers, &analysis.line, analysis.side)?;
+        let along = Along::of(layers, classified, view)?;
         let seen = Seen { view, landed: None };
         Ok(PlaneAction {
             plane,
             frame: self.plane_frame(plane)?,
             action: action_along(
-                &layers,
+                layers,
                 seen,
                 &along,
-                &analysis,
+                analysis,
                 kind,
                 Within::default(),
                 extent,

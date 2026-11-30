@@ -13,10 +13,12 @@
 //!   lands flat that way, it is no fold (`tuck_needs_full_turn`), and one
 //!   that carries paper off its plane is refused (`tuck_needs_flat_landing`),
 //!   as on flat paper. A target the fold takes along is
-//!   `tuck_target_moves`, and one its paper does not reach `tuck_infeasible`
-//!   with the targets that take the tuck as fixes, flat paper's codes and
-//!   fixes. Several targets, and a stored completion, are the compound
-//!   tuck's, on flat paper only (`placed_parent`).
+//!   `tuck_target_moves`, and one its paper does not reach, or that no
+//!   order fits, `tuck_infeasible` with the targets that take the tuck as
+//!   fixes, flat paper's codes and fixes. Several targets, and a stored
+//!   completion, are the compound tuck's, on flat paper only
+//!   (`placed_parent`); a preview of the step reads its target as its
+//!   apply does ([`tucked_target`]).
 //! - **An axiom line**'s carried features must move with the fold landed,
 //!   as on flat paper (`mover_stays`).
 //!
@@ -28,7 +30,7 @@ use oristudio_fold::spatial::fold_against;
 use oristudio_fold::{FoldLanding, FoldParent, Letter, SpatialFolded, SpatialState};
 
 use crate::resolve::{Rejection, axiom_of, finite_point};
-use crate::wire::{BridgeError, BridgeRefusal, Choices, LineInput, PlainOp};
+use crate::wire::{BridgeError, BridgeRefusal, Choices, LineInput, PlainOp, Point};
 
 /// The most targets an inserted landing names, as on flat paper.
 const MAX_TARGETS: usize = 65;
@@ -48,25 +50,16 @@ pub(crate) fn land_placed(
         FoldLanding::Outer => super::fold(FoldParent::Spatial(parent), state, op, letter, &spatial)
             .map_err(Rejection::Refused)?,
         FoldLanding::Against { targets } => {
-            if targets.is_empty() || targets.len() > MAX_TARGETS {
-                return Err(BridgeError::InvalidInput(format!(
-                    "an inserted landing needs 1–{MAX_TARGETS} targets"
-                ))
-                .into());
-            }
-            for &target in targets {
-                finite_point("landing.targets", target)?;
-            }
-            let compound = || Rejection::from(BridgeRefusal::PlacedParent { op: kind(letter) });
-            // The plane view's tuck places its paper in closed form: no
-            // completion to store.
-            if choices.completion().is_some() {
-                return Err(compound());
-            }
-            match fold_against(parent, &spatial, targets) {
+            let at = tucked_target(targets, letter, choices)?;
+            match fold_against(parent, &spatial, &[at]) {
                 Ok(Some(folded)) => folded,
-                // More than one target.
-                Ok(None) => return Err(compound()),
+                Ok(None) => {
+                    return Err(BridgeError::Engine {
+                        code: "internal",
+                        message: "a tuck at one target answered none".to_string(),
+                    }
+                    .into());
+                }
                 Err(refused) => {
                     return Err(Rejection::Refused(super::refusal_of(
                         state, op, letter, refused,
@@ -89,6 +82,38 @@ pub(crate) fn land_placed(
             .map_err(super::queries::plane_line_rejection)?;
     }
     Ok(folded)
+}
+
+/// The one target of a tucked landing (`landing: against`, its `targets`)
+/// of a valley (`letter` valley) or mountain on a 3D parent, which its
+/// apply and its preview both read (see the module docs): none, or more
+/// than flat paper takes, is the caller's mistake (`invalid_input`), as is
+/// a target that is not a finite point; a stored completion, or more than
+/// one target, is the compound tuck's, on flat paper only (`placed_parent`).
+pub(crate) fn tucked_target(
+    targets: &[Point],
+    letter: Letter,
+    choices: &Choices,
+) -> Result<Point, Rejection> {
+    if targets.is_empty() || targets.len() > MAX_TARGETS {
+        return Err(BridgeError::InvalidInput(format!(
+            "an inserted landing needs 1–{MAX_TARGETS} targets"
+        ))
+        .into());
+    }
+    for &target in targets {
+        finite_point("landing.targets", target)?;
+    }
+    let compound = || Rejection::from(BridgeRefusal::PlacedParent { op: kind(letter) });
+    // The plane view's tuck places its paper in closed form: no completion
+    // to store.
+    if choices.completion().is_some() {
+        return Err(compound());
+    }
+    match targets {
+        [at] => Ok(*at),
+        _ => Err(compound()),
+    }
 }
 
 fn kind(letter: Letter) -> &'static str {

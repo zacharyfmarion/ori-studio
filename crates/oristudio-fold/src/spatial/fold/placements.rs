@@ -66,6 +66,7 @@
 //! side and the seed): the search needs the seed's flaps before rule (ii)
 //! grows them, which `moves` does not keep.
 
+use oristudio_cp::folding3d::Fold3dRefusal;
 use oristudio_geometry::convex;
 
 use crate::complete::{ChoiceCount, CompletionLimits};
@@ -86,8 +87,8 @@ use super::super::{Normalised, SpatialState};
 use super::land::{Landed, Swept};
 use super::parent::Parent;
 use super::{
-    Failed, FoldParent, Reading, SpatialFold, SpatialFolded, arrives_under, fold_reading, internal,
-    landing_plane, moves, moves_reading, plane_at,
+    Failed, FoldParent, Moves, Reading, SpatialFold, SpatialFolded, arrives_under, fold_reading,
+    internal, landing_plane, moves, moves_reading, plane_at,
 };
 
 type Point = [f64; 2];
@@ -563,25 +564,72 @@ fn against_once(
     targets: &[Point],
 ) -> Result<Option<SpatialFolded>, SpatialRefused> {
     let op = on_top(op);
+    let landing = tuck_landing(parent, &op)?;
+    let [at] = targets[..] else {
+        return Ok(None);
+    };
+    hand_picked(parent, &op, landing, at).map(Some)
+}
+
+/// Where the movers of a tuck of `op` (on top) land flat: in Π at a full
+/// turn (none), or in the plane a fold that stands set to flat lands them
+/// in. Short of a full turn otherwise a tuck is no fold
+/// (`tuck_needs_full_turn`).
+fn tuck_landing(parent: &SpatialState, op: &SpatialFold) -> Result<Option<usize>, SpatialRefused> {
+    if op.turn.is_full() {
+        return Ok(None);
+    }
     let short = || -> SpatialRefused {
         SpatialRefusal::TuckNeedsFullTurn {
             turn: op.turn.units(),
         }
         .into()
     };
-    // Short of a full turn a tuck is no fold, unless the fold lands every
-    // mover flat in another plane (a fold that stands set to flat).
-    let landing = if op.turn.is_full() {
-        None
-    } else {
-        let (plane, layers) = plane_at(parent, op.on).map_err(|_| short())?;
-        let landing = landing_plane(&Parent::spatial(parent), plane, &layers, &op);
-        Some(landing.ok_or_else(short)?)
-    };
-    let [at] = targets[..] else {
+    let (plane, layers) = plane_at(parent, op.on).map_err(|_| short())?;
+    let landing = landing_plane(&Parent::spatial(parent), plane, &layers, op);
+    landing.map(Some).ok_or_else(short)
+}
+
+/// What the tuck of `op` against the face at the sheet point `at` moves,
+/// picked by hand, before it lands (a tool's preview): flat paper's
+/// `State::analyse_tuck_fold`, read on the plane view. Refused as the tuck
+/// is before it lands ([`hand_picked`]): short of a full turn, at a target
+/// off the plane or one the fold moves, and at one the block lands nowhere
+/// on (`tuck_infeasible`, without the targets the tuck offers instead,
+/// which cost a landing each, as flat paper's analysis leaves them out).
+/// Π, by its index among the parent's planes, and what moves.
+pub(super) fn tuck_moves(
+    parent: &SpatialState,
+    op: &SpatialFold,
+    at: Point,
+) -> Result<(usize, Moves), SpatialRefused> {
+    let op = on_top(op);
+    let landing = tuck_landing(parent, &op)?;
+    let (plane, layers) = plane_at(parent, op.on)?;
+    let located = Parent::spatial(parent);
+    let picked =
+        Picked::new(&located, plane, &layers, &op, landing, at).map_err(|failed| failed.refused)?;
+    let landed = landed_layers(&located, landing)?;
+    if !picked.lands_on(landed.as_ref().unwrap_or(&layers), picked.target) {
+        return Err(picked.infeasible(&located, Vec::new()));
+    }
+    Ok((plane, picked.moved))
+}
+
+/// The layers of the parent's plane `landing`, for a tuck whose movers land
+/// there; none for one in Π.
+fn landed_layers<'p>(
+    parent: &'p Parent<'_>,
+    landing: Option<usize>,
+) -> Result<Option<PlaneLayers<'p>>, SpatialRefused> {
+    let Some(landing) = landing else {
         return Ok(None);
     };
-    hand_picked(parent, &op, landing, at).map(Some)
+    let view = parent
+        .planes
+        .get(landing)
+        .ok_or_else(|| internal(format!("plane {landing} has no view")))?;
+    Ok(Some(PlaneLayers::new(&parent.parts, parent.topology, view)))
 }
 
 /// The most other targets a refused tuck tries, and offers, as its fixes:
@@ -594,24 +642,35 @@ const MAX_FIX_TARGETS: usize = 3;
 /// plane its movers land in (Π, or `landing` for a fold that stands set to
 /// flat), through the 3D fold's tuck branch on that plane's view, as the
 /// order chooser tucks it ([`tuck_at`]). A target is refused as flat
-/// paper's tuck (`State::tuck_fold`) refuses it:
+/// paper's tuck (`State::tuck_fold`) refuses it, in flat paper's order:
 ///
+/// - a near miss anywhere on Π's paper, `near_miss` (the tuck reads ℓ
+///   strictly, `moves_reading`);
 /// - at a point in no face, `witness_not_in_face`; on paper off that
 ///   plane, `not_in_plane` (the plane's `face_named`);
 /// - a target (or a face of its layer, as the tuck reads it) that the fold
-///   moves, `tuck_target_moves`;
+///   moves, whole or split, `tuck_target_moves`, before the closure says
+///   anything else (`nothing_stays`);
 /// - one the moving block lands nowhere on, `tuck_infeasible`, naming no
-///   conflict, with the other targets of the same block whose tuck lands
-///   as fixes (`tuck_target`: flat paper's rule, the faces ordered against
-///   the target first, eight tried and three offered).
+///   conflict;
+/// - one whose landing no order fits ([`no_order_fits`]), `tuck_infeasible`
+///   naming the faces the conflict traces to.
 ///
-/// A tuck the fold then refuses keeps the fold's own refusal, a plane's
-/// order or the motion's, with its fixes and those other targets. Unlike
-/// the chooser, which offers only orders of the selection the fold names,
-/// a target picked by hand lands whatever the closure moves with it, and a
-/// valley tucked under paper that turns its hinges back lands the mountain
-/// fold's state (plan, "A full fold's letter comes from the order"), as
-/// flat paper's tuck takes its letters from the order.
+/// Both `tuck_infeasible` refusals offer the other targets of the same
+/// block whose tuck lands as fixes (`tuck_target`: flat paper's rule, the
+/// faces ordered against the target first, eight tried and three offered),
+/// and no other fix, as flat paper's do. A tuck the fold refuses for another
+/// reason, its motion's, keeps the fold's own refusal, with its fixes and
+/// those other targets. Unlike the chooser, which offers only orders of
+/// the selection the fold names, a target picked by hand lands whatever
+/// the closure moves with it, and a valley tucked under paper that turns
+/// its hinges back lands the mountain fold's state (plan, "A full fold's
+/// letter comes from the order"), as flat paper's tuck takes its letters
+/// from the order.
+///
+/// The plane view places the block in closed form, with no completion: a
+/// target whose closed-form order fails but which flat paper's completion
+/// lands is `tuck_infeasible` here (plan, "Tucks and the order chooser").
 fn hand_picked(
     parent: &SpatialState,
     op: &SpatialFold,
@@ -629,28 +688,48 @@ fn hand_picked(
     };
     let picked = Picked::new(&located, plane, &layers, op, landing, at)
         .map_err(|failed| fixed(&tucked_in_plane(&located, &layers, op, at), failed))?;
-    let landing_view = match landing {
-        None => None,
-        Some(landing) => Some(
-            located
-                .planes
-                .get(landing)
-                .ok_or_else(|| internal(format!("plane {landing} has no view")))?,
-        ),
-    };
-    let landed_layers =
-        landing_view.map(|view| PlaneLayers::new(&located.parts, located.topology, view));
+    let landed_layers = landed_layers(&located, landing)?;
     // The layers of the plane the movers land in.
     let there = landed_layers.as_ref().unwrap_or(&layers);
     let mut refused = match picked.land(&located, plane, &layers, there) {
         Ok(landed) => return Ok(landed.folded),
-        Err(PickFailed::Missed(refused)) => refused,
+        Err(PickFailed::Missed) => picked.infeasible(&located, Vec::new()),
+        Err(PickFailed::Fold(failed)) if no_order_fits(&failed.refused.refusal) => {
+            picked.infeasible(&located, failed.refused.refusal.faces())
+        }
         Err(PickFailed::Fold(failed)) => fixed(&picked.tuck, failed),
     };
     refused
         .fixes
         .extend(picked.other_targets(&located, plane, &layers, there));
     Err(refused)
+}
+
+/// Whether a tuck's landing was refused for its order: the one order the
+/// plane view's tuck placed its block in is none the paper takes, as the
+/// landed state's layer order, a plane's, Edit's forward constraints or
+/// chord check, or Edit's letters at a vertex (a tuck takes its letters
+/// from its order) read it. Flat paper's tuck searches every order and
+/// refuses a target no order fits as `tuck_infeasible`, naming the faces
+/// the conflict traces to (`State::tuck_fold`); its motion, and paper that
+/// no order separates, the 3D fold's own, keep their codes.
+fn no_order_fits(refusal: &SpatialRefusal) -> bool {
+    matches!(
+        refusal,
+        SpatialRefusal::Flat(FoldRefusal::LayerOrder { .. } | FoldRefusal::NoOrder { .. })
+            | SpatialRefusal::Plane {
+                refusal: FoldRefusal::LayerOrder { .. },
+                ..
+            }
+            | SpatialRefusal::OrderMissingPairs { .. }
+            | SpatialRefusal::Interleaving { .. }
+            | SpatialRefusal::Seed { .. }
+            | SpatialRefusal::Edit {
+                refusal: Fold3dRefusal::FlatFoldability { .. }
+                    | Fold3dRefusal::VertexClosure { .. },
+                ..
+            }
+    )
 }
 
 /// The fold `op` (on top) tucked in Π against the face at `at`: under it
@@ -672,8 +751,8 @@ fn tucked_in_plane<L: Layers>(
 }
 
 /// A hand-picked tuck, read before it lands: the fold asked, how it reads
-/// its target, the target's position in the plane it lands in, and the
-/// moving block as it lands there.
+/// its target, what it moves, the target's position in the plane it lands
+/// in, and the moving block as it lands there.
 struct Picked {
     /// The fold landed: tucked in Π, or on top with the landing plane's
     /// target ([`Reading::Landing`]).
@@ -684,8 +763,9 @@ struct Picked {
     /// The fold asked (on top), for trying other targets.
     op: SpatialFold,
     target: usize,
-    /// Per face position of the parent: whether it moves.
-    moving: Vec<bool>,
+    /// What the tuck moves (steps 1 to 3): what its landing moves, and what
+    /// a preview of it reports ([`tuck_moves`]).
+    moved: Moves,
     /// The moving pieces as they land, in the landing plane's frame,
     /// counter-clockwise.
     block: Vec<Vec<Point>>,
@@ -696,15 +776,18 @@ struct Picked {
 /// Why a hand-picked tuck did not land.
 enum PickFailed {
     /// The block lands nowhere on the target: flat paper's
-    /// `tuck_infeasible`.
-    Missed(SpatialRefused),
+    /// `tuck_infeasible`, naming no conflict.
+    Missed,
     /// The fold refused it.
     Fold(Failed),
 }
 
 impl Picked {
     /// Steps 1 to 3 of the tuck of `op` (on top) against the face at `at`,
-    /// with its target checked against what moves.
+    /// with its target checked against what moves: in Π, by the fold's
+    /// closure read with the target's layer (`moves_reading`); in another
+    /// plane, which every mover must land in, by what the fold carries off
+    /// Π, as its landing checks it (`tuck_needs_flat_landing`).
     fn new<L: Layers>(
         parent: &Parent<'_>,
         plane: usize,
@@ -723,25 +806,9 @@ impl Picked {
         let pieces = (0..moved.analysis.moving.len())
             .filter(|&f| moved.analysis.moving[f])
             .filter_map(|f| side.pieces[f].as_ref());
-        let faces = &parent.parts.faces;
         let (target, block, under) = match landing {
             None => {
                 let target = layers.face_named(at).map_err(SpatialRefused::from)?;
-                let tuck_targets = moved
-                    .analysis
-                    .tuck
-                    .as_ref()
-                    .map_or(&[][..], closure::Tuck::targets);
-                // Flat paper's tuck: a target its fold would take along is
-                // none, the face the fold splits included.
-                if let Some(&f) = tuck_targets
-                    .iter()
-                    .chain(std::iter::once(&target))
-                    .find(|&&f| moved.analysis.moving[f])
-                {
-                    let moves = FoldRefusal::TuckTargetMoves { face: faces[f].id };
-                    return Err(SpatialRefused::from(moves).into());
-                }
                 let reflection = classified.axis.reflection();
                 let block = pieces
                     .map(|piece| piece.iter().rev().map(|&p| reflection.apply(p)).collect())
@@ -750,6 +817,10 @@ impl Picked {
                 (target, block, under)
             }
             Some(landing) => {
+                if (0..moved.moving.len()).any(|f| moved.moving[f] && !moved.analysis.moving[f]) {
+                    let carried = SpatialRefusal::TuckNeedsFlatLanding;
+                    return Err(SpatialRefused::from(carried).into());
+                }
                 let (Some(from), Some(view)) = (parent.frame(plane), parent.planes.get(landing))
                 else {
                     let missing = format!("plane {plane} or {landing} has no frame");
@@ -778,7 +849,7 @@ impl Picked {
             landing,
             op: op.clone(),
             target,
-            moving: moved.moving,
+            moved,
             block,
             under,
         })
@@ -789,7 +860,7 @@ impl Picked {
     /// piece overlaps its image by more than the tolerance.
     fn lands_on<M: Layers>(&self, landed: &M, f: usize) -> bool {
         landed.contains(f)
-            && !self.moving[f]
+            && !self.moved.moving[f]
             && self
                 .block
                 .iter()
@@ -807,19 +878,25 @@ impl Picked {
         landed: &M,
     ) -> Result<Landed, PickFailed> {
         if !self.lands_on(landed, self.target) {
-            let refused: SpatialRefused = FoldRefusal::TuckInfeasible {
-                target: parent.parts.faces[self.target].id,
-                placement: if self.under {
-                    TuckSide::Under
-                } else {
-                    TuckSide::Over
-                },
-                faces: Vec::new(),
-            }
-            .into();
-            return Err(PickFailed::Missed(refused));
+            return Err(PickFailed::Missed);
         }
         fold_reading(parent, plane, layers, &self.tuck, self.reading).map_err(PickFailed::Fold)
+    }
+
+    /// Flat paper's refusal of a tuck against the target that no order fits
+    /// (`tuck_infeasible`), naming `faces`, the faces the conflict traces
+    /// to, or none for a block that lands nowhere on the target.
+    fn infeasible(&self, parent: &Parent<'_>, faces: Vec<FaceId>) -> SpatialRefused {
+        FoldRefusal::TuckInfeasible {
+            target: parent.parts.faces[self.target].id,
+            placement: if self.under {
+                TuckSide::Under
+            } else {
+                TuckSide::Over
+            },
+            faces,
+        }
+        .into()
     }
 
     /// The other targets of the same block whose tuck lands, as a refusal
