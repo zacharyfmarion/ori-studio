@@ -286,6 +286,18 @@
       "open": "重なり順を編集…",
       "unreadable": "「重なり順」ダイアログはこのステップの層を読み取れません。"
     },
+    "angle": {
+      "exact": "正確な折り角度（度）",
+      "exactHint": "正確な角度を入力",
+      "inTheWay": {
+        "base": "土台がじゃまです",
+        "paper": "紙がじゃまです",
+        "standing": "立っているフラップがじゃまです"
+      },
+      "label": "折り角度",
+      "standing": "今の角度：{{angle}}",
+      "touch": "触れるところまで：{{angle}}"
+    },
     "categoryLabel": "折りワークスペース",
     "chooser": {
       "noKeys": {
@@ -358,12 +370,14 @@
       "crimpFlap": "フラップ {{number}} だけをクリンプする",
       "crimpThisFlap": "このフラップだけをクリンプする",
       "foldOntoLine": "代わりに辺を線に重ねて折る",
+      "foldTo": "触れるところ、{{angle}} まで折る",
       "includeFlap": "フラップ {{number}} を含める",
       "includeFlaps_other": "{{count}} 個のフラップを含める",
       "insideCrimpInstead": "代わりに段中割り折り",
       "insideInstead": "代わりに中割り折り",
       "mountainInstead": "代わりに山折り",
       "openSinkInstead": "代わりに開いた沈め折り",
+      "otherWayTo": "反対向きに {{angle}} まで折る",
       "outsideCrimpInstead": "代わりに段かぶせ折り",
       "outsideInstead": "代わりにかぶせ折り",
       "pickFlap": "フラップ {{number}} だけを折る",

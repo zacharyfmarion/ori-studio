@@ -302,6 +302,18 @@
       "open": "Modifier l’ordre des couches…",
       "unreadable": "La boîte de dialogue Ordre des couches ne peut pas lire les couches de cette étape."
     },
+    "angle": {
+      "exact": "Angle de pli exact, en degrés",
+      "exactHint": "Saisir un angle exact",
+      "inTheWay": {
+        "base": "La base gêne",
+        "paper": "Du papier gêne",
+        "standing": "Un rabat dressé gêne"
+      },
+      "label": "Angle de pli",
+      "standing": "Position actuelle : {{angle}}",
+      "touch": "Jusqu’au contact : {{angle}}"
+    },
     "categoryLabel": "Espace de pliage",
     "chooser": {
       "noKeys": {
@@ -380,6 +392,7 @@
       "crimpFlap": "Faire le crimp seulement sur le rabat {{number}}",
       "crimpThisFlap": "Faire le crimp seulement sur ce rabat",
       "foldOntoLine": "Plier plutôt le bord sur la ligne",
+      "foldTo": "Plier jusqu’à {{angle}}, au contact",
       "includeFlap": "Inclure le rabat {{number}}",
       "includeFlaps_one": "Inclure {{count}} rabat",
       "includeFlaps_many": "Inclure les {{count}} rabats",
@@ -388,6 +401,7 @@
       "insideInstead": "Plutôt un pli inversé intérieur",
       "mountainInstead": "Plutôt un pli montagne",
       "openSinkInstead": "Plutôt un enfoncement ouvert",
+      "otherWayTo": "Plier dans l’autre sens, jusqu’à {{angle}}",
       "outsideCrimpInstead": "Plutôt un crimp extérieur",
       "outsideInstead": "Plutôt un pli inversé extérieur",
       "pickFlap": "Plier seulement le rabat {{number}}",

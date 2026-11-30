@@ -294,6 +294,18 @@
       "open": "Lagenreihenfolge bearbeiten…",
       "unreadable": "Der Dialog „Lagenreihenfolge“ kann die Lagen dieses Schritts nicht lesen."
     },
+    "angle": {
+      "exact": "Genauer Faltwinkel in Grad",
+      "exactHint": "Genauen Winkel eingeben",
+      "inTheWay": {
+        "base": "Die Basis ist im Weg",
+        "paper": "Papier ist im Weg",
+        "standing": "Eine aufgestellte Lasche ist im Weg"
+      },
+      "label": "Faltwinkel",
+      "standing": "Steht jetzt bei {{angle}}",
+      "touch": "Bis zur Berührung: {{angle}}"
+    },
     "categoryLabel": "Falt-Arbeitsbereich",
     "chooser": {
       "noKeys": {
@@ -369,6 +381,7 @@
       "crimpFlap": "Nur Lasche {{number}} crimpen",
       "crimpThisFlap": "Nur diese Lasche crimpen",
       "foldOntoLine": "Stattdessen die Kante auf die Linie falten",
+      "foldTo": "Bis {{angle}} falten, wo es berührt",
       "includeFlap": "Lasche {{number}} einbeziehen",
       "includeFlaps_one": "Die {{count}} Lasche einbeziehen",
       "includeFlaps_other": "Die {{count}} Laschen einbeziehen",
@@ -376,6 +389,7 @@
       "insideInstead": "Stattdessen innerer Gegenbruch",
       "mountainInstead": "Stattdessen Bergfalte",
       "openSinkInstead": "Stattdessen offen versenken",
+      "otherWayTo": "Andersherum falten, bis {{angle}}",
       "outsideCrimpInstead": "Stattdessen äußerer Crimp",
       "outsideInstead": "Stattdessen äußerer Gegenbruch",
       "pickFlap": "Nur Lasche {{number}} falten",

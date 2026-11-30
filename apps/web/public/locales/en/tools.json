@@ -294,6 +294,18 @@
       "open": "Edit layer order…",
       "unreadable": "The Layer order dialog can’t read this step’s layers."
     },
+    "angle": {
+      "exact": "Exact fold angle, in degrees",
+      "exactHint": "Type an exact angle",
+      "inTheWay": {
+        "base": "The base is in the way",
+        "paper": "Paper is in the way",
+        "standing": "A standing flap is in the way"
+      },
+      "label": "Fold angle",
+      "standing": "Where it stands now: {{angle}}",
+      "touch": "Until it touches: {{angle}}"
+    },
     "categoryLabel": "Fold workspace",
     "chooser": {
       "noKeys": {
@@ -369,6 +381,7 @@
       "crimpFlap": "Crimp flap {{number}} only",
       "crimpThisFlap": "Crimp this flap only",
       "foldOntoLine": "Fold the edge onto the line instead",
+      "foldTo": "Fold to {{angle}}, where it touches",
       "includeFlap": "Include flap {{number}}",
       "includeFlaps_one": "Include the {{count}} flap",
       "includeFlaps_other": "Include the {{count}} flaps",
@@ -376,6 +389,7 @@
       "insideInstead": "Inside reverse fold instead",
       "mountainInstead": "Mountain fold instead",
       "openSinkInstead": "Open sink instead",
+      "otherWayTo": "Fold the other way, to {{angle}}",
       "outsideCrimpInstead": "Outside crimp instead",
       "outsideInstead": "Outside reverse fold instead",
       "pickFlap": "Fold flap {{number}} only",

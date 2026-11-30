@@ -302,6 +302,18 @@
       "open": "Editar orden de capas…",
       "unreadable": "El cuadro de diálogo Orden de capas no puede leer las capas de este paso."
     },
+    "angle": {
+      "exact": "Ángulo de pliegue exacto, en grados",
+      "exactHint": "Escribe un ángulo exacto",
+      "inTheWay": {
+        "base": "La base está en medio",
+        "paper": "Hay papel en medio",
+        "standing": "Hay una solapa levantada en medio"
+      },
+      "label": "Ángulo de pliegue",
+      "standing": "Dónde está ahora: {{angle}}",
+      "touch": "Hasta que toca: {{angle}}"
+    },
     "categoryLabel": "Espacio de plegado",
     "chooser": {
       "noKeys": {
@@ -380,6 +392,7 @@
       "crimpFlap": "Hacer crimp solo en la solapa {{number}}",
       "crimpThisFlap": "Hacer crimp solo en esta solapa",
       "foldOntoLine": "Plegar el borde sobre la línea en su lugar",
+      "foldTo": "Plegar hasta {{angle}}, donde toca",
       "includeFlap": "Incluir la solapa {{number}}",
       "includeFlaps_one": "Incluir {{count}} solapa",
       "includeFlaps_many": "Incluir las {{count}} solapas",
@@ -388,6 +401,7 @@
       "insideInstead": "Mejor un pliegue invertido interior",
       "mountainInstead": "Mejor un pliegue de monte",
       "openSinkInstead": "Mejor un hundido abierto",
+      "otherWayTo": "Plegar al otro lado, hasta {{angle}}",
       "outsideCrimpInstead": "Mejor un crimp exterior",
       "outsideInstead": "Mejor un pliegue invertido exterior",
       "pickFlap": "Plegar solo la solapa {{number}}",
