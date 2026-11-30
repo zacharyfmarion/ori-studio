@@ -119,6 +119,8 @@ export interface UseCpSurfaceOptions<Hit> {
   /** Draw overlays through the camera of the displayed asynchronous paper. */
   presentedPaperFrame?: () => CpSurfacePaperFrame | null;
   onPaperFrame?: (frame: CpSurfacePaperFrame) => void;
+  /** Called once each frame has been drawn on the canvas, in the same task: what it shows can be read now. */
+  onRendered?: () => void;
   /** Model → SVG user space, the map the camera is built from; a change redraws. */
   modelToSvg: (point: Point) => Point;
   /** What the camera fits, in user space; null before there is anything to frame. */
@@ -454,6 +456,7 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
         pointOutlinePx: POINT_OUTLINE_CSS * sizing.pointScalePx,
         pointOpacity: 1,
       });
+      live.onRendered?.();
     };
     renderNowRef.current = renderNow;
 

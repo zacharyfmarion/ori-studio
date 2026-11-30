@@ -188,6 +188,54 @@ describe('a paper pane', () => {
     expect(onActivate).toHaveBeenCalledTimes(1);
   });
 
+  it('shows its picture moved on a layer of its own for a host that turns or fades it, the canvas presses land on never moving', () => {
+    const copied = { drawImage: vi.fn(), clearRect: vi.fn() };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((kind: string) =>
+      kind === '2d' ? copied : { getExtension: () => ({ loseContext: () => {} }), isContextLost: () => false }) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    let show: ((shown: { transform: string; opacity: number } | null) => void) | null = null;
+    const told: unknown[] = [];
+    const ref = createRef<CpSurfaceControls>();
+    const canvas = mount({ ref, picture: { onFrame: (frame) => told.push(frame), bind: (next) => (show = next) } });
+    // The host is handed what moves the picture, and told the camera of each frame, with no external paper.
+    expect(show).toBeTypeOf('function');
+    expect(told.length).toBeGreaterThan(0);
+    const layer = host!.querySelector<HTMLElement>('[data-paper-picture]')!;
+    const copy = layer.querySelector('canvas')!;
+    expect(layer.hasAttribute('data-shown')).toBe(false);
+    // Over an opaque canvas the copy carries the ground.
+    expect(layer.hasAttribute('data-ground')).toBe(true);
+
+    const turned = 'matrix3d(1, 0, 0, 0, 0, 0.5, 0, 0.001, 0, 0, 1, 0, 0, 0, 0, 1)';
+    act(() => show!({ transform: turned, opacity: 0.5 }));
+    // The canvas stays where it is, unseen: presses and the camera's measure are unchanged.
+    expect(canvas.style.transform).toBe('');
+    expect(canvas.style.opacity).toBe('');
+    expect(canvas.hasAttribute('data-picture-moved')).toBe(true);
+    expect(layer.hasAttribute('data-shown')).toBe(true);
+    expect(copy.style.transform).toBe(turned);
+    expect(copy.style.opacity).toBe('0.5');
+    expect(copied.drawImage).toHaveBeenLastCalledWith(canvas, 0, 0);
+    // Each frame drawn after is copied again.
+    const copies = copied.drawImage.mock.calls.length;
+    act(() => {
+      ref.current!.zoomIn();
+      for (let frame = frames.shift(); frame; frame = frames.shift()) frame(0);
+    });
+    expect(copied.drawImage.mock.calls.length).toBeGreaterThan(copies);
+
+    act(() => show!(null));
+    expect(canvas.hasAttribute('data-picture-moved')).toBe(false);
+    expect(layer.hasAttribute('data-shown')).toBe(false);
+    expect(copy.style.transform).toBe('');
+    // As drawn, nothing is copied.
+    const settled = copied.drawImage.mock.calls.length;
+    act(() => {
+      ref.current!.zoomOut();
+      for (let frame = frames.shift(); frame; frame = frames.shift()) frame(0);
+    });
+    expect(copied.drawImage.mock.calls.length).toBe(settled);
+  });
+
   it('paints its scene through the shared painter in the look it is handed, the policy as given', () => {
     const scene = sceneOf([
       face([SQUARE]),
