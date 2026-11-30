@@ -32,7 +32,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { spatialVisibility } from '@oristudio/layer-spread';
-import type { OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
+import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import {
   prepareSpatialMaterial,
   spatialMaterialMesh,
