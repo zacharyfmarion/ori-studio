@@ -5,6 +5,8 @@ import { spatialSpreadPercent } from '../../../cp-workspace/folded/spatialSpread
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import { MAX_SPATIAL_SPREAD_AMOUNT } from '../../../paper3d/spatialSpreadAmount';
 import { DEFAULT_FOLD_CONNECTED_SPREAD } from '../../document/foldSpreadDefaults';
+import type { FoldActionGeometry, FoldAnalysis } from '../../engine/foldEngineWire';
+import { restingSpread } from '../useFoldCanvasPaint';
 import { foldPlacedSpreadAmount, foldPosedMesh } from './foldPlacedSpread';
 
 /**
@@ -33,6 +35,19 @@ describe('foldPlacedSpreadAmount', () => {
     expect(foldPlacedSpreadAmount(DEFAULT_FOLD_CONNECTED_SPREAD)).toBeCloseTo(0.07 * MAX_SPATIAL_SPREAD_AMOUNT, 12);
     // The whole control is the whole spatial control.
     expect(foldPlacedSpreadAmount({ ...DEFAULT_CONNECTED_SPREAD, amount: 2 })).toBe(MAX_SPATIAL_SPREAD_AMOUNT);
+  });
+
+  it('rests while a fold is being located: a pick in hand, or a fold located, draws the 3D state unspread', () => {
+    // The canvas hands the 3D pane the resting spread (`FoldCanvas`), as the flat pane: so the located
+    // line and the moving tint, drawn through the plane at rest, lie on the paper as it is drawn.
+    const spread = DEFAULT_FOLD_CONNECTED_SPREAD;
+    const nothing = { action: null, analysis: null };
+    expect(foldPlacedSpreadAmount(restingSpread(spread, nothing))).toBeGreaterThan(0);
+    expect(foldPlacedSpreadAmount(restingSpread(spread, nothing, true))).toBe(0);
+    const located = { action: {} as FoldActionGeometry, analysis: null };
+    expect(foldPlacedSpreadAmount(restingSpread(spread, located))).toBe(0);
+    const analysed = { action: null, analysis: {} as FoldAnalysis };
+    expect(foldPlacedSpreadAmount(restingSpread(spread, analysed))).toBe(0);
   });
 });
 

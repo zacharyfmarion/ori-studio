@@ -9,6 +9,7 @@ import { foldToolLineKey, type FoldToolState } from '../../tools/foldToolState';
 import { useFoldAngleDrag } from '../foldAngleDrag';
 import type { FoldToolPreview } from '../useFoldToolPreview';
 import type { FoldStateView } from '../useFoldStateView';
+import { foldReportTurn } from './foldPlacedArrow';
 import { foldReposedScene, foldReposeTurn } from './foldReposedScene';
 import { FOLD_PLACED_UNLATCHED, foldPlacedLatch, isAngledFoldOp } from './foldShownPlaced';
 
@@ -28,6 +29,12 @@ export interface FoldPosedPicture {
    * land elsewhere than what is shown.
    */
   turned: boolean;
+  /**
+   * While a posed result shows: how far its moving paper is turned from the
+   * state the tools pick on, degrees about the fold's axis (the report's,
+   * `view.shown.report`), a drag's re-pose included; null otherwise.
+   */
+  turn: number | null;
 }
 
 /** Two angles the same fold is posed at, in degrees: well under the file's unit, 1e-7°. */
@@ -109,18 +116,22 @@ export function useFoldPosedPreview(input: {
   const latched = foldPlacedLatch(latch, answer !== null, previewing);
   if (latched.latch !== latch) setLatch(latched.latch);
 
-  // Re-posed to that angle; where it cannot be, the answer as it is.
-  const shownScene = useMemo(() => {
+  // Re-posed to that angle; where it cannot be, the answer as it is. With how far its moving paper turned from the parent.
+  const shownPose = useMemo(() => {
     if (!answer) return null;
-    if (posedAt === null || !op || !along || Math.abs(posedAt - (answer.op.angle ?? 180)) < SAME_ANGLE) return answer.scene;
+    const answered = foldReportTurn(answer.report);
+    const as = { scene: answer.scene, turn: answered };
+    if (posedAt === null || !op || !along || Math.abs(posedAt - (answer.op.angle ?? 180)) < SAME_ANGLE) return as;
     const turn = foldReposeTurn(answer.report, {
       along: along === 'line' ? 'line' : 'crease',
       kind: op.kind,
       answered: { angle: answer.op.angle ?? 180, kind: answer.op.kind },
       dragged: posedAt,
     });
-    return (turn === null ? null : foldReposedScene(answer.scene, answer.report, turn)) ?? answer.scene;
+    const scene = turn === null ? null : foldReposedScene(answer.scene, answer.report, turn);
+    return scene && turn !== null && answered !== null ? { scene, turn: answered + turn } : as;
   }, [answer, posedAt, op, along]);
+  const shownScene = shownPose?.scene ?? null;
 
   return useMemo<FoldPosedPicture>(() => {
     if (answer && shownScene) {
@@ -137,11 +148,12 @@ export function useFoldPosedPreview(input: {
         anchor: shownScene === answer.scene ? null : answer.scene,
         posed: true,
         turned: false,
+        turn: shownPose?.turn ?? null,
       };
     }
     // Back at a flat angle on flat paper, the latch keeps the pane 3D: the state on screen, turned, with
     // today's preview on it — the line, the picks and what moves — as the tools draw it.
-    if (latched.held && view.placed !== true) return { view: { ...view, placed: true }, anchor: null, posed: false, turned: true };
-    return { view, anchor: null, posed: false, turned: false };
-  }, [answer, shownScene, latched.held, view]);
+    if (latched.held && view.placed !== true) return { view: { ...view, placed: true }, anchor: null, posed: false, turned: true, turn: null };
+    return { view, anchor: null, posed: false, turned: false, turn: null };
+  }, [answer, shownScene, shownPose, latched.held, view]);
 }

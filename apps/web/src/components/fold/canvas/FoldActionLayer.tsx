@@ -2,6 +2,7 @@ import { useId, useMemo } from 'react';
 import type { CpOverlayView } from '../../../cp-workspace/CreasePatternWebglCanvas';
 import { referencesMarkupTokens } from '../../../cp-workspace/references/usePaperStyleTokens';
 import type { FoldLetteredReference } from '../../../fold/canvas/foldStepLetters';
+import type { FoldPlacedArrowPicture } from '../../../fold/canvas/placed/foldPlacedArrow';
 import type { FoldActionGeometry } from '../../../fold/engine/foldEngineWire';
 import { convexHull, type Point } from '../../../lib/geometry';
 import { applyPaperStylePolicy, PAPER_STYLE_POLICIES } from '../../../lib/paper/paperStyleResolve';
@@ -58,6 +59,7 @@ export function foldActionMarks(ink: number): DiagramMarks {
  */
 export function FoldActionLayer({
   action,
+  placed,
   letters = NO_LETTERS,
   view,
   style,
@@ -65,6 +67,12 @@ export function FoldActionLayer({
   ground,
 }: {
   action: FoldActionGeometry | null;
+  /**
+   * On a 3D picture, the arrow as the picture draws it (`useFoldPlacedArrow`),
+   * in place of the one this layer would draw in the flat frame: null for
+   * none. Absent on a flat picture.
+   */
+  placed?: FoldPlacedArrowPicture | null;
   /** The references the step's sentence names by letter, in the pane's frame. */
   letters?: readonly FoldLetteredReference[];
   /** The pane's camera: its frame → CSS px of the canvas box. */
@@ -78,23 +86,25 @@ export function FoldActionLayer({
   const id = useId();
   const seen = useMemo(() => applyPaperStylePolicy(style, PAPER_STYLE_POLICIES.fold), [style]);
   const model = useMemo(() => {
-    const grip = action?.grip ?? null;
-    const push = action?.push ?? null;
-    const pleat = action?.pleat ?? null;
-    if (!grip && !push && !pleat && letters.length === 0) return null;
-    const hull = convexHull(outline);
+    // On a 3D picture the arrow is the picture's own (a plain fold's: no compound fold folds a 3D state).
+    const grip = placed === undefined ? action?.grip ?? null : null;
+    const push = placed === undefined ? action?.push ?? null : null;
+    const pleat = placed === undefined ? action?.pleat ?? null : null;
+    if (!grip && !push && !pleat && !placed && letters.length === 0) return null;
+    const hull = convexHull(placed ? placed.outline : outline);
     const centre: SheetPoint | null = hull.length
       ? [hull.reduce((sum, p) => sum + p.x, 0) / hull.length, hull.reduce((sum, p) => sum + p.y, 0) / hull.length]
       : grip
         ? [grip.at.x, grip.at.y]
-        : null;
+        : placed
+          ? placed.out.center
+          : null;
     if (!centre) return null;
     const primitives: StepDiagramPrimitive[] = [];
-    const out = grip ? foldArrowArc([grip.at.x, grip.at.y], [grip.image.x, grip.image.y], centre) : null;
+    const out = placed ? placed.out : grip ? foldArrowArc([grip.at.x, grip.at.y], [grip.image.x, grip.image.y], centre) : null;
     if (action && out) {
-      primitives.push(
-        action.kind === 'precrease' ? { kind: 'fold-arrow', out } : { kind: 'one-way-arrow', out, fold: action.direction }
-      );
+      const fold = placed ? placed.direction : action.direction;
+      primitives.push(action.kind === 'precrease' ? { kind: 'fold-arrow', out } : { kind: 'one-way-arrow', out, fold });
     }
     // A compound fold's push — a reverse fold's, the hollow arrow at the
     // spine, pushing it in — and its pleat, the lightning bolt across a
@@ -119,7 +129,7 @@ export function FoldActionLayer({
     const width = xs.length ? Math.max(...xs) - Math.min(...xs) : 1;
     const height = ys.length ? Math.max(...ys) - Math.min(...ys) : 1;
     return { primitives, sheet: { width, height, centre }, hull };
-  }, [action, letters, outline]);
+  }, [action, placed, letters, outline]);
 
   const context = useMemo(() => {
     if (!model) return null;

@@ -2,8 +2,9 @@
  * The folded pane's map of a 3D state (`implementation-plans/fold-3d-folds.md`,
  * "The 3D paper core", Fold's side; "Folding a 3D model", Picking the line):
  * the {@link FoldPaneSpreadMap} contract on the 3D picture, read through the
- * core's screen index (`paper3d/spatialScreenIndex.ts`) at the camera the
- * frame on screen was drawn with (`onFrame`'s, #702). `under`, `sheet` and
+ * core's screen index (`paper3d/spatialScreenIndex.ts`), or on the skins
+ * fallback through the skins the eye sees (`foldPlacedPictureQueries.ts`), at
+ * the camera the frame on screen was drawn with (`onFrame`'s, #702). `under`, `sheet` and
  * `segment` are what the picks, the hover, the overlays and the letters read;
  * `planeOf` and `visible` are what a 3D state adds to them.
  *
@@ -36,15 +37,11 @@ import {
 import type { Point } from '../../../lib/geometry';
 import { faceNormal, planeFrame } from '../../../paper3d/folded3dModelReader';
 import { toSimBasis, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
-import {
-  spatialScreenIndex,
-  type SpatialDrawnPoint,
-  type SpatialScreenIndex,
-} from '../../../paper3d/spatialScreenIndex';
 import type { FoldPaperSide, SheetPoint } from '../../document/foldSequenceDocument';
 import type { FoldPlaneFrame, FoldSpatialScene } from '../../engine/foldEngineSpatialWire';
 import type { FoldDrawnPoint, FoldPaneSpreadMap } from '../foldPaneSpreadMap';
 import type { FoldPlacedMesh } from './foldPlacedMesh';
+import { foldMaterialQueries, foldSkinsQueries, type FoldPictureDrawn } from './foldPlacedPictureQueries';
 import {
   applyMat3,
   dot,
@@ -84,7 +81,8 @@ export interface FoldPlacedPaper {
 }
 
 export interface FoldPlacedMap extends FoldPaneSpreadMap {
-  readonly index: SpatialScreenIndex;
+  /** Which picture it reads: the material mesh, or the skins fallback (`foldPlacedPictureQueries`). */
+  readonly kind: FoldPlacedMesh['kind'];
   readonly kernel: FoldKernelFrame;
   /** How many planes the state's paper lies in. */
   readonly planes: number;
@@ -147,6 +145,37 @@ export function foldPlacedPixels(drawn: FoldPlacedDrawn): FoldPlacedPixels {
       const qy = y - py;
       return [cx + unit * (c * qx + s * qy), cy + unit * (s * qx - c * qy)];
     },
+  };
+}
+
+/** A point of a plane's frame (Fold's, `FoldPlaneFrame`) in the model frame. */
+export function foldPlanePoint(frame: FoldPlaneFrame, [x, y]: readonly [number, number]): Vec3 {
+  return [
+    frame.origin[0] + x * frame.u[0] + y * frame.v[0],
+    frame.origin[1] + x * frame.u[1] + y * frame.v[1],
+    frame.origin[2] + x * frame.u[2] + y * frame.v[2],
+  ];
+}
+
+/** A model point in the mesh's basis (the renderer's, relative to the mesh's centroid). */
+function modelToMesh(built: Pick<FoldPlacedMesh, 'kernel' | 'centroid'>, model: Vec3): Vec3 {
+  const { kernel, centroid } = built;
+  const k = applyMat3(kernel.linear, [model[0] * kernel.scale, model[1] * kernel.scale, model[2] * kernel.scale]);
+  return toSimBasis([k[0] + kernel.offset[0] - centroid[0], k[1] + kernel.offset[1] - centroid[1], k[2] + kernel.offset[2] - centroid[2]]);
+}
+
+/**
+ * Where the pane draws a point of the model frame in the frame `drawn` of
+ * the mesh `built` (its kernel and centroid): a point in space, on paper or
+ * not, through the camera that frame used. Null behind the eye.
+ */
+export function foldPlacedModelProjector(drawn: FoldPlacedDrawn, built: Pick<FoldPlacedMesh, 'kernel' | 'centroid'>): (model: Vec3) => Point | null {
+  const pixels = foldPlacedPixels(drawn);
+  const { camera } = drawn;
+  return (model) => {
+    const view = toViewSpace(...modelToMesh(built, model), camera);
+    if (camera.camDist - view[2] <= 1e-9 * camera.camDist) return null;
+    return pixels.toPane(projectViewPoint(view, camera));
   };
 }
 
@@ -218,21 +247,27 @@ function sheetGrid(boxes: readonly SheetBox[]): (sheet: SheetPoint) => readonly 
 }
 
 /**
- * The map of `scene`'s 3D picture as the frame `drawn` shows it, or null for
- * a picture with no material faces to pick (the skins fallback: the core
- * draws it, but its faces are skins, not the state's faces). `built` names
- * the frames (kernel, centroid); the paper is where `drawn.mesh` has it.
+ * The map of `scene`'s 3D picture as the frame `drawn` shows it: on the
+ * material mesh through the core's screen index, and on the skins fallback
+ * through the skins the eye sees (`foldPlacedPictureQueries`). Null for a
+ * scene with no material, which the engine always sends. `built` names the
+ * frames (kernel, centroid) and the path; the paper is where `drawn.mesh`
+ * has it.
  */
 export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, drawn: FoldPlacedDrawn): FoldPlacedMap | null {
   const { kernel } = built;
   const { mesh } = drawn;
   const render = scene.render;
   const material = render.material;
-  if (built.kind !== 'material' || !mesh.spatial || !material) return null;
+  if (!material) return null;
+  const index =
+    built.kind === 'material'
+      ? foldMaterialQueries(render, mesh, drawn.camera)
+      : foldSkinsQueries(render, mesh, drawn.camera, built.centroid);
+  if (!index) return null;
   const frames = sheetFrames(kernel);
-  const index = spatialScreenIndex(mesh, drawn.camera, material.sheet);
   const pixels = foldPlacedPixels(drawn);
-  const faceCount = mesh.spatial.ranges.length;
+  const faceCount = render.face_count;
 
   // Each face's ring in Fold's sheet points, its sheet bounds, and its plane.
   const rings = material.faces.map((ring) => ring.map((v) => frames.toFold(material.sheet[v] ?? [0, 0])));
@@ -254,13 +289,12 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     camera.center[1] + back[1] * camera.camDist,
     camera.center[2] + back[2] * camera.camDist,
   ];
-  const meshPoint = (v: number): Vec3 => [mesh.positions[v * 3] ?? 0, mesh.positions[v * 3 + 1] ?? 0, mesh.positions[v * 3 + 2] ?? 0];
   const facing = (normal: Vec3, at: Vec3): boolean =>
     dot(toSimBasis([normal[0], normal[1], normal[2]]), [eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]]) > 0;
   const middleOf = (face: number): Vec3 => {
     const ring = material.faces[face] ?? [];
     const sum = ring.reduce<[number, number, number]>((s, v) => {
-      const p = meshPoint(v);
+      const p = index.vertex(v);
       return [s[0] + p[0], s[1] + p[1], s[2] + p[2]];
     }, [0, 0, 0]);
     const n = Math.max(1, ring.length);
@@ -284,8 +318,8 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     }
     return holding.sort((a, b) => a - b);
   };
-  const placedOn = (face: number, sheet: SheetPoint): SpatialDrawnPoint | null => index.drawn(face, frames.toMaterial(sheet));
-  const toPane = (placed: SpatialDrawnPoint | null): Point | null => (placed ? pixels.toPane(placed.point) : null);
+  const placedOn = (face: number, sheet: SheetPoint): FoldPictureDrawn | null => index.drawn(face, frames.toMaterial(sheet));
+  const toPane = (placed: FoldPictureDrawn | null): Point | null => (placed ? pixels.toPane(placed.point) : null);
   const drawnOn = (holders: readonly number[], sheet: SheetPoint): Point | null => {
     for (const face of holders) {
       const at = toPane(placedOn(face, sheet));
@@ -296,7 +330,7 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
   const visibleOn = (holders: readonly number[], sheet: SheetPoint): boolean => {
     for (const face of holders) {
       const placed = placedOn(face, sheet);
-      if (placed) return index.visible(placed);
+      if (placed) return placed.visible();
     }
     return false;
   };
@@ -304,40 +338,21 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
   const paperAt = (point: Point): FoldPlacedPaper | null => {
     const hit = index.pick(pixels.toDrawn(point));
     if (!hit) return null;
-    const corners = (mesh.topology.faceIndices.slice(hit.triangle * 3, hit.triangle * 3 + 3) as ArrayLike<number>);
-    const at: [number, number, number] = [0, 0, 0];
-    for (let k = 0; k < 3; k += 1) {
-      const p = meshPoint(corners[k] ?? 0);
-      at[0] += hit.weights[k]! * p[0];
-      at[1] += hit.weights[k]! * p[1];
-      at[2] += hit.weights[k]! * p[2];
-    }
     return {
       face: hit.face,
       plane: index.planeOf(hit.face),
       sheet: frames.toFold(hit.sheet),
-      seen: facing(faceNormal(render, hit.face), at) ? 'front' : 'back',
+      seen: facing(faceNormal(render, hit.face), hit.at) ? 'front' : 'back',
     };
   };
 
   // A point of a plane's frame in the mesh's basis, and back.
-  const planeToMesh = (frame: FoldPlaneFrame, [x, y]: readonly [number, number]): Vec3 => {
-    const model: Vec3 = [
-      frame.origin[0] + x * frame.u[0] + y * frame.v[0],
-      frame.origin[1] + x * frame.u[1] + y * frame.v[1],
-      frame.origin[2] + x * frame.u[2] + y * frame.v[2],
-    ];
-    const k = applyMat3(kernel.linear, [model[0] * kernel.scale, model[1] * kernel.scale, model[2] * kernel.scale]);
-    return toSimBasis([
-      k[0] + kernel.offset[0] - built.centroid[0],
-      k[1] + kernel.offset[1] - built.centroid[1],
-      k[2] + kernel.offset[2] - built.centroid[2],
-    ]);
-  };
+  const planeToMesh = (frame: FoldPlaneFrame, point: readonly [number, number]): Vec3 => modelToMesh(built, foldPlanePoint(frame, point));
+  const project = foldPlacedModelProjector(drawn, built);
   const meshToModel = (p: Vec3): Vec3 => kernelToModel(kernel, [p[0] + built.centroid[0], -p[2] + built.centroid[1], p[1] + built.centroid[2]]);
 
   const map: FoldPlacedMap = {
-    index,
+    kind: built.kind,
     kernel,
     planes,
     perspective: true,
@@ -359,11 +374,7 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     planeOf: (face) => index.planeOf(face),
     visible: (point) => visibleOn(facesAt(point), point),
     visibleIn: (plane, point) => visibleOn(facesAt(point).filter((face) => index.planeOf(face) === plane), point),
-    fromPlane: (frame, point) => {
-      const view = toViewSpace(...planeToMesh(frame, [point.x, point.y]), camera);
-      if (camera.camDist - view[2] <= 1e-9 * camera.camDist) return null;
-      return pixels.toPane(projectViewPoint(view, camera));
-    },
+    fromPlane: (frame, point) => project(foldPlanePoint(frame, [point.x, point.y])),
     toPlane: (frame, point) => {
       const [px, py] = pixels.toDrawn(point);
       const ray = cursorRay({ x: px, y: py }, camera);
