@@ -9,8 +9,10 @@ import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
 import { prepareSpatialMaterial, spatialRestMesh } from '../../../paper3d/folded3dMaterial';
 import { folded3dMesh } from '../../../paper3d/folded3dMesh';
 import { folded3dPaperScene } from '../../../paper3d/folded3dScene';
+import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import {
   FOLD_KERNEL_TOLERANCES,
+  foldPlacedCpuFaceInks,
   foldPlacedCpuScene,
   foldUserPointOf,
   sameFoldPlacedCpuPicture,
@@ -88,6 +90,44 @@ describe('foldPlacedCpuScene', () => {
     const [x, y] = toDevice(user);
     expect(x).toBeCloseTo(500, 9);
     expect(y).toBeCloseTo(120, 9);
+  });
+});
+
+describe('foldPlacedCpuFaceInks', () => {
+  const render = model('spikes_small');
+  const mesh = spatialRestMesh(render, prepareSpatialMaterial(render));
+
+  it('lays the fills on the faces the main-thread picture draws, each at its fills’ composite', () => {
+    // The plane with the most faces, and another.
+    const byFaces = mesh.spatial!.planes.map((p) => p.faces).sort((a, b) => b.length - a.length);
+    const plane = byFaces[0]!;
+    const other = byFaces[1]!;
+    expect(plane.length).toBeGreaterThan(1);
+    const fills: SpatialFaceFills = [
+      { faces: plane, color: [0.1, 0.2, 0.3], mix: 0.35 },
+      { faces: [other[0]!, plane[0]!], color: [1, 0, 0], mix: 0.32 },
+    ];
+    const inks = foldPlacedCpuFaceInks(fills, mesh)!;
+    expect([...inks.keys()].sort((a, b) => a - b)).toEqual([...plane, other[0]!].sort((a, b) => a - b));
+    const tint = (face: number) => inks.get(face)!.tint!;
+    [0.1, 0.2, 0.3, 0.35].forEach((value, k) => expect(tint(plane[1]!)[k]).toBeCloseTo(value, 12));
+    // Two fills on one face: one mix toward their composite, the same over any paper (`resolveSpatialFaceTints`).
+    const [r, , , a] = tint(plane[0]!);
+    expect(a).toBeCloseTo(1 - 0.65 * 0.68, 12);
+    expect(r * a).toBeCloseTo(0.1 * 0.35 * 0.68 + 0.32, 12);
+    // The picture's pieces name the mesh's material faces, the faces the fills name.
+    const camera = cameraUniforms({ yaw: 0.6, pitch: -0.5, roll: 0.2, zoom: 1.3 }, mesh.center, mesh.radius, 800, 600);
+    const scene = foldPlacedCpuScene(mesh, render, camera, USER_VIEW, DEFAULT_PAPER_STYLE);
+    const drawn = scene.items.flatMap((item) => (item.kind === 'face' ? [item.face] : []));
+    expect(drawn.every((face) => face >= 0 && face < mesh.spatial!.ranges.length)).toBe(true);
+    expect(new Set(drawn)).toEqual(new Set(mesh.spatial!.triangleFaces));
+  });
+
+  it('lays none with no fills, and none on a skins mesh, which takes none on the GPU either', () => {
+    expect(foldPlacedCpuFaceInks(null, mesh)).toBeUndefined();
+    const skins = folded3dMesh(render);
+    if (skins.kind !== 'mesh') throw new Error('no mesh');
+    expect(foldPlacedCpuFaceInks([{ faces: [0], color: [1, 0, 0], mix: 0.5 }], skins.mesh)).toBeUndefined();
   });
 });
 

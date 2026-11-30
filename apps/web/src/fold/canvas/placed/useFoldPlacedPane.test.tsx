@@ -14,6 +14,7 @@ import { folded3dMesh, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import { pickSkinsMesh } from '../../../paper3d/folded3dSkinsPick';
 import { pickSpatialMesh } from '../../../paper3d/folded3dSpatialScene';
+import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import { drawnCamera } from '../../../simulator/simulatorSession';
 import type { PaperPanePictureShown } from '../../../cp-workspace/surface/PaperPane';
 import type { FoldPlainOp, FoldReturnOp, FoldStep } from '../../document/foldSequenceDocument';
@@ -172,6 +173,7 @@ interface ProbeProps {
   sequence?: string;
   spread?: number;
   onSettled?: (settled: FoldPlacedSettled) => void;
+  faceFills?: SpatialFaceFills | null;
 }
 
 function render(initial: ProbeProps) {
@@ -185,6 +187,7 @@ function render(initial: ProbeProps) {
       phone: props.phone ?? false,
       spread: props.spread ?? 0,
       ...(props.onSettled ? { onSettled: props.onSettled } : {}),
+      ...(props.faceFills ? { faceFills: props.faceFills } : {}),
     });
     useLayoutEffect(() => {
       result.current = pane;
@@ -722,6 +725,46 @@ describe('useFoldPlacedPane', () => {
       });
       stop();
       expectSameGeometry(layer.cpu.shown()!.scene!, frame, state.rest.positions, state.rest.topology.faceIndices, gpuCamera(state.rest, frame));
+    });
+
+    it('settles the picks’ frame on the pane’s own picture where the worker cannot draw: at its camera, not on pan or zoom, anew once a drag lets go', async () => {
+      const state = realState('hinge_90');
+      gpu.support = false;
+      setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0.1 });
+      const fills: SpatialFaceFills = [{ faces: [0], color: [0, 0, 0], mix: 0.35 }];
+      const settled = vi.fn();
+      const { result } = render({ view: state.view, flat: null, onSettled: settled, faceFills: fills });
+      const layer = () => result.current!.layer!;
+      expect(layer().drawer).toBe('cpu');
+      // Nothing drawn yet: no settled frame, and no fills over a picture the picks cannot read.
+      expect(result.current!.settled).toBeNull();
+      expect(layer().fills).toBeNull();
+      const frame = frameAt(400, 300);
+      act(() => layer().onFrame(frame));
+      expect(settled).toHaveBeenCalledTimes(1);
+      expect(result.current!.settled!.camera).toEqual(gpuCamera(state.rest, frame));
+      expect(result.current!.settled!.mesh).toBe(state.rest);
+      expect(result.current!.turning).toBe(false);
+      expect(layer().fills).toBe(fills);
+      // A pan or a zoom moves the picture with the pane: the frame the picks were placed at holds.
+      const panned = frameAt(310, 420);
+      act(() => layer().onFrame(panned));
+      expect(settled).toHaveBeenCalledTimes(1);
+      // A drag: the overlays hide while it turns the model, and the frame it leaves settles when it lets go.
+      const orbit = result.current!.orbit()!;
+      act(() => {
+        orbit.down(at(100, 100));
+        orbit.move(at(180, 140));
+      });
+      expect(result.current!.turning).toBe(true);
+      expect(settled).toHaveBeenCalledTimes(1);
+      act(() => {
+        orbit.up(at(180, 140));
+      });
+      await nextFrame();
+      expect(result.current!.turning).toBe(false);
+      expect(settled).toHaveBeenCalledTimes(2);
+      expect(result.current!.settled!.camera).toEqual(gpuCamera(state.rest, panned));
     });
 
     it('spreads a 3D state’s layers as the step says: the rest mesh, then the spread mesh when its solve lands, posed by a uniform (D17)', () => {

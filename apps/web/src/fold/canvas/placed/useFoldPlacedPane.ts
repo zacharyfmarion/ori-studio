@@ -485,7 +485,8 @@ export function useFoldPlacedPane(options: {
    * posed mesh at the camera the worker would draw with, carried into user
    * space, and rebuilt only when what it shows moved, not on a pan or a zoom
    * (`sameFoldPlacedCpuPicture`). The camera of the frame on
-   * screen is taken at once (what Face this paper picks through); the
+   * screen is taken at once (what Face this paper picks through, and what
+   * the picks' settled frame is placed at); the
    * picture is built now, or — when one was built less than a frame ago —
    * once at the next animation frame, at the newest camera. An orbit reports
    * every pointer move, and near the face cap a build takes most of a second
@@ -555,7 +556,10 @@ export function useFoldPlacedPane(options: {
     const request = foldPlacedCamera(frame, meshPivot, orbitView, pivotAtRef.current);
     lastPivotRef.current = [request.width / 2 + request.principal[0], request.height / 2 + request.principal[1]];
     if (by === 'cpu') {
+      // The pane's own picture is drawn at this camera now: its frame settles as a GPU frame does, for the picks' map.
+      requestRef.current = { rotation: viewRotationFor(request.view), pivot: meshPivot };
       paintCpu(frame, request, orbitView);
+      checkSettled();
       return;
     }
     const runtime = runtimeRef.current;
@@ -563,7 +567,7 @@ export function useFoldPlacedPane(options: {
     // The camera asked of the runtime: the frame it paints back settles when it shows this camera.
     requestRef.current = { rotation: viewRotationFor(request.view), pivot: meshPivot };
     runtime.setCamera(request.view, request.width, request.height, request.principal);
-  }, [paintCpu]);
+  }, [paintCpu, checkSettled]);
   useLayoutEffect(() => {
     pushRef.current = push;
   }, [push]);

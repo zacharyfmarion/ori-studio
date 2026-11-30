@@ -131,6 +131,18 @@ describe('FoldPane', () => {
     expect((gpu.markers as Record<string, string>)['data-fold-3d-drawer']).toBe('gpu');
   });
 
+  it('lays the layer’s face fills over the main-thread picture, as the GPU lays them over its own', () => {
+    const fills = [{ faces: [0, 2], color: [0.2, 0.4, 0.6] as const, mix: 0.5 }];
+    const material = { spatial: { ranges: [{}, {}, {}] } } as unknown as FoldPlacedLayer['mesh'];
+    const props = mount({ scene: null, layer: { ...cpuLayer({ scene: CPU_SCENE }), mesh: material, fills } });
+    const faces = (props.look as { faces?: ReadonlyMap<number, { tint?: readonly number[] }> }).faces!;
+    expect([...faces.keys()]).toEqual([0, 2]);
+    expect(faces.get(2)!.tint).toEqual([0.2, 0.4, 0.6, 0.5]);
+    // On the GPU drawer the fills are the runtime's: the pane's own look lays none.
+    const gpu = mount({ scene: null, layer: { ...cpuLayer(null, 'gpu'), mesh: material, fills } });
+    expect((gpu.look as { faces?: unknown }).faces).toBeUndefined();
+  });
+
   it('says 3D cannot be drawn here when the main-thread picture could not be built either', () => {
     const props = mount({ scene: null, layer: cpuLayer({ scene: null }) });
     expect(props.scene).toBeNull();

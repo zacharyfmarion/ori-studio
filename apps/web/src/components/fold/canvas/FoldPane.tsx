@@ -6,6 +6,7 @@ import type { FoldRevealGesture } from '../../../fold/canvas/useFoldReveal';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
 import { FoldPlacedPaper } from './FoldPlacedPaper';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
+import { foldPlacedCpuFaceInks } from '../../../fold/canvas/placed/foldPlacedCpuScene';
 import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
 import type { Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
 import { PoseLoading } from '../../paper/PoseLoading';
@@ -182,6 +183,11 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
   const cpuShown = useSyncExternalStore(cpu?.subscribe ?? NO_SUBSCRIBE, cpu?.shown ?? NO_SHOWN);
   const paintsCpu = cpu !== null && scene === null;
   const cpuScene = paintsCpu ? (cpuShown?.scene ?? null) : null;
+  // The layer's face fills (the other planes dimmed, a refusal's faces inked), laid over that picture as the GPU lays them.
+  const cpuFaces = useMemo(
+    () => (paintsCpu && placedLayer ? foldPlacedCpuFaceInks(placedLayer.fills, placedLayer.mesh) : undefined),
+    [paintsCpu, placedLayer]
+  );
   const cannot3d = !!placedLayer && (placedStatus === 'error' || (paintsCpu && cpuShown !== null && cpuShown.scene === null));
   const dx = offset?.x ?? 0;
   const dy = offset?.y ?? 0;
@@ -209,7 +215,7 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
       </>}
       scene={paintsCpu ? cpuScene : scene}
       // The painter reads the 3D figure's surface when none is named; a 3D state is always that surface, lit (D14).
-      look={paintsCpu ? { style, policy: PAPER_STYLE_POLICIES['folded-3d'] } : { style, policy: ink.policy ?? PAPER_STYLE_POLICIES['folded-3d'], faceAlpha: ink.faceAlpha, faces: ink.faces }}
+      look={paintsCpu ? { style, policy: PAPER_STYLE_POLICIES['folded-3d'], ...(cpuFaces ? { faces: cpuFaces } : {}) } :{ style, policy: ink.policy ?? PAPER_STYLE_POLICIES['folded-3d'], faceAlpha: ink.faceAlpha, faces: ink.faces }}
       modelToSvg={modelToSvg}
       creases={creases?.creases ?? null}
       fills={tint}

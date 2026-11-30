@@ -20,12 +20,14 @@
  * Pure: no React, no DOM, no worker.
  */
 import type { CameraUniforms } from '@treemaker/origami-simulator';
+import type { FoldedFaceInk } from '../../../cp-workspace/adapters/cpFoldedToScene';
 import type { ViewTransform } from '../../../cp-workspace/renderer/types';
 import type { OristudioCpFold3dTolerances, OristudioCpFolded3dRenderModel } from '../../../engine/oristudioCpTypes';
 import type { PaperItem, PaperScene, ScenePoint } from '../../../lib/paper/paperScene';
 import type { PaperStyle } from '../../../lib/paper/paperStyle';
 import { folded3dPaperScene } from '../../../paper3d/folded3dScene';
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
+import { resolveSpatialFaceTints, type SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 
 /**
  * Edit's kernel tolerances, `Fold3dTolerances::DEFAULT`: the bar Fold's 3D
@@ -130,6 +132,30 @@ export function sameFoldPlacedCpuPicture(a: FoldPlacedCpuInputs | null, b: FoldP
     a.orbit.orient === b.orbit.orient &&
     (a.pivotAt === b.pivotAt || (a.pivotAt !== null && b.pivotAt !== null && a.pivotAt[0] === b.pivotAt[0] && a.pivotAt[1] === b.pivotAt[1]))
   );
+}
+
+/**
+ * The 3D layer's face fills (`setFaceFills` on the GPU path: paper of other
+ * planes than the picks' dimmed, a refusal's faces inked) as the painter's
+ * per-face overrides on the main-thread picture. The scene's faces are the
+ * mesh's material faces (`PaperFaceItem.face`), the faces the fills name, and
+ * the painter mixes a face's lit paper toward its tint as the GPU does, so each
+ * face takes its fills' composite (`resolveSpatialFaceTints`). None on a skins
+ * mesh, whose scene's faces are the kernel's and which takes no fills on the
+ * GPU either.
+ */
+export function foldPlacedCpuFaceInks(
+  fills: SpatialFaceFills | null,
+  mesh: Folded3dMesh
+): ReadonlyMap<number, FoldedFaceInk> | undefined {
+  if (!mesh.spatial) return undefined;
+  const tints = resolveSpatialFaceTints(fills, mesh.spatial.ranges.length);
+  if (!tints) return undefined;
+  const faces = new Map<number, FoldedFaceInk>();
+  tints.forEach((tint, face) => {
+    if (tint) faces.set(face, { tint: [tint[0], tint[1], tint[2], tint[3]] });
+  });
+  return faces;
 }
 
 /** A device px of the frame `userView` draws, in the pane's user space. */
