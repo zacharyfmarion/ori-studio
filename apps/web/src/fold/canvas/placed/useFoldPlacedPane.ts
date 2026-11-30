@@ -20,6 +20,7 @@ import type { Folded3dMeshRuntime } from '../../../paper3d/useFolded3dMeshRuntim
 import type { RenderSettings } from '@treemaker/origami-simulator';
 import { simulatorDevicePixelRatio } from '../../../simulator/simulatorDevicePixelRatio';
 import { useWorkerGpuSupport } from '../../../simulator/workerGpuSupport';
+import { releaseSimulatorClient, retainSimulatorClient } from '../../../store/workspaceStore/simulatorRuntime';
 import { useFoldSessionState } from '../../session/useFoldSession';
 import { foldedDisplayOffset } from '../foldPaneScenes';
 import type { FoldStateView } from '../useFoldStateView';
@@ -58,7 +59,7 @@ import {
 } from './foldPlacedCpuScene';
 import { foldMeshPivot, foldPlacedMesh } from './foldPlacedMesh';
 import { foldPosedMesh } from './foldPlacedSpread';
-import { foldDefaultView, foldEyeDirection, foldRaisedHinge } from './foldPlacedViews';
+import { foldDefaultView, foldEyeDirection, foldOrbitTurnAt, foldRaisedHinge } from './foldPlacedViews';
 import { foldShownFrameMotion, foldShownKey, type FoldShownAt } from './foldShownFrames';
 import { registerFoldViewVerbs, type FoldViewVerbs } from './foldViewVerbs';
 import { useFoldPlacedSpread, type FoldPlacedSpread } from './useFoldPlacedSpread';
@@ -159,6 +160,13 @@ const reducedMotion = () =>
 
 const easeInOut = (t: number) => 0.5 - Math.cos(Math.PI * t) / 2;
 
+/** Where the camera is a fraction `progress` of the way from one orbit to another. */
+type OrbitPath = (from: FoldOrbitAngles, to: FoldOrbitAngles, progress: number) => FoldOrbitAngles;
+
+/** The view cube's snap: yaw, pitch and roll each eased the short way round. The orient is the caller's. */
+const snapPath: OrbitPath = (from, to, progress) =>
+  foldOrbitAnglesOfView(viewCubeSnapAt(foldOrbitView(from, IDENTITY), foldOrbitView(to, IDENTITY), progress));
+
 function paneDevice(frame: FoldPaneFrame, point: Vec3): [number, number] {
   const { origin, ex, ey } = frame.view;
   return [origin[0] + point[0] * ex[0] + point[1] * ey[0], origin[1] + point[0] * ex[1] + point[1] * ey[1]];
@@ -258,6 +266,19 @@ export function useFoldPlacedPane(options: {
   const [gpuFailed, setGpuFailed] = useState(false);
   const drawer: FoldPlacedDrawer = gpu === false || gpuFailed ? 'cpu' : gpu === true ? 'gpu' : null;
   const render = scene3d?.spatial.render ?? null;
+  // The worker the probe starts is the one the runtime draws in: held from the first 3D render until the
+  // pane goes flat or draws on its own canvas, so the probe letting go of it does not end it just before
+  // the runtime would start another.
+  const holdsWorker = on && drawer !== 'cpu';
+  useEffect(() => {
+    if (!holdsWorker) return;
+    try {
+      retainSimulatorClient();
+    } catch {
+      // No `Worker` here (jsdom, SSR): nothing to hold. The count was taken all the same, and is given back below.
+    }
+    return releaseSimulatorClient;
+  }, [holdsWorker]);
 
   // --- What the camera's frames read, outside React.
   const liveNow = { orient, pivot, defaultView, sequenceId, on, flatShown, drawer, mesh: spread.mesh, amount: spread.amount, render, style };
@@ -480,10 +501,11 @@ export function useFoldPlacedPane(options: {
   }, []);
 
   /**
-   * Turn from `from` to `to` over {@link FOLD_VIEW_TWEEN_MS}, the pivot easing
-   * from where `pivotFrom` says it is drawn to where `pivotTo` does, `step`
-   * told each frame's progress and `done` at the end; at once under reduced
-   * motion.
+   * Turn from `from` to `to` over {@link FOLD_VIEW_TWEEN_MS} along `path`
+   * (the view cube's snap into 3D and out, one turn about one axis for a
+   * model turned over or rotated), the pivot easing from where `pivotFrom`
+   * says it is drawn to where `pivotTo` does, `step` told each frame's
+   * progress and `done` at the end; at once under reduced motion.
    */
   const tween = useCallback(
     (
@@ -492,7 +514,8 @@ export function useFoldPlacedPane(options: {
       pivotFrom: PivotEnd | null,
       pivotTo: PivotEnd | null,
       step: (progress: number) => void,
-      done: () => void
+      done: () => void,
+      path: OrbitPath = snapPath
     ) => {
       stopTween();
       const frameAt = (progress: number) => {
@@ -503,8 +526,7 @@ export function useFoldPlacedPane(options: {
           const b = pivotDevice(frame, pivotTo);
           pivotAtRef.current = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
         } else pivotAtRef.current = null;
-        const orient = live.current.orient;
-        orbit.setView(viewCubeSnapAt(foldOrbitView(from, orient), foldOrbitView(to, orient), progress));
+        orbit.setView(foldOrbitView(path(from, to, progress), live.current.orient));
         step(progress);
       };
       if (reducedMotion()) {
@@ -625,7 +647,7 @@ export function useFoldPlacedPane(options: {
             // Turn over or Rotate: from the picture on screen, the pivot where it was drawn, to the orbit
             // kept relative to the new home camera, the pivot at its new place.
             turnToRef.current = change.orbit;
-            tween(change.turnFrom, change.orbit, { device: start }, { display: pivot.display }, () => undefined, endTurn);
+            tween(change.turnFrom, change.orbit, { device: start }, { display: pivot.display }, () => undefined, endTurn, foldOrbitTurnAt);
           } else {
             orbit.setView(foldOrbitView(change.orbit, orient));
             if (change.rebased) setFoldOrbit(sequenceId, change.orbit);

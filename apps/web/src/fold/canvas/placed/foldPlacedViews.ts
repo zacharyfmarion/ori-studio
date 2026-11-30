@@ -263,3 +263,43 @@ export function foldFollowingOrbit(
 export function foldPictureKeptOrbit(last: FoldOrbitAngles, lastHome: Mat3, nextHome: Mat3): FoldOrbitAngles {
   return foldOrbitAnglesOf(multiplyMat3(multiplyMat3(foldOrbitRotation(last), lastHome), transposeMat3(nextHome)));
 }
+
+/**
+ * Below this a turn is no turn (rounding alone reads a few 1e-8 rad off an
+ * identity), and within this of a half turn its axis is read from the diagonal.
+ */
+const TURN_EPSILON = 1e-6;
+const HALF_TURN_BAND = 1e-6;
+
+/** A rotation's axis and angle (`0 ≤ angle ≤ π`); a half turn's axis has its largest part positive. */
+function axisAngle(m: Mat3): { axis: Vec3; angle: number } | null {
+  const angle = Math.acos(Math.min(1, Math.max(-1, (m[0] + m[4] + m[8] - 1) / 2)));
+  if (angle < TURN_EPSILON) return null;
+  if (angle < Math.PI - HALF_TURN_BAND) {
+    const axis = normalize([m[7] - m[5], m[2] - m[6], m[3] - m[1]]);
+    return axis ? { axis, angle } : null;
+  }
+  // A half turn is 2·a·aᵀ − I: the axis from its largest diagonal entry and that entry's row.
+  const k = m[0] >= m[4] && m[0] >= m[8] ? 0 : m[4] >= m[8] ? 1 : 2;
+  const ak = Math.sqrt(Math.max(0, (m[4 * k]! + 1) / 2));
+  const part = (i: number) => (i === k ? ak : (m[3 * k + i]! + m[3 * i + k]!) / (4 * ak));
+  const axis = normalize([part(0), part(1), part(2)]);
+  return axis ? { axis, angle } : null;
+}
+
+/**
+ * The orbit a fraction `progress` of the way from `from` to `to` (both under
+ * the same home camera) as one turn about one axis, eased in and out: the
+ * camera's turn when Turn over or Rotate turns the model on a 3D state.
+ * Easing yaw, pitch and roll apart (the view cube's snap) would swing a
+ * model turned over through about a quarter more turn than the half turn it
+ * makes, so it would wobble rather than turn over. Exactly `to` at the end.
+ */
+export function foldOrbitTurnAt(from: FoldOrbitAngles, to: FoldOrbitAngles, progress: number): FoldOrbitAngles {
+  if (progress >= 1) return to;
+  const start = foldOrbitRotation(from);
+  const turn = axisAngle(multiplyMat3(foldOrbitRotation(to), transposeMat3(start)));
+  if (!turn) return from;
+  const t = 0.5 - Math.cos(Math.PI * Math.max(0, progress)) / 2;
+  return foldOrbitAnglesOf(multiplyMat3(rotationAbout(turn.axis, turn.angle * t), start));
+}

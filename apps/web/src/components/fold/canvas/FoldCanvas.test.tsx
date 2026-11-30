@@ -94,6 +94,38 @@ vi.mock("../../../fold/canvas/useFoldStateView", async (importOriginal) => {
   };
 });
 
+/** The 3D side's layer spread, said unavailable when a test says so (the skins fallback), the real hook answering. */
+const placedSpread = vi.hoisted(() => ({ status: null as null | "unavailable" }));
+vi.mock("../../../fold/canvas/placed/useFoldPlacedPane", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../fold/canvas/placed/useFoldPlacedPane")>();
+  return {
+    ...actual,
+    useFoldPlacedPane: (...args: Parameters<typeof actual.useFoldPlacedPane>) => {
+      const pane = actual.useFoldPlacedPane(...args);
+      return placedSpread.status ? { ...pane, spreadStatus: placedSpread.status } : pane;
+    },
+  };
+});
+
+/**
+ * The folded pane's layers drawn at a stand-in camera when a test asks: jsdom
+ * lays nothing out, so the real pane has no camera to draw them at.
+ */
+const paneLayers = vi.hoisted(() => ({ drawn: false }));
+vi.mock("../../../cp-workspace/surface/PaperPane", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../cp-workspace/surface/PaperPane")>();
+  const camera = { origin: [0, 0], ex: [1, 0], ey: [0, 1], widthBoost: 1 };
+  return {
+    ...actual,
+    PaperPane: (props: Parameters<typeof actual.PaperPane>[0]) => (
+      <>
+        <actual.PaperPane {...props} />
+        {paneLayers.drawn && props.layers?.(camera as never)}
+      </>
+    ),
+  };
+});
+
 /** The model each render hands the tool window, the real window rendering it. */
 const toolWindowModels = vi.hoisted(() => [] as unknown[]);
 vi.mock("../FoldToolWindow", async (importOriginal) => {
@@ -164,6 +196,8 @@ afterEach(() => {
   resetFoldToolFavorites();
   stateView.placed = false;
   reveal.enabled.length = 0;
+  placedSpread.status = null;
+  paneLayers.drawn = false;
 });
 
 describe("the Fold canvas on a 3D state", () => {
@@ -175,6 +209,17 @@ describe("the Fold canvas on a 3D state", () => {
     stateView.placed = true;
     mount();
     expect(reveal.enabled.at(-1)).toBe(false);
+  });
+
+  it("says a 3D state cannot spread when the skins fallback draws it (D17)", () => {
+    const readout = (canvas: HTMLElement) => canvas.textContent?.includes("Spread unavailable for this state") ?? false;
+    paneLayers.drawn = true;
+    stateView.placed = true;
+    expect(readout(mount())).toBe(false);
+    act(() => root?.unmount());
+    host?.remove();
+    placedSpread.status = "unavailable";
+    expect(readout(mount())).toBe(true);
   });
 });
 
