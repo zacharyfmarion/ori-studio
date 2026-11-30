@@ -16,15 +16,17 @@ import { planeFrame } from '../../paper3d/folded3dModelReader';
 import type { FoldPlaneFrame } from '../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene } from '../engine/foldEngineWire';
 import { foldKernelFrame, kernelDirectionToModel, kernelToModel } from './placed/foldPlacedCamera';
+import { FOLD_KERNEL_TOLERANCES } from './placed/foldPlacedCpuScene';
 
-/** Paper on the table: level within this of z = 0, sheet units (the sheet's longer side is 1). */
-const TABLE_DISTANCE = 1e-6;
-/** Level: the plane's up within this of ±z. */
-const TABLE_LEVEL = 1e-9;
-
-/** Whether a plane, in Fold's model frame, is the table's: level and at z = 0. */
+/**
+ * Whether a plane, in Fold's model frame (sheet units, the sheet's longer
+ * side 1), is the table's: level and at z = 0 within Edit's tolerances, as
+ * D12 puts paper on the table — its up within `angle_radians` of ±z, its
+ * origin within `distance_relative` of the sheet of z = 0.
+ */
 export function isTablePlane(frame: Pick<FoldPlaneFrame, 'origin' | 'up'>): boolean {
-  return 1 - Math.abs(frame.up[2]) <= TABLE_LEVEL && Math.abs(frame.origin[2]) <= TABLE_DISTANCE;
+  const { angle_radians: angle, distance_relative: distance } = FOLD_KERNEL_TOLERANCES;
+  return Math.hypot(frame.up[0], frame.up[1]) <= Math.sin(angle) && Math.abs(frame.origin[2]) <= distance;
 }
 
 /**
