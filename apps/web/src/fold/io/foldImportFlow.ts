@@ -378,6 +378,7 @@ export function createFoldImportFlow({
       op: landed.op,
       fingerprint: landed.fingerprint,
       summary: landed.summary,
+      ...(landed.rebase ? { rebase: landed.rebase } : {}),
       ...(where.empty && adopt ? { adopt } : {}),
       ...(batch === undefined ? {} : { batch }),
     });

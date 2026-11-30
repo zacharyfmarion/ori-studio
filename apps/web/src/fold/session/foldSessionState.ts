@@ -28,6 +28,7 @@ import {
 } from '../document/foldSequenceDocument';
 import { foldStepTree, pathTo } from '../document/foldStepTree';
 import type { FoldCompoundReport } from '../engine/foldEngineCompoundWire';
+import type { FoldRigidMotion, FoldSpatialFoldReport } from '../engine/foldEngineSpatialWire';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type {
   FoldAnalysis,
@@ -52,6 +53,13 @@ export interface FoldStateDetails {
   readonly report: FoldReport | null;
   /** What a compound fold of any family did, tagged by its family; absent for any other step. */
   readonly compound?: FoldCompoundReport;
+  /** What a 3D fold turned: the newest raised hinge the pane's default view tilts about. Absent for any other step. */
+  readonly spatial?: FoldSpatialFoldReport;
+  /**
+   * How the step moved the model frame when its plane came to the table
+   * (D5): the camera follows it. Absent for every other step.
+   */
+  readonly rebase?: FoldRigidMotion;
 }
 
 /**
@@ -60,11 +68,15 @@ export interface FoldStateDetails {
  * preview, a commit, or a step a compound family's own call landed — so a
  * compound fold of any family keeps its report wherever it landed.
  */
-export function foldStateDetailsOf(answer: Pick<FoldStepLanded, 'summary' | 'report' | 'compound'>): FoldStateDetails {
+export function foldStateDetailsOf(
+  answer: Pick<FoldStepLanded, 'summary' | 'report' | 'compound' | 'spatial' | 'rebase'>
+): FoldStateDetails {
   return {
     summary: answer.summary,
     report: answer.report,
     ...(answer.compound ? { compound: answer.compound } : {}),
+    ...(answer.spatial ? { spatial: answer.spatial } : {}),
+    ...(answer.rebase ? { rebase: answer.rebase } : {}),
   };
 }
 
@@ -82,6 +94,10 @@ export interface FoldSessionNode {
   readonly report: FoldReport | null;
   /** What a compound fold of any family did, once landed; absent for any other step. */
   readonly compound?: FoldCompoundReport;
+  /** What a 3D fold turned, once landed; absent for any other step. */
+  readonly spatial?: FoldSpatialFoldReport;
+  /** How the step re-based the model frame (D5), once landed; absent for every other step. */
+  readonly rebase?: FoldRigidMotion;
   /** Set when broken: the node that refused (null for the sheet) and the engine's code. */
   readonly refusal: FoldReplayRefusal | null;
 }
@@ -132,6 +148,8 @@ export type FoldPendingStep =
       readonly summary: FoldStateSummary;
       readonly report: FoldReport | null;
       readonly compound?: FoldCompoundReport;
+      readonly spatial?: FoldSpatialFoldReport;
+      readonly rebase?: FoldRigidMotion;
     }
   | {
       readonly status: 'refused';
@@ -260,6 +278,8 @@ function sessionNode(
     summary: known?.summary ?? null,
     report: known?.report ?? null,
     ...(known?.compound ? { compound: known.compound } : {}),
+    ...(known?.spatial ? { spatial: known.spatial } : {}),
+    ...(known?.rebase ? { rebase: known.rebase } : {}),
     refusal: replay.refusal,
   };
   return previous && sameNode(previous, node) ? previous : node;
@@ -274,6 +294,8 @@ function sameNode(a: FoldSessionNode, b: FoldSessionNode): boolean {
     a.summary === b.summary &&
     a.report === b.report &&
     a.compound === b.compound &&
+    a.spatial === b.spatial &&
+    a.rebase === b.rebase &&
     a.refusal?.at === b.refusal?.at &&
     a.refusal?.code === b.refusal?.code
   );
