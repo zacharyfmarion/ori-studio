@@ -1846,7 +1846,7 @@
       "flatCreasesTitle": "在纸上绘制平折痕：预折痕和已展开的折叠",
       "folded": "折叠后",
       "foldedLabel": "折叠后的形状。单击其中的点和折痕来确定折线；拖动以平移，滚动以缩放。",
-      "foldedLabel3d": "3D 折叠模型。拖动旋转，中键拖动平移，滚动缩放。",
+      "foldedLabel3d": "3D 折叠模型。拖动旋转，{{modifier}}+拖动或中键拖动平移，滚动缩放。",
       "spreadLayers": "错开层",
       "spreadLayersTitle": "像图解那样把折叠的层错开绘制，作用于本步及之后各步",
       "stepCreases": "本步折痕",

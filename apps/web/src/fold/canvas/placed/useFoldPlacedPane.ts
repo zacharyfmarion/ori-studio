@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { trackFoldViewOrbited } from '../../../analytics/trackFold';
 import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
+import type { PaperPanePictureHost, PaperPanePictureShown } from '../../../cp-workspace/surface/PaperPane';
 import type { CpSurfacePaperFrame } from '../../../cp-workspace/surface/useCpSurface';
 import type { UserBounds } from '../../../cp-workspace/renderer/camera';
 import type { Point } from '../../../lib/geometry';
@@ -87,15 +88,21 @@ export interface FoldPlacedPane {
   keepInViewKey: string | null;
   /** The pane's orbit mode (`cpSurfaceInput`): stable; on while 3D. */
   orbit: () => CpSurfaceOrbit | null;
-  /** The pane's canvas, for the hand-off back to 2D and the entry crossfade. Stable. */
+  /** The pane's canvas, read for Face this paper: where it is, and where the pointer was over it. Stable. */
   onCanvas: (canvas: HTMLCanvasElement | null) => void;
+  /**
+   * The flat picture moved (`PaperPane`'s `picture`): turned by the camera
+   * while a flat state is shown 3D (the hand-off back to 2D, a preview kept
+   * 3D), faded while a 3D state comes in. Stable.
+   */
+  picture: PaperPanePictureHost;
   /** A press on the pane: a camera still turning in or out settles where it was going. Stable. */
   settle: () => void;
   /** A drag is turning the model: the pane's overlays hide until it settles. */
   orbiting: boolean;
-  /** The view cube's binding, while a 3D state is drawn on a wide pane; null otherwise. */
+  /** The view cube's binding, while the pane is 3D on a wide pane; null otherwise. */
   cube: OrbitViewCubeBinding | null;
-  /** The 3D view verbs while a 3D state is drawn (the ⋯ menu's rows, the keys); null otherwise. */
+  /** The 3D view verbs while the pane is 3D (the ⋯ menu's rows, the keys); null otherwise. */
   verbs: FoldViewVerbs | null;
 }
 
@@ -154,14 +161,16 @@ export function useFoldPlacedPane(options: {
   const placed = view.placed === true;
   const flatShown = view.flatShown === true;
   const placedShown = view.placedShown === true;
+  const pictureless = view.pictureless === true;
   const steps = useFoldSessionState((snapshot) => snapshot.sequence?.steps ?? null);
   const nodes = useFoldSessionState((snapshot) => snapshot.nodes);
 
   // 3D until the flat state's own picture is in: the last 3D picture stays up meanwhile.
+  // Not for a step that can have no picture: none is coming, and the pane shows none.
   const scene3d = useLastPresent(view.placedScene ?? null);
   const [held, setHeld] = useState(placed);
   if (placed && !held) setHeld(true);
-  else if (!placed && held && (flatShown || scene3d === null)) setHeld(false);
+  else if (!placed && held && (flatShown || pictureless || scene3d === null)) setHeld(false);
   const on = placed || held;
 
   const flipped = view.summary?.view.flipped ?? false;
@@ -204,6 +213,10 @@ export function useFoldPlacedPane(options: {
   const pivotAtRef = useRef<readonly [number, number] | null>(null);
   /** The pivot a flat state is turned about: eased back to the top view, or kept 3D by a preview. */
   const warpRef = useRef<FoldPlacedPivot | null>(null);
+  /** The flat picture's opacity while it fades out over the 3D one coming in; null when it does not fade. */
+  const fadeRef = useRef<number | null>(null);
+  /** What shows the pane's drawn picture moved (`PaperPane`'s `picture`), while the pane is mounted. */
+  const showRef = useRef<((shown: PaperPanePictureShown | null) => void) | null>(null);
   const surfaceRef = useRef<HTMLCanvasElement | null>(null);
   const bitmapRef = useRef<HTMLCanvasElement | null>(null);
   const drawnRef = useRef<CameraUniforms | null>(null);
@@ -240,17 +253,27 @@ export function useFoldPlacedPane(options: {
   // the simulator's worker is started only for a 3D state, never for flat folding.
   const runtimeRef = useRef<FoldPlacedRuntime | null>(null);
 
-  /** Draw at the camera now: the 3D layer, and the flat painter's picture turned. */
+  /**
+   * Draw at the camera now: the 3D layer, and the flat painter's picture —
+   * turned by the camera (a flat state while 3D), faded (the way into 3D), or
+   * as drawn. The pane moves a copy of its picture; its canvas never moves.
+   */
   const push = useCallback(() => {
     const frame = frameRef.current;
     if (!frame) return;
     const orbitView = orbitViewRef.current;
     const warp = warpRef.current;
-    const surface = surfaceRef.current;
-    if (warp && surface) {
-      surface.style.transformOrigin = '0 0';
-      surface.style.transform = foldHomographyCss(foldFlatHomography(frame, warp, orbitView, pivotAtRef.current), frame.viewport.dpr);
-    }
+    const fade = fadeRef.current;
+    showRef.current?.(
+      warp || fade !== null
+        ? {
+            transform: warp
+              ? foldHomographyCss(foldFlatHomography(frame, warp, orbitView, pivotAtRef.current), frame.viewport.dpr)
+              : 'none',
+            opacity: fade ?? 1,
+          }
+        : null
+    );
     const { pivot: meshPivot, on: is3d, flatShown: flat } = live.current;
     const runtime = runtimeRef.current;
     if (runtime && is3d && !flat && meshPivot) {
@@ -285,12 +308,15 @@ export function useFoldPlacedPane(options: {
 
   const clearWarp = useCallback(() => {
     warpRef.current = null;
-    const surface = surfaceRef.current;
-    if (surface) {
-      surface.style.transform = '';
-      surface.style.transformOrigin = '';
-    }
-  }, []);
+    push();
+  }, [push]);
+  const setFade = useCallback(
+    (opacity: number | null) => {
+      fadeRef.current = opacity;
+      push();
+    },
+    [push]
+  );
 
   const stopTween = useCallback(() => {
     if (tweenRef.current !== null) cancelAnimationFrame(tweenRef.current);
@@ -349,11 +375,10 @@ export function useFoldPlacedPane(options: {
   const endEntry = useCallback(() => {
     setPhase('placed');
     pivotAtRef.current = null;
-    const surface = surfaceRef.current;
-    if (surface) surface.style.opacity = '';
+    setFade(null);
     setFading(false);
     setFoldOrbit(live.current.sequenceId, foldOrbitAnglesOfView(orbit.view()));
-  }, [orbit, setPhase]);
+  }, [orbit, setPhase, setFade]);
 
   const endLeave = useCallback(() => {
     setPhase('flat');
@@ -381,9 +406,11 @@ export function useFoldPlacedPane(options: {
   const shownKey = foldShownKey(shown);
   useLayoutEffect(() => {
     const { next, change } = foldPaneSwitch(last.current, {
+      sequence: sequenceId,
       on,
       flatShown,
       placedShown,
+      pictureless,
       shown,
       shownKey,
       home,
@@ -401,11 +428,11 @@ export function useFoldPlacedPane(options: {
       case 'enter': {
         // The kept orbit, or the state's default view the first time the sequence is 3D.
         setFoldOrbit(sequenceId, change.to);
+        if (warpRef.current) warpRef.current = null;
         setPhase('entering');
         setFading(change.crossfade);
-        const surface = surfaceRef.current;
         tween(change.from, change.to, change.pivotFrom, change.pivotFrom ? (pivot?.display ?? null) : null, (progress) => {
-          if (surface && change.crossfade) surface.style.opacity = String(1 - progress);
+          if (change.crossfade) setFade(1 - progress);
         }, endEntry);
         return;
       }
@@ -422,8 +449,7 @@ export function useFoldPlacedPane(options: {
       case 'leave': {
         stopTween();
         setFading(false);
-        const surface = surfaceRef.current;
-        if (surface) surface.style.opacity = '';
+        fadeRef.current = null;
         setPhase('leaving');
         warpRef.current = change.warp;
         tween(change.from, FOLD_TOP_VIEW, change.pivotFrom, change.warp.display, () => undefined, endLeave);
@@ -432,7 +458,7 @@ export function useFoldPlacedPane(options: {
       case 'flat':
         stopTween();
         setFading(false);
-        if (surfaceRef.current) surfaceRef.current.style.opacity = '';
+        fadeRef.current = null;
         endLeave();
         return;
     }
@@ -440,6 +466,7 @@ export function useFoldPlacedPane(options: {
     on,
     flatShown,
     placedShown,
+    pictureless,
     shown,
     shownKey,
     home,
@@ -454,6 +481,7 @@ export function useFoldPlacedPane(options: {
     nodes,
     settle,
     clearWarp,
+    setFade,
     push,
     stopTween,
     tween,
@@ -502,7 +530,7 @@ export function useFoldPlacedPane(options: {
     [orbitInput]
   );
 
-  // --- The pane's canvas: the hand-off's turn, the crossfade, and where the pointer last was over it.
+  // --- The pane's canvas, read only: where it is, and where the pointer last was over it.
   const trackPointer = useCallback((event: PointerEvent) => {
     pointerRef.current = { x: event.clientX, y: event.clientY };
   }, []);
@@ -515,6 +543,7 @@ export function useFoldPlacedPane(options: {
     [trackPointer]
   );
 
+  // Every frame the pane draws, 3D or flat: the camera the 3D layer and the moved flat picture follow.
   const onFrame = useCallback(
     (frame: CpSurfacePaperFrame) => {
       frameRef.current = { view: frame.view, viewport: frame.viewport };
@@ -522,17 +551,29 @@ export function useFoldPlacedPane(options: {
     },
     [push]
   );
+  const picture = useMemo<PaperPanePictureHost>(
+    () => ({
+      onFrame,
+      bind: (show) => {
+        showRef.current = show;
+        push();
+      },
+    }),
+    [onFrame, push]
+  );
   // A new mesh or pivot draws at the camera the pane already has.
   useEffect(() => {
     push();
   }, [push, pivot, built, flatShown, drawn3d]);
 
-  // --- The view verbs: the ⋯ menu's rows and the keys.
+  // --- The view verbs: the ⋯ menu's rows and the keys. While the pane is 3D, a flat state a preview keeps 3D included.
+  const viewing3d = on && (phase === 'entering' || phase === 'placed');
   const facePaper = useCallback((): boolean => {
     const mesh = built?.mesh;
     const drawn = drawnRef.current;
     const surface = surfaceRef.current;
-    if (!built || !mesh?.spatial || !drawn || !surface || !scene3d) return false;
+    // A flat state shown while 3D has no mesh of its own to face.
+    if (live.current.flatShown || !built || !mesh?.spatial || !drawn || !surface || !scene3d) return false;
     const box = surface.getBoundingClientRect();
     const client = pointerRef.current ?? { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     const at = foldPointerInDrawnFrame(client, box, drawn);
@@ -550,7 +591,7 @@ export function useFoldPlacedPane(options: {
   }, [built, scene3d, home, orbit]);
   const verbs = useMemo<FoldViewVerbs | null>(
     () =>
-      drawn3d
+      viewing3d
         ? {
             topView: () => {
               orbit.lookFrom([0, 1, 0]);
@@ -563,7 +604,7 @@ export function useFoldPlacedPane(options: {
             facePaper,
           }
         : null,
-    [drawn3d, orbit, facePaper]
+    [viewing3d, orbit, facePaper]
   );
   useEffect(() => (verbs ? registerFoldViewVerbs(verbs) : undefined), [verbs]);
 
@@ -598,9 +639,10 @@ export function useFoldPlacedPane(options: {
     keepInViewKey: drawn3d && placedShown ? `placed:${shownKey}` : null,
     orbit: orbitMode,
     onCanvas,
+    picture,
     settle,
     orbiting,
-    cube: drawn3d && !phone ? orbit.cube : null,
+    cube: viewing3d && !phone ? orbit.cube : null,
     verbs,
   };
 }

@@ -1986,7 +1986,7 @@
       "flatCreasesTitle": "Dibujar los pliegues planos sobre el papel: premarcados y pliegues deshechos",
       "folded": "Plegado",
       "foldedLabel": "La forma plegada. Haz clic en sus puntos y pliegues para situar un pliegue; arrastra para desplazar, desplázate para hacer zoom.",
-      "foldedLabel3d": "El modelo plegado en 3D. Arrastra para girarlo, arrastra con el botón central para desplazarlo y desplázate para hacer zoom.",
+      "foldedLabel3d": "El modelo plegado en 3D. Arrastra para girarlo, arrastra con {{modifier}} o con el botón central para desplazarlo y desplázate para hacer zoom.",
       "spreadLayers": "Separar capas",
       "spreadLayersTitle": "Separa las capas plegadas, como las dibuja un diagrama, en este paso y los siguientes",
       "stepCreases": "Pliegues del paso",

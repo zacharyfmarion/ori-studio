@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FoldPlainOp, FoldStep } from '../../document/foldSequenceDocument';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import { applyMat3, rotationAbout, type Vec3 } from './foldPlacedCamera';
-import { isFrameMotionIdentity, type FoldFrameMotion } from './foldPlacedViews';
+import { foldFrameMotionOf, isFrameMotionIdentity, type FoldFrameMotion } from './foldPlacedViews';
 import { foldShownFrameMotion, foldShownKey } from './foldShownFrames';
 
 const op: FoldPlainOp = {
@@ -33,7 +33,10 @@ describe('foldShownFrameMotion: how the frame moved between two states the pane 
   it('composes the steps’ re-bases, a return undoing those between it and its target', () => {
     const x: Vec3 = [0.3, 0.6, 0.1];
     const down = foldShownFrameMotion(steps, rebaseOf, { cursor: 's1', preview: null }, { cursor: 's2', preview: null });
-    expect(apply(down, x)).toEqual(apply({ r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] }, apply(down, x)));
+    // Down the tree from s1 to s2: s2's own re-base, x_s2 = r · x_s1 + t.
+    expect(isFrameMotionIdentity(down)).toBe(false);
+    const turned = applyMat3(foldFrameMotionOf(REBASE).r, x);
+    apply(down, x).forEach((v, i) => expect(v).toBeCloseTo(turned[i]! + REBASE.t[i]!, 12));
     // From the re-based flat step to the return, which lands in s1's frame.
     const back = foldShownFrameMotion(steps, rebaseOf, { cursor: 's2', preview: null }, { cursor: 's3', preview: null });
     apply(back, apply(down, x)).forEach((v, i) => expect(v).toBeCloseTo(x[i]!, 12));

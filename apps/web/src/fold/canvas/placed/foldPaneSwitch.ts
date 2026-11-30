@@ -16,7 +16,11 @@
  *   orbit the re-base leaves (`foldFollowingOrbit`) to the top view, the flat
  *   picture turned about the last 3D pivot carried into the new frame, so
  *   the paper that stayed holds its place at the switch. At the top view
- *   with no re-base there is nothing to ease (`flat`).
+ *   with no re-base there is nothing to ease (`flat`), nor to a step with no
+ *   picture (broken, locked), which shows none.
+ * - **Another sequence** (a file opened over the last): its first 3D state is
+ *   entered from the top view, as any sequence's first is; nothing of the
+ *   last sequence's camera or frame carries over.
  *
  * Pure: no React, no DOM.
  */
@@ -36,6 +40,10 @@ export interface FoldSwitchPivot {
 /** What the switch remembers of the state it last settled on. */
 export interface FoldPaneLast {
   placed: boolean;
+  /** The sequence it belongs to: nothing of one sequence's camera carries into another's. */
+  sequence: string;
+  /** It had no picture (a broken or locked step): nothing flat to crossfade from. */
+  blank: boolean;
   shown: FoldShownAt;
   shownKey: string;
   homeKey: string;
@@ -45,12 +53,16 @@ export interface FoldPaneLast {
 }
 
 export interface FoldSwitchInput {
+  /** The sequence shown (`FoldPaneLast.sequence`). */
+  sequence: string;
   /** The pane is 3D now. */
   on: boolean;
   /** The state shown is flat and its own scene is in. */
   flatShown: boolean;
   /** The state shown is 3D and its own scene is in. */
   placedShown: boolean;
+  /** The step shown can have no picture (broken, locked): there is no scene to wait for. */
+  pictureless: boolean;
   shown: FoldShownAt;
   shownKey: string;
   home: Mat3;
@@ -109,12 +121,28 @@ const isTop = (angles: FoldOrbitAngles) => Math.abs(angles.yaw) + Math.abs(angle
 export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput): { next: FoldPaneLast | null; change: FoldSwitch } {
   const record = (pivot: FoldSwitchPivot | null): FoldPaneLast => ({
     placed: input.on,
+    sequence: input.sequence,
+    blank: input.pictureless,
     shown: input.shown,
     shownKey: input.shownKey,
     homeKey: input.homeKey,
     home: input.home,
     pivot,
   });
+
+  if (last && last.sequence !== input.sequence) {
+    // Another sequence (a file opened over this one): its first 3D state is entered as the
+    // first of a sequence is, from the top view; nothing of the last one's frame carries over.
+    if (input.on) {
+      if (!input.placedShown || !input.pivot) return { next: null, change: { kind: 'none' } };
+      return {
+        next: record(input.pivot),
+        change: { kind: 'enter', from: FOLD_TOP_VIEW, to: input.stored ?? input.defaultView, crossfade: !last.placed && !last.blank, pivotFrom: null },
+      };
+    }
+    return { next: record(null), change: last.placed ? { kind: 'flat' } : { kind: 'none' } };
+  }
+
   const same = last !== null && last.shownKey === input.shownKey && last.placed === input.on && last.homeKey === input.homeKey;
 
   if (input.on && (!last || !last.placed)) {
@@ -129,7 +157,7 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
         : null;
     return {
       next: record(input.pivot),
-      change: { kind: 'enter', from: start, to: input.stored ?? input.defaultView, crossfade: last !== null, pivotFrom },
+      change: { kind: 'enter', from: start, to: input.stored ?? input.defaultView, crossfade: last !== null && !last.blank, pivotFrom },
     };
   }
   if (!last) return { next: record(null), change: { kind: 'none' } };
@@ -144,6 +172,8 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
   if (!input.on) {
     // Flat to flat: the flat painter's alone.
     if (!last.placed) return { next: record(null), change: { kind: 'none' } };
+    // A step with no picture: no scene is coming, and nothing to turn; the pane shows none.
+    if (input.pictureless) return { next: record(null), change: { kind: 'flat' } };
     // Back to 2D once the flat state's own scene is in.
     if (!input.flatShown) return { next: null, change: { kind: 'none' } };
     const motion = input.motion(last.shown);

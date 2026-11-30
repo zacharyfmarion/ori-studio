@@ -1986,7 +1986,7 @@
       "flatCreasesTitle": "Dessiner les plis à plat sur le papier : prépliages et plis défaits",
       "folded": "Plié",
       "foldedLabel": "La forme pliée. Cliquez sur ses points et ses plis pour situer un pliage ; faites glisser pour vous déplacer, défilez pour zoomer.",
-      "foldedLabel3d": "Le modèle plié en 3D. Faites glisser pour le tourner, glissez avec le bouton central pour le déplacer, faites défiler pour zoomer.",
+      "foldedLabel3d": "Le modèle plié en 3D. Faites glisser pour le tourner, glissez avec {{modifier}} ou avec le bouton central pour le déplacer, faites défiler pour zoomer.",
       "spreadLayers": "Écarter les couches",
       "spreadLayersTitle": "Écarte les couches pliées, comme un diagramme les dessine, à cette étape et aux suivantes",
       "stepCreases": "Plis de l’étape",

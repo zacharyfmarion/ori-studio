@@ -15,7 +15,7 @@ import type { CpOverlayView } from '../../../cp-workspace/CreasePatternWebglCanv
 import type { FoldedSceneInk } from '../../../cp-workspace/adapters/cpFoldedToScene';
 import type { UserBounds } from '../../../cp-workspace/renderer/camera';
 import type { FillGeometry } from '../../../cp-workspace/renderer/types';
-import { PaperPane } from '../../../cp-workspace/surface/PaperPane';
+import { PaperPane, type PaperPanePictureHost } from '../../../cp-workspace/surface/PaperPane';
 import type { CpSurfaceControls, CpSurfaceInset } from '../../../cp-workspace/surface/useCpSurface';
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import type { PaperStyle } from '../../../lib/paper/paperStyle';
@@ -99,13 +99,16 @@ export interface FoldPaneProps {
   /**
    * The folded pane's 3D side (`useFoldPlacedPane`): the 3D paper as the
    * pane's external layer while a 3D state is drawn, the pane's orbit mode,
-   * its canvas for the hand-off back to 2D, and the chrome over it (the view
-   * cube). Fixed at mount whether there is one: only the folded pane has it.
+   * its canvas to read the pointer over, the flat picture moved (turned in
+   * the hand-off back to 2D, faded on the way in), and the chrome over it
+   * (the view cube). Fixed at mount whether there is one: only the folded
+   * pane has it.
    */
   placed?: {
     layer: FoldPlacedLayer | null;
     orbit: () => CpSurfaceOrbit | null;
     onCanvas: (canvas: HTMLCanvasElement | null) => void;
+    picture: PaperPanePictureHost;
     chrome?: ReactNode;
   };
 }
@@ -178,7 +181,7 @@ export const FoldPane = forwardRef<CpSurfaceControls, FoldPaneProps>(function Fo
       gesture={revealGesture}
       blocked={blocked}
       externalPaper={externalPaper}
-      {...(placed ? { orbit: placed.orbit, onCanvas: placed.onCanvas } : {})}
+      {...(placed ? { orbit: placed.orbit, onCanvas: placed.onCanvas, picture: placed.picture } : {})}
       hitTest={(point, radii) => paper.canPick() ? surface.hitTest(point, radii) : null}
       status={<>
         {(blocked || (placedLayer && placedStatus === 'loading')) && <PoseLoading />}

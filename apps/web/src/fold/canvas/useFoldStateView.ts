@@ -92,6 +92,11 @@ export interface FoldStateView {
   /** The state shown is 3D and its own scene is in (`placedScene` is not a stand-in). */
   placedShown?: boolean;
   /**
+   * The step on screen can have no picture (broken, locked): the folded pane
+   * shows none, flat or 3D, rather than the last picture it had.
+   */
+  pictureless?: boolean;
+  /**
    * Which state is shown, for the camera: the step on screen's id (null for
    * the sheet), or a sequence tool's preview, folded from it.
    */
@@ -131,6 +136,9 @@ export function foldMarksAt(sequence: FoldSequenceDocument | null, cursorId: str
 
 /** Whether the step on screen will have a picture once it loads: it is landing, or landed. */
 const loading = (cursor: FoldSessionNode) => cursor.status !== 'broken' && cursor.status !== 'locked';
+
+/** A landed preview's summary is all the predicate asks of it: it has no path to read. */
+const NOT_LANDING = { holdsAngle: false, landing: false } as const;
 
 /**
  * The picture to show: the step on screen's own once it is in; while it
@@ -203,19 +211,21 @@ export function useFoldStateView(): FoldStateView {
   const picking = useFoldPickPreparation(flatSceneOf(scene), landmarks, points);
   const index = picking.prepared?.index ?? null;
 
-  // 3D or flat: the one predicate, asked of the state shown; while it loads, of its path.
+  // 3D or flat: the one predicate, asked of the state shown; while it lands, of its path.
   const pathHoldsAngle = useMemo(
     () => (sequence && cursorId !== null ? foldPathHoldsAngle(pathTo(foldStepTree(sequence.steps), cursorId)) : false),
     [sequence, cursorId]
   );
-  const shownPlaced = foldShowsPlaced(returned?.summary ?? cursor.summary, pathHoldsAngle);
+  const landing = loading(cursor);
+  const shownPlaced = foldShowsPlaced(returned?.summary ?? cursor.summary, { holdsAngle: pathHoldsAngle, landing });
   // A preview that went 3D stays 3D until the tool commits or is cancelled: the
-  // tool in hand, from the step on screen, while it has a step in flight.
+  // tool in hand, from the step on screen, while it has a step in flight. Only
+  // the landed preview sets it, never the step on screen it is folded from.
   const [latch, setLatch] = useState(FOLD_PLACED_UNLATCHED);
   const previewing = pending.status === 'idle' ? null : `${cursorId ?? ''}|${tool}`;
-  const latched = foldPlacedLatch(latch, shownPlaced, previewing);
+  const latched = foldPlacedLatch(latch, returned !== null && foldShowsPlaced(returned.summary, NOT_LANDING), previewing);
   if (latched.latch !== latch) setLatch(latched.latch);
-  const placed = latched.placed;
+  const placed = shownPlaced || latched.held;
   const placedScene = useKept(picture && isPlacedFoldScene(picture.scene) ? picture.scene : null, placed);
   const shown = useMemo<FoldShownStep>(
     () => ({
@@ -242,6 +252,7 @@ export function useFoldStateView(): FoldStateView {
     placedScene,
     flatShown: fresh !== null && !isPlacedFoldScene(fresh.scene),
     placedShown: fresh !== null && isPlacedFoldScene(fresh.scene),
+    pictureless: returned === null && !landing,
     shown,
   };
 }

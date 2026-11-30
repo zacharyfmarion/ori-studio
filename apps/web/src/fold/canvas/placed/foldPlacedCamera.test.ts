@@ -8,6 +8,7 @@ import {
   type CameraUniforms,
 } from '@treemaker/origami-simulator';
 import { toSimBasis } from '../../../paper3d/folded3dMesh';
+import { drawnCamera } from '../../../simulator/simulatorSession';
 import { FOLDED_3D_SILHOUETTE_FACTOR } from '../../../paper3d/folded3dFrame';
 import { FOLD_USER_PER_UNIT } from '../foldCanvasGeometry';
 import {
@@ -251,6 +252,29 @@ describe('foldPointerInDrawnFrame', () => {
     expect(foldPointerInDrawnFrame({ x: 100, y: 50 }, box, { width: 600, height: 400 })).toEqual({ x: 0, y: 0 });
     expect(foldPointerInDrawnFrame({ x: 550, y: 350 }, box, { width: 900, height: 600 })).toEqual({ x: 900, y: 600 });
     expect(foldPointerInDrawnFrame({ x: 1, y: 1 }, { ...box, width: 0 }, { width: 10, height: 10 })).toBeNull();
+  });
+
+  it('finds the vertex under the pointer in a clamped frame, drawn with the principal point the worker scales (`drawnCamera`)', () => {
+    const h = foldHomeRotation({ flipped: false, rotation: 0.4 });
+    const orient = foldHomeOrient(h, kernel);
+    const pivot = foldPlacedPivot(kernel, h, CENTROID, RADIUS);
+    // Asked for 1800 × 1000 device px off centre; the shared buffer drew 1100 × 611.
+    const frame = frameOf(1.4, [700, 380], 0, { width: 1800, height: 1000, dpr: 2 });
+    const box = { left: 40, top: 70, width: 900, height: 500 };
+    for (const angles of [FOLD_TOP_VIEW, { yaw: 0.7, pitch: -0.65, roll: 0.2 }]) {
+      const request = foldPlacedCamera(frame, pivot, foldOrbitView(angles, orient));
+      const asked = workerCamera(request);
+      const drawn = drawnCamera({ view: request.view, center: [0, 0, 0], radius: RADIUS, width: request.width, height: request.height, principal: request.principal }, 1100, 611);
+      for (const m of [...TABLE.slice(0, 3), CENTROID_MODEL]) {
+        // Where the pane shows the vertex: the asked camera's device px, in CSS px over the box.
+        const [ax, ay] = project(asked, simVertex(m));
+        const client = { x: box.left + ax / frame.viewport.dpr, y: box.top + ay / frame.viewport.dpr };
+        const [dx, dy] = project(drawn, simVertex(m));
+        const at = foldPointerInDrawnFrame(client, box, drawn)!;
+        expect(Math.abs(at.x - dx)).toBeLessThan(1e-3);
+        expect(Math.abs(at.y - dy)).toBeLessThan(1e-3);
+      }
+    }
   });
 });
 

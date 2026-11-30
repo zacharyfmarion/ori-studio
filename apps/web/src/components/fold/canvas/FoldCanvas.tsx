@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import type { CpSurfaceControls } from '../../../cp-workspace/surface/useCpSurface';
 import { ToolOptionLayer } from '../../../cp-workspace/toolOptions/ToolOptionLayer';
 import type { CpToolOptionWindow } from '../../../cp-workspace/toolOptions/toolOptionWindow';
-import { altModifierLabel } from '../../../lib/platform';
+import { altModifierLabel, primaryModifierLabel } from '../../../lib/platform';
 import { useFoldPaperStyle } from '../../../fold/sequence/useFoldPaperStyle';
 import { useIsCoarsePointerSurface } from '../../../platform/pointerSurface';
 import { useIsPhoneLayout } from '../../../platform/phoneLayout';
@@ -76,6 +76,7 @@ import { useFoldStepSpread, useFoldStepSpreadShown } from '../../../fold/sequenc
 import { useFoldPlacedPane } from '../../../fold/canvas/placed/useFoldPlacedPane';
 import { foldViewActions } from '../../../fold/canvas/placed/foldViewVerbs';
 import { SimulatorViewCube } from '../../../paper3d/orbit/viewCube/SimulatorViewCube';
+import { FoldViewCubeCorner } from './FoldViewCubeCorner';
 import styles from './FoldCanvas.module.css';
 
 /** No feedback over a pane: an order being chosen, or the model turning under a drag. */
@@ -123,7 +124,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const orderScene = importChoice ? (importPreview?.status === 'ready' ? importPreview.scene : importChoice.displayed ?? null) : resolvingOrder ? preview.landed?.scene ?? null : null;
   const inspection = useFoldOrderInspection(importChoice ? `import:${importChoice.opened.import}` : resolvingOrder ? preview.orderResolution?.key ?? null : null, orderScene);
   const importSpread = useFoldImportOrderUi((s) => s.spread);
-  const reveal = useFoldReveal(view.cursorId, stepSpread, !picking && !resolvingOrder && preview.action === null && preview.analysis === null);
+  // Adjust spread's drag is unavailable on a 3D state, where a plain drag turns the model (plan §2, D9, D17).
+  const reveal = useFoldReveal(view.cursorId, stepSpread, !picking && !resolvingOrder && preview.action === null && preview.analysis === null && view.placed !== true);
   const shownSpread = importChoice && view.cursorId === null ? importSpread : resolvingOrder ? stepSpread : restingSpread(reveal.shown, preview, picking);
   const paneSpread = useFoldPaneSpread(view, shownSpread, shownSpread ? foldedPreviewScene(preview, orderScene) : null);
   const { verbs, queued } = useFoldCanvasVerbs(session, tools, view, preview, paneSpread.index);
@@ -393,7 +395,12 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
                 layer: placed.layer,
                 orbit: placed.orbit,
                 onCanvas: placed.onCanvas,
-                chrome: placed.cube && <SimulatorViewCube {...placed.cube} placement="bottom-left" />,
+                picture: placed.picture,
+                chrome: placed.cube && (
+                  <FoldViewCubeCorner>
+                    <SimulatorViewCube {...placed.cube} placement="bottom-left" />
+                  </FoldViewCubeCorner>
+                ),
               }}
               layers={placed.orbiting ? undefined : (camera) => (
                 <>
@@ -422,7 +429,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
                 placed.placed
                   ? t(
                       'panels:fold.canvas.foldedLabel3d',
-                      'The folded model in 3D. Drag to turn it, middle-drag to pan, scroll to zoom.'
+                      'The folded model in 3D. Drag to turn it, {{modifier}}-drag or middle-drag to pan, scroll to zoom.',
+                      { modifier: primaryModifierLabel() }
                     )
                   : t(
                       'panels:fold.canvas.foldedLabel',

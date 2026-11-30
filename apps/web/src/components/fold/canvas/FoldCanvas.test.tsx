@@ -68,6 +68,32 @@ vi.mock("../../../fold/session/useFoldSession", () => ({
   useFoldStateQuery: () => null,
 }));
 
+/** Whether each render offers Adjust spread's drag (`useFoldReveal`'s `enabled`), the real hook answering. */
+const reveal = vi.hoisted(() => ({ enabled: [] as boolean[] }));
+vi.mock("../../../fold/canvas/useFoldReveal", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../fold/canvas/useFoldReveal")>();
+  return {
+    ...actual,
+    useFoldReveal: (...args: Parameters<typeof actual.useFoldReveal>) => {
+      reveal.enabled.push(args[2]);
+      return actual.useFoldReveal(...args);
+    },
+  };
+});
+
+/** The state view as the session gives it, made 3D when a test says so (the predicate's answer). */
+const stateView = vi.hoisted(() => ({ placed: false }));
+vi.mock("../../../fold/canvas/useFoldStateView", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../fold/canvas/useFoldStateView")>();
+  return {
+    ...actual,
+    useFoldStateView: () => {
+      const view = actual.useFoldStateView();
+      return stateView.placed ? { ...view, placed: true } : view;
+    },
+  };
+});
+
 /** The model each render hands the tool window, the real window rendering it. */
 const toolWindowModels = vi.hoisted(() => [] as unknown[]);
 vi.mock("../FoldToolWindow", async (importOriginal) => {
@@ -136,6 +162,20 @@ afterEach(() => {
   // The switches are the view's, shared with the step strip: put them back.
   resetFoldPaneDisplay();
   resetFoldToolFavorites();
+  stateView.placed = false;
+  reveal.enabled.length = 0;
+});
+
+describe("the Fold canvas on a 3D state", () => {
+  it("offers Adjust spread's drag on a flat state and never on a 3D one, where a plain drag turns the model (D9, D17)", () => {
+    mount();
+    expect(reveal.enabled.at(-1)).toBe(true);
+    act(() => root?.unmount());
+    host?.remove();
+    stateView.placed = true;
+    mount();
+    expect(reveal.enabled.at(-1)).toBe(false);
+  });
 });
 
 describe("the Fold canvas", () => {

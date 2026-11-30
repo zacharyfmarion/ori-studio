@@ -3,9 +3,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
+import type { PaperPanePictureShown } from '../../../cp-workspace/surface/PaperPane';
+import type { FoldPlainOp, FoldReturnOp, FoldStep } from '../../document/foldSequenceDocument';
+import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene, FoldStateSummary } from '../../engine/foldEngineWire';
 import type { FoldStateView } from '../useFoldStateView';
 import { foldOrbitOf, resetFoldOrbits, setFoldOrbit } from './foldOrbitStore';
+import { FOLD_TOP_VIEW, rotationAbout } from './foldPlacedCamera';
+import { foldDefaultView, foldEyeDirection } from './foldPlacedViews';
 import { foldViewVerbs } from './foldViewVerbs';
 import { useFoldPlacedPane, type FoldPlacedPane } from './useFoldPlacedPane';
 
@@ -17,9 +22,17 @@ import { useFoldPlacedPane, type FoldPlacedPane } from './useFoldPlacedPane';
  * arithmetic is tested beside them.
  */
 
+/** The session as the hook reads it: the steps, and each landed step's re-base. */
+const session = vi.hoisted(() => ({
+  snapshot: { sequence: null as { steps: unknown[] } | null, nodes: new Map<string, { rebase?: unknown }>() },
+}));
 vi.mock('../../session/useFoldSession', () => ({
-  useFoldSessionState: (select: (snapshot: { sequence: null; nodes: Map<string, never> }) => unknown) =>
-    select({ sequence: null, nodes: new Map<string, never>() }),
+  useFoldSessionState: (select: (snapshot: typeof session.snapshot) => unknown) => select(session.snapshot),
+}));
+const analytics = vi.hoisted(() => ({ orbited: vi.fn() }));
+vi.mock('../../../analytics/trackFold', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../analytics/trackFold')>()),
+  trackFoldViewOrbited: analytics.orbited,
 }));
 const kernel = { scale: 400, linear: [1, 0, 0, 0, -1, 0, 0, 0, 1], offset: [-200, 200, 0] };
 vi.mock('./foldPlacedMesh', async (importOriginal) => ({
@@ -49,6 +62,8 @@ afterEach(() => {
   act(() => root?.unmount());
   container?.remove();
   resetFoldOrbits();
+  session.snapshot = { sequence: null, nodes: new Map() };
+  analytics.orbited.mockClear();
 });
 
 const summary = (spatial: boolean): FoldStateSummary =>
@@ -86,18 +101,77 @@ function view(cursor: string | null, state: 'flat' | '3d'): FoldStateView {
   };
 }
 
-function render(initial: { view: FoldStateView; flat: PaperScene | null; phone?: boolean }) {
+interface ProbeProps {
+  view: FoldStateView;
+  flat: PaperScene | null;
+  phone?: boolean;
+  sequence?: string;
+}
+
+function render(initial: ProbeProps) {
   const result: { current: FoldPlacedPane | null } = { current: null };
-  function Probe(props: { view: FoldStateView; flat: PaperScene | null; phone?: boolean }) {
-    const pane = useFoldPlacedPane({ view: props.view, sequenceId: 'fold-test', style: DEFAULT_PAPER_STYLE, flatScene: props.flat, phone: props.phone ?? false });
+  function Probe(props: ProbeProps) {
+    const pane = useFoldPlacedPane({
+      view: props.view,
+      sequenceId: props.sequence ?? 'fold-test',
+      style: DEFAULT_PAPER_STYLE,
+      flatScene: props.flat,
+      phone: props.phone ?? false,
+    });
     useLayoutEffect(() => {
       result.current = pane;
     });
     return null;
   }
-  const rerender = (props: { view: FoldStateView; flat: PaperScene | null; phone?: boolean }) => act(() => root?.render(<Probe {...props} />));
+  const rerender = (props: ProbeProps) => act(() => root?.render(<Probe {...props} />));
   rerender(initial);
   return { result, rerender };
+}
+
+/** A 2D frame of the pane: 800 × 600 CSS px at 2 device px each, the sheet 500 device px across. */
+const FRAME = {
+  view: { origin: [400, 300] as [number, number], ex: [500, 0] as [number, number], ey: [0, -500] as [number, number] },
+  userView: { origin: [0, 0] as [number, number], ex: [1, 0] as [number, number], ey: [0, 1] as [number, number] },
+  viewport: { width: 800, height: 600, dpr: 2 },
+  widthPx: 1,
+};
+
+/** A mouse sample at a point of the pane, primary button, no modifier: a press the orbit takes. */
+const at = (x: number, y: number) =>
+  ({ pointerId: 1, pointerType: 'mouse', button: 0, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, clientX: x, clientY: y, currentTarget: null }) as unknown as PointerEvent;
+
+/** How far the eye at `angles` is from looking at the step face on (1: face on, −1: from behind). */
+const faceOn = (angles: { yaw: number; pitch: number; roll: number } | null) => {
+  const eye = foldEyeDirection(angles!);
+  const top = foldEyeDirection(FOLD_TOP_VIEW);
+  return eye[0] * top[0] + eye[1] * top[1] + eye[2] * top[2];
+};
+
+/** s1 raises the right half; s2 lays the rest flat against it, the frame re-based onto it (D5). */
+const book: FoldPlainOp = {
+  kind: 'valley',
+  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  moving: [0.75, 0.5],
+  seed: { scope: 'all' },
+  landing: { kind: 'outer' },
+};
+const STEPS: FoldStep[] = [
+  { id: 's1', parent: null, op: { ...book, angle: 90, on: [0.75, 0.5] } },
+  { id: 's2', parent: 's1', op: { ...book, line: { via: 'crease', at: [0.5, 0.5] }, angle: 180, on: [0.25, 0.5], up: 'front' } },
+];
+const REBASE: FoldRigidMotion = (() => {
+  const r = rotationAbout([0, 1, 0], -Math.PI / 2);
+  return { r: [[r[0], r[1], r[2]], [r[3], r[4], r[5]], [r[6], r[7], r[8]]], t: [0.5, 0, 0.5] };
+})();
+
+/** What the pane was told to show of its drawn picture, in order. */
+function pictureShows(pane: FoldPlacedPane) {
+  const shows: (PaperPanePictureShown | null)[] = [];
+  act(() => {
+    pane.picture.bind((shown) => shows.push(shown));
+    pane.picture.onFrame(FRAME);
+  });
+  return shows;
 }
 
 describe('useFoldPlacedPane', () => {
@@ -196,5 +270,138 @@ describe('useFoldPlacedPane', () => {
     expect(result.current!.layer).not.toBeNull();
     rerender({ view: view('s2', 'flat'), flat: flatPaper });
     expect(result.current!.placed).toBe(false);
+  });
+
+  it('shows no picture for a broken step after a 3D one: no 3D model, no cube, no view verbs', () => {
+    const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+    const broken: FoldStateView = {
+      ...view('s2', 'flat'),
+      summary: null,
+      placed: false,
+      placedScene: null,
+      flatShown: false,
+      placedShown: false,
+      pictureless: true,
+    };
+    rerender({ view: broken, flat: null });
+    expect(result.current).toMatchObject({ placed: false, layer: null, cube: null, verbs: null, paperScene: null });
+    expect(foldViewVerbs()).toBeNull();
+    // Out of it into 3D again: nothing flat was shown to fade from.
+    rerender({ view: view('s1', '3d'), flat: null });
+    expect(result.current!.layer).not.toBeNull();
+  });
+
+  it('enters another sequence’s first 3D state at its own default view, not the last sequence’s orbit (a file opened over it)', () => {
+    const orbitA = { yaw: 1.2, pitch: -0.4, roll: 0 };
+    setFoldOrbit('fold-test', orbitA);
+    const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+    expect(foldOrbitOf('fold-test')).toEqual(orbitA);
+    rerender({ view: view('s1', '3d'), flat: null, sequence: 'fold-other' });
+    const expected = foldDefaultView({ axis: [0, 1, 0], seen: [-1, 0, 0] });
+    const other = foldOrbitOf('fold-other');
+    expect(other).not.toBeNull();
+    (['yaw', 'pitch', 'roll'] as const).forEach((key) => expect(other![key]).toBeCloseTo(expected[key], 9));
+    // The first sequence's orbit is its own still.
+    expect(foldOrbitOf('fold-test')).toEqual(orbitA);
+    expect(result.current!.layer).not.toBeNull();
+  });
+
+  it('turns a flat state a preview keeps 3D by moving a copy of the picture, never the canvas presses land on', () => {
+    const canvas = document.createElement('canvas');
+    const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+    act(() => result.current!.onCanvas(canvas));
+    const shows = pictureShows(result.current!);
+    const returnOp: FoldReturnOp = { kind: 'unfold-to', target: null, source: { path: 'p', state: 'a', targetState: 'b' } };
+    const kept: FoldStateView = { ...view('s1', 'flat'), placed: true, shown: { cursor: 's1', preview: { op: returnOp, rebase: null }, report: null } };
+    rerender({ view: kept, flat: flatPaper });
+    expect(result.current!.placed).toBe(true);
+    expect(result.current!.paperScene).toBe(flatPaper);
+    expect(shows.at(-1)?.transform).toMatch(/^matrix3d\(/);
+    expect(canvas.style.transform).toBe('');
+    expect(canvas.style.opacity).toBe('');
+    // The pane is 3D: its cube and its views stay.
+    expect(result.current!.cube).not.toBeNull();
+    expect(result.current!.verbs).not.toBeNull();
+    // The tool lets go: back to 2D, the picture as drawn.
+    rerender({ view: view('s1', '3d'), flat: null });
+    rerender({ view: view('s2', 'flat'), flat: flatPaper });
+    expect(shows.at(-1)).toBeNull();
+  });
+
+  describe('the orbit mode (D9), the views and the analytics', () => {
+    it('turns the model on a drag past the slop, the overlays hidden until it settles, and counts one orbit a drag', () => {
+      const { result } = render({ view: view('s1', '3d'), flat: null });
+      const orbit = result.current!.orbit()!;
+      const before = foldOrbitOf('fold-test');
+      act(() => {
+        expect(orbit.down(at(100, 100))).toBe(true);
+      });
+      act(() => {
+        orbit.move(at(102, 101));
+      });
+      // Inside the 4 px slop nothing has turned: the overlays stay.
+      expect(result.current!.orbiting).toBe(false);
+      act(() => {
+        orbit.move(at(160, 130));
+      });
+      expect(result.current!.orbiting).toBe(true);
+      act(() => {
+        orbit.move(at(220, 160));
+      });
+      act(() => {
+        expect(orbit.up(at(220, 160))).toBe('turned');
+      });
+      expect(result.current!.orbiting).toBe(false);
+      expect(analytics.orbited).toHaveBeenCalledTimes(1);
+      expect(foldOrbitOf('fold-test')).not.toEqual(before);
+      // A click inside the slop is the pane's pick: nothing turns, nothing is counted.
+      act(() => {
+        orbit.down(at(50, 50));
+        orbit.move(at(51, 51));
+      });
+      act(() => {
+        expect(orbit.up(at(51, 51))).toBe('click');
+      });
+      expect(result.current!.orbiting).toBe(false);
+      expect(analytics.orbited).toHaveBeenCalledTimes(1);
+    });
+
+    it('Top view looks at the step face on, and Reset view turns to the state’s default view', () => {
+      const { result } = render({ view: view('s1', '3d'), flat: null });
+      const defaultView = foldOrbitOf('fold-test')!;
+      expect(faceOn(defaultView)).toBeLessThan(0.9);
+      act(() => {
+        expect(result.current!.verbs!.topView()).toBe(true);
+      });
+      expect(faceOn(foldOrbitOf('fold-test'))).toBeCloseTo(1, 9);
+      act(() => {
+        expect(result.current!.verbs!.resetView()).toBe(true);
+      });
+      const reset = foldOrbitOf('fold-test')!;
+      (['yaw', 'pitch', 'roll'] as const).forEach((key) => expect(reset[key]).toBeCloseTo(defaultView[key], 9));
+    });
+
+    it('follows the re-base the session holds for a step when it goes back to 2D: the flat picture eases from where the re-base leaves it', () => {
+      session.snapshot = { sequence: { steps: STEPS }, nodes: new Map([['s2', { rebase: REBASE }]]) };
+      // The top view kept: with no re-base there would be nothing to ease.
+      setFoldOrbit('fold-test', FOLD_TOP_VIEW);
+      const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+      const shows = pictureShows(result.current!);
+      rerender({ view: view('s2', 'flat'), flat: flatPaper });
+      expect(shows.some((shown) => shown !== null && /^matrix3d\(/.test(shown.transform))).toBe(true);
+      // Eased to the top view, the flat painter carries on with the picture as drawn.
+      expect(shows.at(-1)).toBeNull();
+      expect(result.current!.placed).toBe(false);
+    });
+
+    it('hands over at once at the top view when the session holds no re-base between the steps', () => {
+      session.snapshot = { sequence: { steps: STEPS }, nodes: new Map() };
+      setFoldOrbit('fold-test', FOLD_TOP_VIEW);
+      const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+      const shows = pictureShows(result.current!);
+      rerender({ view: view('s2', 'flat'), flat: flatPaper });
+      expect(shows.every((shown) => shown === null)).toBe(true);
+      expect(result.current!.placed).toBe(false);
+    });
   });
 });

@@ -1986,7 +1986,7 @@
       "flatCreasesTitle": "Desenhar os vincos planos no papel: pré-vincos e dobras desfeitas",
       "folded": "Dobrado",
       "foldedLabel": "A forma dobrada. Clique em seus pontos e vincos para posicionar uma dobra; arraste para mover, role para dar zoom.",
-      "foldedLabel3d": "O modelo dobrado em 3D. Arraste para girá-lo, arraste com o botão do meio para movê-lo, role para dar zoom.",
+      "foldedLabel3d": "O modelo dobrado em 3D. Arraste para girá-lo, arraste com {{modifier}} ou com o botão do meio para movê-lo, role para dar zoom.",
       "spreadLayers": "Separar camadas",
       "spreadLayersTitle": "Separa as camadas dobradas, como um diagrama as desenha, neste passo e nos seguintes",
       "stepCreases": "Vincos do passo",
