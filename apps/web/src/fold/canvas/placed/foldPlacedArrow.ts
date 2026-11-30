@@ -5,30 +5,33 @@
  * projection, where the flat layer (`FoldActionLayer`) draws it in the flat
  * frame.
  *
- * - **A full fold on a 3D state** (the pane shows the state it folds from):
- *   the engine pictures the fold in its plane (`FoldActed.spatial`), so the
- *   arrow is the flat one, from the grip on the moving paper to where the
- *   fold puts it, bulging away from the plane's paper — computed in the
- *   plane's frame and drawn where the picture draws that plane.
- * - **A fold short of flat** (the pane shows its posed result, from a flat
- *   state or a 3D one): from where the grip lay on the plane to where the
- *   result draws it, turned about the fold's axis
- *   (`FoldSpatialFoldReport.pivot`, `axis`) as far as the picture is posed.
- *   Its ends are those two points as the pane draws them; between them it is
- *   the diagram's arc on screen, bulging away from the hinge as the grip's
- *   path does. The grip's path itself would vanish: the default view looks
- *   along the hinge of the fold just raised, which sees that path edge on.
+ * The arrow is the fold's picture's (`FoldActed`): from the grip on the moving
+ * paper to where a full fold puts it, bulging away from the plane's paper,
+ * computed in the frame of the plane's pick index — on a 3D state the
+ * plane's own (the engine pictures the fold in it, `FoldActed.spatial`), on a
+ * flat state its scene frame — and drawn where the picture on screen draws
+ * that plane:
  *
- * A plane's arc is drawn as the circle through its start, middle and end on
- * screen, the way the diagram's arc crosses a change of frame
- * (`arcSamplePoints`); seen edge on it has none, and no arrow is drawn.
+ * - **a full fold on a 3D state**: the picture is the state the fold is made
+ *   on, and the index places its plane on it (`FoldPickIndexPlane.toPane`);
+ * - **a fold short of flat**: the picture is its posed result, from a flat
+ *   state or a 3D one, whose paper that stayed is where it was, so the plane
+ *   is placed through the posed frame's camera (`foldPosedPlace`). The arrow
+ *   is the one the step's diagram draws on its parent, as for a full fold;
+ *   the words say where it stops ("Stop at 90°"). The grip's own path would
+ *   not do: the default view looks along the hinge of the fold just raised,
+ *   which sees that path nearly edge on and along its chord.
+ *
+ * The plane's arc is drawn as the circle through its start, middle and end
+ * on screen, the way the diagram's arc crosses a change of frame
+ * (`arcSamplePoints`); a plane seen edge on has none, and no arrow is drawn.
  *
  * Pure: no React, no store, no engine.
  */
 import { convexHull, type Point } from '../../../lib/geometry';
 import { arcSamplePoints, arcThroughPoints, foldArrowArc, type DiagramArc } from '../../../lib/stepDiagram/stepDiagramGeometry';
 import type { FoldDirection, FoldPaperSide } from '../../document/foldSequenceDocument';
-import type { FoldPlaneSeen, FoldSpatialFoldReport } from '../../engine/foldEngineSpatialWire';
+import type { FoldPlaneSeen } from '../../engine/foldEngineSpatialWire';
 import type { FoldActed, FoldActionGeometry } from '../../engine/foldEngineWire';
 import type { FoldPickIndex } from '../foldPicking';
 import type { Vec3 } from './foldPlacedCamera';
@@ -59,6 +62,9 @@ export interface FoldPlacedArrowPicture {
   direction: FoldDirection;
 }
 
+/** Where the picture on screen draws a point of a pick index's scene frame; null behind the eye. */
+export type FoldPlaneToPane = (point: Point) => Point | null;
+
 /**
  * The letter of a fold as the eye reads it: a picture in a plane is seen
  * from a side of its reference face (`spatial.seen`), and the eye saw
@@ -70,114 +76,56 @@ export function foldSeenDirection(action: FoldShownAction, seen: FoldPaperSide |
   return direction === 'valley' ? 'mountain' : 'valley';
 }
 
-/** The arc through three points as the pane draws them; null behind the eye or edge on. */
-function drawnArc(points: readonly (Point | null)[]): DiagramArc | null {
-  const [a, b, c] = points;
-  return a && b && c ? arcThroughPoints([a.x, a.y], [b.x, b.y], [c.x, c.y]) : null;
-}
-
-/** The hull of points as the pane draws them. */
-function drawnHull(points: readonly Point[], place: (point: Point) => Point | null): Point[] {
-  return convexHull(points.flatMap((point) => {
-    const at = place(point);
-    return at ? [at] : [];
-  }));
-}
-
-/** The paper of an index's scene, every cell's corners. */
-const paperOf = (index: FoldPickIndex): Point[] => index.subfaces.flatMap((cell) => cell.polygon);
-
 /**
- * A full fold's arrow on a 3D state: `action` pictured in its plane, `index`
- * that plane's pick index (whose scene frame is the plane's and whose
- * `toPane` places it on the picture), and `seen` the side of the picked
- * paper the eye saw at the first pick, which the arrow's head reads. Null
- * when the picture has no grip, or is of another plane than the index's.
+ * The fold's arrow on the plane of `index` (the pick index the tools read:
+ * on a 3D state the plane's, on a flat one the state's), drawn where `place`
+ * puts that index's scene frame on the picture — by default the index's own
+ * placement on a 3D state's picture. `seen` is the side of the picked paper
+ * the eye saw at the first pick, which the head reads. Null without a grip,
+ * for a picture of another plane than the index's, or with nowhere to place
+ * the plane.
  */
-export function foldPlacedPlaneArrow(action: FoldShownAction, index: FoldPickIndex, seen: FoldPaperSide | null): FoldPlacedArrowPicture | null {
+export function foldPlacedPlaneArrow(
+  action: FoldShownAction,
+  index: FoldPickIndex,
+  seen: FoldPaperSide | null,
+  place: FoldPlaneToPane | null = index.placed?.toPane ?? null
+): FoldPlacedArrowPicture | null {
   const { grip, spatial } = action;
-  const toPane = index.placed?.toPane;
-  if (!grip || !spatial || !toPane || index.placed?.plane !== spatial.plane) return null;
+  if (!grip || !place) return null;
+  // A plane picture is of the index's plane; a flat state's, of a flat index.
+  if (spatial ? index.placed?.plane !== spatial.plane : index.placed !== undefined) return null;
   // The answer is seen from a side of the plane: a point [x, y] of it is the plane's [−x, y] when that side turns it over.
-  const inPlane = (point: Point): [number, number] => [spatial.flipped ? -point.x : point.x, point.y];
-  const paper = paperOf(index);
+  const inFrame = (point: Point): [number, number] => [spatial?.flipped ? -point.x : point.x, point.y];
+  const paper = index.subfaces.flatMap((cell) => cell.polygon);
   const hull = convexHull(paper);
   const centre: [number, number] = hull.length
     ? [hull.reduce((sum, p) => sum + p.x, 0) / hull.length, hull.reduce((sum, p) => sum + p.y, 0) / hull.length]
-    : inPlane(grip.at);
-  const arc = foldArrowArc(inPlane(grip.at), inPlane(grip.image), centre);
-  const out = arc ? drawnArc(arcSamplePoints(arc).map(([x, y]) => toPane({ x, y }))) : null;
+    : inFrame(grip.at);
+  const arc = foldArrowArc(inFrame(grip.at), inFrame(grip.image), centre);
+  const drawn = arc ? arcSamplePoints(arc).map(([x, y]) => place({ x, y })) : [];
+  const [a, b, c] = drawn;
+  const out = a && b && c ? arcThroughPoints([a.x, a.y], [b.x, b.y], [c.x, c.y]) : null;
   if (!out) return null;
-  return { out, outline: drawnHull(paper, toPane), direction: foldSeenDirection(action, seen) };
-}
-
-/** `point` turned by `degrees` about the line through `pivot` along the unit `axis`, right-handed (Rodrigues). */
-function turned(point: Vec3, pivot: Vec3, axis: Vec3, degrees: number): Vec3 {
-  const t = (degrees * Math.PI) / 180;
-  const c = Math.cos(t);
-  const s = Math.sin(t);
-  const p: Vec3 = [point[0] - pivot[0], point[1] - pivot[1], point[2] - pivot[2]];
-  const d = axis[0] * p[0] + axis[1] * p[1] + axis[2] * p[2];
-  const x: Vec3 = [axis[1] * p[2] - axis[2] * p[1], axis[2] * p[0] - axis[0] * p[2], axis[0] * p[1] - axis[1] * p[0]];
-  return [
-    pivot[0] + p[0] * c + x[0] * s + axis[0] * d * (1 - c),
-    pivot[1] + p[1] * c + x[1] * s + axis[1] * d * (1 - c),
-    pivot[2] + p[2] * c + x[2] * s + axis[2] * d * (1 - c),
-  ];
-}
-
-/** The point of the line through `pivot` along the unit `axis` nearest `point`. */
-function footOn(point: Vec3, pivot: Vec3, axis: Vec3): Vec3 {
-  const d = (point[0] - pivot[0]) * axis[0] + (point[1] - pivot[1]) * axis[1] + (point[2] - pivot[2]) * axis[2];
-  return [pivot[0] + axis[0] * d, pivot[1] + axis[1] * d, pivot[2] + axis[2] * d];
-}
-
-/** How far a 3D fold turned its moving paper about its axis, degrees: a hinge it moved, from its angle before to after. */
-export function foldReportTurn(report: FoldSpatialFoldReport): number | null {
-  const hinge = report.hinges.find((each) => each.to !== each.from);
-  return hinge ? Math.abs(hinge.to - hinge.from) * 1e-7 : null;
+  const outline = convexHull(paper.flatMap((point) => {
+    const at = place(point);
+    return at ? [at] : [];
+  }));
+  return { out, outline, direction: foldSeenDirection(action, seen) };
 }
 
 /**
- * A fold short of flat, on its posed result: from where the grip lay on the
- * plane to that point turned `turn` degrees about `report`'s axis, through
- * `project` (the posed frame's, model frame to the pane's). `index` is the
- * pick index of the plane the fold happens in — on a flat state the state's
- * own, whose scene frame `toModel` reads — whose paper the arrow is inked
- * over; `direction` the letter as the eye reads it. Null without a grip, or
- * with a plane picture of another plane than the index's.
+ * Where a posed result draws a point of the index's scene frame, through
+ * `project` (the posed frame's camera, model frame to the pane's): on a 3D
+ * state the plane's frame, as the fold's picture names it; on a flat state
+ * its scene frame on the table. The paper that stayed is where it was, so
+ * the plane is where the result draws it.
  */
-export function foldPosedArrow(input: {
-  action: FoldShownAction;
-  index: FoldPickIndex;
-  report: FoldSpatialFoldReport;
-  turn: number;
-  project: (model: Vec3) => Point | null;
-  direction: FoldDirection;
-}): FoldPlacedArrowPicture | null {
-  const { action, index, report, turn, project, direction } = input;
-  const { grip, spatial } = action;
-  if (!grip) return null;
-  // The action's frame in the model frame: the plane's (seen from a side of it), or a flat state's scene frame on the table.
-  let model: (point: Point) => Vec3;
-  if (spatial) {
-    if (index.placed && index.placed.plane !== spatial.plane) return null;
-    model = (point) => foldPlanePoint(spatial.frame, [spatial.flipped ? -point.x : point.x, point.y]);
-  } else {
-    model = (point) => {
-      const at = index.toModel(point);
-      return [at.x, at.y, 0];
-    };
-  }
-  // The index's scene frame: a 3D state's is the plane's, unflipped; a flat state's its own.
-  const paperModel = (point: Point): Vec3 => (spatial ? foldPlanePoint(spatial.frame, [point.x, point.y]) : model(point));
-  const start = model(grip.at);
-  const from = project(start);
-  const to = project(turned(start, report.pivot, report.axis, turn));
-  // Bulging away from the hinge as the grip's path does, but as the diagram draws an arrow, on screen: the
-  // default view looks along the hinge, where the path itself is seen edge on.
-  const foot = project(footOn(start, report.pivot, report.axis));
-  const out = from && to && foot ? foldArrowArc([from.x, from.y], [to.x, to.y], [foot.x, foot.y]) : null;
-  if (!out) return null;
-  return { out, outline: drawnHull(paperOf(index), (point) => project(paperModel(point))), direction };
+export function foldPosedPlace(action: FoldShownAction, index: FoldPickIndex, project: (model: Vec3) => Point | null): FoldPlaneToPane {
+  const { spatial } = action;
+  if (spatial) return (point) => project(foldPlanePoint(spatial.frame, [point.x, point.y]));
+  return (point) => {
+    const model = index.toModel(point);
+    return project([model.x, model.y, 0]);
+  };
 }

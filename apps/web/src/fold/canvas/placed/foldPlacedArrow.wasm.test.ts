@@ -4,8 +4,8 @@ import type { FoldPlainOp } from '../../document/foldSequenceDocument';
 import { isPlacedFoldScene } from '../../engine/foldEngineWire';
 import { convexHull, type Point } from '../../../lib/geometry';
 import { foldPickIndex } from '../foldPicking';
-import { foldPlacedPlaneArrow, foldPosedArrow, foldReportTurn, foldSeenDirection, foldShownAction } from './foldPlacedArrow';
-import { foldPlacedModelProjector } from './foldPlacedMap';
+import { foldPlacedPlaneArrow, foldPosedPlace, foldSeenDirection, foldShownAction } from './foldPlacedArrow';
+import { foldPlacedModelProjector, foldPlanePoint } from './foldPlacedMap';
 import {
   RAISE,
   SQUARE,
@@ -29,8 +29,9 @@ import {
  * - a full fold on the table, seen in perspective, has the flat arrow of its
  *   plane picture, drawn on that plane where the picture draws it, its head
  *   read on the side the eye saw;
- * - a fold short of flat, on its posed result, follows its grip from where it
- *   lay to where the result draws that paper.
+ * - a fold short of flat, on its posed result, has the same arrow on its
+ *   plane, placed where the result draws the paper that stayed — in full
+ *   view at the default view, which looks along the hinge just raised.
  *
  * Skipped when the bridge has not been built; CI builds it first.
  */
@@ -85,6 +86,30 @@ describe.skipIf(!available)('the fold’s arrow on a 3D picture', () => {
     }
   });
 
+  it('draws a fold whose picture is seen turned over where its grip and image lie on the plane', async () => {
+    // The bottom half folded up over the top, then the right half raised: on the table the folded-up layer shows
+    // its back. A fold named by a point of that layer is pictured from its front, which faces away from the plane's up.
+    const foldUp: FoldPlainOp = { ...TABLE_VALLEY, line: { via: 'free', through: [[0, 0.5], [1, 0.5]] }, moving: [0.5, 0.25] };
+    delete (foldUp as { on?: unknown }).on;
+    const raiseBoth: FoldPlainOp = { ...RAISE, line: { via: 'free', through: [[0.5, 0.5], [0.5, 1]] }, moving: [0.75, 0.75], on: [0.75, 0.75] };
+    const r = await raised([foldUp], raiseBoth);
+    const quarter: FoldPlainOp = { ...TABLE_VALLEY, line: { via: 'free', through: [[0.25, 0.5], [0.25, 1]] }, moving: [0.1, 0.75], on: [0.1, 0.3] };
+    const action = foldShownAction(landed(r.e.calls.action(r.state, quarter)));
+    const spatial = action.spatial!;
+    expect(spatial.flipped).toBe(true);
+    const grip = action.grip!;
+    const map = r.mapAt(r.defaultView);
+    expect(spatial.plane).toBe(planeOfPoint(map, [0.2, 0.7]));
+    const arrow = foldPlacedPlaneArrow(action, picking(r, map).index(spatial.plane)!, spatial.seen)!;
+    const [start, , end] = arcSamplePoints(arrow.out);
+    // Read back on the plane, its ends are the picture's grip and image turned back over: [x, y] is the plane's [−x, y].
+    expect(near(map.toPlane(spatial.frame, point(start))!, { x: -grip.at.x, y: grip.at.y }, 1e-9)).toBe(true);
+    expect(near(map.toPlane(spatial.frame, point(end))!, { x: -grip.image.x, y: grip.image.y }, 1e-9)).toBe(true);
+    // So the grip lies on the paper that moves, left of x = ¼, and its image on the paper that stays.
+    expect(map.paperAt(point(start))!.sheet[0]).toBeLessThan(0.25);
+    expect(map.paperAt(point(end))!.sheet[0]).toBeGreaterThan(0.25);
+  });
+
   it('reads the arrow’s head on the side the eye saw, and draws none for another plane’s index', async () => {
     const r = await raised();
     const action = foldShownAction(landed(r.e.calls.action(r.state, TABLE_VALLEY)));
@@ -103,7 +128,7 @@ describe.skipIf(!available)('the fold’s arrow on a 3D picture', () => {
     expect(foldPlacedPlaneArrow(flat, index, seen)).toBeNull();
   });
 
-  it('follows a fold short of flat on its posed result: from where the grip lay to where the result draws that paper', async () => {
+  it('draws a fold short of flat on its posed result: its plane’s arrow, where the result draws that plane', async () => {
     // The fixture's raise is that fold, made on the flat sheet: the posed result is its state.
     const r = await raised();
     const sheet = landed(r.e.calls.sheet(SQUARE)).state;
@@ -113,33 +138,50 @@ describe.skipIf(!available)('the fold’s arrow on a 3D picture', () => {
     const action = foldShownAction(landed(r.e.calls.action(sheet, RAISE)));
     // On flat paper the picture is the flat state's, in its scene frame.
     expect(action.spatial).toBeUndefined();
-    const step = landed(r.e.calls.step(sheet, RAISE));
-    const report = step.spatial!;
-    const turn = foldReportTurn(report)!;
-    expect(turn).toBeCloseTo(90, 6);
+    const grip = action.grip!;
+    // The default view looks along the raised hinge: the arrow on the table is still in full view there.
     for (const angles of [r.defaultView, lookingFrom([-0.5, -1, 0.6])]) {
-      const drawn = r.drawnAt(angles);
-      const project = foldPlacedModelProjector(drawn, r.built);
-      const arrow = foldPosedArrow({ action, index, report, turn, project, direction: action.direction })!;
+      const map = r.mapAt(angles);
+      const project = foldPlacedModelProjector(r.drawnAt(angles), r.built);
+      const arrow = foldPlacedPlaneArrow(action, index, null, foldPosedPlace(action, index, project))!;
       expect(arrow).not.toBeNull();
       const [start, , end] = arcSamplePoints(arrow.out);
-      const grip = index.toModel(action.grip!.at);
-      // It starts where the grip lay on the table, in space...
-      expect(near(point(start), project([grip.x, grip.y, 0])!, 1e-9)).toBe(true);
-      // ...and ends where the posed result draws the grip's paper (the sheet is unfolded: its sheet point is the model point).
-      expect(near(point(end), r.mapAt(angles).sheet([grip.x, grip.y])!, 1e-5)).toBe(true);
+      // From the grip where it lay on the table, to where a full fold would put it on the paper that stayed.
+      const at = index.toModel(grip.at);
+      const image = index.toModel(grip.image);
+      expect(near(point(start), project([at.x, at.y, 0])!, 1e-9)).toBe(true);
+      expect(near(point(end), project([image.x, image.y, 0])!, 1e-9)).toBe(true);
+      // That paper stayed: the posed result draws its sheet point there (the sheet is unfolded, sheet point = model point).
+      expect(near(point(end), map.sheet([image.x, image.y])!, 1e-5)).toBe(true);
+      // Drawn long enough to read: a fair share of the sheet's width as the picture draws it.
+      const width = Math.hypot(map.sheet([0.6, 0.5])!.x - map.sheet([1, 0.5])!.x, map.sheet([0.6, 0.5])!.y - map.sheet([1, 0.5])!.y);
+      expect(Math.hypot(end[0] - start[0], end[1] - start[1])).toBeGreaterThan(width);
+      expect(arrow.direction).toBe(action.direction);
     }
-    // Turned half as far, it ends elsewhere, nearer where it started.
-    const drawn = r.drawnAt(lookingFrom([-0.5, -1, 0.6]));
-    const project = foldPlacedModelProjector(drawn, r.built);
-    const half = foldPosedArrow({ action, index, report, turn: turn / 2, project, direction: action.direction })!;
-    const whole = foldPosedArrow({ action, index, report, turn, project, direction: action.direction })!;
-    const length = (arc: typeof whole.out) => {
-      const [a, , b] = arcSamplePoints(arc);
-      return Math.hypot(b[0] - a[0], b[1] - a[1]);
-    };
-    expect(length(half.out)).toBeLessThan(length(whole.out));
-    // Not turned at all, no arc to draw.
-    expect(foldPosedArrow({ action, index, report, turn: 0, project, direction: action.direction })).toBeNull();
+  });
+
+  it('draws a fold short of flat made on a 3D state on its plane, where its posed result draws the paper that stayed', async () => {
+    // The table's left quarter raised to 90° beside the standing half: the posed result is that state.
+    const partial: FoldPlainOp = { ...TABLE_VALLEY, angle: 90 };
+    const r = await raised([RAISE], partial);
+    const parent = landed(r.e.calls.step(landed(r.e.calls.sheet(SQUARE)).state, RAISE)).state;
+    const action = foldShownAction(landed(r.e.calls.action(parent, partial)));
+    const spatial = action.spatial!;
+    const grip = action.grip!;
+    // The plane's index on the state the tools pick on, as the canvas holds it.
+    const before = await raised();
+    const index = picking(before, before.mapAt(before.defaultView)).index(spatial.plane)!;
+    const inPlane = (p: Point): [number, number] => [spatial.flipped ? -p.x : p.x, p.y];
+    for (const angles of [r.defaultView, lookingFrom([-0.6, -0.8, 0.9])]) {
+      const project = foldPlacedModelProjector(r.drawnAt(angles), r.built);
+      const arrow = foldPlacedPlaneArrow(action, index, spatial.seen, foldPosedPlace(action, index, project))!;
+      expect(arrow).not.toBeNull();
+      const [start, , end] = arcSamplePoints(arrow.out);
+      expect(near(point(start), project(foldPlanePoint(spatial.frame, inPlane(grip.at)))!, 1e-9)).toBe(true);
+      const image = foldPlanePoint(spatial.frame, inPlane(grip.image));
+      expect(near(point(end), project(image)!, 1e-9)).toBe(true);
+      // The image lies on table paper that stayed: the posed result draws its sheet point (the model point there) at the arrow's end.
+      expect(near(point(end), r.mapAt(angles).sheet([image[0], image[1]])!, 1e-5)).toBe(true);
+    }
   });
 });

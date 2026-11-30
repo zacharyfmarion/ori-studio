@@ -116,8 +116,6 @@ describe('the posed preview', () => {
     expect(picture.anchor).toBeNull();
     expect(picture.view).toMatchObject({ placed: true, placedShown: true, flatShown: false, placedScene: sceneOf(2) });
     expect(picture.view.shown).toEqual({ cursor: 'step-1', preview: { op: op(90), rebase: null }, report });
-    // How far its moving paper turned, the fold's arrow follows: the report's hinge, 0 → 90°.
-    expect(picture.turn).toBeCloseTo(90, 9);
     // The tools' own view is another object, unchanged.
     expect(view.placed).toBe(false);
   });
@@ -128,9 +126,8 @@ describe('the posed preview', () => {
     const working: FoldPendingStep = { status: 'working', request: { op: op(120) }, parent };
     const held = show(working, located(120), previewAt(120));
     expect(held.posed).toBe(true);
-    // The last answer, posed at the angle asked, and turned that far.
+    // The last answer, posed at the angle asked.
     expect(held.view.placedScene).toMatchObject({ id: 2, reposedBy: 30 });
-    expect(held.turn).toBeCloseTo(120, 9);
     // Another line asked: the answer is not that line's.
     const elsewhere = createFoldTools();
     elsewhere.pick({ kind: 'free', pane: 'folded', scene: { x: 0.25, y: 0 }, sheet: [0.25, 0] });
@@ -144,7 +141,7 @@ describe('the posed preview', () => {
     show(landedAt(2, 90), located(90), previewAt(90));
     const back = show(landedAt(3, undefined, flatSummary), located(180), previewAt(180));
     // The tools' own state, turned: their line, picks and moving set are drawn on it (not posed), the arrow and clicks are not (turned).
-    expect(back).toMatchObject({ posed: false, turned: true, anchor: null, turn: null });
+    expect(back).toMatchObject({ posed: false, turned: true, anchor: null });
     expect(back.view).toMatchObject({ placed: true, flatShown: true });
     const idle = show({ status: 'idle' }, located());
     expect(idle).toMatchObject({ posed: false, turned: false });
@@ -187,7 +184,6 @@ describe('the posed preview', () => {
     });
     expect(shown.current?.view.placedScene).toMatchObject({ id: 2, reposedBy: -30 });
     expect(shown.current?.anchor).toEqual(sceneOf(2));
-    expect(shown.current?.turn).toBeCloseTo(60, 9);
     expect(reposed).toHaveBeenLastCalledWith(-30);
     await act(async () => {
       setFoldAngleDrag(null);

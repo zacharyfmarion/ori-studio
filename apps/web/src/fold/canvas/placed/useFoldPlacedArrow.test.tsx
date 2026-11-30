@@ -1,7 +1,6 @@
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FoldSpatialFoldReport } from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import type { FoldPickIndex } from '../foldPicking';
 import type { FoldStateView } from '../useFoldStateView';
@@ -12,37 +11,35 @@ import type { FoldPosedPicture } from './useFoldPosedPreview';
 
 /**
  * Which arrow the folded pane draws on a 3D picture (`useFoldPlacedArrow`):
- * the flat layer's own while the pane is flat; on a 3D state a full fold's,
- * on its plane; over a posed result its grip's turn, only at that result's
- * own frame; none over a flat state a preview keeps 3D, or with nothing
- * located.
+ * the flat layer's own while the pane is flat; on a 3D state the fold's
+ * plane arrow placed by the plane's index; over a posed result the same
+ * arrow placed through that result's own frame, only once it is on screen;
+ * none over a flat state a preview keeps 3D, or with nothing located.
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const PLANE_ARROW = { direction: 'valley' } as FoldPlacedArrowPicture;
-const POSED_ARROW = { direction: 'mountain' } as FoldPlacedArrowPicture;
-const planeArrow = vi.fn((..._args: unknown[]) => PLANE_ARROW);
-const posedArrow = vi.fn((..._args: unknown[]) => POSED_ARROW);
+const ARROW = { direction: 'valley' } as FoldPlacedArrowPicture;
+const POSED_PLACE = () => null;
+const planeArrow = vi.fn((..._args: unknown[]) => ARROW);
+const posedPlace = vi.fn((..._args: unknown[]) => POSED_PLACE);
 vi.mock('./foldPlacedArrow', () => ({
   foldPlacedPlaneArrow: (...args: unknown[]) => planeArrow(...args),
-  foldPosedArrow: (...args: unknown[]) => posedArrow(...args),
-  foldSeenDirection: (action: FoldShownAction) => action.direction,
+  foldPosedPlace: (...args: unknown[]) => posedPlace(...args),
 }));
-vi.mock('./foldPlacedMap', () => ({ foldPlacedModelProjector: () => () => null }));
+const PROJECT = () => null;
+vi.mock('./foldPlacedMap', () => ({ foldPlacedModelProjector: () => PROJECT }));
 
 const action = { kind: 'fold', direction: 'valley', grip: {} } as unknown as FoldShownAction;
 const index = {} as FoldPickIndex;
-const report = { hinges: [] } as unknown as FoldSpatialFoldReport;
 const posedScene = { id: 'posed' } as unknown as FoldPlacedScene;
 const settledOn = (scene: FoldPlacedScene) => ({ scene, built: {} }) as unknown as FoldPlacedSettled;
 
-const notPosed: FoldPosedPicture = { view: {} as FoldStateView, anchor: null, posed: false, turned: false, turn: null };
+const notPosed: FoldPosedPicture = { view: {} as FoldStateView, anchor: null, posed: false, turned: false };
 const posed: FoldPosedPicture = {
-  view: { placed: true, placedScene: posedScene, shown: { cursor: null, preview: null, report } } as unknown as FoldStateView,
+  view: { placed: true, placedScene: posedScene } as unknown as FoldStateView,
   anchor: null,
   posed: true,
   turned: false,
-  turn: 90,
 };
 
 let host: HTMLDivElement;
@@ -66,7 +63,7 @@ function arrowOf(input: Partial<Input>) {
 
 beforeEach(() => {
   planeArrow.mockClear();
-  posedArrow.mockClear();
+  posedPlace.mockClear();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -83,19 +80,19 @@ describe('the fold’s arrow on a 3D picture', () => {
     expect(planeArrow).not.toHaveBeenCalled();
   });
 
-  it('draws a full fold’s arrow on its plane on a 3D state, read on the side the first pick saw', () => {
-    expect(arrowOf({ seen: 'back' })).toBe(PLANE_ARROW);
+  it('draws a full fold’s arrow on its plane on a 3D state, placed by the plane’s index, read on the side the first pick saw', () => {
+    expect(arrowOf({ seen: 'back' })).toBe(ARROW);
     expect(planeArrow).toHaveBeenLastCalledWith(action, index, 'back');
-    expect(posedArrow).not.toHaveBeenCalled();
+    expect(posedPlace).not.toHaveBeenCalled();
   });
 
-  it('draws a posed result’s turn only at that result’s own frame, as far as it is turned', () => {
+  it('places a posed result’s arrow through that result’s own frame, once it is on screen', () => {
     // The frame on screen is still the state the tools pick on: nothing yet.
     expect(arrowOf({ posed, settled: settledOn({ id: 'parent' } as unknown as FoldPlacedScene) })).toBeNull();
-    expect(posedArrow).not.toHaveBeenCalled();
-    expect(arrowOf({ posed, settled: settledOn(posedScene) })).toBe(POSED_ARROW);
-    expect(posedArrow).toHaveBeenLastCalledWith(expect.objectContaining({ action, index, report, turn: 90, direction: 'valley' }));
     expect(planeArrow).not.toHaveBeenCalled();
+    expect(arrowOf({ posed, settled: settledOn(posedScene) })).toBe(ARROW);
+    expect(posedPlace).toHaveBeenLastCalledWith(action, index, PROJECT);
+    expect(planeArrow).toHaveBeenLastCalledWith(action, index, 'front', POSED_PLACE);
   });
 
   it('draws none over a flat state a preview keeps 3D, with nothing located, or with no index to place it in', () => {
