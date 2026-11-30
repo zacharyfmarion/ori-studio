@@ -143,7 +143,7 @@ import { creaseColorForFoldDirection } from '../../lib/foldAngle';
 import type { OristudioCpFoldDirectionHint } from '../../engine/oristudioCpTypes';
 import { CreaseAngleField } from '../../cp-workspace/foldAngle/CreaseAngleField';
 import { CreaseAnglePopover } from '../../cp-workspace/foldAngle/CreaseAnglePopover';
-import { useVertexSolve } from '../../cp-workspace/foldAngleSolve/useVertexSolve';
+import { isVertexSolveOperation, useVertexSolve } from '../../cp-workspace/foldAngleSolve/useVertexSolve';
 import { usePropagationDraft } from '../../cp-workspace/foldPropagation/usePropagationDraft';
 import { CpToolOptionLayer } from '../../cp-workspace/toolOptions/CpToolOptionLayer';
 import { CpFloatingInspectors } from '../../cp-workspace/canvasObjects/CpFloatingInspectors';
@@ -348,6 +348,7 @@ function cpCommandPayloadDefaults(
   // kernel, so the setting has to travel with the command.
   if (
     operationId === 'VertexMakeAngularlyFlatFoldable' ||
+    operationId === 'VertexAddCreaseAdjustFold' ||
     operationId === 'FoldableLineDraw'
   ) {
     payload.stop_on_auxiliary = toolOptions.foldableLineStopsOnAux;
@@ -1236,11 +1237,10 @@ export function CreasePatternPanel() {
     [activeCpCommand, buildCpCommandPayload]
   );
 
-  // The three-angle solve holds its answers for review instead of committing on
-  // the third pick, because closing a vertex generally admits more than one set
-  // of fold angles and there is no basis for the software to choose. All of that
-  // state lives in the hook; the panel mounts it and wires it up.
+  // Both vertex solve modes can return multiple answers. The hook keeps the
+  // chosen preview together with the payload that produced it.
   const vertexSolve = useVertexSolve({
+    activeOperation: activeCpCommand?.operationId,
     preview: previewOristudioCpCommand,
     execute: executeOristudioCpCommand,
     buildPayload: buildActiveCpCommandPayload,
@@ -1267,8 +1267,7 @@ export function CreasePatternPanel() {
   const activeCpOperationId = activeCpCommand?.operationId;
   useEffect(() => {
     if (activeCpOperationId !== 'PropagateFoldAngles') propagation.cancel();
-    if (activeCpOperationId !== 'VertexSolveFoldAngles') vertexSolve.cancel();
-  }, [activeCpOperationId, propagation, vertexSolve]);
+  }, [activeCpOperationId, propagation]);
 
   /**
    * The window a solve tool is currently asking a question through, if any.
@@ -1735,9 +1734,7 @@ export function CreasePatternPanel() {
       const isLineEntityCommit = pickedLineIds.length > 0 && points.length === 0;
       if (!isLineEntityCommit && points.length === 0) return;
 
-      // The three-angle solve does not apply on its final pick. It hands the
-      // answers to the review state, which applies one when asked.
-      // Propagation does not apply on its seed click either. It can rewrite
+      // Propagation does not apply on its seed click. It can rewrite
       // hundreds of creases at once, and a change that large is looked at before
       // it lands — the draft waits for an explicit Confirm.
       if (command.operationId === 'PropagateFoldAngles') {
@@ -1754,8 +1751,11 @@ export function CreasePatternPanel() {
         return;
       }
 
-      if (command.operationId === 'VertexSolveFoldAngles') {
-        void vertexSolve.begin(pickedLineIds);
+      if (isVertexSolveOperation(command.operationId)) {
+        void vertexSolve.begin(command.operationId, {
+          line_ids: [...pickedLineIds],
+          points: [...points],
+        });
         setCpToolState((state) =>
           state.activeOperationId === command.operationId
             ? transitionOristudioCpToolState(state, { type: 'commit', keepActive: true })
@@ -2184,7 +2184,10 @@ export function CreasePatternPanel() {
       // the cursor went. Cancel then reads as a no-op, because what it discards
       // is one of two copies on screen. Cleared identity-preservingly so an
       // armed tool does not re-render this panel on every pointer move.
-      if (command.operationId === 'PropagateFoldAngles') {
+      if (
+        command.operationId === 'PropagateFoldAngles' ||
+        command.operationId === 'VertexAddCreaseAdjustFold'
+      ) {
         webglPreviewRequestRef.current += 1;
         setWebglToolPreviewSegments((current) => (current.length === 0 ? current : []));
         setWebglToolHighlightSegments((current) =>
@@ -2670,10 +2673,9 @@ export function CreasePatternPanel() {
       propagation.cancel();
       return;
     }
-    if (vertexSolve.review) {
-      vertexSolve.cancel();
-      return;
-    }
+    // Escape can also arrive between the final pick and the worker reply.
+    vertexSolve.cancel();
+    if (vertexSolve.review) return;
     // A selection takes priority as long as no gesture is in progress; a second
     // Escape then cancels the tool. The drag ref is only readable at event time,
     // so it joins the rendered half here rather than in it.

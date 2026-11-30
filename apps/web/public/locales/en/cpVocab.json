@@ -444,6 +444,15 @@
         "0": "Click a crease or vertex to solve outward from, or select creases and Apply"
       }
     },
+    "cp_action_vertex_add_crease_adjust_fold": {
+      "label": "Add crease and adjust one fold",
+      "tooltip": "Add a crease and adjust one fold to close the vertex",
+      "disabledReason": "Ready",
+      "steps": {
+        "0": "Pick the vertex to complete",
+        "1": "Pick the crease whose fold can change"
+      }
+    },
     "cp_action_vertex_solve_fold_angles": {
       "label": "Solve Fold Angles",
       "tooltip": "Pick three creases at one vertex and solve their fold angles so the vertex closes, without moving anything",

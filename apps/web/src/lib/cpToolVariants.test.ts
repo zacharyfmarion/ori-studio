@@ -19,6 +19,16 @@ function options(overrides: Partial<OristudioCpToolOptions> = {}): OristudioCpTo
 }
 
 describe('resolveCpVariantOperation', () => {
+  it('keeps three folds as the default and adds the geometry-changing mode to the same tool', () => {
+    expect(resolveCpVariantOperation('VertexSolveFoldAngles', options())).toBe(
+      'VertexSolveFoldAngles'
+    );
+    expect(resolveCpVariantOperation('VertexSolveFoldAngles', options({ solveMode: 'add' }))).toBe(
+      'VertexAddCreaseAdjustFold'
+    );
+    expect(cpVariantHostOperation('VertexAddCreaseAdjustFold')).toBe('VertexSolveFoldAngles');
+  });
+
   it('picks the lengthen operation from the colour mode', () => {
     expect(resolveCpVariantOperation('LengthenCrease', options({ lengthenColorMode: 'active' }))).toBe(
       'LengthenCrease'
