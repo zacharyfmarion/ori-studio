@@ -76,8 +76,9 @@ const SPATIAL_ORDER_PAIRS = 250_000;
 /**
  * Pairs the cell loop may visit, repeats included: what bounds the loop now
  * that repeats are not counted against {@link SPATIAL_ORDER_PAIRS}. Each
- * visit is a bit test, so the most the loop does is about 30 ms in Node; the
- * worst campaign state visits 1,485,833.
+ * visit is a bit test, so the most the loop does is under 100 ms in Node
+ * (8 million visits measured at 76 ms); the worst campaign state visits
+ * 1,485,833.
  */
 const SPATIAL_ORDER_VISITS = 8_000_000;
 /**
@@ -88,7 +89,7 @@ const SPATIAL_ORDER_VISITS = 8_000_000;
  * worked a display layer at a time, both counted face by face — every face's
  * blockers, and each one's triangles — because every face masked with its
  * own blockers; a precreased stack at the face cap then counted 2.9M–3.7M
- * relations and 5.7M–7.5M draws for work it now does in a few hundred masks.
+ * relations and 5.7M–7.5M draws, and now counts 56–84 and 0.91M–1.02M.
  */
 const SPATIAL_RELATIONS = 50_000;
 const SPATIAL_DRAWS = 2_000_000;
