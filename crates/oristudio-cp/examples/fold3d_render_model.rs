@@ -2,7 +2,7 @@
 //! code can be tested against the kernel's real output rather than against a
 //! hand-written stand-in.
 //!
-//! Everything that draws a 3D figure (`apps/web/src/cp-workspace/folded/` —
+//! Everything that draws a 3D figure (`apps/web/src/paper3d/` —
 //! the window's mesh, the scene the canvas and every export share) is a pure
 //! function of this payload, so its tests want the payload and nothing else —
 //! no wasm, no store, no canvas. A fixture nobody can regenerate is a fixture
@@ -11,7 +11,7 @@
 //!
 //! ```bash
 //! cargo run -p oristudio-cp --release --example fold3d_render_model -- \
-//!     --out apps/web/src/cp-workspace/folded/__fixtures__
+//!     --out apps/web/src/paper3d/__fixtures__
 //! ```
 //!
 //! With `--source`, it folds one arbitrary `.fold` instead of the fixture set

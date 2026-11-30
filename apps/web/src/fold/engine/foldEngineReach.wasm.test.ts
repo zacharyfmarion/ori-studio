@@ -108,14 +108,24 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
       stop: { detent: 449_999_999, code: 'fold_sweeps_through_paper', to: { kind: 'valley', angle: 134.9999999 } },
       to: { extent: { kind: 'valley', angle: 180 }, limit: { kind: 'valley', angle: 134.9999999 } },
     });
-    // The other way swings it through flat to a mountain folded flat, clear.
-    expect(way(reached, 'mountain')).toEqual({
+    // The other way swings it through flat to a mountain folded flat, clear;
+    // there it meets paper, not face on, named one unit short of the limit,
+    // which stays the extent.
+    const swung = way(reached, 'mountain');
+    expect(swung).toEqual({
       status: 'ok',
       extent: 2_700_000_000,
       limit: 2_700_000_000,
       stop: null,
+      at_limit: {
+        detent: 2_699_999_999,
+        code: 'fold_sweeps_through_paper',
+        faces: swung.at_limit?.faces,
+        to: { kind: 'mountain', angle: 179.9999999 },
+      },
       to: { extent: { kind: 'mountain', angle: 180 }, limit: { kind: 'mountain', angle: 180 } },
     });
+    expect(swung.at_limit?.faces).toHaveLength(2);
 
     // The angle the control stores at the limit lands; one unit past it is
     // refused at the stop, naming the same faces in the way.
@@ -169,10 +179,54 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
       closure: 'refuse',
     };
     const reached = landed(calls.reach(book, top));
-    expect(reached.valley).toEqual(whole(HALF_TURN));
+    // Folded up flat it meets the layer under it, which stays, at 180°.
+    expect(reached.valley).toMatchObject({
+      ...whole(HALF_TURN),
+      at_limit: { detent: HALF_TURN, code: 'fold_sweeps_through_paper' },
+    });
     const down = refused(reached.mountain);
     expect(down.refusal).toMatchObject({ code: 'closure_adds_flaps' });
     expect(down.fixes).toEqual([{ fix: 'include_flaps', flaps: [1] }]);
+  });
+
+  it('names the paper met at the hinges’ own limit: the half standing at 90°', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE)).state;
+    const raised = land(calls, sheet, along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] }));
+    // The left half folded along that crease toward the right half: it meets
+    // it face on at the extent each way, 90° up and 270° round. No stop: the
+    // limit is the extent; the paper there is named.
+    const toward = (extra: Partial<FoldPlainOp> = {}) => along(0.5, [0, 1], [0.25, 0.5], { on: [0.25, 0.5], ...extra });
+    const reached = calls.reach(raised, toward());
+    const up = way(reached, 'valley');
+    const round = way(reached, 'mountain');
+    for (const [reach, units] of [
+      [up, 900_000_000],
+      [round, 2_700_000_000],
+    ] as const) {
+      expect(reach).toMatchObject({
+        extent: units,
+        limit: units,
+        stop: null,
+        at_limit: { detent: units, code: 'fold_sweeps_through_paper' },
+      });
+    }
+    const [left, right] = up.at_limit?.faces ?? [];
+    expect(round.at_limit?.faces).toEqual([left, right]);
+    expect(left).not.toBe(right);
+    // The fold by the extent lands; one unit past it is refused where that paper meets.
+    landed(calls.step(raised, toward({ angle: 90, up: 'front' })));
+    const past = refused(calls.step(raised, toward({ angle: 90.0000001, up: 'front' })));
+    expect(past.refusal).toEqual({ code: 'fold_sweeps_through_paper', turn: 900_000_000 });
+    expect(past.faces).toEqual([left, right].sort((a, b) => (a ?? 0) - (b ?? 0)));
+    // The fold that stands on that crease, the right half turned: it meets
+    // the left half at 180° one way and swings round to it the other.
+    const standing = landed(calls.reach(raised, stands('valley', [0.5, 0.5], [0.75, 0.5], 180)));
+    for (const letter of ['valley', 'mountain'] as const) {
+      expect(landed(standing[letter]).at_limit?.faces).toEqual([right, left]);
+    }
+    // Single paper meets only its own split-off piece: nothing named.
+    expect(landed(landed(calls.reach(sheet, along(0.5, [0, 1], [0.75, 0.5]))).valley).at_limit).toBeUndefined();
   });
 
   it('is one session query per located line, whatever angle the op stores', async () => {

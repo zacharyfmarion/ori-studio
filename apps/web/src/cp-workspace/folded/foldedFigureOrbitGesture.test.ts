@@ -6,11 +6,11 @@ import {
   foldedFigureOrbitChanged,
   foldedFigureOrbitClaimsPress,
 } from './foldedFigureOrbitGesture';
-import { DEFAULT_FOLDED_3D_CAMERA } from './folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import {
   SIMULATOR_ORBIT_SENSITIVITY,
   nextSimulatorOrbitView,
-} from '../../lib/simulatorOrbit';
+} from '../../paper3d/orbit/simulatorOrbit';
 import type { AnnotationBox } from '../annotations/annotationTransform';
 
 const BOX: AnnotationBox = { center: { x: 100, y: 100 }, width: 40, height: 20, rotation: 0 };

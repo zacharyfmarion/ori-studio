@@ -36,6 +36,7 @@ use oristudio_layer_order::{FacePair, Violation};
 
 use crate::fold::layers::Layers;
 use crate::fold::line::{Axis, Classified};
+use crate::fold::section::{layer_of, tuck_target_layers};
 use crate::fold::{ClosurePolicy, Placement, ResolvedSeed};
 use crate::index::BoxIndex;
 use crate::numerics::TOL;
@@ -46,11 +47,29 @@ use crate::view::Direction;
 
 type Point = [f64; 2];
 
+/// How a tuck reads the face its placement names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TuckReading<'a> {
+    /// The named face alone: the plain fold's tuck, on flat paper and in a
+    /// 3D fold asked with a tuck's placement.
+    Face,
+    /// The named face with its whole flat layer, never through the flaps of
+    /// the seed's faces `seed` (positions): the compound tuck's reading of T
+    /// as a layer ([`crate::fold::section::tuck_target_layers`]), for the
+    /// order chooser's tucks on a plane view (`crate::spatial`), so that a
+    /// precrease splitting the target's layer under the block leaves that
+    /// layer whole above it, as on flat paper. Read only by the 3D fold,
+    /// which the `kernel` feature builds.
+    #[cfg_attr(not(feature = "kernel"), allow(dead_code))]
+    Layer { seed: &'a [usize] },
+}
+
 /// A tuck's placement: the stationary faces that end above the moving block.
 #[derive(Debug, Clone)]
 pub(crate) struct Tuck {
-    /// The named face's position.
-    target: usize,
+    /// The positions of the faces read as the target: the named face, and
+    /// for [`TuckReading::Layer`] the rest of its layer.
+    targets: Vec<usize>,
     /// Per face position.
     pub(crate) ends_above: Vec<bool>,
     /// Faces rule (ii) leaves in place: they end on the side the block would
@@ -107,7 +126,14 @@ pub(crate) fn analyse<L: Layers>(
 ) -> Result<Analysis, Refused> {
     let side = moving_side(layers, &classified)?;
     let seed_faces = resolve_seed(layers, &side.pieces, direction, seed, &classified.axis)?;
-    let mut closure = Closure::new(layers, classified, direction, side, placement)?;
+    let mut closure = Closure::new(
+        layers,
+        classified,
+        direction,
+        side,
+        placement,
+        TuckReading::Face,
+    )?;
     closure.grow(&seed_faces)?;
     if let Some(refused) = closure.refusal() {
         return Err(refused);
@@ -151,14 +177,16 @@ pub(crate) struct Closure<'s, L> {
 }
 
 impl<'s, L: Layers> Closure<'s, L> {
-    /// An empty U on `side`, the moving side of `classified`. Refused when a
-    /// tuck's target is in no face of the layers.
+    /// An empty U on `side`, the moving side of `classified`, a tuck's
+    /// target read as `reading` says. Refused when a tuck's target is in no
+    /// face of the layers.
     pub(crate) fn new(
         layers: &'s L,
         classified: Classified,
         direction: Direction,
         side: MovingSide,
         placement: &Placement,
+        reading: TuckReading<'_>,
     ) -> Result<Closure<'s, L>, Refused> {
         let has_stationary: Vec<bool> = layers
             .faces()
@@ -176,9 +204,15 @@ impl<'s, L: Layers> Closure<'s, L> {
             Placement::OnTop => None,
             Placement::Over { at } | Placement::Under { at } => {
                 let target = layers.face_named(*at).map_err(Refused::from)?;
+                let targets = match reading {
+                    TuckReading::Face => vec![target],
+                    TuckReading::Layer { seed } => {
+                        layer_of(&tuck_target_layers(layers, &side.flap_of, seed), target)
+                    }
+                };
                 Some(tuck(
                     layers,
-                    target,
+                    &targets,
                     matches!(placement, Placement::Under { .. }),
                     direction,
                 ))
@@ -274,17 +308,15 @@ impl<'s, L: Layers> Closure<'s, L> {
             return Some(refused);
         }
         // A target the fold splits keeps its stationary part, which is what
-        // the block lands against; one that moves entirely is no target.
+        // the block lands against; one that moves entirely is no target, nor
+        // is a layer any face of which does.
         if let Some(t) = &self.tuck
-            && moving[t.target]
-            && !self.has_stationary[t.target]
+            && let Some(&f) = t
+                .targets
+                .iter()
+                .find(|&&f| moving[f] && !self.has_stationary[f])
         {
-            return Some(
-                FoldRefusal::TuckTargetMoves {
-                    face: faces[t.target].id,
-                }
-                .into(),
-            );
+            return Some(FoldRefusal::TuckTargetMoves { face: faces[f].id }.into());
         }
         None
     }
@@ -608,11 +640,17 @@ fn missing_pair(f: FaceId, g: FaceId) -> Refused {
     .into()
 }
 
-/// A tuck over or under the face at position `target`: the faces that end
-/// above the block are the target's upward chain (with the target itself for
-/// "under"); rule (ii) leaves alone the faces on the side the block would
-/// otherwise sweep (upward for a valley, downward for a mountain).
-fn tuck<L: Layers>(layers: &L, target: usize, under: bool, direction: Direction) -> Tuck {
+/// A tuck over or under the faces at positions `targets` (one face, or one
+/// layer of them): the faces that end above the block are the targets'
+/// upward chain (with the targets themselves for "under"); rule (ii) leaves
+/// alone the faces on the side the block would otherwise sweep (upward for a
+/// valley, downward for a mountain).
+pub(crate) fn tuck<L: Layers>(
+    layers: &L,
+    targets: &[usize],
+    under: bool,
+    direction: Direction,
+) -> Tuck {
     let nf = layers.faces().len();
     let mut over_of: BTreeMap<FaceId, Vec<FaceId>> = BTreeMap::new();
     let mut under_of: BTreeMap<FaceId, Vec<FaceId>> = BTreeMap::new();
@@ -630,11 +668,11 @@ fn tuck<L: Layers>(layers: &L, target: usize, under: bool, direction: Direction)
     }
     let chain = |next: &BTreeMap<FaceId, Vec<FaceId>>| {
         let mut seen = vec![false; nf];
-        let mut stack = vec![layers.faces()[target].id];
+        let mut stack: Vec<FaceId> = targets.iter().map(|&t| layers.faces()[t].id).collect();
         while let Some(x) = stack.pop() {
             for &y in next.get(&x).map_or(&[][..], Vec::as_slice) {
                 if let Some(p) = layers.face_position(y)
-                    && p != target
+                    && !targets.contains(&p)
                     && !seen[p]
                 {
                     seen[p] = true;
@@ -646,17 +684,19 @@ fn tuck<L: Layers>(layers: &L, target: usize, under: bool, direction: Direction)
     };
     let mut up = chain(&over_of);
     let mut down = chain(&under_of);
-    if under {
-        up[target] = true;
-    } else {
-        down[target] = true;
+    for &target in targets {
+        if under {
+            up[target] = true;
+        } else {
+            down[target] = true;
+        }
     }
     let keep = match direction {
         Direction::Valley => up.clone(),
         Direction::Mountain => down,
     };
     Tuck {
-        target,
+        targets: targets.to_vec(),
         ends_above: up,
         keep,
     }

@@ -252,7 +252,7 @@ import {
 import {
   defaultFolded3dCamera,
   folded3dFrameRadius,
-} from '../../../cp-workspace/folded/folded3dCamera';
+} from '../../../paper3d/folded3dCamera';
 import { setFolded3dRenderModel } from '../../../cp-workspace/folded/folded3dRenderModels';
 import {
   figuresAwaitFold,

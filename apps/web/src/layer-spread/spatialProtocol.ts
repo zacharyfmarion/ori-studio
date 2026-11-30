@@ -1,7 +1,7 @@
 import type {
   SpatialSpreadInput,
   SpatialSpreadSolution,
-} from '../cp-workspace/folded/folded3dMaterial';
+} from '../paper3d/folded3dMaterial';
 
 export function validSpatialSolution(
   s: SpatialSpreadSolution,

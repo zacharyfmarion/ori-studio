@@ -25,10 +25,11 @@ import {
   type OristudioCpFolded3dRenderModel,
   type OristudioCpFoldedFigureEntry,
 } from '../../engine/oristudioCpTypes';
-import { folded3dFigureScene } from './folded3dStoredScene';
-import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from './folded3dCamera';
+import { folded3dFigureBoxCssPx, folded3dFigureScene } from './folded3dStoredScene';
+import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
+import { folded3dFrameHalfSide } from '../../paper3d/folded3dFrame';
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../paper3d/__fixtures__');
 const MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
   readFileSync(join(FIXTURES, 'box_90.rendermodel.json'), 'utf8')
 );
@@ -147,5 +148,31 @@ describe('a 3D figure’s stored picture', () => {
     // A figure is given `frameRadius` at fold time from this very number, so
     // the two agree — but the picture is built before the entry exists.
     expect(build(figure({ frameRadius: null }))).toEqual(build());
+  });
+});
+
+describe('a 3D figure’s box in CSS px', () => {
+  it('sizes the box from the frame the window is sized from', () => {
+    const model: OristudioCpFolded3dRenderModel = JSON.parse(
+      readFileSync(join(FIXTURES, 'spikes_small.rendermodel.json'), 'utf8')
+    );
+    const framed = figure({ frameRadius: folded3dFrameRadius(model) });
+    const entry = {
+      ...framed,
+      scene: folded3dFigureScene(framed, model, { style: DEFAULT_PAPER_STYLE, space: 'document' }),
+    };
+    const box = foldedFigureBox(entry)!;
+    expect(box.width).toBe(box.height);
+    expect(folded3dFigureBoxCssPx(entry)).toBeCloseTo(box.width, 9);
+    // Scaled by the canvas: 100% is a CSS px per user unit.
+    expect(folded3dFigureBoxCssPx(entry, 0.5)).toBeCloseTo(box.width / 2, 9);
+    expect(folded3dFigureBoxCssPx({ ...entry, placement: { ...entry.placement, scale: 2 } })).toBeCloseTo(
+      box.width * 2,
+      9
+    );
+    // The frame is the model's silhouette, in the units the figure's
+    // primitives are in — so the export at zoom 1 is the figure's on-screen size.
+    expect(box.width).toBeGreaterThan(2 * folded3dFrameHalfSide(folded3dFrameRadius(model)) * 0.99);
+    expect(folded3dFigureBoxCssPx({ ...entry, frameRadius: null, scene: null })).toBeNull();
   });
 });

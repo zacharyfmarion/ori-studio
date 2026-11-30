@@ -8,8 +8,10 @@
 //! on a flat parent or a 3D one, each way its own outcome: the hinges' extent,
 //! the limit (the largest turn the fold makes that way) and the stop, if
 //! paper meets paper before the extent, with its detent, the refusal a turn
-//! past it becomes and the faces in the way. A way whose paper cannot fold at
-//! all is that refusal. Every value is in the file's unit, 1e-7°.
+//! past it becomes and the faces in the way; with no stop, the paper met at
+//! the extent itself (`at_limit`), when it is not the hinge's own. A way
+//! whose paper cannot fold at all is that refusal. Every value is in the
+//! file's unit, 1e-7°.
 //!
 //! - **A fold along a line** (free, an axiom or a model line): its located
 //!   line, as the routing resolves it (`crate::spatial`), with its `angle` and
@@ -83,6 +85,16 @@ pub struct WayReached {
     /// Where paper would first pass through paper within the extent; null
     /// when the whole extent is clear.
     pub stop: Option<ReachStop>,
+    /// With the whole extent clear, the paper met at the hinges' own limit
+    /// (the engine's `WayReach::at_limit`): what a turn past `extent` is
+    /// refused at (its `code`, naming these faces), so the slider's
+    /// hairline can say what is in the way there. It is no stop:
+    /// `limit` stays `extent`, which lands. Its detent is where the motion
+    /// check puts that meeting, the extent when the paper lies face on there
+    /// and one unit short of it otherwise. Absent when the way stops first,
+    /// or meets nothing there but the hinge's own paper.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_limit: Option<ReachStop>,
     /// For a fold along a crease: `extent` and `limit` as the angle the op
     /// stores to end there.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -222,6 +234,7 @@ fn standing_reach(state: StateRef<'_>, op: &PlainOp, at: Point) -> Result<Reache
             &WayReach {
                 extent: 0,
                 stop: None,
+                at_limit: None,
             },
             Some((rho, sign)),
         )),
@@ -253,15 +266,17 @@ fn way_of(
 fn way_reached(way: &WayReach, standing: Option<(i64, i64)>) -> WayReached {
     let stored =
         |units: u32| standing.map(|(rho, sign)| crease_target(rho + sign * i64::from(units), rho));
+    let reach_stop = |stop: &oristudio_fold::spatial::Stop| ReachStop {
+        detent: stop.detent,
+        code: stop.refusal().code(),
+        faces: stop.faces,
+        to: stored(stop.detent),
+    };
     WayReached {
         extent: way.extent,
         limit: way.limit(),
-        stop: way.stop.as_ref().map(|stop| ReachStop {
-            detent: stop.detent,
-            code: stop.refusal().code(),
-            faces: stop.faces,
-            to: stored(stop.detent),
-        }),
+        stop: way.stop.as_ref().map(reach_stop),
+        at_limit: way.at_limit.as_ref().map(reach_stop),
         to: stored(way.extent)
             .zip(stored(way.limit()))
             .map(|(extent, limit)| WayTargets { extent, limit }),

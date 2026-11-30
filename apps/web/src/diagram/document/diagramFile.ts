@@ -63,7 +63,7 @@ import { readSpreadPresentation } from '../../layer-spread/presentation';
  */
 
 import { ANGLE_RADIUS_MM } from '../annotate/angleMarkStyle';
-import { FOLDED_FIGURE_CAMERA_KEYS, readFoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import { FOLDED_FIGURE_CAMERA_KEYS, readFoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { readLayerSpread } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { DiagramWhiteArrowWidth } from '../../lib/stepDiagram/diagramInk';
 import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';

@@ -62,7 +62,7 @@ use crate::compound::{
 };
 use crate::fold::closure::{MovingSide, moving_side, resolve_seed};
 use crate::fold::line::{self, Axis, Classified};
-use crate::fold::section::flat_components_within;
+use crate::fold::section::tuck_target_layers;
 use crate::fold::{
     ActionKind, FoldActionGeometry, FoldAnalysis, PlainFold, ResolvedSeed, Seed, Snap,
 };
@@ -1061,10 +1061,7 @@ impl State {
         let index = BoxIndex::new(boxes.clone());
         // The seed's flaps fold: their F crease with T, if any, is the fold
         // itself, so T's layer stops at them.
-        let seed_flaps: Vec<usize> = seed.iter().filter_map(|&f| side.flap_of[f]).collect();
-        let layer = flat_components_within(self, |f| {
-            side.flap_of[f].is_none_or(|k| !seed_flaps.contains(&k))
-        });
+        let layer = tuck_target_layers(self, &side.flap_of, &seed);
         Ok(Tuck {
             classified,
             side,

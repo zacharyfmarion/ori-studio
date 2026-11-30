@@ -248,7 +248,7 @@ below), so it can name the crease that holds the paper.
   `diagram/capture/captureFolded.ts:331-355`). Fold draws its 3D states with
   that core's GPU renderer, picks through its CPU queries
   (`projectSpatialMesh`, `pickSpatialMesh`,
-  `cp-workspace/folded/folded3dSpatialScene.ts:45, 127`) and builds card
+  `paper3d/folded3dSpatialScene.ts:45, 127`) and builds card
   pictures with its picture builder, and keeps its own pane shell for pan,
   zoom, Fit, click picks and overlays. "The 3D paper core" below has the
   boundaries and the order of work. It replaces the earlier recommendation, a
@@ -279,7 +279,7 @@ below), so it can name the crease that holds the paper.
   `cp-workspace/surface/cpSurfaceInput.ts`, so References and the Layer order
   dialog are untouched.
   - A drag past the 4 px click slop orbits, through the shared
-    `nextSimulatorOrbitView` (`lib/simulatorOrbit.ts`), so it turns as far as
+    `nextSimulatorOrbitView` (`paper3d/orbit/simulatorOrbit.ts`), so it turns as far as
     the simulator, Edit and Pose do for the same drag.
   - A click inside the slop still picks, on release.
   - ⌘-drag and middle-drag pan (Edit's rule); wheel and pinch zoom.
@@ -352,6 +352,52 @@ capture, the simulator and Fold's pane recommended this, and the owner took it
 - **No-GPU paths:** WebKitGTK paints the core's CPU scene on `PaperPane`'s
   main-thread canvas; the worker-GPU probe decides at runtime
   (`simulator/workerGpuSupport.ts:8-27`).
+- **Where it is now** (#686, #687): `apps/web/src/paper3d/` holds the scene
+  (`folded3dMaterial.ts`, `folded3dMesh.ts` and the model reader and aux
+  pieces they need), the camera and frame, the CPU queries, the picture
+  builders, `folded3dWindow.ts` (the core's camera fit, render settings and
+  worker payload, which Pose, the spread view, the OBJ preview, the start
+  figure and the capture worker use), the GPU runtime
+  (`useFolded3dMeshRuntime.ts`, `spatialMeshRenderer.ts`, its draw and ink
+  plans, `foldedMeshSource.ts`), and `orbit/` (`simulatorOrbit.ts`, the view
+  cube, `useOrbitCamera`). Edit keeps its window predicate
+  (`cp-workspace/folded/folded3dWindowFigures.ts`), stored scenes and aux-line
+  store. A lint rule keeps `paper3d/` from importing `cp-workspace/`. File
+  references elsewhere in this plan to those files' old homes keep their line
+  numbers.
+- **`useOrbitCamera`** (#687) takes its input policy as an option
+  (`OrbitInputPolicy`: which presses orbit, the click slop, double-click
+  reset), so Fold's D9 rule is a policy, already tested. For step 5: Fold's
+  Reset view is `turnTo(defaultView)` (the hook's `reset()` returns to the
+  view at mount), Top view `lookFrom([0, 1, 0])`, Face this paper
+  `lookFrom(normal)`; Fold zooms with its 2D camera, so its adapter ignores
+  the orbit's zoom and never calls `zoomBy`.
+- **Measured** (#688, native and wasm under V8; harness in
+  `crates/oristudio-fold/tests/spatial_measurements.rs` and
+  `paper3d/spatialBudgets.measure.test.ts`, both opt-in). The core has six
+  refusals, not three: faces (5,000), material vertices (10,000), ordered
+  pairs (250k, `folded3dMaterial.ts:172`), relations (50,000) and draws (2M,
+  line 208), and the visibility-mask work (250k,
+  `packages/layer-spread/src/spatialVisibility.ts:67`).
+  - The random 3D campaign: 3 of 6,692 states refused; the flat campaign
+    read in 3D: 39 of 11,531 (25 at the pair budget, 14 at the mask). The
+    1.49M-pair state is one of them; its scene costs 171 ms natively and
+    205 ms in wasm, and it falls back to the skins mesh, which draws every
+    state measured (at most 174,074 vertices of 1,048,576; 6–45 ms).
+  - **Every 3D state at the 4,096-face cap is refused at the mask budget**
+    (607M–984M against 250k). The cause is display layers: faces joined
+    across 0° creases are one layer (`folded3dMaterial.ts:113-135`), and the
+    mask costs |lower| × |upper| per stacked pair, so on a precreased grid
+    14,336 pairs cost 984M. A precreased model at that size would draw the
+    skins mesh, which has no per-plane order spread (D17) and no material
+    picks. So the core's mask must scale with display layers, not their
+    product (my call: fix the core, step 3, rather than give the skins mesh
+    its own spread and picks; checklist).
+  - The 3D fold at the face cap: native 648–713 ms, wasm 752–838 ms (1.15–1.20
+    times); the reach 15–75 ms native, 20–116 ms wasm. After #689 the reach on
+    a flat parent costs 1.9 times what it did without the stop at the hinges'
+    limit, and on a standing flap 2.0 times (124–127 ms at the cap): accepted,
+    since it runs once per located line.
 - **Order of work,** one PR each: (1) move the core to `paper3d/`, no
   behaviour change; (2) extract `useOrbitCamera` (the view cube CSS move stays
   its own PR, D13); (3) core options (projection, principal point, per-face
@@ -364,7 +410,7 @@ capture, the simulator and Fold's pane recommended this, and the owner took it
 - **Risks it names:** the spatial budgets refuse more than 5,000 faces, 250k
   ordered pairs or 2M triangle draws (`folded3dMaterial.ts:74-80`), so deep
   stacks may fall back to the skins mesh; one draw call per face, unmeasured
-  near 4,096 faces (`simulator/spatialMeshRenderer.ts:113-136`); Fold's mesh
+  near 4,096 faces (`paper3d/spatialMeshRenderer.ts:113-136`); Fold's mesh
   shares the simulator worker and can be evicted (a reload path exists); and
   moving files under `cp-workspace/folded/` collides with work in flight.
 
@@ -1262,7 +1308,7 @@ overrule). "Size" was how much the answer changed the plan.
 | D12 | Thresholds for flat and coplanar | **Settled by D0 (my call, 2026-11-28; the owner can overrule):** Edit's (`Fold3dTolerances::DEFAULT`). Edit's gate judges every state, so any other threshold could let Fold call a state flat or coplanar that Edit's gate does not. A near-coplanar refusal offers the exact contact angle as a fix. | — |
 | D13 | Moving the view cube's shared CSS block | **Decided (owner, 2026-11-28): "Its own PR first."** The first PR into the feature branch, before Phase 2 (AGENTS.md: a shared block moves only in its own PR). `SimulatorViewCube`'s block lives in `styles/theme.css` and other components' tests find it by class (`SimulatorPanel.test.tsx`, `SimulatorViewport.test.tsx`); the move gives it a placement prop in its own module, used by `SimulatorViewport` (the simulator panel and Pose) and by Fold's pane. | — |
 | D14 | Light on 3D states | **Decided (owner, 2026-11-28): "D14-17 all look good."** Use the paper style's light, as Edit's folded figure and the Diagram's `folded-3d` do (`lib/paper/paperStyleResolve.ts:70-74`: "the flat figure's pens under the light"). Fold's flat steps keep no light (step diagrams, D7 of that plan). The earlier "shade by tilt, table keeps its flat colour" was a third lighting model that nothing implements. | — |
-| D15 | Projection on 3D states | **Decided (owner, 2026-11-28): "D14-17 all look good."** Edit's perspective: the spatial path forces perspective depth (`simulator/foldedMeshSource.ts:129`) and Edit chose it on purpose. At the top view, paper on the table is only scaled, so a zoom correction keeps it in place (inferred). Alternative: orthographic, as the plan had, a new camera option in the core. | — |
+| D15 | Projection on 3D states | **Decided (owner, 2026-11-28): "D14-17 all look good."** Edit's perspective: the spatial path forces perspective depth (`paper3d/foldedMeshSource.ts:129`) and Edit chose it on purpose. At the top view, paper on the table is only scaled, so a zoom correction keeps it in place (inferred). Alternative: orthographic, as the plan had, a new camera option in the core. | — |
 | D16 | Parity at the 2D ⇄ 3D switch | **Decided (owner, 2026-11-28): "D14-17 all look good."** Geometry and colours identical, with a crossfade during the entry tween; tests pin the vertices, not the pixels. Alternative: pixel parity, by painting resting frames with the core's CPU picture. | — |
 | D17 | Layer spread on 3D states in the first release | **Decided (owner, 2026-11-28): "D14-17 all look good."** Yes: with the shared core it is a uniform on the same mesh, as Pose uses it. Adjust spread's drag still yields to the orbit. | — |
 
@@ -1335,7 +1381,7 @@ overrule). "Size" was how much the answer changed the plan.
 - `apps/web/src/simulator/`, `cp-workspace/folded/` — the 3D paper core's
   current home, moved to `paper3d/` (D8); `useOrbitCamera` extracted from
   `SimulatorViewport`.
-- `apps/web/src/simulator/viewCube/` — placement prop, CSS module.
+- `apps/web/src/paper3d/orbit/viewCube/` — placement prop, CSS module.
 - `apps/web/src/components/fold/canvas/` — 3D pane mounting, view cube, ⋯ menu.
 - `apps/web/src/paper3d/` (new, if D8 is accepted) — the 3D paper core moved
   from `cp-workspace/folded/` and `simulator/`; its callers in Edit, Pose and
@@ -1426,16 +1472,23 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] From wave 3: a fold that stands checks its stored `moving` against the
   flap at `on`; Unfold and Refold's work on a 3D state shown through a fold
   that stands (#679, one flap per fold)
-- [ ] From wave 4: a layer-aware tuck on the plane view, so a precrease-split
+- [x] From wave 4: a layer-aware tuck on the plane view, so a precrease-split
   target layer is offered as on flat paper; placements for a crease set to
   180° on a 3D parent; the reach names paper met at the hinges' own limit
-  (`WayReach` carries that stop); a campaign draw with paper in a plane
-  perpendicular to ℓ; the cost of many sliding sheets at the face cap
+  (`WayReach` carries that stop); the cost of many sliding sheets at the
+  face cap (#689)
+- [ ] A campaign draw that stacks paper in a plane perpendicular to ℓ: #689's
+  draw carries paper beside staying paper there (72 folds) but never stacked
+  on it, so no campaign fold yet reaches sliding, walls or an edge-on stop
 
 ### Phase 2 — the 3D pane
-- [ ] (D8) Core moved to `paper3d/`; `useOrbitCamera` extracted; core options
-  (projection, principal point, per-face fills, camera per frame, rest-pose
-  mesh) with CPU/GPU parity tests; core queries and screen index
+- [x] (D8) Core moved to `paper3d/` (#686); `useOrbitCamera` extracted, orbit
+  code in `paper3d/orbit/` (#687)
+- [ ] Core options (projection, principal point, per-face fills, camera per
+  frame, rest-pose mesh) with CPU/GPU parity tests; core queries and screen
+  index
+- [ ] The core's visibility mask scales with display layers, so a precreased
+  model at the face cap takes the material path (#688: 984M against 250k)
 - [ ] 3D paper layer in `PaperPane`; the switch per D16 (test)
 - [ ] Orbit store; opt-in orbit mode in `cpSurfaceInput`
 - [ ] Entry tween and default view; back to 2D, following a re-base (D5),
@@ -1445,14 +1498,13 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] Picks on the 3D model: placed map, visible landmarks, plane-scoped snapping
 - [ ] Layer spread on 3D states through the core's spatial spread (D17)
 - [ ] Main-thread fallback; frame rate measured near 4,096 faces
-- [ ] A 3D scene of a deep stack measured in wasm against the core's budgets;
-  the 3D fold at the face cap measured in wasm (0.55 s natively, nearly all
-  of it the landing and Edit's gate)
+- [x] A 3D scene of a deep stack measured in wasm against the core's budgets;
+  the 3D fold at the face cap measured in wasm (#688; see "The 3D paper
+  core", Measured)
+- [ ] Edit's `stack_of` made faster with the same output if it shows
 - [ ] Tucks and axiom lines on 3D parents, on the plane view; the Precrease
   tool's preview queries (analyse, action, depth choices, cross-section)
   routed on 3D parents, with their wire shapes
-  (1.49M stacked pairs on one digest-sample state); Edit's `stack_of` made
-  faster with the same output if it shows
 
 ### Phase 3 — making 3D folds
 - [ ] Fold angle slider in Extent's slot: detents, valid range, editable

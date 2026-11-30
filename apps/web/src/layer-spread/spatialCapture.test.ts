@@ -3,7 +3,7 @@ import {
   captureSpatialScene,
   type SpatialCaptureRequest,
 } from './spatialCapture';
-import type { Folded3dMesh } from '../cp-workspace/folded/folded3dMesh';
+import type { Folded3dMesh } from '../paper3d/folded3dMesh';
 import type { CameraUniforms, PaperScene } from '@treemaker/origami-simulator';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
 

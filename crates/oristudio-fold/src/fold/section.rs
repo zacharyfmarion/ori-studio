@@ -51,7 +51,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use oristudio_geometry::{Line, convex};
 use serde::Serialize;
 
-use crate::fold::closure::{Closure, MovingSide, moving_side};
+use crate::fold::closure::{Closure, MovingSide, TuckReading, moving_side};
 use crate::fold::layers::Layers;
 use crate::fold::line::{Axis, Classified, classify_for_selection};
 use crate::fold::{Placement, PlainFold};
@@ -418,7 +418,14 @@ pub(crate) fn depth_choices_in<L: Layers>(
     if direction == Direction::Mountain {
         stack.reverse();
     }
-    let Ok(mut closure) = Closure::new(layers, classified, direction, side, placement) else {
+    let Ok(mut closure) = Closure::new(
+        layers,
+        classified,
+        direction,
+        side,
+        placement,
+        TuckReading::Face,
+    ) else {
         return Ok(Vec::new());
     };
     let mut seed: Vec<usize> = Vec::with_capacity(stack.len());
@@ -577,6 +584,34 @@ fn section<L: Layers>(layers: &L, view: View, along: &Along) -> CrossSection {
 /// across F creases of the layers.
 fn flat_components<L: Layers>(layers: &L) -> Vec<usize> {
     flat_components_within(layers, |_| true)
+}
+
+/// Per face position, the flat layer a tuck reads a target face as: its
+/// display layer ([`flat_components`]), never joined through the flaps of the
+/// seed's faces `seed` (positions), whose unfolded crease with a target, if
+/// any, is the fold itself. `flap_of` is each face's flap on the fold's
+/// moving side (`super::closure::MovingSide`). On a flat state it is the
+/// compound tuck's reading of T as a layer (`crate::compound::tuck`); on one
+/// plane of a 3D state, the plane view's, for the order chooser's tucks
+/// there (`crate::spatial`): the same function over the same [`Layers`].
+pub(crate) fn tuck_target_layers<L: Layers>(
+    layers: &L,
+    flap_of: &[Option<usize>],
+    seed: &[usize],
+) -> Vec<usize> {
+    let seed_flaps: Vec<usize> = seed.iter().filter_map(|&f| flap_of[f]).collect();
+    flat_components_within(layers, |f| {
+        flap_of[f].is_none_or(|k| !seed_flaps.contains(&k))
+    })
+}
+
+/// The positions of the faces in the layer of the face at `target`, given
+/// each face's layer (`layer`, as [`tuck_target_layers`] or
+/// [`flat_components_within`] give it), ascending.
+pub(crate) fn layer_of(layer: &[usize], target: usize) -> Vec<usize> {
+    (0..layer.len())
+        .filter(|&f| layer[f] == layer[target])
+        .collect()
 }
 
 /// [`flat_components`] joined only across F creases between two faces

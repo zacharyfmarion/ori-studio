@@ -36,10 +36,10 @@ import {
   type PaperStyleOverrides,
 } from '../../lib/paper/paperStyle';
 import { useSettingsStore } from '../../store/settingsStore';
-import { defaultFolded3dCamera, type FoldedFigureCamera } from './folded3dCamera';
+import { defaultFolded3dCamera, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { folded3dAuxLinesOf } from './folded3dAuxLines';
 import { folded3dRenderModel } from './folded3dRenderModels';
-import { folded3dSceneStyleKey } from './folded3dScene';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import { folded3dFigureScene, type Folded3dSceneFigure } from './folded3dStoredScene';
 
 /**

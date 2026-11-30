@@ -11,7 +11,7 @@ import type {
   OristudioCpFoldedFigureEntry,
   OristudioCpFoldedFigureModel,
 } from '../../engine/oristudioCpTypes';
-import { defaultFolded3dCamera, folded3dFrameRadius } from './folded3dCamera';
+import { defaultFolded3dCamera, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
 import { project3dScene, reproject3dSceneAt } from './folded3dReproject';
 import { setFolded3dRenderModel, resetFolded3dRenderModels } from './folded3dRenderModels';
 import { clearAllFolded3dOrbits, getFolded3dOrbit } from './folded3dRuntime';
@@ -55,8 +55,8 @@ const builder = vi.hoisted(() => ({ calls: 0 }));
  * the cost R6 is about is the picture itself — a BSP build, a hidden-piece pass,
  * a merge — and a caller that reached it by some other route would still pay it.
  */
-vi.mock('./folded3dScene', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./folded3dScene')>();
+vi.mock('../../paper3d/folded3dScene', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../paper3d/folded3dScene')>();
   return {
     ...actual,
     folded3dPaperScene: (...args: Parameters<typeof actual.folded3dPaperScene>) => {
@@ -68,7 +68,7 @@ vi.mock('./folded3dScene', async (importOriginal) => {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../paper3d/__fixtures__');
 const RENDER_MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
   readFileSync(join(FIXTURES, 'box_90.rendermodel.json'), 'utf8')
 );

@@ -1253,7 +1253,7 @@ export interface OristudioCpFoldedFigureEntry {
    * `.osf` does not have. It is persisted anyway, because it says which view
    * the stored picture was taken at.
    *
-   * The type lives in `cp-workspace/folded/folded3dCamera.ts`, which owns its
+   * The type lives in `paper3d/folded3dCamera.ts`, which owns its
    * meaning; it is restated structurally here so this module keeps no
    * dependency on the CP workspace.
    */

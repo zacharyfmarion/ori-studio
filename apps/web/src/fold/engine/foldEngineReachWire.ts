@@ -63,6 +63,16 @@ export interface FoldWayReach {
   limit: number;
   /** Where paper would first pass through paper within the extent; null when the whole extent is clear. */
   stop: FoldReachStop | null;
+  /**
+   * With the whole extent clear, the paper met at the hinges' own limit, a
+   * flap standing on the hinge or a second layer that stays: what a turn
+   * past `extent` is refused at, so the control can say what is in the way
+   * there. It is no stop: `limit` stays `extent`, which lands. Its detent is
+   * where the meeting is, the extent when the paper lies face on there and
+   * one unit short of it otherwise. Absent when the way stops first, or meets
+   * nothing there but the hinge's own paper.
+   */
+  at_limit?: FoldReachStop;
   /** Along a crease: `extent` and `limit` as the kind and angle the op stores. */
   to?: { extent: FoldCreaseTarget; limit: FoldCreaseTarget };
 }

@@ -6,9 +6,11 @@
 //! - **Outer** lands as every 3D fold does ([`super::fold`]).
 //! - **Tucked** (`landing: against`) lands only as the order chooser offers
 //!   it, through the same tuck (`fold_against`): one target, against a face
-//!   of the fold's plane that its moving paper lands on, at a full turn,
-//!   every mover landing in that plane, with no completion (the tuck there
-//!   places its paper in closed form). Short of a full turn it is no fold
+//!   of the plane its moving paper lands flat in (the fold's plane at a full
+//!   turn; for a fold that stands set to flat, the plane of the paper its
+//!   hinge holds still), every mover landing in that plane, with no
+//!   completion (the tuck there places its paper in closed form). Short of
+//!   a full turn, unless it lands flat that way, it is no fold
 //!   (`tuck_needs_full_turn`), and one that carries paper off its plane is
 //!   refused (`tuck_needs_flat_landing`), as on flat paper. Any other tuck
 //!   target, picked by hand, needs the plane view's picks (Phase 2) and is

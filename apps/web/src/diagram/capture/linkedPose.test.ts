@@ -3,7 +3,7 @@ import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadS
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
-import { antipodalCamera, DEFAULT_FOLDED_3D_CAMERA } from '../../cp-workspace/folded/folded3dCamera';
+import { antipodalCamera, DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import type { PaperStyle } from '../../lib/paper/paperStyle';

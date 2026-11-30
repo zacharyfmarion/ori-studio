@@ -15,7 +15,10 @@
 //! - carried paper meeting paper face on stops on its unit, 135° exactly,
 //!   and the fold by it lands;
 //! - paper hinged on the line met at the hinges' own limit is no stop: the
-//!   limit is the extent, which lands, and one unit past it is refused;
+//!   limit is the extent, which lands, and one unit past it is refused; the
+//!   reach names that paper (`at_limit`), as it does a second layer met at
+//!   180°, along a line and for a fold that stands, and names nothing over
+//!   single paper;
 //! - a way that cannot fold carries its refusal, the other way its reach;
 //! - a crease folded flat has no room its own way, and swings round the
 //!   other way to a whole turn less one unit, which lands folded flat;
@@ -133,6 +136,20 @@ fn whole(units: u64) -> Value {
     json!({ "status": "ok", "extent": units, "limit": units, "stop": null })
 }
 
+/// A way's reach that nothing stops before its extent, `units`, where it
+/// meets paper other than the hinge's own: the moving face `moving` and the
+/// face `met`, at `detent`, which a turn past the extent is refused at.
+fn met_at_limit(units: u64, detent: u64, moving: FaceId, met: FaceId) -> Value {
+    json!({
+        "status": "ok", "extent": units, "limit": units, "stop": null,
+        "at_limit": {
+            "detent": detent,
+            "code": "fold_sweeps_through_paper",
+            "faces": [moving, met]
+        }
+    })
+}
+
 const HALF_TURN: u64 = 1_800_000_000;
 
 /// On flat paper every face lies in a plane through the line, so nothing is
@@ -186,7 +203,18 @@ fn a_flat_parents_fold_turns_the_whole_half_turn_each_way() {
         reach(&bridge, folded, &tucked),
         reach(&bridge, folded, &outer)
     );
-    assert_eq!(reach(&bridge, folded, &outer)["valley"], whole(HALF_TURN));
+    // Folded flat the top meets the strip, a second layer that stays, at
+    // the hinge's own limit: no stop, but the paper there is named. Single
+    // paper meets only the hinge's own piece there: nothing named (above).
+    assert_eq!(
+        reach(&bridge, folded, &outer)["valley"],
+        met_at_limit(
+            HALF_TURN,
+            HALF_TURN,
+            face(&bridge, folded, [0.5, 0.9]),
+            face(&bridge, folded, [0.5, 0.1])
+        )
+    );
 }
 
 /// The square with the left quarter folded flat, the right quarter raised
@@ -262,6 +290,10 @@ fn a_standing_flap_leant_over_the_base_stops_one_unit_short_of_135() {
     // the base's, which the refused fold names too.
     assert_eq!(leant["stop"]["faces"][0], json!(tip), "{answer}");
     let in_the_way = leant["stop"]["faces"][1].clone();
+    // Folded flat the other way, the flap meets paper at the hinge's own
+    // limit, not face on: named one unit short of it, while the limit stays
+    // the extent, which lands (below).
+    let swung = &answer["mountain"]["at_limit"];
     assert_eq!(
         answer["mountain"],
         json!({
@@ -269,8 +301,19 @@ fn a_standing_flap_leant_over_the_base_stops_one_unit_short_of_135() {
             "extent": 2_700_000_000u64,
             "limit": 2_700_000_000u64,
             "stop": null,
+            "at_limit": {
+                "detent": 2_699_999_999u64,
+                "code": "fold_sweeps_through_paper",
+                "faces": swung["faces"],
+                "to": mountain(179.9999999)
+            },
             "to": { "extent": mountain(180.0), "limit": mountain(180.0) }
         }),
+        "{answer}"
+    );
+    let flap = [face(&bridge, edged, on), tip];
+    assert!(
+        flap.iter().any(|&f| swung["faces"][0] == json!(f)),
         "{answer}"
     );
     for asked in [
@@ -391,9 +434,11 @@ fn a_face_on_stop_at_135_stays_on_its_unit() {
 /// Paper hinged on the line and standing in the sweep meets the moving paper
 /// at the hinges' own limit: the left half folded toward the right half
 /// standing at 90°. A meeting at the extent is the landing's, not a stop, so
-/// the limit is the extent and the reach names nothing in the way. The fold
-/// by it lands (flat, off the table, so with `up`); one unit past it is
-/// refused where the paper meets.
+/// the limit is the extent and `stop` is null; the paper met there is named
+/// (`at_limit`, #679's plan issue 3), the right half, face on at 90° the
+/// valley way and at 270° the mountain way. The fold by the extent lands
+/// (flat, off the table, so with `up`); one unit past it is refused where
+/// the paper meets, as `at_limit` says.
 #[test]
 fn a_way_that_meets_paper_at_its_extent_has_the_extent_as_its_limit() {
     let mut bridge = Bridge::new();
@@ -415,9 +460,17 @@ fn a_way_that_meets_paper_at_its_extent_has_the_extent_as_its_limit() {
         }
         step
     };
+    let (left, right) = (
+        face(&bridge, raised, [0.25, 0.5]),
+        face(&bridge, raised, [0.75, 0.5]),
+    );
     assert_eq!(
         reach(&bridge, raised, &toward(json!({}))),
-        json!({ "status": "ok", "valley": whole(900_000_000), "mountain": whole(2_700_000_000) })
+        json!({
+            "status": "ok",
+            "valley": met_at_limit(900_000_000, 900_000_000, left, right),
+            "mountain": met_at_limit(2_700_000_000, 2_700_000_000, left, right)
+        })
     );
     land(
         &mut bridge,
@@ -434,6 +487,27 @@ fn a_way_that_meets_paper_at_its_extent_has_the_extent_as_its_limit() {
         json!({ "code": "fold_sweeps_through_paper", "turn": 900_000_000 }),
         "{past}"
     );
+    let mut named = past["faces"].as_array().cloned().unwrap_or_default();
+    named.sort_by_key(|f| f.as_u64());
+    let mut expected = vec![json!(left), json!(right)];
+    expected.sort_by_key(|f| f.as_u64());
+    assert_eq!(named, expected, "{past}");
+
+    // The fold that stands on that crease, the right half set from 90°: the
+    // valley way meets the left half at 180°, the mountain way swings round
+    // to it at −180°.
+    let answer = reach(
+        &bridge,
+        raised,
+        &stands("valley", [0.5, 0.5], [0.75, 0.5], 180.0),
+    );
+    for (way, extent) in [("valley", 900_000_000u64), ("mountain", 2_700_000_000)] {
+        let at_limit = &answer[way]["at_limit"];
+        assert_eq!(at_limit["faces"], json!([right, left]), "{way}: {answer}");
+        assert_eq!(at_limit["detent"], json!(extent), "{way}: {answer}");
+        assert_eq!(answer[way]["stop"], Value::Null, "{way}: {answer}");
+        assert_eq!(answer[way]["limit"], json!(extent), "{way}: {answer}");
+    }
 }
 
 /// A way whose paper cannot fold at all carries its refusal, with its fixes,
@@ -459,7 +533,17 @@ fn a_way_that_cannot_fold_carries_its_refusal() {
         })
     };
     let answer = reach(&bridge, book, &top("valley"));
-    assert_eq!(answer["valley"], whole(HALF_TURN), "{answer}");
+    // Folded up flat it meets the layer under it, which stays, at 180°.
+    assert_eq!(
+        answer["valley"],
+        met_at_limit(
+            HALF_TURN,
+            HALF_TURN,
+            face(&bridge, book, [0.9, 0.5]),
+            face(&bridge, book, [0.1, 0.5])
+        ),
+        "{answer}"
+    );
     let down = &answer["mountain"];
     assert_eq!(down["status"], json!("refused"), "{answer}");
     assert_eq!(down["refusal"]["code"], json!("closure_adds_flaps"));
