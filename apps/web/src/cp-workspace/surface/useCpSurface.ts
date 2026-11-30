@@ -42,7 +42,7 @@ import {
   CP_POINT_HIT_RATIO,
   cpHitRadiusModel,
 } from '../snapRadius';
-import { bindCpSurfaceInput, cpCanvasViewport } from './cpSurfaceInput';
+import { bindCpSurfaceInput, cpCanvasViewport, type CpSurfaceOrbit } from './cpSurfaceInput';
 
 /**
  * A props-driven crease-pattern surface on the renderer seam: one canvas, an
@@ -188,6 +188,12 @@ export interface UseCpSurfaceOptions<Hit> {
   onZoomPercentChange?: (percent: number) => void;
   /** The `surface` a renderer that fails to start is reported under. */
   errorSurface: string;
+  /**
+   * The opt-in orbit mode (`cpSurfaceInput`'s `orbit`): read on every press,
+   * the orbit while it is on, null while off. Fixed at mount whether there is
+   * one: given, the surface has an orbit mode, and its middle button pans.
+   */
+  orbit?: () => CpSurfaceOrbit | null;
 }
 
 /** How far in from each edge of the canvas something over it covers it, CSS px. */
@@ -509,6 +515,7 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
       hover: applyHover,
       setDragging,
       pick: (hit) => liveRef.current.onPick(hit),
+      ...(liveRef.current.orbit ? { orbit: () => liveRef.current.orbit?.() ?? null } : {}),
     });
 
     return () => {

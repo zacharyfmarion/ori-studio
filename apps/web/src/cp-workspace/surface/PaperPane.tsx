@@ -22,6 +22,7 @@ import {
   type CpSurfaceInset,
   type CpSurfaceView,
 } from './useCpSurface';
+import type { CpSurfaceOrbit } from './cpSurfaceInput';
 import styles from './PaperPane.module.css';
 
 const EMPTY_STROKES: StrokeGeometry = {
@@ -173,6 +174,19 @@ export interface PaperPaneProps<Hit> {
   markers?: Readonly<Record<`data-${string}`, string>>;
   /** The `surface` a renderer that fails to start is reported under. */
   errorSurface: string;
+  /**
+   * The surface's opt-in orbit mode (`useCpSurface`'s `orbit`): Fold's folded
+   * pane, whose 3D states turn under a drag. Fixed at mount whether there is
+   * one.
+   */
+  orbit?: () => CpSurfaceOrbit | null;
+  /**
+   * Handed the pane's canvas once it mounts, and null as it goes: for a host
+   * that moves the drawn picture itself, frame by frame, outside React (the
+   * folded pane's hand-off from 3D, which turns the flat painter's picture
+   * with the camera until it lies face on).
+   */
+  onCanvas?: (canvas: HTMLCanvasElement | null) => void;
 }
 
 const everyHit = () => true;
@@ -233,6 +247,8 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     testId,
     markers,
     errorSurface,
+    orbit,
+    onCanvas,
   } = props;
   const [view, setView] = useState<CpSurfaceView | null>(null);
 
@@ -269,9 +285,15 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
       onViewChange: setView,
       onZoomPercentChange,
       errorSurface,
+      ...(orbit ? { orbit } : {}),
     });
 
   useImperativeHandle(ref, () => controls, [controls]);
+  useLayoutEffect(() => {
+    if (!onCanvas) return;
+    onCanvas(canvasRef.current);
+    return () => onCanvas(null);
+  }, [onCanvas, canvasRef]);
   const registerRedraw = externalPaper?.registerRedraw;
   useLayoutEffect(() => registerRedraw?.(render), [registerRedraw, render]);
 
