@@ -182,7 +182,8 @@ describe('the skins mesh’s faces per run of indices', () => {
 describe('fills on the skins fallback', () => {
   it('splits nothing and asks for no tint with no fills, or none on a face drawn', () => {
     const { mesh } = skinsOf('box_90');
-    const passes = folded3dDrawPasses(mesh, OPAQUE, cameraUniforms(VIEWS[0]!, [0, 0, 0], mesh.radius, 64, 64));
+    const { payload } = folded3dMeshPayload(mesh);
+    const passes = folded3dDrawPasses(payload, OPAQUE, cameraUniforms(VIEWS[0]!, [0, 0, 0], mesh.radius, 64, 64));
     expect(tintedDrawPasses(passes, null)).toBe(passes);
     expect(skinsTintRuns(mesh.faceRuns, null)).toBeNull();
     expect(skinsTintRuns(mesh.faceRuns, [])).toBeNull();
@@ -207,7 +208,7 @@ describe('fills on the skins fallback', () => {
           const plainDraws = frameOf(source, camera, settings);
           const plain = paintedBy(plainDraws);
           // No fills draws exactly the passes the mesh always drew, and no tint.
-          expect(plainDraws).toHaveLength(folded3dDrawPasses(mesh, settings, camera).length);
+          expect(plainDraws).toHaveLength(folded3dDrawPasses(payload, settings, camera).length);
           expect(plainDraws.every((draw) => draw.options.tint === undefined)).toBe(true);
 
           source.setFaceFills(fills);
