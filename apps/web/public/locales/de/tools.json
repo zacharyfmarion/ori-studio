@@ -529,6 +529,9 @@
       "title": "Falt-Werkzeuge",
       "trigger": "Werkzeuge"
     },
+    "placed": {
+      "unavailable": "Braucht flaches Papier. Falte oder entfalte jede Lasche, bis das Modell flach liegt."
+    },
     "pleat": {
       "blocked": "Beide Faltungen müssen in die ausgewählte Klappe passen, ohne anderes Papier zu bewegen. Prüfe die Linien und ausgewählten Lagen.",
       "intro": "Lege am noch ungefalteten Modell zuerst die Berglinie und dann die Tallinie fest.",
@@ -691,6 +694,9 @@
       "nothingStays": {
         "text": "Jede Lage liegt auf der bewegten Seite, also bliebe nichts liegen. Wähle eine Lasche zum Falten.",
         "title": "Alles würde sich bewegen"
+      },
+      "notInPlane": {
+        "text": "Diese Stelle liegt nicht auf dem Papier, das gefaltet wird. Wähle auf dem Papier, auf dem die Linie gewählt wurde."
       },
       "noTurn": {
         "text": "Dieser Winkel dreht das Papier nicht. Wähle einen anderen Winkel.",

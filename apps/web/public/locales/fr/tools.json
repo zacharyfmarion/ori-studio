@@ -548,6 +548,9 @@
       "title": "Outils de pliage",
       "trigger": "Outils"
     },
+    "placed": {
+      "unavailable": "Il faut du papier à plat. Pliez ou dépliez chaque rabat jusqu’à ce que le modèle soit à plat."
+    },
     "pleat": {
       "blocked": "Les deux plis doivent tenir dans le volet sélectionné sans déplacer le reste du papier. Vérifiez les lignes et les couches sélectionnées.",
       "intro": "Placez d’abord la ligne montagne, puis la ligne vallée, sur le modèle avant le pliage.",
@@ -711,6 +714,9 @@
       "nothingStays": {
         "text": "Toutes les couches sont du côté qui bouge : rien ne resterait en place. Choisissez un rabat à plier.",
         "title": "Tout bougerait"
+      },
+      "notInPlane": {
+        "text": "Cet endroit n’est pas sur le papier qui se plie. Choisissez sur le papier où la ligne a été choisie."
       },
       "noTurn": {
         "text": "Cet angle ne fait pas tourner le papier. Choisissez un autre angle.",

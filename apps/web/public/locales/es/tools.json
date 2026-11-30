@@ -548,6 +548,9 @@
       "title": "Herramientas de plegado",
       "trigger": "Herramientas"
     },
+    "placed": {
+      "unavailable": "Necesita papel plano. Pliega o despliega cada solapa hasta que el modelo quede plano."
+    },
     "pleat": {
       "blocked": "Ambos pliegues deben caber en la solapa seleccionada sin mover otro papel. Revisa las líneas y las capas seleccionadas.",
       "intro": "Sitúa primero la línea de montaña y luego la de valle sobre el modelo antes de plegarlo.",
@@ -711,6 +714,9 @@
       "nothingStays": {
         "text": "Todas las capas están en el lado que se mueve, así que nada se quedaría quieto. Elige una solapa para plegar.",
         "title": "Se movería todo"
+      },
+      "notInPlane": {
+        "text": "Ese lugar no está en el papel que se dobla. Elige sobre el papel en el que se eligió la línea."
       },
       "noTurn": {
         "text": "Este ángulo no gira el papel. Elige otro ángulo.",

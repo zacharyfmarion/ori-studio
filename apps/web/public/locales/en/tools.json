@@ -529,6 +529,9 @@
       "title": "Fold tools",
       "trigger": "Tools"
     },
+    "placed": {
+      "unavailable": "Needs flat paper. Fold or unfold every flap until the model lies flat."
+    },
     "pleat": {
       "blocked": "Both folds must fit within the selected flap without moving other paper. Check the lines and selected layers.",
       "intro": "Locate the mountain line first, then the valley line, on the model before it folds.",
@@ -691,6 +694,9 @@
       "nothingStays": {
         "text": "Every layer is on the moving side, so nothing would stay put. Pick a flap to fold.",
         "title": "Everything would move"
+      },
+      "notInPlane": {
+        "text": "That spot is not on the paper being folded. Pick on the paper the line was picked on."
       },
       "noTurn": {
         "text": "This angle doesn’t turn the paper. Pick another angle.",
