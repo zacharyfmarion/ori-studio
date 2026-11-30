@@ -184,7 +184,8 @@ export function prepareSpatialMaterial(
   const cells: SpatialSpreadInput['cells'] = [];
   const faceCount = faces.length;
   const written = new Uint32Array(Math.ceil((faceCount * faceCount) / 32));
-  const isFace = (f: number) => Number.isInteger(f) && f >= 0 && f < faceCount;
+  const onPlane = (f: number, p: number) =>
+    Number.isInteger(f) && f >= 0 && f < faceCount && model.face_attr[4 * f] === p;
   let pairs = 0,
     visits = 0;
   for (let c = 0; c < model.cell_count; c++) {
@@ -208,9 +209,10 @@ export function prepareSpatialMaterial(
         for (let j = i + 1; j < stack.length; j++) {
           const lo = stack[j]!,
             hi = stack[i]!;
-          // A pair of real faces is written once; anything else is passed on
-          // for `spatialVisibility` to refuse, as it always has been.
-          if (isFace(lo) && isFace(hi)) {
+          // A pair of the cell's own plane's faces is written once; anything
+          // else (a face that is not one, or is another plane's) is passed
+          // on every time, for `spatialVisibility` to refuse as it always has.
+          if (onPlane(lo, p) && onPlane(hi, p)) {
             const bit = lo * faceCount + hi;
             if (written[bit >>> 5]! & (1 << (bit & 31))) continue;
             written[bit >>> 5]! |= 1 << (bit & 31);

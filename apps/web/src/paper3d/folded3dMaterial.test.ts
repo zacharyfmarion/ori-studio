@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { spatialLayers } from '@oristudio/layer-spread';
 import fixture from '../../../../tests/fixtures/fold-angle-3d/spread-strip.render.json';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import {
@@ -433,27 +434,63 @@ describe('the spatial order budget', () => {
     ]);
   });
 
+  it('keeps both ways of a pair that two cells stack opposed: a known cycle', () => {
+    // Cells stack (top first) 1 over 0, 0 over 1, and 1 over 0 again.
+    const { planes } = prepareSpatialMaterial(
+      stackedModel([{ sides: 3 }, { sides: 3 }], [[1, 0], [0, 1], [1, 0]])
+    );
+    expect(planes[0]!.orders).toEqual([
+      [0, 1],
+      [1, 0],
+    ]);
+    expect(spatialLayers(2, planes).planes[0]!.cyclic).toBe(true);
+  });
+
+  it('passes on every pair of another plane’s faces, for the mask to refuse', () => {
+    // Faces 0 and 1 on plane 0, which its cell stacks; face 2 on plane 1,
+    // whose cell stacks plane 0's faces again.
+    const base = stackedModel([{ sides: 3 }, { sides: 3 }, { sides: 3 }], [[1, 0], [1, 0]]);
+    const twoPlanes = (cells: number): OristudioCpFolded3dRenderModel => ({
+      ...base,
+      plane_count: 2,
+      plane_frames: [...base.plane_frames, ...base.plane_frames],
+      face_attr: [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      cell_count: cells,
+      cell_attr: base.cell_attr.slice(7 * (2 - cells)).map((v, i) => (i === 7 * (cells - 1) ? 1 : v)),
+    });
+    // The other plane's cell alone, and after the same pair on its own plane.
+    expect(() => prepareSpatialMaterial(twoPlanes(1))).toThrow('Order crosses source planes');
+    expect(() => prepareSpatialMaterial(twoPlanes(2))).toThrow('Order crosses source planes');
+  });
+
   it('refuses the 250,001st distinct pair', () => {
-    const model = (n: number) =>
+    // 707 lone triangles stacked write 249,571 pairs, and each further
+    // triangle over the first in a cell of its own one more.
+    const model = (extra: number) =>
       stackedModel(
-        Array.from({ length: n }, () => ({ sides: 3 })),
-        [Array.from({ length: n }, (_, l) => l)]
+        Array.from({ length: 707 + extra }, () => ({ sides: 3 })),
+        [
+          Array.from({ length: 707 }, (_, l) => l),
+          ...Array.from({ length: extra }, (_, i) => [707 + i, 0]),
+        ]
       );
-    // 707 stacked: 249,571 pairs pass the order budget (to be refused by the
-    // draw budget's 50,000 pairs of layers); 708: 250,278.
-    expect(() => prepareSpatialMaterial(model(707))).toThrow('Spatial draw budget');
-    expect(() => prepareSpatialMaterial(model(708))).toThrow('Spatial order budget');
+    // 250,000 pass the order budget, to be refused by the draw budget's
+    // 50,000 pairs of layers; 250,001 do not.
+    expect(() => prepareSpatialMaterial(model(429))).toThrow('Spatial draw budget');
+    expect(() => prepareSpatialMaterial(model(430))).toThrow('Spatial order budget');
   });
 
   it('bounds the pairs the cell loop visits, repeats included, at 8,000,000', () => {
-    // A hundred lone triangles stacked in each of m cells: 4,950 m visits.
+    // A hundred lone triangles stacked in each of 1,616 cells, 4,950 visits
+    // each (7,999,200), and cells repeating one of their pairs, one each.
     const layers = Array.from({ length: 100 }, () => ({ sides: 3 }));
     const stack = layers.map((_, l) => l);
-    expect(() =>
-      prepareSpatialMaterial(stackedModel(layers, Array.from({ length: 1_616 }, () => stack)))
-    ).not.toThrow();
-    expect(() =>
-      prepareSpatialMaterial(stackedModel(layers, Array.from({ length: 1_617 }, () => stack)))
-    ).toThrow('Spatial order budget');
+    const model = (repeats: number) =>
+      stackedModel(layers, [
+        ...Array.from({ length: 1_616 }, () => stack),
+        ...Array.from({ length: repeats }, () => [0, 1]),
+      ]);
+    expect(() => prepareSpatialMaterial(model(800))).not.toThrow();
+    expect(() => prepareSpatialMaterial(model(801))).toThrow('Spatial order budget');
   });
 });

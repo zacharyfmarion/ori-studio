@@ -424,7 +424,14 @@ it('gives the mask’s display layers without its budget, refusing what it refus
       }
     });
   }
+  // An order at a later plane's face, and at an earlier one's, either way round.
   expect(() => spatialLayers(2, [plane([0], [[0, 1]]), plane([1], [])])).toThrow('Order crosses source planes');
+  for (const orders of [[[0, 1]], [[1, 0]]] as [number, number][][]) {
+    expect(() => spatialLayers(2, [plane([0], []), plane([1], orders)])).toThrow('Order crosses source planes');
+    expect(() => spatialVisibility(2, [plane([0], []), plane([1], orders)], [0, 0, 10])).toThrow(
+      'Order crosses source planes'
+    );
+  }
   expect(() => spatialLayers(2, [plane([0], [])])).toThrow('Missing spatial face');
   // No budget: more entries than the mask may hold.
   expect(spatialLayers(250_002, [faceAndLayer(0, 250_001, 'under')]).planes[0]!.frontEntries).toBe(250_001);
