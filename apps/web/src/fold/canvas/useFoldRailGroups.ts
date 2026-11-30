@@ -6,6 +6,8 @@ import type { FoldReadOnlyReason } from '../tools/foldToolCatalog';
 import { foldTools, useFoldTools } from '../tools/foldToolState';
 import { useFoldCursor, useFoldSessionState } from '../session/useFoldSession';
 import { withFoldCanvasVerbs } from './foldCanvasCommands';
+import { selectFoldTool } from './foldToolGate';
+import { foldCursorPlaced } from './placed/foldNodePlaced';
 
 /**
  * Why nothing can change from the step on screen, or null while something
@@ -33,18 +35,22 @@ export function useFoldRailGroups(): readonly FoldRailGroup[] {
   const lineTaken = useFoldTools((state) => state.takenLine !== undefined);
   const readOnly = useFoldReadOnly();
   const atSheet = useFoldSessionState((snapshot) => snapshot.cursor === null);
+  // A 3D step greys out the tools that need flat paper; a step flat again brings them back (D6).
+  const placed = useFoldSessionState(foldCursorPlaced);
   return useMemo(() => {
     const tools = foldTools();
     return foldRailGroups(
       t,
-      { tool, lineMode, construction: { swivelInput, squashHinge, lineTaken }, readOnly, atSheet },
+      { tool, lineMode, construction: { swivelInput, squashHinge, lineTaken }, readOnly, atSheet, placed },
       {
-        selectTool: (id) => tools.selectTool(id),
+        selectTool: (id) => {
+          selectFoldTool(tools, id, { placed, t });
+        },
         selectLineMode: (id) => tools.selectLineMode(id),
         // A turn is a step: it goes through the canvas's session verbs, which
         // are there only while a canvas is.
         turn: (turn) => withFoldCanvasVerbs((verbs) => verbs.turn(turn)),
       }
     );
-  }, [t, tool, lineMode, swivelInput, squashHinge, lineTaken, readOnly, atSheet]);
+  }, [t, tool, lineMode, swivelInput, squashHinge, lineTaken, readOnly, atSheet, placed]);
 }

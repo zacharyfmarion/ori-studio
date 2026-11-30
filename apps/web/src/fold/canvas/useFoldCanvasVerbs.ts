@@ -100,6 +100,7 @@ import {
 import type { FoldToolPreview } from './useFoldToolPreview';
 import type { FoldStateView } from './useFoldStateView';
 import { foldPlacedHitTest, type FoldPlacedPicking } from './placed/foldPlacedPicking';
+import { selectFoldTool } from './foldToolGate';
 import { swivelMeetingPick, swivelMeetings } from './vertex/swivelMeeting';
 import { swivelOtherEndTaken } from './vertex/swivelOtherEnd';
 
@@ -706,7 +707,10 @@ export function useFoldCanvasVerbs(
     };
 
     return {
-      selectTool: tools.selectTool,
+      // A tool that needs flat paper, on a 3D state: a key to it says why (D6).
+      selectTool: (id) => {
+        selectFoldTool(tools, id);
+      },
       selectLineMode: tools.selectLineMode,
 
       turn: (turn) => {
