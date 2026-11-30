@@ -89,6 +89,11 @@ export interface FoldPaneSpreadMap {
    * where the line of sight through it meets that plane.
    */
   offPaper?(drawn: Point): Point | null;
+  /**
+   * The pane draws the paper in perspective (a 3D state): a point half way
+   * along a line is not drawn half way between the line's drawn ends.
+   */
+  readonly perspective?: true;
 }
 
 /** A flat state's spread map, which also places a point of a face given in the scene frame. Flat only. */

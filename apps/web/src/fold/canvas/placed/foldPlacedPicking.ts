@@ -75,6 +75,7 @@ export function foldPlacedPlaneMap(map: FoldPlacedMap, plane: number, frame: Fol
     planeOf: (face) => map.planeOf(face),
     visible: (point) => map.visibleIn(plane, point),
     offPaper: (drawn) => map.toPlane(frame, drawn),
+    perspective: true,
   };
 }
 

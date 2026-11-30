@@ -1,6 +1,7 @@
-import { act, useLayoutEffect } from 'react';
+import { act, useLayoutEffect, type MutableRefObject } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cameraUniforms, type CameraUniforms, type OrbitView } from '@treemaker/origami-simulator';
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
 import type { PaperPanePictureShown } from '../../../cp-workspace/surface/PaperPane';
@@ -12,7 +13,7 @@ import { foldOrbitOf, resetFoldOrbits, setFoldOrbit } from './foldOrbitStore';
 import { FOLD_TOP_VIEW, rotationAbout } from './foldPlacedCamera';
 import { foldDefaultView, foldEyeDirection } from './foldPlacedViews';
 import { foldViewVerbs } from './foldViewVerbs';
-import { useFoldPlacedPane, type FoldPlacedPane } from './useFoldPlacedPane';
+import { useFoldPlacedPane, type FoldPlacedPane, type FoldPlacedSettled } from './useFoldPlacedPane';
 
 /**
  * The folded pane's 3D side as the canvas mounts it (`useFoldPlacedPane`):
@@ -106,6 +107,7 @@ interface ProbeProps {
   flat: PaperScene | null;
   phone?: boolean;
   sequence?: string;
+  onSettled?: (settled: FoldPlacedSettled) => void;
 }
 
 function render(initial: ProbeProps) {
@@ -117,6 +119,7 @@ function render(initial: ProbeProps) {
       style: DEFAULT_PAPER_STYLE,
       flatScene: props.flat,
       phone: props.phone ?? false,
+      ...(props.onSettled ? { onSettled: props.onSettled } : {}),
     });
     useLayoutEffect(() => {
       result.current = pane;
@@ -395,6 +398,63 @@ describe('useFoldPlacedPane', () => {
       // Eased to the top view, the flat painter carries on with the picture as drawn.
       expect(shows.at(-1)).toBeNull();
       expect(result.current!.placed).toBe(false);
+    });
+
+    it('settles the picks’ frame on the frame drawn at the camera asked for: never on pan or zoom, anew once an orbit settles, the overlays hidden between', () => {
+      const settled = vi.fn();
+      const { result } = render({ view: view('s1', '3d'), flat: null, onSettled: settled });
+      const pane = () => result.current!;
+      const asked: { view: OrbitView; width: number; height: number; principal: readonly [number, number] }[] = [];
+      act(() => pane().layer!.attach({ setCamera: (view, width, height, principal) => asked.push({ view, width, height, principal: principal ?? [0, 0] }) }));
+      // The frame the worker draws: the camera last asked for, or an older one still on its way.
+      (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+      const drawnAt = (k: number) => {
+        const { view: v, width, height, principal } = asked.at(k)!;
+        return cameraUniforms(v, [0, 0, 0], 260, width, height, principal);
+      };
+      const bitmap = () => ({ width: 800, height: 600, close: () => undefined }) as unknown as ImageBitmap;
+      const draw = (camera: CameraUniforms) => act(() => pane().layer!.paint(bitmap(), camera));
+      act(() => pane().layer!.onFrame(FRAME));
+      draw(drawnAt(-1));
+      expect(settled).toHaveBeenCalledTimes(1);
+      expect(pane().settled?.camera).toEqual(drawnAt(-1));
+      expect(pane().settled?.turn).toBe(0);
+      expect(pane().turning).toBe(false);
+      // Pan and zoom move the picture with the pane's frame: the frame the picks were placed at holds.
+      act(() => pane().layer!.onFrame({ ...FRAME, view: { origin: [470, 260], ex: [640, 0], ey: [0, -640] } }));
+      draw(drawnAt(-1));
+      expect(settled).toHaveBeenCalledTimes(1);
+      // A turn: while the frame on screen is still the settled one, the overlays placed on it hold; a frame
+      // of the camera on its way (neither) hides them until the camera asked for is drawn.
+      const before = drawnAt(-1);
+      act(() => {
+        expect(pane().verbs!.topView()).toBe(true);
+      });
+      draw(before);
+      expect(pane().turning).toBe(false);
+      expect(settled).toHaveBeenCalledTimes(1);
+      const { view: last, width, height, principal } = asked.at(-1)!;
+      draw(cameraUniforms({ ...last, yaw: last.yaw + 0.3 }, [0, 0, 0], 260, width, height, principal));
+      expect(pane().turning).toBe(true);
+      expect(settled).toHaveBeenCalledTimes(1);
+      draw(drawnAt(-1));
+      expect(pane().turning).toBe(false);
+      expect(settled).toHaveBeenCalledTimes(2);
+      // A drag is no settled frame until the pointer lets go, even where its frames are drawn.
+      const orbit = pane().orbit()!;
+      act(() => {
+        orbit.down(at(100, 100));
+        orbit.move(at(180, 140));
+      });
+      draw(drawnAt(-1));
+      expect(pane().turning).toBe(true);
+      expect(settled).toHaveBeenCalledTimes(2);
+      act(() => {
+        orbit.up(at(180, 140));
+      });
+      expect(pane().turning).toBe(false);
+      expect(settled).toHaveBeenCalledTimes(3);
+      expect(settled.mock.calls.at(-1)![0].camera).toEqual(drawnAt(-1));
     });
 
     it('hands over at once at the top view when the session holds no re-base between the steps', () => {

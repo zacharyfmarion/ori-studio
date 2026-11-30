@@ -298,6 +298,7 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     index,
     kernel,
     planes,
+    perspective: true,
     paperAt,
     facesAt,
     planeFaces: (plane) => faces[plane] ?? [],

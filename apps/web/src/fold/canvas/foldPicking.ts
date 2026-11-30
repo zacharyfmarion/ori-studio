@@ -533,14 +533,17 @@ export function foldPickIndex(
     foldedSegments.push({ kind: 'segment', edge: segment.edge, segment: segment.kind, sheet, scene: [a, b] });
     foldedPortions.push(portions);
     // An edge's middle, where the viewer sees it: a landmark the engine's
-    // points do not list, named by the sheet point half way along.
+    // points do not list, named by the sheet point half way along — found
+    // where the pane draws that sheet point, which a picture in perspective
+    // does not put half way between the ends it draws.
     if (segment.visible.some(([from, to]) => from <= 0.5 && to >= 0.5)) {
       const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const sheetMiddle: SheetPoint = [(segment.sheet.a[0] + segment.sheet.b[0]) / 2, (segment.sheet.a[1] + segment.sheet.b[1]) / 2];
       foldedPoints.push({
         provenance: 'midpoint',
-        sheet: [(segment.sheet.a[0] + segment.sheet.b[0]) / 2, (segment.sheet.a[1] + segment.sheet.b[1]) / 2],
+        sheet: sheetMiddle,
         mark: null,
-        ...(spread ? { at: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, scene: middle } : { at: middle }),
+        ...(spread ? { at: (spread.perspective && spread.sheet(sheetMiddle)) || { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, scene: middle } : { at: middle }),
       });
     }
   }

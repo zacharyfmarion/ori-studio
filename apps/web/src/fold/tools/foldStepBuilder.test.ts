@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { bookScene, flatSquareLandmarks, flatSquareScene } from '../canvas/foldCanvas.fixtures';
 import { lineThrough } from '../canvas/foldCanvasGeometry';
 import { foldPickIndex, resolveFoldPick, type FoldPickIndex } from '../canvas/foldPicking';
-import type { SheetPoint } from '../document/foldSequenceDocument';
-import { buildFoldStep, freeLineAsDrawn, type FoldStepBuild } from './foldStepBuilder';
+import type { FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
+import { buildFoldStep, freeLineAsDrawn, frontRelativeLetter, type FoldStepBuild } from './foldStepBuilder';
 
 const RADII = { point: 0.03, line: 0.03 };
 const FREE = { snap: 'free', edges: false, free: false } as const;
@@ -77,5 +77,37 @@ describe('a free line drawn on the crease pattern', () => {
     );
     if (built.status !== 'built') throw new Error(built.status);
     expect(built.acrossLayers).toBeUndefined();
+  });
+});
+
+describe('a fold picked on a 3D state (D4)', () => {
+  /** Two clicks on the flat sheet, the first stamped as a 3D state's pick would be. */
+  function picked(seen: FoldPaperSide | null) {
+    const index = foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []);
+    const first = resolveFoldPick(index, 'crease-pattern', { x: 0.25, y: 0.1 }, RADII, FREE)!;
+    const second = resolveFoldPick(index, 'crease-pattern', { x: 0.75, y: 0.9 }, RADII, FREE)!;
+    const placed = seen ? { placed: { plane: 2, on: [0.3, 0.2] as SheetPoint, seen } } : {};
+    return { index, picks: [{ ...first, ...placed }, second] };
+  }
+  const build = (kind: 'valley' | 'mountain' | 'precrease', seen: FoldPaperSide | null) => {
+    const { index, picks } = picked(seen);
+    const built = buildFoldStep({ kind, lineMode: 'free', picks, candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley' }, index);
+    if (built.status !== 'built') throw new Error(built.status);
+    return built.op;
+  };
+
+  it('stores the first pick’s face as `on`, and the letter read on its front: as seen from the front, swapped from the back', () => {
+    expect(build('valley', 'front')).toMatchObject({ kind: 'valley', on: [0.3, 0.2] });
+    expect(build('valley', 'back')).toMatchObject({ kind: 'mountain', on: [0.3, 0.2] });
+    expect(build('mountain', 'back')).toMatchObject({ kind: 'valley', on: [0.3, 0.2] });
+    expect(build('precrease', 'back')).toMatchObject({ kind: 'precrease', direction: 'mountain', on: [0.3, 0.2] });
+  });
+
+  it('keeps a flat state’s step as it was: no `on`, the letter as seen', () => {
+    const op = build('valley', null);
+    expect(op.kind).toBe('valley');
+    expect('on' in op).toBe(false);
+    expect(frontRelativeLetter('valley', 'front')).toBe('valley');
+    expect(frontRelativeLetter('mountain', 'back')).toBe('valley');
   });
 });
