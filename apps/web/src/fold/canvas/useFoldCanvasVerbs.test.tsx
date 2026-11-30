@@ -210,6 +210,14 @@ describe('the Fold canvas’s commit', () => {
     // A flat-only step: nothing new.
     await commitWith(BOOK, {} as FoldStateView);
     expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free' });
+    // Which part of the Fold angle row set the angle: the slider, or its exact field.
+    act(() => tools.store.setState({ angleInput: 'typed' }));
+    await commitWith(raised, {} as FoldStateView);
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
+      layerScope: 'all',
+      via: 'free',
+      fold3d: { angle: 'deg90', plane: 'table', angleInput: 'typed' },
+    });
   });
 
   it('applies Rotate’s turn as a step, says how far in a bucket, and puts Rotate down; Escape puts it down unapplied', async () => {

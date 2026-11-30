@@ -20,6 +20,10 @@ import {
   type FoldFlowSeenRef,
 } from './foldToolFlow.fixtures';
 import type { FoldStateView } from './useFoldStateView';
+import type { FoldOp } from '../document/foldSequenceDocument';
+
+/** How an op's line was located, for ops that have one (a fold along a crease names no line). */
+const lineVia = (op: FoldOp | undefined): string | undefined => (op && 'line' in op ? op.line.via : undefined);
 
 /**
  * The Fold angle row end to end over the real bridge
@@ -141,7 +145,7 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('the Fold angle through the real bridge', 
     });
     const lined = await untilFlow(() => {
       const preview = seen.current?.preview;
-      return tools.store.getState().override && preview?.step?.op.line.via === 'free' && !preview.landing && preview.angle?.reach && preview;
+      return tools.store.getState().override && lineVia(preview?.step?.op) === 'free' && !preview?.landing && preview?.angle?.reach && preview;
     }, 'the fix’s line at the row’s angle');
     // The row is still there, at the angle it was set to, and the fix's line folds to it.
     expect(lined.angle).toMatchObject({ value: 90, along: 'line', reach: { range: { from: 1, to: 180 } } });
@@ -149,7 +153,7 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('the Fold angle through the real bridge', 
     expect(lined.step?.op).toHaveProperty('on');
     // Back at 180° it is today's fold along that line: no angle, no reference face.
     const flat = await setAngle(seen, 180);
-    expect(flat.step?.op.line.via).toBe('free');
+    expect(lineVia(flat.step?.op)).toBe('free');
     expect(JSON.stringify(flat.step?.op)).not.toContain('"angle"');
     expect(JSON.stringify(flat.step?.op)).not.toContain('"on"');
     const half = await setAngle(seen, 45);

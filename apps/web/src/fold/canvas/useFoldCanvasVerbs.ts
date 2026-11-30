@@ -519,7 +519,9 @@ export function useFoldCanvasVerbs(
       const fold3d = foldStep3dDetails(
         op,
         live.current.view.placed === true,
-        placedScene && pickedPlane !== undefined ? foldPlacedPlaneFrame(placedScene, pickedPlane) : null
+        placedScene && pickedPlane !== undefined ? foldPlacedPlaneFrame(placedScene, pickedPlane) : null,
+        // Which part of the Fold angle row set the angle (`fold_angle_input`), read before the commit clears it.
+        tools.store.getState().angleInput ?? undefined
       );
       void live.current.session.commitStep(op, choices).then((outcome) => {
         committing.current = false;
