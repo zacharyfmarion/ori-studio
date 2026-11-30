@@ -160,6 +160,34 @@ describe.skipIf(!available)('the fold’s arrow on a 3D picture', () => {
     }
   });
 
+  it.each([
+    ['rotated', { kind: 'rotate', rotate: { amount: 'eighth', direction: 'cw' } } as const],
+    ['turned over', { kind: 'turn', axis: 'vertical' } as const],
+  ])('draws a fold short of flat on a %s sheet where the result draws it: the scene frame read back to the model', async (_, view) => {
+    // The view turns the scene frame the picture is drawn in away from the model frame the result is posed in.
+    const r = await raised([view]);
+    const sheet = landed(r.e.calls.step(landed(r.e.calls.sheet(SQUARE)).state, view)).state;
+    const flatScene = r.e.calls.scene(sheet);
+    if (isPlacedFoldScene(flatScene)) throw new Error('a 3D sheet');
+    const index = foldPickIndex(flatScene, r.e.calls.landmarks(sheet, []), []);
+    const action = foldShownAction(landed(r.e.calls.action(sheet, RAISE)));
+    const grip = action.grip!;
+    // Its sheet points: on the half that moves, and where a full fold puts it on the half that stayed.
+    const at = index.toModel(grip.at);
+    const image = index.toModel(grip.image);
+    expect(near(at, grip.at, 1e-3)).toBe(false);
+    expect(at.x).toBeGreaterThan(0.5);
+    expect(image.x).toBeLessThan(0.5);
+    for (const angles of [r.defaultView, lookingFrom([-0.5, -1, 0.6])]) {
+      const map = r.mapAt(angles);
+      const project = foldPlacedModelProjector(r.drawnAt(angles), r.built);
+      const arrow = foldPlacedPlaneArrow(action, index, null, foldPosedPlace(action, index, project))!;
+      const [, , end] = arcSamplePoints(arrow.out);
+      // It ends on the paper that stayed, where the posed result draws that sheet point.
+      expect(near(point(end), map.sheet([image.x, image.y])!, 1e-5)).toBe(true);
+    }
+  });
+
   it('draws a fold short of flat made on a 3D state on its plane, where its posed result draws the paper that stayed', async () => {
     // The table's left quarter raised to 90° beside the standing half: the posed result is that state.
     const partial: FoldPlainOp = { ...TABLE_VALLEY, angle: 90 };
