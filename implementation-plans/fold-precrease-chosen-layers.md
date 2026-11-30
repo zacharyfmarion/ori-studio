@@ -94,7 +94,7 @@ picked is today's default, the top flap carried as before.
 - [x] In-app check with screenshots; Diagram marks.
 - [x] Private corpus: two Import CP swaps, two blocked designs retried,
       stray-crease check, 113-model replay.
-- [ ] Draft PR.
+- [x] Draft PR (#701).
 
 ## Follow-ups
 
