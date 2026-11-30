@@ -464,6 +464,46 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     expect(Array.from(refused.strokes!.color.subarray(0, 4))).toEqual([1, 0, 0, 1]);
   });
 
+  it('finds the faces holding a sheet point through its grid on a precreased sheet, as a pass over every face does', async () => {
+    const e = await engine();
+    let state = landed(e.calls.sheet(SQUARE)).state;
+    const precrease = (through: [SheetPoint, SheetPoint], moving: SheetPoint) => {
+      state = landed(e.calls.step(state, { kind: 'precrease', direction: 'valley', line: { via: 'free', through }, moving, seed: { scope: 'all' } })).state;
+    };
+    for (const x of [0.125, 0.25, 0.375, 0.625, 0.75, 0.875]) precrease([[x, 0], [x, 1]], [x + 0.01, 0.5]);
+    for (const y of [0.25, 0.5, 0.75]) precrease([[0, y], [1, y]], [0.5, y + 0.01]);
+    state = landed(e.calls.step(state, { ...RAISE, moving: [0.8, 0.6], on: [0.8, 0.6] })).state;
+    const scene = placedScene(e.calls, state);
+    const built = foldPlacedMesh(scene.spatial)!;
+    const home = foldHomeRotation(scene.view);
+    const pivot = foldMeshPivot(built, home);
+    const request = foldPlacedCamera(FRAME, pivot, foldOrbitView(FOLD_TOP_VIEW, foldHomeOrient(home, built.kernel)));
+    const camera = cameraUniforms(request.view, [0, 0, 0], built.mesh.radius, request.width, request.height, request.principal);
+    const map = foldPlacedMap(scene.spatial, built, { camera, pivot, turn: 0 })!;
+    const faces = scene.spatial.render.face_count;
+    expect(faces).toBeGreaterThanOrEqual(16);
+    const inside = (ring: readonly SheetPoint[], [x, y]: SheetPoint) => {
+      let sign = 0;
+      for (let k = 0; k < ring.length; k += 1) {
+        const [ax, ay] = ring[k]!;
+        const [bx, by] = ring[(k + 1) % ring.length]!;
+        const cross = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / Math.hypot(bx - ax, by - ay);
+        if (Math.abs(cross) <= 1e-7) continue;
+        if (sign === 0) sign = Math.sign(cross);
+        else if (Math.sign(cross) !== sign) return false;
+      }
+      return true;
+    };
+    let seed = 7;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const points: SheetPoint[] = [[0, 0], [1, 1], [0.5, 0.5], [0.125, 0.25], [1.2, 0.5]];
+    for (let k = 0; k < 200; k += 1) points.push([random(), random()]);
+    for (const point of points) {
+      const brute = Array.from({ length: faces }, (_, face) => face).filter((face) => inside(map.faceRing(face), point));
+      expect(map.facesAt(point)).toEqual(brute);
+    }
+  });
+
   it('turns the home camera with the step’s view: a turned-over state still reads its sides as seen', async () => {
     const r = await raised();
     const turned = landed(r.e.calls.step(r.state, { kind: 'turn', axis: 'vertical' }));

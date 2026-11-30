@@ -178,6 +178,34 @@ function insideConvexRing(ring: readonly SheetPoint[], [x, y]: SheetPoint, epsil
   return ring.length >= 3;
 }
 
+type SheetBox = readonly [number, number, number, number];
+
+/**
+ * The faces whose sheet bounds may hold a sheet point, from a grid over the
+ * sheet: a question visits the faces near its point, not every face, so the
+ * many asked of one frame (each landmark's visibility, each overlay point)
+ * cost what the paper there costs.
+ */
+function sheetGrid(boxes: readonly SheetBox[]): (sheet: SheetPoint) => readonly number[] {
+  const all = boxes.map((_, face) => face);
+  if (boxes.length < 16) return () => all;
+  const minX = Math.min(...boxes.map((b) => b[0])) - ON_FACE;
+  const minY = Math.min(...boxes.map((b) => b[1])) - ON_FACE;
+  const maxX = Math.max(...boxes.map((b) => b[2])) + ON_FACE;
+  const maxY = Math.max(...boxes.map((b) => b[3])) + ON_FACE;
+  const side = Math.min(64, Math.ceil(Math.sqrt(boxes.length)));
+  const w = (maxX - minX) / side || 1;
+  const h = (maxY - minY) / side || 1;
+  const cell = (v: number, min: number, size: number) => Math.min(side - 1, Math.max(0, Math.floor((v - min) / size)));
+  const cells: number[][] = Array.from({ length: side * side }, () => []);
+  boxes.forEach(([x0, y0, x1, y1], face) => {
+    for (let j = cell(y0 - ON_FACE, minY, h); j <= cell(y1 + ON_FACE, minY, h); j += 1) {
+      for (let i = cell(x0 - ON_FACE, minX, w); i <= cell(x1 + ON_FACE, minX, w); i += 1) cells[j * side + i]!.push(face);
+    }
+  });
+  return ([x, y]) => (x < minX || x > maxX || y < minY || y > maxY ? [] : cells[cell(y, minY, h) * side + cell(x, minX, w)]!);
+}
+
 /**
  * The map of `scene`'s 3D picture as the frame `drawn` shows it, or null for
  * a picture with no material faces to pick (the skins fallback: the core
@@ -233,14 +261,15 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     return at === undefined ? true : facing(planeFrame(render, plane).up, middleOf(at));
   };
 
+  const grid = sheetGrid(boxes);
   const facesAt = (sheet: SheetPoint): number[] => {
     const holding: number[] = [];
-    rings.forEach((ring, face) => {
+    for (const face of grid(sheet)) {
       const box = boxes[face]!;
-      if (sheet[0] < box[0] - ON_FACE || sheet[0] > box[2] + ON_FACE || sheet[1] < box[1] - ON_FACE || sheet[1] > box[3] + ON_FACE) return;
-      if (insideConvexRing(ring, sheet, ON_FACE)) holding.push(face);
-    });
-    return holding;
+      if (sheet[0] < box[0] - ON_FACE || sheet[0] > box[2] + ON_FACE || sheet[1] < box[1] - ON_FACE || sheet[1] > box[3] + ON_FACE) continue;
+      if (insideConvexRing(rings[face]!, sheet, ON_FACE)) holding.push(face);
+    }
+    return holding.sort((a, b) => a - b);
   };
   const placedOn = (face: number, sheet: SheetPoint): SpatialDrawnPoint | null => index.drawn(face, frames.toMaterial(sheet));
   const toPane = (placed: SpatialDrawnPoint | null): Point | null => (placed ? pixels.toPane(placed.point) : null);
