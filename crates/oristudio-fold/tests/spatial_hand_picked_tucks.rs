@@ -29,7 +29,10 @@
 //! says of a tuck no order fits, offering the targets that land. A tuck
 //! that leaves flat paper's choice of orders leaves it there too, each pick
 //! a 3D state the thick-layer oracle realises (the case kept as its folds,
-//! `tests/fixtures/tuck-choice.json`).
+//! `tests/fixtures/tuck-choice.json`). On that case the order chooser
+//! searched in slices finds what it finds searched whole, a budget that
+//! cuts it short leaves its count inexact, and a stored order that leaves
+//! the choice open is broken as flat paper says it.
 
 #![cfg(feature = "kernel")]
 
