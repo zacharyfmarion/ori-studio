@@ -96,6 +96,23 @@ describe('foldRefusalNotice', () => {
       'vertex_indeterminate',
       'vertex_closure',
       'loop_not_closed',
+      // A side to face up, a crease named by a point, and a shape the engine could not make valid.
+      'needs_up',
+      'up_not_in_face',
+      'crease_not_found',
+      'open_unknown_crease',
+      'open_not_folded',
+      'face_map',
+      'hinge_mismatch',
+      'plane_off_placement',
+      'order_unknown_face',
+      'order_missing_pairs',
+      'order_across_planes',
+      'no_faces',
+      'faces_unresolved',
+      'disconnected',
+      'non_crease_join',
+      'interior_cut',
     ] as const;
     for (const code of reached) {
       const notice = foldRefusalNotice(t, { refusal: { code } as FoldRefusalBody, fixes: [] }, context(), verbs());
@@ -114,6 +131,12 @@ describe('foldRefusalNotice', () => {
     });
     expect(words('not_in_plane').text).toBe('That spot is not on the paper being folded. Pick on the paper the line was picked on.');
     expect(words('fold_sweeps_through_paper').title).toBe('Paper is in the way');
+    // A fold with no side to face up, a tool's included: what is missing, not the build.
+    expect(words('needs_up')).toMatchObject({
+      title: 'Can’t tell which side faces up',
+      text: 'This fold lays the paper flat somewhere new, and nothing says which side of it should face up.',
+    });
+    expect(words('up_not_in_face').text).toBe('This version of Ori Studio cannot fold it as it is stored.');
   });
 
   it('gives the closure’s and a line fold’s fixes on a 3D fold a button, in the engine’s order', () => {

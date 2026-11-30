@@ -668,9 +668,19 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
           'The paper would lie too near another layer to tell the two apart. Pick an angle further from flat.'
         ),
       };
-    // A stored step that does not say which side faces up once the paper
-    // that stayed lies flat off the table (D5): as stored, it cannot fold.
+    // A fold whose paper that stayed ends flat off the table, with no side
+    // named to face up (D5): a stored step that names none, or a tool's fold
+    // with no pick to read one from (one with a pick is asked again with
+    // that side, `needsUpRetry`).
     case 'needs_up':
+      return {
+        title: t('tools:fold.refusal.needsUp.title', 'Can’t tell which side faces up'),
+        text: t(
+          'tools:fold.refusal.needsUp.text',
+          'This fold lays the paper flat somewhere new, and nothing says which side of it should face up.'
+        ),
+      };
+    // A stored step whose side to face up names paper it is not on: as stored, it cannot fold.
     case 'up_not_in_face':
       return {
         title: t('tools:fold.refusal.unsupported.title', 'This step cannot be folded'),
