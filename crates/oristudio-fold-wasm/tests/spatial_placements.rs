@@ -332,6 +332,17 @@ fn a_crease_standing_at_90_set_to_180_offers_the_orders_a_flat_parent_does() {
                 assert_eq!(answer["completion"], Value::Null, "{kind}: {answer}");
                 let expected = if index == 0 { "outer" } else { "against" };
                 assert_eq!(answer["landing"]["kind"], json!(expected), "{kind}");
+                if index == 1 {
+                    // Tucked against the strip, sheet y < 0.35, not the
+                    // base the top is hinged to (#689's review: the same
+                    // state is reached through either).
+                    let targets = answer["landing"]["targets"]
+                        .as_array()
+                        .unwrap_or_else(|| panic!("{kind}: {answer}"));
+                    assert_eq!(targets.len(), 1, "{kind}: {answer}");
+                    let y = targets[0][1].as_f64().unwrap_or_else(|| panic!("{answer}"));
+                    assert!(y < 0.35, "{kind}: tucked against {answer}");
+                }
             }
             let stored = with(asked.clone(), json!({ "landing": chosen["landing"] }));
             let state = land(&mut bridge, parent, &stored, &Choices::default());

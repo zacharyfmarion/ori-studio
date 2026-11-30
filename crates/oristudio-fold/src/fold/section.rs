@@ -605,6 +605,15 @@ pub(crate) fn tuck_target_layers<L: Layers>(
     })
 }
 
+/// The positions of the faces in the layer of the face at `target`, given
+/// each face's layer (`layer`, as [`tuck_target_layers`] or
+/// [`flat_components_within`] give it), ascending.
+pub(crate) fn layer_of(layer: &[usize], target: usize) -> Vec<usize> {
+    (0..layer.len())
+        .filter(|&f| layer[f] == layer[target])
+        .collect()
+}
+
 /// [`flat_components`] joined only across F creases between two faces
 /// `within` admits: a face it refuses is a layer of its own, and no layer
 /// reaches through it.

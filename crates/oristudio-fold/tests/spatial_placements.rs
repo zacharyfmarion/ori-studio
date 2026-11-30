@@ -642,6 +642,26 @@ fn a_crease_standing_at_90_set_to_180_has_the_orders_a_flat_parent_offers() {
             "{case}: the base offered: {:?}",
             base.map(|landed| landed.map(|l| l.report.hinges))
         );
+        // Set a unit short of flat, within Edit's flat snap, the crease
+        // lands flat all the same (step 2 snaps it), and has the same two
+        // orders, each landing as offered.
+        let snapped = crease
+            .crease_fold([0.5, 0.9], [0.5, 0.8], sign * (units(180.0) - 1))
+            .unwrap_or_else(|e| panic!("{case}: {e}"));
+        assert_eq!(snapped.turn.units(), 899_999_999, "{case}");
+        let search = searched(&parent, &snapped);
+        let snapped_orders = search.candidates();
+        assert_eq!(
+            landings(snapped_orders),
+            landings(candidates),
+            "{case}: a unit short of flat"
+        );
+        for (candidate, flat_state) in snapped_orders.iter().zip(&flat_states) {
+            let Normalised::Flat { state, .. } = &candidate.folded.state else {
+                panic!("{case}: a unit short of flat landed open");
+            };
+            assert_eq!(&format!("{:?}", state.parts()), flat_state, "{case}");
+        }
         // Set short of flat: one order, and a tuck there is no fold.
         let short = crease
             .crease_fold([0.5, 0.9], [0.5, 0.8], sign * units(150.0))
@@ -653,4 +673,86 @@ fn a_crease_standing_at_90_set_to_180_has_the_orders_a_flat_parent_offers() {
             .unwrap_or_else(|| panic!("{case}: a tuck short of flat landed"));
         assert_eq!(refused.code(), "tuck_needs_full_turn", "{case}");
     }
+}
+
+/// A fold that stands set to flat landing in a raised plane, a 3D result
+/// (#689's review): the stack raised (the base's top half and the strip's
+/// end standing at 90°), then the base's top beyond y = 0.8 raised a
+/// further 90° in that plane, and its crease set to 180°, a 90° turn
+/// landing the top flat in the raised plane. Its tuck is read on that
+/// plane's layers and arrives from the side the top turns in from
+/// (`landing_tuck`). Two orders, both moving the top alone: outer, the top
+/// on the strip's end, and tucked under the strip's end, on the base; each
+/// lands again as offered and is realised. Set to −180°, round the other
+/// way, a 270° turn: one order.
+#[test]
+fn a_crease_standing_in_a_raised_plane_set_to_180_has_its_two_orders_there() {
+    let stack = raised_stack();
+    let on = [0.5, 0.9];
+    let line = plane_line(FoldParent::Spatial(&stack), on, [0.0, 0.8], [1.0, 0.8], on);
+    let parent = spatial(
+        folded(
+            FoldParent::Spatial(&stack),
+            &op_in(on, line, Valley, 90.0),
+            "the top raised",
+        ),
+        "the top raised",
+    );
+    let raised = parent.plane_of()[position(&parent, [0.5, 0.6])];
+    assert_ne!(Some(raised), parent.table(), "the stack stands");
+    assert_ne!(parent.plane_of()[position(&parent, on)], raised);
+    let crease = FoldParent::Spatial(&parent);
+    let op = crease
+        .crease_fold(on, [0.5, 0.8], units(180.0))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(op.turn.units(), 900_000_000, "a turn of 90°");
+    let search = searched(&parent, &op);
+    let candidates = search.candidates();
+    assert_eq!(candidates.len(), 2, "{:?}", landings(candidates));
+    assert_eq!(candidates[0].landing, FoldLanding::Outer);
+    let FoldLanding::Against { targets } = &candidates[1].landing else {
+        panic!("{:?}", candidates[1].landing);
+    };
+    let [at] = targets[..] else {
+        panic!("{targets:?}");
+    };
+    assert_eq!(
+        parent.face_at(at),
+        Some(face(&parent, [0.5, 0.05])),
+        "tucked against the strip's end"
+    );
+    let top = face(&parent, on);
+    let states: Vec<SpatialState> = candidates
+        .iter()
+        .map(|c| {
+            assert_eq!(c.moving, vec![top], "{:?}", c.landing);
+            lands_as_offered(&parent, &op, c);
+            landed_state(c, &format!("{:?}", c.landing))
+        })
+        .collect();
+    for (state, on_strip) in states.iter().zip([true, false]) {
+        let (moved, strip, base) = (
+            face(state, [0.5, 0.95]),
+            face(state, [0.5, 0.05]),
+            face(state, [0.5, 0.6]),
+        );
+        assert_eq!(state.plane_of()[position(state, [0.5, 0.95])], raised);
+        let toward = normal(state, [0.5, 0.6]);
+        assert_eq!(
+            lies_toward(state, moved, strip, toward),
+            on_strip,
+            "on the strip's end is {on_strip}"
+        );
+        assert!(lies_toward(state, moved, base, toward), "on the base");
+    }
+    let round = crease
+        .crease_fold(on, [0.5, 0.8], -units(180.0))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(round.turn.units(), 2_700_000_000, "a turn of 270°");
+    let search = searched(&parent, &round);
+    assert_eq!(
+        landings(search.candidates()),
+        vec![FoldLanding::Outer],
+        "round the other way"
+    );
 }

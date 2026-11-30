@@ -36,7 +36,7 @@ use oristudio_layer_order::{FacePair, Violation};
 
 use crate::fold::layers::Layers;
 use crate::fold::line::{Axis, Classified};
-use crate::fold::section::tuck_target_layers;
+use crate::fold::section::{layer_of, tuck_target_layers};
 use crate::fold::{ClosurePolicy, Placement, ResolvedSeed};
 use crate::index::BoxIndex;
 use crate::numerics::TOL;
@@ -205,10 +205,7 @@ impl<'s, L: Layers> Closure<'s, L> {
                 let targets = match reading {
                     TuckReading::Face => vec![target],
                     TuckReading::Layer { seed } => {
-                        let layer = tuck_target_layers(layers, &side.flap_of, seed);
-                        (0..layer.len())
-                            .filter(|&f| layer[f] == layer[target])
-                            .collect()
+                        layer_of(&tuck_target_layers(layers, &side.flap_of, seed), target)
                     }
                 };
                 Some(tuck(

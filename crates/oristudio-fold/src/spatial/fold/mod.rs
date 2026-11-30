@@ -93,6 +93,7 @@ use serde::Serialize;
 use crate::fold::closure::{self, Analysis, Closure, TuckReading};
 use crate::fold::layers::Layers;
 use crate::fold::line::{self, Axis};
+use crate::fold::section;
 use crate::fold::{ClosurePolicy, FoldReport, Placement, PlainFold, ResolvedSeed, Seed};
 use crate::pattern::{EdgeId, FaceId, Letter, VertexId, opposite};
 use crate::refusal::{Fix, FoldRefusal, Refused, Side};
@@ -330,8 +331,11 @@ pub struct WayReach {
     /// layer that stays, is met there (plan, "Past a half turn"). It is no
     /// stop: the limit stays the extent, which lands. Its detent is the
     /// meeting's (the extent when the paper lies face on there, one unit
-    /// short of it otherwise). None when the way stops before its limit, or
-    /// meets no paper there but the hinge's own.
+    /// short of it otherwise, by the plan's rule for a stop that is not face
+    /// on), the fix the fold past the limit offers; where the paper meets
+    /// is the extent, so a hairline marking the meeting sits there. None
+    /// when the way stops before its limit, or meets no paper there but the
+    /// hinge's own.
     pub at_limit: Option<Stop>,
 }
 
@@ -818,11 +822,11 @@ fn reach_on<L: Layers>(
     let stop = split.sweep(&plan, Way::Forward, extent)?;
     // Clear to the limit: the paper met there, which a turn past it is
     // refused at (step 4 of the module docs, as `fold_reading` asks it), read
-    // from the paper that touches there. A check that fails there leaves the
-    // way's answer as it was; the fold past the limit reports it.
+    // from the paper that touches there. A check that fails there is the
+    // way's answer, as it is the fold's past the limit.
     let at_limit = match stop {
         Some(_) => None,
-        None => split.met_at_limit(&plan, extent).ok().flatten(),
+        None => split.met_at_limit(&plan, extent)?,
     };
     Ok(WayReach {
         extent,
@@ -897,10 +901,7 @@ fn landing_tuck(
         .ok_or_else(|| internal(format!("plane {landing} has no view")))?;
     let layers = PlaneLayers::new(&parent.parts, parent.topology, view);
     let target = layers.face_named(at)?;
-    let layer = crate::fold::section::flat_components_within(&layers, |_| true);
-    let targets: Vec<usize> = (0..layer.len())
-        .filter(|&f| layer[f] == layer[target])
-        .collect();
+    let targets = section::layer_of(&section::flat_components_within(&layers, |_| true), target);
     let rotation = turn.rotation();
     let farthest = (0..analysis.moving.len())
         .filter(|&f| analysis.moving[f])
