@@ -1,8 +1,9 @@
 //! What leaves Fold for the kernel's world (plan D10): Send to Edit, and the
 //! FOLD export of a path.
 //!
-//! - **Send to Edit** is one state's crease pattern, `fold_cp_to_model`
-//!   through the kernel's FOLD writer: the text the web hands to Edit's
+//! - **Send to Edit** is one state's crease pattern, `fold_cp_to_edit_model`
+//!   (its crease marks divided where they cross) through the kernel's FOLD
+//!   writer: the text the web hands to Edit's
 //!   import chokepoint as a `format: 'fold'` payload, which reads it with the
 //!   kernel's FOLD reader. Precreases are unassigned creases remembering
 //!   their letter; "precreases as auxiliary lines" is the payload's
@@ -12,7 +13,7 @@
 //!   root, Edit's to open, and every state as a flat `foldedForm` frame.
 
 use oristudio_cp::io::fold::export_fold_json;
-use oristudio_fold::{FoldExportError, State, export_fold_sequence_json, fold_cp_to_model};
+use oristudio_fold::{FoldExportError, State, export_fold_sequence_json, fold_cp_to_edit_model};
 
 use super::wire::{Exported, IoCallError, IoRefusal};
 use crate::bridge::Bridge;
@@ -20,7 +21,7 @@ use crate::wire::Outcome;
 
 /// The FOLD text Send to Edit hands over for `state`.
 pub fn send_to_edit_text(state: &State, title: Option<&str>) -> Result<String, IoCallError> {
-    export_fold_json(&fold_cp_to_model(state), title.map(str::to_owned)).map_err(|error| {
+    export_fold_json(&fold_cp_to_edit_model(state), title.map(str::to_owned)).map_err(|error| {
         IoCallError::Defect {
             code: "fold_export_text",
             message: error.to_string(),

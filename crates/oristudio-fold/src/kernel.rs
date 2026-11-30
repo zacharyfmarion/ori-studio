@@ -52,6 +52,7 @@
 
 use oristudio_cp::geometry::{FoldDirection, LineColor, LineSegment, Point as KernelPoint};
 use oristudio_cp::model::CreasePatternModel;
+use oristudio_cp::operations::arrangement::add_line_segment_like_worker;
 use oristudio_geometry::{Frame, convex};
 
 use crate::pattern::{CreaseKind, Letter};
@@ -156,6 +157,33 @@ pub fn fold_cp_to_model(state: &State) -> CreasePatternModel {
             place(mark.b),
             AUXILIARY,
         ));
+    }
+    model
+}
+
+/// [`fold_cp_to_model`] as Edit should receive it: every crease mark drawn
+/// into the pattern through the kernel's own insertion path
+/// (`add_line_segment_like_worker`, Oriedita's `addLineSegment`), so it is
+/// divided wherever it crosses or touches another line.
+///
+/// A crease mark lives beside the face graph, never in it, so nothing on the
+/// Fold side splits it where it crosses a crease or another mark. Edit does
+/// not split it either: its import (add) divides the added lines only
+/// against the lines already there, never among themselves. Left whole, a
+/// mark arrives in Edit as an auxiliary line passing straight through every
+/// crossing with no vertex there, which is not a pattern Edit could have
+/// drawn. Inserting it the way Edit inserts a drawn auxiliary line gives the
+/// pattern Edit would hold: a mark is split at every crossing, and two marks
+/// split each other; a crease an auxiliary line crosses keeps its vertices,
+/// as in Oriedita.
+///
+/// The creases themselves are already a planar graph (the faces are convex
+/// and share their edges), so they go in unchanged and in id order.
+pub fn fold_cp_to_edit_model(state: &State) -> CreasePatternModel {
+    let mut model = fold_cp_to_model(state);
+    let marks = model.line_segments.split_off(state.creases().len());
+    for mark in &marks {
+        add_line_segment_like_worker(&mut model, mark);
     }
     model
 }
