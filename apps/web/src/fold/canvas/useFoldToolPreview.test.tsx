@@ -222,6 +222,52 @@ describe('on a 3D state', () => {
     expect(engine.crossSection).not.toHaveBeenCalled();
     expect(seen?.section).toBe(SECTION);
   });
+
+  describe('a fold that leaves the model flat off the table (D5)', () => {
+    // The half on the table folded up flat onto a standing half: the crease set to 180°, read on that half.
+    const onto = {
+      kind: 'valley' as const,
+      line: { via: 'crease' as const, at: [0.5, 0.5] as [number, number] },
+      moving: [0.25, 0.5] as [number, number],
+      seed: { scope: 'all' as const },
+      landing: { kind: 'outer' as const },
+      angle: 180,
+      on: [0.25, 0.5] as [number, number],
+    };
+    const tools: FoldToolState = {
+      ...FREE_LINE,
+      picks: [{ ...free(0, 0.5), placed }, { ...free(1, 0.5), placed }],
+      override: { op: onto },
+    };
+    const NEEDS_UP = { status: 'refused', refusal: { code: 'needs_up' }, fixes: [], faces: [], vertices: [] };
+    const ONE_ORDER = { status: 'ok', count: { orders: 1, exact: true }, index: 0, completion: null };
+    const asked = () => engine.orderSelection.mock.calls.map((call) => (call as unknown[])[1] as { up?: string });
+
+    it('is asked once more with up set to the side the first pick saw, and previews and commits that', async () => {
+      engine.orderSelection.mockImplementation((async (_parent: unknown, op: { up?: string }) =>
+        op.up === undefined ? NEEDS_UP : ONE_ORDER) as never);
+      await render(tools);
+      expect(asked().map((op) => op.up)).toEqual([undefined, 'back']);
+      expect(seen?.step?.op).toEqual({ ...onto, up: 'back' });
+      expect(seen?.refused).toBeNull();
+      // The refusal it answered is never shown, nor counted.
+      expect(tracked.refused).not.toHaveBeenCalled();
+    });
+
+    it('shows the retry’s own refusal, and asks no third time', async () => {
+      engine.orderSelection.mockImplementation((async () => NEEDS_UP) as never);
+      await render(tools);
+      expect(asked().map((op) => op.up)).toEqual([undefined, 'back']);
+      expect(seen?.refused?.refusal.code).toBe('needs_up');
+      expect(tracked.refused).toHaveBeenCalledExactlyOnceWith('needs_up');
+    });
+
+    it('asks a fold on flat paper, which never needs up, once as it is', async () => {
+      await render({ ...tools, picks: [free(0, 0.5), free(1, 0.5)], override: { op: { ...onto, on: undefined } } });
+      expect(asked()).toHaveLength(1);
+      expect(seen?.step?.op.kind === 'valley' && seen.step.op.up).toBeFalsy();
+    });
+  });
 });
 
 describe('the layers at the line', () => {
