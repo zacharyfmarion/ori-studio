@@ -319,18 +319,80 @@ struct PlaneLayers {
 }
 
 /// One side of a plane's draw schedule (`spatialDrawPlan.ts`'s
-/// `sideSchedule`): each group's faces and mask, each mask's triangles, and
-/// each face's mask.
+/// `sideSchedule`): each group's faces and mask, each mask's triangles and
+/// display layers (sorted), and each face's mask.
 struct SideSchedule {
     groups: Vec<(Vec<usize>, usize)>,
     mask_triangles: Vec<u64>,
+    mask_layers: Vec<Vec<usize>>,
     mask_of_face: HashMap<usize, usize>,
+}
+
+/// `spatialLayerOrder`: each component of a plane's layers (the layers its
+/// orders connect), in the order of its first layer; within one, Kahn's
+/// sort of `upper` with ready layers in index order, bottom first, and a
+/// cycle's layers, which the sort never reaches, after in index order.
+fn layer_order(upper: &[BTreeSet<usize>]) -> Vec<Vec<usize>> {
+    fn find(root: &mut [usize], mut layer: usize) -> usize {
+        while root[layer] != layer {
+            root[layer] = root[root[layer]];
+            layer = root[layer];
+        }
+        layer
+    }
+    let mut root: Vec<usize> = (0..upper.len()).collect();
+    for (layer, ups) in upper.iter().enumerate() {
+        for &up in ups {
+            let (a, b) = (find(&mut root, layer), find(&mut root, up));
+            if a != b {
+                root[a.max(b)] = a.min(b);
+            }
+        }
+    }
+    let mut component_of_root: HashMap<usize, usize> = HashMap::new();
+    let mut members: Vec<Vec<usize>> = Vec::new();
+    for layer in 0..upper.len() {
+        let r = find(&mut root, layer);
+        let c = *component_of_root.entry(r).or_insert_with(|| {
+            members.push(Vec::new());
+            members.len() - 1
+        });
+        members[c].push(layer);
+    }
+    let mut indegree = vec![0usize; upper.len()];
+    for ups in upper {
+        for &up in ups {
+            indegree[up] += 1;
+        }
+    }
+    members
+        .into_iter()
+        .map(|own| {
+            let mut ready: Vec<usize> = own.iter().copied().filter(|&l| indegree[l] == 0).collect();
+            let mut i = 0;
+            while i < ready.len() {
+                for &up in &upper[ready[i]] {
+                    indegree[up] -= 1;
+                    if indegree[up] == 0 {
+                        ready.push(up);
+                    }
+                }
+                i += 1;
+            }
+            if ready.len() < own.len() {
+                let placed: HashSet<usize> = ready.iter().copied().collect();
+                ready.extend(own.iter().copied().filter(|l| !placed.contains(l)));
+            }
+            ready
+        })
+        .collect()
 }
 
 /// `sideSchedule`: masks by distinct blocker layers; a face joins the last
 /// group if it has the face's mask, or its own layer's latest group if no
 /// group after that one holds a layer it may not pass (its own, or one no
-/// order relates to it); else it opens a group.
+/// order relates to it); else it opens a group. Faces come in the plane's
+/// face order, which in a material is ascending.
 fn side_schedule(
     layers: &PlaneLayers,
     blockers: &[Vec<usize>],
@@ -339,19 +401,21 @@ fn side_schedule(
 ) -> SideSchedule {
     let mut mask_ids: HashMap<Vec<usize>, usize> = HashMap::new();
     let mut mask_triangles: Vec<u64> = Vec::new();
+    let mut mask_layers: Vec<Vec<usize>> = Vec::new();
     let mask_of: Vec<usize> = blockers
         .iter()
         .map(|ups| {
             let mut sorted = ups.clone();
             sorted.sort_unstable();
             let next = mask_triangles.len();
-            *mask_ids.entry(sorted).or_insert_with(|| {
+            *mask_ids.entry(sorted.clone()).or_insert_with(|| {
                 mask_triangles.push(
                     ups.iter()
                         .flat_map(|&up| &layers.members[up])
                         .map(|&f| triangles[f])
                         .sum(),
                 );
+                mask_layers.push(sorted);
                 next
             })
         })
@@ -403,18 +467,167 @@ fn side_schedule(
     SideSchedule {
         groups,
         mask_triangles,
+        mask_layers,
         mask_of_face,
     }
 }
 
+/// `spatialRankFields.ts`'s band: the ranks one rank field tells apart.
+const RANK_BAND: usize = 30;
+
+/// `spatialRankFields`, for counting: per side, each mask's rank field (an
+/// index into `fields`, the triangles each field draws), or `None`. A mask
+/// may test one when its layers are exactly the top ones of their component
+/// in that side's order (on the back, turned over): ranked at or over
+/// `s = n − |mask|`. Its field is the component's band of ranks from
+/// `30 ⌊(s − 1) / 30⌋` up, drawing every layer from there to the top. A
+/// cyclic plane has none.
+fn rank_fields(
+    plane: &PlaneLayers,
+    sides: &[SideSchedule; 2],
+    triangles: &[u64],
+    fields: &mut Vec<u64>,
+) -> [Vec<Option<usize>>; 2] {
+    if plane.cyclic {
+        return [0, 1].map(|s| vec![None; sides[s].mask_layers.len()]);
+    }
+    let layer_triangles: Vec<u64> = plane
+        .members
+        .iter()
+        .map(|faces| faces.iter().map(|&f| triangles[f]).sum())
+        .collect();
+    let components = layer_order(&plane.upper);
+    let mut component = vec![0usize; plane.upper.len()];
+    for (c, own) in components.iter().enumerate() {
+        for &layer in own {
+            component[layer] = c;
+        }
+    }
+    [0, 1].map(|s| {
+        let ordered: Vec<Vec<usize>> = components
+            .iter()
+            .map(|own| {
+                if s == 0 {
+                    own.clone()
+                } else {
+                    own.iter().rev().copied().collect()
+                }
+            })
+            .collect();
+        let mut rank = vec![0usize; plane.upper.len()];
+        for own in &ordered {
+            for (r, &layer) in own.iter().enumerate() {
+                rank[layer] = r;
+            }
+        }
+        let mut field_of: HashMap<(usize, usize), usize> = HashMap::new();
+        sides[s]
+            .mask_layers
+            .iter()
+            .map(|mask| {
+                let &first = mask.first()?;
+                let c = component[first];
+                let own = &ordered[c];
+                let s0 = own.len() - mask.len();
+                if mask.iter().any(|&l| component[l] != c || rank[l] < s0) {
+                    return None;
+                }
+                let band = (s0 - 1) / RANK_BAND;
+                Some(*field_of.entry((c, band)).or_insert_with(|| {
+                    fields.push(
+                        own[band * RANK_BAND..]
+                            .iter()
+                            .map(|&l| layer_triangles[l])
+                            .sum(),
+                    );
+                    fields.len() - 1
+                }))
+            })
+            .collect()
+    })
+}
+
+/// What one owner's runs of creases cost on each side of its plane
+/// (`spatialInkRank.ts`'s `SpatialInkOwnerWork`).
+struct OwnerWork {
+    plane: usize,
+    masks: [u64; 2],
+    fields: [Option<usize>; 2],
+}
+
+/// `spatialInkSchedule`, for counting: the mask triangles the ink draws per
+/// plane and side. A run with one owner that may test a field on a side
+/// belongs to that plane and side's window of runs testing the same field,
+/// which loads it once if that draws fewer triangles than their masks; a run
+/// that may load a field on either side of another plane ends every other
+/// plane's windows, and one of the same plane testing another field on that
+/// side ends that side's. Every other run draws its owners' masks.
+fn ink_schedule(
+    runs: &[Vec<usize>],
+    owners: &[OwnerWork],
+    fields: &[u64],
+    plane_count: usize,
+) -> Vec<[u64; 2]> {
+    struct Window {
+        field: usize,
+        masks: u64,
+        at: usize,
+    }
+    let mut ink = vec![[0u64; 2]; plane_count];
+    let mut open: HashMap<(usize, usize), Window> = HashMap::new();
+    let (mut loading, mut streak_plane, mut streak_start) = (0usize, usize::MAX, 0usize);
+    for run in runs {
+        let only = (run.len() == 1).then(|| &owners[run[0]]);
+        let Some(o) = only.filter(|o| o.fields.iter().any(Option::is_some)) else {
+            for &owner in run {
+                let o = &owners[owner];
+                ink[o.plane][0] += o.masks[0];
+                ink[o.plane][1] += o.masks[1];
+            }
+            continue;
+        };
+        if o.plane != streak_plane {
+            streak_plane = o.plane;
+            streak_start = loading;
+        }
+        let at = loading;
+        loading += 1;
+        for (side, (&field, &masks)) in o.fields.iter().zip(&o.masks).enumerate() {
+            let Some(field) = field else {
+                ink[o.plane][side] += masks;
+                continue;
+            };
+            let key = (o.plane, side);
+            let extends = open
+                .get(&key)
+                .is_some_and(|w| w.field == field && w.at >= streak_start);
+            if extends {
+                let w = open.get_mut(&key).expect("an open window");
+                w.masks += masks;
+                w.at = at;
+            } else {
+                if let Some(w) = open.remove(&key) {
+                    ink[o.plane][side] += fields[w.field].min(w.masks);
+                }
+                open.insert(key, Window { field, masks, at });
+            }
+        }
+    }
+    for ((plane, side), w) in open {
+        ink[plane][side] += fields[w.field].min(w.masks);
+    }
+    ink
+}
+
 /// [`Counts::draws`], written down from `spatialDrawWork`: per plane and
-/// side, each draw group masks once with its blockers' triangles, and each
-/// run of creases (the ring edges in face order, a hinge drawn once with an
-/// owner per incident face, `spatialInkOwnership`) masks once per owner. A
-/// face whose ring ends on a hinge or a hinge's second copy is charged one
-/// more run of its own owner (where its aux pieces would draw); an owner on
-/// a cyclic plane is charged that plane's survivor coverage. The sum takes
-/// each plane's costlier side.
+/// side, each draw group masks once with its blockers' triangles, and the
+/// runs of creases (the ring edges in face order, each face's followed by
+/// one of its own where its aux pieces would draw, a hinge drawn once with
+/// an owner per incident face, `spatialInkOwnership`) are masked as
+/// [`ink_schedule`] has them: by their owners' masks, or by a window's one
+/// load of a rank field ([`rank_fields`]). An owner on a cyclic plane is
+/// charged that plane's survivor coverage. The sum takes each plane's
+/// costlier side.
 fn frame_draws(
     rings: &[Vec<usize>],
     plane_of: &[i32],
@@ -488,13 +701,19 @@ fn frame_draws(
             ]
         })
         .collect();
-    let mut work: Vec<[u64; 2]> = schedules
+    let fill: Vec<[u64; 2]> = schedules
         .iter()
         .map(|sides| {
             sides
                 .each_ref()
                 .map(|s| s.groups.iter().map(|&(_, m)| s.mask_triangles[m]).sum())
         })
+        .collect();
+    let mut field_triangles: Vec<u64> = Vec::new();
+    let tests: Vec<[Vec<Option<usize>>; 2]> = planes
+        .iter()
+        .zip(&schedules)
+        .map(|(plane, sides)| rank_fields(plane, sides, &triangles, &mut field_triangles))
         .collect();
     let coverage: Vec<[u64; 2]> = schedules
         .iter()
@@ -510,39 +729,36 @@ fn frame_draws(
         })
         .collect();
     let mut owner_ids: HashMap<(usize, usize, usize), usize> = HashMap::new();
-    let mut owners: Vec<(usize, usize, usize)> = Vec::new();
+    let mut owners: Vec<OwnerWork> = Vec::new();
     let owner_of: Vec<usize> = (0..faces)
         .map(|f| {
             let p = plane_of[f] as usize;
-            let key = (
-                p,
-                schedules[p][0].mask_of_face[&f],
-                schedules[p][1].mask_of_face[&f],
-            );
-            *owner_ids.entry(key).or_insert_with(|| {
-                owners.push(key);
+            let masks = [0, 1].map(|s| schedules[p][s].mask_of_face[&f]);
+            *owner_ids.entry((p, masks[0], masks[1])).or_insert_with(|| {
+                let cyclic = planes[p].cyclic;
+                owners.push(OwnerWork {
+                    plane: p,
+                    masks: [0, 1].map(|s| {
+                        schedules[p][s].mask_triangles[masks[s]]
+                            + if cyclic { coverage[p][s] } else { 0 }
+                    }),
+                    fields: [0, 1].map(|s| tests[p][s][masks[s]]),
+                });
                 owners.len() - 1
             })
         })
         .collect();
-    let mut charge = |owner: usize| {
-        let (p, front, back) = owners[owner];
-        let cyclic = planes[p].cyclic;
-        work[p][0] +=
-            schedules[p][0].mask_triangles[front] + if cyclic { coverage[p][0] } else { 0 };
-        work[p][1] +=
-            schedules[p][1].mask_triangles[back] + if cyclic { coverage[p][1] } else { 0 };
-    };
 
-    // The ring edges as the mesh writes them, their owners, and their runs.
+    // The ring edges as the mesh writes them, each face's followed by one
+    // where its aux pieces would be (vertices of their own, so owned by the
+    // face alone), their owners, and their runs.
     let key = |a: usize, b: usize| if a < b { (a, b) } else { (b, a) };
     let mut edges: Vec<((usize, usize), usize)> = Vec::new();
-    let mut last_edge = vec![0usize; faces];
     for (f, ring) in rings.iter().enumerate() {
         for (i, &a) in ring.iter().enumerate() {
             edges.push((key(a, ring[(i + 1) % ring.len()]), f));
         }
-        last_edge[f] = edges.len() - 1;
+        edges.push(((usize::MAX - 2 * f - 1, usize::MAX - 2 * f), f));
     }
     let mut incident: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
     for &(k, f) in &edges {
@@ -565,26 +781,21 @@ fn frame_draws(
             }
         })
         .collect();
-    let mut run: Option<(usize, Vec<usize>)> = None;
+    let mut runs: Vec<(usize, Vec<usize>)> = Vec::new();
     for (e, row) in rows.iter().enumerate() {
         let Some(row) = row else { continue };
         let row: Vec<usize> = row.iter().map(|&f| owner_of[f]).collect();
-        match &mut run {
+        match runs.last_mut() {
             Some((end, owners)) if *end + 1 == e && *owners == row => *end = e,
-            _ => {
-                for &owner in &row {
-                    charge(owner);
-                }
-                run = Some((e, row));
-            }
+            _ => runs.push((e, row)),
         }
     }
-    for f in 0..faces {
-        if rows[last_edge[f]].as_ref().is_none_or(|row| row.len() != 1) {
-            charge(owner_of[f]);
-        }
-    }
-    work.iter().map(|&[front, back]| front.max(back)).sum()
+    let runs: Vec<Vec<usize>> = runs.into_iter().map(|(_, owners)| owners).collect();
+    let ink = ink_schedule(&runs, &owners, &field_triangles, plane_count);
+    fill.iter()
+        .zip(&ink)
+        .map(|(fill, ink)| (fill[0] + ink[0]).max(fill[1] + ink[1]))
+        .sum()
 }
 
 // ---------------------------------------------------------------------------
