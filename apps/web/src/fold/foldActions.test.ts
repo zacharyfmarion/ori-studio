@@ -247,6 +247,47 @@ describe('buildFoldActions', () => {
     command(buildFoldActions(CONTEXT, bound), 'import-cp').run();
     expect(bound.importCp).toHaveBeenCalledOnce();
   });
+
+  it('on a 3D step, greys out Repeat and Send to Edit with why, and keeps Unfold, Import CP and the turns (fold-3d-folds D6)', () => {
+    const bound = { ...deps(), repeat: vi.fn() };
+    const actions = buildFoldActions(at({ placed: true, pathPlaced: true }), bound);
+    expect(command(actions, 'repeat')).toMatchObject({
+      disabled: true,
+      hint: 'Needs flat paper. Fold or unfold every flap until the model lies flat.',
+    });
+    expect(command(actions, 'send-to-edit')).toMatchObject({
+      disabled: true,
+      hint: 'This step stands up out of flat. Send to Edit takes flat steps for now.',
+    });
+    for (const id of ['unfold-last', 'unfold-to', 'import-cp', 'turn-over', 'rotate', 'export-steps'] as const) {
+      expect(command(actions, id).disabled).toBe(false);
+    }
+    // A state still folding says so first.
+    expect(command(buildFoldActions(at({ placed: true, state: 'replaying' }), bound), 'send-to-edit').hint).toBe(
+      'Still folding the steps before this one.'
+    );
+  });
+
+  it('disables the FOLD export on a path holding a 3D state, with why, wherever the step in context is', () => {
+    const exportHint = 'A step on this path stands up out of flat. FOLD export takes flat steps for now.';
+    // The step on screen is flat, folded flat again after a 3D one: it sends, the path does not export.
+    const actions = buildFoldActions(at({ placed: false, pathPlaced: true }), { ...deps(), repeat: vi.fn() });
+    expect(command(actions, 'export-fold')).toMatchObject({ disabled: true, hint: exportHint });
+    expect(command(actions, 'send-to-edit').disabled).toBe(false);
+    expect(command(actions, 'repeat').disabled).toBe(false);
+    // A path still folding says so first.
+    expect(command(buildFoldActions(at({ pathPlaced: true, path: 'replaying' }), deps()), 'export-fold').hint).toBe(
+      'Still folding the steps.'
+    );
+  });
+
+  it('leaves every verb of a flat path as it was', () => {
+    const before = buildFoldActions(CONTEXT, deps());
+    const after = buildFoldActions(at({ placed: false, pathPlaced: false }), deps());
+    const shape = (actions: readonly FoldAction[]) =>
+      actions.map((action) => (action.kind === 'command' ? [action.id, action.disabled, action.hint] : action.id));
+    expect(shape(after)).toEqual(shape(before));
+  });
 });
 
 describe('foldSendToEditSource', () => {
