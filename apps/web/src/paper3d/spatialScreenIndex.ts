@@ -62,7 +62,10 @@ export interface SpatialSheetPick {
 /** Where a sheet point of one face is drawn. */
 export interface SpatialDrawnPoint {
   face: number;
-  /** The sheet point asked about. */
+  /**
+   * The sheet point placed: the one asked about, or, for one that lay a hair
+   * outside the face, the point of its outline beside it.
+   */
   sheet: Point;
   /** Screen pixels, under the camera of the index that placed it. */
   point: Point;
@@ -306,7 +309,7 @@ function drawn(
     );
     return {
       face,
-      sheet: [sheet[0], sheet[1]],
+      sheet: sheetPointOf(core, triangle, weights),
       point: [at[0]!, at[1]!],
       depth: at[2]!,
       triangle,

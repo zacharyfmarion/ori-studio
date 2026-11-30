@@ -261,7 +261,8 @@ describe('where a sheet point is drawn', () => {
           expect(placed.point[1]).toBeCloseTo(expected.point[1], 6);
           expect(placed.depth).toBeCloseTo(expected.depth, 9);
           expect(placed.face).toBe(face);
-          expect(placed.sheet).toEqual(sheet);
+          expect(placed.sheet[0]).toBeCloseTo(sheet[0], 9);
+          expect(placed.sheet[1]).toBeCloseTo(sheet[1], 9);
           // A visible point is the paper a pick finds there.
           const picked = index.pick(placed.point)!;
           const back = Math.hypot(picked.sheet[0] - sheet[0], picked.sheet[1] - sheet[1]);
@@ -390,6 +391,24 @@ describe('whether a sheet point is visible', () => {
           expect(two).not.toBeNull();
           expect(Math.hypot(one!.point[0] - two!.point[0], one!.point[1] - two!.point[1])).toBeLessThan(1e-7);
           expect(index.visible(one!)).toBe(index.visible(two!));
+          // A hair across the crease, the first face still places it, on the crease.
+          const dx = c.sheet[b]![0] - c.sheet[a]![0],
+            dy = c.sheet[b]![1] - c.sheet[a]![1],
+            length = Math.hypot(dx, dy);
+          const hair = 1e-8 * c.model.span;
+          const across = [1, -1]
+            .map((side): Point => [
+              sheet[0] + (side * hair * -dy) / length,
+              sheet[1] + (side * hair * dx) / length,
+            ])
+            .find((p) => index.drawn(shared[1]!, p)?.sheet.every((v, i) => Math.abs(v - p[i]!) < 1e-11 * c.model.span));
+          const off = index.drawn(shared[0]!, across!)!;
+          expect(off).not.toBeNull();
+          const fromLine =
+            Math.abs((off.sheet[0] - c.sheet[a]![0]) * dy - (off.sheet[1] - c.sheet[a]![1]) * dx) / length;
+          expect(fromLine).toBeLessThan(1e-11 * c.model.span);
+          expect(Math.hypot(off.sheet[0] - sheet[0], off.sheet[1] - sheet[1])).toBeLessThan(1e-7 * c.model.span);
+          expect(index.visible(off)).toBe(index.visible(one!));
           creases++;
         }
       }
