@@ -469,6 +469,14 @@ describe('SliderRow', () => {
       expect(ticks).toEqual(['45', '90', '134.9999999']);
       expect(view.querySelector('[data-slider-detent="134.9999999"]')?.hasAttribute('data-strong')).toBe(true);
       expect(view.querySelector('[data-slider-detent="134.9999999"]')?.getAttribute('title')).toBe('Until it touches');
+      // The thumb is not on either hairline: both take the press, and say why.
+      expect(above?.hasAttribute('data-under-thumb')).toBe(false);
+    });
+
+    it('lets the thumb be grabbed where a value set past the range puts it on the hairline', () => {
+      const view = render(angleRow({ onCommit: vi.fn(), value: 180 }));
+      expect(view.querySelector('[data-slider-blocked="above"]')?.hasAttribute('data-under-thumb')).toBe(true);
+      expect(view.querySelector('[data-slider-blocked="below"]')?.hasAttribute('data-under-thumb')).toBe(false);
     });
 
     it('clamps a drag past the range, and End, to where it stops', () => {

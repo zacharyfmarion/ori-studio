@@ -47,10 +47,13 @@
   height: 20px;
 }
 
+/* No margin: the parts below are placed against the rail, and a range input's
+   default margin would set them off from where its thumb is. */
 .input {
   position: relative;
   z-index: 1;
   width: 100%;
+  margin: 0;
 }
 
 .hairline,
@@ -105,13 +108,18 @@
 }
 
 /* Over the hairline, above the input: a press there does nothing, and the
-   hover says why. */
+   hover says why. Not while the thumb is on it (a value set past the range,
+   as a default can be): the thumb is grabbed, and lands at the range's end. */
 .blocked {
   position: absolute;
   top: 0;
   bottom: 0;
   z-index: 2;
   cursor: not-allowed;
+}
+
+.blocked[data-under-thumb] {
+  pointer-events: none;
 }
 
 /* The exact readout, a button, and the field it opens: one box, so opening

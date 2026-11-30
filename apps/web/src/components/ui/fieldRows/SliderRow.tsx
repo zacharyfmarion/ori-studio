@@ -266,10 +266,22 @@ export function SliderRow({
             ))}
           {slider}
           {lower > min && (
-            <span className={styles.blocked} data-slider-blocked="below" title={blocked?.below} style={{ left: 0, ...edge('right', 1 - at(lower)) }} />
+            <span
+              className={styles.blocked}
+              data-slider-blocked="below"
+              data-under-thumb={shown < lower ? '' : undefined}
+              title={blocked?.below}
+              style={{ left: 0, ...edge('right', 1 - at(lower)) }}
+            />
           )}
           {upper < max && (
-            <span className={styles.blocked} data-slider-blocked="above" title={blocked?.above} style={{ right: 0, ...edge('left', at(upper)) }} />
+            <span
+              className={styles.blocked}
+              data-slider-blocked="above"
+              data-under-thumb={shown > upper ? '' : undefined}
+              title={blocked?.above}
+              style={{ right: 0, ...edge('left', at(upper)) }}
+            />
           )}
         </div>
       ) : (
