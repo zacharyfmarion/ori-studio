@@ -1986,11 +1986,22 @@
       "flatCreasesTitle": "Dessiner les plis à plat sur le papier : prépliages et plis défaits",
       "folded": "Plié",
       "foldedLabel": "La forme pliée. Cliquez sur ses points et ses plis pour situer un pliage ; faites glisser pour vous déplacer, défilez pour zoomer.",
+      "foldedLabel3d": "Le modèle plié en 3D. Faites glisser pour le tourner, glissez avec le bouton central pour le déplacer, faites défiler pour zoomer.",
       "spreadLayers": "Écarter les couches",
       "spreadLayersTitle": "Écarte les couches pliées, comme un diagramme les dessine, à cette étape et aux suivantes",
       "stepCreases": "Plis de l’étape",
       "stepCreasesTitle": "Dessiner en gras les plis faits par l’étape affichée, comme son instruction",
-      "toolbar": "Vue de pliage"
+      "toolbar": "Vue de pliage",
+      "view3d": {
+        "facePaper": "Voir ce papier de face",
+        "facePaperTitle": "Tourner pour regarder de face le papier sous le pointeur",
+        "menu": "Vue 3D",
+        "reset": "Réinitialiser la vue",
+        "resetTitle": "Revenir à la vue propre à l’étape, inclinée vers son dernier rabat relevé",
+        "top": "Vue de dessus",
+        "topTitle": "Regarder le modèle d’en haut, tel que l’étape le montre"
+      },
+      "view3dUnavailable": "Ce navigateur ne peut pas dessiner le modèle en 3D"
     },
     "collapse": {
       "changed": "Une mise à jour est disponible. Cette étape utilise toujours la version enregistrée du CP.",

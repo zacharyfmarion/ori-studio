@@ -1915,11 +1915,22 @@
       "flatCreasesTitle": "Die flachen Faltlinien auf das Papier zeichnen: Vorfalten und wieder geöffnete Falten",
       "folded": "Gefaltet",
       "foldedLabel": "Die gefaltete Form. Klicke ihre Punkte und Faltlinien an, um eine Faltung festzulegen; ziehen zum Verschieben, scrollen zum Zoomen.",
+      "foldedLabel3d": "Das gefaltete Modell in 3D. Ziehen zum Drehen, mit der mittleren Maustaste ziehen zum Verschieben, scrollen zum Zoomen.",
       "spreadLayers": "Lagen auffächern",
       "spreadLayersTitle": "Die gefalteten Lagen auffächern, wie ein Diagramm sie zeichnet, in diesem Schritt und den folgenden",
       "stepCreases": "Schritt-Faltlinien",
       "stepCreasesTitle": "Die Faltlinien des gezeigten Schritts fett zeichnen, als dessen Anleitung",
-      "toolbar": "Faltansicht"
+      "toolbar": "Faltansicht",
+      "view3d": {
+        "facePaper": "Dieses Papier frontal ansehen",
+        "facePaperTitle": "Drehen, bis das Papier unter dem Zeiger frontal zu sehen ist",
+        "menu": "3D-Ansicht",
+        "reset": "Ansicht zurücksetzen",
+        "resetTitle": "Zurück zur eigenen Ansicht des Schritts, zur zuletzt aufgestellten Klappe geneigt",
+        "top": "Draufsicht",
+        "topTitle": "Das Modell von oben ansehen, wie der Schritt es zeigt"
+      },
+      "view3dUnavailable": "Dieser Browser kann das Modell nicht in 3D darstellen"
     },
     "collapse": {
       "changed": "Aktualisierung verfügbar. Dieser Schritt verwendet weiterhin seine gespeicherte CP-Version.",

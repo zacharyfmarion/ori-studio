@@ -1,0 +1,254 @@
+/**
+ * The folded pane's named 3D views (`implementation-plans/fold-3d-folds.md`,
+ * "The pane turns 3D", D9): a state's default view, the views the cube, the
+ * ⋯ menu and the keys turn to, and the camera that follows a re-base (D5).
+ *
+ * Every view is a {@link FoldOrbitAngles}: a rotation of the display frame,
+ * relative to the state's home camera, the top view being none.
+ *
+ * Pure: no React, no DOM, no worker.
+ */
+import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simulator';
+import { FOLDED_3D_EDGE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
+import type { FoldRigidMotion, FoldSpatialFoldReport, FoldSpatialScene } from '../../engine/foldEngineSpatialWire';
+import {
+  IDENTITY,
+  applyMat3,
+  cross,
+  dot,
+  foldKernelFrame,
+  foldOrbitAnglesOf,
+  foldOrbitRotation,
+  kernelDirectionToModel,
+  kernelToModel,
+  normalize,
+  rotationAbout,
+  type FoldOrbitAngles,
+  type Vec3,
+} from './foldPlacedCamera';
+
+/**
+ * How far the default view tilts about the newest raised fold's hinge: 37.5°,
+ * the middle of D9's 35–40°. Enough to see the face of a flap stood at 90°,
+ * little enough that the table still reads as the table.
+ */
+export const FOLD_DEFAULT_TILT = (37.5 * Math.PI) / 180;
+
+/** Below this a flap lies flat: 1e-7° is Edit's unit, so anything this close is 0 or 180. */
+const FLAT_DEGREES = 1e-6;
+
+const isOpen = (degrees: number) => Math.abs(degrees) > FLAT_DEGREES && Math.abs(Math.abs(degrees) - 180) > FLAT_DEGREES;
+
+/** The raised hinge a default view turns about, read in the display frame. */
+export interface FoldRaisedHinge {
+  /** The hinge's direction, unit. */
+  axis: Vec3;
+  /**
+   * The normal of the side of the flap that faced the eye before it was
+   * raised, unit: the face "you just lifted", which the view tilts to see.
+   */
+  seen: Vec3;
+}
+
+/**
+ * The newest raised fold's hinge in a 3D state, in the display frame.
+ *
+ * Its crease is the step's own when the step that landed the state turned one
+ * (`report.hinges`: the last that stands); otherwise the newest crease that
+ * stands, by Fold's crease id. Of its two faces the flap is the one that
+ * moved (`report.fold.moving_faces`), or else the one that stands further
+ * from the table. The flap's seen side is its paper side that faced the eye
+ * before the fold: the side of the paper that stayed which faces the eye now,
+ * carried across the crease — reversed when the crease was folded flat
+ * before (`from` ±180°), since then the flap lay over, showing its other side.
+ */
+export function foldRaisedHinge(
+  spatial: Pick<FoldSpatialScene, 'render' | 'edge_ids' | 'face_ids' | 'model_to_kernel'>,
+  home: Mat3,
+  report?: Pick<FoldSpatialFoldReport, 'hinges' | 'fold'> | null
+): FoldRaisedHinge | null {
+  const { render } = spatial;
+  const kernel = foldKernelFrame(spatial);
+  const units = 1e7;
+  const stepHinge = report?.hinges.filter((hinge) => isOpen(hinge.to / units)).at(-1) ?? null;
+  let edge = stepHinge ? spatial.edge_ids.indexOf(stepHinge.edge) : -1;
+  if (edge < 0) {
+    let newest = -1;
+    for (let e = 0; e < render.edge_count; e += 1) {
+      if (!isOpen(render.edge_fold_degrees[e] ?? 0)) continue;
+      const id = spatial.edge_ids[e] ?? -1;
+      if (id > newest) {
+        newest = id;
+        edge = e;
+      }
+    }
+  }
+  if (edge < 0) return null;
+  const faceA = render.edge_attr[edge * FOLDED_3D_EDGE_ATTR_STRIDE] ?? -1;
+  const faceB = render.edge_attr[edge * FOLDED_3D_EDGE_ATTR_STRIDE + 1] ?? -1;
+  if (faceA < 0 || faceB < 0) return null;
+  const at = edge * 6;
+  const a = applyMat3(home, kernelToModel(kernel, [render.edge_points[at]!, render.edge_points[at + 1]!, render.edge_points[at + 2]!]));
+  const b = applyMat3(home, kernelToModel(kernel, [render.edge_points[at + 3]!, render.edge_points[at + 4]!, render.edge_points[at + 5]!]));
+  const axis = normalize([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+  if (!axis) return null;
+  const front = (face: number): [number, number, number] =>
+    applyMat3(
+      home,
+      kernelDirectionToModel(kernel, [render.face_normals[face * 3]!, render.face_normals[face * 3 + 1]!, render.face_normals[face * 3 + 2]!])
+    );
+  const moved = new Set(report?.fold.moving_faces ?? []);
+  const movedA = moved.has(spatial.face_ids[faceA] ?? -1);
+  const movedB = moved.has(spatial.face_ids[faceB] ?? -1);
+  // Without a report, the paper that stayed is the face nearer level with the table.
+  const flapIsB = movedA !== movedB ? movedB : Math.abs(front(faceA)[2]) >= Math.abs(front(faceB)[2]);
+  const stayed = front(flapIsB ? faceA : faceB);
+  const flap = front(flapIsB ? faceB : faceA);
+  // The paper that stayed faces the eye with the side whose normal points at it.
+  const side = stayed[2] >= 0 ? 1 : -1;
+  const wasFlat = stepHinge !== null && Math.abs(Math.abs(stepHinge.from / units) - 180) <= FLAT_DEGREES;
+  const sign = wasFlat ? -side : side;
+  const seen = normalize([flap[0] * sign, flap[1] * sign, flap[2] * sign]);
+  return seen ? { axis, seen } : null;
+}
+
+/**
+ * A state's default view (D9): a tilt of {@link FOLD_DEFAULT_TILT} about the
+ * newest raised fold's hinge, so the eye moves round the hinge toward the
+ * face of the flap you lifted. The hinge keeps its place and its direction
+ * on screen: nothing spins in the plane. A pitch-only tilt would show a flap
+ * on a vertical hinge edge on.
+ *
+ * Read with the mockup's camera: for a valley flap stood at 90° the model
+ * tips toward the side the flap came from, so the eye looks over the paper
+ * that stayed at the flap's face; a flap folded down (a mountain) is seen
+ * from the side it came from, where no paper hides it.
+ *
+ * The top view when the state has no raised hinge to turn about.
+ */
+export function foldDefaultView(hinge: FoldRaisedHinge | null, tilt = FOLD_DEFAULT_TILT): FoldOrbitAngles {
+  if (!hinge) return { yaw: 0, pitch: 0, roll: 0 };
+  const up: Vec3 = [0, 0, 1];
+  let axis = hinge.axis;
+  // A hinge standing on the eye's line turns the eye about itself; tilt about the line across it instead.
+  if (Math.abs(dot(axis, up)) > 0.9) axis = normalize(cross(up, hinge.seen)) ?? [1, 0, 0];
+  // The eye is the orbit's inverse applied to the eye at rest: pick the way round that faces the seen side.
+  const eyeFor = (angle: number) => applyMat3(rotationAbout(axis, angle), up);
+  const angle = dot(eyeFor(tilt), hinge.seen) >= dot(eyeFor(-tilt), hinge.seen) ? tilt : -tilt;
+  return foldOrbitAnglesOf(transposeMat3(rotationAbout(axis, angle)));
+}
+
+/** The eye direction an orbit looks from, in the display frame. */
+export function foldEyeDirection(angles: FoldOrbitAngles): [number, number, number] {
+  return applyMat3(transposeMat3(foldOrbitRotation(angles)), [0, 0, 1]);
+}
+
+/** A rigid motion of the model frame, `x ↦ r x + t`. */
+export interface FoldFrameMotion {
+  r: Mat3;
+  t: Vec3;
+}
+
+export const FOLD_NO_MOTION: FoldFrameMotion = { r: IDENTITY, t: [0, 0, 0] };
+
+/** A re-base as the wire carries it, as a motion. */
+export function foldFrameMotionOf(rebase: FoldRigidMotion | null | undefined): FoldFrameMotion {
+  if (!rebase) return FOLD_NO_MOTION;
+  const [r0, r1, r2] = rebase.r;
+  return { r: [r0[0], r0[1], r0[2], r1[0], r1[1], r1[2], r2[0], r2[1], r2[2]], t: [rebase.t[0], rebase.t[1], rebase.t[2]] };
+}
+
+/** `second` after `first`: `x ↦ second(first(x))`. */
+export function composeFrameMotion(first: FoldFrameMotion, second: FoldFrameMotion): FoldFrameMotion {
+  const t = applyMat3(second.r, first.t);
+  return { r: multiplyMat3(second.r, first.r), t: [t[0] + second.t[0], t[1] + second.t[1], t[2] + second.t[2]] };
+}
+
+export function invertFrameMotion(motion: FoldFrameMotion): FoldFrameMotion {
+  const r = transposeMat3(motion.r);
+  const t = applyMat3(r, motion.t);
+  return { r, t: [-t[0], -t[1], -t[2]] };
+}
+
+export function isFrameMotionIdentity(motion: FoldFrameMotion, epsilon = 1e-12): boolean {
+  return motion.r.every((value, i) => Math.abs(value - IDENTITY[i]!) <= epsilon) && motion.t.every((value) => Math.abs(value) <= epsilon);
+}
+
+/** What the frame motion between two steps needs of the step tree. */
+export interface FoldFrameSteps {
+  /** A step's parent, null for a first step; undefined for no such step. */
+  parentOf: (id: string) => string | null | undefined;
+  /** The motion a step's own re-base made of its parent's frame (D5); none for most steps. */
+  rebaseOf: (id: string) => FoldRigidMotion | null | undefined;
+  /** The step a return lands at (Unfold to step), null for the sheet; undefined for any other step. */
+  returnTargetOf: (id: string) => string | null | undefined;
+}
+
+function ancestry(steps: FoldFrameSteps, id: string | null): (string | null)[] {
+  const chain: (string | null)[] = [id];
+  let at = id;
+  for (let guard = 0; at !== null && guard < 100_000; guard += 1) {
+    const parent = steps.parentOf(at);
+    if (parent === undefined) break;
+    chain.push(parent);
+    at = parent;
+  }
+  return chain;
+}
+
+/**
+ * How a step's frame sits in its parent's: its own re-base, or, for a return,
+ * the way back from its parent's frame to its target's, which a return lands
+ * in and does not report (`FoldStepLanded.rebase`: "a return reports none"),
+ * so the steps' own re-bases between them are composed.
+ */
+export function foldStepFrameMotion(steps: FoldFrameSteps, id: string): FoldFrameMotion {
+  const target = steps.returnTargetOf(id);
+  if (target === undefined) return foldFrameMotionOf(steps.rebaseOf(id));
+  const parent = steps.parentOf(id);
+  if (parent === undefined) return FOLD_NO_MOTION;
+  return foldFrameMotionBetween(steps, parent, target);
+}
+
+/**
+ * How the model frame of step `from` (null for the sheet) maps to step `to`'s:
+ * the re-bases along the tree path between them, undone going up and made
+ * going down. Identity when no re-base lies between.
+ */
+export function foldFrameMotionBetween(steps: FoldFrameSteps, from: string | null, to: string | null): FoldFrameMotion {
+  if (from === to) return FOLD_NO_MOTION;
+  const up = ancestry(steps, from);
+  const down = ancestry(steps, to);
+  const common = up.find((id) => down.includes(id));
+  if (common === undefined) return FOLD_NO_MOTION;
+  let motion = FOLD_NO_MOTION;
+  for (const id of up) {
+    if (id === common || id === null) break;
+    motion = composeFrameMotion(motion, invertFrameMotion(foldStepFrameMotion(steps, id)));
+  }
+  const descent = down.slice(0, down.indexOf(common)).reverse();
+  for (const id of descent) {
+    if (id !== null) motion = composeFrameMotion(motion, foldStepFrameMotion(steps, id));
+  }
+  return motion;
+}
+
+/**
+ * The orbit that shows the next state's paper exactly as the last one showed
+ * it, when the frame moved under it (D5: the paper that stayed keeps its
+ * place; the camera takes the re-base into its orbit at the switch). With
+ * `x_next = r · x_last + t`, the picture is kept when
+ * `O_next · H_next · r = O_last · H_last`. A step that moved no frame keeps
+ * the orbit as it is, relative to its home camera: Turn over and Rotate turn
+ * the home camera, and the orbit with it, as a model is turned in the hands.
+ */
+export function foldFollowingOrbit(
+  last: FoldOrbitAngles,
+  lastHome: Mat3,
+  nextHome: Mat3,
+  motion: FoldFrameMotion
+): FoldOrbitAngles {
+  if (isFrameMotionIdentity(motion)) return last;
+  const kept = multiplyMat3(multiplyMat3(foldOrbitRotation(last), lastHome), multiplyMat3(transposeMat3(motion.r), transposeMat3(nextHome)));
+  return foldOrbitAnglesOf(kept);
+}

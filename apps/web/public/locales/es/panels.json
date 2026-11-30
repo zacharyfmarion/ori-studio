@@ -1986,11 +1986,22 @@
       "flatCreasesTitle": "Dibujar los pliegues planos sobre el papel: premarcados y pliegues deshechos",
       "folded": "Plegado",
       "foldedLabel": "La forma plegada. Haz clic en sus puntos y pliegues para situar un pliegue; arrastra para desplazar, desplázate para hacer zoom.",
+      "foldedLabel3d": "El modelo plegado en 3D. Arrastra para girarlo, arrastra con el botón central para desplazarlo y desplázate para hacer zoom.",
       "spreadLayers": "Separar capas",
       "spreadLayersTitle": "Separa las capas plegadas, como las dibuja un diagrama, en este paso y los siguientes",
       "stepCreases": "Pliegues del paso",
       "stepCreasesTitle": "Dibujar en trazo grueso los pliegues que hizo el paso mostrado, como su instrucción",
-      "toolbar": "Vista de plegado"
+      "toolbar": "Vista de plegado",
+      "view3d": {
+        "facePaper": "Mirar este papel de frente",
+        "facePaperTitle": "Girar para mirar de frente el papel bajo el puntero",
+        "menu": "Vista 3D",
+        "reset": "Restablecer vista",
+        "resetTitle": "Volver a la vista propia del paso, inclinada hacia su última solapa levantada",
+        "top": "Vista superior",
+        "topTitle": "Mirar el modelo desde arriba, tal como lo muestra el paso"
+      },
+      "view3dUnavailable": "Este navegador no puede dibujar el modelo en 3D"
     },
     "collapse": {
       "changed": "Hay una actualización disponible. Este paso sigue usando la versión guardada del CP.",

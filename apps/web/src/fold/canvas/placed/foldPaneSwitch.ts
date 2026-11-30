@@ -1,0 +1,159 @@
+/**
+ * The folded pane's switch between 2D and 3D, as a decision
+ * (`implementation-plans/fold-3d-folds.md`, "The pane turns 3D", D5, D9,
+ * D16): from what the pane showed last and what it shows now, what the
+ * camera does. The hook that mounts it (`useFoldPlacedPane`) runs the tweens;
+ * this says which, from where, to where.
+ *
+ * - **Into 3D** (`enter`), once the state's own 3D scene is in: from the top
+ *   view — or the top view the flat step before showed, re-based — to the
+ *   sequence's kept orbit, or the state's default view the first time the
+ *   sequence is 3D. The last flat picture crossfades out, unless nothing
+ *   flat was shown before (a file opened on a 3D step).
+ * - **Across 3D states** (`stay`), once the next one's scene is in: the
+ *   orbit kept relative to the home camera, a re-base followed.
+ * - **Back to 2D** (`leave`), once the flat state's own scene is in: from the
+ *   orbit the re-base leaves (`foldFollowingOrbit`) to the top view, the flat
+ *   picture turned about the last 3D pivot carried into the new frame, so
+ *   the paper that stayed holds its place at the switch. At the top view
+ *   with no re-base there is nothing to ease (`flat`).
+ *
+ * Pure: no React, no DOM.
+ */
+import type { Mat3 } from '@treemaker/origami-simulator';
+import { applyMat3, FOLD_TOP_VIEW, type FoldOrbitAngles, type FoldPlacedPivot, type Vec3 } from './foldPlacedCamera';
+import { foldFollowingOrbit, isFrameMotionIdentity, type FoldFrameMotion } from './foldPlacedViews';
+import type { FoldShownAt } from './foldShownFrames';
+
+/** A 3D mesh's pivot: in its state's model frame and display frame, with its scales. */
+export interface FoldSwitchPivot {
+  model: Vec3;
+  display: Vec3;
+  kernelPerUnit: number;
+  radius: number;
+}
+
+/** What the switch remembers of the state it last settled on. */
+export interface FoldPaneLast {
+  placed: boolean;
+  shown: FoldShownAt;
+  shownKey: string;
+  homeKey: string;
+  home: Mat3;
+  /** The last 3D mesh's pivot, carried into this state's frame when the state is flat. */
+  pivot: FoldSwitchPivot | null;
+}
+
+export interface FoldSwitchInput {
+  /** The pane is 3D now. */
+  on: boolean;
+  /** The state shown is flat and its own scene is in. */
+  flatShown: boolean;
+  /** The state shown is 3D and its own scene is in. */
+  placedShown: boolean;
+  shown: FoldShownAt;
+  shownKey: string;
+  home: Mat3;
+  homeKey: string;
+  /** The shown 3D state's pivot, when its mesh is built from its own scene. */
+  pivot: FoldSwitchPivot | null;
+  /** The orbit the camera shows now. */
+  orbit: FoldOrbitAngles;
+  /** The sequence's kept orbit; null before it has been 3D. */
+  stored: FoldOrbitAngles | null;
+  /** The shown state's default view (`foldDefaultView`). */
+  defaultView: FoldOrbitAngles;
+  /** How the frame of a state shown before maps to the shown state's (`foldShownFrameMotion`). */
+  motion: (from: FoldShownAt) => FoldFrameMotion;
+}
+
+export type FoldSwitch =
+  /** Nothing to do yet: the same state, or the next one's scene is still on its way. */
+  | { kind: 'none' }
+  | { kind: 'enter'; from: FoldOrbitAngles; to: FoldOrbitAngles; crossfade: boolean }
+  /** Still 3D: show `orbit` from now on; `warp`, a flat state shown while 3D, turned about it. */
+  | { kind: 'stay'; orbit: FoldOrbitAngles; rebased: boolean; warp: FoldPlacedPivot | null }
+  /** Back to 2D: ease from `from` to the top view, the flat picture turned about `warp`. */
+  | { kind: 'leave'; from: FoldOrbitAngles; warp: FoldPlacedPivot; pivotFrom: Vec3 | null }
+  /** Back to 2D with nothing to ease: the top view at once. */
+  | { kind: 'flat' };
+
+function carry(motion: FoldFrameMotion, point: Vec3): Vec3 {
+  const turned = applyMat3(motion.r, point);
+  return [turned[0] + motion.t[0], turned[1] + motion.t[1], turned[2] + motion.t[2]];
+}
+
+/** A pivot carried into another state's frame and seen through its home camera. */
+function carried(pivot: FoldSwitchPivot, motion: FoldFrameMotion, home: Mat3): FoldSwitchPivot {
+  const model = carry(motion, pivot.model);
+  return { ...pivot, model, display: applyMat3(home, model) };
+}
+
+const asWarp = (pivot: FoldSwitchPivot): FoldPlacedPivot => ({
+  display: pivot.display,
+  kernelPerUnit: pivot.kernelPerUnit,
+  radius: pivot.radius,
+});
+
+const isTop = (angles: FoldOrbitAngles) => Math.abs(angles.yaw) + Math.abs(angles.pitch) + Math.abs(angles.roll) < 1e-9;
+
+/**
+ * What the camera does now, and what to remember: `next` null keeps what is
+ * remembered (the switch is waiting for a scene).
+ */
+export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput): { next: FoldPaneLast | null; change: FoldSwitch } {
+  const record = (pivot: FoldSwitchPivot | null): FoldPaneLast => ({
+    placed: input.on,
+    shown: input.shown,
+    shownKey: input.shownKey,
+    homeKey: input.homeKey,
+    home: input.home,
+    pivot,
+  });
+  const same = last !== null && last.shownKey === input.shownKey && last.placed === input.on && last.homeKey === input.homeKey;
+
+  if (input.on && (!last || !last.placed)) {
+    // Into 3D once the state's own mesh is in.
+    if (!input.placedShown || !input.pivot) return { next: null, change: { kind: 'none' } };
+    const start = last ? foldFollowingOrbit(FOLD_TOP_VIEW, last.home, input.home, input.motion(last.shown)) : FOLD_TOP_VIEW;
+    return {
+      next: record(input.pivot),
+      change: { kind: 'enter', from: start, to: input.stored ?? input.defaultView, crossfade: last !== null },
+    };
+  }
+  if (!last) return { next: record(null), change: { kind: 'none' } };
+  if (same) {
+    // A mesh that came in after its state did is the one the camera turns about from now on.
+    if (input.on && input.placedShown && input.pivot && last.pivot !== input.pivot) {
+      return { next: { ...last, pivot: input.pivot }, change: { kind: 'none' } };
+    }
+    return { next: null, change: { kind: 'none' } };
+  }
+
+  if (!input.on) {
+    // Flat to flat: the flat painter's alone.
+    if (!last.placed) return { next: record(null), change: { kind: 'none' } };
+    // Back to 2D once the flat state's own scene is in.
+    if (!input.flatShown) return { next: null, change: { kind: 'none' } };
+    const motion = input.motion(last.shown);
+    const moved = !isFrameMotionIdentity(motion);
+    const from = foldFollowingOrbit(input.orbit, last.home, input.home, motion);
+    const pivot = last.pivot ? carried(last.pivot, motion, input.home) : null;
+    if (!pivot || (isTop(from) && !moved)) return { next: record(pivot), change: { kind: 'flat' } };
+    return {
+      next: record(pivot),
+      change: { kind: 'leave', from, warp: asWarp(pivot), pivotFrom: moved ? last.pivot!.display : null },
+    };
+  }
+
+  // Still 3D, once the shown state's own scene is in.
+  if (!input.flatShown && !(input.placedShown && input.pivot)) return { next: null, change: { kind: 'none' } };
+  const motion = input.motion(last.shown);
+  const orbit = foldFollowingOrbit(input.orbit, last.home, input.home, motion);
+  const rebased = !isFrameMotionIdentity(motion);
+  if (input.flatShown) {
+    const pivot = last.pivot ? carried(last.pivot, motion, input.home) : null;
+    return { next: record(pivot), change: { kind: 'stay', orbit, rebased, warp: pivot ? asWarp(pivot) : null } };
+  }
+  return { next: record(input.pivot), change: { kind: 'stay', orbit, rebased, warp: null } };
+}

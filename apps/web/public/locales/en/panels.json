@@ -1915,11 +1915,22 @@
       "flatCreasesTitle": "Draw the flat creases on the paper: precreases, and folds unfolded again",
       "folded": "Folded",
       "foldedLabel": "The folded form. Click its points and creases to locate a fold; drag to pan, scroll to zoom.",
+      "foldedLabel3d": "The folded model in 3D. Drag to turn it, middle-drag to pan, scroll to zoom.",
       "spreadLayers": "Spread layers",
       "spreadLayersTitle": "Spread the folded layers apart, as a diagram draws them, on this step and the ones after it",
       "stepCreases": "Step creases",
       "stepCreasesTitle": "Draw the creases the step on show made in bold, as its instruction",
-      "toolbar": "Fold view"
+      "toolbar": "Fold view",
+      "view3d": {
+        "facePaper": "Face this paper",
+        "facePaperTitle": "Turn to look straight at the paper under the pointer",
+        "menu": "3D view",
+        "reset": "Reset view",
+        "resetTitle": "Tilt back to the step’s own view, toward its newest raised flap",
+        "top": "Top view",
+        "topTitle": "Look straight down at the model, as the step shows it"
+      },
+      "view3dUnavailable": "This browser cannot draw the model in 3D"
     },
     "collapse": {
       "changed": "Update available. This step still uses its saved CP revision.",
