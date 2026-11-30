@@ -1906,7 +1906,6 @@
       "readOnlyHint": "Mit einem neueren Ori Studio erstellt: Diese Folge wird schreibgeschützt geöffnet.",
       "replayingHint": "Die Schritte davor werden noch gefaltet.",
       "rotate": "Drehen…",
-      "sendPlacedHint": "In diesem Schritt steht das Papier aus der Fläche auf. An Bearbeiten senden nimmt vorerst nur flache Schritte.",
       "sendToEditTitle": "Das Faltmuster des aktiven Schritts an die Bearbeiten-Leinwand senden",
       "sheetHint": "Beim flachen Blatt beginnen die Schritte: Hier gibt es keinen Schritt zu löschen.",
       "startsBranch": "Beginnt einen neuen Zweig"

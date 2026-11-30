@@ -981,6 +981,25 @@ export interface OristudioCpFolded3dSnapshot {
   /** Up to 16 listed; `crossing_count` is exact. */
   crossings: OristudioCpFold3dCrossing[];
   crossing_count: number;
+  /**
+   * The layer order the figure was given with its creases rather than
+   * searched for (a 3D Send to Edit from Fold), when it was: what a reopened
+   * figure is folded with again. Absent on a searched figure.
+   */
+  given_order?: OristudioCpFold3dGivenOrder;
+}
+
+/**
+ * A layer order given with the creases (`oristudio-cp`'s
+ * `folding3d::given`): FOLD `faceOrders` over faces named by witnesses,
+ * interior points of the unfolded paper in the crease pattern's coordinates.
+ * `[f, g, s]`: face `f` lies on face `g`'s front side when `s` is 1, its
+ * back side when -1. A side belongs to the paper, so the triples read the
+ * same however the figure is placed.
+ */
+export interface OristudioCpFold3dGivenOrder {
+  faces: [number, number][];
+  orders: [number, number, number][];
 }
 
 /** `[plane, ring_start, ring_len, facing]` per face. */

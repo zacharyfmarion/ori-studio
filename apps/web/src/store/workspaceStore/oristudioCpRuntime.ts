@@ -13,6 +13,7 @@ import type {
   OristudioCpDocumentSummary,
   OristudioCpEstimationOrder,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dStepResult,
   OristudioCpFoldedFigureBatchResult,
   OristudioCpFoldedFigureModel,
@@ -517,6 +518,12 @@ export interface OristudioCpImportAddPlacement {
    * {@link importAddOristudioCpDocumentFromText}.
    */
   centered: boolean;
+  /**
+   * How many of the merged document's lines were there before the import:
+   * the import's lines are the ones after them, line ids `addedFrom + 1` on.
+   * Zero when the target was blank, whose starter border the import replaced.
+   */
+  addedFrom: number;
 }
 
 let lastImportAddPlacement: OristudioCpImportAddPlacement | null = null;
@@ -636,6 +643,7 @@ export async function importAddOristudioCpDocumentFromText(
         merged.document.crease_pattern.line_segments.slice(target.segmentCount)
       ),
       centered: false,
+      addedFrom: target.segmentCount,
     };
     return finishAddedLines(api, targetHandle, merged, target.segmentCount, source);
   }
@@ -644,7 +652,7 @@ export async function importAddOristudioCpDocumentFromText(
   // from the import and centring it is a translation of the whole model.
   const bounds = lineSegmentBounds(merged.document.crease_pattern.line_segments);
   if (!bounds) {
-    lastImportAddPlacement = { bounds: null, centered: true };
+    lastImportAddPlacement = { bounds: null, centered: true, addedFrom: 0 };
     return merged;
   }
   const dx = -(bounds.minX + bounds.maxX) / 2;
@@ -662,6 +670,7 @@ export async function importAddOristudioCpDocumentFromText(
       maxY: bounds.maxY + dy,
     },
     centered: true,
+    addedFrom: 0,
   };
   return finishAddedLines(api, targetHandle, centered, 0, source);
 }
@@ -1052,6 +1061,27 @@ export async function fold3dOristudioCpDocument(
   }
   const api = await getOristudioCpClient();
   return api.fold3d(handle, selectedLineIds, startingFaceId, model, runId);
+}
+
+/**
+ * {@link fold3dOristudioCpDocument} with the layer order the creases came
+ * with, drawn rather than searched for: a 3D Send to Edit from Fold, and
+ * such a figure folded again when its file is reopened. `order`'s witnesses
+ * are in the document's coordinates. Rejects with `fold_3d_given_order` when
+ * the order does not fit the creases.
+ */
+export async function fold3dWithOrderOristudioCpDocument(
+  selectedLineIds: number[],
+  startingFaceId: number,
+  order: OristudioCpFold3dGivenOrder,
+  model?: OristudioCpFoldedFigureModel,
+  runId: number = FOLD_RUN_NONE
+): Promise<OristudioCpFold3dFoldResult> {
+  if (handle === null) {
+    throw new Error('No editable crease-pattern document is loaded');
+  }
+  const api = await getOristudioCpClient();
+  return api.fold3dWithOrder(handle, selectedLineIds, startingFaceId, order, model, runId);
 }
 
 export async function fold3dOristudioCpFigureAnother(

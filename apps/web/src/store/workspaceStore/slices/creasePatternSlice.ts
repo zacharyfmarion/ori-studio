@@ -122,6 +122,7 @@ import {
   deselectAllOristudioCp,
   exportOristudioCpDocumentAsFold,
   fold3dOristudioCpDocument as fold3dRuntimeOristudioCpDocument,
+  fold3dWithOrderOristudioCpDocument,
   fold3dOristudioCpFigureAnother as fold3dRuntimeOristudioCpFigureAnother,
   foldOristudioCpDocument as foldRuntimeOristudioCpDocument,
   foldOristudioCpFigureAnother as foldRuntimeOristudioCpFigureAnother,
@@ -2663,6 +2664,14 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
         return false;
       }
+      // A given order is a 3D figure's: a send is a 3D state, so its creases
+      // never route flat, and a flat route here is a caller's mistake.
+      const givenOrder = options.givenOrder;
+      if (givenOrder && route.kind !== 'spatial') {
+        const message = 'A given layer order folds in 3D only';
+        set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
+        return false;
+      }
       // The record, as the figure saves it, before anything is folded: one too
       // large to save is refused with nothing to undo.
       const held = withOrder?.record
@@ -2685,7 +2694,11 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // this one `fold attempted`. A fold with a layer order the dialog chose
       // says so (`via`), on both.
       const mode: FoldMode = route.kind === 'spatial' ? 'spatial' : 'flat';
-      const via = withOrder ? ({ via: 'layer_order' } as const) : {};
+      const via = withOrder
+        ? ({ via: 'layer_order' } as const)
+        : givenOrder
+          ? ({ via: 'fold_send' } as const)
+          : {};
       track(ANALYTICS_EVENTS.foldAttempted, {
         mode,
         crease_count_bucket: bucketCount(selectedLineIds.length, COUNT_BUCKETS),
@@ -2721,8 +2734,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       };
 
       // A fold with a chosen order was asked the pre-fold check at its press,
-      // before the Layer order dialog opened on the same creases.
-      if (!withOrder && !(await confirmFoldDespiteCheck(route.kind === 'spatial'))) {
+      // before the Layer order dialog opened on the same creases. A send's
+      // creases are a state Fold's gate admitted, which is Edit's 3D gate
+      // (fold-3d-folds D0), and the check reads the whole canvas, not them.
+      if (!withOrder && !givenOrder && !(await confirmFoldDespiteCheck(route.kind === 'spatial'))) {
         completed('cancelled');
         return false;
       }
@@ -2741,12 +2756,20 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // indicator.
         try {
           const result = await withFoldInFlight('fold-3d', (runId) =>
-            fold3dRuntimeOristudioCpDocument(
-              selectedLineIds,
-              options.startingFaceId ?? 1,
-              options.model,
-              runId
-            )
+            givenOrder
+              ? fold3dWithOrderOristudioCpDocument(
+                  selectedLineIds,
+                  options.startingFaceId ?? 1,
+                  givenOrder,
+                  options.model,
+                  runId
+                )
+              : fold3dRuntimeOristudioCpDocument(
+                  selectedLineIds,
+                  options.startingFaceId ?? 1,
+                  options.model,
+                  runId
+                )
           );
 
           if (result.status === 'refused') {
@@ -3721,6 +3744,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       }
       if (refoldRoute.kind === 'spatial') {
         try {
+          // Edit's own search, also for a figure whose order came with its
+          // creases (a 3D Send to Edit): Refold is offered only once the
+          // creases changed, and that order described the creases sent. The
+          // new snapshot carries no `given_order`, so the figure lets it go.
           const result = await withFoldInFlight('refold-3d', (runId) =>
             fold3dRuntimeOristudioCpDocument(
               refoldRoute.lineIds,
@@ -4002,12 +4029,24 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // was about to come back. Unbound rather than `BACKGROUND`, because the
         // kernel skips its rollback snapshot only when nothing is bound, and
         // this loop takes one per replay step on load.
-        const result = await fold3dRuntimeOristudioCpDocument(
-          route.lineIds,
-          figure.startingFaceId ?? 1,
-          figure.folded3d?.model,
-          FOLD_RUN_NONE
-        );
+        // A figure whose order was given with its creases (a 3D Send to Edit)
+        // folds with that order again, never with a search's, or it would
+        // come back showing an order nobody sent.
+        const givenOrder = figure.folded3d?.given_order;
+        const result = givenOrder
+          ? await fold3dWithOrderOristudioCpDocument(
+              route.lineIds,
+              figure.startingFaceId ?? 1,
+              givenOrder,
+              figure.folded3d?.model,
+              FOLD_RUN_NONE
+            )
+          : await fold3dRuntimeOristudioCpDocument(
+              route.lineIds,
+              figure.startingFaceId ?? 1,
+              figure.folded3d?.model,
+              FOLD_RUN_NONE
+            );
         if (result.status === 'refused') return await abandon(null);
         handle = result.handle;
 

@@ -11,6 +11,7 @@
 
 import { toast } from 'sonner';
 import { trackFoldSequenceSentToEdit } from '../../analytics/trackFoldIo';
+import { openSentFoldedFigure } from '../../cp-workspace/folded/openSentFoldedFigure';
 import i18n from '../../i18n';
 import { exportPaperStyle } from '../../lib/paperStyleSettings';
 import type { PaperExportScope } from '../../paperExport/paperExportTarget';
@@ -56,9 +57,7 @@ function blockedMessage(why: FoldHandOffBlock): string {
       return t('toasts:foldIo.sheetOnScreen', 'Go to a step to export it.');
     case 'too-large':
       return t('toasts:foldIo.tooLarge', 'This sequence is too large to export as one FOLD file.');
-    // The step card's and the header's hints, in the same words (`fold/foldActions.ts`).
-    case 'placed-step':
-      return t('panels:fold.actions.sendPlacedHint', 'This step stands up out of flat. Send to Edit takes flat steps for now.');
+    // The step card's and the header's hint, in the same words (`fold/foldActions.ts`).
     case 'placed-path':
       return t(
         'panels:fold.actions.exportPlacedHint',
@@ -78,9 +77,8 @@ export function foldHandOffDeps(fileService: FileService = getFileService()): Fo
       const state = useWorkspaceStore.getState();
       return shownFoldSequence(state)?.document.title || state.workspaceTitle;
     },
-    // A 3D step is no failure: said as the hint the disabled buttons show.
-    blocked: (why) =>
-      why === 'placed-step' || why === 'placed-path' ? toast.info(blockedMessage(why)) : toast.error(blockedMessage(why)),
+    // A 3D path is no failure: said as the hint the disabled button shows.
+    blocked: (why) => (why === 'placed-path' ? toast.info(blockedMessage(why)) : toast.error(blockedMessage(why))),
     sendToEdit: async (payload) => {
       const store = useWorkspaceStore.getState();
       // The Edit pattern first, so the merge has a document to land in, as every Send to Edit does.
@@ -89,6 +87,7 @@ export function foldHandOffDeps(fileService: FileService = getFileService()): Fo
       if (sent) useLayoutStore.getState().activatePanel('crease-pattern');
       return sent;
     },
+    openSentFigure: (sent) => openSentFoldedFigure(sent, i18n.t.bind(i18n)),
     sentToEdit: trackFoldSequenceSentToEdit,
     fileService: () => fileService,
     exportStyle: () => exportPaperStyle(useSettingsStore.getState().paperStyle),

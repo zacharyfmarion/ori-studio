@@ -34,6 +34,7 @@ import type {
   FoldImportOpened,
   FoldImportSource,
   FoldImportTarget,
+  FoldSentToEdit,
   FoldSheetFound,
 } from './foldEngineIoWire';
 import type { FoldEngineOutcome } from './foldEngineWire';
@@ -54,7 +55,7 @@ export interface FoldWasmIoEngine {
   import_edit_folded_figure(scene: unknown, target: unknown, limits: unknown): unknown;
   release_imports(imports: Uint32Array): number;
   live_imports(): number;
-  send_to_edit(state: number, title?: string | null): string;
+  send_to_edit(state: number, title?: string | null): unknown;
   export_fold(states: Uint32Array, title?: string | null): unknown;
   canonical_keys(state: number): string[];
 }
@@ -172,8 +173,11 @@ export interface FoldEngineIoCalls {
   releaseImports(imports: readonly number[]): number;
   /** How many imports are held. */
   liveImports(): number;
-  /** Send to Edit: the state's crease pattern as the FOLD text Edit's import takes. */
-  sendToEdit(state: number, title?: string): string;
+  /**
+   * Send to Edit: the state's crease pattern as the FOLD text Edit's import
+   * takes; a 3D state's with its layer order, for Edit's 3D figure.
+   */
+  sendToEdit(state: number, title?: string): FoldSentToEdit;
   /** The FOLD file of a path of states, the first step shown to the last. */
   exportFold(states: readonly number[], title?: string): FoldEngineOutcome<FoldExported>;
 }
@@ -274,7 +278,7 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
     },
 
     sendToEdit(state, title) {
-      return engine.send_to_edit(requireHandle('state', state), requireTitle(title));
+      return engine.send_to_edit(requireHandle('state', state), requireTitle(title)) as FoldSentToEdit;
     },
 
     exportFold(states, title) {

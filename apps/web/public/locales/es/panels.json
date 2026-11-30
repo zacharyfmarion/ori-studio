@@ -1977,7 +1977,6 @@
       "readOnlyHint": "Creada con una versión más reciente de Ori Studio: esta secuencia se abre en modo de solo lectura.",
       "replayingHint": "Todavía se están doblando los pasos anteriores.",
       "rotate": "Girar…",
-      "sendPlacedHint": "En este paso el papel se levanta fuera del plano. Enviar a Editar solo admite pasos planos por ahora.",
       "sendToEditTitle": "Enviar el patrón de pliegues del paso activo al lienzo de edición",
       "sheetHint": "La hoja plana es donde empiezan los pasos: no hay ningún paso que eliminar.",
       "startsBranch": "Empieza una rama nueva"

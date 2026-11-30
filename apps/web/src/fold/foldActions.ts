@@ -126,8 +126,7 @@ export interface FoldActionContext {
   readOnly: boolean;
   /**
    * The state at the context's step is 3D (`implementation-plans/fold-3d-folds.md`,
-   * D6): Repeat needs flat paper, and Send to Edit takes flat steps until it
-   * carries fold angles.
+   * D6): Repeat needs flat paper.
    */
   placed?: boolean;
   /** A state of the active path is 3D: the FOLD export writes flat frames only, until Phase 4. */
@@ -249,17 +248,6 @@ function pathBlock(t: TFunction, path: FoldStateStatus, stepCount: number): stri
   }
 }
 
-/**
- * Why a 3D step cannot be sent to Edit yet, or null: Send to Edit takes flat
- * steps until it carries fold angles (`implementation-plans/fold-3d-folds.md`,
- * "Downstream", D11).
- */
-function placedSendBlock(t: TFunction, context: FoldActionContext): string | null {
-  return context.placed
-    ? t('panels:fold.actions.sendPlacedHint', 'This step stands up out of flat. Send to Edit takes flat steps for now.')
-    : null;
-}
-
 /** Why a path holding a 3D state cannot be exported as FOLD yet, or null ("Downstream", Phase 4). */
 function placedExportBlock(t: TFunction, context: FoldActionContext): string | null {
   return context.pathPlaced
@@ -302,7 +290,9 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
   const addBlock = addStepBlock(t, context);
   const branchNote = context.atTip ? undefined : t('panels:fold.actions.startsBranch', 'Starts a new branch');
   const outBlock = pathBlock(t, context.path, context.stepCount);
-  const sendBlock = context.stepCount === 0 ? outBlock : (stateBlock(t, context.state) ?? placedSendBlock(t, context));
+  // A 3D step goes with its angles and its order, to Edit's 3D figure
+  // (`implementation-plans/fold-3d-folds.md`, "Send to Edit").
+  const sendBlock = context.stepCount === 0 ? outBlock : stateBlock(t, context.state);
   // A path holding a 3D state has no flat frames to write until Phase 4's 3D frames.
   const foldFileBlock = outBlock ?? placedExportBlock(t, context);
   // Repeat's checks are flat: it runs from a flat state only (D6).

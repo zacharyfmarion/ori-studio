@@ -1,0 +1,175 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  placedSentOrder,
+  sentLineIds,
+} from '../../cp-workspace/folded/openSentFoldedFigure';
+import type {
+  OristudioCpDocumentSnapshot,
+  OristudioCpFold3dFoldResult,
+  OristudioCpLineSegment,
+} from '../../engine/oristudioCpTypes';
+import { initCpWasm } from '../../engine/oristudioCpTestSupport';
+import {
+  document_snapshot,
+  folded_figure_fold_3d,
+  folded_figure_fold_3d_with_order,
+  free_document,
+  import_add,
+  load_cp,
+  load_fold,
+} from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
+import { foldMagnitudeToDegrees } from '../../lib/foldAngle';
+import type { FoldPaper, FoldPlainOp } from '../document/foldSequenceDocument';
+import { createFoldEngineCalls } from '../engine/foldEngineCalls';
+import { createFoldEngineIoCalls } from '../engine/foldEngineIoCalls';
+import type { FoldEngineOutcome } from '../engine/foldEngineWire';
+import { foldSendToEditPayload } from '../engine/foldEngineIoSendToEdit';
+
+/**
+ * Send to Edit of a 3D state, from Fold's engine to Edit's kernel, both real
+ * wasm in-process (`implementation-plans/fold-3d-folds.md`, "Downstream",
+ * "Send to Edit"): the fixture's two 3D steps
+ * (`tests/fixtures/fold-examples/raise-flap-3d.osf`), whose paper stacks
+ * nowhere, and a book raised to 90°, whose two stacks give an order to send.
+ *
+ * Each send's text is what the payload hands Edit's import, with its open
+ * creases at 90°; Edit's kernel merges it beside a pattern already on the
+ * canvas, Edit's receiving side (`openSentFoldedFigure.ts`) names the added
+ * creases and moves the order's witnesses with them, and Edit's kernel folds
+ * them in 3D with that order: placed, the order kept on its snapshot, every
+ * cell stacked, and the faces where its own search's fold puts them. A flat
+ * step sends no order.
+ *
+ * Skipped when either bridge has not been built.
+ */
+const ROOT = process.cwd();
+const FOLD_WASM = resolve(ROOT, 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const CP_WASM = resolve(ROOT, 'src/generated/oristudio-cp-wasm/oristudio_cp_wasm_bg.wasm');
+const available = existsSync(FOLD_WASM) && existsSync(CP_WASM);
+
+const SQUARE: FoldPaper = { shape: { kind: 'square' }, startSide: 'front' };
+const BOOK: FoldPlainOp = {
+  kind: 'valley',
+  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  moving: [0.75, 0.5],
+  seed: { scope: 'all' },
+  landing: { kind: 'outer' },
+};
+/** The fixture's steps 1 and 4. */
+const RAISE: FoldPlainOp = { ...BOOK, angle: 90, on: [0.75, 0.5] };
+const CORNER: FoldPlainOp = {
+  ...BOOK,
+  line: { via: 'free', through: [[0, 0.25], [0.25, 0]] },
+  moving: [0.05, 0.05],
+  angle: 90,
+  on: [0.05, 0.05],
+};
+/** The book raised to 90° about y = 0.5. */
+const BOOK_RAISED: FoldPlainOp = {
+  ...BOOK,
+  line: { via: 'free', through: [[0, 0.5], [0.5, 0.5]] },
+  moving: [0.25, 0.75],
+  angle: 90,
+  on: [0.25, 0.75],
+};
+/** A square already on Edit's canvas. */
+const SQUARE_CP = '1 -200 -200 200 -200\n1 200 -200 200 200\n1 200 200 -200 200\n1 -200 200 -200 -200\n';
+
+async function engine() {
+  const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
+  wasm.initSync({ module: readFileSync(FOLD_WASM) });
+  const raw = new wasm.FoldEngine();
+  return { ...createFoldEngineCalls(raw), ...createFoldEngineIoCalls(raw) };
+}
+
+function landed<T>(outcome: FoldEngineOutcome<T>): T {
+  if (outcome.status !== 'ok') throw new Error(`refused: ${JSON.stringify(outcome)}`);
+  return outcome;
+}
+
+function lines(handle: number): OristudioCpLineSegment[] {
+  return (document_snapshot(handle) as OristudioCpDocumentSnapshot).crease_pattern.line_segments;
+}
+
+function box(segments: readonly OristudioCpLineSegment[]) {
+  const xs = segments.flatMap((s) => [s.a.x, s.b.x]);
+  const ys = segments.flatMap((s) => [s.a.y, s.b.y]);
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+}
+
+/** Degrees of every crease the text holds short of flat. */
+function openDegrees(segments: readonly OristudioCpLineSegment[]): number[] {
+  return segments
+    .map((s) => s.fold_magnitude)
+    .filter((m): m is number => m != null)
+    .map(foldMagnitudeToDegrees);
+}
+
+describe.skipIf(!available)('Send to Edit of a 3D state, Fold to Edit, over both built bridges', () => {
+  beforeAll(async () => {
+    await initCpWasm();
+  });
+
+  it('opens each 3D state in Edit’s 3D figure with Fold’s order, merged beside a pattern already there', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE)).state;
+    const raised = landed(calls.step(sheet, RAISE)).state;
+    const corner = landed(calls.step(raised, CORNER)).state;
+    const book = landed(calls.step(sheet, BOOK)).state;
+    const bookRaised = landed(calls.step(book, BOOK_RAISED)).state;
+
+    // A flat step sends its text alone, as it always did.
+    expect(calls.sendToEdit(book, 'Book').folded).toBeUndefined();
+
+    const cases = [
+      { name: 'the right half raised (fixture step 1)', state: raised, open: 1, pairs: 0 },
+      { name: 'the corner raised beside it (fixture step 4)', state: corner, open: 2, pairs: 0 },
+      { name: 'the book raised', state: bookRaised, open: 2, pairs: 2 },
+    ];
+    for (const { name, state, open, pairs } of cases) {
+      const sent = calls.sendToEdit(state, 'Raise a flap');
+      const folded = sent.folded;
+      expect(folded, name).toBeDefined();
+      if (!folded) continue;
+      expect(folded.order.orders, name).toHaveLength(pairs);
+      // The payload Edit's import takes is the text, as every send's.
+      const payload = foldSendToEditPayload(sent.text, { label: 'Send to Edit', filename: 'Raise a flap.fold' });
+      expect(payload).toMatchObject({ format: 'fold', unassignedAsAuxiliary: true });
+
+      // Edit's kernel: a square on the canvas, the send merged beside it.
+      const target = load_cp(SQUARE_CP, 'Canvas');
+      const imported = load_fold(payload.text, 'Raise a flap');
+      try {
+        const sentLines = lines(imported);
+        expect(openDegrees(sentLines), name).toHaveLength(open);
+        for (const degrees of openDegrees(sentLines)) expect(degrees, name).toBeCloseTo(90, 9);
+        expect(Object.values(box(sentLines)), name).toEqual(folded.bounds);
+        const before = lines(target).length;
+        import_add(target, imported);
+        const merged = lines(target);
+        // Edit's receiving side: the lines the merge added, and the witnesses moved with them.
+        const lineIds = sentLineIds(before, merged.length);
+        expect(lineIds, name).toHaveLength(sentLines.length);
+        const order = placedSentOrder(folded.order, folded.bounds, box(merged.slice(before)));
+        const given = folded_figure_fold_3d_with_order(target, lineIds, 1, order, null, 0) as OristudioCpFold3dFoldResult;
+        expect(given.status, name).toBe('placed');
+        if (given.status !== 'placed') continue;
+        expect(given.snapshot.verdict, name).toEqual({ verdict: 'folded' });
+        expect(given.snapshot.given_order, name).toEqual(order);
+        expect([given.snapshot.current_fold_case, given.snapshot.has_next_solution], name).toEqual([1, false]);
+        expect(given.render.undetermined_cells, name).toBe(0);
+        // Edit's own 3D fold of the same creases puts the faces in the same places.
+        const searched = folded_figure_fold_3d(target, lineIds, 1, null, 0) as OristudioCpFold3dFoldResult;
+        expect(searched.status, name).toBe('placed');
+        if (searched.status !== 'placed') continue;
+        expect(searched.snapshot.given_order, name).toBeUndefined();
+        expect(Array.from(given.render.ring_points), name).toEqual(Array.from(searched.render.ring_points));
+      } finally {
+        free_document(imported);
+        free_document(target);
+      }
+    }
+  });
+});

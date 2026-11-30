@@ -196,6 +196,7 @@ describe('import (add) placement', () => {
     expect(lastOristudioCpImportAddPlacement()).toEqual({
       bounds: { minX: -200, minY: -200, maxX: 200, maxY: 200 },
       centered: true,
+      addedFrom: 0,
     });
   });
 
@@ -218,6 +219,8 @@ describe('import (add) placement', () => {
     expect(lastOristudioCpImportAddPlacement()).toEqual({
       bounds: { minX: 300, minY: -200, maxX: 700, maxY: 200 },
       centered: false,
+      // The starter border and the one crease drawn on it.
+      addedFrom: 5,
     });
   });
 
@@ -250,6 +253,7 @@ describe('import (add) placement', () => {
     expect(lastOristudioCpImportAddPlacement()).toEqual({
       bounds: { minX: -200, minY: -200, maxX: 200, maxY: 200 },
       centered: true,
+      addedFrom: 0,
     });
   });
 
@@ -338,6 +342,7 @@ describe('import (add) with the extra-vertex sweep', () => {
     expect(lastOristudioCpImportAddPlacement()).toEqual({
       bounds: { minX: -200, minY: -200, maxX: 200, maxY: 200 },
       centered: true,
+      addedFrom: 0,
     });
   });
 

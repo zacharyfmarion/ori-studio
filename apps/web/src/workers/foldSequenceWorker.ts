@@ -97,6 +97,7 @@ import type {
   FoldImportLimits,
   FoldImportOpened,
   FoldImportSource,
+  FoldSentToEdit,
   FoldSheetFound,
   FoldImportTarget,
 } from '../fold/engine/foldEngineIoWire';
@@ -526,8 +527,8 @@ const api = {
     return call((calls) => calls.liveImports());
   },
 
-  /** Send to Edit: the state's crease pattern as FOLD text. */
-  async sendToEdit(state: number, title?: string): Promise<string> {
+  /** Send to Edit: the state's crease pattern as FOLD text, and a 3D state's layer order. */
+  async sendToEdit(state: number, title?: string): Promise<FoldSentToEdit> {
     return call((calls) => calls.sendToEdit(state, title));
   },
 
