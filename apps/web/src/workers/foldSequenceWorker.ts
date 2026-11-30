@@ -42,7 +42,7 @@ import init, {
 import type { OristudioCpFoldedPaperScene } from '../engine/oristudioCpTypes';
 import type { WasmErrorEnvelope } from '../engine/types';
 import type { FoldStateFingerprint } from '../fold/document/foldDigest';
-import type { FoldChoices, FoldModelLine, FoldPaper, SheetPoint } from '../fold/document/foldSequenceDocument';
+import type { FoldChoices, FoldModelLine, FoldPaper, FoldPaperSide, SheetPoint } from '../fold/document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../fold/engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../fold/engine/foldEngineCompoundCalls';
 import { isFoldPlacementOp } from '../fold/engine/foldPlacementSearch';
@@ -67,6 +67,12 @@ import {
 import type { FoldEngineCrimpOp, FoldEngineTuckOp } from '../fold/engine/foldEngineCrimpTuckWire';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from '../fold/engine/foldEngineIoCalls';
 import { createFoldEngineReachCalls, type FoldEngineReachCalls } from '../fold/engine/foldEngineReachCalls';
+import {
+  createFoldEnginePlaneCalls,
+  type FoldEnginePlaneCalls,
+  type FoldPlaneLandmarks,
+  type FoldPlaneSectioned,
+} from '../fold/engine/foldEnginePlaneCalls';
 import type { FoldReached } from '../fold/engine/foldEngineReachWire';
 import { createFoldEngineSinkCalls, type FoldEngineSinkCalls } from '../fold/engine/foldEngineSinkCalls';
 import type {
@@ -117,9 +123,10 @@ import type {
 } from '../fold/engine/foldEngineWire';
 import { flatSceneOf } from '../fold/engine/foldEngineWire';
 
-/** The step calls, the reach, the io calls, the compound question and each compound family's own calls, over one engine. */
+/** The step calls, the reach, a 3D state's plane calls, the io calls, the compound question and each compound family's own calls, over one engine. */
 type FoldWorkerCalls = FoldEngineCalls &
   FoldEngineReachCalls &
+  FoldEnginePlaneCalls &
   FoldEngineIoCalls &
   FoldEngineCompoundCalls &
   FoldEngineCrimpTuckCalls &
@@ -141,6 +148,7 @@ function ensureReady(): Promise<FoldWorkerCalls> {
     return {
       ...createFoldEngineCalls(engine),
       ...createFoldEngineReachCalls(engine),
+      ...createFoldEnginePlaneCalls(engine),
       ...createFoldEngineIoCalls(engine),
       ...createFoldEngineCompoundCalls(engine),
       ...createFoldEngineCrimpTuckCalls(engine),
@@ -359,8 +367,27 @@ const api = {
    * An axiom line's folds here, with the layers at the one the tool takes,
    * which it asks for next (`fold/engine/foldEngineRoots.ts`): one round trip.
    */
-  async axiomRoots(state: number, line: FoldAxiomLine, hint: FoldRootSectionHint | null): Promise<FoldRootsAnswered> {
-    return call((calls) => axiomRootsWithSections(calls, state, line, hint));
+  async axiomRoots(state: number, line: FoldAxiomLine, hint: FoldRootSectionHint | null, on?: SheetPoint): Promise<FoldRootsAnswered> {
+    return call((calls) => axiomRootsWithSections(calls, state, line, hint, on));
+  },
+
+  // A 3D state's planes (`fold/engine/foldEnginePlaneCalls.ts`): what the 3D
+  // pane picks on, the layers along a line there, and an axiom's roots there.
+
+  /** The landmarks of the plane of the face at `on`, seen from that face's `seen` side. */
+  async planeLandmarks(state: number, on: SheetPoint, seen: FoldPaperSide, marks: readonly SheetPoint[]): Promise<FoldPlaneLandmarks> {
+    return call((calls) => calls.planeLandmarks(state, on, seen, marks));
+  },
+
+  /** The paper along `line` (in the plane's frame) on its `side`, in the plane of the face at `on`, seen from its `seen` side. */
+  async planeCrossSection(
+    state: number,
+    on: SheetPoint,
+    line: FoldModelLine,
+    side: FoldSide,
+    seen: FoldPaperSide
+  ): Promise<FoldEngineOutcome<FoldPlaneSectioned>> {
+    return call((calls) => calls.planeCrossSection(state, on, line, side, seen));
   },
 
   /** The summary of the step that landed `state`, while its parent is held. */

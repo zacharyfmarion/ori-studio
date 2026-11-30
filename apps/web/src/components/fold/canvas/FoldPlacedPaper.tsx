@@ -22,13 +22,14 @@ export function FoldPlacedPaper({
   onStatus: (status: Folded3dMeshStatus) => void;
 }) {
   useFold3dViewShownEvent();
-  const { status, setCamera, setRenderSettings } = useFolded3dMeshRuntime({ mesh: layer.mesh, onFrame: layer.paint });
-  const { attach, settings } = layer;
+  const { status, setCamera, setRenderSettings, setFaceFills } = useFolded3dMeshRuntime({ mesh: layer.mesh, onFrame: layer.paint });
+  const { attach, settings, fills } = layer;
   useLayoutEffect(() => {
     attach({ setCamera });
     return () => attach(null);
   }, [attach, setCamera]);
   useEffect(() => setRenderSettings(settings), [settings, setRenderSettings]);
+  useEffect(() => setFaceFills(fills), [fills, setFaceFills]);
   useEffect(() => {
     onStatus(status);
     return () => onStatus('idle');

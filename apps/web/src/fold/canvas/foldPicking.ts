@@ -35,7 +35,7 @@
 import { LineHitIndex, type IndexedSegment } from '../../cp-workspace/picking/lineHitIndex';
 import { StackHitIndex, type StackHitCell } from '../../cp-workspace/picking/stackHitIndex';
 import type { Point } from '../../lib/geometry';
-import type { FoldRef, SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldPaperSide, FoldRef, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldIsometry, FoldLandmarks, FoldPointSource, FoldScene, FoldSegmentLandmark } from '../engine/foldEngineWire';
 import { applyIsometry, insideConvex, invertIsometry, toPair, toPoint } from './foldCanvasGeometry';
 import type { FoldStepSnap } from '../tools/foldToolRegistry';
@@ -43,6 +43,22 @@ import type { FoldPaneSpreadMap } from './foldPaneSpreadMap';
 
 /** Which pane a pick was made on. */
 export type FoldPaneId = 'folded' | 'crease-pattern';
+
+/**
+ * Where a pick on a 3D state was made (`implementation-plans/fold-3d-folds.md`,
+ * "Folding a 3D model"): the plane of the paper it is on, a sheet point inside
+ * the face under the pointer there, and the side of that face the eye saw.
+ * A fold happens in the plane of its first pick, and its letter is read on
+ * that face as seen then (`foldPlacedPickStamp`). Absent on a flat state.
+ */
+export interface FoldPickPlaced {
+  /** The plane, by its index among the state's planes. */
+  plane: number;
+  /** Strictly inside the face under the pointer: a 3D step's `on` (D4). */
+  on: SheetPoint;
+  /** The side of that face that faced the eye at the pick. */
+  seen: FoldPaperSide;
+}
 
 /**
  * Where a point lands: a landmark's kind — a crease mark's end, or where one
@@ -80,6 +96,8 @@ export interface FoldPointPick {
   fold?: FoldSegmentPick;
   /** The exact meeting point was chosen, rather than a fold on which the engine locates it. */
   foldLocation?: 'given';
+  /** On a 3D state: where it was picked. */
+  placed?: FoldPickPlaced;
 }
 
 /** A line reference: an edge, a fold or a crease, by its sheet ends. */
@@ -96,6 +114,8 @@ export interface FoldSegmentPick {
   sheet: readonly [SheetPoint, SheetPoint];
   /** Its image in the folded pane's scene frame. */
   scene: readonly [Point, Point];
+  /** On a 3D state: where it was picked. */
+  placed?: FoldPickPlaced;
 }
 
 /** A point clicked as it is: a free line's end. */
@@ -111,6 +131,8 @@ export interface FoldFreePick {
    * a free line's end may lie.
    */
   sheet: SheetPoint | null;
+  /** On a 3D state: where it was picked. */
+  placed?: FoldPickPlaced;
 }
 
 export type FoldPick = FoldPointPick | FoldSegmentPick | FoldFreePick;
@@ -224,6 +246,19 @@ export interface FoldPickIndex {
   creasePattern: PaneIndex;
   /** How the folded pane draws the paper when its layers are spread; null when it draws the scene as it is. */
   spread: FoldPaneSpreadMap | null;
+  /**
+   * On a 3D state, the plane this index reads (`placed/foldPlacedPicking.ts`):
+   * its scene frame is that plane's, and `toPane` puts a point of it where
+   * the folded pane draws it. Absent on a flat state.
+   */
+  placed?: FoldPickIndexPlane;
+}
+
+/** The plane a 3D state's pick index reads. */
+export interface FoldPickIndexPlane {
+  plane: number;
+  /** Where the folded pane draws a point of the plane's frame (the index's scene frame); null behind the eye. */
+  toPane: (point: Point) => Point | null;
 }
 
 const POINT_PRIORITY: Readonly<Record<FoldPointSource['kind'], FoldPointProvenance>> = {
@@ -746,8 +781,10 @@ export function resolveFoldPick(
       }
       if (onFolded) {
         // Off the paper a free line's end lies where it is clicked: no spread reaches there.
+        // On a 3D state, where the line of sight there meets the plane the picks are in.
         const under = paperUnder(index, at);
-        return { kind: 'free', pane, scene: under?.scene ?? at, sheet: under?.sheet ?? null };
+        const scene = under?.scene ?? (index.spread?.offPaper ? index.spread.offPaper(at) : at);
+        return scene ? { kind: 'free', pane, scene, sheet: under?.sheet ?? null } : null;
       }
       const sheet = toPair(at);
       const scene = sheetToScene(index.scene, sheet);

@@ -272,6 +272,12 @@ export interface FoldPaneOverlayInput {
    * paper in the scene frame. Drawn on the folded pane only.
    */
   located?: readonly (readonly [Point, Point])[];
+  /**
+   * What the located lines are inked in, when not the pick accent: a fold
+   * the engine refuses, on a 3D state, whose line is drawn in refused ink
+   * ("Held paper").
+   */
+  locatedInk?: Rgba | null;
   marks: readonly FoldMark[];
   inks: FoldOverlayInks;
   /** The tool's own marks for this pane, under its picks: a vertex fold's vertex, landing line and choices. */
@@ -386,7 +392,7 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
   }
   // A located line, under the picks that located it.
   if (pane === 'folded') {
-    for (const [a, b] of input.located ?? []) strokes.push({ a, b, color: inks.accent, widthMul: LOCATED_WIDTH_MUL });
+    for (const [a, b] of input.located ?? []) strokes.push({ a, b, color: input.locatedInk ?? inks.accent, widthMul: LOCATED_WIDTH_MUL });
   }
   // A partial precrease's line, where its points are clicked: solid, in the
   // pick accent, as any located line — never dashed, which a crease is.
