@@ -70,7 +70,6 @@ import type { FoldExtentMode } from './precrease/precreaseExtent';
 import {
   extentCommitLabel,
   extentControl,
-  extentKeyNote,
   extentLocateSteps,
   extentNotes,
   extentPreviewItems,
@@ -557,7 +556,8 @@ export function locateInstructions(
     heading: t('tools:fold.window.instructions', 'Instructions'),
     items,
     current: Math.min(Math.max(0, view.picks), items.length - 1),
-    notes: [...lineModeNotes(t, view.lineMode, host, view.freeLineSnap), ...(extent ? extentKeyNote(t, host) : [])],
+    // The key that steps through the extents is said under the Extent control (`extentControl`).
+    notes: lineModeNotes(t, view.lineMode, host, view.freeLineSnap),
   };
 }
 
@@ -586,7 +586,6 @@ function previewInstructions(
     notes: [
       // What a click along the line snaps to, while one is in hand.
       ...(extent && along && along.current !== null ? extentNotes(t, extent, host) : []),
-      ...(extent ? extentKeyNote(t, host) : []),
       ...(preview.acrossLayers
         ? [
             t(
@@ -754,7 +753,7 @@ function toolWindow(
   // A precrease's extent: the control in both phases, so a pinch can be
   // chosen before its line is located, and its points along the line after.
   const extentView = kind === 'precrease' ? view.extent : undefined;
-  const extent = extentView ? extentControl(t, extentView, verbs.setExtent, readOnly, host.coarse) : null;
+  const extent = extentView ? extentControl(t, extentView, verbs.setExtent, readOnly, host) : null;
   const action = extentCommitLabel(t, extentView, title);
 
   if (!preview) {

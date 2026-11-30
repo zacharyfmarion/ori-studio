@@ -48,16 +48,23 @@ export function extentComplete(extent: FoldExtentWindowView): boolean {
 
 /**
  * The extent control: the whole line, a segment, a pinch — what each creases
- * in its tooltip, and the chosen one's under it while it is part of the line.
+ * in its tooltip, and under it the chosen one's while it is part of the line,
+ * then the key that steps through them (`extentKeyNote`). The key is said
+ * here, under the Fold row, not in the instructions above it: Valley's and
+ * Mountain's Fold angle fills this slot, and switching between them and
+ * Precrease moves nothing above it (`implementation-plans/fold-3d-folds.md`,
+ * "Setting the angle", Where).
  */
 export function extentControl(
   t: TFunction,
   extent: FoldExtentWindowView,
   set: ((mode: FoldExtentMode) => void) | undefined,
   readOnly: boolean,
-  coarse = false
+  host: Pick<FoldExtentHost, 'coarse' | 'keyLabel'> = { coarse: false }
 ): FoldKindChoice<FoldExtentMode> | null {
   if (!set) return null;
+  const { coarse } = host;
+  const notes = [...(extent.mode === 'whole' ? [] : [foldExtentDescription(t, extent.mode, coarse)]), ...extentKeyNote(t, host)];
   return {
     label: t('tools:fold.extent.label', 'Extent'),
     value: extent.mode,
@@ -69,13 +76,13 @@ export function extentControl(
       reason: null,
     })),
     disabled: readOnly,
-    note: extent.mode === 'whole' ? null : foldExtentDescription(t, extent.mode, coarse),
+    note: notes.length > 0 ? notes.join(' ') : null,
     set,
   };
 }
 
 /** The key that steps through the extents, said where there is one to press. */
-export function extentKeyNote(t: TFunction, host: FoldExtentHost): string[] {
+export function extentKeyNote(t: TFunction, host: Pick<FoldExtentHost, 'coarse' | 'keyLabel'>): string[] {
   const key = host.coarse ? undefined : host.keyLabel?.('fold.cycleExtent');
   return key ? [t('tools:fold.extent.keyNote', 'Press {{shortcut}} to step through the extents.', { shortcut: key })] : [];
 }
