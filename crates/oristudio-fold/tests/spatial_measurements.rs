@@ -126,9 +126,9 @@ struct Counts {
     /// stacks counts once (pairs in one layer skipped), as the upper layer's
     /// size on the front and the lower layer's on the back; each plane counts
     /// its larger side (`planeLayers`' `frontEntries` and `backEntries`).
-    /// Display layers are `prepareSpatialMaterial`'s
-    /// `groups`: faces joined across a material edge with exactly two
-    /// incident faces, a fold angle under 1e-7° and one plane.
+    /// Display layers are `prepareSpatialMaterial`'s `groups`: faces joined
+    /// across a material edge with exactly two incident faces, a fold angle
+    /// under 1e-7° and one plane.
     mask_work: u64,
     /// The distinct `(face, face above)` entries of the mask
     /// (`visibility.above`, a list per face, which the faces of a display
