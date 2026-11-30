@@ -20,10 +20,11 @@
 //!   the tuck lands moving, where the plain fold's analysis does not
 //!   always (pinned: 2 of 19).
 //!
-//! On a raised 3D parent, a target whose closed-form order Edit's plane
-//! order refuses is `tuck_infeasible` naming the faces of the conflict,
-//! as flat paper says of a tuck no order fits, offering the target that
-//! lands.
+//! On raised 3D parents, a target whose closed-form order a plane's order
+//! refuses (`plane_order`), or whose order crosses paper at a folded line
+//! (Edit's chord check, `interleaving`), is `tuck_infeasible` naming the
+//! faces of the conflict, as flat paper says of a tuck no order fits,
+//! offering the targets that land.
 
 #![cfg(feature = "kernel")]
 
@@ -32,9 +33,9 @@ use std::collections::BTreeMap;
 use oristudio_fold::random::{Op, Rng, Sequence, plain_fold};
 use oristudio_fold::spatial::fold_against;
 use oristudio_fold::{
-    CompoundRefused, Direction, FaceId, Fix, FoldParent, FoldRefusal, Normalised, PlainFold, Seed,
-    Side, SpatialFold, SpatialParts, SpatialRefusal, SpatialState, State, TuckChoices, TuckFold,
-    TuckOutcome, TuckSide, Turn,
+    CompoundRefused, Direction, FaceId, Fix, FoldParent, FoldRefusal, Letter, Normalised,
+    PlainFold, Seed, Side, SpatialFold, SpatialParts, SpatialRefusal, SpatialState, State,
+    TuckChoices, TuckFold, TuckOutcome, TuckSide, Turn, UpSide,
 };
 use oristudio_geometry::Line;
 
@@ -261,7 +262,6 @@ fn raised_parent(raise: &PlainFold) -> (State, SpatialState) {
     let named = 2u64.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 8;
     let drawn = Sequence::new(named, 8, 40).unwrap_or_else(|e| panic!("{e}"));
     let flat = drawn
-        .into_iter()
         .map(|step| step.parent)
         .find(|parent| parent.step() == 3)
         .unwrap_or_else(|| panic!("no step 3"));
@@ -343,4 +343,66 @@ fn on_a_3d_parent_a_target_no_order_fits_is_a_tuck_no_order_fits() {
             .analysis
             .moving
     });
+}
+
+/// On a 3D parent of the random 3D campaign (`spatial_fold_campaigns.rs`:
+/// seed 2, sequence 0, its step 7 raised by 43.2°, three layers), a valley
+/// in the table plane tucked under one face: the plane view's one order
+/// for it crosses paper at a folded line (Edit's chord check,
+/// `interleaving` before #705's review), which flat paper says of a tuck
+/// no order fits: `tuck_infeasible` naming the faces the conflict traces
+/// to, and no other target here takes the tuck.
+#[test]
+fn on_a_3d_parent_a_target_whose_order_crosses_paper_is_a_tuck_no_order_fits() {
+    let named = 2u64.wrapping_mul(0x2545_f491_4f6c_dd1d);
+    let flat = Sequence::new(named, 12, 160)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .map(|step| step.parent)
+        .find(|parent| parent.step() == 7)
+        .unwrap_or_else(|| panic!("no step 7"));
+    let on = [0.099200361470909, 0.9582127531315039];
+    let raise = SpatialFold::new(
+        on,
+        Line {
+            n: [0.8905690590887212, -0.4548480526437699],
+            d: -0.28762311115620615,
+        },
+        Side::Negative,
+        Letter::Mountain,
+        Turn::from_units(432_288_983).unwrap_or_else(|| panic!("a turn")),
+    )
+    .with_seed(Seed::Depth {
+        at: [0.1951971625767125, 0.43524059316037045],
+        layers: 3,
+    });
+    let raised = FoldParent::Flat(&flat)
+        .fold(&raise)
+        .unwrap_or_else(|e| panic!("the raise: {e}"));
+    let Normalised::Spatial(parent) = raised.state else {
+        panic!("the raise lands flat");
+    };
+    let op = SpatialFold::new(
+        on,
+        Line {
+            n: [0.8905690590887189, -0.45484805264377465],
+            d: -0.28762311115620226,
+        },
+        Side::Negative,
+        Letter::Valley,
+        Turn::FULL,
+    )
+    .with_up(UpSide::Front);
+    let refused = fold_against(&parent, &op, &[[0.32975375024236114, 0.04891579578960786]])
+        .err()
+        .unwrap_or_else(|| panic!("the tuck landed"));
+    assert_eq!(
+        refused.refusal,
+        SpatialRefusal::Flat(FoldRefusal::TuckInfeasible {
+            target: FaceId(14),
+            placement: TuckSide::Under,
+            faces: [13, 14, 21, 22].map(FaceId).to_vec(),
+        }),
+        "{refused:?}"
+    );
+    assert_eq!(refused.fixes, Vec::new());
 }
