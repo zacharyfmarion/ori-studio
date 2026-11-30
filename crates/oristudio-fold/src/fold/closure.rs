@@ -36,7 +36,6 @@ use oristudio_layer_order::{FacePair, Violation};
 
 use crate::fold::layers::Layers;
 use crate::fold::line::{Axis, Classified};
-use crate::fold::section::{layer_of, tuck_target_layers};
 use crate::fold::{ClosurePolicy, Placement, ResolvedSeed};
 use crate::index::BoxIndex;
 use crate::numerics::TOL;
@@ -47,28 +46,14 @@ use crate::view::Direction;
 
 type Point = [f64; 2];
 
-/// How a tuck reads the face its placement names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TuckReading<'a> {
-    /// The named face alone: the plain fold's tuck, on flat paper and in a
-    /// 3D fold asked with a tuck's placement.
-    Face,
-    /// The named face with its whole flat layer, never through the flaps of
-    /// the seed's faces `seed` (positions): the compound tuck's reading of T
-    /// as a layer ([`crate::fold::section::tuck_target_layers`]), for the
-    /// order chooser's tucks on a plane view (`crate::spatial`), so that a
-    /// precrease splitting the target's layer under the block leaves that
-    /// layer whole above it, as on flat paper. Read only by the 3D fold,
-    /// which the `kernel` feature builds.
-    #[cfg_attr(not(feature = "kernel"), allow(dead_code))]
-    Layer { seed: &'a [usize] },
-}
-
-/// A tuck's placement: the stationary faces that end above the moving block.
+/// A tuck's placement, the plain fold's (`Placement::Over` and
+/// `Placement::Under`, the face it names read alone): the stationary faces
+/// that end above the moving block. The compound tuck
+/// (`crate::compound::tuck`), which reads its target as a layer and
+/// completes, is another thing.
 #[derive(Debug, Clone)]
 pub(crate) struct Tuck {
-    /// The positions of the faces read as the target: the named face, and
-    /// for [`TuckReading::Layer`] the rest of its layer.
+    /// The positions of the faces read as the target.
     targets: Vec<usize>,
     /// Per face position.
     pub(crate) ends_above: Vec<bool>,
@@ -126,14 +111,7 @@ pub(crate) fn analyse<L: Layers>(
 ) -> Result<Analysis, Refused> {
     let side = moving_side(layers, &classified)?;
     let seed_faces = resolve_seed(layers, &side.pieces, direction, seed, &classified.axis)?;
-    let mut closure = Closure::new(
-        layers,
-        classified,
-        direction,
-        side,
-        placement,
-        TuckReading::Face,
-    )?;
+    let mut closure = Closure::new(layers, classified, direction, side, placement)?;
     closure.grow(&seed_faces)?;
     if let Some(refused) = closure.refusal() {
         return Err(refused);
@@ -177,16 +155,14 @@ pub(crate) struct Closure<'s, L> {
 }
 
 impl<'s, L: Layers> Closure<'s, L> {
-    /// An empty U on `side`, the moving side of `classified`, a tuck's
-    /// target read as `reading` says. Refused when a tuck's target is in no
-    /// face of the layers.
+    /// An empty U on `side`, the moving side of `classified`. Refused when
+    /// a tuck's target is in no face of the layers.
     pub(crate) fn new(
         layers: &'s L,
         classified: Classified,
         direction: Direction,
         side: MovingSide,
         placement: &Placement,
-        reading: TuckReading<'_>,
     ) -> Result<Closure<'s, L>, Refused> {
         let has_stationary: Vec<bool> = layers
             .faces()
@@ -204,15 +180,9 @@ impl<'s, L: Layers> Closure<'s, L> {
             Placement::OnTop => None,
             Placement::Over { at } | Placement::Under { at } => {
                 let target = layers.face_named(*at).map_err(Refused::from)?;
-                let targets = match reading {
-                    TuckReading::Face => vec![target],
-                    TuckReading::Layer { seed } => {
-                        layer_of(&tuck_target_layers(layers, &side.flap_of, seed), target)
-                    }
-                };
                 Some(tuck(
                     layers,
-                    &targets,
+                    &[target],
                     matches!(placement, Placement::Under { .. }),
                     direction,
                 ))
@@ -308,8 +278,7 @@ impl<'s, L: Layers> Closure<'s, L> {
             return Some(refused);
         }
         // A target the fold splits keeps its stationary part, which is what
-        // the block lands against; one that moves entirely is no target, nor
-        // is a layer any face of which does.
+        // the block lands against; one that moves entirely is no target.
         if let Some(t) = &self.tuck
             && let Some(&f) = t
                 .targets
@@ -319,18 +288,6 @@ impl<'s, L: Layers> Closure<'s, L> {
             return Some(FoldRefusal::TuckTargetMoves { face: faces[f].id }.into());
         }
         None
-    }
-
-    /// The first face of a tuck's target, in position order, that U takes,
-    /// whole or split: no target at all for flat paper's compound tuck,
-    /// whose closure stops at its target and refuses one it reaches
-    /// (`compound::tuck`, `Tuck::closure`). Read only by the 3D fold's tucks
-    /// (`crate::spatial`), which the `kernel` feature builds.
-    #[cfg(feature = "kernel")]
-    pub(crate) fn tuck_target_taken(&self) -> Option<FaceId> {
-        let tuck = self.tuck.as_ref()?;
-        let f = tuck.targets.iter().copied().find(|&f| self.moving[f])?;
-        Some(self.layers.faces()[f].id)
     }
 
     /// The flaps of the seed's faces, ascending.

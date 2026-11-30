@@ -299,6 +299,36 @@ below), so it can name the crease that holds the paper.
 - **Back to 2D.** When the shown state is flat, the camera tweens to the top
   view and hands over to today's flat painter, which draws the same picture
   there.
+- **As built (#709):**
+  - `isPlacedFoldState` decides, with the path rule only while a step is
+    landing; a broken or locked step after a 3D one shows no picture. The
+    latch is set only by a landed preview going 3D, so a 3D step whose first
+    landed preview is flat goes 2D; Unfold to step previews its parent first,
+    so from a 3D step with a 3D parent every later target stays 3D until the
+    tool lets go, a flat sheet drawn tilted included (the rule as written).
+  - The 3D paper draws behind `PaperPane`'s tool canvas from the rest mesh
+    (`components/fold/canvas/FoldPlacedPaper.tsx`), and the GPU runtime lives
+    in that view, so flat folding never starts the simulator worker. The
+    adapter (`fold/canvas/placed/foldPlacedCamera.ts`) puts the top view's
+    table paper exactly where the flat painter drew it (D15) and maps pointer
+    px into the drawn frame. A flat state has no 3D scene, so the hand-off
+    and a latched flat state turn a copy of the flat painter's picture, never
+    the input canvas; with Spread layers on, that hand-off turns only the
+    overlays.
+  - The default view tilts 37.5° about the newest raised hinge, the eye over
+    the paper that stayed, looking at the face the flap showed before it was
+    lifted (the mockup's camera, my reading of "toward the side that flap
+    came from": you see the face of the flap you lifted).
+  - Entering 3D across a re-base is exact in rotation and places the pivot
+    where the flat step drew it, with the new mesh's own eye distance, so
+    the perspective can differ slightly at the switch.
+  - The view cube sits bottom-left on wide panes, raised clear of the
+    viewport toolbar. The toolbar has a ⋯ menu only on touch, so with a mouse
+    the views get a "3D view" ⋯ menu at the bar's end. Keys: Home for Top
+    view, Shift+Home for Reset view, P for Face this paper. Adjust spread's
+    drag is off on 3D states. Turn over and Rotate on a 3D state flip at
+    once, with no tween, and Face this paper does nothing on the skins
+    fallback.
 - **Spread** (D17, decided). Layer spread works on 3D states in the first
   release: with the shared core it is a uniform on the same mesh, as Pose
   already uses it (`DiagramPose3dView.tsx:74-87`). Adjust spread's drag stays
@@ -437,6 +467,19 @@ capture, the simulator and Fold's pane recommended this, and the owner took it
     cycle offers snap targets (no kernel cycle seen yet). The index takes the
     material's sheet points as an argument, and its timings used one-face
     layers.
+- **After wave 3 of Phase 2** (#708): a display layer's faces are one fill
+  group (the fill plan at the face cap 4.8–7.8 ms, was 152–263), the GPU gets
+  its own triangle layout a layer at a time (`paper3d/spatialDrawLayout.ts`),
+  ink owners are shared, and the vector scene builds one blocker set per
+  shared list. The face-cap states and the 26 order-budget states now take
+  the material path; outputs match the old core on every model it admitted
+  (two vector scenes differ by slivers under 1.4e-7 px²). Two costs remain:
+  the ink's mask work follows face order across planes (the stencil holds
+  one rank field), 0.78M–0.91M at the face cap and refused at the worst
+  interleaving (accepted: my call, revisited with the frame rate); and frames
+  of up to 7,841 GPU calls on deep stacks (2,276–3,845 at the face cap),
+  unbudgeted. At the face cap the vector scene takes about 1 s and the
+  spread solve up to 1.15 s, both one-offs.
 - **Order of work,** one PR each: (1) move the core to `paper3d/`, no
   behaviour change; (2) extract `useOrbitCamera` (the view cube CSS move stays
   its own PR, D13); (3) core options (projection, principal point, per-face
@@ -884,18 +927,19 @@ than TOL could hide inside Edit's coplanar band.
   `State`. On a 3D parent it runs on the plane view of a full-turn landing
   flat in one plane (#681), through the 3D fold's plain tuck: one target,
   closed form, no completion, every offer landed through the 3D fold.
-  - It reads a tuck's target as one face, not its flat layer. Where a
-    precrease splits the target's layer under the block, flat paper offers
-    the tuck and a plane view does not (precreased at y = 0.65: flat 2
-    orders, the same layers read in 3D 1). Flat paper's fix for this
-    (35f40a740, fixture `tuck-target-layer.osf`) is in the compound tuck; the
-    plane view needs a layer-aware tuck and a plane-view
-    `flat_components_within` (checklist).
+  - A plane view's tuck is flat paper's compound tuck (#707): one
+    implementation over `TuckPaper` (paper read through `Layers`) and
+    `TuckPrepared` (a block landed but for its order), with the 3D side in
+    `spatial/fold/tuck.rs`. It reads a target as its flat layer (#689) and
+    completes, so on random flat states read in 3D every target flat paper
+    lands lands here (macOS: all 28, one as a choice of 2 orders), and the
+    order chooser steps through every order a tuck leaves, storing its
+    completion. `fold_against` answers one order or a choice; a stale stored
+    order is `Broken`. Flat paper's refusals now come first, then the 3D
+    fold's own. A target cut short by the chooser's budget is retried, and
+    the count stays inexact until it is.
   - Hand-picked targets (`landing: against`) land on a 3D parent too (#705),
-    or are refused with flat paper's codes where the plane view can say them.
-    A plane view's tuck has no completion, so on random flat states read in
-    3D, 9 of the 28 targets flat paper's tuck lands are `tuck_infeasible`
-    here, and 24 of 162 refusals offer other targets (checklist). A tuck
+    or are refused with flat paper's codes. A tuck
     reads its line strictly: a near miss on any of the plane's paper refuses
     it, as flat paper's tuck does. A partial-turn tuck is
     `tuck_needs_full_turn`. A turned-back crease standing at ρ is swept back
@@ -1549,21 +1593,25 @@ overrule). "Size" was how much the answer changed the plan.
   rest-pose mesh) with CPU/GPU parity tests (#702); core queries and screen
   index (#703)
 - [x] The core's visibility mask scales with display layers (#704)
-- [ ] The fill, ink and draw plans and the vector scene scale with display
+- [x] The fill, ink and draw plans and the vector scene scale with display
   layers too, so a precreased model at the face cap takes the material path
-  (#704: now refused at the draw budget)
-- [ ] The order budget counts each pair once (26 campaign states)
-- [ ] A plane view's tuck completes, so hand-picked targets land where flat
-  paper's do (#705: 9 of 28)
-- [ ] 3D paper layer in `PaperPane`; the switch per D16 (test)
-- [ ] Orbit store; opt-in orbit mode in `cpSurfaceInput`
-- [ ] Entry tween and default view; back to 2D, following a re-base (D5),
+  (#708; the ink's cost still follows face order across planes)
+- [x] The order budget counts each pair once (26 campaign states) (#708)
+- [x] A plane view's tuck completes, so hand-picked targets land where flat
+  paper's do (#707)
+- [x] 3D paper layer in `PaperPane`; the switch per D16 (test) (#709)
+- [x] Orbit store; opt-in orbit mode in `cpSurfaceInput` (#709)
+- [x] Entry tween and default view; back to 2D, following a re-base (D5),
   Unfold to step across a re-base included (a return reports none, so the
-  client composes the steps' `rebase`)
-- [ ] View cube; Top view, Reset view, Face this paper (bar, ⋯ menu, shortcuts)
+  client composes the steps' `rebase`) (#709)
+- [x] View cube; Top view, Reset view, Face this paper (bar, ⋯ menu, shortcuts)
+  (#709)
+- [ ] Turn over and Rotate tween on 3D states; Face this paper on the skins
+  fallback
 - [ ] Picks on the 3D model: placed map, visible landmarks, plane-scoped snapping
 - [ ] Layer spread on 3D states through the core's spatial spread (D17)
-- [ ] Main-thread fallback; frame rate measured near 4,096 faces
+- [ ] Main-thread fallback; frame rate measured near 4,096 faces, with the
+  GPU calls per frame (#708: up to 7,841) and the ink's face-order cost
 - [x] A 3D scene of a deep stack measured in wasm against the core's budgets;
   the 3D fold at the face cap measured in wasm (#688; see "The 3D paper
   core", Measured)

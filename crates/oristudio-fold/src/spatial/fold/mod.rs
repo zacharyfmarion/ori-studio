@@ -62,6 +62,14 @@
 //! [`FoldParent::reach`] answers step 5 for both directions of a located
 //! line at once: how far each can turn, and what stops it.
 //!
+//! A tuck picked by hand or offered by the order chooser (`placements`)
+//! is flat paper's compound tuck on the plane view (`tuck`): its closure,
+//! placements and completion are flat paper's, through the `Layers` seam,
+//! and it lands through steps 3 to 6 here, once per order its completion
+//! gives. A fold asked with a tuck's placement (`Placement::Over` and
+//! `Placement::Under`) is the plain fold's tuck, one order, as on flat
+//! paper.
+//!
 //! # Routing
 //!
 //! A flat parent folded by a full turn, or with no angle, keeps today's path
@@ -81,21 +89,22 @@ mod queries;
 mod sheets;
 mod standing;
 mod sweep;
+mod tuck;
 mod turn;
 
-pub use placements::{SpatialPlacement, SpatialPlacementSearch, fold_against};
+pub use placements::{SpatialPlacement, SpatialPlacementSearch, fold_against, fold_against_stored};
 pub use queries::{
     PlaneAction, PlaneAnalysis, PlaneAxiomCandidates, PlaneLandmarks, PlaneLineRefused,
 };
 pub use sweep::{ON_A_UNIT, Stop, detent};
+pub use tuck::{SpatialTuckChoice, SpatialTuckFolded, SpatialTuckOutcome, SpatialTuckRefused};
 
 use oristudio_geometry::{Line, convex};
 use serde::Serialize;
 
-use crate::fold::closure::{self, Analysis, Closure, TuckReading};
+use crate::fold::closure::{self, Analysis, Closure};
 use crate::fold::layers::Layers;
 use crate::fold::line::{self, Axis};
-use crate::fold::section;
 use crate::fold::{
     ClosurePolicy, FoldAnalysis, FoldReport, Placement, PlainFold, ResolvedSeed, Seed,
 };
@@ -388,6 +397,12 @@ impl From<SpatialRefused> for Failed {
     }
 }
 
+impl From<FoldRefusal> for Failed {
+    fn from(refusal: FoldRefusal) -> Failed {
+        SpatialRefused::from(refusal).into()
+    }
+}
+
 impl FoldParent<'_> {
     /// The 3D fold (see the module docs). A refusal comes with the fixes
     /// that would work: the flat code's (a flap to pick, flaps to include, a
@@ -666,57 +681,16 @@ fn fold_on<L: Layers>(
     layers: &L,
     op: &SpatialFold,
 ) -> Result<Landed, Failed> {
-    fold_reading(parent, plane, layers, op, Reading::Face)
-}
-
-/// How a 3D fold reads a tuck's target (plan, "Tucks and the order
-/// chooser").
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Reading {
-    /// The face its placement names: a fold asked with a tuck's placement,
-    /// the plain fold's tuck, which lands the flat kernel's state at a full
-    /// turn from a flat parent (`tests/spatial_fold.rs`).
-    Face,
-    /// That face's whole flat layer in Π (`closure::TuckReading::Layer`):
-    /// the order chooser's tucks (`placements`), as flat paper's chooser
-    /// reads a target through the compound tuck.
-    Layer,
-    /// For a fold that lands every mover flat in the parent's plane
-    /// `plane`, not Π (a fold that stands set to flat, `placements`): its
-    /// placement on top in Π, its movers tucked against the face of that
-    /// plane at the sheet point `at`, read with its whole flat layer there,
-    /// on the side they arrive from (`landing_tuck`).
-    Landing { plane: usize, at: Point },
-}
-
-/// [`fold_on`] with a tuck's target read as `reading` says.
-fn fold_reading<L: Layers>(
-    parent: &Parent<'_>,
-    plane: usize,
-    layers: &L,
-    op: &SpatialFold,
-    reading: Reading,
-) -> Result<Landed, Failed> {
     let Moves {
-        mut analysis,
+        analysis,
         moving,
         on_axis,
         turn,
-    } = moves_reading(parent, plane, layers, op, reading)?;
-    let tuck_plane = match reading {
-        Reading::Landing { plane: landing, at } => {
-            if (0..moving.len()).any(|f| moving[f] && !analysis.moving[f]) {
-                return Err(SpatialRefused::from(SpatialRefusal::TuckNeedsFlatLanding).into());
-            }
-            analysis.tuck = Some(landing_tuck(parent, landing, at, &analysis, &turn)?);
-            landing
-        }
-        Reading::Face | Reading::Layer => plane,
-    };
+    } = moves(parent, plane, layers, op)?;
     let plan = Plan {
         parent,
         plane,
-        tuck_plane,
+        tuck_plane: plane,
         analysis: &analysis,
         moving: &moving,
         on_axis: &on_axis,
@@ -724,11 +698,6 @@ fn fold_reading<L: Layers>(
         op,
     };
     let split = Split::new(&plan)?;
-    if let Reading::Landing { plane: landing, .. } = reading
-        && split.landing_plane(parent, op.turn) != Some(landing)
-    {
-        return Err(SpatialRefused::from(SpatialRefusal::TuckNeedsFlatLanding).into());
-    }
 
     // 4. The hinges' own limit, before the motion. A turn past it is refused
     // where the motion meets paper at the limit, when it does (a flap
@@ -826,7 +795,7 @@ fn reach_on<L: Layers>(
     let extent = split.room(Way::Forward)?;
     let stop = split.sweep(&plan, Way::Forward, extent)?;
     // Clear to the limit: the paper met there, which a turn past it is
-    // refused at (step 4 of the module docs, as `fold_reading` asks it), read
+    // refused at (step 4 of the module docs, as `fold_on` asks it), read
     // from the paper that touches there. A check that fails there is the
     // way's answer, as it is the fold's past the limit.
     let at_limit = match stop {
@@ -885,41 +854,12 @@ fn landing_plane<L: Layers>(
         .filter(|&landing| landing != plane)
 }
 
-/// The tuck of [`Reading::Landing`]: against the face at the sheet point
-/// `at` of the parent's plane `landing`, read with its whole flat layer
-/// there (`crate::fold::section::flat_components_within` on that plane's
-/// layers: no paper of the fold's own lies in it to stop the layer), the
-/// movers of Π's closure `analysis` arriving there by `turn`. They go
-/// under the target from that plane's up side, over it from below, as the
-/// side they arrive from is read for every new pair (`land`): against their
-/// velocity at the end of the turn, at the mover vertex farthest from ℓ.
-fn landing_tuck(
-    parent: &Parent<'_>,
-    landing: usize,
-    at: Point,
-    analysis: &Analysis,
-    turn: &TurnLine,
-) -> Result<closure::Tuck, SpatialRefused> {
-    let view = parent
-        .planes
-        .get(landing)
-        .ok_or_else(|| internal(format!("plane {landing} has no view")))?;
-    let layers = PlaneLayers::new(&parent.parts, parent.topology, view);
-    let target = layers.face_named(at)?;
-    let targets = section::layer_of(&section::flat_components_within(&layers, |_| true), target);
-    let under = arrives_under(parent, landing, analysis, turn)?;
-    let direction = if under {
-        Direction::Valley
-    } else {
-        Direction::Mountain
-    };
-    Ok(closure::tuck(&layers, &targets, under, direction))
-}
-
 /// Whether the movers of Π's closure `analysis`, arriving in the parent's
-/// plane `landing` by `turn`, go under a target there ([`landing_tuck`]):
-/// they arrive from that plane's up side, against their velocity at the end
-/// of the turn, at the mover vertex farthest from ℓ.
+/// plane `landing` by `turn`, go under a target there (a fold that stands
+/// set to flat, tucked there: `placements`): they arrive from that plane's
+/// up side, against their velocity at the end of the turn, at the mover
+/// vertex farthest from ℓ, as the side they arrive from is read for every
+/// new pair (`land`).
 fn arrives_under(
     parent: &Parent<'_>,
     landing: usize,
@@ -999,16 +939,29 @@ fn moves<L: Layers>(
     layers: &L,
     op: &SpatialFold,
 ) -> Result<Moves, SpatialRefused> {
-    moves_reading(parent, plane, layers, op, Reading::Face)
+    moves_reading(parent, plane, layers, op, false)
 }
 
-/// [`moves`] with a tuck's target read as `reading` says.
+/// [`moves`] with ℓ read as flat paper's tuck reads it: a near miss
+/// anywhere on Π's paper refuses it, not only on the paper it moves. A fold
+/// that stands set to flat, tucked in the plane it lands its movers in
+/// (`placements`).
+fn moves_strictly<L: Layers>(
+    parent: &Parent<'_>,
+    plane: usize,
+    layers: &L,
+    op: &SpatialFold,
+) -> Result<Moves, SpatialRefused> {
+    moves_reading(parent, plane, layers, op, true)
+}
+
+/// [`moves`], ℓ read strictly when `strict` says so.
 fn moves_reading<L: Layers>(
     parent: &Parent<'_>,
     plane: usize,
     layers: &L,
     op: &SpatialFold,
-    reading: Reading,
+    strict: bool,
 ) -> Result<Moves, SpatialRefused> {
     let tuck = !matches!(op.placement, Placement::OnTop);
     if tuck && !op.turn.is_full() {
@@ -1030,18 +983,15 @@ fn moves_reading<L: Layers>(
         Direction::Mountain
     };
 
-    // 1. Snap and classify in Π. A tuck against a target's layer reads ℓ as
-    // flat paper's tuck does: a near miss anywhere on Π's paper refuses it,
-    // not only on the paper it moves.
+    // 1. Snap and classify in Π.
     let images: Vec<Option<Point>> = (0..parent.parts.vertices.len())
         .map(|v| layers.vertex_image(VertexId(v as u32)))
         .collect();
     let axis = Axis::new(&op.line, op.side);
-    let classified = match reading {
-        Reading::Face => line::classify_in_plane(&images, axis)?,
-        Reading::Layer | Reading::Landing { .. } => {
-            line::classify_in_plane_strictly(&images, axis)?
-        }
+    let classified = if strict {
+        line::classify_in_plane_strictly(&images, axis)?
+    } else {
+        line::classify_in_plane(&images, axis)?
     };
 
     // 2. Π's closure, as the flat fold closes it.
@@ -1049,26 +999,9 @@ fn moves_reading<L: Layers>(
     let seed = ResolvedSeed::from(&op.seed);
     let seed_faces =
         closure::resolve_seed(layers, &side.pieces, direction, &seed, &classified.axis)?;
-    // A landing tuck's target lies off Π: Π's closure folds on top.
-    let layered = reading == Reading::Layer;
-    let reading = match reading {
-        Reading::Face | Reading::Landing { .. } => TuckReading::Face,
-        Reading::Layer => TuckReading::Layer { seed: &seed_faces },
-    };
-    let mut closure = Closure::new(layers, classified, direction, side, &op.placement, reading)?;
+    let mut closure = Closure::new(layers, classified, direction, side, &op.placement)?;
     closure.grow(&seed_faces)?;
-    // Read as a layer, a target the closure takes, whole or split, is none
-    // (flat paper's tuck, whose closure stops at its target): said before
-    // anything else the closure says, as flat paper's tuck says it, and
-    // after the 3D fold's own refusals of what it carries.
-    let target_taken = |closure: &Closure<'_, L>| -> Result<(), SpatialRefused> {
-        match closure.tuck_target_taken() {
-            Some(face) if layered => Err(FoldRefusal::TuckTargetMoves { face }.into()),
-            _ => Ok(()),
-        }
-    };
     if let Some(refused) = closure.refusal() {
-        target_taken(&closure)?;
         return Err(refused.into());
     }
 
@@ -1082,7 +1015,6 @@ fn moves_reading<L: Layers>(
     if let Some(refused) =
         closure::nothing_stays(&moving, closure.has_stationary(), closure.flaps())
     {
-        target_taken(&closure)?;
         return Err(refused.into());
     }
     let picked = closure.picked(&seed_faces);
@@ -1099,7 +1031,6 @@ fn moves_reading<L: Layers>(
     if tuck && (0..moving.len()).any(|f| moving[f] && !closure.moving()[f]) {
         return Err(SpatialRefusal::TuckNeedsFlatLanding.into());
     }
-    target_taken(&closure)?;
     let analysis = closure.into_analysis(picked, added);
     Ok(Moves {
         analysis,

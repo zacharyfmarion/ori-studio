@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spatialVisibility } from '@oristudio/layer-spread';
+import { spatialLayers, type SpatialPlane } from '@oristudio/layer-spread';
 import fixture from '../../../../tests/fixtures/fold-angle-3d/spread-strip.render.json';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import {
@@ -15,6 +15,7 @@ import {
 } from './folded3dSpatialScene';
 import { modelCentroid } from './folded3dModelReader';
 import { toSimBasis } from './folded3dMesh';
+import { spatialDrawWork } from './spatialDrawWork';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 
@@ -339,52 +340,255 @@ function stackedModel(
   };
 }
 
-/** The draw budget's two counts on what the material admitted, face by face. */
-function admittedWork(model: OristudioCpFolded3dRenderModel) {
-  const { input, planes } = prepareSpatialMaterial(model);
-  const counts = input.faces.map(() => 0);
-  input.triangle_faces.forEach((f) => counts[f]++);
-  let relations = 0,
-    draws = 0;
-  spatialVisibility(input.faces.length, planes, [0, 0, 0]).above.forEach(
-    (blockers, f) =>
-      blockers.forEach((b) => {
-        relations++;
-        draws += counts[f]! + counts[b]!;
-      })
+/** Two display layers of `quads` unit squares each, joined across flat
+ * creases, in the plane z = 0, whose faces alternate in face order (one of
+ * the first, one of the second, ...), and one cell putting the second over
+ * the first. */
+function alternatingStrips(quads: number): OristudioCpFolded3dRenderModel {
+  const base = stackedModel([{ quads: 1 }, { quads: 1 }], [[1, 0]]);
+  const sheet: [number, number][] = [];
+  const corner = (x: number, y: number) => sheet.push([x, y]) - 1;
+  const strip = (y: number) => {
+    const bottom = Array.from({ length: quads + 1 }, (_, x) => corner(x, y)),
+      top = Array.from({ length: quads + 1 }, (_, x) => corner(x, y + 1));
+    return Array.from({ length: quads }, (_, i) => [bottom[i]!, bottom[i + 1]!, top[i + 1]!, top[i]!]);
+  };
+  const [a, b] = [strip(0), strip(2)];
+  const faces = a.flatMap((quad, i) => [quad, b[i]!]);
+  const edges: [number, number][] = [],
+    fold_degrees: (number | null)[] = [];
+  for (const s of [a, b]) {
+    s.forEach(([p, q, r, t], i) => {
+      edges.push([p!, q!], [r!, t!]);
+      fold_degrees.push(null, null);
+      edges.push([p!, t!]);
+      fold_degrees.push(i === 0 ? null : 0);
+    });
+    const [, q, r] = s.at(-1)!;
+    edges.push([q!, r!]);
+    fold_degrees.push(null);
+  }
+  return {
+    ...base,
+    material: {
+      version: 1,
+      sheet,
+      positions: sheet.map(([x, y]) => [x, y, 0]),
+      faces,
+      edges,
+      fold_degrees,
+    },
+    span: quads,
+    face_count: faces.length,
+    face_attr: faces.flatMap(() => [0, 0, 0, 0]),
+    // The second strip's first face over the first strip's.
+    cell_stack: [1, 0],
+  };
+}
+
+/**
+ * Three display layers in the plane z = 0: A, a strip of `q` unit squares;
+ * B, a strip of `p` triangles (p ≥ q); and C, one regular polygon of `t`
+ * triangles. B lies over A and C over B (one cell each), and A and C share
+ * no cell. Faces are numbered A0, B0, A1, B1, …, then B's others, then C:
+ * A's creases come in q runs, each masked by its own blockers, B, since
+ * those (rank 1 of 3) are not the top of the stack; B's in q runs whose
+ * blockers, C, are, so they test one rank field. Also the plane the material
+ * builds, and each face's triangles, for counting it without the material.
+ */
+function chainedStrips(q: number, p: number, t: number) {
+  const sheet: [number, number][] = [];
+  const corner = (x: number, y: number) => sheet.push([x, y]) - 1;
+  const edges: [number, number][] = [],
+    fold_degrees: (number | null)[] = [];
+  const crease = (a: number, b: number, degrees: number | null) => {
+    edges.push([a, b]);
+    fold_degrees.push(degrees);
+  };
+  const bottom = Array.from({ length: q + 1 }, (_, x) => corner(x, 0)),
+    top = Array.from({ length: q + 1 }, (_, x) => corner(x, 1));
+  const a = Array.from({ length: q }, (_, i) => {
+    crease(bottom[i]!, bottom[i + 1]!, null);
+    crease(top[i + 1]!, top[i]!, null);
+    return [bottom[i]!, bottom[i + 1]!, top[i + 1]!, top[i]!];
+  });
+  for (let i = 0; i <= q; i++) crease(bottom[i]!, top[i]!, i > 0 && i < q ? 0 : null);
+  // B's triangles alternate up and down, each one's third side shared with the next.
+  const half = Math.ceil(p / 2) + 1;
+  const low = Array.from({ length: half }, (_, x) => corner(x, 2)),
+    high = Array.from({ length: half }, (_, x) => corner(x, 3));
+  const b = Array.from({ length: p }, (_, j) => {
+    const k = j >> 1;
+    // Each triangle writes its outer side and the one it shares with the next.
+    const next = j < p - 1 ? 0 : null;
+    if (j % 2 === 0) {
+      if (j === 0) crease(high[0]!, low[0]!, null);
+      crease(low[k]!, low[k + 1]!, null);
+      crease(low[k + 1]!, high[k]!, next);
+      return [low[k]!, low[k + 1]!, high[k]!];
+    }
+    crease(high[k + 1]!, high[k]!, null);
+    crease(low[k + 1]!, high[k + 1]!, next);
+    return [low[k + 1]!, high[k + 1]!, high[k]!];
+  });
+  const c = Array.from({ length: t + 2 }, (_, i) =>
+    corner(0.5 * Math.cos((2 * Math.PI * i) / (t + 2)), 6 + 0.5 * Math.sin((2 * Math.PI * i) / (t + 2)))
   );
-  return { relations, draws };
+  c.forEach((v, i) => crease(v, c[(i + 1) % c.length]!, null));
+  const faces = [...a.flatMap((quad, i) => [quad, b[i]!]), ...b.slice(q), c];
+  const [a0, b0, c0] = [0, 1, faces.length - 1];
+  const base = stackedModel([{ sides: 3 }, { sides: 3 }], [[1, 0], [1, 0]]);
+  const model: OristudioCpFolded3dRenderModel = {
+    ...base,
+    material: { version: 1, sheet, positions: sheet.map(([x, y]) => [x, y, 0]), faces, edges, fold_degrees },
+    span: Math.max(q, half),
+    face_count: faces.length,
+    face_attr: faces.flatMap(() => [0, 0, 0, 0]),
+    // Top first: B over A, then C over B.
+    cell_stack: [b0, a0, c0, b0],
+  };
+  const layerOf = (f: number) => (f === c0 ? c0 : f < 2 * q ? (f % 2 === 0 ? a0 : b0) : b0);
+  const plane: SpatialPlane = {
+    normal: [0, 0, 1],
+    origin: [0, 0, 0],
+    faces: faces.map((_, f) => f),
+    groups: faces.map((_, f) => layerOf(f)),
+    orders: [
+      [a0, b0],
+      [b0, c0],
+    ],
+    witnesses: [],
+  };
+  const triangleFaces = faces.flatMap((ring, f) => Array<number>(ring.length - 2).fill(f));
+  return { model, faces, plane, triangleFaces };
 }
 
 describe('the spatial draw budget', () => {
-  it('admits 50,000 blocker relations and refuses the 50,001st', () => {
-    // Every quad of a layer of 200 under every quad of a layer of 250, and
-    // two lone quads that a second cell stacks.
-    const layers = [{ quads: 250 }, { quads: 200 }, { quads: 1 }, { quads: 1 }];
-    expect(admittedWork(stackedModel(layers, [[0, 1]]))).toEqual({
-      relations: 50_000,
-      draws: 50_000 * (2 + 2),
-    });
-    expect(() =>
-      prepareSpatialMaterial(stackedModel(layers, [[0, 1], [2, 3]]))
-    ).toThrow('Spatial draw budget');
+  it('counts distinct pairs of display layers: admits 50,000 and refuses the 50,001st', () => {
+    // 316 lone triangles in one cell (49,770 pairs), and lone triangles each
+    // over the first one in a cell of its own.
+    const model = (extra: number) =>
+      stackedModel(
+        Array.from({ length: 316 + extra }, () => ({ sides: 3 })),
+        [
+          Array.from({ length: 316 }, (_, l) => l),
+          ...Array.from({ length: extra }, (_, i) => [316 + i, 0]),
+        ]
+      );
+    const admitted = prepareSpatialMaterial(model(230));
+    expect(
+      spatialDrawWork(admitted.source.faces, admitted.planes, admitted.input.triangle_faces).relations
+    ).toBe(50_000);
+    expect(() => prepareSpatialMaterial(model(231))).toThrow('Spatial draw budget');
   });
-  it('admits 2,000,000 triangle draws and refuses more', () => {
-    // A layer of 2,000 quads over one 1,000-gon: 2,000 relations, each the
-    // polygon's 998 triangles and a quad's two. Two lone triangles that a
-    // second cell stacks add one relation and two draws.
-    const layers = [
-      { quads: 2_000 },
-      { sides: 1_000 },
-      { sides: 3 },
-      { sides: 3 },
-    ];
-    expect(admittedWork(stackedModel(layers, [[0, 1]]))).toEqual({
-      relations: 2_000,
-      draws: 2_000_000,
+
+  it('counts the mask triangles a frame draws: admits 2,000,000 and refuses 2,000,001', () => {
+    // On the front, the fill masks A with B's p triangles and B with C's t;
+    // A's q runs mask with B's p each; B's runs load one rank field, A, B
+    // and C's 2q + p + t triangles, fewer than their own masks' qt. The back
+    // costs far less. So p (q + 2) + 2q + 2t.
+    const count = (q: number, p: number, t: number) => p * (q + 2) + 2 * q + 2 * t;
+    const admitted = chainedStrips(999, 1_994, 1_004);
+    expect(count(999, 1_994, 1_004)).toBe(2_000_000);
+    const prepared = prepareSpatialMaterial(admitted.model);
+    expect(
+      spatialDrawWork(prepared.source.faces, prepared.planes, prepared.input.triangle_faces)
+    ).toEqual({ relations: 2, draws: 2_000_000 });
+    // The plane as the material builds it, which the refused model never gets to.
+    expect(spatialDrawWork(admitted.faces, [admitted.plane], admitted.triangleFaces).draws).toBe(2_000_000);
+    const refused = chainedStrips(999, 1_995, 504);
+    expect(spatialDrawWork(refused.faces, [refused.plane], refused.triangleFaces).draws).toBe(2_000_001);
+    expect(() => prepareSpatialMaterial(refused.model)).toThrow('Spatial draw budget');
+  });
+
+  it('masks a strip whose faces alternate with the layer over it by one field load', () => {
+    // Each of one strip's q faces is a run of creases of its own, which its
+    // own blockers (the other strip's 2q triangles) masked at 2q² + 2q a
+    // frame; all of them test one rank field instead, both strips' 4q
+    // triangles, and the fill masks each strip once: 6q on either side.
+    for (const q of [999, 1_000, 2_000]) {
+      const prepared = prepareSpatialMaterial(alternatingStrips(q));
+      expect(
+        spatialDrawWork(prepared.source.faces, prepared.planes, prepared.input.triangle_faces)
+      ).toEqual({ relations: 1, draws: 6 * q });
+    }
+  });
+});
+
+describe('the spatial order budget', () => {
+  it('counts a pair once however many cells repeat it', () => {
+    // Ten lone triangles stacked in 5,600 cells: 252,000 pairs written, 45 distinct.
+    const layers = Array.from({ length: 10 }, () => ({ sides: 3 }));
+    const stack = layers.map((_, l) => 9 - l);
+    const { planes } = prepareSpatialMaterial(
+      stackedModel(layers, Array.from({ length: 5_600 }, () => stack))
+    );
+    expect(planes[0]!.orders).toHaveLength(45);
+    expect(new Set(planes[0]!.orders.map(([lo, hi]) => `${lo}:${hi}`)).size).toBe(45);
+    // In the order the cells first write them: the top over each face below it, ...
+    expect(planes[0]!.orders.slice(0, 2)).toEqual([
+      [8, 9],
+      [7, 9],
+    ]);
+  });
+
+  it('keeps both ways of a pair that two cells stack opposed: a known cycle', () => {
+    // Cells stack (top first) 1 over 0, 0 over 1, and 1 over 0 again.
+    const { planes } = prepareSpatialMaterial(
+      stackedModel([{ sides: 3 }, { sides: 3 }], [[1, 0], [0, 1], [1, 0]])
+    );
+    expect(planes[0]!.orders).toEqual([
+      [0, 1],
+      [1, 0],
+    ]);
+    expect(spatialLayers(2, planes).planes[0]!.cyclic).toBe(true);
+  });
+
+  it('passes on every pair of another plane’s faces, for the mask to refuse', () => {
+    // Faces 0 and 1 on plane 0, which its cell stacks; face 2 on plane 1,
+    // whose cell stacks plane 0's faces again.
+    const base = stackedModel([{ sides: 3 }, { sides: 3 }, { sides: 3 }], [[1, 0], [1, 0]]);
+    const twoPlanes = (cells: number): OristudioCpFolded3dRenderModel => ({
+      ...base,
+      plane_count: 2,
+      plane_frames: [...base.plane_frames, ...base.plane_frames],
+      face_attr: [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      cell_count: cells,
+      cell_attr: base.cell_attr.slice(7 * (2 - cells)).map((v, i) => (i === 7 * (cells - 1) ? 1 : v)),
     });
-    expect(() =>
-      prepareSpatialMaterial(stackedModel(layers, [[0, 1], [2, 3]]))
-    ).toThrow('Spatial draw budget');
+    // The other plane's cell alone, and after the same pair on its own plane.
+    expect(() => prepareSpatialMaterial(twoPlanes(1))).toThrow('Order crosses source planes');
+    expect(() => prepareSpatialMaterial(twoPlanes(2))).toThrow('Order crosses source planes');
+  });
+
+  it('refuses the 250,001st distinct pair', () => {
+    // 707 lone triangles stacked write 249,571 pairs, and each further
+    // triangle over the first in a cell of its own one more.
+    const model = (extra: number) =>
+      stackedModel(
+        Array.from({ length: 707 + extra }, () => ({ sides: 3 })),
+        [
+          Array.from({ length: 707 }, (_, l) => l),
+          ...Array.from({ length: extra }, (_, i) => [707 + i, 0]),
+        ]
+      );
+    // 250,000 pass the order budget, to be refused by the draw budget's
+    // 50,000 pairs of layers; 250,001 do not.
+    expect(() => prepareSpatialMaterial(model(429))).toThrow('Spatial draw budget');
+    expect(() => prepareSpatialMaterial(model(430))).toThrow('Spatial order budget');
+  });
+
+  it('bounds the pairs the cell loop visits, repeats included, at 8,000,000', () => {
+    // A hundred lone triangles stacked in each of 1,616 cells, 4,950 visits
+    // each (7,999,200), and cells repeating one of their pairs, one each.
+    const layers = Array.from({ length: 100 }, () => ({ sides: 3 }));
+    const stack = layers.map((_, l) => l);
+    const model = (repeats: number) =>
+      stackedModel(layers, [
+        ...Array.from({ length: 1_616 }, () => stack),
+        ...Array.from({ length: repeats }, () => [0, 1]),
+      ]);
+    expect(() => prepareSpatialMaterial(model(800))).not.toThrow();
+    expect(() => prepareSpatialMaterial(model(801))).toThrow('Spatial order budget');
   });
 });

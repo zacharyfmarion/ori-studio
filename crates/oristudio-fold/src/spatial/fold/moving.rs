@@ -37,6 +37,8 @@ use super::super::refusal::{SpatialRefusal, SpatialRefused};
 use super::parent::Parent;
 use super::turn::TurnLine;
 
+type Point = [f64; 2];
+
 /// Per vertex: whether it lies on ℓ. A vertex of Π by its class against the
 /// snapped line; any other by its distance from ℓ, placed through the first
 /// face that uses it.
@@ -62,13 +64,51 @@ pub(super) fn on_axis(parent: &Parent<'_>, classes: &[i8], turn: &TurnLine) -> V
     on
 }
 
+/// Π's moving paper as the drag-along reads and grows it: a fold's closure,
+/// whose rules run again on the faces of Π raised paper drags along, or a
+/// tuck's moving set (`super::tuck`), which takes them as they are (a tuck
+/// that drags raised paper is refused, `tuck_needs_flat_landing`).
+pub(super) trait Grows {
+    /// Per face position: whether it moves.
+    fn moving(&self) -> &[bool];
+    /// Per vertex: its class against ℓ in Π.
+    fn classes(&self) -> &[i8];
+    /// Per face position: its piece on the moving side, in Π.
+    fn pieces(&self) -> &[Option<Vec<Point>>];
+    /// Put `seeds`, faces of Π, among the movers.
+    fn grow(&mut self, seeds: &[usize]) -> Result<(), SpatialRefused>;
+}
+
+impl<L: Layers> Grows for Closure<'_, L> {
+    fn moving(&self) -> &[bool] {
+        Closure::moving(self)
+    }
+
+    fn classes(&self) -> &[i8] {
+        &self.classified().classes
+    }
+
+    fn pieces(&self) -> &[Option<Vec<Point>>] {
+        Closure::pieces(self)
+    }
+
+    /// Closed under rules (i) and (ii) again.
+    fn grow(&mut self, seeds: &[usize]) -> Result<(), SpatialRefused> {
+        Closure::grow(self, seeds)?;
+        match self.refusal() {
+            Some(refused) => Err(refused.into()),
+            None => Ok(()),
+        }
+    }
+}
+
 /// Per face position of the parent: whether it moves. `closure` is Π's,
 /// grown from the seed; it grows further here when raised paper drags faces
 /// of Π along, and holds Π's moving faces at the end.
-pub(super) fn moving_set<L: Layers>(
+pub(super) fn moving_set<G: Grows>(
     parent: &Parent<'_>,
     plane: usize,
-    closure: &mut Closure<'_, L>,
+    closure: &mut G,
     on_axis: &[bool],
     turn: &TurnLine,
 ) -> Result<Vec<bool>, SpatialRefused> {
@@ -92,7 +132,7 @@ pub(super) fn moving_set<L: Layers>(
                     // A hinge on ℓ turns; it drags nothing.
                     continue;
                 }
-                let classes = &closure.classified().classes;
+                let classes = closure.classes();
                 let held = || SpatialRefusal::PaperHeld {
                     edge: crease.id,
                     faces: [parts.faces[q].id, parts.faces[g].id],
@@ -137,9 +177,6 @@ pub(super) fn moving_set<L: Layers>(
         if !seeds.is_empty() {
             let seeds: Vec<usize> = seeds.into_iter().collect();
             closure.grow(&seeds)?;
-            if let Some(refused) = closure.refusal() {
-                return Err(refused.into());
-            }
             for (m, &in_closure) in moving.iter_mut().zip(closure.moving()) {
                 *m |= in_closure;
             }

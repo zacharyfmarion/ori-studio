@@ -406,6 +406,44 @@ const FIXTURES_BUILT: readonly Fixture[] = [
   },
   {
     folder: 'fold-examples',
+    slug: 'raise-flap-3d',
+    title: 'In 3D: the right half raised to 90°, a corner raised beside it, and two ways back to flat',
+    build(seq) {
+      // The book fold's right half, standing: the pane turns 3D.
+      const half = seq.add('Valley fold the right half up along x = 0.5, to stand at 90°.', {
+        ...plain('valley', [0.5, 0], [0.5, 1], [0.75, 0.5]),
+        angle: 90,
+        on: [0.75, 0.5],
+      });
+      // The book's crease set again, turning the flap at `on` (a fold that stands).
+      const crease = (on: SheetPoint, extra: Partial<FoldPlainOp> = {}): FoldPlainOp => ({
+        kind: 'valley',
+        line: { via: 'crease', at: [0.5, 0.5] },
+        moving: on,
+        seed: ALL,
+        landing: { kind: 'outer' },
+        angle: 180,
+        on,
+        ...extra,
+      });
+      // Back to flat with the paper that stayed off the table: re-based (D5).
+      seq.add(
+        'Fold the left half up flat against the standing right half: the model lies flat where the right half stood.',
+        crease([0.25, 0.5], { up: 'front' }),
+        { parent: half }
+      );
+      // Back to flat on the table: the book folded.
+      seq.add('Fold the standing right half down flat onto the left half: the book, folded.', crease([0.75, 0.5]), { parent: half });
+      // Last, so the file opens on it: a second fold standing, on the half that lies on the table.
+      seq.add(
+        'Valley fold the bottom left corner up along the line from (0, 0.25) to (0.25, 0), to stand at 90°.',
+        { ...plain('valley', [0, 0.25], [0.25, 0], [0.05, 0.05]), angle: 90, on: [0.05, 0.05] },
+        { parent: half }
+      );
+    },
+  },
+  {
+    folder: 'fold-examples',
     slug: 'chain-tuck-turn-fold',
     title: 'Chained: a tuck under two flaps, turned over and folded in half',
     build(seq) {

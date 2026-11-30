@@ -53,6 +53,7 @@ import type { FoldChoices, FoldOp, FoldPaperShape } from '../document/foldSequen
 import type { HeldFoldSequence } from '../document/foldSequenceFile';
 import type { FoldStepDraft } from '../document/foldSequenceEdits';
 import type { FoldCompoundReport } from '../engine/foldEngineCompoundWire';
+import type { FoldRigidMotion } from '../engine/foldEngineSpatialWire';
 import { foldStateLostError, type FoldEngineSource, type FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldEngineCrashCause } from '../engine/foldEngineTrap';
 import { sameFoldReplayInput } from './sameFoldReplayInput';
@@ -248,6 +249,8 @@ export interface FoldLandedStep {
   readonly summary: FoldStateSummary;
   /** What a compound fold did, of any family, kept as a replayed step's is. */
   readonly compound?: FoldCompoundReport;
+  /** How an import after a 3D state re-based the frame (D5), kept as a replayed step's is. */
+  readonly rebase?: FoldRigidMotion;
   /** The sheet an empty sequence takes with it (`FoldStepDraft.adopt`). */
   readonly adopt?: FoldPaperShape;
   /**
@@ -1276,8 +1279,8 @@ export function createFoldSession({
       engine?.release(landed.state);
       return { status: 'stale' };
     }
-    const { op, choices, fingerprint, summary, compound, adopt, batch } = landed;
-    const details = foldStateDetailsOf({ summary, report: null, compound });
+    const { op, choices, fingerprint, summary, compound, rebase, adopt, batch } = landed;
+    const details = foldStateDetailsOf({ summary, report: null, compound, rebase });
     const withdraw = engine.adopt(parent, requestOf(op, choices), { state: landed.state, fingerprint, details }, runTicket);
     const draft: FoldStepDraft = {
       parent: parentId,
