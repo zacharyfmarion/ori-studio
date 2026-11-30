@@ -9,10 +9,10 @@ import { foldStepSource, scenePicture } from '../document/diagramSteps.fixtures'
  * added`, `diagram turn added`), as a References pull is. The captures are
  * stubbed: what Fold's replay would send is given, so no engine runs.
  */
-const sent = vi.hoisted(() => ({ entries: [] as SentDiagramEntry[], spreadFailed: 0 }));
+const sent = vi.hoisted(() => ({ entries: [] as SentDiagramEntry[], spreadFailed: 0, failed: 0, placed: [] as string[] }));
 vi.mock('./foldPull', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./foldPull')>()),
-  pullFoldTargets: vi.fn(async () => ({ sent: sent.entries, failed: 0, spreadFailed: sent.spreadFailed })),
+  pullFoldTargets: vi.fn(async () => ({ sent: sent.entries, failed: sent.failed, spreadFailed: sent.spreadFailed, placed: sent.placed })),
 }));
 vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/workspaceStore/foldSession')>()),
@@ -57,6 +57,8 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   sent.spreadFailed = 0;
+  sent.failed = 0;
+  sent.placed = [];
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
   useWorkspaceStore.setState({ foldSequences: [{ document: { id: 'fold-1', steps: [] } }] as never });
 });
@@ -66,7 +68,7 @@ describe('a pull from Fold, counted (plan D17)', () => {
     sent.entries = [foldStep('fstep-1'), TURN_OVER, foldStep('fstep-2'), ROTATE];
     expect(await pullFromFold(TARGETS, { kind: 'end' }, { via: 'fold' })).toBe(4);
     // Merge symmetric precreases is on by default; these steps are not runs.
-    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenCalledWith('fold', 'many', { option: 'on', merged: 'none', mergedFolds: 'none' });
+    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenCalledWith('fold', 'many', { option: 'on', merged: 'none', mergedFolds: 'none' }, 'none');
     expect(analytics.trackDiagramStepAdded.mock.calls).toEqual([
       ['fold', 'fold'],
       ['fold', 'fold'],
@@ -111,7 +113,7 @@ describe('a pull from Fold, counted (plan D17)', () => {
       option: 'off',
       merged: 'none',
       mergedFolds: 'none',
-    });
+    }, 'none');
     useSettingsStore.getState().setDiagramFoldMergePrecreases(true);
     const picture = scenePicture('scene-run');
     sent.entries = [
@@ -123,7 +125,7 @@ describe('a pull from Fold, counted (plan D17)', () => {
       option: 'on',
       merged: 'some',
       mergedFolds: 'none',
-    });
+    }, 'none');
     // Two valley folds, run together: a merge of folds.
     const steps = [step('fstep-1', null, valleyAt(0.25)), step('fstep-2', 'fstep-1', valleyAt(0.75))];
     useWorkspaceStore.setState({ foldSequences: [{ document: { id: 'fold-1', steps } }] as never });
@@ -132,7 +134,38 @@ describe('a pull from Fold, counted (plan D17)', () => {
       option: 'on',
       merged: 'some',
       mergedFolds: 'some',
-    });
+    }, 'none');
+  });
+
+  it('says whether a step it added pictures a 3D state in 3D', async () => {
+    const picture = scenePicture('scene-3d');
+    const render = { mode: 'folded-3d', side: 'front', camera: { yaw: 0, pitch: 0, zoom: 1 } } as const;
+    sent.entries = [
+      foldStep('fstep-1'),
+      { source: foldStepSource({ step: 'fstep-2', render }), picture, lifted: { picture, annotations: [] }, text: 'Valley fold to 90°.' },
+    ];
+    await pullFromFold(TARGETS, { kind: 'end' }, { via: 'fold' });
+    expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenLastCalledWith('fold', 'many', expect.anything(), 'some');
+  });
+
+  it('names, by their numbers in Fold, the steps it left out because the Diagram cannot picture them', async () => {
+    // Fold numbers the steps that fold: the turn takes none.
+    const steps = [
+      step('fstep-1', null, valleyAt(0.25)),
+      step('fstep-2', 'fstep-1', { kind: 'turn', axis: 'vertical' }),
+      step('fstep-3', 'fstep-2', valleyAt(0.75)),
+      step('fstep-4', 'fstep-3', valleyAt(0.5)),
+    ];
+    useWorkspaceStore.setState({ foldSequences: [{ document: { id: 'fold-1', steps } }] as never });
+    sent.entries = [foldStep('fstep-1')];
+    sent.failed = 3;
+    sent.placed = ['fstep-3', 'fstep-4'];
+    await pullFromFold(TARGETS, { kind: 'end' }, { via: 'diagram_browser' });
+    expect(toasts.error.mock.calls.map(([text]) => text)).toEqual([
+      // One left out for another reason, counted apart from the two named.
+      'A step couldn’t be captured from Fold, so it was left out.',
+      'Steps 2 and 3 stand up out of flat, which a merged step can’t picture yet, so they were left out.',
+    ]);
   });
 
   it('counts nothing when nothing lands', async () => {

@@ -124,7 +124,11 @@ export async function pullFromFold(
     )
       ? 'some'
       : 'none',
-  });
+  },
+  // Whether any step it added shows a 3D state in 3D: whether 3D steps reach the Diagram.
+  sent.some((entry) => !('kind' in entry) && entry.source.kind === 'fold-step' && entry.source.render.mode === 'folded-3d')
+    ? 'some'
+    : 'none');
   trackPulledEntries(pulled, anchor);
   return added;
 }

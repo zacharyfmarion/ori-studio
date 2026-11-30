@@ -34,6 +34,9 @@ import {
 } from '../document/diagramDocument';
 import type { FoldStepCaptureInput } from './foldStepCapture';
 import { rotateDiagramFoldStepTo, spreadDiagramFoldStep } from './foldStepActions';
+import { useFoldStep3dPose } from './useFoldStep3dPose';
+import type { DiagramPoseSpatialView } from '../capture/poseController';
+import type { SpatialSpreadAmount } from '../capture/useSpatialSpreadAmount';
 
 /**
  * Pose for a Diagram step linked to a Fold step (plan D17), beyond the
@@ -55,8 +58,16 @@ import { rotateDiagramFoldStepTo, spreadDiagramFoldStep } from './foldStepAction
  * Null for a step that is not a Fold step's.
  */
 export interface DiagramFoldStepPose {
-  perspectiveActions: DiagramLinkedPoseAction[] | null;
+  /**
+   * The toolbar's verbs for a picture its live view turns: a flat fold seen
+   * in perspective, or a 3D state (`useFoldStep3dPose`); null for any other.
+   */
+  viewActions: DiagramLinkedPoseAction[] | null;
   registerLiveView: (view: SimulatorViewHandle) => () => void;
+  /** A 3D state's live view, once read from the Fold session; null for any other picture. */
+  spatial: DiagramPoseSpatialView | null;
+  /** A 3D state's spread Amount while its layers are spread; null otherwise. */
+  spatialAmount: SpatialSpreadAmount | null;
   connected: ConnectedSpreadView | null;
   connectedPreparing: boolean;
   connectedSpread: import('@oristudio/layer-spread').ConnectedSpread | null;
@@ -187,6 +198,7 @@ function foldSource(step: DiagramStep | null): DiagramFoldStepSource | null {
 export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): DiagramFoldStepPose | null {
   const { t } = useTranslation();
   const camera = useFoldSpreadCamera(step, live);
+  const spatial3d = useFoldStep3dPose(step, live);
   const source = foldSource(step);
   // Layers its Default spread could not take: no live view to solve for again, only the picture it keeps.
   const spreadFailed = spreadFailedOf(step?.picture);
@@ -297,7 +309,12 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
     },
     [stepId, readOnly, unknownMarks, cancelCamera],
   );
-  const { onCamera, registerLiveView, actions: perspectiveActions } = camera;
+  // A 3D state's view is its own; a flat fold's perspective the spread camera's.
+  const onCamera = spatial3d ? spatial3d.onCamera : camera.onCamera;
+  const registerLiveView = spatial3d ? spatial3d.registerLiveView : camera.registerLiveView;
+  const viewActions = camera.actions ?? spatial3d?.actions ?? null;
+  const spatialView = spatial3d?.spatial ?? null;
+  const spatialAmount = spatial3d?.spatialAmount ?? null;
   const onReveal = useCallback(
     (reveal: [number, number]) => {
       if (!spread || !spread.start()) return;
@@ -320,8 +337,10 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
     () =>
       source
         ? {
-            perspectiveActions,
+            viewActions,
             registerLiveView,
+            spatial: spatialView,
+            spatialAmount,
             connected,
             connectedPreparing,
             connectedSpread,
@@ -337,8 +356,10 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
           }
         : null,
     [
-      perspectiveActions,
+      viewActions,
       registerLiveView,
+      spatialView,
+      spatialAmount,
       connected,
       connectedPreparing,
       connectedSpread,

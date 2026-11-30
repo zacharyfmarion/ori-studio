@@ -76,7 +76,7 @@ export function buildDiagramPoseActions(
 
 /** What a Fold step's pose is gated on (fold-workspace plan D17). */
 export interface DiagramFoldStepPoseState {
-  /** How the step shows its Fold step: a crease pattern, or a flat fold. */
+  /** How the step shows its Fold step: a crease pattern, a flat fold, or a 3D state in 3D. */
   render: DiagramCpRender;
   carriesUnknownAnnotations: boolean;
   /** Its picture is being captured: a pose waits for it. */
@@ -121,6 +121,15 @@ export function buildDiagramFoldStepPoseActions(
     hint: hint ?? (alsoDisabled ? alsoHint : undefined),
     run: () => deps.pose(id),
   });
+  // A 3D state is turned by its camera (Pose's view): no quarter turn, and its other side is where the eye stands,
+  // as a linked pattern's 3D picture says it. Its starting pose is the state's default view, which only Pose's
+  // view knows, so Reset is held only while a capture runs.
+  if (render.mode === 'folded-3d') {
+    return [
+      action('turn-over', t('panels:diagram.pose.otherSide', 'View From the Other Side')),
+      action('reset', t('panels:diagram.pose.reset', 'Reset Pose')),
+    ];
+  }
   return [
     action('rotate-left', t('panels:diagram.pose.rotateLeft', 'Rotate Left')),
     action('rotate-right', t('panels:diagram.pose.rotateRight', 'Rotate Right')),
