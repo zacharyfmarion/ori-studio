@@ -1327,16 +1327,37 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
   child's frame, and partial-fold sentences come in Phase 3), and the "after"
   of a flat step folded from a 3D state. The pull still counts 3D steps among
   its generic failures; only the single-step notice names the reason.
+  - As built (Phase 4): fold-step sources take `folded-3d`
+    (`FOLD_RENDER_MODES`); a 3D state is pictured at its default view (the
+    card's, `foldStateDiagramCamera`) through `capture3dPicture` from the
+    spatial payload, its spread the same share of the spatial control as the
+    flat spread; a 3D fold made from flat paper keeps its flat picture with
+    its line and arrow. `readFoldStepCapture` still answers `placed` only for
+    a run drawn as one that passes through a 3D state, and a pull's toast
+    names those steps. Pose turns a 3D fold step (`useFoldStep3dPose`,
+    `DiagramPose3dView`), an orbit one undo step. The words get `spatial` and
+    `placedParent`. A 3D crease-pattern source sent from Fold is captured
+    with Fold's order (an Edit figure's `given_order` for exactly its
+    creases), else Edit's search. An older build reads a fold step stored as
+    `folded-3d` as a newer build's step: carried whole, locked, shown with its
+    stored picture. 3D pictures carry no fold line or arrow yet.
 - **FOLD export.** Today's step frames claim `2D` and `nonSelfIntersecting`
   (`oristudio-fold/src/fold_file.rs:92-101`). Phase 4 writes 3D step frames in
   `folding3d/interchange.rs`'s conventions: `3D`, `[x,y,z]`, signed
   `edges_foldAngle`, `faceOrders` for coplanar pairs only, a 3×4 matrix key,
   marker schema 2, never `nonSelfIntersecting`. Until then export is disabled
-  with a hint on a path holding a 3D state (`fold/foldActions.ts`). That hint
-  is not built yet: the bridge throws `placed_parent` for the FOLD export and
-  Send to Edit on a 3D state, and the hand-offs (`fold/io/foldHandOffs.ts`)
-  do not catch it, so the rejection likely goes unhandled (read, not run;
-  reachable today only by opening a file with angled steps).
+  with a hint on a path holding a 3D state (`fold/foldActions.ts`).
+  - As built (Phase 4): `spatial_step_frame` (`fold_file.rs`) writes a 3D
+    state's frame: `["3D", "manifold", "orientable", "convexFaces"]`, never
+    `nonSelfIntersecting`; `[x, y, z]` vertices; signed `edges_foldAngle`
+    (borders 0, as flat frames have them, where `interchange.rs` writes
+    null); coplanar-only `faceOrders` from the state's own order; one 3×4
+    matrix per face under a new key `oristudio:faces_matrix3d` (the 2D
+    `oristudio:faces_matrix` holds 6 numbers, so a new key); the
+    `oristudio:fold-step` marker at schema 2. A turned-over 3D state is
+    turned, not mirrored. A path ending on a 3D state has Send to Edit's root
+    (open creases at their angles). Flat frames are byte for byte; Export
+    FOLD works on 3D paths (the hint is gone).
 - **Send to Edit.** The crease pattern Fold's gate admitted: open creases go
   as Red1/Blue2 `with_fold_magnitude` (`oristudio-cp/src/geometry/line_segment.rs:378`,
   beside `kernel_segment`, `oristudio-fold/src/kernel.rs:167-177`), through
@@ -1546,6 +1567,7 @@ overrule). "Size" was how much the answer changed the plan.
 | D15 | Projection on 3D states | **Decided (owner, 2026-11-28): "D14-17 all look good."** Edit's perspective: the spatial path forces perspective depth (`paper3d/foldedMeshSource.ts:129`) and Edit chose it on purpose. At the top view, paper on the table is only scaled, so a zoom correction keeps it in place (inferred). Alternative: orthographic, as the plan had, a new camera option in the core. | — |
 | D16 | Parity at the 2D ⇄ 3D switch | **Decided (owner, 2026-11-28): "D14-17 all look good."** Geometry and colours identical, with a crossfade during the entry tween; tests pin the vertices, not the pixels. Alternative: pixel parity, by painting resting frames with the core's CPU picture. | — |
 | D17 | Layer spread on 3D states in the first release | **Decided (owner, 2026-11-28): "D14-17 all look good."** Yes: with the shared core it is a uniform on the same mesh, as Pose uses it. Adjust spread's drag still yields to the orbit. | — |
+| D18 | Importing a 3D crease pattern into Fold | **Decided (owner, 2026-11-30):** asked "have we made import work? Like importing a 3d cp from edit into the fold workspace", told that Import CP read Edit's creases by colour only (this plan's side note "Import CP keeps reading angles by colour" had never been put to him), he answered "Yes, add it" to adding it to the first release. Import CP reads fold angles; a pattern short of flat lands 3D through Edit's gate, with the order the source carries (Send to Edit's), else Edit's search with a time limit, else a plain refusal; the step stores its order for replay. | — |
 
 ### Risks
 
@@ -1746,7 +1768,7 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] Picks on the skins fallback; the fold's arrow on 3D states (wave 2 of
   Phase 3); the located line and the moving tint never draw over spread
   paper, since the pane rests while a pick is in hand (a test pins it)
-- [ ] Per-face fills on the skins fallback (no dimming or refusal ink there)
+- [x] Per-face fills on the skins fallback (Phase 4)
 - [x] Layer spread on 3D states through the core's spatial spread (D17) (#711)
 - [x] Main-thread fallback; frame rate measured near 4,096 faces, with the
   GPU calls per frame (#708: up to 7,841) and the ink's face-order cost
@@ -1768,8 +1790,10 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] Posed preview and held answer (#715)
 - [x] Picks fixed to a plane; valley read from the side seen (#712)
 - [x] Changing a fold that stands (click in 3D or CP pane) (wave 2)
-- [ ] Give back the tool's letter the user chose after changing a fold that
-  stands (the crease's own letter stays on the tool after the commit)
+- [x] Give back the tool's letter the user chose after changing a fold that
+  stands (Phase 4: after the commit, Esc or another line mode, the letter
+  chosen before the pick comes back)
+- [ ] 3D crease pattern import (D18)
 - [x] Tool gating in the rail and `selectTool`; refusals with fixes; Repeat
   refuses a range through a 3D state (#714; a flat-paper tool in hand when a
   3D state lands is put down with a toast; Collapse is greyed too, as the
@@ -1778,16 +1802,18 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] CP-pane angle strokes; strip cards; badges, Step pane, sentences (8 locales)
   (#716)
 - [x] Send to Edit with magnitudes, Edit taking Fold's order (wave 2)
-- [ ] Edit's figure of a send on touching paper uses Fold's cell stacks, not
-  Edit's own `cell_index` (which can leave a cell unordered); the Diagram's
-  capture of a 3D pattern folds with a given order (it searches today)
+- [x] Edit's figure of a send on touching paper uses Fold's cell stacks, not
+  Edit's own `cell_index` (Phase 4; where the cells alone would pass the
+  order's 1 MiB budget the send leaves them out); the Diagram's capture of a
+  3D pattern folds with a given order (Phase 4)
 - [x] Analytics: `fold_angle`, `fold_plane`, `fold 3d view shown`, `fold view orbited`
   (#709, #716)
 
 ### Phase 4 — Diagram and FOLD in 3D
-- [ ] `folded-3d` fold-step renders; capture from the `spatial` payload; a
-  pull's notice names the 3D steps it left out
-- [ ] Pose orbit through `DiagramPose3dView`
-- [ ] 3D FOLD step frames
+- [x] `folded-3d` fold-step renders; capture from the `spatial` payload; a
+  pull's notice names the 3D steps it left out (Phase 4)
+- [x] Pose orbit through `DiagramPose3dView` (Phase 4)
+- [x] 3D FOLD step frames (Phase 4)
+- [ ] Later: a fold line and arrow on the Diagram's 3D pictures
 - [ ] Before the final PR: the native-against-wasm campaign comparison, run
   by hand
