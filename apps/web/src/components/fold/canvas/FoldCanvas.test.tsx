@@ -397,6 +397,33 @@ describe("the Fold canvas's picks on a 3D state", () => {
     expect(lastPane("folded").layers).toBeTypeOf("function");
     expect(overlayOf("folded").points?.count).toBeGreaterThan(0);
   });
+
+  /** A moving set's tint as the picks' map places it on the 3D picture, at the frame the camera settled on. */
+  const TINT = { position: new Float32Array(6), color: new Float32Array(12), count: 3 };
+
+  it.each([
+    ["a drag turns it", { orbiting: true, turning: false }],
+    ["it turns on its own", { orbiting: false, turning: true }],
+  ])("hides the moving set's tint on a 3D state while %s, and lays it back where the camera settles", (_, turning) => {
+    stateView.placed = true;
+    placed3d.overlays = { tint: () => TINT };
+    placed3d.pane = turning;
+    mount();
+    expect(lastPane("folded").tint).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    placed3d.pane = { orbiting: false, turning: false };
+    mount();
+    expect(lastPane("folded").tint).toBe(TINT);
+  });
+
+  it("keeps the tint on a flat state the latch keeps 3D while it turns: drawn into the flat picture, it turns with it", () => {
+    posedPicture.turned = true;
+    placed3d.overlays = { tint: () => TINT };
+    placed3d.pane = { orbiting: true, turning: false };
+    mount();
+    expect(lastPane("folded").tint).toBe(TINT);
+  });
 });
 
 describe("the Fold canvas on a 3D state", () => {
