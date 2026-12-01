@@ -70,6 +70,10 @@ This plan lifts two lines of `fold-workspace.md`: "Every state in this plan
 is flat-foldable" and "Non-flat states as state" among the non-goals. That
 plan gets a note pointing here when Phase 1 lands.
 
+**Status (2026-11-30).** Phases 0 to 4, the 3D crease-pattern import (D18)
+and the fixes from the owner's QA of Phase 4 are on the feature branch, with
+`main` merged in. The final PR into `main` waits on the owner's QA.
+
 **Status (2026-11-28).** Every decision is made, and Phase 0 is done: the view
 cube PR (#663) is merged into the feature branch, and both spikes met their
 exit criteria apart from what "Phase 0 results" lists. The owner has decided:
@@ -1047,7 +1051,14 @@ engine moves to a shared libm. The random 3D campaign's digest is native so
 far. With the motion in the fold, a sample of that campaign runs in wasm too
 and every verdict must match native's (#677: `wasm-pack test --node --release
 crates/oristudio-fold --features kernel --test spatial_fold_campaigns`, by
-hand; no CI job runs it, so it runs again before the final PR). Native
+hand; no CI job runs it, so it runs again before the final PR). Before the
+final PR it did: every verdict of the same fold matched, but 6 of 744 draws
+folded the other side in wasm. The draw's random side is read against its
+line's orientation, and an axis-aligned line takes that from the sign of a
+rounding residue (`oristudio_geometry::Line::new` flips on `n.x < 0`, or
+`n.x == 0` and `n.y < 0`). The app is not exposed: its moving side is the
+paper's (the smaller part, or the side swapped to), stored as a point
+(checklist). Native
 platforms differ too: comparing a hand-picked tuck's landing with flat
 paper's, Linux's libm put the root's isometry 2e-16 from where macOS put it
 (#706's CI), so tests that compare the 3D path with flat paper's compare the
@@ -1954,7 +1965,7 @@ overrule). "Size" was how much the answer changed the plan.
   Edit's search then a refusal, a `spatial` jump replayed with no search,
   the round trip through Edit's real wasm at the same `fs1`, `fold_state` on
   `fold cp imported`
-- [ ] Import CP's carried orders from a FOLD file's `foldedForm` frame (Edit's
+- [ ] Later: Import CP's carried orders from a FOLD file's `foldedForm` frame (Edit's
   3D figure export writes its `faceOrders` there, over folded geometry; only
   a root frame's are read today), and Edit's folded figure as a 3D source
 - [x] Analytics: `fold_angle`, `fold_plane`, `fold 3d view shown`, `fold view orbited`
@@ -1966,8 +1977,16 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] Pose orbit through `DiagramPose3dView` (Phase 4)
 - [x] 3D FOLD step frames (Phase 4)
 - [ ] Later: a fold line and arrow on the Diagram's 3D pictures
-- [ ] Before the final PR: the native-against-wasm campaign comparison, run
-  by hand
+- [x] Before the final PR: the native-against-wasm campaign comparison, run
+  by hand on the final tree (2026-11-30). 744 draws each way; in the 725
+  where both folded the same side, every verdict matched (stops within
+  1.6e-12 rad, the same detents and faces). In the other 6, an axis-aligned
+  line came out oriented the other way, so the random side named the other
+  side: 3 refused differently, 3 made different folds, and the 13 draws after
+  them in their chains fold other states. The feature tip before `main` was
+  merged gives the same lines.
+- [ ] Later: the comparison's harness draws its moving side from a point, as
+  the app does, so both sides fold one fold every time
 
 ### Owner QA (2026-11-30)
 - [x] The Fold angle row: a narrower readout and label, a wider track
