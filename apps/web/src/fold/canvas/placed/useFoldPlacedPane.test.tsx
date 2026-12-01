@@ -546,7 +546,7 @@ describe('useFoldPlacedPane', () => {
       const render = model(name);
       const prepared = prepareSpatialMaterial(render);
       const rest = spatialRestMesh(render, prepared);
-      const skins = folded3dMesh(render);
+      const skins = folded3dMesh(render, null, { faceRuns: true });
       if (skins.kind !== 'mesh') throw new Error('no skins mesh');
       const mesh = kind === 'material' ? rest : skins.mesh;
       meshes.built = { mesh, kind, kernel, centroid: modelCentroid(render) };

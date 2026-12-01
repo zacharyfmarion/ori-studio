@@ -60,7 +60,8 @@ const NAMES = ['hinge_90', 'strip_coupled', 'pinwheel', 'pinwheel_cyclic', 'box_
 
 function skinsOf(name: string): { model: OristudioCpFolded3dRenderModel; mesh: Folded3dMesh } {
   const model = JSON.parse(readFileSync(join(FIXTURES, `${name}.rendermodel.json`), 'utf8')) as OristudioCpFolded3dRenderModel;
-  const built = folded3dMesh(model);
+  // Built as Fold's pane builds its fallback: with its runs.
+  const built = folded3dMesh(model, null, { faceRuns: true });
   if (built.kind !== 'mesh') throw new Error(`${name}: no mesh`);
   return { model, mesh: built.mesh };
 }
@@ -177,6 +178,23 @@ describe('the skins mesh’s faces per run of indices', () => {
     const spatial = { ...mesh, spatial: { planes: [], ranges: [], triangleFaces: [], edgeFaces: [] } };
     expect(folded3dMeshPayload(spatial).payload.faceRuns).toBeUndefined();
   });
+
+  for (const name of NAMES) {
+    it(`are recorded only when asked for, and change nothing else on ${name}`, () => {
+      const { model, mesh } = skinsOf(name);
+      // Edit's window, Pose and the Diagram's capture never tint: they build and send no runs.
+      const built = folded3dMesh(model);
+      if (built.kind !== 'mesh') throw new Error(`${name}: no mesh`);
+      const plain = built.mesh;
+      expect(plain.faceRuns).toBeUndefined();
+      const { payload, transferables } = folded3dMeshPayload(plain);
+      expect(payload.faceRuns).toBeUndefined();
+      expect(transferables).toHaveLength(folded3dMeshPayload(mesh).transferables.length - 2);
+      const { faceRuns, ...rest } = mesh;
+      expect(faceRuns).toBeDefined();
+      expect(plain).toEqual(rest);
+    });
+  }
 });
 
 describe('fills on the skins fallback', () => {

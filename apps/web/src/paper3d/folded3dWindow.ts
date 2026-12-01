@@ -156,7 +156,7 @@ export function folded3dMeshPayload(mesh: Folded3dMesh): {
   const edgeAssignments = mesh.topology.edgeAssignments.slice();
   const auxEnds = mesh.topology.auxEnds?.slice() ?? new Uint8Array(edgeAssignments.length);
   // A skins mesh's faces per run of indices, which its per-face fills split
-  // draws by: a run per slot drawn, small beside the index buffer itself.
+  // draws by, when it was built for fills (Fold's pane): none otherwise.
   const faceRuns = !mesh.spatial && mesh.faceRuns
     ? { start: mesh.faceRuns.start.slice().buffer as ArrayBuffer, face: mesh.faceRuns.face.slice().buffer as ArrayBuffer }
     : undefined;

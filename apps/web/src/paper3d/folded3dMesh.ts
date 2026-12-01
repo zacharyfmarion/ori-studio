@@ -335,7 +335,8 @@ export interface Folded3dMesh {
   /**
    * Which kernel face each stretch of `topology.faceIndices` draws: the skins
    * mesh's per-face fills split its draws by it (`skinsFaceFills.ts`), so a
-   * frame tints the faces a tool names. Absent on a spatial mesh, whose
+   * frame tints the faces a tool names. Only on a skins mesh built for fills
+   * ({@link Folded3dMeshOptions.faceRuns}); absent on a spatial mesh, whose
    * faces are its material ranges.
    */
   faceRuns?: Folded3dFaceRuns;
@@ -512,10 +513,22 @@ interface SlotCrease {
   auxEnds: number;
 }
 
+/** What a skins mesh is built with beyond its geometry. */
+export interface Folded3dMeshOptions {
+  /**
+   * Record {@link Folded3dMesh.faceRuns}, for a surface that tints faces on
+   * the skins mesh (Fold's 3D pane). Off, the mesh carries none, and neither
+   * does its worker payload: a window that never tints builds and sends
+   * nothing for it.
+   */
+  faceRuns?: boolean;
+}
+
 export function folded3dMesh(
   model: OristudioCpFolded3dRenderModel,
   /** The document's aux lines on this figure, as the kernel carried them; none when absent. */
-  aux?: OristudioCpFolded3dAuxLines | null
+  aux?: OristudioCpFolded3dAuxLines | null,
+  options: Folded3dMeshOptions = {}
 ): Folded3dMeshResult {
   const centre = toSimBasis(modelCentroid(model));
   const radius = modelRadius(model);
@@ -715,16 +728,19 @@ export function folded3dMesh(
   const hingePartner: number[] = [];
   const hingeSide: number[] = [];
   const slotIndexStart: number[] = new Array<number>(slotCell.length).fill(0);
-  // Which face each stretch of `faceIndices` draws (`Folded3dFaceRuns`).
+  // Which face each stretch of `faceIndices` draws (`Folded3dFaceRuns`),
+  // when asked for.
+  const recordRuns = options.faceRuns === true;
   const runStart: number[] = [];
   const runFace: number[] = [];
   const appendTriangles = (slot: number): void => {
     const triangles = slotTriangles[slot]!;
-    if (triangles.length === 0) return;
-    const face = slotFace[slot]!;
-    if (runFace[runFace.length - 1] !== face) {
-      runStart.push(faceIndices.length);
-      runFace.push(face);
+    if (recordRuns && triangles.length > 0) {
+      const face = slotFace[slot]!;
+      if (runFace[runFace.length - 1] !== face) {
+        runStart.push(faceIndices.length);
+        runFace.push(face);
+      }
     }
     for (const index of triangles) faceIndices.push(index);
   };
@@ -903,10 +919,9 @@ export function folded3dMesh(
         indexStart: Uint32Array.from(slotIndexStart),
         vertexStart: Uint32Array.from(slotVertexStart),
       },
-      faceRuns: {
-        start: Uint32Array.from([...runStart, faceIndices.length]),
-        face: Int32Array.from(runFace),
-      },
+      ...(recordRuns
+        ? { faceRuns: { start: Uint32Array.from([...runStart, faceIndices.length]), face: Int32Array.from(runFace) } }
+        : {}),
       skins,
       translucent: {
         faceIndexStart: translucentFaceStart,
