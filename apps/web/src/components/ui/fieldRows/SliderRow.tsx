@@ -60,7 +60,9 @@ export interface SliderRowDetent {
  * - `detents`, which a drag snaps to when near (keys still step exactly);
  * - `exact`, which makes the readout a button that opens, in its own place
  *   and size, a field for an exact value: Enter sets it, clamped as a drag is,
- *   and Escape puts the readout back.
+ *   and Escape puts the readout back. Such a row is laid out for its slider:
+ *   the readout just wide enough for its widest value, the label as wide as
+ *   its words, and the slider the rest.
  *
  * Shift with an arrow steps by `bigStep`, and `onEnter` is Enter on the
  * slider itself — a tool's commit, since a slider keeps its keys from the
@@ -211,6 +213,8 @@ export function SliderRow({
       nested={nested}
       divider={divider}
       title={title}
+      // An exact readout is narrow, and its row gives the slider the room the label does not need.
+      className={exact ? styles.exactRow : undefined}
       readout={
         exact ? (
           <ExactReadout
