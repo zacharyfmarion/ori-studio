@@ -6,6 +6,7 @@ import {
   type RenderSettings,
 } from '@treemaker/origami-simulator';
 import type {
+  Folded3dFaceRuns,
   Folded3dHingeGroup,
   Folded3dRange,
   Folded3dSkin,
@@ -24,6 +25,7 @@ import {
   type SpatialFaceFills,
   type SpatialFaceTint,
 } from './spatialFaceFills';
+import { skinsTintRuns, tintedDrawPasses, type SkinsTintRuns } from './skinsFaceFills';
 
 /**
  * A 3D folded figure as something the worker can draw, with no solver behind it.
@@ -74,11 +76,21 @@ export interface Folded3dMeshPayload {
   undetermined: Folded3dRange;
   /** Face opacity for that second pass. */
   undeterminedFaceAlpha: number;
+  /**
+   * A skins mesh's kernel face per run of `faceIndices` (`Folded3dFaceRuns`,
+   * `start` with its end sentinel), which its per-face fills split draws by.
+   * Absent on a spatial mesh.
+   */
+  faceRuns?: { start: ArrayBuffer; face: ArrayBuffer };
 }
 
 export class FoldedMeshSource {
   /** Each material face's tint, or null for none; see {@link setFaceFills}. */
   private faceTints: (SpatialFaceTint | undefined)[] | null = null;
+  /** A skins mesh's tinted stretches, or null for none; see {@link setFaceFills}. */
+  private skinsTints: SkinsTintRuns | null = null;
+  /** A skins mesh's faces per run of indices, read only when fills arrive. */
+  private faceRuns?: Folded3dFaceRuns;
 
   private constructor(
     private readonly core: GlCore,
@@ -152,7 +164,7 @@ export class FoldedMeshSource {
         },
         { sheet: payload.sheet, perspectiveDepth: !!payload.spatial }
       );
-      return new FoldedMeshSource(
+      const source = new FoldedMeshSource(
         core,
         mesh,
         payload.skins,
@@ -166,6 +178,10 @@ export class FoldedMeshSource {
           ? prepareSpatialInkPlan(spatial, spatialPlan, new Uint32Array(payload.edgeIndices), spatialSchedule)
           : undefined
       );
+      if (!spatial && payload.faceRuns) {
+        source.faceRuns = { start: new Uint32Array(payload.faceRuns.start), face: new Int32Array(payload.faceRuns.face) };
+      }
+      return source;
     } catch {
       core.dispose();
       return null;
@@ -189,14 +205,17 @@ export class FoldedMeshSource {
   }
 
   /**
-   * Tint chosen faces in every frame from now on, or none with null. A
-   * spatial mesh's material faces only: a skins mesh draws whole skins, not
-   * faces, so it keeps its paper as it is.
+   * Tint chosen faces in every frame from now on, or none with null: a
+   * spatial mesh's material faces, or the faces a skins mesh draws, by kernel
+   * face (the two number faces alike), its skins split where a fill tints
+   * them (`skinsFaceFills.ts`).
    */
   setFaceFills(fills: SpatialFaceFills | null): void {
-    this.faceTints = this.spatial
-      ? resolveSpatialFaceTints(fills, this.spatial.ranges.length)
-      : null;
+    if (this.spatial) {
+      this.faceTints = resolveSpatialFaceTints(fills, this.spatial.ranges.length);
+      return;
+    }
+    this.skinsTints = skinsTintRuns(this.faceRuns, fills);
   }
 
   /** Draw the figure — see {@link folded3dDrawPasses} for the one-or-two decision. */
@@ -212,15 +231,19 @@ export class FoldedMeshSource {
       );
       return;
     }
-    const passes = folded3dDrawPasses(
-      {
-        skins: this.skins,
-        translucent: this.translucent,
-        undetermined: this.undetermined,
-        undeterminedFaceAlpha: this.undeterminedFaceAlpha,
-      },
-      settings,
-      camera
+    const passes = tintedDrawPasses(
+      folded3dDrawPasses(
+        {
+          skins: this.skins,
+          translucent: this.translucent,
+          undetermined: this.undetermined,
+          undeterminedFaceAlpha: this.undeterminedFaceAlpha,
+        },
+        settings,
+        camera
+      ),
+      // A wireframe paints no paper, so it has nothing to tint.
+      settings.showFaces ? this.skinsTints : null
     );
     for (const pass of passes) {
       this.mesh.render(
@@ -231,6 +254,7 @@ export class FoldedMeshSource {
           clear: pass.clear,
           faceRange: pass.faceRange ?? undefined,
           edgeRange: pass.edgeRange ?? undefined,
+          ...(pass.tint ? { tint: pass.tint } : {}),
         }
       );
     }
@@ -252,6 +276,8 @@ export interface Folded3dDrawPass {
   faceRange: { start: number; count: number } | null;
   /** A run of the creases, in **edges**, or null for all of them. */
   edgeRange: { start: number; count: number } | null;
+  /** The tint its faces are mixed toward (`tintedDrawPasses`); absent draws them as they are. */
+  tint?: SpatialFaceTint;
 }
 
 /**

@@ -135,7 +135,7 @@ pub use pose::{PlaneFrame, Pose, Vec3};
 pub use refusal::{SpatialRefusal, SpatialRefused};
 pub use sides::SideOrder;
 
-pub use scene::{SceneError, SpatialScene};
+pub use scene::{SceneError, SheetCell, SpatialScene};
 
 use edit::Judgement;
 use plane::Table;

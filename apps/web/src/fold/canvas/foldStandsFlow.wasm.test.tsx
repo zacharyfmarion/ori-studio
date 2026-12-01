@@ -339,6 +339,52 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     }
   });
 
+  it('gives back the letter chosen before the pick: after the commit, on Escape, and in another line mode', async () => {
+    // From behind the standing half its valley reads as a mountain: Valley in
+    // hand, the pick takes up Mountain, the letter that keeps it where it stands.
+    const takenUp = async () => {
+      const flow = await openedAt(1, BEHIND);
+      await clickSheet(flow, [0.503, 0.5]);
+      expect(flow.tools.store.getState()).toMatchObject({ tool: 'mountain', chosenLetter: 'valley', lineMode: 'crease' });
+      await reachedPreview(flow);
+      return flow;
+    };
+    const remount = () => {
+      act(() => root.unmount());
+      root = createRoot(host);
+    };
+
+    // The commit: the step stores the crease's own letter; Valley is back in hand.
+    const committing = await takenUp();
+    await setAngle(committing, 45);
+    const committed = await commitPreviewed(session, committing.seen);
+    expect(committed.op).toMatchObject({ line: { via: 'crease' }, angle: 45 });
+    await untilFlow(() => committing.tools.store.getState().picks.length === 0, 'the commit’s clear');
+    expect(committing.tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'crease', picks: [] });
+    expect(committing.tools.store.getState().chosenLetter).toBeUndefined();
+    remount();
+
+    // Escape, through the canvas's own cancel.
+    const escaping = await takenUp();
+    let cancelled = false;
+    await act(async () => {
+      cancelled = escaping.seen.current!.verbs.cancel();
+      await settle();
+    });
+    expect(cancelled).toBe(true);
+    expect(escaping.tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'crease', picks: [] });
+    remount();
+
+    // Another line mode, through the canvas's verb (the rail and the keys call it).
+    const leaving = await takenUp();
+    await act(async () => {
+      leaving.seen.current!.verbs.selectLineMode('axiom-1');
+      await settle();
+    });
+    expect(leaving.tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'axiom-1', picks: [] });
+    expect(leaving.tools.store.getState().chosenLetter).toBeUndefined();
+  });
+
   it('takes the crease a flap stands on when the flap itself is clicked, and nothing on paper with several', async () => {
     const flow = await openedAt(4);
     const seen = flow.seen;

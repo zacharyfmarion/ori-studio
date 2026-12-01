@@ -34,6 +34,28 @@
 //! planes, or two pairs that order one pair of Edit's faces both ways is a
 //! [`GivenOrderError`]: the order does not describe these creases.
 //!
+//! # The sender's cells
+//!
+//! An order may come with the cells it was checked on
+//! ([`Fold3dGivenOrder::cells`]), and the figure then stacks those rather
+//! than tracing its own arrangement ([`given_figure`]). Fold's order holds a
+//! side for every pair of faces whose paper overlaps, but not for paper that
+//! only touches: a strip narrower than Fold's tolerance, which Edit's census
+//! still counts. There Edit's own arrangement (`cell_index`) does not trace,
+//! or traces a cell holding a pair the order leaves out
+//! (`implementation-plans/fold-3d-folds.md`, "Send to Edit", As built), and
+//! the figure would draw with no layer order though the sender had one. The
+//! sender's cells stack every pair they hold.
+//!
+//! A cell is its faces, by witness, and its outline on the unfolded paper of
+//! its first face, in the segments' coordinates: an outline a placement
+//! cannot move, as a witness is one. Edit lifts it through its own placement
+//! of that face into the face's plane. Witnesses of one cell that land in one
+//! of Edit's faces are that face once, as for a pair. A cell naming a witness
+//! that is not there, with no face or fewer than three points, or across two
+//! planes is a [`GivenOrderError`]. An order without cells is drawn on Edit's
+//! own, as every figure kept before them was.
+//!
 //! # What a figure keeps
 //!
 //! The figure keeps the order it was given, so a project file reopened folds
@@ -52,11 +74,19 @@ use serde::{Deserialize, Serialize};
 
 use crate::checks_spatial::dot;
 use crate::folding::HierarchyRelation;
+use crate::folding3d::cells::{Cell, CellIndex};
 use crate::folding3d::order::Fold3dOrdering;
+use crate::folding3d::overlap::signed_area;
 use crate::folding3d::placement::Placement3d;
 use crate::folding3d::planes::PlaneIndex;
+use crate::geometry::Point as PlanePoint;
 
 type Point = [f64; 2];
+
+/// One of the sender's cells (see the module docs): the witnesses of the
+/// faces stacked in it, at least one, and its outline on the unfolded paper
+/// of the first, in the segments' coordinates, at least three points.
+pub type Fold3dGivenCell = (Vec<u32>, Vec<Point>);
 
 /// The most a given order may be, as the compact JSON a figure keeps it in
 /// ([`Fold3dGivenOrder::encoded_len`]): the flat chosen-order record's budget,
@@ -73,6 +103,12 @@ pub struct Fold3dGivenOrder {
     /// `(f, g, s)` over `faces`: `s = 1` when `f` lies on the side `g`'s
     /// front faces, `-1` when it lies on `g`'s back side.
     pub orders: Vec<(u32, u32, i8)>,
+    /// The cells the order was checked on, which the figure stacks in place
+    /// of tracing its own (see the module docs); empty, it traces its own.
+    /// Not written when empty, so an order without cells is the text it
+    /// always was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cells: Vec<Fold3dGivenCell>,
 }
 
 impl Fold3dGivenOrder {
@@ -148,6 +184,13 @@ pub enum GivenOrderError {
     AcrossPlanes { order: usize },
     /// Two orders put one pair of the figure's faces both ways.
     Contradiction { faces: [usize; 2] },
+    /// A cell names a witness that is not there.
+    CellWitness { cell: usize, index: u32 },
+    /// A cell has no face, or an outline of fewer than three points or a
+    /// point that is not a number.
+    CellShape { cell: usize },
+    /// A cell holds faces that lie in two planes.
+    CellAcrossPlanes { cell: usize },
     /// The order is too large for the figure to keep: its compact JSON is
     /// `bytes` long, past `budget` ([`GIVEN_ORDER_MAX_BYTES`]).
     TooLarge { bytes: usize, budget: usize },
@@ -176,6 +219,15 @@ impl std::fmt::Display for GivenOrderError {
                     faces[0], faces[1]
                 )
             }
+            Self::CellWitness { cell, index } => {
+                write!(f, "cell {cell} names witness {index}, which is not given")
+            }
+            Self::CellShape { cell } => {
+                write!(f, "cell {cell} has no face or no outline")
+            }
+            Self::CellAcrossPlanes { cell } => {
+                write!(f, "cell {cell} holds faces in two planes")
+            }
             Self::TooLarge { bytes, budget } => {
                 write!(
                     f,
@@ -197,6 +249,102 @@ pub fn given_ordering(
     given: &Fold3dGivenOrder,
 ) -> Result<Fold3dOrdering, GivenOrderError> {
     let located = locate(placement, &given.faces)?;
+    ordering_of(placement, index, given, &located)
+}
+
+/// The given order as an ordering of `placement`'s faces
+/// ([`given_ordering`]), and its cells as `placement`'s, when it has any
+/// (see the module docs): the cells the figure stacks in place of its own
+/// arrangement. None when the order came without cells.
+pub fn given_figure(
+    placement: &Placement3d,
+    index: &PlaneIndex,
+    given: &Fold3dGivenOrder,
+) -> Result<(Fold3dOrdering, Option<CellIndex>), GivenOrderError> {
+    let located = locate(placement, &given.faces)?;
+    let ordering = ordering_of(placement, index, given, &located)?;
+    if given.cells.is_empty() {
+        return Ok((ordering, None));
+    }
+    let cells = given
+        .cells
+        .iter()
+        .enumerate()
+        .map(|(cell, (faces, ring))| given_cell(placement, index, &located, cell, faces, ring))
+        .collect::<Result<Vec<Cell>, GivenOrderError>>()?;
+    // `render_model` reads the cells alone; the subfaces are the ordering
+    // search's, and no search runs on a given order.
+    let cells = CellIndex {
+        cells,
+        subfaces: Vec::new(),
+        subface_plane: Vec::new(),
+        groups: 0,
+        components: 0,
+        cells_below_bar: 0,
+    };
+    Ok((ordering, Some(cells)))
+}
+
+/// One of the sender's cells as one of `placement`'s: its faces as the
+/// figure's, once each and ascending, and its outline lifted through the
+/// figure's placement of its first face into that face's plane.
+fn given_cell(
+    placement: &Placement3d,
+    index: &PlaneIndex,
+    located: &[usize],
+    cell: usize,
+    witnesses: &[u32],
+    outline: &[Point],
+) -> Result<Cell, GivenOrderError> {
+    let mut faces = witnesses
+        .iter()
+        .map(|&w| {
+            located
+                .get(w as usize)
+                .copied()
+                .ok_or(GivenOrderError::CellWitness { cell, index: w })
+        })
+        .collect::<Result<Vec<usize>, GivenOrderError>>()?;
+    let first = faces.first().copied();
+    let finite = outline.iter().flatten().all(|c| c.is_finite());
+    let (Some(first), true, true) = (first, outline.len() >= 3, finite) else {
+        return Err(GivenOrderError::CellShape { cell });
+    };
+    let plane = index.plane_of[first];
+    if faces.iter().any(|&face| index.plane_of[face] != plane) {
+        return Err(GivenOrderError::CellAcrossPlanes { cell });
+    }
+    faces.sort_unstable();
+    faces.dedup();
+    let frame = &index.planes[plane];
+    let placed = &placement.face_transforms[first];
+    let ring: Vec<PlanePoint> = outline
+        .iter()
+        .map(|&[x, y]| {
+            let p = placed.apply([x, y, 0.0]);
+            let d = [
+                p[0] - frame.origin[0],
+                p[1] - frame.origin[1],
+                p[2] - frame.origin[2],
+            ];
+            PlanePoint::new(dot(d, frame.u), dot(d, frame.v))
+        })
+        .collect();
+    Ok(Cell {
+        plane,
+        area: signed_area(&ring).abs(),
+        ring,
+        faces,
+    })
+}
+
+/// [`given_ordering`] over witnesses already located.
+fn ordering_of(
+    placement: &Placement3d,
+    index: &PlaneIndex,
+    given: &Fold3dGivenOrder,
+    located: &[usize],
+) -> Result<Fold3dOrdering, GivenOrderError> {
     let mut above: BTreeMap<(usize, usize), bool> = BTreeMap::new();
     for (order, &(f, g, sign)) in given.orders.iter().enumerate() {
         let face = |index: u32| {
@@ -372,12 +520,53 @@ mod tests {
     /// carries, byte for byte.
     #[test]
     fn the_encoded_length_is_the_kept_strings() {
-        let order = Fold3dGivenOrder {
+        let mut order = Fold3dGivenOrder {
             faces: vec![[-133.333_333_333_333_34, 0.1], [2.0, 1e-7]],
             orders: vec![(0, 1, 1), (1, 0, -1)],
+            cells: Vec::new(),
         };
         let text = serde_json::to_string(&order).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(order.encoded_len(), text.len());
         assert!(!text.contains(char::is_whitespace), "{text}");
+        // An order without cells is the text it always was; one with them
+        // carries them, and both read back.
+        assert_eq!(
+            text,
+            r#"{"faces":[[-133.33333333333334,0.1],[2.0,1e-7]],"orders":[[0,1,1],[1,0,-1]]}"#
+        );
+        order.cells = vec![(vec![0, 1], vec![[0.0, 0.0], [1.0, 0.0], [0.5, 0.5]])];
+        let with_cells = serde_json::to_string(&order).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(order.encoded_len(), with_cells.len());
+        assert!(
+            with_cells.ends_with(r#""cells":[[[0,1],[[0.0,0.0],[1.0,0.0],[0.5,0.5]]]]}"#),
+            "{with_cells}"
+        );
+        for written in [text, with_cells] {
+            let read: Fold3dGivenOrder =
+                serde_json::from_str(&written).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(serde_json::to_string(&read).ok(), Some(written));
+        }
+    }
+
+    /// Fake placements are not constructable outside the placement module,
+    /// so the cell checks are run on [`given_cell`]'s inputs through a real
+    /// one in `tests/folding3d_given_order.rs`; here, the shape errors name
+    /// their cell before any geometry is read.
+    #[test]
+    fn a_cell_without_faces_or_outline_is_refused_by_its_number() {
+        let errors = [
+            GivenOrderError::CellShape { cell: 2 },
+            GivenOrderError::CellWitness { cell: 0, index: 7 },
+            GivenOrderError::CellAcrossPlanes { cell: 1 },
+        ];
+        let said: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            said,
+            [
+                "cell 2 has no face or no outline",
+                "cell 0 names witness 7, which is not given",
+                "cell 1 holds faces in two planes",
+            ]
+        );
     }
 }

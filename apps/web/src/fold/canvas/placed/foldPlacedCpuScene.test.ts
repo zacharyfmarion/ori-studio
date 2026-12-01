@@ -123,11 +123,24 @@ describe('foldPlacedCpuFaceInks', () => {
     expect(new Set(drawn)).toEqual(new Set(mesh.spatial!.triangleFaces));
   });
 
-  it('lays none with no fills, and none on a skins mesh, which takes none on the GPU either', () => {
+  it('lays none with no fills', () => {
     expect(foldPlacedCpuFaceInks(null, mesh)).toBeUndefined();
+    expect(foldPlacedCpuFaceInks([], mesh)).toBeUndefined();
+  });
+
+  it('lays the fills on a skins mesh’s picture by the kernel faces its pieces name, as the GPU tints its skins', () => {
     const skins = folded3dMesh(render);
     if (skins.kind !== 'mesh') throw new Error('no mesh');
-    expect(foldPlacedCpuFaceInks([{ faces: [0], color: [1, 0, 0], mix: 0.5 }], skins.mesh)).toBeUndefined();
+    expect(foldPlacedCpuFaceInks(null, skins.mesh)).toBeUndefined();
+    const camera = cameraUniforms({ yaw: 0.6, pitch: -0.5, roll: 0.2, zoom: 1.3 }, skins.mesh.center, skins.mesh.radius, 800, 600);
+    const scene = foldPlacedCpuScene(skins.mesh, render, camera, USER_VIEW, DEFAULT_PAPER_STYLE);
+    const drawn = [...new Set(scene.items.flatMap((item) => (item.kind === 'face' ? [item.face] : [])))];
+    // The picture's pieces name render-model faces, the faces the fills name.
+    expect(drawn.every((face) => face >= 0 && face < render.face_count)).toBe(true);
+    const named = drawn.slice(0, 2);
+    const inks = foldPlacedCpuFaceInks([{ faces: named, color: [1, 0, 0], mix: 0.5 }], skins.mesh)!;
+    expect([...inks.keys()].sort((a, b) => a - b)).toEqual([...named].sort((a, b) => a - b));
+    expect(inks.get(named[0]!)!.tint).toEqual([1, 0, 0, 0.5]);
   });
 });
 

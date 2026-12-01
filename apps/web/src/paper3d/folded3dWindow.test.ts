@@ -304,7 +304,9 @@ describe('handing a mesh to the worker', () => {
     const { payload, transferables } = folded3dMeshPayload(mesh);
     expect(payload.faceIndices).not.toBe(mesh.topology.faceIndices.buffer);
     expect(payload.auxEnds).not.toBe(mesh.topology.auxEnds!.buffer);
+    // The five buffers; a window that never tints builds no faces per run of indices, and sends none.
     expect(transferables).toHaveLength(5);
+    expect(payload.faceRuns).toBeUndefined();
     // Same contents, different buffer.
     expect([...new Uint32Array(payload.faceIndices)]).toEqual([...mesh.topology.faceIndices]);
     expect([...new Uint8Array(payload.auxEnds)]).toEqual([...mesh.topology.auxEnds!]);

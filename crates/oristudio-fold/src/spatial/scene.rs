@@ -40,6 +40,8 @@
 //! trace, a cell holding the strip would have no stack, and the 3D paper core
 //! draws no model with an undetermined cell. So a flat state read in 3D has
 //! exactly its flat scene's cells, stacked as the flat scene stacks them.
+//! For the same reason Send to Edit hands these cells to Edit's figure, each
+//! on the unfolded sheet ([`SpatialState::sheet_cells`]).
 
 use oristudio_cp::folding::HierarchyRelation;
 use oristudio_cp::folding3d::aux_lines::{Folded3dAuxLines, folded3d_aux_lines};
@@ -60,6 +62,7 @@ use crate::pattern::{EdgeId, FaceId};
 use crate::scene::FoldScene;
 
 use super::edit::Judgement;
+use super::plane::PlaneView;
 use super::pose::{Pose, Vec3, dot, sub};
 use super::{Derived, SpatialParts, SpatialState};
 
@@ -350,40 +353,28 @@ fn cells(
     }
     let back = motion.inverse();
     let mut out = Vec::new();
-    for (p, (view, plane)) in derived.planes.iter().zip(&index.planes).enumerate() {
+    for (p, view, faces, ring) in sealed_cells(derived) {
+        let plane = &index.planes[p];
         let frame = view.frame();
-        let overlay = view.problem().overlay();
-        let corners = view
-            .folded_view()
-            .faces()
+        let ring: Vec<KernelPoint> = ring
             .iter()
-            .flat_map(|face| face.polygon.iter().copied());
-        let sealed = conforming(
-            corners,
-            overlay.cells().iter().map(|cell| cell.polygon.as_slice()),
-        );
-        for (cell, ring) in overlay.cells().iter().zip(sealed) {
-            let ring: Vec<KernelPoint> = ring
-                .iter()
-                .map(|&q| {
-                    let raw = back.apply(kernel.apply(frame.to_3d(q)));
-                    let d = sub(raw, plane.origin);
-                    KernelPoint::new(dot(d, plane.u), dot(d, plane.v))
-                })
-                .collect();
-            let mut faces = cell
-                .faces
-                .iter()
-                .map(|&id| edit_face(id))
-                .collect::<Result<Vec<usize>, SceneError>>()?;
-            faces.sort_unstable();
-            out.push(Cell {
-                plane: p,
-                area: signed_area(&ring).abs(),
-                ring,
-                faces,
-            });
-        }
+            .map(|&q| {
+                let raw = back.apply(kernel.apply(frame.to_3d(q)));
+                let d = sub(raw, plane.origin);
+                KernelPoint::new(dot(d, plane.u), dot(d, plane.v))
+            })
+            .collect();
+        let mut faces = faces
+            .iter()
+            .map(|&id| edit_face(id))
+            .collect::<Result<Vec<usize>, SceneError>>()?;
+        faces.sort_unstable();
+        out.push(Cell {
+            plane: p,
+            area: signed_area(&ring).abs(),
+            ring,
+            faces,
+        });
     }
     // `render_model` reads the cells alone; the subfaces are the ordering
     // search's, and no search runs here.
@@ -395,6 +386,74 @@ fn cells(
         components: 0,
         cells_below_bar: 0,
     })
+}
+
+/// Each plane view's overlay cells, sealed into one arrangement as the flat
+/// scene seals its subfaces (see the module docs): per cell, its plane's
+/// index, the view, the faces covering it (ascending, its owner first) and
+/// its sealed ring in the plane's frame.
+fn sealed_cells(derived: &Derived) -> Vec<(usize, &PlaneView, &[FaceId], Vec<Point>)> {
+    let mut out = Vec::new();
+    for (p, view) in derived.planes.iter().enumerate() {
+        let overlay = view.problem().overlay();
+        let corners = view
+            .folded_view()
+            .faces()
+            .iter()
+            .flat_map(|face| face.polygon.iter().copied());
+        let sealed = conforming(
+            corners,
+            overlay.cells().iter().map(|cell| cell.polygon.as_slice()),
+        );
+        for (cell, ring) in overlay.cells().iter().zip(sealed) {
+            out.push((p, view, cell.faces.as_slice(), ring));
+        }
+    }
+    out
+}
+
+/// One of a 3D state's cells on the unfolded sheet ([`SpatialState::sheet_cells`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SheetCell {
+    /// The faces covering it, ascending.
+    pub faces: Vec<FaceId>,
+    /// Its outline on the sheet, pulled back through the first face's
+    /// isometry in its plane, in sheet coordinates.
+    pub ring: Vec<Point>,
+}
+
+impl SpatialState {
+    /// The cells the state's scene stacks (see the module docs, "The cells"),
+    /// each on the unfolded sheet: Send to Edit hands them to Edit's figure,
+    /// which stacks them in place of tracing its own arrangement, where paper
+    /// that only touches leaves a cell unordered
+    /// (`crate::spatial_send_order`; `oristudio_cp::folding3d::given`). An
+    /// outline is the cell as its first face's paper holds it, so it reads
+    /// the same however Edit places the send.
+    pub fn sheet_cells(&self) -> Result<Vec<SheetCell>, SceneError> {
+        sealed_cells(&self.derived)
+            .into_iter()
+            .map(|(_, view, faces, ring)| {
+                let &first = faces.first().ok_or(SceneError::Mismatch {
+                    detail: "a cell is covered by no face",
+                })?;
+                let position = self
+                    .parts
+                    .face_position(first)
+                    .ok_or(SceneError::UnknownFace { face: first })?;
+                let to_sheet = view
+                    .isometry(position)
+                    .ok_or(SceneError::Mismatch {
+                        detail: "a cell's face is not its plane's",
+                    })?
+                    .inverse();
+                Ok(SheetCell {
+                    faces: faces.to_vec(),
+                    ring: ring.iter().map(|&q| to_sheet.apply(q)).collect(),
+                })
+            })
+            .collect()
+    }
 }
 
 /// Flat `[x, y, z, …]` points moved by `motion`.

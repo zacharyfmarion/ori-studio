@@ -8,10 +8,11 @@
  * - **Which creases.** The lines the merge added: the ones after
  *   `addedFrom` (`lastOristudioCpImportAddPlacement`), read straight after
  *   the merge.
- * - **Where the order lies.** Its witnesses are in the sent text's
- *   coordinates. The merge moves the creases by a translation (beside what
- *   the canvas holds, or centred on a blank one), so each witness is moved
- *   by the same one: the added lines' box against the text's.
+ * - **Where the order lies.** Its witnesses, and its cells' outlines (the
+ *   cells Fold checked its order on, which the figure stacks), are in the
+ *   sent text's coordinates. The merge moves the creases by a translation
+ *   (beside what the canvas holds, or centred on a blank one), so each is
+ *   moved by the same one: the added lines' box against the text's.
  * - **One entry of its own,** "Fold model", after the merge's.
  *
  * Edit's export blocks for a pattern with creases short of flat apply as to
@@ -34,9 +35,9 @@ export interface SentFoldedFigure {
 }
 
 /**
- * `order` with every witness moved as the merge moved the creases: by the
- * translation that takes the sent lines' box (`sent`) to the added lines'
- * (`placed`).
+ * `order` with every witness, and every cell's outline, moved as the merge
+ * moved the creases: by the translation that takes the sent lines' box
+ * (`sent`) to the added lines' (`placed`).
  */
 export function placedSentOrder(
   order: OristudioCpFold3dGivenOrder,
@@ -45,9 +46,11 @@ export function placedSentOrder(
 ): OristudioCpFold3dGivenOrder {
   const dx = placed.minX - sent[0];
   const dy = placed.minY - sent[1];
+  const moved = ([x, y]: [number, number]): [number, number] => [x + dx, y + dy];
   return {
-    faces: order.faces.map(([x, y]) => [x + dx, y + dy]),
+    faces: order.faces.map(moved),
     orders: order.orders.map(([f, g, s]) => [f, g, s]),
+    ...(order.cells ? { cells: order.cells.map(([faces, ring]) => [[...faces], ring.map(moved)]) } : {}),
   };
 }
 

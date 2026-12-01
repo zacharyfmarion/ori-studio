@@ -10,8 +10,10 @@
  * laid over an earlier one where they share a face — the flap under the
  * pointer over the moving set.
  *
- * Faces are the mesh's material faces, the index of `SpatialMeshOrder.ranges`.
- * A skins mesh (no `spatial`) has no per-face draws and takes no fills.
+ * Faces are the mesh's material faces, the index of `SpatialMeshOrder.ranges`,
+ * which are the render model's faces. A skins mesh (no `spatial`) takes the
+ * same fills by the same faces, splitting its skins' draws where they tint
+ * (`skinsFaceFills.ts`).
  */
 
 export interface SpatialFaceFill {

@@ -72,8 +72,9 @@ export interface Folded3dMeshRuntime {
   /** Change colours or style and redraw. */
   setRenderSettings: (settings: RenderSettings) => void;
   /**
-   * Tint the mesh's material faces from the next frame on (`SpatialFaceFills`:
-   * a tool's moving set, paper a fold refuses), or none with null. Sent once
+   * Tint the mesh's faces from the next frame on (`SpatialFaceFills`: a
+   * tool's moving set, paper a fold refuses; the material faces of a spatial
+   * mesh, a skins mesh's by the same kernel faces), or none with null. Sent once
    * per change, not with every camera; kept across a reload. The faces are
    * the current mesh's, so set them with the mesh they name.
    */

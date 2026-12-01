@@ -74,7 +74,10 @@ pub use constraints::{
     Coupling, Fold3dConstraints, Fold3dCrossing, Fold3dSeed, Interleaving, SeedKind,
     build_constraints, initial_hierarchy_3d, interleavings,
 };
-pub use given::{Fold3dGivenOrder, GIVEN_ORDER_MAX_BYTES, GivenOrderError, given_ordering};
+pub use given::{
+    Fold3dGivenCell, Fold3dGivenOrder, GIVEN_ORDER_MAX_BYTES, GivenOrderError, given_figure,
+    given_ordering,
+};
 pub use model::{
     FOLDED_3D_CELL_ATTR_STRIDE, FOLDED_3D_EDGE_ATTR_STRIDE, FOLDED_3D_FACE_ATTR_STRIDE,
     FOLDED_3D_PLANE_FRAME_STRIDE, Folded3dRenderModel, RenderModelError,

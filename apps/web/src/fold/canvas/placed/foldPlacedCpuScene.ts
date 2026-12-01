@@ -27,6 +27,7 @@ import type { PaperItem, PaperScene, ScenePoint } from '../../../lib/paper/paper
 import type { PaperStyle } from '../../../lib/paper/paperStyle';
 import { folded3dPaperScene } from '../../../paper3d/folded3dScene';
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
+import { skinsFaceCount } from '../../../paper3d/skinsFaceFills';
 import { resolveSpatialFaceTints, type SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 
 /**
@@ -137,19 +138,19 @@ export function sameFoldPlacedCpuPicture(a: FoldPlacedCpuInputs | null, b: FoldP
 /**
  * The 3D layer's face fills (`setFaceFills` on the GPU path: paper of other
  * planes than the picks' dimmed, a refusal's faces inked) as the painter's
- * per-face overrides on the main-thread picture. The scene's faces are the
- * mesh's material faces (`PaperFaceItem.face`), the faces the fills name, and
- * the painter mixes a face's lit paper toward its tint as the GPU does, so each
- * face takes its fills' composite (`resolveSpatialFaceTints`). None on a skins
- * mesh, whose scene's faces are the kernel's and which takes no fills on the
- * GPU either.
+ * per-face overrides on the main-thread picture. The scene's faces
+ * (`PaperFaceItem.face`) are the faces the fills name: the material mesh's
+ * faces, or on a skins mesh the kernel faces its slots draw, which are the
+ * same render-model faces. The painter mixes a face's lit paper toward its
+ * tint as the GPU does, so each face takes its fills' composite
+ * (`resolveSpatialFaceTints`).
  */
 export function foldPlacedCpuFaceInks(
   fills: SpatialFaceFills | null,
   mesh: Folded3dMesh
 ): ReadonlyMap<number, FoldedFaceInk> | undefined {
-  if (!mesh.spatial) return undefined;
-  const tints = resolveSpatialFaceTints(fills, mesh.spatial.ranges.length);
+  if (!fills?.length) return undefined;
+  const tints = resolveSpatialFaceTints(fills, mesh.spatial ? mesh.spatial.ranges.length : skinsFaceCount(mesh.slots.face));
   if (!tints) return undefined;
   const faces = new Map<number, FoldedFaceInk>();
   tints.forEach((tint, face) => {

@@ -64,7 +64,7 @@
 
 use std::collections::BTreeMap;
 
-use oristudio_cp::folding3d::Fold3dGivenOrder;
+use oristudio_cp::folding3d::{Fold3dGivenOrder, GIVEN_ORDER_MAX_BYTES};
 use oristudio_cp::geometry::{
     FoldDirection, FoldMagnitude, LineColor, LineSegment, Point as KernelPoint,
 };
@@ -74,7 +74,7 @@ use oristudio_geometry::{Frame, convex};
 use crate::crease_marks::CreaseMark;
 use crate::pattern::{Crease, CreaseKind, EdgeId, FaceId, Letter, VertexId};
 use crate::sheet::Sheet;
-use crate::spatial::{FoldAngle, SpatialParts};
+use crate::spatial::{FoldAngle, SpatialParts, SpatialState};
 use crate::state::State;
 
 type Point = [f64; 2];
@@ -249,9 +249,20 @@ fn cp_model(
 /// [`spatial_cp_to_model`] places the creases, so a witness lies inside the
 /// face Edit traces from them. A side belongs to the paper, so the triples
 /// read the same against any placement Edit makes of the send
-/// (`oristudio_cp::folding3d::given`). Faces are named in the order the pairs
-/// first name them; none when a pair names a face the state does not hold.
-pub fn spatial_send_order(parts: &SpatialParts) -> Option<Fold3dGivenOrder> {
+/// (`oristudio_cp::folding3d::given`).
+///
+/// With them go the state's own cells ([`SpatialState::sheet_cells`]), each
+/// outline on the sheet placed as the creases are, which Edit's figure
+/// stacks in place of tracing its own: where paper only touches, Edit's own
+/// arrangement can leave a cell with no order though the pair was sent.
+/// Cells that would take the order past what a figure keeps are left out
+/// ([`within_budget`]), and so are cells the state cannot give
+/// ([`without_cells`]): Edit's figure then traces its own, as every send did
+/// before cells went with it. Faces are named in the order the pairs first
+/// name them, then the cells; none when a pair names a face the state does
+/// not hold.
+pub fn spatial_send_order(state: &SpatialState) -> Option<Fold3dGivenOrder> {
+    let parts = state.parts();
     let frame = KernelFrame::of(&parts.sheet);
     let witness = |id: FaceId| -> Option<Point> {
         let face = parts.faces.get(parts.face_position(id)?)?;
@@ -278,7 +289,78 @@ pub fn spatial_send_order(parts: &SpatialParts) -> Option<Fold3dGivenOrder> {
         let sign = if lo_on_hi_front { 1 } else { -1 };
         orders.push((index(pair.lo())?, index(pair.hi())?, sign));
     }
-    Some(Fold3dGivenOrder { faces, orders })
+    let cells = state.sheet_cells().ok().and_then(|cells| {
+        cells
+            .iter()
+            .map(|cell| {
+                let named = cell
+                    .faces
+                    .iter()
+                    .map(|&id| index(id))
+                    .collect::<Option<Vec<u32>>>()?;
+                let ring = cell.ring.iter().map(|&p| frame.to_model(p)).collect();
+                Some((named, ring))
+            })
+            .collect::<Option<Vec<_>>>()
+    });
+    let order = Fold3dGivenOrder {
+        faces,
+        orders,
+        cells: Vec::new(),
+    };
+    Some(match cells {
+        Some(cells) => within_budget(Fold3dGivenOrder { cells, ..order }),
+        // A cell the state cannot give leaves the pairs as they were.
+        None => without_cells(order),
+    })
+}
+
+/// The widest an `f64` is written in an order's text: `ryu`'s 24 bytes, a
+/// sign, seventeen digits, a point and a three-digit negative exponent.
+const WIDEST: f64 = -f64::MIN_POSITIVE;
+
+/// The most `order`'s text can be wherever Edit's import moves it, which
+/// adds an offset to every coordinate: its text with each coordinate at its
+/// widest ([`WIDEST`]), the length Edit measures against its budget being
+/// that of the moved order.
+fn widest_len(order: &Fold3dGivenOrder) -> usize {
+    let widest = |points: &[Point]| vec![[WIDEST; 2]; points.len()];
+    Fold3dGivenOrder {
+        faces: widest(&order.faces),
+        orders: order.orders.clone(),
+        cells: order
+            .cells
+            .iter()
+            .map(|(faces, ring)| (faces.clone(), widest(ring)))
+            .collect(),
+    }
+    .encoded_len()
+}
+
+/// `order`, or the same without its cells when they could take it past what
+/// a figure keeps ([`GIVEN_ORDER_MAX_BYTES`]) wherever Edit's import puts it
+/// ([`widest_len`]): Edit's figure then traces its own arrangement, as every
+/// send did before cells went with it, rather than being refused as too
+/// large to save.
+fn within_budget(order: Fold3dGivenOrder) -> Fold3dGivenOrder {
+    if order.cells.is_empty() || widest_len(&order) <= GIVEN_ORDER_MAX_BYTES {
+        return order;
+    }
+    without_cells(order)
+}
+
+/// `order` without its cells, and without the witnesses only they named,
+/// which are named after the pairs'.
+fn without_cells(mut order: Fold3dGivenOrder) -> Fold3dGivenOrder {
+    let paired = order
+        .orders
+        .iter()
+        .map(|&(f, g, _)| f.max(g) as usize + 1)
+        .max()
+        .unwrap_or(0);
+    order.cells.clear();
+    order.faces.truncate(paired);
+    order
 }
 
 /// What a crease mark is in Edit: the auxiliary line Edit's "precreases as
@@ -376,6 +458,72 @@ mod tests {
             .into_iter()
             .map(|s| s.unwrap_or_else(|e| panic!("{e}")))
             .collect()
+    }
+
+    /// Cells that take a send's order past what a figure keeps go without
+    /// it, with the witnesses only they named: Edit's figure traces its own
+    /// arrangement rather than being refused. Within it, the order is kept
+    /// whole.
+    #[test]
+    fn cells_past_the_budget_are_left_out_of_the_send() {
+        let pairs = Fold3dGivenOrder {
+            faces: vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]],
+            orders: vec![(0, 2, 1), (1, 0, -1)],
+            cells: Vec::new(),
+        };
+        let small = Fold3dGivenOrder {
+            faces: [pairs.faces.clone(), vec![[3.0, 0.0]]].concat(),
+            cells: vec![(vec![0, 3], vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]])],
+            ..pairs.clone()
+        };
+        assert_eq!(within_budget(small.clone()), small);
+        let ring: Vec<[f64; 2]> = (0..60_000)
+            .map(|k| [f64::from(k) / 7.0, -f64::from(k) / 3.0])
+            .collect();
+        let large = Fold3dGivenOrder {
+            cells: vec![(vec![0, 3], ring)],
+            ..small
+        };
+        assert!(large.encoded_len() > GIVEN_ORDER_MAX_BYTES);
+        assert_eq!(within_budget(large), pairs);
+    }
+
+    /// Edit measures the budget on the order its import moved, and a moved
+    /// coordinate can be written longer than Fold wrote it: an order whose
+    /// text fits as sent but would not fit moved goes without its cells,
+    /// so Edit never refuses a send it was handed as too large.
+    #[test]
+    fn cells_that_fit_only_unmoved_are_left_out_of_the_send() {
+        assert_eq!(
+            serde_json::to_string(&WIDEST).map(|s| s.len()).ok(),
+            Some(24)
+        );
+        let pairs = Fold3dGivenOrder {
+            faces: vec![[0.0, 0.0], [1.0, 0.0]],
+            orders: vec![(0, 1, 1)],
+            cells: Vec::new(),
+        };
+        // Short coordinates: "[k.0,0.0]".
+        let ring: Vec<[f64; 2]> = (0..60_000).map(|k| [f64::from(k % 10), 0.0]).collect();
+        let order = Fold3dGivenOrder {
+            cells: vec![(vec![0, 1], ring)],
+            ..pairs.clone()
+        };
+        assert!(order.encoded_len() <= GIVEN_ORDER_MAX_BYTES);
+        // Where an import puts it, the same order is past the budget.
+        let moved = |p: &[f64; 2]| [p[0] + 650.123_456_789, p[1] - 37.987_654_321];
+        let placed = Fold3dGivenOrder {
+            faces: order.faces.iter().map(moved).collect(),
+            orders: order.orders.clone(),
+            cells: order
+                .cells
+                .iter()
+                .map(|(faces, ring)| (faces.clone(), ring.iter().map(moved).collect()))
+                .collect(),
+        };
+        assert!(placed.encoded_len() > GIVEN_ORDER_MAX_BYTES);
+        assert!(widest_len(&order) >= placed.encoded_len());
+        assert_eq!(within_budget(order), pairs);
     }
 
     #[test]
