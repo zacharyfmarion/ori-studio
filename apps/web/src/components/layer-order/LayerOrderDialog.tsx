@@ -65,7 +65,7 @@ export function LayerOrderDialog({ opening }: { opening: LayerOrderDialogOpening
           phonePane={phonePane}
           request={request}
           letters={letters}
-          view={dialog.view}
+          view={dialog.panesView}
           marks={dialog.marks}
           stacks={dialog.stacks}
           hold={dialog.hold}

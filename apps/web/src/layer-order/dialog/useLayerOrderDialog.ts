@@ -41,7 +41,7 @@ import type { LayerFace } from '../engine/faceIndex';
 import { isLayerOrderLoadFailure } from '../engine/layerOrderLoadFailure';
 import { isLayerOrderEngineLost } from '../engine/layerOrderRuntime';
 import type { LayerSidesStacks } from '../model/layerOrderEngineFacts';
-import { holdControls, type LayerHoldControls } from '../model/layerOrderHold';
+import { heldTurnedOver, holdControls, type LayerHoldControls } from '../model/layerOrderHold';
 import { currentStepBy, initLayerOrderDialog, layerOrderReducer } from '../model/layerOrderReducer';
 import { listControls } from '../model/layerOrderSelectors';
 import type { LayerOrderAction, LayerOrderDialogState } from '../model/layerOrderState';
@@ -55,6 +55,7 @@ import {
   layerOrderHeldMark,
   layerOrderPanesStacks,
   layerOrderPanesView,
+  layerOrderView,
 } from './layerOrderPaneBinding';
 import type { LayerOrderSession, LayerOrderSessionStatus } from './useLayerOrderSession';
 import type { LayerOrderSettle } from './useLayerOrderSettle';
@@ -94,8 +95,11 @@ export interface LayerOrderDialogBinding {
   readonly escape: () => void;
   /** The notice's Try again or Keep trying. */
   readonly retry: () => void;
+  /** The view, as the title row's tools read it and change it through {@link setView}. */
   readonly view: LayerPanesView;
   readonly setView: (view: LayerPanesView) => void;
+  /** What the panes draw: {@link view}, or while the Hold still pin previews a face, the figure held by it. */
+  readonly panesView: LayerPanesView;
   readonly marks: LayerFaceMarks;
   readonly stacks: LayerSidesStacks | null;
   /** The Hold still pin on the crease pattern pane's bar (pressed, and whether it can be); null when the host offers none. */
@@ -383,9 +387,11 @@ export function useLayerOrderDialog(
   const [noticeLit, setNoticeLit] = useState(false);
   const marks = useMemo(() => layerOrderFaceMarks(state, noticeLit), [state, noticeLit]);
   const stacks = useMemo(() => layerOrderPanesStacks(state), [state]);
-  // Rebuilt only when what it shows changes: the title row's tools are memoised past a hover.
+  // Rebuilt only when what it shows changes: the title row's tools are memoised past a hover, a preview's too.
   const { view: modelView, hold: modelHold, figure, hostTurn } = state;
-  const view = useMemo(
+  const turnedOver = heldTurnedOver(state);
+  const view = useMemo(() => layerOrderView(modelView, turnedOver), [modelView, turnedOver]);
+  const panesView = useMemo(
     () => layerOrderPanesView({ view: modelView, hold: modelHold, figure, hostTurn }),
     [modelView, modelHold, figure, hostTurn]
   );
@@ -401,6 +407,7 @@ export function useLayerOrderDialog(
     retry,
     view,
     setView,
+    panesView,
     marks,
     stacks,
     hold: holdControls(state),

@@ -26,27 +26,39 @@ import type { LayerFace } from '../engine/faceIndex';
 import type { LayerSidesStacks } from '../model/layerOrderEngineFacts';
 import { holdPickable, holdPoseOf, holdView, type LayerHoldReads } from '../model/layerOrderHold';
 import { displayedStacks, openNotice, openSpotsOf, paneMarks } from '../model/layerOrderSelectors';
-import type { LayerOrderDialogState } from '../model/layerOrderState';
+import type { LayerOrderDialogState, LayerView } from '../model/layerOrderState';
 import { NO_FACE_MARKS, type LayerFaceMarks, type LayerPaneHeld, type LayerPanesView } from '../panes/layerPaneMarks';
 
 const NO_FACES: readonly LayerFace[] = [];
 const NO_SPOTS = { front: [], back: [] } as const;
 
-/**
- * The panes' view: the model's side, X-ray and turn, and its Undecided
- * switch; while the pin previews a face, the figure held by it. With whether
- * its sides read the other way round, the face held showing its front from
- * the session's back.
- */
-export function layerOrderPanesView(state: LayerHoldReads): LayerPanesView {
-  const view = holdView(state);
+/** A model view in the panes' terms, with whether its sides read the other way round. */
+function panesViewOf(view: LayerView, turnedOver: boolean): LayerPanesView {
   return {
     side: view.side,
     xray: view.xray,
     undecided: view.openSpots,
     turnDeg: view.turnDeg,
-    ...(view.turnedOver ? { turnedOver: true } : {}),
+    ...(turnedOver ? { turnedOver: true } : {}),
   };
+}
+
+/**
+ * The view as the title row's tools read and change it: the model's side,
+ * X-ray and turn, and its Undecided switch, its sides read from the held
+ * face's front. Never a preview, which is the pointer's, not the view's.
+ */
+export function layerOrderView(view: LayerView, turnedOver: boolean): LayerPanesView {
+  return panesViewOf(view, turnedOver);
+}
+
+/**
+ * The view the panes draw: the model's, or while the pin previews a face,
+ * the figure held by it.
+ */
+export function layerOrderPanesView(state: LayerHoldReads): LayerPanesView {
+  const view = holdView(state);
+  return panesViewOf(view, view.turnedOver);
 }
 
 /** The face the crease pattern dots, held still, and its spot; null when the host offers no pin. */
