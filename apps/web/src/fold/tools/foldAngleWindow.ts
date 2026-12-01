@@ -35,11 +35,13 @@ export interface FoldAngleWindowView {
     above: FoldAngleBlocker | null;
   } | null;
   /**
-   * A fold that stands on a 3D state, changed along its hinge alone
-   * (`FoldAnglePreview.hinge`): no moving side or layers to choose, and
-   * nothing to commit while `unchanged`. Absent for any other fold.
+   * A fold along a crease of a 3D state (`FoldAnglePreview.hinge`): nothing
+   * to commit while `unchanged`, the row at the angle the crease stands at;
+   * `made` when the crease is folded already, flat or standing, so the
+   * angle is what is set first and Precrease has nothing to make. The side
+   * and the layers are chosen as along a line. Absent for any other fold.
    */
-  hinge?: { unchanged: boolean };
+  hinge?: { unchanged: boolean; made: boolean };
 }
 
 /** A value the Fold angle snaps to, with what its tick says on hover, and whether it is the touch angle. */

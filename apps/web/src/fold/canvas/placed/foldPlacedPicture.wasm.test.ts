@@ -48,7 +48,15 @@ function shown(picture: PaperScene) {
 
 /** The raised half folded flat onto the table half, then opened back to 90°: the fixture's state, by another path. */
 const FLAT_FIRST: FoldPlainOp = { ...RAISE, angle: 180 };
-const OPEN_TO_90: FoldPlainOp = { kind: 'valley', line: { via: 'crease', at: [0.5, 0.5] }, moving: [0.75, 0.5], seed: { scope: 'all' }, landing: { kind: 'outer' }, angle: 90, on: [0.75, 0.5] };
+const OPEN_TO_90: FoldPlainOp = {
+  kind: 'valley',
+  line: { via: 'crease', at: [0.5, 0.5] },
+  moving: [0.75, 0.5],
+  seed: { scope: 'flaps', at: [[0.75, 0.5]] },
+  landing: { kind: 'outer' },
+  angle: 90,
+  on: [0.75, 0.5],
+};
 
 describe.skipIf(!available)('a 3D state’s card (plan §4, D8)', () => {
   it('is the 3D paper core’s picture of the state, an SVG fitted to the figure', async () => {

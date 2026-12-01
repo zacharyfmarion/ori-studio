@@ -315,8 +315,8 @@ describe('the Fold canvas’s commit', () => {
     expect(queuedCommit('in', { ...shown, step: null, landing: false }, false, 'in')).toBe('wait');
     // A fold that stands left at the angle it stands at has nothing to commit, then or later.
     const stands = { value: 90, along: 'bend' as const, reach: null, asking: false };
-    expect(queuedCommit('in', { ...shown, step: null, landing: false, angle: { ...stands, hinge: { unchanged: true } } }, false, 'in')).toBe('drop');
-    expect(queuedCommit('in', { ...shown, step: null, landing: false, angle: { ...stands, hinge: { unchanged: false } } }, false, 'in')).toBe('wait');
+    expect(queuedCommit('in', { ...shown, step: null, landing: false, angle: { ...stands, hinge: { unchanged: true, made: true } } }, false, 'in')).toBe('drop');
+    expect(queuedCommit('in', { ...shown, step: null, landing: false, angle: { ...stands, hinge: { unchanged: false, made: true } } }, false, 'in')).toBe('wait');
   });
 
   /** The reverse tool with a free line located (after mount, which starts the tools over). */

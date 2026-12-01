@@ -12,6 +12,8 @@
  * - **A crease clicked** turns the flap it hinges alone
  *   ({@link foldCreaseFlapSide}), whichever side of it the pointer was on:
  *   the side clicked only where both sides, or neither, are such flaps.
+ *   Swap picks it from its other side ({@link foldCreaseOtherSidePick}),
+ *   whose paper lies in another plane.
  * - **The letter** that keeps a crease that stands where it stands, as the
  *   eye sees it on the pick's face ({@link foldStandingLetter}): the tools
  *   take it up with the first pick, so the Fold angle row starts at the
@@ -108,7 +110,48 @@ export function foldCreaseFlapPick(
   const placed = pick.placed;
   if (!placed || placed.face === undefined || pick.creaseMark) return pick;
   const side = foldCreaseFlapSide(scene, pick.edge, placed.face);
-  if (!side) return pick;
+  return (side && pickOnSide(picking, pane, pick, side)) ?? pick;
+}
+
+/**
+ * The crease that stands which `pick` took as the fold's own, picked from
+ * its other side (Swap; plan, "Swap and Layers along a crease"): the paper
+ * across it lies in another plane, so the fold is read there and turns that
+ * side — the base under a raised flap, say — instead of the side clicked.
+ * Null for a pick of no crease that stands, and when the other side's plane
+ * has no index yet.
+ */
+export function foldCreaseOtherSidePick(
+  scene: FoldPlacedScene,
+  picking: Pick<FoldPlacedPicking, 'map' | 'index'>,
+  pane: FoldPaneId,
+  pick: FoldPick
+): FoldSegmentPick | null {
+  if (pick.kind !== 'segment' || pick.creaseMark || !pick.placed || pick.placed.face === undefined) return null;
+  if (!foldOpenCreaseAngles(scene.spatial).has(pick.edge)) return null;
+  const ends = hingeFaces(scene, pick.edge);
+  if (!ends) return null;
+  const [a, b] = ends.map((face) => ({ face, ...planeFlap(scene, face, pick.edge) }));
+  if (!a || !b || a.faces.has(b.face)) return null;
+  const clicked = pick.placed.face;
+  const other = a.faces.has(clicked) ? b : b.faces.has(clicked) ? a : null;
+  return other ? pickOnSide(picking, pane, pick, other) : null;
+}
+
+/**
+ * The crease `pick` took, as the side of it `side` offers it on `pane`
+ * ({@link foldCreaseFlapPick}, {@link foldCreaseOtherSidePick}): that side's
+ * plane's segment of it, stamped with that side's face beside the point
+ * clicked. Null when that plane's index is not in yet.
+ */
+function pickOnSide(
+  picking: Pick<FoldPlacedPicking, 'map' | 'index'>,
+  pane: FoldPaneId,
+  pick: FoldSegmentPick,
+  side: { face: number; faces: ReadonlySet<number> }
+): FoldSegmentPick | null {
+  const placed = pick.placed;
+  if (!placed) return null;
   const { map } = picking;
   // Beside the point clicked, along the crease: the side's face there.
   const near = alongSegment(pick.sheet, placed.on);
@@ -119,7 +162,7 @@ export function foldCreaseFlapPick(
     plane === placed.plane
       ? pick
       : (pane === 'folded' ? index?.folded : index?.creasePattern)?.segments.find((each) => each.edge === pick.edge && !each.creaseMark);
-  if (!segment) return pick;
+  if (!segment) return null;
   return { ...segment, placed: { ...placed, plane, on: map.inside(face, near), seen: map.seen(face), face } };
 }
 

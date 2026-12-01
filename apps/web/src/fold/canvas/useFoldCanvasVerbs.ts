@@ -56,6 +56,7 @@ import {
   foldToolInput,
   foldToolInputKey,
   isLocated,
+  locatesFoldThatStands,
   picksAlongLine,
   swivelMeetingLine,
   takesFoldAngle,
@@ -107,7 +108,7 @@ import { flapLayerRows, picksLayers, toggledRows } from '../tools/precrease/prec
 import type { FoldStateView } from './useFoldStateView';
 import { foldPlacedHitTest, type FoldPlacedPicking } from './placed/foldPlacedPicking';
 import { selectFoldTool } from './foldToolGate';
-import { foldCreaseFlapPick, foldFlapHinge, foldStandingLetter } from './foldStandingCreases';
+import { foldCreaseFlapPick, foldCreaseOtherSidePick, foldFlapHinge, foldStandingLetter } from './foldStandingCreases';
 import { swivelMeetingPick, swivelMeetings } from './vertex/swivelMeeting';
 import { swivelOtherEndTaken } from './vertex/swivelOtherEnd';
 
@@ -819,8 +820,8 @@ export function useFoldCanvasVerbs(
             }
             if (tool.extentPicks.length < extentClicks(tool.extent)) return;
           }
-          // A fold that stands turns the flap clicked: it has no layers to pick.
-          if (hit.pane === 'folded' && isLineTool(tool.tool) && !live.current.preview.angle?.hinge) pickDepth(hit.at);
+          // The layers a click on the folded paper takes, along a line or a crease alike.
+          if (hit.pane === 'folded' && isLineTool(tool.tool)) pickDepth(hit.at);
           // A squash's spine lands toward the point clicked on the folded paper.
           else if (hit.pane === 'folded' && tool.tool === 'squash') aimSquash(hit.at);
           // A fan's hinge region, picked again in another region, on either pane.
@@ -871,8 +872,21 @@ export function useFoldCanvasVerbs(
         tools.clear();
       },
 
-      // A fold that stands turns the flap clicked: it has no moving side to swap, and S falls through.
-      swapSide: () => (live.current.preview.angle?.hinge ? false : tools.swapSide()),
+      // A crease that stands, picked as the fold's own: the paper across it
+      // lies in another plane, so Swap picks it from there and that side
+      // turns, its own letter taken up (`foldCreaseOtherSidePick`). Any
+      // other fold swaps its side in its plane.
+      swapSide: () => {
+        const tool = state();
+        const scene = live.current.view.placedScene;
+        const placed = live.current.placed;
+        const first = tool.picks[0];
+        if (scene && placed && first && locatesFoldThatStands(tool)) {
+          const other = foldCreaseOtherSidePick(scene, placed, first.pane ?? 'folded', first);
+          if (other) return tools.swapCrease(other, foldStandingLetter(scene, other) ?? undefined);
+        }
+        return tools.swapSide();
+      },
 
       toggleFlap: (flap) => {
         const { section, reverse, crimp, seed } = live.current.preview;

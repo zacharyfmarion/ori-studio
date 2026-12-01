@@ -50,7 +50,10 @@ import { foldStepSentence } from '../stepSentence';
  *   lies flat off the table, the `needs_up` retry sends D5's side, and the
  *   standing half's side the camera saw is the side the viewer sees.
  * - The corner raised beside it (the fixture's fourth step) folded flat,
- *   then Unfold (0°) and Refold (180°) on that 3D state, one flap a step.
+ *   then Unfold (0°) on that 3D state, one flap a step, and Refold (180°)
+ *   of the precrease left, folded as a line along it is.
+ * - Swap on a crease that stands picks it from its other side, whose paper
+ *   lies in another plane.
  * - A click on the standing half itself, off every crease, takes its crease.
  *
  * Skipped when the bridge has not been built.
@@ -209,23 +212,38 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(at.step).toBeNull();
     expect(at.refused).toBeNull();
     const window = windowOf(flow, at);
-    expect(window.movingSide).toBeNull();
-    expect(window.layers).toBeNull();
+    // Its side and its layers are there to choose, as along a line.
+    expect(window.movingSide).not.toBeNull();
+    expect(window.layers).not.toBeNull();
     expect(window.footer?.commit.disabled).toBe(true);
     expect(window.kind?.options.find((option) => option.value === 'precrease')?.disabled).toBe(true);
-    // Enter there commits nothing; P keeps the fold (its crease is made already), and S, with no side to swap, falls through.
+    // Enter there commits nothing, and P keeps the fold: its crease is made already.
     const letter = flow.tools.store.getState().tool;
     let taken = true;
-    let swapped = true;
     await act(async () => {
       taken = flow.seen.current!.verbs.commit();
       flow.seen.current!.verbs.selectTool('precrease');
-      swapped = flow.seen.current!.verbs.swapSide();
       await settle();
     });
     expect(taken).toBe(false);
-    expect(swapped).toBe(false);
     expect(flow.tools.store.getState()).toMatchObject({ tool: letter, swapped: false });
+    // S picks the crease from its other side, the half on the table, whose
+    // paper lies in another plane: that half turns. S again picks it from
+    // the raised half, its letter as it was.
+    const firstPick = () => flow.tools.store.getState().picks[0];
+    for (const onTheRaisedHalf of [false, true]) {
+      let swapped = false;
+      await act(async () => {
+        swapped = flow.seen.current!.verbs.swapSide();
+        await settle();
+      });
+      expect(swapped).toBe(true);
+      expect(firstPick()?.placed?.on?.[0] ?? NaN).toSatisfy((x: number) => (x > 0.5) === onTheRaisedHalf);
+      expect(flow.tools.store.getState()).toMatchObject({ swapped: false, seed: { scope: 'top' } });
+      const swappedPreview = await reachedPreview(flow);
+      expect(swappedPreview.angle).toMatchObject({ value: 90, hinge: { unchanged: true, made: true } });
+    }
+    expect(flow.tools.store.getState().tool).toBe(letter);
 
     const opened = await setAngle(flow, 45);
     expect(opened.refused).toBeNull();
@@ -299,17 +317,21 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     expect(unfoldedOp.on && unfoldedOp.on[0] + unfoldedOp.on[1]).toBeLessThan(0.25);
     expect(cursor().summary?.spatial).toBe(true);
 
-    // Refold: the precrease left starts at 180°.
+    // Refold: the precrease left starts at 180°, and folds as a line along
+    // it does: the side with less paper, the corner, and the tools' layers,
+    // here its one layer.
     await mount(flow);
     await clickSheet(flow, corner);
     const refold = await untilFlow(() => {
       const preview = flow.seen.current?.preview;
       return preview?.step && !preview.landing && preview;
     }, 'the refold');
-    expect(refold.angle).toMatchObject({ value: 180, along: 'crease' });
+    expect(refold.angle).toMatchObject({ value: 180, along: 'crease', hinge: { made: false } });
     expect(refold.refused).toBeNull();
     const refolded = await commitPreviewed(session, flow.seen);
-    expect(refolded.op).toMatchObject({ line: { via: 'crease' }, angle: 180, seed: { scope: 'flaps' } });
+    expect(refolded.op).toMatchObject({ line: { via: 'crease' }, angle: 180, seed: { scope: 'all' } });
+    if (refolded.op.kind !== 'valley' && refolded.op.kind !== 'mountain') throw new Error(refolded.op.kind);
+    expect(refolded.op.moving && refolded.op.moving[0] + refolded.op.moving[1]).toBeLessThan(0.25);
     expect(cursor().summary?.spatial).toBe(true);
   });
 

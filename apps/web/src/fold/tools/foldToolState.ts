@@ -558,12 +558,21 @@ export function isLocated(state: FoldToolState): boolean {
 /**
  * Whether the tools locate a fold that stands (`implementation-plans/fold-3d-folds.md`,
  * "Changing a fold that stands"): Valley or Mountain along a crease picked on
- * a 3D state, in Existing crease mode, which always builds one. Its crease is
- * made already, so Precrease is not offered, on the rail or by its key.
+ * a 3D state, in Existing crease mode, where that crease is folded already,
+ * flat or standing. Its crease is made already, so Precrease is not offered,
+ * on the rail or by its key. A precrease picked there folds as a line does
+ * ("Swap and Layers along a crease"), and can be precreased again.
  */
 export function locatesFoldThatStands(state: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks' | 'override'>): boolean {
   const first = state.picks[0];
-  return takesFoldAngle(state.tool) && state.lineMode === 'crease' && first?.kind === 'segment' && first.placed !== undefined && state.override === null;
+  return (
+    takesFoldAngle(state.tool) &&
+    state.lineMode === 'crease' &&
+    first?.kind === 'segment' &&
+    first.placed !== undefined &&
+    first.segment === 'bend' &&
+    state.override === null
+  );
 }
 
 /** Whether anything is under way that Escape would let go. */
@@ -619,6 +628,14 @@ export interface FoldTools {
    * line is located, so a swap is never latched for a line not yet there.
    */
   swapSide(): boolean;
+  /**
+   * The crease of a fold that stands, picked from its other side instead
+   * (`foldCreaseOtherSidePick`): that side turns. `letter`, as with the
+   * pick, is the crease's own read on that side's face, taken up so the
+   * Fold angle row keeps its angle; the flaps or layers picked were the
+   * other side's and go, the angle stays. Whether it was taken.
+   */
+  swapCrease(pick: FoldPick, letter?: 'valley' | 'mountain'): boolean;
   /** Step through the axiom's roots, of `count`. */
   stepRoot(delta: number, count: number, line?: 'first' | 'second'): void;
   /** Fold with this seed; a seed of no flaps is every layer (`flapSeed`). */
@@ -926,6 +943,21 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
         override: null,
         compound: anotherTip(state.compound),
       }));
+      return true;
+    },
+
+    swapCrease(pick, letter) {
+      const before = store.getState();
+      if (!locatesFoldThatStands(before) || before.picks.length !== 1) return false;
+      const own = before.tool;
+      const state =
+        letter !== undefined && letter !== own && takesFoldAngle(own)
+          ? { ...withTool(before, letter), chosenLetter: before.chosenLetter ?? own }
+          : before;
+      store.setState(
+        { ...state, picks: [pick], swapped: false, seed: FOLD_TOP_FLAP, override: null, compound: anotherTip(state.compound) },
+        true
+      );
       return true;
     },
 

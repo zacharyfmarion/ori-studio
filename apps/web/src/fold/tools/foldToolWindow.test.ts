@@ -571,19 +571,21 @@ it('says while a pleat’s layer orders are searched for, beside the Escape that
   expect(searching.footer?.cancel?.shortcut).toBe('viewport.cancel');
 });
 
-describe('foldToolWindow for a fold that stands on a 3D state', () => {
+describe('foldToolWindow for a fold along a crease of a 3D state', () => {
   const reach = { range: { from: 0, to: 180 }, touch: null, standing: 90, below: null, above: null };
-  const stands = (unchanged: boolean, extra: Partial<FoldPreview> = {}) =>
-    view({ lineMode: 'crease', picks: 1, preview: preview({ angle: { value: unchanged ? 90 : 45, reach, hinge: { unchanged } }, ...extra }) });
+  const stands = (unchanged: boolean, extra: Partial<FoldPreview> = {}, made = true) =>
+    view({ lineMode: 'crease', picks: 1, preview: preview({ angle: { value: unchanged ? 90 : 45, reach, hinge: { unchanged, made } }, ...extra }) });
 
-  it('shows the Fold row and Fold angle only: no moving side or layers, and Precrease disabled with why', () => {
+  it('asks a crease folded already for its angle first, with its moving side and layers, and Precrease disabled with why', () => {
     const calls = verbs();
     const model = foldToolWindow(t, stands(false), calls, mouse)!;
     expect(model.phase).toBe('preview');
-    expect(model.movingSide).toBeNull();
-    expect(model.layers).toBeNull();
+    expect(model.movingSide?.swapLabel).toBe('Swap');
+    model.movingSide?.swap();
+    expect(calls.swapSide).toHaveBeenCalled();
+    expect(model.layers).not.toBeNull();
     expect(model.foldAngle?.value).toBe(45);
-    expect(model.meta).toBe('2 settings');
+    expect(model.meta).toBe('4 settings');
     expect(model.instructions.items).toEqual(['Set the fold angle.', 'Press Enter to fold.']);
     expect(model.kind?.options.map((option) => [option.value, option.disabled ?? false])).toEqual([
       ['valley', false],
@@ -596,6 +598,19 @@ describe('foldToolWindow for a fold that stands on a 3D state', () => {
     model.kind?.set('mountain');
     expect(calls.selectTool).toHaveBeenCalledWith('mountain');
     expect(model.footer?.commit.disabled).toBe(false);
+  });
+
+  it('folds a precrease of a 3D state as a line: its moving side, its layers, Precrease and the usual steps', () => {
+    const calls = verbs();
+    const model = foldToolWindow(t, stands(false, {}, false), calls, mouse)!;
+    expect(model.movingSide).not.toBeNull();
+    expect(model.layers).not.toBeNull();
+    expect(model.meta).toBe('4 settings');
+    expect(model.kind?.options.every((option) => option.disabled === undefined)).toBe(true);
+    model.kind?.set('precrease');
+    expect(calls.selectTool).toHaveBeenCalledWith('precrease');
+    const line = foldToolWindow(t, view({ lineMode: 'crease', picks: 1, preview: preview({ angle: { value: 180, reach } }) }), verbs(), mouse)!;
+    expect(model.instructions.items).toEqual(line.instructions.items);
   });
 
   it('offers nothing to commit at the angle it stands at, and no refusal', () => {

@@ -45,15 +45,6 @@ function refused<T>(outcome: FoldEngineOutcome<T>): FoldEngineRefused {
   return outcome;
 }
 
-function thrown(fn: () => unknown): unknown {
-  try {
-    fn();
-  } catch (error) {
-    return error;
-  }
-  throw new Error('did not throw');
-}
-
 /** A valley along the vertical line `x` through these heights, every layer on `moving`'s side. */
 function along(x: number, [low, high]: [number, number], moving: SheetPoint, extra: Partial<FoldPlainOp> = {}): FoldPlainOp {
   return {
@@ -66,9 +57,9 @@ function along(x: number, [low, high]: [number, number], moving: SheetPoint, ext
   };
 }
 
-/** The fold that stands along the crease through `at`, the flap at `on` set to `angle`; its `moving` is that flap. */
+/** The fold that stands along the crease through `at`, the flap at `on` set to `angle`, as the document stores one: its `moving` and its seed are that flap. */
 function stands(kind: 'valley' | 'mountain', at: SheetPoint, on: SheetPoint, angle: number): FoldPlainOp {
-  return { kind, line: { via: 'crease', at }, moving: on, seed: { scope: 'all' }, landing: { kind: 'outer' }, angle, on };
+  return { kind, line: { via: 'crease', at }, moving: on, seed: { scope: 'flaps', at: [on] }, landing: { kind: 'outer' }, angle, on };
 }
 
 function land(calls: FoldEngineCalls, state: number, op: FoldEngineOp): number {
@@ -247,14 +238,25 @@ describe.skipIf(!available)('the reach each way through the real bridge', () => 
     expect(asked).toBe(1);
   });
 
-  it('throws a fold that stands whose stored `moving` is off the flap it turns', async () => {
+  it('turns the side a fold along a crease names with `moving`, in the plane of `on` (Swap)', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE)).state;
+    // On flat paper, the precrease's other side: as the fold whose flap is there.
+    const precreased = land(calls, sheet, {
+      kind: 'precrease',
+      direction: 'valley',
+      line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+      moving: [0.75, 0.5],
+      seed: { scope: 'all' },
+    });
+    const swapped = { ...stands('valley', [0.5, 0.5], [0.75, 0.5], 90), moving: [0.25, 0.5] as const, seed: { scope: 'all' as const } };
+    const left = land(calls, precreased, swapped);
+    expect(calls.fingerprint(left)).toEqual(calls.fingerprint(land(calls, precreased, stands('valley', [0.5, 0.5], [0.25, 0.5], 90))));
+    expect(way(calls.reach(precreased, swapped), 'valley')).toMatchObject({ status: 'ok' });
+    // On a 3D state the side is read in the plane of `on`: paper of another plane names none.
     const raised = land(calls, sheet, along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] }));
-    const offFlap = { ...stands('valley', [0.5, 0.5], [0.75, 0.5], 180), moving: [0.25, 0.5] as const };
-    for (const ask of [() => calls.reach(raised, offFlap), () => calls.step(raised, offFlap)]) {
-      expect(thrown(ask)).toMatchObject({ code: 'invalid_input' });
-    }
+    const offPlane = { ...stands('valley', [0.5, 0.5], [0.75, 0.5], 180), moving: [0.25, 0.5] as const };
+    expect(calls.step(raised, offPlane)).toMatchObject({ status: 'refused', refusal: { code: 'not_in_plane' } });
     // On the flap it lands, as the document stores it.
     expect(calls.step(raised, stands('valley', [0.5, 0.5], [0.75, 0.5], 180)).status).toBe('ok');
   });

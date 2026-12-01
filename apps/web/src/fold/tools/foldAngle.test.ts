@@ -187,7 +187,7 @@ describe('the step the angle builds', () => {
     expect(full.op).not.toHaveProperty('angle');
   });
 
-  it('along a crease of a 3D state is always a fold that stands, turning the flap clicked, its row untouched or set', () => {
+  describe('along a crease of a 3D state', () => {
     const placed = { plane: 0, on: [0.75, 0.5] as [number, number], seen: 'front' as const };
     const segment = (kind: FoldSegmentPick['segment']): FoldSegmentPick => ({
       kind: 'segment',
@@ -197,30 +197,60 @@ describe('the step the angle builds', () => {
       scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }],
       placed,
     });
-    const along = (kind: FoldSegmentPick['segment'], angle: number | null, standing: number | null = null) =>
+    const along = (
+      kind: FoldSegmentPick['segment'],
+      angle: number | null,
+      standing: number | null = null,
+      choice: Partial<Pick<FoldStepIntent, 'swapped' | 'seed' | 'chosen'>> = {}
+    ) =>
       buildFoldStep(
-        { kind: 'valley', lineMode: 'crease', picks: [segment(kind)], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley', angle, standing },
+        { kind: 'valley', lineMode: 'crease', picks: [segment(kind)], candidate: null, swapped: false, seed: { scope: 'all' }, precreaseDirection: 'valley', angle, standing, ...choice },
         square()
       );
-    const stands = (built: ReturnType<typeof along>) => {
+    const op = (built: ReturnType<typeof along>) => {
       if (built.status !== 'built' || built.op.kind !== 'valley') throw new Error('not built');
-      // The flap clicked turns: its moving point and its one seed flap are the reference face's (the engine reads neither).
-      expect(built.op).toMatchObject({ line: { via: 'crease', at: [0.5, 0.5] }, on: [0.75, 0.5], moving: [0.75, 0.5], seed: { scope: 'flaps', at: [[0.75, 0.5]] }, landing: { kind: 'outer' } });
-      return built.op.angle;
+      return built.op;
     };
-    // A crease that stands starts where it stands; set, the row's angle.
-    expect(stands(along('bend', null, 90))).toBe(90);
-    expect(stands(along('bend', 45, 90))).toBe(45);
-    // Unfold: a crease folded flat opens to 0°, one flap per step.
-    expect(stands(along('bend', null, 180))).toBe(0);
-    expect(stands(along('bend', null))).toBe(0);
-    // Refold: a precrease folds to 180°, stored as a fold that stands, not a line fold.
-    expect(stands(along('crease', null, 0))).toBe(180);
-    expect(stands(along('crease', 180))).toBe(180);
-    // Unfolding on a 3D state takes no top flap by depth: the clicked one turns.
-    const unfold = along('bend', 0);
-    if (unfold.status !== 'built') throw new Error(unfold.status);
-    expect(unfold.op).not.toMatchObject({ seed: { scope: 'depth' } });
+    const stands = (built: ReturnType<typeof along>) => {
+      // The flap clicked turns: its moving point and its one seed flap are the reference face's.
+      expect(op(built)).toMatchObject({ line: { via: 'crease', at: [0.5, 0.5] }, on: [0.75, 0.5], moving: [0.75, 0.5], seed: { scope: 'flaps', at: [[0.75, 0.5]] }, landing: { kind: 'outer' } });
+      return op(built).angle;
+    };
+
+    it('turns the flap clicked where the crease is folded already and nothing is chosen, its row untouched or set', () => {
+      // A crease that stands starts where it stands; set, the row's angle.
+      expect(stands(along('bend', null, 90))).toBe(90);
+      expect(stands(along('bend', 45, 90))).toBe(45);
+      // Unfold: a crease folded flat opens to 0°, one flap per step.
+      expect(stands(along('bend', null, 180))).toBe(0);
+      expect(stands(along('bend', null))).toBe(0);
+      // Unfolding on a 3D state takes no top flap by depth: the clicked one turns.
+      expect(op(along('bend', 0))).not.toMatchObject({ seed: { scope: 'depth' } });
+    });
+
+    it('folds a precrease as a line: the tools’ side and layers at the row’s angle, Swap turning the other side', () => {
+      const moving = (built: ReturnType<typeof along>) => {
+        const at = op(built).moving;
+        if (!at) throw new Error('no moving side');
+        return Math.sign(at[0] - 0.5);
+      };
+      // Refold to 180° by default, as along a line: no flap of the click's.
+      const refold = op(along('crease', null, 0));
+      expect(refold).toMatchObject({ line: { via: 'crease', at: [0.5, 0.5] }, on: [0.75, 0.5], seed: { scope: 'all' }, angle: 180 });
+      const ninety = along('crease', 90, 0);
+      expect(op(ninety).angle).toBe(90);
+      expect(moving(along('crease', 90, 0, { swapped: true, chosen: true }))).toBe(-moving(ninety));
+      // The layers chosen are what is stored.
+      const depth = { scope: 'depth' as const, at: [0.25, 0.5] as [number, number], scene: { x: 0.25, y: 0.5 }, choice: 1 };
+      expect(op(along('crease', 90, 0, { swapped: true, seed: depth, chosen: true }))).toMatchObject({ seed: { scope: 'depth', at: [0.25, 0.5], layers: 1 } });
+    });
+
+    it('folds a crease folded already with the side or the layers chosen as the tools say, not the flap clicked', () => {
+      const depth = { scope: 'depth' as const, at: [0.25, 0.5] as [number, number], scene: { x: 0.25, y: 0.5 }, choice: 1 };
+      const chosen = op(along('bend', 45, 90, { swapped: true, seed: depth, chosen: true }));
+      expect(chosen).toMatchObject({ on: [0.75, 0.5], seed: { scope: 'depth', at: [0.25, 0.5], layers: 1 }, angle: 45 });
+      expect(chosen.seed).not.toMatchObject({ scope: 'flaps' });
+    });
   });
 
   it('a fold that stands on flat paper is unchanged: today’s unfold at its default, its own reference face at any other angle', () => {

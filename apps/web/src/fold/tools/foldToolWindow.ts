@@ -650,8 +650,9 @@ function previewInstructions(
 }
 
 /**
- * What a fold that stands asks (`FoldAngleWindowView.hinge`): its angle, then
- * the commit. Nothing else is chosen.
+ * What a fold along a crease folded already asks first
+ * (`FoldAngleWindowView.hinge`): its angle, then the commit. Its side and
+ * layers are there to change, as along a line.
  */
 function hingeInstructions(t: TFunction, kind: FoldKind, host: FoldToolHost, preview: FoldPreview): FoldToolInstructions {
   return {
@@ -926,17 +927,17 @@ function toolWindow(
   const foldAngle = kind !== 'precrease' && preview.angle ? foldAngleControl(t, preview.angle, verbs, readOnly) : null;
   // A fold blocked at every angle: its refusal names what is in the way.
   const inTheWay = kind !== 'precrease' ? blockedEverywhere(preview.angle) : null;
-  // A fold that stands on a 3D state, changed along its hinge: the Fold row
-  // and its angle only, as a reverse fold hides what it does not choose. Its
-  // flap is the one clicked, and its crease is made already: no moving side,
-  // no layers, nothing to precrease.
+  // A fold along a crease of a 3D state: its side and layers are chosen as
+  // along a line's. One folded already, flat or standing, asks for its angle
+  // first, and has nothing for Precrease to make.
   const hinge = kind !== 'precrease' ? preview.angle?.hinge : undefined;
+  const madeAlready = hinge?.made === true;
   const made = t('tools:fold.window.creaseMade', 'The crease is made already');
   return {
     phase: 'preview',
     title,
-    meta: settingsMeta(t, hinge ? 2 : extent || foldAngle ? 4 : 3),
-    instructions: hinge ? hingeInstructions(t, kind, host, preview) : previewInstructions(t, kind, host, preview, extentView, action),
+    meta: settingsMeta(t, extent || foldAngle ? 4 : 3),
+    instructions: madeAlready ? hingeInstructions(t, kind, host, preview) : previewInstructions(t, kind, host, preview, extentView, action),
     lineMode: null,
     kind: {
       label: t('tools:fold.window.kind', 'Fold'),
@@ -944,25 +945,23 @@ function toolWindow(
       options: FOLD_KINDS.map((value) => ({
         value,
         label: foldToolLabel(t, value),
-        ...(hinge && value === 'precrease' ? { disabled: true, reason: made } : {}),
+        ...(madeAlready && value === 'precrease' ? { disabled: true, reason: made } : {}),
       })),
       disabled: readOnly,
       set: (next) => {
-        if (!(hinge && next === 'precrease')) verbs.selectTool(next);
+        if (!(madeAlready && next === 'precrease')) verbs.selectTool(next);
       },
     },
-    movingSide: hinge
-      ? null
-      : {
-          label: t('tools:fold.window.movingSide', 'Moving side'),
-          swapLabel: t('tools:fold.window.swap', 'Swap'),
-          shortcut: 'fold.swapSide',
-          disabled: readOnly,
-          swap: verbs.swapSide,
-        },
+    movingSide: {
+      label: t('tools:fold.window.movingSide', 'Moving side'),
+      swapLabel: t('tools:fold.window.swap', 'Swap'),
+      shortcut: 'fold.swapSide',
+      disabled: readOnly,
+      swap: verbs.swapSide,
+    },
     // A fold refused before its layers were found has none to show: the
     // refusal says why, and "finding the layers" would never end.
-    layers: !hinge && (preview.section || !preview.refused) ? layersSection(t, preview, verbs, readOnly, host.coarse) : null,
+    layers: preview.section || !preview.refused ? layersSection(t, preview, verbs, readOnly, host.coarse) : null,
     refusal: preview.refused
       ? foldRefusalNotice(
           t,
