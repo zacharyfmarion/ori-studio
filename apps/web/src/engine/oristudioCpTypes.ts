@@ -1245,7 +1245,22 @@ export interface OristudioCpFoldedFigureEntry {
   handle: number | null;
   sourceKind: OristudioCpFoldedFigureSourceKind;
   sourceCpRevision: number | null;
+  /**
+   * The face, from 1, the figure's fold holds still: the face it was folded
+   * from, which reproduces its picture. Always the face actually folded from,
+   * so an older build, whose Refold keeps it, shows the same pose.
+   */
   startingFaceId: number | null;
+  /**
+   * How {@link startingFaceId} was chosen
+   * (`implementation-plans/hold-still-face.md`, build decision 5): the
+   * sheet's picked spot it was resolved from, in crease-pattern coordinates,
+   * or null for the middle of the paper. Present means the face follows its
+   * sheet, so a Refold resolves it again on the creases as they are then.
+   * Absent on a figure saved before held faces (or folded again by an older
+   * build), which keeps its face until its sheet gets a picked spot.
+   */
+  heldAt?: Point | null;
   displayStyle: OristudioCpFoldedFigureDisplayStyle;
   status: OristudioCpFoldedFigureStatus;
   snapshot: OristudioCpFoldedFigureSnapshot | null;
