@@ -798,18 +798,21 @@ What Edit passes is new. Before, every Edit fold held face 1 (its picker was
 never ported, so it was never set); now it holds its **sheet's held spot**, a
 point the user picked on the paper, or, with none, **the middle of the paper
 being folded** (D8). That is Oriedita's default, `inside(0, 0)`, with two
-differences, both deliberate: the middle is each sheet's own (the middle of the
-traced faces' box), not the canvas origin, which is the middle only for a sheet
-centred on it; and where Oriedita falls back to face 1 (the middle on a crease
-or a vertex: 77% of 484 cpoogle designs), the face beside the middle instead,
-by the tie-break Fold's first Import CP already used (`root_face`). Two
-`CpSession` entries, each a CP-wasm binding and a Tauri command, serve it:
+differences, both deliberate: the middle is each sheet's own (the area centroid
+of the traced faces, the point Fold's first Import CP holds), not the canvas
+origin, which is the middle only for a sheet centred on it; and where Oriedita
+falls back to face 1 (the middle on a crease or a vertex: 77% of 484 cpoogle
+designs), the face beside the middle instead, by the tie-break Fold's first
+Import CP already used (`root_face`: of the faces touching the point, the one
+whose centroid comes first counter-clockwise from +x). A cross-crate test pins
+that Edit and Fold pick the same face. Two `CpSession` entries, each a CP-wasm
+binding and a Tauri command, serve it:
 
 - **`starting_face_at(document, lines, spot?)`** answers the 1-based face a
-  fold of those lines holds under `spot` (crease-pattern coordinates), nudged a
-  fixed hair off a crease or vertex, or under the middle when there is none or
-  it is not on that paper; the point used, how it was found, and the face's
-  ring. It builds the fold graph of exactly the slice the flat fold folds, so
+  fold of those lines holds under `spot` (crease-pattern coordinates), by the
+  same rule when the spot lies on a crease or vertex, or under the middle when
+  there is none or it is not on that paper; the point used, how it was found,
+  and the face's ring. It builds the fold graph of exactly the slice the flat fold folds, so
   the id names a face of that fold, and folds nothing.
 - **`fold_source_held_at(source, spot?)`** re-bases a `FoldSource` on the face
   under `spot`: the same segments, that face, and its digest (which hashes the
@@ -824,6 +827,18 @@ by the tie-break Fold's first Import CP already used (`root_face`). Two
 Edit records the face it folded from in `startingFaceId` as before, so an
 older build, whose Refold keeps the starting face, shows the same pose. A figure
 saved before held faces keeps its face until its sheet gets a picked spot.
+
+Every other fold of a sheet holds the same face: the export dialog, sheet
+export and the Share card (`foldExportSegment`); Diagram captures, where a step
+records how it was held and a step captured before keeps face 1 until its
+sheet gets a pick; and Fold's Import CP when it lands on the flat sheet
+(`ImportTarget::Holding`, the op's `heldAt`). Share links do not carry the spot
+yet.
+
+Oriedita's Change standard face (`MouseHandlerChangeStandardFace`) is Edit's
+Hold still: the web command is ready and arms the canvas pick on the selected
+figure. The kernel's descriptor stays unsupported, because the pick never runs
+as a kernel operation.
 
 ### Ori Studio native operations
 

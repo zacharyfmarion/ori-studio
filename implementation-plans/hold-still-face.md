@@ -291,23 +291,38 @@ drawn (checked on all 10 faces of the strip and 7 of the kabuto).
 - [x] D2–D6 and D9 decided (D2 moved to the crease pattern pane, D3 undo
   instead of Esc); every fold of the paper respects the held face
 - [x] D8 the default, with the face beside the middle as its fallback
-- [ ] D7 (saving) settled
-- [ ] Phase 1: `starting_face_at` + Rust tests (inside, on a crease, on a
-  vertex, off the paper); both transports; `heldSpot` on figures and in
-  `.osf` (round trip, old files unchanged); default middle for Edit's folds;
-  refold keeps the spot
-- [ ] Phase 1: re-hold seeded with the shown order; wasm test: the kabuto
-  re-held from face 2 shows the same face on top at every spot as face 1's
-  fold (the check behind D6)
-- [ ] Phase 2: dialog request/answer, reducer pick mode, pose from a face, pin
-  and tip, dot, undo; reducer and pane tests
-- [ ] Phase 2: Edit hosts store and re-hold; host tests
-- [ ] Phase 3: `action` field kind; Held face row; canvas pick on the selected
-  figure with ring, lit face, dot and undo; menu entry; tests
-- [ ] Analytics event; i18n in all 8 locales (`i18n:extract`, `i18n:stamp`,
-  `i18n:check`)
-- [ ] Validation: `cargo test -p oristudio-cp`, clippy, wasm build,
-  `npm run check:desktop`, web lint, typecheck and the touched tests; browser
-  check of the dialog pin and the Edit row on the strip and the kabuto, with
-  screenshots
+- [x] D7 decided: a point per sheet in the crease pattern's extensions
+- [x] Wave A1: `starting_face_at` and `fold_source_held_at` with Rust tests
+  (inside, on a crease, on a vertex, off the paper; the strip and the kabuto;
+  the cross-crate check against Fold's `root_face`); wasm, Tauri, worker,
+  native client and runtime helpers
+- [x] Wave A2: the dialog's pose from a face, the pick, the pin on the crease
+  pattern bar, the tip, the dot, the undo entry, the held answer; wasm test:
+  the posed picture equals the kernel's fold from every face of both fixtures
+- [x] Wave A3: the property sheet's `action` row
+- [x] Wave B: per-sheet spots (store, undo, `.osf` extensions, zero bytes when
+  none), `heldAt` on figures, every Edit fold site, the order-keeping re-hold;
+  wasm test: the kabuto re-held across the paper keeps its order
+- [x] Wave C0: the two Edit hosts offer the pin and land a moved pin in the
+  same undo step
+- [x] Wave C1: the Held face row, the canvas pick, the dot, the menu entry,
+  Change standard face routed to the pick
+- [x] Wave C2: export, sheet export, the Share card and Diagram captures hold
+  the sheet's spot; steps captured before keep face 1 until a pick
+- [x] Wave C3: Fold's Import CP holds a picked spot when it lands on the flat
+  sheet (sent as fractions of the border box, because the kernel's FOLD reader
+  moves and scales an Edit sheet)
+- [x] Analytics: `held face changed`, sent once by the store per landed change
+- [x] i18n in all 8 locales (`i18n:extract`, `i18n:stamp`, `i18n:check`)
+- [x] Rust: fmt, clippy -D warnings and tests on every touched crate (1,934
+  passed), `check:desktop` (lane A1)
+- [ ] Web: lint, typecheck, the full unit suite, `build:web`, the diagram
+  corpus
+- [ ] Browser: the dialog pin and Edit's row on the strip (done before the
+  last merges), the Diagram and export paths
+- [ ] One review and one fix
 - [ ] Draft PR to `main`
+
+Follow-ups, not in this change: share links carrying the spot; Fold's
+"Update available" notice does not yet react to a new pick (Update from CP
+re-lands with it); the dialog and Edit could share one dot component.
