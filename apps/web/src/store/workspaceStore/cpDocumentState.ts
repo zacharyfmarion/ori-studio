@@ -1,6 +1,7 @@
 import { clearAllInlineSimulationSources } from '../../cp-workspace/inlineSimulation/inlineSimulationRuntime';
 import { endOpenCanvasSessions } from '../../cp-workspace/canvasObjects/canvasSessions';
 import { NO_CP_VERTEX_PINS } from '../../cp-workspace/pins/vertexPins';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
 import { emptyOristudioCpSelection } from '../../lib/creasePatternViewport';
 import type { WorkspaceState } from './types';
 
@@ -34,6 +35,7 @@ export const CP_DOCUMENT_SCOPED_KEYS = [
   'oristudioCpRevision',
   'oristudioCpFoldedFigures',
   'oristudioCpActiveFoldedFigureId',
+  'oristudioCpHeldSpots',
   'oristudioCpAnnotations',
   'oristudioCpSelectedAnnotationId',
   'oristudioCpInlineSimulations',
@@ -90,6 +92,8 @@ export function discardCpDocumentState(): CpDocumentScopedState {
     oristudioCpRevision: 0,
     oristudioCpFoldedFigures: [],
     oristudioCpActiveFoldedFigureId: null,
+    // A spot is keyed to a sheet of *this* document: the next one's are its own.
+    oristudioCpHeldSpots: NO_HELD_SPOTS,
     oristudioCpAnnotations: [],
     oristudioCpSelectedAnnotationId: null,
     oristudioCpInlineSimulations: [],

@@ -103,14 +103,15 @@ export async function foldSelectionWithLayerOrder(
     const request = selectionLayerOrderRequest(opening, editFigureView(store.getState()), newFigureRotation(), t, region);
     const outcome = await openLayerOrderDialog(request);
     // Folded as the press found the creases, and only if they are still there (`foldPress.ts`).
-    const { press, figure } = opening;
+    // Held as the opening's source is: its sheet's picked spot, or the middle (`heldAt`).
+    const { press, figure, heldAt } = opening;
     let folded: boolean | undefined;
     if (outcome.kind === 'applied') {
       const { source, relations, record } = outcome.applied;
-      const withOrder = { source, relations, record, press, figure };
+      const withOrder = { source, relations, record, press, figure, heldAt };
       folded = await foldWithChosenOrderAsEntry(opening.lineIds, withOrder, t, outcome.turnDeg);
     } else if (outcome.kind === 'unchanged') {
-      const withOrder = { source: request.source, relations: new Uint32Array(), record: null, press, figure };
+      const withOrder = { source: request.source, relations: new Uint32Array(), record: null, press, figure, heldAt };
       folded = await foldWithChosenOrderAsEntry(opening.lineIds, withOrder, t, outcome.turnDeg);
     }
     // Refused because the creases moved since the press: no fault, so a message.
@@ -135,7 +136,8 @@ function foldWithChosenOrderAsEntry(
   return foldedFigureGesture.run('verb', t('panels:creasePattern.foldModelAction', 'Fold model'), async () => {
     const store = useWorkspaceStore;
     const before = new Set(store.getState().oristudioCpFoldedFigures.map((entry) => entry.id));
-    const folded = await store.getState().foldOristudioCpDocument({ startingFaceId: 1, lineIds: [...lineIds], withOrder });
+    // No face named: the figure folds from its source's own, which the store records.
+    const folded = await store.getState().foldOristudioCpDocument({ lineIds: [...lineIds], withOrder });
     // The figure this fold made: the one the list did not hold before it.
     const made = folded ? store.getState().oristudioCpFoldedFigures.find((entry) => !before.has(entry.id)) : undefined;
     if (made && turnDeg !== undefined) turnFoldedFigureTo(made.id, turnDeg);
