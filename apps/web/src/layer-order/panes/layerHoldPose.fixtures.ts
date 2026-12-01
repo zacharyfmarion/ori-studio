@@ -70,6 +70,39 @@ function reflection(p: Point, q: Point): Affine {
 
 const pt = (x: number, y: number): Point => ({ x, y });
 
+/**
+ * The strip as an ORIPA `.cp` (1 edge, 2 mountain, 3 valley), for the CP
+ * kernel to fold: 27 lines.
+ */
+export const PLEATED_STRIP_CP = `1 -100 -160 -100 -100
+1 -100 -100 -100 160
+1 100 -160 100 -60
+1 100 -60 100 160
+1 -100 -160 -60 -160
+1 -60 -160 -20 -160
+1 -20 -160 20 -160
+1 20 -160 60 -160
+1 60 -160 100 -160
+1 -100 160 -60 160
+1 -60 160 -20 160
+1 -20 160 20 160
+1 20 160 60 160
+1 60 160 100 160
+2 -100 -100 -60 -60
+3 -60 -60 -20 -100
+2 -20 -100 20 -60
+3 20 -60 60 -100
+2 60 -100 100 -60
+3 -60 -160 -60 -60
+3 -60 -60 -60 160
+2 -20 -160 -20 -100
+2 -20 -100 -20 160
+3 20 -160 20 -60
+3 20 -60 20 160
+2 60 -160 60 -100
+2 60 -100 60 160
+`;
+
 /** The strip's faces on the sheet, by the kernel's index (its id less one). */
 export const STRIP_RINGS: readonly (readonly Point[])[] = [
   [pt(-100, -160), pt(-60, -160), pt(-60, -60), pt(-100, -100)],

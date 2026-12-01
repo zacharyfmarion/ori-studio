@@ -25,42 +25,10 @@ import {
 import { turnClockwise, type Point } from '../../lib/geometry';
 import { faceSheetTurn } from '../../lib/layerOrder/heldFace';
 import { layerHoldPoses } from './layerHoldPose';
+import { PLEATED_STRIP_CP } from './layerHoldPose.fixtures';
 
 const CP_WASM = resolve(process.cwd(), 'src/generated/oristudio-cp-wasm/oristudio_cp_wasm_bg.wasm');
 const FIXTURES = resolve(process.cwd(), '../../tests/fixtures');
-
-/**
- * The plan's five-panel pleated strip, an ORIPA `.cp` (1 edge, 2 mountain,
- * 3 valley): synthetic, made for the pin.
- */
-const PLEATED_STRIP = `1 -100 -160 -100 -100
-1 -100 -100 -100 160
-1 100 -160 100 -60
-1 100 -60 100 160
-1 -100 -160 -60 -160
-1 -60 -160 -20 -160
-1 -20 -160 20 -160
-1 20 -160 60 -160
-1 60 -160 100 -160
-1 -100 160 -60 160
-1 -60 160 -20 160
-1 -20 160 20 160
-1 20 160 60 160
-1 60 160 100 160
-2 -100 -100 -60 -60
-3 -60 -60 -20 -100
-2 -20 -100 20 -60
-3 20 -60 60 -100
-2 60 -100 100 -60
-3 -60 -160 -60 -60
-3 -60 -60 -60 160
-2 -20 -160 -20 -100
-2 -20 -100 -20 160
-3 20 -160 20 -60
-3 20 -60 20 160
-2 60 -160 60 -100
-2 60 -100 60 160
-`;
 
 interface Folded {
   readonly front: OristudioCpFoldedPaperScene;
@@ -102,7 +70,7 @@ describe.skipIf(!existsSync(CP_WASM))('Hold still poses against the CP kernel', 
 
   beforeAll(async () => {
     await initCpWasm();
-    figures.push({ name: 'pleated strip', document: load_cp(PLEATED_STRIP, 'pleated strip') });
+    figures.push({ name: 'pleated strip', document: load_cp(PLEATED_STRIP_CP, 'pleated strip') });
     figures.push({ name: 'kabuto', document: load_fold_file(text('flat-folder/kabuto.fold')) });
     return () => {
       for (const { document } of figures) free_document(document);
