@@ -15,6 +15,7 @@ import { diagramLinkStatus } from './diagramLinks';
 import { abandonOnEngineLoss } from './engineLoss';
 import { linkedSourceOf, refreshKind, type DiagramLinkContext } from './linkStatus';
 import { layerOrderOf, sayCaptureOutcome, trackCapture } from './stepCaptureActions';
+import { followSheetHold } from './stepHold';
 import { linkContextNow } from './useLinkStatus';
 
 /** The label Refresh all's one undo entry carries. */
@@ -79,10 +80,15 @@ export async function refreshAllDiagramSteps(): Promise<number> {
   useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: 0 } });
   let refreshed = 0;
   let joinEntry: object | undefined;
-  // One host engine worker for every step whose layer order is restored (H7):
-  // opened by the first such step, once it has done waiting for Edit, and
-  // ended with the run.
+  // One host engine worker for every step that asks it something: a layer
+  // order restored (H7), or the order a fold moved to another face keeps
+  // (`captureHold.ts`). Opened by the first such ask, once its step has done
+  // waiting for Edit, and ended with the run.
   let layerOrders: LayerOrderResolveBatch | null = null;
+  const runLayerOrders: LayerOrderResolveBatch = {
+    resolve: (...asked) => (layerOrders ??= openLayerOrderResolveBatch()).resolve(...asked),
+    close: () => layerOrders?.close(),
+  };
   // Steps whose layer order kept their picture, or found no engine: said once, at the end.
   const kept = { constraints: 0, chosen: 0 };
   const lost = { load: 0, other: 0 };
@@ -120,7 +126,6 @@ export async function refreshAllDiagramSteps(): Promise<number> {
       const step = store.diagram ? stepById(store.diagram, stepId) : null;
       if (step?.source?.kind !== 'cp') continue;
       const { scope, render } = step.source;
-      if (step.source.layerOrder !== undefined) layerOrders ??= openLayerOrderResolveBatch();
       refreshing = stepId;
       const outcome = await store
         .captureDiagramStep(stepId, {
@@ -130,8 +135,9 @@ export async function refreshAllDiagramSteps(): Promise<number> {
           kind: 'diagram-refresh',
           label: REFRESH_ALL_LABEL,
           joinEntry,
+          hold: followSheetHold(step.source),
           ...layerOrderOf(step.source),
-          ...(layerOrders ? { layerOrders } : {}),
+          layerOrders: runLayerOrders,
         })
         .finally(() => {
           refreshing = null;
@@ -157,7 +163,7 @@ export async function refreshAllDiagramSteps(): Promise<number> {
       useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: index + 1 } });
     }
   } finally {
-    layerOrders?.close();
+    runLayerOrders.close();
     unlisten();
     cancelRun = null;
     if (useWorkspaceStore.getState().diagramLoadId === loadId) {
@@ -263,7 +269,7 @@ export function outOfDate(
   sheets: CpSheetIndex | null
 ): string[] {
   const now = linkContextNow();
-  const context: DiagramLinkContext = { ...now, cp: { document: now.cp.document, sheets } };
+  const context: DiagramLinkContext = { ...now, cp: { ...now.cp, sheets } };
   return steps
     .filter((step) => {
       const source = linkedSourceOf(step);

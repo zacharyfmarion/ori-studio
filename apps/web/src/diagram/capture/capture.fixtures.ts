@@ -16,6 +16,14 @@ import {
 } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import type { CpCaptureRuntime } from './captureFolded';
+import type { StepHoldRequest } from './stepHold';
+
+/**
+ * How a capture holds a step captured before held faces, on a sheet whose
+ * spot was never picked: face 1, writing nothing, as every capture held one
+ * before held faces (`stepHold.ts`).
+ */
+export const BEFORE_HELD_FACES: StepHoldRequest = Object.freeze({ follow: 'sheet', held: undefined });
 
 /**
  * A pattern for the capture tests, without a kernel: two bordered squares side

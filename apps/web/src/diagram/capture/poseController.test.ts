@@ -4,6 +4,7 @@ import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
+import { NEW_LINK_HOLD } from './stepHold';
 import {
   foldedFigureHandleRefCount,
   resetFoldedFigureHandles,
@@ -112,6 +113,7 @@ async function linkedStep(): Promise<string> {
     render: { mode: 'crease-pattern', rotationDeg: 0 },
     kind: 'diagram-capture',
     label: 'Link pattern',
+    hold: NEW_LINK_HOLD,
   });
   return stepId;
 }
@@ -1703,6 +1705,8 @@ describe('the Layer order dialog from Pose (H8)', () => {
     await controller.run({ verb: 'reset' });
     await controller.run({ verb: 'show-crease-pattern' });
     expect(kernelCalls(bindings.runtime!)).toEqual([
+      // The face its folds hold still (the middle of its paper, as linked): asked once, for every verb after.
+      'startingFaceAt',
       // Show Folded: one fold, read once.
       'fold',
       'renderSnapshot(7)',

@@ -19,6 +19,7 @@
  * skipped.
  */
 import type { PaperScene } from '@treemaker/origami-simulator';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
 import { knownCreasesOf } from '../capture/captureCreases';
 import { linkStatus, stepSheet } from '../capture/linkStatus';
 import type { CaptureStepResult } from '../capture/captureFolded';
@@ -109,7 +110,7 @@ export async function auxProbe(
           continue;
         }
         const captureChanged = drawn(result) !== before.drawn;
-        const statusAfter = linkStatus(before.source, edited.document, edited.sheets);
+        const statusAfter = linkStatus(before.source, edited.document, edited.sheets, NO_HELD_SPOTS);
         const problem =
           captureChanged && statusAfter === 'current'
             ? 'an aux line added inside its sheet changes its picture, but the step still reads current'

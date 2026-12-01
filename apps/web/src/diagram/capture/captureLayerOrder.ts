@@ -39,6 +39,7 @@ import {
   heldFoldSource as heldFoldSourceIn,
   keptLayerOrder,
   stepFoldSource as stepFoldSourceIn,
+  type FoldAt,
   type FoldSource,
   type HeldLayerOrder,
   type LayerOrderShown,
@@ -202,19 +203,18 @@ const stepFrameOf: PaperFrameOf = (paper, kernel) =>
 export type StepFoldSource = FoldSource;
 
 /**
- * Fold a step's creases as a capture does — stepped to `foldCase`, the
- * kernel's layer order the step shows, when that is past the first — read
- * what the fold was made from and the paper it lies on, in the step's frame,
- * and free it (`layerOrderFold.ts`).
+ * Fold a step's creases as a capture does — from the face it holds still,
+ * stepped to `at.foldCase`, the kernel's layer order the step shows, when
+ * that is past the first — read what the fold was made from and the paper it
+ * lies on, in the step's frame, and free it (`layerOrderFold.ts`).
  */
 export function stepFoldSource(
   runtime: CpFoldRuntime,
   lineIds: readonly number[],
   model: OristudioCpFoldedFigureModel,
-  foldCase = 1
+  at: FoldAt
 ): Promise<StepFoldSource> {
-  // From face 1, as every capture has folded.
-  return stepFoldSourceIn(runtime, lineIds, model, stepFrameOf, { startingFace: 1, foldCase });
+  return stepFoldSourceIn(runtime, lineIds, model, stepFrameOf, at);
 }
 
 /**
@@ -233,17 +233,20 @@ export function heldFoldSource(
 /**
  * Fold a step's creases in its record's order: restore it, then fold its
  * relations into a new figure. `model` is the capture's (`captureModel`): its
- * side, at no turn and no scale.
+ * side, at no turn and no scale. `startingFace` is the face the step holds
+ * still: a record names faces by points on the paper and pairs by their
+ * paper-relative signs, so it is restored the same from any face.
  */
 export async function foldWithLayerOrder(
   runtime: CpFoldRuntime,
   lineIds: readonly number[],
   model: OristudioCpFoldedFigureModel,
+  startingFace: number,
   layerOrder: StepLayerOrder,
   resolve: CaptureLayerOrderResolve,
   stop?: AbortSignal
 ): Promise<LayerOrderShown> {
-  const { source, frame } = await stepFoldSource(runtime, lineIds, model);
+  const { source, frame } = await stepFoldSource(runtime, lineIds, model, { startingFace });
   const resolution = await resolve(source, layerOrderRecordToSource(layerOrder.record, frame), stop);
   if (resolution.outcome === 'cancelled') return { kind: 'cancelled' };
   // Never saved as "couldn't be checked in time": nothing was checked.

@@ -40,6 +40,7 @@ import {
 import { firstLinkPose } from '../zoom/zoomCapture';
 import { knownCreasesOf } from './captureCreases';
 import { layerOrderSummaryOf } from './captureLayerOrder';
+import { followSheetHold, NEW_LINK_HOLD } from './stepHold';
 import { stepSheetNow } from './stepSheetNow';
 import { openLinkedPoseOf } from './openLinkedPose';
 
@@ -106,12 +107,15 @@ export async function linkDiagramStep(stepId: string, sheet: RegionLike, way?: D
   // A layer order names its sheet's faces (H7): kept, and restored, through a relink to the same sheet;
   // a link to another leaves it behind. A first link starts without one.
   const record = linked?.layerOrder;
-  const sameSheet = linked !== null && record !== undefined && sameSheetAs(linked, sheet);
+  const ownSheet = linked !== null && sameSheetAs(linked, sheet);
+  const sameSheet = ownSheet && record !== undefined;
   const outcome = await store.captureDiagramStep(stepId, {
     scope: { kind: 'segment', region: regionReferenceFor(sheet) },
     render,
     kind: 'diagram-capture',
     label: linked ? 'Relink pattern' : 'Link pattern',
+    // Its own sheet's face as a Refresh holds it; another sheet's, as a link made now.
+    hold: linked && ownSheet ? followSheetHold(linked) : NEW_LINK_HOLD,
     ...(sameSheet ? layerOrderOf(linked) : {}),
   });
   report(outcome, render, linked ? 'relink' : 'link');
@@ -196,6 +200,7 @@ export async function showLinkedStepAs(
     render,
     kind: 'diagram-capture',
     label: showAsLabel(way),
+    hold: followSheetHold(step.source),
     ...layerOrderOf(step.source),
   });
   report(outcome, render, 'show_as');
@@ -229,7 +234,8 @@ export async function duplicateLinkedStepAs(stepId: string, way: DiagramShowAs):
     kind: 'diagram-capture',
     label: 'Duplicate step',
     joinEntry: duplicated,
-    // The copy's: its source is the original's, record and all.
+    // The copy's: its source is the original's, record and held face and all.
+    hold: followSheetHold(source),
     ...layerOrderOf(source),
   });
   // A copy whose layer order kept it from being drawn is undone below: nothing was kept, so
@@ -283,6 +289,8 @@ export async function refreshDiagramStep(stepId: string): Promise<boolean> {
     render,
     kind: 'diagram-refresh',
     label: 'Refresh picture',
+    // To the face its sheet holds now, keeping the step's turn, side and layer order (`stepHold.ts`).
+    hold: followSheetHold(step.source),
     ...layerOrderOf(step.source),
   });
   report(outcome, render, 'refresh');

@@ -31,6 +31,7 @@ import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
 import { layerOrderRegionOf } from '../../cp-workspace/regions/layerOrderRegion';
 import i18n from '../../i18n';
 import { openLayerOrderDialog } from '../../layer-order/dialog/layerOrderDialogGateway';
+import { heldStartingFace } from '../../lib/cpFoldRuntime';
 import { lineContentFingerprint } from '../../lib/creaseFingerprint';
 import {
   DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
@@ -71,6 +72,7 @@ import { captureModel } from './captureFolded';
 import { stepFoldSource, stepLayerOrderOf, type StepFoldSource, type StepLayerOrder } from './captureLayerOrder';
 import { abandonOnEngineLoss } from './engineLoss';
 import { layerOrderOf, sayCaptureOutcome } from './stepCaptureActions';
+import { keepStepHold, sheetOrigin, stepOwnHold } from './stepHold';
 
 const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
 
@@ -222,9 +224,17 @@ async function openingFor(
     if (route.kind === 'none') return { status: 'missing' };
     if (route.kind === 'spatial') return 'spatial';
     const saved = stepLayerOrderOf(linked.layerOrder);
-    // With no record the dialog opens on the order the step draws: the kernel's, at the step's case.
-    const folded = await runStepFold(store, start, 'diagram-capture', (runtime) =>
-      stepFoldSource(runtime, route.lineIds, captureModel(document, render.side), saved ? 1 : render.foldCase)
+    // With no record the dialog opens on the order the step draws: the kernel's, at the step's case, from
+    // the face its picture holds (`stepOwnHold`), which its Apply keeps.
+    const folded = await runStepFold(store, start, 'diagram-capture', async (runtime) =>
+      stepFoldSource(runtime, route.lineIds, captureModel(document, render.side), {
+        startingFace: await heldStartingFace(
+          runtime,
+          route.lineIds,
+          stepOwnHold(linked.held, { origin: sheetOrigin(choice.creases) })
+        ),
+        foldCase: saved ? 1 : render.foldCase,
+      })
     );
     return {
       request: stepLayerOrderRequest(
@@ -272,6 +282,8 @@ async function applyToStep(
     render: turnedFlatRender(opening.render, turnDeg),
     kind: 'diagram-capture',
     label: APPLY_LAYER_ORDER_LABEL,
+    // Held by the face the dialog's source was folded from: the step's own.
+    hold: keepStepHold(step.source),
     layerOrderApplied: { applied, frame: opening.frame },
   });
   sayCaptureOutcome(outcome);
@@ -314,6 +326,8 @@ async function turnStep(stepId: string, opening: StepLayerOrderOpening, turnDeg:
     render,
     kind: 'diagram-capture',
     label: TURN_STEP_LABEL,
+    // The turn is of the picture the dialog showed: from the step's own face.
+    hold: keepStepHold(step.source),
     ...layerOrderOf(step.source),
   });
   sayCaptureOutcome(outcome);
