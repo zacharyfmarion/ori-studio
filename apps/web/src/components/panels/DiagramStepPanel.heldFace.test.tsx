@@ -13,8 +13,10 @@ import { buildDiagramLinkedPoseActions } from '../../diagram/actions/diagramLink
 import { buildDiagramStepHeldFaceRow } from '../../diagram/actions/diagramStepHeldFaceActions';
 import { publishOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
 import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../cp-workspace/folded/folded3dCamera';
 import {
   createDiagram,
+  DEFAULT_LAYER_SPREAD,
   type DiagramCpRender,
   type DiagramCpSource,
   type DiagramHeldFace,
@@ -194,6 +196,17 @@ describe('the Held face row', () => {
     openInPose(linkedStep(render as DiagramCpRender, OWN));
     expect(rowLabelled('Side') ?? rowLabelled('Rotation')).not.toBeNull();
     expect(heldFaceRow()).toBeNull();
+  });
+
+  it('is not there in Perspective, where its pose is the camera and Rotation and Side are hidden too', () => {
+    const perspective: DiagramCpRender = {
+      ...FLAT,
+      spread: DEFAULT_LAYER_SPREAD,
+      presentation: { kind: 'perspective', camera: DEFAULT_FOLDED_3D_CAMERA, orderSide: 'front' },
+    };
+    openInPose(linkedStep(perspective, OWN));
+    expect(rowLabelled('Layer order')).not.toBeNull();
+    expect([rowLabelled('Rotation'), rowLabelled('Side'), heldFaceRow()]).toEqual([null, null, null]);
   });
 
   it('is not one of the main rows the Pages view’s Layers inspector shows', () => {

@@ -173,8 +173,9 @@ export function DiagramStepPose({
         <RotationRow turn={turn} disabled={turnHeld || waiting} onCommit={linkedPose.rotateTo} />
       )}
       {side !== null && !perspective && sideRow({ side, turnOver })}
-      {render.mode === 'folded-flat' && heldFace && !main && (
+      {render.mode === 'folded-flat' && heldFace && !main && !perspective && (
         // The face its fold holds still: the same as Edit's, or one picked for this step alone (P6).
+        // Hidden in Perspective, as Rotation and Side are: there the pose is the camera, which a pick would not start over.
         <DiagramAnchorRow
           label={t('panels:diagram.pose.heldFace', 'Held face')}
           picked={heldFace.picked}
