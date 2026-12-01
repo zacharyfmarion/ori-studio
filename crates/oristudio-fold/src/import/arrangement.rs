@@ -39,16 +39,34 @@ pub(crate) enum Kind {
     Folded(Option<Letter>),
     /// A precrease remembering its letter.
     Flat(Letter),
+    /// Folded short of flat (`implementation-plans/fold-3d-folds.md`, Import
+    /// CP of a pattern with fold angles): its letter and its magnitude in
+    /// Edit's 1e-7° unit, strictly between 0 and 180°. Part of the kind, so
+    /// two stretches of one crease merge or join only at one angle, and two
+    /// angles on one stretch are refused as different creases.
+    Open(Letter, u32),
 }
 
 impl Kind {
     /// The kind of an input segment; none for an aux line, which is a guide.
-    pub(crate) fn of(kind: ImportKind) -> Option<Kind> {
+    /// A mountain or valley with its fold angle is read by
+    /// [`super::Reading`]. `spatial` says the pattern folds in 3D, where an
+    /// unassigned crease with no letter is a crease that does not fold, as
+    /// Edit's 3D fold reads it: a precrease remembering a valley (the memory
+    /// convention of Edit's cyan lines).
+    pub(crate) fn of(kind: ImportKind, spatial: bool) -> Option<Kind> {
+        use super::Reading;
         Some(match kind {
             ImportKind::Border => Kind::Border,
             ImportKind::Mountain => Kind::Folded(Some(Letter::Mountain)),
             ImportKind::Valley => Kind::Folded(Some(Letter::Valley)),
+            ImportKind::Folded { letter, magnitude } => match Reading::of(magnitude) {
+                Reading::Full => Kind::Folded(Some(letter)),
+                Reading::Flat => Kind::Flat(letter),
+                Reading::Open(units) => Kind::Open(letter, units),
+            },
             ImportKind::Unassigned { hint: Some(letter) } => Kind::Flat(letter),
+            ImportKind::Unassigned { hint: None } if spatial => Kind::Flat(Letter::Valley),
             ImportKind::Unassigned { hint: None } => Kind::Folded(None),
             ImportKind::Aux | ImportKind::CreaseMark { .. } => return None,
         })
@@ -60,6 +78,7 @@ impl Kind {
             Kind::Border => ImportKind::Border,
             Kind::Folded(Some(Letter::Mountain)) => ImportKind::Mountain,
             Kind::Folded(Some(Letter::Valley)) => ImportKind::Valley,
+            Kind::Open(letter, magnitude) => ImportKind::Folded { letter, magnitude },
             Kind::Folded(None) => ImportKind::Unassigned { hint: None },
             Kind::Flat(letter) => ImportKind::Unassigned { hint: Some(letter) },
         }

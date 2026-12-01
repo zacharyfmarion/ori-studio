@@ -78,9 +78,12 @@ enum Held {
     },
     /// An imported crease pattern (a `cp-jump`, plan D16), landed after a
     /// state it replaces; after a 3D state, with the re-base that brought the
-    /// paper that stayed to the table (D5).
+    /// paper that stayed to the table (D5). Flat, or 3D for a pattern with
+    /// creases folded short of flat (`implementation-plans/fold-3d-folds.md`,
+    /// Import CP of a pattern with fold angles); a flat one's own `rebase` is
+    /// always none, the jump's being `rebase` here.
     Jump {
-        state: State,
+        state: Normalised,
         rebase: Option<RigidMotion>,
     },
     /// A return to an earlier step's pose (Unfold to step), flat or 3D.
@@ -114,8 +117,10 @@ impl Held {
     /// The held state, flat or 3D.
     fn state(&self) -> StateRef<'_> {
         match self {
-            Held::Sheet(state) | Held::Jump { state, .. } => StateRef::Flat(state),
-            Held::View { state, .. } | Held::Returned { state, .. } => shape(state),
+            Held::Sheet(state) => StateRef::Flat(state),
+            Held::View { state, .. } | Held::Returned { state, .. } | Held::Jump { state, .. } => {
+                shape(state)
+            }
             Held::Fold { folded, .. } => StateRef::Flat(&folded.state),
             Held::Spatial { folded, .. } => shape(&folded.state),
             Held::Compound { landed, .. } => StateRef::Flat(landed.state()),
@@ -485,7 +490,7 @@ impl Bridge {
             Held::Compound { landed, parent } => landed
                 .summary(self.flat_parent_of(state, *parent))?
                 .map(Some),
-            Held::Jump { state: child, .. } => Ok(Some(imported(child))),
+            Held::Jump { state: child, .. } => Ok(Some(imported(shape(child)))),
         };
         Ok(summary.map(|summary| Summarised { summary }).into())
     }
@@ -693,6 +698,14 @@ fn apply_flat(
             mark(parent, op, choices, &extent)?.map(|folded| fold(folded, ActionKind::Precrease))
         );
     }
+    // An import that lands in 3D (a `spatial` jump); a flat one is resolved
+    // as it always was.
+    if let Op::CpJump(jump) = op
+        && jump.spatial
+    {
+        return Ok(settle(check_choices(op.takes(), choices))?
+            .and_then(|()| land_jump(StateRef::Flat(parent), jump)));
+    }
     // A valley or mountain: today's fold, or a 3D one short of flat.
     if let (Op::Valley(plain) | Op::Mountain(plain), Some(letter)) = (op, letter_of(op)) {
         let plan = check_choices(op.takes(), choices)
@@ -731,6 +744,17 @@ fn apply_flat(
     ))
 }
 
+/// A `cp-jump` landed after `parent`, flat or in 3D, with the re-base a 3D
+/// parent's root took to the table (`crate::io::jump`).
+fn land_jump(parent: StateRef<'_>, jump: &crate::io::CpJump) -> Result<Held, Refusal> {
+    crate::io::jump::land_after(parent, jump)
+        .map(|(state, rebase)| Held::Jump {
+            state,
+            rebase: rebase.map(RigidMotion::from),
+        })
+        .map_err(|refusal| crate::wire::BridgeRefusal::Io(refusal).into())
+}
+
 /// Today's landing of an op resolved on the flat `parent`, held at
 /// `handle`.
 fn land_flat(
@@ -767,7 +791,10 @@ fn land_flat(
             parent: handle,
         }),
         Ok(Resolved::Jump(landed)) => Ok(Held::Jump {
-            state: landed,
+            state: Normalised::Flat {
+                state: landed,
+                rebase: None,
+            },
             rebase: None,
         }),
         // Every compound family lands through the seam.
@@ -822,12 +849,7 @@ fn apply_placed(
         }
         Op::Turn { axis } => view(parent.turn_over_about(*axis)),
         Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
-        Op::CpJump(jump) => crate::io::jump::land_after(StateRef::Spatial(parent), jump)
-            .map(|(state, rebase)| Held::Jump {
-                state,
-                rebase: rebase.map(RigidMotion::from),
-            })
-            .map_err(|refusal| crate::wire::BridgeRefusal::Io(refusal).into()),
+        Op::CpJump(jump) => land_jump(StateRef::Spatial(parent), jump),
         Op::Unfold(_)
         | Op::Refold(_)
         | Op::AdjustOrder(_)
@@ -885,7 +907,7 @@ fn analysis_of(
 /// letter. Its diff is empty and it has no layers: it replaces the state
 /// before it rather than changing it, so none of its creases is a change to
 /// that state's, and nothing folds along a line.
-fn imported(state: &State) -> StepSummary {
+fn imported(state: StateRef<'_>) -> StepSummary {
     StepSummary {
         counts: state.crease_counts(),
         diff: CreaseDiff::default(),

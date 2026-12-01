@@ -187,8 +187,10 @@ pub use fold::{
 };
 pub use import::{
     CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportSpace, ImportSummary,
-    ImportTarget, ImportedPattern, starting_sheet,
+    ImportTarget, Imported, ImportedPattern, NoOrder3dWhy, starting_sheet,
 };
+#[cfg(feature = "kernel")]
+pub use import::{ImportedSpatial, OrderSource, Ordered3d, spatial_order_witnesses};
 pub use isometry::Isometry;
 pub use landmarks::{
     CreaseMarkLandmark, Feature, Landmarks, LineLandmark, PointKind, PointLandmark, PointSource,

@@ -162,6 +162,7 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
             "source",
             "turnDeg",
             "up",
+            "spatial",
         ]],
         "adjust-order" => &[&["kind", "orderJson"]],
         "collapse" => &[&["kind", "creases", "orderJson"]],

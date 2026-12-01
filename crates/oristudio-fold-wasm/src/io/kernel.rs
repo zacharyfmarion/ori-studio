@@ -13,19 +13,28 @@
 //! | `Cyan3` / F | flat crease mark, including partial lines |
 //! | every other colour, and the model's aux lines | a guide, never a crease |
 //!
-//! A crease folded part-way (`fold_magnitude`) is read by its colour, as
-//! Edit's flat fold reads it: Fold's states are flat. Circles, points and
-//! texts are not part of a crease pattern Fold can fold.
+//! A mountain or valley folded part-way (`fold_magnitude` short of 180°) is
+//! read with its angle, `ImportKind::Folded`
+//! (`implementation-plans/fold-3d-folds.md`, Import CP of a pattern with fold
+//! angles): at 0° a precrease remembering its letter, strictly between 0 and
+//! 180° a crease that lands the pattern as a 3D state. A crease with no
+//! magnitude, or at 180°, is read by its colour as it always was. Only the
+//! FOLD reader gives a magnitude: `.cp`, `.ori` and `.orh` carry none.
+//! Circles, points and texts are not part of a crease pattern Fold can fold.
 
-use oristudio_cp::geometry::{FoldDirection, LineColor, LineSegment};
+use oristudio_cp::folding3d::Fold3dGivenOrder;
+use oristudio_cp::geometry::{
+    FoldDirection, FoldMagnitude, LineColor, LineSegment, Point, angle, point_rotate_scaled,
+};
 use oristudio_cp::io::IoError;
 use oristudio_cp::io::cp::import_cp_str;
 use oristudio_cp::io::fold::{
     export_fold_document, import_fold_document, import_fold_file_document_json,
+    import_fold_file_json,
 };
 use oristudio_cp::io::orh::import_orh_bytes;
 use oristudio_cp::io::ori::import_ori_json;
-use oristudio_cp::model::CreasePatternModel;
+use oristudio_cp::model::{CreasePatternModel, has_non_classic_creases};
 use oristudio_fold::{
     CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportSpace, Letter,
 };
@@ -90,10 +99,18 @@ pub fn input_of_model(model: &CreasePatternModel) -> CreasePatternInput {
 }
 
 fn kind_of(segment: &LineSegment) -> ImportKind {
+    // A part-way fold keeps its angle; a full one is read by its colour.
+    let folded = |letter: Letter, plain: ImportKind| match segment.fold_magnitude {
+        Some(magnitude) if !magnitude.is_full() => ImportKind::Folded {
+            letter,
+            magnitude: FoldMagnitude::to_transport(Some(magnitude)),
+        },
+        _ => plain,
+    };
     match segment.color {
         LineColor::Black0 => ImportKind::Border,
-        LineColor::Red1 => ImportKind::Mountain,
-        LineColor::Blue2 => ImportKind::Valley,
+        LineColor::Red1 => folded(Letter::Mountain, ImportKind::Mountain),
+        LineColor::Blue2 => folded(Letter::Valley, ImportKind::Valley),
         // Cyan/F carries no remembered M/V direction. Use Valley as the
         // memory convention; a later M/V action supplies its own direction.
         LineColor::Cyan3 => ImportKind::CreaseMark {
@@ -123,9 +140,13 @@ fn is_crease(segment: &LineSegment) -> bool {
 
 /// The step's `cpJson`: the model's border and creases through the kernel's
 /// FOLD writer, compact. What the kernel's FOLD reader would not use for
-/// them is left out — faces, fold angles (Fold's states are flat), the
-/// colour, grid and version extensions — and the direction hints are kept,
-/// so a precrease comes back remembering its letter.
+/// them is left out — faces, the colour, grid and version extensions, and
+/// the fold angles of a pattern whose creases all fold flat — and the
+/// direction hints are kept, so a precrease comes back remembering its
+/// letter. A pattern with a crease folded part-way keeps every angle
+/// (`implementation-plans/fold-3d-folds.md`, Import CP of a pattern with
+/// fold angles), which the reader gives back to the unit; every other
+/// pattern's text is what it always was.
 pub fn cp_json(model: &CreasePatternModel) -> Result<String, IoRefusal> {
     let creases = CreasePatternModel {
         line_segments: model
@@ -137,7 +158,9 @@ pub fn cp_json(model: &CreasePatternModel) -> Result<String, IoRefusal> {
         ..CreasePatternModel::default()
     };
     let mut fold = export_fold_document(&creases, None);
-    fold.edges_fold_angle.clear();
+    if !has_non_classic_creases(&creases) {
+        fold.edges_fold_angle.clear();
+    }
     fold.edges_faces.clear();
     fold.faces_vertices.clear();
     fold.faces_edges.clear();
@@ -147,6 +170,111 @@ pub fn cp_json(model: &CreasePatternModel) -> Result<String, IoRefusal> {
         IoRefusal::Import(ImportRefusal::Internal {
             message: error.to_string(),
         })
+    })
+}
+
+/// The layer orders a crease-pattern file carries for a pattern that lands
+/// in 3D (`implementation-plans/fold-3d-folds.md`, Import CP of a pattern
+/// with fold angles), witnesses in the input's coordinates: where the
+/// kernel's reader put the file's creases. Only a FOLD file carries one, on
+/// the frame the reader reads when that is its root:
+///
+/// - its own `faceOrders` over its `faces_vertices`, each face named by its
+///   centroid (a triple whose sign is 0, "not known", says nothing);
+/// - `given`, FOLD `faceOrders` over witnesses in the file's coordinates
+///   (Edit's 3D figures, given Fold's order by a Send to Edit, which the app
+///   hands over with Edit's crease pattern).
+///
+/// Each witness is placed as the reader places the creases
+/// (`normalize_imported_fold_lines`: the box's upper-left corner to
+/// (−200, −200), its height to 400). Anything else carries none.
+pub fn carried_orders(
+    format: CpFormat,
+    bytes: &[u8],
+    given: &[Fold3dGivenOrder],
+) -> Vec<Fold3dGivenOrder> {
+    if format != CpFormat::Fold {
+        return Vec::new();
+    }
+    let Some(fold) = std::str::from_utf8(bytes)
+        .ok()
+        .map(|text| text.strip_prefix('\u{feff}').unwrap_or(text))
+        .and_then(|text| import_fold_file_json(text).ok())
+    else {
+        return Vec::new();
+    };
+    if fold.vertices_coords.is_empty() || fold.edges_vertices.is_empty() {
+        return Vec::new();
+    }
+    let Some(place) = reader_placement(&fold) else {
+        return Vec::new();
+    };
+    let point = |v: usize| -> Option<[f64; 2]> {
+        let coords = fold.vertices_coords.get(v)?;
+        Some([*coords.first()?, *coords.get(1)?])
+    };
+    let mut orders = Vec::with_capacity(given.len() + 1);
+    if !fold.face_orders.is_empty() && !fold.faces_vertices.is_empty() {
+        let faces: Option<Vec<[f64; 2]>> = fold
+            .faces_vertices
+            .iter()
+            .map(|ring| {
+                let polygon: Option<Vec<[f64; 2]>> = ring.iter().map(|&v| point(v)).collect();
+                oristudio_geometry::convex::centroid(&polygon?).map(&place)
+            })
+            .collect();
+        let triples: Option<Vec<(u32, u32, i8)>> = fold
+            .face_orders
+            .iter()
+            .filter(|[_, _, s]| *s != 0)
+            .map(|&[f, g, s]| {
+                Some((
+                    u32::try_from(f).ok()?,
+                    u32::try_from(g).ok()?,
+                    if s > 0 { 1 } else { -1 },
+                ))
+            })
+            .collect();
+        if let (Some(faces), Some(orders_of_file)) = (faces, triples) {
+            orders.push(Fold3dGivenOrder {
+                faces,
+                orders: orders_of_file,
+            });
+        }
+    }
+    orders.extend(given.iter().map(|order| Fold3dGivenOrder {
+        faces: order.faces.iter().map(|&p| place(p)).collect(),
+        orders: order.orders.clone(),
+    }));
+    orders
+}
+
+/// Where the kernel's FOLD reader puts a point of `fold`'s coordinates
+/// (`oristudio_cp::io::fold`'s `normalize_imported_fold_lines`, evaluated as
+/// it evaluates it, over the same box: every edge's ends, with Oriedita's
+/// starting values). None for a frame with an edge that names no vertex.
+fn reader_placement(fold: &treemaker_fold::FoldDocument) -> Option<impl Fn([f64; 2]) -> [f64; 2]> {
+    let (mut min_x, mut min_y, mut max_y) = (f64::MAX, f64::MAX, f64::from_bits(1));
+    for edge in &fold.edges_vertices {
+        for &v in edge {
+            let coords = fold.vertices_coords.get(v)?;
+            let (x, y) = (*coords.first()?, *coords.get(1)?);
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_y = max_y.max(y);
+        }
+    }
+    let source_a = Point::new(min_x, min_y);
+    let source_b = Point::new(min_x, max_y);
+    let target_a = Point::new(-200.0, -200.0);
+    let target_b = Point::new(-200.0, 200.0);
+    let rotation = angle((source_a, source_b, target_a, target_b));
+    let scale = target_a.distance(target_b) / source_a.distance(source_b);
+    let delta = Point::new(target_a.x - source_a.x, target_a.y - source_a.y);
+    Some(move |[x, y]: [f64; 2]| {
+        let placed =
+            point_rotate_scaled(source_a, Point::new(x, y), rotation, scale).move_by(delta);
+        [placed.x, placed.y]
     })
 }
 

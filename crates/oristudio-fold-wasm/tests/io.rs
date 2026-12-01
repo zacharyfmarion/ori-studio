@@ -78,6 +78,7 @@ fn round_trip(state: &State) -> State {
         origin: CpOrigin::Fold,
         turn_deg: 0.0,
         up: None,
+        spatial: false,
     };
     land(state, &jump).unwrap_or_else(|e| panic!("{}: {e}", e.code()))
 }

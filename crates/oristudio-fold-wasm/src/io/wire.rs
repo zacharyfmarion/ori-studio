@@ -114,10 +114,36 @@ pub struct CpJump {
     /// one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub up: Option<crate::wire::PaperSide>,
+    /// The step lands a 3D state (`implementation-plans/fold-3d-folds.md`,
+    /// Import CP of a pattern with fold angles): `cpJson` keeps the fold
+    /// angles of its creases short of flat, and `orderJson` holds the side
+    /// of every pair of faces lying in one plane and overlapping. Left out
+    /// for a flat landing, as every import before it, so a build that does
+    /// not know it locks the step rather than fold it flat.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub spatial: bool,
 }
 
 fn is_unturned(turn_deg: &f64) -> bool {
     *turn_deg == 0.0
+}
+
+fn is_false(flag: &bool) -> bool {
+    !*flag
+}
+
+/// The layer orders a file to import carries beside its creases, for a
+/// pattern that lands as a 3D state
+/// (`implementation-plans/fold-3d-folds.md`, Import CP of a pattern with
+/// fold angles): FOLD `faceOrders` over faces named by witnesses, in the
+/// coordinates of the file's own text, before the kernel's reader places
+/// it. Edit's 3D figures given Fold's order by a Send to Edit are what the
+/// app hands over with Edit's crease pattern. Read from the same `file`
+/// object as [`CpFile`]; absent, none.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct CarriedOrders {
+    #[serde(default)]
+    pub orders: Vec<oristudio_cp::folding3d::Fold3dGivenOrder>,
 }
 
 /// Adjust order's step (`FoldAdjustOrderOp` without its `kind`,
@@ -226,6 +252,19 @@ pub struct Opened {
     pub components: Vec<ComponentCount>,
     /// Search nodes the completion used.
     pub nodes: u64,
+    /// A pattern that lands as a 3D state: it has one order, where it came
+    /// from and whether Edit's search had others. Left out for a flat one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spatial: Option<OpenedSpatial>,
+}
+
+/// A 3D import's order, as [`Opened::spatial`] says it: the source's, the
+/// only one (no paper stacks in one plane), or the first Edit's search found
+/// that the 3D state's gate accepts, with whether its search had `others`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct OpenedSpatial {
+    pub order: oristudio_fold::OrderSource,
+    pub others: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -692,6 +731,7 @@ mod tests {
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: 0.0,
             up: None,
+            spatial: false,
         });
         assert_eq!(
             serde_json::to_value(&op).unwrap_or_default(),
@@ -707,6 +747,7 @@ mod tests {
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: -15.0,
             up: None,
+            spatial: false,
         });
         assert_eq!(
             serde_json::to_value(&turned).unwrap_or_default()["turnDeg"],
@@ -715,7 +756,9 @@ mod tests {
         let before: Result<CpJump, _> =
             serde_json::from_value(json!({ "cpJson": "{}", "orderJson": "[]", "origin": "fold" }));
         assert_eq!(before.as_ref().map(|jump| jump.turn_deg).ok(), Some(0.0));
-        assert_eq!(before.map(|jump| jump.up).ok(), Some(None));
+        assert_eq!(before.as_ref().map(|jump| jump.up).ok(), Some(None));
+        // A step from before 3D imports lands flat.
+        assert_eq!(before.map(|jump| jump.spatial).ok(), Some(false));
         // After a 3D state it says which side of the root comes up (D5).
         let after_3d = JumpOp::CpJump(CpJump {
             cp_json: "{}".to_string(),
@@ -723,10 +766,28 @@ mod tests {
             origin: CpOrigin::Cp,
             turn_deg: 0.0,
             up: Some(crate::wire::PaperSide::Back),
+            spatial: false,
         });
         assert_eq!(
             serde_json::to_value(&after_3d).unwrap_or_default()["up"],
             json!("back")
+        );
+        // One that lands in 3D says so; a flat one never does.
+        let landed_3d = JumpOp::CpJump(CpJump {
+            cp_json: "{}".to_string(),
+            order_json: "[]".to_string(),
+            origin: CpOrigin::ProjectCp,
+            turn_deg: 0.0,
+            up: None,
+            spatial: true,
+        });
+        assert_eq!(
+            serde_json::to_value(&landed_3d).unwrap_or_default()["spatial"],
+            json!(true)
+        );
+        assert_eq!(
+            serde_json::to_value(&op).unwrap_or_default().get("spatial"),
+            None
         );
         let target: Target = serde_json::from_value(json!({ "kind": "empty" }))
             .unwrap_or(Target::After { state: 0, up: None });

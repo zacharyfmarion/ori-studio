@@ -8,20 +8,37 @@
 //! kept and the root continues — and the stored `orderJson`'s witnesses,
 //! with the imported letters, must decide one order. Anything else refuses,
 //! and the replay marks the step broken.
+//!
+//! A `spatial` jump (`implementation-plans/fold-3d-folds.md`, Import CP of a
+//! pattern with fold angles) lands a 3D state: its `cpJson` keeps the fold
+//! angles of its creases short of flat, and its `orderJson` holds the sides
+//! of every pair of faces lying in one plane and overlapping, each read back
+//! exactly, with no search ([`oristudio_fold::ImportedSpatial::replay`]).
+//! A jump that is not `spatial` must land flat, and one that is must land in
+//! 3D: either way the other is refused, so a stored step never changes what
+//! it is.
 
 use oristudio_fold::complete::CompletionLimits;
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold::spatial::Pose;
-use oristudio_fold::{ImportTarget, ImportedPattern, State, WitnessOrder};
+use oristudio_fold::{
+    ImportRefusal, ImportTarget, Imported, Normalised, SpatialState, State, WitnessOrder,
+    spatial_order_witnesses,
+};
 
 use super::kernel::input_of_cp_json;
 use super::wire::{CpJump, IoRefusal, StoredField};
 use crate::resolve::Rejection;
 use crate::wire::BridgeRefusal;
 
-/// The state a stored `cp-jump` lands after the flat `parent`.
+/// The state a stored flat `cp-jump` lands after the flat `parent`; a
+/// `spatial` one is refused here, as it lands a 3D state
+/// ([`land_after`]).
 pub fn land(parent: &State, jump: &CpJump) -> Result<State, IoRefusal> {
-    land_after(StateRef::Flat(parent), jump).map(|(state, _)| state)
+    match land_after(StateRef::Flat(parent), jump)? {
+        (Normalised::Flat { state, .. }, _) => Ok(state),
+        (Normalised::Spatial(_), _) => Err(internal("a 3D import lands no flat state")),
+    }
 }
 
 /// The state a stored `cp-jump` lands after `parent`, flat or 3D, and the
@@ -29,13 +46,25 @@ pub fn land(parent: &State, jump: &CpJump) -> Result<State, IoRefusal> {
 /// a 3D state the root keeps its place and its plane becomes the table, the
 /// side of it the op's `up` names facing the viewer when it lay off the
 /// table (refused as `import_needs_up` without one). After a flat state,
-/// `up` is not read and nothing is re-based.
-pub fn land_after(parent: StateRef<'_>, jump: &CpJump) -> Result<(State, Option<Pose>), IoRefusal> {
+/// `up` is not read and nothing is re-based. A flat landing is
+/// [`Normalised::Flat`] with no re-base of its own: the jump's is the
+/// second value.
+pub fn land_after(
+    parent: StateRef<'_>,
+    jump: &CpJump,
+) -> Result<(Normalised, Option<Pose>), IoRefusal> {
     let input = input_of_cp_json(&jump.cp_json)?;
     let stored: WitnessOrder =
         serde_json::from_str(&jump.order_json).map_err(|_| IoRefusal::StoredUnreadable {
             field: StoredField::OrderJson,
         })?;
+    // A flat jump's text never carries an angle short of flat, and a 3D
+    // one's always does: the op says which it lands.
+    if input.folds_in_3d() != jump.spatial {
+        return Err(IoRefusal::StoredUnreadable {
+            field: StoredField::CpJson,
+        });
+    }
     let target = match parent {
         StateRef::Flat(state) => ImportTarget::After(state),
         StateRef::Spatial(state) => ImportTarget::AfterSpatial {
@@ -43,27 +72,65 @@ pub fn land_after(parent: StateRef<'_>, jump: &CpJump) -> Result<(State, Option<
             up: jump.up.map(Into::into),
         },
     };
-    let mut pattern = ImportedPattern::new(&input, target)?;
-    // Seen turned as the Layer order dialog left it, from the parent's view;
-    // clockwise on screen is the view's turn the other way.
-    if jump.turn_deg != 0.0 {
-        pattern.rotate_view(-jump.turn_deg.to_radians());
+    match Imported::new(&input, target)? {
+        Imported::Flat(mut pattern) => {
+            // Seen turned as the Layer order dialog left it, from the
+            // parent's view; clockwise on screen is the view's turn the
+            // other way.
+            if jump.turn_deg != 0.0 {
+                pattern.rotate_view(-jump.turn_deg.to_radians());
+            }
+            let rebase = pattern.rebase();
+            // Every pair is stored, so this is propagation, not a search.
+            pattern
+                .replay(&stored, &CompletionLimits::default())
+                .map(|state| {
+                    (
+                        Normalised::Flat {
+                            state,
+                            rebase: None,
+                        },
+                        rebase,
+                    )
+                })
+                .map_err(|broken| IoRefusal::OrderBroken { broken })
+        }
+        Imported::Spatial(pattern) => {
+            // The Layer order dialog never turns a 3D import.
+            if jump.turn_deg != 0.0 {
+                return Err(IoRefusal::StoredUnreadable {
+                    field: StoredField::OrderJson,
+                });
+            }
+            let rebase = pattern.rebase();
+            pattern
+                .replay(&stored)
+                .map(|state| (Normalised::Spatial(state), rebase))
+                .map_err(|broken| IoRefusal::OrderBroken { broken })
+        }
     }
-    let rebase = pattern.rebase();
-    // Every pair is stored, so this is propagation, not a search.
-    pattern
-        .replay(&stored, &CompletionLimits::default())
-        .map(|state| (state, rebase))
-        .map_err(|broken| IoRefusal::OrderBroken { broken })
 }
 
 /// The order a state stores for its `cp-jump`: every pair, by witnesses.
 pub fn order_json(state: &State) -> Result<String, IoRefusal> {
-    let internal =
-        |message: String| IoRefusal::Import(oristudio_fold::ImportRefusal::Internal { message });
-    let stored = WitnessOrder::of_state(state)
-        .ok_or_else(|| internal("a face of the state has no witness".to_string()))?;
-    serde_json::to_string(&stored).map_err(|error| internal(error.to_string()))
+    let stored = oristudio_fold::WitnessOrder::of_state(state)
+        .ok_or_else(|| internal("a face of the state has no witness"))?;
+    serde_json::to_string(&stored).map_err(|error| internal(&error.to_string()))
+}
+
+/// The order a 3D state stores for its `cp-jump`: the side of every pair
+/// lying in one plane and overlapping, by witnesses
+/// ([`spatial_order_witnesses`]).
+pub fn spatial_order_json(state: &SpatialState) -> Result<String, IoRefusal> {
+    let stored = spatial_order_witnesses(state)
+        .ok_or_else(|| internal("a face of the state has no witness"))?;
+    serde_json::to_string(&stored).map_err(|error| internal(&error.to_string()))
+}
+
+fn internal(message: &str) -> IoRefusal {
+    IoRefusal::Import(ImportRefusal::Internal {
+        message: message.to_string(),
+    })
 }
 
 impl From<IoRefusal> for Rejection {

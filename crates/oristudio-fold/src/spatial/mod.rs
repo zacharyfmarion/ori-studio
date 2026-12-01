@@ -100,6 +100,7 @@ mod plane;
 mod pose;
 mod refusal;
 mod scene;
+mod search;
 mod sides;
 mod view;
 
@@ -133,6 +134,7 @@ pub use fold::{
 pub use plane::PlaneView;
 pub use pose::{PlaneFrame, Pose, Vec3};
 pub use refusal::{SpatialRefusal, SpatialRefused};
+pub use search::{EditSearchEnd, EditSearched};
 pub use sides::SideOrder;
 
 pub use scene::{SceneError, SpatialScene};
@@ -300,7 +302,7 @@ impl SpatialParts {
 }
 
 /// What the gate derives before the order is read.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Derived {
     topology: Topology,
     judgement: Judgement,
@@ -322,8 +324,9 @@ impl Derived {
 
 /// A 3D state's parts past validity 1–4: placed by Edit, split into planes,
 /// each plane read in its frame. Its order is not read; [`Admitted::check`]
-/// or [`Admitted::with_order`] runs validity 5–8b on it.
-#[derive(Debug)]
+/// or [`Admitted::with_order`] runs validity 5–8b on it. Cloned to try
+/// several orders on the one admission (Import CP, `crate::import`).
+#[derive(Debug, Clone)]
 pub struct Admitted {
     parts: SpatialParts,
     derived: Derived,
