@@ -157,10 +157,24 @@ describe('across 3D states', () => {
     // It turns on to the same eye, rolled back upright.
     expect(followed.change.orbit).toEqual({ yaw: picture.yaw, pitch: picture.pitch, roll: 0 });
     foldEyeDirection(followed.change.orbit).forEach((v, i) => expect(v).toBeCloseTo(foldEyeDirection(picture)[i]!, 12));
-    // A flat state a preview keeps 3D across the same re-base is turned upright at once.
-    const flat = foldPaneSwitch(placedAt('s1'), input({ cursor: 's2', on: true, flatShown: true, orbit: kept, motion: () => rebased }));
-    expect(flat.change).toMatchObject({ kind: 'stay', rebased: true, turnFrom: null });
-    if (flat.change.kind === 'stay') expect(flat.change.orbit.roll).toBe(0);
+    // A flat state a preview keeps 3D across the same re-base: its turned picture is kept at the switch
+    // and turns on upright the same way, never upright in one frame.
+    const flat = foldPaneSwitch(placedAt('s1'), input({ cursor: 's2', on: true, flatShown: true, orbit: kept, home: turnedOver, homeKey: 'true|0', motion: () => rebased }));
+    expect(flat.change).toMatchObject({ kind: 'stay', rebased: true, turnFrom: picture, orbit: { yaw: picture.yaw, pitch: picture.pitch, roll: 0 } });
+    if (flat.change.kind === 'stay') expect(flat.change.warp).not.toBeNull();
+  });
+
+  it('turns nothing across a re-base whose picture kept is the turntable’s but for rounding', () => {
+    // A roll a few 1e-16 rad off none, as a product of rotations can read one: no 250 ms turn that changes nothing.
+    const motion = foldFrameMotionOf({ r: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t: [0.25, 0, 0] });
+    const orbit = { yaw: 0.8, pitch: -0.7, roll: 3e-16 };
+    expect(foldFollowingOrbit(orbit, home, home, motion).roll).not.toBe(0);
+    const shifted = foldPaneSwitch(
+      placedAt('s1'),
+      input({ cursor: 's2', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit, motion: () => motion })
+    );
+    expect(shifted.change).toMatchObject({ kind: 'stay', rebased: true, turnFrom: null });
+    if (shifted.change.kind === 'stay') expect(shifted.change.orbit.roll).toBe(0);
   });
 
   it('waits for the next state’s own scene before it turns anything', () => {

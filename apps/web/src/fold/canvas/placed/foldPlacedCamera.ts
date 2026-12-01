@@ -189,9 +189,16 @@ export function foldTurntableAngles(angles: FoldOrbitAngles): FoldOrbitAngles {
   return { yaw: angles.yaw, pitch: clampTurntablePitch(angles.pitch, FOLD_TURNTABLE), roll: 0 };
 }
 
-/** Whether `angles` is a turntable view: no roll, the pitch inside the bounds. */
+/**
+ * Below this a roll is rounding: a picture kept across a re-base reads its
+ * roll off a product of rotations (`foldOrbitAnglesOf`), a few 1e-16 rad off
+ * none where it has none.
+ */
+const ROLL_TIE = 1e-9;
+
+/** Whether `angles` is a turntable view: no roll past rounding, the pitch inside the bounds. */
 export function isFoldTurntableView(angles: FoldOrbitAngles): boolean {
-  return angles.roll === 0 && angles.pitch >= FOLD_TURNTABLE.minPitch && angles.pitch <= FOLD_TURNTABLE.maxPitch;
+  return Math.abs(angles.roll) <= ROLL_TIE && angles.pitch >= FOLD_TURNTABLE.minPitch && angles.pitch <= FOLD_TURNTABLE.maxPitch;
 }
 
 function rollMatrix(roll: number): Mat3 {
@@ -371,10 +378,19 @@ export function foldPointerInDrawnFrame(
  * What the pane fits on a 3D state: the circle the model's bounding sphere
  * draws inside at the corrected scale, in user space, at the pane's display
  * offset. It is the same at every orbit, so turning the model never refits.
+ * `reach`, kernel units, is how far the paper lies from the pivot when the
+ * camera's frame was taken from another state's mesh (`foldCameraFrame`):
+ * a sphere of that radius about the pivot, seen from the eye's distance.
  */
-export function foldPlacedBounds(pivot: FoldPlacedPivot, offset: { x: number; y: number }): UserBounds {
-  const radius =
-    ((pivot.radius / pivot.kernelPerUnit) * FOLDED_3D_SILHOUETTE_FACTOR * FOLD_USER_PER_UNIT) / foldTableShrink(pivot);
+export function foldPlacedBounds(pivot: FoldPlacedPivot, offset: { x: number; y: number }, reach = pivot.radius): UserBounds {
+  const distance = eyeDistance(pivot.radius);
+  const sphere = Math.max(1e-3, reach);
+  // A sphere of radius r seen from distance d draws inside r · d / √(d² − r²): the tangent cone.
+  const silhouette =
+    reach === pivot.radius
+      ? pivot.radius * FOLDED_3D_SILHOUETTE_FACTOR
+      : (sphere * distance) / Math.sqrt(Math.max(1e-12, distance * distance - sphere * sphere));
+  const radius = ((silhouette / pivot.kernelPerUnit) * FOLD_USER_PER_UNIT) / foldTableShrink(pivot);
   const x = (pivot.display[0] + offset.x) * FOLD_USER_PER_UNIT;
   const y = -(pivot.display[1] + offset.y) * FOLD_USER_PER_UNIT;
   return { minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius };

@@ -112,9 +112,9 @@ export type FoldSwitch =
   /**
    * Still 3D: show `orbit` from now on; `warp`, a flat state shown while 3D,
    * turned about it. `turnFrom`, when the home camera turned (Turn over,
-   * Rotate), or a re-base left the picture kept off the turntable: the orbit
-   * under the new home camera that shows the picture on screen, which the
-   * camera turns from to `orbit`.
+   * Rotate), or a re-base left the picture kept off the turntable (a flat
+   * state's turned picture included): the orbit under the new home camera
+   * that shows the picture on screen, which the camera turns from to `orbit`.
    */
   | { kind: 'stay'; orbit: FoldOrbitAngles; rebased: boolean; warp: FoldPlacedPivot | null; turnFrom: FoldOrbitAngles | null }
   /** Back to 2D: ease from `from` to the top view, the flat picture turned about `warp`. */
@@ -225,8 +225,13 @@ export function foldPaneSwitch(last: FoldPaneLast | null, input: FoldSwitchInput
   const orbit = rebased ? foldTurntableAngles(following) : following;
   const kept = rebased && !isFoldTurntableView(following) ? following : null;
   if (input.flatShown) {
+    // A flat state a preview keeps 3D, its picture turned about the last 3D pivot: across a re-base it
+    // turns on from the picture kept, as a 3D state does, rather than standing upright at once.
     const pivot = last.pivot ? carried(last.pivot, motion, input.home) : null;
-    return { next: record(pivot), change: { kind: 'stay', orbit, rebased, warp: pivot ? asWarp(pivot) : null, turnFrom: null } };
+    return {
+      next: record(pivot),
+      change: { kind: 'stay', orbit, rebased, warp: pivot ? asWarp(pivot) : null, turnFrom: pivot ? kept : null },
+    };
   }
   // The home camera turned with nothing re-based (Turn over, Rotate): turn from the picture on screen.
   const turnFrom =
