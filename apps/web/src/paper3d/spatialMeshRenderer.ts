@@ -8,7 +8,7 @@ import type { SpatialMeshOrder } from './folded3dMaterial';
 import type { SpatialDrawPlane } from './spatialDrawPlan';
 import type { SpatialInkField, SpatialInkGroup } from './spatialInkPlan';
 import { RANK_BITS, RANK_SHIFT } from './spatialInkRank';
-import type { SpatialFaceTint } from './spatialFaceFills';
+import { sameSpatialFaceClip, type SpatialFaceClipTint, type SpatialFaceTint } from './spatialFaceFills';
 
 /** Two coverage bits reused per plane, plus one shared-crease blocker bit,
  * and the ink's rank field above them (`spatialInkRank.ts`), which a run of
@@ -18,8 +18,9 @@ import type { SpatialFaceTint } from './spatialFaceFills';
  * All planes share the actual geometric depth buffer.
  *
  * `faceTints` (`resolveSpatialFaceTints`) tints the draws that paint a face's
- * paper; coverage and mask passes write no colour and take none. Null draws
- * every face as it is, with no tint uniform touched. */
+ * paper, and `faceClips` (`resolveSpatialFaceClips`) the side of a plane on
+ * them a clipped fill reaches; coverage and mask passes write no colour and
+ * take none. Null draws every face as it is, with no tint uniform touched. */
 export function renderSpatialMesh(
   gl: WebGL2RenderingContext,
   mesh: MeshRenderer,
@@ -29,7 +30,8 @@ export function renderSpatialMesh(
   camera: CameraUniforms,
   settings: RenderSettings,
   target: WebGLFramebuffer | null,
-  faceTints: readonly (SpatialFaceTint | undefined)[] | null = null
+  faceTints: readonly (SpatialFaceTint | undefined)[] | null = null,
+  faceClips: readonly (SpatialFaceClipTint | undefined)[] | null = null
 ): void {
   const eye = camera.center.map(
     (v, i) => v + camera.camDist * camera.rotation[6 + i]!
@@ -61,8 +63,9 @@ export function renderSpatialMesh(
     showEdges: settings.showEdges,
   };
   /** Paint `faces` in order, one draw per run of them that lies end to end
-   * in the index buffer with one tint: the same triangles in the same order
-   * under the same state, which is the same picture as a draw per face. */
+   * in the index buffer with one tint and one clip: the same triangles in
+   * the same order under the same state, which is the same picture as a draw
+   * per face. */
   const draw = (
     faces: readonly number[],
     configureDrawState: (gl: WebGL2RenderingContext) => void,
@@ -70,7 +73,8 @@ export function renderSpatialMesh(
   ) => {
     let start = 0,
       count = 0,
-      tint: SpatialFaceTint | undefined;
+      tint: SpatialFaceTint | undefined,
+      clip: SpatialFaceClipTint | undefined;
     const flush = () => {
       if (count)
         mesh.render(camera, fillSettings, target, {
@@ -78,12 +82,14 @@ export function renderSpatialMesh(
           faceRange: { start, count },
           configureDrawState,
           tint,
+          ...(clip ? { tintClip: clip } : {}),
         });
     };
     for (const face of faces) {
       const range = order.ranges[face]!;
       const own = paints ? faceTints?.[face] : undefined;
-      if (count && start + count === range.faceIndexStart && sameTint(tint, own)) {
+      const ownClip = paints ? faceClips?.[face] : undefined;
+      if (count && start + count === range.faceIndexStart && sameTint(tint, own) && sameSpatialFaceClip(clip, ownClip)) {
         count += range.faceIndexCount;
         continue;
       }
@@ -91,6 +97,7 @@ export function renderSpatialMesh(
       start = range.faceIndexStart;
       count = range.faceIndexCount;
       tint = own;
+      clip = ownClip;
     }
     flush();
   };

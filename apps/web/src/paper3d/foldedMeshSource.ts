@@ -21,7 +21,9 @@ import {
 } from './spatialDrawPlan';
 import { prepareSpatialInkPlan, type SpatialInkGroup } from './spatialInkPlan';
 import {
+  resolveSpatialFaceClips,
   resolveSpatialFaceTints,
+  type SpatialFaceClipTint,
   type SpatialFaceFills,
   type SpatialFaceTint,
 } from './spatialFaceFills';
@@ -87,6 +89,8 @@ export interface Folded3dMeshPayload {
 export class FoldedMeshSource {
   /** Each material face's tint, or null for none; see {@link setFaceFills}. */
   private faceTints: (SpatialFaceTint | undefined)[] | null = null;
+  /** Each material face's clipped tint, or null for none; see {@link setFaceFills}. */
+  private faceClips: (SpatialFaceClipTint | undefined)[] | null = null;
   /** A skins mesh's tinted stretches, or null for none; see {@link setFaceFills}. */
   private skinsTints: SkinsTintRuns | null = null;
   /** A skins mesh's faces per run of indices, read only when fills arrive. */
@@ -208,11 +212,12 @@ export class FoldedMeshSource {
    * Tint chosen faces in every frame from now on, or none with null: a
    * spatial mesh's material faces, or the faces a skins mesh draws, by kernel
    * face (the two number faces alike), its skins split where a fill tints
-   * them (`skinsFaceFills.ts`).
+   * them (`skinsFaceFills.ts`); a clipped fill only on its plane's side.
    */
   setFaceFills(fills: SpatialFaceFills | null): void {
     if (this.spatial) {
       this.faceTints = resolveSpatialFaceTints(fills, this.spatial.ranges.length);
+      this.faceClips = resolveSpatialFaceClips(fills, this.spatial.ranges.length);
       return;
     }
     this.skinsTints = skinsTintRuns(this.faceRuns, fills);
@@ -227,7 +232,7 @@ export class FoldedMeshSource {
     if (this.spatial) {
       renderSpatialMesh(
         this.core.gl, this.mesh, this.spatial, this.spatialPlan!, this.spatialInk!,
-        camera, settings, target, this.faceTints
+        camera, settings, target, this.faceTints, this.faceClips
       );
       return;
     }
@@ -255,6 +260,7 @@ export class FoldedMeshSource {
           faceRange: pass.faceRange ?? undefined,
           edgeRange: pass.edgeRange ?? undefined,
           ...(pass.tint ? { tint: pass.tint } : {}),
+          ...(pass.tintClip ? { tintClip: pass.tintClip } : {}),
         }
       );
     }
@@ -278,6 +284,8 @@ export interface Folded3dDrawPass {
   edgeRange: { start: number; count: number } | null;
   /** The tint its faces are mixed toward (`tintedDrawPasses`); absent draws them as they are. */
   tint?: SpatialFaceTint;
+  /** The tint its faces take on a plane's side, in place of {@link tint} (`tintedDrawPasses`). */
+  tintClip?: SpatialFaceClipTint;
 }
 
 /**
