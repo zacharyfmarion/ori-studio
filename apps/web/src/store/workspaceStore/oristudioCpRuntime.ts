@@ -24,12 +24,15 @@ import type {
   OristudioCpFoldedFigureSnapshot,
   OristudioCpFoldSource,
   OristudioCpFoldWithOrderResult,
+  OristudioCpHeldFace,
+  OristudioCpHeldSource,
   OristudioCpLineSegment,
   OristudioCpModel,
   OristudioCpOperationDescriptor,
   OristudioCpSelectedLines,
   OristudioCpSelectionCommandResult,
 } from '../../engine/oristudioCpTypes';
+import type { Point } from '../../lib/geometry';
 import type { WasmErrorEnvelope } from '../../engine/types';
 import {
   decodeCpGeometryToSnapshot,
@@ -1003,6 +1006,41 @@ export async function getOristudioCpSelectionFoldSource(
   }
   const api = await getOristudioCpClient();
   return api.foldSourceOfSelection(handle, selectedLineIds, startingFaceId);
+}
+
+/**
+ * Which face folding these lines of the loaded crease pattern holds still
+ * (`starting_face_at`): the face under `spot`, in crease-pattern coordinates,
+ * or under the middle of the paper being folded when there is none or it is
+ * not on that paper. The lines are read as the flat fold reads them, so
+ * `starting_face_id` is the face to fold from. Null when they trace no
+ * faces. It builds the fold graph and does not fold.
+ */
+export async function getOristudioCpStartingFaceAt(
+  selectedLineIds: number[],
+  spot?: Point | null
+): Promise<OristudioCpHeldFace | null> {
+  if (handle === null) {
+    throw new Error('No editable crease-pattern document is loaded');
+  }
+  const api = await getOristudioCpClient();
+  return api.startingFaceAt(handle, selectedLineIds, spot);
+}
+
+/**
+ * `source` held still by the face under `spot` instead of its own starting
+ * face (`fold_source_held_at`): the same creases from that face, with their
+ * digest (which hashes the starting face, so a source is never re-held by
+ * editing `starting_face_id`), and whether the face lies across the paper
+ * from the old one. Rejects with `fold_source_digest_mismatch` for a source
+ * whose digest is not its creases'. Null when they trace no faces.
+ */
+export async function holdOristudioCpFoldSourceAt(
+  source: OristudioCpFoldSource,
+  spot?: Point | null
+): Promise<OristudioCpHeldSource | null> {
+  const api = await getOristudioCpClient();
+  return api.foldSourceHeldAt(source, spot);
 }
 
 /**

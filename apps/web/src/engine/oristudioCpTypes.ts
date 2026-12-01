@@ -714,6 +714,49 @@ export interface OristudioCpFoldSource {
 }
 
 /**
+ * The face a flat fold holds still: the face that stays where it is drawn, at
+ * its angle, front toward the viewer (`starting_face_at`; mirrors
+ * `oristudio_cp::folding::HeldFace`). See
+ * `implementation-plans/hold-still-face.md`, build decisions 1–3.
+ */
+export interface OristudioCpHeldFace {
+  /** 1-based, as every fold takes `startingFaceId`. */
+  starting_face_id: number;
+  /**
+   * Inside the face: the spot (or the middle) when it lies inside it, else
+   * the face's interior point. Crease-pattern coordinates.
+   */
+  point: Point;
+  /**
+   * `spot`: under the spot asked for. `middle`: under the middle of the paper
+   * being folded (no spot, or one not on that paper). `nearest`: no face is
+   * under the middle (a sheet that bends round it, or a hole there), so the
+   * face nearest it.
+   */
+  found: 'spot' | 'middle' | 'nearest';
+  /** The face's ring, crease-pattern coordinates. */
+  ring: Point[];
+}
+
+/**
+ * A fold source held still by another face (`fold_source_held_at`; mirrors
+ * `oristudio_cp::session::HeldSource`). The digest hashes the starting face,
+ * so a source is re-held through the kernel, never by editing
+ * `starting_face_id`.
+ */
+export interface OristudioCpHeldSource {
+  /** The same creases and aux lines from the held face, with its digest. */
+  source: OristudioCpFoldSource;
+  held: OristudioCpHeldFace;
+  /**
+   * The held face lies on the other side of the paper from the source's old
+   * starting face: relations are written from the starting face's front, so
+   * an order seeded from the old fold swaps every pair.
+   */
+  other_side: boolean;
+}
+
+/**
  * Why the kernel cannot draw a given layer order on a source's creases. Face
  * indices are the source's, 0-based.
  */
