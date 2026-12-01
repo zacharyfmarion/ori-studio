@@ -9,8 +9,17 @@
  * engine as the bridge lands a compound fold: no plain report, the line in
  * the compound one.
  */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import type { OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
+import { DEFAULT_DIAGRAM_STYLE, DEFAULT_LAYER_SPREAD, type DiagramCpRender } from '../document/diagramDocument';
+import { storedFoldStepSource } from '../document/diagramFile';
+import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
+import { foldStateDiagramCamera } from './foldStep3dCamera';
 import { initialFoldReaderState, withFoldCursor } from '../../fold/document/foldReaderState';
 import { sequenceOf, step } from '../../fold/document/foldSequence.fixtures';
 import type {
@@ -31,6 +40,7 @@ import type {
   FoldEngineOp,
   FoldEngineOutcome,
   FoldReport,
+  FoldPlacedScene,
   FoldStateSummary,
   FoldStepLanded,
 } from '../../fold/engine/foldEngineWire';
@@ -297,6 +307,17 @@ const LAY_FLAT: FoldPlainOp = {
   on: [0.1, 0.9],
 };
 
+/** Two faces at 90° about one hinge: the kernel's own payload (`paper3d/__fixtures__`), so a 3D picture has paper to draw. */
+const HINGE = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'paper3d', '__fixtures__', 'hinge_90.rendermodel.json'), 'utf8')
+) as OristudioCpFolded3dRenderModel;
+
+/** The diagonal standing at 90°, its 3D picture the hinge's. */
+function standingScene(): FoldPlacedScene {
+  const scene = diagonalStandingScene();
+  return { ...scene, spatial: { ...scene.spatial, render: HINGE, face_ids: [0, 1], edge_ids: [0, 1, 2, 3, 4] } };
+}
+
 /** A fold short of flat, which the bridge lands as a 3D state. */
 const standsOut = (op: FoldEngineOp) =>
   (op.kind === 'valley' || op.kind === 'mountain') && op.angle !== undefined && op.angle > 0 && op.angle < 180;
@@ -329,7 +350,7 @@ async function standingSessionOf(steps: readonly FoldStepNode[]): Promise<FoldSe
       step: (state: number, op: FoldEngineOp, choices?: FoldChoices) => landed(op, fake.step(state, op, choices)),
       scene: (state: number) =>
         placed.has(state)
-          ? diagonalStandingScene()
+          ? standingScene()
           : (fake.trail(state)?.length ?? 0) > 1
             ? diagonalHalfScene()
             : squareScene(),
@@ -351,25 +372,74 @@ async function standingSessionOf(steps: readonly FoldStepNode[]): Promise<FoldSe
 describe('a Fold step whose paper stands out of flat, captured for the Diagram', () => {
   const read = (session: FoldSession, request: { step: string; through?: string; moment: 'before' | 'after' }) =>
     readFoldStepCapture(session, { sequence: 'fold-a', ...request }, t);
+  const capture = (session: FoldSession, request: { step: string; moment: 'before' | 'after' }, render: DiagramCpRender = FOLD_PULL_RENDER) =>
+    captureFoldStep(session, { sequence: 'fold-a', ...request, render }, { t });
 
-  it('is left out, never pictured flat, before it stands and after', async () => {
+  it('pictures a fold short of flat on the flat paper it folds from, its words saying where it stops', async () => {
     const session = await standingSessionOf([step('fstep-1', null, RAISE)]);
     expect(selectFoldNode(session.store.getState(), 'fstep-1')).toMatchObject({ status: 'ok', summary: { spatial: true } });
-    expect(await read(session, { step: 'fstep-1', moment: 'before' })).toEqual({ status: 'unknown', why: 'placed' });
-    expect(await read(session, { step: 'fstep-1', moment: 'after' })).toEqual(PLACED);
-    // Capturing it says the same, which the capture's toast words (`sayFoldCaptureOutcome`).
-    const captured = await captureFoldStep(
-      session,
-      { sequence: 'fold-a', step: 'fstep-1', moment: 'after', render: FOLD_PULL_RENDER },
-      { t }
-    );
-    expect(captured).toEqual(PLACED);
+    const before = await read(session, { step: 'fstep-1', moment: 'before' });
+    if (before.status !== 'ready') throw new Error(`not ready: ${JSON.stringify(before)}`);
+    expect(before.input.picture.shown.spatial).toBeUndefined();
+    // Its own state is 3D: its crease pattern and thumbnail are read off its creases all the same.
+    expect(before.input.picture.own.scene.spatial).toBeDefined();
+    expect(before.input.sentence).toBe('Valley fold to 90°.');
+    const captured = await capture(session, { step: 'fstep-1', moment: 'before' });
+    if (captured.status !== 'captured') throw new Error(`not captured: ${JSON.stringify(captured)}`);
+    // Flat, as a flat fold's picture is: the asked render, no light of its own.
+    expect(captured.source.render).toEqual(FOLD_PULL_RENDER);
+    expect(captured.captured).toMatchObject({ kind: 'picture', picture: { kind: 'scene', styleKey: null } });
+    expect(captured.source.thumbnail.strokes.some((stroke) => stroke.role === 'valley')).toBe(true);
   });
 
-  it('is left out when the paper it folds from stands, though it lies flat itself', async () => {
+  it('pictures the state it lands in 3D, at the state’s default view, in the diagram’s light, with no marks', async () => {
+    const session = await standingSessionOf([step('fstep-1', null, RAISE)]);
+    const after = await read(session, { step: 'fstep-1', moment: 'after' });
+    if (after.status !== 'ready') throw new Error('not ready');
+    const shown = after.input.picture.shown;
+    if (!shown.spatial) throw new Error('not 3D');
+    const captured = await capture(session, { step: 'fstep-1', moment: 'after' });
+    if (captured.status !== 'captured') throw new Error(`not captured: ${JSON.stringify(captured)}`);
+    // Asked flat, drawn in 3D: the render follows the state (`foldStepRenderFor`).
+    expect(captured.source.render).toEqual({ mode: 'folded-3d', side: 'front', camera: foldStateDiagramCamera(shown) });
+    expect(captured.captured).toMatchObject({
+      kind: 'picture',
+      picture: { kind: 'scene', paperScale: null, styleKey: folded3dSceneStyleKey(diagramPaperStyle(DEFAULT_DIAGRAM_STYLE)) },
+    });
+    expect(captured.marks).toEqual([]);
+    // The file reads it back as it was captured: a 3D Fold step is this build's.
+    expect(storedFoldStepSource(captured.source)).toEqual(captured.source);
+  });
+
+  it('pictures a step folded from standing paper in 3D, on the paper it folds from, though it lies flat itself', async () => {
     const session = await standingSessionOf([step('fstep-1', null, RAISE), step('fstep-2', 'fstep-1', LAY_FLAT)]);
     expect(selectFoldNode(session.store.getState(), 'fstep-2')?.summary?.spatial).toBeUndefined();
-    expect(await read(session, { step: 'fstep-2', moment: 'before' })).toEqual(PLACED);
+    const before = await read(session, { step: 'fstep-2', moment: 'before' });
+    if (before.status !== 'ready') throw new Error('not ready');
+    expect(before.input.picture.shown.spatial).toBeDefined();
+    // The engine pictures no fold of a 3D parent: no line and arrow to lift.
+    expect(before.input.picture.action).toBeNull();
+    const captured = await capture(session, { step: 'fstep-2', moment: 'before' });
+    expect(captured).toMatchObject({ status: 'captured', source: { render: { mode: 'folded-3d', side: 'front' } }, marks: [] });
+    // Its state after lies flat: asked in 3D, it is drawn flat, spread as a pull spreads it.
+    const flat = await capture(session, { step: 'fstep-2', moment: 'after' }, { mode: 'folded-3d', side: 'back', camera: { yaw: 0, pitch: 0, zoom: 1 } });
+    expect(flat).toMatchObject({
+      status: 'captured',
+      source: { render: { mode: 'folded-flat', side: 'back', rotationDeg: 0, foldCase: 1, spread: DEFAULT_LAYER_SPREAD } },
+    });
+  });
+
+  it('turns a 3D picture to a view the state names, from the render’s side', async () => {
+    const session = await standingSessionOf([step('fstep-1', null, RAISE)]);
+    const after = await read(session, { step: 'fstep-1', moment: 'after' });
+    if (after.status !== 'ready' || !after.input.picture.shown.spatial) throw new Error('not 3D');
+    const shown = after.input.picture.shown;
+    const posed: DiagramCpRender = { mode: 'folded-3d', side: 'back', camera: { yaw: 0.3, pitch: -0.2, zoom: 1.5 } };
+    const top = await captureFoldStep(session, { sequence: 'fold-a', step: 'fstep-1', moment: 'after', render: posed, view: 'top' }, { t });
+    expect(top).toMatchObject({ status: 'captured', source: { render: { side: 'back', camera: foldStateDiagramCamera(shown, 'top', 'back') } } });
+    // Without a view, the render's own camera: an orbit the author made is kept.
+    const kept = await captureFoldStep(session, { sequence: 'fold-a', step: 'fstep-1', moment: 'after', render: posed }, { t });
+    expect(kept).toMatchObject({ status: 'captured', source: { render: posed } });
   });
 
   it('leaves out a run of steps drawn as one when a state of the run stands out of flat', async () => {

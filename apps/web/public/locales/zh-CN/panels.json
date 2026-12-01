@@ -1069,6 +1069,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · 折痕图",
       "badgeFolded": "{{origin}} · 折叠形态",
+      "badgeFolded3d": "{{origin}} · 折叠形态 · 3D",
       "card": "第 {{number}} 步",
       "cardMissing": "步骤缺失",
       "currentHint": "已显示其步骤的当前状态",

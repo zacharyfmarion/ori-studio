@@ -80,8 +80,9 @@ it('refuses a positive spread when a refold no longer has a determined, closed s
   const figure = {
     displayStyle: 'Paper5',
     spread: { kind: 'spatial', version: 1, amount: 1 },
+    // Only the verdict is read before the refusal: a partial snapshot.
     folded3d: { verdict: { verdict: 'local_crossing', vertices: 1 } },
-  } as Folded3dSceneFigure;
+  } as unknown as Folded3dSceneFigure;
   await expect(
     settledFolded3dFigureScene(
       figure,

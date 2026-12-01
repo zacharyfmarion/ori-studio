@@ -84,11 +84,16 @@ export interface FoldSentToDiagramMerge {
 /** What the Fold browser's Split or Join did, to which kind of run: a mirror image, a turned copy, precreases and their Repeat. */
 export type FoldMergeChange = { action: 'split' | 'join'; kind: 'mirror' | 'turn' | 'repeat' };
 
-/** Fold steps became Diagram steps (plan D17), from where, one or many, and what merged: enums only. */
+/**
+ * Fold steps became Diagram steps (plan D17), from where, one or many, what
+ * merged, and whether any is pictured in 3D (`implementation-plans/fold-3d-folds.md`,
+ * Phase 4): enums only.
+ */
 export function trackFoldStepSentToDiagram(
   via: FoldSentToDiagramVia,
   scope: 'one' | 'many',
-  merge: FoldSentToDiagramMerge
+  merge: FoldSentToDiagramMerge,
+  spatial: 'none' | 'some' = 'none'
 ): void {
   track(ANALYTICS_EVENTS.foldStepSentToDiagram, {
     via,
@@ -96,6 +101,7 @@ export function trackFoldStepSentToDiagram(
     merge_precreases: merge.option,
     merged: merge.merged,
     merged_folds: merge.mergedFolds,
+    spatial,
   });
 }
 

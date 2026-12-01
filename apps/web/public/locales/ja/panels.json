@@ -1069,6 +1069,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · 展開図",
       "badgeFolded": "{{origin}} · 折り上がり",
+      "badgeFolded3d": "{{origin}} · 折り上がり · 3D",
       "card": "ステップ {{number}}",
       "cardMissing": "ステップなし",
       "currentHint": "ステップの現在の状態をすでに表示しています",

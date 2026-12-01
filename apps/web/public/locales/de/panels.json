@@ -1109,6 +1109,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · Faltmuster",
       "badgeFolded": "{{origin}} · Gefaltet",
+      "badgeFolded3d": "{{origin}} · Gefaltet · 3D",
       "card": "Schritt {{number}}",
       "cardMissing": "Schritt fehlt",
       "currentHint": "Zeigt seinen Schritt bereits so, wie er ist",

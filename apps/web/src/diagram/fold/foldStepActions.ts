@@ -1,4 +1,6 @@
-import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
+import { antipodalCamera, DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
+import type { FoldStateView } from './foldStep3dCamera';
 import { queueStepPoseEdit } from '../capture/stepPoseQueue';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 /**
@@ -65,7 +67,8 @@ async function captureAs(
   label: string,
   joinEntry?: object,
   current?: () => boolean,
-  blocksPose = true
+  blocksPose = true,
+  view?: FoldStateView
 ): Promise<DiagramFoldCaptureOutcome> {
   const { sequence, step, through, moment } = source;
   const outcome = await useWorkspaceStore.getState().captureDiagramFoldStep(stepId, {
@@ -75,6 +78,8 @@ async function captureAs(
     ...(through !== undefined ? { through } : {}),
     moment,
     render,
+    // A 3D state turned to a view it names (`foldStateDiagramCamera`), which only its scene says.
+    ...(view ? { view } : {}),
     label,
     current,
     blocksPose,
@@ -218,18 +223,86 @@ async function poseAs(
   render: DiagramCpRender,
   verb: TrackedPoseVerb,
   current?: () => boolean,
-  blocksPose = poseCaptureBlocksViewport(verb)
+  blocksPose = poseCaptureBlocksViewport(verb),
+  view?: FoldStateView
 ): Promise<boolean> {
-  if (JSON.stringify(render) === JSON.stringify(source.render)) return true;
-  const outcome = await captureAs(stepId, source, render, 'Adjust pose', undefined, current, blocksPose);
+  // A view the state names is its camera's to say: the capture alone knows whether it moves.
+  if (!view && JSON.stringify(render) === JSON.stringify(source.render)) return true;
+  const outcome = await captureAs(stepId, source, render, 'Adjust pose', undefined, current, blocksPose, view);
   if (outcome.status === 'captured' && outcome.changed) trackPose(verb, outcome.render);
   return outcome.status === 'captured';
+}
+
+/** The verbs that pose a Fold step shown in 3D, as a linked pattern's 3D picture has them (D5). */
+export type FoldStep3dPoseVerb = 'turn-over' | 'view-top' | 'reset' | 'spread-layers';
+
+/**
+ * A Fold step's 3D render posed by `verb`, and the view its state names to
+ * turn it to, when the verb is one: seen from the other side — the eye
+ * opposite, the side named the other — from straight above on the side it
+ * shows, or back to the state's default view from the front (Reset Pose,
+ * which keeps its spread, as a linked pattern's does); its layers spread at
+ * the spatial default, or not.
+ */
+export function posedFold3dRender(
+  render: Extract<DiagramCpRender, { mode: 'folded-3d' }>,
+  verb: FoldStep3dPoseVerb
+): { render: Extract<DiagramCpRender, { mode: 'folded-3d' }>; view?: FoldStateView } {
+  switch (verb) {
+    case 'turn-over':
+      return { render: { ...render, camera: antipodalCamera(render.camera), side: render.side === 'back' ? 'front' : 'back' } };
+    case 'view-top':
+      return { render, view: 'top' };
+    case 'reset':
+      return { render: { ...render, side: 'front' }, view: 'default' };
+    case 'spread-layers': {
+      const { spread, ...unspread } = render;
+      return { render: spread ? unspread : { ...unspread, spread: { kind: 'spatial', version: 1, amount: 1 } } };
+    }
+  }
+}
+
+/** The Fold step's 3D render, while it is one this build may change; null otherwise. */
+function fold3dSourceOf(stepId: string): (DiagramFoldStepSource & { render: Extract<DiagramCpRender, { mode: 'folded-3d' }> }) | null {
+  const source = foldSourceOf(stepId);
+  return source?.render.mode === 'folded-3d' ? (source as DiagramFoldStepSource & { render: Extract<DiagramCpRender, { mode: 'folded-3d' }> }) : null;
+}
+
+/** Pose a Fold step's 3D picture by `verb` (`posedFold3dRender`), as one undo step. Whether it now shows that pose. */
+export async function poseDiagramFoldStep3d(stepId: string, verb: FoldStep3dPoseVerb): Promise<boolean> {
+  const source = fold3dSourceOf(stepId);
+  if (!source) return false;
+  const { render, view } = posedFold3dRender(source.render, verb);
+  return poseAs(stepId, source, render, verb, undefined, undefined, view);
+}
+
+/**
+ * A Fold step's 3D picture at the camera Pose's view rested at (an orbit, or
+ * Set Upright), as one undo step, unless a newer one came (`current`). The
+ * view already shows it, so nothing waits on the capture.
+ */
+export async function orbitDiagramFoldStep(stepId: string, camera: FoldedFigureCamera, current?: () => boolean): Promise<boolean> {
+  const source = fold3dSourceOf(stepId);
+  return source ? poseAs(stepId, source, { ...source.render, camera }, 'orbit', current, false) : false;
+}
+
+/** A Fold step's 3D layers spread by `amount` (Pose's Amount slider, let go), as one undo step. */
+export async function spreadDiagramFoldStep3d(stepId: string, amount: number): Promise<boolean> {
+  const source = fold3dSourceOf(stepId);
+  if (!source?.render.spread) return false;
+  const spread = { ...source.render.spread, amount: clampSpatialSpreadAmount(amount) };
+  return poseAs(stepId, source, { ...source.render, spread }, 'spread-amount');
 }
 
 /** Pose a Fold step's picture by `verb`, as one undo step. Whether it now shows that pose. */
 export async function poseDiagramFoldStep(stepId: string, verb: FoldStepPoseVerb): Promise<boolean> {
   const source = foldSourceOf(stepId);
-  return source ? poseAs(stepId, source, posedFoldRender(source.render, verb), verb) : false;
+  if (!source) return false;
+  // A 3D picture turns over and resets by its camera; a quarter turn is no pose of it (none is offered).
+  if (source.render.mode === 'folded-3d') {
+    return verb === 'turn-over' || verb === 'reset' ? poseDiagramFoldStep3d(stepId, verb) : false;
+  }
+  return poseAs(stepId, source, posedFoldRender(source.render, verb), verb);
 }
 
 /** Turn a Fold step's crease pattern or flat fold to an angle, in degrees clockwise, as one undo step. */

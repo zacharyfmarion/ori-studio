@@ -11,11 +11,12 @@ export interface SpatialSpreadAmount {
 }
 
 /** A slider gesture changes only the live amount; release captures once through
- * the existing pose controller, so undo and stale-source checks stay shared. */
+ * the existing pose controller, so undo and stale-source checks stay shared. A
+ * Fold step's 3D picture runs its own capture (`useFoldStep3dPose`). */
 export function useSpatialSpreadAmount(
   key: string | null,
   render: DiagramCpRender | null,
-  controller: PoseController | null,
+  controller: Pick<PoseController, 'run'> | null,
   disabled: boolean
 ): SpatialSpreadAmount | null {
   const stored = render?.mode === 'folded-3d' ? render.spread : undefined;

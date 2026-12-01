@@ -44,6 +44,8 @@
       "notShown": "Fold shows another sequence, so this step can’t be captured now.",
       "openDiagram": "Open Diagram",
       "placed": "That step’s paper stands up out of flat, which a diagram can’t picture yet.",
+      "placedLeftOut_one": "Step {{steps}} stands up out of flat, which a merged step can’t picture yet, so it was left out.",
+      "placedLeftOut_other": "Steps {{steps}} stand up out of flat, which a merged step can’t picture yet, so they were left out.",
       "sent_one": "Added a step to the Diagram",
       "sent_other": "Added {{count}} steps to the Diagram",
       "sequenceGone": "That Fold sequence isn’t in this project any more.",

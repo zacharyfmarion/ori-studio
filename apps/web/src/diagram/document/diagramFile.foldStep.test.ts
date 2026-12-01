@@ -123,6 +123,33 @@ describe('a Fold step in the file (D17)', () => {
     expect(step.text).toBe('Valley fold and unfold. Do this on both sides.');
   });
 
+  it('reads a step showing a 3D state in 3D as this build’s, its camera, side and spread back byte for byte', () => {
+    // A build before 3D folds named no `folded-3d` Fold step: it carried this step whole and locked, its picture shown.
+    const render = {
+      mode: 'folded-3d',
+      camera: { yaw: 0.4, pitch: -0.6, zoom: 1, orient: [1, 0, 0, 0, 0, 1, 0, -1, 0] },
+      side: 'back',
+      spread: { kind: 'spatial', version: 1, amount: 0.25 },
+    };
+    const written = writtenWith(0, (source) => ({ ...source, render }));
+    // A 3D picture keeps no flat faces on its paper, which only a flat fold's anchors by.
+    delete written.steps[0].picture.paperFaces;
+    const read = readDiagram(written)!;
+    const step = stepsIn(read.document)[0]!;
+    expect(step.unknown).toBeUndefined();
+    expect((step.source as DiagramFoldStepSource).render).toEqual(render);
+    expect(JSON.stringify(writeDiagram(read.document))).toBe(JSON.stringify(written));
+    // Remembered for the other way, as a linked pattern's is: shown as its crease pattern, it keeps its 3D pose.
+    const remembered = writtenWith(0, (source) => ({
+      ...source,
+      render: { mode: 'crease-pattern', rotationDeg: 0 },
+      remembered: { folded: render },
+    }));
+    const kept = stepsIn(readDiagram(remembered)!.document)[0]!;
+    expect(kept.unknown).toBeUndefined();
+    expect((kept.source as DiagramFoldStepSource).remembered).toEqual({ folded: render });
+  });
+
   it('carries a run with a field it has no name for, locked, as any Fold step is', () => {
     const written = writtenWith(4, (source) => ({ ...source, mirror: 'axis' }));
     const read = readDiagram(written)!;
@@ -150,10 +177,10 @@ describe('a Fold step in the file (D17)', () => {
     ['a field it has no name for', (source: Record<string, unknown>) => ({ ...source, branch: 'fstep-9' })],
     ['a moment it does not know', (source: Record<string, unknown>) => ({ ...source, moment: 'during' })],
     [
-      'a 3D render',
+      'a 3D render with a field it has no name for',
       (source: Record<string, unknown>) => ({
         ...source,
-        render: { mode: 'folded-3d', side: 'front', camera: { yaw: 0, pitch: 0, zoom: 1 } },
+        render: { mode: 'folded-3d', side: 'front', camera: { yaw: 0, pitch: 0, zoom: 1 }, lens: 'wide' },
       }),
     ],
     [
