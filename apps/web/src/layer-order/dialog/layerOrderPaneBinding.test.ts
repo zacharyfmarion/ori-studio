@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { heldTurnedOver } from '../model/layerOrderHold';
-import { HOLDS, PIN, dispatch, holdSpot, openFactsOf, opened, picked } from '../model/layerOrderModel.fixtures';
+import { HOLDS, PIN, dispatch, fits, holdSpot, openFactsOf, opened, picked } from '../model/layerOrderModel.fixtures';
 import { NO_FACE_MARKS } from '../panes/layerPaneMarks';
-import { layerOrderFaceMarks, layerOrderHeldMark, layerOrderPanesView, layerOrderView } from './layerOrderPaneBinding';
+import {
+  layerOrderFaceMarks,
+  layerOrderHeldMark,
+  layerOrderPanesStacks,
+  layerOrderPanesView,
+  layerOrderView,
+} from './layerOrderPaneBinding';
 
 /** Opened on a host order that puts face 3 inside the fold at the crease of faces 0 and 2 (D19). */
 const inside = () =>
@@ -51,6 +57,14 @@ describe('the Hold still pin on the panes', () => {
     expect(layerOrderFaceMarks(dispatch(pressed, { type: 'face_hovered', face: 5, origin: 'pattern' }).state).pointed).toBeNull();
     // Let go, the sentence's marks come back.
     expect(layerOrderFaceMarks(dispatch(pointing, { type: 'hold_armed', on: false }).state).subject).toBe(0);
+  });
+
+  it('while pressed, the folded pane draws the order on screen, not the sentence’s preview', () => {
+    const previewing = fits(picked(pinned(), 0, 2)).state;
+    expect(layerOrderPanesStacks(previewing)).not.toBe(previewing.shown);
+    const pressed = dispatch(previewing, { type: 'hold_armed', on: true }).state;
+    expect(layerOrderPanesStacks(pressed)).toBe(pressed.shown);
+    expect(layerOrderPanesStacks(dispatch(pressed, { type: 'hold_armed', on: false }).state)).not.toBe(pressed.shown);
   });
 
   it('the panes draw the face pointed at held still; the title row’s view stays the model’s until a pick', () => {

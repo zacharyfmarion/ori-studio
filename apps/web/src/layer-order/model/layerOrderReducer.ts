@@ -1440,11 +1440,13 @@ function heldPicked(state: LayerOrderDialogState, face: LayerFace, effects: Laye
   if (!hold || !pose || !canTravel(state)) return state;
   const view = heldViewOf(pose, state.hostTurn.side, hold.restTurnDeg);
   const held: LayerHeld = { face, spot: pose.spot };
-  const letGo: LayerOrderDialogState = { ...state, hold: { ...hold, armed: false, preview: null } };
-  if (sameHeld(held, hold.held) && view.side === state.view.side && sameTurn(view.turnDeg, state.view.turnDeg)) return letGo;
+  const letGo: LayerHoldState = { ...hold, armed: false, preview: null };
+  if (sameHeld(held, hold.held) && view.side === state.view.side && sameTurn(view.turnDeg, state.view.turnDeg)) {
+    return { ...state, hold: letGo };
+  }
   const next: LayerOrderDialogState = movedOn({
-    ...letGo,
-    hold: { ...hold, armed: false, preview: null, held },
+    ...state,
+    hold: { ...letGo, held },
     history: recorded(state.history, heldEntryOf(state, hold.held)),
   });
   return posed(state, next, view.side, view.turnDeg, effects);

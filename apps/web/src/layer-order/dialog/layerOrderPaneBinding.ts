@@ -117,7 +117,11 @@ export function layerOrderFaceMarks(state: LayerOrderDialogState, noticeLit = fa
   };
 }
 
-/** The order the folded pane draws: a fitting preview's, else the order on screen; null before the open. */
+/**
+ * The order the folded pane draws: a fitting preview's, else the order on
+ * screen; null before the open. While the Hold still pin is pressed the
+ * sentence steps aside, its preview with it: the order on screen.
+ */
 export function layerOrderPanesStacks(state: LayerOrderDialogState): LayerSidesStacks | null {
-  return displayedStacks(state);
+  return state.hold?.armed ? state.shown : displayedStacks(state);
 }
