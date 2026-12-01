@@ -14,7 +14,6 @@ import { pickSpatialMesh } from '../../../paper3d/folded3dSpatialScene';
 import { folded3dWindowRenderSettings } from '../../../paper3d/folded3dWindow';
 import type { SimulatorOrbitView } from '../../../paper3d/orbit/simulatorOrbit';
 import { useOrbitCamera, type OrbitViewCubeBinding } from '../../../paper3d/orbit/useOrbitCamera';
-import { viewCubeSnapAt } from '../../../paper3d/orbit/viewCube/viewCubeTween';
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import type { Folded3dMeshRuntime } from '../../../paper3d/useFolded3dMeshRuntime';
 import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
@@ -33,6 +32,7 @@ import { FOLD_ORBIT_INPUT } from './foldOrbitInput';
 import { foldPaneSwitch, type FoldPaneLast, type FoldSwitchPivot } from './foldPaneSwitch';
 import {
   FOLD_TOP_VIEW,
+  FOLD_TURNTABLE,
   IDENTITY,
   applyMat3,
   displayToOrbitDirection,
@@ -56,16 +56,19 @@ import {
   type Vec3,
 } from './foldPlacedCamera';
 import {
+  foldPlacedCpuCuts,
   foldPlacedCpuScene,
   foldUserPointOf,
   sameFoldPlacedCpuPicture,
   type FoldPlacedCpuInputs,
 } from './foldPlacedCpuScene';
-import { foldAnchoredMesh, foldMeshPivot, foldPlacedMesh } from './foldPlacedMesh';
+import { foldFramePivot, foldFramedMesh, foldFrameReach } from './foldCameraFrame';
+import { foldPlacedMesh } from './foldPlacedMesh';
 import { foldPosedMesh } from './foldPlacedSpread';
-import { foldDefaultView, foldEyeDirection, foldOrbitTurnAt, foldRaisedHinge } from './foldPlacedViews';
+import { foldDefaultView, foldEyeDirection, foldOrbitTurnAt, foldRaisedHinge, foldSnapAt } from './foldPlacedViews';
 import { foldShownFrameMotion, foldShownKey, type FoldShownAt } from './foldShownFrames';
 import { registerFoldViewVerbs, type FoldViewVerbs } from './foldViewVerbs';
+import { useFoldCameraFrame } from './useFoldCameraFrame';
 import { useFoldPlacedSpread, type FoldPlacedSpread } from './useFoldPlacedSpread';
 
 /** How long the camera takes to turn into 3D and back, and to turn a model over: about a quarter second (D9). */
@@ -116,7 +119,12 @@ export interface FoldPlacedLayer {
   cpu: FoldPlacedCpuPicture;
   /** The runtime could not load the mesh (no GPU there after all): the `cpu` drawer takes over. Stable. */
   failed: () => void;
-  /** Colour laid over chosen faces of the mesh (`setFaceFills`): paper of other planes than the picks' dimmed. */
+  /**
+   * Colour laid over chosen faces of the mesh (`setFaceFills`; on the `cpu`
+   * drawer the painter's per-face inks, its picture cut where a fill is
+   * clipped): the tool's tint, paper of other planes than the picks' dimmed,
+   * refused ink. Kept while the camera turns, so it turns with the model.
+   */
   fills: SpatialFaceFills | null;
 }
 
@@ -162,7 +170,8 @@ export interface FoldPlacedPane {
   orbiting: boolean;
   /**
    * The camera has turned past the frame the picks were last placed at (a
-   * tween, a view verb): the pane's overlays hide until it settles there.
+   * tween, a view verb), or is turning the flat picture back to the top view:
+   * the pane's overlays hide until it settles there.
    */
   turning: boolean;
   /** The settled frame on screen, while a 3D state is drawn; null otherwise. */
@@ -187,10 +196,6 @@ const easeInOut = (t: number) => 0.5 - Math.cos(Math.PI * t) / 2;
 
 /** Where the camera is a fraction `progress` of the way from one orbit to another. */
 type OrbitPath = (from: FoldOrbitAngles, to: FoldOrbitAngles, progress: number) => FoldOrbitAngles;
-
-/** The view cube's snap: yaw, pitch and roll each eased the short way round. The orient is the caller's. */
-const snapPath: OrbitPath = (from, to, progress) =>
-  foldOrbitAnglesOfView(viewCubeSnapAt(foldOrbitView(from, IDENTITY), foldOrbitView(to, IDENTITY), progress));
 
 function paneDevice(frame: FoldPaneFrame, point: Vec3): [number, number] {
   const { origin, ex, ey } = frame.view;
@@ -248,16 +253,9 @@ export function useFoldPlacedPane(options: {
   faceFills?: SpatialFaceFills | null;
   /** Told each frame the camera settles on (`settled`), for the picks' map: held above, where the tools read it. */
   onSettled?: (settled: FoldPlacedSettled) => void;
-  /**
-   * While the scene shown is the client's re-pose of a preview under a drag
-   * (`foldReposedScene`), the answer it was re-posed from: its frame is kept
-   * (`foldAnchoredMesh`), so only the moving paper moves.
-   */
-  anchor?: FoldPlacedScene | null;
 }): FoldPlacedPane {
   const { view, sequenceId, style, flatScene, phone, spread: spreadAmount = 0 } = options;
   const faceFills = options.faceFills ?? null;
-  const anchor = options.anchor ?? null;
   const placed = view.placed === true;
   const flatShown = view.flatShown === true;
   const placedShown = view.placedShown === true;
@@ -277,17 +275,38 @@ export function useFoldPlacedPane(options: {
   const rotation = view.summary?.view.rotation ?? 0;
   const homeKey = `${flipped}|${rotation}`;
   const home = useMemo(() => foldHomeRotation({ flipped, rotation }), [flipped, rotation]);
-  const built = useMemo(() => {
-    const mesh = on && scene3d ? foldPlacedMesh(scene3d.spatial) : null;
-    return mesh && anchor && anchor !== scene3d ? foldAnchoredMesh(mesh, anchor.spatial) : mesh;
-  }, [on, scene3d, anchor]);
+  const built = useMemo(() => (on && scene3d ? foldPlacedMesh(scene3d.spatial) : null), [on, scene3d]);
   // The kernel frame is the sheet's, the same for every state of a sequence: a flat state keeps the last.
   const kernel = useLastPresent<FoldKernelFrame>(built?.kernel ?? null);
   const orient = useMemo(() => (kernel ? foldHomeOrient(home, kernel) : IDENTITY), [home, kernel]);
-  const pivot = useMemo<FoldPlacedPivot | null>(() => (built ? foldMeshPivot(built, home) : null), [built, home]);
+  const shownCursor = view.shown?.cursor ?? view.cursorId;
+  const shownPreview = view.shown?.preview ?? null;
+  const shown = useMemo<FoldShownAt>(() => ({ cursor: shownCursor, preview: shownPreview }), [shownCursor, shownPreview]);
+  const shownKey = foldShownKey(shown);
+  // What the camera turns about and stands back from: kept while each state is one fold from the last,
+  // so the paper a fold left where it was holds its place on screen (owner, 2026-11-30).
+  const frame = useFoldCameraFrame({
+    on,
+    scene: scene3d,
+    built,
+    placedShown,
+    flatShown,
+    sequence: sequenceId,
+    homeKey,
+    shown,
+    steps,
+    rebaseOf: (id) => nodes.get(id)?.rebase,
+  });
+  const hasMesh = built !== null;
+  const pivot = useMemo<FoldPlacedPivot | null>(() => (hasMesh && frame ? foldFramePivot(frame, home) : null), [hasMesh, frame, home]);
   const switchPivot = useMemo<FoldSwitchPivot | null>(
-    () => (built && pivot ? { model: kernelToModel(built.kernel, built.centroid), ...pivot } : null),
-    [built, pivot]
+    () => (frame && pivot ? { model: kernelToModel(frame.kernel, frame.centre), ...pivot } : null),
+    [frame, pivot]
+  );
+  // How far the paper reaches from a centre kept from another state's mesh: what Fit frames.
+  const reach = useMemo(
+    () => (frame && built && scene3d && frame.centre !== built.centroid ? foldFrameReach(scene3d.spatial.render, frame.centre) : undefined),
+    [frame, built, scene3d]
   );
   const sheet = view.summary?.sheet;
   const offset = useMemo(() => (scene3d && sheet ? foldedDisplayOffset(scene3d, sheet) : null), [scene3d, sheet]);
@@ -301,6 +320,11 @@ export function useFoldPlacedPane(options: {
 
   // The layers spread as the step says (D17): the rest mesh until the spread mesh's solve is in.
   const spread = useFoldPlacedSpread(scene3d?.spatial ?? null, built, spreadAmount);
+  // The mesh as the core draws it: turned about the camera's frame, which can be another state's.
+  const drawnMesh = useMemo(
+    () => (spread.mesh && built && frame ? foldFramedMesh(spread.mesh, built, frame) : spread.mesh),
+    [spread.mesh, built, frame]
+  );
   // Who draws: the worker's GPU, or the pane's own canvas where the worker cannot (asked only while 3D).
   const gpu = useWorkerGpuSupport(on);
   const [gpuFailed, setGpuFailed] = useState(false);
@@ -329,7 +353,7 @@ export function useFoldPlacedPane(options: {
     on,
     flatShown,
     drawer,
-    mesh: spread.mesh,
+    mesh: drawnMesh,
     amount: spread.amount,
     render,
     style,
@@ -375,6 +399,14 @@ export function useFoldPlacedPane(options: {
   });
   const settledRef = useRef<FoldPlacedSettled | null>(null);
   const [settled, setSettled] = useState<FoldPlacedSettled | null>(null);
+  // A listener that comes in late is told the frame on screen, where it is the shown scene's: the tools,
+  // when a posed preview lets go and the step it was committed as shows the frame the answer settled on.
+  // Otherwise nothing would reach them until the camera settles on another frame, and no pick would land.
+  const lateListener = options.onSettled;
+  useLayoutEffect(() => {
+    const kept = settledRef.current;
+    if (lateListener && kept && kept.scene === live.current.scene3d && kept.built === live.current.built) lateListener(kept);
+  }, [lateListener]);
   const [turning, setTurning] = useState(false);
   /** The drawn mesh posed at the drawn spread, built once per pose. */
   const posedRef = useRef<{ mesh: Folded3dMesh; amount: number; posed: Folded3dMesh } | null>(null);
@@ -488,6 +520,8 @@ export function useFoldPlacedPane(options: {
   /** When the last main-thread picture was built, and the one deferred to the next animation frame. */
   const cpuBuiltAtRef = useRef(-Infinity);
   const cpuDeferredRef = useRef<number | null>(null);
+  /** The planes the main-thread picture cuts its faces at for the layer's clipped fills (`foldPlacedCpuCuts`). */
+  const cpuCutsRef = useRef<FoldPlacedCpuInputs['cuts']>(null);
   /** The newest `push`, for a deferred build to draw at the camera the pane has by then. */
   const pushRef = useRef<() => void>(() => undefined);
   /**
@@ -510,7 +544,9 @@ export function useFoldPlacedPane(options: {
       const camera = foldPlacedCameraUniforms(request, posed);
       drawnRef.current = camera;
       const pivotAt = pivotAtRef.current ? foldUserPointOf(frame.userView, pivotAtRef.current) : null;
-      const inputs: FoldPlacedCpuInputs = { mesh, amount, orbit: orbitView, style: shownStyle, pivotAt };
+      // Faces a clipped fill reaches are cut where the GPU cuts them, at rest: the tint is on the picture at every orbit.
+      const cuts = cpuCutsRef.current ?? null;
+      const inputs: FoldPlacedCpuInputs = { mesh, amount, orbit: orbitView, style: shownStyle, pivotAt, cuts };
       if (cpuDeferredRef.current !== null || sameFoldPlacedCpuPicture(cpuRef.current?.inputs ?? null, inputs)) return;
       if (performance.now() - cpuBuiltAtRef.current < FOLD_CPU_FRAME_MS) {
         cpuDeferredRef.current = requestAnimationFrame(() => {
@@ -523,7 +559,7 @@ export function useFoldPlacedPane(options: {
       }
       let scene: PaperScene | null = null;
       try {
-        scene = foldPlacedCpuScene(posed, render, camera, frame.userView, shownStyle);
+        scene = foldPlacedCpuScene(posed, render, camera, frame.userView, shownStyle, cuts ? { rest: mesh.positions, planes: cuts } : null);
       } catch {
         // A scene the vector path cannot build: nothing drawn, and the pane says so, rather than a broken pane.
       }
@@ -607,6 +643,7 @@ export function useFoldPlacedPane(options: {
     interactive: on,
     input: FOLD_ORBIT_INPUT,
     perfSurface: 'fold-pane',
+    turntable: FOLD_TURNTABLE,
   });
 
   const clearWarp = useCallback(() => {
@@ -641,7 +678,7 @@ export function useFoldPlacedPane(options: {
       pivotTo: PivotEnd | null,
       step: (progress: number) => void,
       done: () => void,
-      path: OrbitPath = snapPath
+      path: OrbitPath = foldSnapAt
     ) => {
       stopTween();
       const frameAt = (progress: number) => {
@@ -716,10 +753,6 @@ export function useFoldPlacedPane(options: {
 
   // --- The switch: what `foldPaneSwitch` decides, run.
   const last = useRef<FoldPaneLast | null>(null);
-  const shownCursor = view.shown?.cursor ?? view.cursorId;
-  const shownPreview = view.shown?.preview ?? null;
-  const shown = useMemo<FoldShownAt>(() => ({ cursor: shownCursor, preview: shownPreview }), [shownCursor, shownPreview]);
-  const shownKey = foldShownKey(shown);
   useLayoutEffect(() => {
     const shownOrbit = foldOrbitAnglesOfView(orbit.view());
     const { next, change } = foldPaneSwitch(last.current, {
@@ -771,14 +804,15 @@ export function useFoldPlacedPane(options: {
           }
           const start = lastPivotRef.current;
           if (change.turnFrom && pivot && start) {
-            // Turn over or Rotate: from the picture on screen, the pivot where it was drawn, to the orbit
-            // kept relative to the new home camera, the pivot at its new place.
+            // Turn over or Rotate, or a re-base: from the picture on screen, the pivot where it was drawn,
+            // to the orbit kept relative to the new home camera, the pivot (a flat picture's, turned) at its new place.
             turnToRef.current = change.orbit;
-            tween(change.turnFrom, change.orbit, { device: start }, { display: pivot.display }, () => undefined, endTurn, foldOrbitTurnAt);
+            const to = { display: (change.warp ?? pivot).display };
+            tween(change.turnFrom, change.orbit, { device: start }, to, () => undefined, endTurn, foldOrbitTurnAt);
           } else {
             orbit.setView(foldOrbitView(change.orbit, orient));
-            if (change.rebased) setFoldOrbit(sequenceId, change.orbit);
           }
+          if (change.rebased) setFoldOrbit(sequenceId, change.orbit);
         }
         push();
         return;
@@ -912,7 +946,7 @@ export function useFoldPlacedPane(options: {
   // A new mesh, pivot, spread, drawer or light draws at the camera the pane already has.
   useEffect(() => {
     push();
-  }, [push, pivot, built, flatShown, drawn3d, spread.mesh, spread.amount, drawer, style]);
+  }, [push, pivot, built, flatShown, drawn3d, drawnMesh, spread.amount, drawer, style]);
 
   // --- The view verbs: the ⋯ menu's rows and the keys. While the pane is 3D, a flat state a preview keeps 3D included.
   const viewing3d = on && (phase === 'entering' || phase === 'placed');
@@ -962,25 +996,35 @@ export function useFoldPlacedPane(options: {
   // While the pane is 3D its 3D view stays mounted, a flat state a preview keeps 3D included: the
   // runtime is not restarted when the tool lets go, and the view counts as shown once. Over a flat
   // state it draws nothing; the flat picture, turned, is the pane's.
-  const keptMesh = viewing3d && built ? spread.mesh : null;
+  const keptMesh = viewing3d && built ? drawnMesh : null;
   const showsFlatWhile3d = keptMesh !== null && flatShown;
   useEffect(() => {
     const canvas = bitmapRef.current;
     if (!showsFlatWhile3d || !canvas) return;
     canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
   }, [showsFlatWhile3d]);
-  const mesh = drawn3d ? spread.mesh : keptMesh;
+  const mesh = drawn3d ? drawnMesh : keptMesh;
   const failed = useCallback(() => setGpuFailed(true), []);
   // Fills name the faces of the state they were made for: none over another state's mesh. The spread mesh
-  // is the state's own faces, vertex for vertex (`spatialBaseMesh`), so they hold over it too.
+  // is the state's own faces, vertex for vertex (`spatialBaseMesh`), so they hold over it too. Kept while the
+  // camera turns: they are on the mesh, and turn with it.
   const fills = drawn3d && settled?.built === built ? faceFills : null;
+  // The main-thread picture cuts the faces a clipped fill reaches where it reaches them: a new cut is a new picture.
+  const cpuCuts = useMemo(() => (drawer === 'cpu' && mesh ? foldPlacedCpuCuts(fills, mesh) : null), [drawer, mesh, fills]);
+  useLayoutEffect(() => {
+    cpuCutsRef.current = cpuCuts;
+  });
+  // Drawn at the camera the pane has: rebuilt only when the planes moved (`sameFoldPlacedCpuPicture`), not a colour.
+  useEffect(() => {
+    push();
+  }, [cpuCuts, push]);
   const layer = useMemo<FoldPlacedLayer | null>(
     () => (mesh ? { canvasRef: bitmapRef, onFrame, mesh, settings, paint, attach, drawer, cpu, failed, fills } : null),
     [mesh, onFrame, settings, paint, attach, drawer, cpu, failed, fills]
   );
   const contentBounds = useMemo(
-    () => (drawn3d && pivot && offset ? foldPlacedBounds(pivot, offset) : null),
-    [drawn3d, pivot, offset]
+    () => (drawn3d && pivot && offset ? foldPlacedBounds(pivot, offset, reach) : null),
+    [drawn3d, pivot, offset, reach]
   );
   // The flat painter: the flat state shown; the last one held while a 3D state comes in and fades out over it; nothing over 3D.
   const paperScene =
@@ -1007,7 +1051,8 @@ export function useFoldPlacedPane(options: {
     picture,
     settle,
     orbiting,
-    turning: drawn3d && turning,
+    // Back to 2D, the flat picture turns to the top view: a layer drawn in its frame would sit where it is going.
+    turning: (drawn3d && turning) || phase === 'leaving',
     settled: drawn3d && settled?.built === built ? settled : null,
     cube: viewing3d && !phone ? orbit.cube : null,
     verbs,

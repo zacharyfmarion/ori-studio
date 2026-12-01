@@ -32,6 +32,7 @@ import {
   foldedFigureUserBounds,
   foldedSceneLocalGeometry,
   paperSceneToFoldedGeometry,
+  pieceInk,
   type FoldedFigureSpreadPicture,
   type FoldedSceneInk,
 } from './cpFoldedToScene';
@@ -1575,6 +1576,29 @@ describe('a stored PaperScene', () => {
       const first = foldedSceneLocalGeometry(once, white(), ink(0.5));
       expect(foldedSceneLocalGeometry(once, white(), ink(0.5))).toBe(first);
       expect(foldedSceneLocalGeometry(once, white(), ink(0.6))).not.toBe(first);
+      // The clip's tint is ink too: a new one draws anew.
+      const clipped = (blue: number): FoldedSceneInk => ({ faces: new Map([[0, { clipTint: [0, 0, blue, 0.5] }]]) });
+      const second = foldedSceneLocalGeometry(once, white(), clipped(1));
+      expect(foldedSceneLocalGeometry(once, white(), clipped(1))).toBe(second);
+      expect(foldedSceneLocalGeometry(once, white(), clipped(0.5))).not.toBe(second);
+    });
+
+    it('fills a face’s pieces its clip reaches with the clip’s tint, and the rest of the face with its own', () => {
+      // One face cut in two at its clip (`PaperFaceItem.clipped`), as the main-thread 3D picture cuts a fold's moving faces.
+      const beyond: PaperFaceItem = { ...FRONT_TRIANGLE, clipped: true };
+      const drawn = foldedSceneLocalGeometry(scene([FRONT_TRIANGLE, beyond]), white(), {
+        faces: new Map([[0, { tint: [1, 0, 0, 0.5], clipTint: [0, 0, 1, 0.5] }]]),
+      });
+      expect(fillOf(drawn, 0)).toEqual([1, 0.5, 0.5, 1]);
+      expect(fillOf(drawn, 3)).toEqual([0.5, 0.5, 1, 1]);
+      // A face with no clip's tint fills its clipped pieces as the rest of it; one with only a clip's tint, only those.
+      expect(pieceInk(new Map([[0, { tint: [1, 0, 0, 0.5] }]]), beyond)).toEqual({ tint: [1, 0, 0, 0.5] });
+      expect(pieceInk(new Map([[0, { clipTint: [0, 0, 1, 0.5] }]]), FRONT_TRIANGLE)).toEqual({ clipTint: [0, 0, 1, 0.5] });
+      const only = foldedSceneLocalGeometry(scene([FRONT_TRIANGLE, beyond]), white(), {
+        faces: new Map([[0, { clipTint: [0, 0, 1, 0.5] }]]),
+      });
+      expect(fillOf(only, 0)).toEqual([1, 1, 1, 1]);
+      expect(fillOf(only, 3)).toEqual([0.5, 0.5, 1, 1]);
     });
   });
 });

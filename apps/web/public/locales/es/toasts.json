@@ -45,6 +45,9 @@
       "notShown": "Plegar muestra otra secuencia, así que este paso no se puede capturar ahora.",
       "openDiagram": "Abrir Diagrama",
       "placed": "En ese paso el papel se levanta fuera del plano, y un diagrama todavía no puede representarlo.",
+      "placedLeftOut_one": "En el paso {{steps}} el papel se levanta fuera del plano, y un paso combinado todavía no puede representarlo, así que se dejó fuera.",
+      "placedLeftOut_many": "En los pasos {{steps}} el papel se levanta fuera del plano, y un paso combinado todavía no puede representarlo, así que se dejaron fuera.",
+      "placedLeftOut_other": "En los pasos {{steps}} el papel se levanta fuera del plano, y un paso combinado todavía no puede representarlo, así que se dejaron fuera.",
       "sent_one": "Se añadió un paso al Diagrama",
       "sent_many": "Se añadieron {{count}} pasos al Diagrama",
       "sent_other": "Se añadieron {{count}} pasos al Diagrama",
@@ -170,6 +173,7 @@
     "failed": "No se pudo exportar esta figura plegada"
   },
   "foldIo": {
+    "imported3dFirstOrder": "Importado en 3D con el primer orden de capas encontrado. Otros órdenes de capas también podrían plegar este patrón.",
     "noStep": "Todavía no hay ningún paso que exportar.",
     "pathBroken": "Un paso de esta secuencia ya no se puede plegar, así que los pasos no se pueden enviar ni exportar.",
     "sheetOnScreen": "Ve a un paso para exportarlo.",

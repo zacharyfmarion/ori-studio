@@ -1149,6 +1149,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · Patron de plis",
       "badgeFolded": "{{origin}} · Plié",
+      "badgeFolded3d": "{{origin}} · Plié · 3D",
       "card": "Étape {{number}}",
       "cardMissing": "Étape introuvable",
       "currentHint": "Montre déjà son étape telle qu’elle est",
@@ -1965,7 +1966,6 @@
       "deleteStep": "Supprimer cette étape",
       "deleteStepAndFollowing": "Supprimer cette étape et les suivantes",
       "exportFold": "Exporter FOLD…",
-      "exportPlacedHint": "Une étape de ce chemin a le papier dressé hors du plat. L’export FOLD ne prend que des étapes à plat pour l’instant.",
       "exportSteps": "Exporter les étapes…",
       "foldKind": "Pli",
       "importCp": "Importer un CP…",

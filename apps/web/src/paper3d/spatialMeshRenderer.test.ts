@@ -16,7 +16,7 @@ import { modelRadius } from './folded3dModelReader';
 import { prepareSpatialDrawPlan } from './spatialDrawPlan';
 import { spatialDrawLayout } from './spatialDrawLayout';
 import { prepareSpatialInkPlan } from './spatialInkPlan';
-import { resolveSpatialFaceTints } from './spatialFaceFills';
+import { resolveSpatialFaceClips, resolveSpatialFaceTints } from './spatialFaceFills';
 import { renderSpatialMesh } from './spatialMeshRenderer';
 import {
   emulateSpatialFrame,
@@ -79,6 +79,7 @@ interface Draw {
   faces: number[];
   paints: boolean;
   tint: MeshDrawOptions['tint'];
+  tintClip: MeshDrawOptions['tintClip'];
 }
 
 /** Each face a draw covers, in order: a run of faces drawn together is the
@@ -89,7 +90,8 @@ const perFace = (draws: Draw[]) =>
 /** Every face draw, with whether it wrote colour, as the mesh renderer would run it. */
 function record(
   tints: ReturnType<typeof resolveSpatialFaceTints>,
-  settings: RenderSettings = SETTINGS
+  settings: RenderSettings = SETTINGS,
+  clips: ReturnType<typeof resolveSpatialFaceClips> = null
 ): Draw[] {
   const draws: Draw[] = [];
   let colour = true;
@@ -112,12 +114,13 @@ function record(
         faces: Array.from({ length: count / 3 }, (_, i) => start / 3 + i),
         paints: colour,
         tint: options.tint,
+        tintClip: options.tintClip,
       });
     },
   } as unknown as MeshRenderer;
   for (const yaw of [0.3, 2.4]) {
     const camera = cameraUniforms({ yaw, pitch: -0.6, zoom: 1 }, [0, 0, 0], 2, 64, 64);
-    renderSpatialMesh(gl, mesh, ORDER, PLAN, INK, camera, settings, null, tints);
+    renderSpatialMesh(gl, mesh, ORDER, PLAN, INK, camera, settings, null, tints, clips);
   }
   return draws;
 }
@@ -164,6 +167,23 @@ describe('tinting a spatial frame', () => {
     const draws = record(tints, { ...SETTINGS, showFaces: false });
     // The table plane is acyclic: none of its draws paints with the faces off.
     expect(draws.filter((d) => d.faces.some((f) => f < 3) && d.tint)).toEqual([]);
+  });
+
+  it('cuts a fold’s moving faces at its line: every draw painting one carries the clip, and only those', () => {
+    const fills = [
+      { faces: [0, 1, 2, 3, 4, 5], color: [0.1, 0.1, 0.1] as const, mix: 0.35 },
+      { faces: [1, 4], color: [0.33, 0.69, 0.64] as const, mix: 0.3, clip: [1, 0, 0, -0.25] as const },
+    ];
+    const tints = resolveSpatialFaceTints(fills, 6);
+    const clips = resolveSpatialFaceClips(fills, 6)!;
+    const plain = record(null);
+    const draws = record(tints, SETTINGS, clips);
+    // The same passes, only tinted: a clip splits a run of faces drawn together, and changes nothing else.
+    expect(perFace(draws)).toEqual(perFace(plain));
+    for (const draw of draws)
+      for (const face of draw.faces) expect(draw.tintClip).toEqual(draw.paints ? clips[face] : undefined);
+    const clipped = new Set(draws.filter((d) => d.paints && d.tintClip).flatMap((d) => d.faces));
+    expect(clipped).toEqual(new Set([1, 4]));
   });
 });
 

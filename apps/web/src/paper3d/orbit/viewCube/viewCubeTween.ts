@@ -49,28 +49,43 @@ function ease(t: number): number {
   return 0.5 - Math.cos(Math.PI * t) / 2;
 }
 
+/** How a snap turns: see {@link viewCubeSnapAt}. */
+export interface ViewCubeSnapOptions {
+  /**
+   * The camera is a turntable (`OrbitTurntable`): its pitch never wraps, so
+   * the pitch takes the direct way between two views inside its bounds and
+   * never the way over a pole, which from one pole to the other is a tie the
+   * short way would settle by a rounding.
+   */
+  turntable?: boolean;
+}
+
 /**
  * The view a fraction `progress` of the way from `from` to `to`.
  *
  * All three angles take the short way round: yaw wraps, a pitch dragged past ±π
  * would otherwise unwind the long way, and a roll of −170° to 170° is a 20° step
- * rather than a 340° one. At `progress >= 1` this is `to` itself,
- * exactly — the tween must land on the view that was asked for and not near it,
- * or a snap would leave the camera a rounding error off every named viewpoint.
+ * rather than a 340° one — except a turntable's pitch, which takes the direct
+ * way ({@link ViewCubeSnapOptions.turntable}). At `progress >= 1` this is `to`
+ * itself, exactly — the tween must land on the view that was asked for and not
+ * near it, or a snap would leave the camera a rounding error off every named
+ * viewpoint.
  */
 export function viewCubeSnapAt(
   from: SimulatorOrbitView,
   to: SimulatorOrbitView,
-  progress: number
+  progress: number,
+  options: ViewCubeSnapOptions = {}
 ): SimulatorOrbitView {
   if (progress >= 1) return to;
   const t = ease(Math.max(0, progress));
   const fromRoll = from.roll ?? 0;
   const toRoll = to.roll ?? 0;
+  const pitchStep = options.turntable ? to.pitch - from.pitch : normalizeAngle(to.pitch - from.pitch);
   return {
     ...to,
     yaw: from.yaw + normalizeAngle(to.yaw - from.yaw) * t,
-    pitch: from.pitch + normalizeAngle(to.pitch - from.pitch) * t,
+    pitch: from.pitch + pitchStep * t,
     roll: fromRoll + normalizeAngle(toRoll - fromRoll) * t,
   };
 }

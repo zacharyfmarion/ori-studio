@@ -35,7 +35,7 @@ use crate::folding3d::aux_lines::{Folded3dAuxLines, folded3d_aux_lines};
 use crate::folding3d::cells::CellIndex;
 use crate::folding3d::census::{Fold3dCensus, census_placement, tolerance_refusal};
 use crate::folding3d::given::{
-    Fold3dGivenOrder, GIVEN_ORDER_MAX_BYTES, GivenOrderError, given_ordering,
+    Fold3dGivenOrder, GIVEN_ORDER_MAX_BYTES, GivenOrderError, given_figure,
 };
 use crate::folding3d::interchange::{FoldedFormTooLarge, folded_form_frame};
 use crate::folding3d::model::{Folded3dRenderModel, RenderModelError, render_model};
@@ -175,16 +175,20 @@ impl Fold3dSession {
     /// Place and measure a segment set, and draw it with the layer order it
     /// came with rather than searching for one (`crate::folding3d::given`).
     ///
-    /// The placement, planes, census and arrangement are the ones
-    /// [`Self::new`] makes of the same segments. The order is read against
-    /// them ([`given_ordering`]) and is the figure's only solution: there is
-    /// no next one, and [`Self::advance`] stays where it is. An order that
-    /// does not fit the creases is [`Fold3dSessionError::Given`]. An
+    /// The placement, planes and census are the ones [`Self::new`] makes of
+    /// the same segments. The order is read against them
+    /// ([`crate::folding3d::given::given_ordering`]) and is the figure's only
+    /// solution: there is no next one, and [`Self::advance`] stays where it
+    /// is. An order that does not fit the creases is
+    /// [`Fold3dSessionError::Given`]. An order that came with its cells is
+    /// stacked on those ([`given_figure`]), and no arrangement is traced;
+    /// one without traces the arrangement [`Self::new`] does, and an
     /// arrangement that does not trace is the verdict it is for a searched
-    /// figure, and a cell holding a pair the order leaves out is reported
-    /// undetermined, never tie-broken. An order too large for the figure to
-    /// keep is refused first, before anything is measured
-    /// ([`GivenOrderError::TooLarge`], [`GIVEN_ORDER_MAX_BYTES`]).
+    /// figure. A cell holding a
+    /// pair the order leaves out is reported undetermined, never tie-broken.
+    /// An order too large for the figure to keep is refused first, before
+    /// anything is measured ([`GivenOrderError::TooLarge`],
+    /// [`GIVEN_ORDER_MAX_BYTES`]).
     pub fn with_given_order(
         segments: &[LineSegment],
         starting_face_id: i32,
@@ -199,15 +203,13 @@ impl Fold3dSession {
             }));
         }
         let tolerances = Fold3dTolerances::DEFAULT;
-        let Measured {
-            admission,
-            index,
-            census,
-            cells,
-            cells_error,
-        } = measure(segments, starting_face_id, tolerances)?;
-        let ordering = given_ordering(&admission.placement, &index, &given)
+        let (admission, index, census) = place(segments, starting_face_id, tolerances)?;
+        let (ordering, given_cells) = given_figure(&admission.placement, &index, &given)
             .map_err(Fold3dSessionError::Given)?;
+        let (cells, cells_error) = match given_cells {
+            Some(cells) => (cells, None),
+            None => arrange(&admission, &index, &census, tolerances)?,
+        };
         let render = render_model(
             &admission.placement,
             &index,
@@ -419,31 +421,8 @@ fn measure(
     starting_face_id: i32,
     tolerances: Fold3dTolerances,
 ) -> Result<Measured, Fold3dSessionError> {
-    let admission = admit_with(segments, starting_face_id, tolerances)?;
-    let (index, census) = census_placement(&admission.placement, tolerances);
-    if let Some(refusal) = tolerance_refusal(&index, admission.placement.span) {
-        return Err(refusal.into());
-    }
-
-    // The arrangement is the expensive half, and both the ordering search
-    // and the render model consume it. A failure here is a verdict, not a
-    // refusal — the placement is sound and the figure draws.
-    let (cells, cells_error) = match crate::folding3d::cells::cell_index(
-        &index,
-        &census,
-        admission.placement.span,
-        tolerances,
-    ) {
-        Ok(cells) => (cells, None),
-        // Ahead of the degrade, on both arms below: a stop is not an
-        // ordering verdict. Carried in `order_error` it would place the
-        // figure anyway and label it "no layer order — cancelled", which
-        // mints a kernel handle, a canvas entry, an undo step and a dirty
-        // project, and tells the user something about their crease pattern
-        // that is not true. A cancel unwinds; it never concludes.
-        Err(error) if error.is_cancelled() => return Err(Fold3dSessionError::Cancelled),
-        Err(error) => (empty_cells(), Some(Fold3dOrderError::from(error))),
-    };
+    let (admission, index, census) = place(segments, starting_face_id, tolerances)?;
+    let (cells, cells_error) = arrange(&admission, &index, &census, tolerances)?;
     Ok(Measured {
         admission,
         index,
@@ -451,6 +430,45 @@ fn measure(
         cells,
         cells_error,
     })
+}
+
+/// Admit, place and census `segments`: what every figure measures, whether
+/// it then arranges its own cells or is given them.
+fn place(
+    segments: &[LineSegment],
+    starting_face_id: i32,
+    tolerances: Fold3dTolerances,
+) -> Result<(Admission, PlaneIndex, Fold3dCensus), Fold3dSessionError> {
+    let admission = admit_with(segments, starting_face_id, tolerances)?;
+    let (index, census) = census_placement(&admission.placement, tolerances);
+    if let Some(refusal) = tolerance_refusal(&index, admission.placement.span) {
+        return Err(refusal.into());
+    }
+    Ok((admission, index, census))
+}
+
+/// The placement's own arrangement, or why it did not trace.
+///
+/// The arrangement is the expensive half, and both the ordering search and
+/// the render model consume it. A failure here is a verdict, not a refusal —
+/// the placement is sound and the figure draws.
+fn arrange(
+    admission: &Admission,
+    index: &PlaneIndex,
+    census: &Fold3dCensus,
+    tolerances: Fold3dTolerances,
+) -> Result<(CellIndex, Option<Fold3dOrderError>), Fold3dSessionError> {
+    match crate::folding3d::cells::cell_index(index, census, admission.placement.span, tolerances) {
+        Ok(cells) => Ok((cells, None)),
+        // Ahead of the degrade, on both arms below: a stop is not an
+        // ordering verdict. Carried in `order_error` it would place the
+        // figure anyway and label it "no layer order — cancelled", which
+        // mints a kernel handle, a canvas entry, an undo step and a dirty
+        // project, and tells the user something about their crease pattern
+        // that is not true. A cancel unwinds; it never concludes.
+        Err(error) if error.is_cancelled() => Err(Fold3dSessionError::Cancelled),
+        Err(error) => Ok((empty_cells(), Some(Fold3dOrderError::from(error)))),
+    }
 }
 
 fn empty_cells() -> CellIndex {

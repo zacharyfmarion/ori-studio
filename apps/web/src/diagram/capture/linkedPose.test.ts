@@ -19,6 +19,7 @@ import {
   type DiagramSimulatedView,
   type DiagramSpreadStarts,
 } from '../document/diagramDocument';
+import type { OristudioCpFold3dGivenOrder } from '../../engine/oristudioCpTypes';
 import type { LayerOrderResolution } from '../../layer-order/host/hostEngineGateway';
 import type { LayerOrderApplied, LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import {
@@ -60,7 +61,7 @@ function creasesOf(document = cpDocument()) {
 }
 
 /** A session over a fake kernel, its registry a plain count. */
-function sessionWith(runtime: CpCaptureRuntime = fakeCaptureRuntime()) {
+function sessionWith(runtime: CpCaptureRuntime = fakeCaptureRuntime(), patch: Partial<CaptureSessionDeps> = {}) {
   const held = new Map<number, number>();
   let epoch = 0;
   const deps: CaptureSessionDeps = {
@@ -69,6 +70,7 @@ function sessionWith(runtime: CpCaptureRuntime = fakeCaptureRuntime()) {
     retain: (handle) => held.set(handle, (held.get(handle) ?? 0) + 1),
     release: (handle) => held.set(handle, (held.get(handle) ?? 1) - 1),
     epoch: () => epoch,
+    ...patch,
   };
   return {
     runtime,
@@ -828,6 +830,31 @@ describe('posing a 3D fold', () => {
     const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => ({ status: 'refused' as const, refusal })) });
     const { session } = sessionWith(runtime);
     expect(await pose(session, THREE_D, { verb: 'view-top' }, partial())).toEqual({ status: 'refused', refusal });
+  });
+
+  // Creases a 3D Send to Edit landed (fold-3d-folds plan, Phase 3): Pose's held fold is drawn in the order Fold
+  // sent, as a one-shot capture's is, and never searched.
+  it('holds creases Fold sent an order with folded in that order, and searches those it sent none with', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const order: OristudioCpFold3dGivenOrder = { faces: [[25, 75], [75, 25]], orders: [[0, 1, 1]] };
+    const lookup = vi.fn((lineIds: readonly number[]) => (lineIds.length > 0 ? order : null));
+    const givenOrder = vi.fn(() => lookup);
+    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed), fold3dWithOrder: vi.fn(async () => placed) });
+    const { session } = sessionWith(runtime, { givenOrder });
+    const document = partial();
+    expect(await pose(session, THREE_D, { verb: 'view-top' }, document)).toMatchObject({ status: 'posed' });
+    expect(givenOrder).toHaveBeenCalledWith(document);
+    expect(lookup).toHaveBeenCalledWith(LEFT_FOLD_LINE_IDS);
+    expect(runtime.fold3dWithOrder).toHaveBeenCalledOnce();
+    expect(vi.mocked(runtime.fold3dWithOrder!).mock.calls[0]!.slice(0, 2)).toEqual([LEFT_FOLD_LINE_IDS, order]);
+    expect(runtime.fold3d).not.toHaveBeenCalled();
+
+    // No order for them: Edit's search, as before.
+    const searched = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed), fold3dWithOrder: vi.fn(async () => placed) });
+    const none = sessionWith(searched, { givenOrder: () => () => null });
+    expect(await pose(none.session, THREE_D, { verb: 'view-top' }, partial())).toMatchObject({ status: 'posed' });
+    expect(searched.fold3d).toHaveBeenCalledOnce();
+    expect(searched.fold3dWithOrder).not.toHaveBeenCalled();
   });
 });
 

@@ -19,7 +19,8 @@
  * The orbit is a {@link SimulatorOrbitView} whose `orient` is the home
  * camera in the sim basis ({@link foldHomeOrient}): yaw 0, pitch 0 and roll
  * 0 is the top view, the 2D pane's picture; the view cube's Top is the step's
- * face-on view and its Bottom the back. Its zoom is never read: the pane
+ * face-on view and its Bottom the back. It turns as a turntable about the
+ * table's normal ({@link FOLD_TURNTABLE}). Its zoom is never read: the pane
  * zooms with its 2D camera, and {@link foldPlacedCamera} turns that into the
  * orbit's zoom, corrected so paper on the table holds its place at the top
  * view under the core's perspective (D15).
@@ -39,7 +40,7 @@ import {
 import type { UserBounds } from '../../../cp-workspace/renderer/camera';
 import type { ViewTransform, Viewport } from '../../../cp-workspace/renderer/types';
 import { FOLDED_3D_CAMERA_DISTANCE_FACTOR, FOLDED_3D_SILHOUETTE_FACTOR } from '../../../paper3d/folded3dFrame';
-import type { SimulatorOrbitView } from '../../../paper3d/orbit/simulatorOrbit';
+import { clampTurntablePitch, type OrbitTurntable, type SimulatorOrbitView } from '../../../paper3d/orbit/simulatorOrbit';
 import type { FoldView } from '../../engine/foldEngineWire';
 import type { FoldSpatialScene, FoldVec3 } from '../../engine/foldEngineSpatialWire';
 import { FOLD_USER_PER_UNIT } from '../foldCanvasGeometry';
@@ -165,6 +166,40 @@ export interface FoldOrbitAngles {
 }
 
 export const FOLD_TOP_VIEW: FoldOrbitAngles = { yaw: 0, pitch: 0, roll: 0 };
+
+/**
+ * The pane's orbit is a turntable (the mockup's camera; owner, 2026-11-30:
+ * "the 'up' direction should be handled properly"): yaw spins the model about
+ * the table's normal as the home camera presents it, the display's z, and
+ * pitch is how far the eye has come down from straight above — 0 is the top
+ * view, −π/2 looks along the table, −π straight up at it from below (the
+ * cube's Bottom). The eye never goes over either pole and nothing rolls, so
+ * the table's normal is up on screen however the model is turned. Turn over
+ * and Rotate turn the home camera, so the model is still turned about its
+ * table afterwards.
+ */
+export const FOLD_TURNTABLE: OrbitTurntable = { minPitch: -Math.PI, maxPitch: 0 };
+
+/**
+ * The turntable view with the same eye as `angles`: the roll dropped, the
+ * pitch held in {@link FOLD_TURNTABLE}'s bounds. What a camera that had to
+ * keep a picture exactly (a re-base followed) turns on to.
+ */
+export function foldTurntableAngles(angles: FoldOrbitAngles): FoldOrbitAngles {
+  return { yaw: angles.yaw, pitch: clampTurntablePitch(angles.pitch, FOLD_TURNTABLE), roll: 0 };
+}
+
+/**
+ * Below this a roll is rounding: a picture kept across a re-base reads its
+ * roll off a product of rotations (`foldOrbitAnglesOf`), a few 1e-16 rad off
+ * none where it has none.
+ */
+const ROLL_TIE = 1e-9;
+
+/** Whether `angles` is a turntable view: no roll past rounding, the pitch inside the bounds. */
+export function isFoldTurntableView(angles: FoldOrbitAngles): boolean {
+  return Math.abs(angles.roll) <= ROLL_TIE && angles.pitch >= FOLD_TURNTABLE.minPitch && angles.pitch <= FOLD_TURNTABLE.maxPitch;
+}
 
 function rollMatrix(roll: number): Mat3 {
   const c = Math.cos(roll);
@@ -343,10 +378,19 @@ export function foldPointerInDrawnFrame(
  * What the pane fits on a 3D state: the circle the model's bounding sphere
  * draws inside at the corrected scale, in user space, at the pane's display
  * offset. It is the same at every orbit, so turning the model never refits.
+ * `reach`, kernel units, is how far the paper lies from the pivot when the
+ * camera's frame was taken from another state's mesh (`foldCameraFrame`):
+ * a sphere of that radius about the pivot, seen from the eye's distance.
  */
-export function foldPlacedBounds(pivot: FoldPlacedPivot, offset: { x: number; y: number }): UserBounds {
-  const radius =
-    ((pivot.radius / pivot.kernelPerUnit) * FOLDED_3D_SILHOUETTE_FACTOR * FOLD_USER_PER_UNIT) / foldTableShrink(pivot);
+export function foldPlacedBounds(pivot: FoldPlacedPivot, offset: { x: number; y: number }, reach = pivot.radius): UserBounds {
+  const distance = eyeDistance(pivot.radius);
+  const sphere = Math.max(1e-3, reach);
+  // A sphere of radius r seen from distance d draws inside r · d / √(d² − r²): the tangent cone.
+  const silhouette =
+    reach === pivot.radius
+      ? pivot.radius * FOLDED_3D_SILHOUETTE_FACTOR
+      : (sphere * distance) / Math.sqrt(Math.max(1e-12, distance * distance - sphere * sphere));
+  const radius = ((silhouette / pivot.kernelPerUnit) * FOLD_USER_PER_UNIT) / foldTableShrink(pivot);
   const x = (pivot.display[0] + offset.x) * FOLD_USER_PER_UNIT;
   const y = -(pivot.display[1] + offset.y) * FOLD_USER_PER_UNIT;
   return { minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius };

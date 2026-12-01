@@ -1069,6 +1069,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · 折痕图",
       "badgeFolded": "{{origin}} · 折叠形态",
+      "badgeFolded3d": "{{origin}} · 折叠形态 · 3D",
       "card": "第 {{number}} 步",
       "cardMissing": "步骤缺失",
       "currentHint": "已显示其步骤的当前状态",
@@ -1825,7 +1826,6 @@
       "deleteStep": "删除此步骤",
       "deleteStepAndFollowing": "删除此步骤及之后的步骤",
       "exportFold": "导出 FOLD…",
-      "exportPlacedHint": "此路径上有一个纸张立起、不再平放的步骤。导出 FOLD 目前只适用于平放的步骤。",
       "exportSteps": "导出步骤…",
       "foldKind": "折法",
       "importCp": "导入 CP…",

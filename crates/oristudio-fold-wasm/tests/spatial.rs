@@ -532,13 +532,130 @@ fn adjust_order_and_a_compound_folds_chooser_and_queries_refuse_a_3d_parent() {
         "axiom_candidates",
     );
 
-    // The FOLD export answers a plain value: thrown, until Phase 4's 3D
-    // frames. Send to Edit sends a 3D state, with its layer order
-    // (`spatial_send.rs`).
+    // Send to Edit sends a 3D state, with its layer order
+    // (`spatial_send.rs`), and the FOLD export writes it as a 3D frame
+    // (`a_path_through_3d_states_exports_3d_frames`).
     let sent = io::send_to_edit(&bridge, raised, None).unwrap_or_else(|e| panic!("{e}"));
     assert!(sent.folded.is_some());
-    let thrown = io::export_fold(&bridge, &[sheet, raised], None).err();
-    assert_eq!(thrown.as_ref().map(|e| e.code()), Some("placed_parent"));
+    assert!(matches!(
+        io::export_fold(&bridge, &[sheet, raised], None),
+        Ok(Outcome::Ok(_))
+    ));
+}
+
+/// The FOLD export of a path through 3D states, as the web runs it: the
+/// fixture's open path (`tests/fixtures/fold-examples/raise-flap-3d.osf`:
+/// the right half raised to 90°, then the corner raised beside it), and its
+/// branch that folds the standing half down flat. A 3D state's frame is a 3D
+/// frame (schema 2, `[x, y, z]`, its open creases at 90°, a 3×4 matrix per
+/// face); a flat state's is flat, on either side of it; the root is the last
+/// state's crease pattern as Send to Edit spells it (`fold_export_3d.rs` in
+/// the engine has the frames' geometry).
+#[test]
+fn a_path_through_3d_states_exports_3d_frames() {
+    let mut bridge = Bridge::new();
+    let (sheet, raised) = raised(&mut bridge);
+    let corner = land(
+        &mut bridge,
+        raised,
+        json!({
+            "kind": "valley",
+            "line": { "via": "free", "through": [[0.0, 0.25], [0.25, 0.0]] },
+            "moving": [0.05, 0.05],
+            "seed": { "scope": "all" },
+            "landing": { "kind": "outer" },
+            "angle": 90.0,
+            "on": [0.05, 0.05]
+        }),
+    );
+    let book = land(&mut bridge, raised, stands("valley", [0.75, 0.5], 180.0));
+    let frames = |states: &[u32]| -> (Value, Vec<Value>) {
+        let Ok(Outcome::Ok(exported)) = io::export_fold(&bridge, states, Some("Raise a flap"))
+        else {
+            panic!("export");
+        };
+        let fold: Value = serde_json::from_str(&exported.text).unwrap_or_else(|e| panic!("{e}"));
+        let frames = fold["file_frames"]
+            .as_array()
+            .cloned()
+            .unwrap_or_else(|| panic!("no frames"));
+        (fold, frames)
+    };
+    let is_3d = |frame: &Value| {
+        frame["frame_attributes"]
+            .as_array()
+            .is_some_and(|a| a.contains(&json!("3D")))
+    };
+
+    let (root, open) = frames(&[sheet, raised, corner]);
+    assert_eq!(open.len(), 3);
+    assert_eq!(
+        open.iter().map(is_3d).collect::<Vec<_>>(),
+        [false, true, true]
+    );
+    for frame in &open[1..] {
+        assert_eq!(frame["oristudio:fold-step"]["schema"], json!(2));
+        assert!(frame.get("oristudio:faces_matrix").is_none());
+        let faces = frame["faces_vertices"].as_array().map(Vec::len);
+        assert_eq!(
+            frame["oristudio:faces_matrix3d"].as_array().map(Vec::len),
+            faces
+        );
+        assert!(
+            frame["oristudio:faces_matrix3d"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .all(|m| m.as_array().map(Vec::len) == Some(12))
+        );
+        assert!(
+            frame["vertices_coords"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .all(|c| c.as_array().map(Vec::len) == Some(3))
+        );
+        assert!(
+            !frame["frame_attributes"]
+                .as_array()
+                .is_some_and(|a| a.contains(&json!("nonSelfIntersecting")))
+        );
+    }
+    // The open creases at 90°, valleys: one on the raised half, two once the
+    // corner stands too.
+    let open_angles = |frame: &Value| {
+        frame["edges_foldAngle"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_f64)
+            .filter(|a| *a != 0.0 && a.abs() != 180.0)
+            .collect::<Vec<f64>>()
+    };
+    assert_eq!(open_angles(&open[1]), [90.0]);
+    assert_eq!(open_angles(&open[2]), [90.0, 90.0]);
+    assert_eq!(open[0]["oristudio:fold-step"]["schema"], json!(1));
+    // The root is the corner state's crease pattern with its angles, which
+    // Edit opens as it opens Send to Edit.
+    let sent =
+        io::send_to_edit(&bridge, corner, Some("Raise a flap")).unwrap_or_else(|e| panic!("{e}"));
+    let sent: Value = serde_json::from_str(&sent.text).unwrap_or_else(|e| panic!("{e}"));
+    for key in [
+        "vertices_coords",
+        "edges_vertices",
+        "edges_assignment",
+        "edges_foldAngle",
+    ] {
+        assert_eq!(root[key], sent[key], "{key}");
+    }
+
+    // Folded down flat after standing: flat, 3D, flat.
+    let (_, closed) = frames(&[sheet, raised, book]);
+    assert_eq!(
+        closed.iter().map(is_3d).collect::<Vec<_>>(),
+        [false, true, false]
+    );
+    assert_eq!(closed[2]["oristudio:fold-step"]["schema"], json!(1));
 }
 
 /// A 3D fold that meets paper standing on its line is refused with the

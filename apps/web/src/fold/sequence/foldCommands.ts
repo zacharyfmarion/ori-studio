@@ -96,7 +96,7 @@ export function foldActionContext(
 ): FoldActionContext {
   const here = entries[at];
   const tip = entries[entries.length - 1];
-  // Which states are 3D (D6, "Downstream"): the one in context, and any of the path's.
+  // Whether the state in context is 3D (D6): Repeat needs flat paper.
   const placed = foldPathPlaced(entries);
   return {
     step: here?.id ? { id: here.id, followers: followerCount(document, here.id) } : null,
@@ -105,7 +105,6 @@ export function foldActionContext(
     atTip: at === entries.length - 1,
     readOnly,
     placed: placed[at] === true,
-    pathPlaced: placed.includes(true),
     foldKind,
     stepCount: document.steps.length,
   };

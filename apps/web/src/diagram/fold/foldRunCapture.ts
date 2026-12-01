@@ -155,7 +155,8 @@ export async function readFoldRunCapture(
     return UNAVAILABLE;
   }
   const answered = asked.map((scene) => (scene as Extract<typeof scene, { status: 'answered' }>).value);
-  // A run through a 3D state is never drawn flat (plan "Downstream").
+  // A run through a 3D state is never drawn flat, and a merged step is pictured on flat paper only: it is
+  // left out, as `placed`, and a pull says which (plan "Downstream").
   const scenes = answered.map(flatSceneOf).filter((scene): scene is FoldScene => scene !== null);
   if (scenes.length !== answered.length) return PLACED;
   if (!repeat) {
@@ -179,10 +180,14 @@ export async function readFoldRunCapture(
   const words = (repeat ? run.slice(0, -1) : run.slice(0, 1)).map((node, index) => {
     const parent = foldStateFrame(scenes[index]!);
     const child = foldStateFrame(scenes[index + 1]!);
+    // As one step's words (`readFoldStepCapture`): a fold that stands read from its hinges. Every state of a
+    // run is flat (above), so its letter is read off the parent's frame, and no 3D parent's sides are asked.
     const step = foldNodeSentenceStep(node, {
       parent, child,
       report: readies[index]!.folded,
       pockets: readies[index]!.pockets,
+      spatial: readies[index]!.spatial,
+      placedParent: null,
     });
     return diagramCreaseWords(step, parent, child);
   });

@@ -34,12 +34,11 @@ const index = {} as FoldPickIndex;
 const posedScene = { id: 'posed' } as unknown as FoldPlacedScene;
 const settledOn = (scene: FoldPlacedScene) => ({ scene, built: {} }) as unknown as FoldPlacedSettled;
 
-const notPosed: FoldPosedPicture = { view: {} as FoldStateView, anchor: null, posed: false, turned: false };
+const notPosed: FoldPosedPicture = { view: {} as FoldStateView, anchor: null, posed: false };
 const posed: FoldPosedPicture = {
   view: { placed: true, placedScene: posedScene } as unknown as FoldStateView,
   anchor: null,
   posed: true,
-  turned: false,
 };
 
 let host: HTMLDivElement;
@@ -124,13 +123,12 @@ describe('the fold’s arrow on a 3D picture', () => {
     expect(arrowOf({ posed: dragged, settled: stale, action: { ...action } })).toBeNull();
     expect(arrowOf({ posed: dragged, settled: stale, seen: 'back' })).toBeNull();
     expect(arrowOf({ posed: dragged, settled: stale, index: {} as FoldPickIndex })).toBeNull();
-    // Let go: no posed result, and none kept for the next.
-    expect(arrowOf({ posed: { ...notPosed, turned: true } })).toBeNull();
+    // Let go back to a flat angle on flat paper: the pane is flat, no posed result, and none kept for the next.
+    expect(arrowOf({ placed: false, posed: notPosed })).toBeUndefined();
     expect(arrowOf({ posed: dragged, settled: stale })).toBeNull();
   });
 
-  it('draws none over a flat state a preview keeps 3D, with nothing located, or with no index to place it in', () => {
-    expect(arrowOf({ posed: { ...notPosed, turned: true } })).toBeNull();
+  it('draws none with nothing located, or with no index to place it in', () => {
     expect(arrowOf({ action: null })).toBeNull();
     expect(arrowOf({ index: null })).toBeNull();
     expect(planeArrow).not.toHaveBeenCalled();

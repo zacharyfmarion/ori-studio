@@ -1,6 +1,7 @@
 import { reportError } from '../../monitoring';
 import { trackFoldOrderResolved, trackFoldFreeLineSnapChanged, trackFoldMarkAdded, type FoldStep3dDetails } from '../../analytics/trackFold';
-import { foldPlacedPlaneFrame, foldStep3dDetails } from './foldStep3dTracking';
+import { foldStep3dDetails } from './foldStep3dTracking';
+import { foldPlacedPlaneFrame } from './placed/foldTablePlane';
 import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useFoldImportUiStore } from '../io/foldImportUiStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -827,11 +828,11 @@ export function useFoldCanvasVerbs(
         }
         // A crease that stands, picked first as the fold's own crease (Existing
         // crease mode; never an axiom's reference): the letter that keeps it
-        // where it stands is taken up, so the Fold angle row starts at its angle.
+        // where it stands is taken up with the pick, so the Fold angle row
+        // starts at its angle; the next locate gives the folder's back.
         const ownCrease = tool.picks.length === 0 && takesFoldAngle(tool.tool) && tool.lineMode === 'crease';
         const standing = ownCrease ? foldStandingLetter(live.current.view.placedScene, hit.pick) : null;
-        if (standing && standing !== tool.tool) tools.selectTool(standing);
-        tools.pick(hit.pick);
+        tools.pick(hit.pick, standing ?? undefined);
         if (tool.tool !== 'divide-line') return;
         // The Divide line takes one click: the mark is made at once.
         const segment = hit.pick;

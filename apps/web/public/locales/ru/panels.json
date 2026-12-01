@@ -1189,6 +1189,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · Паттерн складок",
       "badgeFolded": "{{origin}} · Сложено",
+      "badgeFolded3d": "{{origin}} · Сложено · 3D",
       "card": "Шаг {{number}}",
       "cardMissing": "Шаг пропал",
       "currentHint": "Уже показывает свой шаг в текущем виде",
@@ -2036,7 +2037,6 @@
       "deleteStep": "Удалить этот шаг",
       "deleteStepAndFollowing": "Удалить этот шаг и все следующие",
       "exportFold": "Экспорт FOLD…",
-      "exportPlacedHint": "На этом пути есть шаг, где бумага поднимается из плоскости. Экспорт FOLD пока принимает только плоские шаги.",
       "exportSteps": "Экспорт шагов…",
       "foldKind": "Складка",
       "importCp": "Импорт CP…",

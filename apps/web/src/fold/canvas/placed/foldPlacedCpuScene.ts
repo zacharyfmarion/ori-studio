@@ -27,7 +27,14 @@ import type { PaperItem, PaperScene, ScenePoint } from '../../../lib/paper/paper
 import type { PaperStyle } from '../../../lib/paper/paperStyle';
 import { folded3dPaperScene } from '../../../paper3d/folded3dScene';
 import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
-import { resolveSpatialFaceTints, type SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
+import { skinsFaceCount } from '../../../paper3d/skinsFaceFills';
+import {
+  resolveSpatialFaceClips,
+  resolveSpatialFaceTints,
+  type SpatialFaceClip,
+  type SpatialFaceCuts,
+  type SpatialFaceFills,
+} from '../../../paper3d/spatialFaceFills';
 
 /**
  * Edit's kernel tolerances, `Fold3dTolerances::DEFAULT`: the bar Fold's 3D
@@ -73,19 +80,23 @@ function mapItem(item: PaperItem, back: (p: readonly [number, number]) => SceneP
  * The state's picture at `camera` (device px of the pane's frame, built by
  * {@link foldPlacedCameraUniforms}), in the pane's user space under the 2D
  * camera `userView` of the same frame: what `PaperPane` paints as its scene.
+ * With `cuts` (`foldPlacedCpuCuts`), the faces a clipped fill reaches are cut
+ * at its plane, the pieces it reaches `clipped`, for their side's ink.
  */
 export function foldPlacedCpuScene(
   mesh: Folded3dMesh,
   model: OristudioCpFolded3dRenderModel,
   camera: CameraUniforms,
   userView: ViewTransform,
-  style: PaperStyle
+  style: PaperStyle,
+  cuts: SpatialFaceCuts | null = null
 ): PaperScene {
   const scene = folded3dPaperScene(mesh, model, camera, {
     style,
     markHidden: true,
     tolerances: FOLD_KERNEL_TOLERANCES,
     displayStyle: 'Paper5',
+    cuts,
   });
   const back = inverse(userView);
   const scale = Math.hypot(userView.ex[0], userView.ex[1]) || 1;
@@ -106,9 +117,11 @@ export function foldPlacedCpuScene(
 
 /**
  * What the picture in user space depends on: the mesh and its pose, the
- * orbit (its own roll, not the 2D camera's turn), the style it is lit by, and
+ * orbit (its own roll, not the 2D camera's turn), the style it is lit by,
  * where the pivot is drawn when a camera following a re-base moves it off its
- * own place. Pan and zoom are not in it.
+ * own place, and the planes its faces are cut at for a clipped fill
+ * (`foldPlacedCpuCuts`). Pan and zoom are not in it, and nor are the fills'
+ * colours, which the painter inks the pieces with.
  */
 export interface FoldPlacedCpuInputs {
   mesh: Folded3dMesh;
@@ -117,6 +130,21 @@ export interface FoldPlacedCpuInputs {
   style: PaperStyle;
   /** The pivot's place in user space while a re-base is followed; null at its own place. */
   pivotAt: readonly [number, number] | null;
+  /** Per face, the plane a clipped fill cuts it at; null for none. */
+  cuts?: readonly (SpatialFaceClip | undefined)[] | null;
+}
+
+const samePlane = (a: SpatialFaceClip | undefined, b: SpatialFaceClip | undefined) =>
+  a === b || (!!a && !!b && a.every((value, i) => value === b[i]));
+
+/** Whether two sets of cuts cut the same faces at the same planes. */
+function sameCuts(a: FoldPlacedCpuInputs['cuts'], b: FoldPlacedCpuInputs['cuts']): boolean {
+  if (a === b) return true;
+  const left = a ?? [];
+  const right = b ?? [];
+  const length = Math.max(left.length, right.length);
+  for (let face = 0; face < length; face += 1) if (!samePlane(left[face], right[face])) return false;
+  return true;
 }
 
 /** Whether two pictures' inputs draw the same picture in user space. */
@@ -130,32 +158,59 @@ export function sameFoldPlacedCpuPicture(a: FoldPlacedCpuInputs | null, b: FoldP
     a.orbit.pitch === b.orbit.pitch &&
     (a.orbit.roll ?? 0) === (b.orbit.roll ?? 0) &&
     a.orbit.orient === b.orbit.orient &&
-    (a.pivotAt === b.pivotAt || (a.pivotAt !== null && b.pivotAt !== null && a.pivotAt[0] === b.pivotAt[0] && a.pivotAt[1] === b.pivotAt[1]))
+    (a.pivotAt === b.pivotAt || (a.pivotAt !== null && b.pivotAt !== null && a.pivotAt[0] === b.pivotAt[0] && a.pivotAt[1] === b.pivotAt[1])) &&
+    sameCuts(a.cuts, b.cuts)
   );
 }
 
+/** How many faces the fills name faces of: the material mesh's ranges, or the kernel faces a skins mesh draws. */
+const faceCountOf = (mesh: Folded3dMesh) => (mesh.spatial ? mesh.spatial.ranges.length : skinsFaceCount(mesh.slots.face));
+
 /**
- * The 3D layer's face fills (`setFaceFills` on the GPU path: paper of other
- * planes than the picks' dimmed, a refusal's faces inked) as the painter's
- * per-face overrides on the main-thread picture. The scene's faces are the
- * mesh's material faces (`PaperFaceItem.face`), the faces the fills name, and
- * the painter mixes a face's lit paper toward its tint as the GPU does, so each
- * face takes its fills' composite (`resolveSpatialFaceTints`). None on a skins
- * mesh, whose scene's faces are the kernel's and which takes no fills on the
- * GPU either.
+ * The 3D layer's face fills (`setFaceFills` on the GPU path: the tool's tint,
+ * paper of other planes than the picks' dimmed, a refusal's faces inked) as
+ * the painter's per-face overrides on the main-thread picture. The scene's
+ * faces (`PaperFaceItem.face`) are the faces the fills name: the material
+ * mesh's faces, or on a skins mesh the kernel faces its slots draw, which are
+ * the same render-model faces. The painter mixes a face's lit paper toward its
+ * tint as the GPU does, so each face takes its fills' composite
+ * (`resolveSpatialFaceTints`); where a clipped fill reaches, the pieces the
+ * picture was cut into on its side (`foldPlacedCpuCuts`) take the composite
+ * there (`resolveSpatialFaceClips`), as the GPU's clipped tint does.
  */
 export function foldPlacedCpuFaceInks(
   fills: SpatialFaceFills | null,
   mesh: Folded3dMesh
 ): ReadonlyMap<number, FoldedFaceInk> | undefined {
-  if (!mesh.spatial) return undefined;
-  const tints = resolveSpatialFaceTints(fills, mesh.spatial.ranges.length);
-  if (!tints) return undefined;
+  if (!fills?.length) return undefined;
+  const count = faceCountOf(mesh);
+  const tints = resolveSpatialFaceTints(fills, count);
+  const clips = resolveSpatialFaceClips(fills, count);
+  if (!tints && !clips) return undefined;
   const faces = new Map<number, FoldedFaceInk>();
-  tints.forEach((tint, face) => {
-    if (tint) faces.set(face, { tint: [tint[0], tint[1], tint[2], tint[3]] });
-  });
+  for (let face = 0; face < count; face += 1) {
+    const tint = tints?.[face];
+    const clip = clips?.[face]?.tint;
+    if (!tint && !clip) continue;
+    faces.set(face, {
+      ...(tint ? { tint: [tint[0], tint[1], tint[2], tint[3]] as const } : {}),
+      ...(clip ? { clipTint: [clip[0], clip[1], clip[2], clip[3]] as const } : {}),
+    });
+  }
   return faces;
+}
+
+/**
+ * The planes the main-thread picture's faces are cut at, for the fills that
+ * reach part of a face (`SpatialFaceFill.clip`): each face's one plane, as
+ * the GPU takes it (`resolveSpatialFaceClips`); null when no fill is clipped.
+ */
+export function foldPlacedCpuCuts(
+  fills: SpatialFaceFills | null,
+  mesh: Folded3dMesh
+): readonly (SpatialFaceClip | undefined)[] | null {
+  const clips = fills?.length ? resolveSpatialFaceClips(fills, faceCountOf(mesh)) : null;
+  return clips ? Array.from(clips, (clip) => clip?.plane) : null;
 }
 
 /** A device px of the frame `userView` draws, in the pane's user space. */

@@ -10,7 +10,8 @@ import { foldStepTree, lockedIds } from './foldStepTree';
  * A 3D step's fields as the file reads and writes them
  * (`implementation-plans/fold-3d-folds.md`, "Document and compatibility"):
  * a plain fold's `angle`, `on` and `up`, a precrease's `on` and an import's
- * `up`. Each is written only when present, after every other field, so a step
+ * `up` and `spatial` (a pattern with creases folded short of flat, which lands
+ * a 3D state). Each is written only when present, after every other field, so a step
  * on flat paper is written byte for byte as it was; a field that does not
  * read locks its step, as any field that does not read does; and a build from
  * before them locks the step and its subtree, never folding it flat. No
@@ -54,6 +55,12 @@ const JUMP = { kind: 'cp-jump', cpJson: '{"vertices_coords":[]}', orderJson: '[]
 /** An import from a project crease pattern, turned in the Layer order dialog, after a 3D state. */
 const LINKED_JUMP = { ...without(JUMP, 'up'), source: { documentId: 'cp-1', revision: 'r2' }, turnDeg: -90, up: 'front' };
 
+/** An import of a pattern with creases folded short of flat: it lands a 3D state. */
+const SPATIAL_JUMP = { ...without(JUMP, 'up'), spatial: true };
+
+/** The same from the project's Edit pattern, after a 3D state. */
+const LINKED_SPATIAL_JUMP = { ...without(JUMP, 'up'), source: { documentId: 'cp-1', revision: 'r3' }, up: 'back', spatial: true };
+
 /** A fold on flat paper, as every build writes it. */
 const FLAT = without(without(RAISE, 'angle'), 'on');
 
@@ -95,6 +102,8 @@ describe('a 3D step’s fields in the file', () => {
     PINCH,
     JUMP,
     LINKED_JUMP,
+    SPATIAL_JUMP,
+    LINKED_SPATIAL_JUMP,
   ];
 
   it('reads each on the ops that take it, and writes the op back byte for byte', () => {
@@ -117,6 +126,10 @@ describe('a 3D step’s fields in the file', () => {
     expect(keys(PINCH)).toEqual(['kind', 'line', 'direction', 'moving', 'seed', 'extent', 'on']);
     expect(keys(without(JUMP, 'up'))).toEqual(['kind', 'cpJson', 'orderJson', 'origin']);
     expect(keys(LINKED_JUMP)).toEqual(['kind', 'cpJson', 'orderJson', 'origin', 'source', 'turnDeg', 'up']);
+    expect(keys(LINKED_SPATIAL_JUMP)).toEqual(['kind', 'cpJson', 'orderJson', 'origin', 'source', 'up', 'spatial']);
+    // An import that lands flat is written as it always was: an unset `spatial` is none.
+    const jump = readOne(without(JUMP, 'up')).op;
+    expect(JSON.stringify(writeFoldOp({ ...jump, spatial: undefined } as FoldOp))).toBe(JSON.stringify(writeFoldOp(jump)));
     // A field a document holds as undefined is none: the same bytes, the same fh1.
     const flat = readOne(FLAT).op;
     const unset = { ...flat, angle: undefined, on: undefined, up: undefined } as FoldOp;
@@ -164,6 +177,14 @@ describe('a 3D step’s fields in the file', () => {
       { ...PRECREASE, up: 'front' },
       { ...JUMP, on: [0.5, 0.5] },
       { ...JUMP, angle: 90 },
+      // A 3D import says so with `true` alone, and is never turned: the Layer order dialog never turns one.
+      { ...JUMP, spatial: false },
+      { ...JUMP, spatial: 'true' },
+      { ...JUMP, spatial: 1 },
+      { ...JUMP, spatial: null },
+      { ...SPATIAL_JUMP, turnDeg: 90 },
+      { ...RAISE, spatial: true },
+      { kind: 'adjust-order', orderJson: '[]', spatial: true },
       { ...refold, angle: 90 },
       { ...refold, on: [0.5, 0.75] },
       { ...reverse, on: [0.5, 0.75] },
@@ -211,7 +232,16 @@ describe('a 3D step in a build from before its fields', () => {
 
   it('spells fh1 as a build that locks the step does, so a link to a 3D step holds in either build', () => {
     // A build that locks the step spells it from the raw node, as it came.
-    for (const op of [RAISE, { ...RAISE, kind: 'mountain', angle: 22.5, up: 'front' }, PRECREASE, PINCH, JUMP, LINKED_JUMP]) {
+    for (const op of [
+      RAISE,
+      { ...RAISE, kind: 'mountain', angle: 22.5, up: 'front' },
+      PRECREASE,
+      PINCH,
+      JUMP,
+      LINKED_JUMP,
+      SPATIAL_JUMP,
+      LINKED_SPATIAL_JUMP,
+    ]) {
       const raw = node('a', null, op);
       const locked: FoldLockedStep = { id: 'a', parent: null, unknown: raw };
       expect(foldStepKey(locked), JSON.stringify(op)).toBe(foldStepKey(readOne(op)));
@@ -230,6 +260,7 @@ describe('a 3D step in a build from before its fields', () => {
       JUMP,
       { ...JUMP, up: 'front' },
       without(JUMP, 'up'),
+      SPATIAL_JUMP,
     ];
     const keys = variants.map((op) => foldStepKey(readOne(op)));
     expect(new Set(keys).size).toBe(keys.length);

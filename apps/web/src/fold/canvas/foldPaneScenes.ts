@@ -36,6 +36,7 @@ import type {
   FoldScene,
   FoldSceneCrease,
   FoldSceneCreaseMark,
+  FoldStateScene,
 } from '../engine/foldEngineWire';
 import { applyIsometry, FOLD_USER_PER_UNIT, foldUnitToScenePx, toPoint } from './foldCanvasGeometry';
 import type { FoldInstructionLine } from './foldCreasePatternLines';
@@ -407,9 +408,13 @@ export interface CreasePatternPaperOptions extends Omit<FoldPaneCreaseOptions, '
  * diagram-crease pens, the border over them so a crease that ends on the
  * edge never breaks the outline (`diagramToPaperScene`'s order). The canvas's
  * crease-pattern pane shows the same creases in Edit's inks instead
- * (`creasePatternPaneLines`).
+ * (`creasePatternPaneLines`). It reads only the creases and the crease
+ * marks, which a 3D state's scene has as a flat one's does.
  */
-export function creasePatternPaperScene(scene: FoldScene, options: CreasePatternPaperOptions): PaperScene {
+export function creasePatternPaperScene(
+  scene: Pick<FoldStateScene, 'creases' | 'crease_marks'>,
+  options: CreasePatternPaperOptions
+): PaperScene {
   const { display, step, since } = options;
   const instruction = options.instruction ?? null;
   const shown: FoldPaneCreaseOptions = { display, step, instruction, ...(since !== undefined ? { since } : {}) };

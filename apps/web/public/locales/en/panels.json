@@ -1109,6 +1109,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · Crease pattern",
       "badgeFolded": "{{origin}} · Folded",
+      "badgeFolded3d": "{{origin}} · Folded · 3D",
       "card": "Step {{number}}",
       "cardMissing": "Step missing",
       "currentHint": "Already shows its step as it is",
@@ -1894,7 +1895,6 @@
       "deleteStep": "Delete this step",
       "deleteStepAndFollowing": "Delete this step and what follows",
       "exportFold": "Export FOLD…",
-      "exportPlacedHint": "A step on this path stands up out of flat. FOLD export takes flat steps for now.",
       "exportSteps": "Export steps…",
       "foldKind": "Fold",
       "importCp": "Import CP…",

@@ -54,7 +54,7 @@ export type DiagramFoldCaptureOutcome =
       replaced: number;
     }
   | { status: 'missing' }
-  /** `placed`: the step's paper stands out of flat, which a picture shows from Phase 4 (`foldStepCapture.ts`). */
+  /** `placed`: a run of steps drawn as one passes through paper standing out of flat, which a merged step does not picture (`foldStepCapture.ts`). */
   | { status: 'unknown'; why: 'not-shown' | 'locked' | 'unavailable' | 'placed' }
   | { status: 'discarded' }
   | { status: 'busy' }
@@ -74,7 +74,8 @@ export async function runDiagramFoldCapture(
   start.guard.current = request.current;
   try {
     const fold = await loadFold();
-    const result = await fold.captureFoldStep(session ?? fold.foldSession(), request, { t: i18n.t.bind(i18n) });
+    // A 3D state is drawn in the diagram's light, as a linked pattern's is.
+    const result = await fold.captureFoldStep(session ?? fold.foldSession(), request, { t: i18n.t.bind(i18n), style: start.style });
     if (result.status !== 'captured') return result;
     const committed = await commitStepCapture(
       store,

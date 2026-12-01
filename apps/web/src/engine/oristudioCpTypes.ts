@@ -1001,10 +1001,18 @@ export interface OristudioCpFolded3dSnapshot {
  * `[f, g, s]`: face `f` lies on face `g`'s front side when `s` is 1, its
  * back side when -1. A side belongs to the paper, so the triples read the
  * same however the figure is placed.
+ *
+ * `cells`, when the sender gives them: the cells its order was checked on,
+ * which the figure stacks in place of tracing its own (where paper only
+ * touches, its own can leave a cell unordered). Each is `[faces, ring]`:
+ * its faces by witness, and its outline on the unfolded paper of the first,
+ * in the crease pattern's coordinates, so it moves with the creases as a
+ * witness does. Absent, the figure traces its own.
  */
 export interface OristudioCpFold3dGivenOrder {
   faces: [number, number][];
   orders: [number, number, number][];
+  cells?: [number[], [number, number][]][];
 }
 
 /** `[plane, ring_start, ring_len, facing]` per face. */

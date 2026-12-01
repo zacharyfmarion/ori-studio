@@ -392,6 +392,17 @@ export interface FoldCpJumpOp {
    * before it.
    */
   up?: FoldPaperSide;
+  /**
+   * The step lands a 3D state (`implementation-plans/fold-3d-folds.md`,
+   * Import CP of a pattern with fold angles): `cpJson` keeps the fold angles
+   * of its creases short of flat, and `orderJson` holds the side of every
+   * pair of faces lying in one plane and overlapping, which replay reads back
+   * with no search. Left out for a flat landing, as every import before it;
+   * a build that does not know it locks the step and its subtree rather than
+   * fold it flat. Never with `turnDeg`: the Layer order dialog never turns a
+   * 3D import, and the reader locks one that says both.
+   */
+  spatial?: true;
 }
 
 /**

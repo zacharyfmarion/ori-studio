@@ -1069,6 +1069,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · 전개도",
       "badgeFolded": "{{origin}} · 접힌 모양",
+      "badgeFolded3d": "{{origin}} · 접힌 모양 · 3D",
       "card": "{{number}}단계",
       "cardMissing": "단계 없음",
       "currentHint": "이미 단계의 현재 모습을 보여 줍니다",
@@ -1825,7 +1826,6 @@
       "deleteStep": "이 단계 삭제",
       "deleteStepAndFollowing": "이 단계와 이후 단계 삭제",
       "exportFold": "FOLD 내보내기…",
-      "exportPlacedHint": "이 경로에 종이가 평평한 상태에서 일어서 있는 단계가 있습니다. FOLD 내보내기는 지금은 평평한 단계만 받습니다.",
       "exportSteps": "단계 내보내기…",
       "foldKind": "접기",
       "importCp": "CP 가져오기…",

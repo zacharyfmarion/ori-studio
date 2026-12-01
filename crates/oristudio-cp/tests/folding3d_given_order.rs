@@ -11,6 +11,11 @@
 //!   every committed 3D fixture, the first solution of Edit's search, written
 //!   as witnesses and sides, folds to the same faces, cells and stacks, with
 //!   the order kept on the snapshot and no next solution.
+//! - **The search's own cells, given back, are the figure's cells:** Edit's
+//!   arrangement pulled back onto the unfolded paper, as a sender gives its
+//!   own, stacks the same cells the same way with none traced; the same cells
+//!   cut into triangles are drawn as those triangles, so the figure stacks
+//!   what it is given; a cell that does not fit is refused, naming it.
 //! - **The door's guards are the 3D fold's:** an all-classic selection is
 //!   `fold_is_flat`, an empty one `invalid_input`, an order that does not fit
 //!   `fold_3d_given_order`; a refusal is a result.
@@ -22,8 +27,9 @@
 
 use oristudio_cp::folding::FoldedFigureModel;
 use oristudio_cp::folding3d::{
-    Fold3dGivenOrder, Fold3dTolerances, GIVEN_ORDER_MAX_BYTES, GivenOrderError, Placement3d,
-    PlaneIndex, census_placement, given_ordering, order_placement,
+    FOLDED_3D_CELL_ATTR_STRIDE, Fold3dGivenOrder, Fold3dTolerances, GIVEN_ORDER_MAX_BYTES,
+    GivenOrderError, Placement3d, PlaneIndex, cell_index, census_placement, given_ordering,
+    order_placement,
 };
 use oristudio_cp::session::{CP_ENGINE_COMMANDS, CpSession, Fold3dFoldResult};
 use std::path::{Path, PathBuf};
@@ -133,7 +139,293 @@ fn searched_order(session: &CpSession, document: u32, name: &str) -> Fold3dGiven
     Fold3dGivenOrder {
         faces: witnesses(&placement),
         orders,
+        cells: Vec::new(),
     }
+}
+
+/// `given` with Edit's own cells of `document`, as a sender would give its
+/// own: each cell's faces by witness (a witness per face, in face order) and
+/// its ring pulled back onto the unfolded paper of its first face.
+fn with_own_cells(
+    session: &CpSession,
+    document: u32,
+    name: &str,
+    given: Fold3dGivenOrder,
+) -> Fold3dGivenOrder {
+    let (placement, index) = measured(session, document, name);
+    let (_, census) = census_placement(&placement, Fold3dTolerances::DEFAULT);
+    let arranged = cell_index(&index, &census, placement.span, Fold3dTolerances::DEFAULT)
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    let cells = arranged
+        .cells
+        .iter()
+        .map(|cell| {
+            let plane = &index.planes[cell.plane];
+            let back = placement.face_transforms[cell.faces[0]].inverse();
+            let ring = cell
+                .ring
+                .iter()
+                .map(|p| {
+                    let at =
+                        [0, 1, 2].map(|k| plane.origin[k] + plane.u[k] * p.x + plane.v[k] * p.y);
+                    let [x, y, _] = back.apply(at);
+                    [x, y]
+                })
+                .collect();
+            (cell.faces.iter().map(|&f| f as u32).collect(), ring)
+        })
+        .collect();
+    Fold3dGivenOrder { cells, ..given }
+}
+
+/// Each cell of a render model as its plane, its stack top first, and its
+/// ring, sorted, so two models drawing the same cells compare equal whatever
+/// order a near tie in area put them in.
+fn cells_of(
+    render: &oristudio_cp::folding3d::Folded3dRenderModel,
+) -> Vec<(i32, Vec<u32>, Vec<[f64; 3]>)> {
+    let mut cells: Vec<_> = (0..render.cell_count as usize)
+        .map(|c| {
+            let attr = &render.cell_attr[c * FOLDED_3D_CELL_ATTR_STRIDE..];
+            let (ring_start, ring_len) = (attr[1] as usize, attr[2] as usize);
+            let (stack_start, stack_len) = (attr[3] as usize, attr[4] as usize);
+            let ring: Vec<[f64; 3]> = (ring_start..ring_start + ring_len)
+                .map(|p| [0, 1, 2].map(|k| render.cell_points[3 * p + k]))
+                .collect();
+            (
+                attr[0],
+                render.cell_stack[stack_start..stack_start + stack_len].to_vec(),
+                ring,
+            )
+        })
+        .collect();
+    cells.sort_by(|a, b| {
+        (a.0, &a.1)
+            .cmp(&(b.0, &b.1))
+            .then_with(|| a.2[0][0].total_cmp(&b.2[0][0]))
+    });
+    cells
+}
+
+/// Edit's own cells given back with the search's order (as Fold gives its
+/// own): the same cells, stacked the same, ring for ring to rounding, and
+/// no arrangement traced, so nothing searched and nothing undetermined.
+#[test]
+fn the_searchs_own_cells_given_back_draw_the_searchs_cells() {
+    let mut stacked = 0;
+    for name in COMMITTED {
+        let mut session = CpSession::new();
+        let (document, lines) = loaded(&mut session, name);
+        let Fold3dFoldResult::Placed {
+            snapshot: searched_snapshot,
+            render: searched,
+            ..
+        } = session
+            .folded_figure_fold_3d(document, &lines, 1, FoldedFigureModel::default())
+            .unwrap_or_else(|e| panic!("{name}: {}", e.message))
+        else {
+            panic!("{name} is admitted");
+        };
+        let given = with_own_cells(
+            &session,
+            document,
+            name,
+            searched_order(&session, document, name),
+        );
+        // A figure whose faces overlap nothing has no cell to give.
+        if given.cells.is_empty() {
+            continue;
+        }
+        stacked += 1;
+        let Fold3dFoldResult::Placed {
+            snapshot, render, ..
+        } = session
+            .folded_figure_fold_3d_with_order(
+                document,
+                &lines,
+                1,
+                given.clone(),
+                FoldedFigureModel::default(),
+            )
+            .unwrap_or_else(|e| panic!("{name}: {}", e.message))
+        else {
+            panic!("{name} is admitted");
+        };
+        assert_eq!(
+            snapshot.given_order.as_ref(),
+            Some(&given),
+            "{name}: the cells are kept"
+        );
+        assert_eq!(snapshot.verdict, searched_snapshot.verdict, "{name}");
+        // No arrangement traced, so no stacks searched over.
+        assert_eq!(snapshot.census.subface_count, 0, "{name}");
+        assert_eq!(
+            snapshot.census.cell_count, searched_snapshot.census.cell_count,
+            "{name}"
+        );
+        assert_eq!(
+            render.undetermined_cells, searched.undetermined_cells,
+            "{name}"
+        );
+        assert_eq!(
+            (&render.ring_points, &render.face_attr),
+            (&searched.ring_points, &searched.face_attr),
+            "{name}"
+        );
+        let (ours, theirs) = (cells_of(&render), cells_of(&searched));
+        assert_eq!(ours.len(), theirs.len(), "{name}: as many cells");
+        let tolerance = 1e-9 * searched.span.max(1.0);
+        for ((plane, stack, ring), (their_plane, their_stack, their_ring)) in
+            ours.iter().zip(&theirs)
+        {
+            assert_eq!((plane, stack), (their_plane, their_stack), "{name}");
+            assert_eq!(ring.len(), their_ring.len(), "{name}");
+            for (p, q) in ring.iter().zip(their_ring) {
+                let gap = (0..3).map(|k| (p[k] - q[k]).abs()).fold(0.0, f64::max);
+                assert!(gap <= tolerance, "{name}: a ring point {gap} off");
+            }
+        }
+    }
+    eprintln!(
+        "{stacked} of {} fixtures have cells to give",
+        COMMITTED.len()
+    );
+    assert!(stacked > 0, "no fixture has cells to give");
+}
+
+/// The figure stacks the cells it is given, not cells it traces: Edit's own
+/// cells given back, each cut into a fan of triangles about its vertex
+/// average, are drawn as those triangles, one cell each, stacking what the
+/// cell they were cut from stacked.
+#[test]
+fn the_figure_stacks_the_cells_it_is_given() {
+    let mut fanned_any = false;
+    for name in COMMITTED {
+        let mut session = CpSession::new();
+        let (document, lines) = loaded(&mut session, name);
+        let given = with_own_cells(
+            &session,
+            document,
+            name,
+            searched_order(&session, document, name),
+        );
+        if given.cells.is_empty() {
+            continue;
+        }
+        let mut fold = |given: Fold3dGivenOrder| match session
+            .folded_figure_fold_3d_with_order(
+                document,
+                &lines,
+                1,
+                given,
+                FoldedFigureModel::default(),
+            )
+            .unwrap_or_else(|e| panic!("{name}: {}", e.message))
+        {
+            Fold3dFoldResult::Placed { render, .. } => render,
+            _ => panic!("{name} is admitted"),
+        };
+        let whole = fold(given.clone());
+        let fanned = Fold3dGivenOrder {
+            cells: given
+                .cells
+                .iter()
+                .flat_map(|(faces, ring)| {
+                    let n = ring.len() as f64;
+                    let at = ring
+                        .iter()
+                        .fold([0.0, 0.0], |[x, y], p| [x + p[0] / n, y + p[1] / n]);
+                    (0..ring.len()).map(move |i| {
+                        (faces.clone(), vec![at, ring[i], ring[(i + 1) % ring.len()]])
+                    })
+                })
+                .collect(),
+            ..given.clone()
+        };
+        let split = fold(fanned);
+        let added: usize = given.cells.iter().map(|(_, ring)| ring.len() - 1).sum();
+        assert_eq!(
+            split.cell_count as usize,
+            whole.cell_count as usize + added,
+            "{name}: a cell per triangle given"
+        );
+        let stacks = |render: &oristudio_cp::folding3d::Folded3dRenderModel| {
+            cells_of(render)
+                .into_iter()
+                .map(|(plane, stack, _)| (plane, stack))
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        assert_eq!(stacks(&split), stacks(&whole), "{name}: the same stacks");
+        assert_eq!(split.undetermined_cells, whole.undetermined_cells, "{name}");
+        fanned_any = true;
+    }
+    assert!(fanned_any, "no fixture has cells to give");
+}
+
+/// A cell that does not fit the creases is refused as an order that does
+/// not fit: a witness not given, no outline, faces in two planes.
+#[test]
+fn a_cell_that_does_not_fit_is_refused() {
+    use oristudio_cp::folding3d::Fold3dSessionError;
+    // The first fixture with cells to give.
+    let (name, session, document, given) = COMMITTED
+        .iter()
+        .find_map(|&name| {
+            let mut session = CpSession::new();
+            let (document, _) = loaded(&mut session, name);
+            let given = with_own_cells(
+                &session,
+                document,
+                name,
+                searched_order(&session, document, name),
+            );
+            (given.cells.len() >= 2).then_some((name, session, document, given))
+        })
+        .unwrap_or_else(|| panic!("a fixture with cells"));
+    let segments: Vec<_> = session
+        .document_snapshot(document)
+        .unwrap_or_else(|e| panic!("{}", e.message))
+        .crease_pattern
+        .line_segments
+        .into_iter()
+        .filter(|s| s.color.is_folding_line())
+        .collect();
+    let (placement, index) = measured(&session, document, name);
+    let fold =
+        |given: Fold3dGivenOrder| match oristudio_cp::folding3d::Fold3dSession::with_given_order(
+            &segments,
+            1,
+            FoldedFigureModel::default(),
+            given,
+        ) {
+            Err(Fold3dSessionError::Given(error)) => Some(error),
+            _ => None,
+        };
+    let mut astray = given.clone();
+    astray.cells[0].0.push(99);
+    assert_eq!(
+        fold(astray),
+        Some(GivenOrderError::CellWitness { cell: 0, index: 99 })
+    );
+    let mut flat = given.clone();
+    flat.cells[1].1.truncate(2);
+    assert_eq!(fold(flat), Some(GivenOrderError::CellShape { cell: 1 }));
+    let mut empty = given.clone();
+    empty.cells[0].0.clear();
+    assert_eq!(fold(empty), Some(GivenOrderError::CellShape { cell: 0 }));
+    // Two faces in two planes, in one cell.
+    let (f, g) = (0..placement.rings.len())
+        .flat_map(|f| (0..placement.rings.len()).map(move |g| (f, g)))
+        .find(|&(f, g)| index.plane_of[f] != index.plane_of[g])
+        .unwrap_or_else(|| panic!("{name} has two planes"));
+    let mut across = given.clone();
+    across.cells[0].0 = vec![f as u32, g as u32];
+    assert_eq!(
+        fold(across),
+        Some(GivenOrderError::CellAcrossPlanes { cell: 0 })
+    );
+    // The cells as given fold.
+    assert_eq!(fold(given), None);
 }
 
 #[test]
@@ -233,6 +525,7 @@ fn the_door_keeps_the_3d_folds_guards() {
     let empty = Fold3dGivenOrder {
         faces: Vec::new(),
         orders: Vec::new(),
+        cells: Vec::new(),
     };
     let code = |result: Result<Fold3dFoldResult, oristudio_cp::session::EngineError>| {
         result.err().map(|e| e.code)
@@ -251,6 +544,7 @@ fn the_door_keeps_the_3d_folds_guards() {
     let astray = Fold3dGivenOrder {
         faces: vec![[9_000.0, 9_000.0], [-9_000.0, 9_000.0]],
         orders: vec![(0, 1, 1)],
+        cells: Vec::new(),
     };
     assert_eq!(
         code(session.folded_figure_fold_3d_with_order(
@@ -409,6 +703,7 @@ fn an_order_across_two_planes_is_refused() {
     let given = Fold3dGivenOrder {
         faces,
         orders: vec![(f as u32, f as u32, 1), (f as u32, g as u32, 1)],
+        cells: Vec::new(),
     };
     assert_eq!(
         given_ordering(&placement, &index, &given).err(),

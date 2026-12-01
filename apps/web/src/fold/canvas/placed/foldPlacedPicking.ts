@@ -194,7 +194,7 @@ export function foldPlacedPlaneIndex(
   return {
     ...index,
     creasePattern: hydratePanePick({ ...creasePattern, points: creasePattern.points.filter((point) => sheetToScene(planeScene, point.sheet) !== null) }),
-    placed: { plane, toPane: (point: Point) => map.fromPlane(frame, point) },
+    placed: { plane, frame, toPane: (point: Point) => map.fromPlane(frame, point) },
   };
 }
 

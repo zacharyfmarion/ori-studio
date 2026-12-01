@@ -16,13 +16,19 @@
 //!   Fold's order holds for the faces they are made of, and Edit's own chord
 //!   check finds no interleaving under it. That holds wherever an import puts
 //!   the creases, so the witnesses are moved with them here.
+//! - **The cells land on their paper.** Each cell the state sends lies on
+//!   its first face's paper on the unfolded sheet, and each cell of Edit's
+//!   figure lies on every face it stacks, so the order is drawn where its
+//!   paper is.
 //!
 //! On raised states of the random campaign (`tests/random.rs`'s digest
 //! seeds), where the paper on the table and the raised paper both lie in
-//! stacks, and on two named states. The figures whose arrangement Edit cannot
-//! trace (paper that only touches, `tests/spatial_scene.rs`) are counted and
-//! said, never asserted away: Edit draws those with no layer order, as it
-//! draws such a figure of its own.
+//! stacks, and on named states. The send carries the state's own cells,
+//! which Edit's figure stacks in place of tracing its own arrangement: where
+//! paper only touches (`tests/spatial_scene.rs`), Edit's own does not trace
+//! and would draw the figure with no layer order, and the named touching
+//! strips pin that it now draws Fold's. A figure whose arrangement does not
+//! trace is still counted and said, never asserted away.
 
 #![cfg(feature = "kernel")]
 
@@ -35,8 +41,9 @@ use std::collections::BTreeMap;
 
 use oristudio_cp::folding::FoldedFigureModel;
 use oristudio_cp::folding3d::{
-    FOLDED_3D_CELL_ATTR_STRIDE, FOLDED_3D_FACE_ATTR_STRIDE, Fold3dGivenOrder, Fold3dSession,
-    Fold3dTolerances, Fold3dVerdict, folded_line_index, given_ordering, interleavings,
+    FOLDED_3D_CELL_ATTR_STRIDE, FOLDED_3D_FACE_ATTR_STRIDE, FOLDED_3D_PLANE_FRAME_STRIDE,
+    Fold3dGivenOrder, Fold3dSession, Fold3dTolerances, Fold3dVerdict, Folded3dRenderModel,
+    folded_line_index, given_ordering, interleavings,
 };
 use oristudio_cp::geometry::{FoldDirection, FoldMagnitude, LineColor, LineSegment};
 use oristudio_cp::io::fold::{export_fold_json, import_fold_json};
@@ -250,13 +257,15 @@ fn moved(model: &CreasePatternModel) -> CreasePatternModel {
 }
 
 fn moved_order(order: &Fold3dGivenOrder) -> Fold3dGivenOrder {
+    let moved = |p: &Point| [p[0] + PLACED[0], p[1] + PLACED[1]];
     Fold3dGivenOrder {
-        faces: order
-            .faces
-            .iter()
-            .map(|p| [p[0] + PLACED[0], p[1] + PLACED[1]])
-            .collect(),
+        faces: order.faces.iter().map(moved).collect(),
         orders: order.orders.clone(),
+        cells: order
+            .cells
+            .iter()
+            .map(|(faces, ring)| (faces.clone(), ring.iter().map(moved).collect()))
+            .collect(),
     }
 }
 
@@ -274,6 +283,120 @@ fn inside(ring: &[Point], p: Point) -> bool {
     odd
 }
 
+/// Whether `p` lies inside `ring`, or within `tolerance` of its outline.
+fn within(ring: &[Point], p: Point, tolerance: f64) -> bool {
+    inside(ring, p)
+        || (0..ring.len()).any(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let length = dx * dx + dy * dy;
+            let t = if length > 0.0 {
+                (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy) <= tolerance
+        })
+}
+
+/// The vertex average of `ring`.
+fn average(ring: &[Point]) -> Point {
+    let n = ring.len() as f64;
+    let [x, y] = ring
+        .iter()
+        .fold([0.0, 0.0], |[x, y], p| [x + p[0], y + p[1]]);
+    [x / n, y / n]
+}
+
+/// Each cell the state sends lies on the paper of its first face, unfolded
+/// ([`SpatialState::sheet_cells`]): its outline is the cell as that face's
+/// paper holds it, so its vertex average is inside the face's sheet ring, to
+/// `1e-6` of the sheet's span at an edge. An outline pulled back through any
+/// other motion than the face's lands where its paper is not.
+fn assert_sheet_cells_lie_on_their_first_face(state: &SpatialState, case: &str) {
+    let parts = state.parts();
+    let cells = state
+        .sheet_cells()
+        .unwrap_or_else(|e| panic!("{case}: the cells: {e:?}"));
+    let extent = |k: usize| {
+        let (lo, hi) = parts
+            .vertices
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p[k]), hi.max(p[k]))
+            });
+        hi - lo
+    };
+    let span = extent(0).max(extent(1));
+    for (c, cell) in cells.iter().enumerate() {
+        let first = cell.faces[0];
+        let face = &parts.faces[parts
+            .face_position(first)
+            .unwrap_or_else(|| panic!("{case}: cell {c} names {first:?}"))];
+        let ring: Vec<Point> = face
+            .ring
+            .iter()
+            .map(|v| parts.vertices[v.0 as usize])
+            .collect();
+        let at = average(&cell.ring);
+        assert!(
+            within(&ring, at, 1e-6 * span),
+            "{case}: sheet cell {c} at {at:?} is not on its first face {first:?}"
+        );
+    }
+}
+
+/// Each of a figure's cells lies on the paper it stacks: its vertex average,
+/// in its plane's frame, is inside every face its stack names, to `1e-6` of
+/// the span at an edge. A cell whose outline went through the wrong
+/// placement stacks the order on paper drawn somewhere else.
+fn assert_cells_lie_on_their_faces(render: &Folded3dRenderModel, case: &str) {
+    let tolerance = 1e-6 * render.span;
+    let in_plane = |plane: usize, points: &[f64], start: usize, len: usize| -> Vec<Point> {
+        let frame = &render.plane_frames[plane * FOLDED_3D_PLANE_FRAME_STRIDE..];
+        // up(3), origin(3), u(3), v(3)
+        let (origin, u, v) = (&frame[3..6], &frame[6..9], &frame[9..12]);
+        (start..start + len)
+            .map(|p| {
+                let d: Vec<f64> = (0..3).map(|k| points[3 * p + k] - origin[k]).collect();
+                [
+                    (0..3).map(|k| d[k] * u[k]).sum(),
+                    (0..3).map(|k| d[k] * v[k]).sum(),
+                ]
+            })
+            .collect()
+    };
+    for cell in 0..render.cell_count as usize {
+        let attr = &render.cell_attr[cell * FOLDED_3D_CELL_ATTR_STRIDE..];
+        let plane = attr[0] as usize;
+        let ring = in_plane(
+            plane,
+            &render.cell_points,
+            attr[1] as usize,
+            attr[2] as usize,
+        );
+        let at = average(&ring);
+        let (start, len) = (attr[3] as usize, attr[4] as usize);
+        for &face in &render.cell_stack[start..start + len] {
+            let face_attr = &render.face_attr[face as usize * FOLDED_3D_FACE_ATTR_STRIDE..];
+            assert_eq!(
+                face_attr[0] as usize, plane,
+                "{case}: cell {cell}, face {face}"
+            );
+            let face_ring = in_plane(
+                plane,
+                &render.ring_points,
+                face_attr[1] as usize,
+                face_attr[2] as usize,
+            );
+            assert!(
+                within(&face_ring, at, tolerance),
+                "{case}: cell {cell} at {at:?} is not on face {face}, which it stacks"
+            );
+        }
+    }
+}
+
 /// What Edit's figure of one send came to.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Drawn {
@@ -287,12 +410,27 @@ enum Drawn {
 /// import moves it, and read Fold's order back from the figure (see the
 /// module docs).
 fn assert_edit_draws_folds_order(state: &SpatialState, case: &str) -> Drawn {
+    assert_edit_draws(state, case, true)
+}
+
+/// [`assert_edit_draws_folds_order`], the send's cells kept or left out
+/// (`with_cells`): left out, Edit's figure traces its own arrangement.
+fn assert_edit_draws(state: &SpatialState, case: &str, with_cells: bool) -> Drawn {
     let parts = state.parts();
     let model = spatial_cp_to_model(parts);
     assert_spelled(parts, &model, case);
     let read = moved(&through_fold_text(&model, case));
-    let order = spatial_send_order(parts).unwrap_or_else(|| panic!("{case}: an order"));
+    let mut order = spatial_send_order(state).unwrap_or_else(|| panic!("{case}: an order"));
     assert_eq!(order.orders.len(), parts.order.len(), "{case}: every pair");
+    assert_eq!(
+        order.cells.len(),
+        state.sheet_cells().map_or(0, |cells| cells.len()),
+        "{case}: every cell"
+    );
+    assert_sheet_cells_lie_on_their_first_face(state, case);
+    if !with_cells {
+        order.cells.clear();
+    }
     let order = moved_order(&order);
     // Edit folds the folding colours alone, as its 3D fold door does.
     let segments: Vec<LineSegment> = read
@@ -318,6 +456,7 @@ fn assert_edit_draws_folds_order(state: &SpatialState, case: &str) -> Drawn {
     }
     let render = session.render_model();
     assert_eq!(render.undetermined_cells, 0, "{case}: every cell stacked");
+    assert_cells_lie_on_their_faces(render, case);
 
     // Each of Fold's faces as Edit holds it: the Edit face its witness lies
     // in, on the unfolded sheet.
@@ -504,6 +643,66 @@ fn edits_figure_of_the_strip_chains_draws_folds_order() {
     );
 }
 
+/// Paper that only touches (`tests/spatial_scene.rs`,
+/// `edits_own_cells_fail_where_paper_only_touches`): two flaps folded in to
+/// touch along a strip narrower than Fold's tolerance, which Edit's census
+/// counts and Fold's order holds no side for. Edit's own arrangement does
+/// not trace there, so with its own cells the figure has no layer order;
+/// with the cells Fold sends it stacks Fold's, flat and with the bottom of
+/// the model raised so the strip stands in two planes.
+#[test]
+fn edits_figure_of_paper_that_only_touches_draws_folds_order() {
+    let square = State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+    for w in [5e-7, 1e-7, 2e-8] {
+        let s = fold(&square, &all(x_eq(0.25), [0.1, 0.5], Direction::Valley)).state;
+        let s = fold(
+            &s,
+            &all(x_eq(0.75 - w / 2.0), [0.9, 0.5], Direction::Valley),
+        )
+        .state;
+        let case = format!("flaps touching along a strip {w} wide");
+        let flat = SpatialState::make(SpatialParts::from_state(&s))
+            .unwrap_or_else(|e| panic!("{case}: refused as {}: {e}", e.code()));
+        assert!(
+            !flat.sheet_cells().unwrap_or_default().is_empty(),
+            "{case}: cells"
+        );
+        assert_eq!(
+            assert_edit_draws(&flat, &case, false),
+            Drawn::NoArrangement,
+            "{case}: Edit's own cells"
+        );
+        assert_eq!(
+            assert_edit_draws_folds_order(&flat, &case),
+            Drawn::Folded,
+            "{case}: Fold's cells"
+        );
+
+        // The bottom of the model raised 90°, every layer: the strip on the table and standing.
+        let op = all(y_eq(0.3), [0.5, 0.1], Direction::Valley);
+        let raise = SpatialFold::from_plain(&s, &op, turn(90.0))
+            .unwrap_or_else(|| panic!("{case}: a 3D op"));
+        let standing = match FoldParent::Flat(&s).fold(&raise) {
+            Ok(landed) => match landed.state {
+                Normalised::Spatial(state) => state,
+                Normalised::Flat { .. } => panic!("{case}: the raise landed flat"),
+            },
+            Err(refused) => panic!("{case}: refused as {}: {refused}", refused.code()),
+        };
+        let case = format!("{case}, its bottom raised 90°");
+        assert_eq!(
+            assert_edit_draws(&standing, &case, false),
+            Drawn::NoArrangement,
+            "{case}: Edit's own cells"
+        );
+        assert_eq!(
+            assert_edit_draws_folds_order(&standing, &case),
+            Drawn::Folded,
+            "{case}: Fold's cells"
+        );
+    }
+}
+
 #[test]
 fn edits_figure_of_raised_campaign_states_draws_folds_order() {
     let states = raised_states(2);
@@ -536,8 +735,21 @@ fn edits_figure_of_every_raised_campaign_state_draws_folds_order() {
     let mut drawn: BTreeMap<Drawn, usize> = BTreeMap::new();
     let mut failures: Vec<String> = Vec::new();
     let mut ordered = 0;
+    // What the cells cost the order a figure keeps: the largest with and
+    // without them, and the total of each.
+    let (mut largest, mut largest_bare, mut total, mut total_bare) = (0, 0, 0, 0);
     for (case, state) in &states {
         ordered += usize::from(!state.parts().order.is_empty());
+        if let Some(order) = spatial_send_order(state) {
+            let bare = Fold3dGivenOrder {
+                cells: Vec::new(),
+                ..order.clone()
+            };
+            largest = largest.max(order.encoded_len());
+            largest_bare = largest_bare.max(bare.encoded_len());
+            total += order.encoded_len();
+            total_bare += bare.encoded_len();
+        }
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             assert_edit_draws_folds_order(state, case)
         })) {
@@ -554,6 +766,11 @@ fn edits_figure_of_every_raised_campaign_state_draws_folds_order() {
         "{} raised states, {ordered} with an order to send: {drawn:?}; {} failures",
         states.len(),
         failures.len()
+    );
+    eprintln!(
+        "the order kept: largest {largest} bytes with the cells, {largest_bare} without; \
+         {total} bytes in all with them, {total_bare} without (budget {})",
+        oristudio_cp::folding3d::GIVEN_ORDER_MAX_BYTES
     );
     for failure in failures.iter().take(10) {
         eprintln!("  {failure}");
@@ -576,7 +793,7 @@ fn an_order_that_does_not_fit_is_refused() {
         .filter(|s| s.color.is_folding_line())
         .cloned()
         .collect();
-    let order = spatial_send_order(parts).unwrap_or_else(|| unreachable!());
+    let order = spatial_send_order(&state).unwrap_or_else(|| unreachable!());
     let fold = |order: Fold3dGivenOrder| {
         Fold3dSession::with_given_order(&segments, 1, FoldedFigureModel::default(), order).err()
     };

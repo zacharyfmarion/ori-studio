@@ -77,8 +77,15 @@ tuck and the vertex folds (squash, petal fold, rabbit ear, swivel) on it.
   clockwise. The two are mirror images, so a viewer draws the root mirrored
   against a flat step of the same paper; each frame reads right by itself,
   and a reader that relates a frame to the root maps through `KernelFrame`.
-  The size is held against the 3D writer's element cap (`interchange.rs`),
-  summed over the whole file.
+  A 3D state's frame (`spatial_step_frame`) is numbered as a flat one, in the
+  3D writer's conventions (`interchange.rs`): `3D` and never
+  `nonSelfIntersecting`, `[x, y, z]` vertices seen from the state's home
+  camera, signed fold angles, `faceOrders` for coplanar overlapping pairs
+  only, a 3×4 sheet → folded matrix per face under
+  `oristudio:faces_matrix3d`, and the marker at schema 2; a path that ends on
+  a 3D state has Send to Edit's conversion of it, open angles and all, as its
+  root. The size is held against the 3D writer's element cap
+  (`interchange.rs`), summed over the whole file.
 - `Unordered` and `complete`: parts whose layer order is still to be decided
   (the gate's checks up to the order, a crease whose letter is unknown folded
   without one), and the engine's one "complete the rest" entry: an adapter

@@ -8,18 +8,20 @@
 //!   their letter; "precreases as auxiliary lines" is the payload's
 //!   `unassignedAsAuxiliary` flag, applied by Edit after the import. A 3D
 //!   state's goes through `spatial_cp_to_model` instead, its open creases at
-//!   their magnitudes, with its layer order beside the text
+//!   their magnitudes, with its layer order and cells beside the text
 //!   (`implementation-plans/fold-3d-folds.md`, "Downstream", "Send to
 //!   Edit"), which Edit's 3D figure of the send draws.
 //! - **The FOLD export** is a path of states as one FOLD file
 //!   (`oristudio_fold::fold_file`): the last state's crease pattern as the
-//!   root, Edit's to open, and every state as a flat `foldedForm` frame.
+//!   root, Edit's to open as it opens Send to Edit, and every state as a
+//!   `foldedForm` frame, flat or, for a 3D state, in 3D
+//!   (`implementation-plans/fold-3d-folds.md`, "Downstream", "FOLD export").
 
 use oristudio_cp::io::fold::export_fold_json;
 use oristudio_cp::model::CreasePatternModel;
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold::{
-    FoldExportError, SpatialState, State, export_fold_sequence_json, fold_cp_to_model,
+    FoldExportError, SpatialState, State, export_fold_path_json, fold_cp_to_model,
     spatial_cp_to_model, spatial_send_order,
 };
 
@@ -45,7 +47,8 @@ pub fn send_spatial_to_edit(
         code: "fold_send_order",
         message: message.to_owned(),
     };
-    let order = spatial_send_order(parts).ok_or_else(|| defect("a pair names no face"))?;
+    let order =
+        spatial_send_order(state).ok_or_else(|| defect("a pair or a cell names no face"))?;
     let bounds = model_bounds(&model).ok_or_else(|| defect("the pattern has no line"))?;
     Ok(SentToEdit {
         text: model_text(&model, title)?,
@@ -91,10 +94,9 @@ fn model_bounds(model: &CreasePatternModel) -> Option<[f64; 4]> {
         })
 }
 
-/// The FOLD file of the path `states` names, first step shown to last.
-/// Refused when the file would exceed the folded-form cap. A path through a
-/// 3D state writes 3D frames (plan Phase 4): until then it is thrown as
-/// `placed_parent`, and the export is disabled on such a path.
+/// The FOLD file of the path `states` names, first step shown to last, a 3D
+/// state as a 3D frame. Refused when the file would exceed the folded-form
+/// cap; a handle not held is thrown.
 pub fn export_fold(
     bridge: &Bridge,
     states: &[u32],
@@ -107,9 +109,9 @@ pub fn export_fold(
     }
     let path = states
         .iter()
-        .map(|&state| bridge.flat_query(state, "export_fold").cloned())
-        .collect::<Result<Vec<State>, _>>()?;
-    exported(export_fold_sequence_json(&path, title))
+        .map(|&state| bridge.state(state))
+        .collect::<Result<Vec<StateRef<'_>>, _>>()?;
+    exported(export_fold_path_json(&path, title))
 }
 
 /// An export's text, its refusal, or the defect that stopped it.

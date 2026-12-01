@@ -27,6 +27,7 @@ import type { PaperStyle } from '../lib/paper/paperStyle';
 import { lightVector } from '../lib/paper/paperStyleResolve';
 import { intersectInkIntervals, spatialInkOwnership } from './spatialInkOwnership';
 import { FOLDED_3D_CREASE_DEPTH_BIAS } from './folded3dWindow';
+import { spatialFaceClipSide, type SpatialFaceCuts } from './spatialFaceFills';
 
 interface Corner {
   view: Point3;
@@ -38,15 +39,64 @@ export interface SpatialProjection {
   corners: Corner[];
   sourceTriangles: number[];
   view: Point3[];
+  /**
+   * Per projected triangle, whether it lies where its face's cut reaches
+   * (`SpatialFaceCuts`): a triangle of a cut face the plane crosses is split
+   * there, each piece wholly on one side. Absent when nothing is cut.
+   */
+  clipped?: boolean[];
 }
 const mix = (a: Point3, b: Point3, t: number): Point3 =>
   a.map((v, i) => v + t * (b[i]! - v)) as Point3;
 
+/**
+ * The part of a convex polygon of corners on one side of a cut: where
+ * `sign · side ≥ 0`, `side` given at each corner and affine across it, the
+ * crossing taken only where the side strictly changes sign, so a corner on
+ * the plane is not doubled.
+ */
+function sideOfCut(polygon: readonly Corner[], sides: readonly number[], sign: 1 | -1): Corner[] {
+  const out: Corner[] = [];
+  polygon.forEach((a, i) => {
+    const j = (i + 1) % polygon.length;
+    const da = sign * sides[i]!;
+    const db = sign * sides[j]!;
+    if (da >= 0) out.push(a);
+    if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
+      const b = polygon[j]!;
+      const u = da / (da - db);
+      out.push({ view: mix(a.view, b.view, u), weights: mix(a.weights, b.weights, u) });
+    }
+  });
+  return out;
+}
+
+/**
+ * A triangle's clipped polygon, cut where its face's plane is (`plane`'s
+ * side at the material triangle's three corners at rest, `restSides`): the
+ * pieces on the plane's positive side marked, as the GPU tints a point
+ * where `n·rest + w > 0`. A corner's side is its weights' mix of the three,
+ * since a point at rest is its weights' mix of the corners at rest.
+ */
+function cutPieces(polygon: Corner[], restSides: Point3 | null): { polygon: Corner[]; clipped: boolean }[] {
+  if (!restSides) return [{ polygon, clipped: false }];
+  const sides = polygon.map(({ weights }) => weights[0] * restSides[0] + weights[1] * restSides[1] + weights[2] * restSides[2]);
+  if (!sides.some((side) => side > 0)) return [{ polygon, clipped: false }];
+  if (!sides.some((side) => side < 0)) return [{ polygon, clipped: true }];
+  return [
+    { polygon: sideOfCut(polygon, sides, -1), clipped: false },
+    { polygon: sideOfCut(polygon, sides, 1), clipped: true },
+  ];
+}
+
 /** Homogeneous near/far clipping precedes perspective division. Reciprocal
- * eye distance is affine on screen and orders intersecting planes correctly. */
+ * eye distance is affine on screen and orders intersecting planes correctly.
+ * With `cuts`, a cut face's triangles are split at its plane at rest
+ * ({@link SpatialProjection.clipped}). */
 export function projectSpatialMesh(
   mesh: Folded3dMesh,
-  camera: CameraUniforms
+  camera: CameraUniforms,
+  cuts?: SpatialFaceCuts | null
 ): SpatialProjection {
   if (!mesh.spatial) throw new Error('Missing spatial visibility');
   const view: Point3[] = Array.from(
@@ -64,6 +114,7 @@ export function projectSpatialMesh(
     triangles: Triangle[] = [],
     sourceTriangles: number[] = [],
     triangleFaces: number[] = [];
+  const clipped: boolean[] | undefined = cuts?.planes.some(Boolean) ? [] : undefined;
   const near = camera.camDist * 0.1,
     far = camera.camDist + 2 * camera.depthRange;
   for (let t = 0; t < mesh.topology.faceIndices.length / 3; t++) {
@@ -91,18 +142,30 @@ export function projectSpatialMesh(
       });
       polygon = out;
     }
-    const start = corners.length;
-    for (const c of polygon) {
-      corners.push(c);
-      positions.push([
-        ...projectViewPoint(c.view, camera),
-        1 / (camera.camDist - c.view[2]),
-      ]);
-    }
-    for (let k = 1; k + 1 < polygon.length; k++) {
-      triangles.push([start, start + k, start + k + 1]);
-      sourceTriangles.push(t);
-      triangleFaces.push(mesh.spatial.triangleFaces[t]!);
+    const face = mesh.spatial.triangleFaces[t]!;
+    const plane = clipped && cuts ? cuts.planes[face] : undefined;
+    const restSides =
+      plane && cuts
+        ? ([0, 1, 2].map((k) => {
+            const v = mesh.topology.faceIndices[3 * t + k]!;
+            return spatialFaceClipSide(plane, cuts.rest[3 * v]!, cuts.rest[3 * v + 1]!, cuts.rest[3 * v + 2]!);
+          }) as Point3)
+        : null;
+    for (const piece of cutPieces(polygon, restSides)) {
+      const start = corners.length;
+      for (const c of piece.polygon) {
+        corners.push(c);
+        positions.push([
+          ...projectViewPoint(c.view, camera),
+          1 / (camera.camDist - c.view[2]),
+        ]);
+      }
+      for (let k = 1; k + 1 < piece.polygon.length; k++) {
+        triangles.push([start, start + k, start + k + 1]);
+        sourceTriangles.push(t);
+        triangleFaces.push(face);
+        clipped?.push(piece.clipped);
+      }
     }
   }
   const eye = camera.center.map(
@@ -122,6 +185,7 @@ export function projectSpatialMesh(
     corners,
     sourceTriangles,
     view,
+    ...(clipped ? { clipped } : {}),
   };
 }
 
@@ -207,14 +271,18 @@ export function spatialCreaseDepthBias(camera: CameraUniforms): number {
   return FOLDED_3D_CREASE_DEPTH_BIAS / ((2 * far * near) / (far - near));
 }
 
-/** Matching vector surface, with original hidden material retained for editing. */
+/** Matching vector surface, with original hidden material retained for editing.
+ * With `cuts`, a cut face's pieces on its plane's side are `clipped`, the
+ * pieces a clipped fill tints (`spatialFaceFills.ts`). */
 export function spatialPaperScene(
   mesh: Folded3dMesh,
   camera: CameraUniforms,
-  style: PaperStyle
+  style: PaperStyle,
+  cuts?: SpatialFaceCuts | null
 ): PaperScene {
-  const projection = projectSpatialMesh(mesh, camera),
+  const projection = projectSpatialMesh(mesh, camera, cuts),
     { projected } = projection;
+  const clippedAt = (triangle: number) => (projection.clipped?.[triangle] ? { clipped: true } : {});
   const fragments = visibleFragments(projected);
   const items: PaperItem[] = [];
   const light = lightVector(style.light.azimuth, style.light.elevation);
@@ -251,6 +319,7 @@ export function spatialPaperScene(
       ...attributes[t]!,
       rings: [ids.map((v) => projected.positions[v]!.slice(0, 2) as Point)],
       hidden: true,
+      ...clippedAt(t),
     })
   );
   for (const f of fragments)
@@ -260,6 +329,7 @@ export function spatialPaperScene(
       ...attributes[f.triangle]!,
       rings: [f.polygon],
       hidden: false,
+      ...clippedAt(f.triangle),
     });
   const clip = createLineClipper(projected);
   const inkOwners = spatialInkOwnership(mesh.spatial!, mesh.topology.edgeIndices);

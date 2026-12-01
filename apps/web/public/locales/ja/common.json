@@ -140,7 +140,6 @@
     "foldDeleteStep": "ステップを削除",
     "foldExportFold": "FOLD をエクスポート...",
     "foldExportFoldHint": "表示中のステップを、ステップごとに 1 フレームの FOLD ファイル 1 つとしてエクスポート",
-    "foldExportPlaced": "このパス上に紙が平らな状態から立ち上がっているステップがあります。FOLD エクスポートは、今のところ平らなステップだけに使えます。",
     "foldExportStep": "このステップをエクスポート...",
     "foldExportStepHint": "表示中のステップの展開図を SVG または PNG でエクスポート",
     "foldExportSteps": "ステップをエクスポート...",

@@ -45,6 +45,9 @@
       "notShown": "Dobrar mostra outra sequência, então este passo não pode ser capturado agora.",
       "openDiagram": "Abrir Diagrama",
       "placed": "Nesse passo o papel se levanta para fora do plano, o que um diagrama ainda não consegue representar.",
+      "placedLeftOut_one": "No passo {{steps}} o papel se levanta para fora do plano, o que um passo combinado ainda não consegue representar, então ele foi deixado de fora.",
+      "placedLeftOut_many": "Nos passos {{steps}} o papel se levanta para fora do plano, o que um passo combinado ainda não consegue representar, então eles foram deixados de fora.",
+      "placedLeftOut_other": "Nos passos {{steps}} o papel se levanta para fora do plano, o que um passo combinado ainda não consegue representar, então eles foram deixados de fora.",
       "sent_one": "Um passo adicionado ao Diagrama",
       "sent_many": "{{count}} passos adicionados ao Diagrama",
       "sent_other": "{{count}} passos adicionados ao Diagrama",
@@ -170,6 +173,7 @@
     "failed": "Não foi possível exportar este modelo dobrado"
   },
   "foldIo": {
+    "imported3dFirstOrder": "Importado em 3D com a primeira ordem de camadas encontrada. Outras ordens de camadas também podem dobrar este padrão.",
     "noStep": "Ainda não há nenhum passo para exportar.",
     "pathBroken": "Um passo desta sequência não dobra mais, então os passos não podem ser enviados nem exportados.",
     "sheetOnScreen": "Vá até um passo para exportá-lo.",

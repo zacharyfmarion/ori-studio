@@ -48,6 +48,14 @@ describe('placedSentOrder', () => {
     expect(placed).toEqual({ faces: [[400, 100], [600, 0]], orders: SENT.order.orders });
     expect(placed.orders).not.toBe(SENT.order.orders);
   });
+
+  it('moves every cell’s outline with the witnesses, and keeps its faces', () => {
+    const cells: [number[], [number, number][]][] = [[[0, 1], [[-150, 0], [-50, 0], [-100, 80]]]];
+    const placed = placedSentOrder({ ...SENT.order, cells }, SENT.bounds, { minX: 300, minY: -150, maxX: 700, maxY: 250 });
+    expect(placed.cells).toEqual([[[0, 1], [[350, 50], [450, 50], [400, 130]]]]);
+    expect(placed.cells![0]![0]).not.toBe(cells[0]![0]);
+    expect(cells[0]![1][0]).toEqual([-150, 0]);
+  });
 });
 
 describe('sentLineIds', () => {

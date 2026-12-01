@@ -46,6 +46,7 @@ import { foldCancellationAvailable } from '../../lib/foldCancellation';
 import type { LayerOrderRequestSurface } from '../../lib/layerOrder/layerOrderRequest';
 import { layerOrderRecordToSource } from '../../lib/layerOrder/paperFrame';
 import { captureModel, withSheetPaper } from './captureFolded';
+import { figuresGivenOrder } from './captureGivenOrder';
 import {
   LayerOrderNotShownError,
   layerOrderDigestOf,
@@ -475,6 +476,8 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
     retain: retainFoldedFigureHandle,
     release: releaseFoldedFigureHandle,
     epoch: foldedFigureHandleEpoch,
+    // Creases a 3D Send to Edit landed fold in the order Fold sent, as the one-shot capture's do.
+    givenOrder: (document) => figuresGivenOrder(document, store.get().oristudioCpFoldedFigures),
   });
 
   /**

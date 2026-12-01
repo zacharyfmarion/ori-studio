@@ -350,4 +350,20 @@ describe('foldPlacedBounds, what Fit frames', () => {
     expect((bounds.minX + bounds.maxX) / 2).toBeCloseTo((0.4 + 0.1) * FOLD_USER_PER_UNIT, 9);
     expect((bounds.minY + bounds.maxY) / 2).toBeCloseTo(-(0.55 - 0.2) * FOLD_USER_PER_UNIT, 9);
   });
+
+  it('frames all the paper a frame kept from another mesh holds: a sphere of its reach about the pivot, from the kept eye', () => {
+    const h = foldHomeRotation({ flipped: false, rotation: 0 });
+    const pivot = foldPlacedPivot(kernel, h, CENTROID, RADIUS);
+    const own = foldPlacedBounds(pivot, { x: 0, y: 0 });
+    // The tangent cone's formula at the frame's own radius is the silhouette factor's.
+    const same = foldPlacedBounds(pivot, { x: 0, y: 0 }, RADIUS * (1 + 1e-12));
+    expect(same.maxX - same.minX).toBeCloseTo(own.maxX - own.minX, 6);
+    // Paper reaching 1.3 radii from the pivot: seen from 3.2 radii away, r·d/√(d² − r²).
+    const wide = foldPlacedBounds(pivot, { x: 0, y: 0 }, 1.3 * RADIUS);
+    const d = 3.2 * RADIUS;
+    const r = 1.3 * RADIUS;
+    const expected = (((r * d) / Math.sqrt(d * d - r * r) / 400) * FOLD_USER_PER_UNIT) / foldTableShrink(pivot);
+    expect(wide.maxX - wide.minX).toBeCloseTo(2 * expected, 9);
+    expect((wide.minX + wide.maxX) / 2).toBeCloseTo((own.minX + own.maxX) / 2, 9);
+  });
 });

@@ -121,7 +121,10 @@ pub mod view;
 pub mod witness;
 
 #[cfg(feature = "kernel")]
-pub use fold_file::{FoldExportError, export_fold_sequence, export_fold_sequence_json};
+pub use fold_file::{
+    FoldExportError, export_fold_path, export_fold_path_json, export_fold_sequence,
+    export_fold_sequence_json,
+};
 #[cfg(feature = "kernel")]
 pub use kernel::{KernelFrame, fold_cp_to_model, spatial_cp_to_model, spatial_send_order};
 #[cfg(feature = "kernel")]
@@ -187,8 +190,10 @@ pub use fold::{
 };
 pub use import::{
     CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportSpace, ImportSummary,
-    ImportTarget, ImportedPattern, starting_sheet,
+    ImportTarget, Imported, ImportedPattern, NoOrder3dWhy, starting_sheet,
 };
+#[cfg(feature = "kernel")]
+pub use import::{ImportedSpatial, OrderSource, Ordered3d, spatial_order_witnesses};
 pub use isometry::Isometry;
 pub use landmarks::{
     CreaseMarkLandmark, Feature, Landmarks, LineLandmark, PointKind, PointLandmark, PointSource,

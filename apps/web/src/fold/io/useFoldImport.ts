@@ -2,6 +2,7 @@ import { foldTools } from '../tools/foldToolState';
 import { useFoldImportUiStore } from './foldImportUiStore';
 import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import { trackFoldChoiceOffered, trackFoldOrderResolved } from '../../analytics/trackFold';
@@ -36,7 +37,18 @@ export function createAppFoldImportFlow(): FoldImportFlow {
     editFoldedFigure: () =>
       foldStartingFigureScene(useWorkspaceStore.getState(), (handle) => getOristudioCpFoldedFigurePaperScene(handle)),
     projectCp: projectCpImport,
-    onImported: trackFoldCpImported,
+    onImported: (origin, action, landed) => {
+      trackFoldCpImported(origin, action, landed.state);
+      // A 3D import takes one layer order: when Edit's search had others, say which it took.
+      if (landed.firstOfSeveral) {
+        toast.info(
+          i18n.t(
+            'toasts:foldIo.imported3dFirstOrder',
+            'Imported in 3D with the first layer order found. Other layer orders may fold this pattern too.'
+          )
+        );
+      }
+    },
     onChoiceOffered: (orders) => trackFoldChoiceOffered('import_order', orders),
     onOrderResolved: (result, count) => trackFoldOrderResolved(result, 'cp', count),
     onRefused: trackFoldImportRefused,

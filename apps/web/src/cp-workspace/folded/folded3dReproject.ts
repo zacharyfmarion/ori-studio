@@ -112,7 +112,7 @@ export function project3dScene(
  * rather than blanking the figure.
  */
 export function reproject3dSceneAt(
-  figure: Folded3dSceneFigure & Pick<OristudioCpFoldedFigureEntry, 'handle' | 'appearance'>,
+  figure: Folded3dSceneFigure & Pick<OristudioCpFoldedFigureEntry, 'handle' | 'appearance' | 'folded3d'>,
   displayStyle: OristudioCpFoldedFigureDisplayStyle,
   camera: FoldedFigureCamera | null
 ): PaperScene | null {
@@ -137,7 +137,7 @@ export function reproject3dSceneAt(
 
 /** The same, at the figure's own recorded viewpoint. */
 export function reproject3dScene(
-  figure: Folded3dSceneFigure & Pick<OristudioCpFoldedFigureEntry, 'handle' | 'appearance'>,
+  figure: Folded3dSceneFigure & Pick<OristudioCpFoldedFigureEntry, 'handle' | 'appearance' | 'folded3d'>,
   displayStyle: OristudioCpFoldedFigureDisplayStyle
 ): PaperScene | null {
   return reproject3dSceneAt(figure, displayStyle, figure.camera ?? null);

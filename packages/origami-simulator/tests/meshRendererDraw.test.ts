@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   EDGE_QUAD_VERTICES,
   EDGE_STRIDE,
+  FACE_FRAG,
+  FACE_VERT,
   MeshRenderer,
   buildEdgeQuads,
   erodePx,
@@ -147,6 +149,9 @@ function recorder(): Recorder {
     },
     uniform2f: () => {},
     uniform3f: () => {},
+    uniform4f: (location: { name: string } | null, ...values: number[]) => {
+      if (location) arrays.set(location.name, values);
+    },
     uniform1fv: (location: { name: string } | null, values: Float32Array) => {
       if (location) arrays.set(location.name, [...values]);
     },
@@ -672,6 +677,28 @@ describe('tinted draws', () => {
     });
     // The highlight dropped the cached bind, so the reset comes back with it.
     expect(calls.mixes()).toEqual([0, 0.32]);
+  });
+
+  it('tints a clipped draw on its plane’s positive side, tested where the paper lies at rest', () => {
+    // WebGL2 does not run here, so the rule is pinned as the shaders state it: the vertex
+    // stage hands on the point at rest (before the spread's displacement), and the fragment
+    // stage takes the clip's tint where dot(n, rest) + w > 0. The app's main-thread picture
+    // cuts its faces by the same test (`spatialFaceClipSide`, paper3d/spatialFaceFills.ts).
+    expect(FACE_VERT).toContain('v_rest = texelFetch(u_originalPosition, texel, 0).xyz;');
+    expect(FACE_FRAG).toContain('if (u_clipOn > 0.5 && dot(u_clipPlane.xyz, v_rest) + u_clipPlane.w > 0.0) tint = u_clipTint;');
+    expect(FACE_FRAG).toContain('fragColor = vec4(mix(color, tint.rgb, tint.a), u_alpha);');
+    // The draw's plane and tint reach those uniforms, and the next draw with no clip turns it off.
+    const { core, floats, arrays } = recorder();
+    const renderer = new MeshRenderer(core, topology());
+    const tintClip = { plane: [0, 0, 1, -0.25], tint: [0.1, 0.3, 0.9, 0.3] } as const;
+    renderer.withDrawBatch(() => {
+      renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 0, count: 3 }, tintClip });
+      expect(floats.get('u_clipOn')).toBe(1);
+      expect(arrays.get('u_clipPlane')).toEqual([0, 0, 1, -0.25]);
+      expect(arrays.get('u_clipTint')).toEqual([0.1, 0.3, 0.9, 0.3]);
+      renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 3, count: 3 } });
+      expect(floats.get('u_clipOn')).toBe(0);
+    });
   });
 });
 
