@@ -6,6 +6,7 @@ import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import { trackFoldChoiceOffered, trackFoldOrderResolved } from '../../analytics/trackFold';
 import { trackFoldCpBatchEnded, trackFoldCpImported, trackFoldImportRefused } from '../../analytics/trackFoldIo';
+import { trackHeldFaceChanged } from '../../analytics/trackHeldFace';
 import i18n from '../../i18n';
 import { prefetchLayerOrderDialog } from '../../layer-order/dialog/layerOrderDialogGateway';
 import { reportError } from '../../monitoring';
@@ -43,6 +44,7 @@ export function createAppFoldImportFlow(): FoldImportFlow {
     chooseLayerOrder: (ask, signal) =>
       chooseFoldImportLayerOrder(ask, foldImportView(useWorkspaceStore.getState()), i18n.t.bind(i18n), signal),
     prefetchLayerOrder: prefetchLayerOrderDialog,
+    onHeldFaceChanged: (sideChanged) => trackHeldFaceChanged({ via: 'dialog_fold_import', side_changed: sideChanged }),
   });
 }
 
