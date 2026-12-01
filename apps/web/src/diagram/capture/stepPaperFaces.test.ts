@@ -10,7 +10,9 @@ import {
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { cpStep, scenePicture } from '../document/diagramSteps.fixtures';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
 import {
+  BEFORE_HELD_FACES,
   cpDocument,
   fakeCaptureRuntime,
   halfFoldOnSheetKernelScene,
@@ -50,6 +52,8 @@ async function captured(render: DiagramCpRender = FLAT): Promise<{ now: DiagramS
     scope,
     render,
     style: DEFAULT_DIAGRAM_STYLE,
+    hold: BEFORE_HELD_FACES,
+    heldSpots: NO_HELD_SPOTS,
   });
   if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('expected a picture');
   const picture = result.captured.picture;
@@ -63,6 +67,7 @@ const request = (step: DiagramStep, patch: Partial<Parameters<typeof stepWithPap
   step,
   document: cpDocument(),
   sheets,
+  heldSpots: NO_HELD_SPOTS,
   style: DEFAULT_DIAGRAM_STYLE,
   ...patch,
 });

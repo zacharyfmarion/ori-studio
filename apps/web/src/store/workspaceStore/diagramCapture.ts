@@ -22,6 +22,7 @@ import {
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
 import { layerOrderSummaryOf, type CaptureLayerOrderResolve } from '../../diagram/capture/captureLayerOrder';
 import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
+import type { StepHoldRequest } from '../../diagram/capture/stepHold';
 import { dropStepSolutionCursor } from '../../diagram/capture/stepSolutionCursor';
 import {
   DEFAULT_DIAGRAM_STYLE,
@@ -116,6 +117,13 @@ export interface DiagramCaptureRequest {
    * place (`stepLayerOrderActions.ts`).
    */
   layerOrderApplied?: { applied: LayerOrderApplied; frame: PaperFrame };
+  /**
+   * The face its fold holds still (`diagram/capture/stepHold.ts`): a link
+   * made now records its sheet's, a Refresh brings the step to it, the
+   * dialog's Apply keeps the step's own. Told against the sheets' spots as
+   * the store holds them when it runs.
+   */
+  hold: StepHoldRequest;
 }
 
 /**
@@ -472,6 +480,10 @@ export async function runDiagramCapture(
         simulateFlat: storeSimulateFlat(store),
         sheetPaper: storeSheetPaper(store),
         spreadStart: diagram ? spreadStartsFor(diagram, stepId).any : DEFAULT_LAYER_SPREAD,
+        hold: request.hold,
+        heldSpots: store.get().oristudioCpHeldSpots,
+        // A flat fold moved to another face keeps its order with a record the engine makes of it.
+        reheld: { resolve: layerOrderResolver(request.layerOrders), ...(stop ? { stop } : {}) },
         ...captureLayerOrderOf(request, stop),
       });
     const result =

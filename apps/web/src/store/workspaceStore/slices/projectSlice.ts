@@ -75,6 +75,7 @@ import {
 } from '../../../lib/creaseExportFold';
 import type { LayerOrderApplied } from '../../../lib/layerOrder/layerOrderRequest';
 import { layerOrderRegionOfLines } from '../../../cp-workspace/regions/layerOrderRegion';
+import { exportFoldHold } from '../../../cp-workspace/export/exportFoldHold';
 import { hexToRgbColor } from '../../../lib/rgbColor';
 import {
   bucketCount,
@@ -665,13 +666,18 @@ async function confirmDiscardDirty(isDirty: () => boolean): Promise<boolean> {
 }
 
 /**
- * Fold one crease pattern for an export preview.
+ * Fold one crease pattern for an export preview: the Export dialog's, a
+ * sheet's export's and the Share card's. It holds still the face its sheet's
+ * folds hold in Edit — the sheet's picked spot among `heldSpots`, read as it
+ * folds, or the middle of its paper (`exportFoldHold`) — so the figure comes
+ * out as Edit shows it.
  *
  * Ephemeral by design: the figure never becomes a canvas entry, so exporting
  * leaves no folded model, no history entry, and no dirty flag behind.
  */
 async function foldExportSegment(
   documentState: OristudioCpDocumentState | null,
+  heldSpots: readonly HeldSpotEntry[],
   fold: FoldDocument,
   segment: CpSegment | null,
   settings: CreaseExportFoldedFigureSettings,
@@ -679,15 +685,18 @@ async function foldExportSegment(
 ): Promise<CreaseExportFoldResult> {
   if (!documentState) throw new Error('No editable crease-pattern document is loaded');
   try {
+    const { document } = documentState;
+    const placed = transform ?? cpModelToFoldTransform(fold, document);
     return await foldSegmentForExport(
       // An export-preview fold is not something the user can see or point at,
       // so it is not addressable by a Stop aimed at the fold on the canvas.
       createCpFoldRuntime(FOLD_RUN_NONE),
-      documentState.document,
+      document,
       segment,
+      await exportFoldHold(document, foldableLineIdsForSegment(document, segment, placed), heldSpots),
       exportFoldedFigureModel(documentState, settings),
       settings.foldCase,
-      transform ?? cpModelToFoldTransform(fold, documentState.document)
+      placed
     );
   } catch (error) {
     // Kernel failures arrive as wasm error envelopes, not Errors; the dialog
@@ -889,7 +898,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       // design has no kernel handle, so the dialog disables the option.
       foldSegment: get().oristudioCpDocument
         ? (segment, settings) =>
-            foldExportSegment(get().oristudioCpDocument, fold, segment, settings)
+            foldExportSegment(get().oristudioCpDocument, get().oristudioCpHeldSpots, fold, segment, settings)
         : null,
       layerOrderHost: get().oristudioCpDocument
         ? exportLayerOrderHost(get(), () => get().oristudioCpDocument, fold)
@@ -3520,6 +3529,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       // The draft's fold is one sheet's, in model space (see `shareOristudioCpSheet`).
       return foldExportSegment(
         get().oristudioCpDocument,
+        get().oristudioCpHeldSpots,
         draft.fold,
         segment,
         settings,
@@ -3580,6 +3590,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
               ? (segment, settings) =>
                   foldExportSegment(
                     get().oristudioCpDocument,
+                    get().oristudioCpHeldSpots,
                     fold,
                     segment,
                     settings,

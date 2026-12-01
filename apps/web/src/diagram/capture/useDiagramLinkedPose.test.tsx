@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
+import { NEW_LINK_HOLD } from './stepHold';
 import { resetFoldedFigureHandles, setFoldedFigureHandleFree } from '../../cp-workspace/folded/foldedFigureHandles';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -90,6 +91,7 @@ async function linkedStep(render: DiagramCpRender): Promise<string> {
     render: { mode: 'crease-pattern', rotationDeg: 0 },
     kind: 'diagram-capture',
     label: 'Link pattern',
+    hold: NEW_LINK_HOLD,
   });
   useWorkspaceStore.setState({
     diagram: {

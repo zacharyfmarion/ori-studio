@@ -38,8 +38,9 @@ import { foldedFigureExportDocument } from '../../cp-workspace/folded/foldedFigu
 import { foldedFlatPaperScene } from '../../cp-workspace/folded/foldedFlatScene';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
+import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
+import { heldStartingFace, type FoldHold } from '../../lib/cpFoldRuntime';
 import {
-  openFold,
   hasFoldedLayerOrder,
   readFoldedPicture,
   type CpFoldRuntime,
@@ -88,6 +89,8 @@ import {
 } from './captureCreases';
 import { creasesThumbnail } from './captureThumbnail';
 import { CAPTURE_PX_PER_UNIT, storableScene, turnClockwise } from './captureGeometry';
+import { foldHeldFlat, type ReheldOrderEngine } from './captureHold';
+import { foldsHeld, sheetHoldOf, stepFoldPlan, type StepHoldRequest } from './stepHold';
 import {
   foldAppliedOrder,
   foldWithLayerOrder,
@@ -105,9 +108,11 @@ import { creasePatternScene } from './creasePatternScene';
  * the 3D fold beside it. Bound to one fold run, so a Stop reaches it.
  */
 export interface CpCaptureRuntime extends CpFoldRuntime {
+  /** The 3D fold of `lineIds`, holding face `startingFace` (from 1) still, as `openFold` holds a flat one. */
   fold3d: (
     lineIds: number[],
-    model: OristudioCpFoldedFigureModel | undefined
+    model: OristudioCpFoldedFigureModel | undefined,
+    startingFace: number
   ) => Promise<OristudioCpFold3dFoldResult>;
   fold3dAnother: (handle: number) => Promise<OristudioCpFold3dStepResult>;
   /** The document's aux lines carried onto a 3D figure, or null when it has none. */
@@ -455,6 +460,20 @@ export interface CaptureStepRequest {
    * for a link to a pattern, which starts without.
    */
   layerOrder?: CaptureLayerOrder;
+  /**
+   * The face its fold holds still (`stepHold.ts`): a link made now records
+   * its sheet's; Refresh and the captures outside Pose bring the step to it;
+   * the Layer order dialog's Apply keeps the step's own.
+   */
+  hold: StepHoldRequest;
+  /** Every sheet's picked spot, as Edit keeps them (`oristudioCpHeldSpots`); none for a document of the caller's own. */
+  heldSpots: readonly HeldSpotEntry[];
+  /**
+   * The host engine, for a fold moved to another face whose step keeps no
+   * record: a record of no constraints of the order it shows
+   * (`captureHold.ts`). Absent, it keeps none.
+   */
+  reheld?: ReheldOrderEngine;
 }
 
 export type CaptureStepResult =
@@ -542,8 +561,11 @@ export async function captureStep(
   const scope = followedScope(request.scope, creases);
   // The record the step keeps, carried on every source a capture makes; null for none.
   const kept = request.layerOrder?.kind === 'record' ? stepLayerOrderOf(request.layerOrder.json) : null;
+  // The face its fold holds still, and what its source records of it (`stepHold.ts`).
+  const plan = stepFoldPlan(request.hold, sheetHoldOf(document, sheets, creases, request.heldSpots));
   const source = (render: DiagramCpRender, layerOrder: StepLayerOrder | null = kept): DiagramCpSource => {
     const drawnFingerprint = drawnLinesFingerprint(creases, render);
+    const held = foldsHeld(render) ? plan.held : plan.kept;
     const stored = storedCpSource({
       kind: 'cp',
       scope,
@@ -552,6 +574,7 @@ export async function captureStep(
       thumbnail,
       render: withoutPoseMesh(render),
       ...(layerOrder ? { layerOrder: layerOrder.json } : {}),
+      ...(held ? { held } : {}),
     });
     if (!stored) throw new Error('The capture made a link the file cannot read');
     return stored;
@@ -594,7 +617,8 @@ export async function captureStep(
   if (render.mode === 'folded-3d') {
     // Folded front up: a 3D figure's side is where the camera stands, and the
     // camera is the render's (`antipodalCamera`), as in Edit.
-    const result = await runtime.fold3d(route.lineIds, captureModel(document, 'front'));
+    const face = await heldStartingFace(runtime, route.lineIds, plan.now);
+    const result = await runtime.fold3d(route.lineIds, captureModel(document, 'front'), face);
     if (result.status === 'refused') return { status: 'refused', refusal: result.refusal };
     try {
       const aux = await runtime.aux3d(result.handle);
@@ -611,21 +635,27 @@ export async function captureStep(
       render,
       env,
       source,
+      hold: plan.now,
     });
   }
-  const folded = await openFold(runtime, route.lineIds, captureModel(document, render.side));
+  // The kernel's own order at the step's case, from the face it holds — or the order it showed, moved to another face.
+  const folded = await foldHeldFlat(
+    runtime,
+    plan,
+    route.lineIds,
+    captureModel(document, render.side),
+    render.foldCase,
+    request.reheld
+  );
+  if (folded.kind === 'refused') return { status: 'order-refused' };
   try {
-    let state: Omit<FoldedFigureState, 'handle'> = folded;
-    let foldCase = 1;
-    if (render.foldCase > 1) {
-      state = await runtime.foldToCase(folded.handle, render.foldCase);
-      foldCase = Math.max(1, Math.min(render.foldCase, state.discoveredCases));
-    }
+    const { state, foldCase } = folded;
     const picture = await readFoldedPicture(runtime, folded.handle, state.displayStyle);
     const captured = await captureFlatPicture(picture, render.rotationDeg, env, render.spread, render.presentation);
     const noLayerOrder = !hasFoldedLayerOrder(state) || !picture.scene?.faces.length;
     const drawn = capturedSpreadFailed(captured) ? spreadFailedRender(render) : render;
-    return { status: 'captured', source: source({ ...drawn, foldCase }), captured, noLayerOrder, attention: null };
+    // A record a move to another face made of the order it kept, carried from here on.
+    return { status: 'captured', source: source({ ...drawn, foldCase }, folded.layerOrder), captured, noLayerOrder, attention: null };
   } finally {
     await runtime.free(folded.handle);
   }
@@ -732,10 +762,13 @@ async function captureInLayerOrder(
     render,
     env,
     source,
+    hold,
   }: {
     render: DiagramFlatRender;
     env: SanitizeEnv | undefined;
     source: (render: DiagramCpRender, layerOrder: StepLayerOrder | null) => DiagramCpSource;
+    /** What a record's fold holds still; an applied order's source names its own face. */
+    hold: FoldHold;
   }
 ): Promise<CaptureStepResult> {
   let shown: LayerOrderShown;
@@ -743,7 +776,8 @@ async function captureInLayerOrder(
     shown = await foldAppliedOrder(runtime, layerOrder.applied, model, layerOrder.frame);
   } else {
     if (!kept) throw new Error('The step’s layer order does not read');
-    shown = await foldWithLayerOrder(runtime, lineIds, model, kept, layerOrder.resolve, layerOrder.stop);
+    const face = await heldStartingFace(runtime, lineIds, hold);
+    shown = await foldWithLayerOrder(runtime, lineIds, model, face, kept, layerOrder.resolve, layerOrder.stop);
   }
   if (shown.kind === 'cancelled') return { status: 'stopped' };
   if (shown.kind === 'lost') return { status: 'layer-order-lost', cause: shown.cause };

@@ -9,6 +9,7 @@ import '../../layer-spread/captureWorker.testSupport';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
+import { NEW_LINK_HOLD } from './stepHold';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import type { LayerOrderDialogOutcome } from '../../layer-order/dialog/layerOrderDialogGateway';
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
@@ -66,6 +67,7 @@ async function flatStep(render: DiagramCpSource['render'] = FLAT): Promise<strin
     render,
     kind: 'diagram-capture',
     label: 'Link pattern',
+    hold: NEW_LINK_HOLD,
   });
   return stepId;
 }

@@ -78,6 +78,8 @@ export interface CaptureSessionDeps {
 interface FoldKey {
   document: OristudioCpDocumentSnapshot;
   lineIds: string;
+  /** The face it holds still, from 1 (`stepHold.ts`): a step held by another is another fold. */
+  face: number;
   /**
    * The layer order it is drawn in (H7, H8): the digest of the step's record
    * as asked (`layerOrderDigestOf`), or null for the kernel's own
@@ -163,10 +165,11 @@ export interface FlatFoldState {
 
 export interface CaptureSession {
   /**
-   * The flat fold of these lines from this document, on `side` at `foldCase`,
-   * folding it only when the session holds none of it. `knownCases` is how
-   * many layer orders are known to exist already — the one a step leaves —
-   * which a fold opened fresh cannot know.
+   * The flat fold of these lines from this document, holding face
+   * `startingFace` still (from 1, the step's own: `stepOwnHold`), on `side`
+   * at `foldCase`, folding it only when the session holds none of it.
+   * `knownCases` is how many layer orders are known to exist already — the
+   * one a step leaves — which a fold opened fresh cannot know.
    *
    * With `layerOrder` (H7), the fold is drawn in the record's order, held
    * for that record (or the one it showed), and never stepped to a case. A
@@ -176,6 +179,7 @@ export interface CaptureSession {
   flat: (
     document: OristudioCpDocumentSnapshot,
     lineIds: readonly number[],
+    startingFace: number,
     side: 'front' | 'back',
     foldCase: number,
     knownCases?: number,
@@ -204,10 +208,16 @@ export interface CaptureSession {
   heldFlatSource: () => Promise<StepFoldSource>;
   /**
    * Whether the session holds the flat fold of these lines from this document
-   * drawn in `layerOrder` — a record's text, or null for the kernel's own —
-   * as `flat` would find it: no fold and no restore needed.
+   * held by face `startingFace`, drawn in `layerOrder` — a record's text, or
+   * null for the kernel's own — as `flat` would find it: no fold and no
+   * restore needed.
    */
-  holdsFlat: (document: OristudioCpDocumentSnapshot, lineIds: readonly number[], layerOrder: string | null) => boolean;
+  holdsFlat: (
+    document: OristudioCpDocumentSnapshot,
+    lineIds: readonly number[],
+    startingFace: number,
+    layerOrder: string | null
+  ) => boolean;
   /**
    * Let go of the held flat fold unless it is drawn in `layerOrder` — a
    * record's text, or null for the kernel's own enumeration: after an undo or
@@ -243,6 +253,8 @@ export interface CaptureSession {
   heldFlatPicture: (
     held: {
       document: OristudioCpDocumentSnapshot;
+      /** The face the step holds still, from 1. */
+      startingFace: number;
       side: 'front' | 'back';
       foldCase: number;
       /** The step's layer order record, which the held fold must be drawn in; absent or null for none. */
@@ -252,12 +264,14 @@ export interface CaptureSession {
     spread?: LayerSpreadOptions
   ) => CapturedPicture | null;
   /**
-   * The 3D fold of these lines from this document — for the live view, and a
-   * picture at any camera — or the kernel's refusal.
+   * The 3D fold of these lines from this document, holding face
+   * `startingFace` still — for the live view, and a picture at any camera —
+   * or the kernel's refusal.
    */
   spatial: (
     document: OristudioCpDocumentSnapshot,
-    lineIds: readonly number[]
+    lineIds: readonly number[],
+    startingFace: number
   ) => Promise<SpatialHold | { kind: 'refused'; refusal: OristudioCpFold3dRefusal }>;
   /** The held 3D fold's picture at a camera, in the diagram's light. */
   spatialPicture: (camera: FoldedFigureCamera, style: DiagramStyle, spread?: import('../../cp-workspace/folded/foldedFigureSpread').SpatialSpread) => Promise<CapturedPicture>;
@@ -308,12 +322,13 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
   const sameOrder = (hold: FlatHold, asked: string | null): boolean =>
     asked === hold.layerOrder || (hold.order !== null && asked === hold.order.shownDigest);
 
-  /** Whether the fold held is the one `key` names: of its document and lines, a flat one in its layer order. */
+  /** Whether the fold held is the one `key` names: of its document and lines, held by its face, a flat one in its layer order. */
   const live = (key: FoldKey): boolean =>
     held !== null &&
     held.epoch === deps.epoch() &&
     held.document === key.document &&
     held.lineIds === key.lineIds &&
+    held.face === key.face &&
     (held.kind === 'spatial' || sameOrder(held, key.layerOrder));
 
   /** A record's text as a key names it; null for none. */
@@ -382,7 +397,7 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
     const ticket = ++generation;
     const model = captureModel(key.document, side);
     if (!layerOrder) {
-      const folded = await deps.search((runtime) => openFold(runtime, [...lineIds], model));
+      const folded = await deps.search((runtime) => openFold(runtime, [...lineIds], model, key.face));
       return {
         kind: 'flat',
         ...key,
@@ -396,7 +411,7 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
       };
     }
     const shown = await deps.search((runtime, stop) =>
-      foldWithLayerOrder(runtime, lineIds, model, layerOrder.order, layerOrder.resolve, stop)
+      foldWithLayerOrder(runtime, lineIds, model, key.face, layerOrder.order, layerOrder.resolve, stop)
     );
     if (shown.kind !== 'shown') {
       // No figure was made for it: nothing to hold, or to free.
@@ -421,8 +436,13 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
   };
 
   return {
-    async flat(document, lineIds, side, foldCase, knownCases = 0, layerOrder = null) {
-      const key: FoldKey = { document, lineIds: lineIds.join(','), layerOrder: orderKey(layerOrder?.order.json) };
+    async flat(document, lineIds, startingFace, side, foldCase, knownCases = 0, layerOrder = null) {
+      const key: FoldKey = {
+        document,
+        lineIds: lineIds.join(','),
+        face: startingFace,
+        layerOrder: orderKey(layerOrder?.order.json),
+      };
       const fresh = !live(key) || held?.kind !== 'flat';
       if (fresh) {
         held = await foldFlat(key, lineIds, side, layerOrder);
@@ -459,6 +479,8 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
         kind: 'flat',
         document,
         lineIds: lineIds.join(','),
+        // The face the dialog's source was folded from: the step's own.
+        face: applied.source.startingFaceId,
         layerOrder: layerOrderDigestOf(shown.layerOrder.json),
         handle: shown.state.handle,
         epoch,
@@ -484,8 +506,11 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
       );
     },
 
-    holdsFlat(document, lineIds, layerOrder) {
-      return held?.kind === 'flat' && live({ document, lineIds: lineIds.join(','), layerOrder: orderKey(layerOrder) });
+    holdsFlat(document, lineIds, startingFace, layerOrder) {
+      return (
+        held?.kind === 'flat' &&
+        live({ document, lineIds: lineIds.join(','), face: startingFace, layerOrder: orderKey(layerOrder) })
+      );
     },
 
     releaseUnlessIn(layerOrder) {
@@ -543,8 +568,9 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
       return foldedMirrorAxes(hold.read);
     },
 
-    heldFlatPicture({ document, side, foldCase, layerOrder = null }, rotationDeg, spread) {
+    heldFlatPicture({ document, startingFace, side, foldCase, layerOrder = null }, rotationDeg, spread) {
       if (held?.kind !== 'flat' || held.epoch !== deps.epoch() || held.document !== document) return null;
+      if (held.face !== startingFace) return null;
       if (!held.read || held.side !== side || flatState(held).foldCase !== foldCase) return null;
       if (spread?.kind === 'connected') return null;
       if (!sameOrder(held, orderKey(layerOrder))) return null;
@@ -552,13 +578,13 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
       return flatPicture(held.read, rotationDeg, deps.env, spread, { faces: false, connected: held.connected });
     },
 
-    async spatial(document, lineIds) {
-      const key: FoldKey = { document, lineIds: lineIds.join(','), layerOrder: null };
+    async spatial(document, lineIds, startingFace) {
+      const key: FoldKey = { document, lineIds: lineIds.join(','), face: startingFace, layerOrder: null };
       if (live(key) && held?.kind === 'spatial') return held;
       release();
       const ticket = ++generation;
       const result = await deps.search((runtime) =>
-        runtime.fold3d([...lineIds], captureModel(document, 'front'))
+        runtime.fold3d([...lineIds], captureModel(document, 'front'), startingFace)
       );
       if (result.status === 'refused') return { kind: 'refused', refusal: result.refusal };
       const epoch = adopt(ticket, result.handle);

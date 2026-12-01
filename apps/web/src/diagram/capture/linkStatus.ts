@@ -6,8 +6,10 @@
  * - `current`: the creases the scope chooses today are the ones captured —
  *   every line drawn, for a crease pattern; the lines folded, for a fold,
  *   and every line its sheet holds when the link kept them, since a folded
- *   picture draws the sheet's aux lines too (`drawnLinesMatch`).
- * - `stale`: they changed; Refresh captures them again.
+ *   picture draws the sheet's aux lines too (`drawnLinesMatch`) — and a fold
+ *   holds still the face its sheet asks for (`stepHold.ts`).
+ * - `stale`: they changed, or the sheet's held spot was picked or reset
+ *   since; Refresh captures them again.
  * - `missing`: there is nothing to choose — the region is gone, or has no
  *   foldable crease; Relink picks another.
  * - `unknown`: there is no pattern to ask (none is open), or a sheet cannot
@@ -15,6 +17,7 @@
  *
  * Pure.
  */
+import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
 import { documentHasAuxLines } from '../../cp-workspace/sheets/simulationLines';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
@@ -40,6 +43,7 @@ import {
   type KnownCreases,
   type StepCreaseChoice,
 } from './captureCreases';
+import { foldsHeld, heldCurrent, sheetHoldOf } from './stepHold';
 
 export type DiagramLinkStatus = 'current' | 'stale' | 'missing' | 'unknown';
 
@@ -65,6 +69,8 @@ export interface DiagramLinkContext {
   readonly cp: {
     readonly document: OristudioCpDocumentSnapshot | null;
     readonly sheets: CpSheetIndex | null;
+    /** Every sheet's picked spot (`oristudioCpHeldSpots`): what a folded step's held face is told against. */
+    readonly heldSpots: readonly HeldSpotEntry[];
   };
   readonly fold: FoldLinkContext;
 }
@@ -118,14 +124,18 @@ export function refreshKind(
  * (`chooseStepCreases`): moved, it is still current; changed in place,
  * stale; moved and changed, missing — it cannot be told from a deleted one.
  * A folded step's sheet is found by its folds, so one whose aux lines
- * changed, moved or not, is stale.
+ * changed, moved or not, is stale. So is a flat or 3D fold held by another
+ * face than its sheet asks for now, among `heldSpots` (`heldCurrent`): a
+ * step captured before held faces, once its sheet's spot is picked.
  */
 export function linkStatus(
   source:
-    | (Pick<DiagramCpSource, 'scope' | 'fingerprint' | 'render'> & Partial<Pick<DiagramCpSource, 'drawnFingerprint'>> & { kind?: 'cp' })
+    | (Pick<DiagramCpSource, 'scope' | 'fingerprint' | 'render'> &
+        Partial<Pick<DiagramCpSource, 'drawnFingerprint' | 'held'>> & { kind?: 'cp' })
     | DiagramReferencesSource,
   document: OristudioCpDocumentSnapshot | null,
-  sheets: CpSheetIndex | null
+  sheets: CpSheetIndex | null,
+  heldSpots: readonly HeldSpotEntry[]
 ): DiagramLinkStatus {
   if (!document) return 'unknown';
   const known = knownCreasesOf(source);
@@ -135,7 +145,10 @@ export function linkStatus(
   // Sent while its sheet matched no region: there were no creases to keep,
   // so nothing to say it changed from.
   if (known.fingerprint === null) return 'unknown';
-  return creasesMatch(choice.creases, known) && drawnLinesMatch(choice.creases, source) ? 'current' : 'stale';
+  if (!creasesMatch(choice.creases, known) || !drawnLinesMatch(choice.creases, source)) return 'stale';
+  // A References card is a snapshot of its sheet (D6), and only a fold holds a face.
+  if (source.kind === 'references-step' || !foldsHeld(source.render) || !sheets) return 'current';
+  return heldCurrent(source.held, sheetHoldOf(document, sheets, choice.creases, heldSpots)) ? 'current' : 'stale';
 }
 
 /**

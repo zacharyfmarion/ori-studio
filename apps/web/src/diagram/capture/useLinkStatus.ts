@@ -46,10 +46,15 @@ export function useDiagramLinkStatuses(
 ): ReadonlyMap<string, DiagramLinkStatus> {
   const document = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
   const sheets = useCpSheetIndex(wantsSheetIndex(steps));
+  // A spot picked or reset in Edit puts the folded steps of its sheet out of date (`stepHold.ts`).
+  const heldSpots = useWorkspaceStore((state) => state.oristudioCpHeldSpots);
   const sequences = useWorkspaceStore((state) => state.foldSequences);
   const wantsFold = useMemo(() => wantsFoldReplay(steps, sequences), [steps, sequences]);
   const fold = useFoldLinkContext(wantsFold);
-  const context = useMemo((): DiagramLinkContext => ({ cp: { document, sheets }, fold }), [document, sheets, fold]);
+  const context = useMemo(
+    (): DiagramLinkContext => ({ cp: { document, sheets, heldSpots }, fold }),
+    [document, sheets, heldSpots, fold]
+  );
   const [checked, setChecked] = useState<ReadonlyMap<string, DiagramLinkStatus> | null>(null);
   useEffect(() => {
     if (!background) return;
@@ -118,9 +123,10 @@ export function linkStatusNow(step: DiagramStep): DiagramLinkStatus | null {
 
 /** Everything a link is told against, as it stands now. */
 export function linkContextNow(): DiagramLinkContext {
-  const document = useWorkspaceStore.getState().oristudioCpDocument?.document ?? null;
+  const { oristudioCpDocument, oristudioCpHeldSpots } = useWorkspaceStore.getState();
+  const document = oristudioCpDocument?.document ?? null;
   return {
-    cp: { document, sheets: peekCpSheetIndex(document) },
+    cp: { document, sheets: peekCpSheetIndex(document), heldSpots: oristudioCpHeldSpots },
     fold: foldLinkContextNow(),
   };
 }

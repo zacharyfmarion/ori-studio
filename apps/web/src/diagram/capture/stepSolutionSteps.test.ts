@@ -2,6 +2,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
+import { NEW_LINK_HOLD } from './stepHold';
 import { resetFoldedFigureHandles, setFoldedFigureHandleFree } from '../../cp-workspace/folded/foldedFigureHandles';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -157,6 +158,7 @@ async function constrainedStep(json = JSON_AT_REST): Promise<string> {
     render: FLAT,
     kind: 'diagram-capture',
     label: 'Link pattern',
+    hold: NEW_LINK_HOLD,
   });
   useWorkspaceStore.setState({ diagram: setLinkedLayerOrder(state().diagram!, stepId, json) });
   state().selectDiagramStep(stepId);
@@ -186,7 +188,7 @@ function pager(stepId: string) {
       constrained: source.layerOrder !== undefined,
       place: stepSolutionPlace(stepId, source),
       record: layerOrderSummaryOf(source),
-      stale: linkStatus(source, pattern, peekCpSheetIndex(pattern)) === 'stale',
+      stale: linkStatus(source, pattern, peekCpSheetIndex(pattern), state().oristudioCpHeldSpots) === 'stale',
     },
     { t, pose: vi.fn() }
   );
@@ -840,6 +842,7 @@ describe('an unconstrained step (the parity guard)', () => {
       render: FLAT,
       kind: 'diagram-capture',
       label: 'Link pattern',
+      hold: NEW_LINK_HOLD,
     });
     const pose = poseOf(stepId);
     await pose.run({ verb: 'show-folded' });

@@ -3987,6 +3987,67 @@ describe('a linked step’s layer order', () => {
   });
 });
 
+// The face a linked step's fold holds still (`implementation-plans/hold-still-face.md`, build decision 11).
+describe('a linked step’s held face', () => {
+  /** The linked diagram with its flat step (the second) holding `held`. */
+  function heldDiagram(held: unknown) {
+    const diagram = linkedDiagram();
+    const [first, flat, ...rest] = stepsIn(diagram);
+    const source = { ...(flat!.source as DiagramCpSource), held } as DiagramCpSource;
+    return { ...diagram, steps: [first!, { ...flat!, source }, ...rest] };
+  }
+
+  it.each([
+    ['the middle of its paper', 'middle'],
+    ['a picked spot', { at: [137.5, -12.25] }],
+  ])('round-trips a step holding %s, last on its source, the step unlocked', (_label, held) => {
+    const written = throughJson(writeDiagram(heldDiagram(held)));
+    expect(written.steps[1].source.held).toEqual(held);
+    expect(Object.keys(written.steps[1].source).at(-1)).toBe('held');
+    const read = readDiagram(written)!;
+    const step = stepsIn(read.document)[1]!;
+    expect(step.unknown).toBeUndefined();
+    expect((step.source as DiagramCpSource).held).toEqual(held);
+    expect(JSON.stringify(throughJson(writeDiagram(read.document)))).toBe(JSON.stringify(written));
+  });
+
+  it('writes nothing for a step captured before held faces: it keeps face 1, and its bytes', () => {
+    const written = throughJson(writeDiagram(linkedDiagram()));
+    expect(written.steps.filter((step: { source?: object }) => step.source && 'held' in step.source)).toHaveLength(0);
+    expect((stepsIn(readDiagram(written)!.document)[1]!.source as DiagramCpSource).held).toBeUndefined();
+  });
+
+  it.each([
+    ['a word it has no name for', 'top'],
+    ['a field it has no name for', { at: [1, 2], face: 3 }],
+  ])('locks a step whose held face is a newer build’s — %s — and writes it back unchanged', (_label, held) => {
+    const written = throughJson(writeDiagram(heldDiagram(held)));
+    const read = readDiagram(written)!;
+    expect(stepsIn(read.document)[1]!.unknown).toEqual(written.steps[1]);
+    expect(read.readOnly).toBe(false);
+    expect(JSON.stringify(throughJson(writeDiagram(read.document)))).toBe(JSON.stringify(written));
+  });
+
+  it.each([
+    ['not a spot', 7],
+    ['a spot of one number', { at: [1] }],
+    ['a spot past the numbers', { at: [1, null] }],
+    ['no spot at all', {}],
+  ])('drops a held face that does not read — %s — alone: the step reads as one captured before them', (_label, held) => {
+    const written = throughJson(writeDiagram(heldDiagram(held)));
+    const ours = stepsIn(readDiagram(throughJson(writeDiagram(linkedDiagram())))!.document)[1]!;
+    const step = stepsIn(readDiagram(written)!.document)[1]!;
+    expect(step.unknown).toBeUndefined();
+    expect(step.source).toEqual(ours.source);
+  });
+
+  it('stores a capture’s held face as the reader reads it', () => {
+    const source = cpStep('s', { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 }).source as DiagramCpSource;
+    expect(storedCpSource({ ...source, held: 'middle' })?.held).toBe('middle');
+    expect(storedCpSource({ ...source, held: { at: [3, 4] } })?.held).toEqual({ at: [3, 4] });
+  });
+});
+
 
 it.each([2, 4])('round trips spatial amount %s and locks an unknown spatial version',(amount)=>{
   const written=throughJson(writeDiagram(linkedDiagram()));

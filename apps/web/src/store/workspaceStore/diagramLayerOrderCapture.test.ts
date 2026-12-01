@@ -25,6 +25,7 @@ import {
 import type { CpCaptureRuntime } from '../../diagram/capture/captureFolded';
 import { stepLayerOrderOf } from '../../diagram/capture/captureLayerOrder';
 import { refreshAllDiagramSteps } from '../../diagram/capture/captureQueue';
+import { followSheetHold, NEW_LINK_HOLD } from '../../diagram/capture/stepHold';
 import {
   duplicateLinkedStepAs,
   linkDiagramStep,
@@ -108,6 +109,7 @@ async function linkedStep(region = left): Promise<string> {
     render: FLAT,
     kind: 'diagram-capture',
     label: 'Link pattern',
+    hold: NEW_LINK_HOLD,
   });
   return stepId;
 }
@@ -209,6 +211,7 @@ describe('a step’s layer order, captured', () => {
         render: source(stepId).render,
         kind: 'diagram-refresh',
         label: 'Refresh picture',
+        hold: followSheetHold(source(stepId)),
         layerOrder: json,
       });
       expect(captured).toMatchObject({ status: 'needs-attention', changed: true });
@@ -225,6 +228,7 @@ describe('a step’s layer order, captured', () => {
         render: source(stepId).render,
         kind: 'diagram-refresh',
         label: 'Refresh picture',
+        hold: followSheetHold(source(stepId)),
         layerOrder: source(stepId).layerOrder,
       });
       expect(again).toMatchObject({ status: 'needs-attention', changed: false });
@@ -290,6 +294,7 @@ describe('a step’s layer order, captured', () => {
       render: source(stepId).render,
       kind: 'diagram-refresh',
       label: 'Refresh picture',
+      hold: followSheetHold(source(stepId)),
       layerOrder: json,
     });
     await restoring;

@@ -9,6 +9,8 @@ import {
 } from '../../diagram/capture/capture.fixtures';
 import type { CpCaptureRuntime } from '../../diagram/capture/captureFolded';
 import { linkStatus } from '../../diagram/capture/linkStatus';
+import { NEW_LINK_HOLD } from '../../diagram/capture/stepHold';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
 import type { DiagramCpScope } from '../../diagram/document/diagramDocument';
 import { useWorkspaceStore } from '../workspaceStore';
 import { DEFAULT_DIAGRAM_STYLE, setLinkedPicture, createDiagram, insertSteps } from '../../diagram/document/diagramDocument';
@@ -54,12 +56,14 @@ const linkRequest: DiagramCaptureRequest = {
   render: { mode: 'crease-pattern', rotationDeg: 0 },
   kind: 'diagram-capture',
   label: 'Link pattern',
+  hold: NEW_LINK_HOLD,
 };
 const flatRequest: DiagramCaptureRequest = {
   scope,
   render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
   kind: 'diagram-refresh',
   label: 'Refresh picture',
+  hold: NEW_LINK_HOLD,
 };
 
 /** A fold the test lets finish. */
@@ -102,7 +106,7 @@ describe('captureDiagramStep', () => {
     expect(state().diagramHistory.past).toHaveLength(before + 1);
     expect(state().dirty).toBe(true);
     if (step.source?.kind !== 'cp') return;
-    expect(linkStatus(step.source, document, sheets)).toBe('current');
+    expect(linkStatus(step.source, document, sheets, NO_HELD_SPOTS)).toBe('current');
     // A crease pattern is drawn, not folded: no run to show.
     expect(bindings.runtime!.fold).not.toHaveBeenCalled();
     expect(state().oristudioCpFoldRuns).toEqual({});
