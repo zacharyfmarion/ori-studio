@@ -84,6 +84,7 @@ export function openFactsOf(overrides: Partial<LayerOpenFacts> = {}): LayerOpenF
     constraints: [],
     restore: null,
     letterOrder: Array.from({ length: faces }, (_, face) => face),
+    holds: null,
     ...overrides,
   };
 }
