@@ -221,9 +221,13 @@ below), so it can name the crease that holds the paper.
   today's: the current state with the line, arrow and moving set. Otherwise
   the folded pane shows the **result**: the moving paper turned to the angle,
   its faces lit, and the pane tilts into 3D (§2). While the slider moves, the
-  client re-poses the moving paper from the last answer. On release, or when a
-  typed angle is set, the engine is asked once (the held-preview pattern), and
-  Enter commits the engine's state, never the client's.
+  client re-poses the moving paper from the last answer, never at an angle
+  that lands flat (0° or 180°), where it would lie on the paper that stays
+  (owner QA, 2026-11-30: that was the "weird textured view" at 180°); after a
+  flat answer, a drag back short of flat re-poses the last answer for the
+  line again. On release, or when a typed angle is set, the engine is asked
+  once (the held-preview pattern), and Enter commits the engine's state, never
+  the client's.
 - **Nothing to choose at a partial angle.** A partial fold does not land, so it
   has no tuck landing, no layer-order chooser and no placement search. Enter
   commits it directly.
@@ -246,9 +250,16 @@ below), so it can name the crease that holds the paper.
   - Home gives 1° on a line, not 0°: a 0° turn folds nothing.
   - The first drag away from 180° on flat paper has no 3D answer to re-pose,
     so the result appears on release.
-  - Back at 180° after a partial angle, the latched pane shows the turned
-    flat picture and takes no clicks there; picks go through the
-    crease-pattern pane meanwhile.
+  - ~~Back at 180° after a partial angle, the latched pane shows the turned
+    flat picture and takes no clicks there.~~ Replaced (owner QA,
+    2026-11-30, §2 "When"): back at 180° the pane is 2D with today's preview,
+    and it takes clicks.
+  - Owner QA, 2026-11-30: "The slider is too small … make the input a bit
+    less wide and reduce spacing so its wider". The row lays out through
+    `SliderRow`'s opt-in `exact` prop in its own module: the label column is
+    only as wide as its words and the readout and its field share one
+    narrower box (`calc(6.5ch + 6px)`), so in the 270 px tool window the
+    track went from 73 to 103 px. Other `SliderRow` users are unchanged.
 
 #### 2. The pane turns 3D
 
@@ -257,9 +268,15 @@ below), so it can name the crease that holds the paper.
   predicate, `isPlacedFoldState(summary)`, decides it, and every consumer asks
   that one (AGENTS.md: one predicate per question). A pending node whose path
   holds an angled op counts as 3D, so a file never flashes flat while it
-  replays. Once a preview has gone 3D it stays 3D until the tool commits or is
-  cancelled, so a slider dragged back and forth past 180° doesn't flip the
-  camera.
+  replays. **No latch** (owner QA, 2026-11-30: "Please make it go back to 2d
+  view if the paper is flat / doesn't have any 3d folds"): the pane is 3D
+  exactly while what it shows is 3D. A preview that lands flat (180° on flat
+  paper, a crease opened to 0°) tweens back to 2D with today's flat preview,
+  and a drag back short of flat turns it 3D again. A sequence tool keeps its
+  last landed target on show while the next one from the same step is
+  computed, so the pane never turns 3D between two flat targets. This replaces
+  the first rule, "once a preview has gone 3D it stays 3D until the tool
+  commits or is cancelled".
 - **Drawer** (D8, decided 2026-11-28, after a research pass). One
   3D paper core, shared with what already draws paper in 3D: Edit's folded
   figure, Diagram's Pose view, the Diagram's 3D capture and Edit's export all
@@ -287,24 +304,53 @@ below), so it can name the crease that holds the paper.
   per-sequence module store in the pattern of `fold/canvas/foldPaneDisplay.ts`,
   updated outside React, never in the document or undo.
   - **Entering 3D** for the first time in a sequence, the camera tweens (about
-    250 ms) from the top view to the state's *default view*: a 35–40° tilt
-    about the newest raised fold's hinge, toward the side that flap came from.
-    You see the face of the flap you just lifted, and nothing spins in the
-    plane. A pitch-only tilt is wrong: it shows a flap hinged on a vertical
-    line edge on.
+    250 ms) from the top view to the state's *default view*: the mockup's
+    camera (owner QA, 2026-11-30: "treat the part not moving as staying fixed
+    on the bottom and the part thats moving as moving. Then show a view from
+    angle looking down so the not-moving face still looks like its on the
+    "table". I believe the design / mock did this really nicely so please do
+    what it has"). It is a turntable over the table: the eye 50° above it
+    (38° when the flap is hinged to paper standing off the table), starting
+    from the front and turned up to 30° toward the side the flap's lifted face
+    points to (the mockup's +30° for a left flap, −30° for a right one). A
+    flap whose lifted face looks back (one raised at the front) is seen from
+    behind, yaw 180° turned at most 30°, over the paper that stayed; straight
+    sideways counts as the front. This replaces the first rule, a 35–40° tilt
+    about the newest raised hinge, which showed the owner's 84° fold as a
+    symmetric open book with the cube rolled.
+  - **The paper that stayed holds its place.** The camera keeps its frame
+    (the centre it turns about and its distance) while each state shown is
+    one fold from the last: answers of one fold, the commit, a fold on the
+    committed step, a step and the next. Entering 3D, a jump, Turn over,
+    Rotate, a re-base, another sequence or paper reaching past 1.5 of the
+    frame's radii take the new state's own frame (`foldCameraFrame.ts`). It
+    replaces the drag-only re-pose anchor; before it, the staying paper slid
+    up to 39 px when an answer landed or was committed.
   - **After that** the user's orbit is kept: across 3D steps, and when coming
     back to a 3D step from a flat one. The camera never re-aims by itself.
   - **Fit** frames the bounding sphere, so turning never refits.
 - **Gestures (3D states only; D9, decided).** These are an opt-in mode of
   `cp-workspace/surface/cpSurfaceInput.ts`, so References and the Layer order
   dialog are untouched.
-  - A drag past the 4 px click slop orbits, through the shared
-    `nextSimulatorOrbitView` (`paper3d/orbit/simulatorOrbit.ts`), so it turns as far as
-    the simulator, Edit and Pose do for the same drag.
+  - A drag past the 4 px click slop orbits as a turntable (owner QA,
+    2026-11-30: "make sure that rotating feels good as well, like the "up"
+    direction should be handled properly"): sideways spins the model about
+    the table's normal, up and down tilts it, the tilt stops at straight down
+    and straight up (pitch held in [−π, 0]), and nothing rolls. It goes
+    through the shared orbit's opt-in turntable
+    (`nextTurntableOrbitView`, `paper3d/orbit/simulatorOrbit.ts`); the
+    simulator, Edit and Pose keep their free orbit. My call: the same 0.57°
+    per px as theirs, not the mockup's 0.45°, so a drag turns as far in
+    every 3D view of the app (one constant to change).
   - A click inside the slop still picks, on release.
   - ⌘-drag and middle-drag pan (Edit's rule); wheel and pinch zoom.
   - Touch: one finger orbits, two fingers pan and pinch, a tap picks.
-  - Overlays hide while orbiting and rebuild once it settles.
+  - Overlays (the line, pick marks, the arrow) hide while orbiting and
+    rebuild once it settles. The moving tint and the refused ink are not
+    overlays: they are face fills on the mesh, cut at the fold line, so they
+    turn with the model in every frame (owner QA, 2026-11-30: "the blue
+    highlight preview for the part of the model that is moving in a fold does
+    not update when i rotate around the model in 3d").
   - Flat states keep today's drag-to-pan.
 - **View controls.** On wide panes, the app's `SimulatorViewCube` sits in the
   folded pane's bottom-left corner on 3D states only. Top is the step's
@@ -321,11 +367,10 @@ below), so it can name the crease that holds the paper.
   there.
 - **As built (#709):**
   - `isPlacedFoldState` decides, with the path rule only while a step is
-    landing; a broken or locked step after a 3D one shows no picture. The
-    latch is set only by a landed preview going 3D, so a 3D step whose first
-    landed preview is flat goes 2D; Unfold to step previews its parent first,
-    so from a 3D step with a 3D parent every later target stays 3D until the
-    tool lets go, a flat sheet drawn tilted included (the rule as written).
+    landing; a broken or locked step after a 3D one shows no picture. ~~The
+    latch is set only by a landed preview going 3D …~~ The latch is gone
+    (owner QA, 2026-11-30; "When" above): a sequence tool's flat target is
+    flat.
   - The 3D paper draws behind `PaperPane`'s tool canvas from the rest mesh
     (`components/fold/canvas/FoldPlacedPaper.tsx`), and the GPU runtime lives
     in that view, so flat folding never starts the simulator worker. The
@@ -335,10 +380,10 @@ below), so it can name the crease that holds the paper.
     and a latched flat state turn a copy of the flat painter's picture, never
     the input canvas; with Spread layers on, that hand-off turns only the
     overlays.
-  - The default view tilts 37.5° about the newest raised hinge, the eye over
-    the paper that stayed, looking at the face the flap showed before it was
-    lifted (the mockup's camera, my reading of "toward the side that flap
-    came from": you see the face of the flap you lifted).
+  - ~~The default view tilts 37.5° about the newest raised hinge.~~ Replaced
+    by the mockup's turntable view (owner QA, 2026-11-30; "Camera" above):
+    `FOLD_DEFAULT_TILT` is removed, and cards, step words and new Diagram 3D
+    steps use the same view through `foldStateDefaultView`.
   - Entering 3D across a re-base is exact in rotation and places the pivot
     where the flat step drew it, with the new mesh's own eye distance, so
     the perspective can differ slightly at the switch.
@@ -371,11 +416,39 @@ below), so it can name the crease that holds the paper.
     GPU calls, bound by calls and about 0.85M mask triangles, not pixels.
     Accepted for release 1 (about 52 fps at the cap on that machine); cutting
     the ink's calls across planes is a later item.
+- **As built (owner QA, 2026-11-30).** The owner tested Phase 4 and asked
+  for six changes, all made, each recorded with his words where its rule
+  lives: the slider row (§1), back to 2D when flat ("When"), the mockup's
+  camera and the staying paper holding its place ("Camera"), the turntable
+  orbit and the tint on the mesh ("Gestures"), and the spread while
+  previewing ("Spread" below). Also:
+  - Right after a fold that stands was committed, neither pane took a pick
+    until the camera moved (the tools listened again only for a new settled
+    frame). A listener that comes in late is now told the frame on screen.
+  - The tint is clipped face fills: `SpatialFaceFill.clip` is a plane in the
+    mesh's rest basis that the face shader tests at the rest position, so the
+    cut stays on the paper at any spread; the no-GPU picture cuts its faces
+    at the same plane. It lights only moving paper the eye can see: a moving
+    layer buried under paper that stays no longer shows through, as the old
+    2D overlay did (with Spread layers on, its edges show).
+  - The cube in Fold has no roll ring, and Shift-drag on it orbits; the
+    simulator, Edit and Pose keep their ring.
+  - Open, recorded in the checklist: the arrow and a partial precrease's
+    extent marks are still placed through the plane at rest, a little off
+    spread layers; dragging to the touch angle still re-poses two planes
+    into one; the kept frame keeps the first mesh's centre over a long chain
+    of 3D folds; the skins mesh on the no-GPU drawer is covered by unit tests
+    only; no real WebKitGTK run.
 - **Spread** (D17, decided). Layer spread works on 3D states in the first
   release: with the shared core it is a uniform on the same mesh, as Pose
   already uses it (`DiagramPose3dView.tsx:74-87`). Adjust spread's drag stays
   unavailable on 3D states, where a plain drag orbits, with the existing
   "Spread unavailable" readout (`components/fold/canvas/FoldViewportToolbar.tsx`).
+  The 3D viewport keeps the step's spread while a pick is in hand or a fold
+  is located (owner QA, 2026-11-30: "i see 3d spread applied in the preview,
+  but not in the actual main viewport"), and the located line lies face by
+  face on the paper as drawn; only a result re-posed under a drag rests until
+  the engine answers. The flat pane's rule (`restingSpread`) is unchanged.
 
 #### The 3D paper core (D8, decided 2026-11-28)
 
@@ -1617,7 +1690,7 @@ overrule). "Size" was how much the answer changed the plan.
 | D6 | First-release scope on 3D parents beyond Valley/Mountain | **Decided (owner, 2026-11-27), across two answers:** the compound tools and Adjust order are greyed out on 3D states ("Im okay with graying out the others to descope"), and come later on paper lying in one plane ("we will eventually support all of them on coplanar faces even in 3d mode"); Unfold to step and Import CP work on 3D states; Repeat is greyed out there ("Repeat later"). Precrease (storing `on`, D4), Divide line, tucks at flat landings, Turn over and Rotate keep working: that was the recommended set he answered, and he questioned only the greyed-out tools. Sizes: Import CP small (`oristudio-fold/src/import/mod.rs:163-206`, re-based as D5 says); Unfold to step back to a flat step small, back to a 3D step medium (`oristudio-fold/src/reversal.rs:79-260`). Repeat later: its symmetry test and its check of each mirrored result are flat (`fold/repeat/repeatGeometry.ts:198-239`, `repeatVerification.ts`). | — |
 | D7 | What control sets the angle? | **Decided (owner, 2026-11-28), revised:** "lets start with the slider, i don't want to clutter up the UI. But there needs to be an input, so idk maybe some way to expand and enter an exact fold value?" One Fold angle slider with detents (0, 45, 90, 135, 180 and where paper touches); its readout opens a field for an exact angle (my design for "some way to expand", shown in the mockup). His first answer (2026-11-27) was "Presets and a field"; it cost two more rows in every Valley and Mountain window. | — |
 | D8 | What draws the 3D pane? | **Decided (owner, 2026-11-28), by his answers:** "It feels like there is enough similarity between the functionality (panning, rendering, lighting, etc) that it makes sense to share. what about the pose view in diagram? … I want a clean architecture", then, after the research, "D14-17 all look good", which assume the shared core. One shared 3D paper core in `apps/web/src/paper3d/`, extracted from the GPU stack Edit's folded figure, Pose, the Diagram's 3D capture and Edit's export already share; Fold composes it with its own pane shell ("The 3D paper core"). The earlier "Edit's stack has no picks" was wrong: `pickSpatialMesh` exists, tested, with no production caller yet (`folded3dSpatialScene.ts:127`). | — |
-| D9 | Starting camera and gestures | **Decided (owner, 2026-11-28): "As planned."** The first time a sequence goes 3D the camera tweens to a 35–40° tilt about the newest raised hinge, then keeps the user's orbit and never re-aims by itself. A plain drag orbits on 3D steps and pans on flat ones; ⌘-drag and middle-drag pan on both; a click inside 4 px picks; touch: one finger orbits, two pan and pinch, a tap picks. | — |
+| D9 | Starting camera and gestures | **Decided (owner, 2026-11-28): "As planned."** The first time a sequence goes 3D the camera tweens to a 35–40° tilt about the newest raised hinge, then keeps the user's orbit and never re-aims by itself. A plain drag orbits on 3D steps and pans on flat ones; ⌘-drag and middle-drag pan on both; a click inside 4 px picks; touch: one finger orbits, two pan and pinch, a tap picks. **Amended by the owner's QA (2026-11-30):** the default view is the mockup's turntable view, not the hinge tilt ("show a view from angle looking down so the not-moving face still looks like its on the "table" … please do what it has"), and the drag is a turntable orbit with no roll ("make sure that rotating feels good as well, like the "up" direction should be handled properly"). The rest stands. | — |
 | D10 | Diagram 3D in the first release? | **Decided (owner, 2026-11-28):** "diagram can already picture 3d steps, so it shouldn't be too hard, but yes, the first release should wait until we can import 3d steps properly into the diagram workspace." Release after Phase 4. Diagram's `folded-3d` render already serves crease-pattern sources (`diagramFile.ts:883`); fold-step sources gain it (`FOLD_RENDER_MODES`, `diagramFile.ts:857`), with 3D FOLD export alongside. | — |
 | D11 | Send to Edit with fold angles? | **Decided (owner, 2026-11-28): "definitely send the angles".** Edit opens the same shape in its 3D figure; flat sends stay byte-identical. Edit blocks exporting such a pattern to `.cp`, `.ori`, `.orh`, `.dxf` and `.obj` until its creases are flat (`lib/supersetFeatures.ts:141, 209-216`) and solves the layer order itself. Amended after Phase 0 (my call; the owner can overrule): the send also carries Fold's layer order, since Edit's own search gives up or returns paper through paper on some states ("Send to Edit"). | — |
 | D12 | Thresholds for flat and coplanar | **Settled by D0 (my call, 2026-11-28; the owner can overrule):** Edit's (`Fold3dTolerances::DEFAULT`). Edit's gate judges every state, so any other threshold could let Fold call a state flat or coplanar that Edit's gate does not. A near-coplanar refusal offers the exact contact angle as a fix. | — |
@@ -1825,8 +1898,10 @@ overrule). "Size" was how much the answer changed the plan.
   at `on` that lands on the camera's side of the staying paper's plane, read
   from which side of each plane the eye saw at the first pick
 - [x] Picks on the skins fallback; the fold's arrow on 3D states (wave 2 of
-  Phase 3); the located line and the moving tint never draw over spread
-  paper, since the pane rests while a pick is in hand (a test pins it)
+  Phase 3); ~~the located line and the moving tint never draw over spread
+  paper, since the pane rests while a pick is in hand~~ the 3D viewport keeps
+  the spread while picking, with the line and tint on the paper as drawn
+  (owner QA, 2026-11-30)
 - [x] Per-face fills on the skins fallback (Phase 4)
 - [x] Layer spread on 3D states through the core's spatial spread (D17) (#711)
 - [x] Main-thread fallback; frame rate measured near 4,096 faces, with the
@@ -1883,3 +1958,21 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] Later: a fold line and arrow on the Diagram's 3D pictures
 - [ ] Before the final PR: the native-against-wasm campaign comparison, run
   by hand
+
+### Owner QA (2026-11-30)
+- [x] The Fold angle row: a narrower readout and label, a wider track
+- [x] Back to 2D when what the pane shows is flat; no latch; no re-pose at
+  an angle that lands flat
+- [x] The mockup's default view (50° or 38° up, ±30° toward the flap; a front
+  flap from behind) and the camera's frame kept one fold apart
+- [x] The turntable orbit: no roll, the tilt held between straight down and
+  straight up; no roll ring on Fold's cube
+- [x] The spread kept in the 3D viewport while picking and previewing
+- [x] The moving tint and refused ink as clipped face fills, on the GPU and
+  no-GPU drawers
+- [x] Picks right after committing a fold that stands
+- [ ] Later: the arrow and a partial precrease's extent marks placed on
+  spread layers
+- [ ] Later: no re-pose of two planes into one at the touch angle
+- [ ] Later: a new camera frame when a long chain of 3D folds has shrunk the
+  model well inside the kept one
