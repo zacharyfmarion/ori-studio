@@ -389,8 +389,19 @@ export interface LayerHoldState {
   readonly held: LayerHeld;
   /** The face the dialog opened holding: Apply hands a held face back only when {@link held} is another. */
   readonly opened: LayerHeld;
-  /** The host's turn for a fold it holds anew, its pose started over (`LayerOrderHeld.restTurnDeg`, D5). */
+  /**
+   * The host's turn for a fold it holds anew, its pose started over
+   * (`LayerOrderHeld.restTurnDeg`, D5): clockwise on screen from
+   * {@link restSide}.
+   */
   readonly restTurnDeg: number;
+  /**
+   * The side of a fold held anew the host shows (`LayerOrderHeld.restSide`):
+   * the front for Edit and the Diagram (D5); for Fold, the side its sequence
+   * starts from. A pick shows the held face from it, and Apply's turn is in
+   * its terms.
+   */
+  readonly restSide: LayerSide;
 }
 
 /** The changed spots' one fade, after a commit or a step. `n` tells one flash from the next. */
@@ -499,7 +510,11 @@ export interface LayerHeldMove {
   readonly face: LayerFace;
   readonly spot: LayerSpot;
   readonly sideChanged: boolean;
-  /** Clockwise on screen from the new fold's front, in [0, 360): the host's rest turn right after a pick (D5). */
+  /**
+   * Clockwise on screen from the side the host shows the new fold from
+   * (`LayerHoldState.restSide`, its front unless the host says otherwise), in
+   * [0, 360): the host's rest turn right after a pick (D5).
+   */
   readonly turnDeg: number;
 }
 
@@ -597,7 +612,8 @@ export type LayerOrderEffect =
    * `turnDeg` is the folded pane's turn in the host's terms when Rotate moved
    * it from the host's, else null: the host turns its picture to it. With a
    * held face moved (`result.held`), it is the turn in the new fold's terms,
-   * clockwise on screen from its front, and never null.
+   * clockwise on screen from the side the host shows it from (its rest side),
+   * and never null.
    */
   | { readonly type: 'apply'; readonly result: LayerOrderApplyResult; readonly turnDeg: number | null }
   /** Cancel: close and leave the host untouched. */
@@ -718,8 +734,14 @@ export interface LayerOrderDialogInit {
   /**
    * The Hold still pin, when the host offers it (`LayerOrderRequest.held`):
    * the face its fold holds (`source.startingFaceId` less one), the spot it
-   * saved, and its turn for a fold it holds anew. None when left out.
+   * saved, and its turn and side for a fold it holds anew. None when left
+   * out.
    */
-  readonly hold?: { readonly face: LayerFace; readonly spot: LayerSpot | null; readonly restTurnDeg: number } | null;
+  readonly hold?: {
+    readonly face: LayerFace;
+    readonly spot: LayerSpot | null;
+    readonly restTurnDeg: number;
+    readonly restSide: LayerSide;
+  } | null;
   readonly at: number;
 }

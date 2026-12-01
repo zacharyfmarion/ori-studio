@@ -21,6 +21,7 @@ import {
 import { layerOrderReducer } from '../model/layerOrderReducer';
 import { rowKeyOf } from '../model/layerOrderRowGroups';
 import { applyState } from '../model/layerOrderSelectors';
+import { sideSeen } from '../panes/layerPaneMarks';
 import {
   beginLayerOrderDialog,
   registerLayerOrderDialogMount,
@@ -235,6 +236,31 @@ describe('useLayerOrderDialog', () => {
       const outcome = await h.outcome;
       await h.done();
       expect(outcome).toEqual({ kind: 'unchanged' });
+    });
+
+    it('a host that shows a fold held anew from its back: the pick reads Back, and Apply hands back the turn from there (P1)', async () => {
+      // Fold's sequence from the back: the host shows the sheet from its back at 30°, as any face held there.
+      const fromBack: LayerOrderRequest = {
+        ...pinned,
+        look: { ...pinned.look, side: 'back', turnDeg: 30 },
+        held: { spot: null, restTurnDeg: 30, restSide: 'back' },
+      };
+      const h = await mount(fromBack, () => createFakeLayerOrderBackend());
+      await vi.waitFor(() => expect(h.out.current?.hold?.enabled).toBe(true));
+      await act(async () => h.out.current!.events.onHoldToggle?.());
+      await act(async () => h.out.current!.events.onFacePicked?.({ face: 2, origin: 'pattern', input: 'pointer', shift: false }));
+      expect(h.out.current!.held).toEqual({ face: 2, spot: { x: 10, y: 30 } });
+      // The held face's back toward you, at the rest turn: Side reads Back.
+      expect(sideSeen(h.out.current!.view)).toBe('back');
+      expect(h.out.current!.view.turnDeg).toBe(30);
+      // Right, as the pane shows the face's back: a step clockwise from the rest turn, in the back's terms.
+      await act(async () => h.out.current!.events.onTurn?.('right'));
+      await act(async () => h.out.current!.apply());
+      const outcome = await h.outcome;
+      await h.done();
+      if (outcome.kind !== 'applied') throw new Error(outcome.kind);
+      expect(outcome.held).toMatchObject({ startingFaceId: 3, sideChanged: false });
+      expect(outcome.turnDeg).toBe(45);
     });
 
     it('is not offered to a host that asks for none', async () => {
