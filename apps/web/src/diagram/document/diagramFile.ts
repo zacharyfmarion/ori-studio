@@ -862,7 +862,7 @@ const CP_SCOPE_KEYS: Readonly<Record<DiagramCpScope['kind'], ReadonlySet<string>
 };
 /** A crease-pattern source's held face (`DiagramHeldFace`): its one word, and a picked spot's fields. */
 const HELD_WORDS: readonly string[] = ['middle'];
-const HELD_SPOT_KEYS: ReadonlySet<string> = new Set(['at']);
+const HELD_SPOT_KEYS: ReadonlySet<string> = new Set(['at', 'own']);
 /** The fields a region is written with (`readRegionReference`), its box's, and a point's of its rim. */
 const REGION_KEYS: ReadonlySet<string> = new Set(['boundary', 'bounds', 'segmentIdHint']);
 const REGION_BOUNDS_KEYS: ReadonlySet<string> = new Set(['minX', 'minY', 'maxX', 'maxY']);
@@ -1400,14 +1400,18 @@ function readCpSource(value: Record<string, unknown>): DiagramCpSource | null {
   };
 }
 
-/** A step's held face (`DiagramHeldFace`): the middle, or a spot of two finite numbers; null for anything else. */
+/**
+ * A step's held face (`DiagramHeldFace`): the middle, or a spot of two finite
+ * numbers, the step's own only when `own` is exactly `true` — any other
+ * `own` reads as a spot that follows its sheet, as one written without it;
+ * null for anything else.
+ */
 function readHeldFace(value: unknown): DiagramHeldFace | null {
   if (value === 'middle') return 'middle';
   if (!isRecord(value) || !Array.isArray(value.at) || value.at.length !== 2) return null;
   const [x, y] = value.at as unknown[];
-  return typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y)
-    ? { at: [x, y] }
-    : null;
+  if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y)) return null;
+  return value.own === true ? { at: [x, y], own: true } : { at: [x, y] };
 }
 
 /**
