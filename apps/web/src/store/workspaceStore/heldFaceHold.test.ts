@@ -472,6 +472,30 @@ describe('holding a face still', () => {
     expect(figureOf('generated-1').layerOrder).toBeUndefined();
   });
 
+  it('records nothing for a pick that changes nothing: the face held, from its sheet’s spot, at Rotation 0 and Front', async () => {
+    seed(figure('generated-1', 3));
+    await holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t);
+    const spots = state().oristudioCpHeldSpots;
+    const picked = figureOf('generated-1');
+    useWorkspaceStore.setState({ dirty: false });
+    kernel.calls.length = 0;
+    analytics.held.mockClear();
+
+    // Another click inside the same face: the same spot, the same face, the pose a pick starts.
+    await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.5, y: 1.9 }, t)).resolves.toEqual({ status: 'unchanged' });
+    expect(history()).toEqual(['Hold face still']);
+    expect(state().dirty).toBe(false);
+    expect(analytics.held).not.toHaveBeenCalled();
+    expect(state().oristudioCpHeldSpots).toBe(spots);
+    expect(figureOf('generated-1')).toBe(picked);
+    expect(named('foldWithOrder')).toEqual([]);
+
+    // Turned since, the same pick starts its pose over: that is a change.
+    state().setOristudioCpFoldedFigurePlacement('generated-1', { rotation: 1 });
+    await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.5, y: 1.9 }, t)).resolves.toMatchObject({ status: 'held' });
+    expect(figureOf('generated-1').placement.rotation).toBe(0);
+  });
+
   it('holds the middle again, as its own step', async () => {
     seed(figure('generated-1', 3));
     await holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t);

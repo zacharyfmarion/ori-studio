@@ -1084,7 +1084,9 @@ export interface OristudioCpHeldFacePick {
  *   the new face (`sideChanged`: across the paper from its old one); `left`
  *   counts the sheet's other figures that could not be held again now (3D,
  *   out of date, or refused), which take the spot at their next fold;
- * - `unchanged`: the sheet already held that face (a reset with no spot);
+ * - `unchanged`: the sheet already held that face (a reset with no spot, or
+ *   a pick of the face the figure holds, at Rotation 0 and Front already),
+ *   and nothing was written;
  * - `refused`: nothing changed, and why — no such figure, a 3D one, one not
  *   ready, one a newer build's layer order holds, lines on no one sheet, a
  *   spot not on its paper, or a fold the kernel could not draw;

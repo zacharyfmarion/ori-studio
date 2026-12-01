@@ -156,7 +156,7 @@ export function withoutHeldSpot(
   return kept.length === entries.length ? entries : kept;
 }
 
-/** `entries` with `spot` as sheet `sheet`'s, in place of any it held. */
+/** `entries` with `spot` as sheet `sheet`'s, in place of any it held; the very list when it holds that spot already. */
 export function withHeldSpot(
   document: OristudioCpDocumentSnapshot,
   index: CpSheetIndex,
@@ -164,6 +164,7 @@ export function withHeldSpot(
   sheet: number,
   spot: HeldSpot
 ): readonly HeldSpotEntry[] {
+  if (sameJson(heldSpotOfSheet(document, index, sheet, entries)?.spot, spot)) return entries;
   return [...withoutHeldSpot(document, index, entries, sheet), { kind: 'spot', spot }];
 }
 

@@ -1934,6 +1934,19 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       return { status: 'unchanged' };
     }
     const spots = sheetSpotsWith(document, index, creases, at);
+    if (
+      at &&
+      spots === before &&
+      figure.heldAt != null &&
+      figure.heldAt.x === at.x &&
+      figure.heldAt.y === at.y &&
+      figure.placement.rotation === 0 &&
+      foldedFigureModel(figure)?.state === 'Front0' &&
+      !isFoldedFigureStale(document, figure)
+    ) {
+      // The face it holds already, from the spot its sheet keeps, its pose where a pick starts it: nothing to do.
+      return { status: 'unchanged' };
+    }
     let sideChanged = false;
     if (isFoldedFigureStale(document, figure)) {
       // Creases changed since it was folded: a Refold from the new spot, its pose started over.

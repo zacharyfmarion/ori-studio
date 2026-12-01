@@ -67,6 +67,8 @@ describe('a sheet’s held spot', () => {
     expect(heldPointOfSheet(at.document, at.index, 1, released)).toEqual({ x: 11, y: 1 });
     // A sheet with none: the very list.
     expect(withoutHeldSpot(at.document, at.index, released, 0)).toBe(released);
+    // A sheet holding that spot already: the very list too, so a pick that moves nothing records nothing.
+    expect(withHeldSpot(at.document, at.index, entries, 0, heldSpotFor(creases, { x: 3, y: 1 }))).toBe(entries);
   });
 
   it('carries a newer build’s entry, never resolving or dropping it', () => {
