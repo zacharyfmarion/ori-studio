@@ -114,6 +114,46 @@ export function nextSimulatorOrbitView(
 }
 
 /**
+ * A camera that turns as a turntable does: yaw spins the model about the up of
+ * the frame the angles turn in, pitch tilts the eye toward it and stops at its
+ * bounds rather than carrying on over a pole, and no drag rolls the picture.
+ * For a surface whose model stands on a floor (Fold's table), so that up on
+ * screen stays the floor's up however many drags there are.
+ *
+ * The bounds are the caller's: they say which pitches the eye may reach, and
+ * a pole is reached and held, never crossed.
+ */
+export interface OrbitTurntable {
+  /** The lowest pitch the eye reaches, radians. */
+  minPitch: number;
+  /** The highest pitch the eye reaches, radians. */
+  maxPitch: number;
+}
+
+/** A pitch held inside a turntable's bounds. */
+export function clampTurntablePitch(pitch: number, turntable: OrbitTurntable): number {
+  return Math.min(turntable.maxPitch, Math.max(turntable.minPitch, pitch));
+}
+
+/**
+ * A drag on a turntable: yaw as {@link nextSimulatorOrbitView} turns it, at
+ * the same sensitivity, so a drag turns as far as on every other surface;
+ * pitch the same, but held inside the bounds rather than wrapped; and the
+ * roll the view has, untouched — so a view with none never gains any.
+ */
+export function nextTurntableOrbitView(
+  view: SimulatorOrbitView,
+  drag: SimulatorOrbitDrag,
+  point: SimulatorOrbitPoint,
+  turntable: OrbitTurntable
+): SimulatorOrbitView {
+  return {
+    ...nextSimulatorOrbitView(view, drag, point),
+    pitch: clampTurntablePitch(drag.pitch + (point.y - drag.y) * SIMULATOR_ORBIT_SENSITIVITY, turntable),
+  };
+}
+
+/**
  * Spin the picture about the line of sight, without moving the eye.
  *
  * Horizontal travel only, at the same sensitivity as a yaw: the gesture is a

@@ -78,8 +78,12 @@ export interface SimulatorViewCubeProps {
   interactive: boolean;
   /** A face was chosen: look at the model from here. */
   onSnap: (direction: SimulatorViewDirection, face: ViewCubeFaceId) => void;
-  /** Spin the picture about the line of sight to this angle, in radians. */
-  onRoll: (roll: number) => void;
+  /**
+   * Spin the picture about the line of sight to this angle, in radians.
+   * Absent for a camera that does not roll (a turntable, `OrbitTurntable`):
+   * then there is no ring, and a Shift-drag turns the cube as a plain drag does.
+   */
+  onRoll?: (roll: number) => void;
   /**
    * Turning the model by dragging — the same gesture the canvas behind offers,
    * so a drag that starts on the cube is the drag it would have been anywhere
@@ -276,7 +280,7 @@ export function SimulatorViewCube({
     // the short arc when it passes half a turn.
     drag.roll += normalizeAngle(angle - drag.angle);
     drag.angle = angle;
-    onRoll(normalizeAngle(drag.roll));
+    onRoll?.(normalizeAngle(drag.roll));
   };
 
   const handleRingPointerEnd = (event: ReactPointerEvent<SVGCircleElement>) => {
@@ -293,7 +297,7 @@ export function SimulatorViewCube({
         : event.key === 'ArrowLeft' || event.key === 'ArrowDown'
           ? -ROLL_KEY_STEP
           : 0;
-    if (!step) return;
+    if (!step || !onRoll) return;
     event.preventDefault();
     track(ANALYTICS_EVENTS.simulatorViewRolled, { input: 'key' });
     onRoll(rollRef.current + step);
@@ -327,7 +331,7 @@ export function SimulatorViewCube({
     // turns from before anything can move them.
     orbit.begin(
       { x: event.clientX, y: event.clientY },
-      event.shiftKey ? 'roll' : 'orbit'
+      event.shiftKey && onRoll ? 'roll' : 'orbit'
     );
   };
 
@@ -385,48 +389,51 @@ export function SimulatorViewCube({
       {/*
         The roll ring: the circle through the corners of the square face, with a
         mark showing which way up the picture is. Shown only square-on to a face,
-        where the cube itself has nothing left to press that would change that.
+        where the cube itself has nothing left to press that would change that,
+        and only for a camera that rolls.
 
         Drawn in its own 100-unit box centred on the origin, so the radius is
         literally half of it and the svg's own size — `√2` cube edges — is what
         makes the circle circumscribe the face.
       */}
-      <svg
-        ref={ringRef}
-        className={styles.ring}
-        data-view-cube-ring=""
-        data-available="false"
-        viewBox="-50 -50 100 100"
-        aria-hidden={!interactive}
-      >
-        <circle className={styles.ringTrack} r={RING_RADIUS} />
-        {/* Rotated rather than repositioned: one attribute per frame, and the
-            mark's own shape stays put in its group. */}
-        <g ref={ringMarkRef} data-view-cube-ring-mark="" transform="rotate(0)">
-          <circle className={styles.ringMark} cy={-RING_RADIUS} r={4} />
-        </g>
-        {/*
-          The hit target, last so it takes the press, and `pointer-events: stroke`
-          so only the band of the ring is grabbable — the cube inside it stays
-          pressable, which is the whole reason this is a ring and not a disc.
-        */}
-        <circle
-          ref={ringHitRef}
-          className={styles.ringHit}
-          r={RING_RADIUS}
-          role="slider"
-          tabIndex={interactive ? 0 : -1}
-          aria-label={t('panels:simulator.viewCube.roll', 'Roll the view')}
-          aria-valuemin={-180}
-          aria-valuemax={180}
-          aria-valuenow={0}
-          onPointerDown={handleRingPointerDown}
-          onPointerMove={handleRingPointerMove}
-          onPointerUp={handleRingPointerEnd}
-          onPointerCancel={handleRingPointerEnd}
-          onKeyDown={handleRingKeyDown}
-        />
-      </svg>
+      {onRoll && (
+        <svg
+          ref={ringRef}
+          className={styles.ring}
+          data-view-cube-ring=""
+          data-available="false"
+          viewBox="-50 -50 100 100"
+          aria-hidden={!interactive}
+        >
+          <circle className={styles.ringTrack} r={RING_RADIUS} />
+          {/* Rotated rather than repositioned: one attribute per frame, and the
+              mark's own shape stays put in its group. */}
+          <g ref={ringMarkRef} data-view-cube-ring-mark="" transform="rotate(0)">
+            <circle className={styles.ringMark} cy={-RING_RADIUS} r={4} />
+          </g>
+          {/*
+            The hit target, last so it takes the press, and `pointer-events: stroke`
+            so only the band of the ring is grabbable — the cube inside it stays
+            pressable, which is the whole reason this is a ring and not a disc.
+          */}
+          <circle
+            ref={ringHitRef}
+            className={styles.ringHit}
+            r={RING_RADIUS}
+            role="slider"
+            tabIndex={interactive ? 0 : -1}
+            aria-label={t('panels:simulator.viewCube.roll', 'Roll the view')}
+            aria-valuemin={-180}
+            aria-valuemax={180}
+            aria-valuenow={0}
+            onPointerDown={handleRingPointerDown}
+            onPointerMove={handleRingPointerMove}
+            onPointerUp={handleRingPointerEnd}
+            onPointerCancel={handleRingPointerEnd}
+            onKeyDown={handleRingKeyDown}
+          />
+        </svg>
+      )}
       <div ref={sceneRef} className={styles.scene} data-view-cube-scene="">
         {VIEW_CUBE_FACES.map((face, index) => (
           <div
