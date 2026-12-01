@@ -13,6 +13,7 @@ import {
 import { foldPaneSwitch, type FoldPaneLast, type FoldSwitchInput, type FoldSwitchPivot } from './foldPaneSwitch';
 import {
   FOLD_NO_MOTION,
+  foldEyeDirection,
   foldFollowingOrbit,
   foldFrameMotionOf,
   foldPictureKeptOrbit,
@@ -136,14 +137,30 @@ describe('across 3D states', () => {
     expect(turned.change).toMatchObject({ kind: 'stay', orbit, turnFrom: foldPictureKeptOrbit(shownOrbit, turnedOver, rotated) });
   });
 
-  it('turns nothing on its own where the home camera stayed, or a re-base was followed', () => {
+  it('turns nothing on its own where the home camera stayed', () => {
     const same = foldPaneSwitch(placedAt('s1'), input({ cursor: 's2', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit }));
     expect(same.change).toMatchObject({ kind: 'stay', orbit, turnFrom: null });
+  });
+
+  it('follows a re-base from the picture kept on to the turntable’s view with the same eye: up up, nothing rolled', () => {
+    const kept = { yaw: 0.8, pitch: -0.7, roll: 0 };
     const followed = foldPaneSwitch(
       placedAt('s1'),
-      input({ cursor: 's2', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit, home: turnedOver, homeKey: 'true|0', motion: () => rebased })
+      input({ cursor: 's2', on: true, flatShown: false, placedShown: true, pivot: RAISED, orbit: kept, home: turnedOver, homeKey: 'true|0', motion: () => rebased })
     );
-    expect(followed.change).toMatchObject({ kind: 'stay', rebased: true, turnFrom: null });
+    expect(followed.change).toMatchObject({ kind: 'stay', rebased: true });
+    if (followed.change.kind !== 'stay') return;
+    // The picture kept at the switch tilts the new table under the eye: a roll the turntable never has.
+    const picture = foldFollowingOrbit(kept, home, turnedOver, rebased);
+    expect(Math.abs(picture.roll)).toBeGreaterThan(0.1);
+    expect(followed.change.turnFrom).toEqual(picture);
+    // It turns on to the same eye, rolled back upright.
+    expect(followed.change.orbit).toEqual({ yaw: picture.yaw, pitch: picture.pitch, roll: 0 });
+    foldEyeDirection(followed.change.orbit).forEach((v, i) => expect(v).toBeCloseTo(foldEyeDirection(picture)[i]!, 12));
+    // A flat state a preview keeps 3D across the same re-base is turned upright at once.
+    const flat = foldPaneSwitch(placedAt('s1'), input({ cursor: 's2', on: true, flatShown: true, orbit: kept, motion: () => rebased }));
+    expect(flat.change).toMatchObject({ kind: 'stay', rebased: true, turnFrom: null });
+    if (flat.change.kind === 'stay') expect(flat.change.orbit.roll).toBe(0);
   });
 
   it('waits for the next state’s own scene before it turns anything', () => {

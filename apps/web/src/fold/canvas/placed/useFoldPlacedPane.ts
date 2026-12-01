@@ -33,6 +33,7 @@ import { FOLD_ORBIT_INPUT } from './foldOrbitInput';
 import { foldPaneSwitch, type FoldPaneLast, type FoldSwitchPivot } from './foldPaneSwitch';
 import {
   FOLD_TOP_VIEW,
+  FOLD_TURNTABLE,
   IDENTITY,
   applyMat3,
   displayToOrbitDirection,
@@ -188,9 +189,12 @@ const easeInOut = (t: number) => 0.5 - Math.cos(Math.PI * t) / 2;
 /** Where the camera is a fraction `progress` of the way from one orbit to another. */
 type OrbitPath = (from: FoldOrbitAngles, to: FoldOrbitAngles, progress: number) => FoldOrbitAngles;
 
-/** The view cube's snap: yaw, pitch and roll each eased the short way round. The orient is the caller's. */
+/**
+ * The view cube's snap on the turntable: yaw and roll each eased the short way round, pitch the direct
+ * way, never over a pole. The orient is the caller's.
+ */
 const snapPath: OrbitPath = (from, to, progress) =>
-  foldOrbitAnglesOfView(viewCubeSnapAt(foldOrbitView(from, IDENTITY), foldOrbitView(to, IDENTITY), progress));
+  foldOrbitAnglesOfView(viewCubeSnapAt(foldOrbitView(from, IDENTITY), foldOrbitView(to, IDENTITY), progress, { turntable: true }));
 
 function paneDevice(frame: FoldPaneFrame, point: Vec3): [number, number] {
   const { origin, ex, ey } = frame.view;
@@ -607,6 +611,7 @@ export function useFoldPlacedPane(options: {
     interactive: on,
     input: FOLD_ORBIT_INPUT,
     perfSurface: 'fold-pane',
+    turntable: FOLD_TURNTABLE,
   });
 
   const clearWarp = useCallback(() => {
@@ -771,14 +776,14 @@ export function useFoldPlacedPane(options: {
           }
           const start = lastPivotRef.current;
           if (change.turnFrom && pivot && start) {
-            // Turn over or Rotate: from the picture on screen, the pivot where it was drawn, to the orbit
-            // kept relative to the new home camera, the pivot at its new place.
+            // Turn over or Rotate, or a re-base: from the picture on screen, the pivot where it was drawn,
+            // to the orbit kept relative to the new home camera, the pivot at its new place.
             turnToRef.current = change.orbit;
             tween(change.turnFrom, change.orbit, { device: start }, { display: pivot.display }, () => undefined, endTurn, foldOrbitTurnAt);
           } else {
             orbit.setView(foldOrbitView(change.orbit, orient));
-            if (change.rebased) setFoldOrbit(sequenceId, change.orbit);
           }
+          if (change.rebased) setFoldOrbit(sequenceId, change.orbit);
         }
         push();
         return;

@@ -640,7 +640,9 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     const map = r.mapAt(r.defaultView);
     const picks = picking(r, map);
     const standing = planeOfPoint(map, STANDING_POINT);
-    const corner = map.sheet([1, 1])!;
+    // The standing half's near top corner: the default view, from in front, shows it open; its far top
+    // corner is a sliver there, which the lookup's eight probes around the pointer can all miss.
+    const corner = map.sheet([1, 0])!;
     const middle = map.sheet(STANDING_POINT)!;
     const away = Math.hypot(corner.x - middle.x, corner.y - middle.y);
     const off = { x: corner.x + ((corner.x - middle.x) / away) * RADII.point * 0.5, y: corner.y + ((corner.y - middle.y) / away) * RADII.point * 0.5 };
@@ -648,7 +650,7 @@ describe.skipIf(!available)('picks on the 3D model (the fixture’s raised half)
     expect(foldPlacedPlaneAt(map, 'folded', off, [])).toBeNull();
     expect(foldPlacedPlaneAt(map, 'folded', off, [], RADII.point)).toBe(standing);
     const hit = clickAt(picks, off, [], { snap: 'point', edges: false, free: false })!;
-    expect(hit.pick).toMatchObject({ kind: 'point', sheet: [1, 1], placed: { plane: standing } });
+    expect(hit.pick).toMatchObject({ kind: 'point', sheet: [1, 0], placed: { plane: standing } });
     // A free line's first end there would name no paper, so no plane for the fold: it takes nothing.
     expect(clickAt(picks, off, [], { snap: 'free', edges: false, free: false })?.pick ?? null).toBeNull();
   });

@@ -62,16 +62,16 @@ describe.skipIf(!available)('a 3D state’s card (plan §4, D8)', () => {
     expect(picture.items.filter((item) => item.kind === 'face').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('is drawn at the state’s default view, never the live orbit: a tilt about the raised hinge toward the lifted face', async () => {
+  it('is drawn at the state’s default view, never the live orbit: down at the table, round toward the lifted face', async () => {
     const { scene, built, defaultView } = await raised();
     const home = foldHomeRotation(scene.view);
     const stateView = foldStateDefaultView(scene, home);
     // On a flap raised from flat paper the state's view is the pane's after the step.
     expect(foldOrbitRotation(stateView)).toEqual(foldOrbitRotation(defaultView).map((v) => expect.closeTo(v, 12)));
-    // The eye is over the paper that stayed, on the side the raised half's front faces (−x), tilted 37.5° from the top.
+    // The eye is over the paper that stayed, on the side the raised half's front faces (−x), 50° above the table.
     const eye = foldEyeDirection(stateView);
     expect(eye[0]).toBeLessThan(0);
-    expect(eye[2]).toBeCloseTo(Math.cos((37.5 * Math.PI) / 180), 9);
+    expect(eye[2]).toBeCloseTo(Math.sin((50 * Math.PI) / 180), 9);
     // The card's camera fills its box with the model, about the mesh's own centre.
     const camera = foldPlacedCardCamera(scene, built, built.mesh);
     expect(camera.center).toEqual(built.mesh.center);
@@ -90,11 +90,11 @@ describe.skipIf(!available)('a 3D state’s card (plan §4, D8)', () => {
     // The reading holds: the top view looks straight down the display's z.
     const top = cameraUniforms(foldOrbitView({ yaw: 0, pitch: 0, roll: 0 }, orient), built.mesh.center, built.mesh.radius, 300, 300);
     expect(eyeOf(top)).toEqual([expect.closeTo(0, 9), expect.closeTo(0, 9), expect.closeTo(1, 9)]);
-    // The card looks from the state's default view: over the table half, 37.5° off the top.
+    // The card looks from the state's default view: over the table half, 50° above the table, 30° round from the front.
     const eye = eyeOf(foldPlacedCardCamera(scene, built, built.mesh));
     expect(eye).toEqual(foldEyeDirection(foldStateDefaultView(scene, home)).map((v) => expect.closeTo(v, 9)));
-    expect(eye[0]).toBeLessThan(-0.5);
-    expect(eye[2]).toBeCloseTo(Math.cos((37.5 * Math.PI) / 180), 9);
+    expect(eye[0]).toBeCloseTo(-Math.cos((50 * Math.PI) / 180) * Math.sin((30 * Math.PI) / 180), 9);
+    expect(eye[2]).toBeCloseTo(Math.sin((50 * Math.PI) / 180), 9);
   });
 
   it('names one picture per state: the same state landed another way draws the same card', async () => {

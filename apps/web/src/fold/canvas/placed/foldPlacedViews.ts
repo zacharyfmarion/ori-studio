@@ -9,14 +9,14 @@
  * Pure: no React, no DOM, no worker.
  */
 import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simulator';
-import { FOLDED_3D_EDGE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
+import { FOLDED_3D_EDGE_ATTR_STRIDE, FOLDED_3D_FACE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
 import type { Point } from '../../../lib/geometry';
 import type { FoldRigidMotion, FoldSpatialFoldReport, FoldSpatialScene } from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import {
+  FOLD_TOP_VIEW,
   IDENTITY,
   applyMat3,
-  cross,
   dot,
   foldKernelFrame,
   foldOrbitAnglesOf,
@@ -25,31 +25,55 @@ import {
   kernelToModel,
   normalize,
   rotationAbout,
+  type FoldKernelFrame,
   type FoldOrbitAngles,
   type Vec3,
 } from './foldPlacedCamera';
+import { foldSpatialPlaneFrame, isTablePlane } from './foldTablePlane';
 
 /**
- * How far the default view tilts about the newest raised fold's hinge: 37.5°,
- * the middle of D9's 35–40°. Enough to see the face of a flap stood at 90°,
- * little enough that the table still reads as the table.
+ * How high above the table the default view's eye is: 50°, the mockup's, so
+ * the paper that stayed reads as the table the flap rises from.
  */
-export const FOLD_DEFAULT_TILT = (37.5 * Math.PI) / 180;
+export const FOLD_DEFAULT_ELEVATION = (50 * Math.PI) / 180;
+
+/**
+ * The default view's height for a flap raised from paper that stands off the
+ * table (the mockup's 38°, for the strip along a standing flap's edge):
+ * lower, so the standing paper's face shows as well as the flap.
+ */
+export const FOLD_RAISED_ELEVATION = (38 * Math.PI) / 180;
+
+/**
+ * How far the default view turns from the front, at most: 30°, the mockup's.
+ * Enough to see the face of a flap stood up on a hinge that runs toward the
+ * eye, little enough that the model is still seen from the front, as the
+ * step's view and the crease pattern beside it lay it out.
+ */
+export const FOLD_DEFAULT_LEAN = (30 * Math.PI) / 180;
 
 /** Below this a flap lies flat: 1e-7° is Edit's unit, so anything this close is 0 or 180. */
 const FLAT_DEGREES = 1e-6;
 
 const isOpen = (degrees: number) => Math.abs(degrees) > FLAT_DEGREES && Math.abs(Math.abs(degrees) - 180) > FLAT_DEGREES;
 
-/** The raised hinge a default view turns about, read in the display frame. */
+/** The raised hinge a default view looks at, read in the display frame. */
 export interface FoldRaisedHinge {
   /** The hinge's direction, unit. */
   axis: Vec3;
   /**
    * The normal of the side of the flap that faced the eye before it was
-   * raised, unit: the face "you just lifted", which the view tilts to see.
+   * raised, unit: the face "you just lifted".
    */
   seen: Vec3;
+  /**
+   * The way across the table the eye looks from to see the flap, unit, z 0:
+   * the way its lifted face looks; on paper that stands off the table, the
+   * side of that paper the flap lies on. Null where neither leans any way.
+   */
+  lean: Vec3 | null;
+  /** The paper the flap is hinged to stands off the table. */
+  raised: boolean;
 }
 
 /**
@@ -127,13 +151,36 @@ function faceWitness(render: FoldSpatialScene['render'], face: number): [number,
   return [x / ring.length, y / ring.length];
 }
 
+/** A face's middle, in the display frame: the mean of its ring's corners. */
+function faceMiddle(render: FoldSpatialScene['render'], kernel: FoldKernelFrame, home: Mat3, face: number): Vec3 | null {
+  const start = render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE + 1] ?? 0;
+  const length = render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE + 2] ?? 0;
+  if (length <= 0) return null;
+  const sum = [0, 0, 0];
+  for (let k = 0; k < length; k += 1) {
+    const at = (start + k) * 3;
+    const point = applyMat3(home, kernelToModel(kernel, [render.ring_points[at] ?? 0, render.ring_points[at + 1] ?? 0, render.ring_points[at + 2] ?? 0]));
+    for (let i = 0; i < 3; i += 1) sum[i]! += point[i]!;
+  }
+  return [sum[0]! / length, sum[1]! / length, sum[2]! / length];
+}
+
+/** Below this a direction has no part across the table: it points straight up or down. */
+const ACROSS_TIE = 1e-6;
+
+/** A direction's part across the table, unit; null where it points straight up or down. */
+function across(v: Vec3): Vec3 | null {
+  const length = Math.hypot(v[0], v[1]);
+  return length > ACROSS_TIE ? [v[0] / length, v[1] / length, 0] : null;
+}
+
 /**
- * The hinge of render edge `edge`: its direction, and the side of its flap
- * the eye saw before the flap was raised. The flap is the face in `moved` (by
- * Fold's face id) when one of the two is; otherwise the face that stands
- * further from level with the table, and between two that stand equally far,
- * the one later on the sheet. `stepHinge` is the step's report of the crease,
- * when a step turned it.
+ * The hinge of render edge `edge`: its direction, the side of its flap the
+ * eye saw before the flap was raised, and which way the eye leans to see the
+ * flap. The flap is the face in `moved` (by Fold's face id) when one of the
+ * two is; otherwise the face that stands further from level with the table,
+ * and between two that stand equally far, the one later on the sheet.
+ * `stepHinge` is the step's report of the crease, when a step turned it.
  */
 function hingeOfEdge(
   spatial: Pick<FoldSpatialScene, 'render' | 'face_ids' | 'model_to_kernel'>,
@@ -168,40 +215,65 @@ function hingeOfEdge(
     return !wa || !wb || !placeBefore(wb, wa);
   };
   const flapIsB = movedA !== movedB ? movedB : Math.abs(levelA - levelB) > LEVEL_TIE ? levelA > levelB : laterB();
-  const stayed = front(flapIsB ? faceA : faceB);
-  const flap = front(flapIsB ? faceB : faceA);
+  const [stayedFace, flapFace] = flapIsB ? [faceA, faceB] : [faceB, faceA];
+  const stayed = front(stayedFace);
+  const flap = front(flapFace);
   // The paper that stayed faces the eye with the side whose normal points at it.
   const side = stayed[2] >= 0 ? 1 : -1;
   const wasFlat = stepHinge !== null && Math.abs(Math.abs(stepHinge.from / ANGLE_UNITS) - 180) <= FLAT_DEGREES;
   const sign = wasFlat ? -side : side;
   const seen = normalize([flap[0] * sign, flap[1] * sign, flap[2] * sign]);
-  return seen ? { axis, seen } : null;
+  if (!seen) return null;
+  const plane = foldSpatialPlaneFrame(spatial, render.face_attr[stayedFace * FOLDED_3D_FACE_ATTR_STRIDE] ?? -1);
+  const raised = plane !== null && !isTablePlane(plane);
+  // On paper standing off the table the side read for `seen` came from a normal that may point
+  // across the table rather than up, so the eye looks from the side of that paper the flap lies on.
+  let lean = across(seen);
+  if (raised) {
+    const middle = faceMiddle(render, kernel, home, flapFace);
+    const toward = middle ? dot(stayed, [middle[0] - (a[0] + b[0]) / 2, middle[1] - (a[1] + b[1]) / 2, middle[2] - (a[2] + b[2]) / 2]) : 0;
+    lean = across(toward >= 0 ? stayed : [-stayed[0], -stayed[1], -stayed[2]]) ?? lean;
+  }
+  return { axis, seen, lean, raised };
 }
 
 /**
- * A state's default view (D9): a tilt of {@link FOLD_DEFAULT_TILT} about the
- * newest raised fold's hinge, so the eye moves round the hinge toward the
- * face of the flap you lifted. The hinge keeps its place and its direction
- * on screen: nothing spins in the plane. A pitch-only tilt would show a flap
- * on a vertical hinge edge on.
+ * A state's default view (D9, as the mockup's camera has it; owner,
+ * 2026-11-30): a turntable view ({@link FOLD_TURNTABLE}), so the paper that
+ * stayed lies on the table and up is up.
  *
- * Read with the mockup's camera: for a valley flap stood at 90° the model
- * tips toward the side the flap came from, so the eye looks over the paper
- * that stayed at the flap's face; a flap folded down (a mountain) is seen
- * from the side it came from, where no paper hides it.
+ * - **Height.** The eye is {@link FOLD_DEFAULT_ELEVATION} above the table,
+ *   looking down at it, so the paper that stayed reads as the table the flap
+ *   rises from; {@link FOLD_RAISED_ELEVATION} for a flap on paper that
+ *   stands off the table.
+ * - **Side.** The eye starts in front of the model (yaw 0: over the bottom
+ *   edge of the step's 2D picture, which comes nearest), and turns about the
+ *   table toward the way it should look from (`lean`), by at most
+ *   {@link FOLD_DEFAULT_LEAN}. A flap stood on a hinge
+ *   running toward the eye shows its face rather than its edge: one on the
+ *   left is seen from 30° right, one on the right from 30° left, as the
+ *   mockup has them. A flap at the back, whose face already looks at the eye,
+ *   is seen straight on. A flap folded down hangs below the table with its
+ *   lifted face looking away from the paper that stayed, so the eye leans to
+ *   that side, where no paper hides it.
  *
- * The top view when the state has no raised hinge to turn about.
+ * The top view when the state has no raised hinge to look at.
  */
-export function foldDefaultView(hinge: FoldRaisedHinge | null, tilt = FOLD_DEFAULT_TILT): FoldOrbitAngles {
-  if (!hinge) return { yaw: 0, pitch: 0, roll: 0 };
-  const up: Vec3 = [0, 0, 1];
-  let axis = hinge.axis;
-  // A hinge standing on the eye's line turns the eye about itself; tilt about the line across it instead.
-  if (Math.abs(dot(axis, up)) > 0.9) axis = normalize(cross(up, hinge.seen)) ?? [1, 0, 0];
-  // The eye is the orbit's inverse applied to the eye at rest: pick the way round that faces the seen side.
-  const eyeFor = (angle: number) => applyMat3(rotationAbout(axis, angle), up);
-  const angle = dot(eyeFor(tilt), hinge.seen) >= dot(eyeFor(-tilt), hinge.seen) ? tilt : -tilt;
-  return foldOrbitAnglesOf(transposeMat3(rotationAbout(axis, angle)));
+export function foldDefaultView(hinge: FoldRaisedHinge | null): FoldOrbitAngles {
+  if (!hinge) return { ...FOLD_TOP_VIEW };
+  const elevation = hinge.raised ? FOLD_RAISED_ELEVATION : FOLD_DEFAULT_ELEVATION;
+  return { yaw: leanYaw(hinge.lean), pitch: elevation - Math.PI / 2, roll: 0 };
+}
+
+/**
+ * The yaw within {@link FOLD_DEFAULT_LEAN} of the front whose eye looks most
+ * nearly from `lean`. The eye at yaw y looks from (sin y, −cos y) across the
+ * table, so the front is 0. A lean straight back is as far from either side,
+ * and keeps the front rather than the side a rounding would pick.
+ */
+function leanYaw(lean: Vec3 | null): number {
+  if (!lean || (Math.abs(lean[0]) < ACROSS_TIE && lean[1] > 0)) return 0;
+  return Math.max(-FOLD_DEFAULT_LEAN, Math.min(FOLD_DEFAULT_LEAN, Math.atan2(lean[0], -lean[1])));
 }
 
 /**
