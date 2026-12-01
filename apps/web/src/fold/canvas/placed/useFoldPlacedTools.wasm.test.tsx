@@ -5,6 +5,7 @@ import type { FoldOp, FoldPlainOp, SheetPoint } from '../../document/foldSequenc
 import type { FoldAnalysis, FoldEngineRefused } from '../../engine/foldEngineWire';
 import type { FoldStateCall, FoldSessionWorker } from '../../session/foldSession';
 import type { FoldSessionSurface } from '../../session/useFoldSession';
+import type { FoldStepBuild } from '../../tools/foldStepBuilder';
 import { FOLD_TOOL_INITIAL, type FoldToolState } from '../../tools/foldToolState';
 import { resolveFoldPick, type FoldMarkPoint, type FoldPick, type FoldPickIndex, type FoldSegmentPick } from '../foldPicking';
 import type { FoldCanvasInks } from '../useFoldCanvasInks';
@@ -24,7 +25,9 @@ import {
   type Raised,
 } from './foldPlacedPicks.fixtures';
 import { kernelToModel, type FoldOrbitAngles } from './foldPlacedCamera';
+import { foldPlacedLocatedLine, foldPlacedLocatedLines } from './foldPlacedOverlays';
 import { inPlaneFrame } from './foldPlaneScene';
+import type { Point } from '../../../lib/geometry';
 import { useFoldPlacedOverlays, type FoldPlacedOverlays } from './useFoldPlacedOverlays';
 import { useFoldPlacedTools, type FoldPlacedTools } from './useFoldPlacedTools';
 
@@ -97,6 +100,8 @@ interface HarnessInput {
   refused?: FoldEngineRefused | null;
   /** What the located fold moves, as the engine analysed it. */
   analysis?: FoldAnalysis | null;
+  /** The fold the tools located; unlocated when absent. */
+  build?: FoldStepBuild;
 }
 
 /** The hooks as `FoldCanvas` mounts them, what they answer handed out after each render. */
@@ -107,7 +112,7 @@ function Harness({ input, outRef }: { input: HarnessInput; outRef: MutableRefObj
     scene: input.view.placedScene ?? null,
     picks: tools.picks,
     plane: input.toolState.picks[0]?.placed?.plane ?? null,
-    preview: { build: { status: 'unlocated' }, refused: input.refused ?? null, analysis: input.analysis ?? null, section: null, tuck: null },
+    preview: { build: input.build ?? { status: 'unlocated' }, refused: input.refused ?? null, analysis: input.analysis ?? null, section: null, tuck: null },
     hoveredFlap: null,
     inks: INKS,
   });
@@ -387,5 +392,59 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     settle(r, lookingFrom([1, 0.4, 0.6]));
     await until(() => out.current!.tools.picking?.map !== map && out.current!.tools.picking, 'the turned frame');
     expect(out.current!.overlays.faceFills).toEqual(fills);
+  });
+
+  it('lays the located line on the paper as the frame drew it, face by face, where a spread moved it off the plane at rest', async () => {
+    const r = await raised([FOLD_UP], RAISE_STACK);
+    const asked: Asked = { marks: [], analyses: 0 };
+    const session = sessionOver(r, asked);
+    render({ session, view: viewOf(r), toolState: tools() });
+    // The paper drawn off the plane at rest, as a spread draws its layers: moved along the standing flap's normal.
+    const restMap = r.mapAt(r.defaultView);
+    const standing = planeOfPoint(restMap, [0.75, 0.75]);
+    const material = r.scene.spatial.render.material!;
+    const rest = r.built.mesh.positions;
+    const [p, q, s] = material.faces[restMap.planeFaces(standing)[0]!]!.slice(0, 3).map((v) => [rest[3 * v]!, rest[3 * v + 1]!, rest[3 * v + 2]!]);
+    const u = [q![0]! - p![0]!, q![1]! - p![1]!, q![2]! - p![2]!];
+    const v = [s![0]! - p![0]!, s![1]! - p![1]!, s![2]! - p![2]!];
+    const normal = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    const length = Math.hypot(...normal);
+    const shift = normal.map((n) => (0.12 * r.built.mesh.radius * n) / length);
+    const spread = { ...r.built.mesh, positions: Float32Array.from(rest, (value, i) => value + shift[i % 3]!) };
+    act(() => out.current?.tools.onSettled({ ...r.drawnAt(r.defaultView), mesh: spread, scene: r.scene, built: r.built }));
+    const map = (await until(() => out.current!.tools.picking, 'the picking')).map;
+    await until(() => out.current!.tools.picking?.index(standing), 'the standing plane');
+    const first = clickOn([0.9, 0.8]);
+    // A valley along x = 0.8 across the standing flap's two layers, located.
+    const op: FoldPlainOp = {
+      kind: 'valley',
+      line: { via: 'free', through: [[0.8, 0.5], [0.8, 1]] },
+      moving: [0.9, 0.75],
+      seed: { scope: 'all' },
+      landing: { kind: 'outer' },
+      on: [0.9, 0.75],
+    };
+    const analysed = r.e.calls.analyse(r.state, op);
+    if (analysed.status !== 'ok') throw new Error(`refused: ${JSON.stringify(analysed)}`);
+    const line = analysed.analysis.line;
+    const build: FoldStepBuild = { status: 'built', op, sceneLine: line, movingSign: 1, via: 'free', scope: 'all' };
+    render({ session, view: viewOf(r), toolState: tools([first]), analysis: analysed.analysis, build });
+    const index = out.current!.tools.toolView.index!;
+    const located = out.current!.overlays.located!;
+    // Face by face: a piece across each cell of the plane the line crosses, each where the frame drew its face.
+    expect(located).toEqual(foldPlacedLocatedLines(index, map, line));
+    expect(located.length).toBeGreaterThan(0);
+    // On the paper drawn there: under each piece's middle, the standing flap's paper, at the line's place on the sheet.
+    const middle = ([a, b]: readonly [Point, Point]): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    for (const piece of located) {
+      const paper = map.paperAt(middle(piece));
+      expect(paper?.plane).toBe(standing);
+      expect(paper!.sheet[0]).toBeCloseTo(0.8, 4);
+    }
+    // Across the plane at rest, the line would stand off that paper, by what the spread moved it.
+    const atRest = foldPlacedLocatedLine(index, line)!;
+    const away = (point: Point, [a, b]: readonly [Point, Point]) =>
+      Math.abs((b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)) / Math.hypot(b.x - a.x, b.y - a.y);
+    expect(Math.min(...located.map((piece) => away(middle(atRest), piece)))).toBeGreaterThan(0.01);
   });
 });
