@@ -11,6 +11,7 @@
 import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simulator';
 import { FOLDED_3D_EDGE_ATTR_STRIDE, FOLDED_3D_FACE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
 import type { Point } from '../../../lib/geometry';
+import { viewCubeSnapAt } from '../../../paper3d/orbit/viewCube/viewCubeTween';
 import type { FoldRigidMotion, FoldSpatialFoldReport, FoldSpatialScene } from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import {
@@ -20,7 +21,9 @@ import {
   dot,
   foldKernelFrame,
   foldOrbitAnglesOf,
+  foldOrbitAnglesOfView,
   foldOrbitRotation,
+  foldOrbitView,
   kernelDirectionToModel,
   kernelToModel,
   normalize,
@@ -256,6 +259,13 @@ function hingeOfEdge(
  *   is seen straight on. A flap folded down hangs below the table with its
  *   lifted face looking away from the paper that stayed, so the eye leans to
  *   that side, where no paper hides it.
+ * - **Behind.** A flap raised at the front ("fold the bottom edge up") lifts
+ *   its face toward the back, and from the front the eye would see only its
+ *   back, standing as a wall before the paper that stayed. Its eye is behind
+ *   the model instead (yaw π, turned by at most {@link FOLD_DEFAULT_LEAN}
+ *   toward the lean): over the paper that stayed, looking at the face the
+ *   flap lifted, as the mockup's eye is for its flaps. Straight sideways is
+ *   the front's.
  *
  * The top view when the state has no raised hinge to look at.
  */
@@ -266,14 +276,17 @@ export function foldDefaultView(hinge: FoldRaisedHinge | null): FoldOrbitAngles 
 }
 
 /**
- * The yaw within {@link FOLD_DEFAULT_LEAN} of the front whose eye looks most
- * nearly from `lean`. The eye at yaw y looks from (sin y, −cos y) across the
- * table, so the front is 0. A lean straight back is as far from either side,
- * and keeps the front rather than the side a rounding would pick.
+ * The yaw whose eye looks most nearly from `lean`, within
+ * {@link FOLD_DEFAULT_LEAN} of the front, or of the back where the lean looks
+ * back. The eye at yaw y looks from (sin y, −cos y) across the table, so the
+ * front is 0 and the back ±π; a lean with no part toward the back, straight
+ * sideways included, keeps the front.
  */
 function leanYaw(lean: Vec3 | null): number {
-  if (!lean || (Math.abs(lean[0]) < ACROSS_TIE && lean[1] > 0)) return 0;
-  return Math.max(-FOLD_DEFAULT_LEAN, Math.min(FOLD_DEFAULT_LEAN, Math.atan2(lean[0], -lean[1])));
+  if (!lean) return 0;
+  const toward = Math.atan2(lean[0], -lean[1]);
+  if (lean[1] <= ACROSS_TIE) return Math.max(-FOLD_DEFAULT_LEAN, Math.min(FOLD_DEFAULT_LEAN, toward));
+  return toward >= 0 ? Math.max(toward, Math.PI - FOLD_DEFAULT_LEAN) : Math.min(toward, FOLD_DEFAULT_LEAN - Math.PI);
 }
 
 /**
@@ -438,6 +451,19 @@ export function foldFollowingOrbit(
  */
 export function foldPictureKeptOrbit(last: FoldOrbitAngles, lastHome: Mat3, nextHome: Mat3): FoldOrbitAngles {
   return foldOrbitAnglesOf(multiplyMat3(multiplyMat3(foldOrbitRotation(last), lastHome), transposeMat3(nextHome)));
+}
+
+/**
+ * The orbit a fraction `progress` of the way from `from` to `to` (both under
+ * the same home camera) as the view cube snaps on the turntable
+ * (`viewCubeSnapAt`, `FOLD_TURNTABLE`): yaw and roll each eased the
+ * short way round, pitch the direct way, so the eye never goes over a pole.
+ * From the Bottom view back to the top view it passes the horizon, where the
+ * short way round, a tie at a half turn, would swing it over the far side
+ * upside down. How the camera turns into 3D and back. Exactly `to` at the end.
+ */
+export function foldSnapAt(from: FoldOrbitAngles, to: FoldOrbitAngles, progress: number): FoldOrbitAngles {
+  return foldOrbitAnglesOfView(viewCubeSnapAt(foldOrbitView(from, IDENTITY), foldOrbitView(to, IDENTITY), progress, { turntable: true }));
 }
 
 /**

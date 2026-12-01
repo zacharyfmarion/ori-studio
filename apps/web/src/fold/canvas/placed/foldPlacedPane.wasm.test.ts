@@ -62,6 +62,16 @@ const CORNER: FoldPlainOp = {
 };
 /** The book's left half raised instead. */
 const LEFT: FoldPlainOp = { ...BOOK, moving: [0.25, 0.5], angle: 90, on: [0.25, 0.5] };
+/** "Fold the bottom edge up", short of flat: the bottom half raised on the horizontal midline, a flap at the front. */
+const BOTTOM_UP: FoldPlainOp = {
+  ...BOOK,
+  line: { via: 'free', through: [[0, 0.5], [1, 0.5]] },
+  moving: [0.5, 0.25],
+  angle: 84,
+  on: [0.5, 0.25],
+};
+/** The top half raised instead: a flap at the back. */
+const TOP_UP: FoldPlainOp = { ...BOTTOM_UP, moving: [0.5, 0.75], on: [0.5, 0.75] };
 /** On the standing right half, its outer eighth folded toward the base: the mockup's edge strip. */
 const STRIP: FoldPlainOp = {
   ...BOOK,
@@ -192,6 +202,33 @@ describe.skipIf(!available)('the 3D layer on real 3D states', () => {
     expect(Math.sign(foldEyeDirection(backView)[0])).toBe(Math.sign(flapBack[0]));
     expect(backView.pitch).toBeCloseTo((-40 * Math.PI) / 180, 9);
     expect(backView.roll).toBe(0);
+  });
+
+  it('sees a flap raised at the front from behind, over the paper that stayed, and one raised at the back from the front', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE)).state;
+    const raised = landed(calls.step(sheet, BOTTOM_UP));
+    const scene = placedScene(calls, raised.state);
+    const home = foldHomeRotation(scene.view);
+    const hinge = foldRaisedHinge(scene.spatial, home, raised.spatial ?? null);
+    expect(hinge).not.toBeNull();
+    if (!hinge) return;
+    // The crease runs along x; the face that was up now looks back, at the half that stayed (+y).
+    expect(Math.abs(hinge.axis[0])).toBeCloseTo(1, 9);
+    expect(hinge.seen[1]).toBeCloseTo(Math.sin((84 * Math.PI) / 180), 9);
+    const view = foldDefaultView(hinge);
+    expect(Math.abs(view.yaw)).toBeCloseTo(Math.PI, 9);
+    expect(view.pitch).toBeCloseTo((-40 * Math.PI) / 180, 9);
+    expect(view.roll).toBe(0);
+    // The eye is above the half that stayed and looks at the face the flap lifted, not at its back.
+    const eye = foldEyeDirection(view);
+    expect(eye[1]).toBeGreaterThan(0.6);
+    expect(eye[0] * hinge.seen[0] + eye[1] * hinge.seen[1] + eye[2] * hinge.seen[2]).toBeGreaterThan(0.5);
+    // The top half raised is a flap at the back, its lifted face looking at the front: seen from the front.
+    const top = placedScene(calls, landed(calls.step(sheet, TOP_UP)).state);
+    const backView = foldDefaultView(foldRaisedHinge(top.spatial, foldHomeRotation(top.view), null));
+    expect(backView.yaw).toBeCloseTo(0, 9);
+    expect(backView.pitch).toBeCloseTo((-40 * Math.PI) / 180, 9);
   });
 
   it('looks lower, from the flap’s side of the paper it stands on, at a strip raised from a standing flap', async () => {
