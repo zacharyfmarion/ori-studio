@@ -23,9 +23,9 @@ import {
   type FoldStateSummary,
 } from '../engine/foldEngineWire';
 import type { FoldRigidMotion, FoldSpatialFoldReport } from '../engine/foldEngineSpatialWire';
-import { FOLD_PLACED_UNLATCHED, foldPathHoldsAngle, foldPlacedLatch, foldShowsPlaced } from './placed/foldShownPlaced';
+import { foldPathHoldsAngle, foldShowsPlaced } from './placed/foldShownPlaced';
 import type { FoldStateCall } from '../session/foldSession';
-import type { FoldSessionNode } from '../session/foldSessionState';
+import { sameFoldState, type FoldSessionNode } from '../session/foldSessionState';
 import { FOLD_SCENE_QUERY, foldLandmarksQuery } from '../session/foldStateQueries';
 import { useFoldStateQuery, useFoldCursor, useFoldSessionState } from '../session/useFoldSession';
 import { type FoldMarkPoint, type FoldPickIndex } from './foldPicking';
@@ -80,9 +80,9 @@ export interface FoldStateView {
   picking?: FoldPickPreparation | null;
   pickingStatus?: 'idle' | 'preparing' | 'ready' | 'error';
   /**
-   * Whether the folded pane is 3D (`foldShowsPlaced`, the one predicate,
-   * with its latch): the state shown is 3D, or, while it loads, its path
-   * holds an angled op, or a tool's preview went 3D and is still in hand.
+   * Whether the folded pane is 3D (`foldShowsPlaced`, the one predicate):
+   * the state shown is 3D, or, while it loads, its path holds an angled op.
+   * Nothing holds it 3D past that: a sequence tool's flat preview is flat.
    */
   placed?: boolean;
   /** The 3D state's scene the pane draws while it is 3D: kept while the next one loads, as `scene` is. */
@@ -137,9 +137,6 @@ export function foldMarksAt(sequence: FoldSequenceDocument | null, cursorId: str
 /** Whether the step on screen will have a picture once it loads: it is landing, or landed. */
 const loading = (cursor: FoldSessionNode) => cursor.status !== 'broken' && cursor.status !== 'locked';
 
-/** A landed preview's summary is all the predicate asks of it: it has no path to read. */
-const NOT_LANDING = { holdsAngle: false, landing: false } as const;
-
 /**
  * The picture to show: the step on screen's own once it is in; while it
  * loads, the last one shown. Kept in state so it outlives the render that
@@ -166,7 +163,15 @@ export function useFoldStateView(): FoldStateView {
   const tool = useFoldTools((state) => state.tool);
   const pending = useFoldSessionState((s) => s.pending);
   const showsLanding = isSequenceTool(tool) || tool === 'collapse';
-  const returned = showsLanding && pending.status === 'landed' && pending.request.op.kind === tool ? pending : null;
+  const landedReturn = showsLanding && pending.status === 'landed' && pending.request.op.kind === tool ? pending : null;
+  // While the tool's next preview is on its way from the same step, the one it last landed stays on show: the pane
+  // does not turn to the step on screen and back (3D, then flat again) between two flat targets. Only from one
+  // preview to the next: once the tool lets go, or a preview is refused, nothing is kept.
+  const nextReturn = showsLanding && pending.status === 'working' && pending.request.op.kind === tool ? pending : null;
+  const [lastReturn, setLastReturn] = useState(landedReturn);
+  if (landedReturn && landedReturn !== lastReturn) setLastReturn(landedReturn);
+  else if (!landedReturn && !nextReturn && lastReturn) setLastReturn(null);
+  const returned = landedReturn ?? (nextReturn && lastReturn && sameFoldState(lastReturn.parent, nextReturn.parent) ? lastReturn : null);
   const marks = useMemo(() => foldMarksAt(sequence, cursorId), [sequence, cursorId]);
   const candidatePoints = useMemo(() => foldMarkPoints(marks), [marks]);
   // View-only sequence edits recreate the marks array. Picking is keyed by
@@ -217,15 +222,8 @@ export function useFoldStateView(): FoldStateView {
     [sequence, cursorId]
   );
   const landing = loading(cursor);
-  const shownPlaced = foldShowsPlaced(returned?.summary ?? cursor.summary, { holdsAngle: pathHoldsAngle, landing });
-  // A preview that went 3D stays 3D until the tool commits or is cancelled: the
-  // tool in hand, from the step on screen, while it has a step in flight. Only
-  // the landed preview sets it, never the step on screen it is folded from.
-  const [latch, setLatch] = useState(FOLD_PLACED_UNLATCHED);
-  const previewing = pending.status === 'idle' ? null : `${cursorId ?? ''}|${tool}`;
-  const latched = foldPlacedLatch(latch, returned !== null && foldShowsPlaced(returned.summary, NOT_LANDING), previewing);
-  if (latched.latch !== latch) setLatch(latched.latch);
-  const placed = shownPlaced || latched.held;
+  // Exactly while the state shown is 3D: a sequence tool's flat preview from a 3D step shows flat.
+  const placed = foldShowsPlaced(returned?.summary ?? cursor.summary, { holdsAngle: pathHoldsAngle, landing });
   const placedScene = useKept(picture && isPlacedFoldScene(picture.scene) ? picture.scene : null, placed);
   const shown = useMemo<FoldShownStep>(
     () => ({

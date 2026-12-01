@@ -581,6 +581,17 @@ describe('SliderRow', () => {
       expect(readout()?.textContent).toBe('90°');
     });
 
+    it('lays out only a row whose readout opens an exact field for its slider: its own root class on the row', () => {
+      const view = render(angleRow({ onCommit: vi.fn() }));
+      const row = () => view.querySelector('[data-field-row]');
+      const exact = row()?.classList.length ?? 0;
+      // Every other slider row keeps the row's own grid: no class of the slider's on it.
+      rerender(<SliderRow label="Opacity" min={0} max={100} value={50} onChange={() => {}} />);
+      expect(row()?.classList.length).toBe(exact - 1);
+      rerender(<SliderRow label="Fold angle" min={0} max={180} value={90} detents={[{ value: 90 }]} onCommit={vi.fn()} />);
+      expect(row()?.classList.length).toBe(exact - 1);
+    });
+
     it('keeps today\'s markup for a row with none of them', () => {
       const view = render(<SliderRow label="Opacity" min={0} max={100} value={50} onChange={() => {}} />);
       expect(view.querySelector('[data-slider-rail]')).toBeNull();

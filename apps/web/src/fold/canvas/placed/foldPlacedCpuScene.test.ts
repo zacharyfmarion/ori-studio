@@ -12,6 +12,7 @@ import { folded3dPaperScene } from '../../../paper3d/folded3dScene';
 import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import {
   FOLD_KERNEL_TOLERANCES,
+  foldPlacedCpuCuts,
   foldPlacedCpuFaceInks,
   foldPlacedCpuScene,
   foldUserPointOf,
@@ -126,6 +127,50 @@ describe('foldPlacedCpuFaceInks', () => {
   it('lays none with no fills', () => {
     expect(foldPlacedCpuFaceInks(null, mesh)).toBeUndefined();
     expect(foldPlacedCpuFaceInks([], mesh)).toBeUndefined();
+    expect(foldPlacedCpuCuts(null, mesh)).toBeNull();
+  });
+
+  it('cuts the picture where a clipped fill reaches, and inks that side with the clip’s composite, as the GPU’s clipped tint does', () => {
+    const byFaces = mesh.spatial!.planes.map((p) => p.faces).sort((a, b) => b.length - a.length);
+    const plane = byFaces[0]!;
+    const other = byFaces[1]!;
+    // A cut across the plane's paper: through the middle of its corners, along the axis they spread most on.
+    const corners = plane.flatMap((face) => {
+      const range = mesh.spatial!.ranges[face]!;
+      const ids = Array.from(mesh.topology.faceIndices.subarray(range.faceIndexStart, range.faceIndexStart + range.faceIndexCount));
+      return ids.map((v) => [mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!]);
+    });
+    const spreadOn = (axis: number) => Math.max(...corners.map((p) => p[axis]!)) - Math.min(...corners.map((p) => p[axis]!));
+    const axis = [0, 1, 2].reduce((best, a) => (spreadOn(a) > spreadOn(best) ? a : best), 0);
+    const middle = (Math.max(...corners.map((p) => p[axis]!)) + Math.min(...corners.map((p) => p[axis]!))) / 2;
+    const clip: readonly [number, number, number, number] = [axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0, -middle];
+    const fills: SpatialFaceFills = [
+      { faces: other, color: [0.1, 0.2, 0.3], mix: 0.35 },
+      { faces: plane, color: [0, 0, 1], mix: 0.3, clip },
+    ];
+    const inks = foldPlacedCpuFaceInks(fills, mesh)!;
+    // The plane's faces: nothing over the whole of them, the clip's tint on its side; the other plane's dimmed whole.
+    const near = (got: readonly number[] | undefined, want: readonly number[]) => want.forEach((value, k) => expect(got?.[k]).toBeCloseTo(value, 12));
+    for (const face of plane) {
+      expect(inks.get(face)!.tint).toBeUndefined();
+      near(inks.get(face)!.clipTint, [0, 0, 1, 0.3]);
+    }
+    for (const face of other) {
+      expect(inks.get(face)!.clipTint).toBeUndefined();
+      near(inks.get(face)!.tint, [0.1, 0.2, 0.3, 0.35]);
+    }
+    // The picture is cut at the clip's plane, on its faces only.
+    const cuts = foldPlacedCpuCuts(fills, mesh)!;
+    for (const face of plane) expect(cuts[face]).toEqual(clip);
+    for (const face of other) expect(cuts[face]).toBeUndefined();
+    expect(foldPlacedCpuCuts([fills[0]!], mesh)).toBeNull();
+    const camera = cameraUniforms({ yaw: 0.6, pitch: -0.5, roll: 0.2, zoom: 1.3 }, mesh.center, mesh.radius, 800, 600);
+    const scene = foldPlacedCpuScene(mesh, render, camera, USER_VIEW, DEFAULT_PAPER_STYLE, { rest: mesh.positions, planes: cuts });
+    const clippedFaces = new Set(scene.items.flatMap((item) => (item.kind === 'face' && item.clipped ? [item.face] : [])));
+    expect(clippedFaces.size).toBeGreaterThan(0);
+    for (const face of clippedFaces) expect(plane).toContain(face);
+    // Pieces of the plane's faces are left on the other side too: the cut is through the paper, not around it.
+    expect(scene.items.some((item) => item.kind === 'face' && !item.clipped && plane.includes(item.face))).toBe(true);
   });
 
   it('lays the fills on a skins mesh’s picture by the kernel faces its pieces name, as the GPU tints its skins', () => {
@@ -167,5 +212,15 @@ describe('sameFoldPlacedCpuPicture', () => {
     expect(sameFoldPlacedCpuPicture(inputs, { ...inputs, style: { ...DEFAULT_PAPER_STYLE } })).toBe(false);
     expect(sameFoldPlacedCpuPicture(inputs, { ...inputs, pivotAt: [1, 2] })).toBe(false);
     expect(sameFoldPlacedCpuPicture({ ...inputs, pivotAt: [1, 2] }, { ...inputs, pivotAt: [1, 2] })).toBe(true);
+  });
+
+  it('is another picture when a clipped fill cuts its faces elsewhere, and the same one for the same cuts made afresh', () => {
+    const cut = (w: number) => [undefined, [1, 0, 0, w] as const, [1, 0, 0, w] as const];
+    const withCuts = { ...inputs, cuts: cut(0.25) };
+    // The same planes in new arrays (a tint's colour changed, the flap under the pointer): no new picture.
+    expect(sameFoldPlacedCpuPicture(withCuts, { ...inputs, cuts: cut(0.25) })).toBe(true);
+    expect(sameFoldPlacedCpuPicture(withCuts, { ...inputs, cuts: cut(0.3) })).toBe(false);
+    expect(sameFoldPlacedCpuPicture(withCuts, inputs)).toBe(false);
+    expect(sameFoldPlacedCpuPicture(inputs, { ...inputs, cuts: null })).toBe(true);
   });
 });

@@ -56,6 +56,7 @@ import {
   type Vec3,
 } from './foldPlacedCamera';
 import {
+  foldPlacedCpuCuts,
   foldPlacedCpuScene,
   foldUserPointOf,
   sameFoldPlacedCpuPicture,
@@ -116,7 +117,12 @@ export interface FoldPlacedLayer {
   cpu: FoldPlacedCpuPicture;
   /** The runtime could not load the mesh (no GPU there after all): the `cpu` drawer takes over. Stable. */
   failed: () => void;
-  /** Colour laid over chosen faces of the mesh (`setFaceFills`): paper of other planes than the picks' dimmed. */
+  /**
+   * Colour laid over chosen faces of the mesh (`setFaceFills`; on the `cpu`
+   * drawer the painter's per-face inks, its picture cut where a fill is
+   * clipped): the tool's tint, paper of other planes than the picks' dimmed,
+   * refused ink. Kept while the camera turns, so it turns with the model.
+   */
   fills: SpatialFaceFills | null;
 }
 
@@ -162,7 +168,8 @@ export interface FoldPlacedPane {
   orbiting: boolean;
   /**
    * The camera has turned past the frame the picks were last placed at (a
-   * tween, a view verb): the pane's overlays hide until it settles there.
+   * tween, a view verb), or is turning the flat picture back to the top view:
+   * the pane's overlays hide until it settles there.
    */
   turning: boolean;
   /** The settled frame on screen, while a 3D state is drawn; null otherwise. */
@@ -488,6 +495,8 @@ export function useFoldPlacedPane(options: {
   /** When the last main-thread picture was built, and the one deferred to the next animation frame. */
   const cpuBuiltAtRef = useRef(-Infinity);
   const cpuDeferredRef = useRef<number | null>(null);
+  /** The planes the main-thread picture cuts its faces at for the layer's clipped fills (`foldPlacedCpuCuts`). */
+  const cpuCutsRef = useRef<FoldPlacedCpuInputs['cuts']>(null);
   /** The newest `push`, for a deferred build to draw at the camera the pane has by then. */
   const pushRef = useRef<() => void>(() => undefined);
   /**
@@ -510,7 +519,9 @@ export function useFoldPlacedPane(options: {
       const camera = foldPlacedCameraUniforms(request, posed);
       drawnRef.current = camera;
       const pivotAt = pivotAtRef.current ? foldUserPointOf(frame.userView, pivotAtRef.current) : null;
-      const inputs: FoldPlacedCpuInputs = { mesh, amount, orbit: orbitView, style: shownStyle, pivotAt };
+      // Faces a clipped fill reaches are cut where the GPU cuts them, at rest: the tint is on the picture at every orbit.
+      const cuts = cpuCutsRef.current ?? null;
+      const inputs: FoldPlacedCpuInputs = { mesh, amount, orbit: orbitView, style: shownStyle, pivotAt, cuts };
       if (cpuDeferredRef.current !== null || sameFoldPlacedCpuPicture(cpuRef.current?.inputs ?? null, inputs)) return;
       if (performance.now() - cpuBuiltAtRef.current < FOLD_CPU_FRAME_MS) {
         cpuDeferredRef.current = requestAnimationFrame(() => {
@@ -523,7 +534,7 @@ export function useFoldPlacedPane(options: {
       }
       let scene: PaperScene | null = null;
       try {
-        scene = foldPlacedCpuScene(posed, render, camera, frame.userView, shownStyle);
+        scene = foldPlacedCpuScene(posed, render, camera, frame.userView, shownStyle, cuts ? { rest: mesh.positions, planes: cuts } : null);
       } catch {
         // A scene the vector path cannot build: nothing drawn, and the pane says so, rather than a broken pane.
       }
@@ -972,8 +983,18 @@ export function useFoldPlacedPane(options: {
   const mesh = drawn3d ? spread.mesh : keptMesh;
   const failed = useCallback(() => setGpuFailed(true), []);
   // Fills name the faces of the state they were made for: none over another state's mesh. The spread mesh
-  // is the state's own faces, vertex for vertex (`spatialBaseMesh`), so they hold over it too.
+  // is the state's own faces, vertex for vertex (`spatialBaseMesh`), so they hold over it too. Kept while the
+  // camera turns: they are on the mesh, and turn with it.
   const fills = drawn3d && settled?.built === built ? faceFills : null;
+  // The main-thread picture cuts the faces a clipped fill reaches where it reaches them: a new cut is a new picture.
+  const cpuCuts = useMemo(() => (drawer === 'cpu' && mesh ? foldPlacedCpuCuts(fills, mesh) : null), [drawer, mesh, fills]);
+  useLayoutEffect(() => {
+    cpuCutsRef.current = cpuCuts;
+  });
+  // Drawn at the camera the pane has: rebuilt only when the planes moved (`sameFoldPlacedCpuPicture`), not a colour.
+  useEffect(() => {
+    push();
+  }, [cpuCuts, push]);
   const layer = useMemo<FoldPlacedLayer | null>(
     () => (mesh ? { canvasRef: bitmapRef, onFrame, mesh, settings, paint, attach, drawer, cpu, failed, fills } : null),
     [mesh, onFrame, settings, paint, attach, drawer, cpu, failed, fills]
@@ -1007,7 +1028,8 @@ export function useFoldPlacedPane(options: {
     picture,
     settle,
     orbiting,
-    turning: drawn3d && turning,
+    // Back to 2D, the flat picture turns to the top view: a layer drawn in its frame would sit where it is going.
+    turning: (drawn3d && turning) || phase === 'leaving',
     settled: drawn3d && settled?.built === built ? settled : null,
     cube: viewing3d && !phone ? orbit.cube : null,
     verbs,

@@ -638,6 +638,8 @@ uniform int u_textureDim;
 ${VIEW_GLSL}
 out vec3 v_view;
 out float v_strain;
+// The point at rest, before the displacement: what a draw's tint clip is tested against.
+out vec3 v_rest;
 
 vec3 fetchPosition(int index){
   ivec2 texel = ivec2(index % u_textureDim, index / u_textureDim);
@@ -649,6 +651,7 @@ void main(){
   // velocityCalc stores this node's mean axial strain in the velocity alpha, the
   // same channel upstream reads back for its strain visualization.
   v_strain = texelFetch(u_lastVelocity, texel, 0).w;
+  v_rest = texelFetch(u_originalPosition, texel, 0).xyz;
   vec3 view = toView(fetchPosition(gl_VertexID));
   v_view = view;
   gl_Position = vec4(toNdc(view), toNdcDepth(view.z), 1.0);
@@ -663,10 +666,11 @@ void main(){
   }
 }`;
 
-const FACE_FRAG = `#version 300 es
+export const FACE_FRAG = `#version 300 es
 precision highp float;
 in vec3 v_view;
 in float v_strain;
+in vec3 v_rest;
 uniform vec3 u_frontColor;
 uniform vec3 u_backColor;
 uniform vec3 u_lightDir;
@@ -677,6 +681,11 @@ uniform float u_strainClip;
 // A highlight pass redraws chosen triangles mixed toward a tint; 0 elsewhere.
 uniform vec3 u_tintColor;
 uniform float u_tintMix;
+// A draw's clipped tint: where dot(plane.xyz, rest) + plane.w > 0, the paper
+// takes u_clipTint (rgb, mix) in place of the tint above; off while u_clipOn is 0.
+uniform float u_clipOn;
+uniform vec4 u_clipPlane;
+uniform vec4 u_clipTint;
 out vec4 fragColor;
 
 // Upstream colours strain with THREE.Color.setHSL(hue, 1, 0.5), so match that
@@ -705,7 +714,9 @@ void main(){
     float shade = u_lighting > 0.5 ? shadeFor(normal, u_lightDir) : 1.0;
     color = base*shade;
   }
-  fragColor = vec4(mix(color, u_tintColor, u_tintMix), u_alpha);
+  vec4 tint = vec4(u_tintColor, u_tintMix);
+  if (u_clipOn > 0.5 && dot(u_clipPlane.xyz, v_rest) + u_clipPlane.w > 0.0) tint = u_clipTint;
+  fragColor = vec4(mix(color, tint.rgb, tint.a), u_alpha);
 }`;
 
 // Creases are drawn as screen-space quads, not GL LINES: native line width is
@@ -988,6 +999,18 @@ export interface MeshDrawOptions {
    * tinted.
    */
   tint?: readonly [number, number, number, number];
+  /**
+   * A tint for part of this draw's faces: where a point of the paper at rest
+   * (its `originalPosition`, before any displacement) lies on the positive
+   * side of `plane` — `[nx, ny, nz, w]`, `nx·x + ny·y + nz·z + w > 0` — the
+   * paper takes `tint` in place of {@link tint}. A fold's moving side, cut
+   * at the fold line across faces it crosses. Tested at rest, so a face keeps
+   * its cut wherever a displacement (a layer spread) moves it.
+   */
+  tintClip?: {
+    plane: readonly [number, number, number, number];
+    tint: readonly [number, number, number, number];
+  };
 }
 
 /**
@@ -1062,6 +1085,8 @@ export class MeshRenderer {
    * tinted one only when it differs from the draw before it.
    */
   private loadedTint: readonly [number, number, number, number] | null = null;
+  /** The clipped tint the face program holds now (`u_clipOn` on), or null while it holds none. */
+  private loadedClip: NonNullable<MeshDrawOptions['tintClip']> | null = null;
   /** Scoped to one synchronous frame; nothing survives another context user. */
   private drawBatch: {
     bound?: 'face' | 'edge';
@@ -1271,9 +1296,12 @@ export class MeshRenderer {
         );
         this.setFloat(this.faceProgram, this.faceUniforms, 'u_tintMix', 0);
         this.loadedTint = null;
+        this.setFloat(this.faceProgram, this.faceUniforms, 'u_clipOn', 0);
+        this.loadedClip = null;
         if (batch) batch.face = { camera, settings };
       }
       this.loadTint(options.tint && options.tint[3] > 0 ? options.tint : null);
+      this.loadClip(options.tintClip ?? null);
 
       const first = clampRange(options.faceRange?.start ?? 0, this.faceCount);
       const count = clampRange(
@@ -1308,6 +1336,9 @@ export class MeshRenderer {
         );
         // Not a tint any draw asked for, so the next tinted draw always uploads.
         this.loadedTint = HIGHLIGHT_TINT_LOADED;
+        // The highlight is the whole triangle's: no clip.
+        this.setFloat(this.faceProgram, this.faceUniforms, 'u_clipOn', 0);
+        this.loadedClip = null;
         gl.drawElements(gl.TRIANGLES, this.highlightCount, gl.UNSIGNED_INT, 0);
       }
     }
@@ -1479,6 +1510,28 @@ export class MeshRenderer {
     this.setFloat(this.faceProgram, this.faceUniforms, 'u_tintMix', tint ? tint[3] : 0);
     // A copy, so a caller reusing its array cannot make a stale upload look current.
     this.loadedTint = tint ? [tint[0], tint[1], tint[2], tint[3]] : null;
+  }
+
+  /** Put `clip` in the face program's clip uniforms, unless they hold it already; null turns it off. */
+  private loadClip(clip: NonNullable<MeshDrawOptions['tintClip']> | null): void {
+    const loaded = this.loadedClip;
+    if (!clip && !loaded) return;
+    if (
+      clip &&
+      loaded &&
+      clip.plane.every((value, i) => value === loaded.plane[i]) &&
+      clip.tint.every((value, i) => value === loaded.tint[i])
+    ) {
+      return;
+    }
+    const gl = this.gl;
+    if (clip) {
+      gl.uniform4f(this.location(this.faceProgram, this.faceUniforms, 'u_clipPlane'), clip.plane[0], clip.plane[1], clip.plane[2], clip.plane[3]);
+      gl.uniform4f(this.location(this.faceProgram, this.faceUniforms, 'u_clipTint'), clip.tint[0], clip.tint[1], clip.tint[2], clip.tint[3]);
+    }
+    this.setFloat(this.faceProgram, this.faceUniforms, 'u_clipOn', clip ? 1 : 0);
+    // A copy, as the tint's is.
+    this.loadedClip = clip ? { plane: [...clip.plane] as [number, number, number, number], tint: [...clip.tint] as [number, number, number, number] } : null;
   }
 
   private setDash(dash: CreaseDash | undefined, scale: number): void {

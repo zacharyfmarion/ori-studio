@@ -37,6 +37,7 @@ import { StackHitIndex, type StackHitCell } from '../../cp-workspace/picking/sta
 import type { Point } from '../../lib/geometry';
 import type { FoldPaperSide, FoldRef, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldIsometry, FoldLandmarks, FoldPointSource, FoldScene, FoldSegmentLandmark } from '../engine/foldEngineWire';
+import type { FoldPlaneFrame } from '../engine/foldEngineSpatialWire';
 import { applyIsometry, insideConvex, invertIsometry, toPair, toPoint } from './foldCanvasGeometry';
 import type { FoldStepSnap } from '../tools/foldToolRegistry';
 import type { FoldPaneSpreadMap } from './foldPaneSpreadMap';
@@ -265,6 +266,8 @@ export interface FoldPickIndex {
 /** The plane a 3D state's pick index reads. */
 export interface FoldPickIndexPlane {
   plane: number;
+  /** The plane's frame in the model (Fold's, as its landmarks give it): the index's scene frame, which a 3D analysis's line is in. */
+  frame: FoldPlaneFrame;
   /** Where the folded pane draws a point of the plane's frame (the index's scene frame); null behind the eye. */
   toPane: (point: Point) => Point | null;
 }

@@ -89,6 +89,14 @@ export interface PaperFaceItem {
   hidden: boolean;
   /** See {@link PaperLineItem.group}. */
   group?: string;
+  /**
+   * The piece lies where its face's clip reaches: on the positive side of
+   * the plane a producer was asked to cut that face at, as the face shader's
+   * clipped tint cuts it (a fold's moving side, cut at the fold line). A
+   * painter's per-face ink may tint it apart from the rest of its face.
+   * Absent on every other piece, and on every scene a file holds.
+   */
+  clipped?: boolean;
 }
 
 export interface PaperLineItem {

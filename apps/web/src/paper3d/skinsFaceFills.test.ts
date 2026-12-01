@@ -8,7 +8,7 @@ import { folded3dMesh, type Folded3dMesh } from './folded3dMesh';
 import { folded3dMeshPayload } from './folded3dWindow';
 import { folded3dDrawPasses, FoldedMeshSource } from './foldedMeshSource';
 import { skinsFaceCount, skinsTintRuns, tintedDrawPasses } from './skinsFaceFills';
-import { resolveSpatialFaceTints, type SpatialFaceFills, type SpatialFaceTint } from './spatialFaceFills';
+import { resolveSpatialFaceClips, resolveSpatialFaceTints, type SpatialFaceFills, type SpatialFaceTint } from './spatialFaceFills';
 
 /**
  * Per-face fills on the skins mesh, the fallback a state the material path
@@ -250,6 +250,33 @@ describe('fills on the skins fallback', () => {
       expect(frameOf(source, camera, OPAQUE).length).toBeLessThan(draws.length);
     });
   }
+
+  it('cuts a fold’s moving faces at its line, as the material mesh does: their draws carry the clip, the rest none', () => {
+    const { model, mesh } = skinsOf('box_90');
+    const { payload } = folded3dMeshPayload(mesh);
+    const source = FoldedMeshSource.create({} as OffscreenCanvas, payload)!;
+    const want = facePerIndex(mesh);
+    const camera = cameraUniforms(VIEWS[0]!, [0, 0, 0], mesh.radius, 64, 64);
+    const shown = [...new Set(paintedBy(frameOf(source, camera, OPAQUE)).indices.map(({ index }) => want[index]!))];
+    const moving = shown.slice(0, 2);
+    expect(moving.length).toBe(2);
+    const fills: SpatialFaceFills = [
+      { faces: Array.from({ length: model.face_count }, (_, f) => f), color: [0.2, 0.2, 0.2], mix: 0.18 },
+      { faces: moving, color: [0.33, 0.69, 0.64], mix: 0.3, clip: [0, 0, 1, 0] },
+    ];
+    const clips = resolveSpatialFaceClips(fills, skinsFaceCount(mesh.slots.face))!;
+    source.setFaceFills(fills);
+    const draws = frameOf(source, camera, OPAQUE);
+    const clipOf = new Map<number, MeshDrawOptions['tintClip']>();
+    for (const { settings, options } of draws) {
+      if (!settings.showFaces) continue;
+      const { start, count } = options.faceRange ?? { start: 0, count: 0 };
+      for (let i = start; i < start + count; i += 1) clipOf.set(i, options.tintClip);
+    }
+    for (const [index, clip] of clipOf) expect(clip).toEqual(clips[want[index]!]);
+    expect([...clipOf].filter(([, clip]) => clip).map(([index]) => want[index]!).every((face) => moving.includes(face))).toBe(true);
+    expect([...clipOf.values()].some(Boolean)).toBe(true);
+  });
 
   it('leaves a wireframe as it was, since it paints no paper', () => {
     const { mesh } = skinsOf('box_90');
