@@ -96,9 +96,11 @@ import { beginStepSolutionStep, dropStepSolutionCursor } from './stepSolutionCur
 import { sheetOrigin, stepOwnHold } from './stepHold';
 import {
   APPLY_LAYER_ORDER_LABEL,
+  applyHeldToStep,
   flatPoseOf,
   sayStepFoldsIn3d,
   stepLayerOrderGuard,
+  stepLayerOrderHold,
   stepLayerOrderRequest,
   stepTurnedRender,
   stillOpenedOn,
@@ -107,6 +109,7 @@ import {
   type FlatRender,
   type StepLayerOrderGuard,
   type StepLayerOrderOpening,
+  type StepLayerOrderOptions,
 } from './stepLayerOrderActions';
 
 /** The undo step a pose makes. */
@@ -418,9 +421,17 @@ export interface PoseController {
    * nothing, and so does an Apply onto a step or pattern
    * that changed while it was open. `surface` is who asked, for the dialog's
    * events: `pose`, Pose's own Edit order…; `diagram_step`, the Step pane's
-   * Edit… or Review… on the step open here. Whether it applied an order.
+   * Edit… or Review… on the step open here. The request offers the Hold
+   * still pin, pressed with `armHold` (the Held face row's Pick); an Apply
+   * after it moved ends the preview and holds the face picked for this step
+   * alone, as a capture outside Pose (`applyHeldToStep`), on whose new hold
+   * Pose folds from then on. Whether it applied an order.
    */
-  editLayerOrder: (via?: DiagramStepLayerOrderVia, surface?: PoseLayerOrderSurface) => Promise<boolean>;
+  editLayerOrder: (
+    via?: DiagramStepLayerOrderVia,
+    surface?: PoseLayerOrderSurface,
+    options?: StepLayerOrderOptions
+  ) => Promise<boolean>;
   /**
    * An undo or redo: stop what is still folding for a source the step no
    * longer has, and let go of a held fold in a layer order the step's record
@@ -795,7 +806,8 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
 
   const editLayerOrder = async (
     via: DiagramStepLayerOrderVia = 'edit',
-    surface: PoseLayerOrderSurface = 'pose'
+    surface: PoseLayerOrderSurface = 'pose',
+    { armHold = false }: StepLayerOrderOptions = {}
   ): Promise<boolean> => {
     endPreview();
     const opening = await capturing(
@@ -821,7 +833,8 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
             render,
             folded,
             stepLayerOrderOf(linked.layerOrder),
-            layerOrderRegionOf(document, choice.creases)
+            layerOrderRegionOf(document, choice.creases),
+            stepLayerOrderHold(linked, sheetOrigin(choice.creases), armHold)
           ),
           frame: folded.frame,
           render,
@@ -847,6 +860,11 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
       await pose({ verb: 'rotate-to', degrees: outcome.turnDeg }, { tracked: false, opened: opening.guard });
     }
     if (outcome.kind !== 'applied') return false;
+    // The pin moved: a capture outside Pose, as Refresh is, whose new hold Pose then folds from (P5).
+    if (outcome.held) {
+      endPreview();
+      return applyHeldToStep(stepId, opening, outcome);
+    }
     // One undo step, named as the Step pane's Apply names it, turned as the dialog left it; counted by the
     // dialog, not as a pose.
     const render = turnedFlatRender(opening.render, outcome.turnDeg);

@@ -11,6 +11,9 @@
  *   step open in Pose answers goes through the app's one keydown chokepoint,
  *   which the dialog, a shortcut barrier, holds; once it closes they answer
  *   again.
+ * - The Hold still pin (`implementation-plans/hold-still-face.md`, P5): the
+ *   request offers it where the step is held, and an Apply after it moved
+ *   holds the face for that step alone, one undo step.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -19,13 +22,22 @@ import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { NEW_LINK_HOLD } from '../../diagram/capture/stepHold';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { resetFoldedFigureHandles, setFoldedFigureHandleFree } from '../../cp-workspace/folded/foldedFigureHandles';
-import { cpDocument, fakeCaptureRuntime, twoSquaresIndex } from '../../diagram/capture/capture.fixtures';
+import {
+  cpDocument,
+  fakeCaptureRuntime,
+  STEP_LAYER_ORDER_IN_SOURCE,
+  twoSquaresIndex,
+} from '../../diagram/capture/capture.fixtures';
 import type { CpCaptureRuntime } from '../../diagram/capture/captureFolded';
 import { stepById, type DiagramCpRender, type DiagramCpSource } from '../../diagram/document/diagramDocument';
-import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
+import type { OristudioCpDocumentState, OristudioCpFoldSource } from '../../engine/oristudioCpTypes';
 import { isShortcutBarrierOpen } from '../../keyboard/shortcutDispatcher';
 import { FakeLayerOrderWorker, createFakeLayerOrderBackend } from '../../layer-order/engine/layerOrderEngine.fixtures';
-import { resetLayerOrderDialogStoreForTest } from '../../layer-order/dialog/layerOrderDialogStore';
+import {
+  resetLayerOrderDialogStoreForTest,
+  settleLayerOrderDialog,
+  useLayerOrderDialogStore,
+} from '../../layer-order/dialog/layerOrderDialogStore';
 import { handleAppKeyDown } from '../../lib/appKeyboard';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { byRole, queryByRole } from '../../test/roleQueries';
@@ -235,5 +247,48 @@ describe('Pose’s Edit order…', () => {
     expect(isShortcutBarrierOpen()).toBe(false);
     expect(press(']', document.body)).toBe(true);
     expect(state().diagramSelectedStepId).toBe(second);
+  });
+
+  it('offers the Hold still pin where the step is held; an Apply after it moved holds the face for that step alone', async () => {
+    // The kernel's re-hold: the same creases from face 2, across the paper.
+    bindings.runtime = fakeCaptureRuntime({
+      holdSourceAt: vi.fn(async (source: OristudioCpFoldSource) => ({
+        source: { ...source, starting_face_id: 2, digest: 'reheld-digest' },
+        held: { starting_face_id: 2, point: { x: 60, y: 30 }, found: 'spot' as const, ring: [] },
+        other_side: true,
+      })),
+    });
+    const [first, second] = await twoFlatSteps();
+    const sourceOf = (stepId: string) => stepById(state().diagram!, stepId)!.source as DiagramCpSource;
+    const secondBefore = sourceOf(second);
+    click(toolbarButton('Edit order…'));
+    await until(() => dialog() !== null, 'the dialog opened');
+    const opening = useLayerOrderDialogStore.getState().opening!;
+    // A link made now holds the middle of its paper: no spot, and a fold held anew rests at 0°.
+    expect(opening.request.held).toEqual({ spot: null, restTurnDeg: 0 });
+    const entries = state().diagramHistory.past.length;
+    const spots = state().oristudioCpHeldSpots;
+    // Apply, the pin moved to a face across the paper and the step turned in the dialog.
+    act(() => {
+      settleLayerOrderDialog(opening.id, {
+        kind: 'applied',
+        applied: { record: STEP_LAYER_ORDER_IN_SOURCE, relations: Uint32Array.of(1, 0), source: opening.request.source },
+        turnDeg: 45,
+        held: { spot: { x: 60, y: 30 }, startingFaceId: 2, sideChanged: true, relations: Uint32Array.of(1, 0) },
+      });
+    });
+    await until(() => sourceOf(first).held !== 'middle', 'the face picked is held');
+    expect(dialog()).toBeNull();
+    expect(sourceOf(first).held).toEqual({ at: [60, 30], own: true });
+    expect(sourceOf(first).render).toMatchObject({ mode: 'folded-flat', side: 'front', rotationDeg: 45 });
+    expect(bindings.runtime!.foldWithOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ digest: 'reheld-digest' }),
+      Uint32Array.of(0, 1),
+      expect.objectContaining({ state: 'Front0' })
+    );
+    expect(state().diagramHistory.past.slice(entries).map((entry) => entry.label)).toEqual(['Change layer order']);
+    // That step alone: the sheet's spot and the other step as they were.
+    expect(state().oristudioCpHeldSpots).toBe(spots);
+    expect(sourceOf(second)).toBe(secondBefore);
   });
 });

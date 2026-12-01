@@ -402,8 +402,12 @@ export function sayCaptureOutcome(outcome: DiagramCaptureOutcome): void {
       );
       return;
     case 'order-refused':
-      // D3: the dialog's order is drawn as it was chosen, or not at all.
-      toast.error(t('toasts:diagram.layerOrder.refused', 'This layer order couldn’t be drawn, so nothing was changed.'));
+      // D3: the dialog's order is drawn as it was chosen, or not at all; so is the face its pin picked (P5).
+      toast.error(
+        outcome.unheld
+          ? t('toasts:diagram.layerOrder.holdRefused', 'The step couldn’t be folded holding that face still, so nothing changed.')
+          : t('toasts:diagram.layerOrder.refused', 'This layer order couldn’t be drawn, so nothing was changed.')
+      );
       return;
     case 'order-not-kept':
       // Drawn from its sheet's new face, the order it shows would have no record, and Pose would fold another.

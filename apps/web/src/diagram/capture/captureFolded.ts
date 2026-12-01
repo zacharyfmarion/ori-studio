@@ -51,6 +51,7 @@ import type { Point } from '../../lib/geometry';
 import type { LayerOrderLossCause } from '../../layer-order/host/hostEngineGateway';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderApplied } from '../../lib/layerOrder/layerOrderRequest';
+import { foldAppliedOrderHeldAt, type AppliedHold } from '../../lib/layerOrder/layerOrderFold';
 import type { PaperFrame } from '../../lib/layerOrder/paperFrame';
 import { DEFAULT_FOLDED_MODEL, foldedFigureModelFromOrieditaMetadata } from '../../lib/orieditaNativeMetadata';
 import type { PaperScene, ScenePoint } from '../../lib/paper/paperScene';
@@ -429,6 +430,8 @@ export type CaptureLayerOrder =
       applied: LayerOrderApplied;
       /** The step's paper frame the dialog's record was made in (`stepFoldSource`). */
       frame: PaperFrame;
+      /** Where the dialog's Hold still pin moved the step's hold: the order is folded from that face (P5). */
+      held?: AppliedHold;
     };
 
 export interface CaptureStepRequest {
@@ -503,8 +506,10 @@ export type CaptureStepResult =
    * An order the Layer order dialog applied that the kernel cannot draw
    * (D3), or the order a step shows, which the kernel would not fold from
    * the face its sheet holds now: nothing changes, and no record is written.
+   * `unheld`: the face the dialog's pin picked, which the kernel could not
+   * hold the step's creases by.
    */
-  | { status: 'order-refused' }
+  | { status: 'order-refused'; unheld?: true }
   /**
    * A step moved to the face its sheet holds now, whose fold may show
    * another order than its picture's, and no record of that order could be
@@ -796,7 +801,13 @@ async function captureInLayerOrder(
 ): Promise<CaptureStepResult> {
   let shown: LayerOrderShown;
   if (layerOrder.kind === 'applied') {
-    shown = await foldAppliedOrder(runtime, layerOrder.applied, model, layerOrder.frame);
+    const { applied, frame, held } = layerOrder;
+    const folded = held
+      ? await foldAppliedOrderHeldAt(runtime, applied, model, frame, held)
+      : await foldAppliedOrder(runtime, applied, model, frame);
+    // The face the pin picked, which the kernel could not hold these creases by: nothing is written.
+    if (folded.kind === 'unheld') return { status: 'order-refused', unheld: true };
+    shown = folded;
   } else {
     if (!kept) throw new Error('The step’s layer order does not read');
     const face = await heldStartingFace(runtime, lineIds, hold);
