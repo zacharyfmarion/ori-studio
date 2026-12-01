@@ -188,7 +188,10 @@ pub struct Fold3dCensusSummary {
     /// Arrangement cells across every plane, including the one-face cells a
     /// face that overlaps nothing gets.
     pub cell_count: usize,
-    /// Maximal covering sets — the stacks the ordering search ran over.
+    /// Maximal covering sets — the stacks the ordering search ran over. Zero
+    /// for a figure stacked on the cells its order came with
+    /// (`crate::folding3d::given`), which traces no arrangement and runs no
+    /// search.
     pub subface_count: usize,
 }
 

@@ -13,8 +13,9 @@
 //!   the order kept on the snapshot and no next solution.
 //! - **The search's own cells, given back, are the figure's cells:** Edit's
 //!   arrangement pulled back onto the unfolded paper, as a sender gives its
-//!   own, stacks the same cells the same way with none traced; a cell that
-//!   does not fit is refused, naming it.
+//!   own, stacks the same cells the same way with none traced; the same cells
+//!   cut into triangles are drawn as those triangles, so the figure stacks
+//!   what it is given; a cell that does not fit is refused, naming it.
 //! - **The door's guards are the 3D fold's:** an all-classic selection is
 //!   `fold_is_flat`, an empty one `invalid_input`, an order that does not fit
 //!   `fold_3d_given_order`; a refusal is a result.
@@ -256,6 +257,12 @@ fn the_searchs_own_cells_given_back_draw_the_searchs_cells() {
             "{name}: the cells are kept"
         );
         assert_eq!(snapshot.verdict, searched_snapshot.verdict, "{name}");
+        // No arrangement traced, so no stacks searched over.
+        assert_eq!(snapshot.census.subface_count, 0, "{name}");
+        assert_eq!(
+            snapshot.census.cell_count, searched_snapshot.census.cell_count,
+            "{name}"
+        );
         assert_eq!(
             render.undetermined_cells, searched.undetermined_cells,
             "{name}"
@@ -284,6 +291,75 @@ fn the_searchs_own_cells_given_back_draw_the_searchs_cells() {
         COMMITTED.len()
     );
     assert!(stacked > 0, "no fixture has cells to give");
+}
+
+/// The figure stacks the cells it is given, not cells it traces: Edit's own
+/// cells given back, each cut into a fan of triangles about its vertex
+/// average, are drawn as those triangles, one cell each, stacking what the
+/// cell they were cut from stacked.
+#[test]
+fn the_figure_stacks_the_cells_it_is_given() {
+    let mut fanned_any = false;
+    for name in COMMITTED {
+        let mut session = CpSession::new();
+        let (document, lines) = loaded(&mut session, name);
+        let given = with_own_cells(
+            &session,
+            document,
+            name,
+            searched_order(&session, document, name),
+        );
+        if given.cells.is_empty() {
+            continue;
+        }
+        let mut fold = |given: Fold3dGivenOrder| match session
+            .folded_figure_fold_3d_with_order(
+                document,
+                &lines,
+                1,
+                given,
+                FoldedFigureModel::default(),
+            )
+            .unwrap_or_else(|e| panic!("{name}: {}", e.message))
+        {
+            Fold3dFoldResult::Placed { render, .. } => render,
+            _ => panic!("{name} is admitted"),
+        };
+        let whole = fold(given.clone());
+        let fanned = Fold3dGivenOrder {
+            cells: given
+                .cells
+                .iter()
+                .flat_map(|(faces, ring)| {
+                    let n = ring.len() as f64;
+                    let at = ring
+                        .iter()
+                        .fold([0.0, 0.0], |[x, y], p| [x + p[0] / n, y + p[1] / n]);
+                    (0..ring.len()).map(move |i| {
+                        (faces.clone(), vec![at, ring[i], ring[(i + 1) % ring.len()]])
+                    })
+                })
+                .collect(),
+            ..given.clone()
+        };
+        let split = fold(fanned);
+        let added: usize = given.cells.iter().map(|(_, ring)| ring.len() - 1).sum();
+        assert_eq!(
+            split.cell_count as usize,
+            whole.cell_count as usize + added,
+            "{name}: a cell per triangle given"
+        );
+        let stacks = |render: &oristudio_cp::folding3d::Folded3dRenderModel| {
+            cells_of(render)
+                .into_iter()
+                .map(|(plane, stack, _)| (plane, stack))
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        assert_eq!(stacks(&split), stacks(&whole), "{name}: the same stacks");
+        assert_eq!(split.undetermined_cells, whole.undetermined_cells, "{name}");
+        fanned_any = true;
+    }
+    assert!(fanned_any, "no fixture has cells to give");
 }
 
 /// A cell that does not fit the creases is refused as an order that does
