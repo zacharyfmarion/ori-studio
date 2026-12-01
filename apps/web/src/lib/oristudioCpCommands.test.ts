@@ -301,6 +301,7 @@ describe('Ori Studio native operations', () => {
       'DeleteExtraVerticesAmong',
       'PropagateFoldAngles',
       'SquareGenerate',
+      'VertexAddCreaseAdjustFold',
       'VertexInsertOnCreases',
       'VertexMove',
       'VertexPin',

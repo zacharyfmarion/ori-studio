@@ -444,6 +444,15 @@
         "0": "点击作为起点的折痕或顶点，或选择折痕后应用"
       }
     },
+    "cp_action_vertex_add_crease_adjust_fold": {
+      "label": "添加一条折痕并调整一个折角",
+      "tooltip": "添加一条折痕并调整另一条折痕的折角，使顶点闭合",
+      "disabledReason": "就绪",
+      "steps": {
+        "0": "选择要补全的顶点",
+        "1": "选择允许改变折角的折痕"
+      }
+    },
     "cp_action_vertex_solve_fold_angles": {
       "label": "求解折叠角度",
       "tooltip": "在一个顶点选择三条折线，在不移动任何线的前提下求解其折叠角度，使该顶点闭合",

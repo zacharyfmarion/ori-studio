@@ -42,9 +42,14 @@ interface CpToolVariantGroup {
   readonly byValue: Readonly<Record<string, OristudioCpOperationId>>;
 }
 
-export type CpToolVariantGroupId = 'lengthen-color' | 'divide-mode';
+export type CpToolVariantGroupId = 'lengthen-color' | 'divide-mode' | 'solve-mode';
 
 const CP_TOOL_VARIANT_GROUPS: Readonly<Record<CpToolVariantGroupId, CpToolVariantGroup>> = {
+  'solve-mode': {
+    optionKey: 'solveMode',
+    hostOperationId: 'VertexSolveFoldAngles',
+    byValue: { three: 'VertexSolveFoldAngles', add: 'VertexAddCreaseAdjustFold' },
+  },
   'lengthen-color': {
     optionKey: 'lengthenColorMode',
     hostOperationId: 'LengthenCrease',

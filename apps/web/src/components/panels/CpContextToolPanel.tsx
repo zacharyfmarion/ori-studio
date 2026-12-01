@@ -458,6 +458,30 @@ function CpContextToolGroup({
     );
   }
 
+  if (group === 'solve-mode') {
+    const label = t('tools:cpContext.solveAngles.mode', 'Solve mode');
+    return (
+      <SelectToolOption
+        label={label}
+        ariaLabel={label}
+        value={options.solveMode}
+        options={[
+          {
+            value: 'three',
+            label: t('tools:cpContext.solveAngles.three', 'Three existing creases'),
+          },
+          {
+            value: 'add',
+            label: t('tools:cpContext.solveAngles.add', 'Add crease and adjust one fold'),
+          },
+        ]}
+        onChange={(solveMode: 'three' | 'add') =>
+          setOptions((current) => ({ ...current, solveMode }))
+        }
+      />
+    );
+  }
+
   if (group === 'divide-mode') {
     return (
       <ModeToolOption
