@@ -133,9 +133,9 @@ pub use kernel::{
 };
 #[cfg(feature = "kernel")]
 pub use spatial::{
-    Admitted, FoldAngle, FoldParent, Hinge, Normalised, Reach, SideOrder, SpatialFold,
-    SpatialFoldReport, SpatialFolded, SpatialParts, SpatialRefusal, SpatialRefused, SpatialState,
-    Turn, UpSide, Upward, WayReach,
+    Admitted, CreaseMotion, FoldAngle, FoldParent, Hinge, Normalised, Reach, SideOrder,
+    SpatialFold, SpatialFoldReport, SpatialFolded, SpatialParts, SpatialRefusal, SpatialRefused,
+    SpatialState, Turn, UpSide, Upward, WayReach,
 };
 
 pub use anchor::SheetSegment;

@@ -18,14 +18,17 @@
 //!   resolves on the flat state as today's fold would, its line, side and
 //!   seed become a [`SpatialFold`] by the turn, and `FoldParent::Flat` folds
 //!   it. An axiom's movers must still move ([`State::check_resolved_movers`]).
-//! - **A fold that stands** (a crease line with an `angle`, the angle that
-//!   crease ends at) resolves to a turn through the engine's
-//!   `FoldParent::crease_fold`: a full turn from a flat parent takes today's
-//!   path with the plain fold the engine names (`SpatialFold::as_plain`), at
-//!   the op's landing, outer or tucked, which is what the order chooser
-//!   searches for that op. A tuck short of a full turn is no fold
-//!   (`tuck_needs_full_turn`), as on a line. A stored `moving` must lie on
-//!   the flap it turns (`standing`).
+//! - **A fold along a crease with an `angle`** (the angle that crease ends
+//!   at) resolves to a turn through the engine's
+//!   `FoldParent::crease_fold_moving`, moving the side its `moving` names
+//!   and the layers its seed names, as a fold along a line does (plan, "Swap
+//!   and Layers along a crease"); a fold that stands stored before those
+//!   could be chosen names the flap at `on` by both, and replays as it did.
+//!   A full turn from a flat parent takes today's path with the plain fold
+//!   the engine names (`SpatialFold::as_plain`), at the op's landing, outer
+//!   or tucked, which is what the order chooser searches for that op. A tuck
+//!   short of a full turn is no fold (`tuck_needs_full_turn`), as on a
+//!   line.
 //! - **A 3D parent** folds in 3D. The op must name its reference face; its
 //!   line comes from anchors read in that face's plane (a free line through
 //!   two sheet points, a crease, or an axiom on inputs there, its root
@@ -61,7 +64,6 @@ pub(crate) mod placements;
 mod precrease;
 pub(crate) mod queries;
 pub mod reach;
-mod standing;
 
 pub use body::SpatialBody;
 pub(crate) use precrease::placed_precrease;
@@ -71,8 +73,8 @@ use std::collections::BTreeMap;
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold::spatial::{Pose, sign_of, signed_units};
 use oristudio_fold::{
-    ActionKind, Direction, FoldAngle, FoldLanding, FoldParent, FoldRefusal, Letter, LineRefusal,
-    Seed, Side, SpatialFold, SpatialFolded, SpatialRefusal, SpatialState, State, Turn,
+    ActionKind, CreaseMotion, Direction, FoldAngle, FoldLanding, FoldParent, FoldRefusal, Letter,
+    LineRefusal, Seed, Side, SpatialFold, SpatialFolded, SpatialRefusal, SpatialState, State, Turn,
 };
 use oristudio_geometry::Line;
 use serde::Serialize;
@@ -332,9 +334,9 @@ pub(crate) fn stops_short_of_flat(parent: &State, op: &Op, choices: &Choices) ->
         && flat_plan(parent, plain, letter, choices).is_ok_and(|plan| plan.turned.is_some())
 }
 
-/// A fold that stands, set to `target` (1e-7° units, signed), on `parent`:
-/// the engine's resolution of it to a turn of the flap at `on`, with the
-/// op's `up`.
+/// A fold along a crease, set to `target` (1e-7° units, signed), on
+/// `parent`: the engine's resolution of it to a turn of the side and the
+/// layers the op names ([`crease_motion`]), with the op's `up`.
 fn stands(parent: FoldParent<'_>, op: &PlainOp, target: i64) -> Result<SpatialFold, Rejection> {
     let LineInput::Crease { at } = op.along.line else {
         return Err(
@@ -343,18 +345,39 @@ fn stands(parent: FoldParent<'_>, op: &PlainOp, target: i64) -> Result<SpatialFo
     };
     let on = op.on.ok_or_else(|| {
         BridgeError::InvalidInput(
-            "a fold along a crease with an angle turns the flap at `on`: give `on`".to_string(),
+            "a fold along a crease with an angle is read in the plane of the face at `on`: give `on`"
+                .to_string(),
         )
     })?;
     finite_point("on", on)?;
     finite_point("crease point", at)?;
     let fold = parent
-        .crease_fold(on, at, target)
+        .crease_fold_moving(on, at, target, &crease_motion(op)?)
         .map_err(|refused| Rejection::Refused(refused.into()))?;
-    standing::check_moving(parent, op, on, at)?;
     Ok(match op.up {
         Some(up) => fold.with_up(up.into()),
         None => fold,
+    })
+}
+
+/// What a fold along a crease with an angle moves: the side its `moving`
+/// names and the layers its seed names, as a fold along a line's
+/// (`CreaseMotion`). A model line's `side` names no side of a crease.
+pub(crate) fn crease_motion(op: &PlainOp) -> Result<CreaseMotion, Rejection> {
+    let motion = &op.along.motion;
+    if motion.side.is_some() {
+        return Err(BridgeError::InvalidInput(
+            "`side` names a side of a model line; name the moving side of a crease with `moving`"
+                .to_string(),
+        )
+        .into());
+    }
+    if let Some(moving) = motion.moving {
+        finite_point("moving", moving)?;
+    }
+    Ok(CreaseMotion {
+        moving: motion.moving,
+        seed: seed_of(&motion.seed)?,
     })
 }
 

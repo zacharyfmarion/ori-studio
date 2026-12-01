@@ -22,8 +22,12 @@
 //! - a way that cannot fold carries its refusal, the other way its reach;
 //! - a crease folded flat has no room its own way, and swings round the
 //!   other way to a whole turn less one unit, which lands folded flat;
-//! - a fold that stands refuses a stored `moving` off the flap it turns,
-//!   applied, asked its orders or asked its reach, and lands with one on it;
+//! - a fold along a crease moves the side its `moving` names and the layers
+//!   its seed names, as a fold along a line does (plan, "Swap and Layers
+//!   along a crease"), on flat paper and on a 3D state: the other side of a
+//!   precrease, either layer of two or both, and the layer a precrease's own
+//!   layer covers, along that precrease's line; a crease no layer of the
+//!   fold turns, or a `moving` off the plane of `on`, is refused;
 //! - set to 0° it does Unfold's work on a 3D state, and set to 180° Refold's,
 //!   which a 3D parent refuses as `placed_parent`; what it moves is the flap
 //!   at `on` and what its closure takes, which Unfold reaches with a seed
@@ -35,7 +39,6 @@ use oristudio_fold::FaceId;
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::keys::op_from_json;
-use oristudio_fold_wasm::order_selection::OrderQuery;
 use oristudio_fold_wasm::wire::{BridgeError, Choices, Op, Outcome, Paper, Point};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -120,12 +123,35 @@ fn along(x: f64, [low, high]: [f64; 2], moving: [f64; 2], extra: Value) -> Value
 }
 
 /// The fold that stands along the crease through `at`, the flap at `on` set
-/// to `angle` of `kind`.
+/// to `angle` of `kind`, as the document stores one: its `moving` and its
+/// seed both name the flap at `on`.
 fn stands(kind: &str, at: [f64; 2], on: [f64; 2], angle: f64) -> Value {
     json!({
         "kind": kind,
         "line": { "via": "crease", "at": at },
-        "seed": { "scope": "all" },
+        "moving": on,
+        "seed": { "scope": "flaps", "at": [on] },
+        "angle": angle,
+        "on": on
+    })
+}
+
+/// A valley or mountain along the crease through `at`, read in the plane of
+/// the face at `on`, set to `angle`, moving the side at `moving` and the
+/// layers `seed` names.
+fn along_crease(
+    kind: &str,
+    at: [f64; 2],
+    on: [f64; 2],
+    moving: [f64; 2],
+    seed: Value,
+    angle: f64,
+) -> Value {
+    json!({
+        "kind": kind,
+        "line": { "via": "crease", "at": at },
+        "moving": moving,
+        "seed": seed,
         "angle": angle,
         "on": on
     })
@@ -679,88 +705,256 @@ fn a_crease_folded_flat_has_no_room_its_own_way() {
     );
 }
 
-/// A fold that stands turns the flap at `on`, whatever its stored `moving`
-/// says (#676, plan issue 4): a `moving` on the other side of the crease is
-/// the caller's mistake, thrown as `invalid_input` by the fold, its order
-/// chooser and its reach alike, on a 3D parent and on a flat one; a `moving`
-/// inside the flap lands what no `moving` lands.
-#[test]
-fn a_fold_that_stands_refuses_a_moving_off_the_flap_it_turns() {
-    let mut bridge = Bridge::new();
-    let sheet = square(&mut bridge);
-    let raised = land(
-        &mut bridge,
+/// The book (x = 0.5, the right half over the left) with x = 0.25 creased
+/// through both layers, on flat paper: two layers left of the crease, which
+/// only the spine joins, so either can turn alone. The lower layer is the
+/// sheet's left half; the upper is its right half, turned over, so the
+/// upper layer's sheet point (x, y) lies over the lower's (1 - x, y).
+fn creased_book(bridge: &mut Bridge) -> u32 {
+    let sheet = square(bridge);
+    let book = land(
+        bridge,
         sheet,
-        along(
-            0.5,
-            [0.0, 1.0],
-            [0.75, 0.5],
-            json!({ "angle": 90.0, "on": [0.75, 0.5] }),
-        ),
+        along(0.5, [0.0, 1.0], [0.75, 0.5], json!({})),
     );
-    let precreased = land(
-        &mut bridge,
-        sheet,
+    land(
+        bridge,
+        book,
         json!({
             "kind": "precrease",
-            "line": { "via": "free", "through": [[0.5, 0.0], [0.5, 1.0]] },
+            "line": { "via": "free", "through": [[0.25, 0.0], [0.25, 1.0]] },
             "direction": "valley",
-            "moving": [0.75, 0.5],
+            "moving": [0.1, 0.5],
             "seed": { "scope": "all" }
         }),
+    )
+}
+
+/// The lower layer's sheet points: beside the crease on the far side, on
+/// the crease, and on the near side; the upper layer's over them.
+const LOW: ([f64; 2], [f64; 2], [f64; 2]) = ([0.1, 0.5], [0.25, 0.5], [0.4, 0.5]);
+const HIGH: ([f64; 2], [f64; 2], [f64; 2]) = ([0.9, 0.5], [0.75, 0.5], [0.6, 0.5]);
+
+/// A fold along a crease moves the side its `moving` names, as a fold along
+/// a line does (Swap): along the creased book's crease, the spine's side
+/// turns with `moving` there, whichever face `on` names, and lands what the
+/// fold along the same line lands.
+#[test]
+fn a_fold_along_a_crease_moves_the_side_its_moving_names() {
+    let mut bridge = Bridge::new();
+    let creased = creased_book(&mut bridge);
+    let (far, crease, near) = LOW;
+    for angle in [90.0, 180.0] {
+        let by_line = land(
+            &mut bridge,
+            creased,
+            along(
+                0.25,
+                [0.0, 1.0],
+                near,
+                json!({ "angle": angle, "on": near }),
+            ),
+        );
+        for on in [far, near] {
+            let swapped = land(
+                &mut bridge,
+                creased,
+                along_crease("valley", crease, on, near, json!({ "scope": "all" }), angle),
+            );
+            assert_eq!(
+                keys(&bridge, swapped),
+                keys(&bridge, by_line),
+                "on {on:?} at {angle}"
+            );
+        }
+    }
+}
+
+/// A fold along a crease moves the layers its seed names, as a fold along a
+/// line does: along the creased book's crease, at 90°, both layers' far
+/// sides, the upper alone, or the lower alone, each landing what the fold
+/// along the same line with that seed lands. The crease set to the angle is
+/// the one named; a layer turning without it turns by the angle that crease
+/// would be set to, the other way round on a layer turned over: the lower
+/// layer, under the upper, can only go down, which the upper's crease names
+/// a valley.
+#[test]
+fn a_fold_along_a_crease_moves_the_layers_its_seed_names() {
+    let mut bridge = Bridge::new();
+    let creased = creased_book(&mut bridge);
+    let (low_far, low_crease, _) = LOW;
+    let (high_far, high_crease, _) = HIGH;
+    let flaps = |at: [f64; 2]| json!({ "scope": "flaps", "at": [at] });
+    let line = |kind: &str, on: [f64; 2], seed: Value| {
+        json!({
+            "kind": kind,
+            "line": { "via": "free", "through": [[0.25, 0.0], [0.25, 1.0]] },
+            "moving": on,
+            "seed": seed,
+            "angle": 90.0,
+            "on": on
+        })
+    };
+    // Both: the lower crease to a valley, up.
+    let both = land(
+        &mut bridge,
+        creased,
+        along_crease(
+            "valley",
+            low_crease,
+            low_far,
+            low_far,
+            json!({ "scope": "all" }),
+            90.0,
+        ),
     );
-    let with_moving = |moving: [f64; 2], angle: f64| {
-        let mut step = stands("valley", [0.5, 0.5], [0.75, 0.5], angle);
-        step["moving"] = json!(moving);
+    let both_by_line = land(
+        &mut bridge,
+        creased,
+        line("valley", low_far, json!({ "scope": "all" })),
+    );
+    assert_eq!(keys(&bridge, both), keys(&bridge, both_by_line));
+    // The upper alone, up: its crease to a mountain, read on its front,
+    // which faces down.
+    let upper = land(
+        &mut bridge,
+        creased,
+        along_crease(
+            "mountain",
+            high_crease,
+            high_far,
+            high_far,
+            flaps(high_far),
+            90.0,
+        ),
+    );
+    let upper_by_line = land(
+        &mut bridge,
+        creased,
+        line("mountain", high_far, flaps(high_far)),
+    );
+    assert_eq!(keys(&bridge, upper), keys(&bridge, upper_by_line));
+    assert_ne!(keys(&bridge, upper), keys(&bridge, both));
+    // The lower alone, along the upper's crease: down, under the upper,
+    // which that crease names a valley; a mountain would take it up into the
+    // upper layer.
+    let lower = land(
+        &mut bridge,
+        creased,
+        along_crease(
+            "valley",
+            high_crease,
+            high_far,
+            low_far,
+            flaps(low_far),
+            90.0,
+        ),
+    );
+    let lower_by_line = land(
+        &mut bridge,
+        creased,
+        line("mountain", low_far, flaps(low_far)),
+    );
+    assert_eq!(keys(&bridge, lower), keys(&bridge, lower_by_line));
+    assert_ne!(keys(&bridge, lower), keys(&bridge, upper));
+}
+
+/// The same choices on a 3D state, in the plane of `on`: the spine's strip
+/// raised (x = 0.4 creased, the strip beyond it turned to 90°), then
+/// x = 0.2 creased on the table through both layers. Along that crease the
+/// far side turns, or the near side with `moving` there, both layers or
+/// either alone, each as the fold along the same line in that plane; a
+/// `moving` off that plane is refused.
+#[test]
+fn a_fold_along_a_crease_chooses_its_side_and_layers_on_a_3d_state() {
+    let mut bridge = Bridge::new();
+    let creased = creased_book(&mut bridge);
+    let precrease = |x: f64, moving: [f64; 2], on: Option<[f64; 2]>| {
+        let mut step = json!({
+            "kind": "precrease",
+            "line": { "via": "free", "through": [[x, 0.0], [x, 1.0]] },
+            "direction": "valley",
+            "moving": moving,
+            "seed": { "scope": "all" }
+        });
+        if let Some(on) = on {
+            step["on"] = json!(on);
+        }
         step
     };
-    for (state, angle) in [
-        (raised, 180.0),
-        (raised, 45.0),
-        (precreased, 180.0),
-        (precreased, 90.0),
+    let strip = land(&mut bridge, creased, precrease(0.4, [0.45, 0.5], None));
+    let raised = land(
+        &mut bridge,
+        strip,
+        along(
+            0.4,
+            [0.0, 1.0],
+            [0.45, 0.5],
+            json!({ "angle": 90.0, "on": [0.45, 0.5] }),
+        ),
+    );
+    let table = land(
+        &mut bridge,
+        raised,
+        precrease(0.2, [0.1, 0.5], Some([0.1, 0.5])),
+    );
+    let (far, crease, near) = ([0.1, 0.5], [0.2, 0.5], [0.3, 0.5]);
+    let (high_far, high_crease) = ([0.9, 0.5], [0.8, 0.5]);
+    let flaps = |at: [f64; 2]| json!({ "scope": "flaps", "at": [at] });
+    let line = |kind: &str, on: [f64; 2], moving: [f64; 2], seed: Value| {
+        json!({
+            "kind": kind,
+            "line": { "via": "free", "through": [[0.2, 0.0], [0.2, 1.0]] },
+            "moving": moving,
+            "seed": seed,
+            "angle": 90.0,
+            "on": on
+        })
+    };
+    let all = json!({ "scope": "all" });
+    for (case, by_crease, by_line) in [
+        (
+            "both layers, the far side",
+            along_crease("valley", crease, far, far, all.clone(), 90.0),
+            line("valley", far, far, all.clone()),
+        ),
+        (
+            "both layers, the near side",
+            along_crease("valley", crease, far, near, all.clone(), 90.0),
+            line("valley", far, near, all.clone()),
+        ),
+        (
+            "the upper layer",
+            along_crease(
+                "mountain",
+                high_crease,
+                high_far,
+                high_far,
+                flaps(high_far),
+                90.0,
+            ),
+            line("mountain", high_far, high_far, flaps(high_far)),
+        ),
+        (
+            "the lower layer, along the upper's crease",
+            along_crease("valley", high_crease, high_far, far, flaps(far), 90.0),
+            line("mountain", far, far, flaps(far)),
+        ),
     ] {
-        let case = format!("state {state} at {angle}°");
-        let other_side = with_moving([0.25, 0.5], angle);
-        let thrown = applied(&mut bridge, state, &other_side).err();
-        assert_eq!(
-            thrown.as_ref().map(BridgeError::code),
-            Some("invalid_input"),
-            "{case}: {thrown:?}"
-        );
-        assert!(
-            thrown.is_some_and(|e| e.to_string().contains("`moving`")),
-            "{case}"
-        );
-        let thrown = bridge
-            .reach(state, &op(other_side.clone()), &Choices::default())
-            .err();
-        assert_eq!(
-            thrown.as_ref().map(BridgeError::code),
-            Some("invalid_input"),
-            "{case}"
-        );
-        // On the flap, or none: the same state.
-        let on_flap = land(&mut bridge, state, with_moving([0.9, 0.5], angle));
-        let without = land(
-            &mut bridge,
-            state,
-            stands("valley", [0.5, 0.5], [0.75, 0.5], angle),
-        );
-        assert_eq!(keys(&bridge, on_flap), keys(&bridge, without), "{case}");
+        let folded = land(&mut bridge, table, by_crease);
+        let lined = land(&mut bridge, table, by_line);
+        assert_eq!(keys(&bridge, folded), keys(&bridge, lined), "{case}");
     }
-    // Its order chooser, on flat paper, reads it the same way.
-    let thrown = bridge
-        .order_selection(
-            precreased,
-            &op(with_moving([0.25, 0.5], 180.0)),
-            &Choices::default(),
-            &OrderQuery::default(),
-        )
-        .err();
+    // A `moving` on the raised strip, off the table's plane.
+    let off_plane = refused(
+        &mut bridge,
+        table,
+        along_crease("valley", crease, far, [0.45, 0.5], all, 90.0),
+    );
     assert_eq!(
-        thrown.as_ref().map(BridgeError::code),
-        Some("invalid_input")
+        off_plane["refusal"]["code"],
+        json!("not_in_plane"),
+        "{off_plane}"
     );
 }
 
@@ -888,4 +1082,19 @@ fn a_fold_that_stands_moves_the_flap_at_on_and_its_closure() {
             "{on:?} {crease:?}: {refusal}"
         );
     }
+    // The outer crease, with both flaps chosen and the side named inside
+    // the inner flap: neither of the outer crease's faces is in the inner
+    // flap, and the fold parts them, the outer flap turning, so it is the
+    // fold that unfolds both.
+    let both_flaps = along_crease(
+        "valley",
+        outer.1,
+        inner.0,
+        inner.0,
+        json!({ "scope": "flaps", "at": [inner.0, outer.0] }),
+        0.0,
+    );
+    let parted = land(&mut bridge, both, both_flaps);
+    let by_unfold = land(&mut bridge, both, unfold(json!([[0.1, 0.5], [0.9, 0.5]])));
+    assert_eq!(keys(&bridge, parted), keys(&bridge, by_unfold));
 }

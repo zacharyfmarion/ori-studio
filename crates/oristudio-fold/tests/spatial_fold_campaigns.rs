@@ -62,8 +62,9 @@ use oristudio_fold::motion::Start;
 use oristudio_fold::random::{Op, Outcome, Rng, Sequence, Step};
 use oristudio_fold::spatial::Vec3;
 use oristudio_fold::{
-    EdgeId, FoldAngle, FoldParent, Letter, Normalised, Seed, Side, SpatialFold, SpatialFoldReport,
-    SpatialParts, SpatialRefusal, SpatialRefused, SpatialState, State, Turn, UpSide, WayReach,
+    CreaseMotion, EdgeId, FoldAngle, FoldParent, Letter, Normalised, Seed, Side, SpatialFold,
+    SpatialFoldReport, SpatialParts, SpatialRefusal, SpatialRefused, SpatialState, State, Turn,
+    UpSide, WayReach,
 };
 use oristudio_geometry::{Line, convex};
 use spatial_support::strip_chain::{
@@ -459,15 +460,32 @@ fn drawn_fold(state: &SpatialState, rng: &mut Rng) -> Option<Drawn> {
         } else {
             ((rng.next_f64() * 2.0 - 1.0) * full as f64).round() as i64
         };
+        let op = FoldParent::Spatial(state).crease_fold(on, mid, target);
+        // The fold along a crease that moves what a step names, asked with
+        // what a fold that stands stored before the side and the layers
+        // could be chosen: the same fold wherever the fold that stands is one
+        // (plan, "Swap and Layers along a crease"), so such a step replays
+        // as it did.
+        if let Ok(op) = &op {
+            let moving = FoldParent::Spatial(state).crease_fold_moving(
+                on,
+                mid,
+                target,
+                &CreaseMotion::flap_at(on),
+            );
+            assert_eq!(
+                moving.as_ref().ok(),
+                Some(op),
+                "on {on:?} along {mid:?} to {target}"
+            );
+        }
         return Some(Drawn {
             kind: if beside {
                 "stands beside"
             } else {
                 "stands clicked"
             },
-            op: FoldParent::Spatial(state)
-                .crease_fold(on, mid, target)
-                .map(|op| op.with_up(UpSide::Front)),
+            op: op.map(|op| op.with_up(UpSide::Front)),
             sets: Some((edge, target)),
         });
     }

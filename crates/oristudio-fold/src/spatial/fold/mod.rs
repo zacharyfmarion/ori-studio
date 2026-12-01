@@ -96,6 +96,7 @@ pub use placements::{SpatialPlacement, SpatialPlacementSearch, fold_against, fol
 pub use queries::{
     PlaneAction, PlaneAnalysis, PlaneAxiomCandidates, PlaneLandmarks, PlaneLineRefused,
 };
+pub use standing::CreaseMotion;
 pub use sweep::{ON_A_UNIT, Stop, detent};
 pub use tuck::{SpatialTuckChoice, SpatialTuckFolded, SpatialTuckOutcome, SpatialTuckRefused};
 
@@ -476,19 +477,72 @@ impl FoldParent<'_> {
     /// snap takes `target` there); when it cannot be made,
     /// [`FoldParent::fold`] refuses it with the fold's own fixes, whose
     /// other direction turns the flap the other way, to another angle.
+    ///
+    /// This is [`FoldParent::crease_fold_moving`] with
+    /// [`CreaseMotion::flap_at`]`(on)`, except that the crease must lie in
+    /// that flap.
     pub fn crease_fold(
         self,
         on: Point,
         at: Point,
         target: i64,
     ) -> Result<SpatialFold, SpatialRefused> {
+        self.crease_fold_by(on, at, target, &CreaseMotion::flap_at(on), Mover::InFlap)
+    }
+
+    /// A fold along the crease whose sheet segment holds `at`, in Π, the
+    /// plane of the face at `on`, moving the side and the layers `motion`
+    /// names, as a fold along a line does (plan, "Swap and Layers along a
+    /// crease"), until the crease's signed angle is `target` (as
+    /// [`FoldParent::crease_fold`]). Its letter is the direction that brings
+    /// the crease there.
+    ///
+    /// The crease's face that turns (the mover) is the one in the flap at
+    /// the side point (`CreaseMotion::moving`, else its seed's point); where
+    /// that flap holds neither face, the one the fold turns. A crease folded
+    /// flat has both its faces on the side that turns, and the fold must
+    /// turn exactly one of them. A crease neither of whose faces turns is no
+    /// hinge of the fold, unless it is open flat (a precrease): the layers
+    /// picked then turn along its line by the turn that would bring it to
+    /// `target`, as a fold along a line turns every layer it takes, the
+    /// crease's own layer included or not. Refused as
+    /// [`SpatialRefusal::CreaseNotHinge`] otherwise, and when the fold would
+    /// carry both of the crease's faces.
+    ///
+    /// With [`CreaseMotion::flap_at`]`(on)` it is the fold
+    /// [`FoldParent::crease_fold`] makes wherever that one makes a fold: a
+    /// fold that stands stored before the side and layers could be chosen
+    /// replays the same.
+    pub fn crease_fold_moving(
+        self,
+        on: Point,
+        at: Point,
+        target: i64,
+        motion: &CreaseMotion,
+    ) -> Result<SpatialFold, SpatialRefused> {
+        self.crease_fold_by(on, at, target, motion, Mover::Chosen)
+    }
+
+    fn crease_fold_by(
+        self,
+        on: Point,
+        at: Point,
+        target: i64,
+        motion: &CreaseMotion,
+        mover: Mover,
+    ) -> Result<SpatialFold, SpatialRefused> {
+        let set = CreaseSet {
+            on,
+            at,
+            target,
+            motion,
+            mover,
+        };
         match self {
-            FoldParent::Flat(state) => {
-                crease_fold_on(&Parent::flat(state), 0, state, on, at, target)
-            }
+            FoldParent::Flat(state) => crease_fold_on(&Parent::flat(state), 0, state, &set),
             FoldParent::Spatial(state) => {
                 let (plane, layers) = plane_at(state, on)?;
-                crease_fold_on(&Parent::spatial(state), plane, &layers, on, at, target)
+                crease_fold_on(&Parent::spatial(state), plane, &layers, &set)
             }
         }
     }
@@ -569,18 +623,43 @@ fn plane_at(state: &SpatialState, on: Point) -> Result<(usize, PlaneLayers<'_>),
     Ok((plane, layers))
 }
 
-/// [`FoldParent::crease_fold`] in plane `plane` of `parent`, the plane of
-/// the face at `on`, whose layers are `layers`.
+/// Which of a crease's faces a fold along it turns (`FoldParent::crease_fold_by`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mover {
+    /// The one in the flap at the side point, and no other: a fold that
+    /// stands as it was before the side and the layers could be chosen.
+    InFlap,
+    /// That one, else the one the fold turns: the side and the layers are
+    /// the step's (`FoldParent::crease_fold_moving`).
+    Chosen,
+}
+
+/// A fold along a crease, as `FoldParent::crease_fold_by` takes it.
+struct CreaseSet<'m> {
+    on: Point,
+    at: Point,
+    target: i64,
+    motion: &'m CreaseMotion,
+    mover: Mover,
+}
+
+/// [`FoldParent::crease_fold_moving`] in plane `plane` of `parent`, the
+/// plane of the face at `on`, whose layers are `layers`.
 fn crease_fold_on<L: Layers>(
     parent: &Parent<'_>,
     plane: usize,
     layers: &L,
-    on: Point,
-    at: Point,
-    target: i64,
+    set: &CreaseSet<'_>,
 ) -> Result<SpatialFold, SpatialRefused> {
+    let CreaseSet {
+        on,
+        at,
+        target,
+        motion,
+        mover: rule,
+    } = *set;
     let parts: &SpatialParts = &parent.parts;
-    let located = standing::locate(parent, layers, on, at)?;
+    let located = standing::locate(parent, layers, on, at, motion.side_point(on))?;
     let standing::Located {
         crease,
         faces,
@@ -606,8 +685,8 @@ fn crease_fold_on<L: Layers>(
         .and_then(Turn::from_units)
         .ok_or(SpatialRefusal::InvalidTurn { units: delta })?;
 
-    // The flap clicked (`standing::turning`). The crease's face in it is the
-    // one that turns.
+    // The flap at the side point (`standing::turning`). The crease's face in
+    // it is the one that turns.
     let turning = standing::turning(parent, layers, &located)?;
     let not_hinge = || SpatialRefusal::CreaseNotHinge {
         edge: crease.id,
@@ -618,37 +697,95 @@ fn crease_fold_on<L: Layers>(
         .copied()
         .filter(|&f| turning.flap_of(f) == Some(turning.flap))
         .collect();
-    let [mover] = in_flap[..] else {
+    if rule == Mover::InFlap && in_flap.len() != 1 {
         return Err(not_hinge().into());
-    };
+    }
 
     // The turn toward Π's up moves the crease's angle by s·θ, s the sign of
     // the up-turn's axis along the crease as the mover's ring runs along it
-    // (`land`'s hinge rule).
+    // (`land`'s hinge rule): the letter that brings the crease to `target`
+    // when `mover` turns.
     let frame = parent
         .frame(plane)
         .ok_or_else(|| internal(format!("plane {plane} has no frame")))?;
     let up_turn = TurnLine::new(&frame, &turning.classified.axis, true, turn)?;
-    let d = ring_direction(&parts.faces, &parts.vertices, crease, mover)
-        .ok_or_else(|| internal(format!("crease {} is on no ring", crease.id)))?;
-    let along = dot(up_turn.axis, parent.poses[mover].rotate(lift(d)));
-    let toward_up = (along > 0.0) == (delta > 0);
     let front_up = parent
         .front_up(reference)
         .ok_or_else(|| internal("the reference face is not in Π".to_string()))?;
-    let letter = if toward_up == front_up {
-        Letter::Valley
-    } else {
-        Letter::Mountain
+    let letter_of = |mover: usize| -> Result<Letter, SpatialRefused> {
+        let d = ring_direction(&parts.faces, &parts.vertices, crease, mover)
+            .ok_or_else(|| internal(format!("crease {} is on no ring", crease.id)))?;
+        let along = dot(up_turn.axis, parent.poses[mover].rotate(lift(d)));
+        let toward_up = (along > 0.0) == (delta > 0);
+        Ok(if toward_up == front_up {
+            Letter::Valley
+        } else {
+            Letter::Mountain
+        })
     };
-    let op = SpatialFold::new(on, line, side, letter, turn).with_seed(Seed::Flaps { at: vec![on] });
+    let op_of = |letter: Letter| {
+        SpatialFold::new(on, line, side, letter, turn).with_seed(motion.seed.clone())
+    };
+    // What the fold moves, `mover` the crease's face that turns; none where
+    // the fold is refused, which is the fold's to refuse, with its fixes.
+    let moved = |mover: usize| -> Result<(SpatialFold, Option<Vec<bool>>), SpatialRefused> {
+        let op = op_of(letter_of(mover)?);
+        let moving = moves(parent, plane, layers, &op)
+            .ok()
+            .map(|moves| moves.moving);
+        Ok((op, moving))
+    };
+
+    // A precrease, open flat: the layers picked fold along its line whether
+    // or not its own layer is among them.
+    let precrease = from == 0;
+    let (mover, op, moving) = match (&in_flap[..], rule) {
+        (&[mover], _) => {
+            let (op, moving) = moved(mover)?;
+            (mover, op, moving)
+        }
+        (_, Mover::InFlap) => return Err(not_hinge().into()),
+        (_, Mover::Chosen) => {
+            // The crease's faces on the side that turns: one for a crease
+            // open or standing, both for one folded flat, which the fold
+            // must part.
+            let beside: Vec<usize> = faces
+                .iter()
+                .copied()
+                .filter(|&f| turning.flap_of(f).is_some())
+                .collect();
+            match beside[..] {
+                [mover] => {
+                    let (op, moving) = moved(mover)?;
+                    (mover, op, moving)
+                }
+                [a, b] => {
+                    let parts_them = |mover: usize, other: usize| {
+                        moved(mover).ok().filter(|(_, moving)| {
+                            moving
+                                .as_ref()
+                                .is_some_and(|moving| moving[mover] && !moving[other])
+                        })
+                    };
+                    match (parts_them(a, b), parts_them(b, a)) {
+                        (Some((op, moving)), None) => (a, op, moving),
+                        (None, Some((op, moving))) => (b, op, moving),
+                        _ => return Err(not_hinge().into()),
+                    }
+                }
+                _ => return Err(not_hinge().into()),
+            }
+        }
+    };
 
     // What else the fold moves must leave the crease's other face where it
     // is: rule (ii), drag-along or the departure rule taking it along would
-    // carry the crease rather than turn it. A fold refused here is the
-    // fold's to refuse, with its fixes.
-    match moves(parent, plane, layers, &op) {
-        Ok(moves) if faces.iter().any(|&f| f != mover && moves.moving[f]) => {
+    // carry the crease rather than turn it. And the fold must turn the
+    // crease it sets, unless that crease is a precrease and the layers
+    // turning are the step's to choose.
+    match moving {
+        Some(moving) if faces.iter().any(|&f| f != mover && moving[f]) => Err(not_hinge().into()),
+        Some(moving) if rule == Mover::Chosen && !precrease && !moving[mover] => {
             Err(not_hinge().into())
         }
         _ => Ok(op),

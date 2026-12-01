@@ -19,19 +19,19 @@
 //!   needs a full turn. `valley` is the op as a valley, `mountain` as a
 //!   mountain, read as the op reads its letter (on the face at `on`, or as
 //!   seen on flat paper). A value is a turn, which is what the op stores.
-//! - **A fold along a crease** is a fold that stands, with an angle or
-//!   without, since setting an angle is what makes it one: it needs `on`, and
-//!   turns the flap there. `valley` is the way that turns its crease's signed
-//!   angle up (toward a valley folded flat, as Edit and FOLD sign it),
-//!   `mountain` the way down. Each way is the engine's fold that stands set
-//!   one unit that way (`FoldParent::crease_fold`), so a way that fold
-//!   refuses (its crease no hinge of the flap that way, say) is refused. A
-//!   way with no room, the crease folded flat that way already, reaches
-//!   nothing. Every value also comes as the angle the op stores to end there
-//!   (`to`, as a fix's `to`: ρ ± turn, at 0 the letter it stood with), and
-//!   the answer says where the crease stands now (`standing`). A stored
-//!   `moving` is held against the flap, as when the op lands
-//!   (`super::standing`).
+//! - **A fold along a crease** is set by the angle its crease ends at, with
+//!   an angle or without, since setting an angle is what makes it one: it
+//!   needs `on`, and turns the side and the layers the op names, as when it
+//!   lands (`super::crease_motion`). `valley` is the way that turns its
+//!   crease's signed angle up (toward a valley folded flat, as Edit and FOLD
+//!   sign it), `mountain` the way down. Each way is the engine's fold along
+//!   the crease set one unit that way (`FoldParent::crease_fold_moving`), so
+//!   a way that fold refuses (its crease no hinge of what turns that way,
+//!   say) is refused. A way with no room, the crease folded flat that way
+//!   already, reaches nothing. Every value also comes as the angle the op
+//!   stores to end there (`to`, as a fix's `to`: ρ ± turn, at 0 the letter
+//!   it stood with), and the answer says where the crease stands now
+//!   (`standing`).
 //!
 //! Not read here: an axiom's movers, which a fold along its line must move
 //! (`mover_stays`), are checked when the fold lands, not by the reach.
@@ -46,8 +46,7 @@ use oristudio_fold::{
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-use super::standing::check_moving;
-use super::{crease_target, line_fold, placed_fold, standing_angle};
+use super::{crease_motion, crease_target, line_fold, placed_fold, standing_angle};
 use crate::bridge::settle;
 use crate::resolve::{Rejection, check_choices, finite_point};
 use crate::wire::{
@@ -205,7 +204,8 @@ fn line_reach(
 fn standing_reach(state: StateRef<'_>, op: &PlainOp, at: Point) -> Result<Reached, Rejection> {
     let on = op.on.ok_or_else(|| {
         BridgeError::InvalidInput(
-            "a fold along a crease turns the flap at `on`: give `on` to ask its reach".to_string(),
+            "a fold along a crease is read in the plane of the face at `on`: give `on` to ask its reach"
+                .to_string(),
         )
     })?;
     finite_point("on", on)?;
@@ -216,17 +216,15 @@ fn standing_reach(state: StateRef<'_>, op: &PlainOp, at: Point) -> Result<Reache
     };
     let rho = standing_angle(state, at).ok_or(BridgeRefusal::CreaseNotFound { point: at })?;
     let full = i64::from(FoldAngle::FULL_UNITS);
-    // The fold that stands set one unit each way: its letter that way, or
-    // its refusal; none with no room that way.
+    let motion = crease_motion(op)?;
+    // The fold along the crease set one unit each way: its letter that way,
+    // or its refusal; none with no room that way.
     let one_unit = |sign: i64| {
         let target = rho + sign;
-        (target.abs() <= full).then(|| parent.crease_fold(on, at, target))
+        (target.abs() <= full).then(|| parent.crease_fold_moving(on, at, target, &motion))
     };
     let (up, down) = (one_unit(1), one_unit(-1));
-    if [&up, &down].into_iter().flatten().any(Result::is_ok) {
-        check_moving(parent, op, on, at)?;
-    }
-    // Both ways turn the same flap about the same line, so the first way
+    // Both ways turn the same paper about the same line, so the first way
     // that resolves asks the one reach, and each way reads it by its letter.
     let reach = OnceCell::new();
     let way = |resolved: &Option<Result<SpatialFold, SpatialRefused>>, sign: i64| match resolved {

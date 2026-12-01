@@ -1,13 +1,18 @@
-//! A fold that stands (plan, "Changing a fold that stands"): the crease it
-//! turns, located in Π, and the flap it turns there.
+//! A fold along a crease, set to a target angle (plan, "Changing a fold
+//! that stands", and "Swap and Layers along a crease"): the crease it turns,
+//! located in Π, the side that turns and the flap whose face on the crease
+//! turns it.
 //!
-//! [`FoldParent::crease_fold`] resolves such a fold to a turn of that flap;
-//! [`FoldParent::crease_flap`] answers the flap alone, so that a caller can
-//! hold what an op stores against it (the bridge's stored `moving`). Both
-//! read the crease and the flap here, so they never disagree.
+//! [`FoldParent::crease_fold_moving`] resolves such a fold to a turn of what
+//! its [`CreaseMotion`] names; [`FoldParent::crease_fold`] to a turn of the
+//! flap at its reference face, as every fold that stands did before the
+//! side and the layers could be chosen. [`FoldParent::crease_flap`] answers
+//! that flap alone. All of them read the crease and the flap here, so they
+//! never disagree.
 
 use oristudio_geometry::Line;
 
+use crate::fold::Seed;
 use crate::fold::closure::{self, MovingSide};
 use crate::fold::layers::Layers;
 use crate::fold::line::{self, Axis, Classified};
@@ -18,30 +23,72 @@ use super::super::refusal::{SpatialRefusal, SpatialRefused};
 use super::parent::Parent;
 use super::{FoldParent, Point, crease_through, internal, plane_at};
 
-/// The crease of a fold that stands, located in Π, the plane of the face at
-/// `on`.
+/// What a fold along a crease moves, as a fold along a line names it: a
+/// sheet point on the side that turns and the layers that turn there (plan,
+/// "Swap and Layers along a crease"). The crease the fold sets to its
+/// target angle is the one the step names; what moves is the side and the
+/// seed, which Swap and the Layers section choose.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CreaseMotion {
+    /// A sheet point on Π's paper on the side that turns. None: the seed's
+    /// own point names the side, and failing that the reference face.
+    pub moving: Option<Point>,
+    /// What turns on that side, in Π, as a fold along a line's seed.
+    pub seed: Seed,
+}
+
+impl CreaseMotion {
+    /// The flap at `on` and its side: what a fold that stands turned before
+    /// the side and the layers could be chosen, and what one stored then
+    /// names (its `moving` and its seed are both `on`).
+    pub fn flap_at(on: Point) -> CreaseMotion {
+        CreaseMotion {
+            moving: Some(on),
+            seed: Seed::Flaps { at: vec![on] },
+        }
+    }
+
+    /// The sheet point whose side of the crease turns: `moving`, else the
+    /// seed's own point, else `on`.
+    pub(super) fn side_point(&self, on: Point) -> Point {
+        self.moving
+            .or(match &self.seed {
+                Seed::All => None,
+                Seed::Depth { at, .. } => Some(*at),
+                Seed::Flaps { at } => at.first().copied(),
+            })
+            .unwrap_or(on)
+    }
+}
+
+/// The crease of a fold along a crease, located in Π, the plane of the face
+/// at `on`.
 pub(super) struct Located<'p> {
-    /// The sheet point inside the reference face.
-    pub(super) on: Point,
     /// The crease, by reference into the parent's parts.
     pub(super) crease: &'p Crease,
     /// The positions of the crease's faces.
     pub(super) faces: &'p [usize],
     /// The crease's line in Π's frame, through its faces in Π.
     pub(super) line: Line,
-    /// The side of `line` the reference face lies on: the side that turns.
+    /// The side of `line` the side point lies on: the side that turns.
     pub(super) side: Side,
     /// The position of the reference face.
     pub(super) reference: usize,
+    /// The sheet point naming the side that turns ([`CreaseMotion`]).
+    pub(super) side_point: Point,
+    /// The position of the face holding `side_point`, in Π.
+    pub(super) side_face: usize,
 }
 
 /// The crease whose sheet segment holds `at`, located in `layers`, the
-/// layers of the plane of the face at `on`.
+/// layers of the plane of the face at `on`, with the side of it that
+/// `side_point` lies on.
 pub(super) fn locate<'p, L: Layers>(
     parent: &'p Parent<'_>,
     layers: &L,
     on: Point,
     at: Point,
+    side_point: Point,
 ) -> Result<Located<'p>, SpatialRefused> {
     let parts = &*parent.parts;
     let reference = layers.face_named(on)?;
@@ -64,28 +111,34 @@ pub(super) fn locate<'p, L: Layers>(
         .map(|v| iso.apply(parts.vertices[v.index()]));
     let line = Line::from_points(a, b)
         .ok_or_else(|| internal(format!("crease {} has no length", crease.id)))?;
-    let on_image = layers.isometries()[reference].apply(on);
-    let side =
-        Side::of_point(&line, on_image).ok_or(FoldRefusal::SeedNotOnMovingSide { point: on })?;
+    let side_face = if side_point == on {
+        reference
+    } else {
+        layers.face_named(side_point)?
+    };
+    let side_image = layers.isometries()[side_face].apply(side_point);
+    let side = Side::of_point(&line, side_image)
+        .ok_or(FoldRefusal::SeedNotOnMovingSide { point: side_point })?;
     Ok(Located {
-        on,
         crease,
         faces,
         line,
         side,
         reference,
+        side_point,
+        side_face,
     })
 }
 
-/// The flap a fold that stands turns: the flap of Π's moving side that
-/// holds the reference face, rule (i)'s component, which no direction or
-/// angle changes.
+/// The flap a fold along a crease turns by its side point: the flap of Π's
+/// moving side that holds the side point's face, rule (i)'s component,
+/// which no direction or angle changes.
 pub(super) struct Turning {
     /// The crease's line as Π's vertices classify against it.
     pub(super) classified: Classified,
     /// Π's moving side: its pieces and flaps.
     pub(super) side: MovingSide,
-    /// The reference face's flap, an index into `side.flaps`.
+    /// The side point's flap, an index into `side.flaps`.
     pub(super) flap: usize,
 }
 
@@ -96,7 +149,7 @@ impl Turning {
     }
 }
 
-/// The flap the fold along `located` turns, in `layers`.
+/// The flap the fold along `located` turns by its side point, in `layers`.
 pub(super) fn turning<L: Layers>(
     parent: &Parent<'_>,
     layers: &L,
@@ -109,10 +162,12 @@ pub(super) fn turning<L: Layers>(
     let side = closure::moving_side(layers, &classified)?;
     let flap = side
         .flap_of
-        .get(located.reference)
+        .get(located.side_face)
         .copied()
         .flatten()
-        .ok_or(FoldRefusal::SeedNotOnMovingSide { point: located.on })?;
+        .ok_or(FoldRefusal::SeedNotOnMovingSide {
+            point: located.side_point,
+        })?;
     Ok(Turning {
         classified,
         side,
@@ -148,7 +203,7 @@ fn flap_on<L: Layers>(
     on: Point,
     at: Point,
 ) -> Result<Flap, SpatialRefused> {
-    let located = locate(parent, layers, on, at)?;
+    let located = locate(parent, layers, on, at, on)?;
     let turning = turning(parent, layers, &located)?;
     turning
         .side
