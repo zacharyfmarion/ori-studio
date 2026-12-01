@@ -78,6 +78,25 @@ export type FoldImportTarget =
 export type FoldHeldOnPaper = readonly [number, number];
 
 /**
+ * The Layer order dialog's Hold still pin, moved, as `importPickLayerOrder`
+ * takes it (`implementation-plans/hold-still-face.md`, P10): the import then
+ * lands holding the face under `spot`, in this one call.
+ *
+ * - `spot`: the point picked, in the coordinates of the opening's `source`
+ *   (no fractions: the dialog's crease pattern is the source's own);
+ * - `turnDeg`: how far Fold shows the import turned, clockwise on screen from
+ *   the picture of the side it shows, in the new face's terms: the dialog's
+ *   Apply turn;
+ * - `startingFaceId`: the face the dialog held, as `source` numbers its faces
+ *   (from 1). It must be the face under `spot`, or the engine refuses.
+ */
+export interface FoldImportHeldMove {
+  readonly spot: readonly [number, number];
+  readonly turnDeg: number;
+  readonly startingFaceId: number;
+}
+
+/**
  * What the completion may spend: orders listed per independent component (at
  * least one), and search nodes in all. Each defaults to the engine's
  * interactive bound; a search that needs more is refused as
@@ -190,7 +209,12 @@ export interface FoldExported {
  *   the CP kernel (its front pass), which the dialog opens on, so an Apply
  *   that changed nothing is that choice;
  * - `look`: the side of the folded paper Fold shows the state from, and how
- *   far it turns it, clockwise on screen, from that side's picture.
+ *   far it turns it, clockwise on screen, from that side's picture;
+ * - `held`: the Hold still pin ({@link FoldImportLayerHold}), only where the
+ *   import from a file lands on the flat sheet (an empty sequence, a branch
+ *   from its sheet, an update of a step that folds from it). `source` then
+ *   starts from the face the import holds. Left out after a step, whose
+ *   model continues from it, and for Adjust order.
  *
  * The engine remembers the match of the import's faces with the dialog's
  * until the import is opened again or let go.
@@ -199,6 +223,25 @@ export interface FoldImportLayerOpening {
   source: OristudioCpFoldSource;
   shown: OristudioCpFoldedPaperScene;
   look: { side: 'front' | 'back'; turn_deg: number };
+  held?: FoldImportLayerHold;
+}
+
+/**
+ * The Hold still pin an import's opening offers
+ * (`implementation-plans/hold-still-face.md`, P8): where the import holds
+ * still now, and how Fold shows the paper when a pick holds another face.
+ */
+export interface FoldImportLayerHold {
+  /** The spot the import holds, in the source's coordinates, in its starting face; null for the middle of the sheet. */
+  spot: [number, number] | null;
+  /**
+   * How far Fold turns the paper held by any face of the flat sheet,
+   * clockwise on screen from the picture of `rest_side`, in [0, 360): the
+   * opening's `look` without the dialog's Rotate. The same for every face.
+   */
+  rest_turn_deg: number;
+  /** The side Fold shows it from: the side the sequence starts from, which no import turns over. */
+  rest_side: 'front' | 'back';
 }
 
 /**

@@ -21,6 +21,11 @@
 //! `ImportTarget::Holding`): the face under it holds still in place of the
 //! face under the middle, the point the import kept holds it again on
 //! replay, and a spot off the paper, or one after a fold, holds nothing.
+//!
+//! With the `kernel` feature, the Layer order dialog's match of an import's
+//! faces (`steer::ImportedFaces`) held by another face is the match over the
+//! dialog's source re-held there (P10), which is what lets Fold's Import CP
+//! land a face the dialog's pin picked.
 
 use std::path::{Path, PathBuf};
 
@@ -290,5 +295,92 @@ fn a_spot_off_the_paper_or_after_a_fold_holds_nothing() {
             later.unordered().isometry(other),
             "{spot:?}: placed as the later import is"
         );
+    }
+}
+
+/// `ImportedFaces::held_by` against the match it stands for (P10): the
+/// dialog's source of the whole sheet, re-held by the CP kernel at each face
+/// in turn, matched with the import afresh.
+#[cfg(feature = "kernel")]
+mod held_by {
+    use oristudio_cp::CreasePatternDocument;
+    use oristudio_cp::folding::rehold_from_segments;
+    use oristudio_cp::session::{CpSession, FoldSource};
+    use oristudio_fold::steer::{ImportedFaces, LayerSource};
+
+    use super::*;
+
+    /// The Layer order dialog's source for all of `model`, from face 1, as
+    /// Fold's Import CP builds it (`oristudio-fold-wasm`'s `edit_fold_source`).
+    fn dialog_source(model: &CreasePatternModel) -> FoldSource {
+        let lines: Vec<usize> = (1..=model.line_segments.len()).collect();
+        let mut kernel = CpSession::new();
+        let document = kernel.load_document(CreasePatternDocument {
+            crease_pattern: model.clone(),
+            ..CreasePatternDocument::default()
+        });
+        kernel
+            .fold_source_of_selection(document, &lines, 1)
+            .unwrap_or_else(|error| panic!("the dialog's source: {error:?}"))
+    }
+
+    fn layer_of(source: &FoldSource) -> LayerSource {
+        LayerSource::from_oriedita(source).unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    }
+
+    #[test]
+    fn faces_held_by_another_face_are_the_match_over_the_source_re_held_there() {
+        for fixture in [STRIP, KABUTO] {
+            let model = model(fixture);
+            let input = input_of(&model);
+            let pattern = imported(&input, ImportTarget::After(&flat_sheet(&input)));
+            let source = dialog_source(&model);
+            let layer = layer_of(&source);
+            let faces = ImportedFaces::of(&layer, &pattern)
+                .unwrap_or_else(|differ| panic!("{fixture}: {differ:?}"));
+            let ids: Vec<FaceId> = pattern
+                .unordered()
+                .parts()
+                .faces
+                .iter()
+                .map(|face| face.id)
+                .collect();
+            let mut moved = 0;
+            for face in ids {
+                let oriedita = faces
+                    .oriedita_face(face)
+                    .unwrap_or_else(|| panic!("{fixture}: {face:?} is matched"));
+                let [x, y] = layer
+                    .interior_point(oriedita)
+                    .unwrap_or_else(|| panic!("{fixture}: {oriedita:?} has an interior point"));
+                let rehold = rehold_from_segments(
+                    &source.segments,
+                    source.starting_face_id,
+                    &source.digest,
+                    Some(Point::new(x, y)),
+                )
+                .unwrap_or_else(|error| panic!("{fixture}: {error:?}"))
+                .unwrap_or_else(|| panic!("{fixture}: the creases trace faces"));
+                assert_eq!(
+                    rehold.held.starting_face_id,
+                    oriedita.0 as i32 + 1,
+                    "{fixture} {face:?}: the kernel holds the face matched to it"
+                );
+                let reheld = FoldSource {
+                    starting_face_id: rehold.held.starting_face_id,
+                    digest: rehold.digest.to_string(),
+                    ..source.clone()
+                };
+                let afresh = ImportedFaces::of(&layer_of(&reheld), &pattern)
+                    .unwrap_or_else(|differ| panic!("{fixture} {face:?}: {differ:?}"));
+                assert_eq!(afresh.start(), face, "{fixture}");
+                assert_eq!(faces.held_by(face), Some(afresh), "{fixture} {face:?}");
+                moved += usize::from(face != faces.start());
+            }
+            assert!(
+                moved > 0,
+                "{fixture}: every face is the one the source starts from"
+            );
+        }
     }
 }

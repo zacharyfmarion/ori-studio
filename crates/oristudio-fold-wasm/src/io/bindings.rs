@@ -17,18 +17,27 @@
 //!   import_pick(import: number, choice: Uint32Array): Outcome<ImportLanded>;
 //!   /** Open an import onto the Layer order dialog (row H10): the fold it
 //!    *  analyses (the CP bridge's FoldSource), the order `choice` picks drawn
-//!    *  over its faces (FoldedPaperScene, front pass), how Fold shows it. */
+//!    *  over its faces (FoldedPaperScene, front pass), how Fold shows it, and,
+//!    *  for a file's import landing on the flat sheet, the Hold still pin:
+//!    *  the spot it holds (null for the middle) and the look a face held anew
+//!    *  gets; the source then starts from the face the import holds. */
 //!   import_layer_opening(import: number, choice: Uint32Array):
 //!     Outcome<{ source: FoldSource; shown: FoldedPaperScene;
-//!       look: { side: 'front' | 'back'; turn_deg: number } }>;
+//!       look: { side: 'front' | 'back'; turn_deg: number };
+//!       held?: { spot: [number, number] | null; rest_turn_deg: number;
+//!         rest_side: 'front' | 'back' } }>;
 //!   /** Turn an import opened onto the dialog so Fold shows it turned
 //!    *  `turn_deg` clockwise from its side's picture (the dialog's Rotate):
 //!    *  every step it lands after stores the turn (`turnDeg` on its op). */
 //!   import_turn(import: number, turn_deg: number):
 //!     { side: 'front' | 'back'; turn_deg: number };
 //!   /** Land the order the dialog's Apply chose: [upper, lower, …] over the
-//!    *  faces of the opening whose source digest is `digest`. */
-//!   import_pick_layer_order(import: number, digest: string, relations: Uint32Array):
+//!    *  faces of the opening whose source digest is `digest`. With `held`
+//!    *  (may be undefined or null), the pin moved: the import lands holding
+//!    *  the face under `spot` (the face `startingFaceId` names), turned
+//!    *  `turnDeg` in that face's terms, in this one call. */
+//!   import_pick_layer_order(import: number, digest: string, relations: Uint32Array,
+//!     held?: { spot: [number, number]; turnDeg: number; startingFaceId: number }):
 //!     Outcome<ImportLanded>;
 //!   /** Open a checking session on an import (the Layer order dialog; no
 //!    *  caller in apps/web yet): what its letters force, a first order. */
@@ -81,7 +90,9 @@ use super::export::{export_fold, send_to_edit};
 use super::figure::import_figure;
 use super::imports::starting_sheet;
 use super::reorder;
-use super::wire::{CheckWireLimits, CollapseStep, CpFile, IoCallError, JumpOp, Limits, Target};
+use super::wire::{
+    CheckWireLimits, CollapseStep, CpFile, HeldMove, IoCallError, JumpOp, Limits, Target,
+};
 use crate::wire::Outcome;
 use crate::{FoldEngine, js_error, parse, to_js_value};
 
@@ -152,16 +163,19 @@ impl FoldEngine {
 
     /// Land the order the Layer order dialog's Apply chose: `relations`,
     /// `[upper, lower, …]` over the faces of the opening whose source digest
-    /// is `digest`.
+    /// is `digest`. `held` is the Hold still pin, when it moved
+    /// (`{ spot, turnDeg, startingFaceId }`); `undefined` or `null` for none.
     pub fn import_pick_layer_order(
         &mut self,
         import: u32,
         digest: &str,
         relations: &[u32],
+        held: JsValue,
     ) -> Result<JsValue, JsValue> {
+        let held: Option<HeldMove> = optional("held", held)?;
         let landed = self
             .imports
-            .pick_layer_order(&mut self.inner, import, digest, relations)
+            .pick_layer_order(&mut self.inner, import, digest, relations, held)
             .map_err(thrown)?;
         to_js_value(&landed)
     }

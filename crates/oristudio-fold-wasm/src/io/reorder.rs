@@ -18,7 +18,7 @@
 //!   one), so a committed step is exactly what its replays land.
 //!
 //! A turn or a side the dialog was left at is never part of it: the step
-//! keeps the state's view.
+//! keeps the state's view, and its opening offers no Hold still pin.
 
 use oristudio_cp::folding::{FoldedFigureModel, folded_paper_scene_with_order};
 use oristudio_cp::session::{EngineError, FoldSource};
@@ -91,6 +91,8 @@ pub fn opening(state: &State) -> Outcome<LayerOpening> {
             source: m.source,
             shown,
             look,
+            // The step keeps its parent's paper and pose: no face to hold anew.
+            held: None,
         })
     })();
     match opened {
