@@ -33,10 +33,16 @@ const verbs = vi.hoisted(() => ({
     sideChanged: false,
     left: 0,
   })),
+  release: vi.fn<(...args: unknown[]) => Promise<OristudioCpHoldOutcome | undefined>>(async () => ({
+    status: 'held',
+    sideChanged: false,
+    left: 0,
+  })),
 }));
 vi.mock('../folded/foldedFigureVerbs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../folded/foldedFigureVerbs')>()),
   holdFoldedFigureFaceAsEntry: verbs.hold,
+  releaseFoldedFigureFaceAsEntry: verbs.release,
 }));
 
 const toasts = vi.hoisted(() => ({ message: vi.fn(), error: vi.fn() }));
@@ -56,6 +62,7 @@ import {
   holdStillSelectedFigure,
   hoverHeldFacePickAt,
   pickHeldFaceAt,
+  releaseHeldFace,
   toggleHeldFacePick,
 } from './heldFacePick';
 import { heldFacePickHover, subscribeHeldFacePickHover } from './heldFacePickHover';
@@ -190,6 +197,7 @@ beforeEach(() => {
     lineSheet: new Int32Array([0, 0, 0, 0, 0, 0]),
   });
   verbs.hold.mockClear();
+  verbs.release.mockClear();
   toasts.message.mockClear();
   toasts.error.mockClear();
 });
@@ -317,10 +325,51 @@ describe('a click while the pick is armed', () => {
     expect(state().oristudioCpHeldFacePick).toEqual({ figureId: 'a', handle: 3 });
   });
 
+  it('says why when the order shown could not be kept, or the layer order engine was not there, and stays armed', async () => {
+    seed(figure('a', 3));
+    toggleHeldFacePick('a');
+    verbs.hold.mockResolvedValueOnce({ status: 'refused', reason: 'order-not-kept' });
+    await pickHeldFaceAt({ x: 3.5, y: 2 });
+    expect(toasts.error).toHaveBeenLastCalledWith(
+      'This model’s layer order couldn’t be kept with another face held still, so nothing changed.'
+    );
+    verbs.hold.mockResolvedValueOnce({ status: 'refused', reason: 'layer-order-lost', offline: true });
+    await pickHeldFaceAt({ x: 3.5, y: 2 });
+    // Only a reload retries a load that failed, so the toast offers one.
+    expect(toasts.error).toHaveBeenLastCalledWith('Layer order couldn’t load, so nothing changed. Reload Ori Studio to try again.', {
+      action: expect.objectContaining({ onClick: expect.any(Function) }),
+    });
+    verbs.hold.mockResolvedValueOnce({ status: 'refused', reason: 'layer-order-lost', offline: false });
+    await pickHeldFaceAt({ x: 3.5, y: 2 });
+    expect(toasts.error).toHaveBeenLastCalledWith('Layer order stopped unexpectedly, so nothing changed.');
+    expect(state().oristudioCpHeldFacePick).toEqual({ figureId: 'a', handle: 3 });
+  });
+
   it('does nothing while no pick is armed', async () => {
     seed(figure('a', 3));
     await pickHeldFaceAt({ x: 3.5, y: 2 });
     expect(verbs.hold).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Held face row’s reset', () => {
+  it('holds the middle as one entry, and says why when it is refused, as a pick does', async () => {
+    seed(figure('a', 3));
+    await releaseHeldFace('a', t);
+    expect(verbs.release).toHaveBeenCalledWith('a', t);
+    expect(toasts.error).not.toHaveBeenCalled();
+    verbs.release.mockResolvedValueOnce({ status: 'refused', reason: 'order-not-kept' });
+    await releaseHeldFace('a', t);
+    expect(toasts.error).toHaveBeenLastCalledWith(
+      'This model’s layer order couldn’t be kept with another face held still, so nothing changed.'
+    );
+    // A fault the store reported says why itself.
+    verbs.release.mockImplementationOnce(async () => {
+      useWorkspaceStore.setState({ error: { code: 'invalid_operation', message: 'the kernel said no' } });
+      return { status: 'refused', reason: 'not-drawn' };
+    });
+    await releaseHeldFace('a', t);
+    expect(toasts.error).toHaveBeenCalledTimes(1);
   });
 });
 

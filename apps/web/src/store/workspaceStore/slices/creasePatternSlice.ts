@@ -237,6 +237,7 @@ import {
   routed3dLayerOrderRecord,
   sameLayerOrderAttention,
   withLayerOrderAttention,
+  type LayerOrderLossCause,
 } from '../../../layer-order/host/layerOrderResolution';
 import { dismissedFact, needsAttentionFact } from '../../../layer-order/model/layerOrderAnalytics';
 import {
@@ -334,8 +335,20 @@ interface HeldFold {
 /** How one figure's re-hold ended (`reholdFoldedFigure`). */
 type FigureRehold =
   | { status: 'held'; otherSide: boolean }
-  | { status: 'refused'; reason: 'not-ready' | 'not-drawn' }
+  | { status: 'refused'; reason: 'not-ready' | 'not-drawn' | 'order-not-kept' }
+  | { status: 'refused'; reason: 'layer-order-lost'; offline: boolean }
   | { status: 'stopped' };
+
+/**
+ * A record of the order a re-held figure shows (`shownOrderRecordOn`), or why
+ * none was made: the engine showed another order, or the record is past what
+ * a figure can save (`unrecorded`); the engine was not there (`lost`); a Stop.
+ */
+type ShownOrderRecord =
+  | { kind: 'kept'; layerOrder: FoldedFigureLayerOrder }
+  | { kind: 'unrecorded' }
+  | { kind: 'lost'; cause: LayerOrderLossCause }
+  | { kind: 'stopped' };
 
 /**
  * Opening a shared link over an existing document discards it, so ask first — the same
@@ -1562,8 +1575,9 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
   /**
    * A record of no constraints of the order `scene` shows, for a figure that
    * had none, restored on `source` (the re-held one) by the host engine and
-   * saved as it saves an Apply's (`heldOrder.ts`): null unless the engine
-   * shows that order exactly, as `relations` seed it.
+   * saved as it saves an Apply's (`heldOrder.ts`) — only when the engine
+   * shows that order exactly, as `relations` seed it; otherwise why there is
+   * none ({@link ShownOrderRecord}).
    */
   async function shownOrderRecordOn(
     source: OristudioCpFoldSource,
@@ -1571,18 +1585,22 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     scene: OristudioCpFoldedPaperScene,
     relations: Uint32Array,
     stop: AbortSignal
-  ): Promise<FoldedFigureLayerOrder | null> {
+  ): Promise<ShownOrderRecord> {
     const seed = shownOrderRecord(scene);
-    if (!seed) return null;
+    if (!seed) return { kind: 'unrecorded' };
     const resolution = await resolveLayerOrder(
       layerOrderSourceOf(source, model),
       layerOrderRecordToSource(seed, EDIT_PAPER_FRAME),
       undefined,
       { signal: stop }
     );
-    if (resolution.outcome !== 'applied' || !sameRelations(resolution.applied.relations, relations)) return null;
+    if (resolution.outcome === 'cancelled') return { kind: 'stopped' };
+    if (resolution.outcome === 'lost') return { kind: 'lost', cause: resolution.cause };
+    if (resolution.outcome !== 'applied' || !sameRelations(resolution.applied.relations, relations)) {
+      return { kind: 'unrecorded' };
+    }
     const kept = foldedFigureLayerOrder(layerOrderRecordFromSource(resolution.record, EDIT_PAPER_FRAME));
-    return kept.ok ? kept.layerOrder : null;
+    return kept.ok ? { kind: 'kept', layerOrder: kept.layerOrder } : { kind: 'unrecorded' };
   }
 
   /** Whether `figure`'s fold may have another order than the one it shows: not when its search proved it the only one. */
@@ -1626,8 +1644,11 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * the digest recomputed), seeded with the order on screen, every pair
    * swapped when the face lies across the paper. Its record stays; a figure
    * with none whose fold may have another order gets one of no constraints
-   * of the order shown, when the host engine can make it. A figure with no
-   * layer order (drawn see-through) is folded from that face as Fold folds.
+   * of the order shown, made by the host engine. When that record cannot be
+   * made the re-hold is refused and the figure keeps its face: drawn without
+   * one, its reopen, Refold and Another solution would fold the new face's
+   * own order (Zach, 2026-12-01: "Refuse the pick"). A figure with no layer
+   * order (drawn see-through) is folded from that face as Fold folds.
    *
    * `pose`: `reset` starts the pose over (D5: Front, turned to `rotation`,
    * its box's centre kept) and selects it; `keep` re-bases its placement so
@@ -1694,9 +1715,14 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           return { kind: 'plain', held, nextModel, result, before } as const;
         }
         const relations = relationsHeldBy(layerOrderSceneRelations(shown.scene), held.other_side);
-        const layerOrder =
-          figure.layerOrder ??
-          (hasOtherOrders(figure) ? await shownOrderRecordOn(held.source, nextModel, shown.scene, relations, stop) : null);
+        let layerOrder = figure.layerOrder ?? null;
+        // Nothing stacked, or the only order there is: any fold of these creases shows it.
+        if (!layerOrder && relations.length > 0 && hasOtherOrders(figure)) {
+          const recorded = await shownOrderRecordOn(held.source, nextModel, shown.scene, relations, stop);
+          // Never an order nothing folds again: with no record of it, the figure keeps its face.
+          if (recorded.kind !== 'kept') return { kind: 'unkept', why: recorded } as const;
+          layerOrder = recorded.layerOrder;
+        }
         const result = await foldOristudioCpWithOrder(held.source, relations, nextModel, runId);
         if (result.status === 'folded') handle = result.handle;
         return { kind: 'ordered', held, nextModel, result, before, layerOrder } as const;
@@ -1704,6 +1730,14 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       if (!made) {
         restorePreviousFigureQuietly(figure);
         return { status: 'refused', reason: 'not-drawn' };
+      }
+      if (made.kind === 'unkept') {
+        restorePreviousFigureQuietly(figure);
+        const { why } = made;
+        if (why.kind === 'stopped') return { status: 'stopped' };
+        return why.kind === 'lost'
+          ? { status: 'refused', reason: 'layer-order-lost', offline: why.cause === 'load' }
+          : { status: 'refused', reason: 'order-not-kept' };
       }
       const entry = heldEntry({ startingFaceId: made.held.source.starting_face_id, heldAt: spot });
       if (made.kind === 'same') {
@@ -1841,7 +1875,9 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * Sheet `sheet`'s figures but `except` held by `spot` (null: the middle),
    * where their pictures are (decision 7); a figure saved before held faces
    * joins it. A 3D figure, one out of date and one a newer build's layer
-   * order holds take it at their next fold. How many were left so; and
+   * order holds take it at their next fold; one whose order shown no record
+   * could be made of keeps its face (`reholdFoldedFigure`). How many were
+   * left so; and
    * `stopped` when the change they follow did not land: the sheets' spots
    * the caller set, or the document's figures, were put back meanwhile (an
    * undo, another document), and the rest were left as they are.
@@ -1912,7 +1948,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    */
   async function changeSheetHold(figureId: string, spot: Point | null, via: HeldFaceVia): Promise<OristudioCpHoldOutcome> {
     const refused = (
-      reason: Extract<OristudioCpHoldOutcome, { status: 'refused' }>['reason'],
+      reason: Exclude<Extract<OristudioCpHoldOutcome, { status: 'refused' }>['reason'], 'layer-order-lost'>,
       message?: string
     ): OristudioCpHoldOutcome => {
       if (message) set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
@@ -1975,8 +2011,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       if (state && state !== 'Front0') await get().updateOristudioCpFoldedFigureModel(figure.id, { state: 'Front0' });
     } else {
       const own = await reholdFoldedFigure(figure, at, { kind: 'reset', rotation: 0 });
-      if (own.status === 'stopped') return own;
-      if (own.status === 'refused') return { status: 'refused', reason: own.reason };
+      if (own.status !== 'held') return own;
       sideChanged = own.otherSide;
       // Only once the figure picked on is held: a refusal leaves the spot as it was.
       get().setOristudioCpHeldSpots(spots);

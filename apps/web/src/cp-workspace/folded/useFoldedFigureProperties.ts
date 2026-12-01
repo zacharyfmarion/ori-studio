@@ -33,7 +33,6 @@ import {
   dismissFoldedFigureDetachedLayerOrder,
   duplicateFoldedFigure,
   exportFoldedFigure,
-  releaseFoldedFigureFaceAsEntry,
   setFolded3dCamera,
   setFoldedFigureDisplayStyle,
   setFoldedFigurePlacementAsEntry,
@@ -45,7 +44,7 @@ import {
 } from './foldedFigureVerbs';
 import type { LayerSpreadEdit } from './layerSpreadSettings';
 import { openFoldedFigureLayerOrder } from './openFoldedFigureLayerOrder';
-import { toggleHeldFacePick } from '../held/heldFacePick';
+import { releaseHeldFace, toggleHeldFacePick } from '../held/heldFacePick';
 import { useHeldFaceRow } from '../held/useHeldFaceRow';
 
 /**
@@ -182,7 +181,7 @@ export function useFoldedFigureProperties(target: TargetOf<'folded-figure'>): Pr
       // The Held face row's Pick arms the pick on the canvas, which records its
       // own entry; the reset is one entry of its own.
       holdStill: (target: OristudioCpFoldedFigureEntry) => toggleHeldFacePick(target.id),
-      releaseHeldFace: (target: OristudioCpFoldedFigureEntry) => void releaseFoldedFigureFaceAsEntry(target.id, t),
+      releaseHeldFace: (target: OristudioCpFoldedFigureEntry) => void releaseHeldFace(target.id, t),
     }),
     [t]
   );

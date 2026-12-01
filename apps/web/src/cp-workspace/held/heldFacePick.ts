@@ -17,6 +17,9 @@
  * the pointer is this module's, published only when it changes, so the canvas
  * asks per move without re-rendering anything but the marks.
  *
+ * The Held face row's reset (`releaseHeldFace`) says why it was refused in
+ * the same words.
+ *
  * React-free: the canvas's pointer handlers and the verbs' bindings call it.
  */
 import type { TFunction } from 'i18next';
@@ -29,7 +32,8 @@ import type { OristudioCpHoldOutcome } from '../../store/workspaceStore/types';
 import { heldFacePickHint } from '../folded/foldedFigureActions';
 import { isFolded3dFigure } from '../folded/foldedFigureCapabilities';
 import { refoldHeldByLayerOrderReason } from '../folded/foldedFigureLayerOrderState';
-import { holdFoldedFigureFaceAsEntry } from '../folded/foldedFigureVerbs';
+import { holdFoldedFigureFaceAsEntry, releaseFoldedFigureFaceAsEntry } from '../folded/foldedFigureVerbs';
+import { layerOrderOffline, layerOrderReloadAction } from '../../layer-order/engine/layerOrderLoadFailure';
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../sheets/cpSheetIndex';
 import { heldFaceAt, heldFaceScene, requestHeldFaceScene } from './heldFaceScenes';
 import { heldFaceNoSheetReason, heldFaceRowOf } from './heldFaceRow';
@@ -138,15 +142,40 @@ export async function pickHeldFaceAt(point: Point | null): Promise<void> {
   // A fault the store reported has said why already, as an error.
   const error = useWorkspaceStore.getState().error;
   if (error && error !== errorBefore) return;
-  sayHoldRefused(outcome.reason, i18n.t);
+  sayHoldRefused(outcome, i18n.t);
 }
 
-/** Why a click held no face, plainly: what the figure is, or what became of it. */
-function sayHoldRefused(
-  reason: Exclude<Extract<OristudioCpHoldOutcome, { status: 'refused' }>['reason'], 'off-paper'>,
-  t: TFunction
-): void {
-  switch (reason) {
+/**
+ * The Held face row's reset: figure `figureId`'s sheet holds the middle of
+ * its paper again, as one entry (`releaseFoldedFigureFaceAsEntry`). A
+ * refusal says why, as a pick's does.
+ */
+export async function releaseHeldFace(figureId: string, t: TFunction): Promise<void> {
+  const errorBefore = useWorkspaceStore.getState().error;
+  const outcome = await releaseFoldedFigureFaceAsEntry(figureId, t);
+  if (outcome?.status !== 'refused') return;
+  const error = useWorkspaceStore.getState().error;
+  if (error && error !== errorBefore) return;
+  sayHoldRefused(outcome, t);
+}
+
+/** Why no face was held still, plainly: what the figure is, or what became of it. A click off the paper says nothing. */
+function sayHoldRefused(outcome: Extract<OristudioCpHoldOutcome, { status: 'refused' }>, t: TFunction): void {
+  switch (outcome.reason) {
+    case 'off-paper':
+      return;
+    case 'order-not-kept':
+      // Held by the new face, the order it shows would have no record, and its next fold would show another.
+      toast.error(
+        t(
+          'panels:foldedFigureActions.holdStillOrderNotKept',
+          'This model’s layer order couldn’t be kept with another face held still, so nothing changed.'
+        )
+      );
+      return;
+    case 'layer-order-lost':
+      sayHoldLayerOrderLost(outcome.offline, t);
+      return;
     case 'no-figure':
       toast.message(t('panels:foldedFigureActions.holdStillGone', 'That folded model is gone, so no face was held still.'));
       return;
@@ -172,6 +201,31 @@ function sayHoldRefused(
       );
       return;
   }
+}
+
+/**
+ * The layer order engine was not there to record the order a figure shows,
+ * so nothing changed. `loadFailed`: the browser did not load it, which only
+ * a reload retries (`layerOrderReloadAction`; offline, after reconnecting);
+ * otherwise it stopped or did not start, said neutrally.
+ */
+function sayHoldLayerOrderLost(loadFailed: boolean, t: TFunction): void {
+  if (!loadFailed) {
+    toast.error(t('panels:foldedFigureActions.holdStillLost', 'Layer order stopped unexpectedly, so nothing changed.'));
+    return;
+  }
+  toast.error(
+    layerOrderOffline()
+      ? t(
+          'panels:foldedFigureActions.holdStillLostLoadOffline',
+          'Layer order couldn’t load while offline, so nothing changed. Reconnect, then reload Ori Studio to try again.'
+        )
+      : t(
+          'panels:foldedFigureActions.holdStillLostLoadReload',
+          'Layer order couldn’t load, so nothing changed. Reload Ori Studio to try again.'
+        ),
+    { action: layerOrderReloadAction(t) }
+  );
 }
 
 /**

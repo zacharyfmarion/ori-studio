@@ -19,7 +19,10 @@ import type { Point } from '../../lib/geometry';
  * stood in for: a new fold holds its sheet's picked spot or the middle, a
  * Refold re-resolves it (and a figure saved before keeps its face), and a
  * pick is one undo step that sets the sheet's spot and holds every figure of
- * the sheet again, seeded with the order each shows.
+ * the sheet again, seeded with the order each shows. A figure whose fold may
+ * show another order is held only with a record of the one it shows, which
+ * the host engine (stood in for too) makes; when it cannot, the figure keeps
+ * its face, and a pick on it is refused.
  */
 
 /** The four faces of the sheet's X, as the kernel numbers them (from 1). */
@@ -63,6 +66,8 @@ const kernel = vi.hoisted(() => ({
   faces: new Map<number, number>(),
   /** Faces across the paper from face 1, as the X's alternate. */
   otherSide: new Set([2, 4]),
+  /** Whether the last source held by a spot was held from across the paper: what the engine stand-in seeds from. */
+  lastOtherSide: false,
   index: null as unknown,
   /** Run as a fold with an order begins: what the user does while the kernel folds. */
   meanwhile: null as (() => void) | null,
@@ -86,10 +91,11 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     getOristudioCpStartingFaceAt: logged('startingFaceAt', async (_lines: number[], spot?: Point | null) => held(spot)),
     holdOristudioCpFoldSourceAt: logged('holdSourceAt', async (source: OristudioCpFoldSource, spot?: Point | null) => {
       const face = faceUnder(spot);
+      kernel.lastOtherSide = kernel.otherSide.has(face) !== kernel.otherSide.has(source.starting_face_id);
       return {
         source: { ...source, starting_face_id: face, digest: `digest-${face}` },
         held: held(spot),
-        other_side: kernel.otherSide.has(face) !== kernel.otherSide.has(source.starting_face_id),
+        other_side: kernel.lastOtherSide,
       };
     }),
     getOristudioCpFoldedFigureSource: logged('figureSource', async (handle: number) =>
@@ -240,6 +246,29 @@ function scene(): OristudioCpFoldedPaperScene {
   };
 }
 
+/** The order the X's fold shows, read from the face last held: every pair swapped from across the paper. */
+function shownRelations(otherSide: boolean): Uint32Array {
+  const relations = layerOrderSceneRelations(scene());
+  return otherSide ? Uint32Array.from(relations, (_, at) => relations[at % 2 === 0 ? at + 1 : at - 1]!) : relations;
+}
+
+/** The host engine's answer to a re-hold's record of no constraints, showing `relations`. */
+function applied(relations: Uint32Array) {
+  const record = twoConstraintRecord({ constraints: [] });
+  return {
+    outcome: 'applied',
+    applied: { record, relations, source: null },
+    found: { saved_constraints: [], carried: [], opened_on: { kind: 'held', ignored: 0 } },
+    record,
+    attention: null,
+  };
+}
+
+/** The host engine as a re-hold asks it, when it is there: the order seeded, exactly. */
+async function engineShowsSeeded() {
+  return applied(shownRelations(kernel.lastOtherSide));
+}
+
 function snapshot(overrides: Partial<OristudioCpFoldedFigureSnapshot> = {}): OristudioCpFoldedFigureSnapshot {
   return {
     model: {
@@ -337,8 +366,9 @@ beforeEach(async () => {
   kernel.faces.clear();
   kernel.index = sheetIndex();
   kernel.meanwhile = null;
+  kernel.lastOtherSide = false;
   gateway.resolve.mockReset();
-  gateway.resolve.mockResolvedValue({ outcome: 'lost', cause: 'unavailable' });
+  gateway.resolve.mockImplementation(engineShowsSeeded);
   analytics.held.mockClear();
   useSettingsStore.getState().setFoldWarningEnabled(false);
   useWorkspaceStore.setState({
@@ -461,17 +491,69 @@ describe('holding a face still', () => {
     expect((seedRecord as { constraints: unknown[] }).constraints).toEqual([]);
   });
 
-  it('keeps no record when the engine shows another order than the one seeded', async () => {
+  it('refuses a pick when the engine shows another order than the one seeded: the figure keeps its face, the sheet its spot', async () => {
     seed(figure('generated-1', 3));
-    const record = twoConstraintRecord({ constraints: [] });
-    gateway.resolve.mockResolvedValue({
-      outcome: 'applied',
-      applied: { record, relations: Uint32Array.of(9, 8), source: null },
-      found: { saved_constraints: [], carried: [], opened_on: { kind: 'held', ignored: 0 } },
-      record,
-      attention: null,
+    const before = figureOf('generated-1');
+    gateway.resolve.mockResolvedValue(applied(Uint32Array.of(9, 8)));
+    const outcome = await holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t);
+    expect(outcome).toEqual({ status: 'refused', reason: 'order-not-kept' });
+    expect(figureOf('generated-1')).toEqual(before);
+    expect(state().oristudioCpHeldSpots).toEqual([]);
+    expect(history()).toEqual([]);
+    expect(state().dirty).toBe(false);
+    expect(named('foldWithOrder')).toEqual([]);
+    expect(analytics.held).not.toHaveBeenCalled();
+  });
+
+  it('refuses a pick while the engine is not there, saying whether it failed to load', async () => {
+    seed(figure('generated-1', 3));
+    const before = figureOf('generated-1');
+    gateway.resolve.mockResolvedValueOnce({ outcome: 'lost', cause: 'load' });
+    await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t)).resolves.toEqual({
+      status: 'refused',
+      reason: 'layer-order-lost',
+      offline: true,
     });
-    await holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t);
+    gateway.resolve.mockResolvedValueOnce({ outcome: 'lost', cause: 'crashed' });
+    await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t)).resolves.toEqual({
+      status: 'refused',
+      reason: 'layer-order-lost',
+      offline: false,
+    });
+    expect(figureOf('generated-1')).toEqual(before);
+    expect(state().oristudioCpHeldSpots).toEqual([]);
+    expect(history()).toEqual([]);
+    expect(named('foldWithOrder')).toEqual([]);
+  });
+
+  it('stops a pick stopped while its record is made, and changes nothing', async () => {
+    seed(figure('generated-1', 3));
+    const before = figureOf('generated-1');
+    gateway.resolve.mockResolvedValueOnce({ outcome: 'cancelled' });
+    await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t)).resolves.toEqual({ status: 'stopped' });
+    expect(figureOf('generated-1')).toEqual(before);
+    expect(state().oristudioCpHeldSpots).toEqual([]);
+    expect(history()).toEqual([]);
+    expect(analytics.held).not.toHaveBeenCalled();
+  });
+
+  it('leaves a sheet’s other figure on its face when no record of its order can be made, and holds the one picked on', async () => {
+    seed(figure('generated-1', 3), figure('generated-2', 4, { heldAt: null }));
+    gateway.resolve.mockImplementationOnce(engineShowsSeeded).mockResolvedValueOnce(applied(Uint32Array.of(9, 8)));
+    const outcome = await holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t);
+    expect(outcome).toEqual({ status: 'held', sideChanged: true, left: 1 });
+    const spot = heldPointOfSheet(cpState().document, sheetIndex(), 0, state().oristudioCpHeldSpots)!;
+    expect(figureOf('generated-1')).toMatchObject({ startingFaceId: 2, heldAt: spot });
+    expect(figureOf('generated-2')).toMatchObject({ startingFaceId: 1, heldAt: null, handle: 4, status: 'ready' });
+    expect(named('foldWithOrder')).toHaveLength(1);
+    expect(history()).toEqual(['Hold face still']);
+    expect(analytics.held).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the engine nothing for a figure whose search proved its order the only one', async () => {
+    seed(figure('generated-1', 3, { snapshot: snapshot({ discovered_fold_cases: 1, find_another_overlap_valid: false }) }));
+    await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t)).resolves.toMatchObject({ status: 'held' });
+    expect(gateway.resolve).not.toHaveBeenCalled();
     expect(figureOf('generated-1').startingFaceId).toBe(2);
     expect(figureOf('generated-1').layerOrder).toBeUndefined();
   });

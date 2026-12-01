@@ -1089,7 +1089,11 @@ export interface OristudioCpHeldFacePick {
  *   and nothing was written;
  * - `refused`: nothing changed, and why — no such figure, a 3D one, one not
  *   ready, one a newer build's layer order holds, lines on no one sheet, a
- *   spot not on its paper, or a fold the kernel could not draw;
+ *   spot not on its paper, a fold the kernel could not draw, or an order
+ *   the figure shows with no record of it, which the layer order engine
+ *   could not make (`order-not-kept`: it showed another order, or the record
+ *   is past what a figure saves; `layer-order-lost`: it was not there,
+ *   `offline` when the browser failed to load it);
  * - `stopped`: the user stopped the fold, or the figure moved on meanwhile,
  *   or an undo (or another document) put back what it changed while the
  *   sheet's other figures were held again, which then stay as they are.
@@ -1099,8 +1103,9 @@ export type OristudioCpHoldOutcome =
   | { status: 'unchanged' }
   | {
       status: 'refused';
-      reason: 'no-figure' | 'not-flat' | 'not-ready' | 'blocked' | 'no-sheet' | 'off-paper' | 'not-drawn';
+      reason: 'no-figure' | 'not-flat' | 'not-ready' | 'blocked' | 'no-sheet' | 'off-paper' | 'not-drawn' | 'order-not-kept';
     }
+  | { status: 'refused'; reason: 'layer-order-lost'; offline: boolean }
   | { status: 'stopped' };
 
 export interface CreasePatternSliceState {

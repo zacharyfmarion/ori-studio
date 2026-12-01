@@ -6926,7 +6926,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:foldedFigureActions.holdStillLost": "b9c0c423ea39",
+    "panels:foldedFigureActions.holdStillLostLoadOffline": "690933e3915f",
+    "panels:foldedFigureActions.holdStillLostLoadReload": "da75981d4cf9",
+    "panels:foldedFigureActions.holdStillOrderNotKept": "402b7ca26181"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -13855,7 +13859,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:foldedFigureActions.holdStillLost": "b9c0c423ea39",
+    "panels:foldedFigureActions.holdStillLostLoadOffline": "690933e3915f",
+    "panels:foldedFigureActions.holdStillLostLoadReload": "da75981d4cf9",
+    "panels:foldedFigureActions.holdStillOrderNotKept": "402b7ca26181"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -20786,7 +20794,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:foldedFigureActions.holdStillLost": "b9c0c423ea39",
+    "panels:foldedFigureActions.holdStillLostLoadOffline": "690933e3915f",
+    "panels:foldedFigureActions.holdStillLostLoadReload": "da75981d4cf9",
+    "panels:foldedFigureActions.holdStillOrderNotKept": "402b7ca26181"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27303,7 +27315,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:foldedFigureActions.holdStillLost": "b9c0c423ea39",
+    "panels:foldedFigureActions.holdStillLostLoadOffline": "690933e3915f",
+    "panels:foldedFigureActions.holdStillLostLoadReload": "da75981d4cf9",
+    "panels:foldedFigureActions.holdStillOrderNotKept": "402b7ca26181"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -33820,7 +33836,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:foldedFigureActions.holdStillLost": "b9c0c423ea39",
+    "panels:foldedFigureActions.holdStillLostLoadOffline": "690933e3915f",
+    "panels:foldedFigureActions.holdStillLostLoadReload": "da75981d4cf9",
+    "panels:foldedFigureActions.holdStillOrderNotKept": "402b7ca26181"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -40749,7 +40769,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:foldedFigureActions.holdStillLost": "b9c0c423ea39",
+    "panels:foldedFigureActions.holdStillLostLoadOffline": "690933e3915f",
+    "panels:foldedFigureActions.holdStillLostLoadReload": "da75981d4cf9",
+    "panels:foldedFigureActions.holdStillOrderNotKept": "402b7ca26181"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -47678,7 +47702,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:foldedFigureActions.holdStillLost": "b9c0c423ea39",
+    "panels:foldedFigureActions.holdStillLostLoadOffline": "690933e3915f",
+    "panels:foldedFigureActions.holdStillLostLoadReload": "da75981d4cf9",
+    "panels:foldedFigureActions.holdStillOrderNotKept": "402b7ca26181"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -54195,6 +54223,10 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:foldedFigureActions.holdStillLost": "b9c0c423ea39",
+    "panels:foldedFigureActions.holdStillLostLoadOffline": "690933e3915f",
+    "panels:foldedFigureActions.holdStillLostLoadReload": "da75981d4cf9",
+    "panels:foldedFigureActions.holdStillOrderNotKept": "402b7ca26181"
   }
 }
