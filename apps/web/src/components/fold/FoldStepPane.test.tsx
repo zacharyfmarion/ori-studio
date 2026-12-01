@@ -90,6 +90,21 @@ describe('FoldStepPane', () => {
     expect(host.querySelector('[data-field-help]')?.getAttribute('aria-label')).toContain('deepest stack');
   });
 
+  it('says how far a 3D step’s fold goes: its badge, its sentence and a Fold angle row', () => {
+    const raised: FoldStepPaneStep = { ...VALLEY_STEP, words: { ...VALLEY_STEP.words, angle: { change: 'partial', degrees: 90 } } as FoldSentenceStep };
+    render({ step: raised, startSide: 'front' });
+    expect(host.querySelector('header')?.textContent).toBe('Step 2Valley 90°');
+    expect(host.textContent).toContain('Valley fold the top-right corner towards the bottom-left corner, to 90°.');
+    expect(rows()).toMatchObject({ Operation: 'Valley fold', 'Fold angle': '90°' });
+    // Folded flat on 3D paper, the row still says how far: 180°.
+    render({ step: { ...raised, words: { ...VALLEY_STEP.words, angle: { change: 'none', degrees: 180 } } as FoldSentenceStep }, startSide: 'front' });
+    expect(rows()['Fold angle']).toBe('180°');
+    expect(host.querySelector('header')?.textContent).toBe('Step 2Valley');
+    // A flat step has no such row.
+    render({ step: VALLEY_STEP, startSide: 'front' });
+    expect(rows()).not.toHaveProperty('Fold angle');
+  });
+
   it('says a reverse fold by its kind, its opening, its layer order and its blocks', () => {
     render({
       step: {

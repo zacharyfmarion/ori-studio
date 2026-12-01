@@ -4,15 +4,21 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import type { FoldOp } from '../document/foldSequenceDocument';
 import { prepareRepeat, type RepeatSourceStep } from './repeatPreparation';
-import { faceAt, mappedPoint, modelMap, repeatSymmetries, verifiedSymmetry } from './repeatGeometry';
+import { faceAt, mappedPoint, modelMap, reflection, repeatSymmetries, sheetRing, verifiedSymmetry } from './repeatGeometry';
+import { insideConvex, toPoint } from '../canvas/foldCanvasGeometry';
 import { appendFoldStep, appendFoldSteps } from '../document/foldSequenceEdits';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
 import { resolveFoldReturn } from '../document/foldReturn';
 import type { FoldRefusalBody } from '../engine/foldEngineWire';
+import i18n from '../../i18n';
+import { repeatFailure } from './repeatWords';
+import { foldRefusalWords } from '../tools/refusalNotice';
 
-async function engine() {
+/** The engine's calls, its scenes of either kind. */
+async function anyScenes() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({
     module: readFileSync(
@@ -21,6 +27,10 @@ async function engine() {
   });
   const raw = new wasm.FoldEngine();
   return { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
+}
+
+async function engine() {
+  return withFlatScenes(await anyScenes());
 }
 const axis = { n: [1, 0] as const, d: 0.5 };
 describe('sequential Repeat through the public engine', () => {
@@ -478,6 +488,51 @@ describe('sequential Repeat through the public engine', () => {
     expect(e.step(one.state, prepared.op)).toMatchObject({ status: 'ok' });
   });
 
+  // A precrease through the sheet's middle names the half it folds by that
+  // half's middle, which lies on the line through the middle at right angles
+  // to the precrease. A mirror that takes the precrease onto that line takes
+  // the half's middle onto the precrease: a crease of the paper the mirror
+  // folds, where no one layer lies.
+  it.each([
+    ['the vertical book fold across the diagonal y = x', [[0.5, 0], [0.5, 1]], [0.25, 0.5], { n: [-Math.SQRT1_2, Math.SQRT1_2], d: 0 }],
+    ['the vertical book fold across the diagonal x + y = 1', [[0.5, 0], [0.5, 1]], [0.25, 0.5], { n: [Math.SQRT1_2, Math.SQRT1_2], d: Math.SQRT1_2 }],
+    ['the horizontal book fold across the diagonal y = x', [[0, 0.5], [1, 0.5]], [0.5, 0.25], { n: [-Math.SQRT1_2, Math.SQRT1_2], d: 0 }],
+    ['the diagonal y = x across the vertical center line', [[0, 0], [1, 1]], [0.75, 0.25], { n: [1, 0], d: 0.5 }],
+  ] as const)('repeats %s onto the perpendicular precrease', async (_label, through, moving, mirrorAxis) => {
+    const e = await engine();
+    const sheet = e.sheet({ shape: { kind: 'square' }, startSide: 'front' });
+    if (sheet.status !== 'ok') throw new Error('sheet');
+    const mirror = (p: readonly [number, number]) => mappedPoint(reflection(mirrorAxis), p);
+    const precrease = (line: readonly (readonly [number, number])[], toward: readonly [number, number]): FoldOp => ({
+      kind: 'precrease',
+      direction: 'valley',
+      line: { via: 'free', through: [line[0]!, line[1]!] },
+      moving: toward,
+      seed: { scope: 'all' },
+    });
+    const op = precrease(through, moving);
+    const one = e.step(sheet.state, op);
+    if (one.status !== 'ok') throw new Error(JSON.stringify(one));
+    const prepared = prepareRepeat(e, {
+      parent: one.state,
+      axis: mirrorAxis,
+      source: { first: 'a', last: 'a', revision: 'test' },
+      steps: [{ id: 'a', before: sheet.state, after: one.state, op }],
+    });
+    if (prepared.status !== 'ready') throw new Error(JSON.stringify(prepared));
+    expect(prepared.matched).toEqual([0]);
+    const [mirrored] = prepared.op.steps;
+    if (mirrored?.op.kind !== 'precrease' || mirrored.op.seed.scope !== 'flaps') throw new Error(JSON.stringify(mirrored));
+    // It names the half it folds at a point one face holds.
+    const scene = e.scene(one.state);
+    for (const at of mirrored.op.seed.at)
+      expect(scene.faces.filter((_, i) => insideConvex(sheetRing(scene, i), toPoint(at), 1e-6)), at.join(', ')).toHaveLength(1);
+    // The same state as the mirror precreased by hand.
+    const byHand = e.step(one.state, precrease(through.map(mirror), mirror(moving)));
+    if (byHand.status !== 'ok') throw new Error(JSON.stringify(byHand));
+    expect(mirrored.expect).toBe(byHand.fingerprint);
+  });
+
   // A kite base mirrored across its diagonal. The axiom's first input starts
   // at the tip, where the body and both flaps meet, and both its roots cross
   // the paper: a frame read through the wrong flap there took the other root.
@@ -674,5 +729,101 @@ describe('sequential Repeat through the public engine', () => {
     // A corner already folded is no mirror to fold again: the first axis, once more, is refused.
     const again = prepareRepeat(e, { parent, axis: across[0]!, steps, source, baseline: null });
     expect(again.status).toBe('blocked');
+  });
+
+  it('stops at a step that stands out of flat, saying why, and leaves no state behind', async () => {
+    // Scenes of either kind: Repeat reads them flat itself, and stops at a 3D one.
+    const e = await anyScenes();
+    const sheet = e.sheet({ shape: { kind: 'square' }, startSide: 'front' });
+    if (sheet.status !== 'ok') throw new Error(JSON.stringify(sheet));
+    // The right quarter raised to stand at 90°, read on the quarter it raises.
+    const raise: FoldOp = {
+      kind: 'valley',
+      line: { via: 'free', through: [[0.75, 0], [0.75, 1]] },
+      moving: [0.9, 0.5],
+      seed: { scope: 'all' },
+      angle: 90,
+      on: [0.9, 0.5],
+    };
+    const raised = e.step(sheet.state, raise);
+    if (raised.status !== 'ok') throw new Error(JSON.stringify(raised));
+    expect(raised.summary.spatial).toBe(true);
+    const count = e.live();
+    const prepared = prepareRepeat(e, {
+      parent: raised.state,
+      axis,
+      steps: [{ id: 'raise', before: sheet.state, after: raised.state, op: raise }],
+      source: { first: 'raise', last: 'raise', revision: 'test' },
+    });
+    expect(prepared).toEqual({ status: 'blocked', step: 0, code: 'repeat_placed' });
+    expect(e.live()).toBe(count);
+    expect(repeatFailure(i18n.t.bind(i18n), { code: 'repeat_placed' }, { otherAxis: true, laterStart: true })).toBe(
+      'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.'
+    );
+  });
+
+  it('refuses a saved repeat from a 3D state, or through one, as repeat_placed, leaving no state behind (fold-3d-folds D6)', async () => {
+    const e = await anyScenes();
+    const sheet = e.sheet({ shape: { kind: 'square' }, startSide: 'front' });
+    if (sheet.status !== 'ok') throw new Error(JSON.stringify(sheet));
+    const quarter = (x: number, moving: number): FoldOp => ({
+      kind: 'valley',
+      line: { via: 'free', through: [[x, 0], [x, 1]] },
+      moving: [moving, 0.5],
+      seed: { scope: 'all' },
+    });
+    // The left quarter raised to 90°: what a hand-made file could store as a repeat's step.
+    const raise: FoldOp = { ...quarter(0.25, 0.1), angle: 90, on: [0.1, 0.5] } as FoldOp;
+    const saved = (parent: number, op: FoldOp): FoldOp => ({
+      kind: 'repeat',
+      axis,
+      source: { first: 'a', last: 'a', revision: 'test' },
+      parentState: e.fingerprint(parent),
+      steps: [{ op, expect: 'fs1:0000000000000000', sourceStep: 'a' }],
+    });
+    const count = e.live();
+    // From flat paper, its step lands 3D.
+    const through = e.step(sheet.state, saved(sheet.state, raise));
+    expect(through).toMatchObject({ status: 'refused', refusal: { code: 'repeat_failed', reason: 'repeat_placed', step: 0 } });
+    expect(e.live()).toBe(count);
+    // From a 3D state, it refuses before folding anything.
+    const raised = e.step(sheet.state, raise);
+    if (raised.status !== 'ok') throw new Error(JSON.stringify(raised));
+    const from = e.step(raised.state, saved(raised.state, quarter(0.75, 0.9)));
+    expect(from).toMatchObject({ status: 'refused', refusal: { code: 'repeat_failed', reason: 'repeat_placed', step: 0 } });
+    expect(e.live()).toBe(count + 1);
+    // From a 3D state, a step that would land flat is refused all the same: Repeat's checks are flat. The right
+    // half raised, then the left half folded flat onto it (`tests/fixtures/fold-examples/raise-flap-3d.osf`, step 2),
+    // which lands where the saved step expects it to.
+    const half: FoldOp = { ...quarter(0.5, 0.75), angle: 90, on: [0.75, 0.5] } as FoldOp;
+    const onto = {
+      kind: 'valley',
+      line: { via: 'crease', at: [0.5, 0.5] },
+      moving: [0.25, 0.5],
+      seed: { scope: 'all' },
+      angle: 180,
+      on: [0.25, 0.5],
+      up: 'front',
+    } as FoldOp;
+    const halfRaised = e.step(sheet.state, half);
+    if (halfRaised.status !== 'ok') throw new Error(JSON.stringify(halfRaised));
+    const book = e.step(halfRaised.state, onto);
+    if (book.status !== 'ok') throw new Error(JSON.stringify(book));
+    expect(book.summary.spatial).toBeFalsy();
+    const landsFlat = {
+      ...(saved(halfRaised.state, onto) as Extract<FoldOp, { kind: 'repeat' }>),
+      steps: [{ op: onto, expect: e.fingerprint(book.state), sourceStep: 'a' }],
+    } as FoldOp;
+    const live = e.live();
+    expect(e.step(halfRaised.state, landsFlat)).toMatchObject({
+      status: 'refused',
+      refusal: { code: 'repeat_failed', reason: 'repeat_placed', step: 0 },
+    });
+    expect(e.live()).toBe(live);
+    // Said in Repeat's words for it, wherever a broken step's notice is.
+    if (from.status !== 'refused') return;
+    expect(foldRefusalWords(i18n.t.bind(i18n), from.refusal, { kind: 'valley' }).text).toBe(
+      'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.'
+    );
   });
 });

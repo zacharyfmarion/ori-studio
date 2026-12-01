@@ -61,23 +61,27 @@ import { isNewerDocumentPaperStyle, readDocumentPaperStyle } from '../../lib/pap
 import {
   AXIOM_SLOTS,
   FOLD_DEFAULT_PAPER_STYLE,
+  FOLD_COLLAPSE_TO,
   FOLD_CP_ORIGINS,
   FOLD_CRIMP_KINDS,
   FOLD_DIRECTIONS,
   FOLD_MARK_MAX_PARTS,
   FOLD_MODEL_LINE_MIN_NORMAL,
+  FOLD_PAPER_SIDES,
   FOLD_POLYGON_MAX_SIDES,
   FOLD_POLYGON_MIN_SIDES,
   FOLD_SEED_MAX_LAYERS,
   FOLD_SEQUENCE_FORMAT_VERSION,
   FOLD_START_SIDES,
   SQUARE_PAPER,
+  canonicalFoldAngle,
   isKnownMark,
   isKnownSpread,
   isLockedStep,
   randomFoldId,
   rectangleShape,
   type FoldChoices,
+  type FoldCollapseCrease,
   type FoldCompletionChoice,
   type FoldDirection,
   type FoldDivide,
@@ -94,6 +98,8 @@ import {
   type FoldOpeningChoice,
   type FoldPaper,
   type FoldPaperShape,
+  type FoldPaperSide,
+  type FoldPlainOp,
   type FoldPointRef,
   type FoldPrecreaseExtent,
   type FoldRef,
@@ -355,18 +361,30 @@ function withinTree(nodes: FoldStepNode[]): FoldStepNode[] {
 // Reading an op
 
 const ALONG_LINE_KEYS = new Set(['kind', 'line', 'moving', 'seed']);
+/**
+ * A plain fold's 3D fields (`implementation-plans/fold-3d-folds.md`,
+ * "Document and compatibility"), in their own key sets: no build before
+ * them knew these keys, so it locks the step and its subtree rather than
+ * fold it flat.
+ */
+const PLAIN_3D_KEYS = ['angle', 'on', 'up'];
 const OP_KEYS = new Map<string, ReadonlySet<string>>([
   ['repeat', new Set(['kind', 'source', 'parentState', 'axis', 'side', 'steps'])],
-  ['valley', new Set([...ALONG_LINE_KEYS, 'landing'])],
-  ['mountain', new Set([...ALONG_LINE_KEYS, 'landing'])],
-  ['precrease', new Set([...ALONG_LINE_KEYS, 'direction', 'extent'])],
+  ['valley', new Set([...ALONG_LINE_KEYS, 'landing', ...PLAIN_3D_KEYS])],
+  ['mountain', new Set([...ALONG_LINE_KEYS, 'landing', ...PLAIN_3D_KEYS])],
+  // `on`, which no build before it knew: a precrease on a 3D parent; and
+  // `layers`, a precrease through chosen layers.
+  ['precrease', new Set([...ALONG_LINE_KEYS, 'direction', 'extent', 'on', 'layers'])],
   ['unfold-to', new Set(['kind', 'target', 'source'])],
   ['unfold', new Set(['kind', 'crease', 'direction', 'moving', 'seed'])],
   ['refold', new Set(['kind', 'crease', 'direction', 'moving', 'seed'])],
   ['turn', new Set(['kind', 'axis'])],
   ['rotate', new Set(['kind', 'rotate'])],
-  ['cp-jump', new Set(['kind', 'cpJson', 'orderJson', 'origin', 'source', 'turnDeg'])],
+  // `up`, which no build before it knew: an import after a 3D state; `spatial`,
+  // one that lands a 3D state.
+  ['cp-jump', new Set(['kind', 'cpJson', 'orderJson', 'origin', 'source', 'turnDeg', 'up', 'spatial'])],
   ['adjust-order', new Set(['kind', 'orderJson'])],
+  ['collapse', new Set(['kind', 'creases', 'orderJson'])],
   // Compound folds (plan D4), one block per family.
   ['inside-reverse', ALONG_LINE_KEYS],
   ['outside-reverse', ALONG_LINE_KEYS],
@@ -459,7 +477,8 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
     case 'mountain': {
       const along = readAlongLine(value);
       const landing = readLanding(value.landing);
-      return along && landing && { kind, ...along, landing };
+      const spatial = readPlain3d(value);
+      return along && landing && spatial && { kind, ...along, landing, ...spatial };
     }
     case 'precrease': {
       const along = readAlongLine(value);
@@ -467,8 +486,19 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       // Absent is the whole line; present, it must read, or the step would
       // fold a whole line its author did not fold.
       const extent = value.extent === undefined ? undefined : readExtent(value.extent);
-      return along && direction && extent !== null
-        ? { kind, direction, ...along, ...(extent ? { extent } : {}) }
+      const on = readReferenceFace(value);
+      // Absent is every layer the seed carries; present, it must be a kind
+      // this build knows, or the step would crease layers its author did not.
+      const layers = value.layers === undefined ? undefined : value.layers === 'chosen' ? value.layers : null;
+      return along && direction && extent !== null && on !== null && layers !== null
+        ? {
+            kind,
+            direction,
+            ...along,
+            ...(extent ? { extent } : {}),
+            ...(on ? { on } : {}),
+            ...(layers ? { layers } : {}),
+          }
         : null;
     }
     case 'unfold':
@@ -511,15 +541,27 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       if (turnDeg !== undefined && (typeof turnDeg !== 'number' || !Number.isFinite(turnDeg) || Math.abs(turnDeg) > 180)) {
         return null;
       }
+      // After a 3D state, the side of the root face that faces the viewer.
+      const up = value.up === undefined ? undefined : readPaperSide(value.up);
+      if (up === null) return null;
+      // A step that lands a 3D state says so with `true` alone, and is never turned.
+      const { spatial } = value;
+      if (spatial !== undefined && (spatial !== true || turnDeg)) return null;
       return origin && typeof cpJson === 'string' && typeof orderJson === 'string'
         ? { kind, cpJson, orderJson, origin, ...(source ? { source: {
           documentId: source.documentId as string, revision: source.revision as string, ...(region ? { region } : {}),
-        } } : {}), ...(turnDeg ? { turnDeg } : {}) }
+        } } : {}), ...(turnDeg ? { turnDeg } : {}), ...(up ? { up } : {}), ...(spatial ? { spatial } : {}) }
         : null;
     }
     case 'adjust-order': {
       const { orderJson } = value;
       return typeof orderJson === 'string' ? { kind, orderJson } : null;
+    }
+    // A Collapse: at least one stretch, each by its two sheet ends and what it becomes, and its order.
+    case 'collapse': {
+      const { orderJson } = value;
+      const creases = readList(value.creases, readCollapseCrease);
+      return typeof orderJson === 'string' && creases && creases.length > 0 ? { kind, creases, orderJson } : null;
     }
     // Compound folds (plan D4), one block per family.
     case 'inside-reverse':
@@ -733,6 +775,41 @@ function readTriple(value: unknown): readonly [SheetPoint, SheetPoint, SheetPoin
 
 function readDirection(value: unknown): FoldDirection | null {
   return FOLD_DIRECTIONS.find((direction) => direction === value) ?? null;
+}
+
+/**
+ * A plain fold's 3D fields (`implementation-plans/fold-3d-folds.md`,
+ * "Document and compatibility"), each only when spelled, or null when one
+ * is spelled that does not read: an angle that is not one canonical spelling
+ * of 0 to 180 degrees, a reference face that is no sheet point, an up that is
+ * neither side. An angle or an up with no reference face does not read
+ * either: every op with an angle names its face (D4), and `up` is a side of
+ * that face (D5). Whether the face is there, or the fold can turn that far,
+ * is the engine's to say on replay.
+ */
+function readPlain3d(value: Record<string, unknown>): Pick<FoldPlainOp, 'angle' | 'on' | 'up'> | null {
+  const angle = value.angle === undefined ? undefined : readFoldAngle(value.angle);
+  const on = readReferenceFace(value);
+  const up = value.up === undefined ? undefined : readPaperSide(value.up);
+  if (angle === null || on === null || up === null) return null;
+  if (!on && (angle !== undefined || up)) return null;
+  return { ...(angle !== undefined ? { angle } : {}), ...(on ? { on } : {}), ...(up ? { up } : {}) };
+}
+
+/** A step's reference face (`on`): absent, or a sheet point; null for one that is spelled and does not read. */
+function readReferenceFace(value: Record<string, unknown>): SheetPoint | undefined | null {
+  return value.on === undefined ? undefined : readPoint(value.on);
+}
+
+/** A fold angle as a step stores one: degrees from 0 to 180, spelled as {@link canonicalFoldAngle} spells them. */
+function readFoldAngle(value: unknown): number | null {
+  if (typeof value !== 'number') return null;
+  const angle = canonicalFoldAngle(value);
+  return angle === value ? angle : null;
+}
+
+function readPaperSide(value: unknown): FoldPaperSide | null {
+  return FOLD_PAPER_SIDES.find((side) => side === value) ?? null;
 }
 
 /**
@@ -1060,6 +1137,15 @@ function readPoints(value: unknown): SheetPoint[] | null {
   return readList(value, readPoint);
 }
 
+/** A Collapse's stretch: `{ a, b, to }` and nothing more, its ends two finite sheet points. */
+function readCollapseCrease(value: unknown): FoldCollapseCrease | null {
+  if (!isRecord(value) || Object.keys(value).some((key) => key !== 'a' && key !== 'b' && key !== 'to')) return null;
+  const a = readPoint(value.a);
+  const b = readPoint(value.b);
+  const to = FOLD_COLLAPSE_TO.find((known) => known === value.to);
+  return a && b && to ? { a, b, to } : null;
+}
+
 /** Every entry of a list read by `read`, or null when the value is not a list or any entry does not read. */
 function readList<T>(value: unknown, read: (entry: unknown) => T | null): T[] | null {
   if (!Array.isArray(value)) return null;
@@ -1138,16 +1224,28 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
         steps: op.steps.map((step) => ({ op: writeFoldOp(step.op), ...(step.choices && writeFoldChoices(step.choices) ? { choices: writeFoldChoices(step.choices) } : {}), expect: step.expect, sourceStep: step.sourceStep, ...(step.returnTo !== undefined ? { returnTo: step.returnTo } : {}) })) };
     case 'valley':
     case 'mountain':
-      return { kind: op.kind, line: writeLine(op.line), ...writeMotion(op), landing: op.landing ?? { kind: 'outer' } };
+      return {
+        kind: op.kind,
+        line: writeLine(op.line),
+        ...writeMotion(op),
+        landing: op.landing ?? { kind: 'outer' },
+        // Last, and only when present: a fold on flat paper is written as it
+        // always was.
+        ...(op.angle !== undefined ? { angle: op.angle } : {}),
+        ...(op.on ? { on: writePoint(op.on) } : {}),
+        ...(op.up ? { up: op.up } : {}),
+      };
     case 'precrease':
       return {
         kind: op.kind,
         line: writeLine(op.line),
         direction: op.direction,
         ...writeMotion(op),
-        // Last, and only when present: a whole precrease is written as it
-        // always was.
+        // Last, and only when present: a whole precrease of its carried
+        // seed is written as it always was, and so is one on flat paper.
         ...(op.extent ? { extent: writeExtent(op.extent) } : {}),
+        ...(op.on ? { on: writePoint(op.on) } : {}),
+        ...(op.layers ? { layers: op.layers } : {}),
       };
     case 'unfold':
     case 'refold':
@@ -1167,9 +1265,17 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
         origin: op.origin,
         ...(op.source ? { source: { ...op.source } } : {}),
         ...(op.turnDeg ? { turnDeg: op.turnDeg } : {}),
+        ...(op.up ? { up: op.up } : {}),
+        ...(op.spatial ? { spatial: true } : {}),
       };
     case 'adjust-order':
       return { kind: op.kind, orderJson: op.orderJson };
+    case 'collapse':
+      return {
+        kind: op.kind,
+        creases: op.creases.map(({ a, b, to }) => ({ a: writePoint(a), b: writePoint(b), to })),
+        orderJson: op.orderJson,
+      };
     // Compound folds (plan D4), one block per family.
     case 'inside-reverse':
     case 'outside-reverse':

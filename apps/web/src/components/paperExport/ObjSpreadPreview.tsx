@@ -18,15 +18,15 @@ import type { ConnectedSpread } from '@oristudio/layer-spread';
 import type { OrbitView } from '@treemaker/origami-simulator';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
-import { folded3dMesh } from '../../cp-workspace/folded/folded3dMesh';
+import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import { folded3dMesh } from '../../paper3d/folded3dMesh';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import {
   folded3dFrameFillZoom,
   folded3dWindowRenderSettings,
   folded3dWindowView,
-} from '../../cp-workspace/folded/folded3dWindow';
-import { useFolded3dMeshRuntime } from '../../cp-workspace/folded/useFolded3dMeshRuntime';
+} from '../../paper3d/folded3dWindow';
+import { useFolded3dMeshRuntime } from '../../paper3d/useFolded3dMeshRuntime';
 import { spatialDrawAmount } from '../../cp-workspace/folded/spatialSpreadSettings';
 import { usePreparedSpatialMesh } from '../../cp-workspace/folded/useSpatialFoldedMesh';
 import type { OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
@@ -34,7 +34,7 @@ import { spreadCameraSide, type SpreadPresentation } from '../../layer-spread/pr
 import { useSpreadRenderer } from '../../layer-spread/useSpreadRenderer';
 import type { ConnectedSpreadView } from '../../layer-spread/view';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
-import { withRollAbsorbed } from '../../lib/simulatorOrbit';
+import { withRollAbsorbed } from '../../paper3d/orbit/simulatorOrbit';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../../lib/simulatorSettings';
 import type { PaperObjSpread } from '../../paperExport/paperExportTarget';
 import type { PaperObjSpreadPreparation } from '../../paperExport/usePaperObjSpread';

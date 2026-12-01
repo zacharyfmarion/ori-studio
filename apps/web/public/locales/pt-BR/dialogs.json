@@ -323,14 +323,19 @@
     "title": "Exportar sequência de dobras"
   },
   "foldImport": {
+    "batch": {
+      "stopped": "Parou em {{name}}, arquivo {{number}} de {{total}}."
+    },
     "browse": "ou clique para procurar",
     "browseTouch": "ou toque para procurar",
     "collapseTitle": "Colapsar a partir do CP",
     "drop": "Solte um arquivo .cp, .fold, .ori ou .orh",
+    "dropFiles": "Solte arquivos .cp, .fold, .ori ou .orh",
     "editFigure": "Modelo dobrado da Edição",
     "editFigureNote": "O padrão de vincos que a Edição dobrou, com a ordem de camadas que encontrou",
     "fix": {
-      "searchLonger": "Procurar por mais tempo"
+      "searchLonger": "Procurar por mais tempo",
+      "skipFile": "Pular este arquivo"
     },
     "fromEdit": "Da Edição",
     "pickTitle": "Importar padrão de vincos",
@@ -367,6 +372,10 @@
         "text": "O modelo dobrado da Edição não diz como fica cada camada. Dobre-o de novo na Edição e depois comece a partir dele.",
         "title": "O modelo dobrado está incompleto"
       },
+      "fileTooLarge": {
+        "text": "{{name}} tem mais de 64 MiB, grande demais para importar.",
+        "title": "Arquivo grande demais"
+      },
       "foldedForm": {
         "text": "Este arquivo FOLD descreve papel já dobrado. Importe o padrão de vincos plano em vez dele.",
         "title": "Uma forma dobrada, não um padrão de vincos"
@@ -387,6 +396,12 @@
         "text": "Com as dobras montanha e vale do padrão, as camadas não podem ser empilhadas sem se atravessarem.",
         "title": "Nenhuma ordem de camadas serve"
       },
+      "noOrder3d": {
+        "gaveUp": "Descobrir como as camadas se empilham em 3D levou mais tempo do que uma importação tem, então nada foi importado.",
+        "none": "Não foi encontrada nenhuma forma de empilhar essas camadas em 3D sem que se atravessem, então nada foi importado.",
+        "refused": "Cada forma encontrada de empilhar essas camadas faz papel atravessar papel, então nada foi importado.",
+        "title": "Nenhuma ordem de camadas encontrada"
+      },
       "noProjectCp": {
         "text": "Abra ou crie o padrão de dobras de origem em Editar e tente novamente. O passo de colapso salvo permanece inalterado.",
         "title": "CP de origem indisponível"
@@ -398,6 +413,10 @@
       "notFlat": {
         "text": "Dobrado pelas suas montanhas e vales, o padrão não fica plano.",
         "title": "Não dobra plano"
+      },
+      "notFoldable3d": {
+        "text": "Dobrados nos seus ângulos, os vincos não resultam em uma forma que o papel possa assumir: por exemplo, não se fecham em torno de um vértice, ou o papel atravessaria a si mesmo. Nada foi importado.",
+        "title": "Não dobra em 3D"
       },
       "orderOpen": {
         "text": "O modelo dobrado da Edição deixa a ordem de camadas em aberto. Dobre-o até uma única solução na Edição e comece a partir dele de novo.",
@@ -456,6 +475,7 @@
     "title": "Importar padrão de vincos",
     "updateTitle": "Atualizar a partir do CP",
     "working": {
+      "batch": "Importando {{name}} ({{number}} de {{total}})…",
       "figure": "Importando o modelo dobrado da Edição…",
       "file": "Importando {{name}}…",
       "projectCp": "Resolvendo o padrão de dobras do projeto…",

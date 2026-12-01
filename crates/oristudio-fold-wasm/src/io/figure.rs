@@ -154,6 +154,8 @@ pub fn import_figure(
             order_json: order_json(&state)?,
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: 0.0,
+            up: placed.up(),
+            spatial: false,
         };
         Ok((placed, jump))
     })();

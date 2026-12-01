@@ -64,6 +64,7 @@ function view(last: boolean | FoldSessionNode = false, failed = false) {
   const entries = foldPathEntries(SEQUENCE, NODES.map((node) => node.id), landed(0), nodes, FOLD_PENDING_NODE);
   return {
     entries,
+    frames: entries.map(() => null),
     document: SEQUENCE,
     words: entries.map((entry) =>
       entry.node ? foldNodeSentenceStep(entry.node, { parent: null, child: null, report: null }) : { op: 'unknown' as const }
@@ -190,6 +191,7 @@ describe('the Fold browser’s cards (D17)', () => {
     const cards = foldBrowserCards(t, {
       document: turnOnly,
       entries,
+      frames: entries.map(() => null),
       words: entries.map(() => ({ op: 'unknown' as const })),
       failed: false,
     });
@@ -304,7 +306,7 @@ describe('a step whose spread picture is too detailed to keep as a drawing', () 
   it('is left out, and counted as not captured, when it is too detailed unspread as well', async () => {
     capture.answer = answering(true);
     const pulled = await pullFoldTargets(session, 'fold-a', [TARGET], { t });
-    expect(pulled).toEqual({ sent: [], failed: 1, spreadFailed: 0 });
+    expect(pulled).toEqual({ sent: [], failed: 1, spreadFailed: 0, placed: [] });
     expect(capture.calls.map((request) => request.render)).toEqual([SPREAD, FOLD_PULL_RENDER]);
   });
 
@@ -313,6 +315,48 @@ describe('a step whose spread picture is too detailed to keep as a drawing', () 
     const depth = { ...FOLD_PULL_RENDER, spread: { kind: 'depth' as const, amount: 0.06, toward: 'down-right' as const } };
     expect(sentFoldStep(await captureFoldTarget(session, 'fold-a', TARGET, depth, { t }))).toBeNull();
     expect(capture.calls).toHaveLength(1);
+  });
+
+  it('is left out, never redrawn flat, when its state is drawn in 3D and too detailed to keep as a drawing', async () => {
+    const spatial = { mode: 'folded-3d', side: 'front', camera: { yaw: 0, pitch: 0, zoom: 1 } } as const;
+    capture.answer = (request) =>
+      Promise.resolve({ status: 'captured', source: foldStepSource({ sequence: 'fold-a', step: request.step, render: spatial }), captured: OVER_BUDGET, marks: [] });
+    const result = await captureFoldTarget(session, 'fold-a', TARGET, SPREAD, { t });
+    // One capture: a 3D picture has no flat spread to drop, and its render stays the 3D one it was drawn in.
+    expect(capture.calls).toHaveLength(1);
+    expect(result).toMatchObject({ status: 'captured', source: { render: spatial }, captured: OVER_BUDGET });
+    expect(sentFoldStep(result)).toBeNull();
+  });
+});
+
+describe('a pull through paper standing out of flat', () => {
+  beforeEach(() => {
+    capture.calls = [];
+  });
+
+  it('names the steps the Diagram cannot picture, counted among those left out', async () => {
+    const captured = (step: string): FoldStepCaptureResult => ({
+      status: 'captured',
+      source: foldStepSource({ sequence: 'fold-a', step }),
+      captured: { kind: 'picture', picture: scenePicture(`scene-${step}`) },
+      marks: [],
+    });
+    capture.answer = (request) =>
+      Promise.resolve(request.step === 'fstep-3' ? { status: 'unknown', why: 'placed' } : captured(request.step));
+    const pulled = await pullFoldTargets(
+      session,
+      'fold-a',
+      [
+        { kind: 'step', step: 'fstep-1', moment: 'before' },
+        { kind: 'step', step: 'fstep-3', through: 'fstep-4', moment: 'before' },
+        { kind: 'step', step: 'fstep-4', moment: 'after' },
+      ],
+      { t }
+    );
+    // The run, first step to last, for the notice to name it whole.
+    expect(pulled.placed).toEqual([{ kind: 'step', step: 'fstep-3', through: 'fstep-4', moment: 'before' }]);
+    expect(pulled.failed).toBe(1);
+    expect(pulled.sent).toHaveLength(2);
   });
 });
 

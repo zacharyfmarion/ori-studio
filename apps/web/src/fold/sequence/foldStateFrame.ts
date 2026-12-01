@@ -26,7 +26,14 @@ import {
 } from '../../cp-workspace/sheets/sheetThumbnail';
 import type { Point } from '../../lib/geometry';
 import type { SheetPoint } from '../document/foldSequenceDocument';
-import type { FoldIsometry, FoldModelPoint, FoldScene, FoldSceneCrease } from '../engine/foldEngineWire';
+import type {
+  FoldIsometry,
+  FoldModelPoint,
+  FoldScene,
+  FoldSceneCrease,
+  FoldSceneCreaseMark,
+  FoldStateScene,
+} from '../engine/foldEngineWire';
 
 /** A face: its ring on the sheet, and its map from the sheet to the scene. */
 export interface FoldFrameFace {
@@ -56,6 +63,8 @@ export interface FoldStateFrame {
   readonly rectangular: boolean;
   /** The crease pattern by Fold's edge id: what a step's diff is counted from. */
   readonly creases: ReadonlyMap<number, FoldSceneCrease>;
+  /** Partial creases in sheet coordinates, without their per-face rendering data. */
+  readonly crease_marks?: readonly Pick<FoldSceneCreaseMark, 'from' | 'to' | 'made_at'>[];
   /** The folded form as the viewer sees it: its visible edges. Null for nothing drawable. */
   readonly form: SheetThumbnail | null;
   /** The crease pattern, front-relative: the paper's edge, M, V and flat creases. */
@@ -176,6 +185,7 @@ export function foldStateFrame(scene: FoldScene): FoldStateFrame {
     area,
     rectangular: boxArea > 0 && Math.abs(area - boxArea) <= AREA_TOLERANCE * boxArea,
     creases: new Map(scene.creases.map((crease) => [crease.id, crease])),
+    crease_marks: scene.crease_marks?.map(({ from, to, made_at }) => ({ from, to, made_at })),
     form: storedThumbnail(visibleEdges(scene)),
     pattern: storedThumbnail(patternStrokes(scene)),
   };
@@ -196,11 +206,20 @@ function storedThumbnail(strokes: readonly SheetStroke[]): SheetThumbnail | null
 }
 
 /**
+ * A state's crease pattern as a thumbnail, flat or 3D (`FoldStateFrame.pattern`
+ * of a flat one): what a Diagram step keeps of a Fold step's state, which a 3D
+ * state has no frame to give.
+ */
+export function foldStatePatternThumbnail(scene: Pick<FoldStateScene, 'creases' | 'crease_marks'>): SheetThumbnail | null {
+  return storedThumbnail(patternStrokes(scene));
+}
+
+/**
  * The crease pattern in sheet coordinates, by its letters as stored: from the
  * front. A flat crease and a crease mark — a partial precrease — are aux
  * lines, as the crease-pattern pane draws them (`creasePatternPaneLines`).
  */
-function patternStrokes(scene: FoldScene): SheetStroke[] {
+function patternStrokes(scene: Pick<FoldStateScene, 'creases' | 'crease_marks'>): SheetStroke[] {
   const creases = scene.creases.map((crease) => {
     const role: SheetStrokeRole =
       crease.kind === 'border' ? 'edge' : crease.kind === 'flat' ? 'aux' : crease.letter === 'mountain' ? 'mountain' : 'valley';

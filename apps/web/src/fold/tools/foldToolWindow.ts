@@ -43,6 +43,7 @@ import {
   isWoven,
   type FoldFlapChip,
   type FoldSectionPickerModel,
+  type FoldSeedView,
 } from './crossSection';
 import {
   FOLD_KINDS,
@@ -67,10 +68,10 @@ import { crimpToolWindow } from './crimp/crimpToolWindow';
 import type { FoldRailVerbs, FoldToolsView } from './foldRailGroups';
 import type { FoldDivideSettings } from './foldToolState';
 import type { FoldExtentMode } from './precrease/precreaseExtent';
+import type { FoldLayerPick } from './precrease/precreaseLayers';
 import {
   extentCommitLabel,
   extentControl,
-  extentKeyNote,
   extentLocateSteps,
   extentNotes,
   extentPreviewItems,
@@ -93,6 +94,12 @@ import {
 } from '../repeat/repeatToolWindow';
 import { unfoldToolWindow, type FoldUnfoldWindowVerbs, type FoldUnfoldWindowView } from '../return/unfoldToolWindow';
 import { adjustOrderToolWindow, type FoldAdjustOrderWindowView } from '../order/adjustOrderToolWindow';
+import {
+  creaseCollapseToolWindow,
+  type FoldCreaseCollapseControls,
+  type FoldCreaseCollapseWindowVerbs,
+  type FoldCreaseCollapseWindowView,
+} from '../creaseCollapse/creaseCollapseToolWindow';
 import type { TurnRotation } from '../../lib/steps/turn';
 import { tuckToolWindow, type FoldTuckControls, type FoldTuckWindowView } from './tuck/tuckToolWindow';
 import {
@@ -101,6 +108,13 @@ import {
   type FoldVertexWindowVerbs,
   type FoldVertexWindowView,
 } from './vertex/vertexToolWindow';
+import {
+  blockedEverywhere,
+  blockerWords,
+  foldAngleControl,
+  type FoldAngleControl,
+  type FoldAngleWindowView,
+} from './foldAngleWindow';
 import {
   foldRefusalNotice,
   neededFlaps,
@@ -155,6 +169,34 @@ export interface FoldPreview {
   searching?: boolean;
   /** A precrease of part of its line whose points along it are still to be clicked: nothing to commit yet. */
   incomplete?: boolean;
+  /** A valley's or mountain's fold angle and what its reach offers (`FoldAngleWindowView`). */
+  angle?: FoldAngleWindowView;
+  /**
+   * A precrease's rows pick layers, not flaps (`precrease/precreaseLayers`):
+   * which the line crosses, and the rows chosen and creased with them, by row
+   * index — none chosen while the default top flap is folded. Absent for
+   * every other fold.
+   */
+  layers?: FoldPreviewLayers;
+  /**
+   * A precrease on a 3D state: its rows, chips and depth pick flaps, creased
+   * with every layer the fold carries, since only flat paper creases chosen
+   * layers alone (`precrease/precreaseLayers`'s `picksLayers`). The Layers
+   * section says so.
+   */
+  layersFlatOnly?: boolean;
+}
+
+/** A precrease's rows as its Layers section reads them (`FoldPreview.layers`). */
+export interface FoldPreviewLayers {
+  /** Per section row: the line crosses it (within the extent), so it can be chosen. */
+  offered: readonly boolean[];
+  /** Per section row, what picking it chooses: the rows joined to it on the line come with it. */
+  picks: readonly FoldLayerPick[];
+  chosen: readonly number[];
+  creased: readonly number[];
+  /** The row under the pointer, whose pick the window explains when it joins several; null when none. */
+  hovered: number | null;
 }
 
 export interface FoldToolWindowView extends FoldToolsView {
@@ -189,6 +231,8 @@ export interface FoldToolWindowView extends FoldToolsView {
   rotate?: FoldRotateWindowView;
   /** Adjust order's: whether the Layer order dialog can open on the step on screen (`fold/order`). */
   adjustOrder?: FoldAdjustOrderWindowView;
+  /** Collapse's: the letter in hand, the creases set and where they stand (`fold/creaseCollapse`). */
+  creaseCollapse?: FoldCreaseCollapseWindowView;
   // The sequence tools' (`fold/return`, `fold/repeat`); absent where the surface offers none.
   /** Unfold to step's targets and the one taken. */
   unfold?: FoldUnfoldWindowView;
@@ -215,8 +259,12 @@ export interface FoldToolWindowVerbs
   swapSide: () => void;
   /** Pick or unpick a flap (an index into the section's flaps). */
   toggleFlap: (flap: number) => void;
+  /** A precrease's: pick or unpick a row's own layer (an index into the section's rows). */
+  toggleLayer?: (row: number) => void;
   /** The flap under the pointer in the picker or the chips, for the canvas to light; null when none. */
   hoverFlap?: (flap: number | null) => void;
+  /** A precrease's: the row under the pointer, whose pick the canvas lights; null when none. */
+  hoverLayer?: (row: number | null) => void;
   cancel: () => void;
   commit: () => void;
   /** Change how the next Divide-line mark divides its segment. */
@@ -240,11 +288,17 @@ export interface FoldToolWindowVerbs
   stepPocket?: (delta: number) => void;
   /** How much of its line a precrease creases (`tools/precrease`). */
   setExtent?: (mode: FoldExtentMode) => void;
+  /** A valley's or mountain's fold angle, set by the row: dragged and let go, stepped, or typed. */
+  setFoldAngle?: (angle: number, input: 'slider' | 'typed') => void;
+  /** The row's value under a drag, for the folded pane's picture; null once it is let go. */
+  dragFoldAngle?: (angle: number | null) => void;
   /** How far and which way Rotate turns the model (`tools/rotate`). */
   setRotation?: (rotation: TurnRotation) => void;
   // The sequence tools'.
   unfold?: FoldUnfoldWindowVerbs;
   repeat?: FoldRepeatWindowVerbs;
+  /** Collapse's letter in hand (`fold/creaseCollapse`). */
+  creaseCollapse?: FoldCreaseCollapseWindowVerbs;
 }
 
 /** The Divide line's controls: count or exact ratio (Edit's ratio expression), and clearing what is made. */
@@ -294,7 +348,8 @@ export interface FoldKindControl {
   label: string;
   /** Null while the tool in hand is no plain fold. */
   value: FoldKind | null;
-  options: readonly { value: FoldKind; label: string }[];
+  /** A kind that cannot fold what is located is disabled, with why (`reason`) said in its tooltip. */
+  options: readonly { value: FoldKind; label: string; disabled?: boolean; reason?: string }[];
   disabled: boolean;
   set: (kind: FoldKind) => void;
 }
@@ -316,10 +371,26 @@ export interface FoldLayersSection {
   finding: string | null;
   /** How the picker works, under it. */
   help: string;
+  /**
+   * A precrease's: why layers picked as one crease together — those under
+   * the pointer, else those chosen — when a fold the line crosses joins
+   * several; null otherwise.
+   */
+  joined: string | null;
+  /**
+   * A precrease's on a 3D state: why its picks crease whole flaps, not the
+   * layers picked alone, which only flat paper does (`FoldPreview.layersFlatOnly`);
+   * null otherwise.
+   */
+  flatOnly: string | null;
   chips: readonly FoldFlapChip[];
   disabled: boolean;
   toggle: (flap: number) => void;
+  /** A precrease's row picks its own layer (`FoldSectionPickerModel.picks`). */
+  toggleLayer?: (row: number) => void;
   hover: (flap: number | null) => void;
+  /** A precrease's: the row under the pointer, for the canvas to light what picking it creases. */
+  hoverLayer?: (row: number | null) => void;
 }
 
 export interface FoldWindowButton {
@@ -337,7 +408,8 @@ export interface FoldWindowButton {
 export interface FoldStepChoice {
   label: string;
   value: string | null;
-  options: readonly { id: string; label: string }[];
+  /** `disabled` with its `description`, why: a step Repeat's range cannot take (`fold/repeat`). */
+  options: readonly { id: string; label: string; disabled?: boolean; description?: string }[];
   disabled: boolean;
   set: (id: string) => void;
 }
@@ -378,12 +450,16 @@ export interface FoldToolWindowModel {
   sink?: FoldSinkControls;
   /** How much of its line a precrease creases (`tools/precrease`); absent for every other tool. */
   extent?: FoldKindChoice<FoldExtentMode> | null;
+  /** A valley's or mountain's fold angle, in Extent's slot once the line is located; absent for every other tool and while locating. */
+  foldAngle?: FoldAngleControl | null;
   /** Rotate's amount, exact angle and direction (`tools/rotate`); absent for every other tool. */
   rotate?: FoldRotateControls;
   /** The step a sequence tool acts toward: Unfold to step's target, Repeat's first step (its last is Repeat's own, `repeat.end`). */
   steps?: FoldStepChoice | null;
   /** Repeat's axis, how it is saved, and a layer order to choose (`fold/repeat`); absent for every other tool. */
   repeat?: FoldRepeatControls;
+  /** Collapse's letter control and its status line (`fold/creaseCollapse`); absent for every other tool. */
+  creaseCollapse?: FoldCreaseCollapseControls;
   /** Cancel and the commit; a window that offers one thing (Adjust order's) has no Cancel. */
   footer: { cancel?: FoldWindowButton; commit: FoldWindowButton } | null;
   /** The layers and the refusal are the last seed's, until this one's are in (`FoldPreview.held`). */
@@ -530,7 +606,8 @@ export function locateInstructions(
     heading: t('tools:fold.window.instructions', 'Instructions'),
     items,
     current: Math.min(Math.max(0, view.picks), items.length - 1),
-    notes: [...lineModeNotes(t, view.lineMode, host, view.freeLineSnap), ...(extent ? extentKeyNote(t, host) : [])],
+    // The key that steps through the extents is said under the Extent control (`extentControl`).
+    notes: lineModeNotes(t, view.lineMode, host, view.freeLineSnap),
   };
 }
 
@@ -559,7 +636,6 @@ function previewInstructions(
     notes: [
       // What a click along the line snaps to, while one is in hand.
       ...(extent && along && along.current !== null ? extentNotes(t, extent, host) : []),
-      ...(extent ? extentKeyNote(t, host) : []),
       ...(preview.acrossLayers
         ? [
             t(
@@ -570,6 +646,25 @@ function previewInstructions(
         : []),
       ...queuedNote(t, preview),
     ],
+  };
+}
+
+/**
+ * What a fold along a crease folded already asks first
+ * (`FoldAngleWindowView.hinge`): its angle, then the commit. Its side and
+ * layers are there to change, as along a line.
+ */
+function hingeInstructions(t: TFunction, kind: FoldKind, host: FoldToolHost, preview: FoldPreview): FoldToolInstructions {
+  return {
+    heading: t('tools:fold.window.instructions', 'Instructions'),
+    items: [
+      t('tools:fold.steps.setAngle', 'Set the fold angle.'),
+      host.coarse
+        ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', { action: foldToolLabel(t, kind) })
+        : t('tools:fold.steps.commit', 'Press Enter to fold.'),
+    ],
+    current: 0,
+    notes: queuedNote(t, preview),
   };
 }
 
@@ -604,7 +699,7 @@ export function layersSection(
   coarse = false
 ): FoldLayersSection {
   const { section } = preview;
-  const seed = {
+  const flaps = {
     picked: new Set(
       preview.seed === 'all' ? (section?.flaps.map((_, flap) => flap) ?? []) : preview.seed
     ),
@@ -612,9 +707,12 @@ export function layersSection(
     needed: neededFlaps(preview.refused),
     locked: new Set(preview.locked ?? []),
   };
+  const seed = section && preview.layers ? layerSeedView(section, preview.layers, flaps) : flaps;
   const picker = section ? foldSectionPicker(t, section, seed, { interval: preview.interval }) : null;
   const woven = section !== null && isWoven(section);
-  const help = coarse
+  const help = preview.layers
+    ? precreaseLayersHelp(t, woven, coarse)
+    : coarse
     ? woven
       ? t(
           'tools:fold.window.layersHelpWovenTouch',
@@ -639,11 +737,90 @@ export function layersSection(
     picker,
     finding: picker ? null : t('tools:fold.window.finding', 'Finding the layers at the line…'),
     help,
+    joined: picker && preview.layers ? joinedLayersNote(t, picker, preview.layers) : null,
+    flatOnly:
+      picker && preview.layersFlatOnly
+        ? t(
+            'tools:fold.window.precreaseLayersFlatOnly',
+            'Creasing only the layers you pick needs flat paper. On a 3D model, each pick creases its whole flap.'
+          )
+        : null,
     chips: section ? foldFlapChips(t, section, seed) : [],
     disabled,
     toggle: (flap) => verbs.toggleFlap(flap),
+    ...(preview.layers && verbs.toggleLayer ? { toggleLayer: verbs.toggleLayer } : {}),
     hover: (flap) => verbs.hoverFlap?.(flap),
+    ...(preview.layers && verbs.hoverLayer ? { hoverLayer: verbs.hoverLayer } : {}),
   };
+}
+
+/**
+ * Why a precrease's layers picked as one crease together: those the row
+ * under the pointer picks, else those chosen, when a fold the line crosses
+ * joins several — "Layers 1 and 2 are joined by a fold the line crosses, so
+ * they crease together." Layers by their numbers in the picker; a woven
+ * stack's rows not on show are left unnamed. Null when no pick joins any.
+ */
+function joinedLayersNote(t: TFunction, picker: FoldSectionPickerModel, layers: FoldPreviewLayers): string | null {
+  const numberOf = new Map(picker.rows.map((row) => [row.index, row.layer]));
+  const joined = (row: number) => {
+    const rows = layers.picks[row]?.rows ?? [];
+    return rows.length > 1 ? rows : null;
+  };
+  const hovered = layers.hovered === null ? null : joined(layers.hovered);
+  const shown = hovered ?? layers.chosen.map(joined).find((rows) => rows !== null) ?? null;
+  const numbers = (shown ?? []).flatMap((row) => numberOf.get(row) ?? []).sort((a, b) => a - b);
+  if (numbers.length < 2) return null;
+  return t(
+    'tools:fold.window.layersJoined',
+    'Layers {{layers, list}} are joined by a fold the line crosses, so they crease together.',
+    { layers: numbers.map(String) }
+  );
+}
+
+/**
+ * A precrease's seed view: its rows by layer, and its chips by the layers of
+ * each flap — pressed while every layer of it the line crosses is chosen,
+ * creased with them while any is. While nothing is chosen, the flaps the
+ * default top flap takes.
+ */
+function layerSeedView(section: FoldCrossSection, layers: FoldPreviewLayers, flaps: FoldSeedView): FoldSeedView {
+  const chosen = new Set(layers.chosen);
+  const creased = new Set(layers.creased);
+  const view = { offered: layers.offered, chosen, creased };
+  if (chosen.size === 0) return { ...flaps, locked: new Set(), layers: view };
+  const picked = new Set<number>();
+  const added = new Set<number>();
+  section.flaps.forEach((_, flap) => {
+    const rows = section.rows.flatMap((row, index) => (row.flap === flap && layers.offered[index] ? [index] : []));
+    if (rows.length > 0 && rows.every((index) => chosen.has(index))) picked.add(flap);
+    else if (rows.some((index) => creased.has(index))) added.add(flap);
+  });
+  return { picked, added, needed: flaps.needed, locked: new Set(), layers: view };
+}
+
+/** How a precrease's Layers section works, under it. */
+function precreaseLayersHelp(t: TFunction, woven: boolean, coarse: boolean): string {
+  if (woven) {
+    return coarse
+      ? t(
+          'tools:fold.window.precreaseLayersHelpWovenTouch',
+          'These layers weave through each other, so the stack shown is the one where you last touched the line. Tap layers to crease only them.'
+        )
+      : t(
+          'tools:fold.window.precreaseLayersHelpWoven',
+          'These layers weave through each other, so the stack shown is the one under the pointer. Click layers to crease only them.'
+        );
+  }
+  return coarse
+    ? t(
+        'tools:fold.window.precreaseLayersHelpTouch',
+        'Tap layers to crease only them. Layers a bracket joins on the line are creased together.'
+      )
+    : t(
+        'tools:fold.window.precreaseLayersHelp',
+        'Click layers to crease only them. Layers a bracket joins on the line are creased together.'
+      );
 }
 
 /**
@@ -717,6 +894,7 @@ function toolWindow(
   if (isSinkTool(view.tool)) return sinkToolWindow(t, view, verbs, host);
   if (view.tool === 'rotate') return view.rotate ? rotateToolWindow(t, view, view.rotate, verbs, host) : null;
   if (view.tool === 'adjust-order') return view.adjustOrder ? adjustOrderToolWindow(t, view, view.adjustOrder, verbs, host) : null;
+  if (view.tool === 'collapse') return view.creaseCollapse ? creaseCollapseToolWindow(t, view, view.creaseCollapse, verbs, host) : null;
   if (view.tool === 'unfold-to') return view.unfold ? unfoldToolWindow(t, view, view.unfold, verbs, host) : null;
   if (view.tool === 'repeat') return view.repeat ? repeatToolWindow(t, view, view.repeat, verbs, host) : null;
   if (!isFoldKind(view.tool)) return null;
@@ -726,7 +904,7 @@ function toolWindow(
   // A precrease's extent: the control in both phases, so a pinch can be
   // chosen before its line is located, and its points along the line after.
   const extentView = kind === 'precrease' ? view.extent : undefined;
-  const extent = extentView ? extentControl(t, extentView, verbs.setExtent, readOnly, host.coarse) : null;
+  const extent = extentView ? extentControl(t, extentView, verbs.setExtent, readOnly, host) : null;
   const action = extentCommitLabel(t, extentView, title);
 
   if (!preview) {
@@ -746,18 +924,33 @@ function toolWindow(
     };
   }
 
+  const foldAngle = kind !== 'precrease' && preview.angle ? foldAngleControl(t, preview.angle, verbs, readOnly) : null;
+  // A fold blocked at every angle: its refusal names what is in the way.
+  const inTheWay = kind !== 'precrease' ? blockedEverywhere(preview.angle) : null;
+  // A fold along a crease of a 3D state: its side and layers are chosen as
+  // along a line's. One folded already, flat or standing, asks for its angle
+  // first, and has nothing for Precrease to make.
+  const hinge = kind !== 'precrease' ? preview.angle?.hinge : undefined;
+  const madeAlready = hinge?.made === true;
+  const made = t('tools:fold.window.creaseMade', 'The crease is made already');
   return {
     phase: 'preview',
     title,
-    meta: settingsMeta(t, extent ? 4 : 3),
-    instructions: previewInstructions(t, kind, host, preview, extentView, action),
+    meta: settingsMeta(t, extent || foldAngle ? 4 : 3),
+    instructions: madeAlready ? hingeInstructions(t, kind, host, preview) : previewInstructions(t, kind, host, preview, extentView, action),
     lineMode: null,
     kind: {
       label: t('tools:fold.window.kind', 'Fold'),
       value: kind,
-      options: FOLD_KINDS.map((value) => ({ value, label: foldToolLabel(t, value) })),
+      options: FOLD_KINDS.map((value) => ({
+        value,
+        label: foldToolLabel(t, value),
+        ...(madeAlready && value === 'precrease' ? { disabled: true, reason: made } : {}),
+      })),
       disabled: readOnly,
-      set: (next) => verbs.selectTool(next),
+      set: (next) => {
+        if (!(madeAlready && next === 'precrease')) verbs.selectTool(next);
+      },
     },
     movingSide: {
       label: t('tools:fold.window.movingSide', 'Moving side'),
@@ -779,12 +972,14 @@ function toolWindow(
             ...sectionFlapNames(preview.section),
             ...(extentView ? { extent: { mode: extentView.mode, allLayers: preview.seed === 'all' } } : {}),
             ...(preview.movingPoint ? { movingPoint: true } : {}),
+            ...(inTheWay ? { inTheWay: blockerWords(t, inTheWay) } : {}),
           },
           verbs
         )
       : null,
     divide: null,
     ...(extent ? { extent } : {}),
+    ...(foldAngle ? { foldAngle } : {}),
     footer: {
       cancel: {
         label: t('tools:fold.window.cancel', 'Cancel'),
@@ -795,7 +990,7 @@ function toolWindow(
       commit: {
         label: action,
         shortcut: 'fold.commit',
-        disabled: readOnly || preview.landing || preview.refused !== null || preview.incomplete === true,
+        disabled: readOnly || preview.landing || preview.refused !== null || preview.incomplete === true || hinge?.unchanged === true,
         run: verbs.commit,
       },
     },

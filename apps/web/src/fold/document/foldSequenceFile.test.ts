@@ -146,6 +146,13 @@ describe('the step tree', () => {
       { kind: 'adjust-order', orderJson: 7 },
       { kind: 'adjust-order', orderJson: '{}', turnDeg: 90 },
       { kind: 'adjust-order', orderJson: '{}', side: 'back' },
+      // A Collapse names at least one stretch, each by two sheet points and what it becomes, and stores its order.
+      { kind: 'collapse', creases: [], orderJson: '{}' },
+      { kind: 'collapse', creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }] },
+      { kind: 'collapse', creases: [{ a: [0, 0], b: [1, 1], to: 'flat' }], orderJson: '{}' },
+      { kind: 'collapse', creases: [{ a: [0, 0], b: [1], to: 'valley' }], orderJson: '{}' },
+      { kind: 'collapse', creases: [{ a: [0, 0], b: [1, 1], to: 'valley', id: 3 }], orderJson: '{}' },
+      { kind: 'collapse', creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }], orderJson: '{}', turnDeg: 90 },
       // A crimp's second line has no root to replay with, and its kind is one of two.
       { ...valleyOp, kind: 'crimp', second: valleyOp.line, crimp: 'sideways' },
       { ...valleyOp, kind: 'crimp', crimp: 'inside' },
@@ -176,6 +183,21 @@ describe('the step tree', () => {
 
   it('reads an Adjust order step, its order alone, and writes it back as it came', () => {
     const op = { kind: 'adjust-order', orderJson: '{"faces":[[0.25,0.5],[0.75,0.5]],"orders":[[0,1,1]]}' };
+    const held = readSteps([raw('a', null), raw('b', 'a', { op })]);
+    expect(isLockedStep(held.document.steps[1])).toBe(false);
+    expect((held.document.steps[1] as FoldStep).op).toEqual(op);
+    expect((writeFoldSequence(held).steps as { op: unknown }[])[1]!.op).toEqual(op);
+  });
+
+  it('reads a Collapse step, its stretches and its order, and writes it back as it came', () => {
+    const op = {
+      kind: 'collapse',
+      creases: [
+        { a: [0, 0], b: [1, 1], to: 'valley' },
+        { a: [0.5, 0], b: [0.5, 0.5], to: 'open' },
+      ],
+      orderJson: '{"faces":[[0.25,0.5],[0.75,0.5]],"orders":[[0,1,1]]}',
+    };
     const held = readSteps([raw('a', null), raw('b', 'a', { op })]);
     expect(isLockedStep(held.document.steps[1])).toBe(false);
     expect((held.document.steps[1] as FoldStep).op).toEqual(op);
@@ -215,6 +237,37 @@ describe('the step tree', () => {
     expect(Object.keys(written[0]!.op)).toEqual(['kind', 'line', 'direction', 'moving', 'seed']);
     expect(Object.keys(written[1]!.op)).toEqual(['kind', 'line', 'direction', 'moving', 'seed', 'extent']);
     expect(written[2]!.op.extent).toEqual(segment);
+  });
+
+  it('reads a precrease through chosen layers, and writes `layers` back only then, last', () => {
+    const precrease = { kind: 'precrease', line: valleyOp.line, direction: 'valley', seed: { scope: 'flaps', at: [[0.6, 0.5]] } };
+    const pinch = { kind: 'pinch', at: { kind: 'point', at: [0.5, 0.5] }, length: 0.0625 };
+    const { document } = readSteps([
+      raw('carried', null, { op: precrease }),
+      raw('chosen', null, { op: { ...precrease, layers: 'chosen' } }),
+      raw('pinched', null, { op: { ...precrease, extent: pinch, layers: 'chosen' } }),
+    ]);
+    expect(document.steps.map(isLockedStep)).toEqual([false, false, false]);
+    const [carried, chosen, pinched] = document.steps as FoldStep[];
+    expect(carried!.op).toEqual(precrease);
+    expect(chosen!.op).toEqual({ ...precrease, layers: 'chosen' });
+    expect(pinched!.op).toEqual({ ...precrease, extent: pinch, layers: 'chosen' });
+    const written = writeFoldSequence({ document, readOnlyRaw: null }).steps as { op: Record<string, unknown> }[];
+    expect(Object.keys(written[0]!.op)).toEqual(['kind', 'line', 'direction', 'seed']);
+    expect(Object.keys(written[1]!.op)).toEqual(['kind', 'line', 'direction', 'seed', 'layers']);
+    expect(Object.keys(written[2]!.op)).toEqual(['kind', 'line', 'direction', 'seed', 'extent', 'layers']);
+    expect(written[1]!.op.layers).toBe('chosen');
+  });
+
+  it('locks a precrease whose layers it does not know, rather than creasing every layer its seed carries', () => {
+    const precrease = { kind: 'precrease', line: valleyOp.line, direction: 'valley', seed: { scope: 'flaps', at: [[0.6, 0.5]] } };
+    for (const layers of ['every', 'top', '', null, true, { kind: 'chosen' }]) {
+      const op = { ...precrease, layers };
+      const held = readSteps([raw('a', null, { op }), raw('b', 'a')]);
+      expect(isLockedStep(held.document.steps[0]!), JSON.stringify(layers)).toBe(true);
+      expect([...lockedIds(foldStepTree(held.document.steps))].sort(), JSON.stringify(layers)).toEqual(['a', 'b']);
+      expect((writeFoldSequence(held).steps as { op: unknown }[])[0]!.op).toEqual(op);
+    }
   });
 
   it('locks a precrease whose extent does not read, rather than folding the whole line', () => {

@@ -2,7 +2,7 @@ import { SpreadService } from './spreadService';
 import type {
   SpatialSpreadInput,
   SpatialSpreadSolution,
-} from '../cp-workspace/folded/folded3dMaterial';
+} from '../paper3d/folded3dMaterial';
 
 import { validSpatialSolution } from './spatialProtocol';
 export { validSpatialSolution } from './spatialProtocol';

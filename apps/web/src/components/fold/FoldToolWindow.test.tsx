@@ -67,10 +67,10 @@ const section: FoldCrossSection = {
     { faces: [0, 1], witness: [0.2, 0.2] },
   ],
   rows: [
-    { faces: [3], spans: [[0, 1]], flap: 0 },
-    { faces: [2], spans: [[0, 1]], flap: 0 },
-    { faces: [1], spans: [[0, 1]], flap: 1 },
-    { faces: [0], spans: [[0, 1]], flap: 1 },
+    { faces: [3], spans: [[0, 1]], flap: 0, witness: [0.2, 0.7], crossed: true },
+    { faces: [2], spans: [[0, 1]], flap: 0, witness: [0.8, 0.7], crossed: true },
+    { faces: [1], spans: [[0, 1]], flap: 1, witness: [0.8, 0.2], crossed: true },
+    { faces: [0], spans: [[0, 1]], flap: 1, witness: [0.2, 0.2], crossed: true },
   ],
   intervals: [{ start: 0, end: 1, faces: [3, 2, 1, 0], rows: [0, 1, 2, 3] }],
   order: { kind: 'layered', unordered: [] },
@@ -148,6 +148,17 @@ describe('FoldToolWindow', () => {
     expect(byRole(window, 'button', /^Reverse fold/).getAttribute('aria-expanded')).toBe('true');
     expect(byRole(window, 'combobox', 'Locate line')).toBeTruthy();
     expect(queryByRole(window, 'group', 'Kind')).toBeNull();
+  });
+
+  it('opens the Locate line list as tall as the window allows, so every construction shows without a scroll', () => {
+    render({ lineMode: 'axiom-1' });
+    const trigger = byRole(fold()!, 'combobox', 'Locate line');
+    act(() => {
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    const list = document.querySelector('[role="listbox"]');
+    expect(list?.querySelectorAll('[role="option"]').length).toBe(9);
+    expect(list?.closest('[data-fit]')?.getAttribute('data-fit')).toBe('available');
   });
 
   it('offers Automatic, Inside and Outside before a line is located', () => {
@@ -612,6 +623,43 @@ describe('FoldToolWindow', () => {
     // Any other fold has none.
     render({ tool: 'valley', picks: 2, extent: { mode: 'pinch', picked: 0 }, preview: preview() }, calls);
     expect(queryByRole(fold()!, 'group', 'Extent')).toBeNull();
+  });
+
+  it('puts the Fold angle in Extent’s slot for Valley and Mountain once the line is located, and sets the angle', () => {
+    const calls = { ...verbs(), setFoldAngle: vi.fn(), dragFoldAngle: vi.fn(), setExtent: vi.fn() };
+    const angle = {
+      value: 180,
+      reach: { range: { from: 1, to: 134.9999999 }, touch: 134.9999999, standing: null, below: null, above: 'base' as const },
+    };
+    render({ tool: 'valley', picks: 2, preview: preview({ angle }) }, calls);
+    const row = fold()!.querySelector('[data-fold-angle]');
+    expect(row).not.toBeNull();
+    // The section right under the Fold row, where Extent sits for Precrease.
+    expect(row?.previousElementSibling?.contains(byRole(fold()!, 'group', 'Fold'))).toBe(true);
+    const slider = row?.querySelector<HTMLInputElement>('input[type="range"]');
+    expect(slider?.getAttribute('aria-label')).toBe('Fold angle');
+    expect(slider?.value).toBe('180');
+    expect(slider?.disabled).toBe(false);
+    expect(row?.querySelector('[data-slider-blocked="above"]')?.getAttribute('title')).toBe('The base is in the way');
+    // Typed: clamped to where paper touches, stored once per value.
+    act(() => byRole(row as HTMLElement, 'button', 'Exact fold angle, in degrees: 180°').click());
+    const field = row?.querySelector<HTMLInputElement>('[data-slider-exact="field"]');
+    if (!field) throw new Error('no exact field');
+    expect(field.getAttribute('aria-label')).toBe('Exact fold angle, in degrees');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, '150');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(calls.setFoldAngle).toHaveBeenCalledWith(134.9999999, 'typed');
+    // Mountain the same; Precrease has Extent there instead, and while locating there is none.
+    render({ tool: 'mountain', picks: 2, preview: preview({ angle }) }, calls);
+    expect(fold()!.querySelector('[data-fold-angle]')).not.toBeNull();
+    render({ tool: 'precrease', picks: 2, extent: { mode: 'whole', picked: 0 }, preview: preview({ angle }) }, calls);
+    expect(fold()!.querySelector('[data-fold-angle]')).toBeNull();
+    expect(fold()!.querySelector('[data-fold-extent]')).not.toBeNull();
+    render({ tool: 'valley', picks: 1, preview: null }, calls);
+    expect(fold()!.querySelector('[data-fold-angle]')).toBeNull();
   });
 
   it('draws Rotate’s amount, exact angle and direction, each setting the turn, and applies it as Rotate', () => {

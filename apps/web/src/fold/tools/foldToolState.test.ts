@@ -562,6 +562,85 @@ it('keeps the kind a swivel by its valley and mountain asks for across its locat
   expect(tools.store.getState().compound.swivelKind).toBeNull();
 });
 
+describe('the letter a fold that stands takes up', () => {
+  /** Valley in hand in Existing crease mode, a crease that stands picked as the Mountain that keeps it where it stands. */
+  function standing() {
+    const tools = createFoldTools();
+    tools.selectTool('valley');
+    tools.selectLineMode('crease');
+    expect(tools.pick(edge, 'mountain')).toBe(true);
+    expect(tools.store.getState()).toMatchObject({ tool: 'mountain', chosenLetter: 'valley', picks: [edge] });
+    return tools;
+  }
+
+  it('takes the crease’s letter with the pick, and nothing to give back when it is the one in hand', () => {
+    const tools = createFoldTools();
+    tools.selectLineMode('crease');
+    tools.pick(edge, 'valley');
+    expect(tools.store.getState()).toMatchObject({ tool: 'valley', picks: [edge] });
+    expect(tools.store.getState().chosenLetter).toBeUndefined();
+    // The letter asks for nothing until it is in hand: the fold asked for is the tool's.
+    const key = foldToolInputKey(tools.store.getState());
+    expect(key).not.toContain('chosenLetter');
+  });
+
+  it('gives the folder’s letter back after a commit and on Escape (the clear both leave)', () => {
+    const tools = standing();
+    tools.setAngle(45);
+    tools.clear();
+    expect(tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'crease', picks: [], angle: null });
+    expect(tools.store.getState().chosenLetter).toBeUndefined();
+  });
+
+  it('gives it back when the tool leaves Existing crease mode, and keeps the pick for the same mode', () => {
+    const tools = standing();
+    tools.selectLineMode('crease');
+    expect(tools.store.getState()).toMatchObject({ tool: 'mountain', chosenLetter: 'valley', picks: [edge] });
+    tools.selectLineMode('free');
+    expect(tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'free', picks: [] });
+    expect(tools.store.getState().chosenLetter).toBeUndefined();
+  });
+
+  it('keeps it through the other letter, which swings the same crease, and gives back the one chosen before the pick', () => {
+    const tools = standing();
+    tools.selectTool('valley');
+    expect(tools.store.getState()).toMatchObject({ tool: 'valley', chosenLetter: 'valley', picks: [edge] });
+    tools.selectTool('mountain');
+    tools.clear();
+    expect(tools.store.getState().tool).toBe('valley');
+  });
+
+  it('lets it go for another tool, and a tool held for one step resumes the folder’s letter', () => {
+    const tools = standing();
+    tools.selectTool('rotate');
+    expect(tools.store.getState()).toMatchObject({ tool: 'rotate', resume: 'valley' });
+    expect(tools.store.getState().chosenLetter).toBeUndefined();
+    tools.putDown();
+    expect(tools.store.getState().tool).toBe('valley');
+    const precrease = standing();
+    precrease.selectTool('precrease');
+    expect(precrease.store.getState()).toMatchObject({ tool: 'precrease', picks: [edge] });
+    expect(precrease.store.getState().chosenLetter).toBeUndefined();
+    precrease.clear();
+    expect(precrease.store.getState().tool).toBe('precrease');
+  });
+
+  it('takes no letter for a tool that sets no angle, or with a pick that is not taken', () => {
+    const tools = createFoldTools();
+    tools.selectTool('precrease');
+    tools.selectLineMode('crease');
+    tools.pick(edge, 'mountain');
+    expect(tools.store.getState().tool).toBe('precrease');
+    const full = createFoldTools();
+    full.selectLineMode('crease');
+    full.pick(edge);
+    // A click past the last is not taken, and neither is its letter.
+    expect(full.pick(edge, 'mountain')).toBe(false);
+    expect(full.store.getState().tool).toBe('valley');
+    expect(full.store.getState().chosenLetter).toBeUndefined();
+  });
+});
+
 describe('the sequence tools in hand', () => {
   it('are held for one step, as Rotate is: put down, the tool they were taken up from is back', () => {
     const tools = createFoldTools();
@@ -600,6 +679,23 @@ describe('the sequence tools in hand', () => {
       repeatAxis: { n: [1, 0], d: 0.5 },
       repeatIndividual: true,
     });
+  });
+
+  it("end Repeat's range at the start chosen, until a later end is", () => {
+    const tools = createFoldTools();
+    tools.selectTool('repeat');
+    // An end chosen alone, the start left to the default.
+    tools.setRepeatLast('s3');
+    expect(tools.store.getState()).toMatchObject({ repeatFirst: null, repeatLast: 's3' });
+    // A new start is the end too: a range of one, which a later end lengthens.
+    tools.setRepeatFirst('s1');
+    expect(tools.store.getState()).toMatchObject({ repeatFirst: 's1', repeatLast: 's1' });
+    tools.setRepeatLast('s2');
+    // The same start again keeps the end chosen for it; another ends there.
+    tools.setRepeatFirst('s1');
+    expect(tools.store.getState()).toMatchObject({ repeatFirst: 's1', repeatLast: 's2' });
+    tools.setRepeatFirst('s2');
+    expect(tools.store.getState()).toMatchObject({ repeatFirst: 's2', repeatLast: 's2' });
   });
 
   it('rebuild a saved step with its own settings, let go once another tool is taken', () => {

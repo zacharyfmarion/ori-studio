@@ -105,6 +105,19 @@ describe('a stored step as its sentence reads it', () => {
         none
       )
     ).toEqual({ op: 'precrease', direction: 'valley', line: { via: 'free' }, scope: { kind: 'all' } });
+    // A precrease through chosen layers names its layers, a point on each, never flaps.
+    expect(
+      foldSentenceStepOf(
+        {
+          kind: 'precrease',
+          direction: 'valley',
+          line: { via: 'free', through: [[0, 0], [1, 1]] },
+          seed: { scope: 'flaps', at: [[0.1, 0.3], [0.3, 0.1]] },
+          layers: 'chosen',
+        },
+        none
+      )
+    ).toEqual({ op: 'precrease', direction: 'valley', line: { via: 'free' }, scope: { kind: 'layers', layers: 2 } });
     expect(foldSentenceStepOf({ kind: 'cp-jump', cpJson: '{}', orderJson: '{}', origin: 'cp' }, none)).toEqual({ op: 'cp-jump' });
     const line = { via: 'free', through: [[0, 0.5], [1, 0.5]] } as const;
     // A crimp names both its lines — its second by how it was found, a crease or drawn — and the layers it takes.
@@ -226,5 +239,82 @@ describe('a stored step as its sentence reads it', () => {
         { parent: square, child: null, report: null }
       )
     ).toMatchObject({ line: { via: 'free' } });
+  });
+});
+
+describe('a 3D step as its sentence reads it (plan §4)', () => {
+  /** A hinge as the engine reports one: signed, valley positive, in Edit's 1e-7° units. */
+  const hinge = (from: number, to: number) => ({ hinges: [{ edge: 4, from: from * 1e7, to: to * 1e7 }] });
+  /** Changing the fold that stands along the diagonal, read on the half that stays (D4). */
+  const standing = (kind: 'valley' | 'mountain', angle: number): FoldPlainOp => ({
+    kind,
+    line: { via: 'crease', at: [0.5, 0.5] },
+    moving: [0.25, 0.75],
+    seed: { scope: 'all' },
+    landing: { kind: 'outer' },
+    angle,
+    on: [0.75, 0.25],
+  });
+
+  it('reads a new fold short of flat as stopping part way, by its stored angle', () => {
+    const raise: FoldPlainOp = { ...CORNER_TO_CORNER, angle: 90, on: [0.75, 0.25] };
+    // Its child is 3D, so it has no frame: never "in half".
+    const words = foldSentenceStepOf(raise, { parent: square, child: null, report: DIAGONAL });
+    expect(words).toMatchObject({ op: 'fold', direction: 'valley', angle: { change: 'partial', degrees: 90 } });
+    expect(words).not.toMatchObject({ line: { inHalf: true } });
+    expect(foldStepSentence(t, words)).toBe('Valley fold the top-left corner towards the bottom-right corner, to 90°.');
+    expect(operationBadge(t, words)).toBe('Valley 90°');
+    // The same fold made flat on 3D paper (a reference face, no angle) folds flat: today's words, its angle in the Step pane.
+    const flat = foldSentenceStepOf({ ...CORNER_TO_CORNER, on: [0.75, 0.25] }, { parent: square, child: null, report: DIAGONAL });
+    expect(flat).toMatchObject({ angle: { change: 'none', degrees: 180 } });
+    expect(operationBadge(t, flat)).toBe('Valley');
+    // A flat step reads as it always has.
+    expect(foldSentenceStepOf(CORNER_TO_CORNER, { parent: square, child: half, report: DIAGONAL })).not.toHaveProperty('angle');
+  });
+
+  it('reads a fold that stands by how the engine says its hinge changed', () => {
+    const read = (op: FoldPlainOp, from: number, to: number) => foldSentenceStepOf(op, { parent: null, child: null, report: null, spatial: hinge(from, to) });
+    expect(read(standing('valley', 135), 90, 135)).toMatchObject({ op: 'fold', angle: { change: 'further', degrees: 135 } });
+    expect(read(standing('valley', 45), 90, 45)).toMatchObject({ op: 'fold', angle: { change: 'open', degrees: 45 } });
+    expect(read(standing('valley', 180), 90, 180)).toMatchObject({ op: 'fold', angle: { change: 'flat', degrees: 180 } });
+    // The other letter swings it through open to its other side.
+    expect(read(standing('mountain', 45), 90, -45)).toMatchObject({ op: 'fold', direction: 'mountain', angle: { change: 'over', degrees: 45 } });
+    // A crease folded flat, opened part way.
+    expect(read(standing('valley', 90), 180, 90)).toMatchObject({ angle: { change: 'open', degrees: 90 } });
+    // Set to 0°, today's unfold.
+    const unfold = read(standing('valley', 0), 90, 0);
+    expect(unfold).toEqual({ op: 'unfold', direction: 'valley', scope: { kind: 'all' } });
+    expect(foldStepSentence(t, unfold)).toBe('Unfold along the existing crease, through all layers.');
+    // A precrease raised part way is a new fold: it stops at its angle.
+    expect(read(standing('valley', 90), 0, 90)).toMatchObject({ angle: { change: 'partial', degrees: 90 } });
+    // Before the engine has said, the op alone: a new fold.
+    expect(foldSentenceStepOf(standing('valley', 135), { parent: null, child: null, report: null })).toMatchObject({ angle: { change: 'partial', degrees: 135 } });
+  });
+
+  it('says a 3D step’s letter as the parent’s picture shows the paper it is stored on', () => {
+    const raise: FoldPlainOp = { kind: 'valley', line: { via: 'free', through: [[0, 1], [1, 0]] }, seed: { scope: 'all' }, landing: { kind: 'outer' }, angle: 90 };
+    // On the half that shows its front, the stored letter.
+    expect(foldSentenceStepOf({ ...raise, on: [0.75, 0.25] }, { parent: half, child: null, report: null })).toMatchObject({ direction: 'valley' });
+    // On the half folded over, which shows its back, the other: a Valley stored from the front is a Mountain as seen.
+    expect(foldSentenceStepOf({ ...raise, on: [0.25, 0.75] }, { parent: half, child: null, report: null })).toMatchObject({ direction: 'mountain' });
+    // On a 3D parent, as its default view shows each face.
+    const placedParent = {
+      faces: [
+        { sheet: [[0, 0], [1, 0], [1, 1]] as [number, number][], seen: 'front' as const },
+        { sheet: [[0, 0], [1, 1], [0, 1]] as [number, number][], seen: 'back' as const },
+      ],
+    };
+    expect(foldSentenceStepOf({ ...raise, on: [0.25, 0.75] }, { parent: null, child: null, report: null, placedParent })).toMatchObject({ direction: 'mountain' });
+    expect(foldSentenceStepOf({ ...raise, on: [0.75, 0.25] }, { parent: null, child: null, report: null, placedParent })).toMatchObject({ direction: 'valley' });
+    // A precrease on 3D paper reads the same way.
+    expect(
+      foldSentenceStepOf(
+        { kind: 'precrease', direction: 'mountain', line: { via: 'free', through: [[0, 1], [1, 0]] }, seed: { scope: 'all' }, on: [0.25, 0.75] },
+        { parent: null, child: null, report: null, placedParent }
+      )
+    ).toMatchObject({ direction: 'valley' });
+    // Not knowing the parent's picture, the stored letter; a step with no reference face stored its letter as seen.
+    expect(foldSentenceStepOf({ ...raise, on: [0.25, 0.75] }, { parent: null, child: null, report: null })).toMatchObject({ direction: 'valley' });
+    expect(foldSentenceStepOf({ ...CORNER_TO_CORNER }, { parent: half, child: null, report: null })).toMatchObject({ direction: 'valley' });
   });
 });

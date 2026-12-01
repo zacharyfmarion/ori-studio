@@ -11,6 +11,7 @@ import { foldPickIndex, resolveFoldPick, type FoldPickIndex } from '../../canvas
 import type { FoldOp } from '../../document/foldSequenceDocument';
 import { createFoldEngineCalls } from '../../engine/foldEngineCalls';
 import type { FoldSceneCreaseMark } from '../../engine/foldEngineWire';
+import { flatScene } from '../../engine/foldFlatScenes.fixtures';
 import { foldCreaseDiff } from '../../sequence/foldStepDiff';
 import { createFoldSession, type FoldSession } from '../../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../../session/foldSession.fixtures';
@@ -63,7 +64,7 @@ async function shownIndex(): Promise<FoldPickIndex> {
   const scene = await session.withCursor((engine, at) => engine.scene(at));
   const landmarks = await session.withCursor((engine, at) => engine.landmarks(at, []));
   if (scene.status !== 'answered' || landmarks.status !== 'answered') throw new Error('no scene');
-  return foldPickIndex(scene.value, landmarks.value, []);
+  return foldPickIndex(flatScene(scene.value), landmarks.value, []);
 }
 
 /** Preview a step, commit it, and wait for the session to settle on it. */
@@ -181,7 +182,7 @@ describe.skipIf(!available)('the classic pinch, through the session and the tool
     // Along the diagonal x + y = 1, square to the crease they were pinched across.
     for (const mark of marks) expect(mark.from.x + mark.from.y).toBeCloseTo(1, 9);
     // The crease-pattern pane draws both as Edit's auxiliary lines, as Send to Edit lands them.
-    const lines = creasePatternPaneLines(scene.value, { display: FOLD_PANE_DISPLAY_DEFAULT, step: 4, instruction: null });
+    const lines = creasePatternPaneLines(flatScene(scene.value), { display: FOLD_PANE_DISPLAY_DEFAULT, step: 4, instruction: null });
     for (const mark of marks) {
       const drawn = lines.creases.filter((line) => line.a.x === mark.from.x && line.a.y === mark.from.y && line.b.x === mark.to.x && line.b.y === mark.to.y);
       expect(drawn.map((line) => line.color)).toEqual(['Cyan3']);

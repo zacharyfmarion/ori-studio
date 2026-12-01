@@ -12,7 +12,7 @@ import {
   spatialSource,
 } from './folded3dSpread';
 import { spatialOpeningGain } from '../../layer-spread/spatialOpening';
-import type { SpatialSpreadSolution } from './folded3dMaterial';
+import type { SpatialSpreadSolution } from '../../paper3d/folded3dMaterial';
 
 function useSpatialSolution(model: OristudioCpFolded3dRenderModel | undefined, enabled: boolean) {
   const [solved, setSolved] = useState<{

@@ -16,11 +16,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { sceneLineOf } from '../canvas/foldCanvasGeometry';
-import { foldPickIndex, type FoldPick, type FoldPickIndex } from '../canvas/foldPicking';
+import { foldPickIndex, sheetToScene, type FoldPick, type FoldPickIndex } from '../canvas/foldPicking';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import type { FoldModelLine, FoldOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldSearchRunner, type FoldSearchTicket } from '../engine/foldSearch';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
@@ -88,7 +89,7 @@ async function bridge() {
   });
   const calls = { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
   const worker = Object.assign(calls, {
-    repeatAxes: (state: number) => (found = repeatSymmetries(calls.scene(state), calls.summary(state).sheet)),
+    repeatAxes: (state: number) => (found = repeatSymmetries(flatScene(calls.scene(state)), calls.summary(state).sheet)),
     prepareRepeat: (request: RepeatRequest, ticket?: FoldSearchTicket) =>
       runner.run(prepareRepeatSearch(calls, request), REPEAT_PREPARATION_MS, ticket),
     cancelSearch: (id: number) => runner.cancel(id),
@@ -97,7 +98,7 @@ async function bridge() {
   return {
     runtime,
     live: () => raw.live(),
-    scene: (state: number) => calls.scene(state),
+    scene: (state: number) => flatScene(calls.scene(state)),
     axes: () => found,
     pause: (on: boolean) => (paused = on),
     /** The search is waiting between two slices. */
@@ -168,9 +169,13 @@ async function taken(remembered: FoldModelLine | null = null): Promise<readonly 
     foldTools().selectTool('repeat');
   });
   await act(async () => root.render(<Probe />));
-  act(() => foldTools().setRepeatFirst('s0'));
+  // A start chosen is the end too, until a later end is chosen.
+  act(() => {
+    foldTools().setRepeatFirst('s0');
+    foldTools().setRepeatLast('s1');
+  });
   // The sheet before the range, whose axes are asked.
-  await until(() => seen && seen.view.range?.first === 's0' && seen.view.axes !== null, 'the axes');
+  await until(() => seen && seen.view.range?.first === 's0' && seen.view.range.last === 's1' && seen.view.axes !== null, 'the axes');
   const axes = engine.axes();
   expect(axes?.length).toBeGreaterThan(1);
   return axes!;
@@ -236,13 +241,13 @@ describe('the Repeat tool', () => {
     );
     if (scene.status !== 'answered' || before.status !== 'answered') throw new Error('no scenes');
     expect(summary.status === 'answered' ? summary.value.summary : null).toBeNull();
-    const landed = landedPreviewOf(pending.summary, scene.value, null, cursor.summary!.step);
+    const landed = landedPreviewOf(pending.summary, flatScene(scene.value), null, cursor.summary!.step);
     // The mirrored precrease and corner fold, each in two where the other crosses it: the precrease's made
     // a step before the corner fold's, as the engine counts the repeat's operations one by one.
     expect(landed.added.size).toBe(4);
     const made = scene.value.creases.filter((crease) => landed.added.has(crease.id)).map((crease) => crease.made_at);
     expect(new Set(made).size).toBe(2);
-    const creases = repeatPreviewCreases(landed.scene, landed.added, before.value);
+    const creases = repeatPreviewCreases(landed.scene, landed.added, flatScene(before.value));
     expect(creases.folded.map((line) => line.letter)).toEqual(['valley', 'valley', 'valley', 'valley']);
     act(() => {
       expect(seen!.primary()).toBe(true);
@@ -288,8 +293,11 @@ describe('the Repeat tool', () => {
     await until(() => seen?.view.range?.first === 's1' && seen.view.axes !== null, 'the axes of the range of one');
     // Whether or not that range has the axis, it stays the one remembered.
     expect(foldTools().store.getState().repeatAxis).toEqual(chosen);
-    act(() => foldTools().setRepeatFirst('s0'));
-    await until(() => seen?.view.range?.first === 's0' && seen.view.axes !== null, 'the axes again');
+    act(() => {
+      foldTools().setRepeatFirst('s0');
+      foldTools().setRepeatLast('s1');
+    });
+    await until(() => seen?.view.range?.first === 's0' && seen.view.range.last === 's1' && seen.view.axes !== null, 'the axes again');
     expect(seen!.view.axis).toBe(other);
   });
 
@@ -445,7 +453,10 @@ describe('the Repeat tool', () => {
       foldTools().selectTool('repeat');
     });
     await act(async () => root.render(<Probe />));
-    act(() => foldTools().setRepeatFirst(bird.steps.at(-3)!.id));
+    act(() => {
+      foldTools().setRepeatFirst(bird.steps.at(-3)!.id);
+      foldTools().setRepeatLast(petal);
+    });
     await until(() => seen?.view.range?.count === 3 && seen.view.states?.length === 2 && seen.view.states.every((state) => state.kind !== 'unknown'), 'both axes prepared');
     const behind = seen!.view.axes!.findIndex((axis) => axis.side === 'behind');
     const same = 1 - behind;
@@ -473,6 +484,34 @@ describe('the Repeat tool', () => {
     expect(seen!.marks).toMatchObject({ taken: behind, refused: [same] });
   });
 
+  it('offers no range on a flat step folded from a 3D state, saying why, its first instruction the one it waits on (fold-3d-folds D6)', async () => {
+    // The right half raised to 90°, then the left half folded flat onto it: a flat step whose only range starts at a 3D state.
+    const project = parseNativeProjectFile(readFileSync(resolve(process.cwd(), '../../tests/fixtures/fold-examples/raise-flap-3d.osf'), 'utf8'));
+    const raised = readFoldSequences(project.workspace.foldSequences)[0]!.document;
+    const [raise, flat] = [raised.steps[0]!.id, raised.steps[1]!.id];
+    act(() => {
+      useWorkspaceStore.getState().installFoldSequences([{ document: raised, readOnlyRaw: null }], withFoldCursor(initialFoldReaderState(raised.id), raised, flat));
+    });
+    const landedFlat = () => {
+      const snapshot = session.store.getState();
+      return snapshot.cursor === flat && snapshot.nodes.get(raise)?.summary && snapshot.nodes.get(flat)?.summary ? snapshot : null;
+    };
+    const snapshot = await until(landedFlat, 'the raised and the flat step');
+    expect(snapshot.nodes.get(raise)!.summary!.spatial).toBeTruthy();
+    expect(snapshot.nodes.get(flat)!.summary!.spatial).toBeFalsy();
+    act(() => foldTools().selectTool('repeat'));
+    await act(async () => root.render(<Probe />));
+    await act(async () => settle(2));
+    expect(seen!.view.range).toBeNull();
+    expect(seen!.view.phase).toEqual({ kind: 'unavailable', why: 'placed' });
+    const view: FoldToolWindowView = { tool: 'repeat', lineMode: 'crease', readOnly: null, picks: 0, preview: null, freeLineSnap: false, repeat: seen!.view };
+    const model = foldToolWindow(i18n.t.bind(i18n), view, { repeat: seen!.verbs } as unknown as FoldToolWindowVerbs, { coarse: false, alt: 'Option' })!;
+    expect(model.instructions.notes).toEqual([
+      'Repeat works on flat steps for now, and no range here lies flat from its first step to the step on screen.',
+    ]);
+    expect(model.instructions.current).toBe(0);
+  });
+
   it('repeats a range that ends before the step on screen, after it: the corner fold again, across the other center line', async () => {
     // The corner fold repeated across the vertical middle, added as step 3.
     await taken(MIDDLE);
@@ -484,17 +523,16 @@ describe('the Repeat tool', () => {
     await until(() => steps().length === 3, 'the first repeat added');
     const first = steps()[2]!;
     await until(() => session.store.getState().cursor === first.id && selectFoldCursorNode(session.store.getState()).status === 'ok', 'the first repeat on screen');
-    // Repeat again: the corner fold alone — the range s1 through s1, two steps before the one on screen — across
-    // the horizontal middle, to the bottom right corner.
+    // Repeat again: with a Repeat on screen, the range is the one it repeated, s0 through s1 — never the Repeat itself.
     const horizontal: FoldModelLine = { n: [0, 1], d: 0.5 };
     act(() => {
       foldTools().setRepeatAxis(horizontal);
       foldTools().selectTool('repeat');
     });
-    act(() => {
-      foldTools().setRepeatFirst('s1');
-      foldTools().setRepeatLast('s1');
-    });
+    await until(() => seen?.view.range?.first === 's0' && seen.view.range.last === 's1', 'the range the repeat on screen repeated');
+    // The corner fold alone — the range s1 through s1, two steps before the one on screen — across the horizontal
+    // middle, to the bottom right corner: the start chosen, which is the end too.
+    act(() => foldTools().setRepeatFirst('s1'));
     await until(() => seen?.view.range?.first === 's1' && seen.view.range.last === 's1' && seen.view.axes !== null, 'the range s1 through s1');
     // It may end at its first step, or at any after it through the step on screen.
     expect(seen!.view.range!.ends.map((entry) => entry.id)).toEqual(['s1', first.id]);
@@ -511,5 +549,66 @@ describe('the Repeat tool', () => {
     });
     await until(() => steps().length === 4, 'the second repeat added');
     expect(steps()[3]).toMatchObject({ parent: first.id, op: { kind: 'repeat', source: { first: 's1', last: 's1' } } });
+  });
+
+  it('on a Repeat, repeats the range it repeated across an axis that lands, and again on the Repeat that adds', async () => {
+    // The repeat-after-repeat regression: the diagonals precreased, the bottom right corner folded onto the center,
+    // and that fold repeated across the diagonal y = x, to the top left corner. On that Repeat, Repeat took the
+    // Repeat itself as its range, which it never mirrors, so the corners left could not be folded alike.
+    const project = parseNativeProjectFile(readFileSync(resolve(process.cwd(), '../../tests/fixtures/fold-regressions/repeat-after-repeat.osf'), 'utf8'));
+    const blintz = readFoldSequences(project.workspace.foldSequences)[0]!.document;
+    const [, , corner, repeated] = blintz.steps.map((step) => step.id);
+    act(() => {
+      useWorkspaceStore.getState().installFoldSequences([{ document: blintz, readOnlyRaw: null }], withFoldCursor(initialFoldReaderState(blintz.id), blintz, repeated!));
+    });
+    const onScreen = async (id: string, what: string) => {
+      await until(() => session.store.getState().cursor === id && selectFoldCursorNode(session.store.getState()).status === 'ok', what);
+      return selectFoldCursorNode(session.store.getState()).state!.id;
+    };
+    await onScreen(repeated!, 'the replay');
+    const steps = () => useWorkspaceStore.getState().foldSequences[0]!.document.steps;
+    const vertical = MIDDLE;
+    const horizontal: FoldModelLine = { n: [0, 1], d: 0.5 };
+    const axisOf = (line: FoldModelLine) => seen!.view.axes!.findIndex((axis) => sameRepeatLine(axis.sheet, line));
+    const prepared = () => seen?.view.range && seen.view.states?.length === 4 && seen.view.states.every((state) => state.kind !== 'unknown');
+    // The diagonal the corner fold was just repeated across, remembered: its repeat lands nowhere now.
+    act(() => {
+      foldTools().setRepeatAxis({ n: [-Math.SQRT1_2, Math.SQRT1_2], d: 0 });
+      foldTools().selectTool('repeat');
+    });
+    await act(async () => root.render(<Probe />));
+    await until(prepared, 'every axis prepared');
+    // The corner fold alone, from the precreased square. Across a center line it folds a corner still flat onto the
+    // center; across a diagonal, a corner already folded, refused. The one taken lands: the vertical middle, listed first.
+    expect(seen!.view.range).toMatchObject({ first: corner, last: corner, count: 1 });
+    const lands = seen!.view.states!.flatMap((state, k) => (state.kind === 'lands' ? [k] : []));
+    expect(lands).toEqual([axisOf(vertical), axisOf(horizontal)].sort((a, b) => a - b));
+    expect(seen!.view.axis).toBe(axisOf(vertical));
+    const across = await until(() => seen?.view.phase.kind === 'ready' && previewed(), 'the repeat across the vertical middle');
+    expect(across.source).toMatchObject({ first: corner, last: corner });
+    expect(sameRepeatLine(across.axis, vertical)).toBe(true);
+    act(() => {
+      expect(seen!.primary()).toBe(true);
+    });
+    await until(() => steps().length === 5, 'the repeat across the vertical middle added');
+    await onScreen(steps()[4]!.id, 'that repeat on screen');
+    // On the Repeat just added: the corner fold again, and the one corner left, across the horizontal middle.
+    act(() => foldTools().selectTool('repeat'));
+    await until(() => prepared() && seen!.view.range!.first === corner, 'every axis prepared again');
+    expect(seen!.view.range).toMatchObject({ first: corner, last: corner, count: 1 });
+    expect(seen!.view.axis).toBe(axisOf(horizontal));
+    await until(() => seen?.view.phase.kind === 'ready' && previewed(), 'the repeat across the horizontal middle');
+    act(() => {
+      expect(seen!.primary()).toBe(true);
+    });
+    await until(() => steps().length === 6, 'the repeat across the horizontal middle added');
+    const last = await onScreen(steps()[5]!.id, 'the last repeat on screen');
+    // Every corner on the center.
+    const scene = engine.scene(last);
+    const center = sheetToScene(scene, [0.5, 0.5])!;
+    for (const at of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+      const folded = sheetToScene(scene, at)!;
+      expect(Math.hypot(folded.x - center.x, folded.y - center.y), `${at.join(', ')} on the center`).toBeLessThan(1e-9);
+    }
   });
 });

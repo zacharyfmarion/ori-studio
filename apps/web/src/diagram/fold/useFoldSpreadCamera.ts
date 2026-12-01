@@ -6,7 +6,7 @@ import {
   antipodalCamera,
   DEFAULT_FOLDED_3D_CAMERA,
   type FoldedFigureCamera,
-} from '../../cp-workspace/folded/folded3dCamera';
+} from '../../paper3d/folded3dCamera';
 import { withSpreadCamera, type SpreadPresentation } from '../../layer-spread/presentation';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
 import { useWorkspaceStore } from '../../store/workspaceStore';

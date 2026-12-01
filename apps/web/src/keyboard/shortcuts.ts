@@ -224,6 +224,7 @@ export type FoldShortcutId =
   | 'fold.turnOver'
   | 'fold.rotate'
   | 'fold.toolAdjustOrder'
+  | 'fold.toolCollapse'
   | 'fold.lineAxiom1'
   | 'fold.lineAxiom2'
   | 'fold.lineAxiom3'
@@ -242,7 +243,11 @@ export type FoldShortcutId =
   // The sequence verbs a key runs through their menu rows (`fold.repeat`,
   // `fold.unfold-to`): Repeat on the other side, Unfold to step.
   | 'fold.toolRepeat'
-  | 'fold.toolUnfoldTo';
+  | 'fold.toolUnfoldTo'
+  // The folded pane's 3D views, on a 3D state: Top view, Reset view, Face this paper.
+  | 'fold.topView'
+  | 'fold.resetView'
+  | 'fold.facePaper';
 export type ShortcutActionId =
   | MenuActionId
   | OristudioCpActionId
@@ -870,6 +875,7 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   //   rail's order on Shift+Z, X, C;
   // - the sequence verbs beside each other: Shift+E Unfold to step, Shift+R
   //   Repeat on the other side; and Shift+T Adjust order, beside Turn over;
+  // - Shift+D Collapse, beside Precrease: the precreases folded together;
   //
   // The axioms on the bare digits, as the rail numbers them: in Fold they
   // shadow the viewport's digit keys (pan, rotate, zoom), whose verbs the
@@ -896,6 +902,9 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   // Shift+T takes Adjust order in hand, beside Turn over, the other model step
   // that folds nothing: Enter opens the Layer order dialog.
   foldShortcut('fold.toolAdjustOrder', 'Adjust Order', { shift: true, key: 't' }),
+  // Shift+D takes Collapse in hand, beside Precrease (D): clicks set creases the
+  // model has, Enter collapses along them.
+  foldShortcut('fold.toolCollapse', 'Collapse', { shift: true, key: 'd' }),
   foldShortcut('fold.lineAxiom1', 'Axiom 1', { key: '1' }),
   foldShortcut('fold.lineAxiom2', 'Axiom 2', { key: '2' }),
   foldShortcut('fold.lineAxiom3', 'Axiom 3', { key: '3' }),
@@ -918,6 +927,14 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   foldShortcut('fold.nextCandidate', 'Next Root', { shift: true, key: 'arrowright' }),
   // Declines while a focused control owns Enter, as the Diagram's does.
   foldShortcut('fold.commit', 'Commit Fold', { key: 'enter' }),
+  // The folded pane's 3D views (implementation-plans/fold-3d-folds.md, "View
+  // controls"), on a 3D state only; on a flat one they fall through. Home is
+  // the simulator's own key for its opening view, so the face-on view is
+  // Home here, the state's default tilt Shift+Home beside it, and P faces
+  // the paper under the pointer: free in Fold's scope.
+  foldShortcut('fold.topView', 'Top View', { key: 'home' }),
+  foldShortcut('fold.resetView', 'Reset 3D View', { shift: true, key: 'home' }),
+  foldShortcut('fold.facePaper', 'Face This Paper', { key: 'p' }),
 ];
 
 /**

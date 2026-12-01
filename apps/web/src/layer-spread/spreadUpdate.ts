@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 import type { ConnectedSpread } from '@oristudio/layer-spread';
 import type { SpatialSpread } from '../cp-workspace/folded/foldedFigureSpread';
 import { clampSpreadAmount, SPREAD_AMOUNT_RANGE } from '../cp-workspace/folded/layerSpreadSettings';
-import { clampSpatialSpreadAmount, MAX_SPATIAL_SPREAD_AMOUNT } from '../cp-workspace/folded/spatialSpreadSettings';
+import { clampSpatialSpreadAmount, MAX_SPATIAL_SPREAD_AMOUNT } from '../paper3d/spatialSpreadAmount';
 import type { PreparedConnectedSpread } from './connectedScene';
 import { sharedOpeningAmount } from './equalOpening';
 

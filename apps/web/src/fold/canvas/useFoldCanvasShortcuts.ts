@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { focusOwnsArrowKeys } from '../../keyboard/arrowKeyOwners';
+import { focusedByPointer } from '../../keyboard/focusOrigin';
 import type { FoldShortcutId, ViewportShortcutId } from '../../keyboard/shortcuts';
 import { registerFoldCancel, registerFoldKeyHandler, registerFoldViewCamera } from '../sequence/foldKeys';
 import { focusInFoldLayerPick } from '../sequence/foldLayerPickFocus';
@@ -11,19 +12,24 @@ import {
   type FoldToolId,
 } from '../tools/foldToolCatalog';
 import { foldCanvasVerbs } from './foldCanvasCommands';
+import { foldViewVerbs } from './placed/foldViewVerbs';
 
 /** Marks a pane of the Fold canvas: where Enter belongs to the canvas, which commits. */
 export const FOLD_PANE_ATTRIBUTE = 'data-fold-pane';
 
 /**
  * Whether Enter at this focus is the canvas's: focus on nothing, on a pane
- * (a press focuses it), or in the layer controls, the step before Enter.
- * Anything else that holds focus — a button, a tab, a field — keeps its own
- * Enter, as the Diagram's steps leave it.
+ * (a press focuses it), in the layer controls, the step before Enter, or on a
+ * control a pointer pressed (`focusedByPointer`) — the rail button that took
+ * Repeat or opened the workspace, which Chromium focuses. Anything else that
+ * holds focus — a button or a tab the keyboard reached — keeps its own Enter,
+ * as the Diagram's steps leave it. A field keeps it before the canvas is asked.
  */
 export function focusLeavesEnterToFold(element: Element | null): boolean {
   if (element === null || element === element.ownerDocument.body) return true;
-  return element.closest(`[${FOLD_PANE_ATTRIBUTE}]`) !== null || focusInFoldLayerPick(element);
+  return (
+    element.closest(`[${FOLD_PANE_ATTRIBUTE}]`) !== null || focusInFoldLayerPick(element) || focusedByPointer(element)
+  );
 }
 
 const TOOL_BY_SHORTCUT = new Map<FoldShortcutId, FoldToolId>(
@@ -73,6 +79,13 @@ export function runFoldCanvasShortcut(id: FoldShortcutId, focus: Element | null)
       // to commit (still landing, or refused): let through, a chip's own
       // Enter would press it and put its flap back.
       return verbs.commit() || focusInFoldLayerPick(focus);
+    // The 3D views, while a 3D state is on screen; on a flat one, nothing to turn, and the key falls through.
+    case 'fold.topView':
+      return foldViewVerbs()?.topView() ?? false;
+    case 'fold.resetView':
+      return foldViewVerbs()?.resetView() ?? false;
+    case 'fold.facePaper':
+      return foldViewVerbs()?.facePaper() ?? false;
     default:
       // Another Fold surface's key: its own handler answers it.
       return false;

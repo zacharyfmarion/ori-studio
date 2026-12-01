@@ -2,8 +2,9 @@ import {withSpreadCamera} from '../../layer-spread/presentation';
 import { entersPerspective, spreadInPerspective } from '../../layer-spread/equalOpening';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
-import { clampSpatialSpreadAmount, DEFAULT_SPATIAL_SPREAD } from '../../cp-workspace/folded/spatialSpreadSettings';
-import { DEFAULT_FOLDED_3D_CAMERA } from '../../cp-workspace/folded/folded3dCamera';
+import { DEFAULT_SPATIAL_SPREAD } from '../../cp-workspace/folded/spatialSpreadSettings';
+import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 /**
  * What a Pose verb does to a linked step's picture (D5): the new render, and
  * the picture taken in it, from the creases its scope chooses today. The fold
@@ -18,7 +19,7 @@ import type {
 import {
   antipodalCamera,
   type FoldedFigureCamera,
-} from '../../cp-workspace/folded/folded3dCamera';
+} from '../../paper3d/folded3dCamera';
 import type { SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import {
   LAYER_SPREAD_EDIT_VERBS,

@@ -16,6 +16,7 @@
 import type { TFunction } from 'i18next';
 import type { NoticeAction } from '../../components/ui/Notice';
 import type { FoldImportRefusalCode } from '../engine/foldEngineIoWire';
+import type { FoldImportRequest } from './foldImportFlow';
 import type { FoldEngineRefused } from '../engine/foldEngineWire';
 import { foldCapOf, foldCapWords } from '../foldCaps';
 
@@ -24,6 +25,8 @@ import { foldCapOf, foldCapWords } from '../foldCaps';
  *
  * - `unsupported_file`: the file's extension names no format the kernel reads;
  * - `unreadable_file`: the platform could not read the file;
+ * - `file_too_large`: the file is past what Import CP reads
+ *   (`FOLD_IMPORT_MAX_BYTES`), so it was never read;
  * - `no_folded_figure`: Edit has no solved flat folded figure to start from;
  * - `no_state`: the step on screen has no state to add a step after (it is
  *   broken, locked, or the replay stopped);
@@ -38,6 +41,7 @@ import { foldCapOf, foldCapWords } from '../foldCaps';
 export type FoldImportLocalCode =
   | 'unsupported_file'
   | 'unreadable_file'
+  | 'file_too_large'
   | 'no_folded_figure'
   | 'no_project_cp'
   | 'no_state'
@@ -63,6 +67,11 @@ export interface FoldImportNoticeModel {
   title: string;
   text: string;
   actions: readonly NoticeAction[];
+}
+
+/** Why a file request carries no source: too large to read, unreadable, or no crease pattern at all. */
+export function unreadFileCode(request: Extract<FoldImportRequest, { kind: 'file' }>): FoldImportLocalCode {
+  return request.tooLarge ? 'file_too_large' : request.unreadable ? 'unreadable_file' : 'unsupported_file';
 }
 
 /** The calls a notice's fixes make. */
@@ -186,6 +195,36 @@ function engineWords(t: TFunction, refusal: FoldEngineRefused['refusal']): { tit
           'The layers cannot be stacked without passing through each other, given the pattern’s mountains and valleys.'
         ),
       };
+    // A pattern with creases folded part way, which lands as a 3D state. Every check of the 3D
+    // gate's admission refuses under this one code, so the two it names are examples.
+    case 'import_not_foldable_3d':
+      return {
+        title: t('dialogs:foldImport.refusal.notFoldable3d.title', 'Does not fold in 3D'),
+        text: t(
+          'dialogs:foldImport.refusal.notFoldable3d.text',
+          'Folded to their angles, the creases don’t make a shape paper can take — for example, they don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.'
+        ),
+      };
+    // `none` is also the search failing to start, so it says only that no stacking was found.
+    case 'import_3d_no_order':
+      return {
+        title: t('dialogs:foldImport.refusal.noOrder3d.title', 'No layer order found'),
+        text:
+          fields.why === 'gave_up'
+            ? t(
+                'dialogs:foldImport.refusal.noOrder3d.gaveUp',
+                'Working out how the layers stack in 3D took longer than an import is given, so nothing was imported.'
+              )
+            : fields.why === 'refused'
+              ? t(
+                  'dialogs:foldImport.refusal.noOrder3d.refused',
+                  'Every way of stacking these layers that was found passes paper through paper, so nothing was imported.'
+                )
+              : t(
+                  'dialogs:foldImport.refusal.noOrder3d.none',
+                  'No way was found to stack these layers in 3D without passing through each other, so nothing was imported.'
+                ),
+      };
     case 'import_budget_exceeded':
       return {
         title: t('dialogs:foldImport.refusal.budget.title', 'The search ran long'),
@@ -212,6 +251,7 @@ function engineWords(t: TFunction, refusal: FoldEngineRefused['refusal']): { tit
       };
     case 'import_witness_not_in_face':
     case 'import_relation_one_face':
+    case 'import_folds_in_3d': // Never shown: the dialog's import takes a 3D pattern.
     case 'import_stored_unreadable':
     case 'import_order_broken':
     case 'import_internal':
@@ -274,6 +314,13 @@ function localWords(
       return {
         title: t('dialogs:foldImport.refusal.unreadableFile.title', 'Could not read the file'),
         text: t('dialogs:foldImport.refusal.unreadableFile.text', '{{name}} could not be read.', { name: name ?? '' }),
+      };
+    case 'file_too_large':
+      return {
+        title: t('dialogs:foldImport.refusal.fileTooLarge.title', 'File too large'),
+        text: t('dialogs:foldImport.refusal.fileTooLarge.text', '{{name}} is over 64 MiB, too large to import.', {
+          name: name ?? '',
+        }),
       };
     case 'no_project_cp':
       return {

@@ -55,7 +55,7 @@ import type {
 import type { CpSegment } from '../../lib/creasePatternSegmentation';
 import type { CreaseExportFoldResult, CreaseExportLayerOrderHost } from '../../lib/creaseExportFold';
 import type { SegmentExportFormat } from '../../lib/creaseSegmentExport';
-import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type { KeptCamera } from '../../hooks/useViewportSurface';
 import type { FoldArtifactStatus } from './foldArtifactResource';
 import type { SnapshotEntry, SnapshotHistory } from './snapshotHistory';
@@ -109,6 +109,7 @@ import type {
   OristudioCpDocumentSnapshot,
   OristudioCpDocumentState,
   OristudioCpEstimationOrder,
+  OristudioCpFold3dGivenOrder,
   FoldedFigurePlacement,
   OristudioCpFoldedFigureDisplayStyle,
   OristudioCpFoldedFigureEntry,
@@ -1254,6 +1255,16 @@ export interface CreasePatternSliceActions {
      * again; `fold attempted` and `fold completed` say `via: 'layer_order'`.
      */
     withOrder?: OristudioCpFoldWithChosenOrder;
+    /**
+     * Fold these creases in 3D with the layer order they came with rather
+     * than searching for one: a 3D Send to Edit from Fold
+     * (`cp-workspace/folded/openSentFoldedFigure.ts`), its witnesses in the
+     * document's coordinates. No pre-fold check (the creases are a state
+     * Fold's gate admitted); `fold attempted` and `fold completed` say
+     * `via: 'fold_send'`. The figure's snapshot keeps the order, so a
+     * reopened file folds it with the order again.
+     */
+    givenOrder?: OristudioCpFold3dGivenOrder;
   }) => Promise<boolean>;
   /**
    * The fold "Fold with layer order…" opens the dialog on (row H5): the
@@ -2904,7 +2915,12 @@ export interface FoldSliceActions {
   updateFoldRepeat: (stepId: string,
     expected: import('../../fold/document/foldSequenceDocument').FoldRepeatOp,
     op: import('../../fold/document/foldSequenceDocument').FoldRepeatOp, expect: string, loadId: number) => boolean;
-  commitFoldStep: (draft: FoldStepDraft, options?: { loadId?: number }) => string | null;
+  /**
+   * `batch` names steps committed one after another as one action (a drop of
+   * several crease patterns): each extends the undo step the first opened,
+   * unless another edit, an undo or a redo came between.
+   */
+  commitFoldStep: (draft: FoldStepDraft, options?: { loadId?: number; batch?: number }) => string | null;
   /**
    * "Delete this step and what follows" (D6): the step and its subtree,
    * locked or not, as one undo step. Whether it changed.

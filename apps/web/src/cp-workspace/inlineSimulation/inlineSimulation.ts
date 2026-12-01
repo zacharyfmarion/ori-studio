@@ -20,7 +20,7 @@ import {
 } from '../canvasObjects/placeBesideCp';
 import type { TransformableCanvasObject } from '../canvasObjects/transformableObject';
 import { resolveRegion, type RegionLike } from '../regions/regionReference';
-import type { SimulatorOrbitView } from '../../lib/simulatorOrbit';
+import type { SimulatorOrbitView } from '../../paper3d/orbit/simulatorOrbit';
 
 /**
  * A live simulation of one crease-pattern region, placed on the Edit canvas.

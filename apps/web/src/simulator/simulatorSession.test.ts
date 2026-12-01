@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AUX_LINES_KEY } from '@treemaker/origami-simulator';
 import {
   createSimulatorSession,
+  drawnCamera,
   foldScaledForSolver,
   sheetExtent,
   widestPenCssPx,
@@ -1597,6 +1598,46 @@ describe('folded-figure meshes', () => {
     // something already gone is a normal arrival rather than a fault.
     const session = createSimulatorSession();
     expect(() => session.releaseFolded3dMesh(9999)).not.toThrow();
+  });
+
+  describe('the camera a frame is drawn with', () => {
+    const state = {
+      view: { yaw: 0.4, pitch: -0.7, zoom: 1.3 },
+      center: [0, 0, 0] as [number, number, number],
+      radius: 2,
+      width: 4000,
+      height: 2000,
+    };
+
+    it('is exactly the view’s own for a centred frame, solver sessions included', () => {
+      const camera = drawnCamera(state, 4000, 2000);
+      expect(camera).toEqual(cameraUniforms(state.view, state.center, state.radius, 4000, 2000));
+      expect('principal' in camera).toBe(false);
+    });
+
+    it('carries the principal point into the frame it draws', () => {
+      expect(drawnCamera({ ...state, principal: [120, -45] }, 4000, 2000).principal).toEqual([120, -45]);
+    });
+
+    it('scales the principal point with a frame drawn smaller than asked, per axis', () => {
+      // The bitmap is stretched back over the window's box, so the shift has to
+      // stay the same share of the frame for the paper to land where it was asked.
+      const asked = cameraUniforms(state.view, state.center, state.radius, 4000, 2000, [400, -100]);
+      const camera = drawnCamera({ ...state, principal: [400, -100] }, 2048, 1024);
+      expect(camera.principal![0]).toBeCloseTo(204.8, 9);
+      expect(camera.principal![1]).toBeCloseTo(-51.2, 9);
+      const points = new Float32Array([0, 0, 0, 1.5, -0.4, 0.8, -1.2, 1.1, -0.3]);
+      const big = projectVertices(points, asked).screen;
+      const small = projectVertices(points, camera).screen;
+      for (let v = 0; v < 3; v += 1) {
+        expect(small[2 * v]! / 2048).toBeCloseTo(big[2 * v]! / 4000, 6);
+        expect(small[2 * v + 1]! / 1024).toBeCloseTo(big[2 * v + 1]! / 2000, 6);
+      }
+    });
+
+    it('drops the shift of a degenerate request rather than dividing by nothing', () => {
+      expect(drawnCamera({ ...state, width: 0, height: 0, principal: [5, 5] }, 1, 1).principal).toEqual([0, 0]);
+    });
   });
 
   it('counts meshes apart from sessions in the perf readout', () => {

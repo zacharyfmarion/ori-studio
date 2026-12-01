@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { foldedDisplayLayers } from '../../cp-workspace/folded/foldedDisplayLayers';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { DEFAULT_DEPTH_SPREAD, DEFAULT_LAYER_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
-import { createFoldEngineCalls, type FoldEngineCalls } from '../../fold/engine/foldEngineCalls';
+import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
+import { withFlatScenes, type FlatFoldEngineCalls } from '../../fold/engine/foldFlatScenes.fixtures';
 import { precreasedBaseStates } from '../../fold/engine/foldPrecreasedBase.fixtures';
 import type { PaperScene, ScenePoint } from '../../lib/paper/paperScene';
 import { flatScenePicture, type CapturedPicture } from '../capture/captureFolded';
@@ -23,10 +24,10 @@ import { foldScenePattern } from './foldStepPicture';
 const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
 const available = existsSync(WASM);
 
-async function engine(): Promise<FoldEngineCalls> {
+async function engine(): Promise<FlatFoldEngineCalls> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return createFoldEngineCalls(new wasm.FoldEngine());
+  return withFlatScenes(createFoldEngineCalls(new wasm.FoldEngine()));
 }
 
 function picture(captured: CapturedPicture): { scene: PaperScene; faces: DiagramPaperFaces } {

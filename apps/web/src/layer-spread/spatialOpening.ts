@@ -1,6 +1,6 @@
 import type { Point3 } from '@oristudio/layer-spread';
-import type { SpatialSpreadInput, SpatialSpreadSolution } from '../cp-workspace/folded/folded3dMaterial';
-import { MAX_SPATIAL_SPREAD_AMOUNT } from '../cp-workspace/folded/spatialSpreadSettings';
+import type { SpatialSpreadInput, SpatialSpreadSolution } from '../paper3d/folded3dMaterial';
+import { MAX_SPATIAL_SPREAD_AMOUNT } from '../paper3d/spatialSpreadAmount';
 
 // Spatial recipe v2. Distances are fractions of a paper length (sqrt of material area).
 // The five calibration models have a median full-slider gap of 0.01638.

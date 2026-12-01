@@ -6,8 +6,10 @@ import { createDiagram, insertSteps, type DiagramCpRender } from '../document/di
 import { foldStepStep } from '../document/diagramSteps.fixtures';
 import { DEFAULT_LAYER_SPREAD } from '../document/diagramDocument';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { antipodalCamera } from '../../paper3d/folded3dCamera';
 import {
   flipFoldStepCreases,
+  posedFold3dRender,
   posedFoldRender,
   presentDiagramFoldStep,
   rotatedFoldRender,
@@ -20,6 +22,37 @@ const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction
 
 const FLAT: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 };
 const PATTERN: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 90 };
+const SPATIAL = {
+  mode: 'folded-3d',
+  side: 'front',
+  camera: { yaw: 0.5, pitch: -0.6, zoom: 1, orient: [1, 0, 0, 0, 0, 1, 0, -1, 0] },
+} as const satisfies DiagramCpRender;
+
+describe('a Fold step’s 3D picture posed (fold-3d-folds plan, Phase 4)', () => {
+  it('turns to the other side: the eye opposite, the side named the other, and back again', () => {
+    const turned = posedFold3dRender(SPATIAL, 'turn-over');
+    expect(turned).toEqual({ render: { ...SPATIAL, side: 'back', camera: antipodalCamera(SPATIAL.camera) } });
+    expect(posedFold3dRender(turned.render, 'turn-over').render.side).toBe('front');
+  });
+
+  it('turns from above, or back to the state’s default view from the front, by a view only its state can say', () => {
+    expect(posedFold3dRender({ ...SPATIAL, side: 'back' }, 'view-top')).toEqual({ render: { ...SPATIAL, side: 'back' }, view: 'top' });
+    const spread = { kind: 'spatial', version: 1, amount: 0.5 } as const;
+    // Reset keeps its spread, as a linked pattern's does.
+    expect(posedFold3dRender({ ...SPATIAL, side: 'back', spread }, 'reset')).toEqual({ render: { ...SPATIAL, spread }, view: 'default' });
+  });
+
+  it('spreads its layers at the spatial default, and takes the spread off', () => {
+    const on = posedFold3dRender(SPATIAL, 'spread-layers').render;
+    expect(on).toEqual({ ...SPATIAL, spread: { kind: 'spatial', version: 1, amount: 1 } });
+    expect(posedFold3dRender(on, 'spread-layers').render).toEqual(SPATIAL);
+  });
+
+  it('leaves a 3D picture to its own verbs: no quarter turn, flat Turn Over or angle reaches it', () => {
+    expect(posedFoldRender(SPATIAL, 'rotate-left')).toBe(SPATIAL);
+    expect(rotatedFoldRender(SPATIAL, 90)).toBe(SPATIAL);
+  });
+});
 
 describe('a Fold step’s pose (D17)', () => {
   it('turns a quarter either way, about the picture, kept in [0, 360)', () => {
@@ -245,6 +278,17 @@ describe('a Fold step’s pose verbs (D17)', () => {
 
   it('turns a crease pattern but leaves its side to the Front | Back field', () => {
     expect(build({ render: PATTERN }).actions.map((action) => action.id)).toEqual(['rotate-left', 'rotate-right', 'reset']);
+  });
+
+  // Its Reset Pose is Pose's own toolbar's, held at the state's default view, which only Pose's view reads: here it
+  // could not be held there, and would be offered where it changes nothing (review of the 3D Diagram branch).
+  it('offers a 3D state its other side, named as a linked pattern’s 3D picture names it, and no quarter turn or Reset', () => {
+    const { actions, pose } = build({ render: SPATIAL });
+    expect(actions.map((action) => [action.id, action.label, action.disabled])).toEqual([
+      ['turn-over', 'View From the Other Side', false],
+    ]);
+    actions[0]!.run();
+    expect(pose).toHaveBeenCalledWith('turn-over');
   });
 
   it('holds every verb while a capture runs, on a read-only diagram, and over a newer build’s marks', () => {

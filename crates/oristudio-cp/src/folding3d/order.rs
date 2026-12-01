@@ -249,6 +249,33 @@ pub struct Fold3dOrdering {
     pub has_next: bool,
 }
 
+impl Fold3dOrdering {
+    /// A layer order held rather than searched for: `relations`, in global
+    /// face ids, and none of a search's bookkeeping — no variables,
+    /// components, couplings or crossings, and one case with no next.
+    ///
+    /// For a caller that keeps its own order and wants this module's figure
+    /// of it. [`crate::folding3d::model::render_model`] reads the relations
+    /// alone, and still reports a cell whose pairs they leave out as
+    /// undetermined rather than tie-breaking it. The Fold workspace draws its
+    /// 3D states this way, with the order its history gives them.
+    pub fn given(relations: Vec<HierarchyRelation>) -> Self {
+        Self {
+            relations,
+            undetermined: Vec::new(),
+            component_sizes: Vec::new(),
+            crossings: Vec::new(),
+            crossing_count: 0,
+            variables: Vec::new(),
+            component_of: Vec::new(),
+            couplings: 0,
+            current_case: 1,
+            discovered_cases: 1,
+            has_next: false,
+        }
+    }
+}
+
 /// What one press of "another solution" did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Advance {

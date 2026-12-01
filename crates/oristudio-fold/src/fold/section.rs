@@ -36,21 +36,31 @@
 //! Each row lies in one flap (plan D3): its faces are joined across creases
 //! that reach the moving side, which is the closure's rule (i). "Layers" is
 //! the most rows any interval stacks.
+//!
+//! # Layers
+//!
+//! Both run on [`Layers`] seen with a [`View`] of their frame: a flat state
+//! with its own view, or one plane of a 3D state (`fold-3d-folds.md`,
+//! "Cross-section, depth picker": scoped to a plane). They take the line
+//! already classified, so the plane's own snapping decides it. Only the
+//! faces the layers hold have pieces, so only they are in a section or a
+//! depth's stack.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use oristudio_geometry::{Line, convex};
 use serde::Serialize;
 
-use crate::fold::PlainFold;
-use crate::fold::closure::{Closure, MovingSide, moving_side};
+use crate::fold::closure::{Closure, MovingSide, moving_side, witness};
+use crate::fold::layers::Layers;
 use crate::fold::line::{Axis, Classified, classify_for_selection};
+use crate::fold::{Placement, PlainFold};
 use crate::numerics::TOL;
 use crate::pattern::{CreaseKind, FaceId};
 use crate::refusal::{Flap, FoldRefusal, Refused, Side};
 use crate::scene::{ScenePoint, top_first};
 use crate::state::{State, sort_top_first};
-use crate::view::Direction;
+use crate::view::{Direction, View};
 
 type Point = [f64; 2];
 
@@ -83,14 +93,24 @@ impl Along {
     pub(crate) fn new(state: &State, line: &Line, side: Side) -> Result<Along, Refused> {
         let classified =
             classify_for_selection(&state.geometry().vertex_images, Axis::new(line, side))?;
-        let moving = moving_side(state, &classified)?;
+        Along::of(state, classified, state.view())
+    }
+
+    /// The moving side of a classified line in `layers`, measured along the
+    /// line as the viewer sees it with `view`.
+    pub(crate) fn of<L: Layers>(
+        layers: &L,
+        classified: Classified,
+        view: View,
+    ) -> Result<Along, Refused> {
+        let moving = moving_side(layers, &classified)?;
         let (line, side) = classified.axis.line_and_side();
         let normal = match side {
             Side::Positive => line.n,
             Side::Negative => [-line.n[0], -line.n[1]],
         };
         // A turn-over mirrors the display, which swaps left and right.
-        let direction = if state.view().flipped {
+        let direction = if view.flipped {
             [-normal[1], normal[0]]
         } else {
             [normal[1], -normal[0]]
@@ -133,7 +153,7 @@ impl Along {
                 .enumerate()
                 .filter_map(|(f, c)| match c {
                     Some(([lo, hi], flap)) if *lo <= a + TOL && *hi >= b - TOL => {
-                        Some((state.faces()[f].id, (f, *flap)))
+                        Some((layers.faces()[f].id, (f, *flap)))
                     }
                     _ => None,
                 })
@@ -142,7 +162,7 @@ impl Along {
                 continue;
             }
             let ids: Vec<FaceId> = touching.keys().copied().collect();
-            let faces = top_first(state, &ids)
+            let faces = top_first(layers, &ids)
                 .into_iter()
                 .filter_map(|id| touching.get(&id).copied())
                 .collect();
@@ -268,6 +288,13 @@ pub struct SectionRow {
     pub spans: Vec<[f64; 2]>,
     /// Its flap: an index into [`CrossSection::flaps`].
     pub flap: usize,
+    /// An interior sheet point of one of its faces whose image is on the
+    /// moving side: what a precrease through chosen layers names it by.
+    pub witness: Point,
+    /// ℓ crosses it — it has paper on the stationary side too — rather than
+    /// only running along it: a layer a precrease through chosen layers can
+    /// crease.
+    pub crossed: bool,
 }
 
 /// How the rows are ordered.
@@ -323,8 +350,9 @@ impl State {
     /// analysis validate the selected paper. Unsafe snapping or no paper on
     /// the moving side still refuses the section.
     pub fn cross_section(&self, line: &Line, side: Side) -> Result<CrossSection, Refused> {
-        let along = Along::new(self, line, side)?;
-        Ok(section(self, &along))
+        let classified =
+            classify_for_selection(&self.geometry().vertex_images, Axis::new(line, side))?;
+        cross_section_in(self, self.view(), classified)
     }
 
     /// The distinct moving sets of the top 1, 2, … layers at the sheet point
@@ -345,72 +373,92 @@ impl State {
     pub fn depth_choices(&self, op: &PlainFold, at: Point) -> Result<Vec<DepthChoice>, Refused> {
         let classified =
             classify_for_selection(&self.geometry().vertex_images, Axis::new(&op.line, op.side))?;
-        let side = moving_side(self, &classified)?;
-        let face = self
-            .face_at(at)
-            .and_then(|id| self.face_position(id))
-            .ok_or(FoldRefusal::WitnessNotInFace { point: at })?;
-        let geometry = self.geometry();
-        let image = geometry.isometries[face].apply(at);
-        if classified.axis.distance(image) <= TOL {
-            return Err(FoldRefusal::SeedNotOnMovingSide { point: at }.into());
-        }
-        // The layers at the point on the moving side, as a depth seed reads
-        // them: top first in the model frame, from the bottom for a mountain.
-        let ids: Vec<FaceId> = geometry
-            .images
-            .iter()
-            .zip(&side.pieces)
-            .enumerate()
-            .filter(|(_, (polygon, piece))| {
-                piece.is_some() && convex::contains_point(polygon, image, TOL)
-            })
-            .map(|(f, _)| self.faces()[f].id)
-            .collect();
         let direction = self.view().model_direction(op.direction);
-        // A stack with a pair missing, or a tuck target in no face, refuses
-        // every depth alike.
-        let Some(mut stack) = sort_top_first(&ids, self.order()) else {
-            return Ok(Vec::new());
+        depth_choices_in(self, classified, direction, &op.placement, at)
+    }
+}
+
+/// [`State::cross_section`] in `layers` seen with `view`, along a line
+/// already classified in them.
+pub(crate) fn cross_section_in<L: Layers>(
+    layers: &L,
+    view: View,
+    classified: Classified,
+) -> Result<CrossSection, Refused> {
+    let along = Along::of(layers, classified, view)?;
+    Ok(section(layers, view, &along))
+}
+
+/// [`State::depth_choices`] in `layers`, along a line already classified in
+/// them, for a fold in `direction` (in the layers' frame) placed by
+/// `placement`; `at` is the sheet point of the pick.
+pub(crate) fn depth_choices_in<L: Layers>(
+    layers: &L,
+    classified: Classified,
+    direction: Direction,
+    placement: &Placement,
+    at: Point,
+) -> Result<Vec<DepthChoice>, Refused> {
+    let side = moving_side(layers, &classified)?;
+    let face = layers.face_named(at)?;
+    let image = layers.isometries()[face].apply(at);
+    if classified.axis.distance(image) <= TOL {
+        return Err(FoldRefusal::SeedNotOnMovingSide { point: at }.into());
+    }
+    // The layers at the point on the moving side, as a depth seed reads
+    // them: top first in the layers' frame, from the bottom for a mountain.
+    let ids: Vec<FaceId> = layers
+        .images()
+        .iter()
+        .zip(&side.pieces)
+        .enumerate()
+        .filter(|(_, (polygon, piece))| {
+            piece.is_some() && convex::contains_point(polygon, image, TOL)
+        })
+        .map(|(f, _)| layers.faces()[f].id)
+        .collect();
+    // A stack with a pair missing, or a tuck target in no face, refuses
+    // every depth alike.
+    let Some(mut stack) = sort_top_first(&ids, layers.order()) else {
+        return Ok(Vec::new());
+    };
+    if direction == Direction::Mountain {
+        stack.reverse();
+    }
+    let Ok(mut closure) = Closure::new(layers, classified, direction, side, placement) else {
+        return Ok(Vec::new());
+    };
+    let mut seed: Vec<usize> = Vec::with_capacity(stack.len());
+    let mut choices: Vec<DepthChoice> = Vec::new();
+    for (k, id) in stack.into_iter().enumerate() {
+        let depth = k + 1;
+        let Some(f) = layers.face_position(id) else {
+            break;
         };
-        if direction == Direction::Mountain {
-            stack.reverse();
-        }
-        let Ok(mut closure) = Closure::new(self, classified, direction, side, &op.placement) else {
-            return Ok(Vec::new());
+        seed.push(f);
+        // Refused only for an overlap whose pair the order lacks, which
+        // the gate never lets a state have.
+        let Ok(grew) = closure.grow(&[f]) else {
+            break;
         };
-        let mut seed: Vec<usize> = Vec::with_capacity(stack.len());
-        let mut choices: Vec<DepthChoice> = Vec::new();
-        for (k, id) in stack.into_iter().enumerate() {
-            let layers = k + 1;
-            let Some(f) = self.face_position(id) else {
-                break;
-            };
-            seed.push(f);
-            // Refused only for an overlap whose pair the order lacks, which
-            // the gate never lets a state have.
-            let Ok(grew) = closure.grow(&[f]) else {
-                break;
-            };
-            match choices.last_mut() {
-                Some(choice) if !grew => choice.through = layers,
-                _ => {
-                    if closure.refusal().is_some() {
-                        break;
-                    }
-                    let picked = closure.picked(&seed);
-                    choices.push(DepthChoice {
-                        layers,
-                        through: layers,
-                        moving: closure.moved_faces(),
-                        added: closure.added(&picked),
-                        picked,
-                    });
+        match choices.last_mut() {
+            Some(choice) if !grew => choice.through = depth,
+            _ => {
+                if closure.refusal().is_some() {
+                    break;
                 }
+                let picked = closure.picked(&seed);
+                choices.push(DepthChoice {
+                    layers: depth,
+                    through: depth,
+                    moving: closure.moved_faces(),
+                    added: closure.added(&picked),
+                    picked,
+                });
             }
         }
-        Ok(choices)
     }
+    Ok(choices)
 }
 
 /// A row while the section is gathered.
@@ -418,14 +466,18 @@ struct Draft {
     faces: BTreeSet<FaceId>,
     spans: Vec<[f64; 2]>,
     flap: usize,
+    /// The position of the face that opened it.
+    first: usize,
+    /// One of its faces has a vertex on the stationary side.
+    crossed: bool,
 }
 
-fn section(state: &State, along: &Along) -> CrossSection {
-    let flipped = state.view().flipped;
+fn section<L: Layers>(layers: &L, view: View, along: &Along) -> CrossSection {
+    let flipped = view.flipped;
     let (line, side) = along.classified.axis.line_and_side();
     let start = along.runs.first().map_or(0.0, |r| r.t[0]);
     let end = along.runs.last().map_or(start, |r| r.t[1]);
-    let scene = |t: f64| ScenePoint::from(state.view().transform().apply(along.at(t)));
+    let scene = |t: f64| ScenePoint::from(view.transform().apply(along.at(t)));
 
     // Runs as seen, neighbours with one stack joined.
     let mut stretches: Vec<Run> = Vec::new();
@@ -441,7 +493,7 @@ fn section(state: &State, along: &Along) -> CrossSection {
     }
 
     // Display layers, numbered as they first appear.
-    let layer_of = flat_components(state);
+    let layer_of = flat_components(layers);
     let mut row_of_layer: BTreeMap<usize, usize> = BTreeMap::new();
     let mut drafts: Vec<Draft> = Vec::new();
     let mut stacks: Vec<Vec<usize>> = Vec::with_capacity(stretches.len());
@@ -453,11 +505,17 @@ fn section(state: &State, along: &Along) -> CrossSection {
                     faces: BTreeSet::new(),
                     spans: Vec::new(),
                     flap,
+                    first: f,
+                    crossed: false,
                 });
                 drafts.len() - 1
             });
             let draft = &mut drafts[r];
-            draft.faces.insert(state.faces()[f].id);
+            draft.faces.insert(layers.faces()[f].id);
+            draft.crossed |= layers.faces()[f]
+                .ring
+                .iter()
+                .any(|v| along.classified.classes[v.index()] == -1);
             match draft.spans.last_mut() {
                 Some(span) if (span[1] - t[0]).abs() <= TOL => span[1] = t[1],
                 _ => draft.spans.push(*t),
@@ -500,7 +558,7 @@ fn section(state: &State, along: &Along) -> CrossSection {
             faces: run
                 .faces
                 .iter()
-                .map(|&(f, _)| state.faces()[f].id)
+                .map(|&(f, _)| layers.faces()[f].id)
                 .collect(),
             rows: stack.iter().map(|&r| position[r]).collect(),
         })
@@ -517,6 +575,13 @@ fn section(state: &State, along: &Along) -> CrossSection {
                 .map(|s| [s[0] - start, s[1] - start])
                 .collect(),
             flap: d.flap,
+            witness: witness(
+                layers,
+                d.first,
+                &along.moving.pieces,
+                &along.classified.axis,
+            ),
+            crossed: d.crossed,
         })
         .collect();
     CrossSection {
@@ -533,16 +598,38 @@ fn section(state: &State, along: &Along) -> CrossSection {
 }
 
 /// Per face position, its display layer: the least position joined to it
-/// across F creases.
-fn flat_components(state: &State) -> Vec<usize> {
-    flat_components_within(state, |_| true)
+/// across F creases of the layers.
+pub(crate) fn flat_components<L: Layers>(layers: &L) -> Vec<usize> {
+    flat_components_within(layers, |_| true)
+}
+
+/// Per face position, the flat layer a tuck reads a target face as: its
+/// display layer ([`flat_components`]), never joined through the flaps of the
+/// seed's faces `seed` (positions), whose unfolded crease with a target, if
+/// any, is the fold itself. `flap_of` is each face's flap on the fold's
+/// moving side (`super::closure::MovingSide`). It is the compound tuck's
+/// reading of T as a layer (`crate::compound::tuck`), on a flat state and on
+/// one plane of a 3D state (`crate::spatial`'s plane view) alike: the same
+/// function over the same [`Layers`].
+pub(crate) fn tuck_target_layers<L: Layers>(
+    layers: &L,
+    flap_of: &[Option<usize>],
+    seed: &[usize],
+) -> Vec<usize> {
+    let seed_flaps: Vec<usize> = seed.iter().filter_map(|&f| flap_of[f]).collect();
+    flat_components_within(layers, |f| {
+        flap_of[f].is_none_or(|k| !seed_flaps.contains(&k))
+    })
 }
 
 /// [`flat_components`] joined only across F creases between two faces
 /// `within` admits: a face it refuses is a layer of its own, and no layer
 /// reaches through it.
-pub(crate) fn flat_components_within(state: &State, within: impl Fn(usize) -> bool) -> Vec<usize> {
-    let n = state.faces().len();
+pub(crate) fn flat_components_within<L: Layers>(
+    layers: &L,
+    within: impl Fn(usize) -> bool,
+) -> Vec<usize> {
+    let n = layers.faces().len();
     let mut parent: Vec<usize> = (0..n).collect();
     fn root(parent: &mut [usize], mut x: usize) -> usize {
         while parent[x] != x {
@@ -551,11 +638,11 @@ pub(crate) fn flat_components_within(state: &State, within: impl Fn(usize) -> bo
         }
         x
     }
-    for (k, crease) in state.creases().iter().enumerate() {
+    for (k, crease) in layers.creases().iter().enumerate() {
         if !matches!(crease.kind, CreaseKind::Flat(_)) {
             continue;
         }
-        if let [f, g] = state.topology().crease_faces[k][..]
+        if let [f, g] = layers.crease_faces(k)[..]
             && within(f)
             && within(g)
         {

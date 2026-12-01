@@ -6,7 +6,7 @@ import {
 } from '../../analytics';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
-import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type { LayerSpreadOptions, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { SpreadSlider } from '../../cp-workspace/folded/layerSpreadControls';
 import { withSpreadField } from '../../cp-workspace/folded/layerSpreadSettings';
@@ -46,6 +46,7 @@ import { foldCancellationAvailable } from '../../lib/foldCancellation';
 import type { LayerOrderRequestSurface } from '../../lib/layerOrder/layerOrderRequest';
 import { layerOrderRecordToSource } from '../../lib/layerOrder/paperFrame';
 import { captureModel, withSheetPaper } from './captureFolded';
+import { figuresGivenOrder } from './captureGivenOrder';
 import {
   LayerOrderNotShownError,
   layerOrderDigestOf,
@@ -478,6 +479,8 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
     retain: retainFoldedFigureHandle,
     release: releaseFoldedFigureHandle,
     epoch: foldedFigureHandleEpoch,
+    // Creases a 3D Send to Edit landed fold in the order Fold sent, as the one-shot capture's do.
+    givenOrder: (document) => figuresGivenOrder(document, store.get().oristudioCpFoldedFigures),
   });
 
   /**

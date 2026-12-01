@@ -19,11 +19,13 @@
 
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { foldStateFingerprint } from '../document/foldDigest';
+import type { FoldCollapseCrease } from '../document/foldSequenceDocument';
 import { invalidInput, requireHandle, requireObject } from './foldEngineCalls';
 import type {
   FoldAdjustOrderFingerprinted,
   FoldAdjustOrderLanded,
   FoldAdjustOrderOpening,
+  FoldCollapseStep,
   FoldExported,
   FoldImportFingerprinted,
   FoldImportLanded,
@@ -32,6 +34,7 @@ import type {
   FoldImportOpened,
   FoldImportSource,
   FoldImportTarget,
+  FoldSentToEdit,
   FoldSheetFound,
 } from './foldEngineIoWire';
 import type { FoldEngineOutcome } from './foldEngineWire';
@@ -47,10 +50,12 @@ export interface FoldWasmIoEngine {
   import_turn(importHandle: number, turnDeg: number): unknown;
   adjust_order_opening(state: number): unknown;
   adjust_order_pick(state: number, digest: string, relations: Uint32Array): unknown;
+  collapse_open(state: number, creases: unknown, limits: unknown): unknown;
+  collapse_op(importHandle: number, choice: Uint32Array): unknown;
   import_edit_folded_figure(scene: unknown, target: unknown, limits: unknown): unknown;
   release_imports(imports: Uint32Array): number;
   live_imports(): number;
-  send_to_edit(state: number, title?: string | null): string;
+  send_to_edit(state: number, title?: string | null): unknown;
   export_fold(states: Uint32Array, title?: string | null): unknown;
   canonical_keys(state: number): string[];
 }
@@ -149,6 +154,15 @@ export interface FoldEngineIoCalls {
    * and `adjust-order` op.
    */
   adjustOrderPick(state: number, digest: string, relations: Uint32Array): FoldEngineOutcome<FoldAdjustOrderFingerprinted>;
+  /**
+   * Collapse (`implementation-plans/fold-collapse-existing-creases.md`): the
+   * held state's own crease pattern with `creases` changed, imported after it
+   * and its orders completed, held under an import handle (`releaseImports`
+   * lets it go). Refused with the Collapse's own codes or an import's.
+   */
+  collapseOpen(state: number, creases: readonly FoldCollapseCrease[], limits?: FoldImportLimits): FoldEngineOutcome<FoldImportOpened>;
+  /** Collapse: the `collapse` op one listed order per component of a held Collapse lands, as its step stores it. Nothing lands. */
+  collapseOp(importHandle: number, choice: readonly number[]): FoldEngineOutcome<FoldCollapseStep>;
   /** Start from Edit's folded figure: the kernel's paper scene of it. */
   importEditFoldedFigure(
     scene: OristudioCpFoldedPaperScene,
@@ -159,8 +173,11 @@ export interface FoldEngineIoCalls {
   releaseImports(imports: readonly number[]): number;
   /** How many imports are held. */
   liveImports(): number;
-  /** Send to Edit: the state's crease pattern as the FOLD text Edit's import takes. */
-  sendToEdit(state: number, title?: string): string;
+  /**
+   * Send to Edit: the state's crease pattern as the FOLD text Edit's import
+   * takes; a 3D state's with its layer order, for Edit's 3D figure.
+   */
+  sendToEdit(state: number, title?: string): FoldSentToEdit;
   /** The FOLD file of a path of states, the first step shown to the last. */
   exportFold(states: readonly number[], title?: string): FoldEngineOutcome<FoldExported>;
 }
@@ -177,7 +194,13 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
   return {
     importCp(source, to, within) {
       requireObject('source', source);
-      const file = { format: source.format, sample: source.sample === true };
+      if (source.orders !== undefined && !Array.isArray(source.orders)) throw invalidInput('orders must be a list');
+      // The orders the source carries ride on the file object (`CarriedOrders`); none, no key.
+      const file = {
+        format: source.format,
+        sample: source.sample === true,
+        ...(source.orders && source.orders.length > 0 ? { orders: source.orders } : {}),
+      };
       return engine.import_cp(file, requireBytes(source), target(to), limits(within)) as FoldEngineOutcome<
         FoldImportOpened
       >;
@@ -235,6 +258,16 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
         : landed;
     },
 
+    collapseOpen(state, creases, within) {
+      if (!Array.isArray(creases)) throw invalidInput('creases must be a list');
+      const asked = creases.map(({ a, b, to }) => ({ a: [a[0], a[1]], b: [b[0], b[1]], to }));
+      return engine.collapse_open(requireHandle('state', state), asked, limits(within)) as FoldEngineOutcome<FoldImportOpened>;
+    },
+
+    collapseOp(importHandle, choice) {
+      return engine.collapse_op(requireHandle('import', importHandle), requireChoice(choice)) as FoldEngineOutcome<FoldCollapseStep>;
+    },
+
     importEditFoldedFigure(scene, to, within) {
       requireObject('scene', scene);
       const landed = engine.import_edit_folded_figure(scene, target(to), limits(within));
@@ -251,7 +284,7 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
     },
 
     sendToEdit(state, title) {
-      return engine.send_to_edit(requireHandle('state', state), requireTitle(title));
+      return engine.send_to_edit(requireHandle('state', state), requireTitle(title)) as FoldSentToEdit;
     },
 
     exportFold(states, title) {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import type { FoldLayerScope } from './stepSentence';
 import {
+  chosenLayersPrecreaseSentence,
   crimpSentence,
   plainFoldSentence,
   reverseFoldSentence,
@@ -120,6 +121,29 @@ describe('the plain-fold sentence catalog', () => {
       }
     }
     expect(keys.size).toBe(OPS.length * LINE_KEYS.length * 3);
+  });
+
+  it('names a precrease’s chosen layers as layers, one key per direction × line, never as flaps', () => {
+    const keys = new Set<string>();
+    for (const direction of ['valley', 'mountain'] as const) {
+      const op = direction === 'valley' ? 'valleyPrecrease' : 'mountainPrecrease';
+      for (const line of LINE_KEYS) {
+        const { clause, names } = LINES[line];
+        const base = `${VERBS[op]}${clause}`;
+        const { t, last } = recorder();
+        chosenLayersPrecreaseSentence(t, direction, { line, names: NAMES }, 2);
+        expect(last(), `${op}.${line}`).toEqual({
+          key: `panels:fold.sentence.${op}.${line}.layers`,
+          defaults: {
+            one: `${base}, creasing only the layer shown.`,
+            other: `${base}, creasing only the {{count}} layers shown.`,
+          },
+          values: { ...Object.fromEntries(names.map((name) => [name, NAMES[name]])), count: 2 },
+        });
+        keys.add(last().key);
+      }
+    }
+    expect(keys.size).toBe(2 * LINE_KEYS.length);
   });
 
   it('passes every name its sentence reads, and only those', () => {

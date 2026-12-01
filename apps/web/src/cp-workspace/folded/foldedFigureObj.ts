@@ -58,19 +58,15 @@ import { foldedObj } from '../../lib/foldedExport';
 import { sheetUvs } from '../../lib/sheetUvs';
 import type { PaperObjExport, PaperObjSpread } from '../../paperExport/paperExportTarget';
 import { connectedSpreadSource, scenePoint, type ConnectedSpreadSource } from './connectedSpreadSource';
-import { posedMaterialPositions, type SpatialSpreadSolution } from './folded3dMaterial';
-import { toSimBasis } from './folded3dMesh';
+import { posedMaterialPositions, type SpatialSpreadSolution } from '../../paper3d/folded3dMaterial';
+import { toSimBasis } from '../../paper3d/folded3dMesh';
 import { ensureSpatialSolution, spatialAmount, spatialSource } from './folded3dSpread';
 import type { SpatialSpread } from './foldedFigureSpread';
 import type { LayerSpreadOptions } from './foldedLayerSpread';
 import { SHARED_CONNECTED_SPREAD } from './layerSpreadSettings';
-import {
-  clampSpatialSpreadAmount,
-  DEFAULT_SPATIAL_SPREAD,
-  DEFAULT_SPATIAL_SPREAD_AMOUNT,
-  spatialDrawAmount,
-} from './spatialSpreadSettings';
-import { triangulateSpreadFace } from './triangulateSpreadFace';
+import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
+import { DEFAULT_SPATIAL_SPREAD, DEFAULT_SPATIAL_SPREAD_AMOUNT, spatialDrawAmount } from './spatialSpreadSettings';
+import { triangulateSpreadFace } from '../../paper3d/triangulateSpreadFace';
 
 /** A render model's material source: the sheet's vertices, where the fold put them, and its faces. */
 export type Folded3dMaterialSource = NonNullable<OristudioCpFolded3dRenderModel['material']>;

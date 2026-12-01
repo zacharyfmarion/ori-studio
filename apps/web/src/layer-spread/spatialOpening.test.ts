@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Point3 } from '@oristudio/layer-spread';
-import type { SpatialSpreadInput, SpatialSpreadSolution } from '../cp-workspace/folded/folded3dMaterial';
+import type { SpatialSpreadInput, SpatialSpreadSolution } from '../paper3d/folded3dMaterial';
 import { spatialDrawAmount } from '../cp-workspace/folded/spatialSpreadSettings';
 import { spatialOpeningGain } from './spatialOpening';
 import { spreadUpdate } from './spreadUpdate';

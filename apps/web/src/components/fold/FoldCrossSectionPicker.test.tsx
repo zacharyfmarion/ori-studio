@@ -49,11 +49,11 @@ const section: FoldCrossSection = {
     { faces: [0, 1, 4, 5], witness: [0.2, 0.2] },
   ],
   rows: [
-    { faces: [3], spans: [[0, 0.6]], flap: 0 },
-    { faces: [2], spans: [[0, 0.6]], flap: 0 },
-    { faces: [1], spans: [[0, 0.6]], flap: 1 },
-    { faces: [0], spans: [[0, 0.6]], flap: 1 },
-    { faces: [4, 5], spans: [[0.7, 1]], flap: 1 },
+    { faces: [3], spans: [[0, 0.6]], flap: 0, witness: [0.2, 0.7], crossed: true },
+    { faces: [2], spans: [[0, 0.6]], flap: 0, witness: [0.8, 0.7], crossed: true },
+    { faces: [1], spans: [[0, 0.6]], flap: 1, witness: [0.8, 0.2], crossed: true },
+    { faces: [0], spans: [[0, 0.6]], flap: 1, witness: [0.2, 0.2], crossed: true },
+    { faces: [4, 5], spans: [[0.7, 1]], flap: 1, witness: [0.9, 0.2], crossed: true },
   ],
   intervals: [
     { start: 0, end: 0.6, faces: [3, 2, 1, 0], rows: [0, 1, 2, 3] },
@@ -152,6 +152,44 @@ describe('FoldCrossSectionPicker', () => {
       list.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
     });
     expect(onHover.mock.calls).toEqual([[1], [null]]);
+  });
+
+  it('picks and names a row’s own layer while rows pick layers, never its flap', () => {
+    const onToggle = vi.fn();
+    const onToggleLayer = vi.fn();
+    const onHover = vi.fn();
+    const onHoverLayer = vi.fn();
+    // A precrease with layers 2 and 3 picked as one, a fold joining them on the line.
+    const layers = { offered: [true, true, true, true, false], chosen: new Set([1, 2]), creased: new Set([1, 2]) };
+    const view = mount(
+      <FoldCrossSectionPicker
+        model={foldSectionPicker(t, section, { ...seed([]), layers })}
+        onToggle={onToggle}
+        onToggleLayer={onToggleLayer}
+        onHover={onHover}
+        onHoverLayer={onHoverLayer}
+      />
+    );
+    const list = byRole(view, 'listbox', 'Layers at the fold line, top to bottom');
+    expect(allByRole(list, 'option').map((option) => option.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'true',
+      'true',
+      'false',
+      'false',
+    ]);
+    act(() => byRole(list, 'option', 'Layer 3, Flap 2').click());
+    act(() => {
+      byRole(list, 'option', 'Layer 3, Flap 2').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    act(() => {
+      list.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+    });
+    expect(onToggleLayer.mock.calls).toEqual([[2]]);
+    expect(onHoverLayer.mock.calls).toEqual([[2], [null]]);
+    // The flap is neither picked nor lit: the canvas lights what the row's pick creases.
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(onHover.mock.calls).toEqual([[null]]);
   });
 
   it('picks nothing while it is held', () => {

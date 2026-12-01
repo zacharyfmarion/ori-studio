@@ -23,12 +23,14 @@ import { FieldRow } from '../ui/fieldRows/FieldRow';
 import { NumberRow } from '../ui/fieldRows/NumberRow';
 import { SegmentedRow } from '../ui/fieldRows/SegmentedRow';
 import { SelectRow } from '../ui/fieldRows/SelectRow';
+import { SliderRow } from '../ui/fieldRows/SliderRow';
 import { TextRow } from '../ui/fieldRows/TextRow';
 import { ToggleRow } from '../ui/fieldRows/ToggleRow';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { ToolHintInstructions } from '../ui/tools/ToolHintInstructions';
 import { ToolHintWindow } from '../ui/tools/ToolHintWindow';
 import { FoldCrossSectionPicker } from './FoldCrossSectionPicker';
+import { FoldCreaseCollapseControls } from './creaseCollapse/FoldCreaseCollapseControls';
 import { FoldFlapChips } from './FoldFlapChips';
 import { FoldKindMark } from './FoldKindMark';
 import { FoldRefusalNotice } from './FoldRefusalNotice';
@@ -37,6 +39,9 @@ import { FoldSinkChoices, FoldSinkLine } from './sink/FoldSinkControls';
 import { hasVertexChoices } from '../../fold/tools/vertex/vertexToolWindow';
 import { FoldVertexChoices, FoldVertexDirection } from './vertex/FoldVertexControls';
 import styles from './FoldToolWindow.module.css';
+
+/** The Locate line list's menu: as tall as the window allows, not the shared cap (`SelectContent.fit`). */
+const LINE_MODE_CONTENT = { fit: 'available' } as const;
 
 /**
  * A choice of a few named ways, under a heading of its own so their names
@@ -157,6 +162,7 @@ export function FoldToolWindow({
     secondLine,
     kind,
     extent,
+    foldAngle,
     movingSide,
     layers,
     refusal,
@@ -168,6 +174,7 @@ export function FoldToolWindow({
     rotate,
     steps,
     repeat,
+    creaseCollapse,
     footer,
   } = model;
 
@@ -295,6 +302,8 @@ export function FoldToolWindow({
             disabled={lineMode.disabled}
             divider={false}
             onChange={lineMode.set}
+            // Every construction in view: nine options outgrow the shared 220px cap, which hid the last one and a half behind a scroll.
+            contentProps={LINE_MODE_CONTENT}
           />
           {/* A crimp's second line, located after the first: a select as the first's is, the names too long for a segment. */}
           {secondLine && (
@@ -346,6 +355,12 @@ export function FoldToolWindow({
           />
         </div>
       )}
+      {/* Collapse's letter in hand, and what is set: its status line keeps its room. */}
+      {creaseCollapse && (
+        <div className={styles.section}>
+          <FoldCreaseCollapseControls controls={creaseCollapse} />
+        </div>
+      )}
       {kind && (
         <div className={styles.section}>
           <FieldRow label={kind.label} kind="segmented" divider={false} disabled={kind.disabled}>
@@ -359,8 +374,9 @@ export function FoldToolWindow({
                 value: option.value,
                 label: option.label,
                 icon: <FoldKindMark kind={option.value} />,
-                // A letter names nothing to someone who has not met it.
-                tooltip: option.label,
+                // A letter names nothing to someone who has not met it; a kind that cannot fold here says why.
+                tooltip: option.reason ? `${option.label} - ${option.reason}` : option.label,
+                disabled: option.disabled,
               }))}
               onChange={kind.set}
             />
@@ -369,6 +385,29 @@ export function FoldToolWindow({
       )}
       {/* A precrease's extent: the whole line, a segment or a pinch, under a heading of its own so the three names fit. */}
       {extent && <ChoiceSegments<FoldExtentMode> choice={extent} section="extent" />}
+      {/* A valley's or mountain's fold angle, in the slot Extent fills for Precrease: switching them moves nothing above. */}
+      {foldAngle && (
+        <div className={styles.section} data-fold-angle="">
+          <SliderRow
+            label={foldAngle.label}
+            value={foldAngle.value}
+            min={foldAngle.min}
+            max={foldAngle.max}
+            step={foldAngle.step}
+            bigStep={foldAngle.bigStep}
+            range={foldAngle.range}
+            blocked={foldAngle.blocked}
+            detents={foldAngle.detents}
+            format={foldAngle.format}
+            exact={foldAngle.exact}
+            disabled={foldAngle.disabled}
+            divider={false}
+            onCommit={foldAngle.set}
+            onDrag={foldAngle.drag}
+            onEnter={foldAngle.commit}
+          />
+        </div>
+      )}
       {/* Rotate's amount — a part of a turn, or an exact angle — then which way the model turns. */}
       {rotate && (
         <div className={styles.section} data-fold-rotate="">
@@ -484,11 +523,25 @@ export function FoldToolWindow({
               model={layers.picker}
               disabled={layers.disabled}
               onToggle={layers.toggle}
+              {...(layers.toggleLayer ? { onToggleLayer: layers.toggleLayer } : {})}
               onHover={layers.hover}
+              {...(layers.hoverLayer ? { onHoverLayer: layers.hoverLayer } : {})}
             />
           ) : (
             <p className={styles.note} role="status">
               {layers.finding}
+            </p>
+          )}
+          {/* Why layers picked as one crease together, while a pick joins several. */}
+          {layers.joined && (
+            <p className={styles.note} data-fold-layers-joined="">
+              {layers.joined}
+            </p>
+          )}
+          {/* A precrease on a 3D state: why its picks crease whole flaps. */}
+          {layers.flatOnly && (
+            <p className={styles.note} data-fold-layers-flat-only="">
+              {layers.flatOnly}
             </p>
           )}
           {layers.picker && <p className={styles.note}>{layers.help}</p>}

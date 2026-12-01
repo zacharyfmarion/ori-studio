@@ -25,10 +25,21 @@
  * Pure types and constants: no React, no store, no wasm.
  */
 
-import type { OristudioCpFoldedPaperScene, OristudioCpFoldSource } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFold3dGivenOrder,
+  OristudioCpFoldedPaperScene,
+  OristudioCpFoldSource,
+} from '../../engine/oristudioCpTypes';
 import type { FoldStateFingerprint } from '../document/foldDigest';
-import type { FoldAdjustOrderOp, FoldCpJumpOp, SheetPoint } from '../document/foldSequenceDocument';
+import type {
+  FoldAdjustOrderOp,
+  FoldCollapseOp,
+  FoldCpJumpOp,
+  FoldPaperSide,
+  SheetPoint,
+} from '../document/foldSequenceDocument';
 import type { ImportedCreasePatternFormat } from '../../lib/fileFormats';
+import type { FoldRigidMotion } from './foldEngineSpatialWire';
 import type { FoldStateSummary } from './foldEngineWire';
 
 // ---------------------------------------------------------------------------
@@ -41,11 +52,19 @@ export type FoldImportFormat = ImportedCreasePatternFormat;
  * A crease pattern file: its bytes, or its text (sent as UTF-8; `.orh` is
  * better sent as bytes). A sample that ships with Fold says so, and its step
  * records `origin: 'sample'` rather than its format.
+ *
+ * `orders` are layer orders the source carries beside its creases, for a
+ * pattern with creases folded short of flat, which lands as a 3D state
+ * (`implementation-plans/fold-3d-folds.md`, Import CP of a pattern with fold
+ * angles): FOLD `faceOrders` over witnesses in the text's own coordinates —
+ * the orders Edit's 3D figures keep from a Send to Edit. The engine takes the
+ * first its gate accepts; a flat pattern reads none.
  */
-export type FoldImportSource = { format: FoldImportFormat; sample?: boolean } & (
-  | { bytes: Uint8Array }
-  | { text: string }
-);
+export type FoldImportSource = {
+  format: FoldImportFormat;
+  sample?: boolean;
+  orders?: readonly OristudioCpFold3dGivenOrder[];
+} & ({ bytes: Uint8Array } | { text: string });
 
 /**
  * Where an import lands:
@@ -55,11 +74,15 @@ export type FoldImportSource = { format: FoldImportFormat; sample?: boolean } & 
  *   absent);
  * - `after`: after the state this handle names, which must fit the pattern's
  *   sheet and still be held when an order is picked. The view is kept and the
- *   root continues.
+ *   root continues. After a 3D state the root keeps its place and its plane
+ *   becomes the table (`implementation-plans/fold-3d-folds.md`, D5 and D6):
+ *   when it lies off the table, `up` names the side of the root face that
+ *   faces the viewer, which the step stores (`FoldCpJumpOp.up`), refused as
+ *   `import_needs_up` without one. Not read after a flat state.
  */
 export type FoldImportTarget =
   | { kind: 'empty'; startSide?: 'front' | 'back' }
-  | { kind: 'after'; state: number };
+  | { kind: 'after'; state: number; up?: FoldPaperSide };
 
 /**
  * What the completion may spend: orders listed per independent component (at
@@ -98,6 +121,8 @@ export interface FoldImportSummary {
   precreases: number;
   /** Folded creases whose letter the completion decides. */
   unknown_letters: number;
+  /** Of the mountains and valleys, those folded short of flat: the pattern lands in 3D. Absent when none. */
+  open?: number;
   /** Non-crease annotations. Cyan/F lines are retained as flat crease marks instead. */
   guides: [SheetPoint, SheetPoint][];
   /** Segments, or pieces of them, that added nothing. */
@@ -143,6 +168,20 @@ export interface FoldImportOpened {
   components: { orders: number; truncated: boolean; pairs?: [number, number][] }[];
   /** Search nodes the completion used. */
   nodes: number;
+  /**
+   * A pattern with creases folded short of flat, which lands as a 3D state
+   * with one order (‹ 1 of 1 ›, no component to choose in): the order the
+   * source carried, the only one when no paper stacks, or the first Edit's
+   * own search found that the 3D state's gate accepts, with whether its search
+   * had `others`. Absent for a flat pattern.
+   */
+  spatial?: FoldImportOpenedSpatial;
+}
+
+/** Where a 3D import's one order came from (`FoldImportOpened.spatial`). */
+export interface FoldImportOpenedSpatial {
+  order: 'carried' | 'unstacked' | 'searched';
+  others: boolean;
 }
 
 /** An import landed as a step: the state, held like any step's, and the op to store. */
@@ -150,6 +189,12 @@ export interface FoldImportLanded {
   state: number;
   summary: FoldStateSummary;
   op: FoldCpJumpOp;
+  /**
+   * After a 3D state whose root lay off the table: how its plane was brought
+   * to the table (D5), as a landed step carries it (`FoldStepLanded.rebase`).
+   * Absent for every other import.
+   */
+  rebase?: FoldRigidMotion;
 }
 
 /** A landed import with its state's `fs1` fingerprint: what a commit takes. */
@@ -160,6 +205,30 @@ export interface FoldImportFingerprinted extends FoldImportLanded {
 /** A FOLD file. */
 export interface FoldExported {
   text: string;
+}
+
+/**
+ * What Send to Edit hands over for a state (`send_to_edit`): the crease
+ * pattern as FOLD text, which Edit's import chokepoint reads, and for a 3D
+ * state its figure (`implementation-plans/fold-3d-folds.md`, "Downstream",
+ * "Send to Edit"). A flat state's text is the text it always was.
+ */
+export interface FoldSentToEdit {
+  text: string;
+  /** A 3D state's: for Edit to open in its 3D figure with Fold's order. */
+  folded?: FoldSentFolded;
+}
+
+/**
+ * A 3D state's layer order as it goes with its creases, and where the text's
+ * lines lie, so Edit can move the order's witnesses as its import moves the
+ * creases.
+ */
+export interface FoldSentFolded {
+  /** FOLD `faceOrders` over faces named by witnesses, in the text's coordinates. */
+  order: OristudioCpFold3dGivenOrder;
+  /** `[minX, minY, maxX, maxY]` of every line in the text. */
+  bounds: [number, number, number, number];
 }
 
 /**
@@ -201,6 +270,15 @@ export interface FoldAdjustOrderLanded {
   op: FoldAdjustOrderOp;
 }
 
+/**
+ * A Collapse's order as the op its step stores (`collapse_op`,
+ * `implementation-plans/fold-collapse-existing-creases.md`): nothing lands;
+ * the tool previews and commits it as any step.
+ */
+export interface FoldCollapseStep {
+  op: FoldCollapseOp;
+}
+
 /** A landed Adjust order with its state's `fs1` fingerprint: what a commit takes. */
 export interface FoldAdjustOrderFingerprinted extends FoldAdjustOrderLanded {
   fingerprint: FoldStateFingerprint;
@@ -232,6 +310,12 @@ export const FOLD_IMPORT_REFUSAL_CODES = [
   'import_order_open',
   'import_witness_not_in_face',
   'import_relation_one_face',
+  'import_needs_up',
+  // A pattern with creases folded short of flat (it lands as a 3D state): asked
+  // of a flat-only call; its angles fold no rigid paper; no layer order for it.
+  'import_folds_in_3d',
+  'import_not_foldable_3d',
+  'import_3d_no_order',
   'import_internal',
   // The bridge's: a file the kernel cannot read, a stored step that no longer
   // lands, an incomplete figure, an export over the cap.
@@ -244,6 +328,14 @@ export const FOLD_IMPORT_REFUSAL_CODES = [
   // The Layer order dialog cannot open on a held import (row H10): the
   // import keeps its own chooser, so no one is shown this.
   'import_layer_unavailable',
+  // A Collapse's own (`CollapseRefusal::code` in `crates/oristudio-fold/src/collapse.rs`):
+  // nothing picked, a stretch that is not the state's creases, a crease named
+  // two ways, and folded creases that cannot fold flat at a vertex.
+  'collapse_empty',
+  'collapse_not_finite',
+  'collapse_crease_missing',
+  'collapse_crease_twice',
+  'collapse_not_flat_at_vertex',
 ] as const;
 
 export type FoldImportRefusalCode = (typeof FOLD_IMPORT_REFUSAL_CODES)[number];

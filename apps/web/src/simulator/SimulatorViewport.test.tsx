@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { DEFAULT_SIMULATOR_VIEW, SimulatorViewport } from './SimulatorViewport';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../lib/simulatorSettings';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
-import type { SimulatorOrbitView } from '../lib/simulatorOrbit';
+import type { SimulatorOrbitView } from '../paper3d/orbit/simulatorOrbit';
 
 /**
  * The viewport's wheel handling, which has to do two things at once: zoom the
@@ -173,14 +173,21 @@ describe('SimulatorViewport view cube', () => {
     }
   }
 
-  /** A face's own middle cell — the one that snaps to the face itself. */
-  function press(label: string) {
-    const spots = Array.from(
-      host?.querySelectorAll<HTMLButtonElement>('.simulator-view-cube__spot--face') ?? []
+  /** The view cube: a group named for what it is. */
+  const VIEW_CUBE = '[role="group"][aria-label="View cube"]';
+
+  /** A face's own middle cell — the one that snaps to the face itself, and is named for it. */
+  function faceButton(label: string): HTMLButtonElement {
+    const spot = host?.querySelector<HTMLButtonElement>(
+      `${VIEW_CUBE} button[aria-label="${label}"]`
     );
-    const spot = spots.find((element) => element.getAttribute('aria-label') === label);
-    expect(spot, label).toBeDefined();
-    act(() => spot?.click());
+    expect(spot, label).not.toBeNull();
+    return spot as HTMLButtonElement;
+  }
+
+  function press(label: string) {
+    const spot = faceButton(label);
+    act(() => spot.click());
   }
 
   /** The camera the viewport most recently pushed. */
@@ -267,15 +274,13 @@ describe('SimulatorViewport view cube', () => {
     // the ring can only be reached square-on to a face, so a view rolled from a
     // corner would have no way home if a snap kept the roll.
     render(true, undefined, true);
-    const front = Array.from(
-      host?.querySelectorAll<HTMLButtonElement>('.simulator-view-cube__spot--face') ?? []
-    ).find((spot) => spot.getAttribute('aria-label') === 'Front');
+    const front = faceButton('Front');
 
     // Roll it well away from upright, then snap.
     act(() => {
       // Shift on the *press*: the mode is fixed there, so setting it only on
       // the move would make this an ordinary orbit and prove nothing.
-      front?.dispatchEvent(
+      front.dispatchEvent(
         new PointerEvent('pointerdown', {
           pointerId: 8,
           clientX: 0,
@@ -284,7 +289,7 @@ describe('SimulatorViewport view cube', () => {
           bubbles: true,
         })
       );
-      front?.dispatchEvent(
+      front.dispatchEvent(
         new PointerEvent('pointermove', {
           pointerId: 8,
           clientX: 90,
@@ -317,14 +322,11 @@ describe('SimulatorViewport view cube', () => {
     // End to end through the real gesture, not the cube's mock of it: a drag on
     // the cube has to reach the camera exactly as a drag on the canvas does.
     render(true, undefined, true);
-    const front = Array.from(
-      host?.querySelectorAll<HTMLButtonElement>('.simulator-view-cube__spot--face') ?? []
-    ).find((spot) => spot.getAttribute('aria-label') === 'Front');
-    expect(front).toBeDefined();
+    const front = faceButton('Front');
 
     const send = (type: string, x: number, y: number) =>
       act(() => {
-        front?.dispatchEvent(
+        front.dispatchEvent(
           new PointerEvent(type, { pointerId: 3, clientX: x, clientY: y, bubbles: true })
         );
       });
@@ -337,10 +339,16 @@ describe('SimulatorViewport view cube', () => {
     expect(lastView().yaw).toBeCloseTo(DEFAULT_SIMULATOR_VIEW.yaw - 0.6, 12);
   });
 
+  it('puts the cube in the bottom-left corner', () => {
+    render(true, undefined, true);
+
+    expect(host?.querySelector<HTMLElement>(VIEW_CUBE)?.dataset.placement).toBe('bottom-left');
+  });
+
   it('is off unless a surface asks for it', () => {
     render(true);
 
-    expect(host?.querySelector('.simulator-view-cube')).toBeNull();
+    expect(host?.querySelector(VIEW_CUBE)).toBeNull();
   });
 });
 

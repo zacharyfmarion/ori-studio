@@ -167,14 +167,15 @@ function over(layers: PictureLayers, faces: readonly PictureCover[], deep: numbe
 /**
  * Where a run of lines is under any of `faces`, as runs of its length from
  * its start: each line cut where it crosses a face's side, and each piece
- * under or not by a point in its middle. Closed, for a ring, it runs on from
- * its last point to its first. Also where an enlarged step's frame crosses
- * its paper (`zoomEdge.ts`), with the paper's faces as `faces`.
+ * under or not by a point in its middle — on a face's rim, under it only
+ * when `rims` counts a rim. Closed, for a ring, it runs on from its last
+ * point to its first. Also where an enlarged step's frame crosses its paper
+ * (`zoomEdge.ts`), with the paper's faces as `faces`.
  */
 export function piecesUnder(
   line: readonly PicturePoint[],
   faces: readonly PictureCover[],
-  closed = false
+  { closed = false, rims = false }: { closed?: boolean; rims?: boolean } = {}
 ): { pieces: { start: number; end: number; under: boolean }[]; length: number } {
   const points = closed ? [...line, line[0]!] : line;
   const pieces: { start: number; end: number; under: boolean }[] = [];
@@ -197,7 +198,7 @@ export function piecesUnder(
       if (t1 - t0 < 1e-12) continue;
       const middle = (t0 + t1) / 2;
       const at: PicturePoint = [a[0] + (b[0] - a[0]) * middle, a[1] + (b[1] - a[1]) * middle];
-      const covered = faces.some((face) => under(face, at));
+      const covered = faces.some((face) => under(face, at, rims));
       const start = walked + t0 * run;
       const end = walked + t1 * run;
       const last = pieces[pieces.length - 1];
@@ -213,12 +214,20 @@ export function piecesUnder(
  * How far from its start a run of lines lies under `faces`, as a share of
  * its length: up to where it first comes out from under them all. Nothing
  * when it starts out from under them.
+ *
+ * Its start is an end of a mark, read a hair along it ({@link facesOverEnd}),
+ * and it does not come out before that hair: an end snapped onto a point
+ * often lies just outside the face it goes into, the point being a crease's
+ * end or the corner of a face in another layer, each stored to the scene's
+ * rounding. Past the hair, a piece on one of their rims is on it: the same
+ * rounding leaves a sliver between two faces it passes from one to the
+ * other of.
  */
 export function shareUnder(line: readonly PicturePoint[], faces: readonly PictureCover[]): number {
   if (faces.length === 0) return 0;
-  const { pieces, length } = piecesUnder(line, faces);
+  const { pieces, length } = piecesUnder(line, faces, { rims: true });
   if (!(length > 0)) return 0;
-  const out = pieces.find((piece) => !piece.under);
+  const out = pieces.find((piece) => !piece.under && piece.end > HAIR);
   return out ? out.start / length : 1;
 }
 
@@ -272,7 +281,7 @@ export function hiddenArcs(centre: PicturePoint, radius: number, deep: number, l
     const angle = (2 * Math.PI * i) / RING_SIDES;
     return [centre[0] + radius * Math.cos(angle), centre[1] + radius * Math.sin(angle)];
   });
-  const { pieces, length } = piecesUnder(ring, faces, true);
+  const { pieces, length } = piecesUnder(ring, faces, { closed: true });
   if (!(length > 0)) return [];
   return merged(pieces.filter((piece) => piece.under).map((piece) => [piece.start / length, piece.end / length]));
 }

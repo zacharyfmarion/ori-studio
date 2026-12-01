@@ -7,6 +7,7 @@ import { FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene } from '../canvas/foldPaneSc
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
+import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import { buildFoldStep } from '../tools/foldStepBuilder';
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
@@ -32,7 +33,7 @@ describe.skipIf(!existsSync(WASM))('imported auxiliary precreases through the re
     const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
     wasm.initSync({ module: readFileSync(WASM) });
     const bridge = new wasm.FoldEngine();
-    const calls = createFoldEngineCalls(bridge);
+    const calls = withFlatScenes(createFoldEngineCalls(bridge));
     const io = createFoldEngineIoCalls(bridge);
     const opened = ok(io.importCp({ format: 'fold', text: source }, { kind: 'empty', startSide: 'front' }));
     expect(opened.count).toEqual({ orders: 1, exact: true });
@@ -52,7 +53,7 @@ describe.skipIf(!existsSync(WASM))('imported auxiliary precreases through the re
     const saved = JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }));
     const reopened = readFoldSequence(JSON.parse(saved))!.document.steps[0]!;
     if (isLockedStep(reopened)) throw new Error('locked collapse');
-    const fresh = createFoldEngineCalls(new wasm.FoldEngine());
+    const fresh = withFlatScenes(createFoldEngineCalls(new wasm.FoldEngine()));
     const sheet = ok(fresh.sheet({ shape: { kind: 'square' }, startSide: 'front' })).state;
     const replayed = ok(fresh.step(sheet, reopened.op));
     expect(replayed.fingerprint).toBe(imported.fingerprint);

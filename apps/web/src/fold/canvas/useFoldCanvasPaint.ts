@@ -56,11 +56,14 @@ export interface FoldCanvasPaint {
 }
 
 /**
- * The spread the folded pane draws: the step's at rest, none once a tool has
- * a pick in hand (`picking`) or has located a fold. A reference is picked on
- * the spread paper where the pane draws it (`useFoldPaneSpread`); from then
- * on the paper lies flat, so the picks, the lines they locate, what moves and
- * the layers a fold is picked through are drawn where they lie.
+ * The spread the flat folded pane draws: the step's at rest, none once a tool
+ * has a pick in hand (`picking`) or has located a fold. A reference is picked
+ * on the spread paper where the pane draws it (`useFoldPaneSpread`); from
+ * then on the paper lies flat, so the picks, the lines they locate, what
+ * moves and the layers a fold is picked through are drawn where they lie.
+ * A 3D state keeps its spread instead (`FoldCanvas`'s `placedSpread`): its
+ * tint is on the mesh and its marks are placed face by face on the paper as
+ * drawn.
  */
 export function restingSpread(
   spread: LayerSpreadOptions | null,
@@ -126,7 +129,7 @@ export function useFoldCanvasPaint(
   view: FoldStateView,
   preview: FoldToolPreview,
   display: FoldPaneDisplay,
-  hoveredFlap: number | null,
+  hoveredFaces: readonly number[],
   inks: FoldCanvasInks | null,
   spread: LayerSpreadOptions | null = null,
   pending: FoldPendingCreases | null = null,
@@ -150,6 +153,7 @@ export function useFoldCanvasPaint(
   const secondLine = preview.action ? (preview.crimp?.lines.second ?? preview.pleatLines?.second ?? null) : null;
   const pendingFolded = pending?.folded ?? null;
   const pendingSheet = pending?.creasePattern;
+  const pendingOverLanded = pending?.overLanded === true;
   const vertexCreases = useFoldVertexCreases(index, preview.vertex);
   const foldedScene = useMemo(() => {
     if (!scene || workerPaper) return null;
@@ -168,7 +172,7 @@ export function useFoldCanvasPaint(
     }),
     [scene, preview, inks]
   );
-  const { analysis, refused, section } = preview;
+  const { analysis, refused } = preview;
   // While the reverse fold's opening is being chosen — or a crimp's at its
   // first line — the way it opens is lit instead: its blocks over the paper,
   // the upper block lit again.
@@ -197,7 +201,7 @@ export function useFoldCanvasPaint(
         }
       : {
           faces: analysis.moving,
-          hovered: hoveredFlap === null ? [] : (section?.flaps[hoveredFlap]?.faces ?? []),
+          hovered: hoveredFaces,
         };
     const moving = foldMovingTint(
       index,
@@ -209,7 +213,7 @@ export function useFoldCanvasPaint(
       inks.accent
     );
     return joinFills(targets, moving);
-  }, [index, inks, analysis, refused, section, hoveredFlap, opening, tuck, swivel]);
+  }, [index, inks, analysis, refused, hoveredFaces, opening, tuck, swivel]);
   const { foldedBounds, formBounds } = useMemo(() => {
     const form = scene
       ? boundsOf(scene.subfaces.flatMap((cell) => cell.polygon.map((p) => ({ x: p.x + offset.x, y: p.y + offset.y }))))
@@ -219,14 +223,16 @@ export function useFoldCanvasPaint(
   }, [scene, offset, sheetBounds]);
 
   const landed = preview.landed;
-  const cpSource = resolvedScene ?? landed?.scene ?? view.scene;
+  // A 3D state's crease pattern is its sheet's, as a flat one's is: the pane draws it, and its picks find it.
+  const cpSource = resolvedScene ?? landed?.scene ?? view.scene ?? view.placedScene ?? null;
   const cpSummary = landed?.summary ?? summary;
   // The step on screen's own creases: all a Repeat made, not only its last operation's.
   const since = landed ? null : view.since;
   // An Import CP step's own creases are the whole pattern: there is nothing
   // for them to stand out of, so they are drawn as the pattern is, at Edit's
   // width, rather than as an instruction over it.
-  const pattern = !landed && view.imported;
+  // Collapse's creases set are the only instruction while it is in hand: the step's own would cover them.
+  const pattern = (!landed && view.imported) || pendingOverLanded;
   const cpLines = useMemo(() => {
     if (!cpSource || !cpSummary) return null;
     const lines = creasePatternPaneLines(cpSource, {
@@ -237,9 +243,10 @@ export function useFoldCanvasPaint(
     });
     // Until a fold lands and draws its own, a vertex tool's pending creases
     // are the instruction: on each layer, by the letter each has from the front.
-    if (landed || !pendingSheet || pendingSheet.length === 0) return lines;
+    // Collapse's creases set stay over its landing: they are what it changes.
+    if ((landed && !pendingOverLanded) || !pendingSheet || pendingSheet.length === 0) return lines;
     return { ...lines, instruction: [...lines.instruction, ...pendingSheet] };
-  }, [cpSource, cpSummary, since, display, pattern, landed, pendingSheet]);
+  }, [cpSource, cpSummary, since, display, pattern, landed, pendingSheet, pendingOverLanded]);
   const cpBounds = useMemo(() => (sheetBounds ? boundsToUser(sheetBounds) : null), [sheetBounds]);
 
   // A turned preview is another form: the pane keeps it in view as it keeps a new step's.

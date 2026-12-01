@@ -58,7 +58,7 @@ use crate::wire::{
     AlongLine, Applied, BridgeError, Choices, LineInput, Motion, Outcome, Point, Refusal,
     SeedInput, Takes,
 };
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse_choices, parse_op_as, to_js_value};
 
 /// The most orders a choice lands at once; past it, the rest are counted,
 /// not landed.
@@ -385,15 +385,7 @@ pub fn resolve_crimp(
 
 /// A tuck op resolved in `parent`. Its choices are checked before.
 pub fn resolve_tuck(parent: &State, op: &TuckOp, choices: &Choices) -> Result<TuckStep, Rejection> {
-    finite_point("target", op.target)?;
-    if op.additional_targets.len() > 64 {
-        return Err(
-            BridgeError::InvalidInput("at most 64 additional tuck targets".to_string()).into(),
-        );
-    }
-    for &target in &op.additional_targets {
-        finite_point("additionalTargets", target)?;
-    }
+    check_targets(op.target, &op.additional_targets)?;
     let fold = plain(
         parent,
         &op.line,
@@ -403,19 +395,59 @@ pub fn resolve_tuck(parent: &State, op: &TuckOp, choices: &Choices) -> Result<Tu
         &op.seed,
         choices.root.as_ref(),
     )?;
-    Ok(TuckStep {
+    Ok(tucked(fold, op.target, &op.additional_targets, choices))
+}
+
+/// A plain fold the bridge resolved itself, landing against `target` and
+/// `additional_targets`: the tuck of its own line, side, direction and
+/// seed, which is the tuck the placement search tries for that fold
+/// (`FoldPlacementSearch`), so a landing its order chooser found lands.
+/// Its choices are checked before.
+pub(crate) fn tuck_of_plain(
+    fold: PlainFold,
+    target: Point,
+    additional_targets: &[Point],
+    choices: &Choices,
+) -> Result<TuckStep, Rejection> {
+    check_targets(target, additional_targets)?;
+    Ok(tucked(fold, target, additional_targets, choices))
+}
+
+/// A tuck's targets: finite, and at most 64 beyond the first.
+fn check_targets(target: Point, additional_targets: &[Point]) -> Result<(), Rejection> {
+    finite_point("target", target)?;
+    if additional_targets.len() > 64 {
+        return Err(
+            BridgeError::InvalidInput("at most 64 additional tuck targets".to_string()).into(),
+        );
+    }
+    for &target in additional_targets {
+        finite_point("additionalTargets", target)?;
+    }
+    Ok(())
+}
+
+/// The tuck of the resolved `fold` against its targets, with the order its
+/// step stores.
+fn tucked(
+    fold: PlainFold,
+    target: Point,
+    additional_targets: &[Point],
+    choices: &Choices,
+) -> TuckStep {
+    TuckStep {
         fold: TuckFold {
             line: fold.line,
             side: fold.side,
-            direction: op.direction,
+            direction: fold.direction,
             seed: fold.seed,
-            target: op.target,
-            additional_targets: op.additional_targets.clone(),
+            target,
+            additional_targets: additional_targets.to_vec(),
         },
         choices: TuckChoices {
             order: order(choices),
         },
-    })
+    }
 }
 
 impl CompoundOp for CrimpStep {
@@ -636,7 +668,11 @@ impl Bridge {
         op: &CrimpOp,
         choices: &Choices,
     ) -> Result<Outcome<CompoundTried>, BridgeError> {
-        let parent = self.state(state)?;
+        // A compound fold needs flat paper (plan D6).
+        let parent = match self.flat_parent(state, "crimp")? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         let resolved =
             check_choices(op.takes(), choices).and_then(|()| resolve_crimp(parent, op, choices));
         let step = match settle(resolved)? {
@@ -670,7 +706,11 @@ impl Bridge {
         op: &TuckOp,
         choices: &Choices,
     ) -> Result<Outcome<CompoundTried>, BridgeError> {
-        let parent = self.state(state)?;
+        // A compound fold needs flat paper (plan D6).
+        let parent = match self.flat_parent(state, "tuck")? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         let resolved =
             check_choices(op.takes(), choices).and_then(|()| resolve_tuck(parent, op, choices));
         let step = match settle(resolved)? {
@@ -756,7 +796,7 @@ fn picks(sizes: &[usize]) -> Vec<Vec<usize>> {
 impl FoldEngine {
     /// Fold a crimp; `choices` may be `undefined` or `null`.
     pub fn crimp(&mut self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: CrimpOp = parse("op", op)?;
+        let op: CrimpOp = parse_op_as("crimp", op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self
@@ -768,7 +808,7 @@ impl FoldEngine {
 
     /// Fold a tuck; `choices` may be `undefined` or `null`.
     pub fn tuck(&mut self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: TuckOp = parse("op", op)?;
+        let op: TuckOp = parse_op_as("tuck", op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self

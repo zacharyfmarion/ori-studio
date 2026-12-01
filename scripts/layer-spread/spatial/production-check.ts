@@ -1,12 +1,12 @@
-import { FoldedMeshSource } from '../../../apps/web/src/simulator/foldedMeshSource';
+import { FoldedMeshSource } from '../../../apps/web/src/paper3d/foldedMeshSource';
 import {
   folded3dMeshPayload,
   folded3dWindowRenderSettings,
-} from '../../../apps/web/src/cp-workspace/folded/folded3dWindow';
-import { projectSpatialMesh, spatialPaperScene } from '../../../apps/web/src/cp-workspace/folded/folded3dSpatialScene';
+} from '../../../apps/web/src/paper3d/folded3dWindow';
+import { projectSpatialMesh, spatialPaperScene } from '../../../apps/web/src/paper3d/folded3dSpatialScene';
 import { pickSpread, type SpatialPlane } from '@oristudio/layer-spread';
 import { DEFAULT_PAPER_STYLE } from '../../../apps/web/src/lib/paper/paperStyle';
-import type { Folded3dMesh } from '../../../apps/web/src/cp-workspace/folded/folded3dMesh';
+import type { Folded3dMesh } from '../../../apps/web/src/paper3d/folded3dMesh';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { checkWorkerContexts } from './production-context-check';
 

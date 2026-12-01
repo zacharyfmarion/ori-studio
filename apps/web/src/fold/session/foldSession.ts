@@ -49,10 +49,11 @@ import { resolveFoldReturn } from '../document/foldReturn';
 import type { FoldStateFingerprint } from '../document/foldDigest';
 import { foldReaderActivePath, type FoldReaderState } from '../document/foldReaderState';
 import { createFoldReplayer, type FoldReplayer, type FoldReplayProgress } from '../document/foldReplay';
-import type { FoldChoices, FoldOp, FoldPaperShape } from '../document/foldSequenceDocument';
+import type { FoldChoices, FoldOp, FoldPaperShape, SheetPoint } from '../document/foldSequenceDocument';
 import type { HeldFoldSequence } from '../document/foldSequenceFile';
 import type { FoldStepDraft } from '../document/foldSequenceEdits';
 import type { FoldCompoundReport } from '../engine/foldEngineCompoundWire';
+import type { FoldRigidMotion } from '../engine/foldEngineSpatialWire';
 import { foldStateLostError, type FoldEngineSource, type FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldEngineCrashCause } from '../engine/foldEngineTrap';
 import { sameFoldReplayInput } from './sameFoldReplayInput';
@@ -123,9 +124,10 @@ export interface FoldSessionDocumentSource {
    * Commit a step under `draft.parent` of the shown sequence — creating it
    * for the first — and put the cursor on it: the slice's `commitFoldStep`.
    * Its id, or null when the parent is gone or locked, the sequence is a
-   * newer build's, or `loadId` is no longer the current one.
+   * newer build's, or `loadId` is no longer the current one. Steps of one
+   * `batch` are one undo step (`FoldLandedStep.batch`).
    */
-  commit(draft: FoldStepDraft, loadId: number): string | null;
+  commit(draft: FoldStepDraft, loadId: number, batch?: number): string | null;
 }
 
 /** A latest-request-wins stream to the engine (`createFoldPreviewChannel`). */
@@ -247,8 +249,15 @@ export interface FoldLandedStep {
   readonly summary: FoldStateSummary;
   /** What a compound fold did, of any family, kept as a replayed step's is. */
   readonly compound?: FoldCompoundReport;
+  /** How an import after a 3D state re-based the frame (D5), kept as a replayed step's is. */
+  readonly rebase?: FoldRigidMotion;
   /** The sheet an empty sequence takes with it (`FoldStepDraft.adopt`). */
   readonly adopt?: FoldPaperShape;
+  /**
+   * Steps landed one after another as one action share it (Import CP's
+   * several files): they are one undo step, the first's.
+   */
+  readonly batch?: number;
 }
 
 /** A query on a state: its answer, or word that the state is not held (a re-replay brings a new handle). */
@@ -293,11 +302,13 @@ export interface FoldSession {
   /**
    * An axiom line's roots on the step on screen (`axiomCandidates`), with the
    * layers at the root `hint` names asked in the same turn and kept for the
-   * tool's `foldCrossSectionQuery` (`foldEngineRoots.ts`).
+   * tool's `foldCrossSectionQuery` (`foldEngineRoots.ts`). With `on`, on a
+   * 3D state, the roots of the plane of the face at `on`.
    */
   axiomRoots(
     line: FoldAxiomLine,
-    hint: FoldRootSectionHint | null
+    hint: FoldRootSectionHint | null,
+    on?: SheetPoint
   ): Promise<FoldStateQuery<FoldEngineOutcome<FoldAxiomCandidates>>>;
   /** Fold a step from the step on screen and append it to the shown sequence, the cursor moved onto it. */
   commitStep(op: FoldOp, choices?: FoldChoices): Promise<FoldCommitOutcome>;
@@ -988,11 +999,12 @@ export function createFoldSession({
 
   const axiomRoots = async (
     line: FoldAxiomLine,
-    hint: FoldRootSectionHint | null
+    hint: FoldRootSectionHint | null,
+    on?: SheetPoint
   ): Promise<FoldStateQuery<FoldEngineOutcome<FoldAxiomCandidates>>> => {
     const parent = selectFoldCursorNode(store.getState()).state;
     if (!parent) return unavailable('no-state');
-    const answer = await withState(parent, (worker, at) => worker.axiomRoots(at, line, hint));
+    const answer = await withState(parent, (worker, at) => (on ? worker.axiomRoots(at, line, hint, on) : worker.axiomRoots(at, line, hint)));
     if (answer.status !== 'answered') return answer;
     // The layers at the root the tool takes, where it will ask for them.
     for (const { line: at, side, section } of answer.value.sections) {
@@ -1270,8 +1282,8 @@ export function createFoldSession({
       engine?.release(landed.state);
       return { status: 'stale' };
     }
-    const { op, choices, fingerprint, summary, compound, adopt } = landed;
-    const details = foldStateDetailsOf({ summary, report: null, compound });
+    const { op, choices, fingerprint, summary, compound, rebase, adopt, batch } = landed;
+    const details = foldStateDetailsOf({ summary, report: null, compound, rebase });
     const withdraw = engine.adopt(parent, requestOf(op, choices), { state: landed.state, fingerprint, details }, runTicket);
     const draft: FoldStepDraft = {
       parent: parentId,
@@ -1282,7 +1294,7 @@ export function createFoldSession({
     };
     // An import that brings a new sheet is shown once the replay lands it again: no
     // progress for the old sheet holds anything of the new paper's.
-    return committed(() => source.commit(draft, loadId), landed.state, fingerprint, withdraw);
+    return committed(() => source.commit(draft, loadId, batch), landed.state, fingerprint, withdraw);
   };
 
   // A query is answered while the engine is kept, so a surface coming back

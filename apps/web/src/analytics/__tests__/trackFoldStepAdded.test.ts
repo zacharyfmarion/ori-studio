@@ -14,7 +14,7 @@ vi.mock('../runtime', async (importOriginal) => {
   return { ...actual, track: runtime.track };
 });
 
-const { trackFoldStepAdded } = await import('../trackFold');
+const { foldStepAngleBucket, trackFoldStepAdded } = await import('../trackFold');
 
 beforeEach(() => {
   runtime.track.mockClear();
@@ -46,6 +46,15 @@ it('says which end of a pleat moved, and nothing of the sort for another fold', 
   }
   trackFoldStepAdded('crimp', { layerScope: 'all', via: 'free' });
   expect(runtime.track).toHaveBeenLastCalledWith('fold step added', { op_kind: 'crimp', layer_scope: 'all', via: 'free' });
+});
+
+it('says which layers a precrease creased: those its seed carries, or the ones chosen', () => {
+  for (const precreaseLayers of ['carried', 'chosen'] as const) {
+    trackFoldStepAdded('precrease', { layerScope: 'flaps', via: 'free', extent: 'whole', precreaseLayers });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
+      op_kind: 'precrease', layer_scope: 'flaps', via: 'free', extent: 'whole', precrease_layers: precreaseLayers,
+    });
+  }
 });
 
 it('counts tuck targets only in buckets, distinguishing a single target from multiple targets', () => {
@@ -96,5 +105,27 @@ describe('trackFoldStepAdded for a swivel', () => {
       swivel_kind: 'open',
       swivel_shared: 'behind',
     });
+  });
+});
+
+describe('a 3D step (fold-3d-folds plan, Downstream)', () => {
+  it('says its angle as a bucket, the paper it was picked on, and the control that set the angle once known', () => {
+    trackFoldStepAdded('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
+      op_kind: 'valley', layer_scope: 'all', via: 'free', fold_angle: 'deg90', fold_plane: 'table',
+    });
+    trackFoldStepAdded('mountain', { layerScope: 'top', via: 'crease', fold3d: { angle: 'other', plane: 'raised', angleInput: 'typed' } });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
+      op_kind: 'mountain', layer_scope: 'top', via: 'crease', fold_angle: 'other', fold_plane: 'raised', fold_angle_input: 'typed',
+    });
+    // A plane not known is not said.
+    trackFoldStepAdded('valley', { layerScope: 'all', via: 'crease', fold3d: { angle: 'flat' } });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold step added', { op_kind: 'valley', layer_scope: 'all', via: 'crease', fold_angle: 'flat' });
+  });
+
+  it('buckets an angle by the slider’s detents, never the number', () => {
+    expect([180, 0, 45, 90, 135, 179.9999999999, 37, 90.5, 1].map(foldStepAngleBucket)).toEqual([
+      'flat', 'open', 'deg45', 'deg90', 'deg135', 'flat', 'other', 'other', 'other',
+    ]);
   });
 });

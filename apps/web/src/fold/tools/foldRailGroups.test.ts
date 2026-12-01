@@ -37,7 +37,7 @@ describe('foldRailGroups', () => {
       ['open-sink', 'closed-sink', 'unsink'],
       ['divide-line'],
       ['axiom-1', 'axiom-2', 'axiom-3', 'axiom-4', 'axiom-5', 'axiom-6', 'axiom-7', 'free', 'crease'],
-      ['turn-over', 'rotate', 'adjust-order'],
+      ['turn-over', 'rotate', 'adjust-order', 'collapse'],
       ['unfold-to', 'repeat'],
     ]);
     // Only usable tool groups are shown, all open initially.
@@ -94,6 +94,27 @@ describe('foldRailGroups', () => {
     });
     // A locked step refuses it as it refuses every tool.
     expect(item(foldRailGroups(t, view({ readOnly: 'locked' }), calls), 'adjust-order').available).toBe(false);
+  });
+
+  it('takes Collapse as a tool of the model, on Shift+D, refused at the flat sheet and while read-only', () => {
+    const calls = verbs();
+    expect(item(foldRailGroups(t, view(), calls), 'collapse')).toMatchObject({
+      kind: 'tool',
+      label: 'Collapse',
+      description: 'Fold the model along creases it already has: set each to valley, mountain or open.',
+      shortcut: 'fold.toolCollapse',
+      available: true,
+      active: false,
+    });
+    item(foldRailGroups(t, view(), calls), 'collapse').select();
+    expect(calls.selectTool).toHaveBeenCalledWith('collapse');
+    expect(item(foldRailGroups(t, view({ tool: 'collapse' }), calls), 'collapse').active).toBe(true);
+    // The flat sheet has no crease to collapse along.
+    expect(item(foldRailGroups(t, view({ atSheet: true }), calls), 'collapse')).toMatchObject({
+      available: false,
+      reason: 'Fold a step first.',
+    });
+    expect(item(foldRailGroups(t, view({ readOnly: 'locked' }), calls), 'collapse').available).toBe(false);
   });
 
   it('takes Unfold to step and Repeat as tools, keyless, refused at the flat sheet and while read-only', () => {
@@ -236,6 +257,54 @@ describe('foldRailGroups', () => {
     // A petal fold names its hinge in its own window, by a crease or by its two ends: no line mode is lit.
     groups = foldRailGroups(t, view({ tool: 'petal', lineMode: 'crease' }), calls);
     expect(groups.flatMap((group) => group.items).filter((each) => each.active).map((each) => each.id)).toEqual(['petal']);
+  });
+});
+
+describe('the rail on a 3D state (fold-3d-folds D6)', () => {
+  const needsFlat = 'Needs flat paper. Fold or unfold every flap until the model lies flat.';
+  const flatOnly = [
+    'inside-reverse',
+    'crimp',
+    'pleat',
+    'squash',
+    'petal',
+    'rabbit-ear',
+    'swivel',
+    'open-sink',
+    'closed-sink',
+    'unsink',
+    'adjust-order',
+    'collapse',
+    'repeat',
+  ];
+  const working = ['valley', 'mountain', 'precrease', 'divide-line', 'rotate', 'unfold-to'];
+
+  it('greys out the compound tools, Adjust order, Collapse and Repeat, saying why, and keeps the rest', () => {
+    const groups = foldRailGroups(t, view({ placed: true }), verbs());
+    for (const id of flatOnly) {
+      expect(item(groups, id)).toMatchObject({ available: false, reason: needsFlat });
+    }
+    for (const id of working) expect(item(groups, id)).toMatchObject({ available: true, reason: null });
+    // Turn over and every line mode work there too.
+    expect(item(groups, 'turn-over')).toMatchObject({ available: true, reason: null });
+    for (const id of ['axiom-1', 'axiom-7', 'free', 'crease']) expect(item(groups, id).available).toBe(true);
+    // The tooltip says why in place of what it does, with no tool name but its own.
+    expect(foldRailTooltip(item(groups, 'squash'), 'Q')).toBe(`Squash fold (Q) - ${needsFlat}`);
+  });
+
+  it('brings every tool back once the step on screen is flat, and a flat-only rail is unchanged', () => {
+    const flat = foldRailGroups(t, view({ placed: false }), verbs());
+    const unset = foldRailGroups(t, view(), verbs());
+    for (const id of [...flatOnly, ...working]) {
+      expect(item(flat, id)).toMatchObject({ available: true, reason: null });
+      expect(item(unset, id)).toEqual({ ...item(flat, id), select: expect.any(Function) });
+    }
+  });
+
+  it('says a read-only sequence and the flat sheet first, as before', () => {
+    const locked = foldRailGroups(t, view({ placed: true, readOnly: 'locked' }), verbs());
+    expect(item(locked, 'squash').reason).toBe('This step is from a newer Ori Studio, so nothing can be folded from it.');
+    expect(item(locked, 'repeat').reason).toBe('This step is from a newer Ori Studio, so nothing can be folded from it.');
   });
 });
 

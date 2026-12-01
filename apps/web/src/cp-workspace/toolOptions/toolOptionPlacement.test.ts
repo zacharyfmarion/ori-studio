@@ -22,6 +22,21 @@ function rotatedView(scale: number): CpOverlayView {
 const BOUNDS = { minX: 0, minY: 0, maxX: 100, maxY: 50 };
 
 describe('toolOptionFrame', () => {
+  const viewport = { width: 300, height: 200 };
+
+  it('clips just the edges outside the pane as the pattern pans and zooms', () => {
+    expect(toolOptionFrame(view(1, [60, 50]), BOUNDS, viewport))
+      .toEqual(toolOptionFrame(view(1, [60, 50]), BOUNDS));
+    expect(toolOptionFrame(view(4, [-180, 100]), BOUNDS, viewport))
+      .toEqual({ left: 8, top: 84, width: 228, height: 108 });
+    expect(toolOptionFrame(view(10, [-300, -180]), BOUNDS, viewport))
+      .toEqual({ left: 8, top: 8, width: 284, height: 184 });
+  });
+
+  it('keeps an offscreen pattern anchored at the nearest pane edge', () => {
+    expect(toolOptionFrame(view(1, [400, -300]), BOUNDS, viewport))
+      .toEqual({ left: 292, top: 8, width: 0, height: 0 });
+  });
   it('encloses the geometry with a constant screen-space margin', () => {
     const frame = toolOptionFrame(view(1), BOUNDS);
     expect(frame.left).toBe(-FRAME_PADDING_CSS);
@@ -104,6 +119,14 @@ describe('toolOptionInView', () => {
   const COVERED = 300;
   const header = { width: 266, height: 54 };
   const note = { width: 320, height: 41 };
+
+  it('keeps the note visible at full zoom and clear of the controls on a visible sliver', () => {
+    const frame = { left: 8, top: 8, width: 359, height: 684 };
+    const full = toolOptionInView(frame, header, note, phone, 0);
+    expect(frame.top + full.noteTop + note.height).toBe(phone.height - 8);
+    const sliver = toolOptionInView({ ...frame, height: 1 }, header, note, phone, 0);
+    expect(sliver.noteTop).toBeGreaterThan(sliver.headerTop + header.height);
+  });
 
   it('slides the header and the note right, off the left edge, from where they are pinned', () => {
     // A small frame near the left edge: pinned to its right, both would start left of the screen.

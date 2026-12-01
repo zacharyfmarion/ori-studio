@@ -10,9 +10,13 @@ import type {
   FoldSpreadAction,
   FoldSpreadVia,
   FoldStepAddedOpKind,
+  FoldStepAngle,
+  FoldStepAngleInput,
   FoldStepExtent,
   FoldStepLayerScope,
+  FoldStepPlane,
   FoldStepPleatEnd,
+  FoldStepPrecreaseLayers,
   FoldStepRotationAmount,
   FoldStepVertexForm,
   FoldStepVia,
@@ -20,11 +24,35 @@ import type {
 import { track } from './runtime';
 import { spreadProperties, spreadTracking } from './trackDiagram';
 
+/**
+ * A 3D step's angle and plane (`implementation-plans/fold-3d-folds.md`,
+ * "Downstream"): how far its fold goes, bucketed, never the number; where
+ * its line was picked; and which part of the angle control set it, once the
+ * control says so.
+ */
+export interface FoldStep3dDetails {
+  angle: FoldStepAngle;
+  /** Absent where the plane its line was picked on is not known. */
+  plane?: FoldStepPlane;
+  angleInput?: FoldStepAngleInput;
+}
+
 /** What a committed step says beyond its kind: how its line was located, how far it turned, or how it named its lines. */
 type FoldStepAddedDetails =
-  | { layerScope: FoldStepLayerScope; via: FoldStepVia; extent?: FoldStepExtent; targetCount?: number; pleatEnd?: FoldStepPleatEnd }
+  | {
+      layerScope: FoldStepLayerScope;
+      via: FoldStepVia;
+      extent?: FoldStepExtent;
+      precreaseLayers?: FoldStepPrecreaseLayers;
+      targetCount?: number;
+      pleatEnd?: FoldStepPleatEnd;
+      /** A 3D step's: a valley or mountain fold with an angle, or made on 3D paper. */
+      fold3d?: FoldStep3dDetails;
+    }
   | { amount: FoldStepRotationAmount }
   | { vertex: FoldStepVertexForm }
+  /** A Collapse: how many stretches it changed, and how many orders it had to choose among. */
+  | { collapse: { creases: number; orders: number } }
   | {
       repeat: {
         mode: 'grouped' | 'individual';
@@ -44,7 +72,9 @@ type FoldStepAddedDetails =
  * none of which dispatches a `MENU_ACTION_ID`. A turn takes no layers and
  * locates no line, so it carries `op_kind` alone, and a rotation how far it
  * turned (`amount`: its preset, or `other` for an exact angle — never the
- * angle); a precrease says how much of its line it creased (`extent`). A
+ * angle); a precrease says how much of its line it creased (`extent`) and
+ * whether through the layers its seed carries or only those chosen
+ * (`precrease_layers`). A
  * vertex fold locates no line either: a petal fold says how its hinge was
  * named (`hinge`), a swivel its form — by its edge at a free vertex, by its
  * edge on a folded edge, or by its rays — and, by its edge, its target
@@ -52,6 +82,11 @@ type FoldStepAddedDetails =
  * swivel or the inside one (`swivel_kind`); a squash its hinge, folded or
  * a drawn line (`squash_hinge`). Two swivels made together say which crease
  * they share (`swivel_shared`). A pleat says which end moved (`pleat_end`).
+ * A 3D step — a valley or mountain fold with an angle, or made on 3D paper —
+ * says how far it went, bucketed (`fold_angle`, never the number), whether
+ * its line was picked on paper on the table or standing (`fold_plane`), and,
+ * once the angle control reports it, which part set the angle
+ * (`fold_angle_input`); a flat-only step carries none of them.
  */
 export function trackFoldStepAdded(opKind: FoldStepAddedOpKind, details?: FoldStepAddedDetails): void {
   track(ANALYTICS_EVENTS.foldStepAdded, { op_kind: opKind, ...detailProperties(details) });
@@ -71,13 +106,45 @@ function detailProperties(details: FoldStepAddedDetails | undefined): Record<str
   }
   if ('amount' in details) return { amount: details.amount };
   if ('vertex' in details) return vertexFormProperties(details.vertex);
+  if ('collapse' in details) {
+    return {
+      crease_count_bucket: bucketCount(details.collapse.creases, COUNT_BUCKETS),
+      order_count_bucket: bucketCount(details.collapse.orders, FOLD_CHOICE_COUNT_BUCKETS),
+    };
+  }
   return {
     layer_scope: details.layerScope,
     via: details.via,
     ...(details.extent ? { extent: details.extent } : {}),
+    ...(details.precreaseLayers ? { precrease_layers: details.precreaseLayers } : {}),
     ...(details.targetCount !== undefined ? { target_count_bucket: bucketCount(details.targetCount, COUNT_BUCKETS) } : {}),
     ...(details.pleatEnd ? { pleat_end: details.pleatEnd } : {}),
+    ...(details.fold3d
+      ? {
+          fold_angle: details.fold3d.angle,
+          ...(details.fold3d.plane ? { fold_plane: details.fold3d.plane } : {}),
+          ...(details.fold3d.angleInput ? { fold_angle_input: details.fold3d.angleInput } : {}),
+        }
+      : {}),
   };
+}
+
+/** The Fold angle slider's detents (plan D7), below which an angle is one of them: 1e-6°, finer than Edit's unit reads. */
+const ANGLE_DETENT_TOLERANCE = 1e-6;
+
+/**
+ * A 3D step's angle as `fold_angle` buckets it: `flat` at 180°, `open` at
+ * 0°, a detent of the slider by name, and `other` for anything else — never
+ * the number.
+ */
+export function foldStepAngleBucket(degrees: number): FoldStepAngle {
+  const near = (detent: number) => Math.abs(degrees - detent) <= ANGLE_DETENT_TOLERANCE;
+  if (near(180)) return 'flat';
+  if (near(0)) return 'open';
+  if (near(45)) return 'deg45';
+  if (near(90)) return 'deg90';
+  if (near(135)) return 'deg135';
+  return 'other';
 }
 
 /** A vertex fold's form as `fold step added`'s properties: enums only. */
@@ -203,4 +270,12 @@ export function trackFoldOrdersSearched(result: 'exhausted' | 'incomplete' | 'st
 /** Only the setting's state is reported, never the selected references. */
 export function trackFoldFreeLineSnapChanged(enabled: boolean): void {
   track(ANALYTICS_EVENTS.foldFreeLineSnapChanged, { state: enabled ? 'on' : 'off' });
+}
+
+/**
+ * A drag turned a 3D state on the folded pane: once per drag, on release, and
+ * only for one that left the click slop. No properties: never the angles.
+ */
+export function trackFoldViewOrbited(): void {
+  track(ANALYTICS_EVENTS.foldViewOrbited);
 }

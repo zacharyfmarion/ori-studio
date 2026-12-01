@@ -4,7 +4,7 @@ import {
   FOLDED_FIGURE_CAMERA_KEYS,
   readFoldedFigureCamera,
   type FoldedFigureCamera,
-} from '../cp-workspace/folded/folded3dCamera';
+} from '../paper3d/folded3dCamera';
 import { hasNewerKey, isRecord, NEWER } from '../lib/documentFile';
 
 /** Kept beside a flat-fold recipe, never confused with a non-flat engine fold.

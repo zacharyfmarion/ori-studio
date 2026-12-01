@@ -494,6 +494,11 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
         'Work out the creases you have left undecided, within one pattern or within the selection',
     }
   ),
+  ready('VertexAddCreaseAdjustFold', 'Add crease and adjust one fold', 'construct', 'angle-solve', 'OriStudioAddCreaseAdjustFold', {
+    placement: 'hidden-ui-only',
+    toolSteps: ['Pick the vertex to complete', 'Pick the crease whose fold can change'],
+    tooltip: 'Add a crease and adjust one fold to close the vertex',
+  }),
   ready('VertexSolveFoldAngles', 'Solve fold angles', 'construct', 'angle-solve', 'OriStudioSolveVertexFoldAngles', {
     toolSteps: [
       'Pick the first crease to change',
@@ -1010,6 +1015,7 @@ export const ORISTUDIO_CP_SOURCE_MAP_OPERATION_IDS = [
   'CreaseSetLineColor',
   'CreaseSetFoldAngle',
   'VertexSolveFoldAngles',
+  'VertexAddCreaseAdjustFold',
   'BackgroundChangePosition',
   'LineSegmentDivision',
   'LineSegmentRatioSet',
@@ -1300,6 +1306,7 @@ const CP_KERNEL_DECIDED_CANDIDATE_OPERATIONS = new Set<OristudioCpOperationId>([
   'VertexMakeAngularlyFlatFoldable',
   'FoldableLineDraw',
   'VertexSolveFoldAngles',
+  'VertexAddCreaseAdjustFold',
   'PropagateFoldAngles',
 ]);
 

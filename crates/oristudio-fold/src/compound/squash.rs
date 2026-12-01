@@ -62,6 +62,10 @@
 //!   the same line — squashes together with it: two doors over one panel,
 //!   opened and pressed flat as one. Read only where the flap alone is
 //!   refused (`State::squash_other_reading`).
+//! - **Read wider at one vertex.** Only where every reading above, and a
+//!   closed pocket's (`super::squash_closed`), is refused: at either end of
+//!   the spine, with walls of several plies that need not nest, bounded by
+//!   the hinge as a drawn one bounds it (`super::squash_wider`).
 
 use std::collections::BTreeSet;
 use std::f64::consts::PI;
@@ -400,13 +404,18 @@ impl State {
     /// The flap `op` names, checked free and uncovered, and its creases.
     /// Read at the spine's first end that has a hinge; only where that
     /// reading is refused, a flap that squashes together with the pockets on
-    /// its lower layer ([`State::squash_other_reading`]).
+    /// its lower layer ([`State::squash_other_reading`]), then a closed
+    /// pocket (`super::squash_closed`), then the flap read wider at one
+    /// vertex (`super::squash_wider`). Refused as the first reading is when
+    /// none holds.
     fn squash_flap(&self, op: &Squash, direction: Direction) -> Result<Flap, Refused> {
         let refused = match self.squash_flap_first(op, direction) {
             Ok(flap) => return Ok(flap),
             Err(refused) => refused,
         };
-        self.squash_closed_reading(op, direction).ok_or(refused)
+        self.squash_closed_reading(op, direction)
+            .or_else(|| self.squash_wider_reading(op, direction))
+            .ok_or(refused)
     }
 
     /// The flap read as it always was, at the spine's first end with a hinge,
@@ -1415,6 +1424,27 @@ pub(super) struct Vertex {
     clicked: Option<convex::HalfPlane>,
 }
 
+impl Vertex {
+    /// The vertex with its hinge bounding the flap as a drawn one does: the
+    /// side of the hinge's line the spine runs into. None when the spine's
+    /// far end lies on that line.
+    pub(super) fn bounded(self) -> Option<Vertex> {
+        let line = Line::from_points(self.vertex, self.hinge)?;
+        let side = line.signed_distance(self.spine_end);
+        if side.abs() <= TOL {
+            return None;
+        }
+        let s = side.signum();
+        Some(Vertex {
+            clicked: Some(convex::HalfPlane::new(
+                [line.n[0] * s, line.n[1] * s],
+                line.d * s,
+            )?),
+            ..self
+        })
+    }
+}
+
 /// A flap read at one vertex, before it is checked free and uncovered (see
 /// [`State::squash_reading`]).
 #[derive(Debug, Clone)]
@@ -1442,6 +1472,10 @@ pub(super) struct Reading {
 impl Reading {
     pub(super) fn hinge_line(&self) -> Line {
         self.lines[0]
+    }
+    /// O, where the spine meets the hinge.
+    pub(super) fn vertex(&self) -> Point {
+        self.vertex
     }
     /// Per face position: in the upper wall, the lower one, or neither.
     pub(super) fn walls(&self) -> &[Option<bool>] {

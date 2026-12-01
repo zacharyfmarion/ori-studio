@@ -15,7 +15,7 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
  * React-free, store-free and DOM-free.
  */
 
-import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type {
   AffineSpreadOptions,
   DepthSpreadOptions,
@@ -570,7 +570,11 @@ export interface DiagramFoldStepSource {
   engine: number;
   /** The step's crease pattern as it was linked, for the card and a step whose sequence is gone. */
   thumbnail: SheetThumbnail;
-  /** A crease pattern or a flat fold (`foldCase` 1), never 3D or simulated. */
+  /**
+   * A crease pattern, a flat fold (`foldCase` 1) of a flat state, or a 3D
+   * state in 3D (`folded-3d`: its camera, side and spatial spread, as a
+   * linked pattern's); never simulated.
+   */
   render: DiagramCpRender;
   /** The pose the other way of showing it last had, as a linked pattern's (D19); absent when empty. */
   remembered?: Partial<Record<DiagramShowAs, DiagramCpRender>>;
@@ -842,7 +846,20 @@ export interface DiagramPaperFaces {
   triangles?: [number, number, number][][];
   /** Whole projected rings, separate from the visible clipped pieces. */
   drawn?: [number, number][][];
+  /**
+   * Each face's own aux creases (the kernel's `aux_lines`, Revision 3,
+   * R3-16b B), on the unspread picture as `points`' last two are:
+   * `[face, ax, ay, bx, by, ends]`, `ends` saying which of its ends retreats
+   * under erode as the picture's own creases do — 1 the first, 2 the second,
+   * 3 both. What an x-ray's window draws on the faces it shows: the stored
+   * scene has only the creases of the faces that show, where they show.
+   * Absent on a capture made before they were kept.
+   */
+  creases?: DiagramPaperCrease[];
 }
+
+/** One of {@link DiagramPaperFaces.creases}: `[face, ax, ay, bx, by, ends]`. */
+export type DiagramPaperCrease = [number, number, number, number, number, number];
 
 /**
  * A fold with no layer order (D4): the kernel's transparent development, which

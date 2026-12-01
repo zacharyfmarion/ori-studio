@@ -35,7 +35,7 @@ import {
   type FoldAnalysed,
   type FoldEngineOp,
   type FoldEngineOutcome,
-  type FoldScene,
+  type FoldStateScene,
   type FoldStepLanded,
   type FoldStepSummarised,
 } from './foldEngineWire';
@@ -53,8 +53,8 @@ export interface FoldPreviewWants {
  * predicate, read by the tool's preview and the session alike.
  */
 export function foldPreviewWants(op: FoldEngineOp): FoldPreviewWants {
-  // A rotation moves no paper; an unfold to an earlier step and a repeat fold along no one line.
-  const lineless = op.kind === 'rotate' || op.kind === 'unfold-to' || op.kind === 'repeat';
+  // A rotation moves no paper; an unfold to an earlier step, a repeat and a collapse fold along no one line.
+  const lineless = op.kind === 'rotate' || op.kind === 'unfold-to' || op.kind === 'repeat' || op.kind === 'collapse';
   return { analysis: !lineless && !isVertexOp(op as FoldOp), action: !lineless };
 }
 
@@ -67,8 +67,8 @@ export interface FoldPreviewed {
   readonly op: FoldEngineOp;
   readonly choices?: FoldChoices;
   readonly landed: FoldEngineOutcome<FoldStepLanded>;
-  /** The landed state's scene; absent when it did not land. */
-  readonly scene?: FoldPreviewAnswer<FoldScene>;
+  /** The landed state's scene, flat or 3D, as `FOLD_SCENE_QUERY` answers it; absent when it did not land. */
+  readonly scene?: FoldPreviewAnswer<FoldStateScene>;
   /** As `FOLD_STEP_SUMMARY_QUERY` answers it; absent when it did not land. */
   readonly stepSummary?: FoldPreviewAnswer<FoldStepSummarised>;
   readonly analysis?: FoldPreviewAnswer<FoldEngineOutcome<FoldAnalysed>>;

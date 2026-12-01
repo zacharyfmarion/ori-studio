@@ -28,6 +28,7 @@ use std::collections::BTreeSet;
 use oristudio_geometry::convex;
 use serde::Serialize;
 
+use crate::fold::layers::Layers;
 use crate::fold::section::{Along, clip_line};
 use crate::fold::{FoldAnalysis, Folded};
 use crate::numerics::{MIN_FEATURE, TOL};
@@ -35,7 +36,7 @@ use crate::pattern::FaceId;
 use crate::refusal::Refused;
 use crate::scene::{ScenePoint, top_first};
 use crate::state::State;
-use crate::view::Direction;
+use crate::view::{Direction, View};
 
 type Point = [f64; 2];
 
@@ -162,88 +163,123 @@ impl State {
         extent: Option<[Point; 2]>,
     ) -> Result<FoldActionGeometry, Refused> {
         let along = Along::new(self, &analysis.line, analysis.side)?;
-        let to_scene = self.view().transform();
-        let scene = |p: Point| ScenePoint::from(to_scene.apply(p));
-        let moving: BTreeSet<usize> = analysis
-            .moving
-            .iter()
-            .filter_map(|&id| self.face_position(id))
-            .collect();
-        let geometry = self.geometry();
-        // The stretch of ℓ looked along: all of it, or the ray, within the
-        // extent.
-        let [from, to] = within
-            .ray
-            .map_or([f64::NEG_INFINITY, f64::INFINITY], |(at, toward)| {
-                along.ray(at, toward)
-            });
-        let [from, to] = extent.map_or([from, to], |[a, b]| {
-            let (a, b) = (along.param(a), along.param(b));
-            [from.max(a.min(b)), to.min(a.max(b))]
-        });
-        let keep = |[lo, hi]: [f64; 2]| {
-            let (lo, hi) = (lo.max(from), hi.min(to));
-            (hi - lo > TOL).then_some([lo, hi])
+        let seen = Seen {
+            view: self.view(),
+            landed,
         };
+        Ok(action_along(
+            self, seen, &along, analysis, kind, within, extent,
+        ))
+    }
+}
 
-        let silhouette = geometry
-            .images
-            .iter()
-            .filter_map(|image| along.clip(image, TOL))
-            .filter_map(keep)
-            .fold(None, |extent: Option<[f64; 2]>, [lo, hi]| {
-                Some(extent.map_or([lo, hi], |[a, b]| [a.min(lo), b.max(hi)]))
-            });
+/// How a fold's picture is seen: the view of the layers' frame it is drawn
+/// in, and the landed state, when there is one, for how deep the grip's
+/// image lies.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Seen<'a> {
+    pub(crate) view: View,
+    pub(crate) landed: Option<&'a State>,
+}
 
-        // The runs that hold moving paper, and whether the top of each moves.
-        let flipped = self.view().flipped;
-        let mut stretches: Vec<([f64; 2], bool)> = Vec::new();
-        for run in &along.runs {
-            if !run.faces.iter().any(|(f, _)| moving.contains(f)) {
-                continue;
-            }
-            let Some(t) = keep(run.t) else {
-                continue;
-            };
-            let top = if flipped {
-                run.faces.last()
-            } else {
-                run.faces.first()
-            };
-            let hidden = !top.is_some_and(|(f, _)| moving.contains(f));
-            stretches.push((t, hidden));
-        }
-        let mut spans: Vec<([f64; 2], bool)> = Vec::new();
-        for &(t, hidden) in &stretches {
-            match spans.last_mut() {
-                Some((span, h)) if *h == hidden && span[1] == t[0] => span[1] = t[1],
-                _ => spans.push((t, hidden)),
-            }
-        }
-
-        let grip = grip(self, &along, &moving, &stretches, landed, within.reach).map(|g| Grip {
-            at: scene(g.at),
-            image: scene(g.image),
-            hidden_at: g.hidden_at,
-            hidden_image: g.hidden_image,
+/// The geometry of a fold of `layers` that `analysis` describes, along ℓ
+/// already measured (`along`), seen as `seen` says, looking only where
+/// `within` says and between the points `extent` of ℓ (see the module
+/// docs): [`State::fold_action`] on a flat state, in its scene frame; on one
+/// plane of a 3D state (`crate::spatial`), in the plane's frame under the
+/// view it is seen with.
+pub(crate) fn action_along<L: Layers>(
+    layers: &L,
+    seen: Seen<'_>,
+    along: &Along,
+    analysis: &FoldAnalysis,
+    kind: ActionKind,
+    within: Within<'_>,
+    extent: Option<[Point; 2]>,
+) -> FoldActionGeometry {
+    let view = seen.view;
+    let to_scene = view.transform();
+    let scene = |p: Point| ScenePoint::from(to_scene.apply(p));
+    let moving: BTreeSet<usize> = analysis
+        .moving
+        .iter()
+        .filter_map(|&id| layers.face_position(id))
+        .collect();
+    // The stretch of ℓ looked along: all of it, or the ray, within the
+    // extent.
+    let [from, to] = within
+        .ray
+        .map_or([f64::NEG_INFINITY, f64::INFINITY], |(at, toward)| {
+            along.ray(at, toward)
         });
-        Ok(FoldActionGeometry {
-            kind,
-            direction: self.view().model_direction(analysis.direction),
-            line: silhouette.map(|[a, b]| [scene(along.at(a)), scene(along.at(b))]),
-            spans: spans
-                .into_iter()
-                .map(|(t, hidden)| FoldLineSpan {
-                    from: scene(along.at(t[0])),
-                    to: scene(along.at(t[1])),
-                    hidden,
-                })
-                .collect(),
-            moving: analysis.moving.clone(),
-            grip,
-            push: None,
-            pleat: None,
-        })
+    let [from, to] = extent.map_or([from, to], |[a, b]| {
+        let (a, b) = (along.param(a), along.param(b));
+        [from.max(a.min(b)), to.min(a.max(b))]
+    });
+    let keep = |[lo, hi]: [f64; 2]| {
+        let (lo, hi) = (lo.max(from), hi.min(to));
+        (hi - lo > TOL).then_some([lo, hi])
+    };
+
+    let silhouette = layers
+        .images()
+        .iter()
+        .enumerate()
+        .filter(|&(f, _)| layers.contains(f))
+        .filter_map(|(_, image)| along.clip(image, TOL))
+        .filter_map(keep)
+        .fold(None, |extent: Option<[f64; 2]>, [lo, hi]| {
+            Some(extent.map_or([lo, hi], |[a, b]| [a.min(lo), b.max(hi)]))
+        });
+
+    // The runs that hold moving paper, and whether the top of each moves.
+    let flipped = view.flipped;
+    let mut stretches: Vec<([f64; 2], bool)> = Vec::new();
+    for run in &along.runs {
+        if !run.faces.iter().any(|(f, _)| moving.contains(f)) {
+            continue;
+        }
+        let Some(t) = keep(run.t) else {
+            continue;
+        };
+        let top = if flipped {
+            run.faces.last()
+        } else {
+            run.faces.first()
+        };
+        let hidden = !top.is_some_and(|(f, _)| moving.contains(f));
+        stretches.push((t, hidden));
+    }
+    let mut spans: Vec<([f64; 2], bool)> = Vec::new();
+    for &(t, hidden) in &stretches {
+        match spans.last_mut() {
+            Some((span, h)) if *h == hidden && span[1] == t[0] => span[1] = t[1],
+            _ => spans.push((t, hidden)),
+        }
+    }
+
+    let grip = grip(layers, seen, along, &moving, &stretches, within.reach).map(|g| Grip {
+        at: scene(g.at),
+        image: scene(g.image),
+        hidden_at: g.hidden_at,
+        hidden_image: g.hidden_image,
+    });
+    FoldActionGeometry {
+        kind,
+        direction: view.model_direction(analysis.direction),
+        line: silhouette.map(|[a, b]| [scene(along.at(a)), scene(along.at(b))]),
+        spans: spans
+            .into_iter()
+            .map(|(t, hidden)| FoldLineSpan {
+                from: scene(along.at(t[0])),
+                to: scene(along.at(t[1])),
+                hidden,
+            })
+            .collect(),
+        moving: analysis.moving.clone(),
+        grip,
+        push: None,
+        pleat: None,
     }
 }
 
@@ -269,12 +305,12 @@ struct ModelGrip {
     hidden_image: Option<usize>,
 }
 
-fn grip(
-    state: &State,
+fn grip<L: Layers>(
+    layers: &L,
+    seen: Seen<'_>,
     along: &Along,
     moving: &BTreeSet<usize>,
     stretches: &[([f64; 2], bool)],
-    landed: Option<&State>,
     reach: Option<&[Vec<Point>]>,
 ) -> Option<ModelGrip> {
     let longest = |hidden: bool| {
@@ -313,18 +349,19 @@ fn grip(
         return None;
     }
 
-    let geometry = state.geometry();
     GRIP_REACH.iter().find_map(|&fraction| {
         let s = fraction * reach;
         let at = [foot[0] + s * normal[0], foot[1] + s * normal[1]];
         let image = [foot[0] - s * normal[0], foot[1] - s * normal[1]];
-        let (seen, hidden_at) = seen_stack(state, at)
+        let (top, hidden_at) = seen_stack(layers, seen.view, at)
             .into_iter()
             .enumerate()
             .find(|(_, f)| moving.contains(f))
             .map(|(i, f)| (f, i))?;
-        let sheet_point = geometry.isometries[seen].inverse().apply(at);
-        let hidden_image = landed.and_then(|landed| covered_at(landed, sheet_point, image));
+        let sheet_point = layers.isometries()[top].inverse().apply(at);
+        let hidden_image = seen
+            .landed
+            .and_then(|landed| covered_at(landed, sheet_point, image));
         Some(ModelGrip {
             at,
             image,
@@ -334,22 +371,23 @@ fn grip(
     })
 }
 
-/// The face positions whose images contain the model-frame point `p` by more
-/// than the tolerance, top first as the viewer sees them.
-fn seen_stack(state: &State, p: Point) -> Vec<usize> {
-    let images = &state.geometry().images;
-    let ids: Vec<FaceId> = state
+/// The face positions whose images contain the point `p` of the layers'
+/// frame by more than the tolerance, top first as the viewer sees them
+/// with `view`.
+fn seen_stack<L: Layers>(layers: &L, view: View, p: Point) -> Vec<usize> {
+    let ids: Vec<FaceId> = layers
         .faces()
         .iter()
-        .zip(images)
-        .filter(|(_, image)| convex::contains_point(image, p, TOL))
-        .map(|(face, _)| face.id)
+        .zip(layers.images())
+        .enumerate()
+        .filter(|(f, (_, image))| layers.contains(*f) && convex::contains_point(image, p, TOL))
+        .map(|(_, (face, _))| face.id)
         .collect();
-    let mut stack: Vec<usize> = top_first(state, &ids)
+    let mut stack: Vec<usize> = top_first(layers, &ids)
         .into_iter()
-        .filter_map(|id| state.face_position(id))
+        .filter_map(|id| layers.face_position(id))
         .collect();
-    if state.view().flipped {
+    if view.flipped {
         stack.reverse();
     }
     stack
@@ -365,5 +403,7 @@ fn covered_at(state: &State, sheet_point: Point, image: Point) -> Option<usize> 
     if (landed[0] - image[0]).hypot(landed[1] - image[1]) > TOL {
         return None;
     }
-    seen_stack(state, image).iter().position(|&g| g == f)
+    seen_stack(state, state.view(), image)
+        .iter()
+        .position(|&g| g == f)
 }

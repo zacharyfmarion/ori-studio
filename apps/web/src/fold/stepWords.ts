@@ -14,6 +14,7 @@ import type { TFunction } from 'i18next';
 import { axiomPhrase } from '../lib/foldSentences';
 import { turnCardWords, turnName } from '../lib/steps/turnWords';
 import type { FoldSentenceLine, FoldSentenceStep, FoldSinkSentenceKind } from './stepSentence';
+import { foldAngleText } from './stepSentenceAngle';
 import { vertexBadge, vertexLabel } from './stepSentenceVertex';
 
 /** Creases by letter, front-relative: folded mountain, folded valley, and flat (folded once, now unfolded). */
@@ -88,6 +89,8 @@ export function operationLabel(t: TFunction, step: FoldSentenceStep): string {
       return step.collapse ? t('panels:fold.words.collapse', 'Collapse') : t('panels:fold.words.cpJump', 'Import crease pattern');
     case 'adjust-order':
       return t('panels:fold.words.adjustOrder', 'Adjust order');
+    case 'collapse':
+      return t('panels:fold.words.collapse', 'Collapse');
     case 'reverse':
       return step.kind === 'inside'
         ? t('panels:fold.words.insideReverse', 'Inside reverse fold')
@@ -121,13 +124,29 @@ function sinkLabel(t: TFunction, kind: FoldSinkSentenceKind): string {
   }
 }
 
-/** The operation in a word, for a badge beside a step's number: "Valley", "Turn over". */
+/**
+ * How far a 3D step's fold goes, as the Step pane's Fold angle row says it
+ * ("90°", `foldAngleText`); null for a fold folded flat as every fold before
+ * 3D folds was, and for any other step.
+ */
+export function foldAngleLabel(step: FoldSentenceStep): string | null {
+  return step.op === 'fold' && step.angle ? foldAngleText(step.angle.degrees) : null;
+}
+
+/** The operation in a word, for a badge beside a step's number: "Valley", "Turn over"; "Valley 90°" for a fold short of flat. */
 export function operationBadge(t: TFunction, step: FoldSentenceStep): string {
   switch (step.op) {
-    case 'fold':
+    case 'fold': {
+      const short = step.angle && step.angle.degrees < 180 ? foldAngleText(step.angle.degrees) : null;
+      if (short !== null) {
+        return step.direction === 'valley'
+          ? t('panels:fold.words.badgeValleyAngle', 'Valley {{angle}}', { angle: short })
+          : t('panels:fold.words.badgeMountainAngle', 'Mountain {{angle}}', { angle: short });
+      }
       return step.direction === 'valley'
         ? t('panels:fold.words.badgeValley', 'Valley')
         : t('panels:fold.words.badgeMountain', 'Mountain');
+    }
     case 'precrease':
       return t('panels:fold.words.badgePrecrease', 'Precrease');
     case 'unfold':
@@ -143,6 +162,8 @@ export function operationBadge(t: TFunction, step: FoldSentenceStep): string {
       return step.collapse ? t('panels:fold.words.collapse', 'Collapse') : t('panels:fold.words.badgeImported', 'Imported');
     case 'adjust-order':
       return t('panels:fold.words.adjustOrder', 'Adjust order');
+    case 'collapse':
+      return t('panels:fold.words.collapse', 'Collapse');
     case 'reverse':
       return step.kind === 'inside'
         ? t('panels:fold.words.badgeInsideReverse', 'Inside reverse')

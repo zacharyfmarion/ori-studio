@@ -28,8 +28,9 @@ import {
   type RepeatDrawnLine,
 } from './repeatDrawn';
 import type { RepeatSide, RepeatSymmetry } from './repeatGeometry';
+import { flatSceneOf } from '../engine/foldEngineWire';
 import type { RepeatPrepared, RepeatRequest, RepeatSourceStep } from './repeatPreparation';
-import { repeatRange, sameRepeatLine } from './repeatRange';
+import { repeatRange, repeatRangePlaced, sameRepeatLine } from './repeatRange';
 import { axisState, axisStateView, createRepeatPreparedStore, type RepeatAxisState, type RepeatPreparedStore } from './repeatPrepared';
 import type { FoldRepeatPhase, FoldRepeatWindowVerbs, FoldRepeatWindowView } from './repeatToolWindow';
 import type { RepeatStop } from './repeatWords';
@@ -97,13 +98,14 @@ function spanOf(sheet: readonly (readonly [number, number])[] | undefined): numb
 /**
  * Repeat, the tool (plans `fold-sequence-tools`, `repeat-axis`,
  * `repeat-range-end`): the range from the first step chosen through the last
- * — by default the step on screen — added after the step on screen
- * (`repeatRange`), the verified symmetry axes of the state before it — asked of the worker once
- * per state, each a line on the sheet that repeats on the other side or
- * behind — each prepared up front, one after another (`repeatPrepared`), and
- * the one taken: the axis last chosen or drawn while its repeat lands, else
- * the first that lands. An axis whose repeat is refused is offered disabled,
- * with why; with none landing, the first is taken and its refusal said.
+ * — by default the step on screen, or the range a Repeat on screen repeated —
+ * added after the step on screen (`repeatRange`), the verified symmetry axes
+ * of the state before it — asked of the worker once per state, each a line
+ * on the sheet that repeats on the other side or behind — each prepared up
+ * front, one after another (`repeatPrepared`), and the one taken: the axis
+ * last chosen or drawn while its repeat lands, else the first that lands. An
+ * axis whose repeat is refused is offered disabled, with why; with none
+ * landing, the first is taken and its refusal said.
  *
  * It previews as every tool does, from the moment it is in hand: once the
  * range and the axis settle (`REPEAT_PREPARE_DELAY_MS`) it prepares the
@@ -208,9 +210,11 @@ export function useFoldRepeatTool(
     const flat = onCreasePattern;
     void withState(rootsFrom, async (engine, state) => {
       const [candidates, scene] = await Promise.all([engine.axiomCandidates(state, axiomLine), flat ? engine.scene(state) : null]);
+      // Repeat reads flat paper only (plan D6): a 3D state's scene maps no sheet.
+      const flatScene = flatSceneOf(scene);
       return {
         lines: candidates.status === 'ok' ? candidates.candidates.map((candidate) => candidate.line) : [],
-        sheetOfModel: scene ? sheetOfFlatModel(scene) : null,
+        sheetOfModel: flatScene ? sheetOfFlatModel(flatScene) : null,
       };
     }).then(
       (answer) => {
@@ -553,7 +557,7 @@ export function useFoldRepeatTool(
 
   const choosing = result?.status === 'choice' && choice !== null;
   let phase: FoldRepeatPhase;
-  if (!range) phase = { kind: 'unavailable', why: cursor < 1 ? 'sheet' : 'waiting' };
+  if (!range) phase = { kind: 'unavailable', why: cursor < 1 ? 'sheet' : repeatRangePlaced(entries, cursor) ? 'placed' : 'waiting' };
   else if (axes === undefined) phase = { kind: 'loading' };
   else if (axes === null) phase = { kind: 'failed', stop: UNAVAILABLE };
   else if (axes.length === 0) phase = { kind: 'failed', stop: NO_AXIS };
@@ -600,7 +604,16 @@ export function useFoldRepeatTool(
   return {
     view: {
       range: range
-        ? { entries, starts: range.starts, first: range.first.id!, ends: range.ends, last: range.last.id!, count: range.count }
+        ? {
+            entries,
+            starts: range.starts,
+            first: range.first.id!,
+            ends: range.ends,
+            last: range.last.id!,
+            count: range.count,
+            placedStarts: range.placedStarts,
+            placedEnd: range.placedEnd,
+          }
         : null,
       axes: axes === undefined ? null : (axes ?? []),
       // The axes are named as the folded pane shows them: the step on screen, in its view.

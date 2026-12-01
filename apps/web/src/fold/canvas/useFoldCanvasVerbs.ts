@@ -1,5 +1,7 @@
 import { reportError } from '../../monitoring';
-import { trackFoldOrderResolved, trackFoldFreeLineSnapChanged, trackFoldMarkAdded } from '../../analytics/trackFold';
+import { trackFoldOrderResolved, trackFoldFreeLineSnapChanged, trackFoldMarkAdded, type FoldStep3dDetails } from '../../analytics/trackFold';
+import { foldStep3dDetails } from './foldStep3dTracking';
+import { foldPlacedPlaneFrame } from './placed/foldTablePlane';
 import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useFoldImportUiStore } from '../io/foldImportUiStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -33,7 +35,7 @@ import {
 import type { FoldReverseKind } from '../engine/foldEngineReverseWire';
 import type { FoldSinkKind } from '../engine/foldEngineSinkWire';
 import type { FoldSwivelShared } from '../engine/foldEngineSquashWire';
-import type { FoldFlap, FoldModelPoint } from '../engine/foldEngineWire';
+import type { FoldCrossSection, FoldFlap, FoldModelPoint } from '../engine/foldEngineWire';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { sameFlap, wovenIntervalAt } from '../tools/crossSection';
 import {
@@ -48,18 +50,21 @@ import { steppedTuckTarget } from '../tools/tuck/tuckStep';
 import { openingForKind } from '../tools/reverse/reverseStep';
 import { rotationBucket } from '../tools/rotate/rotateTool';
 import type { FoldUseLineFix } from '../tools/refusalNotice';
-import { defaultMovingSign, freeLineThrough, freePicksAlong, movingPoint } from '../tools/foldStepBuilder';
+import { defaultMovingSign, foldOpAtDefault, freeLineThrough, freePicksAlong, movingPoint } from '../tools/foldStepBuilder';
 import {
   flapSeed,
   foldToolInput,
   foldToolInputKey,
   isLocated,
+  locatesFoldThatStands,
   picksAlongLine,
   swivelMeetingLine,
+  takesFoldAngle,
   takesLocatedLine,
   type FoldTools,
   type FoldToolState,
 } from '../tools/foldToolState';
+import { setFoldAngleDrag } from './foldAngleDrag';
 import { extentClicks, nextExtentMode, type FoldExtentMode } from '../tools/precrease/precreaseExtent';
 import {
   fanGiven,
@@ -98,7 +103,12 @@ import {
   type FoldSegmentPick,
 } from './foldPicking';
 import type { FoldToolPreview } from './useFoldToolPreview';
+import { precreaseLayersPreview } from './foldCanvasModel';
+import { flapLayerRows, picksLayers, toggledRows } from '../tools/precrease/precreaseLayers';
 import type { FoldStateView } from './useFoldStateView';
+import { foldPlacedHitTest, type FoldPlacedPicking } from './placed/foldPlacedPicking';
+import { selectFoldTool } from './foldToolGate';
+import { foldCreaseFlapPick, foldCreaseOtherSidePick, foldFlapHinge, foldStandingLetter } from './foldStandingCreases';
 import { swivelMeetingPick, swivelMeetings } from './vertex/swivelMeeting';
 import { swivelOtherEndTaken } from './vertex/swivelOtherEnd';
 
@@ -143,9 +153,19 @@ export interface FoldCanvasVerbs {
   /** Fold the other side; whether there was a located line to swap the side of. */
   swapSide: () => boolean;
   toggleFlap: (flap: number) => void;
+  /** A precrease's: pick or unpick a row's own layer (an index into the section's rows), and the rows joined to it. */
+  toggleLayer: (row: number) => void;
   hoverFlap: (flap: number | null) => void;
+  /** A precrease's: the row under the pointer in the layer picker. */
+  hoverLayer: (row: number | null) => void;
   includeFlaps: (flaps: readonly number[]) => void;
   foldOtherWay: () => void;
+  /** A valley's or mountain's fold angle, set by its row (`fold/tools/foldAngleWindow`). */
+  setFoldAngle: (angle: number, input: 'slider' | 'typed') => void;
+  /** The row's value under a drag, which the folded pane re-poses its picture to; null once let go. */
+  dragFoldAngle: (angle: number | null) => void;
+  /** Set the row to a fix's angle: the letter the op then stores, and the angle (`stop_at`, `opposite_direction` with `to`). */
+  foldTo: (to: { kind?: 'valley' | 'mountain'; angle: number }) => void;
   pickFlap: (flap: FoldFlap) => void;
   useLine: (fix: FoldUseLineFix) => void;
   /**
@@ -244,11 +264,11 @@ export interface FoldCanvasVerbBinding {
  * landing; review ambiguous orders, otherwise commit once landed; drop it
  * when it was refused, the input
  * changed, or nothing can be committed — a fan none of whose fourth creases
- * lands among them.
+ * lands among them, a fold that stands left at the angle it stands at.
  */
 export function queuedCommit(
   queued: string | null,
-  preview: Pick<FoldToolPreview, 'step' | 'refused' | 'landing'> & Partial<Pick<FoldToolPreview, 'vertex' | 'orderResolution' | 'held'>>,
+  preview: Pick<FoldToolPreview, 'step' | 'refused' | 'landing'> & Partial<Pick<FoldToolPreview, 'vertex' | 'orderResolution' | 'held' | 'angle'>>,
   readOnly: boolean,
   input: string
 ): 'idle' | 'wait' | 'review' | 'commit' | 'drop' {
@@ -257,6 +277,8 @@ export function queuedCommit(
   // A refusal held over from the last seed (`foldShownPreview`) is not this step's.
   const refused = preview.held ? null : preview.refused;
   if (input !== queued || readOnly) return 'drop';
+  // A fold that stands, its reach in, at the angle it stands at: there is nothing to commit.
+  if (!step && preview.angle?.hinge?.unchanged) return 'drop';
   const resolution = preview.orderResolution;
   if (resolution && (resolution.inputKey !== input || resolution.waiting)) return 'wait';
   if (resolution?.required) return 'review';
@@ -384,7 +406,13 @@ function vertexFormOf(op: FoldOp, shared: FoldSwivelShared | undefined): FoldSte
  * was committed, so a flaps seed is the top flap taken by default, not
  * flaps the folder picked (`layer_scope: top`).
  */
-function trackCommitted(op: FoldOp, defaulted: boolean, shared: FoldSwivelShared | undefined): void {
+function trackCommitted(
+  op: FoldOp,
+  defaulted: boolean,
+  shared: FoldSwivelShared | undefined,
+  collapseOrders = 1,
+  fold3d?: FoldStep3dDetails
+): void {
   const kind = opKindOf(op);
   if (!kind) return;
   // A rotation says how far it turned, bucketed: a preset, or `other` for an exact angle.
@@ -402,6 +430,11 @@ function trackCommitted(op: FoldOp, defaulted: boolean, shared: FoldSwivelShared
     trackFoldStepAdded(kind);
     return;
   }
+  // A Collapse locates no line and takes no layers: how many stretches it changed, and among how many orders.
+  if (op.kind === 'collapse') {
+    trackFoldStepAdded(kind, { collapse: { creases: op.creases.length, orders: collapseOrders } });
+    return;
+  }
   const via = 'line' in op ? op.line.via : 'crease';
   // A precrease says how much of its line it creased.
   const extent = op.kind === 'precrease' ? (op.extent?.kind ?? 'whole') : null;
@@ -410,10 +443,13 @@ function trackCommitted(op: FoldOp, defaulted: boolean, shared: FoldSwivelShared
     layerScope,
     via,
     ...(extent ? { extent } : {}),
+    ...(op.kind === 'precrease' ? { precreaseLayers: op.layers ?? 'carried' } : {}),
     ...(op.kind === 'tuck' ? { targetCount: 1 + (op.additionalTargets?.length ?? 0) } : {}),
     ...((op.kind === 'valley' || op.kind === 'mountain') && op.landing?.kind === 'against' ? { targetCount: op.landing.targets.length } : {}),
     // A pleat says which end moved: the valley's by default, the mountain's with Swap.
     ...(op.kind === 'pleat' ? { pleatEnd: op.end ?? 'valley' } : {}),
+    // A 3D step says how far it went and on what paper (`foldStep3dDetails`).
+    ...(fold3d ? { fold3d } : {}),
   });
 }
 
@@ -464,12 +500,14 @@ export function useFoldCanvasVerbs(
   tools: FoldTools,
   view: FoldStateView,
   preview: FoldToolPreview,
-  picking?: FoldPickIndex | null
+  picking?: FoldPickIndex | null,
+  /** On a 3D state, its picks (`placed/foldPlacedPicking.ts`): the panes are hit-tested through a plane's index. */
+  placed?: FoldPlacedPicking | null
 ): FoldCanvasVerbBinding {
-  const live = useRef({ session, view, preview, picking });
+  const live = useRef({ session, view, preview, picking, placed });
   // Before any handler can run: effects land ahead of the next event.
   useEffect(() => {
-    live.current = { session, view, preview, picking };
+    live.current = { session, view, preview, picking, placed };
   });
   // What was picked was picked on the step on screen: another step — an
   // undo, a redo, a step chosen in the strip — starts the tool over. (A
@@ -486,14 +524,26 @@ export function useFoldCanvasVerbs(
       committing.current = true;
       const defaulted = tools.store.getState().seed.scope === 'top';
       const shared = tools.store.getState().otherEnd?.shared;
+      const collapseOrders = live.current.preview.creaseCollapse?.orders ?? 1;
+      // A 3D step's plane: the one its line was picked on, in the state it folds.
+      const pickedPlane = tools.store.getState().picks[0]?.placed?.plane;
+      const placedScene = live.current.view.placedScene;
+      const fold3d = foldStep3dDetails(
+        op,
+        live.current.view.placed === true,
+        placedScene && pickedPlane !== undefined ? foldPlacedPlaneFrame(placedScene, pickedPlane) : null,
+        // Which part of the Fold angle row set the angle (`fold_angle_input`), read before the commit clears it.
+        tools.store.getState().angleInput ?? undefined
+      );
       void live.current.session.commitStep(op, choices).then((outcome) => {
         committing.current = false;
         if (outcome.status !== 'committed') return;
-        trackCommitted(op, defaulted, shared);
+        trackCommitted(op, defaulted, shared, collapseOrders, fold3d);
         tools.clear();
         // A rotation applied puts Rotate down, as Turn over is done at once:
         // left in hand, it would preview another turn on the step just made.
-        if (op.kind === 'rotate') tools.putDown();
+        // A Collapse is one step too: its creases are the state's it was made on.
+        if (op.kind === 'rotate' || op.kind === 'collapse') tools.putDown();
       }, (error: unknown) => {
         committing.current = false;
         reportError(error, { surface: 'fold:commit' });
@@ -517,20 +567,27 @@ export function useFoldCanvasVerbs(
 
   const verbs = useMemo<FoldCanvasVerbs>(() => {
     const state = () => tools.store.getState();
+    /** What picking each row of `section` chooses in a precrease: as its Layers section offers them. */
+    const layerPicksOf = (section: FoldCrossSection) =>
+      precreaseLayersPreview(state(), live.current.preview, section, live.current.view.scene?.sheet ?? null).picks;
 
     /** A click on the folded paper while a fold is previewed: the stack there, one layer deeper each time. */
     const pickDepth = (at: { x: number; y: number }) => {
       const { view: shown, preview: previewed, session: current } = live.current;
       const step = previewed.step;
       const index = shown.index;
-      if (!step || !index || step.op.kind === 'turn' || step.op.kind === 'rotate' || step.op.kind === 'cp-jump' || step.op.kind === 'adjust-order' || step.op.kind === 'unfold-to' || step.op.kind === 'repeat') return;
+      if (!step || !index || step.op.kind === 'turn' || step.op.kind === 'rotate' || step.op.kind === 'cp-jump' || step.op.kind === 'adjust-order' || step.op.kind === 'collapse' || step.op.kind === 'unfold-to' || step.op.kind === 'repeat') return;
       const sheet = topSheetPointAt(index, at);
       if (!sheet) return;
       const seed = state().seed;
       const again =
         seed.scope === 'depth' && Math.hypot(seed.at[0] - sheet[0], seed.at[1] - sheet[1]) <= SAME_SPOT;
       const asked = again && seed.scope === 'depth' ? seed.at : sheet;
-      void current.withCursor((engine, handle) => engine.depthChoices(handle, step.op, asked, step.choices)).then(
+      // A precrease's depth chooses layers (`precrease/precreaseLayers`): the
+      // depths are those of the layers it creases, whatever is previewed now.
+      // On a 3D state it is carried, as every fold's depth is (`picksLayers`).
+      const op = step.op.kind === 'precrease' && picksLayers(state()) ? { ...step.op, layers: 'chosen' as const } : step.op;
+      void current.withCursor((engine, handle) => engine.depthChoices(handle, op, asked, step.choices)).then(
         (answer) => {
           if (answer.status !== 'answered' || answer.value.status !== 'ok') return;
           const { choices } = answer.value;
@@ -619,8 +676,95 @@ export function useFoldCanvasVerbs(
       return first?.kind === 'point' && second?.kind === 'point' ? [first, second] : null;
     };
 
+    /**
+     * What a click at `at` on `pane` would take, resolved against `picked`
+     * (a 3D state's plane index), or else the panes' own index.
+     */
+    const hitIn = (picked: FoldPickIndex | null, pane: FoldPaneId, at: { x: number; y: number }, radii: FoldHitRadii): FoldHit | null => {
+      const tool = state();
+      // Collapse: the crease under the pointer, on either pane, whatever the
+      // line mode. Its pieces are its own, not the pick index, which is
+      // prepared again for each landing it previews: a click while that
+      // runs still sets a crease.
+      if (tool.tool === 'collapse') return live.current.preview.creaseCollapse?.hitTest(pane, at, radii.line) ?? null;
+      const { view: shown, picking: drawn } = live.current;
+      const index = picked ?? (drawn === undefined ? shown.index : drawn);
+      if (!index) return null;
+      // Repeat: its axes, drawn on both panes, and an axis of the folder's
+      // own located with the line modes, while one may be taken.
+      if (tool.tool === 'repeat') return repeatHit(index, pane, at, radii, tool, live.current.preview.repeat ?? null, freePointHeld());
+      // A fan's hinge region, or a petal fold's flap, picked or picked
+      // again: the paper under the pointer, whose region the panes light —
+      // off it, nothing.
+      if (picksFanHinge(tool.tool, tool.picks.length) || picksPetalRegion(tool.tool, tool.petalHinge, tool.picks.length)) {
+        const pick = resolveFoldPick(index, pane, at, radii, { snap: 'free', edges: false, free: false });
+        return { pane, at, pick: pick?.kind === 'free' && pick.sheet ? pick : null };
+      }
+      const model = foldToolInput(tool);
+      const step = model ? nextStep(model, tool.picks.length) : null;
+      // Located: a click on the paper picks layers, so what is under the
+      // pointer is the paper itself, never a reference — and over a woven
+      // section, which of its stacks the layer picker shows. A precrease of
+      // part of its line takes its points along the line first: near the
+      // line, the point of it under the pointer.
+      if (!step) {
+        if (picksAlongLine(tool) && shown.index) {
+          const along = live.current.preview.extent?.along;
+          const line = pane === 'folded' ? along?.folded : along?.creasePattern;
+          const pick = line ? resolveAlongPick(shown.index, line, at, radii, freePointHeld()) : null;
+          if (pick) return { pane, at, pick };
+        }
+        const interval = pane === 'folded' ? wovenIntervalAt(live.current.preview.section, at) : null;
+        return interval === null ? { pane, at, pick: null } : { pane, at, pick: null, interval };
+      }
+      const free = freePointHeld();
+      // A swivel's mountain runs from where its valley meets a folded
+      // edge: near there, a point the mountain's line takes is that point
+      // exactly, unless a free point is asked for, or a free line's end
+      // snaps to nothing.
+      // At its other end, the second swivel's lines run from where the
+      // crease the two share meets the other folded edge.
+      const meetingLine = swivelMeetingLine(tool);
+      const snaps = !free && (step.snap !== 'free' || (step.snapFree === true && tool.freeLineSnap));
+      const meeting = meetingLine && snaps ? swivelMeetingPick(swivelMeetings(index, meetingLine), pane, at, radii.point, step.snap) : null;
+      if (meeting) return { pane, at, pick: meeting };
+      // A swivel's meeting point from which nothing can swing: a click
+      // picks another point in its place, as its first click would.
+      const reach = live.current.preview.vertex?.reach ?? null;
+      const byEdge = tool.swivelInput !== 'valley-mountain';
+      const remeet = tool.tool === 'swivel' && byEdge && tool.picks.length === 1 && swivelReachesNothing(reach);
+      const pick = resolveFoldPick(index, pane, at, radii, {
+        ...(remeet ? SWIVEL_MEET_RULE : { snap: step.snap, edges: step.edges, ...(step.kinds ? { kinds: step.kinds } : {}) }),
+        free,
+        snapFree: step.snapFree && tool.freeLineSnap,
+        ...(remeet ? {} : swivelOffer(tool, reach)),
+      });
+      // A swivel's pivot may sit on a folded edge, where its creases meet:
+      // the edge lights under the pointer. With the free-point key held
+      // too — the engine finds where along it they meet, so a point placed
+      // freely there would only make a pivot through every layer, which
+      // no folder means on a folded edge (owner feedback, 2026-10-13).
+      // By its valley and mountain, a swivel takes the line modes' picks instead.
+      if ((byEdge && picksSwivelPivot(tool.tool, tool.picks.length)) || remeet) {
+        const onFold = free ? resolveFoldEdgePoint(index, pane, at, radii, null) : null;
+        return { pane, at, pick: onFold ?? (free ? pick : resolveFoldEdgePoint(index, pane, at, radii, pick)) };
+      }
+      // On a 3D state, Existing crease mode's first click on a flap, off every
+      // crease, takes the crease it stands on (`foldFlapHinge`).
+      const placedScene = live.current.view.placedScene;
+      if (!pick && picked && placedScene && takesFoldAngle(tool.tool) && tool.lineMode === 'crease' && tool.picks.length === 0) {
+        return { pane, at, pick: foldFlapHinge(placedScene, picked, pane, at) };
+      }
+      return { pane, at, pick };
+    };
+
     return {
-      selectTool: tools.selectTool,
+      // A tool that needs flat paper, on a 3D state: a key to it says why (D6).
+      // So does Precrease while a fold that stands is located, as the rail
+      // and its disabled kind do: the crease is made already (the gate).
+      selectTool: (id) => {
+        selectFoldTool(tools, id);
+      },
       selectLineMode: tools.selectLineMode,
 
       turn: (turn) => {
@@ -630,76 +774,28 @@ export function useFoldCanvasVerbs(
       },
 
       hitTest: (pane, at, radii) => {
-        const { view: shown, picking: drawn } = live.current;
-        const index = drawn === undefined ? shown.index : drawn;
-        if (!index) return null;
+        // A 3D state: a plane's index, the first pick's or the paper's under
+        // the point, and every pick carries where it was made.
+        const placed = live.current.placed;
+        if (!placed) return hitIn(null, pane, at, radii);
         const tool = state();
-        // Repeat: its axes, drawn on both panes, and an axis of the folder's
-        // own located with the line modes, while one may be taken.
-        if (tool.tool === 'repeat') return repeatHit(index, pane, at, radii, tool, live.current.preview.repeat ?? null, freePointHeld());
-        // A fan's hinge region, or a petal fold's flap, picked or picked
-        // again: the paper under the pointer, whose region the panes light —
-        // off it, nothing.
-        if (picksFanHinge(tool.tool, tool.picks.length) || picksPetalRegion(tool.tool, tool.petalHinge, tool.picks.length)) {
-          const pick = resolveFoldPick(index, pane, at, radii, { snap: 'free', edges: false, free: false });
-          return { pane, at, pick: pick?.kind === 'free' && pick.sheet ? pick : null };
-        }
-        const model = foldToolInput(tool);
-        const step = model ? nextStep(model, tool.picks.length) : null;
-        // Located: a click on the paper picks layers, so what is under the
-        // pointer is the paper itself, never a reference — and over a woven
-        // section, which of its stacks the layer picker shows. A precrease of
-        // part of its line takes its points along the line first: near the
-        // line, the point of it under the pointer.
-        if (!step) {
-          if (picksAlongLine(tool) && shown.index) {
-            const along = live.current.preview.extent?.along;
-            const line = pane === 'folded' ? along?.folded : along?.creasePattern;
-            const pick = line ? resolveAlongPick(shown.index, line, at, radii, freePointHeld()) : null;
-            if (pick) return { pane, at, pick };
-          }
-          const interval = pane === 'folded' ? wovenIntervalAt(live.current.preview.section, at) : null;
-          return interval === null ? { pane, at, pick: null } : { pane, at, pick: null, interval };
-        }
-        const free = freePointHeld();
-        // A swivel's mountain runs from where its valley meets a folded
-        // edge: near there, a point the mountain's line takes is that point
-        // exactly, unless a free point is asked for, or a free line's end
-        // snaps to nothing.
-        // At its other end, the second swivel's lines run from where the
-        // crease the two share meets the other folded edge.
-        const meetingLine = swivelMeetingLine(tool);
-        const snaps = !free && (step.snap !== 'free' || (step.snapFree === true && tool.freeLineSnap));
-        const meeting = meetingLine && snaps ? swivelMeetingPick(swivelMeetings(index, meetingLine), pane, at, radii.point, step.snap) : null;
-        if (meeting) return { pane, at, pick: meeting };
-        // A swivel's meeting point from which nothing can swing: a click
-        // picks another point in its place, as its first click would.
-        const reach = live.current.preview.vertex?.reach ?? null;
-        const byEdge = tool.swivelInput !== 'valley-mountain';
-        const remeet = tool.tool === 'swivel' && byEdge && tool.picks.length === 1 && swivelReachesNothing(reach);
-        const pick = resolveFoldPick(index, pane, at, radii, {
-          ...(remeet ? SWIVEL_MEET_RULE : { snap: step.snap, edges: step.edges, ...(step.kinds ? { kinds: step.kinds } : {}) }),
-          free,
-          snapFree: step.snapFree && tool.freeLineSnap,
-          ...(remeet ? {} : swivelOffer(tool, reach)),
-        });
-        // A swivel's pivot may sit on a folded edge, where its creases meet:
-        // the edge lights under the pointer. With the free-point key held
-        // too — the engine finds where along it they meet, so a point placed
-        // freely there would only make a pivot through every layer, which
-        // no folder means on a folded edge (owner feedback, 2026-10-13).
-        // By its valley and mountain, a swivel takes the line modes' picks instead.
-        if ((byEdge && picksSwivelPivot(tool.tool, tool.picks.length)) || remeet) {
-          const onFold = free ? resolveFoldEdgePoint(index, pane, at, radii, null) : null;
-          return { pane, at, pick: onFold ?? (free ? pick : resolveFoldEdgePoint(index, pane, at, radii, pick)) };
-        }
-        return { pane, at, pick };
+        const hit = foldPlacedHitTest(placed, pane, at, tool.picks, radii.point, (index) => hitIn(index, pane, at, radii));
+        // A crease taken as a fold that stands's own (Existing crease mode)
+        // turns the flap it hinges alone, whichever side of it was clicked.
+        const scene = live.current.view.placedScene;
+        if (hit?.pick?.kind !== 'segment' || !scene || !takesFoldAngle(tool.tool) || tool.lineMode !== 'crease' || tool.picks.length > 0) return hit;
+        return { ...hit, pick: foldCreaseFlapPick(scene, placed, pane, hit.pick) };
       },
 
       pick: (hit) => {
         // Nothing can be folded or marked on a newer build's sequence, or from a step locked behind one.
         if (!hit || live.current.session.readOnly || live.current.session.cursor.status === 'locked') return;
         const tool = state();
+        // Collapse: a click sets the crease to the letter in hand, or lets it go.
+        if (tool.tool === 'collapse') {
+          live.current.preview.creaseCollapse?.pick(hit);
+          return;
+        }
         if (tool.tool === 'repeat') {
           const repeat = live.current.preview.repeat;
           if (!repeat?.view.drawing) return;
@@ -724,6 +820,7 @@ export function useFoldCanvasVerbs(
             }
             if (tool.extentPicks.length < extentClicks(tool.extent)) return;
           }
+          // The layers a click on the folded paper takes, along a line or a crease alike.
           if (hit.pane === 'folded' && isLineTool(tool.tool)) pickDepth(hit.at);
           // A squash's spine lands toward the point clicked on the folded paper.
           else if (hit.pane === 'folded' && tool.tool === 'squash') aimSquash(hit.at);
@@ -744,7 +841,13 @@ export function useFoldCanvasVerbs(
           tools.repick(hit.pick);
           return;
         }
-        tools.pick(hit.pick);
+        // A crease that stands, picked first as the fold's own crease (Existing
+        // crease mode; never an axiom's reference): the letter that keeps it
+        // where it stands is taken up with the pick, so the Fold angle row
+        // starts at its angle; the next locate gives the folder's back.
+        const ownCrease = tool.picks.length === 0 && takesFoldAngle(tool.tool) && tool.lineMode === 'crease';
+        const standing = ownCrease ? foldStandingLetter(live.current.view.placedScene, hit.pick) : null;
+        tools.pick(hit.pick, standing ?? undefined);
         if (tool.tool !== 'divide-line') return;
         // The Divide line takes one click: the mark is made at once.
         const segment = hit.pick;
@@ -769,18 +872,47 @@ export function useFoldCanvasVerbs(
         tools.clear();
       },
 
-      swapSide: tools.swapSide,
+      // A crease that stands, picked as the fold's own: the paper across it
+      // lies in another plane, so Swap picks it from there and that side
+      // turns, its own letter taken up (`foldCreaseOtherSidePick`). Any
+      // other fold swaps its side in its plane.
+      swapSide: () => {
+        const tool = state();
+        const scene = live.current.view.placedScene;
+        const placed = live.current.placed;
+        const first = tool.picks[0];
+        if (scene && placed && first && locatesFoldThatStands(tool)) {
+          const other = foldCreaseOtherSidePick(scene, placed, first.pane ?? 'folded', first);
+          if (other) return tools.swapCrease(other, foldStandingLetter(scene, other) ?? undefined);
+        }
+        return tools.swapSide();
+      },
 
       toggleFlap: (flap) => {
         const { section, reverse, crimp, seed } = live.current.preview;
         const target = section?.flaps[flap];
         if (!section || !target) return;
+        // A precrease's chip chooses that flap's layers (`precrease/precreaseLayers`),
+        // on flat paper; on a 3D state it picks the flap, as every fold's does.
+        if (picksLayers(state())) {
+          tools.setSeed(toggledRows(state().seed, section, flapLayerRows(section, flap, layerPicksOf(section))));
+          return;
+        }
         // A flap the reverse fold or crimp cannot land without stays picked, however it is pressed.
         if (((reverse ?? crimp)?.locked ?? []).some((locked) => sameFlap(locked, target))) return;
         tools.toggleFlap(target, section.flaps, seed);
       },
 
+      toggleLayer: (row) => {
+        const { section } = live.current.preview;
+        if (!section || !picksLayers(state())) return;
+        // The rows a fold the line crosses joins come with it: they only crease together.
+        const rows = layerPicksOf(section)[row]?.rows ?? [];
+        if (rows.length > 0) tools.setSeed(toggledRows(state().seed, section, rows));
+      },
+
       hoverFlap: tools.setHoveredFlap,
+      hoverLayer: tools.setHoveredLayer,
 
       includeFlaps: (flaps) => {
         const analysis = live.current.preview.analysis;
@@ -809,6 +941,26 @@ export function useFoldCanvasVerbs(
         else if (tool.tool === 'precrease') tools.setPrecreaseDirection(tool.precreaseDirection === 'valley' ? 'mountain' : 'valley');
         else if (tool.tool === 'tuck') tools.setTuckDirection(tool.tuckDirection === 'valley' ? 'mountain' : 'valley');
         else if (isVertexTool(tool.tool)) vertexOtherWay();
+      },
+
+      // The fold angle: the row's value goes to the tools, where the next step is built from it;
+      // a drag only re-poses the picture (`foldAngleDrag`), and asks the engine nothing.
+      setFoldAngle: (angle, input) => {
+        setFoldAngleDrag(null);
+        tools.setAngle(angle, input);
+      },
+      dragFoldAngle: (angle) => setFoldAngleDrag(angle),
+      foldTo: ({ kind, angle }) => {
+        const tool = state().tool;
+        if (!takesFoldAngle(tool)) return;
+        // The fix names the letter the op stores; the tool is the letter as seen, which differs from it
+        // exactly where the stored one does from the step's own.
+        const stored = live.current.preview.step?.op.kind;
+        if (kind && (stored === 'valley' || stored === 'mountain') && kind !== stored) {
+          tools.selectTool(tool === 'valley' ? 'mountain' : 'valley');
+        }
+        setFoldAngleDrag(null);
+        tools.setAngle(angle, 'slider');
       },
 
       // The ways listed are the kind's: the way on screen stays shown when it lands as this kind too.
@@ -1015,6 +1167,15 @@ export function useFoldCanvasVerbs(
         if (!through || !moving) return;
         const { moving: _moving, ...rest } = op;
         const seed = op.seed.scope === 'all' ? { moving: moving.sheet } : {};
+        const tool = state().tool;
+        if (takesFoldAngle(tool) && (rest.kind === 'valley' || rest.kind === 'mountain')) {
+          // A valley's or mountain's line: the Fold angle row stays, and its angle is applied to this line as to
+          // the picks' own — so the op is kept at the row's default, with what the angle is read about.
+          const placed = state().picks[0]?.placed !== undefined;
+          const plain = foldOpAtDefault({ ...rest, line: { via: 'free', through }, ...seed }, tool, placed);
+          tools.setOverride({ op: plain, angled: { sceneLine, movingSign: fix.side === 'positive' ? 1 : -1 } });
+          return;
+        }
         tools.setOverride({ op: { ...rest, line: { via: 'free', through }, ...seed } });
       },
 
@@ -1083,6 +1244,8 @@ export function useFoldCanvasVerbs(
         if (current.tool === 'unfold-to') return live.current.preview.unfold?.commit() ?? false;
         // Adjust order's commit opens the Layer order dialog, whose Apply adds the step.
         if (current.tool === 'adjust-order') return live.current.preview.adjustOrder?.open() ?? false;
+        // Collapse commits only creases that land: nothing set, or set so they do not fold, has no step to wait for.
+        if (current.tool === 'collapse' && live.current.preview.creaseCollapse?.view.status !== 'landed') return false;
         // A swivel by its valley and mountain, or a squash about a drawn
         // hinge: Enter takes the line located — the valley, or the hinge —
         // and the picks go on to the mountain, or the flap's end.
@@ -1108,6 +1271,8 @@ export function useFoldCanvasVerbs(
         if (!step && fanHasNoFourth(vertex?.base ?? null)) return false;
         // A partial precrease whose points along the line are still to be clicked has nothing to commit.
         if (extent?.state.status === 'incomplete') return false;
+        // Nor has a fold that stands at the angle it stands at.
+        if (!step && live.current.preview.angle?.hinge?.unchanged) return false;
         // Located, its step still being built (a reverse fold's tip, an
         // axiom's roots, being asked about) or still landing: committed once
         // it lands, never silently dropped.
@@ -1138,6 +1303,13 @@ export function useFoldCanvasVerbs(
         if (state().tool === 'unfold-to') {
           setQueued(null);
           live.current.preview.unfold?.putDown();
+          return true;
+        }
+        // Collapse lets go of the creases set first, and is put down by the next Escape.
+        if (state().tool === 'collapse' && state().collapsePicks.length > 0) {
+          setQueued(null);
+          tools.clear();
+          live.current.session.cancel();
           return true;
         }
         // Rotate holds its preview from the moment it is in hand: Escape puts it down, and the turn with it.

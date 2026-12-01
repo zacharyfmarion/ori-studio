@@ -149,6 +149,18 @@ export function DiagramStepPose({
           {!main && foldPose.equalOpening && <div className={styles.notice}><SpreadEqualOpeningNotice update={foldPose.equalOpening} /></div>}
           </>
         )}
+        {render.mode === 'folded-3d' && (
+          // A 3D state, as a linked pattern's 3D picture: the side the eye is on, and its layers spread (D17).
+          <>
+            {sideRow({ side: render.side, turnOver: actions.find((action) => action.id === 'turn-over') })}
+            {!main && foldPose && (
+              <>
+                <LayerSpreadRows toggle={foldPose.viewActions?.find((action) => action.id === 'spread-layers')} spread={null} />
+                {foldPose.spatialAmount && <SpatialSpreadAmountRow value={foldPose.spatialAmount} />}
+              </>
+            )}
+          </>
+        )}
       </>
     );
   }

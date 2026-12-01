@@ -11,6 +11,7 @@
 
 import { toast } from 'sonner';
 import { trackFoldSequenceSentToEdit } from '../../analytics/trackFoldIo';
+import { openSentFoldedFigure } from '../../cp-workspace/folded/openSentFoldedFigure';
 import i18n from '../../i18n';
 import { exportPaperStyle } from '../../lib/paperStyleSettings';
 import type { PaperExportScope } from '../../paperExport/paperExportTarget';
@@ -79,6 +80,7 @@ export function foldHandOffDeps(fileService: FileService = getFileService()): Fo
       if (sent) useLayoutStore.getState().activatePanel('crease-pattern');
       return sent;
     },
+    openSentFigure: (sent) => openSentFoldedFigure(sent, i18n.t.bind(i18n)),
     sentToEdit: trackFoldSequenceSentToEdit,
     fileService: () => fileService,
     exportStyle: () => exportPaperStyle(useSettingsStore.getState().paperStyle),

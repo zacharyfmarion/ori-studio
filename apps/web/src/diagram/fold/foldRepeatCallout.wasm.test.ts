@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../../fold/engine/foldEngineCompoundCalls';
+import { withFlatScenes } from '../../fold/engine/foldFlatScenes.fixtures';
 import { prepareRepeat, type RepeatSourceStep } from '../../fold/repeat/repeatPreparation';
 import { SQUARE_PAPER, type FoldOp } from '../../fold/document/foldSequenceDocument';
 import { sequenceOf } from '../../fold/document/foldSequence.fixtures';
@@ -27,7 +28,7 @@ async function prepared(ops: FoldOp[]) {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm')) });
   const raw = new wasm.FoldEngine();
-  const engine = { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
+  const engine = withFlatScenes({ ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) });
   const sheet = engine.sheet(SQUARE_PAPER);
   if (sheet.status !== 'ok') throw new Error('sheet');
   const steps: RepeatSourceStep[] = [];

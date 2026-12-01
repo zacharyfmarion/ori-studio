@@ -1,4 +1,4 @@
-import { cpActionById } from './oristudioCpActions';
+import { cpActionById, cpActionForVariant } from './oristudioCpActions';
 import type {
   OristudioCpActionDefinition,
   OristudioCpActionId,
@@ -134,10 +134,12 @@ function stateForAction(
     return blockedActionState(action, commandUiStatusLabel(action.uiStatus));
   }
 
-  const steps = action.toolSteps ?? action.command.toolSteps ?? [];
+  const activeOperationId = resolveCpVariantOperation(action.operationId, toolOptions);
+  const mode = cpActionForVariant(action, activeOperationId);
+  const steps = mode.toolSteps ?? mode.command.toolSteps ?? [];
   return {
     activeActionId: action.id,
-    activeOperationId: resolveCpVariantOperation(action.operationId, toolOptions),
+    activeOperationId,
     activeLabel: action.label,
     phase: 'active',
     prompt: promptForStep(action.label, steps, 0),
@@ -151,9 +153,8 @@ function stateForAction(
  * The one place `activeOperationId` moves without the tool changing.
  *
  * A merged tool's mode is a tool option, so it can change while the tool is
- * already armed. Only the operation is recomputed -- the action, its label, and
- * its steps are the same tool, and both variants of each pair carry identical
- * steps -- so a mode flip mid-gesture keeps whatever has been picked so far.
+ * already armed. Modes with the same picks preserve progress. A different
+ * sequence of picks starts at its own first instruction.
  */
 function resolveActiveVariant(
   state: OristudioCpToolState,
@@ -162,7 +163,13 @@ function resolveActiveVariant(
   const action = state.activeActionId ? cpActionById(state.activeActionId) : undefined;
   if (!action || action.kind !== 'command') return state;
   const activeOperationId = resolveCpVariantOperation(action.operationId, toolOptions);
-  return activeOperationId === state.activeOperationId ? state : { ...state, activeOperationId };
+  if (activeOperationId === state.activeOperationId) return state;
+  const mode = cpActionForVariant(action, activeOperationId);
+  const steps = mode.toolSteps ?? mode.command.toolSteps ?? [];
+  if (steps.length === state.steps.length && steps.every((step, i) => step === state.steps[i])) {
+    return { ...state, activeOperationId };
+  }
+  return { ...state, activeOperationId, steps, stepIndex: 0, prompt: promptForStep(action.label, steps, 0) };
 }
 
 function blockedCommandState(

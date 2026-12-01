@@ -7,6 +7,7 @@ import {
   cpOriginLabel,
   creaseDiffLines,
   extentLabel,
+  foldAngleLabel,
   lineLabel,
   operationBadge,
   operationLabel,
@@ -162,6 +163,8 @@ export function FoldStepPane({
   const line = lineLabel(t, words);
   // A precrease says how much of its line it creased.
   const extent = extentLabel(t, words);
+  // A 3D step says how far its fold goes.
+  const foldAngle = foldAngleLabel(words);
   // A crimp names both its lines: the first, nearer the body, and the second beyond it.
   const secondLine = secondLineLabel(t, words);
   const title =
@@ -198,6 +201,15 @@ export function FoldStepPane({
         {secondLine !== null && (
           <FieldRow label={t('panels:fold.step.secondLine', 'Second line')} kind="static">
             {secondLine}
+          </FieldRow>
+        )}
+        {foldAngle !== null && (
+          <FieldRow
+            label={t('panels:fold.step.foldAngle', 'Fold angle')}
+            kind="static"
+            help={t('panels:fold.step.foldAngleHelp', 'How far the fold goes: 180° folds it flat, 0° leaves it open.')}
+          >
+            {foldAngle}
           </FieldRow>
         )}
         {/* A vertex fold's own: a petal fold's hinge, a swivel's target and ridge. */}

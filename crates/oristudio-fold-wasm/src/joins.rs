@@ -14,7 +14,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use oristudio_fold::numerics::TOL;
-use oristudio_fold::{CrossSection, FaceId, State};
+use oristudio_fold::pattern::{Crease, Face, VertexId};
+use oristudio_fold::{CrossSection, FaceId, Isometry, State};
 use serde::Serialize;
 
 type Point = [f64; 2];
@@ -32,6 +33,27 @@ pub struct SectionJoin {
 /// Every join between the section's rows, ascending by rows, then along the
 /// line; one per place, however many crease halves meet there.
 pub fn section_joins(state: &State, section: &CrossSection) -> Vec<SectionJoin> {
+    section_joins_in(
+        state.faces(),
+        state.creases(),
+        |v| state.vertex_image(v),
+        state.view().transform(),
+        section,
+    )
+}
+
+/// [`section_joins`] of a section of paper whose faces and creases these
+/// are, a vertex's image in the section's frame by `vertex_image`, drawn
+/// under the view `view`: a flat state's model frame under its view, or one
+/// plane of a 3D state's frame under the view it is seen with
+/// (`crate::spatial::queries`).
+pub fn section_joins_in(
+    faces: &[Face],
+    creases: &[Crease],
+    vertex_image: impl Fn(VertexId) -> Option<Point>,
+    view: Isometry,
+    section: &CrossSection,
+) -> Vec<SectionJoin> {
     let row_of: HashMap<FaceId, usize> = section
         .rows
         .iter()
@@ -41,7 +63,7 @@ pub fn section_joins(state: &State, section: &CrossSection) -> Vec<SectionJoin> 
     // The sides of the rows' faces, by their end vertices: a side two of them
     // share is a crease between them.
     let mut sides: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
-    for face in state.faces() {
+    for face in faces {
         let Some(&r) = row_of.get(&face.id) else {
             continue;
         };
@@ -52,9 +74,9 @@ pub fn section_joins(state: &State, section: &CrossSection) -> Vec<SectionJoin> 
         }
     }
 
-    let along = Along::new(state, section);
+    let along = Along::new(view, section);
     let mut joins: Vec<SectionJoin> = Vec::new();
-    for crease in state.creases() {
+    for crease in creases {
         if !crease.kind.is_folded() {
             continue;
         }
@@ -69,8 +91,8 @@ pub fn section_joins(state: &State, section: &CrossSection) -> Vec<SectionJoin> 
             continue;
         }
         let (Some(pa), Some(pb)) = (
-            state.vertex_image(crease.vertices[0]),
-            state.vertex_image(crease.vertices[1]),
+            vertex_image(crease.vertices[0]),
+            vertex_image(crease.vertices[1]),
         ) else {
             continue;
         };
@@ -113,20 +135,21 @@ fn meets(line: &oristudio_geometry::Line, a: Point, b: Point) -> Option<Point> {
     }
 }
 
-/// Distances along the section, from its `from`, of model-frame points.
+/// Distances along the section, from its `from`, of points of its frame
+/// (drawn under `view`).
 struct Along {
-    view: oristudio_fold::Isometry,
+    view: Isometry,
     from: Point,
     direction: Option<Point>,
 }
 
 impl Along {
-    fn new(state: &State, section: &CrossSection) -> Along {
+    fn new(view: Isometry, section: &CrossSection) -> Along {
         let from: Point = section.from.into();
         let to: Point = section.to.into();
         let length = (to[0] - from[0]).hypot(to[1] - from[1]);
         Along {
-            view: state.view().transform(),
+            view,
             from,
             direction: (length > TOL)
                 .then(|| [(to[0] - from[0]) / length, (to[1] - from[1]) / length]),

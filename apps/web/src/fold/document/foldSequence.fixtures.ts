@@ -4,6 +4,7 @@
  * op kind, choice and mark this build reads, in the order it writes them.
  */
 
+import { expect } from 'vitest';
 import { builtInPaperPreset } from '../../lib/paper/paperPresets';
 import {
   FOLD_DEFAULT_PAPER_STYLE,
@@ -32,6 +33,19 @@ export function valleyAt(y: number): FoldPlainOp {
     moving: [0.5, (1 + y) / 2],
     seed: { scope: 'all' },
   };
+}
+
+/**
+ * A stored op as an op drawn again through the tools is expected to equal it:
+ * exactly, but for a free line's sheet points, which are read off the scene's
+ * subfaces and so agree with the stored ones only to a rounding error once the
+ * subfaces' corners move in their last bits (the scene seals them into one
+ * arrangement). What the step lands on is checked by its fingerprint.
+ */
+export function drawnAgain(op: FoldOp): unknown {
+  if (!('line' in op) || op.line.via !== 'free') return op;
+  const through = op.line.through.map((point) => point.map((c) => expect.closeTo(c, 12)));
+  return { ...op, line: { ...op.line, through } };
 }
 
 export function step(id: string, parent: string | null, op: FoldOp = valleyAt(0.5), rest: Partial<FoldStep> = {}): FoldStep {
@@ -155,6 +169,12 @@ export function writtenSequence(): Record<string, unknown> {
       },
       // A branch: the import's paper with its layers in another order.
       { id: 'fstep-8b', parent: 'fstep-8', op: { kind: 'adjust-order', orderJson: '{"faces":[],"orders":[]}' } },
+      // Another: the import's paper collapsed again along a crease it has.
+      {
+        id: 'fstep-8c',
+        parent: 'fstep-8',
+        op: { kind: 'collapse', creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }], orderJson: '{"faces":[],"orders":[]}' },
+      },
       {
         id: 'fstep-9',
         parent: 'fstep-8',
@@ -387,6 +407,67 @@ export function writtenSequence(): Record<string, unknown> {
         op: { kind: 'repeat', source: { first: 'fstep-24', last: 'fstep-24', revision: 'fh1:source' },
           axis: { n: [1, 0], d: 0.5 }, parentState: 'fs1:source',
           steps: [{ op: { kind: 'turn', axis: 'vertical' }, expect: 'fs1:result', sourceStep: 'fstep-24' }] },
+      },
+      // 3D steps (`implementation-plans/fold-3d-folds.md`): a flap raised to
+      // 90°, a precrease on it, the fold that stands set to 22.5° along its
+      // crease, the rest folded up flat against the flap, and an import after
+      // a 3D state.
+      {
+        id: 'fstep-27',
+        parent: 'fstep-9',
+        op: {
+          kind: 'valley',
+          line: { via: 'free', through: [[0, 0.75], [1, 0.75]] },
+          moving: [0.5, 0.9],
+          seed: { scope: 'all' },
+          landing: { kind: 'outer' },
+          angle: 90,
+          on: [0.5, 0.9],
+        },
+      },
+      {
+        id: 'fstep-28',
+        parent: 'fstep-27',
+        op: {
+          kind: 'precrease',
+          line: { via: 'free', through: [[0.5, 0.75], [0.5, 1]] },
+          direction: 'mountain',
+          moving: [0.75, 0.9],
+          seed: { scope: 'all' },
+          on: [0.75, 0.9],
+        },
+      },
+      {
+        id: 'fstep-29',
+        parent: 'fstep-28',
+        op: {
+          kind: 'mountain',
+          line: { via: 'crease', at: [0.5, 0.75] },
+          moving: [0.5, 0.9],
+          seed: { scope: 'all' },
+          landing: { kind: 'outer' },
+          angle: 22.5,
+          on: [0.5, 0.9],
+        },
+      },
+      {
+        id: 'fstep-30',
+        parent: 'fstep-27',
+        op: {
+          kind: 'valley',
+          line: { via: 'crease', at: [0.5, 0.75] },
+          moving: [0.5, 0.4],
+          seed: { scope: 'all' },
+          landing: { kind: 'outer' },
+          angle: 180,
+          on: [0.5, 0.4],
+          up: 'back',
+        },
+      },
+      {
+        id: 'fstep-31',
+        parent: 'fstep-29',
+        op: { kind: 'cp-jump', cpJson: '{"vertices_coords":[]}', orderJson: '[]', origin: 'cp', up: 'front' },
       },
     ],
   };

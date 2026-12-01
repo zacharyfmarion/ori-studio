@@ -11,6 +11,8 @@ import {
   DIAGRAM_MARKS,
   REFERENCES_VIEW_MARKS,
 } from '../../../lib/stepDiagram/diagramInk';
+import type { FoldPlacedArrowPicture } from '../../../fold/canvas/placed/foldPlacedArrow';
+import { arcThroughPoints } from '../../../lib/stepDiagram/stepDiagramGeometry';
 import { FoldActionLayer, foldActionMarks } from './FoldActionLayer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -96,6 +98,39 @@ describe('FoldActionLayer', () => {
       )
     );
     expect(withPush - host.querySelectorAll('path').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('on a 3D picture draws the picture’s arrow, never the flat frame’s, its head as the eye reads it; none for null', () => {
+    const action: FoldActionGeometry = {
+      kind: 'fold',
+      direction: 'valley',
+      line: null,
+      spans: [],
+      moving: [1],
+      grip: { at: { x: 0.8, y: 0.3 }, image: { x: 0.8, y: 0.7 }, hidden_at: 0, hidden_image: null },
+    };
+    const out = arcThroughPoints([0.1, 0.1], [0.2, 0.25], [0.3, 0.1])!;
+    const render = (placed: FoldPlacedArrowPicture | null | undefined) =>
+      act(() =>
+        root.render(
+          <FoldActionLayer action={action} placed={placed} view={VIEW as never} style={DEFAULT_PAPER_STYLE} outline={SQUARE} ground="#ffffff" />
+        )
+      );
+    const starts = () => [...host.querySelectorAll('path')].map((path) => path.getAttribute('d') ?? '').filter((d) => d.includes(' A '));
+    // Flat: the grip's arc, from (0.8, 0.3): (420, 380) on the canvas.
+    render(undefined);
+    expect(starts().some((d) => d.startsWith('M 420 380'))).toBe(true);
+    // 3D: the picture's arc, from (0.1, 0.1): (140, 460); the flat one is gone.
+    render({ out, outline: SQUARE, direction: 'valley' });
+    expect(starts().some((d) => d.startsWith('M 140 460'))).toBe(true);
+    expect(starts().some((d) => d.startsWith('M 420 380'))).toBe(false);
+    const valley = host.innerHTML;
+    // The head as the eye reads the fold, whatever the picture's letter.
+    render({ out, outline: SQUARE, direction: 'mountain' });
+    expect(host.innerHTML).not.toBe(valley);
+    // A 3D picture with no arrow to place: none, and no flat one in its stead.
+    render(null);
+    expect(host.querySelector('[data-fold-action]')).toBeNull();
   });
 
   it('draws a compound fold’s pleat: a bolt in the arrow’s pen with its head, alone or beside the arrow', () => {

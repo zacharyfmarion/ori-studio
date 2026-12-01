@@ -32,11 +32,12 @@ import type {
   FoldEngineOp,
   FoldEngineOutcome,
   FoldLandmarks,
+  FoldLayerGrouped,
   FoldModelPoint,
-  FoldScene,
   FoldSectioned,
   FoldSheetLanded,
   FoldSide,
+  FoldStateScene,
   FoldStateSummary,
   FoldStepActed,
   FoldStepFingerprinted,
@@ -58,6 +59,7 @@ export interface FoldWasmEngine {
   analyse(state: number, op: unknown, choices: unknown): unknown;
   action(state: number, op: unknown, choices: unknown): unknown;
   depth_choices(state: number, op: unknown, choices: unknown, at: unknown): unknown;
+  chosen_layer_groups(state: number, op: unknown, choices: unknown): unknown;
   cross_section(state: number, line: unknown, side: unknown): unknown;
   axiom_candidates(state: number, line: unknown): unknown;
   step_summary(state: number): unknown;
@@ -89,11 +91,11 @@ export function requireObject<T>(name: string, value: T): T {
   return value;
 }
 
-function requireChoices(choices: FoldChoices | undefined): FoldChoices | undefined {
+export function requireChoices(choices: FoldChoices | undefined): FoldChoices | undefined {
   return choices === undefined ? undefined : requireObject('choices', choices);
 }
 
-function requirePoint<T extends readonly [number, number]>(name: string, value: T): T {
+export function requirePoint<T extends readonly [number, number]>(name: string, value: T): T {
   if (
     !Array.isArray(value) ||
     value.length !== 2 ||
@@ -104,7 +106,7 @@ function requirePoint<T extends readonly [number, number]>(name: string, value: 
   return value;
 }
 
-function requireSide(value: FoldSide): FoldSide {
+export function requireSide(value: FoldSide): FoldSide {
   if (value !== 'positive' && value !== 'negative') {
     throw invalidInput(`side must be 'positive' or 'negative', got ${String(value)}`);
   }
@@ -139,6 +141,12 @@ export interface FoldEngineCalls {
     at: SheetPoint,
     choices?: FoldChoices
   ): FoldEngineOutcome<FoldDepthChosen>;
+  /**
+   * The layers a precrease along the op's line (within its extent) can only
+   * crease together, each with the creases that join it: its Layers
+   * section's picks. A precrease op only; its seed is not read.
+   */
+  chosenLayerGroups(state: number, op: FoldEngineOp, choices?: FoldChoices): FoldEngineOutcome<FoldLayerGrouped>;
   /** The layers along a model line on one side of it (against its normal as given), with their joins. */
   crossSection(state: number, line: FoldModelLine, side: FoldSide): FoldEngineOutcome<FoldSectioned>;
   /** An axiom line's folds here, for the candidate chooser. */
@@ -147,7 +155,8 @@ export interface FoldEngineCalls {
   stepSummary(state: number): FoldEngineOutcome<FoldStepSummarised>;
   /** The picture of the step that landed `state`; its parent must still be held. */
   stepAction(state: number): FoldEngineOutcome<FoldStepActed>;
-  scene(state: number): FoldScene;
+  /** A flat state's scene, or a 3D state's with its `spatial` block: narrow it before a flat painter reads it. */
+  scene(state: number): FoldStateScene;
   /** Landmarks with provenance and visibility; Divide-line marks are passed in as sheet points. */
   landmarks(state: number, marks: readonly SheetPoint[]): FoldLandmarks;
   /** The face the viewer sees at a model-frame point, and the sheet point there; null off the paper or on a crease. */
@@ -251,6 +260,12 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
       ) as FoldEngineOutcome<FoldDepthChosen>;
     },
 
+    chosenLayerGroups(state, op, choices) {
+      const handle = requireHandle('state', state);
+      requireObject('op', op);
+      return engine.chosen_layer_groups(handle, op, requireChoices(choices)) as FoldEngineOutcome<FoldLayerGrouped>;
+    },
+
     crossSection(state, line, side) {
       const handle = requireHandle('state', state);
       requireObject('line', line);
@@ -276,7 +291,7 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
     },
 
     scene(state) {
-      return engine.scene(requireHandle('state', state)) as FoldScene;
+      return engine.scene(requireHandle('state', state)) as FoldStateScene;
     },
 
     landmarks(state, marks) {

@@ -315,14 +315,19 @@
     "title": "Export Fold Sequence"
   },
   "foldImport": {
+    "batch": {
+      "stopped": "Stopped at {{name}}, file {{number}} of {{total}}."
+    },
     "browse": "or click to browse",
     "browseTouch": "or tap to browse",
     "collapseTitle": "Collapse from CP",
     "drop": "Drop a .cp, .fold, .ori or .orh file",
+    "dropFiles": "Drop .cp, .fold, .ori or .orh files",
     "editFigure": "Edit’s folded figure",
     "editFigureNote": "The crease pattern Edit folded, with the layer order it found",
     "fix": {
-      "searchLonger": "Search longer"
+      "searchLonger": "Search longer",
+      "skipFile": "Skip this file"
     },
     "fromEdit": "From Edit",
     "pickTitle": "Import Crease Pattern",
@@ -358,6 +363,10 @@
         "text": "Edit’s folded figure does not say how every layer lies. Fold it again in Edit, then start from it.",
         "title": "The folded figure is incomplete"
       },
+      "fileTooLarge": {
+        "text": "{{name}} is over 64 MiB, too large to import.",
+        "title": "File too large"
+      },
       "foldedForm": {
         "text": "This FOLD file describes paper already folded. Import the flat crease pattern instead.",
         "title": "A folded form, not a crease pattern"
@@ -378,6 +387,12 @@
         "text": "The layers cannot be stacked without passing through each other, given the pattern’s mountains and valleys.",
         "title": "No layer order fits"
       },
+      "noOrder3d": {
+        "gaveUp": "Working out how the layers stack in 3D took longer than an import is given, so nothing was imported.",
+        "none": "No way was found to stack these layers in 3D without passing through each other, so nothing was imported.",
+        "refused": "Every way of stacking these layers that was found passes paper through paper, so nothing was imported.",
+        "title": "No layer order found"
+      },
       "noProjectCp": {
         "text": "Open or create the source crease pattern in Edit, then try again. The saved Collapse step is unchanged.",
         "title": "Source CP unavailable"
@@ -389,6 +404,10 @@
       "notFlat": {
         "text": "Folded along its mountains and valleys, the pattern does not lie flat.",
         "title": "Does not fold flat"
+      },
+      "notFoldable3d": {
+        "text": "Folded to their angles, the creases don’t make a shape paper can take — for example, they don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.",
+        "title": "Does not fold in 3D"
       },
       "orderOpen": {
         "text": "Edit’s folded figure leaves the layer order open. Fold it to one solution in Edit, then start from it again.",
@@ -446,6 +465,7 @@
     "title": "Import crease pattern",
     "updateTitle": "Update from CP",
     "working": {
+      "batch": "Importing {{name}} ({{number}} of {{total}})…",
       "figure": "Importing Edit’s folded figure…",
       "file": "Importing {{name}}…",
       "projectCp": "Resolving the project crease pattern…",

@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaperScene } from '@treemaker/origami-simulator';
-import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from '../../cp-workspace/folded/folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
 import {
   resetFolded3dRenderModels,
   setFolded3dRenderModel,
@@ -37,7 +37,7 @@ import { useWorkspaceStore } from './store';
 
 const FIXTURES = join(
   dirname(fileURLToPath(import.meta.url)),
-  '../../cp-workspace/folded/__fixtures__'
+  '../../paper3d/__fixtures__'
 );
 const RENDER_MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
   readFileSync(join(FIXTURES, 'hinge_90.rendermodel.json'), 'utf8')

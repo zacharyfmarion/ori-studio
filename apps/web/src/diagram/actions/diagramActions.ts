@@ -165,6 +165,13 @@ export interface DiagramStepActionState {
    */
   facesMissing: boolean;
   /**
+   * A flat fold with an x-ray whose faces were kept before their creases
+   * were (Revision 3, R3-16b B): Refresh keeps them, so its windows draw the
+   * creases of the faces they show, and it is offered while the picture shows
+   * its pattern as it is.
+   */
+  creasesMissing?: boolean;
+  /**
    * A folded step linked before its link kept its sheet's drawn lines, on a
    * pattern with aux lines (`drawnLinesUntracked`): an aux edit since cannot
    * be told, so Refresh is offered while it reads current.
@@ -780,10 +787,11 @@ export function tooManyMarksHint({ lifted, total }: CardMarksGate, t: TFunction)
 /**
  * A picture that shows its pattern as it is but still gains from a capture:
  * a 3D picture's light is not the diagram's, a flat fold has no faces on the
- * paper, or a folded link cannot tell whether its aux lines changed.
+ * paper or an x-rayed one none of their creases, or a folded link cannot tell
+ * whether its aux lines changed.
  */
 function stillBehind(state: DiagramStepActionState): boolean {
-  return state.lightingChanged || state.facesMissing || state.drawnLinesUntracked;
+  return state.lightingChanged || state.facesMissing || state.creasesMissing === true || state.drawnLinesUntracked;
 }
 
 /**

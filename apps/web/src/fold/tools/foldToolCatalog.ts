@@ -64,6 +64,8 @@ export type FoldToolId =
   | 'rotate'
   // The layer order chosen again in the Layer order dialog, with no new crease (`fold/order`).
   | 'adjust-order'
+  // The model collapsed along creases it already has, their letters set (`fold/creaseCollapse`).
+  | 'collapse'
   | FoldSequenceToolId;
 
 /**
@@ -83,11 +85,11 @@ export function isSequenceTool(id: FoldToolId): id is FoldSequenceToolId {
 
 /**
  * The tools held for one step and put down once it is added, the tool they
- * were taken up from back in hand: Rotate, Adjust order, and the sequence
- * tools.
+ * were taken up from back in hand: Rotate, Adjust order, Collapse, and the
+ * sequence tools.
  */
-export function isOneStepTool(id: FoldToolId): id is 'rotate' | 'adjust-order' | FoldSequenceToolId {
-  return id === 'rotate' || id === 'adjust-order' || isSequenceTool(id);
+export function isOneStepTool(id: FoldToolId): id is 'rotate' | 'adjust-order' | 'collapse' | FoldSequenceToolId {
+  return id === 'rotate' || id === 'adjust-order' || id === 'collapse' || isSequenceTool(id);
 }
 
 /** The compound folds along a located line that are tools of their own, beside inside reverse. */
@@ -272,6 +274,8 @@ export const FOLD_TOOL_SHORTCUTS: Readonly<Partial<Record<FoldToolId, FoldShortc
   rotate: 'fold.rotate',
   // Adjust order, on Shift+T beside Turn over: the other model step that folds nothing.
   'adjust-order': 'fold.toolAdjustOrder',
+  // Collapse, on Shift+D beside Precrease (D): the precreases folded together.
+  collapse: 'fold.toolCollapse',
   // The sequence tools, on Shift+E and Shift+R.
   'unfold-to': 'fold.toolUnfoldTo',
   repeat: 'fold.toolRepeat',
@@ -303,6 +307,40 @@ export function foldReadOnlyReason(t: TFunction, reason: FoldReadOnlyReason): st
     case 'locked':
       return t('tools:fold.readOnly.locked', 'This step is from a newer Ori Studio, so nothing can be folded from it.');
   }
+}
+
+/**
+ * The tools that work on a 3D state (`implementation-plans/fold-3d-folds.md`,
+ * D6): Valley, Mountain, Precrease, the Divide line, Rotate and Unfold to
+ * step. Every other tool needs flat paper for now: the compound folds, Adjust
+ * order, Collapse and Repeat. The line modes and Turn over are not tools, and
+ * work on a 3D state too.
+ */
+const FOLD_PLACED_TOOLS: ReadonlySet<FoldToolId> = new Set<FoldToolId>([
+  'valley',
+  'mountain',
+  'precrease',
+  'divide-line',
+  'rotate',
+  'unfold-to',
+]);
+
+export function worksOnPlacedState(id: FoldToolId): boolean {
+  return FOLD_PLACED_TOOLS.has(id);
+}
+
+/** Why a tool cannot be used on a 3D state: the words the rail, a key and the Fold menu say it in. */
+export function foldPlacedToolReason(t: TFunction): string {
+  return t('tools:fold.placed.unavailable', 'Needs flat paper. Fold or unfold every flap until the model lies flat.');
+}
+
+/**
+ * Why `id` cannot be taken in hand on the state on screen, for being 3D (D6);
+ * null while it can. What `selectTool` and the rail both ask, so a key to a
+ * greyed tool does nothing and says why.
+ */
+export function foldToolPlacedBlock(t: TFunction, id: FoldToolId, placed: boolean): string | null {
+  return placed && !worksOnPlacedState(id) ? foldPlacedToolReason(t) : null;
 }
 
 export function foldToolLabel(t: TFunction, id: FoldToolId): string {
@@ -345,6 +383,8 @@ export function foldToolLabel(t: TFunction, id: FoldToolId): string {
     // By its step's name, so the tool and the step it adds are named alike.
     case 'adjust-order':
       return t('panels:fold.words.adjustOrder', 'Adjust order');
+    case 'collapse':
+      return t('panels:fold.words.collapse', 'Collapse');
     // The sequence tools by their steps' names, so a tool and the step it adds are named alike.
     case 'unfold-to':
       return t('panels:fold.return.label', 'Unfold to step');
@@ -398,6 +438,8 @@ export function foldToolDescription(t: TFunction, id: FoldToolId): string {
       );
     case 'adjust-order':
       return t('tools:fold.tool.adjustOrderHelp', 'Change which layers lie in front, with no new crease.');
+    case 'collapse':
+      return t('tools:fold.tool.collapseHelp', 'Fold the model along creases it already has: set each to valley, mountain or open.');
     case 'unfold-to':
       return t(
         'tools:fold.tool.unfoldToHelp',

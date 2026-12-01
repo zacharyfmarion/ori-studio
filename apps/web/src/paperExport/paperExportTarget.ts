@@ -22,7 +22,7 @@ import type { PaperExportMark, PaperExportMarks } from '../lib/paperExportSettin
 import type { FoldedObjUnavailableReason } from '../lib/foldedExport';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import type { ConnectedSpread } from '@oristudio/layer-spread';
-import type { FoldedFigureCamera } from '../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../paper3d/folded3dCamera';
 import type { SpatialSpread } from '../cp-workspace/folded/foldedFigureSpread';
 import type { ConnectedSpreadView } from '../layer-spread/view';
 
