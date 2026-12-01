@@ -141,10 +141,10 @@ function field(sheet: PropertySheet, id: string): PropertyField {
   return found;
 }
 
-/** A field's value; every kind but the stepper, which has a readout, has one. */
+/** A field's value; every kind but the stepper and the action row, which have readouts, has one. */
 function valueOf(sheet: PropertySheet, id: string): unknown {
   const found = field(sheet, id);
-  if (found.kind === 'stepper') throw new Error(`${id} is a stepper`);
+  if (found.kind === 'stepper' || found.kind === 'action') throw new Error(`${id} has a readout`);
   return found.value;
 }
 
