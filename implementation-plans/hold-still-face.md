@@ -318,11 +318,24 @@ drawn (checked on all 10 faces of the strip and 7 of the kabuto).
 - [x] i18n in all 8 locales (`i18n:extract`, `i18n:stamp`, `i18n:check`)
 - [x] Rust: fmt, clippy -D warnings and tests on every touched crate (1,934
   passed), `check:desktop` (lane A1)
-- [ ] Web: lint, typecheck, the full unit suite, `build:web`, the diagram
-  corpus
-- [ ] Browser: the dialog pin and Edit's row on the strip (done before the
-  last merges), the Diagram and export paths
-- [ ] One review and one fix
+- [x] Web: lint, typecheck, the full unit suite (1,484 files), `build:web`
+  and the prerender, i18n:check; the diagram corpus: 0 of 420 steps changed
+- [x] Browser: the default (the strip folds upright), the dialog pin
+  (preview, pick, undo, redo, Apply) and Edit's row (pick, reset, ⌘Z) on the
+  strip. The Diagram and export paths are covered by real-kernel wasm tests
+  and the corpus, not by a browser pass.
+- [x] One review (three readers by area) and one fix: a no-op pick records
+  nothing; an undo mid-pick stops the sheet's other figures; the canvas pick
+  stays armed until a face is held and says why not; the check scripts; the
+  corpus harness runs on an older checkout; a Diagram Refresh refuses a move
+  whose kept order has no record.
+- [ ] **Open, needs Zach:** an Edit re-hold of a recordless figure whose fold
+  has more than one order lands the kept order without a record when the
+  layer-order engine cannot make one (offline, timed out, over budget). The
+  canvas shows the right order, but a later reopen, Refold or Another
+  solution folds the new face's own order. Refusing the pick instead (as the
+  Diagram now does) would make the engine a hard dependency of every such
+  pick.
 - [ ] Draft PR to `main`
 
 Follow-ups, not in this change: share links carrying the spot; Fold's
