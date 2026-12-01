@@ -24,6 +24,7 @@ import {
   HOLDS,
   INIT,
   PIN,
+  carried,
   dispatch,
   effectsOf,
   holdSpot as spot,
@@ -34,7 +35,7 @@ import {
   play,
   type Played,
 } from './layerOrderModel.fixtures';
-import { canTravel, initLayerOrderDialog } from './layerOrderReducer';
+import { canTravel, currentStepBy, initLayerOrderDialog } from './layerOrderReducer';
 import { listControls } from './layerOrderSelectors';
 import type { LayerOrderDialogInit, LayerOrderDialogState } from './layerOrderState';
 
@@ -453,5 +454,55 @@ describe('a pin the host asks for pressed (`LayerOrderHeld.armed`, P2)', () => {
   it('opens let go for a host that does not ask', () => {
     expect(withPin().state.hold).toMatchObject({ armed: false, armOnOpen: false });
     expect(holdControls(withPin().state)).toEqual({ armed: false, enabled: true });
+  });
+});
+
+describe('an open or a restore answered after a pick, which empties the history', () => {
+  /** A record whose restore ran out of time: Keep trying restores it again on the open session. */
+  const RAN_OUT = openFactsOf({
+    holds: HOLDS,
+    restore: {
+      outcome: { kind: 'timed_out', limit: 'deadline', nodes: 100 },
+      carried: [carried({ index: 0, subject: 2, object: 0, constraint: [2, 0, 1] })],
+    },
+  });
+  const RESTORED = openFactsOf({ holds: HOLDS, constraints: [[2, 0, 1]], restore: { outcome: { kind: 'applied' }, carried: [] } });
+  const applied = (state: LayerOrderDialogState) => lastOf(dispatch(state, { type: 'apply', at: 5_000 }).effects, 'apply');
+
+  it('Keep trying puts the hold back on the face the dialog opened holding, at the host’s look; the pin stays pressed', () => {
+    const start = opened(RAN_OUT, { ...PIN, hasRecord: true }).state;
+    expect(start.settle.kind).toBe('timed_out');
+    const held = dispatch(armed(start), { type: 'face_picked', face: 1, origin: 'pattern' }).state;
+    expect(held.hold?.held).toEqual({ face: 1, spot: spot(1) });
+    expect(held.view).toMatchObject({ side: 'back', turnDeg: 240 });
+    // Pressed again before Keep trying: the restore's answer leaves it pressed.
+    const again = dispatch(armed(held), { type: 'keep_trying' });
+    const restored = dispatch(again.state, { type: 'opened', request: lastOf(again.effects, 'open').request, facts: RESTORED });
+    const { state } = restored;
+    expect(state.rows.committed.map((row) => row.constraint)).toEqual([[2, 0, 1]]);
+    expect(listControls(state).undo).toBe(false);
+    expect(state.hold).toMatchObject({ armed: true, preview: null, held: { face: 0, spot: null } });
+    expect(state.view).toEqual(start.view);
+    expect(seenSide(state)).toBe('front');
+    // The stepper starts again on the host's side, and Apply hands on no face.
+    expect(lastOf(restored.effects, 'solutions_restart').by).toEqual(currentStepBy(start));
+    expect(heldMoveOf(state)).toBeNull();
+    expect(applied(state)).toEqual({ type: 'apply', result: { kind: 'no_change' }, turnDeg: null });
+  });
+
+  it('Try again after a lost engine puts it back too: an untouched Apply writes nothing (D16)', () => {
+    const start = withPin().state;
+    const held = dispatch(armed(start), { type: 'face_picked', face: 3, origin: 'pattern' }).state;
+    expect(heldMoveOf(held)).not.toBeNull();
+    const lost = dispatch(held, { type: 'engine_lost' }).state;
+    const retried = play(lost, { type: 'retry_open' });
+    const reopened = play(retried, {
+      type: 'opened',
+      request: lastOf(retried.effects, 'open').request,
+      facts: openFactsOf({ holds: HOLDS }),
+    }).state;
+    expect(reopened.hold).toMatchObject({ armed: false, held: { face: 0, spot: null } });
+    expect(reopened.view).toEqual(start.view);
+    expect(applied(reopened)).toEqual({ type: 'apply', result: { kind: 'no_change' }, turnDeg: null });
   });
 });

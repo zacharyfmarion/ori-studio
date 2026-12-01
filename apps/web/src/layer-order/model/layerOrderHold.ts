@@ -199,6 +199,25 @@ export function armedAsOpened(state: LayerOrderDialogState): LayerOrderDialogSta
 }
 
 /**
+ * An open or a restore answered (`opened`, Try again and Keep trying
+ * included): the rows are put back as it answered and the undo history is
+ * emptied, so a hold the pin moved goes back with them to the face the
+ * dialog opened holding, and the view to the host's side and turn. Kept, it
+ * would be a pick Apply still writes and undo can no longer take back (D3).
+ * The pin stays pressed or let go as it was. A first open holds the face it
+ * opened holding, and is unchanged.
+ */
+export function heldPutBack(state: LayerOrderDialogState): LayerOrderDialogState {
+  const { hold } = state;
+  if (!hold || sameHeld(hold.held, hold.opened)) return state;
+  return {
+    ...state,
+    hold: { ...hold, held: hold.opened, preview: null },
+    view: { ...state.view, side: state.hostTurn.side, turnDeg: state.hostTurn.deg },
+  };
+}
+
+/**
  * A crease pattern face pointed at while the pin is armed: the folded pane
  * previews the figure held by it, when it has a pose (D3). None else.
  */

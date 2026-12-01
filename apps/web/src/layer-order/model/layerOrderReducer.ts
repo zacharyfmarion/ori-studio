@@ -83,6 +83,7 @@ import {
   armedAsOpened,
   armedHold,
   heldMoveOf,
+  heldPutBack,
   heldViewOf,
   holdPoseOf,
   previewedHold,
@@ -688,7 +689,8 @@ function opened(
   const generation = state.solutions.generation + 1;
 
   const next: LayerOrderDialogState = {
-    ...state,
+    // The history goes, so a hold the pin moved goes back with it, at the host's look.
+    ...heldPutBack(state),
     nextRowId,
     phase: { kind: 'open' },
     figure: {
