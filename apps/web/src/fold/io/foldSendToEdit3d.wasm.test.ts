@@ -5,10 +5,13 @@ import {
   placedSentOrder,
   sentLineIds,
 } from '../../cp-workspace/folded/openSentFoldedFigure';
-import type {
-  OristudioCpDocumentSnapshot,
-  OristudioCpFold3dFoldResult,
-  OristudioCpLineSegment,
+import {
+  FOLDED_3D_CELL_ATTR_STRIDE,
+  FOLDED_3D_FACE_ATTR_STRIDE,
+  type OristudioCpDocumentSnapshot,
+  type OristudioCpFold3dFoldResult,
+  type OristudioCpFolded3dRenderModel,
+  type OristudioCpLineSegment,
 } from '../../engine/oristudioCpTypes';
 import { initCpWasm } from '../../engine/oristudioCpTestSupport';
 import {
@@ -21,6 +24,7 @@ import {
   load_fold,
 } from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
 import { foldMagnitudeToDegrees } from '../../lib/foldAngle';
+import { cellStack, planeFrame } from '../../paper3d/folded3dModelReader';
 import type { FoldPaper, FoldPlainOp } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineIoCalls } from '../engine/foldEngineIoCalls';
@@ -97,6 +101,51 @@ function box(segments: readonly OristudioCpLineSegment[]) {
   const xs = segments.flatMap((s) => [s.a.x, s.b.x]);
   const ys = segments.flatMap((s) => [s.a.y, s.b.y]);
   return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+}
+
+/**
+ * The cells of a figure that do not lie on every face they stack: each
+ * cell's vertex average, in its plane's frame, outside a face of its stack by
+ * more than `1e-6` of the span. A cell lifted through the wrong placement
+ * stacks the order on paper drawn somewhere else.
+ */
+function cellsOffTheirFaces(render: OristudioCpFolded3dRenderModel): string[] {
+  const tolerance = 1e-6 * render.span;
+  const onPlane = (plane: number, points: ArrayLike<number>, start: number, length: number): [number, number][] => {
+    const { origin, u, v } = planeFrame(render, plane);
+    return Array.from({ length }, (_, i) => {
+      const d = [0, 1, 2].map((k) => (points[(start + i) * 3 + k] ?? 0) - origin[k]!);
+      return [d[0]! * u[0] + d[1]! * u[1] + d[2]! * u[2], d[0]! * v[0] + d[1]! * v[1] + d[2]! * v[2]];
+    });
+  };
+  const within = (ring: [number, number][], [x, y]: [number, number]): boolean => {
+    let odd = false;
+    let near = false;
+    ring.forEach(([ax, ay], i) => {
+      const [bx, by] = ring[(i + 1) % ring.length]!;
+      if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) odd = !odd;
+      const length = (bx - ax) ** 2 + (by - ay) ** 2;
+      const t = length > 0 ? Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length)) : 0;
+      if (Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) <= tolerance) near = true;
+    });
+    return odd || near;
+  };
+  const off: string[] = [];
+  for (let cell = 0; cell < render.cell_count; cell += 1) {
+    const attr = cell * FOLDED_3D_CELL_ATTR_STRIDE;
+    const plane = render.cell_attr[attr]!;
+    const ring = onPlane(plane, render.cell_points, render.cell_attr[attr + 1]!, render.cell_attr[attr + 2]!);
+    const at: [number, number] = [
+      ring.reduce((sum, p) => sum + p[0], 0) / ring.length,
+      ring.reduce((sum, p) => sum + p[1], 0) / ring.length,
+    ];
+    for (const face of cellStack(render, cell)) {
+      const base = face * FOLDED_3D_FACE_ATTR_STRIDE;
+      const faceRing = onPlane(plane, render.ring_points, render.face_attr[base + 1]!, render.face_attr[base + 2]!);
+      if (render.face_attr[base] !== plane || !within(faceRing, at)) off.push(`cell ${cell} off face ${face}`);
+    }
+  }
+  return off;
 }
 
 /** Degrees of every crease the text holds short of flat. */
@@ -223,6 +272,8 @@ describe.skipIf(!available)('Send to Edit of a 3D state, Fold to Edit, over both
       expect(given.snapshot.verdict).toEqual({ verdict: 'folded' });
       expect(given.render.undetermined_cells).toBe(0);
       expect(given.render.cell_count).toBeGreaterThanOrEqual(order.cells!.length);
+      // Each cell drawn where its paper is: on every face it stacks.
+      expect(cellsOffTheirFaces(given.render)).toEqual([]);
       expect(JSON.parse(given.snapshot.given_order ?? 'null')).toEqual(order);
       // Edit's own cells of the same send: no layer order.
       const { cells: _cells, ...bare } = order;
