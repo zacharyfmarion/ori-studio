@@ -38,7 +38,8 @@
 //! (`spatial_send_order`), every face named by a witness, for Edit's 3D figure
 //! to draw rather than search for. The FOLD export's root is the same
 //! spelling when its path ends on a 3D state, so Edit opens the file as it
-//! opens the send.
+//! opens the send, but for its marks, which the export writes whole for a
+//! flat state too.
 //!
 //! Lossless means lossless for everything the kernel can hold — segments,
 //! colours, hints — through the kernel's own FOLD writer and reader. Ids,
