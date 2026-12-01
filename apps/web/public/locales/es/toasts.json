@@ -31,6 +31,7 @@
       "needsPose": "Un paso plegado a medias en el simulador se captura en Pose: ábrelo con Ajustar pose.",
       "noLayerOrder": "No se pudieron ordenar sus capas, así que el paso muestra el papel plegado en transparencia.",
       "noPattern": "Primero abre un patrón de pliegues en Editar.",
+      "orderNotKept": "No se pudo mantener el orden de capas de este paso en la cara que su hoja fija ahora, así que el paso no cambió.",
       "readOnly": "Este diagrama se creó con una versión más reciente de Ori Studio y se abre en modo de solo lectura.",
       "refused": "Este patrón no se puede plegar",
       "spreadFailed": "No se pudieron separar sus capas con Predeterminado, así que el paso las muestra sin separar. Prueba con Afín o Profundidad.",

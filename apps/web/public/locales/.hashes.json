@@ -6905,7 +6905,12 @@
     "panels:foldedFigureActions.holdStill": "680d9bd4dd8d",
     "panels:foldedFigureActions.holdStillNoFigure": "865064b615ed",
     "dialogs:layerOrder.hold.pin": "680d9bd4dd8d",
-    "dialogs:layerOrder.hold.tip": "c33fe504e6c7"
+    "dialogs:layerOrder.hold.tip": "c33fe504e6c7",
+    "panels:foldedFigureActions.holdStillGone": "0ec28ffcd5d6",
+    "panels:foldedFigureActions.holdStillNotDrawn": "33fdac4b93ec",
+    "panels:foldedFigureActions.holdStillNotFlat": "d5bf3bfb14b6",
+    "panels:foldedFigureActions.holdStillNotReady": "5d4d22729b4f",
+    "toasts:diagram.capture.orderNotKept": "17d7312ba7f3"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -13813,7 +13818,12 @@
     "panels:foldedFigureActions.holdStill": "680d9bd4dd8d",
     "panels:foldedFigureActions.holdStillNoFigure": "865064b615ed",
     "dialogs:layerOrder.hold.pin": "680d9bd4dd8d",
-    "dialogs:layerOrder.hold.tip": "c33fe504e6c7"
+    "dialogs:layerOrder.hold.tip": "c33fe504e6c7",
+    "panels:foldedFigureActions.holdStillGone": "0ec28ffcd5d6",
+    "panels:foldedFigureActions.holdStillNotDrawn": "33fdac4b93ec",
+    "panels:foldedFigureActions.holdStillNotFlat": "d5bf3bfb14b6",
+    "panels:foldedFigureActions.holdStillNotReady": "5d4d22729b4f",
+    "toasts:diagram.capture.orderNotKept": "17d7312ba7f3"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -20723,7 +20733,12 @@
     "panels:foldedFigureActions.holdStill": "680d9bd4dd8d",
     "panels:foldedFigureActions.holdStillNoFigure": "865064b615ed",
     "dialogs:layerOrder.hold.pin": "680d9bd4dd8d",
-    "dialogs:layerOrder.hold.tip": "c33fe504e6c7"
+    "dialogs:layerOrder.hold.tip": "c33fe504e6c7",
+    "panels:foldedFigureActions.holdStillGone": "0ec28ffcd5d6",
+    "panels:foldedFigureActions.holdStillNotDrawn": "33fdac4b93ec",
+    "panels:foldedFigureActions.holdStillNotFlat": "d5bf3bfb14b6",
+    "panels:foldedFigureActions.holdStillNotReady": "5d4d22729b4f",
+    "toasts:diagram.capture.orderNotKept": "17d7312ba7f3"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27219,7 +27234,12 @@
     "panels:foldedFigureActions.holdStill": "680d9bd4dd8d",
     "panels:foldedFigureActions.holdStillNoFigure": "865064b615ed",
     "dialogs:layerOrder.hold.pin": "680d9bd4dd8d",
-    "dialogs:layerOrder.hold.tip": "c33fe504e6c7"
+    "dialogs:layerOrder.hold.tip": "c33fe504e6c7",
+    "panels:foldedFigureActions.holdStillGone": "0ec28ffcd5d6",
+    "panels:foldedFigureActions.holdStillNotDrawn": "33fdac4b93ec",
+    "panels:foldedFigureActions.holdStillNotFlat": "d5bf3bfb14b6",
+    "panels:foldedFigureActions.holdStillNotReady": "5d4d22729b4f",
+    "toasts:diagram.capture.orderNotKept": "17d7312ba7f3"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -33715,7 +33735,12 @@
     "panels:foldedFigureActions.holdStill": "680d9bd4dd8d",
     "panels:foldedFigureActions.holdStillNoFigure": "865064b615ed",
     "dialogs:layerOrder.hold.pin": "680d9bd4dd8d",
-    "dialogs:layerOrder.hold.tip": "c33fe504e6c7"
+    "dialogs:layerOrder.hold.tip": "c33fe504e6c7",
+    "panels:foldedFigureActions.holdStillGone": "0ec28ffcd5d6",
+    "panels:foldedFigureActions.holdStillNotDrawn": "33fdac4b93ec",
+    "panels:foldedFigureActions.holdStillNotFlat": "d5bf3bfb14b6",
+    "panels:foldedFigureActions.holdStillNotReady": "5d4d22729b4f",
+    "toasts:diagram.capture.orderNotKept": "17d7312ba7f3"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -40623,7 +40648,12 @@
     "panels:foldedFigureActions.holdStill": "680d9bd4dd8d",
     "panels:foldedFigureActions.holdStillNoFigure": "865064b615ed",
     "dialogs:layerOrder.hold.pin": "680d9bd4dd8d",
-    "dialogs:layerOrder.hold.tip": "c33fe504e6c7"
+    "dialogs:layerOrder.hold.tip": "c33fe504e6c7",
+    "panels:foldedFigureActions.holdStillGone": "0ec28ffcd5d6",
+    "panels:foldedFigureActions.holdStillNotDrawn": "33fdac4b93ec",
+    "panels:foldedFigureActions.holdStillNotFlat": "d5bf3bfb14b6",
+    "panels:foldedFigureActions.holdStillNotReady": "5d4d22729b4f",
+    "toasts:diagram.capture.orderNotKept": "17d7312ba7f3"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -47531,7 +47561,12 @@
     "panels:foldedFigureActions.holdStill": "680d9bd4dd8d",
     "panels:foldedFigureActions.holdStillNoFigure": "865064b615ed",
     "dialogs:layerOrder.hold.pin": "680d9bd4dd8d",
-    "dialogs:layerOrder.hold.tip": "c33fe504e6c7"
+    "dialogs:layerOrder.hold.tip": "c33fe504e6c7",
+    "panels:foldedFigureActions.holdStillGone": "0ec28ffcd5d6",
+    "panels:foldedFigureActions.holdStillNotDrawn": "33fdac4b93ec",
+    "panels:foldedFigureActions.holdStillNotFlat": "d5bf3bfb14b6",
+    "panels:foldedFigureActions.holdStillNotReady": "5d4d22729b4f",
+    "toasts:diagram.capture.orderNotKept": "17d7312ba7f3"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -54027,6 +54062,11 @@
     "panels:foldedFigureActions.holdStill": "680d9bd4dd8d",
     "panels:foldedFigureActions.holdStillNoFigure": "865064b615ed",
     "dialogs:layerOrder.hold.pin": "680d9bd4dd8d",
-    "dialogs:layerOrder.hold.tip": "c33fe504e6c7"
+    "dialogs:layerOrder.hold.tip": "c33fe504e6c7",
+    "panels:foldedFigureActions.holdStillGone": "0ec28ffcd5d6",
+    "panels:foldedFigureActions.holdStillNotDrawn": "33fdac4b93ec",
+    "panels:foldedFigureActions.holdStillNotFlat": "d5bf3bfb14b6",
+    "panels:foldedFigureActions.holdStillNotReady": "5d4d22729b4f",
+    "toasts:diagram.capture.orderNotKept": "17d7312ba7f3"
   }
 }

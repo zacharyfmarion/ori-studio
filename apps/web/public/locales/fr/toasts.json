@@ -31,6 +31,7 @@
       "needsPose": "Une étape pliée en partie dans le simulateur se capture dans Pose : ouvrez-la avec Ajuster la pose.",
       "noLayerOrder": "Ses couches n’ont pas pu être ordonnées\u00a0: l’étape montre le papier plié en transparence.",
       "noPattern": "Ouvrez d’abord un patron de plis dans Édition.",
+      "orderNotKept": "L’ordre des couches de cette étape n’a pas pu être conservé sur la face que sa feuille immobilise désormais, l’étape n’a donc pas été modifiée.",
       "readOnly": "Ce diagramme a été créé avec une version plus récente d’Ori Studio et s’ouvre en lecture seule.",
       "refused": "Ce patron ne se plie pas",
       "spreadFailed": "Ses couches n’ont pas pu être écartées avec Par défaut, l’étape les montre donc sans écart. Essayez plutôt Affine ou Profondeur.",

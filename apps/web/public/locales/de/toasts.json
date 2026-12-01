@@ -30,6 +30,7 @@
       "needsPose": "Ein im Simulator teilweise gefalteter Schritt wird in „Pose“ aufgenommen: öffne ihn mit „Pose anpassen“.",
       "noLayerOrder": "Seine Lagen ließen sich nicht ordnen, daher zeigt der Schritt das gefaltete Papier durchsichtig.",
       "noPattern": "Öffne zuerst ein Faltmuster in Bearbeiten.",
+      "orderNotKept": "Die Lagenreihenfolge dieses Schritts ließ sich auf der Fläche, die sein Blatt jetzt festhält, nicht beibehalten, daher wurde der Schritt nicht geändert.",
       "readOnly": "Dieses Diagramm wurde mit einem neueren Ori Studio erstellt und wird schreibgeschützt geöffnet.",
       "refused": "Dieses Muster lässt sich nicht falten",
       "spreadFailed": "Seine Lagen ließen sich mit „Standard“ nicht auffächern, daher zeigt der Schritt sie unaufgefächert. Versuche stattdessen „Affin“ oder „Tiefe“.",
