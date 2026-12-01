@@ -440,8 +440,23 @@ drawn (checked on all 10 faces of the strip and 7 of the kabuto).
   (P8–P11); over the 484 cpoogle designs, every one of the 369 that open
   re-based whole, landed exactly and offered the pin
 - [x] Translations for the 8 new strings in all 8 locales
-- [ ] Translations; wasm builds; checks; diagram corpus; browser pass of both
-  pins; one review and one fix
+- [x] Fold wasm rebuilt; web lint, tsc, i18n:check and the whole unit suite
+  (1,490 files, 19,073 tests); Rust fmt, clippy and tests on the two Fold
+  crates (lane F); diagram corpus: 0 of 420 steps changed. `build:web` not
+  re-run this round (CI builds it).
+- [x] Browser, on the kabuto: the Diagram row's Pick opens the dialog with
+  the pin pressed, a face across the paper previews and holds, Apply
+  re-holds that step alone (Edit's sheet untouched), ⌘Z/⇧⌘Z, Reset from 90°
+  back to Edit's face at 0° and Front with its order kept; Fold's import
+  into an empty sequence offers the pin and lands held by the face picked,
+  `heldAt` stored. Not tried in the browser: a sequence started from the
+  back, and the step's Review… way in (both covered by tests).
+- [x] One review (three readers by area; Fold had no findings) and one fix:
+  the pin is let go wherever no pane bar draws it (full screen); an open or
+  restore answered after a pick puts the hold back with the rest of the
+  dialog; an enlarged step's first link holds its run's own face; the Held
+  face row hides in Perspective; Edit's two paths and the Diagram refuse a
+  re-hold that lands another face than the dialog held.
 
 Follow-ups, not in this change: share links carrying the spot; Fold's
 "Update available" notice does not yet react to a new pick (Update from CP
