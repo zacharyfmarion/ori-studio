@@ -184,6 +184,8 @@ export async function foldAppliedOrder(
 /** Where the dialog's Hold still pin moved a fold's hold: a spot inside the face picked, in the crease pattern's coordinates. */
 export interface AppliedHold {
   readonly spot: Point;
+  /** The face picked, as the kernel numbers the applied source's faces (from 1): the face the spot must hold. */
+  readonly startingFaceId: number;
 }
 
 /** An applied order whose creases the kernel could not hold by the spot picked: nothing was folded. */
@@ -204,8 +206,10 @@ const UNHELD: AppliedOrderUnheld = Object.freeze({ kind: 'unheld' });
  * The order on screen is kept (D6). Its record goes through `frame` as it
  * came: a record names faces by points on the paper and pairs by FOLD's
  * paper-relative signs, so it reads the same from any face. `unheld` when
- * the runtime cannot hold a source anew or the kernel traces no faces under
- * the spot: nothing was folded.
+ * the runtime cannot hold a source anew, the kernel traces no faces under
+ * the spot, or it holds the spot by another face than `held.startingFaceId`
+ * (a sliver whose middle lies within the kernel's tolerance of an edge
+ * resolves to a neighbour): nothing was folded.
  */
 export async function foldAppliedOrderHeldAt(
   runtime: CpFoldRuntime,
@@ -215,7 +219,8 @@ export async function foldAppliedOrderHeldAt(
   held: AppliedHold
 ): Promise<AppliedOrderShown | AppliedOrderUnheld> {
   const pinned = await runtime.holdSourceAt?.(kernelFoldSourceOf(applied.source), held.spot);
-  if (!pinned) return UNHELD;
+  // Only the face the dialog held and showed, never one beside it.
+  if (!pinned || pinned.source.starting_face_id !== held.startingFaceId) return UNHELD;
   return foldAppliedOrder(
     runtime,
     {

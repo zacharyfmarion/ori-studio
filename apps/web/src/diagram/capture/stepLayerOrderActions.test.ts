@@ -354,12 +354,12 @@ describe('the Hold still pin on a step', () => {
         }),
       },
     });
-  /** The kernel's re-hold: the same creases from face 2, their digest recomputed; across the paper unless said. */
-  const rehold = (otherSide = true) =>
+  /** The kernel's re-hold: the same creases from `face` (2, the one picked), their digest recomputed; across the paper unless said. */
+  const rehold = (otherSide = true, face = 2) =>
     vi.fn(
       async (source: OristudioCpFoldSource, spot: Point | null): Promise<OristudioCpHeldSource | null> => ({
-        source: { ...source, starting_face_id: 2, digest: 'reheld-digest' },
-        held: { starting_face_id: 2, point: spot ?? { x: 0, y: 0 }, found: 'spot', ring: [] },
+        source: { ...source, starting_face_id: face, digest: 'reheld-digest' },
+        held: { starting_face_id: face, point: spot ?? { x: 0, y: 0 }, found: 'spot', ring: [] },
         other_side: otherSide,
       })
     );
@@ -461,6 +461,8 @@ describe('the Hold still pin on a step', () => {
   it.each([
     ['the kernel traces no face there', { holdSourceAt: vi.fn(async () => null) }],
     ['the runtime cannot hold a source anew', {}],
+    // A sliver whose middle lies within the kernel's tolerance of an edge: the spot resolves to its neighbour.
+    ['the kernel holds the spot by another face than the one the dialog held', { holdSourceAt: rehold(true, 3) }],
   ])('writes nothing and says why when %s', async (_case, overrides) => {
     bindings.runtime = fakeCaptureRuntime(overrides);
     const stepId = await flatStep();

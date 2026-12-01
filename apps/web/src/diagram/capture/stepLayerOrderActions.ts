@@ -343,13 +343,14 @@ export type HeldApply = Extract<LayerOrderDialogOutcome, { readonly held: LayerO
  * for this step alone, as its own hold (`pick`) — its sheet's spot, Edit's
  * figures and the sheet's other steps never change. One capture, one undo
  * step ("Change layer order"): the dialog's source held by the face under
- * the spot, its order kept as it was on screen and its record saved, the
- * picture drawn from the front at the dialog's turn (its pose started over,
- * D5). From the Step pane, or from Pose, which ends its preview first and
- * refolds on the new hold once it lands: either way a capture outside Pose,
- * as Refresh is, so a step already capturing answers as a Refresh does.
- * Onto the step and pattern the dialog opened on, or not at all. Counted
- * once it lands (P7). Whether it captured.
+ * the spot — the face the dialog held, or nothing is written — its order
+ * kept as it was on screen and its record saved, the picture drawn from the
+ * front at the dialog's turn (its pose started over, D5). From the Step
+ * pane, or from Pose, which ends its preview first and refolds on the new
+ * hold once it lands: either way a capture outside Pose, as Refresh is, so
+ * a step already capturing answers as a Refresh does. Onto the step and
+ * pattern the dialog opened on, or not at all. Counted once it lands (P7).
+ * Whether it captured.
  */
 export async function applyHeldToStep(
   stepId: string,
@@ -368,7 +369,8 @@ export async function applyHeldToStep(
     kind: 'diagram-capture',
     label: APPLY_LAYER_ORDER_LABEL,
     hold: { follow: 'pick', spot: held.spot },
-    layerOrderApplied: { applied, frame: opening.frame, held: { spot: held.spot } },
+    // Folded from the face the dialog held, and only that face: never a neighbour the kernel resolves the spot to.
+    layerOrderApplied: { applied, frame: opening.frame, held: { spot: held.spot, startingFaceId: held.startingFaceId } },
   });
   sayCaptureOutcome(outcome);
   if (outcome.status === 'captured' && outcome.changed) {

@@ -5297,7 +5297,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // moved pin, held by the face picked through the kernel (its digest
         // recomputed), the order on screen kept (D6), front up (D5).
         const pinned = pin ? await holdOristudioCpFoldSourceAt(kernelFoldSourceOf(applied.source), pin.spot) : null;
-        if (pin && !pinned) return restorePreviousFigure(figure, notApplied());
+        // No faces under the spot, or another face than the one the dialog held (a sliver's neighbour): nothing changes.
+        if (pin && (!pinned || pinned.source.starting_face_id !== pin.startingFaceId)) {
+          return restorePreviousFigure(figure, notApplied());
+        }
         const source = pinned ? pinned.source : kernelFoldSourceOf(applied.source);
         const relations = pin && pinned ? relationsHeldBy(pin.relations, pinned.other_side) : applied.relations;
         const foldModel: OristudioCpFoldedFigureModel = pinned ? { ...model, state: 'Front0' } : model;

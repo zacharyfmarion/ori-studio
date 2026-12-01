@@ -254,7 +254,7 @@ describe.skipIf(!available)('a Diagram step held by its sheet’s face, with the
             kind: 'applied',
             applied: { record: saved.record, relations: shown, source: opened.source },
             frame: opened.frame,
-            held: { spot },
+            held: { spot, startingFaceId: 2 },
           },
         }
       );

@@ -671,6 +671,28 @@ describe('the Layer order dialog’s moved pin', () => {
     expect(analytics.held).toHaveBeenCalledWith({ via: 'dialog_edit_figure', side_changed: true });
   });
 
+  it('refuses an Apply whose spot the kernel holds by another face than the one the dialog held: nothing changes', async () => {
+    seed(figure('generated-1', 3));
+    const before = figureOf('generated-1');
+    const relations = Uint32Array.of(0, 1, 2, 3);
+    const applied = { record: twoConstraintRecord(), relations, source: layerOrderSourceOf(source(1), snapshot().model) };
+    // The kernel holds this spot by face 2; the dialog held face 1 there, as a sliver beside an edge can come out.
+    const spot = { x: 10 / 3, y: 2 };
+    const landed = await foldedFigureGesture.run('verb', 'Set layer order', () =>
+      state().applyOristudioCpFigureLayerOrder('generated-1', applied, markFoldPress(state()), {
+        held: { spot, startingFaceId: 1, sideChanged: false, relations, turnDeg: 90 },
+      })
+    );
+    expect(landed).toBe(false);
+    expect(named('holdSourceAt')).toHaveLength(1);
+    expect(named('foldWithOrder')).toEqual([]);
+    expect(figureOf('generated-1')).toEqual(before);
+    expect(state().oristudioCpHeldSpots).toEqual([]);
+    expect(history()).toEqual([]);
+    expect(state().oristudioCpError).toBe('Layer order couldn’t apply this order to generated-1. Its picture is unchanged.');
+    expect(analytics.held).not.toHaveBeenCalled();
+  });
+
   it('folds a new figure from the face picked, recording it, and the sheet takes the spot', async () => {
     const record = twoConstraintRecord();
     const relations = Uint32Array.of(0, 1);

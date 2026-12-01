@@ -64,7 +64,7 @@ import {
 } from '../../layer-order/host/hostEngineGateway';
 import { sameLayerOrderAttention } from '../../layer-order/host/layerOrderResolution';
 import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
-import type { Point } from '../../lib/geometry';
+import type { AppliedHold } from '../../lib/layerOrder/layerOrderFold';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderApplied } from '../../lib/layerOrder/layerOrderRequest';
 import type { PaperFrame } from '../../lib/layerOrder/paperFrame';
@@ -116,10 +116,11 @@ export interface DiagramCaptureRequest {
    * An order the Layer order dialog applied to the step, folded as it is,
    * with the paper frame its record was made in; it takes `layerOrder`'s
    * place (`stepLayerOrderActions.ts`). `held`: where the dialog's Hold still
-   * pin moved the step's hold, a spot in the crease pattern's coordinates —
-   * the order is folded from the face under it, kept as it was on screen.
+   * pin moved the step's hold, a spot in the crease pattern's coordinates,
+   * and the face the dialog held there — the order is folded from that face
+   * under the spot, kept as it was on screen, or not at all.
    */
-  layerOrderApplied?: { applied: LayerOrderApplied; frame: PaperFrame; held?: { spot: Point } };
+  layerOrderApplied?: { applied: LayerOrderApplied; frame: PaperFrame; held?: AppliedHold };
   /**
    * The face its fold holds still (`diagram/capture/stepHold.ts`): a link
    * made now records its sheet's, a Refresh brings the step to it, the
