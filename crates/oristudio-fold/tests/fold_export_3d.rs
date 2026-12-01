@@ -803,6 +803,8 @@ fn assert_edit_reads_the_frame_back(
             .iter()
             .map(|&[f, g, s]| (f as u32, g as u32, s as i8))
             .collect(),
+        // A file names no cells: Edit's figure traces its own.
+        cells: Vec::new(),
     };
     let session =
         Fold3dSession::with_given_order(&segments, 1, FoldedFigureModel::default(), order)
