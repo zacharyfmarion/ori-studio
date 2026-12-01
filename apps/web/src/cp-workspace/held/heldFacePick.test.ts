@@ -9,14 +9,16 @@ import type {
   OristudioCpLineSegment,
 } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
+import type { OristudioCpHoldOutcome } from '../../store/workspaceStore/types';
 
 /**
  * Edit's Hold still pick (`implementation-plans/hold-still-face.md`, D3),
  * through the store it is armed in: one figure at a time, the face under the
  * pointer found on its paper, a click on a face holding it still through the
- * verb (one entry, which keeps the face's inside) and turning the pick off, a
- * click off the paper ignored; and everything that ends its figure's
- * selection turning it off, never Esc.
+ * verb (one entry, which keeps the face's inside) and turning the pick off
+ * once it has, a click off the paper ignored, a refused hold said and the
+ * pick kept armed; and everything that ends its figure's selection turning
+ * it off, never Esc.
  */
 
 const runtime = vi.hoisted(() => ({ index: null as unknown }));
@@ -25,15 +27,21 @@ vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) 
   fetchOristudioCpSheetIndex: async () => runtime.index,
 }));
 
-const verbs = vi.hoisted(() => ({ hold: vi.fn(async () => ({ status: 'held', sideChanged: false, left: 0 })) }));
+const verbs = vi.hoisted(() => ({
+  hold: vi.fn<(...args: unknown[]) => Promise<OristudioCpHoldOutcome | undefined>>(async () => ({
+    status: 'held',
+    sideChanged: false,
+    left: 0,
+  })),
+}));
 vi.mock('../folded/foldedFigureVerbs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../folded/foldedFigureVerbs')>()),
   holdFoldedFigureFaceAsEntry: verbs.hold,
 }));
 
-const toasts = vi.hoisted(() => ({ message: vi.fn() }));
+const toasts = vi.hoisted(() => ({ message: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), message: toasts.message, dismiss: vi.fn() }),
+  toast: Object.assign(vi.fn(), { error: toasts.error, success: vi.fn(), message: toasts.message, dismiss: vi.fn() }),
 }));
 
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -183,6 +191,7 @@ beforeEach(() => {
   });
   verbs.hold.mockClear();
   toasts.message.mockClear();
+  toasts.error.mockClear();
 });
 
 afterEach(() => {
@@ -238,34 +247,79 @@ describe('the face under the pointer', () => {
 });
 
 describe('a click while the pick is armed', () => {
-  it('holds the face under it still through the verb, with the click, and turns the pick off', () => {
+  it('holds the face under it still through the verb, with the click, and turns the pick off once it has', async () => {
     seed(figure('a', 3));
     toggleHeldFacePick('a');
-    pickHeldFaceAt({ x: 3.5, y: 2 });
+    const picked = pickHeldFaceAt({ x: 3.5, y: 2 });
+    // Armed while the hold folds; a second click waits for it, and holds nothing more.
+    expect(state().oristudioCpHeldFacePick).toEqual({ figureId: 'a', handle: 3 });
+    await pickHeldFaceAt({ x: 3.5, y: 2 });
+    await picked;
     expect(verbs.hold).toHaveBeenCalledTimes(1);
     expect(verbs.hold).toHaveBeenCalledWith('a', { x: 3.5, y: 2 }, expect.any(Function));
     expect(state().oristudioCpHeldFacePick).toBeNull();
   });
 
-  it('is ignored off the figure’s paper, and the pick stays armed', () => {
+  it('turns the pick off for a face held already', async () => {
     seed(figure('a', 3));
     toggleHeldFacePick('a');
-    pickHeldFaceAt({ x: 9, y: 9 });
+    verbs.hold.mockResolvedValueOnce({ status: 'unchanged' });
+    await pickHeldFaceAt({ x: 3.5, y: 2 });
+    expect(state().oristudioCpHeldFacePick).toBeNull();
+    expect(toasts.message).not.toHaveBeenCalled();
+  });
+
+  it('is ignored off the figure’s paper, and the pick stays armed', async () => {
+    seed(figure('a', 3));
+    toggleHeldFacePick('a');
+    await pickHeldFaceAt({ x: 9, y: 9 });
     expect(verbs.hold).not.toHaveBeenCalled();
     expect(state().oristudioCpHeldFacePick).toEqual({ figureId: 'a', handle: 3 });
   });
 
-  it('goes to the kernel, which finds the face, while the figure’s faces are not known', () => {
+  it('goes to the kernel, which finds the face, while the figure’s faces are not known', async () => {
     seed(figure('a', 3));
     resetFoldedFlatScenes();
     toggleHeldFacePick('a');
-    pickHeldFaceAt({ x: 9, y: 9 });
+    await pickHeldFaceAt({ x: 9, y: 9 });
     expect(verbs.hold).toHaveBeenCalledWith('a', { x: 9, y: 9 }, expect.any(Function));
   });
 
-  it('does nothing while no pick is armed', () => {
+  it('stays armed, saying nothing, for a click the kernel finds off the paper', async () => {
     seed(figure('a', 3));
-    pickHeldFaceAt({ x: 3.5, y: 2 });
+    resetFoldedFlatScenes();
+    toggleHeldFacePick('a');
+    verbs.hold.mockResolvedValueOnce({ status: 'refused', reason: 'off-paper' });
+    await pickHeldFaceAt({ x: 9, y: 9 });
+    expect(verbs.hold).toHaveBeenCalledWith('a', { x: 9, y: 9 }, expect.any(Function));
+    expect(state().oristudioCpHeldFacePick).toEqual({ figureId: 'a', handle: 3 });
+    expect(toasts.message).not.toHaveBeenCalled();
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it('stays armed and says why when the hold is refused, once', async () => {
+    seed(figure('a', 3));
+    toggleHeldFacePick('a');
+    verbs.hold.mockResolvedValueOnce({ status: 'refused', reason: 'not-drawn' });
+    await pickHeldFaceAt({ x: 3.5, y: 2 });
+    expect(toasts.error).toHaveBeenLastCalledWith('The model couldn’t be folded holding that face still, so nothing changed.');
+    expect(state().oristudioCpHeldFacePick).toEqual({ figureId: 'a', handle: 3 });
+    verbs.hold.mockResolvedValueOnce({ status: 'refused', reason: 'not-ready' });
+    await pickHeldFaceAt({ x: 3.5, y: 2 });
+    expect(toasts.message).toHaveBeenLastCalledWith('This folded model isn’t ready, so no face was held still.');
+    // A fault the store reported says why itself, as an error: not again here.
+    verbs.hold.mockImplementationOnce(async () => {
+      useWorkspaceStore.setState({ error: { code: 'invalid_operation', message: 'the kernel said no' } });
+      return { status: 'refused', reason: 'not-drawn' };
+    });
+    await pickHeldFaceAt({ x: 3.5, y: 2 });
+    expect(toasts.error).toHaveBeenCalledTimes(1);
+    expect(state().oristudioCpHeldFacePick).toEqual({ figureId: 'a', handle: 3 });
+  });
+
+  it('does nothing while no pick is armed', async () => {
+    seed(figure('a', 3));
+    await pickHeldFaceAt({ x: 3.5, y: 2 });
     expect(verbs.hold).not.toHaveBeenCalled();
   });
 });

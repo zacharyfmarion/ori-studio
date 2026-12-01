@@ -6,10 +6,11 @@
  * face of the figure's paper rings it on the crease pattern and lights it on
  * the figure (`CpHeldFaceMarks`); a click holds that face still, as one undo
  * entry ("Hold face still", `holdFoldedFigureFaceAsEntry`, which keeps the
- * inside of the face, never the click), and turns the pick off. A click off
- * the paper is ignored and keeps it armed, as upstream's
- * `MouseHandlerChangeStandardFace` ignores a press on no face. Pressing Pick
- * again turns it off; so does anything that ends its figure's selection
+ * inside of the face, never the click), and turns the pick off once it has.
+ * A click off the paper is ignored and keeps it armed, as upstream's
+ * `MouseHandlerChangeStandardFace` ignores a press on no face; any other
+ * refusal says why, and does not turn it off. Pressing Pick again turns it
+ * off; so does anything that ends its figure's selection or folds it
  * (`installHeldFacePickLifetime`). No Esc: undo is the way back.
  *
  * The armed state is the store's (`oristudioCpHeldFacePick`); the face under
@@ -24,12 +25,14 @@ import i18n from '../../i18n';
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import type { OristudioCpHoldOutcome } from '../../store/workspaceStore/types';
 import { heldFacePickHint } from '../folded/foldedFigureActions';
 import { isFolded3dFigure } from '../folded/foldedFigureCapabilities';
+import { refoldHeldByLayerOrderReason } from '../folded/foldedFigureLayerOrderState';
 import { holdFoldedFigureFaceAsEntry } from '../folded/foldedFigureVerbs';
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../sheets/cpSheetIndex';
 import { heldFaceAt, heldFaceScene, requestHeldFaceScene } from './heldFaceScenes';
-import { heldFaceRowOf } from './heldFaceRow';
+import { heldFaceNoSheetReason, heldFaceRowOf } from './heldFaceRow';
 import { setHeldFacePickHover } from './heldFacePickHover';
 
 /** The figure the pick is armed for, while it is. */
@@ -101,20 +104,74 @@ export function heldFacePickClaimsAt(point: Point | null): boolean {
   return heldFaceScene(figure) ? faceUnder(figure, point) !== null : true;
 }
 
+/** The figure a click's hold is in flight for: a second click waits for its outcome, so a double click holds once. */
+let holding: string | null = null;
+
 /**
  * A click at `point` (crease-pattern coordinates) while the pick is armed:
  * off its figure's paper it is ignored and the pick stays armed; on it, the
- * pick turns off and the face under the click is held still, as one entry.
- * With the figure's faces not known (an older scene, a scene still coming),
- * the click goes to the kernel, which finds the face, or refuses a click off
- * the paper.
+ * face under the click is held still, as one entry, and the pick turns off
+ * once it is (or was already). With the figure's faces not known (an older
+ * scene, a scene still coming), the click goes to the kernel, which finds
+ * the face, or finds the click off the paper: ignored the same. Any other
+ * refusal says why, and leaves the pick to its lifetime (a fold of its
+ * figure that started ends it).
  */
-export function pickHeldFaceAt(point: Point | null): void {
+export async function pickHeldFaceAt(point: Point | null): Promise<void> {
   const figure = armedFigure();
-  if (!figure || !point) return;
+  if (!figure || !point || holding !== null) return;
   if (heldFaceScene(figure) && faceUnder(figure, point) === null) return;
-  disarmHeldFacePick();
-  void holdFoldedFigureFaceAsEntry(figure.id, { x: point.x, y: point.y }, i18n.t);
+  holding = figure.id;
+  const errorBefore = useWorkspaceStore.getState().error;
+  let outcome: OristudioCpHoldOutcome | undefined;
+  try {
+    outcome = await holdFoldedFigureFaceAsEntry(figure.id, { x: point.x, y: point.y }, i18n.t);
+  } finally {
+    holding = null;
+  }
+  if (outcome?.status === 'held' || outcome?.status === 'unchanged') {
+    if (useWorkspaceStore.getState().oristudioCpHeldFacePick?.figureId === figure.id) disarmHeldFacePick();
+    return;
+  }
+  // A Stop, a figure that moved on or a busy layer says nothing; nor a click off the paper.
+  if (outcome?.status !== 'refused' || outcome.reason === 'off-paper') return;
+  // A fault the store reported has said why already, as an error.
+  const error = useWorkspaceStore.getState().error;
+  if (error && error !== errorBefore) return;
+  sayHoldRefused(outcome.reason, i18n.t);
+}
+
+/** Why a click held no face, plainly: what the figure is, or what became of it. */
+function sayHoldRefused(
+  reason: Exclude<Extract<OristudioCpHoldOutcome, { status: 'refused' }>['reason'], 'off-paper'>,
+  t: TFunction
+): void {
+  switch (reason) {
+    case 'no-figure':
+      toast.message(t('panels:foldedFigureActions.holdStillGone', 'That folded model is gone, so no face was held still.'));
+      return;
+    case 'not-flat':
+      toast.message(
+        t('panels:foldedFigureActions.holdStillNotFlat', 'This folded model doesn’t fold flat now, so no face can be held still.')
+      );
+      return;
+    case 'not-ready':
+      toast.message(
+        t('panels:foldedFigureActions.holdStillNotReady', 'This folded model isn’t ready, so no face was held still.')
+      );
+      return;
+    case 'blocked':
+      toast.message(refoldHeldByLayerOrderReason(t));
+      return;
+    case 'no-sheet':
+      toast.message(heldFaceNoSheetReason(t));
+      return;
+    case 'not-drawn':
+      toast.error(
+        t('panels:foldedFigureActions.holdStillNotDrawn', 'The model couldn’t be folded holding that face still, so nothing changed.')
+      );
+      return;
+  }
 }
 
 /**
