@@ -15,10 +15,6 @@ import type { FoldStepAngleInput } from '../../analytics/events';
 import type { FoldPlaneFrame } from '../engine/foldEngineSpatialWire';
 import { isTablePlane } from './placed/foldTablePlane';
 
-// The table's predicate lives beside the 3D pane, which asks it too; these
-// stay importable from here.
-export { foldPlacedPlaneFrame, isTablePlane } from './placed/foldTablePlane';
-
 /**
  * A committed op's 3D details, or none for a flat-only step: `parentPlaced`
  * says the state it was folded on is 3D, `plane` the plane its line was

@@ -1,6 +1,7 @@
 import { reportError } from '../../monitoring';
 import { trackFoldOrderResolved, trackFoldFreeLineSnapChanged, trackFoldMarkAdded, type FoldStep3dDetails } from '../../analytics/trackFold';
-import { foldPlacedPlaneFrame, foldStep3dDetails } from './foldStep3dTracking';
+import { foldStep3dDetails } from './foldStep3dTracking';
+import { foldPlacedPlaneFrame } from './placed/foldTablePlane';
 import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useFoldImportUiStore } from '../io/foldImportUiStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
