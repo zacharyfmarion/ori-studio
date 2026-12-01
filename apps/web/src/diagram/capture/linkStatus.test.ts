@@ -232,6 +232,19 @@ describe('linkStatus and the face a fold holds still', () => {
     expect(linkStatus(held(FOLDED, { at: [25, 75] }), cpDocument(), sheets, NO_HELD_SPOTS)).toBe('stale');
   });
 
+  it('keeps a fold holding a face of its own current whatever its sheet picks, and stale only for its lines', () => {
+    // Picked for the step alone in its Layer order dialog (P3–P5): Edit's pick or reset is nothing to it.
+    const own: DiagramHeldFace = { at: [80, 20], own: true };
+    for (const spots of [NO_HELD_SPOTS, picked, pickedElsewhere, pickedOnTheRight]) {
+      expect(linkStatus(held(FOLDED, own), cpDocument(), sheets, spots)).toBe('current');
+    }
+    // Its very spot, read as following the sheet, goes out of date as any other.
+    expect(linkStatus(held(FOLDED, { at: [80, 20] }), cpDocument(), sheets, picked)).toBe('stale');
+    // Its creases edited: stale, as every link is.
+    const edited = cpDocument(undefined, (cp, id) => (id === 8 ? { ...cp, color: 'Blue2' } : cp));
+    expect(linkStatus(held(FOLDED, own), edited, sheets, picked)).toBe('stale');
+  });
+
   it('keeps a held fold current when its sheet moved unchanged: its spot moved with it', () => {
     const [dx, dy] = [-503.7, 0.3];
     const movedSheets = twoSquaresIndex({ dx, dy });

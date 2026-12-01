@@ -4000,6 +4000,7 @@ describe('a linked step’s held face', () => {
   it.each([
     ['the middle of its paper', 'middle'],
     ['a picked spot', { at: [137.5, -12.25] }],
+    ['a spot picked for it alone', { at: [137.5, -12.25], own: true }],
   ])('round-trips a step holding %s, last on its source, the step unlocked', (_label, held) => {
     const written = throughJson(writeDiagram(heldDiagram(held)));
     expect(written.steps[1].source.held).toEqual(held);
@@ -4041,10 +4042,26 @@ describe('a linked step’s held face', () => {
     expect(step.source).toEqual(ours.source);
   });
 
+  it.each([
+    ['false', false],
+    ['a word', 'yes'],
+    ['a number', 1],
+    ['null', null],
+  ])('reads a spot whose own is %s as one that follows its sheet: the step unlocked, written without it', (_label, own) => {
+    const written = throughJson(writeDiagram(heldDiagram({ at: [3, 4], own })));
+    const read = readDiagram(written)!;
+    const step = stepsIn(read.document)[1]!;
+    expect(step.unknown).toBeUndefined();
+    expect((step.source as DiagramCpSource).held).toEqual({ at: [3, 4] });
+    expect(throughJson(writeDiagram(read.document)).steps[1].source.held).toEqual({ at: [3, 4] });
+  });
+
   it('stores a capture’s held face as the reader reads it', () => {
     const source = cpStep('s', { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 }).source as DiagramCpSource;
     expect(storedCpSource({ ...source, held: 'middle' })?.held).toBe('middle');
     expect(storedCpSource({ ...source, held: { at: [3, 4] } })?.held).toEqual({ at: [3, 4] });
+    // A face picked for the step alone keeps saying so through every capture and pose.
+    expect(storedCpSource({ ...source, held: { at: [3, 4], own: true } })?.held).toEqual({ at: [3, 4], own: true });
   });
 });
 

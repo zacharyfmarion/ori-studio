@@ -14,9 +14,12 @@
  * - **A chosen order** is folded again with its relations, into a new figure
  *   (`fold_with_order`), never a change to a fold the host already holds; a
  *   kernel that cannot draw it refuses with no figure (approach 4).
+ * - **A chosen order held anew**, after the dialog's Hold still pin moved the
+ *   face it holds, is folded from that face (`foldAppliedOrderHeldAt`).
  *
  * Store-free and React-free: the kernel is injected.
  */
+import { relationsHeldBy } from '../../cp-workspace/held/heldOrder';
 import type {
   OristudioCpFoldedFigureModel,
   OristudioCpFoldedPaperScene,
@@ -25,6 +28,7 @@ import type {
 import type { LayerOrderLossCause } from '../../layer-order/host/hostEngineGateway';
 import { withLayerOrderAttention } from '../../layer-order/host/layerOrderResolution';
 import { openFold, type CpFoldRuntime, type FoldedFigureState } from '../cpFoldRuntime';
+import type { Point } from '../geometry';
 import { encodeLayerOrderRecord, type LayerOrderAttention, type LayerOrderRecord } from './layerOrderRecord';
 import type { LayerOrderApplied, LayerOrderSource } from './layerOrderRequest';
 import { kernelFoldSourceOf, layerOrderSourceOf } from './layerOrderSource';
@@ -148,6 +152,9 @@ export type LayerOrderShown =
   /** A Stop: nothing to keep. */
   | { readonly kind: 'cancelled' };
 
+/** An applied order, folded or not: what a fold with no host engine to ask comes to. */
+export type AppliedOrderShown = Exclude<LayerOrderShown, { kind: 'lost' | 'cancelled' }>;
+
 /**
  * Fold an order the dialog applied, or the host engine restored, into a new
  * figure: `applied.relations` on `applied.source`, exactly what was analysed.
@@ -162,7 +169,7 @@ export async function foldAppliedOrder(
   applied: LayerOrderApplied,
   model: OristudioCpFoldedFigureModel,
   frame: PaperFrame
-): Promise<Exclude<LayerOrderShown, { kind: 'lost' | 'cancelled' }>> {
+): Promise<AppliedOrderShown> {
   if (!runtime.foldWithOrder) throw new Error('This crease kernel cannot fold a given layer order');
   const layerOrder = keptLayerOrder(layerOrderRecordFromSource(applied.record, frame));
   const folded = await runtime.foldWithOrder(kernelFoldSourceOf(applied.source), applied.relations, model);
@@ -172,4 +179,51 @@ export async function foldAppliedOrder(
   }
   const { status: _folded, ...state } = folded;
   return { kind: 'shown', state, layerOrder, attention: applied.record.attention ?? null };
+}
+
+/** Where the dialog's Hold still pin moved a fold's hold: a spot inside the face picked, in the crease pattern's coordinates. */
+export interface AppliedHold {
+  readonly spot: Point;
+}
+
+/** An applied order whose creases the kernel could not hold by the spot picked: nothing was folded. */
+export interface AppliedOrderUnheld {
+  readonly kind: 'unheld';
+}
+
+const UNHELD: AppliedOrderUnheld = Object.freeze({ kind: 'unheld' });
+
+/**
+ * Fold an order the dialog applied after its Hold still pin moved the face
+ * the fold holds (`implementation-plans/hold-still-face.md`, P5):
+ * `applied.source` held by the face under `held.spot` through the kernel
+ * (`fold_source_held_at`, which recomputes the digest), its relations each
+ * swapped when that face lies across the paper from the source's own — the
+ * kernel's `other_side`, as Edit lands a pin, never the dialog's guess —
+ * then folded and kept as {@link foldAppliedOrder} folds any applied order.
+ * The order on screen is kept (D6). Its record goes through `frame` as it
+ * came: a record names faces by points on the paper and pairs by FOLD's
+ * paper-relative signs, so it reads the same from any face. `unheld` when
+ * the runtime cannot hold a source anew or the kernel traces no faces under
+ * the spot: nothing was folded.
+ */
+export async function foldAppliedOrderHeldAt(
+  runtime: CpFoldRuntime,
+  applied: LayerOrderApplied,
+  model: OristudioCpFoldedFigureModel,
+  frame: PaperFrame,
+  held: AppliedHold
+): Promise<AppliedOrderShown | AppliedOrderUnheld> {
+  const pinned = await runtime.holdSourceAt?.(kernelFoldSourceOf(applied.source), held.spot);
+  if (!pinned) return UNHELD;
+  return foldAppliedOrder(
+    runtime,
+    {
+      record: applied.record,
+      relations: relationsHeldBy(applied.relations, pinned.other_side),
+      source: layerOrderSourceOf(pinned.source, applied.source.model),
+    },
+    model,
+    frame
+  );
 }

@@ -9,12 +9,16 @@ import { chooseStepCreases } from './captureCreases';
 import {
   followSheetHold,
   heldCurrent,
+  heldSpotOf,
+  isOwnHeld,
   keepStepHold,
   NEW_LINK_HOLD,
+  rejoinSheetHold,
   sameHeldFace,
   sheetHoldOf,
   stepFoldPlan,
   stepOwnHold,
+  withoutOwn,
   type SheetHold,
 } from './stepHold';
 
@@ -24,6 +28,8 @@ const PICKED: SheetHold = { origin: ORIGIN, picked: { x: 25, y: 75 } };
 const UNPICKED: SheetHold = { origin: ORIGIN, picked: null };
 const AT_PICKED: DiagramHeldFace = { at: [25, 75] };
 const ELSEWHERE: DiagramHeldFace = { at: [80, 10] };
+/** A face held for the step alone, in its Layer order dialog: (230, 10) on the sheet. */
+const OWN: DiagramHeldFace = { at: [80, 10], own: true };
 
 describe('how a capture holds a step’s fold (stepFoldPlan)', () => {
   it('records its sheet’s hold for a link made now: the middle, or the spot picked', () => {
@@ -87,6 +93,94 @@ describe('how a capture holds a step’s fold (stepFoldPlan)', () => {
   });
 });
 
+// A face held for one step (`implementation-plans/hold-still-face.md`, P3–P5).
+describe('a face held for one step', () => {
+  it('records a pick as the step’s own, measured from its sheet’s least corner, whatever its sheet holds', () => {
+    for (const sheet of [UNPICKED, PICKED]) {
+      expect(stepFoldPlan({ follow: 'pick', spot: { x: 230, y: 10 } }, sheet)).toEqual({
+        now: holdAt({ x: 230, y: 10 }),
+        held: OWN,
+        kept: OWN,
+        // The dialog's applied order carries the step's order across itself.
+        was: null,
+      });
+    }
+  });
+
+  it('keeps it through every capture that follows the sheet, from where its sheet is now', () => {
+    for (const sheet of [UNPICKED, PICKED]) {
+      expect(stepFoldPlan(followSheetHold({ held: OWN }), sheet)).toEqual({
+        now: holdAt({ x: 230, y: 10 }),
+        held: OWN,
+        kept: OWN,
+        was: null,
+      });
+    }
+    expect(stepFoldPlan(followSheetHold({ held: OWN }), { origin: { x: -3, y: 4 }, picked: null }).now).toEqual(
+      holdAt({ x: 77, y: 14 })
+    );
+    expect(stepFoldPlan(keepStepHold({ held: OWN }), PICKED)).toMatchObject({ held: OWN, was: null });
+  });
+
+  it('drops it for a new link, whose sheet’s hold it records: its spot is the old sheet’s', () => {
+    // Link, relink to another sheet, import: none of them reads the step's hold.
+    expect(stepFoldPlan(NEW_LINK_HOLD, PICKED)).toMatchObject({ held: AT_PICKED, kept: AT_PICKED });
+    expect(stepFoldPlan(NEW_LINK_HOLD, UNPICKED)).toMatchObject({ held: 'middle', kept: 'middle' });
+  });
+
+  it('puts it back on its sheet’s face on a reset, carrying the order it shows from its own', () => {
+    expect(rejoinSheetHold({ held: OWN })).toEqual({ follow: 'sheet', held: ELSEWHERE });
+    expect(stepFoldPlan(rejoinSheetHold({ held: OWN }), PICKED)).toEqual({
+      now: holdAt({ x: 175, y: 75 }),
+      held: AT_PICKED,
+      kept: ELSEWHERE,
+      was: holdAt({ x: 230, y: 10 }),
+    });
+    expect(stepFoldPlan(rejoinSheetHold({ held: OWN }), UNPICKED)).toEqual({
+      now: MIDDLE_OF_THE_PAPER,
+      held: 'middle',
+      kept: ELSEWHERE,
+      was: holdAt({ x: 230, y: 10 }),
+    });
+    // Its own on the very spot its sheet holds: the same face, nothing to carry.
+    expect(stepFoldPlan(rejoinSheetHold({ held: { at: [25, 75], own: true } }), PICKED)).toMatchObject({
+      held: AT_PICKED,
+      was: null,
+    });
+    // A step following its sheet is reset to what it already follows.
+    expect(rejoinSheetHold({ held: 'middle' })).toEqual(followSheetHold({ held: 'middle' }));
+    expect(rejoinSheetHold({})).toEqual(followSheetHold({}));
+  });
+
+  it('is never out of date for a hold, whatever its sheet picks', () => {
+    expect(heldCurrent(OWN, UNPICKED)).toBe(true);
+    expect(heldCurrent(OWN, PICKED)).toBe(true);
+    expect(heldCurrent({ at: [25, 75], own: true }, PICKED)).toBe(true);
+  });
+
+  it('is told from a spot that follows the sheet, and read as one for the sheet', () => {
+    expect(isOwnHeld(OWN)).toBe(true);
+    expect([undefined, 'middle', ELSEWHERE].map((held) => isOwnHeld(held as DiagramHeldFace | undefined))).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(sameHeldFace(OWN, ELSEWHERE)).toBe(false);
+    expect(sameHeldFace(OWN, { at: [80, 10], own: true })).toBe(true);
+    expect(withoutOwn(OWN)).toEqual(ELSEWHERE);
+    expect(withoutOwn('middle')).toBe('middle');
+    expect(withoutOwn(undefined)).toBeUndefined();
+  });
+
+  it('is held by its spot where its sheet is now, as a sheet’s spot is; the middle and face 1 by none', () => {
+    expect(heldSpotOf(OWN, ORIGIN)).toEqual({ x: 230, y: 10 });
+    expect(heldSpotOf(AT_PICKED, { x: -3, y: 4 })).toEqual({ x: 22, y: 79 });
+    expect(heldSpotOf('middle', ORIGIN)).toBeNull();
+    expect(heldSpotOf(undefined, ORIGIN)).toBeNull();
+    expect(stepOwnHold(OWN, UNPICKED)).toEqual(holdAt({ x: 230, y: 10 }));
+  });
+});
+
 describe('the hold a step’s picture shows (stepOwnHold)', () => {
   it('is face 1 before held faces, the middle, or its spot where its sheet is now', () => {
     expect(stepOwnHold(undefined, UNPICKED)).toBe(FACE_ONE);
@@ -110,7 +204,7 @@ describe('whether a step holds what its sheet asks (heldCurrent)', () => {
   });
 
   it('agrees with what a Refresh would do: current exactly when it would move nothing and write the same', () => {
-    for (const held of [undefined, 'middle', AT_PICKED, ELSEWHERE] as const) {
+    for (const held of [undefined, 'middle', AT_PICKED, ELSEWHERE, OWN] as const) {
       for (const sheet of [UNPICKED, PICKED]) {
         const plan = stepFoldPlan(followSheetHold({ held }), sheet);
         expect(heldCurrent(held, sheet), JSON.stringify({ held, sheet })).toBe(plan.was === null && sameHeldFace(plan.held, held));

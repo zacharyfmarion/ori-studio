@@ -64,6 +64,7 @@ import {
 } from '../../layer-order/host/hostEngineGateway';
 import { sameLayerOrderAttention } from '../../layer-order/host/layerOrderResolution';
 import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
+import type { Point } from '../../lib/geometry';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderApplied } from '../../lib/layerOrder/layerOrderRequest';
 import type { PaperFrame } from '../../lib/layerOrder/paperFrame';
@@ -114,13 +115,16 @@ export interface DiagramCaptureRequest {
   /**
    * An order the Layer order dialog applied to the step, folded as it is,
    * with the paper frame its record was made in; it takes `layerOrder`'s
-   * place (`stepLayerOrderActions.ts`).
+   * place (`stepLayerOrderActions.ts`). `held`: where the dialog's Hold still
+   * pin moved the step's hold, a spot in the crease pattern's coordinates —
+   * the order is folded from the face under it, kept as it was on screen.
    */
-  layerOrderApplied?: { applied: LayerOrderApplied; frame: PaperFrame };
+  layerOrderApplied?: { applied: LayerOrderApplied; frame: PaperFrame; held?: { spot: Point } };
   /**
    * The face its fold holds still (`diagram/capture/stepHold.ts`): a link
    * made now records its sheet's, a Refresh brings the step to it, the
-   * dialog's Apply keeps the step's own. Told against the sheets' spots as
+   * dialog's Apply keeps the step's own — or, after its pin moved, records
+   * the face picked for the step alone. Told against the sheets' spots as
    * the store holds them when it runs.
    */
   hold: StepHoldRequest;
@@ -161,8 +165,12 @@ export type DiagramCaptureOutcome =
    * was flagged so already.
    */
   | { status: 'needs-attention'; attention: LayerOrderAttention; changed: boolean }
-  /** The Layer order dialog's order, which the kernel cannot draw (D3): nothing was written. */
-  | { status: 'order-refused' }
+  /**
+   * The Layer order dialog's order, which the kernel cannot draw (D3):
+   * nothing was written. `unheld`: the face its pin picked, which the kernel
+   * could not hold the step's creases by.
+   */
+  | { status: 'order-refused'; unheld?: true }
   /**
    * A Refresh that would move the step to the face its sheet holds now, and
    * could keep the order it shows there only with no record of it
