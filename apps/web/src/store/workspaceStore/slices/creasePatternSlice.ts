@@ -301,6 +301,7 @@ import {
 import { relationsHeldBy, sameRelations, shownOrderRecord } from '../../../cp-workspace/held/heldOrder';
 import { foldedPictureFit, placementKeepingCentre, rebasedPlacement } from '../../../cp-workspace/held/heldPose';
 import { heldFaceBlocked, heldFaceLinesOf, heldFaceNoSheetReason } from '../../../cp-workspace/held/heldFaceRow';
+import { setHeldFacePickHover } from '../../../cp-workspace/held/heldFacePickHover';
 import { foldedSheetCreases } from '../../../cp-workspace/regions/layerOrderRegion';
 import type { StepCreases } from '../../../cp-workspace/regions/regionCreases';
 import type { CpSheetIndex } from '../../../engine/oristudioCpSheetIndex';
@@ -2518,6 +2519,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     oristudioCpFoldedFigures: [],
     oristudioCpActiveFoldedFigureId: null,
     oristudioCpHeldSpots: NO_HELD_SPOTS,
+    oristudioCpHeldFacePick: null,
     oristudioCpFoldRuns: {},
     oristudioCpViewport: DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
     oristudioCpCamera: null,
@@ -5410,6 +5412,18 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     setOristudioCpHeldSpots: (next) => {
       if (next === get().oristudioCpHeldSpots) return;
       set({ oristudioCpHeldSpots: next, dirty: true });
+    },
+
+    armOristudioCpHeldFacePick: (figureId) => {
+      const figure = get().oristudioCpFoldedFigures.find((candidate) => candidate.id === figureId);
+      // The face under the pointer was another pick's, if any.
+      setHeldFacePickHover(null);
+      set({ oristudioCpHeldFacePick: { figureId, handle: figure?.handle ?? null } });
+    },
+
+    disarmOristudioCpHeldFacePick: () => {
+      setHeldFacePickHover(null);
+      if (get().oristudioCpHeldFacePick !== null) set({ oristudioCpHeldFacePick: null });
     },
 
     holdOristudioCpSheetFace: (figureId, spot, { via }) => changeSheetHold(figureId, spot, via),

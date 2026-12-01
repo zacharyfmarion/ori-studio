@@ -1,0 +1,152 @@
+/**
+ * Edit's Hold still pick (`implementation-plans/hold-still-face.md`, D3):
+ * armed for the selected flat figure by the Held face row's Pick, the
+ * figure's Hold still verb or the Hold still command, it takes the crease
+ * pattern canvas's primary clicks ahead of the active tool. Pointing at a
+ * face of the figure's paper rings it on the crease pattern and lights it on
+ * the figure (`CpHeldFaceMarks`); a click holds that face still, as one undo
+ * entry ("Hold face still", `holdFoldedFigureFaceAsEntry`, which keeps the
+ * inside of the face, never the click), and turns the pick off. A click off
+ * the paper is ignored and keeps it armed, as upstream's
+ * `MouseHandlerChangeStandardFace` ignores a press on no face. Pressing Pick
+ * again turns it off; so does anything that ends its figure's selection
+ * (`installHeldFacePickLifetime`). No Esc: undo is the way back.
+ *
+ * The armed state is the store's (`oristudioCpHeldFacePick`); the face under
+ * the pointer is this module's, published only when it changes, so the canvas
+ * asks per move without re-rendering anything but the marks.
+ *
+ * React-free: the canvas's pointer handlers and the verbs' bindings call it.
+ */
+import type { TFunction } from 'i18next';
+import { toast } from 'sonner';
+import i18n from '../../i18n';
+import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
+import type { Point } from '../../lib/geometry';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { heldFacePickHint } from '../folded/foldedFigureActions';
+import { isFolded3dFigure } from '../folded/foldedFigureCapabilities';
+import { holdFoldedFigureFaceAsEntry } from '../folded/foldedFigureVerbs';
+import { ensureCpSheetIndex, peekCpSheetIndex } from '../sheets/cpSheetIndex';
+import { heldFaceAt, heldFaceScene, requestHeldFaceScene } from './heldFaceScenes';
+import { heldFaceRowOf } from './heldFaceRow';
+import { setHeldFacePickHover } from './heldFacePickHover';
+
+/** The figure the pick is armed for, while it is. */
+function armedFigure(): OristudioCpFoldedFigureEntry | null {
+  const state = useWorkspaceStore.getState();
+  const pick = state.oristudioCpHeldFacePick;
+  if (!pick) return null;
+  return state.oristudioCpFoldedFigures.find((figure) => figure.id === pick.figureId) ?? null;
+}
+
+/** Whether the pick is armed, for any figure. */
+export function heldFacePickArmed(): boolean {
+  return useWorkspaceStore.getState().oristudioCpHeldFacePick !== null;
+}
+
+/**
+ * Arm the pick for figure `figureId`, or turn it off while it is armed for
+ * that figure: Pick and Hold still are one toggle. Asks for the figure's faces
+ * as it arms, so the first pointer move can find one.
+ */
+export function toggleHeldFacePick(figureId: string): void {
+  const state = useWorkspaceStore.getState();
+  if (state.oristudioCpHeldFacePick?.figureId === figureId) {
+    disarmHeldFacePick();
+    return;
+  }
+  const figure = state.oristudioCpFoldedFigures.find((candidate) => candidate.id === figureId);
+  if (figure) requestHeldFaceScene(figure);
+  state.armOristudioCpHeldFacePick(figureId);
+}
+
+/** Turn the pick off; the store forgets the face under the pointer with it. */
+export function disarmHeldFacePick(): void {
+  useWorkspaceStore.getState().disarmOristudioCpHeldFacePick();
+}
+
+/** The face of the armed figure's paper under `point` (crease-pattern coordinates), or null. */
+function faceUnder(figure: OristudioCpFoldedFigureEntry, point: Point | null): number | null {
+  const scene = point ? heldFaceScene(figure) : null;
+  return point && scene ? heldFaceAt(scene, point) : null;
+}
+
+/**
+ * The pointer is at `point` (crease-pattern coordinates; null off the
+ * canvas): the face under it, while the pick is armed. Published only when it
+ * changes, so this is safe on every pointer move.
+ */
+export function hoverHeldFacePickAt(point: Point | null): void {
+  const figure = armedFigure();
+  const face = figure ? faceUnder(figure, point) : null;
+  setHeldFacePickHover(figure && face !== null ? { figureId: figure.id, face } : null);
+}
+
+/** Forget the face under the pointer: it left the canvas, or the pick is not armed. */
+export function clearHeldFacePickHover(): void {
+  setHeldFacePickHover(null);
+}
+
+/**
+ * Whether a primary press at `point` is the pick's: it is armed, and the
+ * press lands on its figure's paper (or its faces are not known yet, when the
+ * kernel decides). What lets a reference image above the crease pattern hand
+ * the press over, as it hands over a press on a crease
+ * (`picking/surfacePressClaim.ts`).
+ */
+export function heldFacePickClaimsAt(point: Point | null): boolean {
+  const figure = armedFigure();
+  if (!figure || !point) return false;
+  return heldFaceScene(figure) ? faceUnder(figure, point) !== null : true;
+}
+
+/**
+ * A click at `point` (crease-pattern coordinates) while the pick is armed:
+ * off its figure's paper it is ignored and the pick stays armed; on it, the
+ * pick turns off and the face under the click is held still, as one entry.
+ * With the figure's faces not known (an older scene, a scene still coming),
+ * the click goes to the kernel, which finds the face, or refuses a click off
+ * the paper.
+ */
+export function pickHeldFaceAt(point: Point | null): void {
+  const figure = armedFigure();
+  if (!figure || !point) return;
+  if (heldFaceScene(figure) && faceUnder(figure, point) === null) return;
+  disarmHeldFacePick();
+  void holdFoldedFigureFaceAsEntry(figure.id, { x: point.x, y: point.y }, i18n.t);
+}
+
+/**
+ * The Hold still command (`ChangeStandardFace`, upstream's Change standard
+ * face): the same toggle as the figure's Hold still, for the selected flat
+ * figure; with none, or one whose face cannot be picked now, it says why and
+ * arms nothing.
+ */
+export async function holdStillSelectedFigure(t: TFunction): Promise<void> {
+  const state = useWorkspaceStore.getState();
+  const figure = state.oristudioCpFoldedFigures.find((candidate) => candidate.id === state.oristudioCpActiveFoldedFigureId);
+  const document = state.oristudioCpDocument?.document;
+  if (!figure || !document || isFolded3dFigure(figure)) {
+    toast.message(
+      t('panels:foldedFigureActions.holdStillNoFigure', 'Select a flat folded model to pick the face that holds still')
+    );
+    return;
+  }
+  if (state.oristudioCpHeldFacePick?.figureId === figure.id) {
+    disarmHeldFacePick();
+    return;
+  }
+  if (!peekCpSheetIndex(document)) await ensureCpSheetIndex(document);
+  // Read again: the selection may have moved on while the sheets were found.
+  const now = useWorkspaceStore.getState();
+  const current = now.oristudioCpFoldedFigures.find((candidate) => candidate.id === now.oristudioCpActiveFoldedFigureId);
+  const currentDocument = now.oristudioCpDocument?.document;
+  if (!current || current.id !== figure.id || !currentDocument) return;
+  const row = heldFaceRowOf(currentDocument, peekCpSheetIndex(currentDocument), now.oristudioCpHeldSpots, current);
+  if (row && !row.canPick) {
+    toast.message(heldFacePickHint(row, current, t));
+    return;
+  }
+  toggleHeldFacePick(current.id);
+}

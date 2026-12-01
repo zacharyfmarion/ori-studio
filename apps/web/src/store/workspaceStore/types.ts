@@ -1066,6 +1066,17 @@ export interface OristudioCpHeldLanding {
 }
 
 /**
+ * Edit's armed Hold still pick (`oristudioCpHeldFacePick`): the flat figure it
+ * holds a face of, and the kernel handle that figure had when it was armed,
+ * since a figure folded again since (a Refold, an undo) is not the one it was
+ * armed on.
+ */
+export interface OristudioCpHeldFacePick {
+  figureId: string;
+  handle: number | null;
+}
+
+/**
  * How a change to a sheet's held face ended
  * (`holdOristudioCpSheetFace`, `releaseOristudioCpSheetFace`):
  *
@@ -1110,6 +1121,15 @@ export interface CreasePatternSliceState {
    * entry, and replaced with the document.
    */
   oristudioCpHeldSpots: readonly HeldSpotEntry[];
+  /**
+   * Edit's Hold still pick, while it is armed (`cp-workspace/held/heldFacePick.ts`,
+   * D3): a click on the crease pattern holds the face under it still for this
+   * flat figure, as one undo entry, and turns the pick off. Null while no pick
+   * is armed. Not document state: in no history entry and never saved; it ends
+   * when its figure is deselected, deleted, folded again or replaced
+   * (`installHeldFacePickLifetime`), and with the document.
+   */
+  oristudioCpHeldFacePick: OristudioCpHeldFacePick | null;
   /**
    * The layer-ordering searches currently running, keyed by the run id a Stop
    * names (see `lib/foldCancellation.ts`).
@@ -1546,6 +1566,14 @@ export interface CreasePatternSliceActions {
    * spots (`foldedFigureGesture.ts`).
    */
   setOristudioCpHeldSpots: (next: readonly HeldSpotEntry[]) => void;
+  /**
+   * Arm Edit's Hold still pick for flat figure `figureId`, in place of any
+   * other (`oristudioCpHeldFacePick`). Records nothing: the pick it waits for
+   * is the entry.
+   */
+  armOristudioCpHeldFacePick: (figureId: string) => void;
+  /** Turn Edit's Hold still pick off; nothing when none is armed. */
+  disarmOristudioCpHeldFacePick: () => void;
   /**
    * Hold flat figure `figureId`'s sheet still by the face under `spot`
    * (crease-pattern coordinates: a click, or a point inside a face), as
