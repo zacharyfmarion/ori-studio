@@ -11,6 +11,7 @@ export type OristudioCpToolSettingGroup =
   | 'line-color'
   | 'angle-system'
   | 'lengthen-color-mode'
+  | 'solve-mode'
   | 'divide-mode'
   | 'division-count'
   | 'division-ratio'
@@ -65,6 +66,8 @@ export const ORISTUDIO_CP_LENGTHEN_COLOR_MODES: readonly OristudioCpLengthenColo
  * `LINE_SEGMENT_DIVISION_27` and `LINE_SEGMENT_RATIO_SET_28`.
  */
 export type OristudioCpDivideMode = 'count' | 'ratio';
+
+export const CP_SOLVE_MODES = ['three', 'add'] as const;
 
 export const ORISTUDIO_CP_DIVIDE_MODES: readonly OristudioCpDivideMode[] = ['count', 'ratio'];
 
@@ -144,6 +147,7 @@ export const ORISTUDIO_CP_SQUARE_LINE_TYPES: readonly OristudioCpSquareLineType[
 
 export interface OristudioCpToolOptions {
   lengthenColorMode: OristudioCpLengthenColorMode;
+  solveMode: (typeof CP_SOLVE_MODES)[number];
   divideMode: OristudioCpDivideMode;
   divisionCount: number;
   divisionRatio: OristudioCpRatioExpression;
@@ -180,6 +184,7 @@ export const DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS: OristudioCpToolOptions = {
   // Lengthen by Same Color were two rail buttons, and `E` is in the adopted
   // single-key layout. The option is persisted, so this only decides first run.
   lengthenColorMode: 'same',
+  solveMode: 'three',
   divideMode: 'count',
   divisionCount: 2,
   divisionRatio: {
@@ -317,6 +322,8 @@ const TOOL_SETTING_GROUPS_BY_OPERATION: Partial<
   // is present whichever way the mode currently resolves — and the operand
   // control below it (count vs ratio) swaps with the resolved operation, with no
   // conditional rendering in the panel.
+  VertexSolveFoldAngles: ['solve-mode'],
+  VertexAddCreaseAdjustFold: ['solve-mode', 'completion-stops'],
   LengthenCrease: ['lengthen-color-mode'],
   LengthenCreaseSameColor: ['lengthen-color-mode'],
   LineSegmentDivision: ['divide-mode', 'division-count'],
@@ -371,6 +378,7 @@ const TOOL_OPTION_KEYS_BY_GROUP: Partial<
 > = {
   'angle-system': ['angleSystemDivider', 'angleSystemAngles'],
   'lengthen-color-mode': ['lengthenColorMode'],
+  'solve-mode': ['solveMode'],
   'divide-mode': ['divideMode'],
   'division-count': ['divisionCount'],
   'division-ratio': ['divisionRatio'],

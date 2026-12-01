@@ -300,6 +300,12 @@ export interface OristudioCpCommandPreview {
    * number on infinity.
    */
   candidate_count?: number | null;
+  mixed_fold?: {
+    adjusted_line_id: number;
+    previous_degrees: number | null;
+    additional_family: boolean;
+    self_crossing: boolean;
+  };
   /**
    * Whether the previewed solution is one arbitrary member of a continuous
    * family rather than a branch in its own right.

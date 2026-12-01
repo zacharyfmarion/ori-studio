@@ -108,7 +108,8 @@ function mayCommitUnseen(
 /** What to do with a kernel preview of the three picked creases. */
 export function outcomeForPreview(
   lineIds: readonly number[],
-  preview: OristudioCpCommandPreview | null | undefined
+  preview: OristudioCpCommandPreview | null | undefined,
+  requireReview = false
 ): VertexSolveOutcome {
   if (!preview) return { kind: 'none', reason: null };
   if (preview.unavailable) return { kind: 'none', reason: preview.unavailable };
@@ -123,7 +124,7 @@ export function outcomeForPreview(
   const leavesUndecided = preview.candidate_leaves_undecided === true;
   // Nothing to apply: this *is* the document. Offering it as a one-click change
   // would be offering a no-op, so it holds for review with the alternatives.
-  if (mayCommitUnseen(count, isCurrent, contradictsHint, leavesUndecided)) {
+  if (!requireReview && mayCommitUnseen(count, isCurrent, contradictsHint, leavesUndecided)) {
     return { kind: 'apply' };
   }
   return {
