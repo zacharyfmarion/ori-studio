@@ -23,9 +23,8 @@ import { foldOpSteps } from '../document/foldSequenceDocument';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { foldSendToEditPayload } from '../engine/foldEngineIoSendToEdit';
 import type { FoldSentFolded } from '../engine/foldEngineIoWire';
-import { isFoldPlacedParent } from '../engine/foldEngineSpatialWire';
 import type { FoldEngineRefused } from '../engine/foldEngineWire';
-import type { FoldSession, FoldSessionWorker, FoldStateQuery } from '../session/foldSession';
+import type { FoldSession, FoldSessionWorker } from '../session/foldSession';
 import { foldCursorReady, foldPathReady, type FoldPathReady } from './foldSessionWaits';
 import {
   foldStepCreaseDiagram,
@@ -45,9 +44,7 @@ export type FoldHandOffBlock =
   /** "This step" with the flat sheet on screen, or a turn before the first step: no page to open on. */
   | 'sheet-on-screen'
   /** The FOLD file would be over the export's size cap. */
-  | 'too-large'
-  /** The FOLD export of a path holding a 3D state, which writes flat frames only until Phase 4. */
-  | 'placed-path';
+  | 'too-large';
 
 export interface FoldHandOffDeps {
   session: FoldSession;
@@ -115,24 +112,16 @@ function tipOf(path: FoldPathReady): FoldEngineStateHandle {
 
 /**
  * Ask the engine about a landed state; null, with the reason said, when it no
- * longer holds it, or when the call needs flat paper and a state it names is
- * 3D: the engine throws `placed_parent` for that, which is said as `placed`
- * rather than thrown on, so it never reaches the crash reporter.
+ * longer holds it. Every hand-off takes a 3D state as it takes a flat one
+ * (`implementation-plans/fold-3d-folds.md`, "Downstream"), so whatever the
+ * engine throws is a defect, for the crash reporter.
  */
 async function ask<T>(
   deps: FoldHandOffDeps,
   state: FoldEngineStateHandle,
-  call: (engine: FoldSessionWorker, id: number) => Promise<T>,
-  placed?: FoldHandOffBlock
+  call: (engine: FoldSessionWorker, id: number) => Promise<T>
 ): Promise<T | null> {
-  let answer: FoldStateQuery<T>;
-  try {
-    answer = await deps.session.withState(state, call);
-  } catch (error) {
-    if (!placed || !isFoldPlacedParent(error)) throw error;
-    deps.blocked(placed);
-    return null;
-  }
+  const answer = await deps.session.withState(state, call);
   if (answer.status === 'answered') return answer.value;
   deps.blocked('unavailable');
   return null;
@@ -179,7 +168,7 @@ export async function exportFoldSequence(deps: FoldHandOffDeps): Promise<boolean
   return withLandedPath(deps, async (path) => {
     const title = stem(deps.title());
     const states = [path.sheet, ...path.steps.map((step) => step.state)].map((state) => state.id);
-    const exported = await ask(deps, tipOf(path), (engine) => engine.exportFold(states, title), 'placed-path');
+    const exported = await ask(deps, tipOf(path), (engine) => engine.exportFold(states, title));
     if (exported === null) return false;
     if (exported.status !== 'ok') {
       deps.blocked(isTooLarge(exported) ? 'too-large' : 'unavailable');

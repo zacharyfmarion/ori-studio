@@ -140,7 +140,6 @@
     "foldDeleteStep": "Удалить шаг",
     "foldExportFold": "Экспорт FOLD...",
     "foldExportFoldHint": "Экспортировать показанные шаги одним файлом FOLD, по кадру на шаг",
-    "foldExportPlaced": "На этом пути есть шаг, где бумага поднимается из плоскости. Экспорт FOLD пока принимает только плоские шаги.",
     "foldExportStep": "Экспорт шага...",
     "foldExportStepHint": "Экспортировать паттерн складок шага на экране как SVG или PNG",
     "foldExportSteps": "Экспорт шагов...",

@@ -248,15 +248,16 @@ describe('buildFoldActions', () => {
     expect(bound.importCp).toHaveBeenCalledOnce();
   });
 
-  it('on a 3D step, greys out Repeat with why, and keeps Send to Edit, Unfold, Import CP and the turns (fold-3d-folds D6, "Send to Edit")', () => {
+  it('on a 3D step, greys out Repeat with why, and keeps Send to Edit, the FOLD export, Unfold, Import CP and the turns (fold-3d-folds D6, "Downstream")', () => {
     const bound = { ...deps(), repeat: vi.fn() };
-    const actions = buildFoldActions(at({ placed: true, pathPlaced: true }), bound);
+    const actions = buildFoldActions(at({ placed: true }), bound);
     expect(command(actions, 'repeat')).toMatchObject({
       disabled: true,
       hint: 'Needs flat paper. Fold or unfold every flap until the model lies flat.',
     });
-    // A 3D step goes to Edit with its angles: no hint, as a flat step.
+    // A 3D step goes to Edit with its angles, and into the FOLD file as a 3D frame: no hint, as a flat step.
     expect(command(actions, 'send-to-edit')).toMatchObject({ disabled: false, hint: undefined });
+    expect(command(actions, 'export-fold')).toMatchObject({ disabled: false, hint: undefined });
     for (const id of ['unfold-last', 'unfold-to', 'import-cp', 'turn-over', 'rotate', 'export-steps'] as const) {
       expect(command(actions, id).disabled).toBe(false);
     }
@@ -264,24 +265,14 @@ describe('buildFoldActions', () => {
     expect(command(buildFoldActions(at({ placed: true, state: 'replaying' }), bound), 'send-to-edit').hint).toBe(
       'Still folding the steps before this one.'
     );
-  });
-
-  it('disables the FOLD export on a path holding a 3D state, with why, wherever the step in context is', () => {
-    const exportHint = 'A step on this path stands up out of flat. FOLD export takes flat steps for now.';
-    // The step on screen is flat, folded flat again after a 3D one: it sends, the path does not export.
-    const actions = buildFoldActions(at({ placed: false, pathPlaced: true }), { ...deps(), repeat: vi.fn() });
-    expect(command(actions, 'export-fold')).toMatchObject({ disabled: true, hint: exportHint });
-    expect(command(actions, 'send-to-edit').disabled).toBe(false);
-    expect(command(actions, 'repeat').disabled).toBe(false);
-    // A path still folding says so first.
-    expect(command(buildFoldActions(at({ pathPlaced: true, path: 'replaying' }), deps()), 'export-fold').hint).toBe(
+    expect(command(buildFoldActions(at({ placed: true, path: 'replaying' }), bound), 'export-fold').hint).toBe(
       'Still folding the steps.'
     );
   });
 
   it('leaves every verb of a flat path as it was', () => {
     const before = buildFoldActions(CONTEXT, deps());
-    const after = buildFoldActions(at({ placed: false, pathPlaced: false }), deps());
+    const after = buildFoldActions(at({ placed: false }), deps());
     const shape = (actions: readonly FoldAction[]) =>
       actions.map((action) => (action.kind === 'command' ? [action.id, action.disabled, action.hint] : action.id));
     expect(shape(after)).toEqual(shape(before));

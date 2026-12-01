@@ -272,22 +272,16 @@ describe('Fold’s hand-offs', () => {
     expect(asked).toEqual([]);
   });
 
-  it('says the hint for a 3D path, never rejecting, when the engine refuses the export as placed_parent', async () => {
+  it('throws whatever the engine throws, for the crash reporter, and lets the engine go', async () => {
+    // The FOLD export takes a 3D state (fold-3d-folds, "Downstream"): a placed_parent from it is a defect too.
     const placed = { code: 'placed_parent', message: 'state 3 is 3D, and export_fold needs flat paper' };
-    const { deps, asked, saved, runtime } = setup(sequence(), 'c', undefined, placed);
-    await expect(exportFoldSequence(deps)).resolves.toBe(false);
-    expect(deps.blocked).toHaveBeenLastCalledWith('placed-path');
-    expect(saved).toEqual([]);
-    expect(asked).toHaveLength(1);
-    // The engine is let go however the hand-off ends.
-    expect(runtime.holders()).toBe(0);
-  });
-
-  it('throws on any other error the engine throws, for the crash reporter', async () => {
-    const { deps, runtime } = setup(sequence(), 'c', undefined, { code: 'internal', message: 'a defect' });
-    await expect(sendFoldSequenceToEdit(deps)).rejects.toMatchObject({ code: 'internal' });
-    await expect(exportFoldSequence(deps)).rejects.toMatchObject({ code: 'internal' });
-    expect(deps.blocked).not.toHaveBeenCalled();
-    expect(runtime.holders()).toBe(0);
+    for (const thrown of [{ code: 'internal', message: 'a defect' }, placed]) {
+      const { deps, saved, runtime } = setup(sequence(), 'c', undefined, thrown);
+      await expect(sendFoldSequenceToEdit(deps)).rejects.toMatchObject({ code: thrown.code });
+      await expect(exportFoldSequence(deps)).rejects.toMatchObject({ code: thrown.code });
+      expect(deps.blocked).not.toHaveBeenCalled();
+      expect(saved).toEqual([]);
+      expect(runtime.holders()).toBe(0);
+    }
   });
 });

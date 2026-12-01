@@ -1825,7 +1825,6 @@
       "deleteStep": "このステップを削除",
       "deleteStepAndFollowing": "このステップと以降を削除",
       "exportFold": "FOLD をエクスポート…",
-      "exportPlacedHint": "このパス上に紙が平らな状態から立ち上がっているステップがあります。FOLD エクスポートは、今のところ平らなステップだけに使えます。",
       "exportSteps": "ステップをエクスポート…",
       "foldKind": "折り方",
       "importCp": "CP をインポート…",

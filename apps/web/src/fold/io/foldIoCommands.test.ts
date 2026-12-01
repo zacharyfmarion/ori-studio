@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * How the app says why a hand-off did not happen: a 3D path's hint as the
- * disabled button shows it, a note rather than an error; everything else as
- * the error it is.
+ * How the app says why a hand-off did not happen: as the error it is. A 3D
+ * path is no reason any more: Send to Edit and the FOLD export both take one
+ * (`implementation-plans/fold-3d-folds.md`, "Downstream").
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,18 +17,12 @@ afterEach(() => {
 });
 
 describe('foldHandOffDeps', () => {
-  it('says a 3D path’s hint, in the button’s words, as a note', () => {
+  it('says every block as an error', () => {
     const deps = foldHandOffDeps();
-    deps.blocked('placed-path');
-    expect(toasts.info).toHaveBeenLastCalledWith(
-      'A step on this path stands up out of flat. FOLD export takes flat steps for now.'
-    );
-    expect(toasts.error).not.toHaveBeenCalled();
-  });
-
-  it('says every other block as an error, as before', () => {
-    foldHandOffDeps().blocked('unavailable');
+    deps.blocked('unavailable');
     expect(toasts.error).toHaveBeenCalledExactlyOnceWith('The fold engine stopped before it finished. Try again.');
+    deps.blocked('too-large');
+    expect(toasts.error).toHaveBeenLastCalledWith('This sequence is too large to export as one FOLD file.');
     expect(toasts.info).not.toHaveBeenCalled();
   });
 });

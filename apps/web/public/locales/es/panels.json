@@ -1965,7 +1965,6 @@
       "deleteStep": "Eliminar este paso",
       "deleteStepAndFollowing": "Eliminar este paso y los siguientes",
       "exportFold": "Exportar FOLD…",
-      "exportPlacedHint": "Un paso de este camino tiene el papel levantado fuera del plano. Exportar FOLD solo admite pasos planos por ahora.",
       "exportSteps": "Exportar pasos…",
       "foldKind": "Pliegue",
       "importCp": "Importar CP…",

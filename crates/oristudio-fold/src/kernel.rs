@@ -32,7 +32,9 @@
 //! spelling with every crease folded short of 180° at its magnitude, so a
 //! precrease still arrives as an auxiliary line. Its layer order goes with it
 //! (`spatial_send_order`), every face named by a witness, for Edit's 3D figure
-//! to draw rather than search for.
+//! to draw rather than search for. The FOLD export's root is the same
+//! spelling when its path ends on a 3D state, so Edit opens the file as it
+//! opens the send.
 //!
 //! Lossless means lossless for everything the kernel can hold — segments,
 //! colours, hints — through the kernel's own FOLD writer and reader. Ids,
@@ -188,9 +190,10 @@ pub fn fold_cp_to_model(state: &State) -> CreasePatternModel {
 /// [`fold_cp_to_model`]'s spelling, with every crease folded short of 180°
 /// `Red1` / `Blue2` at its magnitude, which Edit folds in 3D. Its own entry
 /// point: everything else bound for Edit — Adjust order, Collapse, Import CP's
-/// reading, the FOLD export — keeps the flat conversion. A precrease (a flat
-/// crease, at 0°) is unassigned remembering its letter, as in a flat send,
-/// and a crease mark an auxiliary line.
+/// reading — keeps the flat conversion; the FOLD export's root takes this one
+/// for a path that ends on a 3D state (`fold_file`), as Send to Edit does. A
+/// precrease (a flat crease, at 0°) is unassigned remembering its letter, as
+/// in a flat send, and a crease mark an auxiliary line.
 pub fn spatial_cp_to_model(parts: &SpatialParts) -> CreasePatternModel {
     cp_model(
         &parts.sheet,

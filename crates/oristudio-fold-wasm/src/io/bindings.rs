@@ -71,7 +71,8 @@
 //!     folded?: { order: { faces: [number, number][];
 //!       orders: [number, number, 1 | -1][] };
 //!       bounds: [number, number, number, number] } };
-//!   /** The FOLD file of a path of states, first to last. */
+//!   /** The FOLD file of a path of states, first to last, a 3D state's
+//!    *  frame in 3D. */
 //!   export_fold(states: Uint32Array, title?: string): Outcome<{ text: string }>;
 //! }
 //! ```
