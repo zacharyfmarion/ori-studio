@@ -335,14 +335,19 @@ fn a_raised_book_comes_back_from_edit_with_its_order() {
 
 /// A FOLD file whose root frame orders its own faces (`faceOrders` over
 /// `faces_vertices`) carries that order: here the raised book's, as Fold
-/// sent it, written on the faces of the text Send to Edit writes.
+/// sent it, written on the faces of the text Send to Edit writes. FOLD signs
+/// each triple against g's normal, by the right-hand rule of g's ring; that
+/// text winds its rings clockwise, which face the paper's back, so the
+/// order's signs, which say which side of g's front f lies on, are turned
+/// over to be written there. Written as they are, the order is read the
+/// other way round: the gate refuses it, and Edit's search is taken.
 #[test]
 fn a_fold_files_own_face_orders_are_carried() {
     let mut bridge = Bridge::new();
     let raised = raised_book(&mut bridge);
     let sent = io::send_to_edit(&bridge, raised, Some(TITLE)).unwrap_or_else(|e| panic!("{e}"));
     let order = sent.folded.unwrap_or_else(|| unreachable!()).order;
-    let mut file: Value = serde_json::from_str(&sent.text).unwrap_or_else(|e| panic!("{e}"));
+    let file: Value = serde_json::from_str(&sent.text).unwrap_or_else(|e| panic!("{e}"));
     let coords: Vec<[f64; 2]> = file["vertices_coords"]
         .as_array()
         .into_iter()
@@ -379,26 +384,40 @@ fn a_fold_files_own_face_orders_are_carried() {
             })
             .unwrap_or_else(|| panic!("no face of the text at {p:?}"))
     };
-    let face_orders: Vec<Value> = order
-        .orders
-        .iter()
-        .map(|&(f, g, s)| {
-            json!([
-                face_of(order.faces[f as usize]),
-                face_of(order.faces[g as usize]),
-                s
-            ])
-        })
-        .collect();
-    file["faceOrders"] = json!(face_orders);
-    let text = file.to_string();
+    let faces_front = |g: usize| oristudio_geometry::convex::signed_area(&rings[g]) >= 0.0;
+    assert!(
+        (0..rings.len()).all(|g| !faces_front(g)),
+        "Send to Edit's text winds its rings clockwise"
+    );
+    let written = |per_fold: bool| {
+        let face_orders: Vec<Value> = order
+            .orders
+            .iter()
+            .map(|&(f, g, s)| {
+                let g = face_of(order.faces[g as usize]);
+                let s = if per_fold && !faces_front(g) { -s } else { s };
+                json!([face_of(order.faces[f as usize]), g, s])
+            })
+            .collect();
+        let mut file = file.clone();
+        file["faceOrders"] = json!(face_orders);
+        file.to_string()
+    };
     import_back(
         &mut bridge,
         raised,
-        &text,
+        &written(true),
         &[],
         OrderSource::Carried,
         "faceOrders",
+    );
+    import_back(
+        &mut bridge,
+        raised,
+        &written(false),
+        &[],
+        OrderSource::Searched,
+        "faceOrders signed against the front",
     );
 }
 

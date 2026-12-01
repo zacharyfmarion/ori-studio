@@ -180,10 +180,16 @@ pub fn cp_json(model: &CreasePatternModel) -> Result<String, IoRefusal> {
 /// the frame the reader reads when that is its root:
 ///
 /// - its own `faceOrders` over its `faces_vertices`, each face named by its
-///   centroid (a triple whose sign is 0, "not known", says nothing);
-/// - `given`, FOLD `faceOrders` over witnesses in the file's coordinates
-///   (Edit's 3D figures, given Fold's order by a Send to Edit, which the app
-///   hands over with Edit's crease pattern).
+///   centroid (a triple whose sign is 0, "not known", says nothing). FOLD
+///   signs `[f, g, s]` against g's normal, by the right-hand rule of g's
+///   ring as the file winds it: a ring counter-clockwise in the file's
+///   coordinates faces the paper's front, as Edit's 3D placement winds its
+///   faces (`oristudio_cp::folding3d::Placement3d::rings`) and its FOLD
+///   writer signs them, so a triple over a clockwise ring is turned to say
+///   the same of the front;
+/// - `given`, `faceOrders` over witnesses in the file's coordinates, signed
+///   against the front (Edit's 3D figures, given Fold's order by a Send to
+///   Edit, which the app hands over with Edit's crease pattern).
 ///
 /// Each witness is placed as the reader places the creases
 /// (`normalize_imported_fold_lines`: the box's upper-left corner to
@@ -215,35 +221,38 @@ pub fn carried_orders(
     };
     let mut orders = Vec::with_capacity(given.len() + 1);
     if !fold.face_orders.is_empty() && !fold.faces_vertices.is_empty() {
-        let faces: Option<Vec<[f64; 2]>> = fold
+        // Each face's witness, and whether its ring faces the front.
+        let faces: Option<Vec<([f64; 2], bool)>> = fold
             .faces_vertices
             .iter()
             .map(|ring| {
                 let mut polygon: Vec<[f64; 2]> =
                     ring.iter().map(|&v| point(v)).collect::<Option<_>>()?;
-                // A ring of either orientation: FOLD's are counter-clockwise
-                // in its own frame, which may be the kernel's, y down.
-                if oristudio_geometry::convex::signed_area(&polygon) < 0.0 {
+                let front = oristudio_geometry::convex::signed_area(&polygon) >= 0.0;
+                if !front {
                     polygon.reverse();
                 }
-                oristudio_geometry::convex::centroid(&polygon).map(&place)
+                let witness = oristudio_geometry::convex::centroid(&polygon).map(&place)?;
+                Some((witness, front))
             })
             .collect();
-        let triples: Option<Vec<(u32, u32, i8)>> = fold
-            .face_orders
-            .iter()
-            .filter(|[_, _, s]| *s != 0)
-            .map(|&[f, g, s]| {
-                Some((
-                    u32::try_from(f).ok()?,
-                    u32::try_from(g).ok()?,
-                    if s > 0 { 1 } else { -1 },
-                ))
-            })
-            .collect();
+        let triples = faces.as_ref().and_then(|faces| {
+            fold.face_orders
+                .iter()
+                .filter(|[_, _, s]| *s != 0)
+                .map(|&[f, g, s]| {
+                    let g = usize::try_from(g).ok()?;
+                    let on_normal: i8 = if s > 0 { 1 } else { -1 };
+                    // g's normal is its front, or its back.
+                    let facing: i8 = if faces.get(g)?.1 { 1 } else { -1 };
+                    let on_front = on_normal * facing;
+                    Some((u32::try_from(f).ok()?, u32::try_from(g).ok()?, on_front))
+                })
+                .collect::<Option<Vec<(u32, u32, i8)>>>()
+        });
         if let (Some(faces), Some(orders_of_file)) = (faces, triples) {
             orders.push(Fold3dGivenOrder {
-                faces,
+                faces: faces.into_iter().map(|(witness, _)| witness).collect(),
                 orders: orders_of_file,
             });
         }
@@ -487,6 +496,16 @@ mod tests {
             "{faces:?}"
         );
         assert_eq!(carried[0].orders, vec![(0, 1, 1)]);
+        // FOLD signs a triple against g's normal, by its ring's winding: the
+        // second face wound clockwise faces the back, so the first lies on
+        // its back side, whichever face is named first.
+        let clockwise = text.replace("[1,2,3,4]]", "[4,3,2,1]]");
+        let turned = carried_orders(CpFormat::Fold, clockwise.as_bytes(), &[]);
+        assert_eq!(turned[0].faces, carried[0].faces);
+        assert_eq!(turned[0].orders, vec![(0, 1, -1)]);
+        let named_second = clockwise.replace("[[0,1,1],[1,0,0]]", "[[1,0,1]]");
+        let turned = carried_orders(CpFormat::Fold, named_second.as_bytes(), &[]);
+        assert_eq!(turned[0].orders, vec![(1, 0, 1)]);
         // Given orders are placed the same way.
         let given = Fold3dGivenOrder {
             faces: vec![[0.5, 1.0]],
@@ -504,6 +523,43 @@ mod tests {
             both[1].faces
         );
         assert!(carried_orders(CpFormat::Cp, b"1 0 0 1 1", &[given]).is_empty());
+    }
+
+    /// A carried order's witnesses are placed where the kernel's FOLD reader
+    /// puts the file's creases: `reader_placement` repeats the reader's own
+    /// normalisation, so it is held to the reader on every vertex of a
+    /// pattern in a box of no special size or place, and a change to the
+    /// reader fails here rather than moving witnesses off their faces.
+    #[test]
+    fn witnesses_are_placed_where_the_reader_puts_the_creases() {
+        let text = r#"{
+            "vertices_coords": [[3,-1],[11,-1],[11,5],[3,5],[7,-1],[7,5]],
+            "edges_vertices": [[0,4],[4,1],[1,2],[2,5],[5,3],[3,0],[4,5],[0,5]],
+            "edges_assignment": ["B","B","B","B","B","B","V","M"]
+        }"#;
+        let fold = import_fold_file_json(text).unwrap_or_else(|e| panic!("{e:?}"));
+        let Some(place) = reader_placement(&fold) else {
+            panic!("no placement");
+        };
+        let model = load(CpFormat::Fold, text.as_bytes()).unwrap_or_else(|e| panic!("{e:?}"));
+        let key = |[x, y]: [f64; 2]| ((x * 1e6).round() as i64, (y * 1e6).round() as i64);
+        let mut read: Vec<(i64, i64)> = model
+            .line_segments
+            .iter()
+            .flat_map(|s| [key([s.a.x, s.a.y]), key([s.b.x, s.b.y])])
+            .collect();
+        read.sort_unstable();
+        read.dedup();
+        let mut placed: Vec<(i64, i64)> = fold
+            .vertices_coords
+            .iter()
+            .map(|c| key(place([c[0], c[1]])))
+            .collect();
+        placed.sort_unstable();
+        placed.dedup();
+        assert_eq!(placed, read);
+        // Not the identity: the box moved and scaled.
+        assert_eq!(key(place([3.0, -1.0])), key([-200.0, -200.0]));
     }
 
     #[test]
