@@ -353,7 +353,8 @@ describe('a pull through paper standing out of flat', () => {
       ],
       { t }
     );
-    expect(pulled.placed).toEqual(['fstep-3']);
+    // The run, first step to last, for the notice to name it whole.
+    expect(pulled.placed).toEqual([{ kind: 'step', step: 'fstep-3', through: 'fstep-4', moment: 'before' }]);
     expect(pulled.failed).toBe(1);
     expect(pulled.sent).toHaveLength(2);
   });

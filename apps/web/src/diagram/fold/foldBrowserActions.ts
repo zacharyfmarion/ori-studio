@@ -22,6 +22,7 @@ import {
   type FoldSequenceDocument,
   type FoldStepNode,
 } from '../../fold/document/foldSequenceDocument';
+import { isTurnStep } from '../../fold/sequence/foldSequencePath';
 import i18n from '../../i18n';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -36,9 +37,9 @@ import {
   type DiagramPullAnchor,
   type SentDiagramEntry,
 } from '../document/diagramDocument';
-import { formatStepNumbers } from '../stepNumberList';
+import { formatStepRuns } from '../stepNumberList';
 import { mergedPullTargets } from './foldPrecreaseMerge';
-import type { FoldPullTarget } from './foldPull';
+import type { FoldPullStepTarget, FoldPullTarget } from './foldPull';
 import type { FoldMergedRun } from './foldStepMerge';
 
 /** From Fold… for the diagram, by the insertion rule: an empty selected step takes the first step, the rest after it. */
@@ -133,26 +134,37 @@ export async function pullFromFold(
   return added;
 }
 
-/** A Fold step's number as Fold numbers it on its path: each step that folds, from 1; turns are not numbered. */
+/**
+ * A Fold step's number as Fold's strip numbers it on its path
+ * (`foldPathEntries`): each step that folds, from 1; a turn takes none.
+ */
 function foldStepNumber(document: FoldSequenceDocument, stepId: string): number | null {
   const path = pathTo(foldStepTree(document.steps), stepId);
   if (!path) return null;
-  return path.filter((node) => isLockedStep(node) || (node.op.kind !== 'turn' && node.op.kind !== 'rotate')).length;
+  return path.filter((node) => !isTurnStep(node)).length;
+}
+
+/** A target's steps by Fold's numbers: its step's, or each of a run drawn as one, its first step to its last. */
+function foldTargetNumbers(document: FoldSequenceDocument, target: FoldPullStepTarget): number[] {
+  const first = foldStepNumber(document, target.step);
+  if (first === null) return [];
+  const last = target.through === undefined ? first : (foldStepNumber(document, target.through) ?? first);
+  return Array.from({ length: Math.max(1, last - first + 1) }, (_, index) => first + index);
 }
 
 /**
  * Name the steps a pull left out because their paper stands up out of flat
  * where the Diagram cannot picture it: a merged step through a 3D state
- * (`PLACED`). By their numbers in Fold, so the reader can find them there
- * and add them one by one.
+ * (`PLACED`), each run whole ("Steps 3–5"). By their numbers in Fold, so the
+ * reader can find them there and add them one by one.
  */
-function sayPlacedLeftOut(document: FoldSequenceDocument, stepIds: readonly string[]): void {
+function sayPlacedLeftOut(document: FoldSequenceDocument, targets: readonly FoldPullStepTarget[]): void {
   const t = i18n.t.bind(i18n);
-  const numbers = stepIds.map((id) => foldStepNumber(document, id)).filter((number): number is number => number !== null);
-  const steps = formatStepNumbers(numbers, i18n.language, t);
+  const numbers = [...new Set(targets.flatMap((target) => foldTargetNumbers(document, target)))];
+  const steps = formatStepRuns(numbers, i18n.language);
   toast.error(
     t('toasts:diagram.fold.placedLeftOut', {
-      count: stepIds.length,
+      count: Math.max(1, numbers.length),
       steps,
       defaultValue_one: 'Step {{steps}} stands up out of flat, which a merged step can’t picture yet, so it was left out.',
       defaultValue_other: 'Steps {{steps}} stand up out of flat, which a merged step can’t picture yet, so they were left out.',

@@ -283,12 +283,12 @@ export interface FoldPulled {
    */
   spreadFailed: number;
   /**
-   * The Fold steps of targets left out because their paper stands up out of
-   * flat where the Diagram cannot picture it — a run of steps drawn as one
-   * through a 3D state (`foldRunCapture.ts`) — each target's first step, in
-   * order; counted among `failed` too. A notice names them.
+   * The targets left out because their paper stands up out of flat where the
+   * Diagram cannot picture it — a run of steps drawn as one through a 3D state
+   * (`foldRunCapture.ts`) — in order; counted among `failed` too. A notice
+   * names their steps, each run from its first to its last.
    */
-  placed: string[];
+  placed: FoldPullStepTarget[];
 }
 
 /**
@@ -360,7 +360,7 @@ export async function pullFoldTargets(
   const sent: SentDiagramEntry[] = [];
   let failed = 0;
   let spreadFailed = 0;
-  const placed: string[] = [];
+  const placed: FoldPullStepTarget[] = [];
   // Held across every capture, so the engine is not started and stopped once a step.
   const release = session.retain();
   try {
@@ -374,7 +374,7 @@ export async function pullFoldTargets(
       const step = sentFoldStep(result);
       if (!step) {
         failed += 1;
-        if (result.status === 'unknown' && result.why === 'placed') placed.push(target.step);
+        if (result.status === 'unknown' && result.why === 'placed') placed.push(target);
         continue;
       }
       if (spreadFailedOf(step.picture)) spreadFailed += 1;

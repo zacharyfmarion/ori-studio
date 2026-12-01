@@ -292,5 +292,13 @@ describe.skipIf(!available)('a pulled 3D step posed in the Diagram (Pose), over 
     state().redoDiagram();
     expect((await refreshDiagramFoldStep(id))?.status).toBe('captured');
     expect(renderOf()).toEqual({ mode: 'folded-3d', side: 'front', camera: home });
+    expect(onlyStep().picture).toMatchObject({ styleKey: LIGHT });
+    // The diagram's light moved: Refresh draws it in the light the diagram has now, as a linked pattern's is.
+    const base = diagramPaperStyle(DEFAULT_DIAGRAM_STYLE);
+    expect(state().setDiagramStyle({ style: { ...base, light: { ...base.light, azimuth: 200 } } })).toBe(true);
+    const relit = folded3dSceneStyleKey(diagramPaperStyle(state().diagram!.style));
+    expect(relit).not.toBe(LIGHT);
+    expect((await refreshDiagramFoldStep(id))?.status).toBe('captured');
+    expect(onlyStep().picture).toMatchObject({ styleKey: relit });
   }, 60_000);
 });

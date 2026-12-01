@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { step, valleyAt } from '../../fold/document/foldSequence.fixtures';
-import type { DiagramTurnKind, SentDiagramEntry, SentFoldStep } from '../document/diagramDocument';
+import { DEFAULT_DIAGRAM_STYLE, type DiagramTurnKind, type SentDiagramEntry, type SentFoldStep } from '../document/diagramDocument';
 import { foldStepSource, scenePicture } from '../document/diagramSteps.fixtures';
+import type { FoldPullStepTarget } from './foldPull';
 
 /**
  * A pull from Fold counted in the Diagram's own funnels (`diagram step
  * added`, `diagram turn added`), as a References pull is. The captures are
  * stubbed: what Fold's replay would send is given, so no engine runs.
  */
-const sent = vi.hoisted(() => ({ entries: [] as SentDiagramEntry[], spreadFailed: 0, failed: 0, placed: [] as string[] }));
+const sent = vi.hoisted(() => ({ entries: [] as SentDiagramEntry[], spreadFailed: 0, failed: 0, placed: [] as FoldPullStepTarget[] }));
 vi.mock('./foldPull', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./foldPull')>()),
   pullFoldTargets: vi.fn(async () => ({ sent: sent.entries, failed: sent.failed, spreadFailed: sent.spreadFailed, placed: sent.placed })),
@@ -148,23 +149,41 @@ describe('a pull from Fold, counted (plan D17)', () => {
     expect(foldIo.trackFoldStepSentToDiagram).toHaveBeenLastCalledWith('fold', 'many', expect.anything(), 'some');
   });
 
-  it('names, by their numbers in Fold, the steps it left out because the Diagram cannot picture them', async () => {
+  it('captures in the diagram’s light, or a new diagram’s where there is none yet', async () => {
+    const { pullFoldTargets } = await import('./foldPull');
+    sent.entries = [foldStep('fstep-1')];
+    await pullFromFold(TARGETS, { kind: 'end' }, { via: 'fold' });
+    expect(vi.mocked(pullFoldTargets).mock.lastCall![3]).toMatchObject({ style: DEFAULT_DIAGRAM_STYLE });
+    // The diagram's own style, whatever it is: the object it holds is the one handed on.
+    const style = { ...DEFAULT_DIAGRAM_STYLE };
+    useWorkspaceStore.setState({ diagram: { ...state().diagram!, style } });
+    await pullFromFold(TARGETS, { kind: 'end' }, { via: 'fold' });
+    expect(vi.mocked(pullFoldTargets).mock.lastCall![3].style).toBe(style);
+  });
+
+  it('names, by their numbers in Fold, the steps it left out because the Diagram cannot picture them, each run whole', async () => {
     // Fold numbers the steps that fold: the turn takes none.
     const steps = [
       step('fstep-1', null, valleyAt(0.25)),
       step('fstep-2', 'fstep-1', { kind: 'turn', axis: 'vertical' }),
       step('fstep-3', 'fstep-2', valleyAt(0.75)),
       step('fstep-4', 'fstep-3', valleyAt(0.5)),
+      step('fstep-5', 'fstep-4', valleyAt(0.375)),
+      step('fstep-6', 'fstep-5', valleyAt(0.625)),
     ];
     useWorkspaceStore.setState({ foldSequences: [{ document: { id: 'fold-1', steps } }] as never });
     sent.entries = [foldStep('fstep-1')];
     sent.failed = 3;
-    sent.placed = ['fstep-3', 'fstep-4'];
+    // Two runs drawn as one: the first through Fold's steps 2 and 3, the second its step 5 alone.
+    sent.placed = [
+      { kind: 'step', step: 'fstep-3', through: 'fstep-4', moment: 'before' },
+      { kind: 'step', step: 'fstep-6', moment: 'before' },
+    ];
     await pullFromFold(TARGETS, { kind: 'end' }, { via: 'diagram_browser' });
     expect(toasts.error.mock.calls.map(([text]) => text)).toEqual([
-      // One left out for another reason, counted apart from the two named.
+      // One left out for another reason, counted apart from the two runs named.
       'A step couldn’t be captured from Fold, so it was left out.',
-      'Steps 2 and 3 stand up out of flat, which a merged step can’t picture yet, so they were left out.',
+      'Steps 2–3 and 5 stand up out of flat, which a merged step can’t picture yet, so they were left out.',
     ]);
   });
 
