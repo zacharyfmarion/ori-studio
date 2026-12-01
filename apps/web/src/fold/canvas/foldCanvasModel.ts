@@ -145,7 +145,7 @@ export function precreaseLayersPreview(
         ? extentStretch(section, { kind: 'pinch', at: first, length: extent.length * sheetScale })
         : null;
   const picks = layerPicks(section, preview.layerGroups ?? null, offeredRows(section, stretch));
-  const chosen = choosesLayers(tools.tool, tools.seed, tools.picks[0]?.placed !== undefined);
+  const chosen = choosesLayers(tools, tools.seed);
   const rows = chosen ? chosenRows(section, tools.seed, preview.analysis?.moving ?? null) : { chosen: [], creased: [] };
   return { offered: picks.map((pick) => pick.rows.length > 0), picks, ...rows, hovered: tools.hoveredLayer };
 }

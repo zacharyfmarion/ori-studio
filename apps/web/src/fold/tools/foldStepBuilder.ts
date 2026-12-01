@@ -550,7 +550,7 @@ export function buildFoldStep(intent: FoldStepIntent, index: FoldPickIndex): Fol
       ...on,
       // Layers or a depth picked: only those layers (`precrease/precreaseLayers`),
       // which flat paper alone chooses; on a 3D state a pick is carried, as before.
-      ...(choosesLayers(intent.kind, intent.seed, placed !== undefined) ? { layers: 'chosen' as const } : {}),
+      ...(choosesLayers({ tool: intent.kind, picks: intent.picks }, intent.seed) ? { layers: 'chosen' as const } : {}),
     };
   } else {
     const plain: FoldPlainOp = {

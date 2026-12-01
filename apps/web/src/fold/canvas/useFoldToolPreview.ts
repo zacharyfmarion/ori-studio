@@ -60,6 +60,7 @@ import {
   type FoldToolState,
 } from '../tools/foldToolState';
 import { foldExtentState, type FoldExtentState } from '../tools/precrease/precreaseExtent';
+import { picksLayers } from '../tools/precrease/precreaseLayers';
 import { usePrecreaseLayerGroups } from '../tools/precrease/usePrecreaseLayerGroups';
 import { lineSideKeyOf } from '../tools/topFlapSeed';
 import { foldAlongLine, type FoldAlongLine } from './foldAlongLine';
@@ -474,7 +475,7 @@ export function useFoldToolPreview(
   // A precrease's Layers section picks layers a group at a time: the layers
   // its line can only crease together. Flat paper's alone: a 3D state's
   // precrease picks flaps (`picksLayers`), and the engine has no groups there.
-  const layerGroups = usePrecreaseLayerGroups(session, plainBuild);
+  const layerGroups = usePrecreaseLayerGroups(session, plainBuild, picksLayers(tools));
   // While its points are still being clicked, the whole line's build stands
   // in for it: what moves and the layers at the line are the whole
   // precrease's (the engine marks through the same layers), but nothing is

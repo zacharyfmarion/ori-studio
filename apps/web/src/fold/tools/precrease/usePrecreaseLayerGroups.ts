@@ -14,16 +14,20 @@ import type { FoldStepBuild } from '../foldStepBuilder';
  * per line, side and extent on the state on screen — whatever the seed, which
  * does not change the answer — and held while a pick's step is rebuilt, so
  * the rows never flicker between picks. Null for any other step, while the
- * first answer is asked, and when the engine refuses the line; and for a
- * precrease on a 3D state (its reference face, `on`), which picks flaps,
- * since only flat paper chooses layers (`precreaseLayers`'s `picksLayers`).
+ * first answer is asked, and when the engine refuses the line; and unless
+ * the Layers section picks layers (`precreaseLayers`'s `picksLayers`, which
+ * the caller asks of the tools): a precrease on a 3D state picks flaps, since
+ * only flat paper chooses layers.
  */
-export function usePrecreaseLayerGroups(session: FoldSessionSurface, build: FoldStepBuild): readonly FoldLayerGroup[] | null {
+export function usePrecreaseLayerGroups(
+  session: FoldSessionSurface,
+  build: FoldStepBuild,
+  picksLayers: boolean
+): readonly FoldLayerGroup[] | null {
   const { query, peek } = session;
   const state = session.cursor.state;
   const stateKey = state ? `${state.generation}:${state.id}` : null;
-  const precrease =
-    build.status === 'built' && build.op.kind === 'precrease' && build.op.on === undefined ? build : null;
+  const precrease = picksLayers && build.status === 'built' && build.op.kind === 'precrease' ? build : null;
   const key = precrease && stateKey
     ? `${stateKey}|${canonicalJson({
         line: precrease.sceneLine,
