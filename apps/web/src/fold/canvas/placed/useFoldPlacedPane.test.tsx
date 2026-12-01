@@ -327,6 +327,20 @@ describe('useFoldPlacedPane', () => {
     expect(canvas.style.opacity).toBe('');
   });
 
+  it('hides the overlays while the flat picture turns back to the top view, and shows them once it lies face on', async () => {
+    window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+    setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0 });
+    const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+    await act(() => new Promise((done) => setTimeout(done, 400)));
+    // Back to 2D, say a fold's preview dragged to 180° on flat paper: a layer drawn in the flat frame
+    // would sit where the picture is going, not where it is.
+    rerender({ view: view('s0', 'flat'), flat: flatPaper });
+    expect(result.current!.placed).toBe(false);
+    expect(result.current!.turning).toBe(true);
+    await act(() => new Promise((done) => setTimeout(done, 400)));
+    expect(result.current!.turning).toBe(false);
+  });
+
   it('turns into the orbit the sequence kept, the second time it goes 3D', () => {
     setFoldOrbit('fold-test', { yaw: 1.2, pitch: -0.4, roll: 0 });
     render({ view: view('s1', '3d'), flat: null });

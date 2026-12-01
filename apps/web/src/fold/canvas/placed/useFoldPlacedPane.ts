@@ -162,7 +162,8 @@ export interface FoldPlacedPane {
   orbiting: boolean;
   /**
    * The camera has turned past the frame the picks were last placed at (a
-   * tween, a view verb): the pane's overlays hide until it settles there.
+   * tween, a view verb), or is turning the flat picture back to the top view:
+   * the pane's overlays hide until it settles there.
    */
   turning: boolean;
   /** The settled frame on screen, while a 3D state is drawn; null otherwise. */
@@ -1007,7 +1008,8 @@ export function useFoldPlacedPane(options: {
     picture,
     settle,
     orbiting,
-    turning: drawn3d && turning,
+    // Back to 2D, the flat picture turns to the top view: a layer drawn in its frame would sit where it is going.
+    turning: (drawn3d && turning) || phase === 'leaving',
     settled: drawn3d && settled?.built === built ? settled : null,
     cube: viewing3d && !phone ? orbit.cube : null,
     verbs,

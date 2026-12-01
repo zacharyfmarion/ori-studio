@@ -94,7 +94,9 @@ export function useFoldPlacedOverlays(input: {
   const sceneLine = build.status === 'built' ? build.sceneLine : null;
   const located = useMemo(() => {
     if (!index || !sceneLine) return null;
-    if (map) return foldPlacedLocatedLines(index, map, sceneLine);
+    const pieces = map ? foldPlacedLocatedLines(index, map, sceneLine) : null;
+    if (pieces) return pieces;
+    // No face of the plane places it as drawn: across the plane at rest.
     const line = foldPlacedLocatedLine(index, sceneLine);
     return line ? [line] : null;
   }, [index, map, sceneLine]);
