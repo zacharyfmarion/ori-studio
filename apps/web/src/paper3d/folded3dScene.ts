@@ -163,10 +163,16 @@ type ScreenSide = (at: ScenePoint) => number;
  * rest, `wₖ` their depth from the eye. The point of the paper under the
  * pixel is the perspective-correct mix of the corners, whose side is that sum
  * over the positive `Σ βₖ / wₖ`: so the sign is the paper's side, and the
- * cut one line on screen. Read on the face's largest triangle as drawn; null
- * for a face with no cut, or seen edge on.
+ * cut one line on screen. Read on the largest triangle as drawn of the
+ * face's slots (`faceSlots`); null for a face with no cut, or seen edge on.
  */
-function faceScreenSide(mesh: Folded3dMesh, camera: CameraUniforms, cuts: SpatialFaceCuts, face: number): ScreenSide | null {
+function faceScreenSide(
+  mesh: Folded3dMesh,
+  camera: CameraUniforms,
+  cuts: SpatialFaceCuts,
+  face: number,
+  faceSlots: readonly number[]
+): ScreenSide | null {
   const plane = cuts.planes[face];
   if (!plane) return null;
   const { slots, topology, positions } = mesh;
@@ -178,8 +184,7 @@ function faceScreenSide(mesh: Folded3dMesh, camera: CameraUniforms, cuts: Spatia
   };
   let best: ReturnType<typeof project>[] | null = null;
   let bestArea = 0;
-  for (let slot = 0; slot < slots.count; slot += 1) {
-    if (slots.face[slot] !== face) continue;
+  for (const slot of faceSlots) {
     for (let at = slots.indexStart[slot]!; at + 2 < slots.indexStart[slot + 1]!; at += 3) {
       const corners = [topology.faceIndices[at]!, topology.faceIndices[at + 1]!, topology.faceIndices[at + 2]!].map(project);
       const [a, b, c] = corners as [ReturnType<typeof project>, ReturnType<typeof project>, ReturnType<typeof project>];
@@ -238,9 +243,18 @@ function ringArea(ring: readonly ScenePoint[]): number {
  * exactly when it is inside the ring.
  */
 function cutSkinsScene(scene: PaperScene, mesh: Folded3dMesh, camera: CameraUniforms, cuts: SpatialFaceCuts): PaperScene {
+  // The slots of each cut face, once: a face's layers across the cells of its plane.
+  const slotsOf = new Map<number, number[]>();
+  for (let slot = 0; slot < mesh.slots.count; slot += 1) {
+    const face = mesh.slots.face[slot]!;
+    if (!cuts.planes[face]) continue;
+    const known = slotsOf.get(face);
+    if (known) known.push(slot);
+    else slotsOf.set(face, [slot]);
+  }
   const sides = new Map<number, ScreenSide | null>();
   const sideOf = (face: number): ScreenSide | null => {
-    if (!sides.has(face)) sides.set(face, faceScreenSide(mesh, camera, cuts, face));
+    if (!sides.has(face)) sides.set(face, faceScreenSide(mesh, camera, cuts, face, slotsOf.get(face) ?? []));
     return sides.get(face) ?? null;
   };
   const items: PaperItem[] = [];
