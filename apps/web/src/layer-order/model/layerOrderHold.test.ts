@@ -1,10 +1,12 @@
 /**
  * The Hold still pin in the inspector model (`implementation-plans/hold-still-face.md`,
- * D2–D5, build decision 8): pressing it, the preview, a pick, its
- * undo and redo, and what Apply hands back. On the model fixture's seven
+ * D2–D5, build decision 8, and P1–P2 of its Diagram and Fold pins): pressing
+ * it, the preview, a pick, its undo and redo, what Apply hands back, a host's
+ * rest side, and a pin that opens pressed. On the model fixture's seven
  * faces, with a pose for each but face 5, as the open's facts would give them.
  */
 import { describe, expect, it } from 'vitest';
+import { paneTurnDeg } from '../panes/layerPaneFigure';
 import type { LayerHoldPose, LayerSide } from './layerOrderEngineFacts';
 import {
   heldMoveOf,
@@ -12,10 +14,13 @@ import {
   heldViewOf,
   holdControls,
   holdView,
+  otherSide,
+  sameTurn,
   seenSide,
   turnSeenFrom,
 } from './layerOrderHold';
 import {
+  BACK_PIN,
   HOLDS,
   INIT,
   PIN,
@@ -55,20 +60,29 @@ describe('the pin’s turns', () => {
     expect(turnSeenFrom(0, 'front', 'back')).toBe(0);
   });
 
-  it.each(SIDES.flatMap((hostSide) => POSES.map((pose) => ({ hostSide, pose }))))(
-    'a pick’s view hands back the rest turn in the new fold’s terms: host from the $hostSide, a pose from the $pose.side',
-    ({ hostSide, pose }) => {
+  it.each(SIDES.flatMap((restSide) => SIDES.flatMap((hostSide) => POSES.map((pose) => ({ restSide, hostSide, pose })))))(
+    'a pick’s view hands back the rest turn in the new fold’s terms: a rest from the $restSide, host from the $hostSide, a pose from the $pose.side',
+    ({ restSide, hostSide, pose }) => {
       const base = withPin({ side: hostSide }).state;
-      for (const rest of [0, 30, 350]) {
-        const view = heldViewOf(pose, hostSide, rest);
-        expect(view.side).toBe(pose.side);
+      for (const restTurnDeg of [0, 30, 350]) {
+        const view = heldViewOf(pose, hostSide, { restTurnDeg, restSide });
+        // The rest side of a fold from the face: the session's side its front is on, or the other one.
+        expect(view.side).toBe(restSide === 'front' ? pose.side : otherSide(pose.side));
+        // The pane turns the session's picture from there as a fold from the face draws that side at the
+        // rest turn: its front turned on from the pose, its back the other way round (the kernel's back is
+        // its front mirrored after the camera's turn).
+        const pane = paneTurnDeg(view.turnDeg, hostSide, view.side);
+        const expected = restSide === 'front' ? pose.paneTurnDeg + restTurnDeg : restTurnDeg - pose.paneTurnDeg;
+        expect(sameTurn(pane, expected), `pane ${pane}, expected ${expected}`).toBe(true);
         const held: LayerOrderDialogState = {
           ...base,
           view: { ...base.view, ...view },
-          hold: { ...base.hold!, held: { face: 1, spot: spot(1) } },
+          hold: { ...base.hold!, restTurnDeg, restSide, held: { face: 1, spot: spot(1) } },
           figure: { ...base.figure!, holds: [null, pose] },
         };
-        expect(heldTurnDeg(held)).toBeCloseTo(rest, 9);
+        expect(heldTurnDeg(held)).toBeCloseTo(restTurnDeg, 9);
+        // Side reads the rest side, whichever side of the session's fold that is.
+        expect(seenSide(held)).toBe(restSide);
       }
     }
   );
@@ -289,5 +303,155 @@ describe('the Hold still pin', () => {
       const { state } = opened(openFactsOf({ holds: HOLDS }));
       expect(lastOf(applied(state), 'apply')).toEqual({ type: 'apply', result: { kind: 'no_change' }, turnDeg: null });
     });
+  });
+});
+
+describe('a host that shows a fold held anew from its back (`LayerOrderHeld.restSide`, P1)', () => {
+  /** Fold's pin on a sequence that starts from the back: shown from the back at 30°, and so is a fold it holds anew. */
+  const backPinned = () => opened(openFactsOf({ holds: HOLDS }), BACK_PIN).state;
+  const pick = (state: LayerOrderDialogState, face: number) =>
+    dispatch(armed(state), { type: 'face_picked', face, origin: 'pattern' }).state;
+  const applied = (state: LayerOrderDialogState) => dispatch(state, { type: 'apply', at: 5_000 }).effects;
+
+  it('opens on its own look, which is how a pick of the face it holds would pose it', () => {
+    const state = backPinned();
+    expect(state.view).toMatchObject({ side: 'back', turnDeg: 30 });
+    expect(seenSide(state)).toBe('back');
+  });
+
+  it('a pick shows the face from its back at the rest turn: Side reads Back, and Apply hands back the rest turn', () => {
+    // Face 1 shows its front from the session's back: its back is the session's front, turned the other way.
+    const held = pick(backPinned(), 1);
+    expect(held.hold?.held).toEqual({ face: 1, spot: spot(1) });
+    expect(held.view).toMatchObject({ side: 'front', turnDeg: 60 });
+    expect(paneTurnDeg(held.view.turnDeg, held.hostTurn.side, held.view.side)).toBe(300);
+    expect(seenSide(held)).toBe('back');
+    expect(heldTurnDeg(held)).toBe(30);
+    const move = { face: 1, spot: spot(1), sideChanged: true, turnDeg: 30 };
+    expect(heldMoveOf(held)).toEqual(move);
+    const effects = applied(held);
+    expect(lastOf(effects, 'apply')).toEqual({
+      type: 'apply',
+      result: { kind: 'changed', constraints: [], keepCarried: [], held: move },
+      turnDeg: 30,
+    });
+    expect(lastOf(effects, 'track').fact).toMatchObject({ properties: { outcome: 'applied', rotated: false } });
+
+    // Face 2 shows its front from the session's front: its back is the session's back.
+    const same = pick(backPinned(), 2);
+    expect(same.view).toMatchObject({ side: 'back', turnDeg: 120 });
+    expect(seenSide(same)).toBe('back');
+    expect(heldMoveOf(same)).toEqual({ face: 2, spot: spot(2), sideChanged: false, turnDeg: 30 });
+  });
+
+  it('previews the face pointed at from its back', () => {
+    const pointing = dispatch(armed(backPinned()), { type: 'face_hovered', face: 1, origin: 'pattern' }).state;
+    expect(holdView(pointing)).toMatchObject({ side: 'front', turnDeg: 60, turnedOver: true });
+    expect(pointing.view).toMatchObject({ side: 'back', turnDeg: 30 });
+  });
+
+  it('Rotate after the pick turns as the pane shows the face’s back: Right is clockwise from there', () => {
+    const held = pick(backPinned(), 1);
+    const right = dispatch(held, { type: 'turned', direction: 'right' }).state;
+    expect(heldTurnDeg(right)).toBe(45);
+    expect(lastOf(applied(right), 'apply')).toMatchObject({ turnDeg: 45, result: { held: { turnDeg: 45 } } });
+    expect(lastOf(applied(right), 'track').fact).toMatchObject({ properties: { rotated: true } });
+    const left = play(held, { type: 'turned', direction: 'left' }, { type: 'turned', direction: 'left' }).state;
+    expect(lastOf(applied(left), 'apply').turnDeg).toBe(0);
+  });
+
+  it('Side, then Rotate: from the face’s front, Right is the other way in its back’s terms', () => {
+    const held = pick(backPinned(), 1);
+    // Face 1 shows its front from the session's back, so the Side control's Front is the session's back.
+    const fromFront = dispatch(held, { type: 'side_set', side: 'back' }).state;
+    expect(seenSide(fromFront)).toBe('front');
+    // Turned over, nothing turned: the hold's turn is the rest turn still.
+    expect(heldTurnDeg(fromFront)).toBe(30);
+    const right = dispatch(fromFront, { type: 'turned', direction: 'right' }).state;
+    expect(lastOf(applied(right), 'apply').turnDeg).toBe(15);
+  });
+
+  it('a pick of the face held already, at its pose, only lets the pin go', () => {
+    // Held by the spot a pick of face 0 holds, on the host's own look, which is that pick's pose: nothing to do.
+    const bySpot = { ...BACK_PIN, hold: { ...BACK_PIN.hold!, spot: spot(0) } };
+    const start = armed(opened(openFactsOf({ holds: HOLDS }), bySpot).state);
+    const again = dispatch(start, { type: 'face_picked', face: 0, origin: 'pattern' });
+    expect(again.state.hold).toMatchObject({ armed: false, held: { face: 0, spot: spot(0) } });
+    expect(again.state.history).toBe(start.history);
+    expect(again.effects).toEqual([]);
+
+    const once = pick(backPinned(), 2);
+    const twice = dispatch(armed(once), { type: 'face_picked', face: 2, origin: 'pattern' });
+    expect(twice.state.hold?.armed).toBe(false);
+    expect(twice.state.history).toBe(once.history);
+    expect(twice.effects).toEqual([]);
+  });
+
+  it('undo puts the face and the look back; redo shows the face from its back again', () => {
+    const held = pick(backPinned(), 3);
+    const undone = dispatch(held, { type: 'undo' }).state;
+    expect(undone.hold?.held).toEqual({ face: 0, spot: null });
+    expect(undone.view).toEqual(backPinned().view);
+    const redone = dispatch(undone, { type: 'redo' }).state;
+    expect(redone.view).toEqual(held.view);
+    expect(seenSide(redone)).toBe('back');
+  });
+});
+
+describe('a pin the host asks for pressed (`LayerOrderHeld.armed`, P2)', () => {
+  const ARMED: Partial<LayerOrderDialogInit> = { ...PIN, hold: { ...PIN.hold!, armed: true } };
+
+  it('presses as soon as the session is open with poses, asking nothing more of the hook and adding no undo step', () => {
+    const start = initLayerOrderDialog({ ...INIT, ...ARMED });
+    // Nothing to pick before the session opens: let go, and not yet on offer.
+    expect(start.state.hold).toMatchObject({ armed: false, armOnOpen: true });
+    expect(holdControls(start.state)).toEqual({ armed: false, enabled: false });
+
+    const open = opened(openFactsOf({ holds: HOLDS }), ARMED);
+    expect(holdControls(open.state)).toEqual({ armed: true, enabled: true });
+    expect(open.state.hold?.armOnOpen).toBe(false);
+    expect(open.state.history.past).toEqual([]);
+    expect(listControls(open.state).undo).toBe(false);
+    // The open's effects are those of an open with the pin let go.
+    expect(open.effects).toEqual(withPin().effects);
+
+    // A real press: the next face picked is held, as one undo step.
+    const held = dispatch(open.state, { type: 'face_picked', face: 2, origin: 'pattern' }).state;
+    expect(held.hold).toMatchObject({ armed: false, held: { face: 2, spot: spot(2) } });
+    expect(listControls(held).undo).toBe(true);
+  });
+
+  it('presses once: let go, it stays let go when the session opens again', () => {
+    const open = opened(openFactsOf({ holds: HOLDS }), ARMED).state;
+    const letGo = dispatch(open, { type: 'hold_armed', on: false }).state;
+    expect(letGo.hold?.armed).toBe(false);
+    const lost = dispatch(letGo, { type: 'engine_lost' }).state;
+    const retried = play(lost, { type: 'retry_open' });
+    const reopened = play(retried, {
+      type: 'opened',
+      request: lastOf(retried.effects, 'open').request,
+      facts: openFactsOf({ holds: HOLDS }),
+    }).state;
+    expect(reopened.phase.kind).toBe('open');
+    expect(reopened.hold?.armed).toBe(false);
+  });
+
+  it('stays let go while the session gives no poses, and presses once an open can offer the pin', () => {
+    const bare = opened(openFactsOf(), ARMED).state;
+    expect(holdControls(bare)).toEqual({ armed: false, enabled: false });
+    expect(bare.hold?.armOnOpen).toBe(true);
+    const lost = dispatch(bare, { type: 'engine_lost' }).state;
+    const retried = play(lost, { type: 'retry_open' });
+    const posed = play(retried, {
+      type: 'opened',
+      request: lastOf(retried.effects, 'open').request,
+      facts: openFactsOf({ holds: HOLDS }),
+    }).state;
+    expect(holdControls(posed)).toEqual({ armed: true, enabled: true });
+  });
+
+  it('opens let go for a host that does not ask', () => {
+    expect(withPin().state.hold).toMatchObject({ armed: false, armOnOpen: false });
+    expect(holdControls(withPin().state)).toEqual({ armed: false, enabled: true });
   });
 });

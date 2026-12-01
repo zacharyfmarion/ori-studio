@@ -9,22 +9,34 @@
  *   screen inside the dialog (D6): a fold from that face is the session's
  *   moved rigidly. So its picture is the session's own, from the side the
  *   face shows its front from and turned, which the open worked out for every
- *   face (the open facts' `holds`, `panes/layerHoldPose.ts`).
+ *   face (the open facts' `holds`, `panes/layerHoldPose.ts`). Its back is the
+ *   session's picture from the other side, turned the other way: the kernel
+ *   draws a fold's back as its front mirrored after the camera's turn, so
+ *   that mirror reverses the turn.
  * - **A pick starts the pose over** (D5): the face held as a fold from it
- *   draws it, at the host's rest turn, from its front. Side then reads Front
- *   whichever side of the session's fold that is (`seenSide`): the stacks,
- *   the stepper and the verbs keep reading the session's own sides.
+ *   draws it, at the host's rest turn, from the host's rest side
+ *   (`LayerHoldState.restSide`): its front for Edit and the Diagram, the side
+ *   Fold's sequence starts from for Fold. Side then reads that side
+ *   whichever side of the session's fold it is (`seenSide`): the stacks, the
+ *   stepper and the verbs keep reading the session's own sides.
  * - **Turns.** The view's turn is in the host's terms (`LayerView.turnDeg`):
  *   clockwise on screen from the host's side, the other way round from the
  *   other. A pose's is the pane's, from the side its face shows its front
  *   from. Apply hands a moved hold's turn back in the new fold's terms,
- *   clockwise from its front: right after a pick, the rest turn; each press
- *   of Rotate since moves it as the pane shows it.
+ *   clockwise from its rest side: right after a pick, the rest turn; each
+ *   press of Rotate since moves it as the pane shows it.
  *
  * Pure: no React, no store, no engine calls.
  */
 import type { LayerFace, LayerHoldPose, LayerSide, LayerSpot } from './layerOrderEngineFacts';
-import { wrapTurn, type LayerHeld, type LayerHeldMove, type LayerOrderDialogState, type LayerView } from './layerOrderState';
+import {
+  wrapTurn,
+  type LayerHeld,
+  type LayerHeldMove,
+  type LayerHoldState,
+  type LayerOrderDialogState,
+  type LayerView,
+} from './layerOrderState';
 
 /** The other side of the paper. */
 export function otherSide(side: LayerSide): LayerSide {
@@ -32,10 +44,10 @@ export function otherSide(side: LayerSide): LayerSide {
 }
 
 /**
- * A turn in the host's terms, `turnDeg` from `hostSide`, as the folded pane
- * turns the paper seen from `side`: the same from the host's side, the other
- * way round from the other (`panes/layerPaneFigure.ts`'s `paneTurnDeg`). Its
- * own inverse.
+ * A turn given from one side of the paper, `turnDeg` clockwise on screen
+ * from `hostSide` (the host's, say), as the folded pane turns the paper seen
+ * from `side`: the same from that side, the other way round from the other
+ * (`panes/layerPaneFigure.ts`'s `paneTurnDeg`). Its own inverse.
  */
 export function turnSeenFrom(turnDeg: number, hostSide: LayerSide, side: LayerSide): number {
   const turn = wrapTurn(turnDeg);
@@ -71,31 +83,45 @@ function heldPose(state: Pick<LayerOrderDialogState, 'hold' | 'figure'>): LayerH
   return holdPoseOf(state, state.hold?.held.face ?? null);
 }
 
+/** What a pick's pose reads of the pin: the host's rest turn and the side it is from. */
+export type LayerHoldRest = Pick<LayerHoldState, 'restTurnDeg' | 'restSide'>;
+
 /**
  * The view's side and turn that show `pose`'s face held still with its pose
- * started over (D5): from the side it shows its front from, the pane turned
- * so the face lies as the crease pattern draws it, and then by the host's
- * rest turn, in the host's terms.
+ * started over (D5): seen from the host's rest side of a fold from it, and
+ * turned by the host's rest turn from there, in the host's terms.
+ *
+ * From the side the face shows its front from, the pane turned by
+ * `pose.paneTurnDeg` draws a fold from the face as it draws its front, and
+ * the rest turn adds to that as the front sees it (a turn from the back is
+ * the other way round). From the other side of the session's fold, that same
+ * turn of the paper shows the fold's back turned by the rest turn: what a
+ * back rest shows.
  */
 export function heldViewOf(
   pose: LayerHoldPose,
   hostSide: LayerSide,
-  restTurnDeg: number
+  rest: LayerHoldRest
 ): { readonly side: LayerSide; readonly turnDeg: number } {
-  const pane = wrapTurn(pose.paneTurnDeg + restTurnDeg);
-  return { side: pose.side, turnDeg: turnSeenFrom(pane, pose.side, hostSide) };
+  // The paper's turn as seen from the side the face shows its front from.
+  const pane = wrapTurn(pose.paneTurnDeg + turnSeenFrom(rest.restTurnDeg, rest.restSide, 'front'));
+  const side = rest.restSide === 'front' ? pose.side : otherSide(pose.side);
+  return { side, turnDeg: turnSeenFrom(pane, pose.side, hostSide) };
 }
 
 /**
  * The view's turn in the held face's fold's terms: clockwise on screen from
- * that fold's front, which is the side of the session's the face shows its
- * front from. Right after a pick it is the host's rest turn. Null when the
- * held face has no pose.
+ * that fold's rest side (`LayerHoldState.restSide`), whichever side the view
+ * shows now. Its front is the side of the session's the face shows its front
+ * from; its back the other. Right after a pick it is the host's rest turn.
+ * Null when the held face has no pose.
  */
 export function heldTurnDeg(state: LayerOrderDialogState): number | null {
+  const { hold } = state;
   const pose = heldPose(state);
-  if (!pose) return null;
-  return wrapTurn(turnSeenFrom(state.view.turnDeg, state.hostTurn.side, pose.side) - pose.paneTurnDeg);
+  if (!hold || !pose) return null;
+  const fromFront = wrapTurn(turnSeenFrom(state.view.turnDeg, state.hostTurn.side, pose.side) - pose.paneTurnDeg);
+  return turnSeenFrom(fromFront, 'front', hold.restSide);
 }
 
 /** The held face shows its front from the session's back: the view's sides read the other way round (D5). */
@@ -103,7 +129,10 @@ export function heldTurnedOver(state: Pick<LayerOrderDialogState, 'hold' | 'figu
   return heldPose(state)?.side === 'back';
 }
 
-/** The side the Side control and the panes' words read: the view's, as seen from the held face's front. */
+/**
+ * The side the Side control and the panes' words read: the view's, as seen
+ * from the held face's front. Right after a pick, the host's rest side.
+ */
 export function seenSide(state: Pick<LayerOrderDialogState, 'hold' | 'figure' | 'view'>): LayerSide {
   return heldTurnedOver(state) ? otherSide(state.view.side) : state.view.side;
 }
@@ -117,7 +146,7 @@ export function holdView(state: LayerHoldReads): LayerView & { readonly turnedOv
   const { hold, view } = state;
   const preview = hold?.armed ? holdPoseOf(state, hold.preview) : null;
   if (hold && preview) {
-    return { ...view, ...heldViewOf(preview, state.hostTurn.side, hold.restTurnDeg), turnedOver: preview.side === 'back' };
+    return { ...view, ...heldViewOf(preview, state.hostTurn.side, hold), turnedOver: preview.side === 'back' };
   }
   return { ...view, turnedOver: heldTurnedOver(state) };
 }
@@ -157,6 +186,19 @@ export function armedHold(state: LayerOrderDialogState, on: boolean): LayerOrder
 }
 
 /**
+ * The pin pressed for a host that asked for it pressed as the dialog opens
+ * (`LayerOrderHeld.armed`, the Diagram's Pick): once, as soon as the session
+ * can offer it (`holdOffered`), and never again however often it opens. A
+ * view toggle, as a press is: it adds nothing to the undo history. Until the
+ * session can offer the pin, the ask waits, and the pin stays let go.
+ */
+export function armedAsOpened(state: LayerOrderDialogState): LayerOrderDialogState {
+  const { hold } = state;
+  if (!hold?.armOnOpen || !holdOffered(state)) return state;
+  return { ...state, hold: { ...hold, armed: true, armOnOpen: false, preview: null } };
+}
+
+/**
  * A crease pattern face pointed at while the pin is armed: the folded pane
  * previews the figure held by it, when it has a pose (D3). None else.
  */
@@ -171,8 +213,9 @@ export function previewedHold(state: LayerOrderDialogState, face: LayerFace | nu
  * What Apply hands on: the face the pin moved the hold to, when it is
  * another than the one the dialog opened holding, with the spot that holds
  * it, whether it lies on the other side of the paper from the face the
- * session's fold holds, and the view's turn in a fold from it
- * (`heldTurnDeg`). Null otherwise, Apply's answer then as without a pin.
+ * session's fold holds, and the view's turn in a fold from it, from the
+ * host's rest side (`heldTurnDeg`). Null otherwise, Apply's answer then as
+ * without a pin.
  */
 export function heldMoveOf(state: LayerOrderDialogState): LayerHeldMove | null {
   const { hold } = state;

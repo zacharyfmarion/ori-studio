@@ -38,18 +38,27 @@ export function layerOrderHeldFace(request: LayerOrderRequest): LayerFace | null
  *   host's picture is of creases that changed since (`applyRefolds`);
  * - `review`: opened from the host's Review…, so on the flagged rows;
  * - `xray`: the host's look;
- * - `hold`: the Hold still pin (`layerOrderHeldFace`), holding the host's face by its spot.
+ * - `hold`: the Hold still pin (`layerOrderHeldFace`), holding the host's
+ *   face by its spot, with the host's rest turn and side for a fold it holds
+ *   anew (the front when it names none), and whether it opens pressed.
  */
 export function layerOrderRequestInit(request: LayerOrderRequest): LayerOrderRequestInit {
   const face = layerOrderHeldFace(request);
+  const { held } = request;
   return {
     hasRecord: request.record !== null,
     recordNeedsAttention: untouchedApplyWrites(request.record, request.applyRefolds),
     review: request.review === true,
     xray: request.look.xray,
     hold:
-      face !== null && request.held
-        ? { face, spot: request.held.spot, restTurnDeg: request.held.restTurnDeg }
+      face !== null && held
+        ? {
+            face,
+            spot: held.spot,
+            restTurnDeg: held.restTurnDeg,
+            restSide: held.restSide ?? 'front',
+            armed: held.armed === true,
+          }
         : null,
   };
 }

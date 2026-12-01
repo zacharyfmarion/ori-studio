@@ -39,13 +39,18 @@ import type { LayerOrderApplied, LayerOrderHeldAnswer, LayerOrderRequest } from 
  * it, Apply always writes, so it answers `applied` even with no constraint
  * changed (the plan's build decision 8), with `held`: the host folds again
  * from `held.startingFaceId`, seeded with `held.relations` (each pair swapped
- * when `held.sideChanged`), shows the new fold from its front (D5), and turns
- * it to `turnDeg`, which is then always set and in the new fold's terms.
+ * when `held.sideChanged`), shows the new fold from its rest side
+ * (`LayerOrderHeld.restSide`, its front unless the host said otherwise, D5),
+ * and turns it to `turnDeg`, which is then always set and in the new fold's
+ * terms: clockwise on screen from that side.
  */
 export type LayerOrderDialogOutcome =
   /** Apply, with something to write. */
   | { readonly kind: 'applied'; readonly applied: LayerOrderApplied; readonly turnDeg?: number; readonly held?: undefined }
-  /** Apply after the Hold still pin moved the hold: the face it moved it to, and the turn in a fold from that face. */
+  /**
+   * Apply after the Hold still pin moved the hold: the face it moved it to,
+   * and the turn in a fold from that face, from its rest side.
+   */
   | {
       readonly kind: 'applied';
       readonly applied: LayerOrderApplied;

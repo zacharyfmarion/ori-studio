@@ -79,7 +79,16 @@ import {
   undoTarget,
   type LayerHistoryMove,
 } from './layerOrderHistory';
-import { armedHold, heldMoveOf, heldViewOf, holdPoseOf, previewedHold, sameHeld, sameTurn } from './layerOrderHold';
+import {
+  armedAsOpened,
+  armedHold,
+  heldMoveOf,
+  heldViewOf,
+  holdPoseOf,
+  previewedHold,
+  sameHeld,
+  sameTurn,
+} from './layerOrderHold';
 import { rowGroupByKey, rowGroupsOf, rowParts, withoutRow, type LayerRowKey } from './layerOrderRowGroups';
 import {
   EMPTY_SENTENCE,
@@ -188,12 +197,24 @@ export function initLayerOrderDialog(init: LayerOrderDialogInit): LayerOrderStep
   return { state, effects: [{ type: 'open', request: 1, how, limits }] };
 }
 
-/** The pin as the dialog opens, holding the host's face by its spot: null when the host offers none. */
+/**
+ * The pin as the dialog opens, holding the host's face by its spot: null
+ * when the host offers none. It is let go, even for a host that asks for it
+ * pressed: nothing can be picked before the session opens (`armedAsOpened`).
+ */
 function initialHold(init: LayerOrderDialogInit): LayerHoldState | null {
   if (!init.hold) return null;
-  const { face, spot, restTurnDeg } = init.hold;
+  const { face, spot, restTurnDeg, restSide, armed } = init.hold;
   const held: LayerHeld = { face, spot };
-  return { armed: false, preview: null, held, opened: held, restTurnDeg: wrapTurn(restTurnDeg) };
+  return {
+    armed: false,
+    armOnOpen: armed,
+    preview: null,
+    held,
+    opened: held,
+    restTurnDeg: wrapTurn(restTurnDeg),
+    restSide,
+  };
 }
 
 /** One action: the next state, and the effects to run. */
@@ -704,7 +725,8 @@ function opened(
       fact: dialogOpenedFact(state.surface, facts.faces, solutionsBucket(null, runs)),
     });
   }
-  return next;
+  // The session can offer the pin now: a host that asked for it pressed gets it pressed, once.
+  return armedAsOpened(next);
 }
 
 // ---------------------------------------------------------------------------
@@ -1420,7 +1442,8 @@ function posed(
 /**
  * A pick on a pane while the pin is pressed (D3): its face held still by the
  * spot inside it, as one undo step, with the pose started over (D5): from
- * the face's front, at the host's rest turn. The pin lets go. A face with no
+ * the host's rest side of a fold from the face (its front, unless the host
+ * says otherwise), at the host's rest turn. The pin lets go. A face with no
  * pose, or a pick while a change is in flight or a restore runs, holds
  * nothing and the pin stays pressed; the face held already, at that pose,
  * only lets the pin go.
@@ -1429,7 +1452,7 @@ function heldPicked(state: LayerOrderDialogState, face: LayerFace, effects: Laye
   const { hold } = state;
   const pose = holdPoseOf(state, face);
   if (!hold || !pose || !canTravel(state)) return state;
-  const view = heldViewOf(pose, state.hostTurn.side, hold.restTurnDeg);
+  const view = heldViewOf(pose, state.hostTurn.side, hold);
   const held: LayerHeld = { face, spot: pose.spot };
   const letGo: LayerHoldState = { ...hold, armed: false, preview: null };
   if (sameHeld(held, hold.held) && view.side === state.view.side && sameTurn(view.turnDeg, state.view.turnDeg)) {

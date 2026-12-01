@@ -22,8 +22,10 @@ export interface LayerOrderViewToolsProps {
  * none of its props.
  *
  * Side reads from the front of the face held still (`sideSeen`): after the
- * Hold still pin holds a face from the other side of the paper, the side
- * toward you is that face's front, and reads Front (D5).
+ * Hold still pin holds a face, the side toward you is the one its host shows
+ * a fold held anew from (`LayerOrderHeld.restSide`), whichever side of the
+ * session's fold that is: Front for Edit and the Diagram (D5), and Back for a
+ * Fold sequence that starts from the back.
  */
 export const LayerOrderViewTools = memo(function LayerOrderViewTools({ view, onChange, disabled }: LayerOrderViewToolsProps) {
   const { t } = useTranslation();

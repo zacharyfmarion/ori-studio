@@ -4,7 +4,7 @@ import { PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
 import { FAKE_LAYER_ORDER_SOURCE } from '../engine/layerOrderEngine.fixtures';
-import { carried, dispatch, lastOf, openFactsOf, opened } from '../model/layerOrderModel.fixtures';
+import { HOLDS, carried, dispatch, lastOf, openFactsOf, opened } from '../model/layerOrderModel.fixtures';
 import { untouchedApplyWrites } from '../model/layerOrderDecisions';
 import { layerOrderHeldFace, layerOrderRequestInit } from './layerOrderDialogInit';
 
@@ -92,16 +92,45 @@ describe('the dialog’s init, read from the host’s request in one place', () 
     const source = { ...FAKE_LAYER_ORDER_SOURCE, startingFaceId: 3 };
     const held = { spot: { x: 4, y: -2 }, restTurnDeg: 90 };
 
-    it('holds the host’s face, from 1, by its spot, with its rest turn', () => {
+    it('holds the host’s face, from 1, by its spot, with its rest turn, from the front, let go', () => {
       const asked = request({ source, held });
       expect(layerOrderHeldFace(asked)).toBe(2);
-      expect(layerOrderRequestInit(asked).hold).toEqual({ face: 2, spot: { x: 4, y: -2 }, restTurnDeg: 90 });
+      expect(layerOrderRequestInit(asked).hold).toEqual({
+        face: 2,
+        spot: { x: 4, y: -2 },
+        restTurnDeg: 90,
+        restSide: 'front',
+        armed: false,
+      });
       // A host that saved no spot holds its face by none.
       expect(layerOrderRequestInit(request({ source, held: { spot: null, restTurnDeg: 0 } })).hold).toEqual({
         face: 2,
         spot: null,
         restTurnDeg: 0,
+        restSide: 'front',
+        armed: false,
       });
+    });
+
+    it('shows a fold it holds anew from the side the host names (P1)', () => {
+      expect(layerOrderRequestInit(request({ source, held: { ...held, restSide: 'back' } })).hold?.restSide).toBe('back');
+      expect(layerOrderRequestInit(request({ source, held: { ...held, restSide: 'front' } })).hold?.restSide).toBe('front');
+      // Into the model, whose pick then shows the held face from there.
+      const asked = request({ source, held: { ...held, restSide: 'back' } });
+      expect(opened(openFactsOf({ holds: HOLDS }), layerOrderRequestInit(asked)).state.hold).toMatchObject({
+        restSide: 'back',
+        restTurnDeg: 90,
+      });
+    });
+
+    it('opens pressed only for a host that asks (P2)', () => {
+      const asking = request({ source, held: { ...held, armed: true } });
+      expect(layerOrderRequestInit(asking).hold?.armed).toBe(true);
+      expect(layerOrderRequestInit(request({ source, held: { ...held, armed: false } })).hold?.armed).toBe(false);
+      // Into the model, which presses it once the session opens with poses.
+      const openedOn = (asked: LayerOrderRequest) => opened(openFactsOf({ holds: HOLDS }), layerOrderRequestInit(asked)).state;
+      expect(openedOn(asking).hold?.armed).toBe(true);
+      expect(openedOn(request({ source, held })).hold?.armed).toBe(false);
     });
 
     it('offers none to a host that asks for none, takes no turn back, or names no face', () => {

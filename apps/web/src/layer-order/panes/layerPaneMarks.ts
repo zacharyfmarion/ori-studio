@@ -80,8 +80,8 @@ export interface LayerPanesView {
   /**
    * The face held still (the Hold still pin) shows its front from the
    * session's back: {@link side} is the session's, and what it reads as is
-   * the other one ({@link sideSeen}), so Side reads Front with the held face
-   * toward you. Left out: no.
+   * the other one ({@link sideSeen}), so Side reads Front with the held
+   * face's front toward you. Left out: no.
    */
   readonly turnedOver?: boolean;
 }

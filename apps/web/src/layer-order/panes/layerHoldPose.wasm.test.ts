@@ -2,9 +2,13 @@
  * The Hold still pin's poses against the CP kernel itself
  * (`folded_figure_fold`, `folded_figure_paper_scene`, front and back): the
  * session's picture, posed for face k, is the kernel's own fold from face k,
- * face for face and corner for corner, once one translation is taken out. On
- * the pin's pleated strip (one order; ten faces, half of them on each side
- * of the paper) and the kabuto (nine orders, its middle on a vertex).
+ * face for face and corner for corner, once one translation is taken out:
+ * from its front, and, for a host that shows a fold held anew from its back
+ * (`LayerOrderHeld.restSide`), from its back, as the dialog's model poses a
+ * pick (`heldViewOf`). On the pin's pleated strip (one order; ten faces, half
+ * of them on each side of the paper; the same lines as
+ * `tests/fixtures/oristudio-cp/pleated-strip.cp`) and the kabuto (nine
+ * orders, its middle on a vertex).
  *
  * Skipped when the CP bridge has not been built.
  */
@@ -24,8 +28,12 @@ import {
 } from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
 import { turnClockwise, type Point } from '../../lib/geometry';
 import { faceSheetTurn } from '../../lib/layerOrder/heldFace';
+import type { LayerSide } from '../model/layerOrderEngineFacts';
+import { heldViewOf, otherSide } from '../model/layerOrderHold';
+import { wrapTurn } from '../model/layerOrderState';
 import { layerHoldPoses } from './layerHoldPose';
 import { PLEATED_STRIP_CP } from './layerHoldPose.fixtures';
+import { paneTurnDeg } from './layerPaneFigure';
 
 const CP_WASM = resolve(process.cwd(), 'src/generated/oristudio-cp-wasm/oristudio_cp_wasm_bg.wasm');
 const FIXTURES = resolve(process.cwd(), '../../tests/fixtures');
@@ -107,5 +115,32 @@ describe.skipIf(!existsSync(CP_WASM))('Hold still poses against the CP kernel', 
       rows.push(`${name}: ${poses!.length} faces, ${back} held from the back`);
     }
     console.info(rows.join('\n'));
+  });
+
+  it('a pick posed through the dialog’s model is the kernel’s fold from that face seen from the host’s rest side, front or back (P1)', () => {
+    const SIDES: readonly LayerSide[] = ['front', 'back'];
+    for (const { name, document } of figures) {
+      const session = foldFrom(document, 1);
+      const poses = layerHoldPoses(session, 0)!;
+      poses.forEach((pose, face) => {
+        const held = foldFrom(document, face + 1);
+        for (const restSide of SIDES) {
+          // The kernel's fold from the face, seen from the rest side: what a host shows a fold it holds anew.
+          const target = restSide === 'front' ? held.front : held.back;
+          for (const hostSide of SIDES) {
+            for (const restTurnDeg of [0, 30, 350]) {
+              const at = `${name} face ${face}, rest ${restTurnDeg}° from the ${restSide}, host from the ${hostSide}`;
+              const view = heldViewOf(pose!, hostSide, { restTurnDeg, restSide });
+              expect(view.side, at).toBe(restSide === 'front' ? pose!.side : otherSide(pose!.side));
+              // The folded pane draws the view's side turned as it turns it (`useLayerFoldedPane`): the
+              // fold's rest side turned by the rest turn, once one translation is taken out.
+              const shown = view.side === 'front' ? session.front : session.back;
+              const pane = paneTurnDeg(view.turnDeg, hostSide, view.side);
+              expect(offTranslation(shown, target, wrapTurn(pane - restTurnDeg)), at).toBeLessThan(session.front.sheet * 1e-9);
+            }
+          }
+        }
+      });
+    }
   });
 });

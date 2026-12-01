@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { heldTurnedOver } from '../model/layerOrderHold';
-import { HOLDS, PIN, dispatch, fits, holdSpot, openFactsOf, opened, picked } from '../model/layerOrderModel.fixtures';
-import { NO_FACE_MARKS } from '../panes/layerPaneMarks';
+import { BACK_PIN, HOLDS, PIN, dispatch, fits, holdSpot, openFactsOf, opened, picked } from '../model/layerOrderModel.fixtures';
+import { NO_FACE_MARKS, sideSeen } from '../panes/layerPaneMarks';
 import {
   layerOrderFaceMarks,
   layerOrderHeldMark,
@@ -79,6 +79,24 @@ describe('the Hold still pin on the panes', () => {
     const turnedOver = { side: 'back', xray: false, undecided: false, turnDeg: 240, turnedOver: true };
     expect(layerOrderPanesView(held)).toEqual(turnedOver);
     expect(layerOrderView(held.view, heldTurnedOver(held))).toEqual(turnedOver);
+  });
+
+  it('for a host that shows a fold held anew from its back, the panes draw the face pointed at from its back (P1)', () => {
+    const pressed = dispatch(opened(openFactsOf({ holds: HOLDS }), BACK_PIN).state, { type: 'hold_armed', on: true }).state;
+    const still = { side: 'back', xray: false, undecided: false, turnDeg: 30 };
+    expect(layerOrderPanesView(pressed)).toEqual(still);
+    // Face 1 shows its front from the session's back: its back is the session's front, read as Back.
+    const pointing = dispatch(pressed, { type: 'face_hovered', face: 1, origin: 'pattern' }).state;
+    const fromBack = { side: 'front', xray: false, undecided: false, turnDeg: 60, turnedOver: true };
+    expect(layerOrderPanesView(pointing)).toEqual(fromBack);
+    expect(sideSeen(layerOrderPanesView(pointing))).toBe('back');
+    // Face 2 shows its front from the session's front: its back is the session's back.
+    const other = dispatch(pressed, { type: 'face_hovered', face: 2, origin: 'pattern' }).state;
+    expect(layerOrderPanesView(other)).toEqual({ ...still, turnDeg: 120 });
+    // The title row's view stays the model's until a pick, then reads as the preview did.
+    expect(layerOrderView(pointing.view, heldTurnedOver(pointing))).toEqual(still);
+    const held = dispatch(pointing, { type: 'face_picked', face: 1, origin: 'pattern' }).state;
+    expect(layerOrderView(held.view, heldTurnedOver(held))).toEqual(fromBack);
   });
 
   it('dots the face held, by its spot; nothing for a host that offers no pin', () => {
