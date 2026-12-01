@@ -211,33 +211,6 @@ export function needsAttentionFact(
   };
 }
 
-/**
- * Where a fold's held face was changed (`implementation-plans/hold-still-face.md`,
- * build decision 13): the Layer order dialog's Hold still pin, opened on an
- * Edit figure or an Edit selection; Edit's Held face row's Pick, and its reset.
- */
-export type HeldFaceChangedVia = 'dialog_edit_figure' | 'dialog_edit_pattern' | 'edit_pick' | 'edit_reset';
-
-/**
- * `held face changed`: a fold held still by another face, and whether that
- * face lies on the other side of the paper from the one before. Never the
- * face, its spot or a turn.
- */
-export interface HeldFaceChangedFact {
-  readonly event: 'held face changed';
-  readonly properties: { readonly via: HeldFaceChangedVia; readonly side_changed: boolean };
-}
-
-/**
- * The dialog's Apply after its pin moved the hold, by the host that opened
- * it: an Edit figure's or an Edit selection's. Null for any other host,
- * which offers no pin.
- */
-export function heldFaceChangedFact(surface: LayerOrderSurface | null, sideChanged: boolean): HeldFaceChangedFact | null {
-  const via = surface === 'edit_figure' ? 'dialog_edit_figure' : surface === 'edit_pattern' ? 'dialog_edit_pattern' : null;
-  return via === null ? null : { event: 'held face changed', properties: { via, side_changed: sideChanged } };
-}
-
 /** A host's detached record let go (Dismiss): how many constraints it held, by the dialog's ladder. */
 export function dismissedFact(
   surface: LayerOrderSurface,

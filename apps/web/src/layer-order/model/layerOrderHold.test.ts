@@ -1,11 +1,10 @@
 /**
  * The Hold still pin in the inspector model (`implementation-plans/hold-still-face.md`,
- * D2–D5, build decisions 8 and 13): pressing it, the preview, a pick, its
+ * D2–D5, build decision 8): pressing it, the preview, a pick, its
  * undo and redo, and what Apply hands back. On the model fixture's seven
  * faces, with a pose for each but face 5, as the open's facts would give them.
  */
 import { describe, expect, it } from 'vitest';
-import { heldFaceChangedFact } from './layerOrderAnalytics';
 import type { LayerHoldPose, LayerSide } from './layerOrderEngineFacts';
 import {
   heldMoveOf,
@@ -290,20 +289,5 @@ describe('the Hold still pin', () => {
       const { state } = opened(openFactsOf({ holds: HOLDS }));
       expect(lastOf(applied(state), 'apply')).toEqual({ type: 'apply', result: { kind: 'no_change' }, turnDeg: null });
     });
-  });
-});
-
-describe('the held face’s analytics fact (decision 13)', () => {
-  it('says which Edit host’s dialog moved the hold, and whether the side changed; nothing for another host', () => {
-    expect(heldFaceChangedFact('edit_figure', true)).toEqual({
-      event: 'held face changed',
-      properties: { via: 'dialog_edit_figure', side_changed: true },
-    });
-    expect(heldFaceChangedFact('edit_pattern', false)).toEqual({
-      event: 'held face changed',
-      properties: { via: 'dialog_edit_pattern', side_changed: false },
-    });
-    expect(heldFaceChangedFact('diagram_step', true)).toBeNull();
-    expect(heldFaceChangedFact(null, true)).toBeNull();
   });
 });
