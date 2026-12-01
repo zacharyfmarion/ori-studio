@@ -949,9 +949,13 @@ describe('captureStep, the face its fold holds still', () => {
     });
   }
 
+  /** The host engine, making exactly the record of the order seeded. */
+  const recording = () =>
+    vi.fn<CaptureLayerOrderResolve>(async (source, record) => fakeLayerOrderResolutions.applied(record, source));
+
   it('on a Refresh after a pick, folds from the spot keeping the order shown, swapped across the paper, and the turn and side', async () => {
     const runtime = rehold();
-    const result = await captureStep(runtime, request(POSED, { heldSpots: picked }));
+    const result = await captureStep(runtime, request(POSED, { heldSpots: picked, reheld: { resolve: recording() } }));
     // The order the step showed: its fold from face 1, at its case, read before it is let go.
     expect(vi.mocked(runtime.fold).mock.calls[0]![0]).toBe(1);
     expect(runtime.holdSourceAt).toHaveBeenCalledWith(fakeFoldSource(), { x: 30, y: 70 });
@@ -966,14 +970,10 @@ describe('captureStep, the face its fold holds still', () => {
     if (result.status !== 'captured') throw new Error('captured');
     expect(result.source.held).toEqual(PICKED_AT);
     expect(result.source.render).toMatchObject({ side: 'back', rotationDeg: 135, foldCase: 1 });
-    // With no host engine to ask, no record: the order it shows, as drawn.
-    expect(result.source).not.toHaveProperty('layerOrder');
   });
 
   it('keeps a record of no constraints of that order for a fold that may have another, when the engine shows it exactly', async () => {
-    const resolve = vi.fn<CaptureLayerOrderResolve>(async (source, record) =>
-      fakeLayerOrderResolutions.applied(record, source)
-    );
+    const resolve = recording();
     const result = await captureStep(rehold(), request(POSED, { heldSpots: picked, reheld: { resolve } }));
     // The order shown, named by its faces on the paper, asked of the held source.
     expect(resolve).toHaveBeenCalledWith(
@@ -986,13 +986,55 @@ describe('captureStep, the face its fold holds still', () => {
     const kept = stepLayerOrderOf(result.source.layerOrder);
     expect(kept?.record.constraints).toEqual([]);
     expect(kept?.record.faces).toHaveLength(2);
-    // An engine that shows another order: no record, rather than another order.
+  });
+
+  // Never a picture whose order nothing folds again: Pose and the step's dialog fold the new face's own.
+  it('refuses the move when no record of the order kept can be made: the step keeps its picture and its face', async () => {
+    const runtime = rehold();
+    const lost = vi.fn<CaptureLayerOrderResolve>(async (_source, record) => fakeLayerOrderResolutions.lost(record, 'load'));
+    expect(await captureStep(runtime, request(POSED, { heldSpots: picked, reheld: { resolve: lost } }))).toEqual({
+      status: 'layer-order-lost',
+      cause: 'load',
+    });
+    expect(lost).toHaveBeenCalledTimes(1);
+    // Nothing drawn: the fold the step showed is let go, and no other is made.
+    expect(runtime.foldWithOrder).not.toHaveBeenCalled();
+    expect(runtime.free).toHaveBeenCalledWith(7);
+
+    // An engine that shows another order than the one seeded, or none to ask.
     const other = vi.fn<CaptureLayerOrderResolve>(async (source, record) => ({
       ...fakeLayerOrderResolutions.applied(record, source),
       applied: { record, relations: new Uint32Array([0, 1]), source },
     }));
-    const refused = await captureStep(rehold(), request(POSED, { heldSpots: picked, reheld: { resolve: other } }));
-    expect(refused.status === 'captured' && refused.source).not.toHaveProperty('layerOrder');
+    const unrecorded = { status: 'order-not-kept' };
+    expect(await captureStep(rehold(), request(POSED, { heldSpots: picked, reheld: { resolve: other } }))).toEqual(unrecorded);
+    expect(await captureStep(rehold(), request(POSED, { heldSpots: picked }))).toEqual(unrecorded);
+    // A Stop while the record was being made.
+    const stop = vi.fn<CaptureLayerOrderResolve>(async () => ({ outcome: 'cancelled' }));
+    expect(await captureStep(rehold(), request(POSED, { heldSpots: picked, reheld: { resolve: stop } }))).toEqual({
+      status: 'stopped',
+    });
+  });
+
+  it('moves a fold that proved its order the only one with no record, asking the engine nothing', async () => {
+    const resolve = recording();
+    const runtime = rehold({
+      fold: vi.fn(async () => ({
+        handle: 7,
+        discoveredCases: 1,
+        displayStyle: 'Paper5' as const,
+        outcome: 'Solved' as const,
+        currentCase: 1,
+        hasNext: false,
+      })),
+    });
+    const result = await captureStep(runtime, request(POSED, { heldSpots: picked, reheld: { resolve } }));
+    expect(resolve).not.toHaveBeenCalled();
+    expect(runtime.foldWithOrder).toHaveBeenCalledTimes(1);
+    if (result.status !== 'captured') throw new Error('captured');
+    expect(result.source.held).toEqual(PICKED_AT);
+    expect(result.source.render).toMatchObject({ foldCase: 1 });
+    expect(result.source).not.toHaveProperty('layerOrder');
   });
 
   it('folds a step whose sheet holds what it does from that face alone, with no re-hold', async () => {
@@ -1018,7 +1060,9 @@ describe('captureStep, the face its fold holds still', () => {
     const runtime = rehold({
       foldWithOrder: vi.fn(async () => ({ status: 'refused' as const, refusal: { code: 'not_found' as const } })),
     });
-    expect(await captureStep(runtime, request(POSED, { heldSpots: picked }))).toEqual({ status: 'order-refused' });
+    expect(await captureStep(runtime, request(POSED, { heldSpots: picked, reheld: { resolve: recording() } }))).toEqual({
+      status: 'order-refused',
+    });
     expect(runtime.free).toHaveBeenCalledWith(7);
   });
 

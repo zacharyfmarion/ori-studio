@@ -144,8 +144,10 @@ below settle the maps' open questions; they are mine unless quoted.
     face 1 until its sheet gets a picked spot. A pick marks that sheet's
     steps outdated; Refresh folds from the new face, keeps the step's turn
     and side numbers, and keeps its order (seeded; a zero-constraint record
-    for an unrecorded step with more than one order). New steps record their
-    hold. 3D captures follow the same rule.
+    for an unrecorded step with more than one order). When that record cannot
+    be made, the Refresh is refused and the step stays out of date, so no
+    picture lands whose order Pose would not fold again. New steps record
+    their hold. 3D captures follow the same rule.
 12. **Fold Import CP.** The default already matches (decision 2). A picked
     spot travels on the first import into an empty sequence:
     `FoldCpJumpOp.heldAt` (sheet frame) and `ImportTarget::Empty { start,

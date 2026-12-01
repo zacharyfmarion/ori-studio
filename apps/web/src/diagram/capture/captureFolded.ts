@@ -89,7 +89,7 @@ import {
 } from './captureCreases';
 import { creasesThumbnail } from './captureThumbnail';
 import { CAPTURE_PX_PER_UNIT, storableScene, turnClockwise } from './captureGeometry';
-import { foldHeldFlat, type ReheldOrderEngine } from './captureHold';
+import { foldHeldFlat, type HeldFlatRefusal, type ReheldOrderEngine } from './captureHold';
 import { foldsHeld, sheetHoldOf, stepFoldPlan, type StepHoldRequest } from './stepHold';
 import {
   foldAppliedOrder,
@@ -471,7 +471,8 @@ export interface CaptureStepRequest {
   /**
    * The host engine, for a fold moved to another face whose step keeps no
    * record: a record of no constraints of the order it shows
-   * (`captureHold.ts`). Absent, it keeps none.
+   * (`captureHold.ts`). Absent, none can be made, and a move whose fold may
+   * show another order is refused (`order-not-kept`).
    */
   reheld?: ReheldOrderEngine;
 }
@@ -500,9 +501,17 @@ export type CaptureStepResult =
   | { status: 'needs-attention'; layerOrder: string; attention: LayerOrderAttention }
   /**
    * An order the Layer order dialog applied that the kernel cannot draw
-   * (D3): nothing changes, and no record is written.
+   * (D3), or the order a step shows, which the kernel would not fold from
+   * the face its sheet holds now: nothing changes, and no record is written.
    */
   | { status: 'order-refused' }
+  /**
+   * A step moved to the face its sheet holds now, whose fold may show
+   * another order than its picture's, and no record of that order could be
+   * made (`captureHold.ts`): drawn without one, nothing would fold it again.
+   * Nothing changes: the step keeps its picture and its face, out of date.
+   */
+  | { status: 'order-not-kept' }
   /**
    * The host engine was not there to restore the step's record — offline
    * (`unavailable`), or it crashed: nothing was checked, and nothing changes.
@@ -647,7 +656,7 @@ export async function captureStep(
     render.foldCase,
     request.reheld
   );
-  if (folded.kind === 'refused') return { status: 'order-refused' };
+  if (folded.kind !== 'folded') return notMoved(folded);
   try {
     const { state, foldCase } = folded;
     const picture = await readFoldedPicture(runtime, folded.handle, state.displayStyle);
@@ -658,6 +667,20 @@ export async function captureStep(
     return { status: 'captured', source: source({ ...drawn, foldCase }, folded.layerOrder), captured, noLayerOrder, attention: null };
   } finally {
     await runtime.free(folded.handle);
+  }
+}
+
+/** What a capture says of a fold moved to another face that was not drawn ({@link HeldFlatRefusal}): nothing changes. */
+function notMoved(refusal: HeldFlatRefusal): CaptureStepResult {
+  switch (refusal.kind) {
+    case 'refused':
+      return { status: 'order-refused' };
+    case 'unrecorded':
+      return { status: 'order-not-kept' };
+    case 'lost':
+      return { status: 'layer-order-lost', cause: refusal.cause };
+    case 'stopped':
+      return { status: 'stopped' };
   }
 }
 

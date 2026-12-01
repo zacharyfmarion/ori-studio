@@ -405,6 +405,15 @@ export function sayCaptureOutcome(outcome: DiagramCaptureOutcome): void {
       // D3: the dialog's order is drawn as it was chosen, or not at all.
       toast.error(t('toasts:diagram.layerOrder.refused', 'This layer order couldn’t be drawn, so nothing was changed.'));
       return;
+    case 'order-not-kept':
+      // Drawn from its sheet's new face, the order it shows would have no record, and Pose would fold another.
+      toast.error(
+        t(
+          'toasts:diagram.capture.orderNotKept',
+          'This step’s layer order couldn’t be kept on the face its sheet now holds still, so the step wasn’t changed.'
+        )
+      );
+      return;
     case 'layer-order-lost':
       sayLayerOrderLost(outcome.offline);
       return;

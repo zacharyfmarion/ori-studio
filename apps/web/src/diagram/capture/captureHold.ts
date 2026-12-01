@@ -13,8 +13,11 @@
  * the new face through the kernel (`fold_source_held_at`, which recomputes the
  * digest), and folded again seeded with that order, every pair swapped when
  * the new face lies across the paper. A step whose fold may have another
- * order gets a record of no constraints of the one it shows, when the host
- * engine makes it exactly, so a later Refresh, Pose and its pager keep it.
+ * order gets a record of no constraints of the one it shows, made exactly by
+ * the host engine, so a later Refresh, Pose and its pager keep it. Never a
+ * picture whose order nothing folds again: when that record cannot be made,
+ * the move is refused, and the step keeps its picture and its face, out of
+ * date ({@link HeldFlatRefusal}).
  *
  * A step with a record needs none of this: its record names faces by points
  * on the paper and pairs by FOLD's paper-relative signs, so it is restored
@@ -25,6 +28,7 @@
 import type { OristudioCpFoldedFigureModel, OristudioCpFoldedPaperScene, OristudioCpFoldSource } from '../../engine/oristudioCpTypes';
 import { relationsHeldBy, sameRelations, shownOrderRecord } from '../../cp-workspace/held/heldOrder';
 import { layerOrderSceneRelations } from '../../layer-order/engine/layerOrderSceneRelations';
+import type { LayerOrderLossCause } from '../../layer-order/host/layerOrderResolution';
 import {
   hasFoldedLayerOrder,
   heldStartingFace,
@@ -51,17 +55,37 @@ export interface HeldFlatFold {
   readonly layerOrder: StepLayerOrder | null;
 }
 
-/** The host engine, for a re-held fold's record of the order it shows; absent, it keeps no record. */
+/** The host engine, for a re-held fold's record of the order it shows; absent, none can be made. */
 export interface ReheldOrderEngine {
   readonly resolve: CaptureLayerOrderResolve;
   readonly stop?: AbortSignal;
 }
 
 /**
+ * Why a fold moved to another face was not drawn. Nothing is: the step keeps
+ * its picture and its face, and stays out of date.
+ *
+ * - `refused`: the kernel would not fold the order kept, which a fold of the
+ *   same creases showed.
+ * - `unrecorded`: the fold may show another order, and no record of the one
+ *   kept could be made (the engine showed another, the record would be past
+ *   what a step can save, or there was no engine to ask). Drawn without one,
+ *   nothing would fold it again: Pose, the step's Layer order dialog and a
+ *   later capture fold the new face's own.
+ * - `lost`: the host engine was not there to make that record.
+ * - `stopped`: a Stop, while it was being made.
+ */
+export type HeldFlatRefusal =
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'unrecorded' }
+  | { readonly kind: 'lost'; readonly cause: LayerOrderLossCause }
+  | { readonly kind: 'stopped' };
+
+/**
  * The flat fold of `lineIds` a capture draws under `plan`, at `foldCase`
- * (past the last found, the last), with no record: `refused` when the kernel
- * would not fold the order a re-hold kept, which a fold of the same creases
- * showed — then nothing is drawn, and the step keeps its picture.
+ * (past the last found, the last), with any record a move to another face
+ * made of the order it kept; or why that move was not drawn
+ * ({@link HeldFlatRefusal}).
  */
 export async function foldHeldFlat(
   runtime: CpFoldRuntime,
@@ -70,7 +94,7 @@ export async function foldHeldFlat(
   model: OristudioCpFoldedFigureModel,
   foldCase: number,
   engine?: ReheldOrderEngine
-): Promise<HeldFlatFold | { readonly kind: 'refused' }> {
+): Promise<HeldFlatFold | HeldFlatRefusal> {
   const face = await heldStartingFace(runtime, lineIds, plan.now);
   const was = plan.was ? await heldStartingFace(runtime, lineIds, plan.was) : null;
   if (was === null || was === face) return foldAtCase(runtime, lineIds, model, face, foldCase);
@@ -84,6 +108,9 @@ export async function foldHeldFlat(
   }
   // No order to keep (a see-through fold), or no kernel to keep it with: the new face's own.
   if (!kept || !runtime.foldWithOrder) return foldAtCase(runtime, lineIds, model, face, foldCase);
+  const { record } = kept;
+  // Never a picture whose order nothing folds again: one of several, with no record of it, is not drawn.
+  if (record && record.kind !== 'kept') return record;
   const folded = await runtime.foldWithOrder(kept.source, kept.relations, model);
   if (folded.status === 'refused') return { kind: 'refused' };
   const { status: _folded, handle, ...state } = folded;
@@ -92,8 +119,8 @@ export async function foldHeldFlat(
     handle,
     state,
     // Its order is the record's, or the only one there is: the first of the new face's own.
-    foldCase: kept.layerOrder ? Math.max(1, state.currentCase ?? 1) : 1,
-    layerOrder: kept.layerOrder,
+    foldCase: record ? Math.max(1, state.currentCase ?? 1) : 1,
+    layerOrder: record?.layerOrder ?? null,
   };
 }
 
@@ -128,8 +155,16 @@ interface KeptOrder {
   readonly source: OristudioCpFoldSource;
   /** Its order, from the new face's front (`LayerOrderApplied.relations`). */
   readonly relations: Uint32Array;
-  readonly layerOrder: StepLayerOrder | null;
+  /** The record of it a fold that may show another order needs, or why none was made; null for one that needs none. */
+  readonly record: ShownOrder | null;
 }
+
+/** A record of no constraints of the order a re-held fold shows, or why none was made. */
+type ShownOrder =
+  | { readonly kind: 'kept'; readonly layerOrder: StepLayerOrder }
+  | Exclude<HeldFlatRefusal, { readonly kind: 'refused' }>;
+
+const UNRECORDED: ShownOrder = Object.freeze({ kind: 'unrecorded' });
 
 /**
  * The order `before` shows, carried onto its creases held by the face under
@@ -150,9 +185,10 @@ async function keptOrder(
   if (!held) return null;
   // Written from the old face's front: read from the new one, across the paper, every pair turns over.
   const relations = relationsHeldBy(layerOrderSceneRelations(scene), held.other_side);
-  const layerOrder =
-    engine && mayHaveOtherOrders(before.state) ? await shownOrderOn(held.source, model, scene, relations, engine) : null;
-  return { source: held.source, relations, layerOrder };
+  // Nothing stacked, or the only order there is: any fold of these creases shows it.
+  const needsRecord = relations.length > 0 && mayHaveOtherOrders(before.state);
+  const record = !needsRecord ? null : engine ? await shownOrderOn(held.source, model, scene, relations, engine) : UNRECORDED;
+  return { source: held.source, relations, record };
 }
 
 /** Whether a fold's search may find another order than the one shown: not when it proved that one the only one. */
@@ -164,8 +200,9 @@ function mayHaveOtherOrders(state: Pick<FoldedFigureState, 'discoveredCases' | '
  * A record of no constraints of the order `scene` shows (`shownOrderRecord`),
  * restored by the host engine on the re-held `source` and kept in the step's
  * frame — only when the engine shows exactly the order `relations` seed, as
- * Edit keeps one for a figure. Null otherwise: the step then keeps no record
- * rather than another order.
+ * Edit keeps one for a figure. Otherwise why there is none: the step then
+ * keeps the picture it has rather than another order, or one nothing folds
+ * again.
  */
 async function shownOrderOn(
   source: OristudioCpFoldSource,
@@ -173,13 +210,16 @@ async function shownOrderOn(
   scene: OristudioCpFoldedPaperScene,
   relations: Uint32Array,
   { resolve, stop }: ReheldOrderEngine
-): Promise<StepLayerOrder | null> {
+): Promise<ShownOrder> {
   // Its points are in the crease pattern's coordinates, as the engine takes them.
   const seed = shownOrderRecord(scene);
-  if (!seed) return null;
+  if (!seed) return UNRECORDED;
   const resolution = await resolve(layerOrderSourceOf(source, model), seed, stop);
-  if (resolution.outcome !== 'applied' || !sameRelations(resolution.applied.relations, relations)) return null;
-  return encodedOrNull(layerOrderRecordFromSource(resolution.record, diagramLayerOrderFrame(scene)));
+  if (resolution.outcome === 'cancelled') return { kind: 'stopped' };
+  if (resolution.outcome === 'lost') return { kind: 'lost', cause: resolution.cause };
+  if (resolution.outcome !== 'applied' || !sameRelations(resolution.applied.relations, relations)) return UNRECORDED;
+  const layerOrder = encodedOrNull(layerOrderRecordFromSource(resolution.record, diagramLayerOrderFrame(scene)));
+  return layerOrder ? { kind: 'kept', layerOrder } : UNRECORDED;
 }
 
 /** A record as the step keeps it; null for one past the budget a step can save, which it then does without. */

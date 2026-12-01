@@ -164,6 +164,12 @@ export type DiagramCaptureOutcome =
   /** The Layer order dialog's order, which the kernel cannot draw (D3): nothing was written. */
   | { status: 'order-refused' }
   /**
+   * A Refresh that would move the step to the face its sheet holds now, and
+   * could keep the order it shows there only with no record of it
+   * (`captureHold.ts`): nothing was written, and the step stays out of date.
+   */
+  | { status: 'order-not-kept' }
+  /**
    * The host engine was not there to restore the step's record: nothing was
    * checked and nothing written. `offline` when the browser did not load it.
    */
