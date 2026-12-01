@@ -253,9 +253,11 @@ fn cp_model(
 /// stacks in place of tracing its own: where paper only touches, Edit's own
 /// arrangement can leave a cell with no order though the pair was sent.
 /// Cells that would take the order past what a figure keeps are left out
-/// ([`within_budget`]). Faces are named in the order the pairs first name
-/// them, then the cells; none when a pair or a cell names a face the state
-/// does not hold.
+/// ([`within_budget`]), and so are cells the state cannot give
+/// ([`without_cells`]): Edit's figure then traces its own, as every send did
+/// before cells went with it. Faces are named in the order the pairs first
+/// name them, then the cells; none when a pair names a face the state does
+/// not hold.
 pub fn spatial_send_order(state: &SpatialState) -> Option<Fold3dGivenOrder> {
     let parts = state.parts();
     let frame = KernelFrame::of(&parts.sheet);
@@ -284,32 +286,69 @@ pub fn spatial_send_order(state: &SpatialState) -> Option<Fold3dGivenOrder> {
         let sign = if lo_on_hi_front { 1 } else { -1 };
         orders.push((index(pair.lo())?, index(pair.hi())?, sign));
     }
-    let mut cells = Vec::new();
-    for cell in state.sheet_cells().ok()? {
-        let named = cell
-            .faces
+    let cells = state.sheet_cells().ok().and_then(|cells| {
+        cells
             .iter()
-            .map(|&id| index(id))
-            .collect::<Option<Vec<u32>>>()?;
-        let ring = cell.ring.iter().map(|&p| frame.to_model(p)).collect();
-        cells.push((named, ring));
-    }
-    Some(within_budget(Fold3dGivenOrder {
+            .map(|cell| {
+                let named = cell
+                    .faces
+                    .iter()
+                    .map(|&id| index(id))
+                    .collect::<Option<Vec<u32>>>()?;
+                let ring = cell.ring.iter().map(|&p| frame.to_model(p)).collect();
+                Some((named, ring))
+            })
+            .collect::<Option<Vec<_>>>()
+    });
+    let order = Fold3dGivenOrder {
         faces,
         orders,
-        cells,
-    }))
+        cells: Vec::new(),
+    };
+    Some(match cells {
+        Some(cells) => within_budget(Fold3dGivenOrder { cells, ..order }),
+        // A cell the state cannot give leaves the pairs as they were.
+        None => without_cells(order),
+    })
 }
 
-/// `order`, or the same without its cells when they alone take it past what
-/// a figure keeps ([`GIVEN_ORDER_MAX_BYTES`]): Edit's figure then traces its
-/// own arrangement, as every send did before cells went with it, rather
-/// than being refused as too large to save. The witnesses only the cells
-/// named, named after the pairs', go with them.
-fn within_budget(mut order: Fold3dGivenOrder) -> Fold3dGivenOrder {
-    if order.cells.is_empty() || order.encoded_len() <= GIVEN_ORDER_MAX_BYTES {
+/// The widest an `f64` is written in an order's text: `ryu`'s 24 bytes, a
+/// sign, seventeen digits, a point and a three-digit negative exponent.
+const WIDEST: f64 = -f64::MIN_POSITIVE;
+
+/// The most `order`'s text can be wherever Edit's import moves it, which
+/// adds an offset to every coordinate: its text with each coordinate at its
+/// widest ([`WIDEST`]), the length Edit measures against its budget being
+/// that of the moved order.
+fn widest_len(order: &Fold3dGivenOrder) -> usize {
+    let widest = |points: &[Point]| vec![[WIDEST; 2]; points.len()];
+    Fold3dGivenOrder {
+        faces: widest(&order.faces),
+        orders: order.orders.clone(),
+        cells: order
+            .cells
+            .iter()
+            .map(|(faces, ring)| (faces.clone(), widest(ring)))
+            .collect(),
+    }
+    .encoded_len()
+}
+
+/// `order`, or the same without its cells when they could take it past what
+/// a figure keeps ([`GIVEN_ORDER_MAX_BYTES`]) wherever Edit's import puts it
+/// ([`widest_len`]): Edit's figure then traces its own arrangement, as every
+/// send did before cells went with it, rather than being refused as too
+/// large to save.
+fn within_budget(order: Fold3dGivenOrder) -> Fold3dGivenOrder {
+    if order.cells.is_empty() || widest_len(&order) <= GIVEN_ORDER_MAX_BYTES {
         return order;
     }
+    without_cells(order)
+}
+
+/// `order` without its cells, and without the witnesses only they named,
+/// which are named after the pairs'.
+fn without_cells(mut order: Fold3dGivenOrder) -> Fold3dGivenOrder {
     let paired = order
         .orders
         .iter()
@@ -444,6 +483,44 @@ mod tests {
         };
         assert!(large.encoded_len() > GIVEN_ORDER_MAX_BYTES);
         assert_eq!(within_budget(large), pairs);
+    }
+
+    /// Edit measures the budget on the order its import moved, and a moved
+    /// coordinate can be written longer than Fold wrote it: an order whose
+    /// text fits as sent but would not fit moved goes without its cells,
+    /// so Edit never refuses a send it was handed as too large.
+    #[test]
+    fn cells_that_fit_only_unmoved_are_left_out_of_the_send() {
+        assert_eq!(
+            serde_json::to_string(&WIDEST).map(|s| s.len()).ok(),
+            Some(24)
+        );
+        let pairs = Fold3dGivenOrder {
+            faces: vec![[0.0, 0.0], [1.0, 0.0]],
+            orders: vec![(0, 1, 1)],
+            cells: Vec::new(),
+        };
+        // Short coordinates: "[k.0,0.0]".
+        let ring: Vec<[f64; 2]> = (0..60_000).map(|k| [f64::from(k % 10), 0.0]).collect();
+        let order = Fold3dGivenOrder {
+            cells: vec![(vec![0, 1], ring)],
+            ..pairs.clone()
+        };
+        assert!(order.encoded_len() <= GIVEN_ORDER_MAX_BYTES);
+        // Where an import puts it, the same order is past the budget.
+        let moved = |p: &[f64; 2]| [p[0] + 650.123_456_789, p[1] - 37.987_654_321];
+        let placed = Fold3dGivenOrder {
+            faces: order.faces.iter().map(moved).collect(),
+            orders: order.orders.clone(),
+            cells: order
+                .cells
+                .iter()
+                .map(|(faces, ring)| (faces.clone(), ring.iter().map(moved).collect()))
+                .collect(),
+        };
+        assert!(placed.encoded_len() > GIVEN_ORDER_MAX_BYTES);
+        assert!(widest_len(&order) >= placed.encoded_len());
+        assert_eq!(within_budget(order), pairs);
     }
 
     #[test]
