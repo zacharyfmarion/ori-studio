@@ -533,6 +533,17 @@ The decisions as they were put:
     left flap, Tail Behind: dotted to the flap's edge; Shift+M across the
     right flap, Start Behind; Under 2 keeps its stretch — that flap is two
     layers thick.
+- [x] A line snapped onto a point and put behind was drawn plain (reported
+  2026-11-28). The point is a crease's end or the corner of a face in
+  another layer, stored to the scene's rounding, so it often lies just
+  outside the face the line goes into: the end was read a hair in, but the
+  walk from it came out at once. Now the walk does not come out within that
+  hair, and past it a piece on a face's rim is on it — the same rounding
+  leaves a sliver where a line passes from one face over its end to the
+  next. On the example crane, 454 of 15,367 lines from a snap point into a
+  face under a flap were plain; none are (`behindFlapsSnapped.test.ts`).
+  Unchanged: a gap a spread opens between layers still ends the stretch
+  (five such lines on the crane's step 23 stop within 0.0015).
 
 ### 15f. Close-ups
 - [x] `close-up`: kind, file, carry (as a callout), hit and rim grips, reach.

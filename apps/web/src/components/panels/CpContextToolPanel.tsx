@@ -17,7 +17,6 @@ import {
 } from '../../i18n/enumLabels';
 import { cpPaletteStatusLabel } from '../../i18n/paletteLabels';
 import type {
-  OristudioCpCustomLineType,
   OristudioCpLineColor,
   OristudioCpRgbColor,
 } from '../../engine/oristudioCpTypes';
@@ -48,6 +47,7 @@ import { isSelectionCircleApplyOperation } from '../../cp-workspace/tools/predic
 import { cpToolUnavailableMessage } from '../../cp-workspace/tools/toolUnavailable';
 import { CpContextToolReset } from './CpContextToolReset';
 import { SegmentedToolOption } from '../../cp-workspace/toolOptions/SegmentedToolOption';
+import { SelectToolOption } from '../../cp-workspace/toolOptions/SelectToolOption';
 import { SquareToolOptions } from '../../cp-workspace/toolOptions/SquareToolOptions';
 import { ToolHintWindow } from '../ui/tools/ToolHintWindow';
 import { STORAGE_KEYS } from '../../lib/storage';
@@ -458,6 +458,30 @@ function CpContextToolGroup({
     );
   }
 
+  if (group === 'solve-mode') {
+    const label = t('tools:cpContext.solveAngles.mode', 'Solve mode');
+    return (
+      <SelectToolOption
+        label={label}
+        ariaLabel={label}
+        value={options.solveMode}
+        options={[
+          {
+            value: 'three',
+            label: t('tools:cpContext.solveAngles.three', 'Three existing creases'),
+          },
+          {
+            value: 'add',
+            label: t('tools:cpContext.solveAngles.add', 'Add crease and adjust one fold'),
+          },
+        ]}
+        onChange={(solveMode: 'three' | 'add') =>
+          setOptions((current) => ({ ...current, solveMode }))
+        }
+      />
+    );
+  }
+
   if (group === 'divide-mode') {
     return (
       <ModeToolOption
@@ -848,38 +872,22 @@ function CpContextToolGroup({
           </ul>
         )}
         {kind === 'angle' ? (
-          <label className="cp-context-panel__field">
-            <span>{t('tools:cpContext.measureUnit', 'Units')}</span>
-            <select
-              aria-label={t('tools:cpContext.measureUnit', 'Units')}
-              value={measureAngleUnit}
-              onChange={(event) =>
-                onMeasureAngleUnitChange(event.currentTarget.value as CpAngleUnit)
-              }
-            >
-              {CP_ANGLE_UNITS.map((unit) => (
-                <option key={unit} value={unit}>
-                  {angleUnitLabel(t, unit)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectToolOption
+            label={t('tools:cpContext.measureUnit', 'Units')}
+            ariaLabel={t('tools:cpContext.measureUnit', 'Units')}
+            value={measureAngleUnit}
+            options={CP_ANGLE_UNITS.map((unit) => ({ value: unit, label: angleUnitLabel(t, unit) }))}
+            onChange={onMeasureAngleUnitChange}
+          />
         ) : (
           <>
-            <label className="cp-context-panel__field">
-              <span>{t('tools:cpContext.measureUnit', 'Units')}</span>
-              <select
-                aria-label={t('tools:cpContext.measureUnit', 'Units')}
-                value={measureUnit}
-                onChange={(event) => onMeasureUnitChange(event.currentTarget.value as CpMeasureUnit)}
-              >
-                {CP_MEASURE_UNITS.map((unit) => (
-                  <option key={unit} value={unit}>
-                    {measureUnitLabel(t, unit)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SelectToolOption
+              label={t('tools:cpContext.measureUnit', 'Units')}
+              ariaLabel={t('tools:cpContext.measureUnit', 'Units')}
+              value={measureUnit}
+              options={CP_MEASURE_UNITS.map((unit) => ({ value: unit, label: measureUnitLabel(t, unit) }))}
+              onChange={onMeasureUnitChange}
+            />
             {cpMeasureUnitIsPhysical(measureUnit) && (
               <NumericToolOption
                 label={t('tools:cpContext.measurePaperEdge', 'Paper edge (mm)')}
@@ -1278,37 +1286,6 @@ function ModeToolOption<T extends string>({
         onChange={onChange}
       />
     </div>
-  );
-}
-
-function SelectToolOption({
-  label,
-  ariaLabel,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  ariaLabel: string;
-  value: OristudioCpCustomLineType;
-  options: readonly { value: OristudioCpCustomLineType; label: string }[];
-  onChange: (value: OristudioCpCustomLineType) => void;
-}) {
-  return (
-    <label className="cp-context-panel__field">
-      <span>{label}</span>
-      <select
-        aria-label={ariaLabel}
-        value={value}
-        onChange={(event) => onChange(event.currentTarget.value as OristudioCpCustomLineType)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }
 
