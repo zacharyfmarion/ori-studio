@@ -82,7 +82,7 @@ struct HeldSpatial {
 /// A file's pattern as it opened: flat, with its orders completed, or in 3D
 /// with its one order.
 enum Opening {
-    Flat(String, ImportedPattern, Placed, Completions),
+    Flat(String, Box<ImportedPattern>, Placed, Completions),
     Spatial(HeldSpatial, oristudio_fold::ImportSummary, OpenedSpatial),
 }
 
@@ -284,7 +284,7 @@ impl Imports {
                     cp_json,
                     origin: file.origin(),
                 };
-                self.hold_opened(placed, source, pattern, completions, limits)
+                self.hold_opened(placed, source, *pattern, completions, limits)
             }
             Opening::Spatial(held, summary, spatial) => {
                 let paper = held.placed.adopted();
@@ -856,7 +856,7 @@ pub(crate) fn import(
     parent: Parent<'_>,
 ) -> Result<(ImportedPattern, Placed), IoRefusal> {
     match import_any(input, parent)? {
-        (Imported::Flat(pattern), placed) => Ok((pattern, placed)),
+        (Imported::Flat(pattern), placed) => Ok((*pattern, placed)),
         (Imported::Spatial(_), _) => Err(IoRefusal::Import(ImportRefusal::FoldsIn3d)),
     }
 }

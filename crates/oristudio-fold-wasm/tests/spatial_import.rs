@@ -206,7 +206,14 @@ fn import_back(
     let file = CpFile::of(CpFormat::Fold);
     let target = Target::After { state, up: None };
     let opened = opened(
-        imports.open_carrying(bridge, file, given, text.as_bytes(), target, &Limits::default()),
+        imports.open_carrying(
+            bridge,
+            file,
+            given,
+            text.as_bytes(),
+            target,
+            &Limits::default(),
+        ),
         case,
     );
     let spatial = opened
@@ -214,7 +221,11 @@ fn import_back(
         .unwrap_or_else(|| panic!("{case}: opened flat"));
     assert_eq!(spatial.order, source, "{case}");
     assert_eq!(
-        (opened.count.orders, opened.count.exact, opened.components.len()),
+        (
+            opened.count.orders,
+            opened.count.exact,
+            opened.components.len()
+        ),
         (1, true, 0),
         "{case}: one order, nothing to choose"
     );
@@ -229,14 +240,14 @@ fn import_back(
     assert!(jump.spatial, "{case}");
     let stored: Value = serde_json::from_str(&jump.cp_json).unwrap_or_default();
     assert!(
-        stored["edges_foldAngle"].as_array().is_some_and(|a| !a.is_empty()),
+        stored["edges_foldAngle"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty()),
         "{case}: the text keeps its angles"
     );
     // A replay: the op as the document stores it, through `apply`.
-    let op = op_from_json(
-        serde_json::to_value(JumpOp::CpJump(jump.clone())).unwrap_or_default(),
-    )
-    .unwrap_or_else(|e| panic!("{case}: {e}"));
+    let op = op_from_json(serde_json::to_value(JumpOp::CpJump(jump.clone())).unwrap_or_default())
+        .unwrap_or_else(|e| panic!("{case}: {e}"));
     let replayed = match bridge.apply(state, &op, &Choices::default()) {
         Ok(Outcome::Ok(applied)) => applied.state,
         other => panic!("{case}: {:?}", other.map(|o| o.refused().map(|r| r.code()))),
@@ -305,7 +316,12 @@ fn a_fold_files_own_face_orders_are_carried() {
         .as_array()
         .into_iter()
         .flatten()
-        .map(|c| [c[0].as_f64().unwrap_or(f64::NAN), c[1].as_f64().unwrap_or(f64::NAN)])
+        .map(|c| {
+            [
+                c[0].as_f64().unwrap_or(f64::NAN),
+                c[1].as_f64().unwrap_or(f64::NAN),
+            ]
+        })
         .collect();
     let rings: Vec<Vec<[f64; 2]>> = file["faces_vertices"]
         .as_array()
@@ -325,11 +341,10 @@ fn a_fold_files_own_face_orders_are_carried() {
             .iter()
             .position(|ring| {
                 let polygon: Vec<[f64; 2]> = ring.clone();
-                oristudio_geometry::convex::contains_point(&polygon, p, 1e-9)
-                    || {
-                        let reversed: Vec<[f64; 2]> = polygon.iter().rev().copied().collect();
-                        oristudio_geometry::convex::contains_point(&reversed, p, 1e-9)
-                    }
+                oristudio_geometry::convex::contains_point(&polygon, p, 1e-9) || {
+                    let reversed: Vec<[f64; 2]> = polygon.iter().rev().copied().collect();
+                    oristudio_geometry::convex::contains_point(&reversed, p, 1e-9)
+                }
             })
             .unwrap_or_else(|| panic!("no face of the text at {p:?}"))
     };
@@ -346,7 +361,14 @@ fn a_fold_files_own_face_orders_are_carried() {
         .collect();
     file["faceOrders"] = json!(face_orders);
     let text = file.to_string();
-    import_back(&mut bridge, raised, &text, &[], OrderSource::Carried, "faceOrders");
+    import_back(
+        &mut bridge,
+        raised,
+        &text,
+        &[],
+        OrderSource::Carried,
+        "faceOrders",
+    );
 }
 
 /// A flat pattern's import is what it always was: no `spatial` key on the
@@ -367,7 +389,10 @@ fn a_flat_import_is_as_it_was() {
         }),
         "the book",
     );
-    let flat = bridge.flat_state(book).unwrap_or_else(|e| panic!("{e}")).clone();
+    let flat = bridge
+        .flat_state(book)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .clone();
     let text = io::send_to_edit_text(&flat, Some(TITLE)).unwrap_or_else(|e| panic!("{e}"));
     let mut imports = Imports::new();
     let opened = opened(
@@ -405,7 +430,10 @@ fn a_flat_import_is_as_it_was() {
     jump.spatial = true;
     let refused = bridge.apply(square, &Op::CpJump(jump), &Choices::default());
     assert_eq!(
-        refused.map(|o| o.refused().map(|r| r.code())).ok().flatten(),
+        refused
+            .map(|o| o.refused().map(|r| r.code()))
+            .ok()
+            .flatten(),
         Some("import_stored_unreadable")
     );
 }

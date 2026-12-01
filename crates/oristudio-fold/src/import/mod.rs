@@ -720,7 +720,7 @@ pub fn starting_sheet(
 /// ([`ImportedSpatial`]).
 #[derive(Debug, Clone)]
 pub enum Imported {
-    Flat(ImportedPattern),
+    Flat(Box<ImportedPattern>),
     #[cfg(feature = "kernel")]
     Spatial(Box<ImportedSpatial>),
 }
@@ -739,7 +739,7 @@ impl Imported {
             return ImportedSpatial::of_read(read)
                 .map(|spatial| Imported::Spatial(Box::new(spatial)));
         }
-        ImportedPattern::of_read(read).map(Imported::Flat)
+        ImportedPattern::of_read(read).map(|pattern| Imported::Flat(Box::new(pattern)))
     }
 
     pub fn summary(&self) -> &ImportSummary {
