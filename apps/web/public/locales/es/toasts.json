@@ -170,6 +170,7 @@
     "failed": "No se pudo exportar esta figura plegada"
   },
   "foldIo": {
+    "imported3dFirstOrder": "Importado en 3D con el primer orden de capas encontrado. Otros órdenes de capas también podrían plegar este patrón.",
     "noStep": "Todavía no hay ningún paso que exportar.",
     "pathBroken": "Un paso de esta secuencia ya no se puede plegar, así que los pasos no se pueden enviar ni exportar.",
     "sheetOnScreen": "Ve a un paso para exportarlo.",

@@ -55,6 +55,26 @@ describe('an import that did not land, as the dialog says it', () => {
     expect(engine({ code: 'import_stacked_too_deep' }).title).toBe('Could not import');
   });
 
+  it('says why a pattern that folds in 3D did not land, with nothing to retry and never a flat guess', () => {
+    expect(engine({ code: 'import_not_foldable_3d', reason: 'vertex_closure', points: [[0, 0]] })).toMatchObject({
+      title: 'Does not fold in 3D',
+      text: 'Folded to their angles, the creases don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.',
+      actions: [],
+    });
+    const why = (value: string) => engine({ code: 'import_3d_no_order', why: value });
+    expect(why('gave_up')).toMatchObject({
+      title: 'No layer order found',
+      text: 'Working out how the layers stack in 3D took longer than an import is given, so nothing was imported.',
+      actions: [],
+    });
+    expect(why('refused').text).toBe(
+      'Every way of stacking these layers that was found passes paper through paper, so nothing was imported.'
+    );
+    expect(why('none').text).toBe('These layers can’t be stacked in 3D without passing through each other, so nothing was imported.');
+    // A reason a newer engine added: said as no stacking.
+    expect(why('other').text).toBe(why('none').text);
+  });
+
   it('offers to search longer when the layer-order search ran out, and nothing else', () => {
     const searchLonger = vi.fn();
     const notice = foldImportNotice(

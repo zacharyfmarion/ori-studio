@@ -170,6 +170,7 @@
     "failed": "Impossible d'exporter ce modèle plié"
   },
   "foldIo": {
+    "imported3dFirstOrder": "Importé en 3D avec le premier ordre des couches trouvé. D’autres ordres des couches pourraient aussi plier ce patron.",
     "noStep": "Il n’y a encore aucune étape à exporter.",
     "pathBroken": "Une étape de cette séquence ne se plie plus\u00a0: les étapes ne peuvent être ni envoyées ni exportées.",
     "sheetOnScreen": "Allez à une étape pour l’exporter.",

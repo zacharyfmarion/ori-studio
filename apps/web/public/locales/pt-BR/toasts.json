@@ -170,6 +170,7 @@
     "failed": "Não foi possível exportar este modelo dobrado"
   },
   "foldIo": {
+    "imported3dFirstOrder": "Importado em 3D com a primeira ordem de camadas encontrada. Outras ordens de camadas também podem dobrar este padrão.",
     "noStep": "Ainda não há nenhum passo para exportar.",
     "pathBroken": "Um passo desta sequência não dobra mais, então os passos não podem ser enviados nem exportados.",
     "sheetOnScreen": "Vá até um passo para exportá-lo.",

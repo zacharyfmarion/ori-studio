@@ -396,6 +396,12 @@
         "text": "Avec les plis montagne et vallée du patron, les couches ne peuvent pas s’empiler sans se traverser.",
         "title": "Aucun ordre des couches ne convient"
       },
+      "noOrder3d": {
+        "gaveUp": "Trouver comment les couches s’empilent en 3D a pris plus de temps qu’un import n’en dispose, donc rien n’a été importé.",
+        "none": "Ces couches ne peuvent pas s’empiler en 3D sans se traverser, donc rien n’a été importé.",
+        "refused": "Chaque façon trouvée d’empiler ces couches fait passer du papier à travers du papier, donc rien n’a été importé.",
+        "title": "Aucun ordre des couches trouvé"
+      },
       "noProjectCp": {
         "text": "Ouvrez ou créez le canevas de plis source dans Modifier, puis réessayez. L’étape de mise en forme enregistrée reste inchangée.",
         "title": "CP source indisponible"
@@ -407,6 +413,10 @@
       "notFlat": {
         "text": "Plié selon ses montagnes et ses vallées, le patron ne se pose pas à plat.",
         "title": "Ne se plie pas à plat"
+      },
+      "notFoldable3d": {
+        "text": "Pliés à leurs angles, les plis ne se referment pas autour d’un sommet, ou le papier se traverserait lui-même. Rien n’a été importé.",
+        "title": "Ne se plie pas en 3D"
       },
       "orderOpen": {
         "text": "Le modèle plié d’Édition laisse l’ordre des couches ouvert. Pliez-le jusqu’à une seule solution dans Édition, puis repartez-en.",

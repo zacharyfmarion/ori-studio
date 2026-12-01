@@ -150,6 +150,7 @@
     "failed": "Dieses gefaltete Modell konnte nicht exportiert werden"
   },
   "foldIo": {
+    "imported3dFirstOrder": "In 3D importiert, mit der ersten gefundenen Lagenfolge. Auch andere Lagenfolgen könnten dieses Muster falten.",
     "noStep": "Es gibt noch keinen Schritt zum Exportieren.",
     "pathBroken": "Ein Schritt dieser Folge lässt sich nicht mehr falten, daher können die Schritte nicht gesendet oder exportiert werden.",
     "sheetOnScreen": "Gehe zu einem Schritt, um ihn zu exportieren.",

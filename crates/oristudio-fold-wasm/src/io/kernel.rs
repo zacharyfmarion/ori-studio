@@ -219,8 +219,14 @@ pub fn carried_orders(
             .faces_vertices
             .iter()
             .map(|ring| {
-                let polygon: Option<Vec<[f64; 2]>> = ring.iter().map(|&v| point(v)).collect();
-                oristudio_geometry::convex::centroid(&polygon?).map(&place)
+                let mut polygon: Vec<[f64; 2]> =
+                    ring.iter().map(|&v| point(v)).collect::<Option<_>>()?;
+                // A ring of either orientation: FOLD's are counter-clockwise
+                // in its own frame, which may be the kernel's, y down.
+                if oristudio_geometry::convex::signed_area(&polygon) < 0.0 {
+                    polygon.reverse();
+                }
+                oristudio_geometry::convex::centroid(&polygon).map(&place)
             })
             .collect();
         let triples: Option<Vec<(u32, u32, i8)>> = fold

@@ -6952,7 +6952,14 @@
     "tools:fold.fix.foldTo": "b60266cf624d",
     "tools:fold.fix.otherWayTo": "96ed6ca385d7",
     "tools:fold.steps.setAngle": "9af2a4ff02f5",
-    "tools:fold.window.creaseMade": "6c3f88e688de"
+    "tools:fold.window.creaseMade": "6c3f88e688de",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "f7a0a26dcd41",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "95078047b8d0",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -13907,7 +13914,14 @@
     "tools:fold.fix.foldTo": "b60266cf624d",
     "tools:fold.fix.otherWayTo": "96ed6ca385d7",
     "tools:fold.steps.setAngle": "9af2a4ff02f5",
-    "tools:fold.window.creaseMade": "6c3f88e688de"
+    "tools:fold.window.creaseMade": "6c3f88e688de",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "f7a0a26dcd41",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "95078047b8d0",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -20864,7 +20878,14 @@
     "tools:fold.fix.foldTo": "b60266cf624d",
     "tools:fold.fix.otherWayTo": "96ed6ca385d7",
     "tools:fold.steps.setAngle": "9af2a4ff02f5",
-    "tools:fold.window.creaseMade": "6c3f88e688de"
+    "tools:fold.window.creaseMade": "6c3f88e688de",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "f7a0a26dcd41",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "95078047b8d0",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27409,7 +27430,14 @@
     "tools:fold.fix.foldTo": "b60266cf624d",
     "tools:fold.fix.otherWayTo": "96ed6ca385d7",
     "tools:fold.steps.setAngle": "9af2a4ff02f5",
-    "tools:fold.window.creaseMade": "6c3f88e688de"
+    "tools:fold.window.creaseMade": "6c3f88e688de",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "f7a0a26dcd41",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "95078047b8d0",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -33954,7 +33982,14 @@
     "tools:fold.fix.foldTo": "b60266cf624d",
     "tools:fold.fix.otherWayTo": "96ed6ca385d7",
     "tools:fold.steps.setAngle": "9af2a4ff02f5",
-    "tools:fold.window.creaseMade": "6c3f88e688de"
+    "tools:fold.window.creaseMade": "6c3f88e688de",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "f7a0a26dcd41",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "95078047b8d0",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -40909,7 +40944,14 @@
     "tools:fold.fix.foldTo": "b60266cf624d",
     "tools:fold.fix.otherWayTo": "96ed6ca385d7",
     "tools:fold.steps.setAngle": "9af2a4ff02f5",
-    "tools:fold.window.creaseMade": "6c3f88e688de"
+    "tools:fold.window.creaseMade": "6c3f88e688de",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "f7a0a26dcd41",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "95078047b8d0",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -47864,7 +47906,14 @@
     "tools:fold.fix.foldTo": "b60266cf624d",
     "tools:fold.fix.otherWayTo": "96ed6ca385d7",
     "tools:fold.steps.setAngle": "9af2a4ff02f5",
-    "tools:fold.window.creaseMade": "6c3f88e688de"
+    "tools:fold.window.creaseMade": "6c3f88e688de",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "f7a0a26dcd41",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "95078047b8d0",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -54409,6 +54458,13 @@
     "tools:fold.fix.foldTo": "b60266cf624d",
     "tools:fold.fix.otherWayTo": "96ed6ca385d7",
     "tools:fold.steps.setAngle": "9af2a4ff02f5",
-    "tools:fold.window.creaseMade": "6c3f88e688de"
+    "tools:fold.window.creaseMade": "6c3f88e688de",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "f7a0a26dcd41",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "95078047b8d0",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   }
 }

@@ -195,6 +195,34 @@ function engineWords(t: TFunction, refusal: FoldEngineRefused['refusal']): { tit
           'The layers cannot be stacked without passing through each other, given the pattern’s mountains and valleys.'
         ),
       };
+    // A pattern with creases folded part way, which lands as a 3D state.
+    case 'import_not_foldable_3d':
+      return {
+        title: t('dialogs:foldImport.refusal.notFoldable3d.title', 'Does not fold in 3D'),
+        text: t(
+          'dialogs:foldImport.refusal.notFoldable3d.text',
+          'Folded to their angles, the creases don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.'
+        ),
+      };
+    case 'import_3d_no_order':
+      return {
+        title: t('dialogs:foldImport.refusal.noOrder3d.title', 'No layer order found'),
+        text:
+          fields.why === 'gave_up'
+            ? t(
+                'dialogs:foldImport.refusal.noOrder3d.gaveUp',
+                'Working out how the layers stack in 3D took longer than an import is given, so nothing was imported.'
+              )
+            : fields.why === 'refused'
+              ? t(
+                  'dialogs:foldImport.refusal.noOrder3d.refused',
+                  'Every way of stacking these layers that was found passes paper through paper, so nothing was imported.'
+                )
+              : t(
+                  'dialogs:foldImport.refusal.noOrder3d.none',
+                  'These layers can’t be stacked in 3D without passing through each other, so nothing was imported.'
+                ),
+      };
     case 'import_budget_exceeded':
       return {
         title: t('dialogs:foldImport.refusal.budget.title', 'The search ran long'),
@@ -221,6 +249,7 @@ function engineWords(t: TFunction, refusal: FoldEngineRefused['refusal']): { tit
       };
     case 'import_witness_not_in_face':
     case 'import_relation_one_face':
+    case 'import_folds_in_3d': // Never shown: the dialog's import takes a 3D pattern.
     case 'import_stored_unreadable':
     case 'import_order_broken':
     case 'import_internal':

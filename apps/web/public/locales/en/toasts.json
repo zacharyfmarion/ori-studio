@@ -150,6 +150,7 @@
     "failed": "Could not export this folded model"
   },
   "foldIo": {
+    "imported3dFirstOrder": "Imported in 3D with the first layer order found. Other layer orders may fold this pattern too.",
     "noStep": "There is no step to export yet.",
     "pathBroken": "A step of this sequence no longer folds, so the steps cannot be sent or exported.",
     "sheetOnScreen": "Go to a step to export it.",
