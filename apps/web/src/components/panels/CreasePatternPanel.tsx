@@ -151,6 +151,7 @@ import { useSelectedCanvasObject } from '../../cp-workspace/canvasObjects/useSel
 import { usePropertiesPaneActivation } from '../../cp-workspace/properties/usePropertiesPaneActivation';
 import { CpSelectionToolbar } from '../../cp-workspace/CpSelectionToolbar';
 import { useFoldedFigures } from '../../cp-workspace/folded/useFoldedFigures';
+import { holdStillSelectedFigure } from '../../cp-workspace/held/heldFacePick';
 import {
   mergeCanvasLayerBindings,
   type CanvasObjectGestureKind,
@@ -1425,10 +1426,16 @@ export function CreasePatternPanel() {
           folded.foldModel();
           return;
         }
+        // Hold still (upstream's Change standard face) is no tool: it arms the
+        // selected flat figure's pick, or says why it cannot.
+        if (operationId === 'ChangeStandardFace') {
+          void holdStillSelectedFigure(t);
+          return;
+        }
       }
       handleCpToolAction(action, true);
     },
-    [handleCpToolAction, folded]
+    [handleCpToolAction, folded, t]
   );
 
   useEffect(

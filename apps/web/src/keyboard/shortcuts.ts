@@ -1174,13 +1174,18 @@ export function shortcutIdForOrieditaAction(action: string): ShortcutActionId | 
 }
 
 /**
- * Hidden crease-pattern stubs that may still hold a chord: `handleCpShortcutAction`
- * intercepts them and drives the real fold path, so the key lands on something
+ * Hidden crease-pattern actions that may still hold a chord: `handleCpShortcutAction`
+ * intercepts them and drives the real path — the fold, or Hold still's pick on
+ * the selected folded figure (`cp.action.change-standard-face`, upstream's
+ * Change standard face, which ships no chord) — so the key lands on something
  * visible after all. The same exemption `shortcutRegistry.test.ts` and
  * `importPlan.ts` grant, for the same reason.
  */
-export const ROUTED_CP_SHORTCUT_ACTIONS: ReadonlySet<ShortcutActionId> =
-  new Set<ShortcutActionId>(['cp.action.folding-estimate', 'cp.action.fold']);
+export const ROUTED_CP_SHORTCUT_ACTIONS: ReadonlySet<ShortcutActionId> = new Set<ShortcutActionId>([
+  'cp.action.folding-estimate',
+  'cp.action.fold',
+  'cp.action.change-standard-face',
+]);
 
 /**
  * Whether a definition may carry a *default* chord at all.
