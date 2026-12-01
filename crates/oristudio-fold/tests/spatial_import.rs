@@ -363,6 +363,61 @@ fn a_3d_states_pattern_imported_after_it_is_the_same_state() {
     }
 }
 
+/// D5 after a 3D state whose root stands off the table, as Import CP lands
+/// any pattern there: the root keeps its place and its plane becomes the
+/// table, with the side `up` names toward the viewer, and the 3D pattern
+/// folds from it. The right half stands as the root; imported with its front
+/// up, the right half lies on the table and the left half rises from it.
+/// Without `up` it is refused.
+#[test]
+fn after_a_3d_state_whose_root_stands_a_3d_pattern_lands_rebased() {
+    let raised = raised_half(Valley, 90.0);
+    let mut parts = raised.parts().clone();
+    let right = raised
+        .face_at([0.75, 0.5])
+        .unwrap_or_else(|| unreachable!());
+    parts.root = right;
+    parts.root_pose = raised.pose(right).unwrap_or_else(|| unreachable!());
+    let standing = SpatialState::make(parts).unwrap_or_else(|e| panic!("{}: {e}", e.code()));
+    let input = CreasePatternInput::of_spatial(&raised);
+    let refused = Imported::new(
+        &input,
+        ImportTarget::AfterSpatial {
+            state: &standing,
+            up: None,
+        },
+    );
+    assert_eq!(refused.err().map(|e| e.code()), Some("import_needs_up"));
+    let Ok(Imported::Spatial(pattern)) = Imported::new(
+        &input,
+        ImportTarget::AfterSpatial {
+            state: &standing,
+            up: Some(oristudio_fold::UpSide::Front),
+        },
+    ) else {
+        panic!("not in 3D");
+    };
+    assert!(pattern.rebase().is_some(), "re-based");
+    let landed = pattern
+        .ordered(&[], None)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .state;
+    realised(&landed, "re-based");
+    // The right half, the root, now lies on the table; the left half stands.
+    let at = |p: Point| {
+        let id = landed.face_at(p).unwrap_or_else(|| unreachable!());
+        landed.face_position(id).unwrap_or_else(|| unreachable!())
+    };
+    assert_eq!(
+        landed.parts().root,
+        landed.parts().faces[at([0.75, 0.5])].id
+    );
+    assert_eq!(landed.table(), Some(landed.plane_of()[at([0.75, 0.5])]));
+    assert_ne!(landed.table(), Some(landed.plane_of()[at([0.25, 0.5])]));
+    let open: Vec<u32> = landed.parts().open.values().map(|a| a.units()).collect();
+    assert_eq!(open, [degrees(90.0)]);
+}
+
 #[test]
 fn the_order_the_source_carries_comes_first() {
     let original = raised_book();

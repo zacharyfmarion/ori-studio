@@ -394,6 +394,119 @@ mod tests {
         );
     }
 
+    /// A mountain or valley Edit folds part way keeps its angle through the
+    /// reading and the stored text; one at 180° is read by its colour, and a
+    /// pattern with no part-way crease is stored with no angles, as always.
+    #[test]
+    fn part_way_folds_keep_their_angles_and_full_ones_their_colour() {
+        let mut model = model();
+        let full = cp_json(&model).unwrap_or_default();
+        assert!(!full.contains("edges_foldAngle"), "{full}");
+        let units =
+            |degrees: f64| FoldMagnitude::to_transport(FoldMagnitude::from_degrees(degrees));
+        // The valley diagonal raised to 90°, the mountain half-diagonal at 0°.
+        model.line_segments[4] = model.line_segments[4]
+            .clone()
+            .with_fold_magnitude(FoldMagnitude::from_degrees(90.0));
+        model.line_segments[5] = model.line_segments[5]
+            .clone()
+            .with_fold_magnitude(FoldMagnitude::from_degrees(0.0));
+        let kinds: Vec<ImportKind> = input_of_model(&model)
+            .segments
+            .iter()
+            .map(|s| s.kind)
+            .collect();
+        assert_eq!(
+            kinds[4..6],
+            [
+                ImportKind::Folded {
+                    letter: Letter::Valley,
+                    magnitude: units(90.0)
+                },
+                ImportKind::Folded {
+                    letter: Letter::Mountain,
+                    magnitude: 0
+                },
+            ]
+        );
+        // Stored with its angles, and read back to the unit.
+        let text = cp_json(&model).unwrap_or_default();
+        assert!(text.contains("edges_foldAngle"), "{text}");
+        let back = input_of_cp_json(&text).unwrap_or_else(|e| panic!("{e}"));
+        let mut folded: Vec<ImportKind> = back
+            .segments
+            .iter()
+            .map(|s| s.kind)
+            .filter(|kind| matches!(kind, ImportKind::Folded { .. }))
+            .collect();
+        folded.sort_by_key(|kind| format!("{kind:?}"));
+        assert_eq!(
+            folded,
+            [
+                ImportKind::Folded {
+                    letter: Letter::Mountain,
+                    magnitude: 0
+                },
+                ImportKind::Folded {
+                    letter: Letter::Valley,
+                    magnitude: units(90.0)
+                },
+            ]
+        );
+        assert!(back.folds_in_3d());
+        // At 180° exactly the crease is classic again: no angle is stored.
+        model.line_segments[4] = model.line_segments[4]
+            .clone()
+            .with_fold_magnitude(FoldMagnitude::from_degrees(180.0));
+        model.line_segments[5] = model.line_segments[5].clone().with_fold_magnitude(None);
+        assert_eq!(cp_json(&model).unwrap_or_default(), full);
+    }
+
+    /// A FOLD file's own `faceOrders` are read on its root frame, each face
+    /// named by its centroid where the reader puts it; a `.cp` file carries
+    /// none, and an order of no sign says nothing.
+    #[test]
+    fn a_fold_files_face_orders_are_carried_where_the_reader_puts_its_creases() {
+        // A 2 × 2 square of two faces, x = 0..1 and 1..2, the first above.
+        let text = r#"{
+            "vertices_coords": [[0,0],[1,0],[2,0],[2,2],[1,2],[0,2]],
+            "edges_vertices": [[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[1,4]],
+            "edges_assignment": ["B","B","B","B","B","B","V"],
+            "faces_vertices": [[0,1,4,5],[1,2,3,4]],
+            "faceOrders": [[0,1,1],[1,0,0]]
+        }"#;
+        let carried = carried_orders(CpFormat::Fold, text.as_bytes(), &[]);
+        assert_eq!(carried.len(), 1);
+        // The box (0..2 high) to 400 units from (−200, −200): ×200.
+        let faces = &carried[0].faces;
+        assert!(
+            (faces[0][0] + 100.0).abs() < 1e-9 && (faces[0][1]).abs() < 1e-9,
+            "{faces:?}"
+        );
+        assert!(
+            (faces[1][0] - 100.0).abs() < 1e-9 && (faces[1][1]).abs() < 1e-9,
+            "{faces:?}"
+        );
+        assert_eq!(carried[0].orders, vec![(0, 1, 1)]);
+        // Given orders are placed the same way.
+        let given = Fold3dGivenOrder {
+            faces: vec![[0.5, 1.0]],
+            orders: Vec::new(),
+        };
+        let both = carried_orders(
+            CpFormat::Fold,
+            text.as_bytes(),
+            std::slice::from_ref(&given),
+        );
+        assert_eq!(both.len(), 2);
+        assert!(
+            (both[1].faces[0][0] + 100.0).abs() < 1e-9,
+            "{:?}",
+            both[1].faces
+        );
+        assert!(carried_orders(CpFormat::Cp, b"1 0 0 1 1", &[given]).is_empty());
+    }
+
     #[test]
     fn unreadable_files_and_stored_text_are_refusals() {
         assert_eq!(

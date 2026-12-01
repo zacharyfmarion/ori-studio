@@ -73,6 +73,11 @@ pub fn land_after(
         },
     };
     match Imported::new(&input, target)? {
+        // A text whose only open crease the arrangement dropped lands flat:
+        // not what a 3D jump stores.
+        Imported::Flat(_) if jump.spatial => Err(IoRefusal::StoredUnreadable {
+            field: StoredField::CpJson,
+        }),
         Imported::Flat(mut pattern) => {
             // Seen turned as the Layer order dialog left it, from the
             // parent's view; clockwise on screen is the view's turn the
