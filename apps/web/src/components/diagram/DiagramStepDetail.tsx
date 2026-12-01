@@ -230,8 +230,9 @@ export function DiagramStepDetail({
       ) : foldPose?.viewActions ? (
         <><DiagramWayChooser choice={ways} readOnly={readOnly} />
           <DiagramLinkedPoseControls
-            // A phone's Step drawer has Spread Layers with its amount, as a linked pattern's does.
-            actions={phone ? foldPose.viewActions.filter((action) => action.id !== 'spread-layers') : foldPose.viewActions}
+            // A phone's Step drawer has a 3D state's Spread Layers with its amount, as a linked pattern's does;
+            // a flat fold seen in perspective keeps the toolbar it had.
+            actions={phone && fold3d ? foldPose.viewActions.filter((action) => action.id !== 'spread-layers') : foldPose.viewActions}
             keep={keepPoseFocus}
           /></>
       ) : (
