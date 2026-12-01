@@ -39,12 +39,13 @@ export function useFoldCameraFrame(input: {
 }): FoldCameraFrame | null {
   const { on, scene, built, placedShown, flatShown, sequence, homeKey, shown, steps, rebaseOf } = input;
   const parents = useMemo(() => new Map((steps ?? []).map((step) => [step.id, step.parent])), [steps]);
+  const own = useMemo(() => (built ? foldMeshFrame(built) : null), [built]);
   const [held, setHeld] = useState<Held | null>(null);
   if (!on) {
     if (held) setHeld(null);
     return null;
   }
-  if (!scene || !built) return held?.frame ?? null;
+  if (!scene || !built || !own) return held?.frame ?? null;
   const settled = held !== null && held.scene === scene && held.sequence === sequence && held.homeKey === homeKey;
   if (settled) {
     // The scene drawn is the one decided for: a state shown with it — the step an answer was committed
@@ -53,12 +54,12 @@ export function useFoldCameraFrame(input: {
     return held.frame;
   }
   // A scene kept while the next state's is on its way is no state's own: nothing is decided on it.
-  if (!placedShown) return held?.frame ?? foldMeshFrame(built);
+  if (!placedShown) return held?.frame ?? own;
   const frame = foldNextFrame(held, {
     sequence,
     homeKey,
     shown,
-    own: foldMeshFrame(built),
+    own,
     reach: (centre) => foldFrameReach(scene.spatial.render, centre),
     parentOf: (id) => (parents.has(id) ? parents.get(id) : undefined),
     motion: (from) => foldShownFrameMotion(steps ?? [], rebaseOf, from, shown),
