@@ -1069,6 +1069,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · 전개도",
       "badgeFolded": "{{origin}} · 접힌 모양",
+      "badgeFolded3d": "{{origin}} · 접힌 모양 · 3D",
       "card": "{{number}}단계",
       "cardMissing": "단계 없음",
       "currentHint": "이미 단계의 현재 모습을 보여 줍니다",

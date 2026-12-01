@@ -1149,6 +1149,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · Patrón de pliegues",
       "badgeFolded": "{{origin}} · Plegado",
+      "badgeFolded3d": "{{origin}} · Plegado · 3D",
       "card": "Paso {{number}}",
       "cardMissing": "Falta el paso",
       "currentHint": "Ya muestra su paso tal como está",

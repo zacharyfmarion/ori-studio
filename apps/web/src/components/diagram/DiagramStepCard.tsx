@@ -472,9 +472,15 @@ function stepKindLabel(step: DiagramStep, picture: StepPictureSource | null, t: 
   if (step.source?.kind === 'fold-step') {
     // Where it comes from, by its link's descriptor, and how it shows it.
     const origin = DIAGRAM_LINKS['fold-step'].originLabel(t);
-    return step.source.render.mode === 'crease-pattern'
-      ? t('panels:diagram.fold.badgeCreasePattern', '{{origin}} · Crease pattern', { origin })
-      : t('panels:diagram.fold.badgeFolded', '{{origin}} · Folded', { origin });
+    switch (step.source.render.mode) {
+      case 'crease-pattern':
+        return t('panels:diagram.fold.badgeCreasePattern', '{{origin}} · Crease pattern', { origin });
+      case 'folded-3d':
+        // As a linked pattern's 3D picture is named.
+        return t('panels:diagram.fold.badgeFolded3d', '{{origin}} · Folded · 3D', { origin });
+      default:
+        return t('panels:diagram.fold.badgeFolded', '{{origin}} · Folded', { origin });
+    }
   }
   if (step.source?.kind === 'cp') {
     switch (step.source.render.mode) {

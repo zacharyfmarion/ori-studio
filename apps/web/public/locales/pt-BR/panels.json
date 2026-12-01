@@ -1149,6 +1149,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · Padrão de vincos",
       "badgeFolded": "{{origin}} · Dobrado",
+      "badgeFolded3d": "{{origin}} · Dobrado · 3D",
       "card": "Passo {{number}}",
       "cardMissing": "Passo ausente",
       "currentHint": "Já mostra o passo como ele está",

@@ -122,13 +122,11 @@ export function buildDiagramFoldStepPoseActions(
     run: () => deps.pose(id),
   });
   // A 3D state is turned by its camera (Pose's view): no quarter turn, and its other side is where the eye stands,
-  // as a linked pattern's 3D picture says it. Its starting pose is the state's default view, which only Pose's
-  // view knows, so Reset is held only while a capture runs.
+  // as a linked pattern's 3D picture says it. Its starting pose is the state's default view, which only Pose's view
+  // reads from the Fold session: Reset Pose is that toolbar's (`useFoldStep3dPose`), held while the step is there,
+  // and not offered here, where it could not be held.
   if (render.mode === 'folded-3d') {
-    return [
-      action('turn-over', t('panels:diagram.pose.otherSide', 'View From the Other Side')),
-      action('reset', t('panels:diagram.pose.reset', 'Reset Pose')),
-    ];
+    return [action('turn-over', t('panels:diagram.pose.otherSide', 'View From the Other Side'))];
   }
   return [
     action('rotate-left', t('panels:diagram.pose.rotateLeft', 'Rotate Left')),

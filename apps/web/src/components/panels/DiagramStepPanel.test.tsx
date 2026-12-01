@@ -368,6 +368,17 @@ describe('DiagramStepPanel', () => {
       expect(host?.textContent).toContain('ViewYaw 45° · Pitch -55°');
     });
 
+    it('says which way a Fold step’s 3D picture looks at its state, and names it in 3D, as a linked pattern’s', () => {
+      act(() => {
+        const render = { mode: 'folded-3d' as const, camera: { yaw: Math.PI / 4, pitch: -0.955, zoom: 1 }, side: 'front' as const };
+        const step = foldStepStep('step-f3d', { moment: 'after', render });
+        useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] } });
+        state().selectDiagramStep('step-f3d');
+      });
+      expect(host?.textContent).toContain('SourceA Fold step’s result · Folded, in 3D');
+      expect(host?.textContent).toContain('ViewYaw 45° · Pitch -55°');
+    });
+
     it('turns a step sent from References over from the pane, by choosing its side', () => {
       act(() => {
         useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [referencesStep('step-r')] } });

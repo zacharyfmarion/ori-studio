@@ -142,7 +142,7 @@ export function DiagramStepPicture({
                 ? describeAsset(asset, t)
                 : t('panels:diagram.picture.none', 'No picture yet')}
       </FieldRow>
-      {source?.kind === 'cp' && source.render.mode === 'folded-3d' && step.picture !== null && (
+      {(source?.kind === 'cp' || source?.kind === 'fold-step') && source.render.mode === 'folded-3d' && step.picture !== null && (
         <FieldRow label={t('panels:diagram.picture.view', 'View')} kind="text">
           {t('panels:diagram.pose.cameraReadout', 'Yaw {{yaw}}° · Pitch {{pitch}}°', { ...cameraDegrees(source.render.camera) })}
         </FieldRow>
@@ -297,9 +297,12 @@ function describeFoldStep(source: DiagramFoldStepSource, t: TFunction): string {
         : render.side === 'back'
           ? t('panels:diagram.picture.linkedCreasePatternBack', 'Crease pattern, back color')
           : t('panels:diagram.picture.linkedCreasePattern', 'Crease pattern')
-      : render.mode === 'folded-flat' && render.side === 'back'
-        ? t('panels:diagram.picture.linkedFoldedBack', 'Folded, from the back')
-        : t('panels:diagram.picture.linkedFolded', 'Folded');
+      : render.mode === 'folded-3d'
+        ? // A 3D state, named as a linked pattern's 3D picture is: its side is where the eye stands.
+          t('panels:diagram.picture.linkedFolded3d', 'Folded, in 3D')
+        : render.mode === 'folded-flat' && render.side === 'back'
+          ? t('panels:diagram.picture.linkedFoldedBack', 'Folded, from the back')
+          : t('panels:diagram.picture.linkedFolded', 'Folded');
   return source.moment === 'after'
     ? t('panels:diagram.fold.sourceAfter', 'A Fold step’s result · {{shown}}', { shown })
     : t('panels:diagram.fold.sourceBefore', 'A Fold step · {{shown}}', { shown });

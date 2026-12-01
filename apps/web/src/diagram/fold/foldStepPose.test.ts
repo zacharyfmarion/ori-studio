@@ -194,11 +194,12 @@ describe('a Fold step’s pose verbs (D17)', () => {
     expect(build({ render: PATTERN }).actions.map((action) => action.id)).toEqual(['rotate-left', 'rotate-right', 'reset']);
   });
 
-  it('offers a 3D state its other side and Reset, named as a linked pattern’s 3D picture names them, and no quarter turn', () => {
+  // Its Reset Pose is Pose's own toolbar's, held at the state's default view, which only Pose's view reads: here it
+  // could not be held there, and would be offered where it changes nothing (review of the 3D Diagram branch).
+  it('offers a 3D state its other side, named as a linked pattern’s 3D picture names it, and no quarter turn or Reset', () => {
     const { actions, pose } = build({ render: SPATIAL });
     expect(actions.map((action) => [action.id, action.label, action.disabled])).toEqual([
       ['turn-over', 'View From the Other Side', false],
-      ['reset', 'Reset Pose', false],
     ]);
     actions[0]!.run();
     expect(pose).toHaveBeenCalledWith('turn-over');

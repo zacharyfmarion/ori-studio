@@ -275,7 +275,7 @@ describe.skipIf(!available)('a pulled 3D step posed in the Diagram (Pose), over 
     // Spread Layers, then its Amount: a spread its solve fails for here (no worker) is drawn at rest and says so.
     expect(await poseDiagramFoldStep3d(id, 'spread-layers')).toBe(true);
     expect(await spreadDiagramFoldStep3d(id, 0.5)).toBe(false);
-    // Reset Pose: the state's default view, from the front. The step menu's Reset is the same verb.
+    // Reset Pose: the state's default view, from the front. A Fold step's pose verb routes a 3D one to the same.
     expect(await poseDiagramFoldStep(id, 'reset')).toBe(true);
     expect(renderOf()).toEqual({ mode: 'folded-3d', side: 'front', camera: home });
     // A quarter turn is no pose of a 3D picture: nothing changes.

@@ -1189,6 +1189,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · Паттерн складок",
       "badgeFolded": "{{origin}} · Сложено",
+      "badgeFolded3d": "{{origin}} · Сложено · 3D",
       "card": "Шаг {{number}}",
       "cardMissing": "Шаг пропал",
       "currentHint": "Уже показывает свой шаг в текущем виде",
