@@ -13,3 +13,13 @@ it('reports where the held face changed and whether its side did, and nothing el
     ['held face changed', { via: 'dialog_edit_figure', side_changed: false }],
   ]);
 });
+
+it('leaves out whether the side changed where the change does not know it', () => {
+  capture.mockClear();
+  trackHeldFaceChanged({ via: 'diagram_step_reset' });
+  trackHeldFaceChanged({ via: 'dialog_fold_import', side_changed: true });
+  expect(capture.mock.calls).toEqual([
+    ['held face changed', { via: 'diagram_step_reset' }],
+    ['held face changed', { via: 'dialog_fold_import', side_changed: true }],
+  ]);
+});

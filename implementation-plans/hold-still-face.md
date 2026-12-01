@@ -179,6 +179,88 @@ of its own off the feature branch, and I merge):
 - **Wave D.** Translations, the full checks, a browser pass, one review and
   one fix, the PR.
 
+## Pins in the Diagram and Fold dialogs
+
+Zach, 2026-12-01: he expected the pin in a Diagram step's Layer order dialog
+and in Fold's Import CP dialog; a Diagram pick holds a face for "Only that
+step". Maps of the code, written for this: the session scratchpad's
+`holdstill/maps2/` (diagram-captures, step-pane-ui, fold-engine,
+fold-ts-and-dialog). Calls below are mine unless quoted.
+
+**The dialog (shared)**
+
+- P1. `LayerOrderHeld.restSide` (Front when left out): the side a fold held
+  anew is shown from. Edit and the Diagram show its front (D5); Fold shows
+  the side its sequence starts from, which an import cannot turn over, so a
+  sequence started from the back previews and lands the held face from its
+  back. `restTurnDeg` and Apply's turn are in that side's terms
+  (`heldViewOf`, `heldTurnDeg`; the Side control then reads Back).
+- P2. `LayerOrderHeld.armed`: open with the pin pressed, once the session can
+  offer it, with no undo entry: the Diagram row's Pick.
+
+**Diagram: a face held for one step**
+
+- P3. A step's own hold is `held: { at, own: true }` (the spot measured from
+  the sheet's least corner, as every `at`). The reader keeps `own` only when
+  it is `true`; `HELD_SPOT_KEYS` gains it. `held` is new in this PR, so no
+  released build reads it (they lock any step that has it).
+- P4. Rules (`stepHold.ts`): a pick (`follow: 'pick'`, a spot in the crease
+  pattern's coordinates) records an own hold; every capture that follows the
+  sheet keeps an own hold (Refresh, Refresh all, Show as, Duplicate as,
+  relink to its own sheet); a new link (link, relink to another sheet,
+  import) drops it, since its spot belongs to the old sheet; an own hold is
+  never out of date for a hold, whatever the sheet picks.
+- P5. Apply after a moved pin, from either way into the dialog (the Step
+  pane's Review… with no Pose; Pose's Edit order… and the Step pane's Layer
+  order row, which go through Pose): one Diagram capture, one undo step
+  ("Change layer order"). Inside the fold run the dialog's source is held by
+  the spot (`runtime.holdSourceAt`; refused when the runtime has none or it
+  answers none), the relations are swapped by the kernel's `other_side`, the
+  fold is `fold_with_order` at Front, the dialog's record is saved, and the
+  render is Front at the dialog's turn (rest 0). From Pose: the preview ends
+  and the capture runs outside Pose, as Refresh does (Pose refolds on the new
+  hold). The sheet and Edit are untouched.
+- P6. The Held face row, in the Pose section after Side, for a linked flat
+  fold (not the Pages view's `main` rows): the Diagram's Picked/Auto row
+  (`DiagramAnchorRow`, shared rather than copied). Auto ("Holds the same face
+  as Edit") or Picked ("Holds a face picked for this step"); Pick opens the
+  step's Layer order dialog with the pin pressed (P2), held as the Layer
+  order row's Edit… is held; Reset, while picked, puts the step back on its
+  sheet's face: one capture, one undo step ("Hold the same face as Edit"),
+  its order kept (an own hold always has a record), its pose started over
+  (Rotation 0°, Front), as Edit's reset does. One line in both states.
+- P7. Analytics: `dialog_diagram_step` at a landed Apply (with the dialog's
+  `sideChanged`), `diagram_step_reset` at a landed reset (no `side_changed`:
+  the record path folds nothing to compare). Sent by the Diagram's actions.
+
+**Fold: a pick re-holds the open import**
+
+- P8. Only where the import lands on the flat sheet (an empty sequence, a
+  branch from the sheet, an update of a step that folds from it): the
+  engine's `LayerOpening.held` (present only for a file import at step 1)
+  carries the spot the import holds now in the dialog source's coordinates
+  (null for the middle), and the rest turn and side (the look any face held
+  there gets, which is the same for every face). After a step, or for a
+  Collapse or Adjust order, no pin.
+- P9. When it is offered, the dialog's source starts from the import's root
+  (re-based with the kernel's re-hold), so the dialog's held face is the
+  face the import holds; if that fails, the dialog opens as today, with no
+  pin.
+- P10. One engine call lands a moved pin: `pick_layer_order` takes an
+  optional `held { spot, turn_deg, starting_face_id }`. It rebuilds the
+  pattern held by the spot after the flat sheet, refuses unless its root is
+  the face the dialog held, turns it to the dialog's turn in the new face's
+  terms, seeds the dialog's relations as given (in the opening face's
+  terms), and lands; the step keeps `heldAt`. A refusal leaves the import as
+  it was. Edit's sheet is not changed (stated, not objected to).
+- P11. Analytics: `dialog_fold_import`, with the dialog's `sideChanged`, once
+  the step is committed.
+
+**Lanes** (one PR; each lane on a branch of its own off the feature branch):
+X the dialog (P1, P2); D the Diagram (P3–P7); F Fold, Rust and TS (P8–P11).
+Then translations, the wasm builds, the checks, the diagram corpus, a
+browser pass, one review and one fix.
+
 ## Approach
 
 The first sketch, kept for its context. Where it and the Build spec differ,
@@ -339,15 +421,21 @@ drawn (checked on all 10 faces of the strip and 7 of the kabuto).
   leaves a step out of date.
 - [x] Draft PR to `main`
   ([#723](https://github.com/zacharyfmarion/ori-studio/pull/723))
-- [ ] **Open, needs Zach (2026-12-01):** the pin in the Diagram step's and
-  Fold import's Layer order dialogs. Today only Edit's two hosts pass
-  `held`. A Diagram step always folds one of Edit's sheets, so a pick there
-  either changes that sheet's held face (Edit's figures and the sheet's
-  other steps follow; one compound undo across both stacks, as Diagram batch
-  import does) or holds only that step. Fold's held spot picks the import's
-  root when it opens, so a pick needs an engine call that re-roots an open
-  import (as `rotate_view` turns one), and only applies where the import
-  lands on the flat sheet.
+- [x] Decided: the pin in the Diagram step's and Fold import's Layer order
+  dialogs (Zach expected it there, 2026-12-01). A Diagram pick holds a face for
+  that step only: Zach, 2026-12-01, "Only that step" (the alternative was
+  changing the sheet's held face, Edit's figures and the sheet's other
+  steps following). Fold: a pick re-holds the open import where it lands
+  on the flat sheet, and the step keeps it; Edit's sheet is not changed
+  (stated, not objected to). Build spec: "Pins in the Diagram and Fold
+  dialogs" above.
+- [ ] Lane X: the dialog's rest side and opening pressed (P1, P2)
+- [ ] Lane D: the Diagram step's own hold, its Apply from both ways in, the
+  Held face row (P3–P7)
+- [ ] Lane F: Fold's re-based opening, `LayerOpening.held`, the held pick
+  (P8–P11)
+- [ ] Translations; wasm builds; checks; diagram corpus; browser pass of both
+  pins; one review and one fix
 
 Follow-ups, not in this change: share links carrying the spot; Fold's
 "Update available" notice does not yet react to a new pick (Update from CP

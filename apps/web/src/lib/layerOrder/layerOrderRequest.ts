@@ -168,10 +168,12 @@ export interface LayerOrderRequest {
   readonly byline?: string;
   /**
    * Offer the Hold still pin on the crease pattern pane's bar
-   * (`implementation-plans/hold-still-face.md`, D2): an Edit host's. Left
-   * out, no pin. Offered only with Rotate (`rotate` left out), since a held
-   * face always hands a turn back, and for a source that names its starting
-   * face (`startingFaceId` from 1).
+   * (`implementation-plans/hold-still-face.md`, D2): Edit's two hosts, a
+   * Diagram step's (the face held for that step alone) and Fold's Import CP
+   * where the import lands on the flat sheet. Left out, no pin. Offered only
+   * with Rotate (`rotate` left out), since a held face always hands a turn
+   * back, and for a source that names its starting face (`startingFaceId`
+   * from 1).
    */
   readonly held?: LayerOrderHeld;
 }
@@ -187,18 +189,34 @@ export interface LayerOrderHeld {
   readonly spot: Point | null;
   /**
    * The `look.turnDeg` the host gives a fold it holds by a new face, its pose
-   * started over (D5: Rotation 0°, Front): an Edit figure's, the canvas
-   * camera's turn, so the figure's own reads 0°.
+   * started over (D5), in {@link restSide}'s terms: an Edit figure's, the
+   * canvas camera's turn, so the figure's own reads 0°; a Diagram step's, 0;
+   * Fold's, the turn its view gives any face held on the flat sheet.
    */
   readonly restTurnDeg: number;
+  /**
+   * The side of a fold held by a new face the host shows: Front for Edit
+   * and the Diagram (D5); for Fold, the side its sequence shows the sheet
+   * from, which a step cannot turn over. Left out, Front. A pick shows the
+   * held face from this side, and Apply's turn is in its terms.
+   */
+  readonly restSide?: 'front' | 'back';
+  /**
+   * Open with the pin pressed, so the next face picked is held: the Diagram
+   * Held face row's Pick. It presses once the dialog can offer it (its
+   * session open, with a pose for its faces); it never adds to the dialog's
+   * undo. Left out, the pin opens let go.
+   */
+  readonly armed?: boolean;
 }
 
 /**
  * What Apply hands back when the pin moved the held face (build decision 8):
  * the host folds `source` again from the new face, seeded with the order on
  * screen, and holds it by the new spot. Its answer's turn is then always set,
- * in the new fold's terms (clockwise on screen from its front, which the host
- * shows: D5).
+ * in the new fold's terms (clockwise on screen from the side it is shown
+ * from, `LayerOrderHeld.restSide`: its front unless the host says otherwise,
+ * D5).
  */
 export interface LayerOrderHeldAnswer {
   /** The new spot, in the crease pattern's coordinates: a point inside the face picked (`ringInterior`). */
