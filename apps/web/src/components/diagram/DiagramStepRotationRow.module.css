@@ -1,0 +1,55 @@
+/* A step's Rotation row (DiagramStepRotationRow.tsx): a slider with its stops as ticks, and the turn as a number. */
+
+/* The slider takes the room the number leaves, and may shrink below its own width. */
+.slider {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  min-height: 26px;
+}
+
+/* The track spans the row's slider cell exactly — no browser margin round a
+   range input — so the ticks below line up with it. */
+.input {
+  margin: 0;
+}
+
+/* The ticks sit under the track, inset by half the slider's 14px thumb
+   (`.ui-slider`), so each lines up with where the thumb's middle rests. */
+.ticks {
+  --thumb-half: 7px;
+  position: absolute;
+  top: calc(50% + 4px);
+  right: var(--thumb-half);
+  left: var(--thumb-half);
+  height: 7px;
+  pointer-events: none;
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 4px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text-tertiary);
+}
+
+/* Where Upright stands the fold: taller, so it reads among the straight ones. */
+.tick[data-upright] {
+  height: 7px;
+  background: var(--text-secondary);
+}
+
+/* The stop the thumb rests on. */
+.tick[data-on] {
+  background: var(--accent-primary);
+}
+
+/* The number keeps one width (its `minChars`) whatever turn it shows, so the slider never moves under a drag. */
+.readout {
+  flex: none;
+}

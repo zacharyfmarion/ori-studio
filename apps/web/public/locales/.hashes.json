@@ -6900,7 +6900,10 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
+    "panels:diagram.pose.rotationDegrees": "76242baa0433",
+    "panels:diagram.pose.rotationFree": "b633a41cef46"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -13803,7 +13806,10 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
+    "panels:diagram.pose.rotationDegrees": "76242baa0433",
+    "panels:diagram.pose.rotationFree": "b633a41cef46"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -20708,7 +20714,10 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
+    "panels:diagram.pose.rotationDegrees": "76242baa0433",
+    "panels:diagram.pose.rotationFree": "b633a41cef46"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27201,7 +27210,10 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
+    "panels:diagram.pose.rotationDegrees": "76242baa0433",
+    "panels:diagram.pose.rotationFree": "b633a41cef46"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -33694,7 +33706,10 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
+    "panels:diagram.pose.rotationDegrees": "76242baa0433",
+    "panels:diagram.pose.rotationFree": "b633a41cef46"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -40597,7 +40612,10 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
+    "panels:diagram.pose.rotationDegrees": "76242baa0433",
+    "panels:diagram.pose.rotationFree": "b633a41cef46"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -47500,7 +47518,10 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
+    "panels:diagram.pose.rotationDegrees": "76242baa0433",
+    "panels:diagram.pose.rotationFree": "b633a41cef46"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -53993,6 +54014,9 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.tooltip": "deca98f7205d",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
-    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d"
+    "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
+    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
+    "panels:diagram.pose.rotationDegrees": "76242baa0433",
+    "panels:diagram.pose.rotationFree": "b633a41cef46"
   }
 }

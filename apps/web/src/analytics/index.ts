@@ -39,6 +39,7 @@ export type {
   DiagramCaptureVia,
   DiagramPictureKind,
   DiagramPictureSide,
+  DiagramTurnedBy,
   DiagramPictureUploadOutcome,
   DiagramPoseAction,
   DiagramPageSetting,

@@ -180,9 +180,9 @@ describe('Pose’s way into the Layer order dialog', () => {
     const [first] = await twoFlatSteps();
     // No bar under the picture: the pane beside it poses the step.
     expect(queryByRole(host!, 'toolbar', 'Pose')).toBeNull();
-    // A Pose verb first, so Pose holds the step's fold: the Step pane's Rotation field's.
+    // A Pose verb first, so Pose holds the step's fold: the Step pane's Rotation slider's.
     await act(async () => {
-      openPose(first).rotateTo(15);
+      void openPose(first).turn!.commit(15, 'typed');
       await vi.waitFor(() => expect((stepById(state().diagram!, first)!.source as DiagramCpSource).render).toMatchObject({ rotationDeg: 15 }));
     });
     const folds = vi.mocked(bindings.runtime!.fold).mock.calls.length;

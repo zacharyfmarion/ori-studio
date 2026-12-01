@@ -465,6 +465,13 @@ export type DiagramPoseAction =
  */
 export type DiagramPictureSide = 'front' | 'back';
 
+/**
+ * How a step's turn was set on the Rotation slider, for `diagram picture
+ * posed`'s `rotate_to`: the thumb let go on a stop it settled on, or between
+ * stops (Option held, or none near), an arrow key, or an angle typed.
+ */
+export type DiagramTurnedBy = 'stop' | 'drag' | 'key' | 'typed';
+
 /** How a flat fold's layers are spread (13g): stepped by depth, or DEFOX's affine opening. */
 export type DiagramSpreadKind = 'depth' | 'affine';
 

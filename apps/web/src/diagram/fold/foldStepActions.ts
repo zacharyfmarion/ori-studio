@@ -14,7 +14,7 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
  * Store-bound, React-free.
  */
 import { toast } from 'sonner';
-import { trackDiagramSourceOpened } from '../../analytics';
+import { trackDiagramSourceOpened, type DiagramTurnedBy } from '../../analytics';
 import type { LayerSpreadOptions, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import {
   DEFAULT_SPREAD_STARTS,
@@ -30,6 +30,7 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramFoldCaptureOutcome } from '../../store/workspaceStore/diagramFoldCapture';
 import { turnedOverFrom } from '../capture/linkedPose';
+import { storedTurnOf } from '../capture/stepTurn';
 import { poseCaptureBlocksViewport, trackPose, type TrackedPoseVerb } from '../capture/poseController';
 import { saySpreadFailed } from '../capture/stepCaptureActions';
 import {
@@ -178,7 +179,7 @@ export function posedFoldRender(render: DiagramCpRender, verb: FoldStepPoseVerb)
 /** A crease pattern or a flat fold turned to an angle, in degrees clockwise (D5's angle field); any other as it is. */
 export function rotatedFoldRender(render: DiagramCpRender, degrees: number): DiagramCpRender {
   if (render.mode !== 'crease-pattern' && render.mode !== 'folded-flat') return render;
-  return { ...render, rotationDeg: ((degrees % 360) + 360) % 360 };
+  return { ...render, rotationDeg: storedTurnOf(degrees) };
 }
 
 /**
@@ -209,8 +210,8 @@ export function spreadFoldRender(
 
 /**
  * Capture a Fold step again in `render`, as one undo step labelled as a pose,
- * and count it as `verb` when it changed the picture. Whether it now shows
- * that pose.
+ * and count it as `verb` when it changed the picture — a turn set on the
+ * Rotation slider saying how (`turnedBy`). Whether it now shows that pose.
  */
 async function poseAs(
   stepId: string,
@@ -218,11 +219,12 @@ async function poseAs(
   render: DiagramCpRender,
   verb: TrackedPoseVerb,
   current?: () => boolean,
-  blocksPose = poseCaptureBlocksViewport(verb)
+  blocksPose = poseCaptureBlocksViewport(verb),
+  turnedBy?: DiagramTurnedBy
 ): Promise<boolean> {
   if (JSON.stringify(render) === JSON.stringify(source.render)) return true;
   const outcome = await captureAs(stepId, source, render, 'Adjust pose', undefined, current, blocksPose);
-  if (outcome.status === 'captured' && outcome.changed) trackPose(verb, outcome.render);
+  if (outcome.status === 'captured' && outcome.changed) trackPose(verb, outcome.render, turnedBy ? { turnedBy } : {});
   return outcome.status === 'captured';
 }
 
@@ -232,10 +234,22 @@ export async function poseDiagramFoldStep(stepId: string, verb: FoldStepPoseVerb
   return source ? poseAs(stepId, source, posedFoldRender(source.render, verb), verb) : false;
 }
 
-/** Turn a Fold step's crease pattern or flat fold to an angle, in degrees clockwise, as one undo step. */
-export async function rotateDiagramFoldStepTo(stepId: string, degrees: number): Promise<boolean> {
-  const source = foldSourceOf(stepId);
-  return source ? poseAs(stepId, source, rotatedFoldRender(source.render, degrees), 'rotate-to') : false;
+/**
+ * Turn a Fold step's crease pattern or flat fold to an angle, in degrees
+ * clockwise, as one undo step — the Rotation slider's commit: queued behind a
+ * capture still running, a newer turn in place of one still waiting, as a
+ * spread's slider is. `turnedBy` says how it was set, for its event. Whether
+ * it now shows that turn.
+ */
+export async function turnDiagramFoldStepTo(stepId: string, degrees: number, turnedBy?: DiagramTurnedBy): Promise<boolean> {
+  let captured = false;
+  await queueStepPoseEdit(stepId, 'rotate-to', async (current) => {
+    const source = foldSourceOf(stepId);
+    captured = source
+      ? await poseAs(stepId, source, rotatedFoldRender(source.render, degrees), 'rotate-to', current, undefined, turnedBy)
+      : false;
+  });
+  return captured;
 }
 
 /** Spread a Fold step's flat fold, or change its spread (`spreadFoldRender`), as one undo step. */

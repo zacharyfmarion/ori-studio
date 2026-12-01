@@ -40,6 +40,7 @@ export function DiagramSpreadView({
   picture,
   presentation,
   rotationDeg,
+  capturedRotationDeg = rotationDeg,
   style,
   onCamera,
   onReveal,
@@ -56,6 +57,12 @@ export function DiagramSpreadView({
   picture: SpreadPosePicture;
   presentation?: SpreadPresentation;
   rotationDeg: number;
+  /**
+   * The turn the stored picture was captured at, when the view is shown at
+   * another — a turn being dragged on the Rotation slider: the picture is the
+   * step's only while they agree.
+   */
+  capturedRotationDeg?: number;
   style: DiagramStyle;
   onCamera: (camera: FoldedFigureCamera) => void;
   onReveal: (reveal: [number, number]) => void;
@@ -198,7 +205,7 @@ export function DiagramSpreadView({
   }, [ghost, reveal, spread.reveal, spatial, orbit, presentation?.camera, view, rotationDeg, size, zoom, style, paper, pixelRatio]);
   const pose = useMemo(() => ({ view, spread, reveal, orbit, orderSide, rotationDeg, spatial, zoom, size }),
     [view, spread, reveal, orbit, orderSide, rotationDeg, spatial, zoom, size]);
-  const matchesCapture = sameSpread({ ...spread, reveal }, capturedSpread) &&
+  const matchesCapture = sameSpread({ ...spread, reveal }, capturedSpread) && rotationDeg === capturedRotationDeg &&
     (!spatial || (sameCamera(withRollAbsorbed(orbit), presentation!.camera) && orderSide === presentation!.orderSide));
   const settled = useSettledPosePicture(pose, matchesCapture ? picture.url : null);
   const pictureFrame = useMemo(() => spreadPosePictureFrame(picture, view, style, rotationDeg, spatial, size, zoom, pixelRatio),

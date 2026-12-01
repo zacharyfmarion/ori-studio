@@ -47,6 +47,7 @@ import {
   type StepLayerOrder,
 } from './captureLayerOrder';
 import { foldedMirrorAxes } from './mirrorAxes';
+import { foldTurnMeasure, type TurnMeasure } from './rotationStops';
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
 import {
@@ -235,6 +236,12 @@ export interface CaptureSession {
    * order with it.
    */
   flatMirrorAxes: () => Promise<number[]>;
+  /**
+   * The held flat fold's measure for the Rotation slider's stops, before any
+   * turn (`foldTurnMeasure`), when the session holds a flat fold it has read;
+   * null otherwise. No call to the kernel.
+   */
+  heldTurnMeasure: () => TurnMeasure | null;
   /**
    * The held flat fold's paper scene before any turn, as the kernel read it
    * for its picture: what a fresh pose is carried onto (`poseCarry.ts`).
@@ -548,6 +555,11 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
       const hold = flatHold();
       hold.read ??= await readFoldedPicture(deps.runtime(), hold.handle, hold.state.displayStyle);
       return foldedMirrorAxes(hold.read);
+    },
+
+    heldTurnMeasure() {
+      if (held?.kind !== 'flat' || held.epoch !== deps.epoch() || !held.read) return null;
+      return foldTurnMeasure(held.read);
     },
 
     async flatPaperScene() {

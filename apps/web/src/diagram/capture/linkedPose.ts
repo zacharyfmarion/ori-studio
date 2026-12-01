@@ -67,6 +67,7 @@ import type {
   SpatialHold,
 } from './captureSession';
 import { uprightTurn } from './mirrorAxes';
+import { storedTurnOf } from './stepTurn';
 import {
   carriedFlatPose,
   foldOfScene,
@@ -517,7 +518,7 @@ export function turnedOverFrom(render: DiagramCreasePatternRender, posed: Diagra
   return { ...posed, rotationDeg: turned(-posed.rotationDeg, 0) };
 }
 
-/** A rotation turned by `delta` degrees, within one turn. */
+/** A rotation turned by `delta` degrees, within one turn, as a step stores it (`storedTurnOf`). */
 function turned(rotationDeg: number, delta: number): number {
-  return (((rotationDeg + delta) % 360) + 360) % 360;
+  return storedTurnOf(rotationDeg + delta);
 }

@@ -17,11 +17,24 @@ interface SliderProps {
   'aria-valuetext'?: string;
   className?: string;
   /**
+   * Where the fill starts: the low end by default; a value in the middle — a
+   * turn's 0° on a slider from −180° to 180° — fills from there to the thumb,
+   * either way.
+   */
+  fillFrom?: number;
+  /**
    * The underlying input, for callers that need the native `change` event —
    * React's `onChange` maps to `input`, so a drag cannot be told from its end
    * without it.
    */
   ref?: Ref<HTMLInputElement>;
+}
+
+/** The track's background: the accent from `from` to `to`, as percentages of its length. */
+function fillBetween(from: number, to: number): string {
+  const low = Math.min(from, to);
+  const high = Math.max(from, to);
+  return `linear-gradient(to right, var(--border-subtle) 0% ${low}%, var(--accent-primary) ${low}% ${high}%, var(--border-subtle) ${high}% 100%)`;
 }
 
 /**
@@ -40,9 +53,11 @@ export function Slider({
   'aria-label': ariaLabel,
   'aria-valuetext': ariaValueText,
   className = '',
+  fillFrom,
   ref,
 }: SliderProps) {
-  const fillPercent = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  const percentOf = (at: number) => (max > min ? ((at - min) / (max - min)) * 100 : 0);
+  const fillPercent = percentOf(value);
   return (
     <input
       ref={ref}
@@ -58,7 +73,10 @@ export function Slider({
       className={`ui-slider ${className}`.trim()}
       onChange={(event) => onChange(Number(event.target.value))}
       style={{
-        background: `linear-gradient(to right, var(--accent-primary) 0% ${fillPercent}%, var(--border-subtle) ${fillPercent}% 100%)`,
+        background:
+          fillFrom === undefined
+            ? `linear-gradient(to right, var(--accent-primary) 0% ${fillPercent}%, var(--border-subtle) ${fillPercent}% 100%)`
+            : fillBetween(percentOf(fillFrom), fillPercent),
       }}
     />
   );

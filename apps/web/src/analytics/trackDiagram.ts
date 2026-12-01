@@ -42,6 +42,7 @@ import type {
   DiagramPictureFormat,
   DiagramPictureKind,
   DiagramPictureSide,
+  DiagramTurnedBy,
   DiagramPageSetting,
   DiagramRepackScope,
   DiagramRepackVia,
@@ -259,7 +260,9 @@ export function trackDiagramArrowShaped(
  * crease pattern's paper side the side whose colour its paper takes. A step
  * to another layer order within a step's layer constraints, on the Layer
  * order host engine rather than the kernel's orders, is `constrained` (sent
- * only then), as Edit's `fold solution cycled` is.
+ * only then), as Edit's `fold solution cycled` is. A turn set on the Rotation
+ * slider says how (`turned_by`): let go on a stop, between stops, by a key,
+ * or typed.
  */
 export function trackDiagramPicturePosed(
   action: DiagramPoseAction,
@@ -268,7 +271,8 @@ export function trackDiagramPicturePosed(
     spread,
     side,
     constrained,
-  }: { spread?: DiagramSpreadTracking; side?: DiagramPictureSide; constrained?: true } = {}
+    turnedBy,
+  }: { spread?: DiagramSpreadTracking; side?: DiagramPictureSide; constrained?: true; turnedBy?: DiagramTurnedBy } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPicturePosed, {
     action,
@@ -276,6 +280,7 @@ export function trackDiagramPicturePosed(
     ...(spread ? spreadProperties(spread) : {}),
     ...(side ? { side } : {}),
     ...(constrained ? { constrained: true } : {}),
+    ...(turnedBy ? { turned_by: turnedBy } : {}),
   });
 }
 

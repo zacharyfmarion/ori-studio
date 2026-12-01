@@ -495,6 +495,163 @@ describe('the Pose controller', () => {
   });
 });
 
+/** A linked step shown flat, spread or not, as a file would hold it, and no fold held yet. */
+function flatInTheFile(stepId: string, spread?: DiagramLayerSpread) {
+  useWorkspaceStore.setState({
+    diagram: {
+      ...state().diagram!,
+      steps: stepsIn(state().diagram!).map((step) =>
+        step.id === stepId && step.source?.kind === 'cp'
+          ? {
+              ...step,
+              source: {
+                ...step.source,
+                render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1, ...(spread ? { spread } : {}) },
+              },
+            }
+          : step
+      ),
+    },
+  });
+}
+
+describe('turning a step on the Rotation slider', () => {
+  const turnOf = (stepId: string) => {
+    const source = render(stepId);
+    return source?.kind === 'cp' && (source.render.mode === 'folded-flat' || source.render.mode === 'crease-pattern')
+      ? source.render.rotationDeg
+      : undefined;
+  };
+  const heard = () => ({ ...listener(), turn: vi.fn() });
+  const keyOf = (stepId: string) => {
+    const source = render(stepId);
+    if (source?.kind !== 'cp') throw new Error('linked');
+    return linkedFoldKey(stepId, source);
+  };
+
+  it('previews a flat fold’s turn from the held fold with no call to the kernel, and commits it once, counted with how', async () => {
+    const stepId = await linkedStep();
+    const listening = heard();
+    const controller = createPoseController(stepId, listening);
+    await controller.run({ verb: 'show-folded' });
+    // Unspread: the picture is the held fold's, drawn again at each turn.
+    await controller.run({ verb: 'spread-layers' });
+    const reads = vi.mocked(bindings.runtime!.paperScene).mock.calls.length;
+    const folds = vi.mocked(bindings.runtime!.fold).mock.calls.length;
+    const past = state().diagramHistory.past.length;
+    const posed = analytics.trackDiagramPicturePosed.mock.calls.length;
+
+    for (const turn of [10, 45, 90]) controller.previewTurn(turn);
+    expect(listening.turn).toHaveBeenCalledTimes(3);
+    expect(listening.turn).toHaveBeenLastCalledWith({ turn: 90, picture: expect.objectContaining({ kind: 'scene' }) }, keyOf(stepId));
+    // Each move a picture of its own, and nothing committed or asked of the kernel.
+    const pictures = listening.turn.mock.calls.map(([preview]) => preview.picture.sceneJson);
+    expect(new Set(pictures).size).toBe(3);
+    expect(state().diagramHistory.past.length).toBe(past);
+    expect(bindings.runtime!.paperScene).toHaveBeenCalledTimes(reads);
+
+    await controller.commitTurn(90, 'stop');
+    expect(turnOf(stepId)).toBe(90);
+    expect(state().diagramHistory.past.length).toBe(past + 1);
+    expect(bindings.runtime!.fold).toHaveBeenCalledTimes(folds);
+    expect(listening.turn).toHaveBeenLastCalledWith(null, null);
+    expect(analytics.trackDiagramPicturePosed.mock.calls.slice(posed)).toEqual([['rotate_to', 'flat', { turnedBy: 'stop' }]]);
+    controller.dispose();
+  });
+
+  it('folds for a preview when it holds nothing yet, and commits after that fold rather than refused as busy', async () => {
+    const stepId = await linkedStep();
+    flatInTheFile(stepId);
+    const listening = heard();
+    const controller = createPoseController(stepId, listening);
+    controller.previewTurn(30);
+    // Nothing held: the turn now, the picture once the fold is.
+    expect(listening.turn).toHaveBeenNthCalledWith(1, { turn: 30, picture: null }, keyOf(stepId));
+    await controller.commitTurn(30, 'drag');
+    expect(listening.turn).toHaveBeenCalledWith({ turn: 30, picture: expect.objectContaining({ kind: 'scene' }) }, expect.any(String));
+    expect(turnOf(stepId)).toBe(30);
+    expect(bindings.runtime!.fold).toHaveBeenCalledOnce();
+    expect(listening.turn).toHaveBeenLastCalledWith(null, null);
+    controller.dispose();
+  });
+
+  it('draws no picture for a Default spread, whose live view turns itself', async () => {
+    const stepId = await linkedStep();
+    const listening = heard();
+    const controller = createPoseController(stepId, listening);
+    await controller.run({ verb: 'show-folded' });
+    const source = render(stepId);
+    expect(source?.kind === 'cp' && source.render.mode === 'folded-flat' && source.render.spread).toEqual(DEFAULT_CONNECTED_SPREAD);
+    controller.previewTurn(-45);
+    expect(listening.turn).toHaveBeenLastCalledWith({ turn: -45, picture: null }, keyOf(stepId));
+    await controller.commitTurn(315, 'key');
+    expect(turnOf(stepId)).toBe(315);
+    controller.dispose();
+  });
+
+  it('previews a crease pattern’s turn from its creases, read once, with no fold', async () => {
+    const stepId = await linkedStep();
+    const listening = heard();
+    const controller = createPoseController(stepId, listening);
+    controller.previewTurn(45);
+    expect(listening.turn).toHaveBeenNthCalledWith(1, { turn: 45, picture: null }, keyOf(stepId));
+    await controller.commitTurn(45, 'typed');
+    expect(listening.turn).toHaveBeenCalledWith({ turn: 45, picture: expect.objectContaining({ kind: 'scene' }) }, expect.any(String));
+    expect(turnOf(stepId)).toBe(45);
+    expect(bindings.runtime!.fold).not.toHaveBeenCalled();
+    expect(analytics.trackDiagramPicturePosed).toHaveBeenLastCalledWith('rotate_to', 'crease_pattern', { turnedBy: 'typed' });
+    controller.dispose();
+  });
+
+  it('commits the newest turn when commits race, as one undo step', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, heard());
+    const past = state().diagramHistory.past.length;
+    await Promise.all(
+      [10, 20, 30].map((turn) => {
+        controller.previewTurn(turn);
+        return controller.commitTurn(turn, 'key');
+      })
+    );
+    expect(turnOf(stepId)).toBe(30);
+    expect(state().diagramHistory.past.length).toBe(past + 1);
+    controller.dispose();
+  });
+
+  it('holds a spread capture’s fold, with no faces on the paper, to read its stops on, and says what they are read from', async () => {
+    const stepId = await linkedStep();
+    flatInTheFile(stepId, { kind: 'depth', amount: 0.05, toward: 'down' });
+    const listening = { ...heard(), turnMeasure: vi.fn() };
+    const controller = createPoseController(stepId, listening);
+    const past = state().diagramHistory.past.length;
+    await controller.prepareTurnStops();
+    expect(bindings.runtime!.fold).toHaveBeenCalledOnce();
+    expect(listening.turnMeasure).toHaveBeenLastCalledWith(
+      { directions: expect.any(Array), axes: expect.any(Array) },
+      keyOf(stepId)
+    );
+    // Nothing committed; held already, it says so again with no fold.
+    expect(state().diagramHistory.past.length).toBe(past);
+    await controller.prepareTurnStops();
+    expect(bindings.runtime!.fold).toHaveBeenCalledOnce();
+    expect(listening.turnMeasure).toHaveBeenCalledTimes(2);
+    controller.dispose();
+  });
+
+  it('takes a drag let go where it began down with nothing committed', async () => {
+    const stepId = await linkedStep();
+    const listening = heard();
+    const controller = createPoseController(stepId, listening);
+    const past = state().diagramHistory.past.length;
+    controller.previewTurn(20);
+    controller.cancelTurn();
+    expect(listening.turn).toHaveBeenLastCalledWith(null, null);
+    expect(state().diagramHistory.past.length).toBe(past);
+    expect(turnOf(stepId)).toBe(0);
+    controller.dispose();
+  });
+});
+
 describe('spreading a flat fold’s layers (Phase 13)', () => {
   const spreadOf = (stepId: string) => {
     const source = render(stepId);
@@ -508,26 +665,6 @@ describe('spreading a flat fold’s layers (Phase 13)', () => {
    * before has a spread (Zach, 2026-10-05), and Affine when none has an affine one.
    */
   const AFFINE = { kind: 'affine' as const, amount: 0.03, keep: 'top' as const, skew: 1, axisDeg: 81 };
-
-  /** A linked step shown flat, spread or not, as a file would hold it, and no fold held yet. */
-  function flatInTheFile(stepId: string, spread?: DiagramLayerSpread) {
-    useWorkspaceStore.setState({
-      diagram: {
-        ...state().diagram!,
-        steps: stepsIn(state().diagram!).map((step) =>
-          step.id === stepId && step.source?.kind === 'cp'
-            ? {
-                ...step,
-                source: {
-                  ...step.source,
-                  render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1, ...(spread ? { spread } : {}) },
-                },
-              }
-            : step
-        ),
-      },
-    });
-  }
 
   it('previews both reveal coordinates and commits one capture and undo per gesture', async () => {
     const stepId = await linkedStep();
