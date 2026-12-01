@@ -14,9 +14,12 @@
 //! angles of its creases short of flat, and its `orderJson` holds the sides
 //! of every pair of faces lying in one plane and overlapping, each read back
 //! exactly, with no search ([`oristudio_fold::ImportedSpatial::replay`]).
-//! A jump that is not `spatial` must land flat, and one that is must land in
-//! 3D: either way the other is refused, so a stored step never changes what
-//! it is.
+//! Whether a text lands in 3D is the import's one decision, from its
+//! arranged edges ([`Imported::new`]): a jump that is not `spatial` must land
+//! flat, and one that is must land in 3D; either way the other is refused,
+//! so a stored step never changes what it is. A flat jump's text may keep an
+//! angle short of flat on a crease its arrangement drops (one along the
+//! border): it lands flat, as it did when it was made.
 
 use oristudio_fold::complete::CompletionLimits;
 use oristudio_fold::reversal::StateRef;
@@ -58,13 +61,6 @@ pub fn land_after(
         serde_json::from_str(&jump.order_json).map_err(|_| IoRefusal::StoredUnreadable {
             field: StoredField::OrderJson,
         })?;
-    // A flat jump's text never carries an angle short of flat, and a 3D
-    // one's always does: the op says which it lands.
-    if input.folds_in_3d() != jump.spatial {
-        return Err(IoRefusal::StoredUnreadable {
-            field: StoredField::CpJson,
-        });
-    }
     let target = match parent {
         StateRef::Flat(state) => ImportTarget::After(state),
         StateRef::Spatial(state) => ImportTarget::AfterSpatial {
@@ -72,12 +68,15 @@ pub fn land_after(
             up: jump.up.map(Into::into),
         },
     };
+    // What the text lands is decided by the import alone, from its arranged
+    // edges, as when the step was made; the op says which it stored, and a
+    // text that lands the other is refused, never landed as it.
+    let unreadable = || IoRefusal::StoredUnreadable {
+        field: StoredField::CpJson,
+    };
     match Imported::new(&input, target)? {
-        // A text whose only open crease the arrangement dropped lands flat:
-        // not what a 3D jump stores.
-        Imported::Flat(_) if jump.spatial => Err(IoRefusal::StoredUnreadable {
-            field: StoredField::CpJson,
-        }),
+        Imported::Flat(_) if jump.spatial => Err(unreadable()),
+        Imported::Spatial(_) if !jump.spatial => Err(unreadable()),
         Imported::Flat(mut pattern) => {
             // Seen turned as the Layer order dialog left it, from the
             // parent's view; clockwise on screen is the view's turn the

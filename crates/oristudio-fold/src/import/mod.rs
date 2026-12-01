@@ -58,14 +58,15 @@
 //! A source may say how far each crease folds (Edit's `fold_magnitude`,
 //! FOLD's `edges_foldAngle`): [`ImportKind::Folded`]. A crease
 //! at 180°, or with no angle, is today's M or V; one at 0° is a precrease
-//! remembering its letter. A pattern with any crease strictly between, and
-//! the `kernel` feature, lands as a 3D state
+//! remembering its letter. A pattern with any crease strictly between that
+//! its arrangement keeps, and the `kernel` feature, lands as a 3D state
 //! (`implementation-plans/fold-3d-folds.md`, Import CP of a pattern with fold
 //! angles; [`Imported`], `spatial`): the same sheet, faces, root and anchor
 //! as a flat import, the creases at their angles, through the 3D state's own
 //! gate (Edit's admission and validity 1–8b), with the order the source
-//! carries or Edit's own search finds. A pattern with no such crease imports
-//! exactly as before angles were read.
+//! carries or Edit's own search finds. That is decided once, by the arranged
+//! edges (`arranged`). A pattern with no such crease imports exactly as
+//! before angles were read.
 //!
 //! Refusals name points in the input's coordinates, so they can be marked on
 //! the pattern as its file draws it.
@@ -208,15 +209,6 @@ fn snaps_to_full(_units: u32) -> bool {
 }
 
 impl CreasePatternInput {
-    /// Whether some segment folds short of flat and is no precrease
-    /// ([`ImportKind::Folded`]): the pattern lands as a 3D state.
-    pub fn folds_in_3d(&self) -> bool {
-        self.segments.iter().any(|s| {
-            matches!(s.kind, ImportKind::Folded { magnitude, .. }
-                if matches!(Reading::of(magnitude), Reading::Open(_)))
-        })
-    }
-
     /// A state's crease pattern as an import reads it back, in sheet
     /// coordinates: B, M and V as they are, and F remembering X as
     /// unassigned with hint X (D10). Importing it gives back the state's
@@ -526,8 +518,8 @@ pub enum ImportRefusal {
         "the import lands after a 3D state whose root lies off the table, and no side of it was given to face the viewer"
     )]
     NeedsUp,
-    /// The pattern folds short of flat ([`CreasePatternInput::folds_in_3d`])
-    /// and was given to a call that makes flat states only
+    /// The pattern folds short of flat — a crease of it is left open by the
+    /// arrangement — and was given to a call that makes flat states only
     /// ([`ImportedPattern::new`]): [`Imported::new`] lands it as a 3D state.
     #[serde(rename = "import_folds_in_3d")]
     #[error("the crease pattern folds short of flat: it lands as a 3D state")]
@@ -715,9 +707,9 @@ pub fn starting_sheet(
 /// Import CP of a pattern with fold angles): a flat pattern whose order is
 /// still to be chosen, as every import before angles were read, or — with
 /// the `kernel` feature, for a pattern with a crease folded short of flat
-/// ([`CreasePatternInput::folds_in_3d`]) — a 3D one, admitted by Edit's
-/// gate, whose order the source carries or Edit's search finds
-/// ([`ImportedSpatial`]).
+/// that its arrangement keeps (one along the border, or shorter than the
+/// tolerance, folds nothing) — a 3D one, admitted by Edit's gate, whose
+/// order the source carries or Edit's search finds ([`ImportedSpatial`]).
 #[derive(Debug, Clone)]
 pub enum Imported {
     Flat(Box<ImportedPattern>),
@@ -761,7 +753,8 @@ struct Read {
     parts: StateParts,
     /// Folded creases whose letter the order decides (flat only).
     unknown: Vec<EdgeId>,
-    /// Every crease folded short of flat, at its magnitude in 1e-7° units.
+    /// Every crease folded short of flat, at its magnitude in 1e-7° units:
+    /// some exactly when the pattern lands in 3D ([`arranged`]).
     open: BTreeMap<EdgeId, u32>,
     #[cfg(feature = "kernel")]
     rebase: Option<Pose>,
@@ -815,13 +808,12 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
     {
         return Err(ImportRefusal::NotFinite { segment });
     }
-    let spatial = input.folds_in_3d();
     let Recovered {
         placement,
         sheet,
         shape,
     } = placement::recover(input, target.sheet())?;
-    let mut placed = Vec::new();
+    let mut drawn = Vec::new();
     let mut guides = Vec::new();
     let mut marks = Vec::new();
     for (segment, s) in input.segments.iter().enumerate() {
@@ -849,17 +841,17 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
             }
             continue;
         }
-        match Kind::of(s.kind, spatial) {
-            Some(kind) => placed.push(Placed {
+        // Aux lines are guides however the pattern is read.
+        match Kind::of(s.kind, false) {
+            Some(_) => drawn.push(Drawn {
                 ends,
-                kind,
+                kind: s.kind,
                 segment,
             }),
             None => guides.push(ends),
         }
     }
-    let arrangement = arrangement::arrange(&placed, &sheet)
-        .map_err(|r| r.map_points(|p| placement.to_input(p)))?;
+    let arrangement = arranged(&drawn, &sheet, &placement)?;
     if arrangement.faces.len() > MAX_FACES {
         return Err(ImportRefusal::TooManyFaces {
             face_count: arrangement.faces.len(),
@@ -973,6 +965,54 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
         #[cfg(feature = "kernel")]
         rebase: anchor.rebase,
     })
+}
+
+/// A border or crease segment as drawn, in sheet coordinates, with its input
+/// kind: [`arranged`] reads it.
+struct Drawn {
+    ends: [Point; 2],
+    kind: ImportKind,
+    segment: usize,
+}
+
+/// The planar graph of an import's border and creases. Whether the pattern
+/// lands in 3D is decided here, once, by the arranged edges: in 3D when an
+/// edge keeps a fold angle short of flat ([`Kind::Open`]), which
+/// [`Read::open`] then holds. Every caller reads that, and nothing else.
+///
+/// A pattern drawn with such an angle is read first as a 3D pattern, its
+/// unassigned creases with no letter as precreases remembering a valley
+/// ([`Kind::of`]). When none of its open creases is left — each lay along
+/// the border, which wins, or was shorter than the tolerance — it lands
+/// flat, and is read again as every flat pattern is, those creases folded
+/// with the letter the order decides: exactly as before fold angles were
+/// read. A pattern drawn with no such angle is read flat, once.
+fn arranged(
+    drawn: &[Drawn],
+    sheet: &Sheet,
+    placement: &Placement,
+) -> Result<arrangement::Arrangement, ImportRefusal> {
+    let arrange = |in_3d: bool| {
+        let placed: Vec<Placed> = drawn
+            .iter()
+            .filter_map(|d| {
+                Some(Placed {
+                    ends: d.ends,
+                    kind: Kind::of(d.kind, in_3d)?,
+                    segment: d.segment,
+                })
+            })
+            .collect();
+        arrangement::arrange(&placed, sheet).map_err(|r| r.map_points(|p| placement.to_input(p)))
+    };
+    let opens = |kind: Option<Kind>| matches!(kind, Some(Kind::Open(..)));
+    if drawn.iter().any(|d| opens(Kind::of(d.kind, true))) {
+        let in_3d = arrange(true)?;
+        if in_3d.edges.iter().any(|e| opens(Some(e.kind))) {
+            return Ok(in_3d);
+        }
+    }
+    arrange(false)
 }
 
 impl ImportedPattern {

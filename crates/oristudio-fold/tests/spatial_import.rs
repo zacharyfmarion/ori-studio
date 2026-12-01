@@ -31,10 +31,10 @@ use oristudio_cp::folding3d::Fold3dGivenOrder;
 use oristudio_fold::complete::Deadline;
 use oristudio_fold::spatial::Vec3;
 use oristudio_fold::{
-    Broken, BrokenWitness, CreasePatternInput, FoldParent, ImportKind, ImportRefusal,
-    ImportSegment, ImportSpace, ImportTarget, Imported, ImportedPattern, ImportedSpatial, Letter,
-    NoOrder3dWhy, OrderSource, Sheet, Side, SpatialFold, SpatialState, StartSide, State,
-    WitnessOrder, spatial_order_witnesses,
+    Broken, BrokenWitness, CreaseKind, CreasePatternInput, FoldParent, ImportKind, ImportRefusal,
+    ImportSegment, ImportSpace, ImportSummary, ImportTarget, Imported, ImportedPattern,
+    ImportedSpatial, Letter, NoOrder3dWhy, OrderSource, Sheet, Side, SpatialFold, SpatialState,
+    StartSide, State, WitnessOrder, spatial_order_witnesses,
 };
 use spatial_support::{folded, near, raised_half, realised, spatial, square, turn};
 use support::{Point, all, fold, x_eq, y_eq};
@@ -79,7 +79,6 @@ fn raised_book() -> SpatialState {
 /// where it lay.
 fn imported_after(state: &SpatialState) -> ImportedSpatial {
     let input = CreasePatternInput::of_spatial(state);
-    assert!(input.folds_in_3d());
     match Imported::new(&input, ImportTarget::AfterSpatial { state, up: None }) {
         Ok(Imported::Spatial(pattern)) => *pattern,
         Ok(Imported::Flat(_)) => panic!("a pattern with open creases landed flat"),
@@ -211,7 +210,6 @@ fn a_crease_at_180_or_at_0_imports_flat_as_before() {
             letter: Valley,
             magnitude,
         });
-        assert!(!read.folds_in_3d(), "{magnitude}");
         let Ok(Imported::Flat(pattern)) = Imported::new(&read, empty()) else {
             panic!("{magnitude}: not flat");
         };
@@ -248,7 +246,6 @@ fn a_crease_short_of_flat_lands_in_3d_and_the_flat_call_refuses_it() {
         letter: Valley,
         magnitude: degrees(90.0),
     });
-    assert!(raised.folds_in_3d());
     assert_eq!(
         ImportedPattern::new(&raised, empty())
             .err()
@@ -316,6 +313,133 @@ fn two_angles_on_one_stretch_are_two_creases_and_refused() {
         panic!("not in 3D");
     };
     assert_eq!(pattern.summary().open, 1);
+}
+
+/// Whether a pattern lands in 3D is decided once, by its arranged edges: a
+/// crease short of flat that the arrangement drops — along the border, which
+/// wins, or shorter than the tolerance — folds nothing. The pattern imports
+/// flat exactly as it does without that crease, its unassigned crease folded
+/// with the letter the order decides, not read as a 3D pattern's precrease.
+#[test]
+fn a_crease_short_of_flat_that_the_arrangement_drops_imports_flat_as_without_it() {
+    // A valley down the middle and a crease across it with no letter: two
+    // stretches, each folded with the letter the order decides.
+    let mut plain = halves(ImportKind::Valley).segments;
+    plain.push(segment(
+        [0.0, 0.5],
+        [1.0, 0.5],
+        ImportKind::Unassigned { hint: None },
+    ));
+    let without =
+        ImportedPattern::new(&input(plain.clone()), empty()).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        (
+            without.summary().unknown_letters,
+            without.summary().precreases
+        ),
+        (2, 0)
+    );
+    let open = |from: Point, to: Point| {
+        segment(
+            from,
+            to,
+            ImportKind::Folded {
+                letter: Valley,
+                magnitude: degrees(90.0),
+            },
+        )
+    };
+    for (case, extra) in [
+        ("along the border", open([0.0, 0.0], [1.0, 0.0])),
+        ("along part of the border", open([0.25, 1.0], [0.75, 1.0])),
+        (
+            "shorter than the tolerance",
+            open([0.25, 0.25], [0.25, 0.25]),
+        ),
+    ] {
+        let mut segments = plain.clone();
+        segments.push(extra);
+        let segments = input(segments);
+        let Ok(Imported::Flat(pattern)) = Imported::new(&segments, empty()) else {
+            panic!("{case}: not flat");
+        };
+        assert_eq!(
+            format!("{:?}", pattern.unordered().parts()),
+            format!("{:?}", without.unordered().parts()),
+            "{case}"
+        );
+        // The same summary, but for the crease's pieces dropped.
+        let but_dropped = |summary: &ImportSummary| ImportSummary {
+            dropped: 0,
+            ..summary.clone()
+        };
+        assert_eq!(
+            but_dropped(pattern.summary()),
+            but_dropped(without.summary()),
+            "{case}"
+        );
+        assert!(
+            pattern.summary().dropped > without.summary().dropped,
+            "{case}"
+        );
+        // The flat-only call takes it too.
+        assert!(ImportedPattern::new(&segments, empty()).is_ok(), "{case}");
+    }
+}
+
+/// In a pattern that lands in 3D, an unassigned crease with no letter does
+/// not fold, as Edit's 3D fold leaves it: a precrease remembering a valley,
+/// never a crease folded flat whose letter an order decides.
+#[test]
+fn in_a_3d_pattern_an_unassigned_crease_is_a_precrease() {
+    let mut segments = halves(ImportKind::Folded {
+        letter: Valley,
+        magnitude: degrees(90.0),
+    })
+    .segments;
+    segments.push(segment(
+        [0.25, 0.0],
+        [0.25, 1.0],
+        ImportKind::Unassigned { hint: None },
+    ));
+    let Ok(Imported::Spatial(pattern)) = Imported::new(&input(segments), empty()) else {
+        panic!("not in 3D");
+    };
+    let summary = pattern.summary();
+    assert_eq!(
+        (
+            summary.valleys,
+            summary.open,
+            summary.precreases,
+            summary.unknown_letters
+        ),
+        (1, 1, 1, 0)
+    );
+    let ordered = pattern.ordered(&[], None).unwrap_or_else(|e| panic!("{e}"));
+    realised(&ordered.state, "a precrease beside a crease at 90°");
+    let parts = ordered.state.parts();
+    let at_quarter: Vec<CreaseKind> = parts
+        .creases
+        .iter()
+        .filter(|c| {
+            c.vertices
+                .iter()
+                .all(|v| (parts.vertices[v.0 as usize][0] - 0.25).abs() < 1e-9)
+        })
+        .map(|c| c.kind)
+        .collect();
+    assert_eq!(at_quarter, [CreaseKind::Flat(Valley)]);
+    // It does not fold: the strips either side lie in one plane.
+    let plane = |p: Point| {
+        let id = ordered.state.face_at(p).unwrap_or_else(|| unreachable!());
+        let f = ordered
+            .state
+            .face_position(id)
+            .unwrap_or_else(|| unreachable!());
+        ordered.state.plane_of()[f]
+    };
+    assert_eq!(plane([0.1, 0.5]), plane([0.4, 0.5]));
+    assert_ne!(plane([0.1, 0.5]), plane([0.75, 0.5]));
 }
 
 #[test]
@@ -461,6 +585,34 @@ fn the_order_the_source_carries_comes_first() {
         orders: stored.orders.clone(),
     };
     assert!(pattern.with_carried(&elsewhere).is_err());
+}
+
+/// A carried order may name pairs the gate holds no order to — FOLD
+/// `faceOrders` can (Edit orders its touching strips too) — such as two
+/// faces in different planes: only the pairs the gate counts are kept, and
+/// the order is still carried.
+#[test]
+fn a_carried_order_keeps_only_the_pairs_the_gate_counts() {
+    let original = raised_book();
+    let pattern = imported_after(&original);
+    let stored = spatial_order_witnesses(&original).unwrap_or_else(|| unreachable!());
+    let mut faces = stored.faces.clone();
+    let mut orders = stored.orders.clone();
+    let n = u32::try_from(faces.len()).unwrap_or(u32::MAX);
+    // The lower left face, on the table, and the upper left one, raised.
+    faces.extend([[0.25, 0.25], [0.25, 0.75]]);
+    orders.push((n, n + 1, 1));
+    let carried = Fold3dGivenOrder { faces, orders };
+    // Carried, though Edit's search could not run at all.
+    let ordered = pattern
+        .ordered(&[carried], Some(expired()))
+        .unwrap_or_else(|e| panic!("{}: {e}", e.code()));
+    assert_eq!(ordered.source, OrderSource::Carried);
+    same_state(
+        &original,
+        &ordered.state,
+        "carried with a pair across planes",
+    );
 }
 
 #[test]

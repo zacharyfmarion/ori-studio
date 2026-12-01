@@ -50,11 +50,12 @@ pub(crate) enum Kind {
 impl Kind {
     /// The kind of an input segment; none for an aux line, which is a guide.
     /// A mountain or valley with its fold angle is read by
-    /// [`super::Reading`]. `spatial` says the pattern folds in 3D, where an
+    /// [`super::Reading`]. `in_3d` reads the pattern as one that lands in 3D
+    /// (decided by its arranged edges, `super::arranged`), where an
     /// unassigned crease with no letter is a crease that does not fold, as
     /// Edit's 3D fold reads it: a precrease remembering a valley (the memory
     /// convention of Edit's cyan lines).
-    pub(crate) fn of(kind: ImportKind, spatial: bool) -> Option<Kind> {
+    pub(crate) fn of(kind: ImportKind, in_3d: bool) -> Option<Kind> {
         use super::Reading;
         Some(match kind {
             ImportKind::Border => Kind::Border,
@@ -66,7 +67,7 @@ impl Kind {
                 Reading::Open(units) => Kind::Open(letter, units),
             },
             ImportKind::Unassigned { hint: Some(letter) } => Kind::Flat(letter),
-            ImportKind::Unassigned { hint: None } if spatial => Kind::Flat(Letter::Valley),
+            ImportKind::Unassigned { hint: None } if in_3d => Kind::Flat(Letter::Valley),
             ImportKind::Unassigned { hint: None } => Kind::Folded(None),
             ImportKind::Aux | ImportKind::CreaseMark { .. } => return None,
         })

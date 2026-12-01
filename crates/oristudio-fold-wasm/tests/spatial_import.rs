@@ -259,7 +259,38 @@ fn import_back(
     {
         assert!(io::land(flat, &jump).is_err(), "{case}");
     }
+    refused_unless_as_made(bridge, state, &jump, case);
     jump
+}
+
+/// A 3D jump stored otherwise than it was made is refused, never landed as
+/// something else: not marked `spatial` (what a flat import stores), or
+/// turned (the Layer order dialog never turns a 3D import). After the 3D
+/// state it was made after, and after flat paper of the same square.
+fn refused_unless_as_made(bridge: &mut Bridge, state: u32, jump: &io::CpJump, case: &str) {
+    let flat = sheet(bridge, json!({ "shape": { "kind": "square" } }));
+    let unmarked = io::CpJump {
+        spatial: false,
+        ..jump.clone()
+    };
+    let turned = io::CpJump {
+        turn_deg: 90.0,
+        ..jump.clone()
+    };
+    for (what, op) in [("not marked spatial", unmarked), ("turned", turned)] {
+        for parent in [state, flat] {
+            let refused = bridge.apply(parent, &Op::CpJump(op.clone()), &Choices::default());
+            assert_eq!(
+                refused
+                    .map(|o| o.refused().map(|r| r.code()))
+                    .ok()
+                    .flatten(),
+                Some("import_stored_unreadable"),
+                "{case}: {what}, after state {parent}"
+            );
+        }
+    }
+    bridge.release(flat);
 }
 
 #[test]
@@ -436,4 +467,56 @@ fn a_flat_import_is_as_it_was() {
             .flatten(),
         Some("import_stored_unreadable")
     );
+}
+
+/// A FOLD file whose only crease short of flat lies along the border, which
+/// wins, folds nothing in 3D: it opens flat, as it did before angles were
+/// read, and its pick and every replay of the op it stores land that flat
+/// state. Whether a text lands in 3D is decided once, by the arranged edges.
+#[test]
+fn a_crease_short_of_flat_along_the_border_opens_picks_and_replays_flat() {
+    let mut bridge = Bridge::new();
+    let square = sheet(&mut bridge, json!({ "shape": { "kind": "square" } }));
+    // A valley down the middle at 180°, and one at 90° along the bottom.
+    let text = json!({
+        "file_spec": 1.1,
+        "vertices_coords": [[0, 0], [0.5, 0], [1, 0], [1, 1], [0.5, 1], [0, 1]],
+        "edges_vertices": [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [1, 4], [0, 2]],
+        "edges_assignment": ["B", "B", "B", "B", "B", "B", "V", "V"],
+        "edges_foldAngle": [0, 0, 0, 0, 0, 0, 180, 90]
+    })
+    .to_string();
+    let mut imports = Imports::new();
+    let opened = opened(
+        imports.open(
+            &bridge,
+            CpFile::of(CpFormat::Fold),
+            text.as_bytes(),
+            Target::After {
+                state: square,
+                up: None,
+            },
+            &Limits::default(),
+        ),
+        "along the border",
+    );
+    assert!(opened.spatial.is_none(), "opened in 3D");
+    assert_eq!(opened.summary.valleys, 1);
+    let choice = vec![0; opened.components.len()];
+    let landed = match imports.pick(&mut bridge, opened.import, &choice) {
+        Ok(Outcome::Ok(landed)) => landed,
+        other => panic!("{:?}", other.map(|o| o.refused().map(|r| r.code()))),
+    };
+    let flat_keys = |bridge: &Bridge, state: u32| {
+        let mut keys = oristudio_fold_wasm::canonical::canonical_keys(
+            bridge.flat_state(state).unwrap_or_else(|e| panic!("{e}")),
+        );
+        keys.sort();
+        keys
+    };
+    let want = flat_keys(&bridge, landed.state);
+    let op = serde_json::to_value(&landed.op).unwrap_or_default();
+    assert!(op.get("spatial").is_none(), "{op}");
+    let replayed = land(&mut bridge, square, op, "the replay");
+    assert_eq!(flat_keys(&bridge, replayed), want);
 }

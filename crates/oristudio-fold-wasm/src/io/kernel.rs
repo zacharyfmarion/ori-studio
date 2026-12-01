@@ -453,7 +453,6 @@ mod tests {
                 },
             ]
         );
-        assert!(back.folds_in_3d());
         // At 180° exactly the crease is classic again: no angle is stored.
         model.line_segments[4] = model.line_segments[4]
             .clone()
