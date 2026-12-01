@@ -408,6 +408,67 @@ export function writtenSequence(): Record<string, unknown> {
           axis: { n: [1, 0], d: 0.5 }, parentState: 'fs1:source',
           steps: [{ op: { kind: 'turn', axis: 'vertical' }, expect: 'fs1:result', sourceStep: 'fstep-24' }] },
       },
+      // 3D steps (`implementation-plans/fold-3d-folds.md`): a flap raised to
+      // 90°, a precrease on it, the fold that stands set to 22.5° along its
+      // crease, the rest folded up flat against the flap, and an import after
+      // a 3D state.
+      {
+        id: 'fstep-27',
+        parent: 'fstep-9',
+        op: {
+          kind: 'valley',
+          line: { via: 'free', through: [[0, 0.75], [1, 0.75]] },
+          moving: [0.5, 0.9],
+          seed: { scope: 'all' },
+          landing: { kind: 'outer' },
+          angle: 90,
+          on: [0.5, 0.9],
+        },
+      },
+      {
+        id: 'fstep-28',
+        parent: 'fstep-27',
+        op: {
+          kind: 'precrease',
+          line: { via: 'free', through: [[0.5, 0.75], [0.5, 1]] },
+          direction: 'mountain',
+          moving: [0.75, 0.9],
+          seed: { scope: 'all' },
+          on: [0.75, 0.9],
+        },
+      },
+      {
+        id: 'fstep-29',
+        parent: 'fstep-28',
+        op: {
+          kind: 'mountain',
+          line: { via: 'crease', at: [0.5, 0.75] },
+          moving: [0.5, 0.9],
+          seed: { scope: 'all' },
+          landing: { kind: 'outer' },
+          angle: 22.5,
+          on: [0.5, 0.9],
+        },
+      },
+      {
+        id: 'fstep-30',
+        parent: 'fstep-27',
+        op: {
+          kind: 'valley',
+          line: { via: 'crease', at: [0.5, 0.75] },
+          moving: [0.5, 0.4],
+          seed: { scope: 'all' },
+          landing: { kind: 'outer' },
+          angle: 180,
+          on: [0.5, 0.4],
+          up: 'back',
+        },
+      },
+      {
+        id: 'fstep-31',
+        parent: 'fstep-29',
+        op: { kind: 'cp-jump', cpJson: '{"vertices_coords":[]}', orderJson: '[]', origin: 'cp', up: 'front' },
+      },
     ],
   };
 }

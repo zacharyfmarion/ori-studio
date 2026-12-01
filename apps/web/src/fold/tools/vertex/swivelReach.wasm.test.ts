@@ -19,6 +19,7 @@ import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEn
 import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../../engine/foldEngineCompoundCalls';
 import { createFoldEngineVertexCalls, type FoldEngineVertexCalls } from '../../engine/foldEngineSquashCalls';
 import type { FoldEngineOutcome } from '../../engine/foldEngineWire';
+import { flatScene } from '../../engine/foldFlatScenes.fixtures';
 import { swivelReach, swivelReachAsk, swivelReachView, type FoldSwivelReach, type FoldSwivelReachAsk } from './swivelReach';
 
 /**
@@ -160,7 +161,7 @@ describe.skipIf(!available)('a swivel’s reach over the real bridge', () => {
     const { state, step } = parentOf(e, document, 7);
     const stored = step.op;
     if (stored.kind !== 'swivel' || !('fold' in stored) || !('edge' in stored)) throw new Error('step 7 is the swivel on a folded edge');
-    const index = foldPickIndex(e.calls.scene(state), e.calls.landmarks(state, []), []);
+    const index = foldPickIndex(flatScene(e.calls.scene(state)), e.calls.landmarks(state, []), []);
     const ask = swivelReachAsk(index, {
       tool: 'swivel',
       swivelTarget: 'crease',
@@ -197,7 +198,7 @@ describe.skipIf(!available)('a swivel’s reach over the real bridge', () => {
     const { state, step } = parentOf(e, document, 7);
     const stored = step.op;
     if (stored.kind !== 'swivel' || !('fold' in stored) || !('edge' in stored)) throw new Error('step 7 is the swivel on a folded edge');
-    const index = foldPickIndex(e.calls.scene(state), e.calls.landmarks(state, []), []);
+    const index = foldPickIndex(flatScene(e.calls.scene(state)), e.calls.landmarks(state, []), []);
     const asked = swivelReachAsk(index, {
       tool: 'swivel',
       swivelTarget: 'crease',
@@ -227,7 +228,7 @@ describe.skipIf(!available)('a swivel’s reach over the real bridge', () => {
     const { state, step } = parentOf(e, document, 2);
     const stored = step.op;
     if (stored.kind !== 'swivel' || !('pivot' in stored)) throw new Error('step 2 is a swivel at a pivot');
-    const index = foldPickIndex(e.calls.scene(state), e.calls.landmarks(state, []), []);
+    const index = foldPickIndex(flatScene(e.calls.scene(state)), e.calls.landmarks(state, []), []);
     for (const direction of ['valley', 'mountain'] as FoldDirection[]) {
       const ask = swivelReachAsk(index, {
         tool: 'swivel',

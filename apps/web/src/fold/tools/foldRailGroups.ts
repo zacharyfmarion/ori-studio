@@ -26,6 +26,7 @@ import {
   foldReadOnlyReason,
   foldToolDescription,
   foldToolLabel,
+  foldToolPlacedBlock,
   usesLineMode,
   lineModeDescription,
   lineModeLabel,
@@ -51,6 +52,10 @@ export interface FoldToolsView {
   readOnly: FoldReadOnlyReason | null;
   /** The flat sheet is on screen: there is no step to unfold, or to repeat. */
   atSheet?: boolean;
+  /** The step on screen is 3D: the tools that need flat paper are greyed out (D6). */
+  placed?: boolean;
+  /** A fold that stands is located (`locatesFoldThatStands`): its crease is made already, so Precrease is greyed out. */
+  standing?: boolean;
 }
 
 /** The calls the rail and the tool sheet make; the store binds them. */
@@ -126,17 +131,21 @@ function groupLabel(t: TFunction, id: FoldRailGroupId): string {
  */
 export function foldRailGroups(t: TFunction, view: FoldToolsView, verbs: FoldRailVerbs): FoldRailGroup[] {
   const locked = view.readOnly === null ? null : foldReadOnlyReason(t, view.readOnly);
-  const tool = (id: FoldToolId, reason = locked): FoldRailItem => ({
-    id,
-    kind: 'tool',
-    label: foldToolLabel(t, id),
-    description: foldToolDescription(t, id),
-    reason,
-    shortcut: FOLD_TOOL_SHORTCUTS[id] ?? null,
-    active: view.tool === id,
-    available: reason === null,
-    select: () => verbs.selectTool(id),
-  });
+  // A tool that needs flat paper, on a 3D state: greyed out, saying why (D6).
+  const tool = (id: FoldToolId, reason = locked): FoldRailItem => {
+    const why = reason ?? foldToolPlacedBlock(t, id, view.placed === true);
+    return {
+      id,
+      kind: 'tool',
+      label: foldToolLabel(t, id),
+      description: foldToolDescription(t, id),
+      reason: why,
+      shortcut: FOLD_TOOL_SHORTCUTS[id] ?? null,
+      active: view.tool === id,
+      available: why === null,
+      select: () => verbs.selectTool(id),
+    };
+  };
   // The flat sheet has no step to return from, nor one to repeat, nor layers to order.
   const sequenceReason = locked ?? (view.atSheet ? t('panels:fold.return.empty', 'Fold a step first.') : null);
 
@@ -167,8 +176,10 @@ export function foldRailGroups(t: TFunction, view: FoldToolsView, verbs: FoldRai
     select: () => verbs.turn(FOLD_MODEL_TURNS[id]),
   });
 
+  // A fold that stands: its crease is made already, as the tool window's own Precrease says.
+  const made = view.standing ? t('tools:fold.window.creaseMade', 'The crease is made already') : null;
   const groups: [FoldRailGroupId, readonly FoldRailItem[]][] = [
-    ['fold', FOLD_GROUP_TOOLS.map((id) => tool(id))],
+    ['fold', FOLD_GROUP_TOOLS.map((id) => tool(id, locked ?? (id === 'precrease' ? made : null)))],
     ['sink', FOLD_SINK_TOOLS.map((id) => tool(id))],
     ['reference', [tool('divide-line')]],
     ['locate', FOLD_LINE_MODES.map(lineMode)],

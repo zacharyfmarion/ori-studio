@@ -763,7 +763,7 @@ fn an_axiom_folds_along_its_stored_root() {
     let (folded, landed) = land_with(&mut bridge, sheet, step.clone(), json!({ "root": root }));
     assert_eq!(landed["summary"]["faces"], 2);
     let corner = bridge
-        .state(folded)
+        .flat_state(folded)
         .ok()
         .and_then(|s| s.resolve_point([1.0, 0.0]))
         .unwrap_or_else(|| panic!("the corner"));
@@ -821,7 +821,7 @@ fn o2_root(bridge: &Bridge, state: u32, p: Point, q: Point) -> (Value, Value, Va
 /// Where a sheet point lies in a state's model frame.
 fn image_of(bridge: &Bridge, state: u32, p: Point) -> Point {
     bridge
-        .state(state)
+        .flat_state(state)
         .ok()
         .and_then(|s| s.resolve_point(p))
         .unwrap_or_else(|| panic!("{p:?} is off the paper"))
@@ -1053,8 +1053,8 @@ fn a_resolved_narrow_overlap_replays_without_a_line_correction() {
         assert_eq!(result["report"]["line"]["d"], 0.79995);
         let (replay, _) = land_with(&mut bridge, parent, op, choices);
         assert_eq!(
-            bridge.state(state).unwrap().parts(),
-            bridge.state(replay).unwrap().parts()
+            bridge.flat_state(state).unwrap().parts(),
+            bridge.flat_state(replay).unwrap().parts()
         );
     }
 }
@@ -1259,7 +1259,9 @@ fn depth_choices_and_the_top_layer_under_a_pick() {
         .top_visible_at(quarters, [0.03, 0.03])
         .unwrap_or_else(|e| panic!("{e}"))
         .unwrap_or_else(|| panic!("paper under the pick"));
-    let state = bridge.state(quarters).unwrap_or_else(|e| panic!("{e}"));
+    let state = bridge
+        .flat_state(quarters)
+        .unwrap_or_else(|e| panic!("{e}"));
     let stack = state.stack_at([0.03, 0.03]).unwrap_or_default();
     assert_eq!(stack.first(), Some(&top.face));
     let image = state.resolve_point(top.sheet).unwrap_or_default();
@@ -1514,7 +1516,7 @@ fn replay_classic(
     let steps = fixture["steps"].as_array().cloned().unwrap_or_default();
     for (i, step) in steps.iter().enumerate() {
         let (op, chosen) = make(
-            bridge.state(state).unwrap_or_else(|e| panic!("{e}")),
+            bridge.flat_state(state).unwrap_or_else(|e| panic!("{e}")),
             &step[0],
         );
         let (next, applied) = land_with(&mut bridge, state, op, chosen);

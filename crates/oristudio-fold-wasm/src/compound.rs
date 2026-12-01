@@ -59,7 +59,7 @@ use wasm_bindgen::prelude::*;
 use crate::bridge::{Bridge, settle};
 use crate::resolve::{Resolved, resolve};
 use crate::wire::{BridgeError, BridgeRefusal, Choices, Op, Outcome, Refusal};
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 
 /// A compound fold resolved in its parent, ready to land or be asked about.
 pub trait CompoundOp: Debug {
@@ -281,12 +281,17 @@ impl Bridge {
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<CompoundAsked>, BridgeError> {
-        let parent = self.state(state)?;
         let not_compound = || {
             BridgeError::InvalidInput(format!(
                 "`compound_analysis` asks of a compound fold, not a {} step",
                 op.kind()
             ))
+        };
+        // A compound fold needs flat paper (plan D6).
+        let parent = match self.flat_parent(state, op.kind())? {
+            Ok(parent) => parent,
+            Err(_) if !op.is_compound() => return Err(not_compound()),
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
         };
         if !op.is_compound() {
             return Err(not_compound());
@@ -309,7 +314,7 @@ impl FoldEngine {
         op: JsValue,
         choices: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self

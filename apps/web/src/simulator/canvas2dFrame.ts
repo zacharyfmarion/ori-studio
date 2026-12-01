@@ -31,7 +31,7 @@ import {
 import type { SimulatorFrameView } from "./useSimulatorRuntime";
 import { pickFacesInFrame, type SimulatorPickQuery } from "./pickQuery";
 import type { SimulatorRenderModel } from "./renderModel";
-import type { SimulatorOrbitView as SimulatorView } from "../lib/simulatorOrbit";
+import type { SimulatorOrbitView as SimulatorView } from "../paper3d/orbit/simulatorOrbit";
 import {
   renderColorToRgb,
   renderColorToCss,

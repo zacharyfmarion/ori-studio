@@ -13,6 +13,7 @@ import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../
 import type { FoldEngineTuckOp, FoldTuckAnalysis } from '../../engine/foldEngineCrimpTuckWire';
 import { createFoldEnginePort, type FoldEngineSource } from '../../engine/foldEnginePort';
 import type { FoldEngineOp, FoldEngineOutcome } from '../../engine/foldEngineWire';
+import { flatScene } from '../../engine/foldFlatScenes.fixtures';
 import { buildFoldStep, type FoldLocateIntent } from '../foldStepBuilder';
 import type { FoldToolSeed } from '../foldToolState';
 import { lineModeInput, nextStep } from '../foldToolRegistry';
@@ -57,7 +58,7 @@ function landed<T>(outcome: FoldEngineOutcome<T>): T {
 }
 
 const indexOf = (calls: FoldEngineCalls, state: number): FoldPickIndex =>
-  foldPickIndex(calls.scene(state), calls.landmarks(state, []), []);
+  foldPickIndex(flatScene(calls.scene(state)), calls.landmarks(state, []), []);
 
 const RADII = { point: 0.02, line: 0.02 };
 const p = (x: number, y: number): Point => ({ x, y });

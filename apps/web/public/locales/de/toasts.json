@@ -43,6 +43,9 @@
       "missing": "Dieser Schritt ist nicht mehr in der Falten-Folge oder lässt sich nicht mehr falten.",
       "notShown": "Falten zeigt eine andere Folge, daher lässt sich dieser Schritt jetzt nicht erfassen.",
       "openDiagram": "Diagramm öffnen",
+      "placed": "In diesem Schritt steht das Papier aus der Fläche auf, was ein Diagramm noch nicht darstellen kann.",
+      "placedLeftOut_one": "In Schritt {{steps}} steht das Papier aus der Fläche auf, was ein zusammengefasster Schritt noch nicht darstellen kann, daher wurde er ausgelassen.",
+      "placedLeftOut_other": "In den Schritten {{steps}} steht das Papier aus der Fläche auf, was ein zusammengefasster Schritt noch nicht darstellen kann, daher wurden sie ausgelassen.",
       "sent_one": "Ein Schritt zum Diagramm hinzugefügt",
       "sent_other": "{{count}} Schritte zum Diagramm hinzugefügt",
       "sequenceGone": "Diese Falten-Folge ist nicht mehr in diesem Projekt.",
@@ -149,6 +152,7 @@
     "failed": "Dieses gefaltete Modell konnte nicht exportiert werden"
   },
   "foldIo": {
+    "imported3dFirstOrder": "In 3D importiert, mit der ersten gefundenen Lagenfolge. Auch andere Lagenfolgen könnten dieses Muster falten.",
     "noStep": "Es gibt noch keinen Schritt zum Exportieren.",
     "pathBroken": "Ein Schritt dieser Folge lässt sich nicht mehr falten, daher können die Schritte nicht gesendet oder exportiert werden.",
     "sheetOnScreen": "Gehe zu einem Schritt, um ihn zu exportieren.",

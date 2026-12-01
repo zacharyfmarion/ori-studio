@@ -8,6 +8,7 @@ import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
 import { createFoldEnginePort, type FoldEngineSource } from './foldEnginePort';
 import { FOLD_REFUSAL_CODES, type FoldEngineOutcome, type FoldEngineRefused } from './foldEngineWire';
+import { withFlatScenes, type FlatFoldEngineCalls } from './foldFlatScenes.fixtures';
 
 /**
  * Partial precreases over the real bridge, in-process: a precrease with an
@@ -42,10 +43,10 @@ const pinchAt = (at: readonly [number, number], length = 1 / 16): FoldPrecreaseE
   length,
 });
 
-async function engine(): Promise<{ calls: FoldEngineCalls; version: number }> {
+async function engine(): Promise<{ calls: FlatFoldEngineCalls; version: number }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return { calls: createFoldEngineCalls(new wasm.FoldEngine()), version: wasm.fold_engine_version() };
+  return { calls: withFlatScenes(createFoldEngineCalls(new wasm.FoldEngine())), version: wasm.fold_engine_version() };
 }
 
 function sourceOf(calls: FoldEngineCalls): FoldEngineSource {

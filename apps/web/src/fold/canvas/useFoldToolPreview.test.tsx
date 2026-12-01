@@ -16,7 +16,7 @@ import { foldShownPreview } from './foldHeldPreview';
 import type { FoldPendingAnalysis } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { FOLD_TOOL_INITIAL, type FoldToolState } from '../tools/foldToolState';
-import { flatSquareLandmarks, flatSquareScene } from './foldCanvas.fixtures';
+import { bookScene, flatSquareLandmarks, flatSquareScene } from './foldCanvas.fixtures';
 import { foldPickIndex, type FoldPick } from './foldPicking';
 import type { FoldStateView } from './useFoldStateView';
 import { useFoldToolPreview, type FoldToolPreview } from './useFoldToolPreview';
@@ -72,6 +72,8 @@ const engine = {
     ],
   })),
   crossSection: vi.fn(async () => ({ status: 'ok', section: SECTION })),
+  // A 3D state's plane's section (`foldEnginePlaneCalls`): the flat call refuses a 3D state.
+  planeCrossSection: vi.fn(async () => ({ status: 'ok', section: SECTION, spatial: { plane: 0, flipped: false } })),
   action: vi.fn(async () => ({ status: 'refused' })),
   scene: vi.fn(async () => TURNED),
   stepSummary: vi.fn(async () => ({ status: 'ok', summary: null })),
@@ -81,6 +83,8 @@ const engine = {
   crimp: vi.fn(async (): Promise<unknown> => ({ status: 'ok', outcome: 'landed', state: 40, stored: {} })),
   tuck: vi.fn(async (): Promise<unknown> => ({ status: 'ok', outcome: 'landed', state: 41, stored: {} })),
   release: vi.fn(async () => 1),
+  // The Fold angle row's reach (`foldReachQuery`): nothing in the way by default.
+  reach: vi.fn(async (): Promise<unknown> => ({ status: 'ok', valley: { status: 'refused' }, mountain: { status: 'refused' } })),
 };
 
 let analysis: FoldPendingAnalysis = { status: 'idle' };
@@ -129,8 +133,8 @@ const view = { index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []
 
 let seen: FoldToolPreview | null = null;
 /** Captured in an effect, which `act` flushes. */
-function Probe({ tools }: { tools: FoldToolState }) {
-  const preview = useFoldToolPreview(session(), view, tools);
+function Probe({ tools, shownView = view }: { tools: FoldToolState; shownView?: FoldStateView }) {
+  const preview = useFoldToolPreview(session(), shownView, tools);
   useEffect(() => {
     seen = preview;
   });
@@ -151,8 +155,8 @@ afterEach(() => {
   root = null;
 });
 
-const render = async (tools: FoldToolState) => {
-  await act(async () => root?.render(<Probe tools={tools} />));
+const render = async (tools: FoldToolState, shownView?: FoldStateView) => {
+  await act(async () => root?.render(<Probe tools={tools} shownView={shownView} />));
   // The engine's answers, and the renders they make.
   for (let k = 0; k < 3; k += 1) await act(async () => {});
 };
@@ -201,6 +205,70 @@ describe('the axiom’s roots', () => {
     await render(tools);
     expect(engine.axiomCandidates).toHaveBeenCalledTimes(2);
     expect(tracked.offered).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('on a 3D state', () => {
+  // Every pick on a 3D state says where it was made; the first names the fold's plane and the side seen (D4).
+  const placed = { plane: 1, on: [0.7, 0.3] as [number, number], seen: 'back' as const };
+
+  it('asks an axiom’s roots of the plane of the first pick', async () => {
+    await render({ ...FOLD_TOOL_INITIAL, lineMode: 'axiom-2', picks: [{ ...point(0, 0), placed }, { ...point(1, 1), placed }] });
+    expect(verbs.axiomRoots).toHaveBeenCalledWith(expect.anything(), null, placed.on);
+    expect(seen?.candidates).toHaveLength(2);
+  });
+
+  it('reads the layers at the line on the plane of the first pick, from the side it saw', async () => {
+    await render({ ...FREE_LINE, picks: [{ ...free(0, 0.5), placed }, { ...free(1, 0.5), placed }] });
+    expect(engine.planeCrossSection).toHaveBeenCalledWith(expect.anything(), placed.on, { n: [0, 1], d: 0.5 }, expect.anything(), 'back');
+    expect(engine.crossSection).not.toHaveBeenCalled();
+    expect(seen?.section).toBe(SECTION);
+  });
+
+  describe('a fold that leaves the model flat off the table (D5)', () => {
+    // The half on the table folded up flat onto a standing half: the crease set to 180°, read on that half.
+    const onto = {
+      kind: 'valley' as const,
+      line: { via: 'crease' as const, at: [0.5, 0.5] as [number, number] },
+      moving: [0.25, 0.5] as [number, number],
+      seed: { scope: 'all' as const },
+      landing: { kind: 'outer' as const },
+      angle: 180,
+      on: [0.25, 0.5] as [number, number],
+    };
+    const tools: FoldToolState = {
+      ...FREE_LINE,
+      picks: [{ ...free(0, 0.5), placed }, { ...free(1, 0.5), placed }],
+      override: { op: onto },
+    };
+    const NEEDS_UP = { status: 'refused', refusal: { code: 'needs_up' }, fixes: [], faces: [], vertices: [] };
+    const ONE_ORDER = { status: 'ok', count: { orders: 1, exact: true }, index: 0, completion: null };
+    const asked = () => engine.orderSelection.mock.calls.map((call) => (call as unknown[])[1] as { up?: string });
+
+    it('is asked once more with up set to the side the first pick saw, and previews and commits that', async () => {
+      engine.orderSelection.mockImplementation((async (_parent: unknown, op: { up?: string }) =>
+        op.up === undefined ? NEEDS_UP : ONE_ORDER) as never);
+      await render(tools);
+      expect(asked().map((op) => op.up)).toEqual([undefined, 'back']);
+      expect(seen?.step?.op).toEqual({ ...onto, up: 'back' });
+      expect(seen?.refused).toBeNull();
+      // The refusal it answered is never shown, nor counted.
+      expect(tracked.refused).not.toHaveBeenCalled();
+    });
+
+    it('shows the retry’s own refusal, and asks no third time', async () => {
+      engine.orderSelection.mockImplementation((async () => NEEDS_UP) as never);
+      await render(tools);
+      expect(asked().map((op) => op.up)).toEqual([undefined, 'back']);
+      expect(seen?.refused?.refusal.code).toBe('needs_up');
+      expect(tracked.refused).toHaveBeenCalledExactlyOnceWith('needs_up');
+    });
+
+    it('asks a fold on flat paper, which never needs up, once as it is', async () => {
+      await render({ ...tools, picks: [free(0, 0.5), free(1, 0.5)], override: { op: { ...onto, on: undefined } } });
+      expect(asked()).toHaveLength(1);
+      expect(seen?.step?.op.kind === 'valley' && seen.step.op.up).toBeFalsy();
+    });
   });
 });
 
@@ -959,5 +1027,33 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
     expect(seen?.step).toBeNull();
     expect(seen?.held).toBeNull();
     expect(verbs.cancel).toHaveBeenCalled();
+  });
+});
+
+describe('the Fold angle along a crease', () => {
+  // The book's fold, picked in the existing-crease mode: a bend, which the row unfolds by default.
+  const book = { index: foldPickIndex(bookScene(), null, []) } as unknown as FoldStateView;
+  const bend: FoldPick = { kind: 'segment', edge: 6, segment: 'bend', sheet: [[0.5, 0], [0.5, 1]], scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }] };
+  const ALONG_BEND: FoldToolState = { ...FOLD_TOOL_INITIAL, tool: 'valley', lineMode: 'crease', picks: [bend] };
+  /** A crease standing at 90° with the letter the reach is asked with, as the engine says on a 3D state; each way reaching flat. */
+  const standingAt = (kind: 'valley' | 'mountain', angle: number) => ({
+    status: 'ok',
+    standing: { kind, angle },
+    valley: { status: 'ok', extent: 0, limit: 0, stop: null, to: { extent: { kind: 'valley', angle: 180 }, limit: { kind: 'valley', angle: 180 } } },
+    mountain: { status: 'ok', extent: 0, limit: 0, stop: null, to: { extent: { kind: 'mountain', angle: 180 }, limit: { kind: 'mountain', angle: 180 } } },
+  });
+
+  it('starts a crease that stands at the angle it stands at, as the reach says, and a bend folded flat at 0°', async () => {
+    // The reach is asked with the op's stored letter: the book's right half shows its back, so the valley as seen stores a mountain.
+    engine.reach.mockImplementation(async () => standingAt('mountain', 90));
+    await render(ALONG_BEND, book);
+    expect(engine.reach).toHaveBeenCalled();
+    expect(seen?.angle).toMatchObject({ along: 'bend', value: 90, reach: { standing: 90 } });
+    // Folded flat, it stands at no angle in between: the bend unfolds, as today.
+    engine.reach.mockImplementation(async () => standingAt('mountain', 180));
+    act(() => root?.unmount());
+    root = createRoot(document.createElement('div'));
+    await render(ALONG_BEND, book);
+    expect(seen?.angle).toMatchObject({ along: 'bend', value: 0 });
   });
 });

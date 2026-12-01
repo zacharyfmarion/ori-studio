@@ -91,9 +91,11 @@ pub mod canonical;
 pub mod compound;
 pub mod io;
 pub mod joins;
+pub mod keys;
 pub mod order_selection;
 pub mod partial;
 pub mod resolve;
+pub mod spatial;
 pub mod steer;
 pub mod wire;
 // Compound folds, one module per family (`compound`).
@@ -170,7 +172,7 @@ impl FoldEngine {
 
     /// One step from `state`; `choices` may be `undefined` or `null`.
     pub fn apply(&mut self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self
@@ -231,7 +233,7 @@ impl FoldEngine {
 
     /// What a fold along a line would move, without folding.
     pub fn analyse(&self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self
@@ -243,7 +245,7 @@ impl FoldEngine {
 
     /// The picture of the fold the op would make, before it lands.
     pub fn action(&self, state: u32, op: JsValue, choices: JsValue) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self
@@ -261,7 +263,7 @@ impl FoldEngine {
         choices: JsValue,
         at: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         let at: Point = parse("at", at)?;
         to_js_value(
@@ -348,6 +350,22 @@ impl FoldEngine {
 fn parse<T: DeserializeOwned>(name: &str, value: JsValue) -> Result<T, JsValue> {
     serde_wasm_bindgen::from_value(value)
         .map_err(|error| js_error("invalid_input", format!("{name}: {error}")))
+}
+
+/// An op, its own keys checked first ([`keys`]): a key this build does not
+/// read for the op's kind is `invalid_input`, never dropped.
+fn parse_op(value: JsValue) -> Result<Op, JsValue> {
+    let keys: keys::OpKeys = parse("op", value.clone())?;
+    keys::check_op_keys(&keys).map_err(bridge_error)?;
+    parse("op", value)
+}
+
+/// [`parse_op`] for a call that reads its op as one kind's
+/// ([`keys::check_keys_as`]).
+fn parse_op_as<T: DeserializeOwned>(kind: &str, value: JsValue) -> Result<T, JsValue> {
+    let keys: keys::OpKeys = parse("op", value.clone())?;
+    keys::check_keys_as(&keys, kind).map_err(bridge_error)?;
+    parse("op", value)
 }
 
 /// A step's choices, or none: `undefined` and `null` are none.

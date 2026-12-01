@@ -243,7 +243,11 @@ export type FoldShortcutId =
   // The sequence verbs a key runs through their menu rows (`fold.repeat`,
   // `fold.unfold-to`): Repeat on the other side, Unfold to step.
   | 'fold.toolRepeat'
-  | 'fold.toolUnfoldTo';
+  | 'fold.toolUnfoldTo'
+  // The folded pane's 3D views, on a 3D state: Top view, Reset view, Face this paper.
+  | 'fold.topView'
+  | 'fold.resetView'
+  | 'fold.facePaper';
 export type ShortcutActionId =
   | MenuActionId
   | OristudioCpActionId
@@ -923,6 +927,14 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   foldShortcut('fold.nextCandidate', 'Next Root', { shift: true, key: 'arrowright' }),
   // Declines while a focused control owns Enter, as the Diagram's does.
   foldShortcut('fold.commit', 'Commit Fold', { key: 'enter' }),
+  // The folded pane's 3D views (implementation-plans/fold-3d-folds.md, "View
+  // controls"), on a 3D state only; on a flat one they fall through. Home is
+  // the simulator's own key for its opening view, so the face-on view is
+  // Home here, the state's default tilt Shift+Home beside it, and P faces
+  // the paper under the pointer: free in Fold's scope.
+  foldShortcut('fold.topView', 'Top View', { key: 'home' }),
+  foldShortcut('fold.resetView', 'Reset 3D View', { shift: true, key: 'home' }),
+  foldShortcut('fold.facePaper', 'Face This Paper', { key: 'p' }),
 ];
 
 /**

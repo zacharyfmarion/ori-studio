@@ -364,14 +364,15 @@ describe('foldToolWindow for a precrease of part of its line', () => {
     expect(model?.meta).toBe('2 settings');
     expect(model?.extent).toMatchObject({ label: 'Extent', value: 'pinch' });
     expect(model?.extent?.options.map((option) => option.short)).toEqual(['Whole line', 'Segment', 'Pinch']);
-    expect(model?.extent?.note).toBe('Crease only a short mark, centred on a point you click along the line.');
+    // The key that steps through the extents is said under them, not in the instructions above the Fold row.
+    expect(model?.extent?.note).toBe('Crease only a short mark, centred on a point you click along the line. Press E to step through the extents.');
     expect(model?.instructions.items).toEqual([
       'Click the point to move.',
       'Click where it should land.',
       'Click where to pinch along the line.',
       'Pick the fold and the layers, then press Enter.',
     ]);
-    expect(model?.instructions.notes.at(-1)).toBe('Press E to step through the extents.');
+    expect(model?.instructions.notes).not.toContain('Press E to step through the extents.');
     model?.extent?.set('segment');
     expect(calls.setExtent).toHaveBeenCalledWith('segment');
     // The whole line says nothing more, and another tool has no extent.
@@ -379,6 +380,20 @@ describe('foldToolWindow for a precrease of part of its line', () => {
     expect(whole?.extent?.note).toBeNull();
     expect(whole?.instructions.items).toHaveLength(3);
     expect(foldToolWindow(t, view({ extent: { mode: 'pinch', picked: 0 } }), calls, mouse)?.extent).toBeUndefined();
+  });
+
+  it('says the same above the Fold row as a valley, its key under Extent, so switching between them moves nothing above it', () => {
+    const keys = { ...mouse, keyLabel: (id: string) => (id === 'fold.cycleExtent' ? 'E' : undefined) } as FoldToolHost;
+    const calls = withExtent();
+    const angle = { value: 180, reach: { range: { from: 1, to: 180 }, touch: null, standing: null, below: null, above: null } };
+    for (const picks of [0, 2]) {
+      const shown = picks > 0 ? preview({ angle }) : null;
+      const precreased = foldToolWindow(t, precrease({ picks, extent: { mode: 'whole', picked: 0 }, preview: shown }), calls, keys);
+      const valley = foldToolWindow(t, view({ picks, preview: shown, extent: { mode: 'whole', picked: 0 } }), calls, keys);
+      expect(precreased?.instructions).toEqual(valley?.instructions);
+      if (picks > 0) expect(precreased?.meta).toBe(valley?.meta);
+      expect(precreased?.extent?.note).toBe('Press E to step through the extents.');
+    }
   });
 
   it('marks the click along the line in hand and holds the commit until every point is in', () => {
@@ -499,6 +514,27 @@ describe('foldToolWindow for a precrease through chosen layers', () => {
     expect(calls.toggleLayer).toHaveBeenCalledWith(1);
     expect(calls.hoverLayer.mock.calls).toEqual([[1], [null]]);
   });
+
+  it('on a 3D state picks flaps, and says only flat paper creases chosen layers alone', () => {
+    const calls = { ...verbs(), toggleLayer: vi.fn(), hoverLayer: vi.fn() };
+    const section = foldToolWindow(
+      t,
+      view({ tool: 'precrease', lineMode: 'axiom-2', picks: 2, preview: preview({ seed: [0], layersFlatOnly: true }) }),
+      calls,
+      mouse
+    )!.layers!;
+    expect(section.flatOnly).toBe(
+      'Creasing only the layers you pick needs flat paper. On a 3D model, each pick creases its whole flap.'
+    );
+    expect(section.joined).toBeNull();
+    // Its rows pick their flaps, as every fold's do: no layer is picked alone.
+    expect(section.toggleLayer).toBeUndefined();
+    expect(section.hoverLayer).toBeUndefined();
+    section.toggle(0);
+    expect(calls.toggleFlap).toHaveBeenCalledWith(0);
+    // Flat paper's precrease says nothing of it.
+    expect(layered(layersOf([])).flatOnly).toBeNull();
+  });
 });
 
 it('offers every construction separately for the mountain and valley lines of a pleat', () => {
@@ -533,4 +569,63 @@ it('says while a pleat’s layer orders are searched for, beside the Escape that
     'Folding as soon as the preview is ready…',
   ]);
   expect(searching.footer?.cancel?.shortcut).toBe('viewport.cancel');
+});
+
+describe('foldToolWindow for a fold along a crease of a 3D state', () => {
+  const reach = { range: { from: 0, to: 180 }, touch: null, standing: 90, below: null, above: null };
+  const stands = (unchanged: boolean, extra: Partial<FoldPreview> = {}, made = true) =>
+    view({ lineMode: 'crease', picks: 1, preview: preview({ angle: { value: unchanged ? 90 : 45, reach, hinge: { unchanged, made } }, ...extra }) });
+
+  it('asks a crease folded already for its angle first, with its moving side and layers, and Precrease disabled with why', () => {
+    const calls = verbs();
+    const model = foldToolWindow(t, stands(false), calls, mouse)!;
+    expect(model.phase).toBe('preview');
+    expect(model.movingSide?.swapLabel).toBe('Swap');
+    model.movingSide?.swap();
+    expect(calls.swapSide).toHaveBeenCalled();
+    expect(model.layers).not.toBeNull();
+    expect(model.foldAngle?.value).toBe(45);
+    expect(model.meta).toBe('4 settings');
+    expect(model.instructions.items).toEqual(['Set the fold angle.', 'Press Enter to fold.']);
+    expect(model.kind?.options.map((option) => [option.value, option.disabled ?? false])).toEqual([
+      ['valley', false],
+      ['mountain', false],
+      ['precrease', true],
+    ]);
+    expect(model.kind?.options.find((option) => option.value === 'precrease')?.reason).toBe('The crease is made already');
+    model.kind?.set('precrease');
+    expect(calls.selectTool).not.toHaveBeenCalled();
+    model.kind?.set('mountain');
+    expect(calls.selectTool).toHaveBeenCalledWith('mountain');
+    expect(model.footer?.commit.disabled).toBe(false);
+  });
+
+  it('folds a precrease of a 3D state as a line: its moving side, its layers, Precrease and the usual steps', () => {
+    const calls = verbs();
+    const model = foldToolWindow(t, stands(false, {}, false), calls, mouse)!;
+    expect(model.movingSide).not.toBeNull();
+    expect(model.layers).not.toBeNull();
+    expect(model.meta).toBe('4 settings');
+    expect(model.kind?.options.every((option) => option.disabled === undefined)).toBe(true);
+    model.kind?.set('precrease');
+    expect(calls.selectTool).toHaveBeenCalledWith('precrease');
+    const line = foldToolWindow(t, view({ lineMode: 'crease', picks: 1, preview: preview({ angle: { value: 180, reach } }) }), verbs(), mouse)!;
+    expect(model.instructions.items).toEqual(line.instructions.items);
+  });
+
+  it('offers nothing to commit at the angle it stands at, and no refusal', () => {
+    const model = foldToolWindow(t, stands(true), verbs(), mouse)!;
+    expect(model.foldAngle?.value).toBe(90);
+    expect(model.footer?.commit.disabled).toBe(true);
+    expect(model.footer?.cancel?.disabled).toBe(false);
+    expect(model.refusal).toBeNull();
+  });
+
+  it('leaves a fold along a line, and flat paper, as they were', () => {
+    const line = foldToolWindow(t, view({ lineMode: 'crease', picks: 1, preview: preview({ angle: { value: 180, reach } }) }), verbs(), mouse)!;
+    expect(line.movingSide).not.toBeNull();
+    expect(line.layers).not.toBeNull();
+    expect(line.meta).toBe('4 settings');
+    expect(line.kind?.options.every((option) => option.disabled === undefined)).toBe(true);
+  });
 });

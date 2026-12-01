@@ -1,0 +1,81 @@
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import type { CameraUniforms } from '@treemaker/origami-simulator';
+import { useFold3dViewShownEvent } from '../../../analytics/useFold3dViewShownEvent';
+import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
+import { useFolded3dMeshRuntime, type Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
+import { FoldPaperBitmap } from './FoldPaperBitmap';
+
+/**
+ * The folded pane's 3D view (`implementation-plans/fold-3d-folds.md`, "The
+ * pane turns 3D"): the 3D paper core's GPU runtime on the state's mesh, its
+ * frames painted under the pane's transparent tool canvas as `PaperPane`'s
+ * external layer. It mounts as the pane goes 3D and stays mounted across 3D
+ * steps, which is when `fold 3d view shown` counts, with who draws it; the simulator's worker
+ * starts with it, so flat folding never starts one. Where the camera is,
+ * and what is painted, is `useFoldPlacedPane`'s.
+ *
+ * Where the worker cannot draw (the layer's `cpu` drawer, "No-GPU paths"),
+ * no runtime runs: the pane paints the core's vector scene on its own
+ * canvas, and this view only counts as shown. Until the worker's answer is
+ * in, nothing is drawn and the pane shows its loading mark.
+ */
+export function FoldPlacedPaper({
+  layer,
+  onStatus,
+}: {
+  layer: FoldPlacedLayer;
+  /** Whether its picture is in: the pane shows the loading mark, or that 3D cannot be drawn here. */
+  onStatus: (status: Folded3dMeshStatus) => void;
+}) {
+  const { drawer, canvasRef } = layer;
+  useFold3dViewShownEvent(drawer);
+  useEffect(() => {
+    if (drawer === 'gpu') return;
+    // A frame the GPU drew before the worker failed would show through under the pane's own picture.
+    const canvas = canvasRef.current;
+    canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    onStatus(drawer === 'cpu' ? 'ready' : 'loading');
+    return () => onStatus('idle');
+  }, [drawer, canvasRef, onStatus]);
+  return (
+    <>
+      {drawer === 'gpu' && <FoldPlacedGpuRuntime layer={layer} onStatus={onStatus} />}
+      <FoldPaperBitmap canvasRef={layer.canvasRef} />
+    </>
+  );
+}
+
+/**
+ * The core's runtime on the layer's mesh. A mesh swapped for another (the
+ * spread mesh landing over the rest mesh, D17) reloads it, while the last
+ * frame stays on screen: the loading mark shows only until the first frame.
+ * A mesh the worker cannot load hands the layer to the `cpu` drawer. The
+ * layer's face fills (other planes than the picks' dimmed) go to the runtime.
+ */
+function FoldPlacedGpuRuntime({ layer, onStatus }: { layer: FoldPlacedLayer; onStatus: (status: Folded3dMeshStatus) => void }) {
+  const { attach, settings, paint, failed, fills } = layer;
+  const painted = useRef(false);
+  const onFrame = useCallback(
+    (bitmap: ImageBitmap, camera: CameraUniforms) => {
+      painted.current = true;
+      paint(bitmap, camera);
+    },
+    [paint]
+  );
+  const { status, setCamera, setRenderSettings, setFaceFills } = useFolded3dMeshRuntime({ mesh: layer.mesh, onFrame });
+  useLayoutEffect(() => {
+    attach({ setCamera });
+    return () => attach(null);
+  }, [attach, setCamera]);
+  useEffect(() => setRenderSettings(settings), [settings, setRenderSettings]);
+  useEffect(() => setFaceFills(fills), [fills, setFaceFills]);
+  useEffect(() => {
+    if (status === 'error') failed();
+  }, [status, failed]);
+  useEffect(() => {
+    // An error is not the pane's to show: the `cpu` drawer takes over and draws it.
+    onStatus(status === 'error' ? 'loading' : status === 'loading' && painted.current ? 'ready' : status);
+    return () => onStatus('idle');
+  }, [status, onStatus]);
+  return null;
+}

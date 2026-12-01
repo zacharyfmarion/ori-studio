@@ -1069,6 +1069,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · 折痕图",
       "badgeFolded": "{{origin}} · 折叠形态",
+      "badgeFolded3d": "{{origin}} · 折叠形态 · 3D",
       "card": "第 {{number}} 步",
       "cardMissing": "步骤缺失",
       "currentHint": "已显示其步骤的当前状态",
@@ -1092,6 +1093,7 @@
         "mountainPrecrease": "山折后展开。",
         "mountainPrecreaseAllPlaces_other": "全部 {{count}} 处都山折后展开。",
         "mountainPrecreaseBothSides": "两侧都山折后展开。",
+        "mountainToAngle": "山折到 {{angle}}。",
         "openSink": "开放沉折。",
         "outsideCrimp": "外翻阶梯折。",
         "outsideReverse": "外翻折。",
@@ -1126,7 +1128,8 @@
         "valley": "谷折。",
         "valleyAllPlaces_other": "全部 {{count}} 处都谷折。",
         "valleyBothSides": "两侧都谷折。",
-        "valleyPointsOntoLines": "谷折，使两点分别落在标出的两条线上。"
+        "valleyPointsOntoLines": "谷折，使两点分别落在标出的两条线上。",
+        "valleyToAngle": "谷折到 {{angle}}。"
       },
       "join": "连接第 {{first}} 步和第 {{next}} 步",
       "joinMirror": "将第 {{first}} 步和第 {{next}} 步连接为一步：它们互为镜像。",
@@ -1846,11 +1849,22 @@
       "flatCreasesTitle": "在纸上绘制平折痕：预折痕和已展开的折叠",
       "folded": "折叠后",
       "foldedLabel": "折叠后的形状。单击其中的点和折痕来确定折线；拖动以平移，滚动以缩放。",
+      "foldedLabel3d": "3D 折叠模型。拖动旋转，{{modifier}}+拖动或中键拖动平移，滚动缩放。",
       "spreadLayers": "错开层",
       "spreadLayersTitle": "像图解那样把折叠的层错开绘制，作用于本步及之后各步",
       "stepCreases": "本步折痕",
       "stepCreasesTitle": "用粗线画出当前步骤产生的折痕，作为该步骤的说明",
-      "toolbar": "折叠视图"
+      "toolbar": "折叠视图",
+      "view3d": {
+        "facePaper": "正对此纸面",
+        "facePaperTitle": "转到正对指针下纸面的视角",
+        "menu": "3D 视图",
+        "reset": "重置视图",
+        "resetTitle": "倾回此步骤自身的视角，朝向最新抬起的翻片",
+        "top": "俯视图",
+        "topTitle": "按步骤所示，从正上方俯视模型"
+      },
+      "view3dUnavailable": "此浏览器无法以 3D 绘制模型"
     },
     "collapse": {
       "changed": "有可用更新。此步骤仍使用已保存的展开图版本。",
@@ -1949,6 +1963,10 @@
       "nothing": "范围内的每个操作关于这条轴都是自身的镜像，因此重复不会带来任何变化。请选择其他轴或范围。",
       "open": "重复…",
       "orderConflict": "无法在另一侧保留原有的纸层关系。",
+      "placed": "这个范围经过一个纸张立起、不再平放的步骤。重复只适用于平放的纸：请选择所有步骤都平放的范围。",
+      "placedNone": "重复目前只适用于平放的步骤，而这里没有从第一个步骤到当前步骤都平放的范围。",
+      "placedParent": "从一个纸张立起、不再平放的步骤折出。",
+      "placedStep": "这里纸张立起、不再平放。重复目前只适用于平放的步骤。",
       "pleatBehind": "从另一侧看，这个褶折的山线和谷线互换位置，而褶折步骤无法记录这一点。请把模型翻面，在那里做褶折。",
       "preparing": "正在准备重复折叠…",
       "previewShown": "画布会显示重复的折叠及其新增的折痕。",
@@ -2004,6 +2022,13 @@
     },
     "sentence": {
       "adjustOrder": "调整层叠顺序，不添加新折痕。",
+      "angle": {
+        "flat": "将翼片折平。",
+        "further": "将翼片折到 {{angle}}。",
+        "open": "将翼片展开到 {{angle}}。",
+        "over": "将翼片翻到另一侧，折到 {{angle}}。",
+        "stop": "{{sentence}}折到 {{angle}} 时停下。"
+      },
       "behind": {
         "petal": "将翼片向后做花瓣折。",
         "petalScores": "将翼片向后做花瓣折，抬起时压出铰链。",
@@ -2353,6 +2378,33 @@
           "flaps_other": "只将所示的 {{count}} 个翼片山折，使 {{self}} 与自身重合，{{a}} 落在 {{b}} 上。"
         }
       },
+      "mountainPartial": {
+        "o4": {
+          "all": "将所有层以 {{a}} 为支点、垂直于 {{b}} 山折，折到 {{angle}}。",
+          "depth_other": "只将最下面的 {{count}} 层以 {{a}} 为支点、垂直于 {{b}} 山折，折到 {{angle}}。",
+          "flaps_other": "只将所示的 {{count}} 个翼片以 {{a}} 为支点、垂直于 {{b}} 山折，折到 {{angle}}。"
+        },
+        "o5": {
+          "all": "将所有层以 {{a}} 为支点山折，使 {{b}} 朝 {{c}} 转去，折到 {{angle}}。",
+          "depth_other": "只将最下面的 {{count}} 层以 {{a}} 为支点山折，使 {{b}} 朝 {{c}} 转去，折到 {{angle}}。",
+          "flaps_other": "只将所示的 {{count}} 个翼片以 {{a}} 为支点山折，使 {{b}} 朝 {{c}} 转去，折到 {{angle}}。"
+        },
+        "o6": {
+          "all": "将所有层山折，使 {{a}} 朝 {{b}}、{{c}} 朝 {{d}} 转去，折到 {{angle}}。",
+          "depth_other": "只将最下面的 {{count}} 层山折，使 {{a}} 朝 {{b}}、{{c}} 朝 {{d}} 转去，折到 {{angle}}。",
+          "flaps_other": "只将所示的 {{count}} 个翼片山折，使 {{a}} 朝 {{b}}、{{c}} 朝 {{d}} 转去，折到 {{angle}}。"
+        },
+        "o7": {
+          "all": "将所有层垂直于 {{self}} 山折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。",
+          "depth_other": "只将最下面的 {{count}} 层垂直于 {{self}} 山折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。",
+          "flaps_other": "只将所示的 {{count}} 个翼片垂直于 {{self}} 山折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。"
+        },
+        "towards": {
+          "all": "将所有层山折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。",
+          "depth_other": "只将最下面的 {{count}} 层山折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。",
+          "flaps_other": "只将所示的 {{count}} 个翼片山折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。"
+        }
+      },
       "mountainPrecrease": {
         "crease": {
           "all": "将所有层沿已有的折痕山折，然后展开。",
@@ -2556,6 +2608,33 @@
           "flaps_other": "只将所示的 {{count}} 个翼片谷折，使 {{self}} 与自身重合，{{a}} 落在 {{b}} 上。"
         }
       },
+      "valleyPartial": {
+        "o4": {
+          "all": "将所有层以 {{a}} 为支点、垂直于 {{b}} 谷折，折到 {{angle}}。",
+          "depth_other": "只将最上面的 {{count}} 层以 {{a}} 为支点、垂直于 {{b}} 谷折，折到 {{angle}}。",
+          "flaps_other": "只将所示的 {{count}} 个翼片以 {{a}} 为支点、垂直于 {{b}} 谷折，折到 {{angle}}。"
+        },
+        "o5": {
+          "all": "将所有层以 {{a}} 为支点谷折，使 {{b}} 朝 {{c}} 转去，折到 {{angle}}。",
+          "depth_other": "只将最上面的 {{count}} 层以 {{a}} 为支点谷折，使 {{b}} 朝 {{c}} 转去，折到 {{angle}}。",
+          "flaps_other": "只将所示的 {{count}} 个翼片以 {{a}} 为支点谷折，使 {{b}} 朝 {{c}} 转去，折到 {{angle}}。"
+        },
+        "o6": {
+          "all": "将所有层谷折，使 {{a}} 朝 {{b}}、{{c}} 朝 {{d}} 转去，折到 {{angle}}。",
+          "depth_other": "只将最上面的 {{count}} 层谷折，使 {{a}} 朝 {{b}}、{{c}} 朝 {{d}} 转去，折到 {{angle}}。",
+          "flaps_other": "只将所示的 {{count}} 个翼片谷折，使 {{a}} 朝 {{b}}、{{c}} 朝 {{d}} 转去，折到 {{angle}}。"
+        },
+        "o7": {
+          "all": "将所有层垂直于 {{self}} 谷折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。",
+          "depth_other": "只将最上面的 {{count}} 层垂直于 {{self}} 谷折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。",
+          "flaps_other": "只将所示的 {{count}} 个翼片垂直于 {{self}} 谷折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。"
+        },
+        "towards": {
+          "all": "将所有层谷折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。",
+          "depth_other": "只将最上面的 {{count}} 层谷折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。",
+          "flaps_other": "只将所示的 {{count}} 个翼片谷折，使 {{a}} 朝 {{b}} 转去，折到 {{angle}}。"
+        }
+      },
       "valleyPrecrease": {
         "crease": {
           "all": "将所有层沿已有的折痕谷折，然后展开。",
@@ -2681,6 +2760,8 @@
       "firstLine": "第一条折线",
       "flat": "平折痕",
       "flatHelp": "折过一次又展开：现在是平的，并记得曾经朝哪个方向折。",
+      "foldAngle": "折叠角度",
+      "foldAngleHelp": "折叠的程度：180° 折平，0° 保持展开。",
       "hinge": "铰链",
       "hingeHelp": "翼片抬起所沿的线：已有的折痕，或经过两点的线，由折叠在最上层压出。",
       "imported": "导入的折痕图：此步骤用折痕图的状态取代折叠状态。",
@@ -2738,6 +2819,7 @@
       "badgeImported": "已导入",
       "badgeInsideReverse": "内翻折",
       "badgeMountain": "山折",
+      "badgeMountainAngle": "山折 {{angle}}",
       "badgeNewer": "较新",
       "badgeOutsideReverse": "外翻折",
       "badgePetal": "花瓣",
@@ -2748,6 +2830,7 @@
       "badgeSwivelInside": "内旋转",
       "badgeTuck": "塞入",
       "badgeValley": "谷折",
+      "badgeValleyAngle": "谷折 {{angle}}",
       "behind": {
         "petal": "向后花瓣折",
         "rabbitEar": "向后兔耳折",

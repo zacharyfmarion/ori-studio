@@ -249,6 +249,11 @@ export function repeatFailure(t: TFunction, stop: RepeatStop, remedies: RepeatRe
         'panels:fold.repeat.unsupported',
         'This range includes a Collapse or another Repeat that cannot yet be mirrored. Choose a range of fold operations.',
       );
+    case 'repeat_placed':
+      return t(
+        'panels:fold.repeat.placed',
+        'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.',
+      );
     case 'repeat_limit':
     case 'repeat_order_limit':
       return t('panels:fold.repeat.limit', 'This repeat exceeds the search limit. Try a shorter range.');

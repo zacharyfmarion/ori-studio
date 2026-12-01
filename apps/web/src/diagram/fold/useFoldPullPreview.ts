@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import i18n from '../../i18n';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSession } from '../../store/workspaceStore/foldSession';
-import { sentStep } from '../document/diagramDocument';
+import { DEFAULT_DIAGRAM_STYLE, sentStep } from '../document/diagramDocument';
 import { captureFoldTarget, sentFoldStep, type FoldPullPreviewRequest } from './foldPull';
 import { foldPullPreviews, wantFoldPullPreview, type FoldPullPreview } from './foldPullPreviews';
 
@@ -10,6 +11,8 @@ import { foldPullPreviews, wantFoldPullPreview, type FoldPullPreview } from './f
 async function captureFromFold(request: FoldPullPreviewRequest): Promise<FoldPullPreview> {
   const result = await captureFoldTarget(foldSession(), request.sequence, request.target, request.render, {
     t: i18n.t.bind(i18n),
+    // A 3D state in the diagram's light, as Add draws it.
+    style: useWorkspaceStore.getState().diagram?.style ?? DEFAULT_DIAGRAM_STYLE,
   });
   const sent = sentFoldStep(result);
   return sent ? sentStep(sent).step : null;

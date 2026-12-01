@@ -5,8 +5,12 @@
 //! class FoldEngine {
 //!   /** Import CP: read the file, import it against the target and
 //!    *  complete its order. A sample's step records `origin: 'sample'`.
-//!    *  `limits` may be undefined. */
-//!   import_cp(file: { format: 'cp' | 'fold' | 'ori' | 'orh'; sample?: boolean },
+//!    *  `limits` may be undefined. A pattern with creases folded short of
+//!    *  flat lands in 3D with one order: the first of `orders` (FOLD
+//!    *  `faceOrders` over witnesses in the file's coordinates) or of the
+//!    *  file's own that its gate accepts, else Edit's search's. */
+//!   import_cp(file: { format: 'cp' | 'fold' | 'ori' | 'orh'; sample?: boolean;
+//!       orders?: { faces: [number, number][]; orders: [number, number, 1 | -1][] }[] },
 //!     bytes: Uint8Array, target: ImportTarget, limits?: ImportLimits):
 //!     Outcome<ImportOpened>;
 //!   /** Import starting sheet: the sheet the pattern's border outlines
@@ -64,9 +68,15 @@
 //!   /** Let imports go; how many were held. */
 //!   release_imports(imports: Uint32Array): number;
 //!   live_imports(): number;
-//!   /** Send to Edit: the state's crease pattern as FOLD text. */
-//!   send_to_edit(state: number, title?: string): string;
-//!   /** The FOLD file of a path of states, first to last. */
+//!   /** Send to Edit: the state's crease pattern as FOLD text; a 3D state's
+//!    *  with its layer order, FOLD `faceOrders` over witnesses in the text's
+//!    *  coordinates, and the text's line bounds. */
+//!   send_to_edit(state: number, title?: string): { text: string;
+//!     folded?: { order: { faces: [number, number][];
+//!       orders: [number, number, 1 | -1][] };
+//!       bounds: [number, number, number, number] } };
+//!   /** The FOLD file of a path of states, first to last, a 3D state's
+//!    *  frame in 3D. */
 //!   export_fold(states: Uint32Array, title?: string): Outcome<{ text: string }>;
 //! }
 //! ```
@@ -81,7 +91,9 @@ use super::export::{export_fold, send_to_edit};
 use super::figure::import_figure;
 use super::imports::starting_sheet;
 use super::reorder;
-use super::wire::{CheckWireLimits, CollapseStep, CpFile, IoCallError, JumpOp, Limits, Target};
+use super::wire::{
+    CarriedOrders, CheckWireLimits, CollapseStep, CpFile, IoCallError, JumpOp, Limits, Target,
+};
 use crate::wire::Outcome;
 use crate::{FoldEngine, js_error, parse, to_js_value};
 
@@ -97,12 +109,15 @@ impl FoldEngine {
         target: JsValue,
         limits: JsValue,
     ) -> Result<JsValue, JsValue> {
+        // The layer orders the file carries beside it (a 3D import's), on
+        // the same object.
+        let carried: CarriedOrders = parse("file", file.clone())?;
         let file: CpFile = parse("file", file)?;
         let target: Target = parse("target", target)?;
         let limits: Limits = optional("limits", limits)?;
         let opened = self
             .imports
-            .open(&self.inner, file, bytes, target, &limits)
+            .open_carrying(&self.inner, file, &carried.orders, bytes, target, &limits)
             .map_err(thrown)?;
         to_js_value(&opened)
     }
@@ -229,8 +244,8 @@ impl FoldEngine {
     /// (the dialog opens on it) and how Fold shows the state. Nothing is
     /// held.
     pub fn adjust_order_opening(&self, state: u32) -> Result<JsValue, JsValue> {
-        let parent = self.inner.state(state).map_err(|e| thrown(e.into()))?;
-        to_js_value(&reorder::opening(parent))
+        // Adjust order needs flat paper (plan D6): a 3D state is refused.
+        to_js_value(&reorder::held_opening(&self.inner, state).map_err(thrown)?)
     }
 
     /// Adjust order: land the order the dialog's Apply chose for the held
@@ -290,9 +305,10 @@ impl FoldEngine {
         u32::try_from(self.imports.len()).unwrap_or(u32::MAX)
     }
 
-    /// Send to Edit: the state's crease pattern as FOLD text.
-    pub fn send_to_edit(&self, state: u32, title: Option<String>) -> Result<String, JsValue> {
-        send_to_edit(&self.inner, state, title.as_deref()).map_err(thrown)
+    /// Send to Edit: the state's crease pattern as FOLD text, and a 3D
+    /// state's layer order for Edit's 3D figure.
+    pub fn send_to_edit(&self, state: u32, title: Option<String>) -> Result<JsValue, JsValue> {
+        to_js_value(&send_to_edit(&self.inner, state, title.as_deref()).map_err(thrown)?)
     }
 
     /// The FOLD file of the path `states` names, first step shown to last.

@@ -115,9 +115,14 @@ fn send_to_edit_and_import_cp_give_the_state_back_and_a_path_exports() {
             .expect("book"),
     );
     let book = handle(&book, "state");
-    let text = engine
-        .send_to_edit(book, Some("Book".to_string()))
-        .expect("text");
+    let sent = json_of(
+        engine
+            .send_to_edit(book, Some("Book".to_string()))
+            .expect("sent"),
+    );
+    // A flat state's send is its FOLD text alone.
+    assert_eq!(sent.get("folded"), None);
+    let text = sent["text"].as_str().unwrap_or_default().to_string();
     assert!(text.contains("\"Book\""));
 
     let opened = json_of(
@@ -170,8 +175,9 @@ fn edits_folded_figure_crosses_as_the_kernels_scene_object() {
         ),
         "state",
     );
-    let text = engine.send_to_edit(book, None).expect("text");
-    let model = oristudio_cp::io::fold::import_fold_json(&text).expect("the kernel reads it");
+    let sent = json_of(engine.send_to_edit(book, None).expect("sent"));
+    let text = sent["text"].as_str().unwrap_or_default();
+    let model = oristudio_cp::io::fold::import_fold_json(text).expect("the kernel reads it");
     let folding: Vec<_> = model
         .line_segments
         .into_iter()

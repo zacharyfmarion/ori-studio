@@ -4,12 +4,12 @@ import type { PaperScene } from '@treemaker/origami-simulator';
 import {
   projectSpatialMesh,
   spatialPaperScene,
-} from '../cp-workspace/folded/folded3dSpatialScene';
+} from '../paper3d/folded3dSpatialScene';
 import {
   folded3dMeshPayload,
   folded3dWindowRenderSettings,
-} from '../cp-workspace/folded/folded3dWindow';
-import { FoldedMeshSource } from '../simulator/foldedMeshSource';
+} from '../paper3d/folded3dWindow';
+import { FoldedMeshSource } from '../paper3d/foldedMeshSource';
 import type { SpatialCaptureRequest } from './spatialCapture';
 
 /** A bounded raster remains ordered paper, never a depth-only approximation.

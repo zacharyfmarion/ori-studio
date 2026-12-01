@@ -35,7 +35,7 @@ import {
   type FoldAnalysed,
   type FoldEngineOp,
   type FoldEngineOutcome,
-  type FoldScene,
+  type FoldStateScene,
   type FoldStepLanded,
   type FoldStepSummarised,
 } from './foldEngineWire';
@@ -67,8 +67,8 @@ export interface FoldPreviewed {
   readonly op: FoldEngineOp;
   readonly choices?: FoldChoices;
   readonly landed: FoldEngineOutcome<FoldStepLanded>;
-  /** The landed state's scene; absent when it did not land. */
-  readonly scene?: FoldPreviewAnswer<FoldScene>;
+  /** The landed state's scene, flat or 3D, as `FOLD_SCENE_QUERY` answers it; absent when it did not land. */
+  readonly scene?: FoldPreviewAnswer<FoldStateScene>;
   /** As `FOLD_STEP_SUMMARY_QUERY` answers it; absent when it did not land. */
   readonly stepSummary?: FoldPreviewAnswer<FoldStepSummarised>;
   readonly analysis?: FoldPreviewAnswer<FoldEngineOutcome<FoldAnalysed>>;

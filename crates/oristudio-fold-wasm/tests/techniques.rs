@@ -115,14 +115,14 @@ fn a_tuck_lands_under_both_flaps_without_splitting_or_moving_them() {
     let doc = sequence(TUCK);
     let mut bridge = Bridge::new();
     let at = prefix(&mut bridge, &doc, 2);
-    let parent = bridge.state(at).unwrap().clone();
+    let parent = bridge.flat_state(at).unwrap().clone();
     let step = &doc["steps"][2];
     let points: Vec<[f64; 2]> =
         serde_json::from_value(step["op"]["landing"]["targets"].clone()).unwrap();
     assert_eq!(points.len(), 2);
     let ids: Vec<_> = points.iter().map(|&p| parent.face_at(p).unwrap()).collect();
     let landed = apply(&mut bridge, at, step);
-    let child = bridge.state(landed).unwrap();
+    let child = bridge.flat_state(landed).unwrap();
     assert_eq!(parent.faces().len(), 3);
     assert_eq!(child.faces().len(), 4); // only the sheet splits, along the tuck's line
     for id in ids {
@@ -166,7 +166,7 @@ fn a_tuck_puts_each_flap_above_the_tucked_paper_where_the_outer_fold_does_not() 
         let flap = reflected(at_model, hinge.0, hinge.1);
         let top = reflected(at_model, tuck_line.0, tuck_line.1);
         for (state, expected) in [(correct, true), (wrong, false)] {
-            let child = bridge.state(state).unwrap();
+            let child = bridge.flat_state(state).unwrap();
             let a = child.image_of(flap).unwrap();
             let b = child.image_of(top).unwrap();
             assert!((a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9);

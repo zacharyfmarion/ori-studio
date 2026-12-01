@@ -77,8 +77,15 @@ tuck and the vertex folds (squash, petal fold, rabbit ear, swivel) on it.
   clockwise. The two are mirror images, so a viewer draws the root mirrored
   against a flat step of the same paper; each frame reads right by itself,
   and a reader that relates a frame to the root maps through `KernelFrame`.
-  The size is held against the 3D writer's element cap (`interchange.rs`),
-  summed over the whole file.
+  A 3D state's frame (`spatial_step_frame`) is numbered as a flat one, in the
+  3D writer's conventions (`interchange.rs`): `3D` and never
+  `nonSelfIntersecting`, `[x, y, z]` vertices seen from the state's home
+  camera, signed fold angles, `faceOrders` for coplanar overlapping pairs
+  only, a 3×4 sheet → folded matrix per face under
+  `oristudio:faces_matrix3d`, and the marker at schema 2; a path that ends on
+  a 3D state has Send to Edit's conversion of it, open angles and all, as its
+  root. The size is held against the 3D writer's element cap
+  (`interchange.rs`), summed over the whole file.
 - `Unordered` and `complete`: parts whose layer order is still to be decided
   (the gate's checks up to the order, a crease whose letter is unknown folded
   without one), and the engine's one "complete the rest" entry: an adapter
@@ -110,6 +117,32 @@ tuck and the vertex folds (squash, petal fold, rabbit ear, swivel) on it.
   the root's orientation; Import CP's `orderJson` and a compound fold's pick.
   Replay resolves the witnesses and completes: exactly one order, or the node
   is broken.
+- `motion`: the motion check for a 3D fold (`fold-3d-folds.md`, D1′), on bare
+  geometry: convex polygons turning rigidly about a line past others, and the
+  first angle at which paper would pass through paper, exact (closed-form
+  vertex-face and edge-edge contacts, no sampling), with the first touch.
+  Between planes, dips shallower than TOL touch (measured on the interiors,
+  so a corner touches until its shrunk tip is through). In one plane every
+  question asks the landing's own overlap test, `convex::overlaps` (a
+  penetration past TOL), found exactly along the turn: a coincidence of
+  planes inside the turn where paper overlaps stops the fold face on; paper
+  turning in its own plane stops edge on where the landing would first see
+  it overlap (so the fold stopped there lands touching), across exactly the
+  stretch of the turn in which Edit's same-plane test holds for planes that
+  lean off perpendicular; and a layer stacked in that plane as the turn
+  starts (every pair Fold's order holds) slides over its stack until it
+  comes apart, a later meeting stopping the fold. A plane within TOL of the
+  fold line at every height of its paper is on it; the turn's ends are the
+  layer rules'. `check` gives the stop, `trace` every pair's contacts,
+  coincidences and crossing spans. The 3D fold (`spatial::fold::sweep`) runs
+  it on every fold, once per located line and direction, over the whole room
+  the fold's hinges allow that way, on the fold's split (Π's moving faces cut
+  along ℓ), the way the hinges end: a tuck's full fold takes its letters from
+  where it puts its paper, so a tuck is swept once its landing says which way
+  it went. It is the fold's one source of stops, and `FoldParent::reach`
+  answers it for both directions of a located line. A stop's detent is the
+  largest turn the fold makes: the coplanar moment to the nearest 1e-7° unit
+  for a face-on stop, otherwise rounded toward the start and one unit back.
 
 Compound folds (plan D4, D15, Phases 9 and 11):
 
@@ -591,6 +624,60 @@ Flat-Folder's search is called through `treemaker-flatfold`, not copied.
   the three fixtures, with and without constraints, whole and in slices;
   the stepper's order across Add and remove; `explain`'s sets minimal
   against every layer order of the fixture.
+- `tests/motion/`: the motion check. Named cases, each in Fold's band, in a
+  general frame and against sampling: a carried flap at 90° and folded flat
+  (it pierces the table), a carried flap sweeping through a standing wall the
+  end state clears, a flap folding onto one standing on its hinge (stops face
+  on at its angle), hinges within TOL of the fold line, offset or tilted,
+  whichever point of the line names the axis, a card passing through a roof
+  face on mid-turn, a corner poking just past and just under TOL into paper
+  at a coplanar moment (an instant, and two planes through the axis), nearly
+  parallel planes (landings and a sweep through), paper turning in its own
+  plane into coplanar paper (stopped edge on where the landing first sees an
+  overlap, its penetration TOL there and past TOL just after) and stacked on
+  it (sliding), a card overlapping another along a strip from 0.8 to 3 TOL
+  wide (sliding exactly when Fold's order holds the pair, past TOL; a strip
+  under TOL touching, and stopped where the slide takes it past TOL), a
+  sliding layer that comes apart and meets its stack again (stopped at the
+  meeting), a hexagon sliding into a triangle in its plane, a corner grazing
+  a card in its own plane and a card's edge grazing a corner (stopped where
+  the tip comes TOL past the edge, and a check that missed it or stopped
+  where the shrunk footprints share paper caught by the comparison in Fold's
+  band), planes leaning off perpendicular (judged over the stretch in which
+  Edit's test holds), paper at Edit's offset bar (all 1,200 of the review's
+  in-plane motions, the planes coinciding over the parts of the turn where
+  both halves of Edit's test hold), a vertex grazing a face, dips around TOL
+  and the deepest touch of corners from 90° to 2° (the module's table of the
+  shrunk-interior convention, `TOL / sin(α/2)`), corners skewed off the line
+  from the axis (the review's motion, and every fourth of a family of 224 at
+  36,000 poses), a corner trailing inside another's dip (every eighth of the
+  review's family at 36,000 poses), hinges within TOL on opposite sides of
+  the fold line (both on it, as the plan says), a stop at the start that
+  keeps its touch, contact on the axis judged by its point, coincidences at
+  the start reported rather than judged, a face sweeping through another with
+  only edges meeting, edges meeting exactly at the end of the turn, and a flat
+  parent's fold. Then Phase 0's comparison with 3,600-pose sampling (an oracle
+  written apart from the detector, `tests/motion/oracle.rs`), every pair's
+  crossing spans against what sampling sees, disagreeing only at tangencies,
+  and two-sided in one plane: every coplanar pose whose paper overlaps by
+  `convex::penetration` (no area bar), the pair not sliding there, lies in a
+  span and at or past the reported stop:
+  on every run 200 synthetic motions in each of the near-exact band and
+  Fold's (the spike's four families and paper turning in its own plane, its
+  planes leaning by drawn amounts), and campaign states of 10 to 32 faces
+  with raised flaps; the crossing and touch under permutations of the
+  polygons (the stats move with the order, so a verdict's equality leaves
+  them out); a touch tied up to rounding named by the smallest ids, on grid
+  states shuffled, renamed and rigidly moved; and the comparison catching
+  altered traces. Ignored, in release: the whole Phase 0 campaign with the
+  in-plane family and the review's families, every corner-trailing and
+  skewed-corner motion at 36,000 poses and the review's skewed corner at
+  360,000 (22,906 motions and 1.3 million pairs, 0 disagreements beyond
+  tangencies, about 4 minutes), and the timing table from 50 to 4,096 faces:
+
+  ```sh
+  cargo test -p oristudio-fold --release --test motion -- --ignored --nocapture
+  ```
 
 ## The Layer order dialog's engine (`steer`, feature `kernel`)
 
@@ -846,5 +933,58 @@ same way. 2026-10-08, one run at load average 138, so pessimistic:
 
 Landmarks are once per state, cached with it (plan D14 tier 2); a candidate
 list is once per set of picked inputs.
+
+`cargo test -p oristudio-fold --release --test motion motion_timing --
+--ignored --nocapture`: the motion check (`motion::check`, Fold's band) on
+grid states made through the engine and on campaign states, 8 motions per
+row, each the fastest of three runs, one thread. *Typical*: a drawn fold
+beside up to three standing and two carried flaps, a random turn. *Stress*:
+every layer on a side turning through 180° past a standing stack, carrying
+another. Apple M1 Max, native release build, 2026-11-29, load average 5.5
+to 7.7. Median / worst, ms:
+
+| Faces | Grid typical | Grid stress | Campaign typical |
+|---|---|---|---|
+| 50 | 0.10 / 0.58 | 1.42 / 4.24 | 0.05 / 0.12 |
+| 100 | 0.18 / 2.31 | 1.25 / 2.39 | 0.16 / 0.46 |
+| 250 | 0.24 / 7.76 | 2.63 / 7.34 | 0.30 / 4.24 |
+| 500 | 0.62 / 1.71 | 2.71 / 23.3 | 0.58 / 5.01 |
+| 1,000 | 0.97 / 7.86 | 5.33 / 15.8 | 0.64 / 0.64 (2 motions) |
+| 2,000 | 7.88 / 18.4 | 4.40 / 22.4 | — |
+| 4,096 | 6.60 / 31.0 | 28.3 / 50.4 | — |
+
+How the rules now in force came to cost what they do, in the order they
+replaced earlier ones. Cutting a piece where paper meets at the interiors'
+own contacts costs up to 40% more static tests on the worst motions (and
+none on the worst stress one at 4,096 faces); the same table on the code
+before that change, run minutes earlier at load 2.9–3.4, gave 5.88 / 28.9
+and 24.9 / 44.4 at 4,096 faces. Taking a shared chord of any length as a
+crossing between planes, rather than one longer than TOL, changed no worst
+motion's static tests or stop, and nor did naming a tied touch by its ids.
+In one plane every question now asks the landing's own overlap test (a
+penetration past TOL; the module's "In one plane"), which replaced two
+earlier rounds' rules, a crossing in a shared plane taken as shared paper
+of any area and a layer stacked at the start judged by Fold's own overlap
+test; neither those rules nor their replacement changed a worst motion's
+static tests or stop. The code before the landing's test, run straight
+after this table at load 7.7 to 9.4, gave 6.68 / 31.0 and 26.9 / 49.4 at
+4,096 faces, and every row's worst motion was the same in both runs, with
+the same static tests and stop, but for the stress row at 4,096 faces,
+whose slowest motion was another in each run.
+
+It runs once per located line and direction, so no size is out of reach; a
+flat parent's fold never reaches the narrow phase (every face is in a plane
+through the fold line).
+
+In the 3D fold at the face cap (`cargo test -p oristudio-fold --features
+kernel --release --test spatial_fold_campaigns -- --ignored --nocapture
+--test-threads=1 the_3d_fold_with_the_motion_at_the_face_cap`: the 4,096-face
+grid state above, a flap raised 90°, then on the 3D state it makes each side
+of a line parallel to the hinge in each plane) the reach (the closure, the
+split and this check, each way) takes 16 ms on the flat parent and 13 to
+62 ms on the 3D one, and the whole fold 537 to 582 ms, nearly all of it the
+landing and Edit's gate. The same folds on the code before the check was wired into
+the fold took 536 to 574 ms, at most 6% less (2026-11-29, load 2.1 to 2.4).
+None of those 3D folds meets paper, so every pair in reach is tested.
 
 Original work under `MIT OR Apache-2.0`.

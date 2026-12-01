@@ -17,6 +17,11 @@ interface SliderProps {
   'aria-valuetext'?: string;
   className?: string;
   /**
+   * The track's paint in place of the accent fill up to the value: `transparent`
+   * for a caller that draws its own track under the input (`SliderRow`'s range).
+   */
+  background?: string;
+  /**
    * The underlying input, for callers that need the native `change` event —
    * React's `onChange` maps to `input`, so a drag cannot be told from its end
    * without it.
@@ -40,6 +45,7 @@ export function Slider({
   'aria-label': ariaLabel,
   'aria-valuetext': ariaValueText,
   className = '',
+  background,
   ref,
 }: SliderProps) {
   const fillPercent = max > min ? ((value - min) / (max - min)) * 100 : 0;
@@ -58,7 +64,9 @@ export function Slider({
       className={`ui-slider ${className}`.trim()}
       onChange={(event) => onChange(Number(event.target.value))}
       style={{
-        background: `linear-gradient(to right, var(--accent-primary) 0% ${fillPercent}%, var(--border-subtle) ${fillPercent}% 100%)`,
+        background:
+          background ??
+          `linear-gradient(to right, var(--accent-primary) 0% ${fillPercent}%, var(--border-subtle) ${fillPercent}% 100%)`,
       }}
     />
   );

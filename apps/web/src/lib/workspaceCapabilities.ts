@@ -1279,6 +1279,7 @@ function foldIoCapabilities(
         'Add every step up to the one on screen to the end of the diagram, linked to them'
       )
     ),
+    // A 3D state is written as a 3D frame (`implementation-plans/fold-3d-folds.md`, "Downstream").
     'fold.export-fold': out(
       t('common:capability.foldExportFold', 'Export FOLD...'),
       t('common:capability.foldExportFoldHint', 'Export the steps shown as one FOLD file, a frame per step')

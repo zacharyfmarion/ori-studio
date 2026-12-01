@@ -16,7 +16,32 @@ import type { Viewport } from '../renderer/types';
  * Not the Edit canvas's input: that one arbitrates contacts with the layers
  * over it through the `cpSurfaceGestures` singleton and drives ~80 tool props.
  * A surface here owns its canvas alone and has one verb, the pick.
+ *
+ * A host may opt in to an **orbit mode** ({@link CpSurfaceInputHost.orbit}):
+ * Fold's folded pane, whose 3D states turn under a drag
+ * (`implementation-plans/fold-3d-folds.md`, D9). Opted in, the middle button
+ * pans too, as Edit's canvas lets it; and while the host's orbit is on, a
+ * press its orbit takes (a plain primary press, one finger) turns the model
+ * past the click slop and picks on release inside it, ⌘-drag and
+ * middle-drag still pan, a second finger hands the gesture to the pinch, and
+ * the wheel zooms as ever. A host that does not opt in — References, the
+ * Layer order dialog — gets exactly the input it always had.
  */
+
+/**
+ * The orbit a host's pointer presses can turn (`useOrbitCamera`'s
+ * `OrbitPointerInput`): each says whether the orbit took the event.
+ */
+export interface CpSurfaceOrbit {
+  /** A press: true when the orbit follows it from now on (it captures the pointer). */
+  down: (event: PointerEvent) => boolean;
+  /** True when this is the pointer the orbit follows. */
+  move: (event: PointerEvent) => boolean;
+  /** The followed pointer's release: `'click'` when it never left the slop; null for another pointer. */
+  up: (event: PointerEvent) => 'turned' | 'click' | null;
+  /** Drop the drag in flight. */
+  cancel: () => boolean;
+}
 
 /** The movement below which a press-and-release counts as a click, CSS px. */
 export const CP_SURFACE_CLICK_SLOP_CSS = 4;
@@ -50,6 +75,12 @@ export interface CpSurfaceInputHost<Hit> {
   setDragging: (dragging: boolean) => void;
   /** A click landed: what it hit, or null for a click on bare paper. */
   pick: (hit: Hit | null) => void;
+  /**
+   * Opting in to the orbit mode: asked on every press, the orbit while it is
+   * on, null while it is off (a flat state, which a drag pans). Absent, the
+   * surface has no orbit mode at all.
+   */
+  orbit?: () => CpSurfaceOrbit | null;
 }
 
 /** Bind the input to `canvas`; the returned function unbinds it and clears the hover. */
@@ -63,6 +94,12 @@ export function bindCpSurfaceInput<Hit>(
   const pointers = new Map<number, GesturePoint>();
   let press: { pointerId: number; x: number; y: number } | null = null;
   let moved = false;
+  // The pointer the host's orbit follows, and the orbit that took it.
+  let orbiting: { pointerId: number; orbit: CpSurfaceOrbit } | null = null;
+  const dropOrbit = () => {
+    orbiting?.orbit.cancel();
+    orbiting = null;
+  };
 
   // Hover, for the cursor and the hover mark. Coalesced to a frame because
   // `LineHitIndex` falls back to a linear scan at fit zoom (~2 ms at 50k
@@ -90,13 +127,23 @@ export function bindCpSurfaceInput<Hit>(
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    // The right button is the panel's context menu; nothing to do here.
-    if (e.button !== 0) return;
+    // The right button is the panel's context menu; nothing to do here. The
+    // middle button pans a surface with an orbit mode, as Edit's canvas does.
+    const middle = e.button === 1 && host.orbit !== undefined;
+    if (e.button !== 0 && !middle) return;
     e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
+    const orbit = !middle && pointers.size === 0 ? (host.orbit?.() ?? null) : null;
+    if (orbit?.down(e)) {
+      // The orbit captured the pointer: it is the orbit's to the end, and
+      // still a contact, so a second finger can take it to a pinch.
+      orbiting = { pointerId: e.pointerId, orbit };
+    } else {
+      canvas.setPointerCapture(e.pointerId);
+    }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) {
-      press = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+      // A middle press only pans: no click comes of it.
+      press = middle ? null : { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
       moved = false;
       host.setDragging(true);
       cancelHover();
@@ -106,8 +153,18 @@ export function bindCpSurfaceInput<Hit>(
       if (e.pointerType === 'touch') host.hover(host.hitAt(e.clientX, e.clientY));
     } else {
       // A second finger turns the gesture into a camera gesture; no click
-      // can come out of it.
+      // can come out of it, and the orbit lets go of the first: two fingers
+      // pan and pinch.
       press = null;
+      if (orbiting) {
+        const first = orbiting.pointerId;
+        dropOrbit();
+        try {
+          canvas.setPointerCapture(first);
+        } catch {
+          // Already gone; the pinch works from its samples either way.
+        }
+      }
     }
   };
 
@@ -123,6 +180,18 @@ export function bindCpSurfaceInput<Hit>(
     const prev = [...pointers.values()];
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const next = [...pointers.values()];
+    if (orbiting?.pointerId === e.pointerId) {
+      // The orbit turns the model past the slop; inside it, a finger still
+      // marks what a tap will pick. Nothing pans.
+      if (press && !moved && !isClick(press, { x: e.clientX, y: e.clientY })) {
+        moved = true;
+        if (e.pointerType === 'touch') host.hover(null);
+      } else if (press && !moved && e.pointerType === 'touch') {
+        host.hover(host.hitAt(e.clientX, e.clientY));
+      }
+      orbiting.orbit.move(e);
+      return;
+    }
     if (!cam) return;
     const ratio = cpDpr();
     if (pointers.size >= 2) {
@@ -157,13 +226,18 @@ export function bindCpSurfaceInput<Hit>(
   const onPointerUp = (e: PointerEvent) => {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
+    const followed = orbiting?.pointerId === e.pointerId ? orbiting : null;
+    // The orbit lets its own capture go; inside the slop, its release is a click.
+    const release = followed ? followed.orbit.up(e) : null;
+    if (followed) orbiting = null;
     try {
       canvas.releasePointerCapture(e.pointerId);
     } catch {
       // Already released, or never captured under this browser's rules.
     }
     const wasPress = press !== null && press.pointerId === e.pointerId;
-    if (wasPress && !moved && pointers.size === 0) {
+    const clicked = followed ? release === 'click' : !moved;
+    if (wasPress && clicked && pointers.size === 0) {
       host.pick(host.hitAt(e.clientX, e.clientY));
     }
     if (wasPress) press = null;
@@ -179,6 +253,7 @@ export function bindCpSurfaceInput<Hit>(
 
   const onPointerCancel = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
+    if (orbiting?.pointerId === e.pointerId) dropOrbit();
     if (press?.pointerId === e.pointerId) press = null;
     if (pointers.size === 0) host.setDragging(false);
   };
@@ -235,6 +310,7 @@ export function bindCpSurfaceInput<Hit>(
     canvas.removeEventListener('pointerleave', onPointerLeave);
     canvas.removeEventListener('wheel', onWheel);
     canvas.removeEventListener('touchend', onTouchEnd);
+    dropOrbit();
     cancelHover();
   };
 }

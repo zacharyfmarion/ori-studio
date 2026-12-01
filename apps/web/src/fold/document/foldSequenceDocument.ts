@@ -19,7 +19,10 @@
  *   its step rather than picking another.
  * - **Lines and directions are in the parent's frames.** A stored line is in
  *   the parent node's model frame; a direction is valley or mountain as seen
- *   in the parent's view, which is part of the parent's state.
+ *   in the parent's view, which is part of the parent's state — unless the op
+ *   names its reference face (`on`), when it is read on that face's front, so
+ *   it means the same whatever the view (`implementation-plans/fold-3d-folds.md`,
+ *   D4).
  *
  * Marks, notes, a step's layer spread and `expect` ride along beside the op
  * and never change what a step folds. Status — ok, changed, broken, locked —
@@ -32,6 +35,7 @@ import type { RegionReference } from '../../cp-workspace/regions/regionReference
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { randomId, type IdFactory } from '../../lib/documentFile';
 import { DEFAULT_DOCUMENT_PAPER_STYLE, type ResolvedDocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
+import { degreesToFoldMagnitude, foldMagnitudeToDegrees } from '../../lib/foldAngle';
 import type { FoldAxiom, ReferenceKind } from '../../lib/foldSentences';
 import {
   evaluateOrieditaRatioExpression,
@@ -96,14 +100,19 @@ export const FOLD_PAPER_SHAPE_KINDS: readonly FoldPaperShapeKind[] = ['square', 
 export const FOLD_POLYGON_MIN_SIDES = 3;
 export const FOLD_POLYGON_MAX_SIDES = 8;
 
+/** A side of the paper: its front, the side the crease pattern is read from, or its back. */
+export type FoldPaperSide = 'front' | 'back';
+
+export const FOLD_PAPER_SIDES: readonly FoldPaperSide[] = ['front', 'back'];
+
 /**
  * Which side of the sheet faces the viewer before the first step. It changes
  * what a valley the viewer makes stores (letters are front-relative, plan D2),
  * so it is the document's, not a display setting.
  */
-export type FoldStartSide = 'front' | 'back';
+export type FoldStartSide = FoldPaperSide;
 
-export const FOLD_START_SIDES: readonly FoldStartSide[] = ['front', 'back'];
+export const FOLD_START_SIDES: readonly FoldStartSide[] = FOLD_PAPER_SIDES;
 
 export interface FoldPaper {
   shape: FoldPaperShape;
@@ -220,18 +229,58 @@ interface FoldAlongLine {
   seed: FoldSeed;
 }
 
-/** A valley or mountain fold: the direction is the kind. */
+/**
+ * The face a step on 3D paper is read on (`implementation-plans/fold-3d-folds.md`,
+ * D4), shared by the plain folds and the precrease.
+ */
+interface FoldReferenceFace {
+  /**
+   * A sheet point inside the step's reference face: the face its line is
+   * picked on, whose plane it folds in. With it, the step's letter — a plain
+   * fold's kind, a precrease's direction — is read on that face's front, so
+   * the op means the same on any parent. Every op with an angle or a 3D parent
+   * carries it. Absent, the letter is as seen in the parent's view, which only
+   * a flat parent has: the op as every step before it stored it.
+   */
+  on?: SheetPoint;
+}
+
+/**
+ * Where a plain fold's moving paper lands: outermost on the side it arrives
+ * from, or tucked against the stationary layers at `targets`.
+ */
 export type FoldLanding = { kind: 'outer' } | { kind: 'against'; targets: readonly SheetPoint[] };
 
-export interface FoldPlainOp extends FoldAlongLine {
+/** A valley or mountain fold: the direction is the kind. */
+export interface FoldPlainOp extends FoldAlongLine, FoldReferenceFace {
   /** Absent only on legacy/in-memory outer folds. Writers make it explicit. */
   landing?: FoldLanding;
   kind: 'valley' | 'mountain';
+  /**
+   * How far the fold turns its moving paper, in degrees (plan D3, "the
+   * turn"): 180 folds it flat, less leaves it standing. Along a crease
+   * (`line.via` `'crease'`) it is the angle that crease ends at instead —
+   * 180 folded flat, 0 open — which replay resolves to a turn: how a fold
+   * that stands is changed. 0 to 180, spelled once per value
+   * ({@link canonicalFoldAngle}). Every op with one names its reference face
+   * (`on`). Absent, the fold turns its paper by 180, as every fold before
+   * there were angles did.
+   */
+  angle?: number;
+  /**
+   * Which side of the face at `on` faces the viewer when the fold leaves the
+   * model flat but off the table, so the frame is re-based onto the plane of
+   * the paper that stayed still (plan D5) — with the step's view turned over,
+   * that side faces −z: the side that faced the camera when the step was
+   * made, which replay has no camera to tell. Only on such an op.
+   */
+  up?: FoldPaperSide;
 }
 
 /**
  * Fold and unfold: the creases are left flat, remembering their letters.
  * With an `extent`, only part of the line is creased ({@link FoldPrecreaseExtent}).
+ * On a 3D parent it names its reference face (`on`, plan D6).
  *
  * Which layers it creases:
  *
@@ -243,9 +292,11 @@ export interface FoldPlainOp extends FoldAlongLine {
  *   A flaps seed's points then name layers (the one each lies on, joined
  *   across flat creases), a depth seed the top layers at its point, `all`
  *   every layer the line crosses. A build before it reads a key it does not
- *   know and locks the step, as for the swivel's `otherEnd`.
+ *   know and locks the step, as for the swivel's `otherEnd`. Only flat paper
+ *   chooses layers: on a 3D parent (`on`) the engine refuses it
+ *   (`placed_parent`), and the Precrease tool never stores it there.
  */
-export interface FoldPrecreaseOp extends FoldAlongLine {
+export interface FoldPrecreaseOp extends FoldAlongLine, FoldReferenceFace {
   kind: 'precrease';
   direction: FoldDirection;
   /** Part of the line only: a segment or a pinch. Absent for the whole line. */
@@ -256,6 +307,18 @@ export interface FoldPrecreaseOp extends FoldAlongLine {
 
 /** Which layers a precrease creases, when not every layer its seed carries. */
 export type FoldPrecreaseLayers = 'chosen';
+
+/**
+ * `degrees` as a step stores a fold angle ({@link FoldPlainOp.angle}):
+ * rounded to Edit's unit of 1e-7° (`lib/foldAngle`, the kernel's
+ * `FoldMagnitude`), so every angle has one spelling and the engine reads it
+ * as a whole number of units; 0 is never −0. Null outside 0 to 180, or when
+ * not finite.
+ */
+export function canonicalFoldAngle(degrees: number): number | null {
+  const units = degreesToFoldMagnitude(degrees);
+  return units === null ? null : foldMagnitudeToDegrees(units) + 0;
+}
 
 /**
  * A point input, as an axiom's point slot takes one: a sheet point, or a
@@ -339,6 +402,26 @@ export interface FoldCpJumpOp {
    * out for none, as every step from before it.
    */
   turnDeg?: number;
+  /**
+   * Which side of the root face faces the viewer when the import lands after
+   * a 3D state, whose root keeps its place while its plane becomes the table
+   * (`implementation-plans/fold-3d-folds.md`, D5 and D6) — with the step's
+   * view turned over, that side faces −z: the side that faced the camera
+   * when the step was made. Left out after a flat state, as every import
+   * before it.
+   */
+  up?: FoldPaperSide;
+  /**
+   * The step lands a 3D state (`implementation-plans/fold-3d-folds.md`,
+   * Import CP of a pattern with fold angles): `cpJson` keeps the fold angles
+   * of its creases short of flat, and `orderJson` holds the side of every
+   * pair of faces lying in one plane and overlapping, which replay reads back
+   * with no search. Left out for a flat landing, as every import before it;
+   * a build that does not know it locks the step and its subtree rather than
+   * fold it flat. Never with `turnDeg`: the Layer order dialog never turns a
+   * 3D import, and the reader locks one that says both.
+   */
+  spatial?: true;
 }
 
 /**

@@ -81,10 +81,26 @@ describe('the catalog’s context', () => {
       path: 'ready',
       atTip: false,
       readOnly: false,
+      placed: false,
       foldKind: 'mountain',
       stepCount: 3,
     });
     expect(foldActionContext(document, entries, 0, true, 'valley')).toMatchObject({ step: null, atTip: false, readOnly: true });
+  });
+
+  it('says whether the step in context is 3D (fold-3d-folds D6)', () => {
+    const raise = { ...valleyAt(0.5), angle: 90, on: [0.75, 0.5] as [number, number] };
+    const document = sequenceOf([step('a', null), step('b', 'a', raise), step('c', 'b', valleyAt(0.25))]);
+    const node = (spatial: boolean) =>
+      ({ ...FOLD_PENDING_NODE, status: 'ok', summary: spatial ? { spatial: true } : {} }) as unknown as typeof FOLD_PENDING_NODE;
+    const sheet = node(false);
+    const entries = foldPathEntries(document, ['a', 'b', 'c'], sheet, new Map([['a', node(false)], ['b', node(true)], ['c', node(false)]]), FOLD_PENDING_NODE);
+    expect(foldActionContext(document, entries, 2, false, null)).toMatchObject({ placed: true });
+    expect(foldActionContext(document, entries, 3, false, null)).toMatchObject({ placed: false });
+    expect(foldActionContext(document, entries.slice(0, 2), 1, false, null)).toMatchObject({ placed: false });
+    // While the raise is still folding, its step says it is 3D.
+    const landing = foldPathEntries(document, ['a', 'b', 'c'], sheet, new Map([['a', node(false)]]), FOLD_PENDING_NODE);
+    expect(foldActionContext(document, landing, 2, false, null)).toMatchObject({ placed: true, state: 'replaying' });
   });
 
   it('turns a turn into the step that makes it', () => {

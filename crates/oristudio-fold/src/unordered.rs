@@ -331,31 +331,12 @@ impl Unordered {
         fixed: &[FixedPair],
         limits: &CompletionLimits,
     ) -> Result<State, Broken> {
-        let pairs = stored
-            .resolve(
-                |p| self.face_at(p),
-                |f| self.isometry(f).map(|t| t.front_up()),
-            )
-            .map_err(|witness| Broken::Witness { witness })?;
-        let mut all = fixed.to_vec();
-        all.extend(pairs.into_iter().map(|[upper, lower]| FixedPair {
-            upper,
-            lower,
-            kind: FixedKind::Seed,
-        }));
-        let completions = self
-            .complete(&all, limits)
-            .map_err(|refusal| Broken::Completion { refusal })?;
-        if !completions.is_unique() {
-            return Err(Broken::NotUnique {
-                orders: completions.count(),
-            });
-        }
-        let order = completions
-            .order(&vec![0; completions.components().len()])
-            .ok_or(Broken::NotUnique {
-                orders: completions.count(),
-            })?;
+        let order = stored.replayed_order(
+            |p| self.face_at(p),
+            |f| self.isometry(f).map(|t| t.front_up()),
+            fixed,
+            |all| self.complete(all, limits),
+        )?;
         self.state(order)
             .map_err(|refusal| Broken::Gate { refusal })
     }

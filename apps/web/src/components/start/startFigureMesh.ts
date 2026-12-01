@@ -4,17 +4,17 @@ import {
   cameraUniforms,
   type RenderSettings,
 } from '@treemaker/origami-simulator';
-import { folded3dMesh, packFolded3dPositionTexture } from '../../cp-workspace/folded/folded3dMesh';
-import { FOLDED_3D_CREASE_DEPTH_BIAS } from '../../cp-workspace/folded/folded3dWindow';
-import type { Folded3dRange, Folded3dSkin } from '../../cp-workspace/folded/folded3dMesh';
-import { UNDETERMINED_FACE_ALPHA } from '../../cp-workspace/folded/folded3dStyle';
-import { folded3dDrawPasses } from '../../simulator/foldedMeshSource';
+import { folded3dMesh, packFolded3dPositionTexture } from '../../paper3d/folded3dMesh';
+import { FOLDED_3D_CREASE_DEPTH_BIAS } from '../../paper3d/folded3dWindow';
+import type { Folded3dRange, Folded3dSkin } from '../../paper3d/folded3dMesh';
+import { UNDETERMINED_FACE_ALPHA } from '../../paper3d/folded3dStyle';
+import { folded3dDrawPasses } from '../../paper3d/foldedMeshSource';
 import type { StartFigureAsset } from './startFigureAsset';
 
 /**
  * The start figure as a WebGL2 mesh on a plain canvas.
  *
- * This is `FoldedMeshSource` (apps/web/src/simulator/foldedMeshSource.ts) with
+ * This is `FoldedMeshSource` (apps/web/src/paper3d/foldedMeshSource.ts) with
  * one thing changed: it draws to a visible `HTMLCanvasElement` on the main
  * thread instead of an `OffscreenCanvas` in the worker. The geometry comes from
  * `folded3dMesh` — the same triangulation, the same layer displacement, the same

@@ -22,9 +22,10 @@
  * Pure: no React, no store, no wasm import (the calls are handed in).
  */
 
-import type { FoldModelLine } from '../document/foldSequenceDocument';
+import type { FoldModelLine, SheetPoint } from '../document/foldSequenceDocument';
 import { modelLineOf, sceneLineOf } from '../canvas/foldCanvasGeometry';
 import type { FoldEngineCalls } from './foldEngineCalls';
+import type { FoldEnginePlaneCalls } from './foldEnginePlaneCalls';
 import { foldEngineAnswer, type FoldPreviewAnswer } from './foldEnginePreview';
 import type {
   FoldAxiomCandidates,
@@ -65,12 +66,20 @@ export function rootSectionLine(viewTransform: FoldIsometry, root: FoldModelLine
   return modelLineOf(viewTransform, sceneLineOf(viewTransform, root));
 }
 
+/**
+ * With `on` the state is 3D and the roots are those of the plane of the face
+ * at `on` (`planeAxiomCandidates`), each line in that plane's frame, which a
+ * 3D step stores as its root; their layers are the plane's, which a tool asks
+ * of the plane (`foldPlaneCrossSectionQuery`), so none come with them.
+ */
 export function axiomRootsWithSections(
-  calls: Pick<FoldEngineCalls, 'axiomCandidates' | 'crossSection'>,
+  calls: Pick<FoldEngineCalls, 'axiomCandidates' | 'crossSection'> & Partial<Pick<FoldEnginePlaneCalls, 'planeAxiomCandidates'>>,
   state: number,
   line: FoldAxiomLine,
-  hint: FoldRootSectionHint | null
+  hint: FoldRootSectionHint | null,
+  on?: SheetPoint
 ): FoldRootsAnswered {
+  if (on && calls.planeAxiomCandidates) return { candidates: calls.planeAxiomCandidates(state, on, line), sections: [] };
   const candidates = calls.axiomCandidates(state, line);
   if (candidates.status !== 'ok' || !hint) return { candidates, sections: [] };
   const root = candidates.candidates[hint.root] ?? candidates.candidates[0];

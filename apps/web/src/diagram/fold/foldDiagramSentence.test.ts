@@ -131,3 +131,29 @@ describe('a Fold step’s instruction in the Diagram', () => {
     expect(foldDiagramMergedSentence(t, [reverse], 4)).toBe('Inside reverse fold. Do this in all 4 places.');
   });
 });
+
+describe('a 3D step’s instruction (plan §4)', () => {
+  it('says how far a fold short of flat goes, never where it would land', () => {
+    for (const line of LINES) {
+      expect(foldDiagramSentence(t, { op: 'fold', direction: 'valley', line, scope: all, angle: { change: 'partial', degrees: 90 } })).toBe('Valley fold to 90°.');
+      expect(foldDiagramSentence(t, { op: 'fold', direction: 'mountain', line, scope: all, angle: { change: 'partial', degrees: 90 } })).toBe('Mountain fold to 90°.');
+    }
+    // Points onto two lines is a landing too.
+    const onto: FoldSentenceLine = { via: 'axiom', axiom: 6, inputs: [{ kind: 'point' }, { kind: 'line' }, { kind: 'point' }, { kind: 'line' }] };
+    expect(foldDiagramSentence(t, { op: 'fold', direction: 'valley', line: onto, scope: all, angle: { change: 'partial', degrees: 45 } })).toBe('Valley fold to 45°.');
+    // Folded flat on 3D paper: today's words.
+    expect(foldDiagramSentence(t, { op: 'fold', direction: 'valley', line: { via: 'free' }, scope: all, angle: { change: 'none', degrees: 180 } })).toBe('Valley fold.');
+  });
+
+  it('says a fold that stands, set to another angle, in Fold’s words, which name nothing a picture letters', () => {
+    const crease: FoldSentenceLine = { via: 'crease' };
+    expect(foldDiagramSentence(t, { op: 'fold', direction: 'valley', line: crease, scope: all, angle: { change: 'open', degrees: 45 } })).toBe('Open the flap to 45°.');
+    expect(foldDiagramSentence(t, { op: 'fold', direction: 'valley', line: crease, scope: all, angle: { change: 'flat', degrees: 180 } })).toBe('Fold the flap flat.');
+  });
+
+  it('keeps the angle when the step is said for several places', () => {
+    const raised = { op: 'fold', direction: 'valley', line: { via: 'free' }, scope: all, angle: { change: 'partial', degrees: 90 } } as const;
+    expect(foldDiagramMergedSentence(t, [raised])).toBe('Valley fold to 90°. Do this on both sides.');
+    expect(foldDiagramMergedSentence(t, [raised], 4)).toBe('Valley fold to 90°. Do this in all 4 places.');
+  });
+});

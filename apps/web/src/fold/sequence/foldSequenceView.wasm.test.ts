@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import type { FoldOp } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldAxiomLine, FoldScene } from '../engine/foldEngineWire';
+import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldSession, type FoldSession, type FoldStateCall } from '../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { foldStepSentence } from '../stepSentence';
@@ -46,7 +47,7 @@ const BOOK: FoldOp = {
   seed: { scope: 'all' },
 };
 
-const askScene: FoldStateCall<FoldScene> = (engine, state) => engine.scene(state);
+const askScene: FoldStateCall<FoldScene> = async (engine, state) => flatScene(await engine.scene(state));
 
 let session: FoldSession;
 

@@ -5,9 +5,15 @@ import { cpCreaseStrokeWidthPx, cpSizingScales } from '../../cp-workspace/cpSizi
 import { SOLID_DASH_SLOT } from '../../lib/oristudioCpLineStyle';
 import { CP_CREASE_WIDTH_FACTOR } from '../../lib/stepDiagram/diagramInk';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import type { FoldSpatialScene } from '../engine/foldEngineSpatialWire';
 import type { FoldScene, FoldSceneCrease } from '../engine/foldEngineWire';
 import { bookScene } from './foldCanvas.fixtures';
-import { creasePatternPaneLines, type FoldCreasePatternLines } from './foldCreasePatternLines';
+import {
+  creasePatternPaneLines,
+  foldCreaseAngleBadgeInputs,
+  foldOpenCreaseAngles,
+  type FoldCreasePatternLines,
+} from './foldCreasePatternLines';
 import { FOLD_PANE_DISPLAY_DEFAULT } from './foldPaneScenes';
 import {
   FOLD_INSTRUCTION_WIDTH_MUL,
@@ -33,7 +39,78 @@ function bookWithPrecrease(): FoldScene {
   return { ...scene, creases: [...scene.creases, precrease] };
 }
 
+/**
+ * The book's crease pattern as a 3D state's: the middle valley (crease 6)
+ * standing at `degrees`, and a mountain (crease 7) beside it at `mountain`,
+ * read off the 3D picture's edges as the engine sends them — the border at 0,
+ * an edge the picture splits twice under one id.
+ */
+function standingBook(degrees: number, mountain = 180): Pick<FoldScene, 'creases' | 'crease_marks'> & { spatial: FoldSpatialScene } {
+  const scene = bookScene();
+  const other: FoldSceneCrease = { id: 7, vertices: [0, 3], from: { x: 0, y: 0 }, to: { x: 1, y: 1 }, kind: 'fold', letter: 'mountain', made_at: 0 };
+  const spatial = {
+    render: { edge_fold_degrees: [0, degrees, degrees, -mountain] },
+    edge_ids: [0, 6, 6, 7],
+  } as unknown as FoldSpatialScene;
+  return { creases: [...scene.creases, other], spatial };
+}
+
 describe('the crease-pattern pane in Edit’s vocabulary', () => {
+  it('reads each crease that stands short of flat, unsigned, off the 3D picture: none on a flat state', () => {
+    expect(foldOpenCreaseAngles(undefined).size).toBe(0);
+    expect([...foldOpenCreaseAngles(standingBook(90, 45).spatial)]).toEqual([
+      [6, 90],
+      [7, 45],
+    ]);
+    // Folded flat, or flat open, is no angle to show.
+    expect([...foldOpenCreaseAngles(standingBook(180, 0).spatial)]).toEqual([]);
+    expect([...foldOpenCreaseAngles(standingBook(179.9999999999).spatial)]).toEqual([]);
+  });
+
+  it('gives a 3D state’s standing creases Edit’s fold magnitude, and leaves every flat fold classic', () => {
+    const lines = creasePatternPaneLines(standingBook(90), {
+      display: { ...FOLD_PANE_DISPLAY_DEFAULT, stepCreases: false },
+      step: 1,
+      instruction: null,
+    });
+    const folds = lines.creases.filter((line) => line.color !== 'Black0');
+    expect(folds).toEqual([
+      { a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, color: 'Blue2', fold_magnitude: 90 * 10_000_000 },
+      // The mountain is folded flat: Edit's classic crease, with no magnitude.
+      { a: { x: 0, y: 0 }, b: { x: 1, y: 1 }, color: 'Red1' },
+    ]);
+    // A flat state's lines are what they were, byte for byte.
+    const flat = creasePatternPaneLines(bookScene(), { display: { ...FOLD_PANE_DISPLAY_DEFAULT, stepCreases: false }, step: 1, instruction: null });
+    expect(flat.creases.some((line) => 'fold_magnitude' in line)).toBe(false);
+  });
+
+  it('carries the instruction’s angle when the step’s own crease stands short of flat', () => {
+    const lines = creasePatternPaneLines(standingBook(90), { display: FOLD_PANE_DISPLAY_DEFAULT, step: 1, instruction: null });
+    expect(lines.instruction).toEqual([{ a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, letter: 'valley', degrees: 90 }]);
+  });
+
+  it('badges every crease short of flat, the pattern’s and the instruction’s, signed as Edit badges them', () => {
+    const toScreen = ({ x, y }: { x: number; y: number }) => ({ x: x * 100, y: 100 - y * 100 });
+    const pattern = creasePatternPaneLines(standingBook(135, 45), {
+      display: { ...FOLD_PANE_DISPLAY_DEFAULT, stepCreases: false },
+      step: 1,
+      instruction: null,
+    });
+    expect(foldCreaseAngleBadgeInputs(pattern, toScreen).map(({ degrees, a, b }) => ({ degrees, a, b }))).toEqual([
+      { degrees: 135, a: { x: 50, y: 100 }, b: { x: 50, y: 0 } },
+      // A mountain reads negative, as its red line does in Edit.
+      { degrees: -45, a: { x: 0, y: 100 }, b: { x: 100, y: 0 } },
+    ]);
+    const own = creasePatternPaneLines(standingBook(90), { display: FOLD_PANE_DISPLAY_DEFAULT, step: 1, instruction: null });
+    const inputs = foldCreaseAngleBadgeInputs(own, toScreen);
+    expect(inputs.map((input) => input.degrees)).toEqual([90]);
+    // Its id follows the pattern's, so no two badges share a key.
+    expect(inputs[0]!.lineId).toBe(own.creases.length + 1);
+    // A flat state has nothing to badge.
+    const flat = creasePatternPaneLines(bookScene(), { display: FOLD_PANE_DISPLAY_DEFAULT, step: 1, instruction: null });
+    expect(foldCreaseAngleBadgeInputs(flat, toScreen)).toEqual([]);
+  });
+
   it('holds each crease as the line Edit would: the border black, folds by letter, a precrease an auxiliary line', () => {
     const lines = creasePatternPaneLines(bookWithPrecrease(), {
       display: { ...FOLD_PANE_DISPLAY_DEFAULT, stepCreases: false },

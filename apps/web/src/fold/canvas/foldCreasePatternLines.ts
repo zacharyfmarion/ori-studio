@@ -6,7 +6,11 @@
  * Send to Edit lands.
  *
  * - The border is Edit's `Black0`, a fold its `Red1` or `Blue2` by the letter
- *   it has from the front.
+ *   it has from the front. A crease of a 3D state that stands open, short of
+ *   flat, carries its angle as Edit's lines do (`fold_magnitude`), so the
+ *   pane shades it on Edit's fold-angle ramp and badges it with the number
+ *   (`foldCreaseAngleBadgeInputs`), as Edit's canvas draws the same pattern
+ *   (`implementation-plans/fold-3d-folds.md` §4).
  * - A flat crease — a precrease, or a fold undone — and a crease mark — a
  *   pinch, a segment (`foldPaneMark`) — are what Send to Edit lands them as
  *   (`foldEngineIoSendToEdit`): auxiliary lines, Edit's `Cyan3`, in the ink
@@ -24,8 +28,11 @@
  * Pure: no React, no store, no DOM.
  */
 import type { CpLineSegmentInput } from '../../cp-workspace/adapters/cpSnapshotToScene';
+import type { FoldAngleBadgeInput } from '../../cp-workspace/foldAngle/foldAngleBadges';
+import { degreesToFoldMagnitude, foldAngleFromParts } from '../../lib/foldAngle';
 import type { Point } from '../../lib/geometry';
-import type { FoldLetter, FoldScene } from '../engine/foldEngineWire';
+import type { FoldSpatialScene } from '../engine/foldEngineSpatialWire';
+import type { FoldLetter, FoldStateScene } from '../engine/foldEngineWire';
 import { foldPaneCrease, foldPaneMark, type FoldPaneCreaseOptions } from './foldPaneScenes';
 
 /** One line of the instruction: where it runs, and which way it folds. */
@@ -35,6 +42,8 @@ export interface FoldInstructionLine {
   letter: FoldLetter;
   /** A crease to be left open (flat), as Collapse sets one: Edit's auxiliary line, at the instruction's width. */
   open?: true;
+  /** How far it is folded, in degrees, when it stands short of flat (a 3D state's): what its badge reads. */
+  degrees?: number;
 }
 
 export interface FoldCreasePatternLines {
@@ -56,29 +65,61 @@ export function foldLetterLineColor(letter: FoldLetter): 'Red1' | 'Blue2' {
 /** Edit's line colour for an auxiliary line (Oriedita's `CYAN_3`): what a flat crease is drawn as. */
 export const FOLD_AUX_LINE_COLOR = 'Cyan3';
 
-/** The pane's creases of a state, in Edit's vocabulary. */
-export function creasePatternPaneLines(scene: FoldScene, options: FoldPaneCreaseOptions): FoldCreasePatternLines {
+/** Below this a crease is 0° or 180°: Edit's unit is 1e-7°, so anything this close is flat. */
+const FLAT_DEGREES = 1e-6;
+
+/**
+ * The creases of a 3D state that stand open, short of flat, by Fold's crease
+ * id: each one's angle in degrees, unsigned (its letter is the crease's own).
+ * Read off the 3D picture's edges (`edge_fold_degrees`, by `edge_ids`). Empty
+ * for a flat state, whose every fold is folded flat.
+ */
+export function foldOpenCreaseAngles(spatial: Pick<FoldSpatialScene, 'render' | 'edge_ids'> | undefined): ReadonlyMap<number, number> {
+  const open = new Map<number, number>();
+  if (!spatial) return open;
+  const { edge_fold_degrees: degrees } = spatial.render;
+  spatial.edge_ids.forEach((id, edge) => {
+    const angle = Math.abs(degrees[edge] ?? 0);
+    if (angle > FLAT_DEGREES && angle < 180 - FLAT_DEGREES && !open.has(id)) open.set(id, angle);
+  });
+  return open;
+}
+
+/**
+ * The pane's creases of a state, in Edit's vocabulary: flat or 3D, since a 3D
+ * state's crease pattern is its sheet's as a flat one's is. A crease of a 3D
+ * state that stands open carries its angle (`foldOpenCreaseAngles`): a fold
+ * as Edit's `fold_magnitude`, the instruction as its `degrees`.
+ */
+export function creasePatternPaneLines(
+  scene: Pick<FoldStateScene, 'creases' | 'crease_marks' | 'spatial'>,
+  options: FoldPaneCreaseOptions
+): FoldCreasePatternLines {
   const flat: CpLineSegmentInput[] = [];
   const folds: CpLineSegmentInput[] = [];
   const border: CpLineSegmentInput[] = [];
   const instruction: FoldInstructionLine[] = [];
+  const open = foldOpenCreaseAngles(scene.spatial);
   for (const crease of scene.creases) {
     const shown = foldPaneCrease(crease, options);
     if (!shown) continue;
     const a = crease.from;
     const b = crease.to;
+    const degrees = open.get(crease.id);
     switch (shown.as) {
       case 'edge':
         border.push({ a, b, color: 'Black0' });
         break;
-      case 'fold':
-        folds.push({ a, b, color: foldLetterLineColor(shown.letter) });
+      case 'fold': {
+        const magnitude = degrees === undefined ? null : degreesToFoldMagnitude(degrees);
+        folds.push({ a, b, color: foldLetterLineColor(shown.letter), ...(magnitude === null ? {} : { fold_magnitude: magnitude }) });
         break;
+      }
       case 'flat':
         flat.push({ a, b, color: FOLD_AUX_LINE_COLOR });
         break;
       case 'instruction':
-        instruction.push({ a, b, letter: shown.letter });
+        instruction.push({ a, b, letter: shown.letter, ...(degrees === undefined ? {} : { degrees }) });
         break;
     }
   }
@@ -90,4 +131,27 @@ export function creasePatternPaneLines(scene: FoldScene, options: FoldPaneCrease
     else flat.push({ a: mark.from, b: mark.to, color: FOLD_AUX_LINE_COLOR });
   }
   return { creases: [...flat, ...folds, ...border], instruction };
+}
+
+/**
+ * What Edit's badge plan (`planFoldAngleBadges`) takes of the pane's lines:
+ * every crease that stands short of flat, the pattern's and the
+ * instruction's, at its ends on screen (`toScreen`, sheet units to CSS px)
+ * with its signed angle, negative a mountain, as Edit's canvas badges it. A
+ * flat state has none. The instruction's ids follow the pattern's, so every
+ * badge has its own.
+ */
+export function foldCreaseAngleBadgeInputs(lines: FoldCreasePatternLines, toScreen: (point: Point) => Point): FoldAngleBadgeInput[] {
+  const inputs: FoldAngleBadgeInput[] = [];
+  lines.creases.forEach((crease, k) => {
+    if (crease.fold_magnitude === undefined) return;
+    const degrees = foldAngleFromParts(crease.color, crease.fold_magnitude);
+    if (degrees !== null) inputs.push({ lineId: k + 1, a: toScreen(crease.a), b: toScreen(crease.b), degrees });
+  });
+  lines.instruction.forEach((line, k) => {
+    if (line.degrees === undefined || line.open) return;
+    const degrees = line.letter === 'mountain' ? -line.degrees : line.degrees;
+    inputs.push({ lineId: lines.creases.length + k + 1, a: toScreen(line.a), b: toScreen(line.b), degrees });
+  });
+  return inputs;
 }

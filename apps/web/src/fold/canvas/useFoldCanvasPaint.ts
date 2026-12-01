@@ -56,11 +56,14 @@ export interface FoldCanvasPaint {
 }
 
 /**
- * The spread the folded pane draws: the step's at rest, none once a tool has
- * a pick in hand (`picking`) or has located a fold. A reference is picked on
- * the spread paper where the pane draws it (`useFoldPaneSpread`); from then
- * on the paper lies flat, so the picks, the lines they locate, what moves and
- * the layers a fold is picked through are drawn where they lie.
+ * The spread the flat folded pane draws: the step's at rest, none once a tool
+ * has a pick in hand (`picking`) or has located a fold. A reference is picked
+ * on the spread paper where the pane draws it (`useFoldPaneSpread`); from
+ * then on the paper lies flat, so the picks, the lines they locate, what
+ * moves and the layers a fold is picked through are drawn where they lie.
+ * A 3D state keeps its spread instead (`FoldCanvas`'s `placedSpread`): its
+ * tint is on the mesh and its marks are placed face by face on the paper as
+ * drawn.
  */
 export function restingSpread(
   spread: LayerSpreadOptions | null,
@@ -220,7 +223,8 @@ export function useFoldCanvasPaint(
   }, [scene, offset, sheetBounds]);
 
   const landed = preview.landed;
-  const cpSource = resolvedScene ?? landed?.scene ?? view.scene;
+  // A 3D state's crease pattern is its sheet's, as a flat one's is: the pane draws it, and its picks find it.
+  const cpSource = resolvedScene ?? landed?.scene ?? view.scene ?? view.placedScene ?? null;
   const cpSummary = landed?.summary ?? summary;
   // The step on screen's own creases: all a Repeat made, not only its last operation's.
   const since = landed ? null : view.since;

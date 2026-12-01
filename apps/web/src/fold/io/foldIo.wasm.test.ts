@@ -5,6 +5,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { initCpWasm } from '../../engine/oristudioCpTestSupport';
 import { document_snapshot, free_document, load_fold_file } from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
+import { foldMagnitudeToDegrees } from '../../lib/foldAngle';
+import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { FileService } from '../../platform/fileService';
 import type { PaperExportTarget } from '../../paperExport/paperExportTarget';
@@ -14,7 +16,7 @@ import { FOLD_SAMPLES } from '../engine/foldEngineIoSamples';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import { updateFoldCollapse } from '../document/foldSequenceEdits';
-import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
+import { readFoldSequence, readFoldSequences, writeFoldSequence } from '../document/foldSequenceFile';
 import { createFoldSequence, type FoldPaperShape, type FoldSequenceDocument } from '../document/foldSequenceDocument';
 import { createFoldStartingSheetFlow } from './foldStartingSheet';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
@@ -31,7 +33,8 @@ import { foldStatePictureUrl } from '../canvas/foldStatePicture';
  * engine the worker runs — samples and a fixture `.cp` imported into an
  * empty sequence and committed as they landed, a pattern with several orders
  * pictured and chosen, a refusal said, then the sequence sent to Edit (which
- * the CP kernel's own loader reads back), exported as FOLD and as pages.
+ * the CP kernel's own loader reads back), exported as FOLD and as pages; and
+ * a path through 3D states exported as FOLD, its 3D states as 3D frames.
  *
  * Skipped when either bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds them before the web tests run.
@@ -104,6 +107,7 @@ function handOffDeps(session: FoldSession) {
       sent.push(payload.text);
       return true;
     },
+    openSentFigure: vi.fn(async () => true),
     sentToEdit: vi.fn(),
     fileService: () =>
       ({
@@ -238,6 +242,61 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
     await expect(openFoldStepsExport(deps, 'all')).resolves.toBe(true);
     expect(exported[0]?.pages?.list.map((page) => page.label)).toEqual(['Step 1']);
     expect(deps.blocked).not.toHaveBeenCalled();
+  });
+
+  it('exports a path through 3D states, each as a 3D frame, and Edit opens its root with the open angles (raise-flap-3d.osf)', async () => {
+    const { source, session } = await setup();
+    const project = parseNativeProjectFile(readFileSync(resolve(FIXTURES, 'fold-examples/raise-flap-3d.osf'), 'utf8'));
+    const [held] = readFoldSequences(project.workspace.foldSequences);
+    if (!held) throw new Error('the fixture holds no sequence');
+    // The reader as the file opens: the newest branch, the right half raised and then the corner beside it.
+    source.set({ held, reader: initialFoldReaderState(held.document.id) });
+    const { deps, saved } = handOffDeps(session);
+    await expect(exportFoldSequence(deps)).resolves.toBe(true);
+    expect(deps.blocked).not.toHaveBeenCalled();
+
+    interface Frame {
+      frame_attributes: string[];
+      vertices_coords: number[][];
+      faces_vertices: number[][];
+      edges_foldAngle: number[];
+      faceOrders?: number[][];
+      'oristudio:fold-step': { schema: number; step: number };
+      'oristudio:faces_matrix'?: number[][];
+      'oristudio:faces_matrix3d'?: number[][];
+    }
+    const fold = JSON.parse(saved[0]!) as { file_frames: Frame[] };
+    const frames = fold.file_frames;
+    expect(frames.map((frame) => frame['oristudio:fold-step'])).toMatchObject([
+      { schema: 1, step: 0 },
+      { schema: 2, step: 1 },
+      { schema: 2, step: 2 },
+    ]);
+    const open = (frame: Frame) => frame.edges_foldAngle.filter((angle) => angle !== 0 && Math.abs(angle) !== 180);
+    expect(frames.map(open)).toEqual([[], [90], [90, 90]]);
+    for (const frame of frames.slice(1)) {
+      expect(frame.frame_attributes).toEqual(['3D', 'manifold', 'orientable', 'convexFaces']);
+      expect(frame.vertices_coords.every((coords) => coords.length === 3)).toBe(true);
+      // The raised paper leaves the table.
+      expect(frame.vertices_coords.some((coords) => Math.abs(coords[2]!) > 0.1)).toBe(true);
+      expect(frame['oristudio:faces_matrix']).toBeUndefined();
+      expect(frame['oristudio:faces_matrix3d']).toHaveLength(frame.faces_vertices.length);
+      expect(frame['oristudio:faces_matrix3d']!.every((matrix) => matrix.length === 12)).toBe(true);
+      // Nothing stacks: no coplanar pair to order.
+      expect(frame.faceOrders ?? []).toEqual([]);
+    }
+    expect(frames[0]!.frame_attributes).toContain('2D');
+    expect(frames[0]!['oristudio:faces_matrix']).toHaveLength(frames[0]!.faces_vertices.length);
+
+    // Edit's kernel opens the file's root: the last state's creases, the two open ones at 90°.
+    const document = load_fold_file(saved[0]!);
+    const snapshot = document_snapshot(document) as OristudioCpDocumentSnapshot;
+    free_document(document);
+    const magnitudes = snapshot.crease_pattern.line_segments
+      .map((segment) => segment.fold_magnitude)
+      .filter((magnitude): magnitude is number => magnitude != null)
+      .map(foldMagnitudeToDegrees);
+    expect(magnitudes).toEqual([90, 90]);
   });
 
   it('replays linked snapshots offline and marks affected descendants after an explicit update', async () => {

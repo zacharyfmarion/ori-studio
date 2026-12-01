@@ -7,6 +7,7 @@ import { SQUARE_PAPER, type FoldOp } from '../../fold/document/foldSequenceDocum
 import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../../fold/engine/foldEngineCompoundCalls';
 import type { FoldScene } from '../../fold/engine/foldEngineWire';
+import { withFlatScenes, type FlatScenes } from '../../fold/engine/foldFlatScenes.fixtures';
 import { orderPairs, overlap, reflection, RepeatFailure, sheetRing } from '../../fold/repeat/repeatGeometry';
 import { changedFaces, stepRelation, verifyMaterial } from '../../fold/repeat/repeatVerification';
 import { foldStepGroups, startingRuns, type FoldMergeStep } from './foldStepMerge';
@@ -20,7 +21,7 @@ import { foldStepGroups, startingRuns, type FoldMergeStep } from './foldStepMerg
 const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
 const available = existsSync(WASM);
 
-type Engine = ReturnType<typeof createFoldEngineCalls> & ReturnType<typeof createFoldEngineCompoundCalls>;
+type Engine = FlatScenes<ReturnType<typeof createFoldEngineCalls> & ReturnType<typeof createFoldEngineCompoundCalls>>;
 type Step = FoldOp | 'turn';
 
 const valley = (through: [[number, number], [number, number]], moving: [number, number]): FoldOp => ({
@@ -113,7 +114,7 @@ describe.skipIf(!available)('merging Fold steps a book draws as one', () => {
     module.initSync({ module: readFileSync(WASM) });
     const made = new module.FoldEngine();
     raw = made;
-    engine = { ...createFoldEngineCalls(made), ...createFoldEngineCompoundCalls(made) };
+    engine = withFlatScenes({ ...createFoldEngineCalls(made), ...createFoldEngineCompoundCalls(made) });
   });
   afterAll(() => {
     engine?.clear();
