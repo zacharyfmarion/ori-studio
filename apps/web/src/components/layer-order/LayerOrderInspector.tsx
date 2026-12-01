@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import type { FaceLetters } from '../../layer-order/engine/faceIndex';
+import { seenSide } from '../../layer-order/model/layerOrderHold';
 import { statusView } from '../../layer-order/model/layerOrderSelectors';
 import type { LayerOrderAction, LayerOrderDialogState } from '../../layer-order/model/layerOrderState';
 import { LayerOrderBuilder } from './LayerOrderBuilder';
@@ -35,7 +36,8 @@ export function LayerOrderInspector({ state, dispatch, copy, letters, hint }: La
           copy={copy}
           counting={state.solutions.runs}
           countDone={state.solutions.count?.done === true}
-          side={state.view.side}
+          // Named as Side reads it: from the held face's front (D5).
+          side={seenSide(state)}
           onStep={onStep}
         />
       )}

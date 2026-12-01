@@ -32,6 +32,9 @@
  *   paper on the folded figure. The letters take it on last
  *   (`withPointerLetters`): a hover changes those and nothing else. The marks' lists are held by value, so a caller that builds
  *   them afresh for each hover rebuilds nothing.
+ * - **The face held still** (the Hold still pin, D4) is one dot inside it,
+ *   on the crease pattern alone, at the spot that holds it when that lies
+ *   inside it (`heldDotAt`).
  *
  * The inks are the theme's, read off the dialog's element, and read again
  * when the theme changes.
@@ -55,6 +58,7 @@ import type { PaperLook, PaperPaneOverlay } from '../../cp-workspace/surface/Pap
 import type { LayerOrderSessionStatus } from '../dialog/useLayerOrderSession';
 import type { FaceLetters, LayerFace } from '../engine/faceIndex';
 import type { LayerSide } from '../engine/layerOrderEngine';
+import { heldDotAt } from './layerHoldPose';
 import {
   creaseSegments,
   foldedOutlinesOf,
@@ -91,6 +95,7 @@ import {
   paneTintFills,
   pointerPanePaint,
   type LayerFaceMarks,
+  type LayerPaneHeld,
   type LayerPaneInks,
   type LayerPaneInk,
   type LayerPanePaint,
@@ -142,6 +147,8 @@ export interface LayerPaneChannels {
   readonly litCrease: readonly LayerPaneSegment[];
   /** The spots fading, in the pane's frame, and which flash they are. */
   readonly flash: { readonly n: number; readonly spots: readonly (readonly Point[])[] } | null;
+  /** The face held still, dotted inside it, in the pane's frame (D4): on the crease pattern only. */
+  readonly heldDot: { readonly face: LayerFace; readonly at: Point } | null;
   readonly labels: readonly LayerPaneLabel[];
   readonly labelSpots: (face: LayerFace) => LayerLabelSpots | null;
   /** Every line the pane draws, in its frame: a letter set beside its face keeps clear of them all (D20). */
@@ -285,6 +292,8 @@ export interface LayerPaneInputs {
   readonly marks: LayerFaceMarks;
   /** The order on screen, per side: a preview's while one shows; null for the session's own. */
   readonly stacks: LayerPanesStacks | null;
+  /** The face the fold holds still, when the host offers the Hold still pin: the crease pattern dots it. */
+  readonly held: LayerPaneHeld | null;
   readonly inks: LayerPaneInks | null;
   /** The element the theme's line inks are read off, for the creases. */
   readonly element: Element | null;
@@ -306,6 +315,7 @@ export function useLayerPatternPane({
   letters: faceLetters,
   base: baseIn,
   marks: marksIn,
+  held,
   inks,
   element,
   themeKey,
@@ -382,6 +392,15 @@ export function useLayerPatternPane({
     [baseRings, pointerPaint, ringOf]
   );
   const litCrease = useLitCrease(facesScene, base.crease, 'pattern');
+  // The held face's dot: at its spot, or inside it when the spot is on a crease or saved from before.
+  const heldFace = held?.face ?? null;
+  const heldX = held?.spot?.x ?? null;
+  const heldY = held?.spot?.y ?? null;
+  const heldDot = useMemo(() => {
+    if (heldFace === null || !faces) return null;
+    const at = heldDotAt(faces.pattern[heldFace], heldX === null || heldY === null ? null : { x: heldX, y: heldY });
+    return at ? { face: heldFace, at } : null;
+  }, [heldFace, heldX, heldY, faces]);
   return {
     id: 'pattern',
     scene: null,
@@ -401,6 +420,7 @@ export function useLayerPatternPane({
     rings,
     litCrease,
     flash: null,
+    heldDot,
     labels: letters,
     labelSpots,
     labelLines,
@@ -554,6 +574,8 @@ export function useLayerFoldedPane({
     rings,
     litCrease,
     flash,
+    // The dot is the crease pattern's alone (D4).
+    heldDot: null,
     labels: letters,
     labelSpots,
     labelLines,

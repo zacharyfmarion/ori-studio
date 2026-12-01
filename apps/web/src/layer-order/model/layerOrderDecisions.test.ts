@@ -226,6 +226,7 @@ describe('decisions', () => {
       kind: 'changed',
       constraints: [],
       keepCarried: [],
+      held: null,
     });
 
     expect(

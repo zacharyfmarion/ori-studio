@@ -6,7 +6,7 @@ import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
 import { FAKE_LAYER_ORDER_SOURCE } from '../engine/layerOrderEngine.fixtures';
 import { carried, dispatch, lastOf, openFactsOf, opened } from '../model/layerOrderModel.fixtures';
 import { untouchedApplyWrites } from '../model/layerOrderDecisions';
-import { layerOrderRequestInit } from './layerOrderDialogInit';
+import { layerOrderHeldFace, layerOrderRequestInit } from './layerOrderDialogInit';
 
 const RECORD: LayerOrderRecord = {
   faces: [
@@ -48,7 +48,13 @@ function untouchedApply(asked: LayerOrderRequest, facts = RESTORED_WHOLE) {
 describe('the dialog’s init, read from the host’s request in one place', () => {
   it('makes an untouched Apply write on a stale host’s record (D12), as the shell’s Apply does', () => {
     const stale = request({ record: RECORD, applyRefolds: true });
-    expect(layerOrderRequestInit(stale)).toEqual({ hasRecord: true, recordNeedsAttention: true, review: false, xray: false });
+    expect(layerOrderRequestInit(stale)).toEqual({
+      hasRecord: true,
+      recordNeedsAttention: true,
+      review: false,
+      xray: false,
+      hold: null,
+    });
     expect(untouchedApply(stale)).toBe('changed');
     // The same record on a host that shows it: untouched, nothing to write (D16).
     expect(untouchedApply(request({ record: RECORD }))).toBe('no_change');
@@ -80,5 +86,30 @@ describe('the dialog’s init, read from the host’s request in one place', () 
   it('carries the host’s X-ray into the view', () => {
     const asked = request({ look: { ...request().look, xray: true } });
     expect(opened(openFactsOf(), layerOrderRequestInit(asked)).state.view.xray).toBe(true);
+  });
+
+  describe('the Hold still pin', () => {
+    const source = { ...FAKE_LAYER_ORDER_SOURCE, startingFaceId: 3 };
+    const held = { spot: { x: 4, y: -2 }, restTurnDeg: 90 };
+
+    it('holds the host’s face, from 1, by its spot, with its rest turn', () => {
+      const asked = request({ source, held });
+      expect(layerOrderHeldFace(asked)).toBe(2);
+      expect(layerOrderRequestInit(asked).hold).toEqual({ face: 2, spot: { x: 4, y: -2 }, restTurnDeg: 90 });
+      // A host that saved no spot holds its face by none.
+      expect(layerOrderRequestInit(request({ source, held: { spot: null, restTurnDeg: 0 } })).hold).toEqual({
+        face: 2,
+        spot: null,
+        restTurnDeg: 0,
+      });
+    });
+
+    it('offers none to a host that asks for none, takes no turn back, or names no face', () => {
+      expect(layerOrderRequestInit(request({ source })).hold).toBeNull();
+      expect(layerOrderRequestInit(request({ source, held, rotate: false })).hold).toBeNull();
+      for (const startingFaceId of [0, -1, 1.5]) {
+        expect(layerOrderHeldFace(request({ source: { ...source, startingFaceId }, held }))).toBeNull();
+      }
+    });
   });
 });

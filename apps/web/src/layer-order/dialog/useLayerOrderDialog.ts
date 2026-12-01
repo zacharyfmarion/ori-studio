@@ -27,6 +27,11 @@
  *   nowhere. One that lost the engine is the session's loss; any other is
  *   reported once, under `layer-order:dialog`, and the session counts as
  *   lost (Try again opens it again).
+ * - **The Hold still pin**, when the host asks for one
+ *   (`LayerOrderRequest.held`): its press arms or lets go of the model's
+ *   pick, the panes' view shows the figure held by the crease pattern face
+ *   pointed at, and Apply hands a moved hold on with its answer
+ *   (`useLayerOrderSettle`).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { trackLayerOrderFact } from '../../analytics/trackLayerOrder';
@@ -36,15 +41,22 @@ import type { LayerFace } from '../engine/faceIndex';
 import { isLayerOrderLoadFailure } from '../engine/layerOrderLoadFailure';
 import { isLayerOrderEngineLost } from '../engine/layerOrderRuntime';
 import type { LayerSidesStacks } from '../model/layerOrderEngineFacts';
+import { heldTurnedOver, holdControls, type LayerHoldControls } from '../model/layerOrderHold';
 import { currentStepBy, initLayerOrderDialog, layerOrderReducer } from '../model/layerOrderReducer';
 import { listControls } from '../model/layerOrderSelectors';
 import type { LayerOrderAction, LayerOrderDialogState } from '../model/layerOrderState';
 import type { LayerPaneId, LayerPanesEvents } from '../panes/layerPaneInput';
-import type { LayerFaceMarks, LayerPanesView } from '../panes/layerPaneMarks';
-import { layerOrderRequestInit } from './layerOrderDialogInit';
+import type { LayerFaceMarks, LayerPaneHeld, LayerPanesView } from '../panes/layerPaneMarks';
+import { layerOrderHeldFace, layerOrderRequestInit } from './layerOrderDialogInit';
 import type { LayerOrderDialogOpening } from './layerOrderDialogStore';
 import { runLayerOrderEffects, type LayerOrderEffectCall, type LayerOrderEffectHost } from './layerOrderEffects';
-import { layerOrderFaceMarks, layerOrderPanesStacks, layerOrderPanesView } from './layerOrderPaneBinding';
+import {
+  layerOrderFaceMarks,
+  layerOrderHeldMark,
+  layerOrderPanesStacks,
+  layerOrderPanesView,
+  layerOrderView,
+} from './layerOrderPaneBinding';
 import type { LayerOrderSession, LayerOrderSessionStatus } from './useLayerOrderSession';
 import type { LayerOrderSettle } from './useLayerOrderSettle';
 
@@ -83,10 +95,17 @@ export interface LayerOrderDialogBinding {
   readonly escape: () => void;
   /** The notice's Try again or Keep trying. */
   readonly retry: () => void;
+  /** The view, as the title row's tools read it and change it through {@link setView}. */
   readonly view: LayerPanesView;
   readonly setView: (view: LayerPanesView) => void;
+  /** What the panes draw: {@link view}, or while the Hold still pin previews a face, the figure held by it. */
+  readonly panesView: LayerPanesView;
   readonly marks: LayerFaceMarks;
   readonly stacks: LayerSidesStacks | null;
+  /** The Hold still pin on the crease pattern pane's bar (pressed, and whether it can be); null when the host offers none. */
+  readonly hold: LayerHoldControls | null;
+  /** The face the fold holds still, which the crease pattern dots; null when the host offers no pin. */
+  readonly held: LayerPaneHeld | null;
   readonly events: LayerPanesEvents;
   /** Each pane's faces on offer with no letter at its zoom. */
   readonly unlettered: LayerOrderUnlettered;
@@ -334,27 +353,30 @@ export function useLayerOrderDialog(
 
   // A host that never stores a turn asks for no Rotate (`LayerOrderRequest.rotate`): no listener, no buttons.
   const rotates = request.rotate !== false;
+  // Nor a pin, unless the host asks for one: pressed again, it lets go (D3).
+  const holds = layerOrderHeldFace(request) !== null;
   const events = useMemo<LayerPanesEvents>(
     () => ({
       onFacePicked: ({ face, origin, input, shift }) => {
         // A plain click on one of the subject's faces adds the sentence; Shift+click only picks.
         dispatch({ type: 'face_picked', face, origin, adds: !shift });
         // A tap has no hover: the face it picked stays pointed at, so its hint shows (D6).
-        if (input === 'tap') dispatch({ type: 'face_hovered', face });
+        if (input === 'tap') dispatch({ type: 'face_hovered', face, origin });
       },
-      onFaceHovered: ({ face, input }) => {
+      onFaceHovered: ({ face, origin, input }) => {
         // A finger's lift lets go of nothing: the tap's face stays pointed at until another tap.
         if (input === 'tap' && face === null) return;
-        dispatch({ type: 'face_hovered', face });
+        dispatch({ type: 'face_hovered', face, origin });
       },
-      onEmptyPaper: ({ input }) => {
+      onEmptyPaper: ({ origin, input }) => {
         dispatch({ type: 'ground_clicked' });
-        if (input === 'tap') dispatch({ type: 'face_hovered', face: null });
+        if (input === 'tap') dispatch({ type: 'face_hovered', face: null, origin });
       },
       onFlashEnded: (n) => dispatch({ type: 'flash_ended', n }),
       ...(rotates ? { onTurn: (direction: 'left' | 'right') => dispatch({ type: 'turned', direction }) } : {}),
+      ...(holds ? { onHoldToggle: () => dispatch({ type: 'hold_armed', on: !stateRef.current.hold?.armed }) } : {}),
     }),
-    [dispatch, rotates]
+    [dispatch, rotates, holds]
   );
 
   const [unlettered, setUnlettered] = useState<LayerOrderUnlettered>(NO_UNLETTERED);
@@ -365,7 +387,14 @@ export function useLayerOrderDialog(
   const [noticeLit, setNoticeLit] = useState(false);
   const marks = useMemo(() => layerOrderFaceMarks(state, noticeLit), [state, noticeLit]);
   const stacks = useMemo(() => layerOrderPanesStacks(state), [state]);
-  const view = useMemo(() => layerOrderPanesView(state.view), [state.view]);
+  // Rebuilt only when what it shows changes: the title row's tools are memoised past a hover, a preview's too.
+  const { view: modelView, hold: modelHold, figure, hostTurn } = state;
+  const turnedOver = heldTurnedOver(state);
+  const view = useMemo(() => layerOrderView(modelView, turnedOver), [modelView, turnedOver]);
+  const panesView = useMemo(
+    () => layerOrderPanesView({ view: modelView, hold: modelHold, figure, hostTurn }),
+    [modelView, modelHold, figure, hostTurn]
+  );
 
   return {
     state,
@@ -378,8 +407,11 @@ export function useLayerOrderDialog(
     retry,
     view,
     setView,
+    panesView,
     marks,
     stacks,
+    hold: holdControls(state),
+    held: layerOrderHeldMark(state),
     events,
     unlettered,
     onUnlettered,

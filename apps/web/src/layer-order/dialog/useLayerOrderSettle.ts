@@ -16,12 +16,30 @@
  *   (`applyLayerOrderSession`). The save changes nothing in the session, so a
  *   save the engine refuses (a record over its budget) keeps the dialog open
  *   with the reason, as it was.
+ * - **A held face** the Hold still pin moved always writes (the model's
+ *   `changed`, build decision 8): its `applied` answer carries `held`, the new
+ *   face from 1 and the order on screen the save read, for the host to fold
+ *   again from that face.
  */
 import { useCallback, useState } from 'react';
+import type { LayerOrderHeldAnswer } from '../../lib/layerOrder/layerOrderRequest';
 import type { LayerRefusal } from '../engine/layerOrderEngine';
-import type { LayerOrderApplyResult } from '../model/layerOrderState';
+import type { LayerHeldMove, LayerOrderApplyResult } from '../model/layerOrderState';
 import { settleLayerOrderDialog, type LayerOrderDialogOpening } from './layerOrderDialogStore';
 import type { LayerOrderSession } from './useLayerOrderSession';
+
+/**
+ * A hold the pin moved, as the host hears it: the face as the kernel numbers
+ * it (from 1) and the order on screen, `relations`, read as Apply saved.
+ */
+export function layerOrderHeldAnswer(moved: LayerHeldMove, relations: Uint32Array): LayerOrderHeldAnswer {
+  return {
+    spot: { x: moved.spot.x, y: moved.spot.y },
+    startingFaceId: moved.face + 1,
+    sideChanged: moved.sideChanged,
+    relations,
+  };
+}
 
 /**
  * How an Apply went: the dialog is answered with a record (`applied`) or with
@@ -69,7 +87,18 @@ export function useLayerOrderSettle(opening: LayerOrderDialogOpening, session: L
         setApplyRefusal(answer.refusal);
         return 'refused';
       }
-      settleLayerOrderDialog(id, { kind: 'applied', applied: answer.applied, ...turn });
+      const { held } = result;
+      settleLayerOrderDialog(
+        id,
+        held
+          ? {
+              kind: 'applied',
+              applied: answer.applied,
+              turnDeg: held.turnDeg,
+              held: layerOrderHeldAnswer(held, answer.applied.relations),
+            }
+          : { kind: 'applied', applied: answer.applied, ...turn }
+      );
       return 'applied';
     },
     [applying, id, save, status]
