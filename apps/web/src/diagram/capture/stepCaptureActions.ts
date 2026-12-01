@@ -37,10 +37,10 @@ import {
   type DiagramStep,
   stepById,
 } from '../document/diagramDocument';
-import { firstLinkPose } from '../zoom/zoomCapture';
+import { firstLinkPose, type FirstLinkPose } from '../zoom/zoomCapture';
 import { knownCreasesOf } from './captureCreases';
 import { layerOrderSummaryOf } from './captureLayerOrder';
-import { followSheetHold, NEW_LINK_HOLD } from './stepHold';
+import { followSheetHold, isOwnHeld, keepStepHold, NEW_LINK_HOLD, type StepHoldRequest } from './stepHold';
 import { stepSheetNow } from './stepSheetNow';
 import { openLinkedPoseOf } from './openLinkedPose';
 
@@ -83,10 +83,11 @@ export function pickerShowAs(document: DiagramDocument | null, step: DiagramStep
  * in one pick. A relink in the way the step is shown keeps its pose, except a
  * Simulated fold %, which starts again at 0%. A first link starts at no turn,
  * but an enlarged step's shown as its run is in its run source's turn
- * (`firstLinkPose`); shown another way, it starts whole (`landSeededFrame`).
- * A relink to the step's own sheet keeps its layer order and restores it; to
- * another, leaves it behind and says so, Undo bringing it back. Whether it
- * was linked.
+ * (`firstLinkPose`), holding that step's face when it is one picked for it
+ * alone on this sheet (`firstLinkHold`); shown another way, it starts whole
+ * (`landSeededFrame`). A relink to the step's own sheet keeps its layer
+ * order and restores it; to another, leaves it behind and says so, Undo
+ * bringing it back. Whether it was linked.
  */
 export async function linkDiagramStep(stepId: string, sheet: RegionLike, way?: DiagramShowAs): Promise<boolean> {
   const store = useWorkspaceStore.getState();
@@ -95,11 +96,8 @@ export async function linkDiagramStep(stepId: string, sheet: RegionLike, way?: D
   const linked = step.source?.kind === 'cp' ? step.source : null;
   const showAs = way ?? (linked ? showAsOf(linked.render) : 'crease-pattern');
   const spread = startingSpread(stepId);
-  const asked = renderToShowAs(
-    linked ?? { render: firstLinkPose(store.diagram, stepId, showAs, spread) ?? { mode: 'crease-pattern', rotationDeg: 0 } },
-    showAs,
-    spread
-  );
+  const first = linked ? null : firstLinkPose(store.diagram, stepId, showAs, spread);
+  const asked = renderToShowAs(linked ?? { render: first?.render ?? { mode: 'crease-pattern', rotationDeg: 0 } }, showAs, spread);
   // A link chooses a region, and a fold % above 0 is only Pose's live solver's
   // to settle (D19): shown Simulated, it links at 0%, from the camera it had.
   const render: DiagramCpRender =
@@ -114,8 +112,9 @@ export async function linkDiagramStep(stepId: string, sheet: RegionLike, way?: D
     render,
     kind: 'diagram-capture',
     label: linked ? 'Relink pattern' : 'Link pattern',
-    // Its own sheet's face as a Refresh holds it; another sheet's, as a link made now.
-    hold: linked && ownSheet ? followSheetHold(linked) : NEW_LINK_HOLD,
+    // Its own sheet's face as a Refresh holds it; another sheet's, as a link made now; a first link's,
+    // with the turn it copies (`firstLinkHold`).
+    hold: linked ? (ownSheet ? followSheetHold(linked) : NEW_LINK_HOLD) : firstLinkHold(first, sheet),
     ...(sameSheet ? layerOrderOf(linked) : {}),
   });
   report(outcome, render, linked ? 'relink' : 'link');
@@ -133,6 +132,20 @@ export async function linkDiagramStep(stepId: string, sheet: RegionLike, way?: D
 function sameSheetAs(linked: DiagramCpSource, sheet: RegionLike): boolean {
   const now = stepSheetNow(linked);
   return now !== null && boundariesMatch(now.boundary, sheet.boundary);
+}
+
+/**
+ * How a first link to `sheet` holds its fold: its sheet's face, as a link
+ * made now does. But an enlarged step whose turn comes from a step on this
+ * same sheet holding a face picked for it alone (`first`, from
+ * `firstLinkPose`) holds that face too: the turn it copies is that face's,
+ * and from its sheet's face the picture would come out turned, or mirrored,
+ * against the frame it continues.
+ */
+function firstLinkHold(first: FirstLinkPose | null, sheet: RegionLike): StepHoldRequest {
+  const from = first?.from;
+  if (from?.kind !== 'cp' || !isOwnHeld(from.held) || !sameSheetAs(from, sheet)) return NEW_LINK_HOLD;
+  return keepStepHold({ held: from.held });
 }
 
 /** Duplicate as Folded found the step's layer order needing a look (D10): no copy was made. */
