@@ -36,6 +36,7 @@ export const CP_DOCUMENT_SCOPED_KEYS = [
   'oristudioCpFoldedFigures',
   'oristudioCpActiveFoldedFigureId',
   'oristudioCpHeldSpots',
+  'oristudioCpHeldFacePick',
   'oristudioCpAnnotations',
   'oristudioCpSelectedAnnotationId',
   'oristudioCpInlineSimulations',
@@ -94,6 +95,8 @@ export function discardCpDocumentState(): CpDocumentScopedState {
     oristudioCpActiveFoldedFigureId: null,
     // A spot is keyed to a sheet of *this* document: the next one's are its own.
     oristudioCpHeldSpots: NO_HELD_SPOTS,
+    // A pick armed for a figure of the document going away holds nothing of the next one.
+    oristudioCpHeldFacePick: null,
     oristudioCpAnnotations: [],
     oristudioCpSelectedAnnotationId: null,
     oristudioCpInlineSimulations: [],

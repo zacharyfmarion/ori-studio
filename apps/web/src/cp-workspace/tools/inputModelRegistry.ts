@@ -221,6 +221,10 @@ export const CP_INPUT_MODELS: Partial<Record<OristudioCpOperationId, CpInputMode
   SquareBisector: { model: 'bespoke' },
   Text: { model: 'bespoke' },
   VoronoiCreate: { model: 'bespoke' },
+  // Hold still (upstream's Change standard face) is never armed as a tool:
+  // `handleCpShortcutAction` routes its chord to the folded figure's pick
+  // (`held/heldFacePick.ts`), which takes the canvas's clicks itself.
+  ChangeStandardFace: { model: 'bespoke' },
 
   // SELECT-APPLY — no canvas interaction, operates on selection via Apply (§4.I)
   ChangeCreaseType: { model: 'select-apply' },

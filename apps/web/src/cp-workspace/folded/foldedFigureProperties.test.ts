@@ -4,6 +4,7 @@ import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes
 import { DEFAULT_PAPER_STYLE, applyCreaseStyle } from '../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
 import type {
+  ActionField,
   PropertyField,
   PropertySheet,
   SegmentedField,
@@ -11,6 +12,7 @@ import type {
   StepperField,
   ToggleField,
 } from '../../lib/propertyDescriptors';
+import type { HeldFaceRow } from '../held/heldFaceRow';
 import type { LayerSpreadOptions } from './foldedLayerSpread';
 import { FIGURE } from '../canvasObjects/canvasObjectKinds.fixtures';
 import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from './folded3dCamera';
@@ -1210,4 +1212,106 @@ it('lets a spatial recipe be disabled after the figure is refolded flat', () => 
   expect(held).toMatchObject({support:'supported',value:true,note:{text:'Turn spread off and on to use this figure’s spread'}});
   held.commit(false);
   expect(d.setSpread).toHaveBeenCalledWith(null);
+});
+
+/**
+ * The Held face row (`implementation-plans/hold-still-face.md`, D9): in Pose
+ * after Side, a flat figure's only; the value, Pick (the toolbar's Hold still)
+ * and, while it holds anything but the middle, the reset on the left.
+ */
+describe('the Held face row', () => {
+  const MIDDLE: HeldFaceRow = { held: 'middle', canPick: true, spot: null };
+
+  function heldDeps(row: HeldFaceRow | null, more: Partial<FoldedFigurePropertyDeps> = {}) {
+    return deps({
+      heldFace: vi.fn(() => row),
+      holdingStill: vi.fn(() => false),
+      holdStill: vi.fn(),
+      releaseHeldFace: vi.fn(),
+      ...more,
+    });
+  }
+
+  function heldFace(sheet: PropertySheet): ActionField {
+    const found = field(sheet, 'heldFace');
+    if (found.kind !== 'action') throw new Error('an action row');
+    return found;
+  }
+
+  it('sits in Pose after Side, on a flat figure, and on no 3D one', () => {
+    const flat = sheetFor(FLAT, heldDeps(MIDDLE));
+    expect(flat.sections.find((s) => s.id === 'pose')?.fields.map((f) => f.id)).toEqual([
+      'rotation',
+      'side',
+      'heldFace',
+      'layerOrder',
+    ]);
+    // A 3D figure's pose is its camera.
+    const spatial = sheetFor(SPATIAL, heldDeps(MIDDLE));
+    expect(spatial.sections.find((s) => s.id === 'pose')?.fields.map((f) => f.id)).toEqual(['side', 'layerOrder']);
+    // Nor on a surface that offers no pick, or with no row to read.
+    expect(visibleIds(sheetFor(FLAT))).not.toContain('heldFace');
+    expect(visibleIds(sheetFor(FLAT, heldDeps(null)))).not.toContain('heldFace');
+  });
+
+  it('reads the middle of the paper, a picked face, or a figure as it was saved', () => {
+    expect(heldFace(sheetFor(FLAT, heldDeps(MIDDLE)))).toMatchObject({
+      label: 'Held face',
+      support: 'supported',
+      protocol: 'action',
+      readout: 'Middle of the paper',
+      action: { label: 'Pick', icon: 'hold-still', disabled: false, pressed: false },
+    });
+    const picked: HeldFaceRow = { held: 'picked', canPick: true, spot: { x: 1, y: 2 } };
+    expect(heldFace(sheetFor(FLAT, heldDeps(picked))).readout).toBe('Picked');
+    const saved: HeldFaceRow = { held: 'own-face', canPick: true, spot: null };
+    expect(heldFace(sheetFor(FLAT, heldDeps(saved))).readout).toBe('As saved');
+  });
+
+  it('offers the reset only while it holds something other than the middle', () => {
+    expect(heldFace(sheetFor(FLAT, heldDeps(MIDDLE))).resetVerb).toBeUndefined();
+    for (const held of ['picked', 'own-face'] as const) {
+      const d = heldDeps({ held, canPick: true, spot: null });
+      const reset = heldFace(sheetFor(FLAT, d)).resetVerb;
+      expect(reset, held).toMatchObject({ label: 'Hold the middle of the paper again', disabled: false });
+      reset?.run();
+      expect(d.releaseHeldFace, held).toHaveBeenCalledWith(FLAT);
+    }
+  });
+
+  it('arms the pick with Pick, and is drawn pressed while it waits', () => {
+    const d = heldDeps(MIDDLE);
+    const row = heldFace(sheetFor(FLAT, d));
+    row.action.run();
+    expect(d.holdStill).toHaveBeenCalledWith(FLAT);
+    expect(heldFace(sheetFor(FLAT, heldDeps(MIDDLE, { holdingStill: () => true }))).action.pressed).toBe(true);
+  });
+
+  it('says why no face can be picked, on Pick and on the reset', () => {
+    const cases: [HeldFaceRow, OristudioCpFoldedFigureEntry, string][] = [
+      [
+        { held: 'middle', canPick: false, reason: 'no-sheet', spot: null },
+        FLAT,
+        'Fold one sheet to pick the face that holds still',
+      ],
+      [{ held: 'middle', canPick: false, reason: 'not-ready', spot: null }, { ...FLAT, status: 'loading' }, 'Folding…'],
+      [
+        { held: 'middle', canPick: false, reason: 'not-ready', spot: null },
+        { ...FLAT, status: 'error', snapshot: null },
+        'Refold to change how this figure looks',
+      ],
+      [
+        { held: 'picked', canPick: false, reason: 'blocked', spot: { x: 1, y: 2 } },
+        FLAT,
+        'Made with a newer Ori Studio: its layer constraints can’t be changed here.',
+      ],
+      [{ held: 'own-face', canPick: false, reason: 'no-index', spot: null }, FLAT, 'Finding its sheet…'],
+    ];
+    for (const [row, figure, hint] of cases) {
+      const d = heldDeps(row);
+      const found = heldFace(sheetFor(figure, d));
+      expect(found.action, hint).toMatchObject({ disabled: true, hint });
+      if (row.held !== 'middle') expect(found.resetVerb, hint).toMatchObject({ disabled: true, hint });
+    }
+  });
 });

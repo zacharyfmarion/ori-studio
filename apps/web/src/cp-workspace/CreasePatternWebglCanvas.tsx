@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createReglRenderer } from './renderer/reglRenderer';
 import { CpRendererUnavailable, type CpRendererStatus } from './CpRendererUnavailable';
 import {
@@ -112,6 +112,14 @@ import { cpAuxLinesKey } from './folded/foldedAuxSource';
 import { useFoldedFlatAux } from './folded/useFoldedFlatAux';
 import { useFoldedFlatSpread, type FoldedSpreadCanvasView } from './folded/useFoldedFlatSpread';
 import { useFoldedFigureSpreadReachVersion } from './folded/foldedFigureSpreadReach';
+import {
+  clearHeldFacePickHover,
+  heldFacePickArmed,
+  heldFacePickClaimsAt,
+  hoverHeldFacePickAt,
+  pickHeldFaceAt,
+} from './held/heldFacePick';
+import { heldFacePickHover, subscribeHeldFacePickHover } from './held/heldFacePickHover';
 import { useObjectEdgePenWidth, useObjectPaperStyleOf } from './paper/objectPaperStyle';
 import { ptToDevicePx } from '../lib/paper/paperStyle';
 import type { CpContextMenuRequest } from './contextMenuTarget';
@@ -3161,6 +3169,9 @@ export function CreasePatternWebglCanvas({
     // Turning a focused 3D folded figure. The overlay has made its body inert,
     // so its presses arrive here instead of moving it.
     let orbiting = false;
+    // A press taken by the Hold still pick (`held/heldFacePick.ts`), which a
+    // release without a drag turns into the pick. No tool sees it.
+    let facePicking = false;
     // Whether the wheel gesture in flight is turning a focused folded figure,
     // and which gesture that answer was worked out for. See `onWheel`.
     let foldedWheelBurst: { id: number; claimed: boolean } | null = null;
@@ -3243,6 +3254,8 @@ export function CreasePatternWebglCanvas({
      * the decision, not the rollback.
      */
     const abortInFlightGesture = () => {
+      // A pick waits for its release, so taking the press back costs nothing; the pick stays armed.
+      facePicking = false;
       if (orbiting) {
         // Committed, not rolled back. The figure has been drawn turned on every
         // move and commit is the only thing that writes its camera to the store,
@@ -3398,6 +3411,12 @@ export function CreasePatternWebglCanvas({
         e.preventDefault();
         panning = true;
         setPanDragging(true);
+      } else if (e.button === 0 && heldFacePickArmed()) {
+        // The Hold still pick takes the primary press ahead of every tool, so
+        // no tool draws, selects or deselects through it; the release decides
+        // (`onPointerUp`). Below erase and pan, which are unclaimable by design.
+        e.preventDefault();
+        facePicking = true;
       } else if (orbitClaims) {
         // A focused 3D folded figure turns instead of anything else happening.
         // Above the tool branches because a tool must not draw through a figure
@@ -3546,6 +3565,11 @@ export function CreasePatternWebglCanvas({
             ? 'over'
             : 'none'
         );
+        // While the Hold still pick is armed, what a click takes is the face
+        // under the pointer, not a crease or a vertex: it is what lights up.
+        const facePickArmed = heldFacePickArmed();
+        if (facePickArmed) hoverHeldFacePickAt(clientToModel(e.clientX, e.clientY));
+        else clearHeldFacePickHover();
         // Only where a click would select what is under the cursor.
         //
         // That is *not* the same as "no tool armed": the canvas rests with Box
@@ -3556,7 +3580,7 @@ export function CreasePatternWebglCanvas({
         // no-tool fallback does. A draw tool has its own cursor and its own
         // hover preview, and a drag in flight has already committed to what it
         // is doing.
-        if (clickSelectsUnderCursor() && !movingSelection && !selecting) {
+        if (!facePickArmed && clickSelectsUnderCursor() && !movingSelection && !selecting) {
           probeCreaseHover(e.clientX, e.clientY);
         } else {
           clearCreaseHover();
@@ -3568,6 +3592,7 @@ export function CreasePatternWebglCanvas({
         // reads as actionable before the press that would otherwise silently do
         // nothing. Which glyph that becomes is the cursor's business.
         if (
+          !facePickArmed &&
           (liveRef.current.activeToolInputMode === 'drag-vertex' ||
             liveRef.current.activeToolInputMode === 'pick-vertex') &&
           !selecting
@@ -3593,6 +3618,9 @@ export function CreasePatternWebglCanvas({
       } else if (liveRef.current.panToolActive && !panning) {
         // Hand tool on but not dragging: suppress every tool hover preview, so
         // no ghost snap indicator trails the grab cursor.
+      } else if (facePicking || (!panning && heldFacePickArmed())) {
+        // The Hold still pick owns the pointer: no tool previews where a click
+        // would pick a face, and a drag after its press does nothing.
       } else if (
         liveRef.current.activeToolInputMode === 'lengthen' &&
         !panning
@@ -3696,6 +3724,16 @@ export function CreasePatternWebglCanvas({
         orbiting = false;
         setOrbitPointer(orbitClaimsPressAt(e.clientX, e.clientY) ? 'over' : 'none');
         liveRef.current.foldedOrbit?.commit();
+        if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        return;
+      }
+      if (facePicking) {
+        // Handled here for the reason the orbit is: the pick took the press in
+        // the first branches of pointerdown, so nothing else is in flight. A
+        // click picks the face under it; a drag or a cancel picks nothing, and
+        // the pick stays armed for the next click.
+        facePicking = false;
+        if (!cancelled && !moved) pickHeldFaceAt(clientToModel(e.clientX, e.clientY));
         if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         return;
       }
@@ -3944,6 +3982,7 @@ export function CreasePatternWebglCanvas({
       // bit-identical to before touch existed.
       if (isCoarsePointer(e.pointerType)) return;
       if (!orbiting) setOrbitPointer('none');
+      clearHeldFacePickHover();
       clearCreaseHover();
       parkDrawPreview();
       renderNow();
@@ -3977,6 +4016,8 @@ export function CreasePatternWebglCanvas({
      * one, and the gap would be a ring around every crease where the overlay
      * declines and the canvas picks nothing either.
      */
+    const facePickAt = (clientX: number, clientY: number) => () =>
+      heldFacePickClaimsAt(clientToModel(clientX, clientY));
     const detachSurfacePress = registerCpSurfacePress({
       pressClaim: (event) =>
         surfacePressClaim({
@@ -3984,6 +4025,7 @@ export function CreasePatternWebglCanvas({
           metaKey: event.metaKey,
           panToolActive: liveRef.current.panToolActive,
           hit: () => hitTest(event.clientX, event.clientY),
+          facePick: facePickAt(event.clientX, event.clientY),
         }),
       press: onPointerDown,
       /**
@@ -3993,11 +4035,13 @@ export function CreasePatternWebglCanvas({
        * so its own cursor is not an answer to anything.
        */
       hoverCursor: (point) => {
+        const facePick = facePickAt(point.clientX, point.clientY);
         const claim = surfacePressClaim({
           button: point.button,
           metaKey: point.metaKey,
           panToolActive: liveRef.current.panToolActive,
           hit: () => hitTest(point.clientX, point.clientY),
+          facePick,
         });
         if (!claim) return null;
         return (
@@ -4005,6 +4049,7 @@ export function CreasePatternWebglCanvas({
             panToolActive: liveRef.current.panToolActive,
             panModifierHeld: point.metaKey || isPanModifierHeld(),
             panDragging: false,
+            facePickable: claim === 'crease' && facePick(),
             // The claim already carries the hit test's answer, so a `'pan'`
             // verdict reaches this without one having run — which is the common
             // case while the modifier is held, once per probe frame.
@@ -4319,12 +4364,16 @@ export function CreasePatternWebglCanvas({
     setFoldedOrbitPointer('none');
   }, [focusedFigureId]);
 
+  // A face under the pointer while the Hold still pick is armed: the pick
+  // publishes it only when it changes, so this renders the canvas only then.
+  const facePickable = useSyncExternalStore(subscribeHeldFacePickHover, () => heldFacePickHover() !== null);
   const cursor = cpCanvasCursor({
     panToolActive,
     panModifierHeld,
     panDragging,
     foldedOrbitHovered: foldedOrbitPointer === 'over',
     foldedOrbitDragging: foldedOrbitPointer === 'turning',
+    facePickable,
     creaseHovered,
     // One probe, two tools, told apart here: Move Vertex refuses a pinned
     // vertex, so an already-pinned target under that tool is neither grabbable
