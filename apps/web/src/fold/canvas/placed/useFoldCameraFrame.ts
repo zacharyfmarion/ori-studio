@@ -4,6 +4,7 @@ import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import { foldFrameReach, foldMeshFrame, foldNextFrame, type FoldCameraFrame, type FoldHeldFrame } from './foldCameraFrame';
 import type { FoldPlacedMesh } from './foldPlacedMesh';
+import { isFrameMotionIdentity } from './foldPlacedViews';
 import { foldShownFrameMotion, foldShownKey, type FoldShownAt } from './foldShownFrames';
 
 /** The frame held, with the scene it was decided for. */
@@ -49,8 +50,11 @@ export function useFoldCameraFrame(input: {
   const settled = held !== null && held.scene === scene && held.sequence === sequence && held.homeKey === homeKey;
   if (settled) {
     // The scene drawn is the one decided for: a state shown with it — the step an answer was committed
-    // as, a flat state the pane keeps 3D — is the one the next state is one fold from.
-    if ((placedShown || flatShown) && foldShownKey(held.shown) !== foldShownKey(shown)) setHeld({ ...held, shown });
+    // as, a flat state the pane keeps 3D — is the one the next state is one fold from. Unless a re-base
+    // lies between them (D5): the frame's centre is a point of the frame it was taken in, so it goes.
+    if ((placedShown || flatShown) && foldShownKey(held.shown) !== foldShownKey(shown)) {
+      setHeld(isFrameMotionIdentity(foldShownFrameMotion(steps ?? [], rebaseOf, held.shown, shown)) ? { ...held, shown } : null);
+    }
     return held.frame;
   }
   // A scene kept while the next state's is on its way is no state's own: nothing is decided on it.

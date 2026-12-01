@@ -563,6 +563,28 @@ describe('useFoldPlacedPane', () => {
       expect(Math.hypot(jumped[0]! - first[0]!, jumped[1]! - first[1]!)).toBeGreaterThan(5);
     });
 
+    it('never carries the camera’s frame into another model frame, past a flat state the pane keeps 3D either', () => {
+      // s1's own re-base: its frame is not the sheet's, and a return to the sheet lands in the sheet's.
+      session.snapshot = { sequence: { steps: [{ id: 's1', parent: null, op: { ...book, angle: 90, on: [0.75, 0.5] } }] }, nodes: new Map([['s1', { rebase: REBASE }]]) };
+      const sceneAt = (centroid: Vec3, radius: number) => {
+        const render = { cell_points: [-200, 200, 0, 200, -200, 0] };
+        meshes.byRender.set(render, { mesh: { radius, center: [0, 0, 0] }, kind: 'material', kernel, centroid });
+        return { ...placedScene, spatial: { ...placedScene.spatial, render } } as unknown as FoldPlacedScene;
+      };
+      const back = (source: string): FoldReturnOp => ({ kind: 'unfold-to', target: null, source: { path: source, state: 'a', targetState: 'b' } });
+      const { result, rerender } = render({ view: { ...view('s1', '3d'), placedScene: sceneAt([-60, 0, 90], 270) }, flat: null });
+      expect(result.current!.layer!.mesh.radius).toBe(270);
+      // A preview back to the sheet, flat, the pane kept 3D: across s1's re-base.
+      rerender({ view: { ...view('s1', 'flat'), placed: true, shown: { cursor: 's1', preview: { op: back('p1'), rebase: null }, report: null } }, flat: flatPaper });
+      // Another preview back to the sheet, 3D: one fold from the last, in the same frame, but not in the first's.
+      rerender({
+        view: { ...view('s1', '3d'), placedScene: sceneAt([30, 0, 20], 240), shown: { cursor: 's1', preview: { op: back('p2'), rebase: null }, report: null } },
+        flat: null,
+      });
+      expect(result.current!.layer!.mesh.center).toEqual([0, 0, 0]);
+      expect(result.current!.layer!.mesh.radius).toBe(240);
+    });
+
     it('keeps for the sequence the turntable view a re-base is followed on to, once the camera has turned to it', () => {
       session.snapshot = { sequence: { steps: STEPS }, nodes: new Map([['s2', { rebase: REBASE }]]) };
       const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
