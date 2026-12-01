@@ -28,6 +28,7 @@ import type {
   FoldCollapseStep,
   FoldExported,
   FoldImportFingerprinted,
+  FoldImportHeldMove,
   FoldImportLanded,
   FoldImportLayerOpening,
   FoldImportLimits,
@@ -45,7 +46,7 @@ export interface FoldWasmIoEngine {
   import_search(importHandle: number, choice: Uint32Array, limits: unknown): unknown;
   import_pick(importHandle: number, choice: Uint32Array): unknown;
   import_layer_opening(importHandle: number, choice: Uint32Array): unknown;
-  import_pick_layer_order(importHandle: number, digest: string, relations: Uint32Array): unknown;
+  import_pick_layer_order(importHandle: number, digest: string, relations: Uint32Array, held: unknown): unknown;
   import_turn(importHandle: number, turnDeg: number): unknown;
   adjust_order_opening(state: number): unknown;
   adjust_order_pick(state: number, digest: string, relations: Uint32Array): unknown;
@@ -95,6 +96,24 @@ function requireHandles(name: string, handles: unknown): Uint32Array {
   return Uint32Array.from(handles, (handle: unknown, k) => requireHandle(`${name}[${k}]`, handle));
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** A moved Hold still pin as the engine takes it: a spot and a turn that are numbers, and a face from 1. */
+function requireHeldMove(held: FoldImportHeldMove): FoldImportHeldMove {
+  requireObject('held', held);
+  const { spot, turnDeg, startingFaceId } = held;
+  if (!Array.isArray(spot) || spot.length !== 2 || !spot.every(isFiniteNumber)) {
+    throw invalidInput('held.spot must be two numbers');
+  }
+  if (!isFiniteNumber(turnDeg)) throw invalidInput('held.turnDeg must be a number');
+  if (!Number.isInteger(startingFaceId) || startingFaceId < 1 || startingFaceId > MAX_INDEX) {
+    throw invalidInput(`held.startingFaceId must be a face (a whole number from 1), got ${String(startingFaceId)}`);
+  }
+  return { spot: [spot[0], spot[1]], turnDeg, startingFaceId };
+}
+
 export interface FoldEngineIoCalls {
   /**
    * Import CP: read the file with the CP kernel's loader, import it against
@@ -124,12 +143,16 @@ export interface FoldEngineIoCalls {
   /**
    * Land the order the Layer order dialog's Apply chose: `relations`, flat
    * `[upper, lower, …]` over the faces of the opening whose source has
-   * `digest`, as a step: its state, fingerprint and op.
+   * `digest`, as a step: its state, fingerprint and op. With `held`, the
+   * dialog's Hold still pin moved: the import lands holding the face it
+   * picked, turned to its turn, in this one call (no `importTurn` first),
+   * and the step keeps the spot (`FoldCpJumpOp.heldAt`).
    */
   importPickLayerOrder(
     importHandle: number,
     digest: string,
-    relations: Uint32Array
+    relations: Uint32Array,
+    held?: FoldImportHeldMove
   ): FoldEngineOutcome<FoldImportFingerprinted>;
   /**
    * Turn an import opened onto the Layer order dialog so Fold shows it
@@ -217,12 +240,13 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
       ) as FoldEngineOutcome<FoldImportLayerOpening>;
     },
 
-    importPickLayerOrder(importHandle, digest, relations) {
+    importPickLayerOrder(importHandle, digest, relations, held) {
       if (typeof digest !== 'string') throw invalidInput('digest must be a string');
       if (Object.prototype.toString.call(relations) !== '[object Uint32Array]') {
         throw invalidInput('relations must be a Uint32Array');
       }
-      const landed = engine.import_pick_layer_order(requireHandle('import', importHandle), digest, relations);
+      const moved = held === undefined ? undefined : requireHeldMove(held);
+      const landed = engine.import_pick_layer_order(requireHandle('import', importHandle), digest, relations, moved);
       return fingerprinted(landed as FoldEngineOutcome<FoldImportLanded>);
     },
 
