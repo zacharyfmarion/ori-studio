@@ -68,6 +68,8 @@ export function LayerOrderDialog({ opening }: { opening: LayerOrderDialogOpening
           view={dialog.view}
           marks={dialog.marks}
           stacks={dialog.stacks}
+          hold={dialog.hold}
+          held={dialog.held}
           {...dialog.events}
           onUnlettered={dialog.onUnlettered}
         />
