@@ -25,7 +25,7 @@ import {
 import type { FoldRigidMotion, FoldSpatialFoldReport } from '../engine/foldEngineSpatialWire';
 import { foldPathHoldsAngle, foldShowsPlaced } from './placed/foldShownPlaced';
 import type { FoldStateCall } from '../session/foldSession';
-import type { FoldSessionNode } from '../session/foldSessionState';
+import { sameFoldState, type FoldSessionNode } from '../session/foldSessionState';
 import { FOLD_SCENE_QUERY, foldLandmarksQuery } from '../session/foldStateQueries';
 import { useFoldStateQuery, useFoldCursor, useFoldSessionState } from '../session/useFoldSession';
 import { type FoldMarkPoint, type FoldPickIndex } from './foldPicking';
@@ -163,7 +163,15 @@ export function useFoldStateView(): FoldStateView {
   const tool = useFoldTools((state) => state.tool);
   const pending = useFoldSessionState((s) => s.pending);
   const showsLanding = isSequenceTool(tool) || tool === 'collapse';
-  const returned = showsLanding && pending.status === 'landed' && pending.request.op.kind === tool ? pending : null;
+  const landedReturn = showsLanding && pending.status === 'landed' && pending.request.op.kind === tool ? pending : null;
+  // While the tool's next preview is on its way from the same step, the one it last landed stays on show: the pane
+  // does not turn to the step on screen and back (3D, then flat again) between two flat targets. Only from one
+  // preview to the next: once the tool lets go, or a preview is refused, nothing is kept.
+  const nextReturn = showsLanding && pending.status === 'working' && pending.request.op.kind === tool ? pending : null;
+  const [lastReturn, setLastReturn] = useState(landedReturn);
+  if (landedReturn && landedReturn !== lastReturn) setLastReturn(landedReturn);
+  else if (!landedReturn && !nextReturn && lastReturn) setLastReturn(null);
+  const returned = landedReturn ?? (nextReturn && lastReturn && sameFoldState(lastReturn.parent, nextReturn.parent) ? lastReturn : null);
   const marks = useMemo(() => foldMarksAt(sequence, cursorId), [sequence, cursorId]);
   const candidatePoints = useMemo(() => foldMarkPoints(marks), [marks]);
   // View-only sequence edits recreate the marks array. Picking is keyed by
