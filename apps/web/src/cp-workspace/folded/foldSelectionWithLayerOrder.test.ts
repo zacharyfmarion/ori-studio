@@ -12,6 +12,7 @@ import type {
 import type { LayerOrderDialogOutcome } from '../../layer-order/dialog/layerOrderDialogGateway';
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
 import { FOLD_MAGNITUDE_FULL } from '../../lib/foldAngle';
+import type { Point } from '../../lib/geometry';
 
 /**
  * "Fold with layer order…" (row H5) over the store, with the kernel's figure
@@ -47,7 +48,12 @@ const kernel = vi.hoisted(() => ({
   /** Holds the next fold's answer until opened, to press again meanwhile. */
   gate: null as Promise<void> | null,
   checks: 0,
+  /** The spots a source was held again by (the Hold still pin's), in order. */
+  heldBy: [] as Array<Point | null>,
 }));
+
+/** The face a source is held again by, whatever the spot: across the paper from face 1. */
+const HELD_FACE = 2;
 
 /** The dialog's door: its answer is each test's to give. */
 const dialog = vi.hoisted(() => ({
@@ -56,7 +62,7 @@ const dialog = vi.hoisted(() => ({
     Promise.resolve({ kind: 'cancelled' }),
 }));
 
-const analytics = vi.hoisted(() => ({ track: vi.fn() }));
+const analytics = vi.hoisted(() => ({ track: vi.fn(), held: vi.fn() }));
 
 const DIGEST = '0123456789abcdef';
 
@@ -69,6 +75,22 @@ vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) 
       arena.live.delete(handle);
     },
     getOristudioCpSelectionFoldSource: async (): Promise<OristudioCpFoldSource> => source(),
+    // Every fold holds face 1, the face under the middle of these creases, or under a sheet's spot.
+    getOristudioCpStartingFaceAt: async (_lines: number[], spot?: Point | null) => ({
+      starting_face_id: 1,
+      point: spot ?? { x: 50, y: 50 },
+      found: spot ? 'spot' : 'middle',
+      ring: [],
+    }),
+    // A source held again by the face under `spot` (the pin's): its creases from that face, with their digest.
+    holdOristudioCpFoldSourceAt: async (from: OristudioCpFoldSource, spot?: Point | null) => {
+      kernel.heldBy.push(spot ?? null);
+      return {
+        source: { ...from, starting_face_id: HELD_FACE, digest: DIGEST },
+        held: { starting_face_id: HELD_FACE, point: spot ?? { x: 50, y: 50 }, found: 'spot', ring: [] },
+        other_side: true,
+      };
+    },
     // A plain fold, for the one test that compares with it.
     foldOristudioCpDocument: async () => ({
       handle: arena.take(),
@@ -144,7 +166,7 @@ vi.mock('../sheets/cpSheetIndex', async (importOriginal) => ({
 
 vi.mock('../../analytics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../analytics')>();
-  return { ...actual, track: analytics.track };
+  return { ...actual, track: analytics.track, trackHeldFaceChanged: analytics.held };
 });
 
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
@@ -168,6 +190,8 @@ import {
   RIGHT_LINE_IDS,
   twoSquaresIndex,
 } from '../../diagram/capture/capture.fixtures';
+import { heldPointOfSheet, heldSpotFor, withHeldSpot } from '../held/heldSpots';
+import { foldedSheetCreases } from '../regions/layerOrderRegion';
 
 const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction;
 
@@ -304,19 +328,23 @@ beforeEach(async () => {
   kernel.next.length = 0;
   kernel.gate = null;
   kernel.checks = 0;
+  kernel.heldBy.length = 0;
   dialog.requests.length = 0;
   dialog.answer = async () => ({ kind: 'cancelled' });
   sheets.index = null;
   toasts.message.mockReset();
   toasts.error.mockReset();
   analytics.track.mockReset();
+  analytics.held.mockReset();
   useSettingsStore.setState({ foldWarningEnabled: true });
   useWorkspaceStore.setState({
     activePanelId: 'crease-pattern',
     oristudioCpDocument: cpState(),
     oristudioCpRevision: 0,
+    oristudioCpCamera: null,
     oristudioCpFoldedFigures: [],
     oristudioCpActiveFoldedFigureId: null,
+    oristudioCpHeldSpots: [],
     oristudioCpHistoryPast: [],
     oristudioCpHistoryFuture: [],
     oristudioCpError: null,
@@ -826,5 +854,151 @@ describe('the crease pattern the dialog shows, on a canvas of two', () => {
     useWorkspaceStore.setState({ oristudioCpFoldedFigures: [figure] });
     await openFoldedFigureLayerOrder(figure.id, t);
     expect(dialog.requests[0]!.region).toEqual(LEFT);
+  });
+});
+
+/**
+ * The Hold still pin on both Edit hosts (`implementation-plans/hold-still-face.md`,
+ * build decision 8), on the canvas of two squares turned 30°: offered for a
+ * fold of one square, held where that fold is held, resting at the canvas's
+ * turn (Rotation 0°, D5). An Apply after the pin moved lands through the
+ * store as the host's one entry: the fold held again by the face picked, the
+ * order on screen turned over with it (D6), the square taking the spot, and
+ * `held face changed` said once, by the store alone.
+ */
+describe('the Hold still pin, on a canvas of two', () => {
+  const twoSquares = () => cpDocument().crease_pattern.line_segments;
+  /** A spot inside the left square. */
+  const SPOT = { x: 30, y: 40 };
+
+  beforeEach(() => {
+    useWorkspaceStore.setState({
+      oristudioCpDocument: cpState(twoSquares()),
+      oristudioCpCamera: { centerX: 0, centerY: 0, zoom: 1, rotation: Math.PI / 6 },
+    });
+    sheets.index = twoSquaresIndex();
+  });
+
+  const document = () => state().oristudioCpDocument!.document;
+  const leftSquare = () => foldedSheetCreases(document(), sheets.index, LEFT_LINE_IDS)!;
+  /** The spot the left square holds, as the store keeps it now. */
+  const leftSpot = () => heldPointOfSheet(document(), sheets.index!, leftSquare().sheet.id, state().oristudioCpHeldSpots);
+  /** The left square holds `spot`, as a pick in Edit leaves it. */
+  const pickOnLeft = (spot: Point) =>
+    useWorkspaceStore.setState({
+      oristudioCpHeldSpots: withHeldSpot(document(), sheets.index!, [], leftSquare().sheet.id, heldSpotFor(leftSquare(), spot)),
+    });
+
+  /** Apply after the pin moved the hold to the face under `SPOT`, across the paper, and Rotate turned it right once since. */
+  function appliesHeldThenTurned() {
+    dialog.answer = async (request) => ({
+      kind: 'applied',
+      applied: { record: twoConstraintRecord(), relations: Uint32Array.of(0, 1), source: request.source },
+      turnDeg: request.held!.restTurnDeg + 15,
+      held: { spot: SPOT, startingFaceId: HELD_FACE, sideChanged: true, relations: Uint32Array.of(0, 1) },
+    });
+  }
+
+  describe('Fold with layer order…', () => {
+    it('on one square, offers the pin held where its fold is held, resting at the canvas’s turn', async () => {
+      await foldSelectionWithLayerOrder(LEFT_LINE_IDS, t);
+      expect(dialog.requests[0]!.held).toEqual({ spot: null, restTurnDeg: 30 });
+      // The square holds a picked spot: so does the fold the dialog opens on, and the pin.
+      pickOnLeft(SPOT);
+      await foldSelectionWithLayerOrder(LEFT_LINE_IDS, t);
+      expect(dialog.requests[1]!.held).toEqual({ spot: SPOT, restTurnDeg: 30 });
+    });
+
+    it('across both squares, or with no sheets yet, offers none', async () => {
+      await foldSelectionWithLayerOrder([...LEFT_FOLD_LINE_IDS, ...RIGHT_LINE_IDS], t);
+      sheets.index = null;
+      await foldSelectionWithLayerOrder(LEFT_LINE_IDS, t);
+      expect(dialog.requests).toHaveLength(2);
+      for (const request of dialog.requests) expect(request).not.toHaveProperty('held');
+    });
+
+    it('an Apply after the pin moved folds the figure from the face picked, as one entry with the square’s spot', async () => {
+      appliesHeldThenTurned();
+
+      await expect(foldSelectionWithLayerOrder(LEFT_LINE_IDS, t)).resolves.toBe('applied');
+      // The dialog's fold, then the figure's: its source held by the face under the spot, the order turned over with it.
+      expect(kernel.heldBy).toEqual([SPOT]);
+      expect(kernel.folds).toEqual([[], [1, 0]]);
+      const [made] = figures();
+      expect(made).toMatchObject({ startingFaceId: HELD_FACE, heldAt: SPOT, layerOrder: { kind: 'record' } });
+      // Its pose started over at Rotation 0°, then a step clockwise, as Rotate turned it.
+      expect(made!.placement.rotation).toBeCloseTo(Math.PI / 12, 12);
+      expect(leftSpot()).toEqual(SPOT);
+      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual(['Fold model']);
+      expect(analytics.held.mock.calls).toEqual([[{ via: 'dialog_edit_pattern', side_changed: true }]]);
+      expectEachFoldHeldOnce();
+
+      // One undo takes the figure and the spot away together.
+      await state().undo();
+      expect(figures()).toEqual([]);
+      expect(leftSpot()).toBeNull();
+    });
+  });
+
+  describe('Layer order… on a figure', () => {
+    /** A figure of the left square, turned a radian, its fold live, the live list holding it. */
+    function seedLeftFigure(): OristudioCpFoldedFigureEntry {
+      const handle = arena.take();
+      retainFoldedFigureHandle(handle);
+      const figure: OristudioCpFoldedFigureEntry = {
+        id: 'generated-1',
+        title: 'Folded model 1',
+        handle,
+        sourceKind: 'generated-from-current-cp',
+        sourceCpRevision: 0,
+        startingFaceId: 1,
+        displayStyle: 'Paper5',
+        status: 'ready',
+        placement: { ...IDENTITY_FOLDED_PLACEMENT, rotation: 1 },
+        snapshot: snapshot({ outcome: 'Solved', given: false }),
+        renderSnapshot: renderSnapshot(),
+        sourceBounds: { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+        sourceFingerprint: null,
+        sourceLineIds: LEFT_LINE_IDS,
+        error: null,
+      };
+      useWorkspaceStore.setState({ oristudioCpFoldedFigures: [figure] });
+      return figure;
+    }
+
+    it('offers the pin held by its square’s spot, resting at the canvas’s turn; with no sheets yet, none', async () => {
+      const figure = seedLeftFigure();
+      await openFoldedFigureLayerOrder(figure.id, t);
+      // Saved before held faces, on a square never picked: held by no spot.
+      expect(dialog.requests[0]!.held).toEqual({ spot: null, restTurnDeg: 30 });
+      pickOnLeft(SPOT);
+      await openFoldedFigureLayerOrder(figure.id, t);
+      expect(dialog.requests[1]!.held).toEqual({ spot: SPOT, restTurnDeg: 30 });
+      // No sheet index: its Held face row cannot pick.
+      sheets.index = null;
+      await openFoldedFigureLayerOrder(figure.id, t);
+      expect(dialog.requests[2]).not.toHaveProperty('held');
+    });
+
+    it('an Apply after the pin moved lands the figure held by the face picked, in the one “Set layer order” entry', async () => {
+      const figure = seedLeftFigure();
+      appliesHeldThenTurned();
+
+      await expect(openFoldedFigureLayerOrder(figure.id, t)).resolves.toBe('applied');
+      expect(kernel.heldBy).toEqual([SPOT]);
+      expect(kernel.folds).toEqual([[1, 0]]);
+      const [landed] = figures();
+      expect(landed).toMatchObject({ id: figure.id, startingFaceId: HELD_FACE, heldAt: SPOT, layerOrder: { kind: 'record' } });
+      // From a radian before, its pose started over at Rotation 0°, then a step clockwise.
+      expect(landed!.placement.rotation).toBeCloseTo(Math.PI / 12, 12);
+      expect(leftSpot()).toEqual(SPOT);
+      expect(state().oristudioCpHistoryPast.map((entry) => entry.label)).toEqual(['Set layer order']);
+      expect(analytics.held.mock.calls).toEqual([[{ via: 'dialog_edit_figure', side_changed: true }]]);
+      expectEachFoldHeldOnce();
+
+      await state().undo();
+      expect(figures()[0]).toMatchObject({ handle: figure.handle, startingFaceId: 1, placement: { rotation: 1 } });
+      expect(leftSpot()).toBeNull();
+    });
   });
 });

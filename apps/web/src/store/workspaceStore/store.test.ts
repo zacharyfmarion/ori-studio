@@ -11907,6 +11907,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
             ],
             auxSegments: [],
           },
+          // The Hold still pin: held by no saved spot (a figure from before held faces), and once
+          // held anew, at Rotation 0°, so at the canvas's own turn.
+          held: { spot: null, restTurnDeg: 45 },
         });
         expect(oristudioCpMocks.foldOristudioCpWithOrder, kind).not.toHaveBeenCalled();
         expect(figureNow(), kind).toMatchObject({ handle: 3, renderSnapshot: figure.renderSnapshot });
