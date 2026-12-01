@@ -246,11 +246,12 @@ describe('the Hold still pin', () => {
 
     it('after a pick, writes even with no constraint changed, handing on the face and the turn in its fold’s terms (decision 8)', () => {
       const held = dispatch(armed(withPin().state), { type: 'face_picked', face: 1, origin: 'pattern' }).state;
-      expect(heldMoveOf(held)).toEqual({ face: 1, spot: spot(1), sideChanged: true });
+      const move = { face: 1, spot: spot(1), sideChanged: true, turnDeg: 30 };
+      expect(heldMoveOf(held)).toEqual(move);
       const effects = applied(held);
       expect(lastOf(effects, 'apply')).toEqual({
         type: 'apply',
-        result: { kind: 'changed', constraints: [], keepCarried: [], held: { face: 1, spot: spot(1), sideChanged: true } },
+        result: { kind: 'changed', constraints: [], keepCarried: [], held: move },
         turnDeg: 30,
       });
       expect(lastOf(effects, 'track').fact).toMatchObject({
@@ -263,6 +264,7 @@ describe('the Hold still pin', () => {
       const held = dispatch(armed(withPin().state), { type: 'face_picked', face: 1, origin: 'pattern' }).state;
       const right = dispatch(held, { type: 'turned', direction: 'right' }).state;
       expect(lastOf(applied(right), 'apply').turnDeg).toBe(45);
+      expect(lastOf(applied(right), 'apply').result).toMatchObject({ held: { turnDeg: 45 } });
       const left = play(held, { type: 'turned', direction: 'left' }, { type: 'turned', direction: 'left' }).state;
       expect(lastOf(applied(left), 'apply').turnDeg).toBe(0);
       expect(lastOf(applied(left), 'track').fact).toMatchObject({ properties: { rotated: true } });

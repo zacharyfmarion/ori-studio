@@ -491,13 +491,16 @@ export interface LayerOrderDialogState {
 
 /**
  * The face the pin moved the hold to, as Apply hands it on: the face, the
- * spot inside it that holds it, and whether it lies on the other side of the
- * paper from the face the session's fold holds.
+ * spot inside it that holds it, whether it lies on the other side of the
+ * paper from the face the session's fold holds, and the view's turn in the
+ * terms of a fold from it.
  */
 export interface LayerHeldMove {
   readonly face: LayerFace;
   readonly spot: LayerSpot;
   readonly sideChanged: boolean;
+  /** Clockwise on screen from the new fold's front, in [0, 360): the host's rest turn right after a pick (D5). */
+  readonly turnDeg: number;
 }
 
 /** What Apply hands the hook: nothing to write (D16), or the session's order with these rows. */

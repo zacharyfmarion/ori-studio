@@ -44,12 +44,13 @@ import type { LayerOrderApplied, LayerOrderHeldAnswer, LayerOrderRequest } from 
  */
 export type LayerOrderDialogOutcome =
   /** Apply, with something to write. */
+  | { readonly kind: 'applied'; readonly applied: LayerOrderApplied; readonly turnDeg?: number; readonly held?: undefined }
+  /** Apply after the Hold still pin moved the hold: the face it moved it to, and the turn in a fold from that face. */
   | {
       readonly kind: 'applied';
       readonly applied: LayerOrderApplied;
-      readonly turnDeg?: number;
-      /** The face the pin moved the hold to; left out when it held the one the request gave. */
-      readonly held?: LayerOrderHeldAnswer;
+      readonly turnDeg: number;
+      readonly held: LayerOrderHeldAnswer;
     }
   /** Apply that changed no order: the host writes no layer order (D16), only the turn when there is one. */
   | { readonly kind: 'unchanged'; readonly turnDeg?: number }

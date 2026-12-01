@@ -87,8 +87,18 @@ export function useLayerOrderSettle(opening: LayerOrderDialogOpening, session: L
         setApplyRefusal(answer.refusal);
         return 'refused';
       }
-      const held = result.held ? { held: layerOrderHeldAnswer(result.held, answer.applied.relations) } : {};
-      settleLayerOrderDialog(id, { kind: 'applied', applied: answer.applied, ...turn, ...held });
+      const { held } = result;
+      settleLayerOrderDialog(
+        id,
+        held
+          ? {
+              kind: 'applied',
+              applied: answer.applied,
+              turnDeg: held.turnDeg,
+              held: layerOrderHeldAnswer(held, answer.applied.relations),
+            }
+          : { kind: 'applied', applied: answer.applied, ...turn }
+      );
       return 'applied';
     },
     [applying, id, save, status]

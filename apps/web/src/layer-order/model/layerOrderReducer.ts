@@ -79,16 +79,7 @@ import {
   undoTarget,
   type LayerHistoryMove,
 } from './layerOrderHistory';
-import {
-  armedHold,
-  heldMoveOf,
-  heldTurnDeg,
-  heldViewOf,
-  holdPoseOf,
-  previewedHold,
-  sameHeld,
-  sameTurn,
-} from './layerOrderHold';
+import { armedHold, heldMoveOf, heldViewOf, holdPoseOf, previewedHold, sameHeld, sameTurn } from './layerOrderHold';
 import { rowGroupByKey, rowGroupsOf, rowParts, withoutRow, type LayerRowKey } from './layerOrderRowGroups';
 import {
   EMPTY_SENTENCE,
@@ -1483,7 +1474,7 @@ function apply(state: LayerOrderDialogState, at: number, effects: LayerOrderEffe
   effects.push({
     type: 'apply',
     result: unchanged ? { kind: 'no_change' } : { kind: 'changed', constraints, keepCarried, held },
-    turnDeg: held ? heldTurnDeg(state) : appliedTurn(state),
+    turnDeg: held ? held.turnDeg : appliedTurn(state),
   });
   effects.push({ type: 'track', fact: closedFact(state, unchanged ? 'unchanged' : 'applied', at) });
   return { ...state, phase: { kind: 'closed', outcome: 'applied' } };
@@ -1517,10 +1508,8 @@ function closedFact(
  */
 function rotatedAtClose(state: LayerOrderDialogState): boolean {
   const { hold } = state;
-  if (hold && heldMoveOf(state)) {
-    const turn = heldTurnDeg(state);
-    return turn !== null && !sameTurn(turn, hold.restTurnDeg);
-  }
+  const held = heldMoveOf(state);
+  if (hold && held) return !sameTurn(held.turnDeg, hold.restTurnDeg);
   return appliedTurn(state) !== null;
 }
 

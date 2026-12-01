@@ -170,13 +170,15 @@ export function previewedHold(state: LayerOrderDialogState, face: LayerFace | nu
 /**
  * What Apply hands on: the face the pin moved the hold to, when it is
  * another than the one the dialog opened holding, with the spot that holds
- * it and whether it lies on the other side of the paper from the face the
- * session's fold holds. Null otherwise, Apply's answer then as without a pin.
+ * it, whether it lies on the other side of the paper from the face the
+ * session's fold holds, and the view's turn in a fold from it
+ * (`heldTurnDeg`). Null otherwise, Apply's answer then as without a pin.
  */
 export function heldMoveOf(state: LayerOrderDialogState): LayerHeldMove | null {
   const { hold } = state;
   if (!hold || sameHeld(hold.held, hold.opened) || hold.held.spot === null) return null;
   const pose = holdPoseOf(state, hold.held.face);
-  if (!pose) return null;
-  return { face: hold.held.face, spot: hold.held.spot, sideChanged: pose.side === 'back' };
+  const turnDeg = heldTurnDeg(state);
+  if (!pose || turnDeg === null) return null;
+  return { face: hold.held.face, spot: hold.held.spot, sideChanged: pose.side === 'back', turnDeg };
 }
