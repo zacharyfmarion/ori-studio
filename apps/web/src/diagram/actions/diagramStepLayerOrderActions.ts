@@ -61,7 +61,7 @@ export interface DiagramStepLayerOrderDeps {
 }
 
 /** Why the dialog cannot open on the step, or nothing when it can. */
-function blocker(state: DiagramStepLayerOrderState, t: TFunction): string | undefined {
+function blocker(state: Pick<DiagramStepLayerOrderState, 'render' | 'readOnly' | 'seeThrough'>, t: TFunction): string | undefined {
   if (state.readOnly) {
     return t('panels:diagram.actions.readOnlyHint', 'This diagram was made with a newer Ori Studio and opens read-only');
   }
@@ -72,6 +72,31 @@ function blocker(state: DiagramStepLayerOrderState, t: TFunction): string | unde
   return undefined;
 }
 
+/** How a way into the dialog is held: refused with why, or waiting for a capture; neither when it can open. */
+export interface DiagramStepLayerOrderGate {
+  disabled: boolean;
+  /** A capture is running: it does nothing until that lands, but keeps the focus a press gave it. */
+  waiting: boolean;
+  /** Why it cannot open, or that it waits; none when it can. */
+  hint?: string;
+}
+
+/**
+ * Whether the dialog can open on the step now, for every way into it: the
+ * Layer order row's Edit…, the flag's Review…, Pose's Edit order… and the
+ * Held face row's Pick, which opens it with the Hold still pin pressed.
+ */
+export function diagramStepLayerOrderGate(
+  state: Pick<DiagramStepLayerOrderState, 'render' | 'readOnly' | 'busy' | 'seeThrough'>,
+  t: TFunction
+): DiagramStepLayerOrderGate {
+  const held = blocker(state, t);
+  const disabled = held !== undefined;
+  const waiting = !disabled && state.busy;
+  const hint = held ?? (waiting ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured') : undefined);
+  return { disabled, waiting, ...(hint !== undefined ? { hint } : {}) };
+}
+
 function entry(
   state: DiagramStepLayerOrderState,
   deps: DiagramStepLayerOrderDeps,
@@ -79,15 +104,13 @@ function entry(
   label: string,
   name: string
 ): DiagramStepLayerOrderEntry {
-  const held = blocker(state, deps.t);
-  const disabled = held !== undefined;
-  const waiting = !disabled && state.busy;
+  const { disabled, waiting, hint } = diagramStepLayerOrderGate(state, deps.t);
   return {
     label,
     name,
     disabled,
     waiting,
-    hint: held ?? (waiting ? deps.t('panels:diagram.actions.capturingHint', 'Its picture is being captured') : undefined),
+    hint,
     run: () => {
       if (!disabled && !waiting) deps.open(via);
     },

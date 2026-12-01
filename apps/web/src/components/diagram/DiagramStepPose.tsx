@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DiagramPoseAction } from '../../diagram/actions/diagramPoseActions';
 import type { DiagramLinkedPoseAction } from '../../diagram/actions/diagramLinkedPoseActions';
+import type { DiagramStepHeldFaceRow } from '../../diagram/actions/diagramStepHeldFaceActions';
 import type { DiagramStepLayerOrderRow } from '../../diagram/actions/diagramStepLayerOrderActions';
 import { useOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
@@ -13,6 +14,7 @@ import { useReferencesStepWays } from '../../diagram/references/useReferencesSte
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { LayerOrderReadoutReserved, LayerOrderRow } from '../paper/LayerOrderRow';
 import { LayerSpreadRows } from '../paper/LayerSpreadRows';
+import { DiagramAnchorRow } from './DiagramAnchorRow';
 import { DiagramWayRow } from './DiagramWayChooser';
 import type { ControlVerb } from '../../lib/controlVerb';
 import { FieldRow, NumberRow, SegmentedRow } from '../ui/fieldRows';
@@ -35,7 +37,8 @@ interface SideChoice {
  *   or Back.
  * - **A linked pattern:** for a crease pattern or a flat fold, its turn as a
  *   field (D5's angle field); a fold's side, Front or Back; a flat fold's
- *   layer order and its spread layers (Phase 13): on or off, and while on,
+ *   held face (`implementation-plans/hold-still-face.md`, P6), its layer
+ *   order and its spread layers (Phase 13): on or off, and while on,
  *   by depth or affine and how. Its verbs are the open step's own pose controller's
  *   (`useOpenLinkedPose`): one capture session per step, whichever surface
  *   asks. How it is shown is Show as, at the top of the pane (D19).
@@ -50,12 +53,13 @@ interface SideChoice {
  * `main` gives the main rows alone, for a section of the caller's — the Pages
  * view's Layers inspector (Zach, 2026-10-19): a References step's way and
  * side, and a linked pattern's turn and side; not an upload's facts, nor a
- * flat fold's layer order and spread, which are Pose's.
+ * flat fold's held face, layer order and spread, which are Pose's.
  */
 export function DiagramStepPose({
   step,
   actions,
   layerOrder = null,
+  heldFace = null,
   main = false,
 }: {
   step: DiagramStep;
@@ -63,6 +67,8 @@ export function DiagramStepPose({
   actions: readonly DiagramPoseAction[];
   /** A folded linked step's way into the Layer order dialog, and its note (`useDiagramStepLayerOrder`). */
   layerOrder?: DiagramStepLayerOrderRow | null;
+  /** A flat linked step's held face: Auto or Picked, Pick and Reset (`useDiagramStepHeldFace`). */
+  heldFace?: DiagramStepHeldFaceRow | null;
   main?: boolean;
 }) {
   const { t } = useTranslation();
@@ -167,6 +173,17 @@ export function DiagramStepPose({
         <RotationRow turn={turn} disabled={turnHeld || waiting} onCommit={linkedPose.rotateTo} />
       )}
       {side !== null && !perspective && sideRow({ side, turnOver })}
+      {render.mode === 'folded-flat' && heldFace && !main && (
+        // The face its fold holds still: the same as Edit's, or one picked for this step alone (P6).
+        <DiagramAnchorRow
+          label={t('panels:diagram.pose.heldFace', 'Held face')}
+          picked={heldFace.picked}
+          actions={heldFace.actions}
+          editable={heldFace.editable}
+          autoHint={t('panels:diagram.pose.heldFaceAutoHint', 'Holds the same face as Edit')}
+          pickedHint={t('panels:diagram.pose.heldFacePickedHint', 'Holds a face picked for this step')}
+        />
+      )}
       {(render.mode === 'folded-flat' || (render.mode === 'folded-3d' && layerOrder)) && !main && (
         // Any layer order found, back or on (D23), as Pose's own pager has them; then the
         // Layer order dialog, always there so the pager never moves (H7, D13): the row the
