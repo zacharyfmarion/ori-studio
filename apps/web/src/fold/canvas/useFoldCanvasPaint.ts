@@ -129,7 +129,7 @@ export function useFoldCanvasPaint(
   view: FoldStateView,
   preview: FoldToolPreview,
   display: FoldPaneDisplay,
-  hoveredFlap: number | null,
+  hoveredFaces: readonly number[],
   inks: FoldCanvasInks | null,
   spread: LayerSpreadOptions | null = null,
   pending: FoldPendingCreases | null = null,
@@ -172,7 +172,7 @@ export function useFoldCanvasPaint(
     }),
     [scene, preview, inks]
   );
-  const { analysis, refused, section } = preview;
+  const { analysis, refused } = preview;
   // While the reverse fold's opening is being chosen — or a crimp's at its
   // first line — the way it opens is lit instead: its blocks over the paper,
   // the upper block lit again.
@@ -201,7 +201,7 @@ export function useFoldCanvasPaint(
         }
       : {
           faces: analysis.moving,
-          hovered: hoveredFlap === null ? [] : (section?.flaps[hoveredFlap]?.faces ?? []),
+          hovered: hoveredFaces,
         };
     const moving = foldMovingTint(
       index,
@@ -213,7 +213,7 @@ export function useFoldCanvasPaint(
       inks.accent
     );
     return joinFills(targets, moving);
-  }, [index, inks, analysis, refused, section, hoveredFlap, opening, tuck, swivel]);
+  }, [index, inks, analysis, refused, hoveredFaces, opening, tuck, swivel]);
   const { foldedBounds, formBounds } = useMemo(() => {
     const form = scene
       ? boundsOf(scene.subfaces.flatMap((cell) => cell.polygon.map((p) => ({ x: p.x + offset.x, y: p.y + offset.y }))))

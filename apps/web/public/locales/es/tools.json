@@ -148,13 +148,24 @@
     "settingCountOther_many": "{{count}} ajustes",
     "settingCountOther_other": "{{count}} ajustes",
     "solveAngles": {
+      "add": "Añadir un pliegue y ajustar otro",
       "againstHint": "Esto pliega un pliegue en sentido contrario a la dirección recordada para él: aplicarlo la sustituye.",
+      "changes": "Existente {{before}} → {{after}} · Nuevo {{added}}",
       "creaseNotInFan": "Elige tres pliegues distintos que coincidan en el mismo vértice.",
+      "crossing": "El papel plegado se atraviesa a sí mismo en este vértice.",
       "current": "Esto es lo que el vértice ya hace: avanza para ver la alternativa.",
       "family": "Estos tres pliegues dejan un grado de libertad, así que esta es una de infinitas respuestas: elige otro tercer pliegue para obtener una definida.",
+      "free": "Hay varios ángulos posibles. Fija el ángulo del pliegue existente y usa «Línea plegable».",
+      "incident": "Selecciona un vértice y después un pliegue que termine en él.",
       "leavesUndecided": "Esta respuesta no pliega uno de los pliegues en absoluto, así que queda sin decidir: avanza para ver una respuesta que decida los tres.",
+      "mode": "Modo de resolución",
+      "needsFlat": "El pliegue seleccionado debe quedar plano. Asígnale primero una dirección y un ángulo de 0°.",
+      "noRay": "Ningún pliegue nuevo cierra este vértice ajustando el pliegue elegido. Elige otro pliegue para ajustar.",
+      "noStop": "El pliegue nuevo no encuentra un borde ni un pliegue donde terminar.",
       "notEnoughCreases": "Aquí coinciden menos de tres pliegues, así que no hay tres ángulos que resolver.",
+      "three": "Tres pliegues existentes",
       "title": "Ángulos de plegado",
+      "undecided": "Sin decidir",
       "unreachable": "Estos tres pliegues no pueden cerrar este vértice con ningún ángulo: prueba con otros tres."
     },
     "square": "Cuadrado",
@@ -678,6 +689,14 @@
         "neither": "Aquí no cabe ningún tipo de pliegue invertido: ninguna forma de apilar las capas deja girar la punta. Mueve la línea o invierte otras solapas.",
         "text": "Ninguna forma de apilar las capas deja que la punta gire hacia este lado aquí. Puede que el otro tipo de pliegue invertido encaje."
       },
+      "layerNotCrossed": {
+        "text": "Una capa elegida no cruza la línea aquí, así que no se puede marcar. Elige solo capas que la línea cruce.",
+        "title": "La línea no cruza una capa"
+      },
+      "layersJoined": {
+        "text": "La línea cruza un pliegue que une estas capas con otras, así que la marca sigue en ellas. Elige también esas capas.",
+        "title": "Se marcarían más capas"
+      },
       "markOffSheet": {
         "text": "Parte de la marca quedaría fuera de la hoja. Haz clic en sus puntos a lo largo de la línea, dentro del papel.",
         "title": "La marca saldría del papel"
@@ -903,6 +922,7 @@
     "section": {
       "label": "Capas en la línea de pliegue, de arriba abajo",
       "labelWoven": "Capas en la línea de pliegue bajo el puntero, de arriba abajo",
+      "notCrossed": "La línea no cruza esta capa aquí, así que no se puede marcar.",
       "row": "Capa {{layer}}, {{flap}}",
       "rowAdded": "Capa {{layer}}, {{flap}}, se mueve con el pliegue",
       "rowAddedBeside": "Capa {{layer}}, {{flap}}, se mueve con el pliegue, junto a la capa {{above}}",
@@ -1376,11 +1396,17 @@
       "layersHelpTouch": "Toca una capa para incluir o excluir su solapa. Los corchetes muestran dónde un pliegue une dos capas.",
       "layersHelpWoven": "Estas capas se entrelazan, así que se muestra la pila que hay bajo el puntero. Haz clic en una capa para incluir o excluir su solapa.",
       "layersHelpWovenTouch": "Estas capas se entrelazan, así que se muestra la pila donde tocaste la línea por última vez. Toca una capa para incluir o excluir su solapa.",
+      "layersJoined": "Las capas {{layers, list}} están unidas por un pliegue que cruza la línea, así que se marcan juntas.",
       "layersMoving_one": "Se mueven {{moving}} de {{count}} capa",
       "layersMoving_many": "Se mueven {{moving}} de {{count}} capas",
       "layersMoving_other": "Se mueven {{moving}} de {{count}} capas",
       "lineMode": "Situar la línea",
       "movingSide": "Lado que se mueve",
+      "precreaseLayersFlatOnly": "Marcar solo las capas que elijas necesita papel plano. En un modelo 3D, cada elección marca toda su solapa.",
+      "precreaseLayersHelp": "Haz clic en capas para marcar solo esas. Las capas que un corchete une en la línea se marcan juntas.",
+      "precreaseLayersHelpTouch": "Toca capas para marcar solo esas. Las capas que un corchete une en la línea se marcan juntas.",
+      "precreaseLayersHelpWoven": "Estas capas se entrelazan, así que se muestra la pila que hay bajo el puntero. Haz clic en capas para marcar solo esas.",
+      "precreaseLayersHelpWovenTouch": "Estas capas se entrelazan, así que se muestra la pila donde tocaste la línea por última vez. Toca capas para marcar solo esas.",
       "settings_one": "{{count}} ajuste",
       "settings_many": "{{count}} ajustes",
       "settings_other": "{{count}} ajustes",

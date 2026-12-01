@@ -35,7 +35,7 @@ import {
 import type { FoldReverseKind } from '../engine/foldEngineReverseWire';
 import type { FoldSinkKind } from '../engine/foldEngineSinkWire';
 import type { FoldSwivelShared } from '../engine/foldEngineSquashWire';
-import type { FoldFlap, FoldModelPoint } from '../engine/foldEngineWire';
+import type { FoldCrossSection, FoldFlap, FoldModelPoint } from '../engine/foldEngineWire';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { sameFlap, wovenIntervalAt } from '../tools/crossSection';
 import {
@@ -102,6 +102,8 @@ import {
   type FoldSegmentPick,
 } from './foldPicking';
 import type { FoldToolPreview } from './useFoldToolPreview';
+import { precreaseLayersPreview } from './foldCanvasModel';
+import { flapLayerRows, picksLayers, toggledRows } from '../tools/precrease/precreaseLayers';
 import type { FoldStateView } from './useFoldStateView';
 import { foldPlacedHitTest, type FoldPlacedPicking } from './placed/foldPlacedPicking';
 import { selectFoldTool } from './foldToolGate';
@@ -150,7 +152,11 @@ export interface FoldCanvasVerbs {
   /** Fold the other side; whether there was a located line to swap the side of. */
   swapSide: () => boolean;
   toggleFlap: (flap: number) => void;
+  /** A precrease's: pick or unpick a row's own layer (an index into the section's rows), and the rows joined to it. */
+  toggleLayer: (row: number) => void;
   hoverFlap: (flap: number | null) => void;
+  /** A precrease's: the row under the pointer in the layer picker. */
+  hoverLayer: (row: number | null) => void;
   includeFlaps: (flaps: readonly number[]) => void;
   foldOtherWay: () => void;
   /** A valley's or mountain's fold angle, set by its row (`fold/tools/foldAngleWindow`). */
@@ -436,6 +442,7 @@ function trackCommitted(
     layerScope,
     via,
     ...(extent ? { extent } : {}),
+    ...(op.kind === 'precrease' ? { precreaseLayers: op.layers ?? 'carried' } : {}),
     ...(op.kind === 'tuck' ? { targetCount: 1 + (op.additionalTargets?.length ?? 0) } : {}),
     ...((op.kind === 'valley' || op.kind === 'mountain') && op.landing?.kind === 'against' ? { targetCount: op.landing.targets.length } : {}),
     // A pleat says which end moved: the valley's by default, the mountain's with Swap.
@@ -559,6 +566,9 @@ export function useFoldCanvasVerbs(
 
   const verbs = useMemo<FoldCanvasVerbs>(() => {
     const state = () => tools.store.getState();
+    /** What picking each row of `section` chooses in a precrease: as its Layers section offers them. */
+    const layerPicksOf = (section: FoldCrossSection) =>
+      precreaseLayersPreview(state(), live.current.preview, section, live.current.view.scene?.sheet ?? null).picks;
 
     /** A click on the folded paper while a fold is previewed: the stack there, one layer deeper each time. */
     const pickDepth = (at: { x: number; y: number }) => {
@@ -572,7 +582,11 @@ export function useFoldCanvasVerbs(
       const again =
         seed.scope === 'depth' && Math.hypot(seed.at[0] - sheet[0], seed.at[1] - sheet[1]) <= SAME_SPOT;
       const asked = again && seed.scope === 'depth' ? seed.at : sheet;
-      void current.withCursor((engine, handle) => engine.depthChoices(handle, step.op, asked, step.choices)).then(
+      // A precrease's depth chooses layers (`precrease/precreaseLayers`): the
+      // depths are those of the layers it creases, whatever is previewed now.
+      // On a 3D state it is carried, as every fold's depth is (`picksLayers`).
+      const op = step.op.kind === 'precrease' && picksLayers(state()) ? { ...step.op, layers: 'chosen' as const } : step.op;
+      void current.withCursor((engine, handle) => engine.depthChoices(handle, op, asked, step.choices)).then(
         (answer) => {
           if (answer.status !== 'answered' || answer.value.status !== 'ok') return;
           const { choices } = answer.value;
@@ -864,12 +878,27 @@ export function useFoldCanvasVerbs(
         const { section, reverse, crimp, seed } = live.current.preview;
         const target = section?.flaps[flap];
         if (!section || !target) return;
+        // A precrease's chip chooses that flap's layers (`precrease/precreaseLayers`),
+        // on flat paper; on a 3D state it picks the flap, as every fold's does.
+        if (picksLayers(state())) {
+          tools.setSeed(toggledRows(state().seed, section, flapLayerRows(section, flap, layerPicksOf(section))));
+          return;
+        }
         // A flap the reverse fold or crimp cannot land without stays picked, however it is pressed.
         if (((reverse ?? crimp)?.locked ?? []).some((locked) => sameFlap(locked, target))) return;
         tools.toggleFlap(target, section.flaps, seed);
       },
 
+      toggleLayer: (row) => {
+        const { section } = live.current.preview;
+        if (!section || !picksLayers(state())) return;
+        // The rows a fold the line crosses joins come with it: they only crease together.
+        const rows = layerPicksOf(section)[row]?.rows ?? [];
+        if (rows.length > 0) tools.setSeed(toggledRows(state().seed, section, rows));
+      },
+
       hoverFlap: tools.setHoveredFlap,
+      hoverLayer: tools.setHoveredLayer,
 
       includeFlaps: (flaps) => {
         const analysis = live.current.preview.analysis;

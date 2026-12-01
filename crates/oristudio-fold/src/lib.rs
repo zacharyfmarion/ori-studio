@@ -12,7 +12,8 @@
 //!   picked flaps, closed-form with no solver call ([`fold`]); precrease,
 //!   refold, unfold, turn over and rotate; and a precrease of part of its
 //!   line, a segment or a pinch ([`State::precrease_extent`]), which leaves
-//!   [`crease_marks`]: partial creases beside the face graph.
+//!   [`crease_marks`]: partial creases beside the face graph; and a
+//!   precrease through chosen layers ([`State::precrease_chosen`]).
 //! - [`sheet`]: convex sheets — square, rectangle, regular polygon.
 //! - [`numerics`]: one tolerance, line snapping and the minimum feature.
 //! - [`scene`]: what a painter draws a state from (plan D12), a superset of
@@ -126,7 +127,10 @@ pub use fold_file::{
     export_fold_sequence_json,
 };
 #[cfg(feature = "kernel")]
-pub use kernel::{KernelFrame, fold_cp_to_model, spatial_cp_to_model, spatial_send_order};
+pub use kernel::{
+    KernelFrame, fold_cp_to_edit_model, fold_cp_to_model, spatial_cp_to_edit_model,
+    spatial_cp_to_model, spatial_send_order,
+};
 #[cfg(feature = "kernel")]
 pub use spatial::{
     Admitted, FoldAngle, FoldParent, Hinge, Normalised, Reach, SideOrder, SpatialFold,
@@ -185,8 +189,8 @@ pub use crease_marks::{CreaseMark, Extent, PINCH_FRACTION, default_pinch_length}
 pub use fold::placements::{FoldLanding, FoldPlacement, FoldPlacementSearch};
 pub use fold::{
     ActionKind, ClosurePolicy, CrossSection, DepthChoice, FoldActionGeometry, FoldAnalysis,
-    FoldLineSpan, FoldReport, Folded, Grip, Placement, PlainFold, Pleat, Push, Refold, RowOrder,
-    SectionInterval, SectionRow, Seed, Snap,
+    FoldLineSpan, FoldReport, Folded, Grip, LayerGroup, Placement, PlainFold, Pleat, Push, Refold,
+    RowOrder, SectionInterval, SectionRow, Seed, Snap,
 };
 pub use import::{
     CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportSpace, ImportSummary,

@@ -146,7 +146,12 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
     Some(match kind {
         // A valley or mountain, its 3D fields among them (`wire::PlainOp`).
         "valley" | "mountain" => &[ALONG_LINE, TOOL_MOTION, &["landing", "angle", "on", "up"]],
-        "precrease" => &[ALONG_LINE, TOOL_MOTION, &["direction", "extent", "on"]],
+        // Its 3D field and its chosen layers (`wire::PrecreaseOp`).
+        "precrease" => &[
+            ALONG_LINE,
+            TOOL_MOTION,
+            &["direction", "extent", "on", "layers"],
+        ],
         "unfold" | "refold" => &[
             &["kind", "crease", "direction", "moving", "seed"],
             TOOL_MOTION,
@@ -314,6 +319,7 @@ mod tests {
         let line = json!({ "via": "free", "through": [[0.5, 0.0], [0.5, 1.0]] });
         for op in [
             json!({ "kind": "precrease", "line": line, "seed": seed, "direction": "valley", "on": [0.2, 0.2] }),
+            json!({ "kind": "precrease", "line": line, "seed": seed, "direction": "valley", "extent": { "kind": "pinch", "at": [0.5, 0.5], "length": 0.1 }, "layers": "chosen" }),
             json!({ "kind": "unfold", "crease": [0.5, 0.5], "direction": "valley", "seed": seed }),
             json!({ "kind": "turn", "axis": "vertical" }),
             json!({ "kind": "rotate", "rotate": { "amount": "quarter", "direction": "cw" } }),

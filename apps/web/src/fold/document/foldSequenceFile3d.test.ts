@@ -137,6 +137,23 @@ describe('a 3D step’s fields in the file', () => {
     expect(foldStepKey(step('a', null, unset))).toBe(foldStepKey(step('a', null, flat)));
   });
 
+  it('reads a precrease’s `on` beside a chosen-layer precrease’s `layers`, each as the build that made it wrote it', () => {
+    // A 3D precrease as this branch writes it, and a chosen-layer precrease as flat paper's build writes it.
+    const chosen = { ...without(PINCH, 'on'), layers: 'chosen' };
+    const keys = (op: Record<string, unknown>) => Object.keys(writeFoldOp(readOne(op).op));
+    for (const op of [PRECREASE, PINCH, chosen, { ...without(PRECREASE, 'on'), layers: 'chosen' }]) {
+      const held = readSteps([node('a', null, op)]);
+      expect(isLockedStep(held.document.steps[0]!), JSON.stringify(op)).toBe(false);
+      expect(JSON.stringify((writeFoldSequence(held).steps as { op: unknown }[])[0]!.op)).toBe(JSON.stringify(op));
+    }
+    expect(keys(chosen)).toEqual(['kind', 'line', 'direction', 'moving', 'seed', 'extent', 'layers']);
+    // Both on one op is read and written back as it came, `layers` last: the
+    // engine refuses it on a 3D parent (`placed_parent`), and no tool makes one.
+    const both = { ...PINCH, layers: 'chosen' };
+    expect(readOne(both).op).toEqual(both);
+    expect(keys(both)).toEqual(['kind', 'line', 'direction', 'moving', 'seed', 'extent', 'on', 'layers']);
+  });
+
   it('locks a step whose field does not read, with its subtree, and writes it back as it came', () => {
     const refold = { kind: 'refold', crease: [0.5, 0.5], direction: 'valley', moving: [0.5, 0.75], seed: ALL };
     const reverse = { kind: 'inside-reverse', line: LINE, moving: [0.5, 0.75], seed: ALL };

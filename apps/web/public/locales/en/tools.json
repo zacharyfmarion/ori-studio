@@ -140,13 +140,24 @@
     "settingCountOther_one": "{{count}} settings",
     "settingCountOther_other": "{{count}} settings",
     "solveAngles": {
+      "add": "Add crease and adjust one fold",
       "againstHint": "This folds a crease the opposite way from the direction remembered for it — applying replaces that.",
+      "changes": "Existing {{before}} → {{after}} · New {{added}}",
       "creaseNotInFan": "Pick three different creases that all meet at the same vertex.",
+      "crossing": "The folded paper crosses itself at this vertex.",
       "current": "This is what the vertex already does — step to see the alternative.",
       "family": "These three creases leave one degree of freedom, so this is one of infinitely many answers — pick a different third crease for a definite one.",
+      "free": "Several fold angles are possible. Set the existing fold angle, then use Foldable Line.",
+      "incident": "Pick a vertex, then a folding crease that ends there.",
       "leavesUndecided": "This answer does not fold one of the creases at all, so it stays undecided — step to see an answer that decides all three.",
+      "mode": "Solve mode",
+      "needsFlat": "This solution needs the picked crease to be flat. Give it a direction and a 0° fold first.",
+      "noRay": "No new crease closes this vertex with the chosen fold. Pick another crease to adjust.",
+      "noStop": "The new crease has no edge or crease to end on.",
       "notEnoughCreases": "Fewer than three creases meet here, so there are no three angles to solve.",
+      "three": "Three existing creases",
       "title": "Fold angles",
+      "undecided": "Undecided",
       "unreachable": "These three creases cannot close this vertex at any fold angles — try a different three."
     },
     "square": "Square",
@@ -658,6 +669,14 @@
         "neither": "Neither kind of reverse fold fits here: no way of stacking the layers lets the tip turn. Move the line, or reverse other flaps.",
         "text": "No way of stacking the layers lets the tip turn this way here. The other kind of reverse fold may fit."
       },
+      "layerNotCrossed": {
+        "text": "A chosen layer doesn’t cross the line here, so it can’t be creased. Choose only layers the line crosses.",
+        "title": "The line misses a layer"
+      },
+      "layersJoined": {
+        "text": "The line crosses a fold that joins these layers to others, so the crease runs on into them. Choose those layers too.",
+        "title": "More layers would be creased"
+      },
       "markOffSheet": {
         "text": "Part of the mark would lie off the sheet. Click its points along the line inside the paper.",
         "title": "The mark would leave the paper"
@@ -882,6 +901,7 @@
     "section": {
       "label": "Layers at the fold line, top to bottom",
       "labelWoven": "Layers at the fold line under the pointer, top to bottom",
+      "notCrossed": "The line doesn’t cross this layer here, so it can’t be creased.",
       "row": "Layer {{layer}}, {{flap}}",
       "rowAdded": "Layer {{layer}}, {{flap}}, moves with the fold",
       "rowAddedBeside": "Layer {{layer}}, {{flap}}, moves with the fold, beside layer {{above}}",
@@ -1350,10 +1370,16 @@
       "layersHelpTouch": "Tap a layer to include or exclude its flap. Brackets show where a fold joins two layers.",
       "layersHelpWoven": "These layers weave through each other, so the stack shown is the one under the pointer. Click a layer to include or exclude its flap.",
       "layersHelpWovenTouch": "These layers weave through each other, so the stack shown is the one where you last touched the line. Tap a layer to include or exclude its flap.",
+      "layersJoined": "Layers {{layers, list}} are joined by a fold the line crosses, so they crease together.",
       "layersMoving_one": "{{moving}} of {{count}} layer moving",
       "layersMoving_other": "{{moving}} of {{count}} layers moving",
       "lineMode": "Locate line",
       "movingSide": "Moving side",
+      "precreaseLayersFlatOnly": "Creasing only the layers you pick needs flat paper. On a 3D model, each pick creases its whole flap.",
+      "precreaseLayersHelp": "Click layers to crease only them. Layers a bracket joins on the line are creased together.",
+      "precreaseLayersHelpTouch": "Tap layers to crease only them. Layers a bracket joins on the line are creased together.",
+      "precreaseLayersHelpWoven": "These layers weave through each other, so the stack shown is the one under the pointer. Click layers to crease only them.",
+      "precreaseLayersHelpWovenTouch": "These layers weave through each other, so the stack shown is the one where you last touched the line. Tap layers to crease only them.",
       "settings_one": "{{count}} setting",
       "settings_other": "{{count}} settings",
       "snapFreeLine": "Snap to points",

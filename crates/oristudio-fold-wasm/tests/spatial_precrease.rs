@@ -18,6 +18,9 @@
 //!   its root names, and with no root stored it is `root_missing`; a model
 //!   line is the caller's mistake; a pick off the plane is `not_in_plane`;
 //!   paper held off the line is the fold's refusal;
+//! - through chosen layers (`layers: 'chosen'`), which only flat paper has,
+//!   it needs flat paper (`placed_parent`) in every call that reads it, and
+//!   so do its layer groups;
 //! - a plane's landmarks are its own, with the marks on its paper; a flat
 //!   state's are `landmarks`'.
 
@@ -363,6 +366,62 @@ fn a_precrease_a_3d_parent_cannot_take_is_refused_by_what_it_needs() {
     });
     let refusal = refused(&mut bridge, raised, across);
     assert_eq!(code(&refusal), json!("fold_paper_held"), "{refusal}");
+}
+
+/// A precrease through chosen layers (`layers: 'chosen'`, flat paper's
+/// `State::precrease_chosen`) has no rule on a 3D parent: every call that
+/// reads it refuses it as needing flat paper (`placed_parent`), whole or
+/// partial — its landing, its analysis, its picture and its depth choices —
+/// and so do the layer groups its Layers section would ask for. It is never
+/// read as the carried precrease of the same seed, which still lands.
+#[test]
+fn a_precrease_through_chosen_layers_needs_flat_paper() {
+    let mut bridge = Bridge::new();
+    let (_, raised) = raised(&mut bridge);
+    let code = |refusal: Result<Option<oristudio_fold_wasm::wire::Refusal>, BridgeError>| {
+        refusal
+            .unwrap_or_else(|e| panic!("thrown: {e}"))
+            .map(|r| r.code().to_string())
+    };
+    let pinch =
+        json!({ "kind": "pinch", "at": { "kind": "point", "at": [0.8, 0.5] }, "length": 0.1 });
+    let seed = json!({ "scope": "flaps", "at": [[0.9, 0.5]] });
+    for extra in [
+        json!({ "seed": seed }),
+        json!({ "seed": seed, "extent": pinch }),
+    ] {
+        let carried = precrease(0.8, [0.9, 0.5], STANDING, extra.clone());
+        applied(&mut bridge, raised, carried.clone());
+        let mut step = carried;
+        if let Some(fields) = step.as_object_mut() {
+            fields.insert("layers".to_string(), json!("chosen"));
+        }
+        let refusal = refused(&mut bridge, raised, step.clone());
+        assert_eq!(refusal["refusal"]["code"], json!("placed_parent"), "{step}");
+        assert_eq!(refusal["refusal"]["op"], json!("precrease"), "{step}");
+        let chosen = op(step.clone());
+        let none = Choices::default();
+        let analysed = code(bridge.analyse(raised, &chosen, &none).map(Outcome::refused));
+        let acted = code(bridge.action(raised, &chosen, &none).map(Outcome::refused));
+        let depths = code(
+            bridge
+                .depth_choices(raised, &chosen, &none, [0.9, 0.5])
+                .map(Outcome::refused),
+        );
+        let groups = code(
+            bridge
+                .chosen_layer_groups(raised, &chosen, &none)
+                .map(Outcome::refused),
+        );
+        for (call, got) in [
+            ("analyse", analysed),
+            ("action", acted),
+            ("depth_choices", depths),
+            ("chosen_layer_groups", groups),
+        ] {
+            assert_eq!(got.as_deref(), Some("placed_parent"), "{call}: {step}");
+        }
+    }
 }
 
 #[test]

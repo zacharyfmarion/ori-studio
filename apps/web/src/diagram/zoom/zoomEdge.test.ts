@@ -73,7 +73,7 @@ describe("an enlarged step's boundary", () => {
       const [arc, ...rest] = stretches(zoomEdgeDrawn(head, 'cut', silhouette, mmPerUnit));
       expect(rest).toEqual([]);
       // Where the circle is over the paper, before it runs on.
-      const { pieces, length } = piecesUnder(zoomEdgeRing(head), silhouette, true);
+      const { pieces, length } = piecesUnder(zoomEdgeRing(head), silhouette, { closed: true });
       const over = pieces.filter((piece) => piece.under);
       expect(over).toHaveLength(1);
       const [from, to] = [over[0]!.start / length, over[0]!.end / length];

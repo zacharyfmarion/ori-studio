@@ -22,15 +22,19 @@
 //! "precreases as auxiliary lines" would make of it: in both Send to Edit
 //! variants, and in the FOLD export's crease-pattern frame. Its letter stays
 //! in Fold, as an aux line has none. Import CP reads it back as a guide line,
-//! as it reads every aux colour.
+//! as it reads every aux colour. Send to Edit, flat or 3D, draws each mark in
+//! through the kernel's own insertion path, so it is divided wherever it
+//! crosses another line (`fold_cp_to_edit_model`, `spatial_cp_to_edit_model`);
+//! the FOLD export's frame writes it whole.
 //!
 //! A 3D state reaches Edit's 3D fold through the second spelling here,
 //! `gate_segments`: its creases with their fold angles, a flat crease as a
 //! coloured one at 0° rather than an unassigned line (`crate::spatial`).
 //!
-//! Send to Edit of a 3D state is the third, `spatial_cp_to_model`: the flat
-//! spelling with every crease folded short of 180° at its magnitude, so a
-//! precrease still arrives as an auxiliary line. Its layer order goes with it
+//! Send to Edit of a 3D state is the third, `spatial_cp_to_model` (its marks
+//! divided, `spatial_cp_to_edit_model`): the flat spelling with every crease
+//! folded short of 180° at its magnitude, so a precrease still arrives as an
+//! auxiliary line. Its layer order goes with it
 //! (`spatial_send_order`), every face named by a witness, for Edit's 3D figure
 //! to draw rather than search for. The FOLD export's root is the same
 //! spelling when its path ends on a 3D state, so Edit opens the file as it
@@ -69,6 +73,7 @@ use oristudio_cp::geometry::{
     FoldDirection, FoldMagnitude, LineColor, LineSegment, Point as KernelPoint,
 };
 use oristudio_cp::model::CreasePatternModel;
+use oristudio_cp::operations::arrangement::add_line_segment_like_worker;
 use oristudio_geometry::{Frame, convex};
 
 use crate::crease_marks::CreaseMark;
@@ -185,13 +190,14 @@ pub fn fold_cp_to_model(state: &State) -> CreasePatternModel {
     )
 }
 
-/// A 3D state's crease pattern as Send to Edit hands it over
+/// A 3D state's crease pattern in Send to Edit's spelling
 /// (`implementation-plans/fold-3d-folds.md`, "Downstream", "Send to Edit"):
 /// [`fold_cp_to_model`]'s spelling, with every crease folded short of 180°
 /// `Red1` / `Blue2` at its magnitude, which Edit folds in 3D. Its own entry
 /// point: everything else bound for Edit — Adjust order, Collapse, Import CP's
 /// reading — keeps the flat conversion; the FOLD export's root takes this one
-/// for a path that ends on a 3D state (`fold_file`), as Send to Edit does. A
+/// for a path that ends on a 3D state (`fold_file`), and Send to Edit takes
+/// it with its crease marks divided ([`spatial_cp_to_edit_model`]). A
 /// precrease (a flat crease, at 0°) is unassigned remembering its letter, as
 /// in a flat send, and a crease mark an auxiliary line.
 pub fn spatial_cp_to_model(parts: &SpatialParts) -> CreasePatternModel {
@@ -361,6 +367,49 @@ fn without_cells(mut order: Fold3dGivenOrder) -> Fold3dGivenOrder {
     order.cells.clear();
     order.faces.truncate(paired);
     order
+}
+
+/// [`fold_cp_to_model`] as Edit should receive it: every crease mark drawn
+/// into the pattern through the kernel's own insertion path
+/// (`add_line_segment_like_worker`, Oriedita's `addLineSegment`), so it is
+/// divided wherever it crosses or touches another line.
+///
+/// A crease mark lives beside the face graph, never in it, so nothing on the
+/// Fold side splits it where it crosses a crease or another mark. Edit does
+/// not split it either: its import (add) divides the added lines only
+/// against the lines already there, never among themselves. Left whole, a
+/// mark arrives in Edit as an auxiliary line passing straight through every
+/// crossing with no vertex there, which is not a pattern Edit could have
+/// drawn. Inserting it the way Edit inserts a drawn auxiliary line gives the
+/// pattern Edit would hold: a mark is split at every crossing, and two marks
+/// split each other; a crease an auxiliary line crosses keeps its vertices,
+/// as in Oriedita.
+///
+/// The creases themselves are already a planar graph (the faces are convex
+/// and share their edges), so they go in unchanged and in id order.
+pub fn fold_cp_to_edit_model(state: &State) -> CreasePatternModel {
+    with_marks_drawn(fold_cp_to_model(state), state.creases().len())
+}
+
+/// [`spatial_cp_to_model`] as Edit should receive it: what Send to Edit of a
+/// 3D state hands over, its crease marks divided exactly as
+/// [`fold_cp_to_edit_model`] divides a flat state's. An auxiliary line never
+/// divides a crease, so every crease goes over whole, an open one at its
+/// magnitude, and the order's witnesses and cells ([`spatial_send_order`])
+/// still name the faces Edit traces from the folding lines.
+pub fn spatial_cp_to_edit_model(parts: &SpatialParts) -> CreasePatternModel {
+    with_marks_drawn(spatial_cp_to_model(parts), parts.creases.len())
+}
+
+/// `model`, whose first `creases` segments are its creases and the rest its
+/// crease marks, with each mark drawn in again, in order, through the
+/// kernel's insertion path for a drawn line.
+fn with_marks_drawn(mut model: CreasePatternModel, creases: usize) -> CreasePatternModel {
+    let marks = model.line_segments.split_off(creases);
+    for mark in &marks {
+        add_line_segment_like_worker(&mut model, mark);
+    }
+    model
 }
 
 /// What a crease mark is in Edit: the auxiliary line Edit's "precreases as

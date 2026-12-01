@@ -444,6 +444,15 @@
         "0": "Clique em um vinco ou vértice de onde resolver, ou selecione vincos e aplique"
       }
     },
+    "cp_action_vertex_add_crease_adjust_fold": {
+      "label": "Adicionar um vinco e ajustar outra dobra",
+      "tooltip": "Adicione um vinco e ajuste o ângulo de outra dobra para fechar o vértice",
+      "disabledReason": "Pronto",
+      "steps": {
+        "0": "Selecione o vértice a completar",
+        "1": "Selecione o vinco cujo ângulo pode mudar"
+      }
+    },
     "cp_action_vertex_solve_fold_angles": {
       "label": "Resolver ângulos de dobra",
       "tooltip": "Escolha três vincos em um vértice e resolva seus ângulos de dobra para que o vértice feche, sem mover nada",

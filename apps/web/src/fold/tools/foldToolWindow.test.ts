@@ -51,10 +51,10 @@ const section: FoldCrossSection = {
     { faces: [0, 1], witness: [0.2, 0.2] },
   ],
   rows: [
-    { faces: [3], spans: [[0, 1]], flap: 0 },
-    { faces: [2], spans: [[0, 1]], flap: 0 },
-    { faces: [1], spans: [[0, 1]], flap: 1 },
-    { faces: [0], spans: [[0, 1]], flap: 1 },
+    { faces: [3], spans: [[0, 1]], flap: 0, witness: [0.2, 0.7], crossed: true },
+    { faces: [2], spans: [[0, 1]], flap: 0, witness: [0.8, 0.7], crossed: true },
+    { faces: [1], spans: [[0, 1]], flap: 1, witness: [0.8, 0.2], crossed: true },
+    { faces: [0], spans: [[0, 1]], flap: 1, witness: [0.2, 0.2], crossed: true },
   ],
   intervals: [{ start: 0, end: 1, faces: [3, 2, 1, 0], rows: [0, 1, 2, 3] }],
   order: { kind: 'layered', unordered: [] },
@@ -453,6 +453,87 @@ describe('foldToolWindow for a precrease of part of its line', () => {
     // Through every layer already: only the whole line.
     expect(refused('extent_misses_layers', 'pinch')?.actions.map((action) => action.label)).toEqual(['Use the whole line']);
     expect(refused('mark_on_crease', 'pinch')?.actions).toEqual([]);
+  });
+});
+
+describe('foldToolWindow for a precrease through chosen layers', () => {
+  // Layers 1 and 2 are one piece folded where the line crosses; 3 and 4 are each alone.
+  const picks = [
+    { rows: [0, 1], faces: [3, 2], joins: [] },
+    { rows: [0, 1], faces: [3, 2], joins: [] },
+    { rows: [2], faces: [1], joins: [] },
+    { rows: [3], faces: [0], joins: [] },
+  ];
+  const layersOf = (chosen: number[], hovered: number | null = null): FoldPreview['layers'] => ({
+    offered: [true, true, true, true],
+    picks,
+    chosen,
+    creased: chosen,
+    hovered,
+  });
+  const layered = (layers: FoldPreview['layers'], calls = verbs()) =>
+    foldToolWindow(
+      t,
+      view({ tool: 'precrease', lineMode: 'axiom-2', picks: 2, preview: preview({ seed: [], layers }) }),
+      { ...calls, toggleLayer: vi.fn(), hoverLayer: vi.fn() },
+      mouse
+    )!.layers!;
+
+  it('selects the layers picked as one, counts them, and says why they crease together', () => {
+    const section = layered(layersOf([0, 1]));
+    expect(section.picker?.rows.map((row) => row.state)).toEqual(['picked', 'picked', 'excluded', 'excluded']);
+    expect(section.summary).toBe('2 of 4 layers moving');
+    expect(section.joined).toBe('Layers 1 and 2 are joined by a fold the line crosses, so they crease together.');
+  });
+
+  it('explains the pick under the pointer, else the one chosen, and says nothing of a layer alone', () => {
+    // Hovering layer 1 explains it before it is picked.
+    expect(layered(layersOf([], 0)).joined).toBe(
+      'Layers 1 and 2 are joined by a fold the line crosses, so they crease together.'
+    );
+    // A layer alone, chosen or hovered, needs no reason.
+    expect(layered(layersOf([2], 3)).joined).toBeNull();
+    expect(layered(layersOf([])).joined).toBeNull();
+    // Hovering a lone layer keeps the chosen pair's reason.
+    expect(layered(layersOf([0, 1], 3)).joined).toBe(
+      'Layers 1 and 2 are joined by a fold the line crosses, so they crease together.'
+    );
+  });
+
+  it('hands a row’s pick and the row under the pointer to the canvas', () => {
+    const calls = { ...verbs(), toggleLayer: vi.fn(), hoverLayer: vi.fn() };
+    const section = foldToolWindow(
+      t,
+      view({ tool: 'precrease', lineMode: 'axiom-2', picks: 2, preview: preview({ seed: [], layers: layersOf([]) }) }),
+      calls,
+      mouse
+    )!.layers!;
+    section.toggleLayer?.(1);
+    section.hoverLayer?.(1);
+    section.hoverLayer?.(null);
+    expect(calls.toggleLayer).toHaveBeenCalledWith(1);
+    expect(calls.hoverLayer.mock.calls).toEqual([[1], [null]]);
+  });
+
+  it('on a 3D state picks flaps, and says only flat paper creases chosen layers alone', () => {
+    const calls = { ...verbs(), toggleLayer: vi.fn(), hoverLayer: vi.fn() };
+    const section = foldToolWindow(
+      t,
+      view({ tool: 'precrease', lineMode: 'axiom-2', picks: 2, preview: preview({ seed: [0], layersFlatOnly: true }) }),
+      calls,
+      mouse
+    )!.layers!;
+    expect(section.flatOnly).toBe(
+      'Creasing only the layers you pick needs flat paper. On a 3D model, each pick creases its whole flap.'
+    );
+    expect(section.joined).toBeNull();
+    // Its rows pick their flaps, as every fold's do: no layer is picked alone.
+    expect(section.toggleLayer).toBeUndefined();
+    expect(section.hoverLayer).toBeUndefined();
+    section.toggle(0);
+    expect(calls.toggleFlap).toHaveBeenCalledWith(0);
+    // Flat paper's precrease says nothing of it.
+    expect(layered(layersOf([])).flatOnly).toBeNull();
   });
 });
 

@@ -148,13 +148,24 @@
     "settingCountOther_many": "{{count}} configurações",
     "settingCountOther_other": "{{count}} configurações",
     "solveAngles": {
+      "add": "Adicionar um vinco e ajustar outra dobra",
       "againstHint": "Isto dobra um vinco no sentido oposto à direção lembrada para ele — aplicar a substitui.",
+      "changes": "Existente {{before}} → {{after}} · Novo {{added}}",
       "creaseNotInFan": "Escolha três vincos diferentes que se encontrem no mesmo vértice.",
+      "crossing": "O papel dobrado atravessa a si mesmo neste vértice.",
       "current": "Isto é o que o vértice já faz — avance para ver a alternativa.",
       "family": "Estes três vincos deixam um grau de liberdade, então esta é uma entre infinitas respostas — escolha outro terceiro vinco para obter uma definida.",
+      "free": "Há vários ângulos possíveis. Defina o ângulo da dobra existente e use “Linha dobrável”.",
+      "incident": "Selecione um vértice e depois um vinco que termine nele.",
       "leavesUndecided": "Esta resposta não dobra um dos vincos, então ele fica indefinido — avance para ver uma resposta que define os três.",
+      "mode": "Modo de resolução",
+      "needsFlat": "O vinco escolhido precisa ficar plano. Primeiro atribua a ele uma direção e um ângulo de 0°.",
+      "noRay": "Nenhum novo vinco fecha este vértice com a dobra escolhida. Escolha outra dobra para ajustar.",
+      "noStop": "O novo vinco não encontra uma borda nem um vinco onde terminar.",
       "notEnoughCreases": "Menos de três vincos se encontram aqui, então não há três ângulos a resolver.",
+      "three": "Três vincos existentes",
       "title": "Ângulos de dobra",
+      "undecided": "Indefinido",
       "unreachable": "Estes três vincos não fecham este vértice com nenhum ângulo de dobra — tente outros três."
     },
     "square": "Quadrado",
@@ -678,6 +689,14 @@
         "neither": "Nenhum tipo de dobra invertida cabe aqui: nenhum jeito de empilhar as camadas deixa a ponta virar. Mova a linha ou inverta outras abas.",
         "text": "Nenhum jeito de empilhar as camadas deixa a ponta virar para este lado aqui. O outro tipo de dobra invertida talvez se encaixe."
       },
+      "layerNotCrossed": {
+        "text": "Uma camada escolhida não cruza a linha aqui, então não pode ser vincada. Escolha só camadas que a linha cruza.",
+        "title": "A linha não cruza uma camada"
+      },
+      "layersJoined": {
+        "text": "A linha cruza uma dobra que une estas camadas a outras, então o vinco continua nelas. Escolha essas camadas também.",
+        "title": "Mais camadas seriam vincadas"
+      },
       "markOffSheet": {
         "text": "Parte da marca ficaria fora da folha. Clique os pontos ao longo da linha, dentro do papel.",
         "title": "A marca sairia do papel"
@@ -903,6 +922,7 @@
     "section": {
       "label": "Camadas na linha de dobra, de cima para baixo",
       "labelWoven": "Camadas na linha de dobra sob o ponteiro, de cima para baixo",
+      "notCrossed": "A linha não cruza esta camada aqui, então ela não pode ser vincada.",
       "row": "Camada {{layer}}, {{flap}}",
       "rowAdded": "Camada {{layer}}, {{flap}}, move-se com a dobra",
       "rowAddedBeside": "Camada {{layer}}, {{flap}}, move-se com a dobra, ao lado da camada {{above}}",
@@ -1376,11 +1396,17 @@
       "layersHelpTouch": "Toque em uma camada para incluir ou excluir sua aba. Os colchetes mostram onde uma dobra une duas camadas.",
       "layersHelpWoven": "Estas camadas se entrelaçam, então a pilha mostrada é a que está sob o ponteiro. Clique em uma camada para incluir ou excluir sua aba.",
       "layersHelpWovenTouch": "Estas camadas se entrelaçam, então a pilha mostrada é a do ponto onde você tocou a linha por último. Toque em uma camada para incluir ou excluir sua aba.",
+      "layersJoined": "As camadas {{layers, list}} estão unidas por uma dobra que a linha cruza, então são vincadas juntas.",
       "layersMoving_one": "{{moving}} de {{count}} camada se movendo",
       "layersMoving_many": "{{moving}} de {{count}} camadas se movendo",
       "layersMoving_other": "{{moving}} de {{count}} camadas se movendo",
       "lineMode": "Localizar a linha",
       "movingSide": "Lado que se move",
+      "precreaseLayersFlatOnly": "Vincar só as camadas escolhidas precisa de papel plano. Num modelo 3D, cada escolha vinca a aba inteira.",
+      "precreaseLayersHelp": "Clique em camadas para vincar só elas. Camadas que um colchete une na linha são vincadas juntas.",
+      "precreaseLayersHelpTouch": "Toque em camadas para vincar só elas. Camadas que um colchete une na linha são vincadas juntas.",
+      "precreaseLayersHelpWoven": "Estas camadas se entrelaçam, então a pilha mostrada é a que está sob o ponteiro. Clique em camadas para vincar só elas.",
+      "precreaseLayersHelpWovenTouch": "Estas camadas se entrelaçam, então a pilha mostrada é a do ponto onde você tocou a linha por último. Toque em camadas para vincar só elas.",
       "settings_one": "{{count}} ajuste",
       "settings_many": "{{count}} ajustes",
       "settings_other": "{{count}} ajustes",

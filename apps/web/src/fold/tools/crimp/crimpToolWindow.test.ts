@@ -48,8 +48,8 @@ const section: FoldCrossSection = {
   to: { x: 1, y: 0.5 },
   flaps: [{ faces: [0, 1], witness: [0.2, 0.7] }],
   rows: [
-    { faces: [1], spans: [[0, 1]], flap: 0 },
-    { faces: [0], spans: [[0, 1]], flap: 0 },
+    { faces: [1], spans: [[0, 1]], flap: 0, witness: [0.6, 0.5], crossed: true },
+    { faces: [0], spans: [[0, 1]], flap: 0, witness: [0.4, 0.5], crossed: true },
   ],
   intervals: [{ start: 0, end: 1, faces: [1, 0], rows: [0, 1] }],
   order: { kind: 'layered', unordered: [] },

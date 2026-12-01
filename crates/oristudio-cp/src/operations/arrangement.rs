@@ -295,11 +295,17 @@ pub fn divide_line_segment_with_new_lines(
 /// `with_fold_magnitude` is separately a no-op on borders and auxiliary lines,
 /// so no angle can be smuggled onto a line that cannot carry one.
 pub fn add_line_segment_like_worker(model: &mut CreasePatternModel, segment: &LineSegment) {
-    let original_end = model.line_segments.len();
     let drawn = match model.pen_fold_magnitude {
         Some(pen) if segment.fold_magnitude.is_none() => segment.with_fold_magnitude(Some(pen)),
         _ => segment.clone(),
     };
+    add_crease_with_resolved_style(model, drawn);
+}
+
+/// Insert and split a crease whose fold has already been decided. A solved
+/// full fold uses the classic storage form and must bypass the active pen.
+pub(crate) fn add_crease_with_resolved_style(model: &mut CreasePatternModel, drawn: LineSegment) {
+    let original_end = model.line_segments.len();
     model.add_line_segment(drawn);
     divide_line_segment_with_new_lines(model, original_end, original_end + 1);
 }

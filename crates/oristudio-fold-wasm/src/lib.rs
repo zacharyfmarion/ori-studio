@@ -274,6 +274,24 @@ impl FoldEngine {
         )
     }
 
+    /// The layers a precrease along the op's line can only crease together,
+    /// with the creases that join each group: its Layers section's picks.
+    pub fn chosen_layer_groups(
+        &self,
+        state: u32,
+        op: JsValue,
+        choices: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let op: Op = parse("op", op)?;
+        let choices = parse_choices(choices)?;
+        to_js_value(
+            &self
+                .inner
+                .chosen_layer_groups(state, &op, &choices)
+                .map_err(bridge_error)?,
+        )
+    }
+
     /// The layers along a model line on one side of it, with their joins.
     pub fn cross_section(
         &self,

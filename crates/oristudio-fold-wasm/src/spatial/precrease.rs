@@ -15,7 +15,10 @@
 //!   `extent` it creases part of the line. The engine lands it
 //!   (`SpatialState::precrease`): a 3D state with the new creases at 0°, or
 //!   with the marks, held as a 3D fold is. Without `on` it is spelled for
-//!   flat paper, as seen, which 3D paper has not (`placed_parent`).
+//!   flat paper, as seen, which 3D paper has not (`placed_parent`); so is
+//!   one through chosen layers (`layers: 'chosen'`, flat paper's
+//!   `State::precrease_chosen`), whose rule has no 3D form
+//!   (`queries::Asked`).
 //! - **Divide line** picks an edge among the landmarks of the plane it is
 //!   on and stores sheet points, so on a 3D state it needs only that
 //!   plane's landmarks ([`Bridge::plane_landmarks`]), with its marks among

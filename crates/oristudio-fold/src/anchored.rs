@@ -306,6 +306,24 @@ impl State {
         Ok(folded)
     }
 
+    /// [`State::precrease_chosen`] along the line an anchored fold names: a
+    /// precrease of `extent` of it through the layers its seed chooses. It
+    /// splits only those layers in place, so it has no sliver to remedy, and
+    /// an axiom's movers are construction points rather than paper it turns:
+    /// they are not checked against the layers creased.
+    pub fn precrease_anchored_chosen(
+        &self,
+        op: &AnchoredFold,
+        extent: &Extent,
+    ) -> Result<Folded, AnchoredRefused> {
+        let resolved = self.resolve_anchored(op)?;
+        self.precrease_chosen(&resolved.fold, extent)
+            .map_err(|refused| AnchoredRefused::Fold {
+                refused,
+                remedies: Vec::new(),
+            })
+    }
+
     pub(crate) fn anchored(
         &self,
         op: &AnchoredFold,

@@ -44,7 +44,7 @@ use std::collections::BTreeSet;
 use oristudio_geometry::convex;
 
 use crate::crease_marks::Extent;
-use crate::fold::partial::{extent_along, marks_within};
+use crate::fold::partial::{closure_marks, extent_along};
 use crate::fold::partial_existing::{PatternMut, reuse};
 use crate::fold::{FoldReport, Placement, Refold};
 use crate::pattern::{CreaseKind, FaceId, opposite};
@@ -211,7 +211,7 @@ impl SpatialState {
         let (line, _) = analysis.axis().line_and_side();
         let span = extent_along(&layers, &line, extent)?;
         let step = self.parts.step + 1;
-        let marks = marks_within(&layers, &analysis, &line, span, step)?;
+        let marks = closure_marks(&layers, &analysis, &line, span, step)?;
 
         let mut parts = self.parts.clone();
         let next_edge = parts.next_ids().1;

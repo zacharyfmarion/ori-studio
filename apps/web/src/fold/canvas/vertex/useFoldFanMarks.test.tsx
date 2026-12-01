@@ -54,7 +54,7 @@ let seen: { fan: FoldFanMarks | null; paint: FoldCanvasPaint } | null;
 
 function Harness({ tools, preview = NO_PREVIEW }: { tools: FoldToolState; preview?: FoldToolPreview }) {
   const fan = useFoldFanMarks(index, tools);
-  const paint = useFoldCanvasPaint(view, preview, FOLD_PANE_DISPLAY_DEFAULT, null, null, null, fan?.pending ?? null);
+  const paint = useFoldCanvasPaint(view, preview, FOLD_PANE_DISPLAY_DEFAULT, [], null, null, fan?.pending ?? null);
   useEffect(() => {
     seen = { fan, paint };
   });

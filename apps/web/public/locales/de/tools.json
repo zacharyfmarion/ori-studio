@@ -140,13 +140,24 @@
     "settingCountOther_one": "{{count}} Einstellungen",
     "settingCountOther_other": "{{count}} Einstellungen",
     "solveAngles": {
+      "add": "Faltlinie hinzufügen und einen Faltwinkel anpassen",
       "againstHint": "Dies faltet eine Falte entgegen der für sie gemerkten Faltrichtung – beim Anwenden wird sie ersetzt.",
+      "changes": "Vorhanden {{before}} → {{after}} · Neu {{added}}",
       "creaseNotInFan": "Wählen Sie drei verschiedene Falten, die sich im selben Knoten treffen.",
+      "crossing": "Das gefaltete Papier durchdringt sich an diesem Knoten.",
       "current": "Das ist bereits der Zustand des Knotens – blättern Sie weiter für die Alternative.",
       "family": "Diese drei Falten lassen einen Freiheitsgrad übrig, dies ist also eine von unendlich vielen Lösungen – wählen Sie eine andere dritte Falte für eine eindeutige.",
+      "free": "Mehrere Faltwinkel sind möglich. Lege den vorhandenen Faltwinkel fest und verwende dann „Faltbare Linie“.",
+      "incident": "Wähle einen Knoten und dann eine Faltlinie, die dort endet.",
       "leavesUndecided": "Diese Lösung faltet eine der Falten überhaupt nicht, sie bleibt also unentschieden – blättern Sie weiter für eine Lösung, die alle drei entscheidet.",
+      "mode": "Lösungsmodus",
+      "needsFlat": "Die gewählte Faltlinie muss flach sein. Weise ihr zuerst eine Faltrichtung und einen Faltwinkel von 0° zu.",
+      "noRay": "Mit der gewählten Falte schließt keine neue Faltlinie diesen Knoten. Wähle eine andere Falte zum Anpassen.",
+      "noStop": "Die neue Faltlinie trifft auf keine Kante oder Faltlinie.",
       "notEnoughCreases": "Hier treffen sich weniger als drei Falten, es gibt also keine drei Winkel zu lösen.",
+      "three": "Drei vorhandene Faltlinien",
       "title": "Faltwinkel",
+      "undecided": "Unbestimmt",
       "unreachable": "Diese drei Falten können den Knoten bei keinem Faltwinkel schließen – versuchen Sie drei andere."
     },
     "square": "Quadrat",
@@ -658,6 +669,14 @@
         "neither": "Hier passt keine Art von Gegenbruch: Bei keiner Stapelung der Lagen kann die Spitze umschlagen. Verschiebe die Linie oder kehre andere Laschen um.",
         "text": "Bei keiner Stapelung der Lagen kann die Spitze hier in diese Richtung umschlagen. Die andere Art von Gegenbruch passt vielleicht."
       },
+      "layerNotCrossed": {
+        "text": "Eine gewählte Lage kreuzt die Linie hier nicht und kann daher nicht vorgefaltet werden. Wähle nur Lagen, die die Linie kreuzt.",
+        "title": "Die Linie verfehlt eine Lage"
+      },
+      "layersJoined": {
+        "text": "Die Linie kreuzt eine Faltung, die diese Lagen mit anderen verbindet, daher läuft die Falte in sie weiter. Wähle diese Lagen ebenfalls.",
+        "title": "Weitere Lagen würden vorgefaltet"
+      },
       "markOffSheet": {
         "text": "Ein Teil der Markierung läge außerhalb des Blatts. Klicke ihre Punkte entlang der Linie innerhalb des Papiers an.",
         "title": "Die Markierung würde das Papier verlassen"
@@ -882,6 +901,7 @@
     "section": {
       "label": "Lagen an der Faltlinie, von oben nach unten",
       "labelWoven": "Lagen an der Faltlinie unter dem Zeiger, von oben nach unten",
+      "notCrossed": "Die Linie kreuzt diese Lage hier nicht, daher kann sie nicht vorgefaltet werden.",
       "row": "Lage {{layer}}, {{flap}}",
       "rowAdded": "Lage {{layer}}, {{flap}}, wird mitgefaltet",
       "rowAddedBeside": "Lage {{layer}}, {{flap}}, wird mitgefaltet, neben Lage {{above}}",
@@ -1350,10 +1370,16 @@
       "layersHelpTouch": "Tippe auf eine Lage, um ihre Lasche ein- oder auszuschließen. Klammern zeigen, wo eine Faltung zwei Lagen verbindet.",
       "layersHelpWoven": "Diese Lagen sind ineinander verflochten, daher wird der Stapel unter dem Zeiger gezeigt. Klicke auf eine Lage, um ihre Lasche ein- oder auszuschließen.",
       "layersHelpWovenTouch": "Diese Lagen sind ineinander verflochten, daher wird der Stapel dort gezeigt, wo du die Linie zuletzt berührt hast. Tippe auf eine Lage, um ihre Lasche ein- oder auszuschließen.",
+      "layersJoined": "Die Lagen {{layers, list}} sind durch eine Faltung verbunden, die die Linie kreuzt, daher werden sie zusammen vorgefaltet.",
       "layersMoving_one": "{{moving}} von {{count}} Lage bewegt sich",
       "layersMoving_other": "{{moving}} von {{count}} Lagen bewegen sich",
       "lineMode": "Linie bestimmen",
       "movingSide": "Bewegte Seite",
+      "precreaseLayersFlatOnly": "Nur die gewählten Lagen vorzufalten braucht flaches Papier. An einem 3D-Modell faltet jede Wahl ihre ganze Lasche vor.",
+      "precreaseLayersHelp": "Klicke auf Lagen, um nur sie vorzufalten. Lagen, die eine Klammer an der Linie verbindet, werden zusammen vorgefaltet.",
+      "precreaseLayersHelpTouch": "Tippe auf Lagen, um nur sie vorzufalten. Lagen, die eine Klammer an der Linie verbindet, werden zusammen vorgefaltet.",
+      "precreaseLayersHelpWoven": "Diese Lagen sind ineinander verflochten, daher wird der Stapel unter dem Zeiger gezeigt. Klicke auf Lagen, um nur sie vorzufalten.",
+      "precreaseLayersHelpWovenTouch": "Diese Lagen sind ineinander verflochten, daher wird der Stapel dort gezeigt, wo du die Linie zuletzt berührt hast. Tippe auf Lagen, um nur sie vorzufalten.",
       "settings_one": "{{count}} Einstellung",
       "settings_other": "{{count}} Einstellungen",
       "snapFreeLine": "An Punkten einrasten",

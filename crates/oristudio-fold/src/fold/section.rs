@@ -51,7 +51,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use oristudio_geometry::{Line, convex};
 use serde::Serialize;
 
-use crate::fold::closure::{Closure, MovingSide, moving_side};
+use crate::fold::closure::{Closure, MovingSide, moving_side, witness};
 use crate::fold::layers::Layers;
 use crate::fold::line::{Axis, Classified, classify_for_selection};
 use crate::fold::{Placement, PlainFold};
@@ -288,6 +288,13 @@ pub struct SectionRow {
     pub spans: Vec<[f64; 2]>,
     /// Its flap: an index into [`CrossSection::flaps`].
     pub flap: usize,
+    /// An interior sheet point of one of its faces whose image is on the
+    /// moving side: what a precrease through chosen layers names it by.
+    pub witness: Point,
+    /// ℓ crosses it — it has paper on the stationary side too — rather than
+    /// only running along it: a layer a precrease through chosen layers can
+    /// crease.
+    pub crossed: bool,
 }
 
 /// How the rows are ordered.
@@ -459,6 +466,10 @@ struct Draft {
     faces: BTreeSet<FaceId>,
     spans: Vec<[f64; 2]>,
     flap: usize,
+    /// The position of the face that opened it.
+    first: usize,
+    /// One of its faces has a vertex on the stationary side.
+    crossed: bool,
 }
 
 fn section<L: Layers>(layers: &L, view: View, along: &Along) -> CrossSection {
@@ -494,11 +505,17 @@ fn section<L: Layers>(layers: &L, view: View, along: &Along) -> CrossSection {
                     faces: BTreeSet::new(),
                     spans: Vec::new(),
                     flap,
+                    first: f,
+                    crossed: false,
                 });
                 drafts.len() - 1
             });
             let draft = &mut drafts[r];
             draft.faces.insert(layers.faces()[f].id);
+            draft.crossed |= layers.faces()[f]
+                .ring
+                .iter()
+                .any(|v| along.classified.classes[v.index()] == -1);
             match draft.spans.last_mut() {
                 Some(span) if (span[1] - t[0]).abs() <= TOL => span[1] = t[1],
                 _ => draft.spans.push(*t),
@@ -558,6 +575,13 @@ fn section<L: Layers>(layers: &L, view: View, along: &Along) -> CrossSection {
                 .map(|s| [s[0] - start, s[1] - start])
                 .collect(),
             flap: d.flap,
+            witness: witness(
+                layers,
+                d.first,
+                &along.moving.pieces,
+                &along.classified.axis,
+            ),
+            crossed: d.crossed,
         })
         .collect();
     CrossSection {
@@ -575,7 +599,7 @@ fn section<L: Layers>(layers: &L, view: View, along: &Along) -> CrossSection {
 
 /// Per face position, its display layer: the least position joined to it
 /// across F creases of the layers.
-fn flat_components<L: Layers>(layers: &L) -> Vec<usize> {
+pub(crate) fn flat_components<L: Layers>(layers: &L) -> Vec<usize> {
     flat_components_within(layers, |_| true)
 }
 

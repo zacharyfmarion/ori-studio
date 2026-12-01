@@ -100,15 +100,17 @@ describe('cpToolOptionPersistence', () => {
   });
 
   it('takes a mode only when it is one the tool actually has', () => {
-    store({ lengthenColorMode: 'active', divideMode: 'ratio' });
+    store({ lengthenColorMode: 'active', divideMode: 'ratio', solveMode: 'add' });
     expect(readCpToolOptions().lengthenColorMode).toBe('active');
     expect(readCpToolOptions().divideMode).toBe('ratio');
+    expect(readCpToolOptions().solveMode).toBe('add');
 
     // A mode removed by a later release, or hand-edited, costs only itself.
-    store({ lengthenColorMode: 'rainbow', divideMode: 'ratio' });
+    store({ lengthenColorMode: 'rainbow', divideMode: 'ratio', solveMode: 'unknown' });
     const options = readCpToolOptions();
     expect(options.lengthenColorMode).toBe(DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS.lengthenColorMode);
     expect(options.divideMode).toBe('ratio');
+    expect(options.solveMode).toBe('three');
   });
 
   it('takes a ratio only when all six coefficients are usable', () => {
@@ -164,6 +166,7 @@ describe('cpToolOptionPersistence', () => {
         'fixPrecisionUseBp',
         'foldableLineStopsOnAux',
         'lengthenColorMode',
+        'solveMode',
         // The Square tool's params, all five. Its whole behaviour is its params,
         // so a partial restore would be worse than none.
         'squareAnchor',

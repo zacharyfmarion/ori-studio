@@ -26,6 +26,7 @@ import {
   chooserBounds,
   chooserKeys,
   foldAlongOverlay,
+  foldCanvasHover,
   foldChoiceNote,
   foldCrimpWindowView,
   foldFreeLineStart,
@@ -208,8 +209,12 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const collapseMarks = useFoldCreaseCollapseMarks(preview.creaseCollapse, view.scene, inks);
   const pending = collapseMarks.pending ?? fanMarks?.pending ?? petalMarks.pending ?? swivelMarks.pending ?? takenLines ?? repeatCreases;
   const regions = fanMarks?.regions ?? petalMarks.regions ?? squashMarks.regions;
-  const paint = useFoldCanvasPaint(toolView, preview, display, toolState.hoveredFlap, inks, shownSpread, pending, orderScene, paneSpread.connected ?? undefined, shownSpread?.kind === 'connected');
+  // What the Layers section lights: the flap under the pointer, or what a precrease's pick there creases, and its folded edges.
+  const sheetScale = view.scene?.sheet ?? null;
+  const layersHover = useMemo(() => foldCanvasHover(toolState, preview, sheetScale), [toolState, preview, sheetScale]);
+  const paint = useFoldCanvasPaint(toolView, preview, display, layersHover.faces, inks, shownSpread, pending, orderScene, paneSpread.connected ?? undefined, shownSpread?.kind === 'connected');
   // On a 3D state, the moving set's tint on the model itself, the other planes dimmed, the located line on the paper as drawn, the crease pattern's hover echoed.
+  // Its Layers section picks flaps, as every 3D precrease's does (`picksLayers`): the flap under the pointer is lit.
   const placedOverlays = useFoldPlacedOverlays({
     placed: view.placed === true,
     scene: view.placedScene ?? null,
@@ -318,9 +323,10 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
             along: along?.[pane] ?? null,
             regions: regions?.[pane] ?? null,
             offered: swivelOffered?.[pane] ?? null,
+            joins: layersHover.joins,
           })
         : { points: null, strokes: null },
-    [inks, view.scene, view.marks, shownPicks, freeFrom, foldedLocated, placedOverlays.locatedInk, placedOverlays.held, vertexMarks, creasePatternMarks, foldedMap, along, regions, swivelOffered]
+    [inks, view.scene, view.marks, shownPicks, freeFrom, foldedLocated, placedOverlays.locatedInk, placedOverlays.held, vertexMarks, creasePatternMarks, foldedMap, along, regions, swivelOffered, layersHover.joins]
   );
   // While the model turns — a drag, or the camera turning on its own — the folded pane's overlays
   // hide, and come back once it settles, placed at the frame it settled on. The tint is on the model,
@@ -382,7 +388,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       freeLineSnap: toolState.freeLineSnap,
       readOnly,
       picks: toolState.picks.length,
-      preview: foldWindowPreview(toolState, preview, woven.interval, queued),
+      preview: foldWindowPreview(toolState, preview, woven.interval, queued, sheetScale),
       divide: { settings: toolState.divide, marks: marksHere },
       ...(reverseView ? { reverse: reverseView } : {}),
       secondLineMode: toolState.secondLineMode,

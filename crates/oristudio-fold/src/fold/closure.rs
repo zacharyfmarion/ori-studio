@@ -504,7 +504,12 @@ fn flaps_of<L: Layers>(
 
 /// An interior sheet point of face `f` (one with a piece) whose image is on
 /// the moving side: its moving piece's centroid, taken back to the sheet.
-fn witness<L: Layers>(layers: &L, f: usize, pieces: &[Option<Vec<Point>>], axis: &Axis) -> Point {
+pub(crate) fn witness<L: Layers>(
+    layers: &L,
+    f: usize,
+    pieces: &[Option<Vec<Point>>],
+    axis: &Axis,
+) -> Point {
     let centroid = pieces[f]
         .as_deref()
         .and_then(convex::centroid)

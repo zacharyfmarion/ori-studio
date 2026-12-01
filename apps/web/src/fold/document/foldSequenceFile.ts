@@ -372,8 +372,9 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
   ['repeat', new Set(['kind', 'source', 'parentState', 'axis', 'side', 'steps'])],
   ['valley', new Set([...ALONG_LINE_KEYS, 'landing', ...PLAIN_3D_KEYS])],
   ['mountain', new Set([...ALONG_LINE_KEYS, 'landing', ...PLAIN_3D_KEYS])],
-  // `on`, which no build before it knew: a precrease on a 3D parent.
-  ['precrease', new Set([...ALONG_LINE_KEYS, 'direction', 'extent', 'on'])],
+  // `on`, which no build before it knew: a precrease on a 3D parent; and
+  // `layers`, a precrease through chosen layers.
+  ['precrease', new Set([...ALONG_LINE_KEYS, 'direction', 'extent', 'on', 'layers'])],
   ['unfold-to', new Set(['kind', 'target', 'source'])],
   ['unfold', new Set(['kind', 'crease', 'direction', 'moving', 'seed'])],
   ['refold', new Set(['kind', 'crease', 'direction', 'moving', 'seed'])],
@@ -486,8 +487,18 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       // fold a whole line its author did not fold.
       const extent = value.extent === undefined ? undefined : readExtent(value.extent);
       const on = readReferenceFace(value);
-      return along && direction && extent !== null && on !== null
-        ? { kind, direction, ...along, ...(extent ? { extent } : {}), ...(on ? { on } : {}) }
+      // Absent is every layer the seed carries; present, it must be a kind
+      // this build knows, or the step would crease layers its author did not.
+      const layers = value.layers === undefined ? undefined : value.layers === 'chosen' ? value.layers : null;
+      return along && direction && extent !== null && on !== null && layers !== null
+        ? {
+            kind,
+            direction,
+            ...along,
+            ...(extent ? { extent } : {}),
+            ...(on ? { on } : {}),
+            ...(layers ? { layers } : {}),
+          }
         : null;
     }
     case 'unfold':
@@ -1230,10 +1241,11 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
         line: writeLine(op.line),
         direction: op.direction,
         ...writeMotion(op),
-        // Last, and only when present: a whole precrease is written as it
-        // always was, and so is one on flat paper.
+        // Last, and only when present: a whole precrease of its carried
+        // seed is written as it always was, and so is one on flat paper.
         ...(op.extent ? { extent: writeExtent(op.extent) } : {}),
         ...(op.on ? { on: writePoint(op.on) } : {}),
+        ...(op.layers ? { layers: op.layers } : {}),
       };
     case 'unfold':
     case 'refold':

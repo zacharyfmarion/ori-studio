@@ -2827,7 +2827,10 @@
           "depth_other": "Dobre só as {{count}} camadas de baixo em monte pelo vinco existente e desdobre.",
           "flaps_one": "Dobre só a aba indicada em monte pelo vinco existente e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em monte pelo vinco existente e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em monte pelo vinco existente e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte pelo vinco existente e desdobre.",
+          "layers_one": "Dobre só a camada indicada em monte pelo vinco existente e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em monte pelo vinco existente e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em monte pelo vinco existente e desdobre."
         },
         "free": {
           "all": "Dobre todas as camadas em monte pela linha marcada e desdobre.",
@@ -2836,7 +2839,10 @@
           "depth_other": "Dobre só as {{count}} camadas de baixo em monte pela linha marcada e desdobre.",
           "flaps_one": "Dobre só a aba indicada em monte pela linha marcada e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em monte pela linha marcada e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em monte pela linha marcada e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte pela linha marcada e desdobre.",
+          "layers_one": "Dobre só a camada indicada em monte pela linha marcada e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em monte pela linha marcada e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em monte pela linha marcada e desdobre."
         },
         "o1": {
           "all": "Dobre todas as camadas em monte pela linha que liga {{a}} e {{b}} e desdobre.",
@@ -2845,7 +2851,10 @@
           "depth_other": "Dobre só as {{count}} camadas de baixo em monte pela linha que liga {{a}} e {{b}} e desdobre.",
           "flaps_one": "Dobre só a aba indicada em monte pela linha que liga {{a}} e {{b}} e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em monte pela linha que liga {{a}} e {{b}} e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em monte pela linha que liga {{a}} e {{b}} e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte pela linha que liga {{a}} e {{b}} e desdobre.",
+          "layers_one": "Dobre só a camada indicada em monte pela linha que liga {{a}} e {{b}} e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em monte pela linha que liga {{a}} e {{b}} e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em monte pela linha que liga {{a}} e {{b}} e desdobre."
         },
         "o2": {
           "all": "Dobre todas as camadas em monte, levando {{a}} sobre {{b}}, e desdobre.",
@@ -2854,7 +2863,10 @@
           "depth_other": "Dobre só as {{count}} camadas de baixo em monte, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em monte, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} sobre {{b}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} sobre {{b}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em monte, levando {{a}} sobre {{b}}, e desdobre."
         },
         "o2Half": {
           "all": "Dobre todas as camadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
@@ -2863,7 +2875,10 @@
           "depth_other": "Dobre só as {{count}} camadas de baixo ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre."
         },
         "o3": {
           "all": "Dobre todas as camadas em monte, levando {{a}} sobre {{b}}, e desdobre.",
@@ -2872,7 +2887,10 @@
           "depth_other": "Dobre só as {{count}} camadas de baixo em monte, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em monte, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} sobre {{b}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} sobre {{b}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em monte, levando {{a}} sobre {{b}}, e desdobre."
         },
         "o3Half": {
           "all": "Dobre todas as camadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
@@ -2881,7 +2899,10 @@
           "depth_other": "Dobre só as {{count}} camadas de baixo ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas ao meio em monte, levando {{a}} sobre {{b}}, e desdobre."
         },
         "o4": {
           "all": "Dobre todas as camadas em monte, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
@@ -2890,7 +2911,10 @@
           "depth_other": "Dobre só as {{count}} camadas de baixo em monte, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em monte, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em monte, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em monte, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em monte, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em monte, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre."
         },
         "o5": {
           "all": "Dobre todas as camadas em monte, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
@@ -2899,7 +2923,10 @@
           "depth_other": "Dobre só as {{count}} camadas de baixo em monte, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em monte, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em monte, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em monte, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em monte, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em monte, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre."
         },
         "o6": {
           "all": "Dobre todas as camadas em monte, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
@@ -2908,7 +2935,10 @@
           "depth_other": "Dobre só as {{count}} camadas de baixo em monte, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em monte, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em monte, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em monte, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em monte, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre."
         },
         "o7": {
           "all": "Dobre todas as camadas em monte de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
@@ -2917,7 +2947,10 @@
           "depth_other": "Dobre só as {{count}} camadas de baixo em monte de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em monte de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em monte de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em monte de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em monte de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em monte de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em monte de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre."
         }
       },
       "openSink": "Afunde a ponta em afundamento aberto: empurre-a para dentro, virando cada camada do avesso.",
@@ -3196,7 +3229,10 @@
           "depth_other": "Dobre só as {{count}} camadas de cima em vale pelo vinco existente e desdobre.",
           "flaps_one": "Dobre só a aba indicada em vale pelo vinco existente e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em vale pelo vinco existente e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em vale pelo vinco existente e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale pelo vinco existente e desdobre.",
+          "layers_one": "Dobre só a camada indicada em vale pelo vinco existente e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em vale pelo vinco existente e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em vale pelo vinco existente e desdobre."
         },
         "free": {
           "all": "Dobre todas as camadas em vale pela linha marcada e desdobre.",
@@ -3205,7 +3241,10 @@
           "depth_other": "Dobre só as {{count}} camadas de cima em vale pela linha marcada e desdobre.",
           "flaps_one": "Dobre só a aba indicada em vale pela linha marcada e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em vale pela linha marcada e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em vale pela linha marcada e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale pela linha marcada e desdobre.",
+          "layers_one": "Dobre só a camada indicada em vale pela linha marcada e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em vale pela linha marcada e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em vale pela linha marcada e desdobre."
         },
         "o1": {
           "all": "Dobre todas as camadas em vale pela linha que liga {{a}} e {{b}} e desdobre.",
@@ -3214,7 +3253,10 @@
           "depth_other": "Dobre só as {{count}} camadas de cima em vale pela linha que liga {{a}} e {{b}} e desdobre.",
           "flaps_one": "Dobre só a aba indicada em vale pela linha que liga {{a}} e {{b}} e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em vale pela linha que liga {{a}} e {{b}} e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em vale pela linha que liga {{a}} e {{b}} e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale pela linha que liga {{a}} e {{b}} e desdobre.",
+          "layers_one": "Dobre só a camada indicada em vale pela linha que liga {{a}} e {{b}} e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em vale pela linha que liga {{a}} e {{b}} e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em vale pela linha que liga {{a}} e {{b}} e desdobre."
         },
         "o2": {
           "all": "Dobre todas as camadas em vale, levando {{a}} sobre {{b}}, e desdobre.",
@@ -3223,7 +3265,10 @@
           "depth_other": "Dobre só as {{count}} camadas de cima em vale, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em vale, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} sobre {{b}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} sobre {{b}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em vale, levando {{a}} sobre {{b}}, e desdobre."
         },
         "o2Half": {
           "all": "Dobre todas as camadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
@@ -3232,7 +3277,10 @@
           "depth_other": "Dobre só as {{count}} camadas de cima ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre."
         },
         "o3": {
           "all": "Dobre todas as camadas em vale, levando {{a}} sobre {{b}}, e desdobre.",
@@ -3241,7 +3289,10 @@
           "depth_other": "Dobre só as {{count}} camadas de cima em vale, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em vale, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} sobre {{b}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} sobre {{b}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em vale, levando {{a}} sobre {{b}}, e desdobre."
         },
         "o3Half": {
           "all": "Dobre todas as camadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
@@ -3250,7 +3301,10 @@
           "depth_other": "Dobre só as {{count}} camadas de cima ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas ao meio em vale, levando {{a}} sobre {{b}}, e desdobre."
         },
         "o4": {
           "all": "Dobre todas as camadas em vale, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
@@ -3259,7 +3313,10 @@
           "depth_other": "Dobre só as {{count}} camadas de cima em vale, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em vale, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em vale, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em vale, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em vale, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em vale, com {{a}} como pivô, de modo que {{b}} caia sobre sua própria linha, e desdobre."
         },
         "o5": {
           "all": "Dobre todas as camadas em vale, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
@@ -3268,7 +3325,10 @@
           "depth_other": "Dobre só as {{count}} camadas de cima em vale, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em vale, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em vale, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em vale, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em vale, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em vale, com {{a}} como pivô, levando {{b}} sobre {{c}}, e desdobre."
         },
         "o6": {
           "all": "Dobre todas as camadas em vale, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
@@ -3277,7 +3337,10 @@
           "depth_other": "Dobre só as {{count}} camadas de cima em vale, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em vale, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em vale, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em vale, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em vale, levando {{a}} sobre {{b}} e {{c}} sobre {{d}}, e desdobre."
         },
         "o7": {
           "all": "Dobre todas as camadas em vale de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
@@ -3286,7 +3349,10 @@
           "depth_other": "Dobre só as {{count}} camadas de cima em vale de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
           "flaps_one": "Dobre só a aba indicada em vale de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
           "flaps_many": "Dobre só as {{count}} abas indicadas em vale de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
-          "flaps_other": "Dobre só as {{count}} abas indicadas em vale de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre."
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
+          "layers_one": "Dobre só a camada indicada em vale de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
+          "layers_many": "Dobre só as {{count}} camadas indicadas em vale de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre.",
+          "layers_other": "Dobre só as {{count}} camadas indicadas em vale de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}, e desdobre."
         }
       }
     },

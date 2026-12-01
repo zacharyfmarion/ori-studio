@@ -158,7 +158,8 @@ export function foldSentenceStepOf(op: FoldEngineOp, context: FoldSentenceContex
         op: 'precrease',
         direction: seenLetter(op.direction, op.on, context),
         line: sentenceLine(op.line, op.seed, context),
-        scope: scopeOf(op.seed),
+        // Layers chosen one by one, each named by a point on it: as many layers as points.
+        scope: op.layers === 'chosen' && op.seed.scope === 'flaps' ? { kind: 'layers', layers: op.seed.at.length } : scopeOf(op.seed),
         ...(op.extent ? { extent: sentenceExtent(op.extent, context.parent) } : {}),
       };
     case 'refold':

@@ -32,7 +32,7 @@
 //!   import is, so its ‹ n of m › is an import's; the `collapse` step stores
 //!   the stretches it changed and the order, and is derived from its parent
 //!   again on every replay (`implementation-plans/fold-collapse-existing-creases.md`).
-//! - **Send to Edit and the FOLD export** ([`export`]): `fold_cp_to_model`
+//! - **Send to Edit and the FOLD export** ([`export`]): `fold_cp_to_edit_model`
 //!   through the kernel's FOLD writer, as Edit opens it; and a path's states
 //!   as one FOLD file (`oristudio_fold::fold_file`).
 //!

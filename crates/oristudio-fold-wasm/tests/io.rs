@@ -1312,3 +1312,206 @@ fn import_sheet_gives_the_border_whatever_the_creases() {
         "import_unreadable"
     );
 }
+
+/// Where `s` and `t` cross, as fractions along each, when they are not
+/// parallel and meet within both (ends included, to `1e-9`).
+fn crossing(s: &LineSegment, t: &LineSegment) -> Option<(f64, f64)> {
+    let (d, e) = (
+        [s.b.x - s.a.x, s.b.y - s.a.y],
+        [t.b.x - t.a.x, t.b.y - t.a.y],
+    );
+    let den = d[0] * e[1] - d[1] * e[0];
+    if den.abs() < 1e-9 * (d[0].hypot(d[1]) * e[0].hypot(e[1])) {
+        return None;
+    }
+    let w = [t.a.x - s.a.x, t.a.y - s.a.y];
+    let (u, v) = (
+        (w[0] * e[1] - w[1] * e[0]) / den,
+        (w[0] * d[1] - w[1] * d[0]) / den,
+    );
+    let within = |x: f64| (-1e-9..=1.0 + 1e-9).contains(&x);
+    (within(u) && within(v)).then_some((u, v))
+}
+
+/// The square folded in half along x = 0.5 with three crease marks: y = 0.25
+/// across the whole sheet, crossing the valley and the next mark; x = 0.25
+/// from edge to edge, crossing both horizontal marks; and y = 0.75 from
+/// x = 0.1 to 0.4, dangling, across the vertical mark.
+fn state_with_crossing_marks() -> State {
+    use oristudio_fold::{CreasePatternInput, ImportKind, ImportSegment, ImportSpace};
+
+    let line = |from: Point, to: Point, kind| ImportSegment { from, to, kind };
+    let mark = ImportKind::CreaseMark {
+        letter: Letter::Valley,
+    };
+    let corners = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let mut segments: Vec<ImportSegment> = (0..4)
+        .map(|i| line(corners[i], corners[(i + 1) % 4], ImportKind::Border))
+        .collect();
+    segments.extend([
+        line([0.5, 0.0], [0.5, 1.0], ImportKind::Valley),
+        line([0.0, 0.25], [1.0, 0.25], mark), // across the valley and the next mark
+        line([0.25, 0.0], [0.25, 1.0], mark), // across both horizontal marks
+        line([0.1, 0.75], [0.4, 0.75], mark), // dangling, across the vertical mark
+    ]);
+    let input = CreasePatternInput {
+        space: ImportSpace::Sheet,
+        segments,
+    };
+    let start = ImportTarget::Empty {
+        start: StartSide::Front,
+    };
+    let pattern = ImportedPattern::new(&input, start).unwrap_or_else(|e| panic!("{e}"));
+    let completions = pattern
+        .complete(&CompletionLimits::default())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let order = completions
+        .order(&vec![0; completions.components().len()])
+        .unwrap_or_default();
+    let state = pattern.state(order).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(state.crease_marks().len(), 3);
+    state
+}
+
+/// Send to Edit's FOLD text as Edit holds it once read and merged into a
+/// blank document: the kernel's FOLD reader, then its import (add).
+fn in_edit(text: &str) -> Vec<LineSegment> {
+    use oristudio_cp::model::CreasePatternModel;
+    use oristudio_cp::operations::arrangement::import_add;
+
+    let imported = load(CpFormat::Fold, text.as_bytes()).unwrap_or_else(|e| panic!("{e}"));
+    let mut edit = CreasePatternModel::default();
+    import_add(&mut edit, &imported);
+    edit.line_segments
+}
+
+fn auxiliary(s: &LineSegment) -> bool {
+    s.color == oristudio_cp::geometry::LineColor::Cyan3
+}
+
+/// No two of `lines` cross inside both, and no auxiliary line runs on
+/// through a point where another line meets it.
+fn assert_divided(lines: &[LineSegment]) {
+    let interior = |f: f64| f > 1e-9 && f < 1.0 - 1e-9;
+    for (i, s) in lines.iter().enumerate() {
+        for t in &lines[i + 1..] {
+            let Some((u, v)) = crossing(s, t) else {
+                continue;
+            };
+            assert!(
+                !(interior(u) && interior(v)),
+                "{s:?} and {t:?} cross with no vertex"
+            );
+            assert!(
+                !(interior(u) && auxiliary(s) || interior(v) && auxiliary(t)),
+                "an auxiliary line runs through a vertex: {s:?} / {t:?}"
+            );
+        }
+    }
+}
+
+/// Send to Edit of a state whose crease marks cross a crease and each other:
+/// once Edit has read the file and merged it into a blank document (the
+/// kernel's FOLD reader, then its import (add)), every auxiliary line is
+/// divided wherever it meets another line, and no two lines cross inside
+/// both. A crease an auxiliary line crosses keeps its own vertices, as in
+/// Oriedita.
+#[test]
+fn send_to_edit_divides_crease_marks_where_they_cross() {
+    let state = state_with_crossing_marks();
+    let text = send_to_edit_text(&state, None).unwrap_or_else(|e| panic!("{e}"));
+    let lines = in_edit(&text);
+
+    let creases = lines.iter().filter(|s| !auxiliary(s)).count();
+    // The four border edges and the valley, each still one line.
+    assert_eq!(creases, state.creases().len());
+    // y = 0.25 cut at x = 0.25 and 0.5; x = 0.25 cut at y = 0.25 and 0.75;
+    // y = 0.75 cut at x = 0.25.
+    assert_eq!(lines.iter().filter(|s| auxiliary(s)).count(), 3 + 3 + 2);
+    assert_divided(&lines);
+}
+
+/// Send to Edit of a 3D state divides its crease marks exactly as a flat
+/// send does (`spatial_cp_to_edit_model`): the state above, raised to 90°
+/// about y = 0.5 through both layers, so the vertical mark also crosses the
+/// raise's creases. Read and merged as Edit does, no two lines cross inside
+/// both; every crease is still one line, the raise's two at 90°; and the
+/// auxiliary lines are cut where the flat send of the same fold made flat
+/// (a full turn, which lands the flat kernel's state) cuts them.
+#[test]
+fn a_3d_send_divides_crease_marks_as_a_flat_send_does() {
+    use oristudio_fold::{
+        Direction, FoldParent, Normalised, Side, SpatialFold, Turn, spatial_cp_to_model,
+    };
+    use oristudio_fold_wasm::io::send_spatial_to_edit;
+    use oristudio_geometry::Line;
+
+    let book = state_with_crossing_marks();
+    let across = Line::new([0.0, 1.0], 0.5).unwrap_or_else(|| unreachable!());
+    let side = Side::of_point(&across, [0.25, 0.75]).unwrap_or_else(|| unreachable!());
+    let op = PlainFold::new(across, side, Direction::Valley);
+    let fold_by = |degrees: f64| {
+        let turn = Turn::from_degrees(degrees).unwrap_or_else(|| panic!("{degrees}° is no turn"));
+        let raise = SpatialFold::from_plain(&book, &op, turn).unwrap_or_else(|| panic!("a 3D op"));
+        FoldParent::Flat(&book)
+            .fold(&raise)
+            .unwrap_or_else(|refused| panic!("{degrees}°: refused as {}", refused.code()))
+            .state
+    };
+    let Normalised::Spatial(raised) = fold_by(90.0) else {
+        panic!("the raise landed flat");
+    };
+    let Normalised::Flat { state: flat, .. } = fold_by(180.0) else {
+        panic!("a full turn lands flat");
+    };
+    let parts = raised.parts();
+    assert_eq!(parts.open.len(), 2, "y = 0.5 through both layers");
+
+    // The model sent: the creases as `spatial_cp_to_model` spells them, in
+    // id order, then the marks divided.
+    let whole = spatial_cp_to_model(parts);
+    assert!(
+        whole.line_segments[parts.creases.len()..]
+            .iter()
+            .all(auxiliary),
+        "the marks go over as auxiliary lines"
+    );
+    let sent = send_spatial_to_edit(&raised, None).unwrap_or_else(|e| panic!("{e}"));
+    assert!(sent.folded.is_some(), "the 3D send carries its order");
+    let lines = in_edit(&sent.text);
+    assert_divided(&lines);
+
+    let creases: Vec<&LineSegment> = lines.iter().filter(|s| !auxiliary(s)).collect();
+    assert_eq!(creases.len(), parts.creases.len(), "every crease one line");
+    let open: Vec<f64> = creases
+        .iter()
+        .filter_map(|s| s.fold_magnitude.map(|m| m.degrees()))
+        .collect();
+    assert_eq!(open.len(), 2, "{open:?}");
+    assert!(open.iter().all(|m| (m - 90.0).abs() < 1e-6), "{open:?}");
+
+    // The marks are cut as the flat send of the same fold made flat cuts
+    // them: the same pieces, end for end, in Edit's model units.
+    let pieces = |lines: &[LineSegment]| -> Vec<[i64; 4]> {
+        let at = |c: f64| (c * 1e6).round() as i64;
+        let mut pieces: Vec<[i64; 4]> = lines
+            .iter()
+            .filter(|s| auxiliary(s))
+            .map(|s| {
+                let (a, b) = ([at(s.a.x), at(s.a.y)], [at(s.b.x), at(s.b.y)]);
+                let [a, b] = if a <= b { [a, b] } else { [b, a] };
+                [a[0], a[1], b[0], b[1]]
+            })
+            .collect();
+        pieces.sort_unstable();
+        pieces
+    };
+    let flat_text = send_to_edit_text(&flat, None).unwrap_or_else(|e| panic!("{e}"));
+    let flat_lines = in_edit(&flat_text);
+    assert_divided(&flat_lines);
+    let ours = pieces(&lines);
+    // y = 0.25 cut at x = 0.25 and 0.5; x = 0.25 cut at y = 0.25, 0.5 (the
+    // raise's crease) and 0.75; y = 0.75 cut at x = 0.25.
+    assert_eq!(ours.len(), 3 + 4 + 2, "{ours:?}");
+    assert_eq!(ours, pieces(&flat_lines));
+}

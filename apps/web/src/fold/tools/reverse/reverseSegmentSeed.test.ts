@@ -5,7 +5,13 @@ import { flapsAlong } from '../crossSection';
 import { FOLD_TOOL_INITIAL } from '../foldToolState';
 import { reverseDrawnSegment, reverseSegmentSeed } from './reverseSegmentSeed';
 
-const row = (faces: number[], spans: [number, number][], flap: number): FoldCrossSectionRow => ({ faces, spans, flap });
+const row = (faces: number[], spans: [number, number][], flap: number): FoldCrossSectionRow => ({
+  faces,
+  spans,
+  flap,
+  witness: [0.5, 0.5],
+  crossed: true,
+});
 
 /**
  * Three flaps along y = 0.5, measured from its right end: two layers from

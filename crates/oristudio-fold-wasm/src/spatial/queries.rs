@@ -10,8 +10,9 @@
 //! - **The op** is a valley, a mountain or a precrease spelled for a 3D
 //!   parent: its line from anchors read in its plane, an axiom's with its
 //!   root stored in that plane's frame ([`super::placed_fold`]). Any other
-//!   op that folds needs flat paper (`placed_parent`); one that moves no
-//!   paper has nothing to analyse (`invalid_input`), as on a flat parent.
+//!   op that folds needs flat paper (`placed_parent`), and so does a
+//!   precrease through chosen layers (`layers: 'chosen'`); one that moves
+//!   no paper has nothing to analyse (`invalid_input`), as on a flat parent.
 //! - **Analyse** answers what the 3D fold would move: the plane's flaps,
 //!   every face that moves, the paper it carries off the plane; a precrease
 //!   of part of its line, what it would mark. What an axiom carries must
@@ -96,6 +97,12 @@ impl Asked {
             Op::Valley(plain) => (plain.clone(), Letter::Valley, ActionKind::Fold),
             Op::Mountain(plain) => (plain.clone(), Letter::Mountain, ActionKind::Fold),
             Op::Precrease(precrease) => {
+                // Only flat paper chooses layers (`State::precrease_chosen`):
+                // through chosen layers on a 3D parent is refused, never read
+                // as the carried precrease of the same seed.
+                if precrease.chosen() {
+                    return Err(BridgeRefusal::PlacedParent { op: op.kind() }.into());
+                }
                 let letter = match precrease.along.direction {
                     Some(Direction::Valley) => Letter::Valley,
                     Some(Direction::Mountain) => Letter::Mountain,

@@ -27,6 +27,11 @@ import type { TFunction } from 'i18next';
 export const CP_TOOL_UNAVAILABLE_CODES = [
   'BoundaryVertex',
   'Indeterminate',
+  'MixedIncident',
+  'MixedFamily',
+  'MixedNoSolution',
+  'MixedUndecidedZero',
+  'RunsOffThePaper',
   'AlreadyClosed',
   'ExceedsFullFold',
   'Overdetermined',
@@ -151,6 +156,16 @@ export function cpToolUnavailableMessage(
         'tools:cpContext.completion.indeterminate',
         'Cannot tell: a crease here is unassigned, or another crease passes through without ending here.'
       );
+    case 'MixedIncident':
+      return t('tools:cpContext.solveAngles.incident', 'Pick a vertex, then a folding crease that ends there.');
+    case 'MixedFamily':
+      return t('tools:cpContext.solveAngles.free', 'Several fold angles are possible. Set the existing fold angle, then use Foldable Line.');
+    case 'MixedNoSolution':
+      return t('tools:cpContext.solveAngles.noRay', 'No new crease closes this vertex with the chosen fold. Pick another crease to adjust.');
+    case 'MixedUndecidedZero':
+      return t('tools:cpContext.solveAngles.needsFlat', 'This solution needs the picked crease to be flat. Give it a direction and a 0° fold first.');
+    case 'RunsOffThePaper':
+      return t('tools:cpContext.solveAngles.noStop', 'The new crease has no edge or crease to end on.');
     case 'AlreadyClosed':
       return t(
         'tools:cpContext.completion.alreadyClosed',

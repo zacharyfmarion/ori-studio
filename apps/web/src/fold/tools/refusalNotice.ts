@@ -238,6 +238,23 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
               }),
       };
     }
+    // A precrease through chosen layers (`precrease/precreaseLayers`).
+    case 'layer_not_crossed':
+      return {
+        title: t('tools:fold.refusal.layerNotCrossed.title', 'The line misses a layer'),
+        text: t(
+          'tools:fold.refusal.layerNotCrossed.text',
+          'A chosen layer doesn’t cross the line here, so it can’t be creased. Choose only layers the line crosses.'
+        ),
+      };
+    case 'layers_joined':
+      return {
+        title: t('tools:fold.refusal.layersJoined.title', 'More layers would be creased'),
+        text: t(
+          'tools:fold.refusal.layersJoined.text',
+          'The line crosses a fold that joins these layers to others, so the crease runs on into them. Choose those layers too.'
+        ),
+      };
     case 'layer_order':
       return {
         title: t('tools:fold.refusal.collision.title', 'Collision'),
@@ -1060,6 +1077,10 @@ function fixActions(
   const vertex = context.vertex ? vertexFixActions(t, fix, position, disabled, context.vertex, verbs) : null;
   if (vertex) return vertex;
   switch (fix.fix) {
+    // The layers a chosen precrease's line joins to its own come only with a
+    // refusal the tools never ask for: they crease them with the chosen ones.
+    case 'include_layers':
+      return [];
     case 'include_flaps': {
       const [only] = fix.flaps;
       if (only === undefined) return [];

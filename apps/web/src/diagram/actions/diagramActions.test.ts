@@ -437,6 +437,17 @@ describe('the diagram step verbs', () => {
     expect(refresh({ link: 'current', capturing: true })?.disabled).toBe(true);
   });
 
+  // An x-ray's window draws the creases of the faces it shows from what the capture kept (R3-16b B). A step captured
+  // before reads current, so Refresh is offered to keep them.
+  it('refreshes a current x-rayed flat fold whose faces were kept before their creases', () => {
+    const refresh = (state: Partial<DiagramStepActionState>) =>
+      diagramStepCommand(build({ hasSource: true, ...state }), 'refresh-picture');
+    expect(refresh({ link: 'current', creasesMissing: true })).toMatchObject({ label: 'Refresh Picture', disabled: false });
+    expect(refresh({ link: 'current', creasesMissing: true })?.hint).toBeUndefined();
+    expect(refresh({ link: 'current', creasesMissing: false })?.disabled).toBe(true);
+    expect(refresh({ link: 'current', creasesMissing: true, capturing: true })?.disabled).toBe(true);
+  });
+
   // A folded link saved before links kept their sheet's drawn lines cannot
   // tell an aux edit since: it reads current, so Refresh was disabled on a
   // picture that may be behind its pattern's aux lines.

@@ -107,6 +107,13 @@ describe('foldStepSentence', () => {
         scope: { kind: 'depth', layers: 2 },
       })
     ).toBe('Mountain fold and unfold along the existing crease, folding only the bottom 2 layers.');
+    // Layers chosen one by one: what is creased, by layer.
+    expect(foldStepSentence(t, { op: 'precrease', direction: 'valley', line: crease, scope: { kind: 'layers', layers: 1 } })).toBe(
+      'Valley fold and unfold along the existing crease, creasing only the layer shown.'
+    );
+    expect(foldStepSentence(t, { op: 'precrease', direction: 'mountain', line: crease, scope: { kind: 'layers', layers: 2 } })).toBe(
+      'Mountain fold and unfold along the existing crease, creasing only the 2 layers shown.'
+    );
   });
 
   it('says how much of its line a partial precrease creases, its points lettered after the line’s', () => {

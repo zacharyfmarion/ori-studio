@@ -109,6 +109,12 @@
   background: var(--status-danger);
 }
 
+/* A layer a precrease cannot crease here (the line only runs along it, or
+   misses it within the extent): not offered, and fainter than one left behind. */
+.row[data-unavailable] .bar {
+  opacity: 0.45;
+}
+
 .tag {
   overflow: hidden;
   color: var(--text-tertiary);

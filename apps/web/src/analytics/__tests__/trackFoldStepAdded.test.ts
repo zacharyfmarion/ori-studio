@@ -48,6 +48,15 @@ it('says which end of a pleat moved, and nothing of the sort for another fold', 
   expect(runtime.track).toHaveBeenLastCalledWith('fold step added', { op_kind: 'crimp', layer_scope: 'all', via: 'free' });
 });
 
+it('says which layers a precrease creased: those its seed carries, or the ones chosen', () => {
+  for (const precreaseLayers of ['carried', 'chosen'] as const) {
+    trackFoldStepAdded('precrease', { layerScope: 'flaps', via: 'free', extent: 'whole', precreaseLayers });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
+      op_kind: 'precrease', layer_scope: 'flaps', via: 'free', extent: 'whole', precrease_layers: precreaseLayers,
+    });
+  }
+});
+
 it('counts tuck targets only in buckets, distinguishing a single target from multiple targets', () => {
   for (const [targetCount, bucket] of [[1, '<=1'], [2, '<=5'], [6, '<=10']] as const) {
     trackFoldStepAdded('tuck', { layerScope: 'depth', via: 'free', targetCount });

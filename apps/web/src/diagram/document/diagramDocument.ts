@@ -845,7 +845,20 @@ export interface DiagramPaperFaces {
   triangles?: [number, number, number][][];
   /** Whole projected rings, separate from the visible clipped pieces. */
   drawn?: [number, number][][];
+  /**
+   * Each face's own aux creases (the kernel's `aux_lines`, Revision 3,
+   * R3-16b B), on the unspread picture as `points`' last two are:
+   * `[face, ax, ay, bx, by, ends]`, `ends` saying which of its ends retreats
+   * under erode as the picture's own creases do — 1 the first, 2 the second,
+   * 3 both. What an x-ray's window draws on the faces it shows: the stored
+   * scene has only the creases of the faces that show, where they show.
+   * Absent on a capture made before they were kept.
+   */
+  creases?: DiagramPaperCrease[];
 }
+
+/** One of {@link DiagramPaperFaces.creases}: `[face, ax, ay, bx, by, ends]`. */
+export type DiagramPaperCrease = [number, number, number, number, number, number];
 
 /**
  * A fold with no layer order (D4): the kernel's transparent development, which

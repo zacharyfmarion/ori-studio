@@ -19,11 +19,12 @@ function RowTag({ row }: { row: FoldSectionRow }) {
       {row.tag}
     </span>
   );
-  if (!row.lockedReason || !row.tag) return tag;
+  const reason = row.lockedReason ?? row.unavailableReason;
+  if (!reason || !row.tag) return tag;
   return (
     <Tooltip>
       <TooltipTrigger asChild>{tag}</TooltipTrigger>
-      <TooltipContent>{row.lockedReason}</TooltipContent>
+      <TooltipContent>{reason}</TooltipContent>
     </Tooltip>
   );
 }
@@ -33,26 +34,36 @@ function RowTag({ row }: { row: FoldSectionRow }) {
  * layer on the moving side, top to bottom, each a bar where it meets the
  * line, with brackets where a bend joins two rows and its flap's name at the
  * side. Picking a row picks its flap — every row of that flap with it — which
- * is what the seed names (D6).
+ * is what the seed names (D6); for a precrease (`model.picks: 'layers'`) it
+ * picks the row's own layer, and a row the line does not cross is not
+ * offered.
  *
  * Keyboard: ↑ / ↓ move between the rows, Home and End to the ends, Space
  * picks or unpicks the row's flap. The listbox owns those keys while it has
  * focus (`data-own-arrows`, the Diagram's marker for a control that keeps its
  * arrows); Enter is the workspace's, which commits the fold
  * (`data-fold-layer-pick`, `focusLeavesEnterToFold`). Hovering a row names
- * its flap to the canvas, which lights it.
+ * its flap to the canvas, which lights it — or, while a row picks its own
+ * layer, the row, and the canvas lights what picking it creases.
  */
 export function FoldCrossSectionPicker({
   model,
   disabled = false,
   onToggle,
+  onToggleLayer,
   onHover,
+  onHoverLayer,
 }: {
   model: FoldSectionPickerModel;
   disabled?: boolean;
   onToggle: (flap: number) => void;
+  /** A row's own layer picked or unpicked, by its index among the section's rows (`model.picks: 'layers'`). */
+  onToggleLayer?: (row: number) => void;
   onHover?: (flap: number | null) => void;
+  /** The row under the pointer, by its index among the section's rows, while a row picks its own layer. */
+  onHoverLayer?: (row: number | null) => void;
 }) {
+  const picksLayers = model.picks === 'layers' && onToggleLayer !== undefined;
   const { t } = useTranslation();
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
   const firstPicked = model.rows.findIndex((row) => row.state === 'picked');
@@ -60,9 +71,12 @@ export function FoldCrossSectionPicker({
   // The tab stop: the row last moved to, else the first picked, else the top.
   const stop = focused !== null && focused < model.rows.length ? focused : Math.max(0, firstPicked);
 
-  // A flap the fold cannot land without stays picked.
+  // A flap the fold cannot land without stays picked; a layer a precrease
+  // cannot crease is not offered.
   const toggle = (row: FoldSectionRow | undefined) => {
-    if (row && !disabled && !row.locked) onToggle(row.flap);
+    if (!row || disabled || row.locked || row.unavailableReason) return;
+    if (picksLayers) onToggleLayer(row.index);
+    else onToggle(row.flap);
   };
 
   const moveTo = (index: number) => {
@@ -111,7 +125,10 @@ export function FoldCrossSectionPicker({
           className={styles.rows}
           data-own-arrows=""
           data-fold-layer-pick=""
-          onMouseLeave={() => onHover?.(null)}
+          onMouseLeave={() => {
+            onHover?.(null);
+            onHoverLayer?.(null);
+          }}
         >
           {model.rows.map((row, index) => (
             <div
@@ -122,19 +139,20 @@ export function FoldCrossSectionPicker({
               role="option"
               aria-label={row.label}
               aria-selected={row.state === 'picked'}
-              aria-disabled={disabled || row.locked || undefined}
+              aria-disabled={disabled || row.locked || row.unavailableReason !== null || undefined}
               tabIndex={index === stop ? 0 : -1}
               className={styles.row}
               data-state={row.state}
               data-needed={row.needed || undefined}
               data-unordered={row.unordered || undefined}
               data-locked={row.locked || undefined}
+              data-unavailable={row.unavailableReason !== null || undefined}
               onClick={() => {
                 setFocused(index);
                 toggle(row);
               }}
               onKeyDown={(event) => onKeyDown(event, index)}
-              onMouseEnter={() => onHover?.(row.flap)}
+              onMouseEnter={() => (picksLayers && onHoverLayer ? onHoverLayer(row.index) : onHover?.(row.flap))}
             >
               <span className={styles.track}>
                 <span

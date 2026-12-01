@@ -10,7 +10,7 @@
  *
  * React-free, store-free and DOM-free.
  */
-import type { DiagramPaperFaces } from './diagramDocument';
+import type { DiagramPaperCrease, DiagramPaperFaces } from './diagramDocument';
 
 /** The most a stored scene may be, as JSON: D2's per-step budget, with room. A capture's faces are held to it too. */
 export const SCENE_JSON_MAX_BYTES = 4 * 1024 * 1024;
@@ -19,7 +19,7 @@ export const SCENE_JSON_MAX_BYTES = 4 * 1024 * 1024;
 export const NEWER_PAPER_FACES: unique symbol = Symbol('newer paper faces');
 
 /** The fields a stored `paperFaces` is written with; any other makes its step a newer build's. */
-const PAPER_FACES_KEYS: ReadonlySet<string> = new Set(['points', 'rings', 'levels', 'triangles', 'drawn']);
+const PAPER_FACES_KEYS: ReadonlySet<string> = new Set(['points', 'rings', 'levels', 'triangles', 'drawn', 'creases']);
 
 /**
  * A flat capture's `paperFaces` (Revision 2): a string of JSON holding each
@@ -67,6 +67,21 @@ export function readPaperFaces(
       Array.isArray(ring) && ring.length === rings[face].length && ring.every(p =>
         Array.isArray(p) && p.length === 2 && p.every(n => typeof n === 'number' && Number.isFinite(n))))) return null;
     faces.drawn = drawn;
+  }
+  if (parsed.creases !== undefined) {
+    const creases = parsed.creases;
+    const isCrease = (crease: unknown) =>
+      Array.isArray(crease) &&
+      crease.length === 6 &&
+      Number.isInteger(crease[0]) &&
+      crease[0] >= 0 &&
+      crease[0] < rings.length &&
+      crease.slice(1, 5).every((value) => typeof value === 'number' && Number.isFinite(value)) &&
+      Number.isInteger(crease[5]) &&
+      crease[5] >= 0 &&
+      crease[5] <= 3;
+    if (!Array.isArray(creases) || !creases.every(isCrease)) return null;
+    faces.creases = creases as DiagramPaperCrease[];
   }
   return { json: JSON.stringify(faces), faces };
 }

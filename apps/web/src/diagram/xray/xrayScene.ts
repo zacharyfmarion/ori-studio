@@ -28,15 +28,24 @@
  * 4. **The stored places.** With a spread every face is in the stored scene
  *    whole, and drawn from it; with none, a dropped face is drawn on its
  *    unspread ring, which is where the picture has it.
+ * 5. **A Default spread's pieces.** Its stored scene keeps each face only as
+ *    the pieces of it that show (`StepFaces.clipped`): none is the face, and
+ *    they come in no painter's order. There every face is drawn as a dropped
+ *    one is — whole, on the ring the picture draws it on, by its level — and
+ *    a piece gives only its face's side.
  *
  * Each face is filled in its side's colour and outlined in the edges' pen,
- * with no creases (R3-16b A). A face the stored scene draws keeps its own item
- * — side, shade and outline — so a window that takes nothing away is the
- * picture itself. A face it dropped is given its side by the turn of its ring:
- * a face's ring turns one way on the paper and the same way on the picture
- * when it shows the paper's front, the other way when it shows its back, as
- * the faces the stored scene names show (R3-16a A, amended after 18.0, which
- * found it agrees with the kernel on all 834 faces of Zach's four diagrams).
+ * with its own aux creases drawn on it, right after it, as its capture kept
+ * them (R3-16b B, reopened by Zach on 2026-11-29: "shouldn't the enlarged view
+ * be showing the aux creases on that face?"); a step captured before they
+ * were kept draws none until it is refreshed. A face the stored scene draws
+ * keeps its own item — side, shade and outline — so a window that takes
+ * nothing away is the picture itself. A face it dropped is given its side by
+ * the turn of its ring: a face's ring turns one way on the paper and the same
+ * way on the picture when it shows the paper's front, the other way when it
+ * shows its back, as the faces the stored scene names show (R3-16a A, amended
+ * after 18.0, which found it agrees with the kernel on all 834 faces of
+ * Zach's four diagrams).
  *
  * The page's white inside a window, where a face taken away lay over
  * nothing, is what the peel draws (R3-34 A), not a gap: #447's open item on
@@ -48,7 +57,7 @@
  *
  * Pure but for one memo per picture's faces.
  */
-import type { PaperFaceItem, PaperScene, PaperSide, ScenePoint } from '../../lib/paper/paperScene';
+import type { PaperFaceItem, PaperItem, PaperLineItem, PaperScene, PaperSide, ScenePoint } from '../../lib/paper/paperScene';
 import { paperSceneSvgBody } from '../../lib/paper/paperSvg';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { PicturePoint } from '../annotate/annotationModel';
@@ -57,7 +66,15 @@ import type { PictureCover, PictureLayers } from '../annotate/pictureGeometry';
 import type { DiagramStep } from '../document/diagramDocument';
 import { sceneCulledTo, type PictureBox } from '../pictures/paintDiagramStep';
 import { storedScene } from '../pictures/storedScene';
-import { faceAt, facePlacement, faceSpreadMove, paperFacesOf, ringArea, type StepFaces } from '../zoom/zoomImprint';
+import {
+  faceAt,
+  facePlacement,
+  faceSpreadMove,
+  faceSpreadSegments,
+  paperFacesOf,
+  ringArea,
+  type StepFaces,
+} from '../zoom/zoomImprint';
 
 type Pt = PicturePoint;
 type Box = readonly [number, number, number, number];
@@ -90,12 +107,14 @@ export interface XRayFaces {
   frame: Pick<PaperScene, 'bounds' | 'sheet'>;
   /** Per face, the item its inside paints for it; null for a face the kernel could not name, which has no ring. */
   items: readonly (PaperFaceItem | null)[];
-  /** Every face with a ring, back to front: the stored order, a face it dropped placed among them by level. */
+  /** Every face with a ring, back to front: the stored order, a face it dropped placed among them by level; by level alone for a Default spread's pieces. */
   paint: readonly number[];
   /** The faces on the unspread picture, in picture units: where they are stacked. */
   layers: Omit<PictureLayers, 'covers'> & { covers: readonly XRayCover[] };
   /** Per face, its ring as its item paints it, in picture units — what a window clips; null for a face with no ring. */
   drawn: readonly (XRayDrawn | null)[];
+  /** Per face, its own aux creases where the picture draws them, in the stored scene's px: painted on it in a window. */
+  creases: readonly (readonly PaperLineItem[])[];
 }
 
 const memo = new WeakMap<StepFaces, XRayFaces | null>();
@@ -124,7 +143,7 @@ export function readXRayFaces(faces: StepFaces, scene: PaperScene): XRayFaces | 
   const unit = Math.max(maxX - minX, maxY - minY);
   if (!(unit > 0)) return null;
   const toPicture = ([x, y]: Pt): Pt => [(x - minX) / unit, (y - minY) / unit];
-  // The stored scene's whole face items, by face, in its order.
+  // The stored scene's whole face items, by face, in its order. A Default spread's are pieces, read for their side.
   const stored = new Map<number, PaperFaceItem>();
   const order: number[] = [];
   for (const item of scene.items) {
@@ -143,7 +162,7 @@ export function readXRayFaces(faces: StepFaces, scene: PaperScene): XRayFaces | 
   const coverOf = new Map(covers.map((cover) => [cover.face, cover]));
   const sides = facesSides(faces, stored);
   const items = faces.unspread.map((ring, face): PaperFaceItem | null => {
-    const own = stored.get(face);
+    const own = faces.clipped ? undefined : stored.get(face);
     if (own) {
       const { group: _group, ...item } = own;
       return { ...item, hidden: false };
@@ -166,10 +185,42 @@ export function readXRayFaces(faces: StepFaces, scene: PaperScene): XRayFaces | 
     faces,
     frame: { bounds: scene.bounds, sheet: scene.sheet },
     items,
-    paint: paintOrder(order, covers, coverOf, faces.levels),
+    paint: paintOrder(faces.clipped ? [] : order, covers, coverOf, faces.levels),
     layers: { orders: [], covers },
     drawn,
+    creases: facesCreases(faces, items),
   };
+}
+
+/**
+ * Each face's own aux creases (`StepFaces.creases`) where the picture draws
+ * them: moved by the face's spread, in pieces where a Default spread bends
+ * them (`faceSpreadSegments`), each piece joined to the next and erode
+ * measured on the whole crease, as the picture's own pieces are. None for a
+ * face with no item.
+ */
+function facesCreases(faces: StepFaces, items: readonly (PaperFaceItem | null)[]): PaperLineItem[][] {
+  const creases = items.map((): PaperLineItem[] => []);
+  for (const { face, a, b, onBoundary } of faces.creases) {
+    const lines = creases[face];
+    if (!lines || !items[face]) continue;
+    const pieces = faceSpreadSegments(faces, face, a, b);
+    const last = pieces.length - 1;
+    const whole = last > 0 ? { a: pieces[0]![0], b: pieces[last]![1], onBoundary } : undefined;
+    pieces.forEach(([from, to], index) => {
+      lines.push({
+        kind: 'line',
+        role: 'aux',
+        a: from,
+        b: to,
+        onBoundary: [index === 0 && onBoundary[0], index === last && onBoundary[1]],
+        ...(whole ? { whole, joined: [index > 0, index < last] as [boolean, boolean] } : {}),
+        face,
+        hidden: false,
+      });
+    });
+  }
+  return creases;
 }
 
 function boxOf(ring: readonly Pt[]): Box {
@@ -502,12 +553,13 @@ export function xrayRemoval(steps: readonly (readonly number[])[], depth: number
 
 /**
  * The window's inside as a scene: every face not `removed`, back to front
- * ({@link XRayFaces.paint}), in the stored scene's frame — only those that
- * reach into `cull`, a box in picture units, when given: a window shows a
- * small part of the picture.
+ * ({@link XRayFaces.paint}), each followed by its own aux creases
+ * ({@link XRayFaces.creases}), so a face drawn later covers those under it,
+ * in the stored scene's frame — only what reaches into `cull`, a box in
+ * picture units, when given: a window shows a small part of the picture.
  */
 export function xrayInsideScene(xray: XRayFaces, removed: ReadonlySet<number>, cull: PictureBox | null = null): PaperScene {
-  return facesScene(xray, (face) => !removed.has(face), cull);
+  return facesScene(xray, (face) => !removed.has(face), cull, true);
 }
 
 /**
@@ -518,15 +570,17 @@ export function xrayInsideScene(xray: XRayFaces, removed: ReadonlySet<number>, c
  * of 18f).
  */
 export function xrayGroundScene(xray: XRayFaces, removed: ReadonlySet<number>, cull: PictureBox | null = null): PaperScene {
-  return facesScene(xray, (face) => removed.has(face), cull);
+  return facesScene(xray, (face) => removed.has(face), cull, false);
 }
 
-/** The faces `kept` keeps, back to front, as a scene in the stored scene's frame, culled to `cull`. */
-function facesScene(xray: XRayFaces, kept: (face: number) => boolean, cull: PictureBox | null): PaperScene {
-  const items: PaperFaceItem[] = [];
+/** The faces `kept` keeps, back to front, each with its creases when `creases`, as a scene in the stored scene's frame, culled to `cull`. */
+function facesScene(xray: XRayFaces, kept: (face: number) => boolean, cull: PictureBox | null, creases: boolean): PaperScene {
+  const items: PaperItem[] = [];
   for (const face of xray.paint) {
     const item = xray.items[face];
-    if (item && kept(face)) items.push(item);
+    if (!item || !kept(face)) continue;
+    items.push(item);
+    if (creases) items.push(...(xray.creases[face] ?? []));
   }
   return sceneCulledTo({ ...xray.frame, items }, cull);
 }
@@ -590,9 +644,9 @@ const coordinate = (value: number) => (Number.isFinite(value) ? value.toFixed(2)
  * One x-ray window as SVG markup, in a surface's units — the one drawing every
  * surface paints (R3-12 A): clipped to the window (and to `bound`, where
  * given), the page's white over the paper it takes away (`inside.ground`),
- * the faces left (`inside.scene`) in `style`'s pens with no creases (R3-16b
- * A), then the rim, 1.5 × the edges' pen (R3-15b (ii)). Every id it declares
- * starts with `idPrefix`. The step's marks go over it.
+ * the faces left (`inside.scene`) in `style`'s pens, each with its own aux
+ * creases (R3-16b B), then the rim, 1.5 × the edges' pen (R3-15b (ii)). Every
+ * id it declares starts with `idPrefix`. The step's marks go over it.
  *
  * The white covers the faces taken away where the picture draws them, their
  * outlines too, and nothing else: off the paper a window paints nothing, so
@@ -612,7 +666,7 @@ export function xrayWindowMarkup(
   const circle = `cx="${round(window.x)}" cy="${round(window.y)}" r="${round(window.r)}"`;
   const clip = `${idPrefix}clip`;
   const held = bound && bound.length >= 3 ? `${idPrefix}bound` : null;
-  // The inside holds faces alone, each outlined in the edges' pen: a window shows the layers, not the creases on them.
+  // The inside holds the faces left, each outlined in the edges' pen and its own creases on it, in the style's pens.
   const body = paperSceneSvgBody(inside.scene, style, { project: target.project, unitsPerPt: target.unitsPerPt, keepHiddenFaces: false });
   const defs =
     `<clipPath id="${clip}"><circle ${circle}/></clipPath>` +

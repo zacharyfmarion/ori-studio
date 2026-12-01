@@ -74,16 +74,25 @@ export function ToolOptionLayer({ option, view, keepInView }: ToolOptionLayerPro
   const [chromeSize, setChromeSize] = useState<Size | null>(null);
   const [noteSize, setNoteSize] = useState<Size | null>(null);
   const [viewport, setViewport] = useState<Size | null>(null);
+  const coveredBottom = keepInView?.coveredBottom ?? 0;
+  const keepControlsVisible = !!keepInView || !!option?.clipFrameToViewport;
+  const clip = option?.clipFrameToViewport && viewport
+    ? { width: viewport.width, height: Math.max(0, viewport.height - coveredBottom) }
+    : undefined;
+  const frame = option && view ? toolOptionFrame(view, option.bounds, clip) : null;
 
   // Measured rather than assumed: the translated strings and the optional note
   // both change the block, and guessing would put it through the frame's edge.
   // A layout effect, so the corrected position is in place before the browser
   // paints and the controls are never seen at the uncorrected one.
   const chromeKey = option ? `${option.note ?? ''}:${option.count}:${option.title ?? ''}` : null;
+  // The header spans the frame. Zooming, panning or resizing can change its
+  // width without changing the option text.
+  const measuredFrameWidth = keepControlsVisible ? frame?.width : undefined;
   useLayoutEffect(() => {
     setChromeSize((current) => measured(chromeRef.current, current));
     setNoteSize((current) => measured(noteRef.current, current));
-  }, [chromeKey]);
+  }, [chromeKey, measuredFrameWidth]);
 
   // The area the controls have to stay inside. Observed rather than read during
   // render — a pane resize changes it without changing anything React knows
@@ -102,7 +111,7 @@ export function ToolOptionLayer({ option, view, keepInView }: ToolOptionLayerPro
     return () => observer.disconnect();
   }, [layerRef]);
 
-  if (!option || !view) return null;
+  if (!option || !frame) return null;
 
   const stepper = option.count > 1;
   // Nothing on the header's left. The bar must then shrink-wrap instead of
@@ -110,10 +119,9 @@ export function ToolOptionLayer({ option, view, keepInView }: ToolOptionLayerPro
   // Apply/Cancel to the *left* edge of a wide frame, far from the window they
   // belong to.
   const actionsOnly = !stepper && !option.title;
-  const frame = toolOptionFrame(view, option.bounds);
   const inView =
-    keepInView && chromeSize && viewport
-      ? toolOptionInView(frame, chromeSize, option.note ? noteSize : null, viewport, keepInView.coveredBottom)
+    keepControlsVisible && chromeSize && viewport
+      ? toolOptionInView(frame, chromeSize, option.note ? noteSize : null, viewport, coveredBottom)
       : null;
   const headerTop = inView
     ? inView.headerTop
@@ -206,7 +214,8 @@ export function ToolOptionLayer({ option, view, keepInView }: ToolOptionLayerPro
               </IconButton>
               <span className="cp-tool-option__count">
                 {t('tools:cpToolOption.count', '{{index}} of {{total}}', {
-                  index: option.index + 1,
+                  // A figure space reserves one digit as the counter crosses 9 → 10.
+                  index: String(option.index + 1).padStart(String(option.count).length, '\u2007'),
                   total: option.count,
                 })}
               </span>
@@ -236,7 +245,7 @@ export function ToolOptionLayer({ option, view, keepInView }: ToolOptionLayerPro
             ref={noteRef}
             className="cp-tool-option__note"
             style={
-              keepInView
+              keepControlsVisible
                 ? inView
                   ? { top: `${inView.noteTop}px`, right: `${-inView.noteShift}px`, marginTop: 0 }
                   : // Not placed until it is measured, as the header is not.

@@ -22,9 +22,9 @@
 use oristudio_fold::{
     AnchoredFold, Axiom, AxiomCandidate, Broken, ClosurePolicy, CrossSection, DepthChoice,
     Direction, EdgeId, FaceId, Fix as EngineFix, Flap, FoldActionGeometry, FoldLine, FoldRefusal,
-    LineRefusal, Placement, Refused, ReverseKind, Seed, SheetSegment, SheetShape, Side, SinkKind,
-    SpatialRefusal, SpatialRefused, StartSide, StepSummary, StoredOpening, TurnAxis, UpSide,
-    VertexId, View, WitnessOrder,
+    LineRefusal, Placement, Refused, ReverseKind, ScenePoint, Seed, SheetSegment, SheetShape, Side,
+    SinkKind, SpatialRefusal, SpatialRefused, StartSide, StepSummary, StoredOpening, TurnAxis,
+    UpSide, VertexId, View, WitnessOrder,
 };
 use oristudio_geometry::Line;
 use serde::{Deserialize, Serialize};
@@ -292,7 +292,11 @@ impl From<PaperSide> for UpSide {
 /// A precrease (`FoldPrecreaseOp`): a fold along a line's fields and, for a
 /// partial precrease, the stretch of the line it creases. Without `extent`
 /// it is the whole line. With `on`, its direction is read on the front of
-/// the face there (D4).
+/// the face there (D4). With `layers: 'chosen'` it creases only the layers
+/// its seed names and those the line joins to them
+/// (`oristudio_fold::State::precrease_chosen`), which only flat paper has:
+/// on a 3D parent it is refused (`crate::spatial::precrease`); without it,
+/// every layer a fold of the seed carries.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PrecreaseOp {
     #[serde(flatten)]
@@ -302,6 +306,23 @@ pub struct PrecreaseOp {
     /// A sheet point inside the reference face (D4, D6).
     #[serde(default)]
     pub on: Option<Point>,
+    #[serde(default)]
+    pub layers: Option<PrecreaseLayers>,
+}
+
+/// Which layers a precrease creases (`FoldPrecreaseOp.layers`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrecreaseLayers {
+    /// The layers the seed names, and those the line joins to them.
+    Chosen,
+}
+
+impl PrecreaseOp {
+    /// Whether it creases only the layers its seed chooses.
+    pub fn chosen(&self) -> bool {
+        self.layers == Some(PrecreaseLayers::Chosen)
+    }
 }
 
 /// `FoldPrecreaseExtent`: a segment between two points of the line, or a
@@ -732,6 +753,9 @@ impl From<BridgeRefusal> for Refusal {
 pub enum Fix {
     /// Include these flaps, which the closure would move anyway.
     IncludeFlaps { flaps: Vec<usize> },
+    /// Choose these layers too, which the line joins to the chosen ones:
+    /// one sheet point on each, to add to the seed's points.
+    IncludeLayers { at: Vec<Point> },
     /// The same fold the other way is valid. For a fold that stands (an op
     /// along a crease whose `angle` names the angle that crease ends at),
     /// the other way turns the flap as far the other way from where it
@@ -800,6 +824,7 @@ impl From<EngineFix> for Fix {
     fn from(fix: EngineFix) -> Fix {
         match fix {
             EngineFix::IncludeFlaps { flaps } => Fix::IncludeFlaps { flaps },
+            EngineFix::IncludeLayers { at } => Fix::IncludeLayers { at },
             EngineFix::OppositeDirection => Fix::OppositeDirection { to: None },
             EngineFix::PickFlap { flaps } => Fix::PickFlap { flaps },
             EngineFix::UseLine { line, side } => Fix::UseLine {
@@ -1075,6 +1100,32 @@ pub struct Section {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DepthChosen {
     pub choices: Vec<DepthChoice>,
+}
+
+/// The layers a precrease's Layers section offers as one pick each: the
+/// faces a precrease through chosen layers can only crease together
+/// (`oristudio_fold::LayerGroup`), with the creases that join them drawn
+/// where they lie.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LayerGrouped {
+    pub groups: Vec<LayerGroupJoined>,
+}
+
+/// One group: its faces, ascending, and its joining creases.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LayerGroupJoined {
+    pub faces: Vec<FaceId>,
+    pub joins: Vec<LayerJoin>,
+}
+
+/// A crease that joins a group's faces on the line: in the state's scene
+/// frame, where the folded pane draws it, and on the sheet.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LayerJoin {
+    pub edge: EdgeId,
+    pub from: ScenePoint,
+    pub to: ScenePoint,
+    pub sheet: [Point; 2],
 }
 
 /// A step's summary (plan D14): front-relative counts, the crease-pattern

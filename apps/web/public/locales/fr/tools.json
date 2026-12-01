@@ -148,13 +148,24 @@
     "settingCountOther_many": "{{count}} paramètres",
     "settingCountOther_other": "{{count}} paramètres",
     "solveAngles": {
+      "add": "Ajouter un pli et en ajuster un autre",
       "againstHint": "Ceci plie un pli dans le sens opposé au sens mémorisé pour lui — l’appliquer le remplace.",
+      "changes": "Pli existant {{before}} → {{after}} · Nouveau pli {{added}}",
       "creaseNotInFan": "Choisissez trois plis différents qui se rejoignent au même sommet.",
+      "crossing": "Le papier plié se traverse lui-même à ce sommet.",
       "current": "C'est ce que le sommet fait déjà — avancez pour voir l'alternative.",
       "family": "Ces trois plis laissent un degré de liberté ; c'est donc une réponse parmi une infinité — choisissez un autre troisième pli pour en obtenir une définie.",
+      "free": "Plusieurs angles sont possibles. Fixez l’angle du pli existant, puis utilisez « Ligne pliable ».",
+      "incident": "Choisissez un sommet, puis un pli qui s’y termine.",
       "leavesUndecided": "Cette réponse ne plie pas du tout l'un des plis, il reste donc indécis — avancez pour voir une réponse qui décide les trois.",
+      "mode": "Mode de résolution",
+      "needsFlat": "Le pli choisi doit être à plat. Attribuez-lui d’abord un sens et un angle de 0°.",
+      "noRay": "Aucun nouveau pli ne ferme ce sommet avec le pli choisi. Choisissez un autre pli à ajuster.",
+      "noStop": "Le nouveau pli ne rencontre ni bord ni pli où s’arrêter.",
       "notEnoughCreases": "Moins de trois plis se rejoignent ici, il n'y a donc pas trois angles à résoudre.",
+      "three": "Trois plis existants",
       "title": "Angles de pliage",
+      "undecided": "Indéterminé",
       "unreachable": "Ces trois plis ne peuvent fermer ce sommet à aucun angle — essayez-en trois autres."
     },
     "square": "Carré",
@@ -678,6 +689,14 @@
         "neither": "Aucun type de pli inversé ne convient ici : aucun empilement des couches ne permet à la pointe de tourner. Déplacez la ligne, ou inversez d’autres rabats.",
         "text": "Aucun empilement des couches ne permet ici à la pointe de tourner de ce côté. L’autre type de pli inversé conviendra peut-être."
       },
+      "layerNotCrossed": {
+        "text": "Une couche choisie ne croise pas la ligne ici : elle ne peut pas être marquée. Choisissez seulement des couches que la ligne croise.",
+        "title": "La ligne manque une couche"
+      },
+      "layersJoined": {
+        "text": "La ligne croise un pli qui relie ces couches à d’autres : le marquage s’y prolonge. Choisissez aussi ces couches.",
+        "title": "D’autres couches seraient marquées"
+      },
       "markOffSheet": {
         "text": "Une partie du repère se trouverait hors de la feuille. Cliquez ses points le long de la ligne, à l’intérieur du papier.",
         "title": "Le repère sortirait du papier"
@@ -903,6 +922,7 @@
     "section": {
       "label": "Couches sur la ligne de pli, de haut en bas",
       "labelWoven": "Couches sur la ligne de pli sous le pointeur, de haut en bas",
+      "notCrossed": "La ligne ne croise pas cette couche ici : elle ne peut pas être marquée.",
       "row": "Couche {{layer}}, {{flap}}",
       "rowAdded": "Couche {{layer}}, {{flap}}, bouge avec le pli",
       "rowAddedBeside": "Couche {{layer}}, {{flap}}, bouge avec le pli, à côté de la couche {{above}}",
@@ -1376,11 +1396,17 @@
       "layersHelpTouch": "Touchez une couche pour inclure ou exclure son rabat. Les crochets montrent où un pli relie deux couches.",
       "layersHelpWoven": "Ces couches s’entrecroisent : la pile affichée est celle sous le pointeur. Cliquez sur une couche pour inclure ou exclure son rabat.",
       "layersHelpWovenTouch": "Ces couches s’entrecroisent : la pile affichée est celle de l’endroit où vous avez touché la ligne en dernier. Touchez une couche pour inclure ou exclure son rabat.",
+      "layersJoined": "Les couches {{layers, list}} sont reliées par un pli que la ligne croise : elles sont marquées ensemble.",
       "layersMoving_one": "{{moving}} sur {{count}} couche bouge",
       "layersMoving_many": "{{moving}} sur {{count}} couches bougent",
       "layersMoving_other": "{{moving}} sur {{count}} couches bougent",
       "lineMode": "Placer la ligne",
       "movingSide": "Côté qui bouge",
+      "precreaseLayersFlatOnly": "Ne marquer que les couches choisies demande du papier à plat. Sur un modèle 3D, chaque choix marque tout son rabat.",
+      "precreaseLayersHelp": "Cliquez sur des couches pour ne marquer qu’elles. Les couches qu’un crochet relie sur la ligne sont marquées ensemble.",
+      "precreaseLayersHelpTouch": "Touchez des couches pour ne marquer qu’elles. Les couches qu’un crochet relie sur la ligne sont marquées ensemble.",
+      "precreaseLayersHelpWoven": "Ces couches s’entrecroisent : la pile affichée est celle sous le pointeur. Cliquez sur des couches pour ne marquer qu’elles.",
+      "precreaseLayersHelpWovenTouch": "Ces couches s’entrecroisent : la pile affichée est celle de l’endroit où vous avez touché la ligne en dernier. Touchez des couches pour ne marquer qu’elles.",
       "settings_one": "{{count}} réglage",
       "settings_many": "{{count}} réglages",
       "settings_other": "{{count}} réglages",

@@ -1331,6 +1331,16 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
     cross-section and axiom candidates, which take no op, are
     `plane_cross_section` and `plane_axiom_candidates`. Their TypeScript calls
     (`createFoldEnginePlaneCalls`) are not wired into the worker yet.
+  - **Chosen layers stay flat-only** (main's #701, merged into this branch
+    2026-11-30). Its rule (`fold/chosen.rs`: the chosen faces closed under
+    "joined on the line", landed by splitting them in place) has no 3D form:
+    on a raised plane the joins at a vertex on the line run through paper in
+    other planes, which the rule never reads. So a precrease with
+    `layers: 'chosen'` on a 3D parent is refused `placed_parent` in every
+    call that reads it (`spatial/queries.rs`'s `Asked`), and so are its layer
+    groups; the Precrease tool never stores it there: on a 3D state its rows,
+    chips and depth pick flaps, carried as before #701, and its Layers
+    section says why (`precreaseLayers.ts`'s `picksLayers`).
 
 ### Document and compatibility
 

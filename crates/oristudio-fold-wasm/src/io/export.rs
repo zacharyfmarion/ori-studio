@@ -1,14 +1,16 @@
 //! What leaves Fold for the kernel's world (plan D10): Send to Edit, and the
 //! FOLD export of a path.
 //!
-//! - **Send to Edit** is one state's crease pattern, `fold_cp_to_model`
-//!   through the kernel's FOLD writer: the text the web hands to Edit's
+//! - **Send to Edit** is one state's crease pattern, `fold_cp_to_edit_model`
+//!   (its crease marks divided where they cross) through the kernel's FOLD
+//!   writer: the text the web hands to Edit's
 //!   import chokepoint as a `format: 'fold'` payload, which reads it with the
 //!   kernel's FOLD reader. Precreases are unassigned creases remembering
 //!   their letter; "precreases as auxiliary lines" is the payload's
 //!   `unassignedAsAuxiliary` flag, applied by Edit after the import. A 3D
-//!   state's goes through `spatial_cp_to_model` instead, its open creases at
-//!   their magnitudes, with its layer order and cells beside the text
+//!   state's goes through `spatial_cp_to_edit_model` instead, its open
+//!   creases at their magnitudes and its marks divided as a flat state's
+//!   are, with its layer order and cells beside the text
 //!   (`implementation-plans/fold-3d-folds.md`, "Downstream", "Send to
 //!   Edit"), which Edit's 3D figure of the send draws.
 //! - **The FOLD export** is a path of states as one FOLD file
@@ -21,8 +23,8 @@ use oristudio_cp::io::fold::export_fold_json;
 use oristudio_cp::model::CreasePatternModel;
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold::{
-    FoldExportError, SpatialState, State, export_fold_path_json, fold_cp_to_model,
-    spatial_cp_to_model, spatial_send_order,
+    FoldExportError, SpatialState, State, export_fold_path_json, fold_cp_to_edit_model,
+    spatial_cp_to_edit_model, spatial_send_order,
 };
 
 use super::wire::{Exported, IoCallError, IoRefusal, SentFolded, SentToEdit};
@@ -31,18 +33,19 @@ use crate::wire::Outcome;
 
 /// The FOLD text Send to Edit hands over for `state`.
 pub fn send_to_edit_text(state: &State, title: Option<&str>) -> Result<String, IoCallError> {
-    model_text(&fold_cp_to_model(state), title)
+    model_text(&fold_cp_to_edit_model(state), title)
 }
 
 /// What Send to Edit hands over for a 3D state (plan D11): its crease
-/// pattern with its open creases at their magnitudes, and its layer order
-/// for Edit's 3D figure, with where the text's lines lie.
+/// pattern with its open creases at their magnitudes and its crease marks
+/// divided as a flat send's are, and its layer order for Edit's 3D figure,
+/// with where the text's lines lie.
 pub fn send_spatial_to_edit(
     state: &SpatialState,
     title: Option<&str>,
 ) -> Result<SentToEdit, IoCallError> {
     let parts = state.parts();
-    let model = spatial_cp_to_model(parts);
+    let model = spatial_cp_to_edit_model(parts);
     let defect = |message: &str| IoCallError::Defect {
         code: "fold_send_order",
         message: message.to_owned(),

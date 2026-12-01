@@ -26,6 +26,22 @@ export interface FoldSeedView {
   needed: ReadonlySet<number>;
   /** The flaps the fold cannot land without: picked, and not to be unpicked. */
   locked?: ReadonlySet<number>;
+  /**
+   * A precrease's rows, which pick layers rather than flaps
+   * (`precrease/precreaseLayers`): which can be chosen, and — once any is —
+   * which are chosen and which creased with them, by row index. While none
+   * is chosen the rows read by their flaps, as the default top flap takes
+   * them.
+   */
+  layers?: FoldSeedLayers;
+}
+
+/** A precrease's rows as its chosen layers read them (`FoldSeedView.layers`). */
+export interface FoldSeedLayers {
+  /** Per section row: the line crosses it there, so it can be chosen. */
+  offered: readonly boolean[];
+  chosen: ReadonlySet<number>;
+  creased: ReadonlySet<number>;
 }
 
 /** How a row reads: its flap picked, moved anyway by the closure, or left behind. */
@@ -34,6 +50,8 @@ export type FoldSectionRowState = 'picked' | 'added' | 'excluded';
 export interface FoldSectionRow {
   /** Stable among the rows: the React key and the option's id suffix. */
   key: string;
+  /** Its index among the section's rows: what a pick of its own layer names. */
+  index: number;
   /** The row's number, 1 at the top. */
   layer: number;
   /** The option's accessible name. */
@@ -49,6 +67,12 @@ export interface FoldSectionRow {
   locked: boolean;
   /** Why it cannot be unpicked, for its tooltip; null for a row that can. */
   lockedReason: string | null;
+  /**
+   * Why it cannot be picked, for its tooltip: a layer a precrease through
+   * chosen layers cannot crease (the line does not cross it there). Null for
+   * a row that can be.
+   */
+  unavailableReason: string | null;
   /** Placed beside the row above rather than under it (D14 cross-section, 3). */
   unordered: boolean;
   /** Where its bar runs, as fractions of the section's extent along the line. */
@@ -70,6 +94,12 @@ export interface FoldSectionPickerModel {
   label: string;
   /** Several flaps may be picked (a plain fold's seed); otherwise one. */
   multiple: boolean;
+  /**
+   * What a row picks: its flap, as every fold's seed names it, or its own
+   * layer, as a precrease through chosen layers does
+   * (`precrease/precreaseLayers`).
+   */
+  picks: 'flaps' | 'layers';
   rows: readonly FoldSectionRow[];
   brackets: readonly FoldSectionBracket[];
   /** The rows are one interval's stack, a woven section's (D14 cross-section, 3). */
@@ -194,9 +224,19 @@ export function flapName(t: TFunction, number: number): string {
   return t('tools:fold.flap.name', 'Flap {{number}}', { number });
 }
 
-function rowState(flap: number, seed: FoldSeedView): FoldSectionRowState {
+function rowState(flap: number, seed: FoldSeedView, index: number): FoldSectionRowState {
+  const layers = seed.layers;
+  if (layers && layers.chosen.size > 0) {
+    if (layers.chosen.has(index)) return 'picked';
+    return layers.creased.has(index) ? 'added' : 'excluded';
+  }
   if (seed.picked.has(flap)) return 'picked';
   return seed.added.has(flap) ? 'added' : 'excluded';
+}
+
+/** Why a precrease cannot choose a row's layer: its tooltip's. */
+export function uncreasableLayerReason(t: TFunction): string {
+  return t('tools:fold.section.notCrossed', 'The line doesn’t cross this layer here, so it can’t be creased.');
 }
 
 /** A picked flap the fold cannot land without (`FoldSeedView.locked`). */
@@ -304,11 +344,13 @@ export function foldSectionPicker(
     const previous = shown[position - 1]?.row.flap;
     // In a woven stack, the rows are ordered by the stack itself.
     const unordered = !woven && position > 0 && unorderedAbove(section, index);
-    const state = rowState(row.flap, seed);
-    const locked = isLocked(row.flap, seed);
+    const state = rowState(row.flap, seed, index);
+    const locked = !seed.layers && isLocked(row.flap, seed);
+    const unavailable = seed.layers !== undefined && !seed.layers.offered[index];
     const [from, to] = spans[position] ?? extent(row);
     return {
       key: `row-${index}`,
+      index,
       layer: position + 1,
       label: rowLabel(t, position + 1, name, state, unordered, locked),
       flap: row.flap,
@@ -317,6 +359,7 @@ export function foldSectionPicker(
       needed: seed.needed.has(row.flap),
       locked,
       lockedReason: locked ? lockedFlapReason(t, name) : null,
+      unavailableReason: unavailable ? uncreasableLayerReason(t) : null,
       unordered,
       from: fraction(from),
       to: measured ? fraction(to) : 1,
@@ -344,6 +387,7 @@ export function foldSectionPicker(
       ? t('tools:fold.section.labelWoven', 'Layers at the fold line under the pointer, top to bottom')
       : t('tools:fold.section.label', 'Layers at the fold line, top to bottom'),
     multiple,
+    picks: seed.layers ? 'layers' : 'flaps',
     rows,
     brackets,
     woven,

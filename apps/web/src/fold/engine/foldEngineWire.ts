@@ -133,6 +133,14 @@ export const FOLD_PARTIAL_PRECREASE_REFUSAL_CODES = [
   'extent_misses_layers',
 ] as const;
 
+/**
+ * A precrease through chosen layers (`layers: 'chosen'`, the engine's
+ * `fold/chosen.rs`): a chosen layer the line does not cross within the
+ * extent, and — under the refuse policy only — chosen layers the line joins
+ * to others, which cannot be creased alone.
+ */
+export const FOLD_CHOSEN_PRECREASE_REFUSAL_CODES = ['layer_not_crossed', 'layers_joined'] as const;
+
 /** The engine's refusals, in `FoldRefusal::code`'s order (`oristudio-fold/src/refusal.rs`). */
 export const FOLD_ENGINE_REFUSAL_CODES = [
   'sheet_too_few_points',
@@ -212,6 +220,7 @@ export const FOLD_ENGINE_REFUSAL_CODES = [
   // Sinks (plan Phase 11).
   ...FOLD_SINK_REFUSAL_CODES,
   ...FOLD_PARTIAL_PRECREASE_REFUSAL_CODES,
+  ...FOLD_CHOSEN_PRECREASE_REFUSAL_CODES,
   'internal',
 ] as const;
 
@@ -353,6 +362,8 @@ export interface FoldStoredStep {
 export type FoldFix =
   /** Include these flaps (indices into the analysis' flaps), which the closure would move anyway. */
   | { readonly fix: 'include_flaps'; readonly flaps: readonly number[] }
+  /** Choose these layers too, which the line joins to the chosen ones: a sheet point on each, for the seed. */
+  | { readonly fix: 'include_layers'; readonly at: readonly SheetPoint[] }
   /**
    * The same fold the other way is valid. For a fold that stands (along a
    * crease, its `angle` the angle that crease ends at), the other way turns
@@ -793,6 +804,16 @@ export interface FoldCrossSectionRow {
   spans: [number, number][];
   /** Its flap: an index into the section's flaps. */
   flap: number;
+  /**
+   * A sheet point inside one of its faces whose image is on the moving side:
+   * what a precrease through chosen layers names the row by.
+   */
+  witness: SheetPoint;
+  /**
+   * The line crosses it (it has paper on the other side too), rather than
+   * only running along it: a layer a precrease through chosen layers creases.
+   */
+  crossed: boolean;
 }
 
 /**
@@ -851,6 +872,30 @@ export interface FoldDepthChoice {
 
 export interface FoldDepthChosen {
   choices: FoldDepthChoice[];
+}
+
+/**
+ * Faces a precrease through chosen layers can only crease together (the
+ * engine's `LayerGroup`): a class of the faces the line crosses within the
+ * extent, joined on the line — one pick of a precrease's Layers section.
+ */
+export interface FoldLayerGroup {
+  /** Ascending. */
+  faces: number[];
+  /** The folded edges that join its layers on the line; none for a group within one layer. */
+  joins: FoldLayerJoin[];
+}
+
+/** A folded edge joining a group's layers: in the state's scene frame, where the folded pane draws it, and on the sheet. */
+export interface FoldLayerJoin {
+  edge: number;
+  from: Point;
+  to: Point;
+  sheet: [SheetPoint, SheetPoint];
+}
+
+export interface FoldLayerGrouped {
+  groups: FoldLayerGroup[];
 }
 
 /**

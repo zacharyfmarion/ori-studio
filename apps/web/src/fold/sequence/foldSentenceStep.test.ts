@@ -105,6 +105,19 @@ describe('a stored step as its sentence reads it', () => {
         none
       )
     ).toEqual({ op: 'precrease', direction: 'valley', line: { via: 'free' }, scope: { kind: 'all' } });
+    // A precrease through chosen layers names its layers, a point on each, never flaps.
+    expect(
+      foldSentenceStepOf(
+        {
+          kind: 'precrease',
+          direction: 'valley',
+          line: { via: 'free', through: [[0, 0], [1, 1]] },
+          seed: { scope: 'flaps', at: [[0.1, 0.3], [0.3, 0.1]] },
+          layers: 'chosen',
+        },
+        none
+      )
+    ).toEqual({ op: 'precrease', direction: 'valley', line: { via: 'free' }, scope: { kind: 'layers', layers: 2 } });
     expect(foldSentenceStepOf({ kind: 'cp-jump', cpJson: '{}', orderJson: '{}', origin: 'cp' }, none)).toEqual({ op: 'cp-jump' });
     const line = { via: 'free', through: [[0, 0.5], [1, 0.5]] } as const;
     // A crimp names both its lines — its second by how it was found, a crease or drawn — and the layers it takes.
