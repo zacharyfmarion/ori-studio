@@ -74,6 +74,8 @@ import type { CanvasLayerBinding } from '../canvasObjects/canvasLayerBindings';
 import { foldedFigureGesture } from './foldedFigureGesture';
 import { foldedFigureMenuItemsWith } from './foldedFigureMenuItems';
 import { queueFoldedModelWrite } from './foldedModelWriteQueue';
+import { toggleHeldFacePick } from '../held/heldFacePick';
+import { selectHeldFaceRow } from '../held/heldFaceRow';
 import {
   deleteFoldedFigure,
   duplicateFoldedFigure,
@@ -983,6 +985,14 @@ export function useFoldedFigures({ cpDocument, selectedFoldLineIds }: UseFoldedF
         endOpenMenuGesture();
         void openFoldedFigureLayerOrder(figure.id, t);
       },
+      // Arming the pick writes nothing; the pick it waits for is the entry.
+      // Read from the store as the menu is built; the toolbar reads its own.
+      holdStill: (figure) => {
+        endOpenMenuGesture();
+        toggleHeldFacePick(figure.id);
+      },
+      heldFace: (figure) => selectHeldFaceRow(useWorkspaceStore.getState(), figure.id),
+      holdingStill: (figure) => useWorkspaceStore.getState().oristudioCpHeldFacePick?.figureId === figure.id,
       // What a 3D verdict offers to do about itself. None of the three is an
       // undo step: two only change what is shown, and the third opens a
       // simulation window, which records its own.
