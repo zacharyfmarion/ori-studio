@@ -83,6 +83,6 @@ pub use imports::{Imports, starting_sheet};
 pub use jump::land;
 pub use wire::{
     AdjustOrder, AdoptedPaper, Collapse, ComponentCount, CpFile, CpFormat, CpJump, CpOrigin,
-    Exported, FigureGap, IoCallError, IoRefusal, JumpOp, Landed, LayerOpening, Limits, Opened,
-    ReorderOp, Reordered, SheetFound, StoredField, Target,
+    Exported, FigureGap, HeldMove, IoCallError, IoRefusal, JumpOp, Landed, LayerHold, LayerOpening,
+    Limits, Opened, ReorderOp, Reordered, SheetFound, StoredField, Target,
 };

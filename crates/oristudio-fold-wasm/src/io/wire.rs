@@ -10,7 +10,7 @@
 use oristudio_cp::folding::FoldedPaperScene;
 use oristudio_cp::session::FoldSource;
 use oristudio_fold::complete::{BudgetLimit, CheckLimits, CompletionLimits, ConstraintFamily};
-use oristudio_fold::steer::ImportedLook;
+use oristudio_fold::steer::{ImportedLook, ViewSide};
 use oristudio_fold::{
     Broken, CheckStage, ChoiceCount, CollapseError, CollapseRefusal, FaceId, ImportRefusal,
     ImportSummary, SheetShape, StartSide,
@@ -210,6 +210,27 @@ impl Limits {
             deadline: None,
         }
     }
+}
+
+/// The Layer order dialog's Hold still pin, moved, as its Apply hands it
+/// back for an import it offered the pin on ([`LayerHold`],
+/// `implementation-plans/hold-still-face.md`, P10): `{ spot, turnDeg,
+/// startingFaceId }`.
+///
+/// - `spot`: the point picked, inside the face the dialog held, in the
+///   coordinates of the opening's source (the crease pattern's, y down);
+/// - `turnDeg`: how far Fold shows the import turned, clockwise on screen,
+///   from the picture of the side it shows, read in the new face's terms
+///   (`ImportedLook`'s, through `ImportedFaces::held_by`);
+/// - `startingFaceId`: the face the dialog held, as the opening's source
+///   numbers its faces (from 1), which must be the face Fold holds under the
+///   spot.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldMove {
+    pub spot: [f64; 2],
+    pub turn_deg: f64,
+    pub starting_face_id: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -427,7 +448,8 @@ pub struct Exported {
 pub struct LayerOpening {
     /// The fold the dialog analyses: the import's stored crease pattern as
     /// Edit folds it whole, the CP bridge's `FoldSource` shape. Its digest is
-    /// what `import_pick_layer_order` takes back.
+    /// what `import_pick_layer_order` takes back. When [`LayerOpening::held`]
+    /// is there, it is folded from the face the import holds still.
     pub source: FoldSource,
     /// The order the choice picks, drawn over the source's faces by the CP
     /// kernel (its front pass): the dialog opens on it, so an Apply that
@@ -435,6 +457,30 @@ pub struct LayerOpening {
     pub shown: FoldedPaperScene,
     /// The side Fold shows the state from, and how far it turns it.
     pub look: ImportedLook,
+    /// The Hold still pin, offered only where a pick can hold another face:
+    /// an import from a file landing on the flat sheet (an empty sequence, a
+    /// branch from its sheet, an update of a step that folds from it). Left
+    /// out after a step, whose model continues from it, and for Adjust order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<LayerHold>,
+}
+
+/// The Hold still pin's offer on an import's opening
+/// (`implementation-plans/hold-still-face.md`, P8): where the import holds
+/// still now, and the look Fold gives the paper when a pick holds it anew.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct LayerHold {
+    /// The spot the import holds, in the source's coordinates, inside the
+    /// source's starting face; None for the middle of the sheet.
+    pub spot: Option<[f64; 2]>,
+    /// How far Fold turns the paper held by any face of the flat sheet,
+    /// clockwise on screen from the picture of the side it shows, in [0,
+    /// 360): the opening's look without the dialog's Rotate. The same for
+    /// every face, since each lands where the sheet has it.
+    pub rest_turn_deg: f64,
+    /// The side Fold shows it from: the side its sequence starts from, which
+    /// no import turns over.
+    pub rest_side: ViewSide,
 }
 
 // ---------------------------------------------------------------------------
@@ -738,6 +784,40 @@ mod tests {
                 state: 3,
                 held: Some([0.5, 0.25])
             }
+        );
+    }
+
+    #[test]
+    fn the_hold_still_pin_is_spelled_as_the_rest_of_the_wire() {
+        // Offered on an opening, as outputs are: snake_case, null for the middle.
+        let middle = LayerHold {
+            spot: None,
+            rest_turn_deg: 90.0,
+            rest_side: ViewSide::Back,
+        };
+        assert_eq!(
+            serde_json::to_value(middle).unwrap_or_default(),
+            json!({ "spot": null, "rest_turn_deg": 90.0, "rest_side": "back" })
+        );
+        let picked = LayerHold {
+            spot: Some([12.5, -40.0]),
+            ..middle
+        };
+        assert_eq!(
+            serde_json::to_value(picked).unwrap_or_default()["spot"],
+            json!([12.5, -40.0])
+        );
+        // Handed back by Apply, as inputs are: camelCase.
+        let moved: Result<HeldMove, _> = serde_json::from_value(
+            json!({ "spot": [12.5, -40.0], "turnDeg": 270.0, "startingFaceId": 4 }),
+        );
+        assert_eq!(
+            moved.ok(),
+            Some(HeldMove {
+                spot: [12.5, -40.0],
+                turn_deg: 270.0,
+                starting_face_id: 4
+            })
         );
     }
 }

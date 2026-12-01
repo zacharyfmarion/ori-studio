@@ -11,7 +11,11 @@
 //!   the stored op replays to the same state;
 //! - a later import, after a fold, lands as it always did: its op keeps no
 //!   point, and a point stored there is not used;
-//! - Edit's folded figure imports holding its spot the same way.
+//! - Edit's folded figure imports holding its spot the same way;
+//! - the Layer order dialog's Hold still pin (P8–P10) is offered on the spot
+//!   the import holds, in the dialog's coordinates, from either start side,
+//!   and a face it picks across the paper lands held, the op keeping its
+//!   point, and replays so.
 //!
 //! On the synthetic pleated strip (`tests/fixtures/oristudio-cp/pleated-strip.cp`):
 //! ten faces, some across the paper from the face under its middle.
@@ -21,17 +25,21 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use oristudio_cp::folding::{FoldedFigureModel, folded_figure_paper_scene_from_segments};
+use oristudio_cp::folding::{
+    FoldedFigureModel, folded_figure_paper_scene_from_segments, held_face_from_segments,
+};
 use oristudio_cp::geometry::{LineColor, LineSegment, Point};
 use oristudio_cp::io::cp::import_cp_str;
 use oristudio_cp::io::fold::export_fold_document;
 use oristudio_cp::model::CreasePatternModel;
-use oristudio_fold::{ImportTarget, ImportedPattern, Isometry, Sheet, StartSide, State};
+use oristudio_fold::steer::{LayerSource, ViewSide, scene_relations};
+use oristudio_fold::{FaceId, ImportTarget, ImportedPattern, Isometry, Sheet, StartSide, State};
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::canonical::canonical_keys;
 use oristudio_fold_wasm::io::kernel::input_of_model;
 use oristudio_fold_wasm::io::{
-    CpFile, CpFormat, CpJump, Imports, JumpOp, Landed, Limits, Opened, Target, import_figure,
+    CpFile, CpFormat, CpJump, HeldMove, Imports, JumpOp, Landed, Limits, Opened, Target,
+    import_figure,
 };
 use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
 use oristudio_geometry::convex;
@@ -121,10 +129,9 @@ fn keys(bridge: &Bridge, state: u32) -> BTreeSet<String> {
     canonical_keys(state).into_iter().collect()
 }
 
-/// Open `text` as a FOLD file against `target` and land its first order.
-fn import(bridge: &mut Bridge, text: &str, target: Target) -> (Opened, Landed) {
-    let mut imports = Imports::new();
-    let opened = match imports.open(
+/// Open `text` as a FOLD file against `target`, held in `imports`.
+fn open(imports: &mut Imports, bridge: &Bridge, text: &str, target: Target) -> Opened {
+    match imports.open(
         bridge,
         CpFile::of(CpFormat::Fold),
         text.as_bytes(),
@@ -133,7 +140,13 @@ fn import(bridge: &mut Bridge, text: &str, target: Target) -> (Opened, Landed) {
     ) {
         Ok(Outcome::Ok(opened)) => opened,
         other => panic!("open: {other:?}"),
-    };
+    }
+}
+
+/// Open `text` as a FOLD file against `target` and land its first order.
+fn import(bridge: &mut Bridge, text: &str, target: Target) -> (Opened, Landed) {
+    let mut imports = Imports::new();
+    let opened = open(&mut imports, bridge, text, target);
     let choice = vec![0; opened.components.len()];
     match imports.pick(bridge, opened.import, &choice) {
         Ok(Outcome::Ok(landed)) => (opened, landed),
@@ -150,7 +163,12 @@ fn jump(landed: &Landed) -> &CpJump {
 
 /// The flat sheet of `paper` (the document's spelling), seen from the front.
 fn sheet(bridge: &mut Bridge, paper: Value) -> u32 {
-    let paper: Paper = serde_json::from_value(json!({ "shape": paper, "startSide": "front" }))
+    sheet_from(bridge, paper, StartSide::Front)
+}
+
+/// The flat sheet of `paper`, seen from `start`.
+fn sheet_from(bridge: &mut Bridge, paper: Value, start: StartSide) -> u32 {
+    let paper: Paper = serde_json::from_value(json!({ "shape": paper, "startSide": start }))
         .unwrap_or_else(|e| panic!("paper: {e}"));
     match bridge.sheet(&paper) {
         Outcome::Ok(made) => made.state,
@@ -355,6 +373,108 @@ fn edits_folded_figure_imports_holding_its_spot() {
             keys(&bridge, replayed),
             keys(&bridge, landed.state),
             "{spot:?}"
+        );
+    }
+}
+
+#[test]
+fn the_layer_order_pin_holds_edits_spot_and_lands_a_face_it_picks_across_the_paper() {
+    let drawn = strip();
+    // Drawn elsewhere and larger: the dialog's coordinates are the source's,
+    // as the kernel's FOLD reader placed it, not Edit's.
+    let elsewhere = moved(&drawn, 1.5, [500.0, -300.0]);
+    let text = fold_text(&elsewhere);
+    let (edits, [x, y]) = faces(&drawn)
+        .into_iter()
+        .last()
+        .unwrap_or_else(|| panic!("the strip has faces"));
+    let held = fraction(border_box(&elsewhere), [x * 1.5 + 500.0, y * 1.5 - 300.0]);
+    for (start, side) in [
+        (StartSide::Front, ViewSide::Front),
+        (StartSide::Back, ViewSide::Back),
+    ] {
+        let mut bridge = Bridge::new();
+        let mut imports = Imports::new();
+        let target = Target::Empty {
+            start_side: start,
+            held: Some(held),
+        };
+        let opened = open(&mut imports, &bridge, &text, target);
+        let choice = vec![0; opened.components.len()];
+        let opening = match imports.layer_opening(opened.import, &choice) {
+            Ok(Outcome::Ok(opening)) => opening,
+            other => panic!("{start:?}: {other:?}"),
+        };
+
+        // The pin holds Edit's spot, inside the face the dialog's fold starts
+        // from, seen from the side the sequence starts from.
+        let hold = opening
+            .held
+            .unwrap_or_else(|| panic!("{start:?}: the pin is offered"));
+        let [sx, sy] = hold
+            .spot
+            .unwrap_or_else(|| panic!("{start:?}: Edit's spot"));
+        let under = held_face_from_segments(&opening.source.segments, Some(Point::new(sx, sy)))
+            .unwrap_or_else(|| panic!("{start:?}: the creases trace faces"));
+        assert_eq!(under.starting_face_id, opening.source.starting_face_id);
+        assert_eq!(hold.rest_side, side);
+        assert_eq!(opening.look.side, side);
+
+        // A face across the paper from it, picked: the import lands holding
+        // it, the op keeping a point of it in the sheet frame.
+        let layer = LayerSource::from_oriedita(&opening.source)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        let face = opening
+            .shown
+            .faces
+            .iter()
+            .position(|face| !face.front_up)
+            .unwrap_or_else(|| panic!("{start:?}: a face across the paper"))
+            as u32;
+        let picked = layer
+            .interior_point(FaceId(face))
+            .unwrap_or_else(|| panic!("{start:?}: an interior point"));
+        let relations: Vec<u32> = scene_relations(&opening.shown)
+            .iter()
+            .flat_map(|r| [r.upper_face as u32, r.lower_face as u32])
+            .collect();
+        let moved = HeldMove {
+            spot: picked,
+            turn_deg: hold.rest_turn_deg,
+            starting_face_id: face + 1,
+        };
+        let landed = match imports.pick_layer_order(
+            &mut bridge,
+            opened.import,
+            &opening.source.digest,
+            &relations,
+            Some(moved),
+        ) {
+            Ok(Outcome::Ok(landed)) => landed,
+            other => panic!("{start:?}: {other:?}"),
+        };
+        let state = bridge
+            .state(landed.state)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .clone();
+        let kept = jump(&landed)
+            .held_at
+            .unwrap_or_else(|| panic!("{start:?}: the op keeps the spot"));
+        assert_holds(&state, kept, &format!("{start:?}"));
+        assert_ne!(
+            state.face_at(edits),
+            Some(state.root()),
+            "{start:?}: another face than Edit's"
+        );
+        assert_eq!(json_of(&landed.op)["heldAt"], json!(kept));
+
+        // Replayed from the sheet the document stores, it lands again.
+        let flat = sheet_from(&mut bridge, json_of(&opened.paper), start);
+        let replayed = apply(&mut bridge, flat, json_of(&landed.op));
+        assert_eq!(
+            keys(&bridge, replayed),
+            keys(&bridge, landed.state),
+            "{start:?}"
         );
     }
 }

@@ -22,11 +22,24 @@
 //! sheet: the engine holds the face under it (`ImportTarget::Holding`), and
 //! the op keeps the point it held, in the sheet frame (`CpJump::held_at`), so
 //! every replay holds that face again.
+//!
+//! **The Layer order dialog's Hold still pin** (the same plan, P8–P10)
+//! picks that face for an import there. Its opening folds the dialog's
+//! source from the face the import holds and offers the pin
+//! ([`LayerOpening::held`]); its Apply after a pick lands in one call
+//! ([`Imports::pick_layer_order`] with the moved pin): the import made again
+//! holding the face picked and turned as the dialog left it, the order seeded
+//! as the dialog chose it. A refusal leaves the import as it was. Edit's
+//! sheet is not changed.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use oristudio_cp::CreasePatternDocument;
-use oristudio_cp::folding::{FoldedFigureModel, folded_paper_scene_with_order};
+use oristudio_cp::folding::{
+    FoldedFigureModel, folded_paper_scene_with_order, rehold_from_segments,
+};
+use oristudio_cp::geometry::Point;
 use oristudio_cp::session::{CpSession, EngineError, FoldSource};
 use oristudio_fold::complete::Completions;
 use oristudio_fold::steer::{ImportedFaces, ImportedLook, LayerSource};
@@ -42,8 +55,8 @@ use super::jump;
 use super::kernel::{cp_json, input_of_cp_json, load, model_of_cp_json};
 use super::wire::{
     AdoptedPaper, CheckWireLimits, Checked, Collapse, ComponentCount, CpFile, CpJump, CpOrigin,
-    IoCallError, IoRefusal, JumpOp, Landed, LayerOpening, Limits, Opened, SessionOpened,
-    SheetFound, Target,
+    HeldMove, IoCallError, IoRefusal, JumpOp, Landed, LayerHold, LayerOpening, Limits, Opened,
+    SessionOpened, SheetFound, Target,
 };
 use crate::bridge::Bridge;
 use crate::wire::{Choices, Op, Outcome, Paper};
@@ -427,8 +440,7 @@ impl Imports {
             ))
         })?;
         let by = link.faces.turn_to(&mut held.pattern, turn_deg);
-        // Stored to a millionth of a degree, so a turn of whole steps stores whole degrees.
-        held.turn_deg = shorter_turn(((held.turn_deg + by) * 1e6).round() / 1e6);
+        held.turn_deg = stored_turn(held.turn_deg + by);
         Ok(link.faces.look(&held.pattern))
     }
 
@@ -438,6 +450,14 @@ impl Imports {
     /// opens on, with how Fold shows the state. The import remembers the
     /// match of its faces with the dialog's until it is opened again or
     /// released, for [`Imports::pick_layer_order`].
+    ///
+    /// Where a pick can hold another face — a file's import landing on the
+    /// flat sheet (`lands_on_the_sheet`) — the fold starts from the face the
+    /// import holds (`opened_on_root`), so the dialog holds that face too,
+    /// and the opening offers the Hold still pin ([`LayerOpening::held`],
+    /// `implementation-plans/hold-still-face.md`, P8 and P9). When the fold
+    /// cannot start there, the opening is as after a step: from Edit's first
+    /// face, with no pin.
     ///
     /// Refused as `import_layer_unavailable` when Edit's fold of the creases
     /// is refused or traces other faces than the import; the import is then
@@ -465,9 +485,21 @@ impl Imports {
             ));
         };
         let opened = (|| -> Result<_, &'static str> {
-            let source = edit_fold_source(cp_json)?;
-            let layer = LayerSource::from_oriedita(&source).map_err(|refusal| refusal.code())?;
-            let faces = ImportedFaces::of(&layer, &held.pattern).map_err(|_| "faces_differ")?;
+            let first = edit_fold_source(cp_json)?;
+            let on_root = lands_on_the_sheet(&held.pattern)
+                .then(|| opened_on_root(&first, &held.pattern))
+                .flatten();
+            let holds = on_root.is_some();
+            let (source, layer, faces) = match on_root {
+                Some(opened) => opened,
+                None => {
+                    let layer =
+                        LayerSource::from_oriedita(&first).map_err(|refusal| refusal.code())?;
+                    let faces =
+                        ImportedFaces::of(&layer, &held.pattern).map_err(|_| "faces_differ")?;
+                    (first, layer, faces)
+                }
+            };
             let relations = faces.oriedita_relations(&layer, &held.pattern, &order);
             let shown = folded_paper_scene_with_order(
                 layer.render_inputs(),
@@ -478,10 +510,17 @@ impl Imports {
             .map_err(|error| EngineError::from(error).code)?
             .ok_or("no_subfaces")?;
             let look = faces.look(&held.pattern);
-            Ok((source, faces, shown, look))
+            // Every face of the flat sheet lands where the sheet has it, so a
+            // face held anew is seen as this one is, but for the dialog's Rotate.
+            let hold = holds.then(|| LayerHold {
+                spot: held.pattern.held().map(|at| held.pattern.to_input(at)),
+                rest_turn_deg: wrap_turn(look.turn_deg - held.turn_deg),
+                rest_side: look.side,
+            });
+            Ok((source, faces, shown, look, hold))
         })();
         Ok(match opened {
-            Ok((source, faces, shown, look)) => {
+            Ok((source, faces, shown, look, hold)) => {
                 held.layer = Some(LayerLink {
                     digest: source.digest.clone(),
                     faces,
@@ -490,6 +529,7 @@ impl Imports {
                     source,
                     shown,
                     look,
+                    held: hold,
                 })
             }
             Err(reason) => Outcome::Refused(IoRefusal::LayerUnavailable { reason }.into()),
@@ -504,12 +544,23 @@ impl Imports {
     /// (`import_order_open` otherwise), within the limits the import was
     /// opened with; the step then lands as a pick's does, a `cp-jump` of the
     /// stored crease pattern and that order.
+    ///
+    /// With `moved`, the dialog's Hold still pin moved the face held
+    /// (`implementation-plans/hold-still-face.md`, P10): the import is made
+    /// again after the flat sheet holding the face under the pin's spot,
+    /// which must be the face the dialog held, and turned to the dialog's
+    /// turn in that face's terms (`rehold`); the relations seed it as they
+    /// came, read from the opening's starting face, and the step keeps the
+    /// spot (`CpJump::held_at`) and the turn. Only an import whose opening
+    /// could offer the pin takes it. A refusal, or a mistake, leaves the
+    /// import as it was: its turn, its match and its chooser.
     pub fn pick_layer_order(
         &self,
         bridge: &mut Bridge,
         import: u32,
         digest: &str,
         relations: &[u32],
+        moved: Option<HeldMove>,
     ) -> Result<Outcome<Landed>, IoCallError> {
         let held = self
             .held
@@ -538,16 +589,24 @@ impl Imports {
         let mapped = link.faces.to_imported(&pairs).ok_or_else(|| {
             IoCallError::invalid("a relation names a face the dialog's fold does not have")
         })?;
-        let jump = held
-            .pattern
+        let (pattern, turn_deg) = match moved {
+            None => (Cow::Borrowed(&held.pattern), held.turn_deg),
+            Some(moved) => match rehold(held, link, moved)? {
+                Ok(Reheld { pattern, turn_deg }) => (Cow::Owned(pattern), turn_deg),
+                Err(refusal) => return Ok(Outcome::Refused(refusal.into())),
+            },
+        };
+        // The relations are read from the face the opening's fold starts
+        // from, whichever face the pattern holds: its seeds say so.
+        let jump = pattern
             .oriedita_face_seeds(link.faces.start(), &mapped)
             // Within what the import was opened with (or its last search), as its own picks are.
-            .and_then(|seeds| held.pattern.decided_by(&seeds, &held.limits.completion()))
+            .and_then(|seeds| pattern.decided_by(&seeds, &held.limits.completion()))
             .map_err(IoRefusal::from)
             .and_then(|state| jump::order_json(&state));
         match jump {
             Ok(order_json) => {
-                let (op, stored) = held.source.op(&held.pattern, order_json, held.turn_deg);
+                let (op, stored) = held.source.op(&pattern, order_json, turn_deg);
                 land_held_op(bridge, held.placed.clone(), op, stored)
             }
             Err(refusal) => Ok(Outcome::Refused(refusal.into())),
@@ -792,14 +851,151 @@ pub(crate) fn edit_fold_source(cp_json: &str) -> Result<FoldSource, &'static str
         .map_err(|error| error.code)
 }
 
-/// The face the Layer order dialog's analysis of an import is folded from:
-/// the frame its relations are read in (`ImportedFaces::start`, Oriedita's
-/// "upper is nearer a viewer of the starting face's front") and its picture
-/// drawn in. Not the face the step holds still — that is the import's root,
-/// under the sheet's middle or a held spot (`ImportTarget::Holding`) — and
-/// the dialog shows the state as Fold does whichever face this is: its look
+/// The face the Layer order dialog's analysis of a crease pattern is first
+/// folded from: the frame its relations are read in (`ImportedFaces::start`,
+/// Oriedita's "upper is nearer a viewer of the starting face's front") and
+/// its picture drawn in. An import on the flat sheet is then started from the
+/// face it holds instead ([`opened_on_root`]), so the dialog holds that face
+/// too; after a step, and for Adjust order, it stays this face, and the
+/// dialog shows the state as Fold does all the same: its look
 /// (`ImportedFaces::look`) turns and flips this face's picture into Fold's.
 const EDIT_STARTING_FACE: i32 = 1;
+
+/// Whether `pattern` lands on the flat sheet a sequence starts from — an
+/// empty sequence's import, or one after its sheet's state — where a spot
+/// chooses the face that holds still (`ImportTarget::Holding`). The flat
+/// sheet is the only state of step 0, so an import after it is step 1; after
+/// any other state its model continues from that state's.
+fn lands_on_the_sheet(pattern: &ImportedPattern) -> bool {
+    pattern.unordered().parts().step == 1
+}
+
+/// `first`, the dialog's fold of an import's creases from Edit's first face,
+/// started instead from the face the import holds still, its root
+/// (`implementation-plans/hold-still-face.md`, P9): from the CP kernel's face
+/// under the root's witness, with that fold's digest (the digest hashes the
+/// face a fold starts from), analysed, and matched with the import's faces,
+/// the match starting at the root. So the dialog's held face is the face the
+/// import holds, and every face of the flat sheet is seen alike from it. None
+/// when the kernel cannot start the fold there or the match starts elsewhere.
+fn opened_on_root(
+    first: &FoldSource,
+    pattern: &ImportedPattern,
+) -> Option<(FoldSource, LayerSource, ImportedFaces)> {
+    let unordered = pattern.unordered();
+    let root = unordered.parts().root;
+    // The centroid of a convex face: inside it, on no crease.
+    let [x, y] = pattern.to_input(unordered.face_witness(root)?);
+    let rehold = rehold_from_segments(
+        &first.segments,
+        first.starting_face_id,
+        &first.digest,
+        Some(Point::new(x, y)),
+    )
+    .ok()??;
+    let source = FoldSource {
+        starting_face_id: rehold.held.starting_face_id,
+        digest: rehold.digest.to_string(),
+        ..first.clone()
+    };
+    let layer = LayerSource::from_oriedita(&source).ok()?;
+    let faces = ImportedFaces::of(&layer, pattern).ok()?;
+    (faces.start() == root).then_some((source, layer, faces))
+}
+
+/// An import made again for a held pick ([`rehold`]): the pattern its order
+/// is seeded on and its step lands, and the turn the step stores.
+struct Reheld {
+    pattern: ImportedPattern,
+    /// From the target's view, as `CpJump::turn_deg` stores it.
+    turn_deg: f64,
+}
+
+/// `held` imported again after the flat sheet, holding the face under the
+/// spot the Layer order dialog's pin moved to
+/// (`implementation-plans/hold-still-face.md`, P10), and turned to the
+/// dialog's turn in that face's terms ([`ImportedFaces::held_by`]): the
+/// pattern is the import's own, face for face (its faces are numbered by the
+/// same arrangement), with another root. Nothing of `held` changes.
+///
+/// Thrown, as the caller's mistake: an import whose opening offers no pin (a
+/// Collapse, or one after a step), a spot or a turn that is no number, a
+/// face the dialog's fold does not have, or a spot off the paper. Refused as
+/// `faces_differ` when the face under the spot is not the face the dialog
+/// held, the one it previewed.
+fn rehold(
+    held: &Held,
+    link: &LayerLink,
+    moved: HeldMove,
+) -> Result<Result<Reheld, IoRefusal>, IoCallError> {
+    let Source::File { cp_json, .. } = &held.source else {
+        return Err(IoCallError::invalid(
+            "a Collapse's opening offers no pin: it holds its parent's face",
+        ));
+    };
+    if !lands_on_the_sheet(&held.pattern) {
+        return Err(IoCallError::invalid(
+            "the import lands after a step, whose model it continues: its opening offers no pin",
+        ));
+    }
+    if !(moved.spot.iter().all(|c| c.is_finite()) && moved.turn_deg.is_finite()) {
+        return Err(IoCallError::invalid(
+            "the held spot and the turn must be numbers",
+        ));
+    }
+    // The face the dialog held, as the import numbers its faces.
+    let face = moved
+        .starting_face_id
+        .checked_sub(1)
+        .and_then(|face| link.faces.imported_face(FaceId(face)))
+        .ok_or_else(|| {
+            IoCallError::invalid("the face held is none of the dialog's fold's, numbered from 1")
+        })?;
+    // The view an import keeps from the sheet: turned over for a sequence
+    // started from the back. A turn never turns it over.
+    let start = if held.pattern.unordered().parts().view.flipped {
+        StartSide::Back
+    } else {
+        StartSide::Front
+    };
+    let made = (|| -> Result<ImportedPattern, IoRefusal> {
+        let input = input_of_cp_json(cp_json)?;
+        let flat = State::flat(held.pattern.sheet().clone(), start)
+            .map_err(|refusal| internal(&refusal.to_string()))?;
+        let target = ImportTarget::Holding {
+            after: &flat,
+            held: HeldPoint::Input(moved.spot),
+        };
+        ImportedPattern::new(&input, target).map_err(IoRefusal::from)
+    })();
+    let mut pattern = match made {
+        Ok(pattern) => pattern,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+    if pattern.held().is_none() {
+        return Err(IoCallError::invalid(format!(
+            "the held spot {:?} is not on the paper",
+            moved.spot
+        )));
+    }
+    let root = pattern.unordered().parts().root;
+    let Some(faces) = link.faces.held_by(root).filter(|_| root == face) else {
+        return Ok(Err(IoRefusal::LayerUnavailable {
+            reason: "faces_differ",
+        }));
+    };
+    let by = faces.turn_to(&mut pattern, moved.turn_deg);
+    Ok(Ok(Reheld {
+        pattern,
+        turn_deg: stored_turn(by),
+    }))
+}
+
+/// A turn as a step stores it (`CpJump::turn_deg`): the shorter way round,
+/// to a millionth of a degree, so a turn of whole steps stores whole degrees.
+fn stored_turn(degrees: f64) -> f64 {
+    shorter_turn((degrees * 1e6).round() / 1e6)
+}
 
 /// A turn in degrees, the shorter way round: in (−180, 180], with a hair
 /// either side of none as none.
@@ -811,6 +1007,17 @@ fn shorter_turn(degrees: f64) -> f64 {
         wrapped
     };
     if shorter.abs() < 1e-9 { 0.0 } else { shorter }
+}
+
+/// An angle in degrees in [0, 360), as a look reads one, with a hair either
+/// side of a whole turn as none.
+fn wrap_turn(degrees: f64) -> f64 {
+    let wrapped = degrees.rem_euclid(360.0);
+    if wrapped < 1e-9 || 360.0 - wrapped < 1e-9 {
+        0.0
+    } else {
+        wrapped
+    }
 }
 
 fn internal(message: &str) -> IoRefusal {
