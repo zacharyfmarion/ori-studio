@@ -74,11 +74,113 @@ the kabuto order check below).
 - The dialog on a phone has no pane bars (D6 of the dialog plan), so it shows
   no pin, as it shows no Rotate; Edit's row covers phones.
 
+## Build spec
+
+D7 decided (Zach, 2026-11-30: "Yes, per sheet"). Detailed maps of every area,
+written for this build, sit in the session scratchpad (`holdstill/maps/`:
+kernel, storage, editfolds, dialog, editui, consumers, evidence). The calls
+below settle the maps' open questions; they are mine unless quoted.
+
+**Build decisions**
+
+1. **Kernel.** Two calls. `starting_face_at(document, line_ids, spot?)`
+   resolves a spot (or, with none, the middle of the paper being folded) to
+   the 1-based face for every fresh fold. `fold_source_held_at(source,
+   spot?)` re-bases an existing fold source on a new face with a recomputed
+   digest (the digest hashes the starting face, so editing
+   `starting_face_id` in TS is refused) and says whether the new face lies on
+   the other side of the paper. A digest mismatch is an `EngineError`
+   (`fold_source_digest_mismatch`). `resolve_starting_face` (the Oriedita
+   port) is untouched.
+2. **One rule for "the middle" and its tie-break, shared with Fold.** Fold's
+   first Import CP already holds the face under the sheet's middle
+   (`oristudio-fold/src/import/mod.rs` `root_face`, :812-834): the one face
+   containing the point, else, among the faces touching it, the one whose
+   centroid has the smallest bearing from it. The CP kernel's middle and
+   nudge use the same point and the same rule, and a cross-crate test
+   (oristudio-fold has oristudio-cp as a dependency) pins that both pick the
+   same face for the strip and the kabuto. A spot not on the paper being
+   folded falls back to the middle.
+3. **A pick stores the face's interior point** (`ringInterior` of its ring
+   in crease-pattern coordinates), never a raw click, so a spot never sits
+   on a crease.
+4. **Per sheet, undoable.** Spots live in the store
+   (`oristudioCpHeldSpots`), are part of the CP history entry and the
+   folded-figure gesture snapshot, and are saved under
+   `extensions["oristudio.heldFaces"]` (zero bytes when none). Each is keyed
+   to its sheet as a Diagram link is (a `RegionReference` plus an `rc1:`
+   fingerprint of its fold lines), with the point measured from the sheet
+   outline's lower-left corner.
+5. **Per figure, `heldAt?: Point | null`** (persisted on the figure entry):
+   present means "resolved from its sheet", so Refold re-resolves; absent is
+   a figure saved before this, which keeps its `startingFaceId` until its
+   sheet gets a picked spot. The resolved face is always written to
+   `startingFaceId`, so an older build shows the same pose.
+6. **A fold of lines on no single sheet** holds the kernel's middle, and
+   Pick is disabled with a reason.
+7. **Changing a sheet's spot is one undo step:** the figure picked on
+   re-holds and resets its pose (Rotation 0°, Front); the sheet's other
+   figures re-hold too, rebased so their pictures do not move. Every re-hold
+   folds seeded with the order shown (relations from the scene, every pair
+   swapped when the new face lies on the other side). A recordless figure
+   whose fold has more than one order gets a zero-constraint record of the
+   order shown, so its order and pager survive.
+8. **Dialog Apply after a moved pin** answers `applied` with the held answer
+   (spot, 1-based face, side changed, the order on screen as relations, the
+   turn in the re-held fold's terms), even with no constraint changed. The
+   rest turn is the one that gives the figure placement rotation 0 (the
+   canvas camera's rotation) for both Edit hosts. While armed, the crease
+   pattern pane shows only the hold pick; a folded-pane click also holds
+   (ring only, no preview).
+9. **3D.** New 3D folds and 3D Refolds resolve the sheet's spot; rehydrate
+   keeps the stored face; a 3D figure has no Held face row.
+10. **Export, sheet export, Share card** all fold through
+    `projectSlice.ts` `foldExportSegment`, which holds the sheet's spot.
+    `openFold` and the 3D capture binding take the face as a required
+    parameter so TypeScript lists every caller. Share links do not carry the
+    spot yet (follow-up).
+11. **Diagram.** A step records how it was held (`DiagramCpSource.held`:
+    `'middle'` or `{ at }`); a step without it (captured before this) keeps
+    face 1 until its sheet gets a picked spot. A pick marks that sheet's
+    steps outdated; Refresh folds from the new face, keeps the step's turn
+    and side numbers, and keeps its order (seeded; a zero-constraint record
+    for an unrecorded step with more than one order). New steps record their
+    hold. 3D captures follow the same rule.
+12. **Fold Import CP.** The default already matches (decision 2). A picked
+    spot travels on the first import into an empty sequence:
+    `FoldCpJumpOp.heldAt` (sheet frame) and `ImportTarget::Empty { start,
+    held }`, used on replay. Later imports follow the step before.
+13. **Analytics:** one event, `held face changed`, with `via`
+    (`dialog_edit_figure`, `dialog_edit_pattern`, `edit_pick`, `edit_reset`)
+    and `side_changed`.
+14. **Copy (English, then all 8 locales):** pin "Hold still"; armed tip
+    "Pick the face that stays put"; Pose row "Held face" with "Middle of the
+    paper" / "Picked", button "Pick", reset "Hold the middle of the paper
+    again"; menu "Hold still"; disabled reason "Fold one sheet to pick the
+    face that holds still"; undo "Hold face still" / "Hold the middle of the
+    paper".
+
+**Lanes** (one PR, `claude/hold-still-face`; each lane commits on a branch
+of its own off the feature branch, and I merge):
+
+- **Wave A, in parallel.** A1 kernel and every transport (Rust, wasm,
+  Tauri, worker, native client, types, runtime helpers, fixtures, tests).
+  A2 dialog core (pose from a face, reducer hold state and undo entry, pin
+  on the crease pattern bar, tip, dot, request/answer types, settle
+  plumbing up to the hosts, analytics fact). A3 the property sheet's
+  `action` field kind.
+- **Wave B.** Storage, every Edit fold site, the re-hold and record, and the
+  two dialog hosts (needs A1 and A2).
+- **Wave C, in parallel.** C1 Edit UI (Held face row, canvas pick, dot,
+  menu, command). C2 export, Share and Diagram. C3 Fold Import CP's picked
+  spot.
+- **Wave D.** Translations, the full checks, a browser pass, one review and
+  one fix, the PR.
+
 ## Approach
 
-**Being revised.** Phase 1's storage waits on D7, and the Diagram, export,
-Share and Fold consumers join phase 1 once it is settled.
-The dialog and Edit phases below already follow D2–D6 and D9.
+The first sketch, kept for its context. Where it and the Build spec differ,
+the Build spec wins.
 
 **One idea.** A held spot is a point on the paper. Every fold of an Edit
 figure resolves it to the face under it and folds from that face. The kernel's
