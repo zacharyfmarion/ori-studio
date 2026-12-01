@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { OristudioCpCommandPreview } from "../../engine/oristudioCpTypes";
 import { useVertexSolve } from "./useVertexSolve";
+import { createStarterOristudioCpDocument } from "../../lib/oristudioCpStarterDocument";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -45,7 +46,7 @@ function setup() {
     preview,
     execute,
     activeOperation: mixed,
-    documentVersion: 1,
+    lineSegments: createStarterOristudioCpDocument().crease_pattern.line_segments,
     buildPayload: (picks) => ({ ...picks, stop_on_auxiliary: true }),
   };
   const render = (overrides?: Partial<Options>) =>
@@ -69,7 +70,7 @@ it.each(["cancel", "document change", "mode switch"])(
       pending = latest.begin(mixed, {});
     });
     if (reason === "cancel") act(() => latest.cancel());
-    else if (reason === "document change") render({ documentVersion: 2 });
+    else if (reason === "document change") render({ lineSegments: [] });
     else render({ activeOperation: "VertexSolveFoldAngles" });
     await act(async () => {
       finish(result);
@@ -101,4 +102,17 @@ it("applies the displayed branch with the same picks and stop preference", async
     stop_on_auxiliary: true,
   });
   expect(latest.review).toBeNull();
+});
+
+it("frames the entire crease pattern for every branch of a solve", async () => {
+  const { preview } = setup();
+  preview.mockResolvedValueOnce(result).mockResolvedValueOnce({
+    ...result, points: [{ x: 125, y: 80 }],
+  });
+  await act(() => latest.begin(mixed, {}));
+  const bounds = latest.option?.bounds;
+  expect(bounds).toEqual({ minX: -200, minY: -200, maxX: 200, maxY: 200 });
+  expect(latest.option?.clipFrameToViewport).toBe(true);
+  await act(async () => latest.step(1));
+  expect(latest.option?.bounds).toBe(bounds);
 });

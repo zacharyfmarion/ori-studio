@@ -1244,7 +1244,7 @@ export function CreasePatternPanel() {
     preview: previewOristudioCpCommand,
     execute: executeOristudioCpCommand,
     buildPayload: buildActiveCpCommandPayload,
-    documentVersion: editableCp?.crease_pattern.line_segments,
+    lineSegments: editableCp?.crease_pattern.line_segments,
   });
 
   // Propagation is the one tool whose scope is the selection *or* a click, so it

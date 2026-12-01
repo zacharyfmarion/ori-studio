@@ -5,12 +5,14 @@ import { toast } from 'sonner';
 import type {
   OristudioCpCommandPayload,
   OristudioCpCommandPreview,
+  OristudioCpLineSegment,
 } from '../../engine/oristudioCpTypes';
 import { creaseFoldAngle, formatFoldAngle } from '../../lib/foldAngle';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
 import { cpToolUnavailableMessage } from '../tools/toolUnavailable';
 import { toolPreviewSegments } from '../tools/toolPreviewSegments';
-import { boundsOfPoints, type CpToolOptionWindow } from '../toolOptions/toolOptionWindow';
+import { cpContentBounds } from '../cpContentBounds';
+import type { CpToolOptionWindow } from '../toolOptions/toolOptionWindow';
 import {
   isSteppable,
   outcomeForPreview,
@@ -31,13 +33,13 @@ interface Options {
   ) => Promise<OristudioCpCommandPreview | null>;
   execute: (id: OristudioCpOperationId, payload: OristudioCpCommandPayload) => Promise<boolean>;
   buildPayload: (payload: OristudioCpCommandPayload) => OristudioCpCommandPayload;
-  documentVersion: unknown;
+  lineSegments?: readonly OristudioCpLineSegment[];
   activeOperation?: OristudioCpOperationId;
 }
 
 interface Shown {
   operation: SolveOperation;
-  documentVersion: unknown;
+  lineSegments: Options['lineSegments'];
   payload: OristudioCpCommandPayload;
   review: VertexSolveReview;
   preview: OristudioCpCommandPreview;
@@ -60,9 +62,9 @@ export function useVertexSolve(options: Options) {
   useLayoutEffect(() => {
     cancel();
     return invalidate;
-  }, [options.documentVersion, options.activeOperation, cancel, invalidate]);
+  }, [options.lineSegments, options.activeOperation, cancel, invalidate]);
 
-  const { preview, execute, documentVersion, activeOperation, buildPayload } = options;
+  const { preview, execute, lineSegments, activeOperation, buildPayload } = options;
   const show = useCallback(
     async (operation: SolveOperation, payload: OristudioCpCommandPayload, initial: boolean) => {
       const id = ++request.current;
@@ -83,10 +85,10 @@ export function useVertexSolve(options: Options) {
         await execute(operation, payload);
       } else {
         const review = { ...outcome.review, index: payload.candidate_index ?? 0 };
-        setShown({ operation, documentVersion, payload, review, preview: response });
+        setShown({ operation, lineSegments, payload, review, preview: response });
       }
     },
-    [documentVersion, execute, preview, t]
+    [lineSegments, execute, preview, t]
   );
 
   const begin = useCallback(
@@ -99,7 +101,7 @@ export function useVertexSolve(options: Options) {
   );
 
   const current =
-    shown?.documentVersion === documentVersion && shown?.operation === activeOperation
+    shown?.lineSegments === lineSegments && shown?.operation === activeOperation
       ? shown
       : null;
   const review = current?.review ?? null;
@@ -123,14 +125,15 @@ export function useVertexSolve(options: Options) {
     [current]
   );
 
+  // Scan the drawing once when review opens. Each candidate uses the same frame.
+  const reviewedLines = current?.lineSegments;
+  const bounds = useMemo(
+    () => reviewedLines && cpContentBounds({ lineSegments: reviewedLines, modelToSvg: (point) => point }),
+    [reviewedLines]
+  );
   const option = useMemo((): CpToolOptionWindow | null => {
-    if (!current) return null;
+    if (!current || !bounds) return null;
     const { preview: result, review } = current;
-    const bounds = boundsOfPoints([
-      ...result.segments.flatMap((s) => [s.a, s.b]),
-      ...result.points,
-    ]);
-    if (!bounds) return null;
     const notes: string[] = [];
     const mixed = result.mixed_fold;
     if (mixed) {
@@ -198,6 +201,7 @@ export function useVertexSolve(options: Options) {
     }
     return {
       bounds,
+      clipFrameToViewport: true,
       title: t('tools:cpContext.solveAngles.title', 'Fold angles'),
       index: review.index,
       count: review.count,
@@ -206,7 +210,7 @@ export function useVertexSolve(options: Options) {
       onApply: () => void apply(),
       onCancel: cancel,
     };
-  }, [current, step, apply, cancel, t]);
+  }, [current, bounds, step, apply, cancel, t]);
 
   return useMemo(
     () => ({

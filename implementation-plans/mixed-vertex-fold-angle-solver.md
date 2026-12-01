@@ -48,6 +48,8 @@ For a reproducible example, remove the waterbomb’s ray at bearing 90° in the 
 
 ### Interaction and command behavior
 
+The review toolbar frames the whole crease pattern in both solve modes. When the drawing extends beyond the editor pane, the frame follows its visible portion. Stepping through alternatives keeps the controls in place at the current pan and zoom.
+
 - Put the two modes in the existing **Solve fold angles** tool options. In the new mode, pick **the vertex first**, then **the incident crease whose fold can change**. A segment has two ends, so picking the vertex explicitly resolves which one to close. An extra undecided crease gets a prompt to assign it or choose it as the adjustable crease if it is the only undecided one.
 - Preview the new crease to its actual stop and replace the picked segment’s rendering with its proposed fold. Show the picked fold’s old and new values, the new fold’s signed angle, and any conflict with a remembered direction. An undecided fold reads “Undecided” as its starting value. Keep the existing completion option for stopping on auxiliary lines.
 - Use the existing on-canvas review window and next/previous shortcuts. Require **Apply** even for a single candidate in this mode, because it inserts geometry and can change a mountain to a valley. Escape cancels. Explain a boundary vertex, an unsplit crossing, a ray with no valid stop, or no admissible solution with the corresponding reason.
