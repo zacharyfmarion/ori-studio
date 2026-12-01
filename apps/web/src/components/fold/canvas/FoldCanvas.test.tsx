@@ -487,16 +487,12 @@ describe("the Fold canvas's spread and arrow on a 3D picture", () => {
     expect(placed3d.paneInputs.at(-1)).toMatchObject({ spread: 0 });
   });
 
-  it("puts the tool's tint on the 3D model, not over it, and over a main-thread picture only while the camera is still", () => {
-    const flatTint = { position: new Float32Array(6), color: new Float32Array(12), count: 3 };
+  it("puts the tool's tint on the 3D model, never over it: on either drawer, still or turning", () => {
+    const fills = [{ faces: [0], color: [0, 0, 1], mix: 0.3, clip: [1, 0, 0, 0] }];
     stateView.placed = true;
-    placed3d.overlays = { paneTint: flatTint };
-    // The model drawn by the worker's GPU (or not yet drawn): the tint is its face fills, nothing over the picture.
-    mount();
-    expect(lastPane("folded").tint).toBeNull();
-    act(() => root?.unmount());
-    host?.remove();
-    // The pane's own picture takes no clipped fill: the tint is drawn over it, at the settled frame…
+    placed3d.overlays = { faceFills: fills };
+    // The model drawn by the worker's GPU (or not yet drawn), then the pane's own main-thread picture, still
+    // and turning: the tint goes to the model as its face fills, and nothing is drawn over the picture.
     const cpuLayer = {
       drawer: "cpu",
       canvasRef: { current: null },
@@ -505,15 +501,14 @@ describe("the Fold canvas's spread and arrow on a 3D picture", () => {
       mesh: {},
       onFrame: () => undefined,
     };
-    placed3d.pane = { layer: cpuLayer, orbiting: false, turning: false };
-    mount();
-    expect(lastPane("folded").tint).toBe(flatTint);
-    act(() => root?.unmount());
-    host?.remove();
-    // …and hidden while the model turns, never left where the paper was.
-    placed3d.pane = { layer: cpuLayer, orbiting: true, turning: false };
-    mount();
-    expect(lastPane("folded").tint).toBeNull();
+    for (const pane of [null, { layer: cpuLayer, orbiting: false, turning: false }, { layer: cpuLayer, orbiting: true, turning: false }]) {
+      placed3d.pane = pane;
+      mount();
+      expect(placed3d.paneInputs.at(-1)).toMatchObject({ faceFills: fills });
+      expect(lastPane("folded").tint).toBeNull();
+      act(() => root?.unmount());
+      host?.remove();
+    }
   });
 
   it("hands the arrow layer the 3D picture's arrow over a flat state's fold short of flat, never the flat frame's, and no letters", () => {

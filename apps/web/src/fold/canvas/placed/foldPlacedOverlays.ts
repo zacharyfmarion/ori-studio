@@ -8,20 +8,18 @@
  *   plane whole — the layers a tuck may go against, paper of other planes
  *   than the picks' dimmed a little, and a refused fold's faces in refused
  *   ink. They turn with the model in every frame of an orbit and lie on the
- *   paper wherever the layers' spread puts it.
+ *   paper wherever the layers' spread puts it, on either drawer: the
+ *   main-thread picture cuts its faces where the GPU cuts them
+ *   (`foldPlacedCpuScene`).
  * - **Over the picture**: the located line, placed face by face where the
  *   frame on screen drew each face's paper (`FoldPlacedMap.sheetOn`), so it
- *   lies on the spread paper as drawn. Where the picture cannot carry the
- *   tint (the main-thread picture, `foldPlacedFill`), the tint is drawn over
- *   it too, each point of the picked plane placed where the picture draws it
- *   (`FoldPickIndexPlane.toPane`; a plane seen in perspective is a projective
- *   image of itself, so straight lines and convex rings stay so).
+ *   lies on the spread paper as drawn.
  *
  * Pure: no React, no store, no engine.
  */
 import { TINT } from '../../../cp-workspace/renderer/fillTint';
 import type { Point } from '../../../lib/geometry';
-import type { FillGeometry, Rgba } from '../../../cp-workspace/renderer/types';
+import type { Rgba } from '../../../cp-workspace/renderer/types';
 import { FOLDED_3D_FACE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
 import { toSimBasis } from '../../../paper3d/folded3dMesh';
 import type { SpatialFaceClip, SpatialFaceFill, SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
@@ -164,47 +162,6 @@ export function foldPlacedToolFills(scene: FoldPlacedScene, tint: FoldPlacedTool
     lay(drawn(moving.hovered), TINT.emphasis);
   }
   return fills;
-}
-
-/**
- * A tint drawn in the picked plane's frame (`foldMovingTint` on the plane's
- * index) where the pane draws it: each triangle's corners carried through
- * `toPane`. A triangle with a corner behind the eye is dropped.
- */
-export function foldPlacedFill(fill: FillGeometry | null, toPane: ((point: Point) => Point | null) | null): FillGeometry | null {
-  if (!fill || !toPane) return null;
-  const position = new Float32Array(fill.position.length);
-  const keep: number[] = [];
-  for (let triangle = 0; triangle < fill.count / 3; triangle += 1) {
-    const corners: Point[] = [];
-    for (let k = 0; k < 3; k += 1) {
-      const v = triangle * 3 + k;
-      const at = toPane({ x: fill.position[v * 2]!, y: fill.position[v * 2 + 1]! });
-      if (!at) break;
-      corners.push(at);
-    }
-    if (corners.length !== 3) continue;
-    corners.forEach((at, k) => {
-      const v = triangle * 3 + k;
-      position[v * 2] = at.x;
-      position[v * 2 + 1] = at.y;
-    });
-    keep.push(triangle);
-  }
-  if (keep.length === 0) return null;
-  if (keep.length * 3 === fill.count) return { ...fill, position };
-  // Only the triangles kept, with their colours and depths.
-  const pick = (source: Float32Array, stride: number) => {
-    const out = new Float32Array(keep.length * 3 * stride);
-    keep.forEach((triangle, k) => out.set(source.subarray(triangle * 3 * stride, (triangle + 1) * 3 * stride), k * 3 * stride));
-    return out;
-  };
-  return {
-    position: pick(position, 2),
-    color: pick(fill.color, 4),
-    count: keep.length * 3,
-    ...(fill.depth ? { depth: pick(fill.depth, 1) } : {}),
-  };
 }
 
 /**

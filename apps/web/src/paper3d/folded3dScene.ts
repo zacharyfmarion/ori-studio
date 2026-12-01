@@ -53,9 +53,13 @@
 import {
   cameraUniforms,
   meshToPaperScene,
+  projectViewPoint,
+  toViewSpace,
   viewDepthAxis,
   type CameraUniforms,
+  type PaperItem,
   type PaperScene,
+  type ScenePoint,
   type SvgMeshTopology,
 } from '@treemaker/origami-simulator';
 import {
@@ -78,6 +82,7 @@ import { folded3dStylePlan } from './folded3dStyle';
 import { folded3dFrameFillZoom, folded3dWindowView } from './folded3dWindow';
 import { folded3dCoplanarEpsilon, type FoldedFigureCamera } from './folded3dCamera';
 import { spatialPaperScene } from './folded3dSpatialScene';
+import { spatialFaceClipSide, type SpatialFaceCuts } from './spatialFaceFills';
 
 export interface Folded3dPaperSceneOptions {
   /**
@@ -96,6 +101,13 @@ export interface Folded3dPaperSceneOptions {
    * opaque paper, every layer kept.
    */
   displayStyle?: OristudioCpFoldedFigureDisplayStyle;
+  /**
+   * Faces cut at planes through the paper at rest, as a clipped fill cuts
+   * them on the GPU (`spatialFaceFills.ts`): each piece of a cut face lies
+   * wholly on one side, the plane's side `clipped`. What the Fold pane's
+   * main-thread picture is built with while a fold's moving side is tinted.
+   */
+  cuts?: SpatialFaceCuts | null;
 }
 
 /**
@@ -112,7 +124,7 @@ export function folded3dPaperScene(
   options: Folded3dPaperSceneOptions
 ): PaperScene {
   const style = surfacePaperStyle(options.style, PAPER_STYLE_POLICIES['folded-3d']);
-  if (mesh.spatial) return spatialPaperScene(mesh, camera, style);
+  if (mesh.spatial) return spatialPaperScene(mesh, camera, style, options.cuts);
   const plan = folded3dStylePlan(options.displayStyle ?? 'Paper5');
   const layers = slotRanks(mesh, model, camera);
   const geometry = sceneTopology(mesh, model, layers, {
@@ -121,7 +133,7 @@ export function folded3dPaperScene(
     buriedLayers: plan.fills,
     creases: plan.strokes,
   });
-  return meshToPaperScene(mesh.positions, geometry.topology, camera, {
+  const scene = meshToPaperScene(mesh.positions, geometry.topology, camera, {
     sheet: mesh.sheet,
     perspective: true,
     markHidden: options.markHidden,
@@ -138,6 +150,119 @@ export function folded3dPaperScene(
     showFaces: plan.fills,
     showEdges: plan.strokes,
   });
+  return options.cuts?.planes.some(Boolean) ? cutSkinsScene(scene, mesh, camera, options.cuts) : scene;
+}
+
+/** Where a pixel's paper lies against a face's cut: a sign, positive on the plane's side. */
+type ScreenSide = (at: ScenePoint) => number;
+
+/**
+ * Where the paper of one face lies against its cut, read off a pixel: the
+ * affine function `Σ βₖ sₖ / wₖ` of a pixel, `βₖ` its weights on a triangle
+ * of the face as drawn, `sₖ` the plane's side at that triangle's corners at
+ * rest, `wₖ` their depth from the eye. The point of the paper under the
+ * pixel is the perspective-correct mix of the corners, whose side is that sum
+ * over the positive `Σ βₖ / wₖ`: so the sign is the paper's side, and the
+ * cut one line on screen. Read on the face's largest triangle as drawn; null
+ * for a face with no cut, or seen edge on.
+ */
+function faceScreenSide(mesh: Folded3dMesh, camera: CameraUniforms, cuts: SpatialFaceCuts, face: number): ScreenSide | null {
+  const plane = cuts.planes[face];
+  if (!plane) return null;
+  const { slots, topology, positions } = mesh;
+  const project = (v: number) => {
+    const view = toViewSpace(positions[3 * v]!, positions[3 * v + 1]!, positions[3 * v + 2]!, camera);
+    const at = projectViewPoint(view, camera);
+    const side = spatialFaceClipSide(plane, cuts.rest[3 * v]!, cuts.rest[3 * v + 1]!, cuts.rest[3 * v + 2]!);
+    return { x: at[0], y: at[1], q: side / (camera.camDist - view[2]) };
+  };
+  let best: ReturnType<typeof project>[] | null = null;
+  let bestArea = 0;
+  for (let slot = 0; slot < slots.count; slot += 1) {
+    if (slots.face[slot] !== face) continue;
+    for (let at = slots.indexStart[slot]!; at + 2 < slots.indexStart[slot + 1]!; at += 3) {
+      const corners = [topology.faceIndices[at]!, topology.faceIndices[at + 1]!, topology.faceIndices[at + 2]!].map(project);
+      const [a, b, c] = corners as [ReturnType<typeof project>, ReturnType<typeof project>, ReturnType<typeof project>];
+      const area = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+      if (area > bestArea) {
+        bestArea = area;
+        best = corners;
+      }
+    }
+  }
+  if (!best || !(bestArea > 1e-6)) return null;
+  const [p0, p1, p2] = best as [ReturnType<typeof project>, ReturnType<typeof project>, ReturnType<typeof project>];
+  const e1 = [p1.x - p0.x, p1.y - p0.y];
+  const e2 = [p2.x - p0.x, p2.y - p0.y];
+  const d = e1[0]! * e2[1]! - e1[1]! * e2[0]!;
+  const gx = ((p1.q - p0.q) * e2[1]! - (p2.q - p0.q) * e1[1]!) / d;
+  const gy = ((p2.q - p0.q) * e1[0]! - (p1.q - p0.q) * e2[0]!) / d;
+  return ([x, y]) => p0.q + gx * (x - p0.x) + gy * (y - p0.y);
+}
+
+/** The part of a ring on one side of a cut (`sign · side ≥ 0`), crossing only where the side strictly changes sign. */
+function cutRing(ring: readonly ScenePoint[], side: ScreenSide, sign: 1 | -1): ScenePoint[] {
+  const sides = ring.map((at) => sign * side(at));
+  const out: ScenePoint[] = [];
+  ring.forEach((a, i) => {
+    const j = (i + 1) % ring.length;
+    const da = sides[i]!;
+    const db = sides[j]!;
+    if (da >= 0) out.push(a);
+    if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
+      const b = ring[j]!;
+      const u = da / (da - db);
+      out.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]);
+    }
+  });
+  return out;
+}
+
+/** Twice a ring's signed area. */
+function ringArea(ring: readonly ScenePoint[]): number {
+  let area = 0;
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length]!;
+    area += a[0] * b[1] - b[0] * a[1];
+  });
+  return area;
+}
+
+/**
+ * A skins mesh's picture with its faces cut at their planes (`cuts`): each
+ * piece of a cut face split into its parts on the two sides, the plane's side
+ * `clipped`. A skins mesh lies at rest — it carries no spread — and each of
+ * its faces in one plane, so a face's cut is one line on screen
+ * ({@link faceScreenSide}). Each ring of a piece is cut on its own, which
+ * keeps an even-odd set's holes: a point on one side is inside a cut ring
+ * exactly when it is inside the ring.
+ */
+function cutSkinsScene(scene: PaperScene, mesh: Folded3dMesh, camera: CameraUniforms, cuts: SpatialFaceCuts): PaperScene {
+  const sides = new Map<number, ScreenSide | null>();
+  const sideOf = (face: number): ScreenSide | null => {
+    if (!sides.has(face)) sides.set(face, faceScreenSide(mesh, camera, cuts, face));
+    return sides.get(face) ?? null;
+  };
+  const items: PaperItem[] = [];
+  for (const item of scene.items) {
+    // A piece that draws its own outline would stroke the cut: never one a mesh's scene makes.
+    const side = item.kind === 'face' && !item.outline ? sideOf(item.face) : null;
+    if (item.kind !== 'face' || !side) {
+      items.push(item);
+      continue;
+    }
+    const part = (sign: 1 | -1) =>
+      item.rings.map((ring) => cutRing(ring, side, sign)).filter((ring) => ring.length >= 3 && ringArea(ring) !== 0);
+    const inside = part(1);
+    if (inside.length === 0) {
+      items.push(item);
+      continue;
+    }
+    const outside = part(-1);
+    if (outside.length > 0) items.push({ ...item, rings: outside });
+    items.push({ ...item, rings: inside, clipped: true });
+  }
+  return { ...scene, items };
 }
 
 /**

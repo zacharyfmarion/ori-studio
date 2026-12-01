@@ -36,6 +36,7 @@ import {
   rotationAbout,
   type FoldKernelFrame,
 } from './foldPlacedCamera';
+import { foldPlacedCpuScene } from './foldPlacedCpuScene';
 import { foldMeshPivot } from './foldPlacedMesh';
 import { foldDefaultView, foldEyeDirection } from './foldPlacedViews';
 import { foldViewVerbs } from './foldViewVerbs';
@@ -484,7 +485,9 @@ describe('useFoldPlacedPane', () => {
 
     it('settles the picks’ frame on the frame drawn at the camera asked for: never on pan or zoom, anew once an orbit settles, the overlays hidden between', () => {
       const settled = vi.fn();
-      const { result } = render({ view: view('s1', '3d'), flat: null, onSettled: settled });
+      // The tool's tint, cut at a fold's line: on the mesh, so it stays on through every turn below.
+      const fills: SpatialFaceFills = [{ faces: [0], color: [0, 0, 1], mix: 0.3, clip: [1, 0, 0, 0] }];
+      const { result } = render({ view: view('s1', '3d'), flat: null, onSettled: settled, faceFills: fills });
       const pane = () => result.current!;
       const asked: { view: OrbitView; width: number; height: number; principal: readonly [number, number] }[] = [];
       act(() => pane().layer!.attach({ setCamera: (view, width, height, principal) => asked.push({ view, width, height, principal: principal ?? [0, 0] }) }));
@@ -502,6 +505,7 @@ describe('useFoldPlacedPane', () => {
       expect(pane().settled?.camera).toEqual(drawnAt(-1));
       expect(pane().settled?.turn).toBe(0);
       expect(pane().turning).toBe(false);
+      expect(pane().layer!.fills).toBe(fills);
       // Pan and zoom move the picture with the pane's frame: the frame the picks were placed at holds.
       act(() => pane().layer!.onFrame({ ...FRAME, view: { origin: [470, 260], ex: [640, 0], ey: [0, -640] } }));
       draw(drawnAt(-1));
@@ -519,6 +523,8 @@ describe('useFoldPlacedPane', () => {
       draw(cameraUniforms({ ...last, yaw: last.yaw + 0.3 }, [0, 0, 0], 260, width, height, principal));
       expect(pane().turning).toBe(true);
       expect(settled).toHaveBeenCalledTimes(1);
+      // The overlays hide while the camera turns; the tint on the mesh stays, and turns with it.
+      expect(pane().layer!.fills).toBe(fills);
       draw(drawnAt(-1));
       expect(pane().turning).toBe(false);
       expect(settled).toHaveBeenCalledTimes(2);
@@ -530,7 +536,9 @@ describe('useFoldPlacedPane', () => {
       });
       draw(drawnAt(-1));
       expect(pane().turning).toBe(true);
+      expect(pane().orbiting).toBe(true);
       expect(settled).toHaveBeenCalledTimes(2);
+      expect(pane().layer!.fills).toBe(fills);
       act(() => {
         orbit.up(at(180, 140));
       });
@@ -772,6 +780,8 @@ describe('useFoldPlacedPane', () => {
       });
       expect(result.current!.turning).toBe(true);
       expect(settled).toHaveBeenCalledTimes(1);
+      // The fills are on the picture, not over it: they stay while it turns.
+      expect(layer().fills).toBe(fills);
       act(() => {
         orbit.up(at(180, 140));
       });
@@ -779,6 +789,59 @@ describe('useFoldPlacedPane', () => {
       expect(result.current!.turning).toBe(false);
       expect(settled).toHaveBeenCalledTimes(2);
       expect(result.current!.settled!.camera).toEqual(gpuCamera(state.rest, panned));
+    });
+
+    it('cuts the pane’s own picture where the tool’s tint is clipped, at every orbit a drag draws it at: the tint turns with the model', async () => {
+      const state = realState('hinge_90');
+      gpu.support = false;
+      setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0.1 });
+      const faceCount = state.rest.spatial!.ranges.length;
+      // A fold's moving side, cut at its line: the plane x = 0 at rest, through the model's centre.
+      const tint = { faces: Array.from({ length: faceCount }, (_, face) => face), color: [0, 0, 1] as const, mix: 0.3, clip: [1, 0, 0, 0] as const };
+      const { result, rerender } = render({ view: state.view, flat: null, faceFills: [tint] });
+      const layer = () => result.current!.layer!;
+      const frame = frameAt(400, 300);
+      act(() => layer().onFrame(frame));
+      await nextFrame();
+      const clippedOf = (scene: PaperScene) => scene.items.filter((item) => item.kind === 'face' && item.clipped === true);
+      /** The picture the builder makes at the camera the pane has now, cut at `planes`. */
+      const expected = (planes: readonly (readonly number[] | undefined)[]) =>
+        foldPlacedCpuScene(state.rest, state.render, gpuCamera(state.rest, frame), frame.userView, DEFAULT_PAPER_STYLE, {
+          rest: state.rest.positions,
+          planes: planes as readonly [number, number, number, number][],
+        });
+      const planes = Array.from({ length: faceCount }, () => tint.clip);
+      const first = layer().cpu.shown()!.scene!;
+      expect(clippedOf(first).length).toBeGreaterThan(0);
+      expect(first.items.some((item) => item.kind === 'face' && !item.clipped)).toBe(true);
+      expect(clippedOf(first)).toEqual(clippedOf(expected(planes)));
+      // A drag turns the model: the picture drawn on the way is cut too, its clipped pieces where the model now puts them.
+      const orbit = result.current!.orbit()!;
+      act(() => {
+        orbit.down(at(100, 100));
+        orbit.move(at(180, 140));
+      });
+      await nextFrame();
+      expect(result.current!.orbiting).toBe(true);
+      const turned = layer().cpu.shown()!.scene!;
+      expect(turned).not.toBe(first);
+      expect(clippedOf(turned).length).toBeGreaterThan(0);
+      expect(clippedOf(turned)).toEqual(clippedOf(expected(planes)));
+      expect(clippedOf(turned)).not.toEqual(clippedOf(first));
+      act(() => {
+        orbit.up(at(180, 140));
+      });
+      await nextFrame();
+      // A new colour on the same cut (the flap under the pointer) is ink only: no new picture. A cut elsewhere is one.
+      const shown = layer().cpu.shown();
+      rerender({ view: state.view, flat: null, faceFills: [{ ...tint, color: [1, 0, 0] }] });
+      await nextFrame();
+      expect(layer().cpu.shown()).toBe(shown);
+      const moved = { ...tint, clip: [1, 0, 0, 0.05] as const };
+      rerender({ view: state.view, flat: null, faceFills: [moved] });
+      await nextFrame();
+      expect(layer().cpu.shown()).not.toBe(shown);
+      expect(clippedOf(layer().cpu.shown()!.scene!)).toEqual(clippedOf(expected(planes.map(() => moved.clip))));
     });
 
     it('spreads a 3D state’s layers as the step says: the rest mesh, then the spread mesh when its solve lands, posed by a uniform (D17)', () => {

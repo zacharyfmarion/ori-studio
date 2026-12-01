@@ -324,16 +324,10 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     [inks, view.scene, view.marks, shownPicks, freeFrom, foldedLocated, placedOverlays.locatedInk, placedOverlays.held, vertexMarks, creasePatternMarks, foldedMap, along, regions, swivelOffered]
   );
   // While the model turns — a drag, or the camera turning on its own — the folded pane's overlays
-  // hide, and come back once it settles, placed at the frame it settled on. The tint turns with the
-  // model on its mesh; a picture that cannot carry it (the main-thread one) has it over it, hidden so too.
+  // hide, and come back once it settles, placed at the frame it settled on. The tint is on the model,
+  // on either drawer, and turns with it.
   const turning3d = placed.orbiting || placed.turning;
-  const shownTint = posed.posed
-    ? null
-    : view.placed && !resolvingOrder
-      ? placed.layer?.drawer === 'cpu' && !turning3d
-        ? placedOverlays.paneTint
-        : null
-      : foldedTint;
+  const shownTint = posed.posed ? null : foldedTint;
   // Over a posed result the picks' marks, drawn on the state they were made on, would be out of place.
   const foldedOverlay = useMemo(
     () => (turning3d || posed.posed ? () => NO_PANE_OVERLAY : overlayFor('folded', placedOverlays.echo)),

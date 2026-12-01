@@ -19,7 +19,9 @@
  * Faces are the mesh's material faces, the index of `SpatialMeshOrder.ranges`,
  * which are the render model's faces. A skins mesh (no `spatial`) takes the
  * same fills by the same faces, splitting its skins' draws where they tint
- * (`skinsFaceFills.ts`).
+ * (`skinsFaceFills.ts`). The vector picture (the main-thread drawer's) takes
+ * them too: its faces cut at the clips' planes (`folded3dPaperScene`'s
+ * `clips`), each piece inked with its side's tint.
  */
 
 /**
@@ -28,6 +30,30 @@
  * points `p` of its faces where `n·p + w > 0`.
  */
 export type SpatialFaceClip = readonly [number, number, number, number];
+
+/**
+ * Where a point of the paper at rest lies against a clip's plane: positive
+ * where the clip reaches it. The face shader's own test, `dot(plane.xyz,
+ * rest) + plane.w > 0` (pinned in the simulator's `meshRendererDraw.test.ts`),
+ * which the vector picture cuts its faces by.
+ */
+export function spatialFaceClipSide(plane: SpatialFaceClip, x: number, y: number, z: number): number {
+  return plane[0] * x + plane[1] * y + plane[2] * z + plane[3];
+}
+
+/**
+ * Faces cut at planes through the paper at rest, for a picture drawn on the
+ * CPU (`folded3dPaperScene`'s `clips`): each face's plane, as
+ * {@link resolveSpatialFaceClips} gives a face one, and the mesh's positions
+ * at rest — the GPU's `originalPosition`, which a spread's displacement is
+ * added to — so a posed mesh is cut where the GPU cuts it.
+ */
+export interface SpatialFaceCuts {
+  /** The mesh's positions before any displacement, by the same vertices as the mesh drawn. */
+  rest: Float32Array;
+  /** Per face (as fills name faces), the plane its pieces are cut at; absent for a face none reaches. */
+  planes: readonly (SpatialFaceClip | undefined)[];
+}
 
 export interface SpatialFaceFill {
   faces: readonly number[];

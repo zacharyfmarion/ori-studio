@@ -1,18 +1,17 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { FillGeometry, Rgba } from '../../../cp-workspace/renderer/types';
+import type { Rgba } from '../../../cp-workspace/renderer/types';
 import type { Point } from '../../../lib/geometry';
 import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import type { FoldEngineRefused, FoldPlacedScene } from '../../engine/foldEngineWire';
 import type { FoldStepBuild } from '../../tools/foldStepBuilder';
-import { foldHoverEcho, foldMovingTint } from '../foldPaneOverlays';
+import { foldHoverEcho } from '../foldPaneOverlays';
 import type { FoldHit, FoldPaneId, FoldPick } from '../foldPicking';
 import type { FoldCanvasInks } from '../useFoldCanvasInks';
 import type { FoldToolPreview } from '../useFoldToolPreview';
 import { foldKernelFrame } from './foldPlacedCamera';
 import {
   foldPlacedDimFills,
-  foldPlacedFill,
   foldPlacedHeldLines,
   foldPlacedLocatedLine,
   foldPlacedLocatedLines,
@@ -43,16 +42,10 @@ export interface FoldPlacedOverlays {
    * On the picture's mesh, so they turn with it and lie on spread paper: the
    * tool's tint (what moves, the flap under the pointer, a tuck's targets),
    * paper of other planes than the first pick's dimmed, and the faces a
-   * refused fold names in refused ink over that.
+   * refused fold names in refused ink over that. On either drawer: the
+   * main-thread picture cuts its faces where a fill is clipped.
    */
   faceFills: SpatialFaceFills | null;
-  /**
-   * The moving set's tint over the picture, where the picked plane is drawn
-   * at the settled frame: for a picture that cannot take a clipped fill (the
-   * main-thread picture), drawn only while the camera is still. Null on a
-   * flat state, and with nothing moving.
-   */
-  paneTint: FillGeometry | null;
   /** The creases a refused fold names as holding its paper, marked on each pane; null for none, or on a flat state. */
   held: Readonly<Record<FoldPaneId, FoldPlacedHeld>> | null;
   /** The point a click on the crease-pattern pane would take, placed on the 3D picture through its face; null on a flat state. */
@@ -139,11 +132,6 @@ export function useFoldPlacedOverlays(input: {
     ];
     return fills.length > 0 ? fills : null;
   }, [placed, scene, plane, ground, tint, accent, refused, danger]);
-  // The same moving set over the picture, for a picture that takes no clipped fill.
-  const paneTint = useMemo(() => {
-    if (!index || !moving || !accent) return null;
-    return foldPlacedFill(foldMovingTint(index, moving, accent), index.placed?.toPane ?? null);
-  }, [index, moving, accent]);
 
   const spreadMap = picks.map;
   const held = useMemo(() => {
@@ -158,7 +146,6 @@ export function useFoldPlacedOverlays(input: {
     located,
     locatedInk: danger,
     faceFills,
-    paneTint,
     held,
     echo: placed ? echo : null,
     onCreaseHover,
