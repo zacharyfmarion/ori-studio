@@ -1090,7 +1090,9 @@ export interface OristudioCpHeldFacePick {
  * - `refused`: nothing changed, and why — no such figure, a 3D one, one not
  *   ready, one a newer build's layer order holds, lines on no one sheet, a
  *   spot not on its paper, or a fold the kernel could not draw;
- * - `stopped`: the user stopped the fold, or the figure moved on meanwhile.
+ * - `stopped`: the user stopped the fold, or the figure moved on meanwhile,
+ *   or an undo (or another document) put back what it changed while the
+ *   sheet's other figures were held again, which then stay as they are.
  */
 export type OristudioCpHoldOutcome =
   | { status: 'held'; sideChanged: boolean; left: number }

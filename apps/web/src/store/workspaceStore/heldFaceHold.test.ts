@@ -64,6 +64,8 @@ const kernel = vi.hoisted(() => ({
   /** Faces across the paper from face 1, as the X's alternate. */
   otherSide: new Set([2, 4]),
   index: null as unknown,
+  /** Run as a fold with an order begins: what the user does while the kernel folds. */
+  meanwhile: null as (() => void) | null,
 }));
 
 const named = (name: string) => kernel.calls.filter(([call]) => call === name).map(([, args]) => args);
@@ -107,6 +109,7 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     foldOristudioCpWithOrder: logged(
       'foldWithOrder',
       async (from: OristudioCpFoldSource, _relations: Uint32Array, model: OristudioCpFoldedFigureSnapshot['model']) => {
+        kernel.meanwhile?.();
         const handle = kernel.nextHandle++;
         kernel.digests.set(handle, from.digest);
         kernel.faces.set(handle, from.starting_face_id);
@@ -333,6 +336,7 @@ beforeEach(async () => {
   kernel.digests.clear();
   kernel.faces.clear();
   kernel.index = sheetIndex();
+  kernel.meanwhile = null;
   gateway.resolve.mockReset();
   gateway.resolve.mockResolvedValue({ outcome: 'lost', cause: 'unavailable' });
   analytics.held.mockClear();
@@ -494,6 +498,32 @@ describe('holding a face still', () => {
     state().setOristudioCpFoldedFigurePlacement('generated-1', { rotation: 1 });
     await expect(holdFoldedFigureFaceAsEntry('generated-1', { x: 3.5, y: 1.9 }, t)).resolves.toMatchObject({ status: 'held' });
     expect(figureOf('generated-1').placement.rotation).toBe(0);
+  });
+
+  it('stops holding the sheet’s other figures once an undo lands mid-pick, and says nothing of a change that did not land', async () => {
+    seed(figure('generated-1', 3), figure('generated-2', 4, { heldAt: null }), figure('generated-3', 5, { heldAt: null }));
+    // A pick first, for the undo to take back.
+    await holdFoldedFigureFaceAsEntry('generated-1', { x: 3.9, y: 2 }, t);
+    expect(history()).toEqual(['Hold face still']);
+    analytics.held.mockClear();
+
+    // Another, on face 4: the menu's Undo lands while the first of the sheet's other figures folds.
+    let undone = false;
+    kernel.meanwhile = () => {
+      if (undone || figureOf('generated-1').startingFaceId !== 4) return;
+      undone = true;
+      endOpenCanvasSessions('history');
+      void state().undo();
+    };
+    const outcome = await holdFoldedFigureFaceAsEntry('generated-1', { x: 0.5, y: 2 }, t);
+    expect(undone).toBe(true);
+    expect(outcome).toEqual({ status: 'stopped' });
+    expect(analytics.held).not.toHaveBeenCalled();
+    // What the undo put back stays: the spot, the figure folding then, and the one after it, never held again.
+    expect(state().oristudioCpHeldSpots).toEqual([]);
+    expect(history()).toEqual([]);
+    expect(figureOf('generated-2')).toMatchObject({ startingFaceId: 1, heldAt: null, handle: 4 });
+    expect(figureOf('generated-3')).toMatchObject({ startingFaceId: 1, heldAt: null, handle: 5 });
   });
 
   it('holds the middle again, as its own step', async () => {

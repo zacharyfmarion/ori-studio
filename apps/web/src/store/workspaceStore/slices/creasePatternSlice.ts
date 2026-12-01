@@ -1841,14 +1841,27 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * Sheet `sheet`'s figures but `except` held by `spot` (null: the middle),
    * where their pictures are (decision 7); a figure saved before held faces
    * joins it. A 3D figure, one out of date and one a newer build's layer
-   * order holds take it at their next fold. How many were left so.
+   * order holds take it at their next fold. How many were left so; and
+   * `stopped` when the change they follow did not land: the sheets' spots
+   * the caller set, or the document's figures, were put back meanwhile (an
+   * undo, another document), and the rest were left as they are.
    */
-  async function holdSheetFigures(sheet: number, spot: Point | null, except: string): Promise<number> {
+  async function holdSheetFigures(
+    sheet: number,
+    spot: Point | null,
+    except: string
+  ): Promise<{ left: number; stopped: boolean }> {
+    // What the caller just set: an undo puts back other spots, and another document other handles.
+    const spots = get().oristudioCpHeldSpots;
+    const epoch = foldedFigureHandleEpoch();
+    const landed = () => get().oristudioCpHeldSpots === spots && foldedFigureHandleEpoch() === epoch;
     const document = get().oristudioCpDocument?.document;
     const index = document ? (peekCpSheetIndex(document) ?? (await ensureCpSheetIndex(document))) : null;
-    if (!document || !index) return 0;
+    if (!document || !index) return { left: 0, stopped: !landed() };
+    const figures = figuresOfSheet(document, index, sheet, except);
     let left = 0;
-    for (const { id } of figuresOfSheet(document, index, sheet, except)) {
+    for (const [at, { id }] of figures.entries()) {
+      if (!landed()) return { left: left + figures.length - at, stopped: true };
       const figure = get().oristudioCpFoldedFigures.find((candidate) => candidate.id === id);
       const now = get().oristudioCpDocument?.document;
       if (
@@ -1865,7 +1878,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       const result = await reholdFoldedFigure(figure, spot, { kind: 'keep' });
       if (result.status !== 'held') left += 1;
     }
-    return left;
+    return { left, stopped: !landed() };
   }
 
   /**
@@ -1886,7 +1899,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     const creases = document && index ? foldedSheetCreases(document, index, lineIds) : null;
     if (document && index && creases) {
       get().setOristudioCpHeldSpots(sheetSpotsWith(document, index, creases, spot));
-      await holdSheetFigures(creases.sheet.id, spot, figureId);
+      // Undone meanwhile: the change it would say landed did not.
+      if ((await holdSheetFigures(creases.sheet.id, spot, figureId)).stopped) return;
     }
     trackHeldFaceChanged({ via, side_changed: sideChanged });
   }
@@ -1967,9 +1981,11 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // Only once the figure picked on is held: a refusal leaves the spot as it was.
       get().setOristudioCpHeldSpots(spots);
     }
-    const left = await holdSheetFigures(creases.sheet.id, at, figure.id);
+    const others = await holdSheetFigures(creases.sheet.id, at, figure.id);
+    // Undone, or another document, while the sheet's other figures were held: the pick did not land.
+    if (others.stopped) return { status: 'stopped' };
     trackHeldFaceChanged({ via, side_changed: sideChanged });
-    return { status: 'held', sideChanged, left };
+    return { status: 'held', sideChanged, left: others.left };
   }
 
   /**
