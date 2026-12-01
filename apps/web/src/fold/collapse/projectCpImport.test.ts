@@ -11,8 +11,17 @@ const { exportCp, exportRegion, sheetIndex } = vi.hoisted(() => ({ exportCp: vi.
 vi.mock('../../store/workspaceStore/oristudioCpRuntime', () => ({ exportOristudioCpDocumentAsFold: exportCp, exportOristudioCpCreasesAsFold: exportRegion }));
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { cpLinesByIds } from '../../cp-workspace/folded/foldedFigureStaleness';
+import { heldSpotFor } from '../../cp-workspace/held/heldSpots';
+import { foldedSheetCreases } from '../../cp-workspace/regions/layerOrderRegion';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
-import { cpDocument, LEFT_LINE_IDS, movedLines, TWO_SQUARES, twoSquaresIndex } from '../../diagram/capture/capture.fixtures';
+import {
+  cpDocument,
+  LEFT_FOLD_LINE_IDS,
+  LEFT_LINE_IDS,
+  movedLines,
+  TWO_SQUARES,
+  twoSquaresIndex,
+} from '../../diagram/capture/capture.fixtures';
 // The sheet index a link is found in, as the kernel would build it.
 vi.mock('../../cp-workspace/sheets/cpSheetIndex', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../cp-workspace/sheets/cpSheetIndex')>()),
@@ -102,6 +111,26 @@ describe('one linked Edit pattern', () => {
     sheetIndex.mockResolvedValue(twoSquaresIndex({ left: false }));
     expect(await projectCpImport('collapse')).toBeNull();
     expect(exportCp).not.toHaveBeenCalled();
+  });
+
+  it('brings the sheet’s picked spot, as fractions of its outline box, and follows the sheet when it moves', async () => {
+    const { cp, region } = regionSource();
+    expect((await projectCpImport(undefined, region))?.held).toBeUndefined();
+    // The left square (0..100 both ways) picked at (25, 75), nearer its lower-left corner.
+    const creases = foldedSheetCreases(cp.document, twoSquaresIndex(), LEFT_FOLD_LINE_IDS)!;
+    useWorkspaceStore.setState({ oristudioCpHeldSpots: [{ kind: 'spot', spot: heldSpotFor(creases, { x: 25, y: 75 }) }] });
+    const capture = (await projectCpImport(undefined, region))!;
+    expect(capture.held).toEqual([0.25, 0.75]);
+    // The right square holds the middle: no spot goes with it.
+    const right = regionReferenceFor(sheetRegions(twoSquaresIndex())[1]!);
+    expect((await projectCpImport(undefined, right))?.held).toBeUndefined();
+
+    // Its step updated after the sheet moved: the same spot of the paper.
+    const op: FoldCpJumpOp = { kind: 'cp-jump', origin: 'project_cp', cpJson: '{}', orderJson: '[]', source: capture.link, heldAt: [0.2, 0.8] };
+    useWorkspaceStore.setState({ foldSequences: [{ document: sequenceOf([step('collapse', null, op)]), readOnlyRaw: null }] });
+    useWorkspaceStore.setState({ oristudioCpDocument: { loadSerial: 1, document: cpDocument(movedLines(TWO_SQUARES, 300, 40)) } as OristudioCpDocumentState });
+    sheetIndex.mockResolvedValue(twoSquaresIndex({ dx: 300, dy: 40 }));
+    expect((await projectCpImport('collapse'))?.held).toEqual([0.25, 0.75]);
   });
 
   it('cancels when the document changes during region export', async () => {

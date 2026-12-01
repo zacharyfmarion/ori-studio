@@ -16,6 +16,11 @@
 //! adopted, then the pattern imported after the flat sheet of it, from the
 //! kernel's model of the file read as that bridge reads it
 //! (`io::kernel::input_of_model`).
+//!
+//! A spot picked in Edit travels on that first import (build decision 12,
+//! `ImportTarget::Holding`): the face under it holds still in place of the
+//! face under the middle, the point the import kept holds it again on
+//! replay, and a spot off the paper, or one after a fold, holds nothing.
 
 use std::path::{Path, PathBuf};
 
@@ -24,9 +29,10 @@ use oristudio_cp::geometry::{FoldDirection, LineColor, LineSegment, Point};
 use oristudio_cp::io::cp::import_cp_str;
 use oristudio_cp::io::fold::import_fold_file_document_json;
 use oristudio_cp::model::CreasePatternModel;
+use oristudio_fold::complete::CompletionLimits;
 use oristudio_fold::{
-    CreasePatternInput, ImportKind, ImportSegment, ImportSpace, ImportTarget, ImportedPattern,
-    Letter, Sheet, StartSide, State,
+    CreasePatternInput, FaceId, HeldPoint, ImportKind, ImportSegment, ImportSpace, ImportTarget,
+    ImportedPattern, Isometry, Letter, Sheet, StartSide, State,
 };
 
 const STRIP: &str = "oristudio-cp/pleated-strip.cp";
@@ -126,5 +132,163 @@ fn edit_holds_the_face_fold_s_first_import_roots_at() {
                 "{fixture} {start:?}: Fold's root (its witness at {root:?}) is the face Edit holds"
             );
         }
+    }
+}
+
+/// The flat sheet the first import of `input` into an empty sequence lands
+/// on, seen from the front, as the Fold bridge makes it.
+fn flat_sheet(input: &CreasePatternInput) -> State {
+    let start = StartSide::Front;
+    let found = ImportedPattern::new(input, ImportTarget::Empty { start })
+        .unwrap_or_else(|refusal| panic!("import: {refusal:?}"));
+    Sheet::new(&found.summary().shape)
+        .and_then(|sheet| State::flat(sheet, start))
+        .unwrap_or_else(|refusal| panic!("flat sheet: {refusal:?}"))
+}
+
+fn imported(input: &CreasePatternInput, target: ImportTarget<'_>) -> ImportedPattern {
+    ImportedPattern::new(input, target).unwrap_or_else(|refusal| panic!("import: {refusal:?}"))
+}
+
+fn root(pattern: &ImportedPattern) -> FaceId {
+    pattern.unordered().parts().root
+}
+
+fn near(a: [f64; 2], b: [f64; 2]) -> bool {
+    (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-9
+}
+
+#[test]
+fn a_held_spot_holds_its_face_where_the_sheet_has_it_and_its_replay_holds_it_again() {
+    for fixture in [STRIP, KABUTO] {
+        let input = input_of(&model(fixture));
+        let flat = flat_sheet(&input);
+        let middle = imported(&input, ImportTarget::After(&flat));
+        assert_eq!(middle.held(), None, "{fixture}: no spot, none held");
+        let faces: Vec<FaceId> = middle
+            .unordered()
+            .parts()
+            .faces
+            .iter()
+            .map(|face| face.id)
+            .collect();
+        let mut across = 0;
+        for face in faces {
+            // A spot picked on the pattern as it is drawn: inside the face.
+            let witness = middle
+                .unordered()
+                .face_witness(face)
+                .unwrap_or_else(|| panic!("{fixture}: face {face:?} has a witness"));
+            let spot = middle.to_input(witness);
+            let held = imported(
+                &input,
+                ImportTarget::Holding {
+                    after: &flat,
+                    held: HeldPoint::Input(spot),
+                },
+            );
+            assert_eq!(root(&held), face, "{fixture}: the face under {spot:?}");
+            assert_eq!(
+                held.unordered().isometry(face),
+                Some(Isometry::IDENTITY),
+                "{fixture} {face:?}: the held face stays where the sheet has it"
+            );
+            let at = held
+                .held()
+                .unwrap_or_else(|| panic!("{fixture} {face:?}: the spot held"));
+            assert!(
+                near(at, witness),
+                "{fixture} {face:?}: {at:?} in the sheet frame"
+            );
+
+            // The step keeps the point in the sheet frame: its replay holds
+            // the same face, and keeps the same point.
+            let replayed = imported(
+                &input,
+                ImportTarget::Holding {
+                    after: &flat,
+                    held: HeldPoint::Sheet(at),
+                },
+            );
+            assert_eq!(root(&replayed), face, "{fixture} {face:?}: replayed");
+            assert_eq!(replayed.held(), Some(at));
+            across += usize::from(
+                !middle
+                    .unordered()
+                    .isometry(face)
+                    .is_some_and(|t| t.front_up()),
+            );
+        }
+        // Some faces lie across the paper from the middle's: holding one
+        // turns the folded paper over, which is the point of choosing.
+        assert!(across > 0, "{fixture}: every face on the middle's side");
+    }
+}
+
+#[test]
+fn a_spot_off_the_paper_or_after_a_fold_holds_nothing() {
+    let input = input_of(&model(STRIP));
+    let flat = flat_sheet(&input);
+    let middle = imported(&input, ImportTarget::After(&flat));
+
+    // Off the paper: the face under the middle, as with no spot.
+    for off in [
+        HeldPoint::Input([1000.0, 0.0]),
+        HeldPoint::Sheet([5.0, 5.0]),
+        HeldPoint::Sheet([f64::NAN, 0.5]),
+    ] {
+        let held = imported(
+            &input,
+            ImportTarget::Holding {
+                after: &flat,
+                held: off,
+            },
+        );
+        assert_eq!(held.held(), None, "{off:?}");
+        assert_eq!(root(&held), root(&middle), "{off:?}");
+    }
+
+    // After a fold the model continues from it: a later import lands where
+    // the step before left the paper, whatever spot it is handed.
+    let completions = middle
+        .complete(&CompletionLimits::default())
+        .unwrap_or_else(|refusal| panic!("complete: {refusal:?}"));
+    let order = completions
+        .order(&vec![0; completions.components().len()])
+        .unwrap_or_else(|| panic!("the first order"));
+    let folded = middle
+        .state(order)
+        .unwrap_or_else(|refusal| panic!("state: {refusal:?}"));
+    let later = imported(&input, ImportTarget::After(&folded));
+    let other = later
+        .unordered()
+        .parts()
+        .faces
+        .iter()
+        .map(|face| face.id)
+        .find(|&face| face != root(&later))
+        .unwrap_or_else(|| panic!("a second face"));
+    let witness = later
+        .unordered()
+        .face_witness(other)
+        .unwrap_or_else(|| panic!("a witness"));
+    for spot in [
+        HeldPoint::Input(later.to_input(witness)),
+        HeldPoint::Sheet(witness),
+    ] {
+        let held = imported(
+            &input,
+            ImportTarget::Holding {
+                after: &folded,
+                held: spot,
+            },
+        );
+        assert_eq!(held.held(), None, "{spot:?}");
+        assert_eq!(root(&held), root(&later), "{spot:?}");
+        assert_eq!(
+            held.unordered().isometry(other),
+            later.unordered().isometry(other),
+            "{spot:?}: placed as the later import is"
+        );
     }
 }

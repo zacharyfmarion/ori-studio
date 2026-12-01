@@ -77,6 +77,7 @@ fn round_trip(state: &State) -> State {
         order_json: jump::order_json(state).unwrap_or_else(|e| panic!("{e}")),
         origin: CpOrigin::Fold,
         turn_deg: 0.0,
+        held_at: None,
     };
     land(state, &jump).unwrap_or_else(|e| panic!("{}: {e}", e.code()))
 }
@@ -377,7 +378,10 @@ fn import_file(file: CpFile, text: &str, start: StartSide) -> (Bridge, Landed, O
         &bridge,
         file,
         text.as_bytes(),
-        Target::Empty { start_side: start },
+        Target::Empty {
+            start_side: start,
+            held: None,
+        },
         &Limits::default(),
     ) {
         Ok(Outcome::Ok(opened)) => opened,
@@ -551,7 +555,10 @@ fn an_import_summarises_as_its_pattern_without_its_parent() {
         &bridge,
         CpFile::of(CpFormat::Fold),
         kite_fold().as_bytes(),
-        Target::After { state: flat },
+        Target::After {
+            state: flat,
+            held: None,
+        },
         &Limits::default(),
     ) else {
         panic!("open");
@@ -663,7 +670,7 @@ fn assert_offers_itself(
         bridge,
         CpFile::of(CpFormat::Fold),
         text.as_bytes(),
-        Target::After { state },
+        Target::After { state, held: None },
         &Limits::default(),
     ) {
         Ok(Outcome::Ok(opened)) => opened,
@@ -742,7 +749,10 @@ fn opening_after_a_state_offers_its_order_and_a_pick_lands_it() {
         &bridge,
         CpFile::of(CpFormat::Fold),
         text.as_bytes(),
-        Target::After { state: 999 },
+        Target::After {
+            state: 999,
+            held: None,
+        },
         &Limits::default(),
     );
     assert_eq!(code(unknown.err()), Some("unknown_state"));
@@ -848,7 +858,10 @@ fn an_empty_sequence_adopts_a_polygon_and_a_polygon_sequence_takes_it_turned() {
         &bridge,
         CpFile::of(CpFormat::Fold),
         fold.as_bytes(),
-        Target::After { state: hexagon },
+        Target::After {
+            state: hexagon,
+            held: None,
+        },
         &Limits::default(),
     ) {
         Ok(Outcome::Ok(opened)) => opened,
@@ -894,7 +907,10 @@ fn imports_that_cannot_land_are_refusals_with_import_codes() {
     let mut bridge = Bridge::new();
     let mut imports = Imports::new();
     let flat = square(&mut bridge);
-    let after = Target::After { state: flat };
+    let after = Target::After {
+        state: flat,
+        held: None,
+    };
     let limits = Limits::default();
     let refused =
         |imports: &mut Imports, format, text: &[u8], target, limits: &Limits| match imports.open(
@@ -952,7 +968,10 @@ fn imports_that_cannot_land_are_refusals_with_import_codes() {
     let code = refused(
         CpFormat::Cp,
         rectangle,
-        Target::After { state: hexagon },
+        Target::After {
+            state: hexagon,
+            held: None,
+        },
         &limits,
     );
     assert_eq!(code["code"], "import_shape_mismatch");
@@ -960,7 +979,15 @@ fn imports_that_cannot_land_are_refusals_with_import_codes() {
     assert_eq!(code["found_corners"].as_array().map(Vec::len), Some(4));
     // A border that bends inward is no sheet at all.
     let ell = b"1 0 0 2 0\n1 2 0 2 1\n1 2 1 1 1\n1 1 1 1 2\n1 1 2 0 2\n1 0 2 0 0\n";
-    let code = refused(CpFormat::Cp, ell, Target::After { state: hexagon }, &limits);
+    let code = refused(
+        CpFormat::Cp,
+        ell,
+        Target::After {
+            state: hexagon,
+            held: None,
+        },
+        &limits,
+    );
     assert_eq!(code["code"], "import_shape_unsupported");
     assert_eq!(code["which"]["source"], "pattern");
 
@@ -996,7 +1023,10 @@ fn a_stored_import_whose_witnesses_no_longer_resolve_is_broken() {
         &bridge,
         CpFile::of(CpFormat::Fold),
         plus_unknown().as_bytes(),
-        Target::After { state: flat },
+        Target::After {
+            state: flat,
+            held: None,
+        },
         &Limits::default(),
     ) else {
         panic!("open");
@@ -1130,7 +1160,10 @@ fn edits_folded_figure_imports_as_the_state_it_was_folded_from() {
         for pass in [FoldedFigureState::Front0, FoldedFigureState::Back1] {
             let scene =
                 edit_figure(&state, pass).unwrap_or_else(|| panic!("{name}: Edit finds no figure"));
-            let target = Target::After { state: parent };
+            let target = Target::After {
+                state: parent,
+                held: None,
+            };
             let landed = match import_figure(&mut bridge, &scene, target, &Limits::default()) {
                 Ok(Outcome::Ok(landed)) => landed,
                 other => panic!("{name} {pass:?}: {other:?}"),

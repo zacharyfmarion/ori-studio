@@ -14,7 +14,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { getOristudioCpFoldedFigurePaperScene } from '../../store/workspaceStore/oristudioCpRuntime';
 import { projectCpImport } from '../collapse/projectCpImport';
-import { foldStartingFigureScene } from './foldEditFigure';
+import { foldStartingFigureImport } from './foldEditFigure';
 import { createFoldImportFlow, type FoldImportFlow, type FoldImportFlowState, type FoldImportRequest } from './foldImportFlow';
 import { chooseFoldImportLayerOrder, foldImportView } from './foldImportLayerOrder';
 import { createFoldImportQueue, type FoldImportQueue, type FoldImportQueueState } from './foldImportQueue';
@@ -34,7 +34,7 @@ export function createAppFoldImportFlow(): FoldImportFlow {
   return createFoldImportFlow({
     session: foldSession(),
     editFoldedFigure: () =>
-      foldStartingFigureScene(useWorkspaceStore.getState(), (handle) => getOristudioCpFoldedFigurePaperScene(handle)),
+      foldStartingFigureImport(useWorkspaceStore.getState(), (handle) => getOristudioCpFoldedFigurePaperScene(handle)),
     projectCp: projectCpImport,
     onImported: trackFoldCpImported,
     onChoiceOffered: (orders) => trackFoldChoiceOffered('import_order', orders),

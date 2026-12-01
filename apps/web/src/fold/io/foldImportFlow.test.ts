@@ -31,6 +31,7 @@ import {
   createFoldImportFlow,
   foldOrderChoiceKey,
   foldShapeOfOutline,
+  type FoldEditFigureImport,
   type FoldImportFlow,
   type FoldImportLayerOrderAnswer,
   type FoldImportLayerOrderAsk,
@@ -47,6 +48,8 @@ interface FakeIo {
   /** Imports the engine holds now. */
   held: Set<number>;
   calls: string[];
+  /** Every target an import was opened against, in order. */
+  targets: FoldImportTarget[];
 }
 
 interface FakeIoOptions {
@@ -75,14 +78,17 @@ function fakeIo({
   return () => {
     const base = fakeFoldEngine();
     const held = new Set<number>();
-    const opened = new Map<number, { parent: number; origin: FoldCpJumpOp['origin'] }>();
+    const opened = new Map<number, { parent: number; origin: FoldCpJumpOp['origin']; heldAt?: FoldCpJumpOp['heldAt'] }>();
     const calls: string[] = [];
+    const targets: FoldImportTarget[] = [];
     let next = 100;
-    const jump = (origin: FoldCpJumpOp['origin'], order: string): FoldCpJumpOp => ({
+    // As the engine does, the op keeps the spot its target held (here as it came, not in the sheet frame).
+    const jump = (origin: FoldCpJumpOp['origin'], order: string, heldAt?: FoldCpJumpOp['heldAt']): FoldCpJumpOp => ({
       kind: 'cp-jump',
       cpJson: '{"vertices_coords":[]}',
       orderJson: order,
       origin,
+      ...(heldAt ? { heldAt } : {}),
     });
     const land = (parent: number, op: FoldCpJumpOp) => {
       const landed = base.apply(parent, op);
@@ -96,10 +102,15 @@ function fakeIo({
     const engine = Object.assign(base, {
       importCp(source: FoldImportSource, target: FoldImportTarget): FoldEngineOutcome<FoldImportOpened> {
         calls.push(`importCp:${target.kind}`);
+        targets.push(target);
         if (refuse) return { status: 'refused', refusal: { code: refuse }, fixes: [], faces: [], vertices: [] } as never;
         const handle = (next += 1);
         held.add(handle);
-        opened.set(handle, { parent: parentOf(target), origin: source.sample ? 'sample' : source.format });
+        opened.set(handle, {
+          parent: parentOf(target),
+          origin: source.sample ? 'sample' : source.format,
+          ...(target.held ? { heldAt: target.held } : {}),
+        });
         const listed = orders.filter((n) => n > 0);
         return {
           status: 'ok',
@@ -115,7 +126,7 @@ function fakeIo({
         calls.push(`importPick:${choice.join(',')}`);
         const import_ = opened.get(handle);
         if (!import_ || !held.has(handle)) throw { code: 'unknown_import', message: 'gone' };
-        return land(import_.parent, jump(import_.origin, JSON.stringify(choice)));
+        return land(import_.parent, jump(import_.origin, JSON.stringify(choice), import_.heldAt));
       },
       importLayerOpening(handle: number, choice: readonly number[]): FoldEngineOutcome<FoldImportLayerOpening> {
         calls.push(`importLayerOpening:${choice.join(',')}`);
@@ -141,11 +152,12 @@ function fakeIo({
         const import_ = opened.get(handle);
         if (!import_ || !held.has(handle) || digest !== DIGEST) throw { code: 'invalid_input', message: 'not opened' };
         if (layerRefuse) return { status: 'refused', refusal: { code: layerRefuse }, fixes: [], faces: [], vertices: [] } as never;
-        return land(import_.parent, jump(import_.origin, `layer:${[...relations].join(',')}`));
+        return land(import_.parent, jump(import_.origin, `layer:${[...relations].join(',')}`, import_.heldAt));
       },
       importEditFoldedFigure(_scene: OristudioCpFoldedPaperScene, target: FoldImportTarget) {
         calls.push(`importEditFoldedFigure:${target.kind}`);
-        return land(parentOf(target), jump('edit_folded_figure', '[]'));
+        targets.push(target);
+        return land(parentOf(target), jump('edit_folded_figure', '[]', target.held));
       },
       releaseImports(handles: readonly number[]) {
         calls.push(`releaseImports:${handles.join(',')}`);
@@ -156,7 +168,7 @@ function fakeIo({
         return { scene: state } as unknown as FoldScene;
       },
     });
-    return { engine, held, calls };
+    return { engine, held, calls, targets };
   };
 }
 
@@ -174,7 +186,7 @@ function setup(
   document: FoldSequenceDocument | null,
   cursor: string | null,
   io: FakeIoOptions = {},
-  editFoldedFigure: () => Promise<OristudioCpFoldedPaperScene | null> = async () => null,
+  editFoldedFigure: () => Promise<FoldEditFigureImport | null> = async () => null,
   projectCp?: () => Promise<FoldProjectCpImport | null>,
   chooseLayerOrder?: (ask: FoldImportLayerOrderAsk, signal: AbortSignal) => Promise<FoldImportLayerOrderAnswer>
 ) {
@@ -385,7 +397,7 @@ describe('Import CP’s flow', () => {
 
   it('starts from Edit’s folded figure, committing it as it landed', async () => {
     const figure = { faces: [] } as unknown as OristudioCpFoldedPaperScene;
-    const { flow, source, imported } = setup(sequenceOf([step('a', null)]), 'a', {}, async () => figure);
+    const { flow, source, imported } = setup(sequenceOf([step('a', null)]), 'a', {}, async () => ({ scene: figure }));
     await flow.open({ kind: 'edit-folded-figure' });
     await settle();
     expect(flow.store.getState()).toMatchObject({ phase: 'done', origin: 'edit_folded_figure' });
@@ -396,7 +408,7 @@ describe('Import CP’s flow', () => {
   it('refuses Edit’s folded figure over the face cap before the engine is asked, as the engine would', async () => {
     const faces = Array.from({ length: FOLD_MAX_FACES + 1 }, () => ({}));
     const figure = { faces } as unknown as OristudioCpFoldedPaperScene;
-    const { flow, io, refused } = setup(sequenceOf([step('a', null)]), 'a', {}, async () => figure);
+    const { flow, io, refused } = setup(sequenceOf([step('a', null)]), 'a', {}, async () => ({ scene: figure }));
     await flow.open({ kind: 'edit-folded-figure' });
     const refusal = { code: 'import_too_many_faces', face_count: FOLD_MAX_FACES + 1, limit: FOLD_MAX_FACES };
     expect(flow.store.getState()).toMatchObject({ phase: 'refused', refusal: { kind: 'engine', refused: { refusal } } });
@@ -406,7 +418,7 @@ describe('Import CP’s flow', () => {
 
     // At the cap, it goes to the engine.
     const atCap = { faces: faces.slice(1) } as unknown as OristudioCpFoldedPaperScene;
-    const second = setup(sequenceOf([step('a', null)]), 'a', {}, async () => atCap);
+    const second = setup(sequenceOf([step('a', null)]), 'a', {}, async () => ({ scene: atCap }));
     await second.flow.open({ kind: 'edit-folded-figure' });
     await settle();
     expect(second.io().calls).toContain('importEditFoldedFigure:after');
@@ -512,6 +524,71 @@ describe('Linked Collapse transactions', () => {
     expect(replace.mock.calls[0]?.[0]).toMatchObject({ op: { source: link, origin: 'project_cp' } });
     expect(source.commits).toHaveLength(0);
     expect(imported).toHaveBeenCalledWith('project_cp', 'update');
+  });
+});
+
+describe('a spot picked in Edit, on Import CP (hold-still-face, build decision 12)', () => {
+  const link = { documentId: 'crease-pattern', revision: 'revision-1' };
+  const held = [0.3125, 0.625] as const;
+  const cp: FoldProjectCpImport = { source: { format: 'fold', text: '{}' }, link, current: () => true, held };
+  const figure = { faces: [] } as unknown as OristudioCpFoldedPaperScene;
+
+  it('goes with the first import into an empty sequence, and the step keeps what the engine held', async () => {
+    const { flow, source, io } = setup(null, null, {}, undefined, async () => cp);
+    await flow.open({ kind: 'project-cp' });
+    await settle();
+    expect(io().targets).toEqual([{ kind: 'empty', startSide: 'front', held }]);
+    expect(source.commits[0]?.op).toMatchObject({ origin: 'project_cp', source: link, heldAt: held });
+  });
+
+  it('goes with Edit’s folded figure the same way', async () => {
+    const empty = setup(null, null, {}, async () => ({ scene: figure, held }));
+    await empty.flow.open({ kind: 'edit-folded-figure' });
+    await settle();
+    expect(empty.io().targets).toEqual([{ kind: 'empty', startSide: 'front', held }]);
+    // A branch from the sheet commits with no sheet to adopt, so the fake engine's summary will do.
+    const branch = setup(sequenceOf([step('a', null)]), null, {}, async () => ({ scene: figure, held }));
+    await branch.flow.open({ kind: 'edit-folded-figure' });
+    await settle();
+    expect(branch.io().targets).toEqual([{ kind: 'after', state: expect.any(Number), held }]);
+    expect(branch.source.commits[0]?.op).toMatchObject({ origin: 'edit_folded_figure', heldAt: held });
+  });
+
+  it('goes with an import onto the sheet of a sequence: a branch from it, or an update of its first step', async () => {
+    const branch = setup(sequenceOf([step('a', null)]), null, {}, undefined, async () => cp);
+    await branch.flow.open({ kind: 'project-cp' });
+    await settle();
+    expect(branch.io().targets).toEqual([{ kind: 'after', state: expect.any(Number), held }]);
+    expect(branch.source.commits[0]).toMatchObject({ parent: null, op: { heldAt: held } });
+
+    const replace = vi.fn((_landed: import('../engine/foldEngineIoWire').FoldImportFingerprinted) => true);
+    const update = setup(sequenceOf([step('a', null)]), 'a', {}, undefined, async () => ({ ...cp, at: null, replace }));
+    await update.flow.open({ kind: 'project-cp', stepId: 'a' });
+    await settle();
+    expect(update.io().targets).toEqual([{ kind: 'after', state: expect.any(Number), held }]);
+    expect(replace).toHaveBeenCalledOnce();
+    expect(replace.mock.calls[0]?.[0].op).toMatchObject({ origin: 'project_cp', source: link, heldAt: held });
+  });
+
+  it('stays behind on a later import, which lands after the step before and keeps its view', async () => {
+    const later = setup(sequenceOf([step('a', null)]), 'a', {}, undefined, async () => cp);
+    await later.flow.open({ kind: 'project-cp' });
+    await settle();
+    expect(later.io().targets).toEqual([{ kind: 'after', state: expect.any(Number) }]);
+    expect(later.source.commits[0]?.op).not.toHaveProperty('heldAt');
+
+    const fromFigure = setup(sequenceOf([step('a', null)]), 'a', {}, async () => ({ scene: figure, held }));
+    await fromFigure.flow.open({ kind: 'edit-folded-figure' });
+    await settle();
+    expect(fromFigure.io().targets).toEqual([{ kind: 'after', state: expect.any(Number) }]);
+  });
+
+  it('sends none when the sheet holds the middle of its paper', async () => {
+    const { flow, source, io } = setup(null, null, {}, undefined, async () => ({ ...cp, held: undefined }));
+    await flow.open({ kind: 'project-cp' });
+    await settle();
+    expect(io().targets).toEqual([{ kind: 'empty', startSide: 'front' }]);
+    expect(source.commits[0]?.op).not.toHaveProperty('heldAt');
   });
 });
 

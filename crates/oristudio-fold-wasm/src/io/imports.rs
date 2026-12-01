@@ -15,6 +15,13 @@
 //! lands the step after the flat sheet of it. So the import is made after
 //! exactly that sheet — the engine's `ImportTarget::Empty` only finds which
 //! it is — and a pick lands the step from a sheet of it, as the replay will.
+//!
+//! **A held spot** (`Target`'s `held`, `implementation-plans/hold-still-face.md`
+//! build decision 12) chooses the face that holds still when the pattern
+//! lands on the flat sheet — an empty sequence, or after the state of its
+//! sheet: the engine holds the face under it (`ImportTarget::Holding`), and
+//! the op keeps the point it held, in the sheet frame (`CpJump::held_at`), so
+//! every replay holds that face again.
 
 use std::collections::HashMap;
 
@@ -25,9 +32,10 @@ use oristudio_fold::complete::Completions;
 use oristudio_fold::steer::{ImportedFaces, ImportedLook, LayerSource};
 use oristudio_fold::{
     Check, CollapseCrease, Collapsing, CompletionRefusal, CompletionSession, CreasePatternInput,
-    FaceId, FixedKind, FixedPair, ImportRefusal, ImportTarget, ImportedPattern, Sheet, StartSide,
-    State,
+    FaceId, FixedKind, FixedPair, HeldPoint, ImportKind, ImportRefusal, ImportTarget,
+    ImportedPattern, Sheet, StartSide, State,
 };
+use oristudio_geometry::convex;
 use oristudio_layer_order::LayerOrder;
 
 use super::jump;
@@ -76,9 +84,10 @@ enum Source {
 }
 
 impl Source {
-    /// The op that lands the pattern with `order_json`, as the step stores
-    /// it, and as `Bridge::apply` takes it.
-    fn op(&self, order_json: String, turn_deg: f64) -> (Op, JumpOp) {
+    /// The op that lands `pattern` with `order_json`, as the step stores it,
+    /// and as `Bridge::apply` takes it: a file's holds the point the pattern
+    /// held (`ImportedPattern::held`), so its replays hold the same face.
+    fn op(&self, pattern: &ImportedPattern, order_json: String, turn_deg: f64) -> (Op, JumpOp) {
         match self {
             Source::File { cp_json, origin } => {
                 let jump = CpJump {
@@ -86,6 +95,7 @@ impl Source {
                     order_json,
                     origin: *origin,
                     turn_deg,
+                    held_at: pattern.held(),
                 };
                 (Op::CpJump(jump.clone()), JumpOp::CpJump(jump))
             }
@@ -116,11 +126,12 @@ struct Checking {
     shown: LayerOrder,
 }
 
-/// A target whose state, if it names one, is held.
+/// A target whose state, if it names one, is held, with the spot it holds
+/// still, as the wire names one (`Target`'s `held`).
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Parent<'a> {
-    After(u32, &'a State),
-    Empty(StartSide),
+    After(u32, &'a State, Option<[f64; 2]>),
+    Empty(StartSide, Option<[f64; 2]>),
 }
 
 impl Parent<'_> {
@@ -128,8 +139,8 @@ impl Parent<'_> {
     /// mistake, whatever the file holds.
     pub(crate) fn of(bridge: &Bridge, target: Target) -> Result<Parent<'_>, IoCallError> {
         Ok(match target {
-            Target::After { state } => Parent::After(state, bridge.state(state)?),
-            Target::Empty { start_side } => Parent::Empty(start_side),
+            Target::After { state, held } => Parent::After(state, bridge.state(state)?, held),
+            Target::Empty { start_side, held } => Parent::Empty(start_side, held),
         })
     }
 }
@@ -257,7 +268,7 @@ impl Imports {
             .map_err(IoRefusal::from)
             .and_then(|state| jump::order_json(&state));
         Ok(match stored {
-            Ok(order_json) => match held.source.op(order_json, 0.0).1 {
+            Ok(order_json) => match held.source.op(&held.pattern, order_json, 0.0).1 {
                 JumpOp::Collapse(collapse) => Outcome::Ok(collapse),
                 JumpOp::CpJump(_) => {
                     return Err(IoCallError::invalid(format!(
@@ -387,7 +398,7 @@ impl Imports {
             .and_then(|state| jump::order_json(&state));
         match jump {
             Ok(order_json) => {
-                let (op, stored) = held.source.op(order_json, held.turn_deg);
+                let (op, stored) = held.source.op(&held.pattern, order_json, held.turn_deg);
                 land_held_op(bridge, held.placed.clone(), op, stored)
             }
             Err(refusal) => Ok(Outcome::Refused(refusal.into())),
@@ -536,7 +547,7 @@ impl Imports {
             .and_then(|state| jump::order_json(&state));
         match jump {
             Ok(order_json) => {
-                let (op, stored) = held.source.op(order_json, held.turn_deg);
+                let (op, stored) = held.source.op(&held.pattern, order_json, held.turn_deg);
                 land_held_op(bridge, held.placed.clone(), op, stored)
             }
             Err(refusal) => Ok(Outcome::Refused(refusal.into())),
@@ -703,11 +714,11 @@ pub(crate) fn import(
     parent: Parent<'_>,
 ) -> Result<(ImportedPattern, Placed), IoRefusal> {
     match parent {
-        Parent::After(handle, state) => {
-            let pattern = ImportedPattern::new(input, ImportTarget::After(state))?;
+        Parent::After(handle, state, held) => {
+            let pattern = ImportedPattern::new(input, holding(input, state, held))?;
             Ok((pattern, Placed::After(handle)))
         }
-        Parent::Empty(start) => {
+        Parent::Empty(start, held) => {
             // The sheet the sequence adopts, then the import after the flat
             // sheet of it (see the module docs).
             let found = ImportedPattern::new(input, ImportTarget::Empty { start })?;
@@ -717,10 +728,51 @@ pub(crate) fn import(
             let flat = Sheet::new(shape)
                 .and_then(|sheet| State::flat(sheet, start))
                 .map_err(|refusal| internal(&refusal.to_string()))?;
-            let pattern = ImportedPattern::new(input, ImportTarget::After(&flat))?;
+            let pattern = ImportedPattern::new(input, holding(input, &flat, held))?;
             Ok((pattern, Placed::Sheet { paper, start }))
         }
     }
+}
+
+/// The engine's target for an import after `state` holding the spot `held`
+/// names, if it names one on the paper ([`held_in_input`]).
+fn holding<'a>(
+    input: &CreasePatternInput,
+    state: &'a State,
+    held: Option<[f64; 2]>,
+) -> ImportTarget<'a> {
+    match held.and_then(|held| held_in_input(input, held)) {
+        Some(at) => ImportTarget::Holding {
+            after: state,
+            held: HeldPoint::Input(at),
+        },
+        None => ImportTarget::After(state),
+    }
+}
+
+/// A held spot as the wire names it (`Target`'s `held`) — fractions of the
+/// bounding box of the pattern's border, x from its least x and y from its
+/// least y — as a point in the input's own coordinates. The caller measures
+/// it on the pattern as it drew it, and the kernel's FOLD reader has since
+/// moved and scaled that pattern into its own frame (`oristudio_cp::io::fold`):
+/// the box moved and scaled with it, so the fractions still name the same
+/// spot. None for a fraction that is no number, or a pattern with no border.
+fn held_in_input(input: &CreasePatternInput, held: [f64; 2]) -> Option<[f64; 2]> {
+    if !held.iter().all(|fraction| fraction.is_finite()) {
+        return None;
+    }
+    let border: Vec<[f64; 2]> = input
+        .segments
+        .iter()
+        .filter(|segment| segment.kind == ImportKind::Border)
+        .flat_map(|segment| [segment.from, segment.to])
+        .collect();
+    if border.is_empty() {
+        return None;
+    }
+    let [x0, y0, x1, y1] = convex::bounding_box(&border);
+    let at = [x0 + held[0] * (x1 - x0), y0 + held[1] * (y1 - y0)];
+    at.iter().all(|c| c.is_finite()).then_some(at)
 }
 
 /// A stored crease pattern as Edit folds it whole: every folding line of it,
@@ -740,7 +792,13 @@ pub(crate) fn edit_fold_source(cp_json: &str) -> Result<FoldSource, &'static str
         .map_err(|error| error.code)
 }
 
-/// The face Edit's Fold starts from when no other is chosen.
+/// The face the Layer order dialog's analysis of an import is folded from:
+/// the frame its relations are read in (`ImportedFaces::start`, Oriedita's
+/// "upper is nearer a viewer of the starting face's front") and its picture
+/// drawn in. Not the face the step holds still — that is the import's root,
+/// under the sheet's middle or a held spot (`ImportTarget::Holding`) — and
+/// the dialog shows the state as Fold does whichever face this is: its look
+/// (`ImportedFaces::look`) turns and flips this face's picture into Fold's.
 const EDIT_STARTING_FACE: i32 = 1;
 
 /// A turn in degrees, the shorter way round: in (−180, 180], with a hair
@@ -805,4 +863,55 @@ fn land_held_op(
         }),
         Outcome::Refused(refusal) => Outcome::Refused(refusal),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use oristudio_fold::{ImportSegment, ImportSpace};
+
+    use super::*;
+
+    /// A 4 × 2 border from (10, −20), and a crease beyond it that no border
+    /// box takes in.
+    fn input() -> CreasePatternInput {
+        let corners = [[10.0, -20.0], [14.0, -20.0], [14.0, -18.0], [10.0, -18.0]];
+        let mut segments: Vec<ImportSegment> = (0..4)
+            .map(|i| ImportSegment {
+                from: corners[i],
+                to: corners[(i + 1) % 4],
+                kind: ImportKind::Border,
+            })
+            .collect();
+        segments.push(ImportSegment {
+            from: [0.0, 0.0],
+            to: [100.0, 100.0],
+            kind: ImportKind::Valley,
+        });
+        CreasePatternInput {
+            space: ImportSpace::Model,
+            segments,
+        }
+    }
+
+    #[test]
+    fn a_held_spot_is_measured_on_the_border_box_in_the_inputs_own_coordinates() {
+        let input = input();
+        assert_eq!(held_in_input(&input, [0.0, 0.0]), Some([10.0, -20.0]));
+        assert_eq!(held_in_input(&input, [0.25, 0.5]), Some([11.0, -19.0]));
+        assert_eq!(held_in_input(&input, [1.0, 1.0]), Some([14.0, -18.0]));
+        // Off the box is off the paper, for the engine to hold the middle.
+        assert_eq!(held_in_input(&input, [2.0, 0.5]), Some([18.0, -19.0]));
+        // No number, or no border to measure on: no spot.
+        assert_eq!(held_in_input(&input, [f64::NAN, 0.5]), None);
+        assert_eq!(held_in_input(&input, [0.5, f64::INFINITY]), None);
+        let borderless = CreasePatternInput {
+            space: ImportSpace::Model,
+            segments: input
+                .segments
+                .into_iter()
+                .filter(|segment| segment.kind != ImportKind::Border)
+                .collect(),
+        };
+        assert_eq!(held_in_input(&borderless, [0.5, 0.5]), None);
+    }
 }

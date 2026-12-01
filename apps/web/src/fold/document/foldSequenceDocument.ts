@@ -339,6 +339,18 @@ export interface FoldCpJumpOp {
    * out for none, as every step from before it.
    */
   turnDeg?: number;
+  /**
+   * The face the step holds still, by a point of it in the sheet frame (y
+   * up, as `orderJson`'s witnesses): a spot picked in Edit, kept by the
+   * import that held it (`implementation-plans/hold-still-face.md`, build
+   * decision 12). When the pattern lands on the flat sheet the sequence
+   * starts from, the face under it stays where the sheet has it, in place
+   * of the face under the sheet's middle; after any other step the engine
+   * does not use it, and the model continues from that step. Left out for
+   * the middle, as every step from before it. A build from before it reads
+   * the key as unknown and keeps the step locked, so it is never misread.
+   */
+  heldAt?: SheetPoint;
 }
 
 /**

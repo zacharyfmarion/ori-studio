@@ -107,6 +107,17 @@ pub struct CpJump {
     /// before it was.
     #[serde(default, skip_serializing_if = "is_unturned")]
     pub turn_deg: f64,
+    /// The face the step holds still, by a point of it in the sheet frame
+    /// (y up, as the order's witnesses are): when the pattern lands on the
+    /// flat sheet a sequence starts from, the face under it stays where the
+    /// sheet has it, in place of the face under the sheet's middle
+    /// (`implementation-plans/hold-still-face.md`, build decision 12). A
+    /// spot picked in Edit, kept by the import that held it
+    /// (`ImportedPattern::held`). None, and left out of the op, for the
+    /// middle, as every step from before it. After any other step it is not
+    /// used: the model continues from that step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_at: Option<[f64; 2]>,
 }
 
 fn is_unturned(turn_deg: &f64) -> bool {
@@ -139,8 +150,20 @@ pub struct Collapse {
     pub order_json: String,
 }
 
-/// Where an import lands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+/// Where an import lands, and the spot it holds still.
+///
+/// `held` is a spot picked on the crease pattern in Edit
+/// (`implementation-plans/hold-still-face.md`, build decision 12): where it
+/// lies on the pattern's paper, as fractions of the bounding box of the
+/// pattern's border — x from its least x, y from its least y, in the
+/// pattern's own coordinates (`held_in_input`). Fractions, not coordinates:
+/// the kernel's FOLD reader moves and scales a pattern into its own frame as
+/// it reads it, which the caller never sees, and the box moves and scales
+/// with it. When the pattern lands on the flat sheet — an empty sequence, or
+/// after its sheet's state — the face under the spot holds still, and the op
+/// keeps it (`CpJump::held_at`); after a step it is not used. Left out for
+/// the middle of the sheet.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Target {
     /// A sequence with no steps. It adopts the pattern's sheet
@@ -149,11 +172,17 @@ pub enum Target {
     Empty {
         #[serde(default, rename = "startSide")]
         start_side: StartSide,
+        #[serde(default)]
+        held: Option<[f64; 2]>,
     },
     /// After the state this handle names, which must fit the pattern's sheet
     /// and must still be held when an order is picked. The view is kept and
     /// the root continues (plan D16).
-    After { state: u32 },
+    After {
+        state: u32,
+        #[serde(default)]
+        held: Option<[f64; 2]>,
+    },
 }
 
 /// What a completion may spend: at most `perComponent` orders listed per
@@ -646,6 +675,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: 0.0,
+            held_at: None,
         });
         assert_eq!(
             serde_json::to_value(&op).unwrap_or_default(),
@@ -660,20 +690,53 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: -15.0,
+            held_at: None,
         });
         assert_eq!(
             serde_json::to_value(&turned).unwrap_or_default()["turnDeg"],
             json!(-15.0)
         );
+        // A held one says where, in the sheet frame; one from before reads as the middle.
+        let held = JumpOp::CpJump(CpJump {
+            cp_json: "{}".to_string(),
+            order_json: "[]".to_string(),
+            origin: CpOrigin::ProjectCp,
+            turn_deg: 0.0,
+            held_at: Some([0.25, 0.75]),
+        });
+        assert_eq!(
+            serde_json::to_value(&held).unwrap_or_default()["heldAt"],
+            json!([0.25, 0.75])
+        );
         let before: Result<CpJump, _> =
             serde_json::from_value(json!({ "cpJson": "{}", "orderJson": "[]", "origin": "fold" }));
-        assert_eq!(before.map(|jump| jump.turn_deg).ok(), Some(0.0));
-        let target: Target = serde_json::from_value(json!({ "kind": "empty" }))
-            .unwrap_or(Target::After { state: 0 });
+        assert_eq!(
+            before.map(|jump| (jump.turn_deg, jump.held_at)).ok(),
+            Some((0.0, None))
+        );
+        let target: Target =
+            serde_json::from_value(json!({ "kind": "empty" })).unwrap_or(Target::After {
+                state: 0,
+                held: None,
+            });
         assert_eq!(
             target,
             Target::Empty {
-                start_side: StartSide::Front
+                start_side: StartSide::Front,
+                held: None
+            }
+        );
+        let held: Target =
+            serde_json::from_value(json!({ "kind": "after", "state": 3, "held": [0.5, 0.25] }))
+                .unwrap_or(Target::After {
+                    state: 0,
+                    held: None,
+                });
+        assert_eq!(
+            held,
+            Target::After {
+                state: 3,
+                held: Some([0.5, 0.25])
             }
         );
     }

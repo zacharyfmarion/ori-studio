@@ -171,8 +171,8 @@ pub use fold::{
     RowOrder, SectionInterval, SectionRow, Seed, Snap,
 };
 pub use import::{
-    CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportSpace, ImportSummary,
-    ImportTarget, ImportedPattern, starting_sheet,
+    CreasePatternInput, HeldPoint, ImportKind, ImportRefusal, ImportSegment, ImportSpace,
+    ImportSummary, ImportTarget, ImportedPattern, starting_sheet,
 };
 pub use isometry::Isometry;
 pub use landmarks::{
