@@ -444,7 +444,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
               preparing={paneSpread.status === 'preparing' || view.pickingStatus === 'preparing'}
               scene={placed.paperScene}
               ink={paint.folded.ink}
-              tint={posed.posed ? null : foldedTint}
+              // On a 3D state the moving set's tint is placed at the frame the camera settled on, as the
+              // overlays are: it hides while the model turns and comes back placed where it settles.
+              tint={posed.posed || (turning3d && view.placed === true) ? null : foldedTint}
               offset={placed.offset ?? paint.folded.offset}
               contentBounds={placed.contentBounds ?? paneSpread.bounds ?? paint.folded.contentBounds}
               keepInViewKey={placed.keepInViewKey ?? (shownSpread?.kind === 'connected' && !paneSpread.bounds ? null : paint.folded.keepInView)}
