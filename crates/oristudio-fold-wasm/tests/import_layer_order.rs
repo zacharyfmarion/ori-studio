@@ -26,7 +26,9 @@
 //! cpoogle layout) that imports with more than one order is opened onto the
 //! dialog, the dialog's session opened on it, and its untouched Apply landed:
 //! one row per case (the opening's time, whether the dialog held the default
-//! order whole, whether the Apply landed the default pick), then a summary.
+//! order whole, whether the Apply landed the default pick, whether the
+//! opening offered the Hold still pin, as every import into an empty
+//! sequence should), then a summary.
 //! Run it in release:
 //!
 //! ```sh
@@ -1045,9 +1047,10 @@ enum CorpusRow {
     Fallback(String),
     /// The dialog's own open refused (the user would see why, and Cancel).
     DialogRefused(String),
-    /// Opened; whether the dialog held the default whole, and whether its
-    /// untouched Apply landed the default pick.
-    Opened { held: bool, exact: bool },
+    /// Opened; whether the dialog held the default whole, whether its
+    /// untouched Apply landed the default pick, and whether the opening
+    /// offered the Hold still pin.
+    Opened { held: bool, exact: bool, pin: bool },
 }
 
 #[test]
@@ -1104,6 +1107,8 @@ fn corpus() {
                 Err(error) => return CorpusRow::Fallback(error.code().to_string()),
             };
             openings_ms.push(started.elapsed().as_secs_f64() * 1000.0);
+            // Into an empty sequence, every import lands on the flat sheet.
+            let pin = opening.held.is_some();
             let mut layers = LayerSessions::new();
             let shown = flat(&oristudio_fold::steer::scene_relations(&opening.shown));
             let opened_dialog = match layers.open_showing(&opening.source, &shown, &generous()) {
@@ -1126,7 +1131,13 @@ fn corpus() {
                 .expect("relations");
             let default = match imports.pick(&mut bridge, opened.import, &choice) {
                 Ok(Outcome::Ok(landed)) => landed,
-                _ => return CorpusRow::Opened { held, exact: false },
+                _ => {
+                    return CorpusRow::Opened {
+                        held,
+                        exact: false,
+                        pin,
+                    };
+                }
             };
             let applied = imports.pick_layer_order(
                 &mut bridge,
@@ -1136,7 +1147,7 @@ fn corpus() {
                 None,
             );
             let exact = matches!(applied, Ok(Outcome::Ok(ref landed)) if landed.op == default.op);
-            CorpusRow::Opened { held, exact }
+            CorpusRow::Opened { held, exact, pin }
         })();
         println!("{name}\t{row:?}");
         rows.push(row);
@@ -1168,8 +1179,10 @@ fn corpus() {
     assert!(
         rows.iter().all(|row| !matches!(
             row,
-            CorpusRow::Opened { held: false, .. } | CorpusRow::Opened { exact: false, .. }
+            CorpusRow::Opened { held: false, .. }
+                | CorpusRow::Opened { exact: false, .. }
+                | CorpusRow::Opened { pin: false, .. }
         )),
-        "every opening holds the default whole and its untouched Apply lands it"
+        "every opening holds the default whole, its untouched Apply lands it, and it offers the pin"
     );
 }
