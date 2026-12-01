@@ -263,6 +263,21 @@ describe('useLayerOrderDialog', () => {
       expect(outcome.turnDeg).toBe(45);
     });
 
+    it('opens pressed for a host that asks, once the session can offer it, with nothing to undo (P2)', async () => {
+      const h = await mount({ ...pinned, held: { spot: null, restTurnDeg: 0, armed: true } }, () => createFakeLayerOrderBackend());
+      await vi.waitFor(() => expect(h.out.current?.hold).toEqual({ armed: true, enabled: true }));
+      expect(h.out.current!.history.canUndo()).toBe(false);
+      expect(h.out.current!.marks).toMatchObject({ picking: 'hold', pickable: [0, 1, 2, 3] });
+      // A pick holds the face, as after a press of the pin.
+      await act(async () => h.out.current!.events.onFacePicked?.({ face: 2, origin: 'pattern', input: 'pointer', shift: false }));
+      expect(h.out.current!.hold?.armed).toBe(false);
+      expect(h.out.current!.held).toEqual({ face: 2, spot: { x: 10, y: 30 } });
+      expect(h.out.current!.history.canUndo()).toBe(true);
+      await act(async () => h.out.current!.cancel());
+      await h.outcome;
+      await h.done();
+    });
+
     it('is not offered to a host that asks for none', async () => {
       const h = await mount({ ...pinned, held: undefined }, () => createFakeLayerOrderBackend());
       await vi.waitFor(() => expect(h.out.current?.state.phase.kind).toBe('open'));

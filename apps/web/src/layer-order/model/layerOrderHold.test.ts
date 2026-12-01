@@ -1,9 +1,9 @@
 /**
  * The Hold still pin in the inspector model (`implementation-plans/hold-still-face.md`,
- * D2–D5, build decision 8, and P1 of its Diagram and Fold pins): pressing
- * it, the preview, a pick, its undo and redo, what Apply hands back, and a
- * host's rest side. On the model fixture's seven faces, with a pose for each
- * but face 5, as the open's facts would give them.
+ * D2–D5, build decision 8, and P1–P2 of its Diagram and Fold pins): pressing
+ * it, the preview, a pick, its undo and redo, what Apply hands back, a host's
+ * rest side, and a pin that opens pressed. On the model fixture's seven
+ * faces, with a pose for each but face 5, as the open's facts would give them.
  */
 import { describe, expect, it } from 'vitest';
 import { paneTurnDeg } from '../panes/layerPaneFigure';
@@ -395,5 +395,63 @@ describe('a host that shows a fold held anew from its back (`LayerOrderHeld.rest
     const redone = dispatch(undone, { type: 'redo' }).state;
     expect(redone.view).toEqual(held.view);
     expect(seenSide(redone)).toBe('back');
+  });
+});
+
+describe('a pin the host asks for pressed (`LayerOrderHeld.armed`, P2)', () => {
+  const ARMED: Partial<LayerOrderDialogInit> = { ...PIN, hold: { ...PIN.hold!, armed: true } };
+
+  it('presses as soon as the session is open with poses, asking nothing more of the hook and adding no undo step', () => {
+    const start = initLayerOrderDialog({ ...INIT, ...ARMED });
+    // Nothing to pick before the session opens: let go, and not yet on offer.
+    expect(start.state.hold).toMatchObject({ armed: false, armOnOpen: true });
+    expect(holdControls(start.state)).toEqual({ armed: false, enabled: false });
+
+    const open = opened(openFactsOf({ holds: HOLDS }), ARMED);
+    expect(holdControls(open.state)).toEqual({ armed: true, enabled: true });
+    expect(open.state.hold?.armOnOpen).toBe(false);
+    expect(open.state.history.past).toEqual([]);
+    expect(listControls(open.state).undo).toBe(false);
+    // The open's effects are those of an open with the pin let go.
+    expect(open.effects).toEqual(withPin().effects);
+
+    // A real press: the next face picked is held, as one undo step.
+    const held = dispatch(open.state, { type: 'face_picked', face: 2, origin: 'pattern' }).state;
+    expect(held.hold).toMatchObject({ armed: false, held: { face: 2, spot: spot(2) } });
+    expect(listControls(held).undo).toBe(true);
+  });
+
+  it('presses once: let go, it stays let go when the session opens again', () => {
+    const open = opened(openFactsOf({ holds: HOLDS }), ARMED).state;
+    const letGo = dispatch(open, { type: 'hold_armed', on: false }).state;
+    expect(letGo.hold?.armed).toBe(false);
+    const lost = dispatch(letGo, { type: 'engine_lost' }).state;
+    const retried = play(lost, { type: 'retry_open' });
+    const reopened = play(retried, {
+      type: 'opened',
+      request: lastOf(retried.effects, 'open').request,
+      facts: openFactsOf({ holds: HOLDS }),
+    }).state;
+    expect(reopened.phase.kind).toBe('open');
+    expect(reopened.hold?.armed).toBe(false);
+  });
+
+  it('stays let go while the session gives no poses, and presses once an open can offer the pin', () => {
+    const bare = opened(openFactsOf(), ARMED).state;
+    expect(holdControls(bare)).toEqual({ armed: false, enabled: false });
+    expect(bare.hold?.armOnOpen).toBe(true);
+    const lost = dispatch(bare, { type: 'engine_lost' }).state;
+    const retried = play(lost, { type: 'retry_open' });
+    const posed = play(retried, {
+      type: 'opened',
+      request: lastOf(retried.effects, 'open').request,
+      facts: openFactsOf({ holds: HOLDS }),
+    }).state;
+    expect(holdControls(posed)).toEqual({ armed: true, enabled: true });
+  });
+
+  it('opens let go for a host that does not ask', () => {
+    expect(withPin().state.hold).toMatchObject({ armed: false, armOnOpen: false });
+    expect(holdControls(withPin().state)).toEqual({ armed: false, enabled: true });
   });
 });

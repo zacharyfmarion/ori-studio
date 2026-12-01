@@ -185,6 +185,18 @@ export function armedHold(state: LayerOrderDialogState, on: boolean): LayerOrder
   return { ...state, hold: { ...hold, armed, preview: null } };
 }
 
+/**
+ * The pin pressed for a host that asked for it pressed as the dialog opens
+ * (`LayerOrderHeld.armed`, the Diagram's Pick): once, as soon as the session
+ * can offer it (`holdOffered`), and never again however often it opens. A
+ * view toggle, as a press is: it adds nothing to the undo history. Until the
+ * session can offer the pin, the ask waits, and the pin stays let go.
+ */
+export function armedAsOpened(state: LayerOrderDialogState): LayerOrderDialogState {
+  const { hold } = state;
+  if (!hold?.armOnOpen || !holdOffered(state)) return state;
+  return { ...state, hold: { ...hold, armed: true, armOnOpen: false, preview: null } };
+}
 
 /**
  * A crease pattern face pointed at while the pin is armed: the folded pane

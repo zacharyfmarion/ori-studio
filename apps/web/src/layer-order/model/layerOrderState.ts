@@ -383,6 +383,12 @@ export interface LayerHeld {
 export interface LayerHoldState {
   /** The pin is pressed: the next face picked on a pane is held, not built into the sentence. A view toggle, no undo step. */
   readonly armed: boolean;
+  /**
+   * The host asked for the pin pressed as the dialog opens
+   * (`LayerOrderHeld.armed`), and it has not pressed yet: it presses once the
+   * session can offer it (`holdOffered`), and this goes false.
+   */
+  readonly armOnOpen: boolean;
   /** The crease pattern face pointed at while armed, which has a pose: the folded pane shows the figure held by it. */
   readonly preview: LayerFace | null;
   /** The face held now. */
@@ -734,14 +740,15 @@ export interface LayerOrderDialogInit {
   /**
    * The Hold still pin, when the host offers it (`LayerOrderRequest.held`):
    * the face its fold holds (`source.startingFaceId` less one), the spot it
-   * saved, and its turn and side for a fold it holds anew. None when left
-   * out.
+   * saved, its turn and side for a fold it holds anew, and whether the pin
+   * opens pressed. None when left out.
    */
   readonly hold?: {
     readonly face: LayerFace;
     readonly spot: LayerSpot | null;
     readonly restTurnDeg: number;
     readonly restSide: LayerSide;
+    readonly armed: boolean;
   } | null;
   readonly at: number;
 }

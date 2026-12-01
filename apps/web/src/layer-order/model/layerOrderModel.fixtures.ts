@@ -146,10 +146,10 @@ export const HOLDS: LayerHoldPoses = [
 /**
  * An Edit figure's pin, on a canvas camera turned 30°: the fold holds face
  * 0 by no saved spot, the look's turn is the camera's, and so is the rest
- * turn of a fold it holds anew, shown from its front (D5).
+ * turn of a fold it holds anew, shown from its front (D5). It opens let go.
  */
 export const PIN: Partial<LayerOrderDialogInit> = {
-  hold: { face: 0, spot: null, restTurnDeg: 30, restSide: 'front' },
+  hold: { face: 0, spot: null, restTurnDeg: 30, restSide: 'front', armed: false },
   side: 'front',
   turnDeg: 30,
 };
@@ -161,7 +161,7 @@ export const PIN: Partial<LayerOrderDialogInit> = {
  * session's front, so the dialog opens as a pick of it would pose it.
  */
 export const BACK_PIN: Partial<LayerOrderDialogInit> = {
-  hold: { face: 0, spot: null, restTurnDeg: 30, restSide: 'back' },
+  hold: { face: 0, spot: null, restTurnDeg: 30, restSide: 'back', armed: false },
   side: 'back',
   turnDeg: 30,
 };

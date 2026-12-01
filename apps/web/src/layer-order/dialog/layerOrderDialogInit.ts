@@ -40,7 +40,7 @@ export function layerOrderHeldFace(request: LayerOrderRequest): LayerFace | null
  * - `xray`: the host's look;
  * - `hold`: the Hold still pin (`layerOrderHeldFace`), holding the host's
  *   face by its spot, with the host's rest turn and side for a fold it holds
- *   anew (the front when it names none).
+ *   anew (the front when it names none), and whether it opens pressed.
  */
 export function layerOrderRequestInit(request: LayerOrderRequest): LayerOrderRequestInit {
   const face = layerOrderHeldFace(request);
@@ -57,6 +57,7 @@ export function layerOrderRequestInit(request: LayerOrderRequest): LayerOrderReq
             spot: held.spot,
             restTurnDeg: held.restTurnDeg,
             restSide: held.restSide ?? 'front',
+            armed: held.armed === true,
           }
         : null,
   };

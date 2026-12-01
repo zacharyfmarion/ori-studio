@@ -79,7 +79,16 @@ import {
   undoTarget,
   type LayerHistoryMove,
 } from './layerOrderHistory';
-import { armedHold, heldMoveOf, heldViewOf, holdPoseOf, previewedHold, sameHeld, sameTurn } from './layerOrderHold';
+import {
+  armedAsOpened,
+  armedHold,
+  heldMoveOf,
+  heldViewOf,
+  holdPoseOf,
+  previewedHold,
+  sameHeld,
+  sameTurn,
+} from './layerOrderHold';
 import { rowGroupByKey, rowGroupsOf, rowParts, withoutRow, type LayerRowKey } from './layerOrderRowGroups';
 import {
   EMPTY_SENTENCE,
@@ -188,12 +197,24 @@ export function initLayerOrderDialog(init: LayerOrderDialogInit): LayerOrderStep
   return { state, effects: [{ type: 'open', request: 1, how, limits }] };
 }
 
-/** The pin as the dialog opens, holding the host's face by its spot: null when the host offers none. */
+/**
+ * The pin as the dialog opens, holding the host's face by its spot: null
+ * when the host offers none. It is let go, even for a host that asks for it
+ * pressed: nothing can be picked before the session opens (`armedAsOpened`).
+ */
 function initialHold(init: LayerOrderDialogInit): LayerHoldState | null {
   if (!init.hold) return null;
-  const { face, spot, restTurnDeg, restSide } = init.hold;
+  const { face, spot, restTurnDeg, restSide, armed } = init.hold;
   const held: LayerHeld = { face, spot };
-  return { armed: false, preview: null, held, opened: held, restTurnDeg: wrapTurn(restTurnDeg), restSide };
+  return {
+    armed: false,
+    armOnOpen: armed,
+    preview: null,
+    held,
+    opened: held,
+    restTurnDeg: wrapTurn(restTurnDeg),
+    restSide,
+  };
 }
 
 /** One action: the next state, and the effects to run. */
@@ -704,7 +725,8 @@ function opened(
       fact: dialogOpenedFact(state.surface, facts.faces, solutionsBucket(null, runs)),
     });
   }
-  return next;
+  // The session can offer the pin now: a host that asked for it pressed gets it pressed, once.
+  return armedAsOpened(next);
 }
 
 // ---------------------------------------------------------------------------

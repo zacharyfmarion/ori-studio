@@ -31,7 +31,8 @@
  *   (`LayerOrderRequest.held`): its press arms or lets go of the model's
  *   pick, the panes' view shows the figure held by the crease pattern face
  *   pointed at, and Apply hands a moved hold on with its answer
- *   (`useLayerOrderSettle`).
+ *   (`useLayerOrderSettle`). A host that asks for it pressed (`held.armed`)
+ *   has the model press it as the session opens (`armedAsOpened`).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { trackLayerOrderFact } from '../../analytics/trackLayerOrder';
