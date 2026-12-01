@@ -66,6 +66,7 @@
       "copyNotFolded": "La copia no se pudo mostrar plegada, porque las restricciones de capas de este paso necesitan atención.",
       "copyNotFoldedChosenOrder": "La copia no se pudo mostrar plegada, porque el orden de capas elegido para este paso necesita atención.",
       "folds3d": "Los pliegues de este paso ahora se pliegan en 3D, y el orden de capas funciona con pliegues planos. Actualiza el paso para verlo.",
+      "holdRefused": "No se pudo plegar el paso con esa cara fija, así que no cambió nada.",
       "lost": "El orden de capas se detuvo inesperadamente, así que este paso no cambió.",
       "lostLoadOffline": "No se pudo cargar el orden de capas sin conexión, así que este paso no cambió. Vuelve a conectarte y recarga Ori Studio para intentarlo de nuevo.",
       "lostLoadReload": "No se pudo cargar el orden de capas, así que este paso no cambió. Recarga Ori Studio para intentarlo de nuevo.",

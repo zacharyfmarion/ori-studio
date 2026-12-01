@@ -62,6 +62,7 @@
       "copyNotFolded": "The copy couldn’t be shown folded, because this step’s layer constraints need attention.",
       "copyNotFoldedChosenOrder": "The copy couldn’t be shown folded, because this step’s chosen layer order needs attention.",
       "folds3d": "This step’s creases fold in 3D now, and layer order works on flat folds. Refresh the step to see it.",
+      "holdRefused": "The step couldn’t be folded holding that face still, so nothing changed.",
       "lost": "Layer order stopped unexpectedly, so this step wasn’t changed.",
       "lostLoadOffline": "Layer order couldn’t load while offline, so this step wasn’t changed. Reconnect, then reload Ori Studio to try again.",
       "lostLoadReload": "Layer order couldn’t load, so this step wasn’t changed. Reload Ori Studio to try again.",

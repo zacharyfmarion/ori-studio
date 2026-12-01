@@ -66,6 +66,7 @@
       "copyNotFolded": "Não foi possível mostrar a cópia dobrada, porque as restrições de camadas deste passo precisam de atenção.",
       "copyNotFoldedChosenOrder": "Não foi possível mostrar a cópia dobrada, porque a ordem das camadas escolhida para este passo precisa de atenção.",
       "folds3d": "Os vincos deste passo agora dobram em 3D, e a ordem das camadas funciona em dobras planas. Atualize o passo para vê-lo.",
+      "holdRefused": "Não foi possível dobrar o passo com essa face fixa, então nada foi alterado.",
       "lost": "A ordem das camadas parou inesperadamente, então este passo não foi alterado.",
       "lostLoadOffline": "Não foi possível carregar a ordem das camadas offline, então este passo não foi alterado. Reconecte-se e recarregue o Ori Studio para tentar novamente.",
       "lostLoadReload": "Não foi possível carregar a ordem das camadas, então este passo não foi alterado. Recarregue o Ori Studio para tentar novamente.",

@@ -429,11 +429,17 @@ drawn (checked on all 10 faces of the strip and 7 of the kabuto).
   on the flat sheet, and the step keeps it; Edit's sheet is not changed
   (stated, not objected to). Build spec: "Pins in the Diagram and Fold
   dialogs" above.
-- [ ] Lane X: the dialog's rest side and opening pressed (P1, P2)
-- [ ] Lane D: the Diagram step's own hold, its Apply from both ways in, the
-  Held face row (P3–P7)
-- [ ] Lane F: Fold's re-based opening, `LayerOpening.held`, the held pick
-  (P8–P11)
+- [x] Lane X: the dialog's rest side and opening pressed (P1, P2); a
+  real-kernel test: every face of the strip and the kabuto posed from a back
+  rest equals the kernel's fold from that face seen from its back
+- [x] Lane D: the Diagram step's own hold, its Apply from both ways in, the
+  Held face row (P3–P7); a real-kernel test: the kabuto held for one step by
+  a face across the paper keeps its order, and a fresh capture from that
+  face draws the same picture
+- [x] Lane F: Fold's re-based opening, `LayerOpening.held`, the held pick
+  (P8–P11); over the 484 cpoogle designs, every one of the 369 that open
+  re-based whole, landed exactly and offered the pin
+- [x] Translations for the 8 new strings in all 8 locales
 - [ ] Translations; wasm builds; checks; diagram corpus; browser pass of both
   pins; one review and one fix
 

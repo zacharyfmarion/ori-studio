@@ -66,6 +66,7 @@
       "copyNotFolded": "La copie n’a pas pu être affichée pliée, car les contraintes de couches de cette étape demandent votre attention.",
       "copyNotFoldedChosenOrder": "La copie n’a pas pu être affichée pliée, car l’ordre des couches choisi pour cette étape demande votre attention.",
       "folds3d": "Les plis de cette étape se plient maintenant en 3D, et l’ordre des couches fonctionne sur les pliages à plat. Actualisez l’étape pour la voir.",
+      "holdRefused": "L’étape n’a pas pu être pliée en immobilisant cette face, rien n’a donc été modifié.",
       "lost": "L’ordre des couches s’est arrêté de façon inattendue, cette étape n’a donc pas été modifiée.",
       "lostLoadOffline": "L’ordre des couches n’a pas pu se charger hors ligne, cette étape n’a donc pas été modifiée. Reconnectez-vous, puis rechargez Ori Studio pour réessayer.",
       "lostLoadReload": "L’ordre des couches n’a pas pu se charger, cette étape n’a donc pas été modifiée. Rechargez Ori Studio pour réessayer.",

@@ -62,6 +62,7 @@
       "copyNotFolded": "Die Kopie konnte nicht gefaltet gezeigt werden, weil die Lagenvorgaben dieses Schritts Aufmerksamkeit brauchen.",
       "copyNotFoldedChosenOrder": "Die Kopie konnte nicht gefaltet gezeigt werden, weil die gewählte Lagenreihenfolge dieses Schritts Aufmerksamkeit braucht.",
       "folds3d": "Die Falten dieses Schritts falten sich jetzt in 3D, und die Lagenreihenfolge gilt für flache Faltungen. Aktualisiere den Schritt, um ihn zu sehen.",
+      "holdRefused": "Der Schritt ließ sich mit dieser Fläche festgehalten nicht falten, daher wurde nichts geändert.",
       "lost": "Die Lagenreihenfolge wurde unerwartet beendet, daher wurde dieser Schritt nicht geändert.",
       "lostLoadOffline": "Die Lagenreihenfolge konnte offline nicht geladen werden, daher wurde dieser Schritt nicht geändert. Stelle die Verbindung wieder her und lade Ori Studio dann neu, um es erneut zu versuchen.",
       "lostLoadReload": "Die Lagenreihenfolge konnte nicht geladen werden, daher wurde dieser Schritt nicht geändert. Lade Ori Studio neu, um es erneut zu versuchen.",
