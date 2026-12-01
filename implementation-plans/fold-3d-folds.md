@@ -70,9 +70,12 @@ This plan lifts two lines of `fold-workspace.md`: "Every state in this plan
 is flat-foldable" and "Non-flat states as state" among the non-goals. That
 plan gets a note pointing here when Phase 1 lands.
 
-**Status (2026-11-30).** Phases 0 to 4, the 3D crease-pattern import (D18)
+**Status (2026-12-01).** Phases 0 to 4, the 3D crease-pattern import (D18)
 and the fixes from the owner's QA of Phase 4 are on the feature branch, with
-`main` merged in. The final PR into `main` waits on the owner's QA.
+`main` merged in. The final PR into `main` waits on the owner's QA, which
+has so far added one change: a fold along an existing crease on a 3D model
+chooses its side and its layers as a fold along a line does (D19, "Swap and
+Layers along a crease").
 
 **Status (2026-11-28).** Every decision is made, and Phase 0 is done: the view
 cube PR (#663) is merged into the feature branch, and both spikes met their
@@ -649,7 +652,9 @@ paper its line is picked on. Raised or flat makes no difference to the tool.
   its crease in either pane (Existing crease mode).
   - The window shows the Fold row and Fold angle only. Moving side and Layers
     are hidden, because there is no choice (`fold/tools/reverse/reverseToolWindow.ts`
-    hides rows the same way). Precrease is disabled.
+    hides rows the same way). Precrease is disabled. **Superseded by D19**
+    (below): the window asks for the angle first and shows Moving side and
+    Layers too; Precrease stays disabled for a crease folded already.
   - The slider starts at the fold's angle, with a mark there. 180° folds it
     flat, 0° unfolds it, any other value re-poses it. The other letter swings it through flat to the other side, where that
     is valid.
@@ -668,6 +673,40 @@ paper its line is picked on. Raised or flat makes no difference to the tool.
     after the commit (checklist: give back the letter the user chose).
     Unfold and Refold on a 3D state are folds that stand, one flap per step
     ("Unfold the flap shown.").
+- **Swap and Layers along a crease** (D19, owner QA 2026-12-01). On a 3D
+  model, Existing crease mode is a line mode like the others: the crease
+  names the line, in the plane of the paper picked, and the side and the
+  layers are chosen as along any line. Only the angle stays the crease's:
+  the row starts where the crease stands and sets where it ends (D3).
+  - **A precrease** (open flat) folds as a line does: the default side is the
+    one with less of the plane's paper, the default layers the top flap at
+    the line, and Swap and the Layers section change them. Refolding one to
+    180° is this fold. Precrease is offered.
+  - **A crease folded already**, flat or standing, keeps the flap clicked as
+    its default (`foldThatStands`), and the window asks for its angle first.
+    Swap, a flap or layer picked, or a depth clicked on the folded paper
+    (`FoldStepIntent.chosen`) replace it with the tools' side and layers.
+    Precrease is disabled: the crease is made already.
+  - **Swap on a crease that stands** picks it from its other side
+    (`foldCreaseOtherSidePick`): that side's paper lies in another plane, so
+    the fold is read there and the base turns instead of the flap. Its own
+    letter is taken up as with the first pick, the angle kept.
+  - **The engine** moves what the op names
+    (`FoldParent::crease_fold_moving`, `CreaseMotion`): the side of `moving`
+    (else the seed's point, else `on`) and the seed, the turn computed from
+    the named crease's angle. The crease's face that turns is the one in the
+    flap at the side point; where that flap holds neither face, the one the
+    fold turns (both faces of a crease folded flat lie on the side that
+    turns, and the fold must part them). A crease no layer of the fold turns
+    is refused (`crease_not_hinge`), except a precrease: the layers picked
+    then fold along its line by the turn that would bring it to the angle,
+    as a line fold turns every layer it takes. A fold that stands stored
+    before D19 names the flap at `on` by its `moving` and its seed, and
+    replays the same: `crease_fold` keeps that rule, and the 3D campaigns
+    check both paths give one fold wherever the old one folds.
+  - **Flat paper** benefits too: a crease folded at an angle there showed the
+    Layers section, but the engine turned the flap at `on` whatever it
+    named. It now folds the layers named.
 - **As built (#712):**
   - The placed map (`fold/canvas/placed/foldPlacedMap.ts`) keeps
     FoldPaneSpreadMap's contract; `onFace` is on the flat map only. It reads
@@ -1293,7 +1332,11 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
   - Along a crease, an angle makes a fold that stands, 180° included: it
     turns the flap at `on` and reads `landing` (outer or tucked, as the
     order chooser offered), not the stored `moving`, `seed`, `closure` or
-    `placement`. "No angle, or 180, takes today's path" holds for line folds.
+    `placement`. **Amended by D19 (2026-12-01):** it reads `moving` and
+    `seed` as a line fold does (`crease_motion`, `crease_fold_moving`), so a
+    `moving` off the flap at `on` names the other side rather than being
+    the caller's mistake, and the bridge's `standing::check_moving` is gone.
+    `closure` and `placement` are still not read. "No angle, or 180, takes today's path" holds for line folds.
     Checking that a stored `moving` agrees with `on` needs the flap
     `crease_fold_on` computes in `spatial/fold/` (checklist).
   - Until the plane view (Phase 2), a 3D parent also refuses tucks
@@ -1388,7 +1431,11 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
   Changing a fold that stands uses the crease line input plus a target angle,
   resolved to a turn on replay. It turns the crease's face in the flap that
   was clicked; a crease that is not that flap's hinge, or whose other face the
-  fold would carry along, is refused (`crease_not_hinge`, #673).
+  fold would carry along, is refused (`crease_not_hinge`, #673). Since D19 it
+  turns the side and the layers its `moving` and seed name; one stored before
+  names the flap clicked by both, and lands the same. `FOLD_ENGINE_VERSION`
+  stays 8: no input stored outside this feature lands differently, and the
+  external corpus and the owner's QA files replay with no step changed.
 - Absent fields mean today's op, written byte for byte, so flat steps keep
   their fh1 and fs1. fh1 picks up new fields through `writeFoldOp` with no
   digest change.
@@ -1721,6 +1768,7 @@ overrule). "Size" was how much the answer changed the plan.
 | D16 | Parity at the 2D ⇄ 3D switch | **Decided (owner, 2026-11-28): "D14-17 all look good."** Geometry and colours identical, with a crossfade during the entry tween; tests pin the vertices, not the pixels. Alternative: pixel parity, by painting resting frames with the core's CPU picture. | — |
 | D17 | Layer spread on 3D states in the first release | **Decided (owner, 2026-11-28): "D14-17 all look good."** Yes: with the shared core it is a uniform on the same mesh, as Pose uses it. Adjust spread's drag still yields to the orbit. | — |
 | D18 | Importing a 3D crease pattern into Fold | **Decided (owner, 2026-11-30):** asked "have we made import work? Like importing a 3d cp from edit into the fold workspace", told that Import CP read Edit's creases by colour only (this plan's side note "Import CP keeps reading angles by colour" had never been put to him), he answered "Yes, add it" to adding it to the first release. Import CP reads fold angles; a pattern short of flat lands 3D through Edit's gate, with the order the source carries (Send to Edit's), else Edit's search with a time limit, else a plain refusal; the step stores its order for replay. | — |
+| D19 | On a 3D model, does a crease picked in Existing crease mode choose its moving side and layers, or always turn the flap clicked? | **Decided (owner, 2026-12-01):** asked why picking a precrease on his box gave no Swap and no Layers ("i want to make a symmetric 90 degree fold on this side, but when i select the crease, i dont have an option to swap the side that moves", "i also can't select layers"), then "in 3D mode … there's just a bunch of faces and each face can still do stuff that 2D mode can do … It just has connected components that constrain it on other faces … I want the full fix … I want this to work foundationally correctly and be robust", and to the design below, "sounds good, build it". Existing crease mode on a 3D model is a line mode like the others (see "Swap and Layers along a crease"): Swap and Layers everywhere, a precrease folded as a line, a crease folded already turning the flap clicked by default, Swap on a crease that stands picking it from its other plane. The angle stays the crease's (D3). Wave 2 of Phase 3 had made every crease a fold that stands, which was my call, not his. | — |
 
 ### Risks
 
@@ -2005,3 +2053,16 @@ overrule). "Size" was how much the answer changed the plan.
 - [ ] Later: no re-pose of two planes into one at the touch angle
 - [ ] Later: a new camera frame when a long chain of 3D folds has shrunk the
   model well inside the kept one
+
+### Owner QA (2026-12-01)
+- [x] Swap and Layers along an existing crease on a 3D model (D19): the
+  engine's `crease_fold_moving` and the bridge reading `moving` and `seed`;
+  the window's Moving side and Layers; a precrease folded as a line; a
+  crease folded already turning the flap clicked until the side or layers
+  are chosen; Swap on a crease that stands picking it from its other plane;
+  flat paper's Layers at an angle honoured
+- [x] Checks: the external corpus and the owner's two 3D files replayed
+  before and after, 0 of 3,201 steps changed; the 3D campaigns' 744
+  verdicts byte for byte the same, and every fold that stands the old path
+  makes made the same by the new; his box folded symmetrically in the
+  browser (Swap and Layers shown, the small side by default, 90° committed)
