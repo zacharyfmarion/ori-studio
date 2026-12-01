@@ -186,6 +186,69 @@ describe('useLayerOrderDialog', () => {
     expect(outcome.applied.record.constraints).toHaveLength(2);
   });
 
+  describe('the Hold still pin (`LayerOrderRequest.held`)', () => {
+    /** An Edit host's request: its fold holds face 1 (from 1), by no saved spot. */
+    const pinned: LayerOrderRequest = {
+      ...REQUEST,
+      record: null,
+      source: { ...FAKE_LAYER_ORDER_SOURCE, startingFaceId: 1 },
+      held: { spot: null, restTurnDeg: 0 },
+    };
+
+    it('is offered to a host that asks: pressed, a face pointed at previews, a pick holds it, and Apply answers applied with it', async () => {
+      const h = await mount(pinned, () => createFakeLayerOrderBackend());
+      await vi.waitFor(() => expect(h.out.current?.hold).toEqual({ armed: false, enabled: true }));
+      expect(h.out.current!.held).toEqual({ face: 0, spot: null });
+      await act(async () => h.out.current!.events.onHoldToggle?.());
+      expect(h.out.current!.hold?.armed).toBe(true);
+      // While pressed, the panes show the pick alone: every face on offer.
+      expect(h.out.current!.marks).toMatchObject({ picking: 'hold', pickable: [0, 1, 2, 3], subject: null });
+      await act(async () => h.out.current!.events.onFaceHovered?.({ face: 2, origin: 'pattern', input: 'pointer' }));
+      expect(h.out.current!.state.hold?.preview).toBe(2);
+      await act(async () => h.out.current!.events.onFacePicked?.({ face: 2, origin: 'pattern', input: 'pointer', shift: false }));
+      expect(h.out.current!.hold?.armed).toBe(false);
+      // The face's middle on the crease pattern holds it.
+      expect(h.out.current!.held).toEqual({ face: 2, spot: { x: 10, y: 30 } });
+      expect(h.out.current!.state.sentence.subject).toBeNull();
+      analytics.track.mockClear();
+      await act(async () => h.out.current!.apply());
+      const outcome = await h.outcome;
+      await h.done();
+      if (outcome.kind !== 'applied') throw new Error(outcome.kind);
+      expect(outcome.held).toEqual({
+        spot: { x: 10, y: 30 },
+        startingFaceId: 3,
+        sideChanged: false,
+        relations: outcome.applied.relations,
+      });
+      expect(outcome.turnDeg).toBe(0);
+      expect(analytics.track).toHaveBeenCalledWith('layer order dialog closed', expect.objectContaining({ outcome: 'applied' }));
+    });
+
+    it('pressed again, it lets go; an Apply with the hold where it was answers as without a pin', async () => {
+      const h = await mount(pinned, () => createFakeLayerOrderBackend());
+      await vi.waitFor(() => expect(h.out.current?.hold?.enabled).toBe(true));
+      await act(async () => h.out.current!.events.onHoldToggle?.());
+      await act(async () => h.out.current!.events.onHoldToggle?.());
+      expect(h.out.current!.hold?.armed).toBe(false);
+      await act(async () => h.out.current!.apply());
+      const outcome = await h.outcome;
+      await h.done();
+      expect(outcome).toEqual({ kind: 'unchanged' });
+    });
+
+    it('is not offered to a host that asks for none', async () => {
+      const h = await mount({ ...pinned, held: undefined }, () => createFakeLayerOrderBackend());
+      await vi.waitFor(() => expect(h.out.current?.state.phase.kind).toBe('open'));
+      expect(h.out.current!.events.onHoldToggle).toBeUndefined();
+      expect(h.out.current!.hold).toBeNull();
+      expect(h.out.current!.held).toBeNull();
+      await act(async () => h.out.current!.cancel());
+      await h.outcome;
+      await h.done();
+    });
+  });
+
   describe('its init, read from the request (`layerOrderRequestInit`)', () => {
     /** The record restored whole, on the order the host shows: what an untouched Apply leaves alone (D16). */
     const restoredWhole = () => {

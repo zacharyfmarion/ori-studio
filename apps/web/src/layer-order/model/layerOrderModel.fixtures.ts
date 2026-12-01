@@ -21,6 +21,7 @@
 import type {
   LayerCarriedFacts,
   LayerChangedSpots,
+  LayerHoldPoses,
   LayerOpenFacts,
   LayerPosition,
   LayerSidesStacks,
@@ -123,6 +124,31 @@ export const INIT: LayerOrderDialogInit = {
   xray: false,
   at: 1_000,
 };
+
+/** A spot inside face `face`, as a pin pick holds it. */
+export const holdSpot = (face: number) => ({ x: face + 0.5, y: 0.5 });
+
+/**
+ * Each face's pose held still, as an open works them out for a host that
+ * offers the Hold still pin: faces 0, 2, 4 and 6 show their front from the
+ * front, as `FRONT_UP` says; face 5 has no ring, so no pose.
+ */
+export const HOLDS: LayerHoldPoses = [
+  { side: 'front', paneTurnDeg: 0, spot: holdSpot(0) },
+  { side: 'back', paneTurnDeg: 90, spot: holdSpot(1) },
+  { side: 'front', paneTurnDeg: 270, spot: holdSpot(2) },
+  { side: 'back', paneTurnDeg: 180, spot: holdSpot(3) },
+  { side: 'front', paneTurnDeg: 0, spot: holdSpot(4) },
+  null,
+  { side: 'front', paneTurnDeg: 45, spot: holdSpot(6) },
+];
+
+/**
+ * An Edit figure's pin, on a canvas camera turned 30°: the fold holds face
+ * 0 by no saved spot, the look's turn is the camera's, and so is the rest
+ * turn of a fold it holds anew.
+ */
+export const PIN: Partial<LayerOrderDialogInit> = { hold: { face: 0, spot: null, restTurnDeg: 30 }, side: 'front', turnDeg: 30 };
 
 /** A run of the reducer: the state now, and every effect asked for on the way. */
 export interface Played {

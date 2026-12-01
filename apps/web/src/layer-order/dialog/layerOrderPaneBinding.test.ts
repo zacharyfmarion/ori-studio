@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { dispatch, openFactsOf, opened } from '../model/layerOrderModel.fixtures';
-import { layerOrderFaceMarks } from './layerOrderPaneBinding';
+import { HOLDS, PIN, dispatch, holdSpot, openFactsOf, opened, picked } from '../model/layerOrderModel.fixtures';
+import { NO_FACE_MARKS } from '../panes/layerPaneMarks';
+import { layerOrderFaceMarks, layerOrderHeldMark, layerOrderPanesView } from './layerOrderPaneBinding';
 
 /** Opened on a host order that puts face 3 inside the fold at the crease of faces 0 and 2 (D19). */
 const inside = () =>
@@ -28,5 +29,46 @@ describe('the D19 notice on the panes', () => {
     expect(layerOrderFaceMarks(named).crease).toBeNull();
     expect(layerOrderFaceMarks(named).row).toEqual([]);
     expect(layerOrderFaceMarks(opened().state).crease).toBeNull();
+  });
+});
+
+describe('the Hold still pin on the panes', () => {
+  const pinned = () => opened(openFactsOf({ holds: HOLDS }), PIN).state;
+
+  it('while pressed, the panes show its pick alone: every face it can hold, the one pointed at lit, the sentence’s marks aside', () => {
+    const building = picked(pinned(), 0, 2).state;
+    expect(layerOrderFaceMarks(building).subject).toBe(0);
+    const pressed = dispatch(building, { type: 'hold_armed', on: true }).state;
+    const pointing = dispatch(pressed, { type: 'face_hovered', face: 3, origin: 'folded' }).state;
+    expect(layerOrderFaceMarks(pointing)).toEqual({
+      ...NO_FACE_MARKS,
+      picking: 'hold',
+      pickable: [0, 1, 2, 3, 4, 6],
+      pointed: 3,
+    });
+    // A face with no pose is not on offer, so it lights nothing.
+    expect(layerOrderFaceMarks(dispatch(pressed, { type: 'face_hovered', face: 5, origin: 'pattern' }).state).pointed).toBeNull();
+    // Let go, the sentence's marks come back.
+    expect(layerOrderFaceMarks(dispatch(pointing, { type: 'hold_armed', on: false }).state).subject).toBe(0);
+  });
+
+  it('the view previews the face pointed at, and reads turned over with a face from the back held', () => {
+    const pressed = dispatch(pinned(), { type: 'hold_armed', on: true }).state;
+    expect(layerOrderPanesView(pressed)).toEqual({ side: 'front', xray: false, undecided: false, turnDeg: 30 });
+    const pointing = dispatch(pressed, { type: 'face_hovered', face: 1, origin: 'pattern' }).state;
+    expect(layerOrderPanesView(pointing)).toEqual({ side: 'back', xray: false, undecided: false, turnDeg: 240, turnedOver: true });
+    const held = dispatch(pointing, { type: 'face_picked', face: 1, origin: 'pattern' }).state;
+    expect(layerOrderPanesView(held)).toEqual({ side: 'back', xray: false, undecided: false, turnDeg: 240, turnedOver: true });
+  });
+
+  it('dots the face held, by its spot; nothing for a host that offers no pin', () => {
+    expect(layerOrderHeldMark(pinned())).toEqual({ face: 0, spot: null });
+    const held = dispatch(dispatch(pinned(), { type: 'hold_armed', on: true }).state, {
+      type: 'face_picked',
+      face: 4,
+      origin: 'pattern',
+    }).state;
+    expect(layerOrderHeldMark(held)).toEqual({ face: 4, spot: holdSpot(4) });
+    expect(layerOrderHeldMark(opened().state)).toBeNull();
   });
 });

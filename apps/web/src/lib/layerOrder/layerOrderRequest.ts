@@ -166,6 +166,53 @@ export interface LayerOrderRequest {
   readonly rotate?: boolean;
   /** Quieter, after the name: the design's credit when there is one ("Traditional", "by Birb"). */
   readonly byline?: string;
+  /**
+   * Offer the Hold still pin on the crease pattern pane's bar
+   * (`implementation-plans/hold-still-face.md`, D2): an Edit host's. Left
+   * out, no pin. Offered only with Rotate (`rotate` left out), since a held
+   * face always hands a turn back, and for a source that names its starting
+   * face (`startingFaceId` from 1).
+   */
+  readonly held?: LayerOrderHeld;
+}
+
+/** The Hold still pin's ask: where the host holds its fold now, and how it poses a fold it holds anew. */
+export interface LayerOrderHeld {
+  /**
+   * The spot on the paper the host's fold is held by, in the crease
+   * pattern's coordinates: the one it saved, which lies in
+   * `source.startingFaceId`'s face; null when it saved none (it holds the
+   * middle of the paper, or a figure from before a face could be held).
+   */
+  readonly spot: Point | null;
+  /**
+   * The `look.turnDeg` the host gives a fold it holds by a new face, its pose
+   * started over (D5: Rotation 0°, Front): an Edit figure's, the canvas
+   * camera's turn, so the figure's own reads 0°.
+   */
+  readonly restTurnDeg: number;
+}
+
+/**
+ * What Apply hands back when the pin moved the held face (build decision 8):
+ * the host folds `source` again from the new face, seeded with the order on
+ * screen, and holds it by the new spot. Its answer's turn is then always set,
+ * in the new fold's terms (clockwise on screen from its front, which the host
+ * shows: D5).
+ */
+export interface LayerOrderHeldAnswer {
+  /** The new spot, in the crease pattern's coordinates: a point inside the face picked (`ringInterior`). */
+  readonly spot: Point;
+  /** The face under it, as the kernel numbers `source`'s faces (from 1): the new fold's `startingFaceId`. */
+  readonly startingFaceId: number;
+  /**
+   * It lies on the other side of the paper from `source.startingFaceId`'s
+   * face: the relations, written from that face's front, are each the other
+   * way up from the new one's (swap every pair).
+   */
+  readonly sideChanged: boolean;
+  /** The order on screen, as `LayerOrderApplied.relations`: upper nearer a viewer of `source.startingFaceId`'s front. */
+  readonly relations: Uint32Array;
 }
 
 /**

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { heldFaceChangedFact } from './layerOrderAnalytics';
-import type { LayerHoldPose, LayerHoldPoses, LayerSide } from './layerOrderEngineFacts';
+import type { LayerHoldPose, LayerSide } from './layerOrderEngineFacts';
 import {
   heldMoveOf,
   heldTurnDeg,
@@ -17,9 +17,12 @@ import {
   turnSeenFrom,
 } from './layerOrderHold';
 import {
+  HOLDS,
   INIT,
+  PIN,
   dispatch,
   effectsOf,
+  holdSpot as spot,
   lastOf,
   openFactsOf,
   opened,
@@ -30,22 +33,6 @@ import {
 import { canTravel, initLayerOrderDialog } from './layerOrderReducer';
 import { listControls } from './layerOrderSelectors';
 import type { LayerOrderDialogInit, LayerOrderDialogState } from './layerOrderState';
-
-const spot = (face: number) => ({ x: face + 0.5, y: 0.5 });
-
-/** Each face's pose as the open worked it out: faces 0, 2, 4, 6 show their front from the front; 5 has no ring. */
-const HOLDS: LayerHoldPoses = [
-  { side: 'front', paneTurnDeg: 0, spot: spot(0) },
-  { side: 'back', paneTurnDeg: 90, spot: spot(1) },
-  { side: 'front', paneTurnDeg: 270, spot: spot(2) },
-  { side: 'back', paneTurnDeg: 180, spot: spot(3) },
-  { side: 'front', paneTurnDeg: 0, spot: spot(4) },
-  null,
-  { side: 'front', paneTurnDeg: 45, spot: spot(6) },
-];
-
-/** An Edit figure whose canvas camera is turned 30°: its look's turn, and the rest turn of a fold it holds anew. */
-const PIN: Partial<LayerOrderDialogInit> = { hold: { face: 0, spot: null, restTurnDeg: 30 }, side: 'front', turnDeg: 30 };
 
 function withPin(init: Partial<LayerOrderDialogInit> = {}): Played {
   return opened(openFactsOf({ holds: HOLDS }), { ...PIN, ...init });
