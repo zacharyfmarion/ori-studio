@@ -472,6 +472,16 @@ export function showAsOf(render: DiagramCpRender): DiagramShowAs {
   }
 }
 
+/**
+ * The face a linked step's fold holds still, as it was captured
+ * (`implementation-plans/hold-still-face.md`, build decision 11): `middle`,
+ * the middle of its sheet's paper, which a sheet with no picked spot holds;
+ * or its sheet's picked spot, `at`, measured from the sheet outline's least
+ * corner in pattern units, as the sheet keeps its spot (`HeldSpot.at`), so
+ * the two compare exactly and move with the sheet.
+ */
+export type DiagramHeldFace = 'middle' | { readonly at: readonly [number, number] };
+
 /** A step drawn from the open crease pattern, and linked to it (D3). */
 export interface DiagramCpSource {
   kind: 'cp';
@@ -513,6 +523,15 @@ export interface DiagramCpSource {
    * field it has no name for, and so does this one a newer build's record.
    */
   layerOrder?: string;
+  /**
+   * The face its fold holds still (`stepHold.ts`), written by every capture
+   * of a link made since held faces. Absent on a step captured before: it
+   * keeps folding from face 1, its picture as it was, until its sheet's spot
+   * is picked, when it shows out of date and a Refresh holds that spot. Its
+   * turn, side and layer order are relative to it. A build without the field
+   * carries the step locked, as any source field it has no name for.
+   */
+  held?: DiagramHeldFace;
 }
 
 /**
