@@ -17,6 +17,9 @@ import type {
   DiagramAnnotationSnap,
   DiagramMarkStyleOption,
   DiagramMarkStyleValue,
+  DiagramPoseCarryKept,
+  DiagramPoseCarryResult,
+  DiagramPoseCarryVia,
   DiagramStarFillName,
   DiagramTextSize,
   DiagramTextStyleOption,
@@ -340,6 +343,17 @@ export function trackDiagramPictureCaptured(
   via: DiagramCaptureVia
 ): void {
   track(ANALYTICS_EVENTS.diagramPictureCaptured, { picture, outcome, via });
+}
+
+/**
+ * A step's fresh flat pose, offered the step before it to carry from: whether
+ * it was carried, or why not, and how much of the paper the pose it found
+ * keeps where it was (`implementation-plans/diagram-pose-carry.md`).
+ */
+export function trackDiagramPoseCarried(via: DiagramPoseCarryVia, result: DiagramPoseCarryResult, kept?: number): void {
+  const bucket: DiagramPoseCarryKept | undefined =
+    kept === undefined ? undefined : kept < 0.5 ? '<50%' : kept < 0.9 ? '<90%' : kept < 0.995 ? '<100%' : '100%';
+  track(ANALYTICS_EVENTS.diagramPoseCarried, { via, result, ...(bucket ? { kept: bucket } : {}) });
 }
 
 /** A linked step shown another way (D19), and from where. */

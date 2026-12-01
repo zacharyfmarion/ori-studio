@@ -90,6 +90,8 @@ import { abandonOnEngineLoss } from './engineLoss';
 import { linkStatus } from './linkStatus';
 import { lightingChanged } from '../pictures/lighting';
 import { poseLinkedStep, type FlatSolutions, type LinkedPoseRequest } from './linkedPose';
+import { poseCarryFor, type PoseCarryLookup } from './poseCarry';
+import { trackPoseCarry } from './poseCarryTracking';
 import { captureKind, sayCaptureOutcome, sayStepSolutionPress, trackStepLayerOrderAttention } from './stepCaptureActions';
 import { beginStepSolutionStep, dropStepSolutionCursor } from './stepSolutionCursor';
 import {
@@ -555,6 +557,7 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
           simulateFlat: storeSimulateFlat({ get: useWorkspaceStore.getState, set: useWorkspaceStore.setState }),
           spreadStart: spreadStartsOf(stepId),
           layerOrder: heldLayerOrderOf(linked),
+          carry: () => poseCarryOf(stepId),
         },
         request
       )
@@ -571,6 +574,7 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
     if (committed.changed && options.tracked !== false && request.verb !== 'layer-order') {
       trackPose(request.verb, result.render);
     }
+    if (committed.changed && result.carry) trackPoseCarry('pose', result.carry.lookup, result.carry.carried);
     // Said once, as the step comes to need a look or its reason changes; a turn of a flagged step says nothing new.
     const attention = newAttention(linked, source);
     if (attention) trackStepLayerOrderAttention(attention);
@@ -1142,6 +1146,12 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
 function spreadStartsOf(stepId: string) {
   const { diagram } = useWorkspaceStore.getState();
   return diagram ? spreadStartsFor(diagram, stepId) : undefined;
+}
+
+/** What this step's fresh flat pose is carried from: the step before it, as the diagram stands. */
+function poseCarryOf(stepId: string): PoseCarryLookup {
+  const { diagram } = useWorkspaceStore.getState();
+  return diagram ? poseCarryFor(diagram, stepId) : { status: 'none', why: 'first' };
 }
 
 /** The step's source, if it is still in the diagram and linked. */

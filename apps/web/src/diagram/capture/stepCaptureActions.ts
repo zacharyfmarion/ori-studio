@@ -42,6 +42,8 @@ import { knownCreasesOf } from './captureCreases';
 import { layerOrderSummaryOf } from './captureLayerOrder';
 import { stepSheetNow } from './stepSheetNow';
 import { openLinkedPoseOf } from './openLinkedPose';
+import { poseCarryFor, startsFoldedAfresh } from './poseCarry';
+import { trackPoseCarry } from './poseCarryTracking';
 
 /** The Step pane, where the pattern picker is. */
 const STEP_PANE_ID = 'diagram-step';
@@ -94,11 +96,10 @@ export async function linkDiagramStep(stepId: string, sheet: RegionLike, way?: D
   const linked = step.source?.kind === 'cp' ? step.source : null;
   const showAs = way ?? (linked ? showAsOf(linked.render) : 'crease-pattern');
   const spread = startingSpread(stepId);
-  const asked = renderToShowAs(
-    linked ?? { render: firstLinkPose(store.diagram, stepId, showAs, spread) ?? { mode: 'crease-pattern', rotationDeg: 0 } },
-    showAs,
-    spread
-  );
+  const runPose = linked ? null : firstLinkPose(store.diagram, stepId, showAs, spread);
+  const asked = renderToShowAs(linked ?? { render: runPose ?? { mode: 'crease-pattern', rotationDeg: 0 } }, showAs, spread);
+  // A first link shown folded starts where the step before left the paper; an enlarged step's keeps its run's pose.
+  const carry = !linked && runPose === null && showAs === 'folded' ? poseCarryFor(store.diagram, stepId) : null;
   // A link chooses a region, and a fold % above 0 is only Pose's live solver's
   // to settle (D19): shown Simulated, it links at 0%, from the camera it had.
   const render: DiagramCpRender =
@@ -113,9 +114,11 @@ export async function linkDiagramStep(stepId: string, sheet: RegionLike, way?: D
     kind: 'diagram-capture',
     label: linked ? 'Relink pattern' : 'Link pattern',
     ...(sameSheet ? layerOrderOf(linked) : {}),
+    ...(carry?.status === 'source' ? { carry: carry.source } : {}),
   });
   report(outcome, render, linked ? 'relink' : 'link');
   if (outcome.status !== 'captured') return false;
+  if (carry) trackPoseCarry('link', carry, outcome.carried);
   if (linked && record !== undefined && !sameSheet && outcome.changed) sayLayerOrderLeftBehind(linked);
   lastLinkedAs = showAs;
   if (way !== undefined && (!linked || showAsOf(linked.render) !== showAs)) {
@@ -190,6 +193,8 @@ export async function showLinkedStepAs(
     return true;
   }
   const render = renderToShowAs(step.source, way, startingSpread(stepId));
+  // A step with no folded pose of its own starts it where the step before left the paper.
+  const carry = store.diagram && startsFoldedAfresh(step.source, way) ? poseCarryFor(store.diagram, stepId) : null;
   const outcome = await store.captureDiagramStep(stepId, {
     scope: step.source.scope,
     known: knownCreasesOf(step.source),
@@ -197,9 +202,11 @@ export async function showLinkedStepAs(
     kind: 'diagram-capture',
     label: showAsLabel(way),
     ...layerOrderOf(step.source),
+    ...(carry?.status === 'source' ? { carry: carry.source } : {}),
   });
   report(outcome, render, 'show_as');
   if (outcome.status !== 'captured') return false;
+  if (carry) trackPoseCarry('show_as', carry, outcome.carried);
   trackDiagramStepShownAs(trackedShowAs(way), via);
   return true;
 }

@@ -556,6 +556,30 @@ export type DiagramShowAsName = 'crease_pattern' | 'folded' | 'simulated';
 export type DiagramShowAsVia = 'pane' | 'picker' | 'card' | 'duplicate';
 
 /**
+ * Where a step started its flat pose afresh, offered the step before it to
+ * carry from: linked shown Folded (`link`), Show as Folded outside Pose
+ * (`show_as`), or Pose's own Folded (`pose`).
+ */
+export type DiagramPoseCarryVia = 'link' | 'show_as' | 'pose';
+
+/**
+ * How a carry went: `carried`, or why the step kept the pose it was asked
+ * for — the papers differ in size, too little of the paper stayed where it
+ * was, or the step before is not a flat fold, keeps no faces on the paper, or
+ * sits past a newer build's card.
+ */
+export type DiagramPoseCarryResult =
+  | 'carried'
+  | 'paper_size'
+  | 'too_little_kept'
+  | 'not_flat'
+  | 'no_faces'
+  | 'unknown_turn';
+
+/** The share of the paper a carried pose keeps where it was, bucketed. */
+export type DiagramPoseCarryKept = '<50%' | '<90%' | '<100%' | '100%';
+
+/**
  * The workspace a diagram step's Open in… went to: its pattern in Edit, its
  * sheet in References, or its step in Fold.
  */
@@ -1901,6 +1925,8 @@ export const ANALYTICS_EVENTS = {
   diagramStepOpened: 'diagram step opened',
   /** An uploaded picture turned or flipped from the step detail or the Step pane. */
   diagramPicturePosed: 'diagram picture posed',
+  /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */
+  diagramPoseCarried: 'diagram pose carried',
   /** Pose's play button over a Simulated step saved before it settled: the solver let go on from there. */
   diagramSimulationResumed: 'diagram simulation resumed',
   /** An annotation drawn on a step's picture, by the tool that drew it. */

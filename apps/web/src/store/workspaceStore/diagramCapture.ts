@@ -20,6 +20,7 @@ import {
   type SimulateFlat,
 } from '../../diagram/capture/captureFolded';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
+import type { CarriedFlatPose, PoseCarrySource } from '../../diagram/capture/poseCarry';
 import { layerOrderSummaryOf, type CaptureLayerOrderResolve } from '../../diagram/capture/captureLayerOrder';
 import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
 import { dropStepSolutionCursor } from '../../diagram/capture/stepSolutionCursor';
@@ -116,6 +117,12 @@ export interface DiagramCaptureRequest {
    * place (`stepLayerOrderActions.ts`).
    */
   layerOrderApplied?: { applied: LayerOrderApplied; frame: PaperFrame };
+  /**
+   * For a step starting its flat pose afresh, the step before's page
+   * (`poseCarryFor`): folded flat, it takes the pose that keeps the paper
+   * where that step showed it (`captureStep`).
+   */
+  carry?: PoseCarrySource | null;
 }
 
 /**
@@ -133,6 +140,8 @@ export type DiagramCaptureOutcome =
       changed: boolean;
       /** The render as captured: the folder the creases need may not be the one asked for. */
       render: DiagramCpRender;
+      /** How the carry went, when one was asked and the step folded flat. */
+      carried?: CarriedFlatPose;
       /** The fold found no layer order; the picture is its transparent development. */
       noLayerOrder: boolean;
       /** Asked spread by Default, its layers could not be spread ({@link SpreadFailure}); absent when they were, or not asked. */
@@ -473,6 +482,7 @@ export async function runDiagramCapture(
         sheetPaper: storeSheetPaper(store),
         spreadStart: diagram ? spreadStartsFor(diagram, stepId).any : DEFAULT_LAYER_SPREAD,
         ...captureLayerOrderOf(request, stop),
+        ...(request.carry ? { carry: request.carry } : {}),
       });
     const result =
       request.render.mode === 'crease-pattern' || request.render.mode === 'simulated'
@@ -501,6 +511,7 @@ export async function runDiagramCapture(
       status: 'captured',
       changed: committed.changed,
       render: result.source.render,
+      ...(result.carried ? { carried: result.carried } : {}),
       noLayerOrder: result.noLayerOrder,
       ...(committed.spreadFailed ? { spreadFailed: committed.spreadFailed } : {}),
       tooDetailed: committed.tooDetailed,

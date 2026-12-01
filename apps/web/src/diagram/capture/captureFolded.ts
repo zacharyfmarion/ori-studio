@@ -98,6 +98,7 @@ import {
   type StepLayerOrder,
 } from './captureLayerOrder';
 import { flatPaperFaces } from './capturePaperFaces';
+import { carriedFlatPose, foldOfScene, type CarriedFlatPose, type PoseCarrySource } from './poseCarry';
 import { creasePatternScene } from './creasePatternScene';
 
 /**
@@ -455,6 +456,14 @@ export interface CaptureStepRequest {
    * for a link to a pattern, which starts without.
    */
   layerOrder?: CaptureLayerOrder;
+  /**
+   * For a step starting its flat pose afresh, the step before's page
+   * (`poseCarryFor`): folded flat, the step takes the pose that keeps the
+   * most paper where that step showed it, not `render`'s side and turn.
+   * Absent for every capture of a pose the step has: a Refresh, a Relink,
+   * a pose it remembers.
+   */
+  carry?: PoseCarrySource | null;
 }
 
 export type CaptureStepResult =
@@ -463,6 +472,8 @@ export type CaptureStepResult =
       /** The step's new source: its fingerprint, thumbnail and render as captured. */
       source: DiagramCpSource;
       captured: CapturedPicture;
+      /** How the carry went, when one was asked and the step folded flat (`carriedFlatPose`). */
+      carried?: CarriedFlatPose;
       /** The fold found no layer order, and the picture is its transparent development. */
       noLayerOrder: boolean;
       /**
@@ -613,21 +624,50 @@ export async function captureStep(
       source,
     });
   }
-  const folded = await openFold(runtime, route.lineIds, captureModel(document, render.side));
-  try {
-    let state: Omit<FoldedFigureState, 'handle'> = folded;
-    let foldCase = 1;
-    if (render.foldCase > 1) {
-      state = await runtime.foldToCase(folded.handle, render.foldCase);
-      foldCase = Math.max(1, Math.min(render.foldCase, state.discoveredCases));
+  /** The creases folded flat on a side, at the render's layer order: the figure, its state and its picture. */
+  const foldFlat = async (side: 'front' | 'back') => {
+    const folded = await openFold(runtime, route.lineIds, captureModel(document, side));
+    try {
+      let state: Omit<FoldedFigureState, 'handle'> = folded;
+      let foldCase = 1;
+      if (render.foldCase > 1) {
+        state = await runtime.foldToCase(folded.handle, render.foldCase);
+        foldCase = Math.max(1, Math.min(render.foldCase, state.discoveredCases));
+      }
+      return { handle: folded.handle, state, foldCase, picture: await readFoldedPicture(runtime, folded.handle, state.displayStyle) };
+    } catch (error) {
+      await runtime.free(folded.handle);
+      throw error;
     }
-    const picture = await readFoldedPicture(runtime, folded.handle, state.displayStyle);
-    const captured = await captureFlatPicture(picture, render.rotationDeg, env, render.spread, render.presentation);
+  };
+  let held = await foldFlat(render.side);
+  try {
+    let posed: DiagramFlatRender = render;
+    // A fresh flat pose starts where the step before left the paper: turned, and over onto the other side when it must be.
+    const fold = request.carry && held.picture.scene ? foldOfScene(held.picture.scene) : null;
+    const carried = request.carry && fold ? carriedFlatPose(request.carry, fold, render.side) : undefined;
+    if (carried?.status === 'carried') {
+      if (carried.side !== render.side) {
+        const other = await foldFlat(carried.side);
+        await runtime.free(held.handle);
+        held = other;
+      }
+      posed = { ...render, side: carried.side, rotationDeg: carried.rotationDeg };
+    }
+    const { state, foldCase, picture } = held;
+    const captured = await captureFlatPicture(picture, posed.rotationDeg, env, posed.spread, posed.presentation);
     const noLayerOrder = !hasFoldedLayerOrder(state) || !picture.scene?.faces.length;
-    const drawn = capturedSpreadFailed(captured) ? spreadFailedRender(render) : render;
-    return { status: 'captured', source: source({ ...drawn, foldCase }), captured, noLayerOrder, attention: null };
+    const drawn = capturedSpreadFailed(captured) ? spreadFailedRender(posed) : posed;
+    return {
+      status: 'captured',
+      source: source({ ...drawn, foldCase }),
+      captured,
+      ...(carried ? { carried } : {}),
+      noLayerOrder,
+      attention: null,
+    };
   } finally {
-    await runtime.free(folded.handle);
+    await runtime.free(held.handle);
   }
 }
 

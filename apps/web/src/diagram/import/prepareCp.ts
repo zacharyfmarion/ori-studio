@@ -8,6 +8,7 @@ import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { createBoundCpCaptureRuntime } from '../../store/workspaceStore/cpFoldRuntimeBindings';
 import { captureStep, fixedPicture } from '../capture/captureFolded';
 import { chooseStepCreases } from '../capture/captureCreases';
+import { poseCarryAfter, type PoseCarryLookup } from '../capture/poseCarry';
 import {
   createStep,
   type DiagramStep,
@@ -22,6 +23,8 @@ export interface PreparedCp {
   steps: DiagramStep[];
   assets: DiagramPictureAsset[];
   notices: string[];
+  /** How many of its steps were posed from the step before them (`poseCarry.ts`). */
+  carried: number;
 }
 /** One task session reused until cancellation/timeout; no handles escape it. */
 export class CpImportPreparer {
@@ -39,6 +42,12 @@ export class CpImportPreparer {
     foldSignal: AbortSignal,
     timeoutMs: number,
     defox?: Extract<DefoxEntry, { ok: true }>,
+    /**
+     * The step these steps land after (`poseCarryAt`, `poseCarryAfter`): each
+     * folded step starts where the step before it left the paper, so a
+     * sequence imported a crease pattern a step is posed once.
+     */
+    carry: PoseCarryLookup | null = null,
   ): Promise<PreparedCp> {
     let session = (this.session ??= await createCpTaskSession(signal));
     let api = session.client;
@@ -46,6 +55,8 @@ export class CpImportPreparer {
     const steps: DiagramStep[] = [],
       assets: DiagramPictureAsset[] = [],
       notices: string[] = [];
+    let previous = carry,
+      carried = 0;
     try {
       const prepared = await session.run(
         async () => {
@@ -80,6 +91,7 @@ export class CpImportPreparer {
               handle = await session.run(() => api.loadCp(text, name), signal);
             }
             const runtime = createBoundCpCaptureRuntime(api, handle!, session.runId);
+            const from = previous?.status === 'source' ? previous.source : null;
             const result = await session.run(
               () =>
                 captureStep(runtime, {
@@ -88,6 +100,7 @@ export class CpImportPreparer {
                   scope,
                   render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
                   style,
+                  ...(from ? { carry: from } : {}),
                 }),
               stopFolding,
               timeoutMs,
@@ -95,7 +108,10 @@ export class CpImportPreparer {
             if (result.status === 'captured' && !result.noLayerOrder) {
               const kept = await keptPicture(result.captured, result.source.render, style);
               if (kept.asset) assets.push(kept.asset);
-              steps.push({ ...createStep(), source: result.source, picture: kept.picture });
+              const step = { ...createStep(), source: result.source, picture: kept.picture };
+              steps.push(step);
+              if (result.carried?.status === 'carried') carried += 1;
+              previous = poseCarryAfter(step);
               continue;
             }
             status = 'failed';
@@ -148,6 +164,8 @@ export class CpImportPreparer {
         const kept = await keptPicture(preview.captured, preview.source.render, style);
         if (kept.asset) assets.push(kept.asset);
         steps.push({ ...createStep(), source: preview.source, picture: kept.picture, importStatus: status });
+        // A crease pattern shown flat is no page to carry the next step from.
+        previous = { status: 'none', why: 'not-flat' };
       }
       if (!steps.length) {
         // No sentence goes into the step: its text is the author's, saved and printed as theirs.
@@ -156,7 +174,7 @@ export class CpImportPreparer {
           i18n.t('panels:diagram.import.noRegion', 'No paper region was found; the crease pattern is still added to Edit.'),
         );
       }
-      return { geometry, steps, assets, notices };
+      return { geometry, steps, assets, notices, carried };
     } catch (error) {
       await this.close();
       throw error;
