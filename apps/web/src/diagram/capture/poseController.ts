@@ -447,6 +447,25 @@ export interface PoseController {
 
 const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
 
+/**
+ * Resolves once no capture of step `stepId` is running, whoever runs it: a
+ * capture made outside Pose while it is open (a Refresh, the Held face row's
+ * Reset, an Apply that moved the Hold still pin) lands the step's new source
+ * while it still holds the step busy, so a live view prepared for that
+ * source at once would be refused as busy, and Pose would be left on the
+ * step's picture, with nothing to drag or zoom.
+ */
+function stepCaptureOver(stepId: string): Promise<void> {
+  if (!Object.hasOwn(store.get().diagramCaptures, stepId)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const unsubscribe = useWorkspaceStore.subscribe((state) => {
+      if (Object.hasOwn(state.diagramCaptures, stepId)) return;
+      unsubscribe();
+      resolve();
+    });
+  });
+}
+
 export function createPoseController(stepId: string, listener: PoseControllerListener): PoseController {
   let start: StepCaptureStart | null = null;
   let orbitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1090,9 +1109,10 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
     },
 
     async prepareConnected() {
-      // Switching from a legacy spread can still be committing its picture.
-      // Prepare the live view after that capture, instead of losing it as busy.
+      // Switching from a legacy spread can still be committing its picture, and a capture outside Pose
+      // can still be landing the source this view is for. Prepare it after both, instead of losing it as busy.
       while (own) await own;
+      await stepCaptureOver(stepId);
       await capturing(async (begun, linked) => {
         if (linked.render.mode !== 'folded-flat') return null;
         const {document, choice} = await creasesFor(begun, linked);
@@ -1114,6 +1134,8 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
     },
 
     async prepareSpatial() {
+      // A capture outside Pose (a Refresh) can still be landing the source this view is for: after it, not as busy.
+      if (!own) await stepCaptureOver(stepId);
       await capturing(async (begun, linked) => {
         const { document, choice } = await creasesFor(begun, linked);
         if (choice.status !== 'found') return null;

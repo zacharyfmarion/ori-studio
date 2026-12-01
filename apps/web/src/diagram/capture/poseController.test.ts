@@ -12,6 +12,7 @@ import {
 } from '../../cp-workspace/folded/foldedFigureHandles';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { beginStepCapture, endStepCapture } from '../../store/workspaceStore/diagramCapture';
 import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import {
   cpDocument,
@@ -1143,6 +1144,27 @@ describe('a step with a layer order, posed (H7)', () => {
     expect(heard.connected).toHaveBeenCalledOnce();
     expect(foldedFigureHandleRefCount(ORDERED_HANDLE)).toBe(1);
     reopened.dispose();
+  });
+
+  it('prepares the live spread once a capture outside Pose is over, rather than losing it as busy', async () => {
+    const stepId = await constrainedStep();
+    const first = createPoseController(stepId, listener());
+    await first.run({ verb: 'show-folded' });
+    first.dispose();
+    vi.clearAllMocks();
+    const heard = { ...listener(), connected: vi.fn() };
+    const controller = createPoseController(stepId, heard);
+    const captures = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
+    // A Refresh, or an Apply that moved the Hold still pin, still landing its source outside Pose.
+    const outside = beginStepCapture(captures, stepId);
+    expect('status' in outside).toBe(false);
+    const preparing = controller.prepareConnected();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(heard.connected).not.toHaveBeenCalled();
+    endStepCapture(captures, stepId);
+    await preparing;
+    expect(heard.connected).toHaveBeenCalledOnce();
+    controller.dispose();
   });
 
   it('keeps the picture and flags the record when the order cannot be drawn, as one undo step (D10)', async () => {
