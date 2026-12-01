@@ -21,6 +21,7 @@ import type {
   LayerConstraint,
   LayerExplainFacts,
   LayerFace,
+  LayerHoldPoses,
   LayerOpenedOn,
   LayerOpenFacts,
   LayerOrderBits,
@@ -32,6 +33,7 @@ import type {
   LayerSide,
   LayerSidesStacks,
   LayerSolutionCount,
+  LayerSpot,
   LayerStepBy,
   LayerStepFacts,
   LayerVerb,
@@ -77,6 +79,8 @@ export interface LayerFigure {
   readonly overlapping: Uint8Array;
   /** Per face, its place in letter order: a sentence's and a row's objects read in it (D21). */
   readonly letterRank: LayerLetterRanks;
+  /** Per face, its pose held still (the open's `holds`): null when the host offers no pin or the scenes can't say. */
+  readonly holds: LayerHoldPoses | null;
 }
 
 /** How the session opens: on the host's order, or by restoring its saved record. */
@@ -233,7 +237,13 @@ export type LayerUndoEntry =
       readonly settle: LayerSettle;
     } & LayerSentenceEntry)
   /** A solution step (‹ ›), which only moved the order on screen: the order on the other side of it. */
-  | { readonly kind: 'step'; readonly order: LayerOrderBits | null };
+  | { readonly kind: 'step'; readonly order: LayerOrderBits | null }
+  /**
+   * A face held still with the pin (D3): the held face, and the pose a pick
+   * starts over (D5), on the other side of it. No engine call: holding
+   * another face changes no order inside the dialog (D6).
+   */
+  | { readonly kind: 'held'; readonly held: LayerHeld; readonly side: LayerSide; readonly turnDeg: number };
 
 export type LayerCommitState =
   | { readonly kind: 'idle' }
@@ -347,6 +357,42 @@ export type LayerTurnDirection = 'left' | 'right';
 /** How far one press of Rotate Left or Right turns the folded pane, as the Diagram's Pose controls do. */
 export const LAYER_TURN_STEP_DEG = 15;
 
+/** An angle in degrees, in [0, 360); a hair under a whole turn, from float drift, is no turn. */
+export function wrapTurn(degrees: number): number {
+  const wrapped = ((degrees % 360) + 360) % 360;
+  return wrapped > 360 - 1e-9 ? 0 : wrapped;
+}
+
+/** The face a fold holds still, and the spot on the paper that holds it. */
+export interface LayerHeld {
+  readonly face: LayerFace;
+  /**
+   * The spot, in the crease pattern's coordinates: inside the face for one
+   * the pin picked; the host's for the one it opened holding, or null when
+   * it saved none.
+   */
+  readonly spot: LayerSpot | null;
+}
+
+/**
+ * The Hold still pin (`implementation-plans/hold-still-face.md`, D2–D5):
+ * offered by a host that asks for it (`LayerOrderRequest.held`). Pressing the
+ * pin arms a pick; a crease pattern face pointed at previews the figure held
+ * by it, and a click holds it, as one undo step, and lets the pin go.
+ */
+export interface LayerHoldState {
+  /** The pin is pressed: the next face picked on a pane is held, not built into the sentence. A view toggle, no undo step. */
+  readonly armed: boolean;
+  /** The crease pattern face pointed at while armed, which has a pose: the folded pane shows the figure held by it. */
+  readonly preview: LayerFace | null;
+  /** The face held now. */
+  readonly held: LayerHeld;
+  /** The face the dialog opened holding: Apply hands a held face back only when {@link held} is another. */
+  readonly opened: LayerHeld;
+  /** The host's turn for a fold it holds anew, its pose started over (`LayerOrderHeld.restTurnDeg`, D5). */
+  readonly restTurnDeg: number;
+}
+
 /** The changed spots' one fade, after a commit or a step. `n` tells one flash from the next. */
 export interface LayerFlash {
   readonly changed: LayerChangedSpots;
@@ -433,6 +479,8 @@ export interface LayerOrderDialogState {
   readonly view: LayerView;
   /** The host's turn: what the view's turn opened at, and what Apply compares it with. */
   readonly hostTurn: LayerHostTurn;
+  /** The Hold still pin: null when the host offers none. */
+  readonly hold: LayerHoldState | null;
   readonly flash: LayerFlash | null;
   /** What the dialog opened on, for an Apply that changed nothing (D16). */
   readonly baseline: LayerOrderBaseline | null;
@@ -440,6 +488,17 @@ export interface LayerOrderDialogState {
 
 // ---------------------------------------------------------------------------
 // Effects
+
+/**
+ * The face the pin moved the hold to, as Apply hands it on: the face, the
+ * spot inside it that holds it, and whether it lies on the other side of the
+ * paper from the face the session's fold holds.
+ */
+export interface LayerHeldMove {
+  readonly face: LayerFace;
+  readonly spot: LayerSpot;
+  readonly sideChanged: boolean;
+}
 
 /** What Apply hands the hook: nothing to write (D16), or the session's order with these rows. */
 export type LayerOrderApplyResult =
@@ -456,6 +515,12 @@ export type LayerOrderApplyResult =
        * (`layer_oriedita_relations`) for the host.
        */
       readonly keepCarried: readonly number[];
+      /**
+       * The face the pin moved the hold to, or null. A moved hold always
+       * writes, so it is never a `no_change` (the plan's build decision 8):
+       * the host folds again from it, with the order on screen.
+       */
+      readonly held: LayerHeldMove | null;
     };
 
 export type LayerOrderEffect =
@@ -527,7 +592,9 @@ export type LayerOrderEffect =
   /**
    * Apply: hand the host its result (or nothing to write), then close.
    * `turnDeg` is the folded pane's turn in the host's terms when Rotate moved
-   * it from the host's, else null: the host turns its picture to it.
+   * it from the host's, else null: the host turns its picture to it. With a
+   * held face moved (`result.held`), it is the turn in the new fold's terms,
+   * clockwise on screen from its front, and never null.
    */
   | { readonly type: 'apply'; readonly result: LayerOrderApplyResult; readonly turnDeg: number | null }
   /** Cancel: close and leave the host untouched. */
@@ -565,7 +632,16 @@ export type LayerOrderAction =
    */
   | { readonly type: 'engine_lost'; readonly unavailable?: boolean }
   // The panes.
-  | { readonly type: 'face_hovered'; readonly face: LayerFace | null }
+  /**
+   * The face under the pointer on a pane, or none. `origin` says which pane:
+   * while the pin is armed, only the crease pattern's previews a hold (the
+   * folded pane's would move the face under the pointer as it showed it).
+   */
+  | { readonly type: 'face_hovered'; readonly face: LayerFace | null; readonly origin?: LayerPickOrigin }
+  /**
+   * A face picked: into the sentence, or, while the pin is armed, a pick on a
+   * pane holds it still and leaves the sentence alone.
+   */
   | {
       readonly type: 'face_picked';
       readonly face: LayerFace;
@@ -610,6 +686,8 @@ export type LayerOrderAction =
   | { readonly type: 'open_spots_set'; readonly on: boolean }
   /** Rotate Left or Right on the folded pane: a view action, on no undo history. */
   | { readonly type: 'turned'; readonly direction: LayerTurnDirection }
+  /** The Hold still pin on the crease pattern pane's bar, pressed on or off (D3): no undo step. */
+  | { readonly type: 'hold_armed'; readonly on: boolean }
   | { readonly type: 'step'; readonly direction: LayerStepDirection }
   | { readonly type: 'flash_ended'; readonly n: number }
   /** The failed state's Try again. */
@@ -634,5 +712,11 @@ export interface LayerOrderDialogInit {
   readonly side?: LayerSide;
   /** How far the host turns its picture from that side (`look.turnDeg`). None when left out. */
   readonly turnDeg?: number;
+  /**
+   * The Hold still pin, when the host offers it (`LayerOrderRequest.held`):
+   * the face its fold holds (`source.startingFaceId` less one), the spot it
+   * saved, and its turn for a fold it holds anew. None when left out.
+   */
+  readonly hold?: { readonly face: LayerFace; readonly spot: LayerSpot | null; readonly restTurnDeg: number } | null;
   readonly at: number;
 }
