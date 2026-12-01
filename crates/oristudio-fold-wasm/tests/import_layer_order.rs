@@ -80,6 +80,11 @@ struct Imported {
 }
 
 fn import(relative: &str, start: StartSide) -> Imported {
+    import_holding(relative, start, None)
+}
+
+/// [`import`] holding `held`, a spot picked in Edit as the target names it.
+fn import_holding(relative: &str, start: StartSide, held: Option<[f64; 2]>) -> Imported {
     let (file, bytes) = file_of(relative);
     let bridge = Bridge::new();
     let mut imports = Imports::new();
@@ -89,7 +94,7 @@ fn import(relative: &str, start: StartSide) -> Imported {
         &bytes,
         Target::Empty {
             start_side: start,
-            held: None,
+            held,
         },
         &Limits::default(),
     ) {
@@ -283,6 +288,83 @@ fn the_dialog_opens_on_the_imports_default_order_and_an_untouched_apply_is_that_
                 "{relative}: the same step, op for op"
             );
         }
+    }
+}
+
+/// A spot inside a face across the paper from the one the middle holds, as
+/// an import's target names it (fractions of the border's box), and that
+/// face's witness on the sheet.
+fn spot_across_the_paper(relative: &str) -> ([f64; 2], [f64; 2]) {
+    let mut plain = import(relative, StartSide::Front);
+    let landed = plain.pick(&plain.first_choice());
+    let cp_json = Imported::cp_json(&landed);
+    let pattern = pattern_of(&cp_json, StartSide::Front);
+    let unordered = pattern.unordered();
+    let face = unordered
+        .parts()
+        .faces
+        .iter()
+        .map(|face| face.id)
+        .find(|&face| !unordered.isometry(face).is_some_and(|t| t.front_up()))
+        .unwrap_or_else(|| panic!("{relative}: a face across the paper"));
+    let witness = unordered.face_witness(face).expect("a witness");
+    let [x, y] = pattern.to_input(witness);
+    // The stored pattern reads in the frame the file was imported in.
+    let input = input_of_cp_json(&cp_json).expect("cpJson");
+    let border: Vec<[f64; 2]> = input
+        .segments
+        .iter()
+        .filter(|segment| segment.kind == oristudio_fold::ImportKind::Border)
+        .flat_map(|segment| [segment.from, segment.to])
+        .collect();
+    let [x0, y0, x1, y1] = oristudio_geometry::convex::bounding_box(&border);
+    ([(x - x0) / (x1 - x0), (y - y0) / (y1 - y0)], witness)
+}
+
+#[test]
+fn a_held_import_opens_onto_the_dialog_as_fold_shows_it_and_its_apply_keeps_the_face_held() {
+    for relative in [KABUTO, SAMPLE_1] {
+        let (held, witness) = spot_across_the_paper(relative);
+        let plain = import(relative, StartSide::Front).opening();
+        let mut imported = import_holding(relative, StartSide::Front, Some(held));
+        let opening = imported.opening();
+        // The same fold analysed, seen from the other side: the face held
+        // lies across the paper from the middle's.
+        assert_eq!(opening.source.digest, plain.source.digest, "{relative}");
+        assert_ne!(opening.look.side, plain.look.side, "{relative}");
+
+        let mut layers = LayerSessions::new();
+        let shown = flat(&oristudio_fold::steer::scene_relations(&opening.shown));
+        let opened = match layers.open_showing(&opening.source, &shown, &generous()) {
+            Ok(Opening::Opened(opened)) => opened,
+            other => panic!("{relative}: {other:?}"),
+        };
+        let relations = layers
+            .oriedita_relations(opened.session)
+            .expect("relations");
+        let default = imported.pick(&imported.first_choice());
+        let applied = match imported.pick_layer_order(&opening.source.digest, &relations) {
+            Outcome::Ok(landed) => landed,
+            Outcome::Refused(refusal) => panic!("{relative}: {refusal:?}"),
+        };
+        assert_eq!(
+            applied.op, default.op,
+            "{relative}: the same step, op for op"
+        );
+        let JumpOp::CpJump(jump) = &applied.op else {
+            panic!("an import lands a cp-jump")
+        };
+        assert!(
+            jump.held_at.is_some(),
+            "{relative}: the step keeps the spot"
+        );
+        let state = imported.state(&applied);
+        assert_eq!(state.face_at(witness), Some(state.root()), "{relative}");
+        assert_eq!(
+            state.isometry(state.root()),
+            Some(oristudio_fold::Isometry::IDENTITY),
+            "{relative}: the face held stays where the sheet has it"
+        );
     }
 }
 
