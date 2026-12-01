@@ -4,7 +4,13 @@ import type { TFunction } from 'i18next';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { initCpWasm } from '../../engine/oristudioCpTestSupport';
-import { document_snapshot, free_document, load_fold_file } from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
+import {
+  document_snapshot,
+  export_fold,
+  free_document,
+  load_cp,
+  load_fold_file,
+} from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { FileService } from '../../platform/fileService';
 import type { PaperExportTarget } from '../../paperExport/paperExportTarget';
@@ -22,6 +28,9 @@ import { inProcessFoldRuntime, memoryFoldDocument, settle } from '../session/fol
 import { selectFoldCursorNode } from '../session/foldSessionState';
 import { foldImportFileSource } from './foldImportFiles';
 import { createFoldImportFlow, type FoldImportFlow, type FoldImportFlowState } from './foldImportFlow';
+import { foldHeldOnPaper } from './foldHeldSpot';
+import type { FoldHeldOnPaper } from '../engine/foldEngineIoWire';
+import type { FoldIsometry, FoldScene } from '../engine/foldEngineWire';
 import { exportFoldSequence, openFoldStepsExport, sendFoldSequenceToEdit, type FoldHandOffDeps } from './foldHandOffs';
 import { foldStatePictureUrl } from '../canvas/foldStatePicture';
 
@@ -89,6 +98,30 @@ async function settled(flow: FoldImportFlow): Promise<FoldImportFlowState> {
     await settle(1);
   }
   return flow.store.getState();
+}
+
+/** Whether sheet point `p` lies inside the convex polygon `ring`, either way round. */
+function inside(ring: readonly { x: number; y: number }[], [x, y]: readonly [number, number]): boolean {
+  let sign = 0;
+  for (const [index, a] of ring.entries()) {
+    const b = ring[(index + 1) % ring.length]!;
+    const cross = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+    if (Math.abs(cross) < 1e-12) return false;
+    if (sign === 0) sign = Math.sign(cross);
+    else if (Math.sign(cross) !== sign) return false;
+  }
+  return ring.length >= 3;
+}
+
+/**
+ * Whether the face of `scene` under sheet point `at` is kept where the sheet
+ * has it: its map from the sheet into the scene is the view's own, so it is
+ * the face that holds still.
+ */
+function holdsStill(scene: FoldScene, at: readonly [number, number]): boolean {
+  const face = scene.faces.findIndex((candidate) => inside(candidate.points.map((k) => scene.sheet_points[k]!), at));
+  const same = (a: FoldIsometry, b: FoldIsometry) => a.every((value, k) => Math.abs(value - b[k]!) < 1e-9);
+  return face >= 0 && same(scene.face_transforms[face]!, scene.view_transform);
 }
 
 function handOffDeps(session: FoldSession) {
@@ -295,6 +328,59 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
     source.set({ reader: withFoldCursor(source.read().reader!, source.read().held!.document, child) });
     await settle(20);
     expect(session.store.getState().nodes.get(child)).toMatchObject({ status: 'changed' });
+  });
+
+  it('holds still the face under a spot picked in Edit on a first import, and the saved step holds it again', async () => {
+    // The pleated strip as Edit hands a sheet to Fold: the CP kernel's FOLD of
+    // it, which the kernel's reader moves and scales into its frame again.
+    const handle = load_cp(readFileSync(resolve(FIXTURES, 'oristudio-cp/pleated-strip.cp'), 'utf8'), 'strip');
+    const text = export_fold(handle);
+    free_document(handle);
+    const link = { documentId: 'crease-pattern', revision: 'saved' };
+    /** The strip imported into an empty sequence holding `held`: its step, fingerprint and picture. */
+    const importStrip = async (held?: FoldHeldOnPaper) => {
+      const { source, session } = await setup();
+      const flow = createFoldImportFlow({ session, editFoldedFigure: async () => null,
+        projectCp: async () => ({ source: { format: 'fold', text }, link, current: () => true, ...(held ? { held } : {}) }),
+      });
+      flows.push(flow);
+      await flow.open({ kind: 'project-cp' });
+      expect(await settled(flow)).toMatchObject({ phase: 'done', origin: 'project_cp' });
+      const [jump] = source.read().held!.document.steps;
+      if (jump?.op?.kind !== 'cp-jump') throw new Error('an import lands a cp-jump');
+      const scene = await session.withCursor((engine, state) => engine.scene(state));
+      if (scene.status !== 'answered') throw new Error('the step has a picture');
+      return { source, session, op: jump.op, scene: scene.value, fingerprint: selectFoldCursorNode(session.store.getState()).fingerprint };
+    };
+
+    const middle = await importStrip();
+    expect(middle.op).not.toHaveProperty('heldAt');
+    // Inside face 8 of Edit's fold of the strip, (−40, 40) on its paper
+    // (−100..100 across, −160..160 down): across the paper from face 9, which
+    // holds the middle (`tests/fixtures`' evidence, hold-still-face).
+    const held = foldHeldOnPaper({ x: -40, y: 40 }, { minX: -100, minY: -160, maxX: 100, maxY: 160 })!;
+    const picked = await importStrip(held);
+    const heldAt = picked.op.heldAt;
+    if (!heldAt) throw new Error('the step keeps the spot it held');
+    expect(holdsStill(picked.scene, heldAt)).toBe(true);
+    expect(holdsStill(middle.scene, heldAt)).toBe(false);
+    // The paper shows its other side: another state.
+    expect(picked.fingerprint).not.toBe(middle.fingerprint);
+
+    // Saved and opened again, the step replays holding the same face.
+    const written = JSON.parse(JSON.stringify(writeFoldSequence(picked.source.read().held!))) as {
+      steps: { op: Record<string, unknown> }[];
+    };
+    expect(written.steps[0]!.op.heldAt).toEqual(heldAt);
+    picked.source.set({ held: readFoldSequence(written)!, loadId: 2 });
+    await settle(20);
+    expect(selectFoldCursorNode(picked.session.store.getState())).toMatchObject({ status: 'ok', fingerprint: picked.fingerprint });
+
+    // The same step from before held faces, no `heldAt`, replays as it always did: the middle held.
+    delete written.steps[0]!.op.heldAt;
+    picked.source.set({ held: readFoldSequence(written)!, loadId: 3 });
+    await settle(20);
+    expect(selectFoldCursorNode(picked.session.store.getState()).fingerprint).toBe(middle.fingerprint);
   });
 
   it('says why a pattern that does not fold flat was refused', async () => {

@@ -56,10 +56,26 @@ export type FoldImportSource = { format: FoldImportFormat; sample?: boolean } & 
  * - `after`: after the state this handle names, which must fit the pattern's
  *   sheet and still be held when an order is picked. The view is kept and the
  *   root continues.
+ *
+ * Either may carry `held`, a spot picked in Edit ({@link FoldHeldOnPaper}).
+ * Where the pattern lands on the flat sheet — an empty sequence, or after
+ * the state of its sheet — the face under it holds still, and the step keeps
+ * it (`FoldCpJumpOp.heldAt`); after a step the engine does not use it.
  */
 export type FoldImportTarget =
-  | { kind: 'empty'; startSide?: 'front' | 'back' }
-  | { kind: 'after'; state: number };
+  | { kind: 'empty'; startSide?: 'front' | 'back'; held?: FoldHeldOnPaper }
+  | { kind: 'after'; state: number; held?: FoldHeldOnPaper };
+
+/**
+ * A spot picked on a crease pattern, as an import names it
+ * (`implementation-plans/hold-still-face.md`, build decision 12): where it
+ * lies on the pattern's paper as fractions of the bounding box of its border
+ * — x from its least x, y from its least y, in the pattern's own coordinates
+ * (y down, as Edit draws it). Fractions, not coordinates: the CP kernel's
+ * FOLD reader moves and scales a pattern into its own frame as the engine
+ * reads it, and the box moves and scales with it.
+ */
+export type FoldHeldOnPaper = readonly [number, number];
 
 /**
  * What the completion may spend: orders listed per independent component (at
