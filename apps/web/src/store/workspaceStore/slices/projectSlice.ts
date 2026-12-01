@@ -173,6 +173,9 @@ import {
   linkFoldedFigureSpreads,
 } from '../../../cp-workspace/folded/foldedFigureSpreads';
 import { noteFoldedFigureIds } from '../../../cp-workspace/folded/foldedFigureIds';
+import { linkHeldSpots } from '../../../cp-workspace/held/heldFacesFile';
+import { reanchoredHeldSpots, type HeldSpotEntry } from '../../../cp-workspace/held/heldSpots';
+import { ensureCpSheetIndex } from '../../../cp-workspace/sheets/cpSheetIndex';
 import { discardCpDocumentState } from '../cpDocumentState';
 import { cpHistoryDocumentOf, withCpHistoryEntry } from '../cpHistory';
 import {
@@ -364,7 +367,8 @@ function cpHistoryEntry(
   annotations: CanvasAnnotation[],
   foldedFigures: OristudioCpFoldedFigureEntry[],
   activeFoldedFigureId: string | null,
-  inlineSimulations: InlineSimulation[]
+  inlineSimulations: InlineSimulation[],
+  heldSpots: readonly HeldSpotEntry[]
 ): OristudioCpHistoryEntry {
   // As they were before any press still running: never a figure that waits on a
   // fold an undo will have taken from it (`foldedFiguresAtRest.ts`).
@@ -385,6 +389,9 @@ function cpHistoryEntry(
     // crease edit was made alongside, with the provenance that decides whether
     // they read as out of date.
     inlineSimulations,
+    // And the sheets' held spots, so each entry says what they were, as an
+    // overlay entry does (`pushOverlayHistoryEntry`).
+    heldSpots,
     label,
     timestamp: nowIso(),
   };
@@ -943,7 +950,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
                 get().oristudioCpAnnotations,
                 get().oristudioCpFoldedFigures,
                 get().oristudioCpActiveFoldedFigureId,
-                get().oristudioCpInlineSimulations
+                get().oristudioCpInlineSimulations,
+                get().oristudioCpHeldSpots
               )
             )
           : get().oristudioCpHistoryPast,
@@ -1010,7 +1018,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
           get().oristudioCpAnnotations,
           get().oristudioCpFoldedFigures,
           get().oristudioCpActiveFoldedFigureId,
-          get().oristudioCpInlineSimulations
+          get().oristudioCpInlineSimulations,
+          get().oristudioCpHeldSpots
         ),
         selectedLines: change.before,
       }),
@@ -1381,7 +1390,11 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       nativeDocument.extensions,
       nativeDocument.viewState.foldedFigures ?? []
     );
-    const linked = linkFoldedFigureSpreads(layerOrders.extensions, layerOrders.figures);
+    const spreads = linkFoldedFigureSpreads(layerOrders.extensions, layerOrders.figures);
+    // And the sheets' held spots, into the store, where history reaches them
+    // (`heldFacesFile.ts`); the bag keeps the rest, written back as it came.
+    const held = linkHeldSpots(spreads.extensions);
+    const linked = { figures: spreads.figures, extensions: held.extensions };
     return {
     // Overridden field-by-field below; spread for the fold side table,
     // which hydration only refills for the incoming windows.
@@ -1402,6 +1415,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     oristudioCpInlineSimulations: nativeDocument.creasePattern.inlineSimulations,
     oristudioCpFocusedInlineSimulationId: null,
     oristudioCpDocumentExtensions: linked.extensions,
+    oristudioCpHeldSpots: held.heldSpots,
     oristudioCpCamvResult: camvResult,
     oristudioCpOperationDescriptors: documentState.operationDescriptors,
     oristudioCpError: null,
@@ -2072,10 +2086,25 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       unknownDesigns: get().nativeUnknownDesigns,
       fileExtensions: get().nativeProjectExtensions,
       extensions: get().oristudioCpDocumentExtensions,
+      heldSpots: await heldSpotsForSave(documentState),
       ...projectDocumentFileValues(get()),
       workspaceViewState: projectDocumentViewState(get()),
       appVersion: APP_VERSION,
     };
+  };
+
+  /**
+   * The sheets' held spots as the save writes them: each keyed again to its
+   * sheet as it is now (`reanchoredHeldSpots`), so a sheet edited in place
+   * and then moved is found again after the reload. The file's alone: the
+   * session keeps its own, and an unresolved spot or a newer build's goes as
+   * it came. With no spot there is nothing to ask the kernel for.
+   */
+  const heldSpotsForSave = async (documentState: OristudioCpDocumentState): Promise<readonly HeldSpotEntry[]> => {
+    const live = get().oristudioCpHeldSpots;
+    if (live.length === 0) return live;
+    const index = await ensureCpSheetIndex(documentState.document);
+    return index ? reanchoredHeldSpots(documentState.document, index, live) : live;
   };
 
   // Superset-feature guard: warn before an Oriedita-compatible export drops data
@@ -2760,7 +2789,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
                     get().oristudioCpAnnotations,
                     get().oristudioCpFoldedFigures,
                     get().oristudioCpActiveFoldedFigureId,
-                    get().oristudioCpInlineSimulations
+                    get().oristudioCpInlineSimulations,
+                    get().oristudioCpHeldSpots
                   )
                 )
               : get().oristudioCpHistoryPast
@@ -2914,7 +2944,8 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
               get().oristudioCpAnnotations,
               get().oristudioCpFoldedFigures,
               get().oristudioCpActiveFoldedFigureId,
-              get().oristudioCpInlineSimulations
+              get().oristudioCpInlineSimulations,
+              get().oristudioCpHeldSpots
             )
           ),
           oristudioCpHistoryFuture: [],

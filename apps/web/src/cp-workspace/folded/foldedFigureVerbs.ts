@@ -7,8 +7,9 @@ import type {
 import { toast } from 'sonner';
 import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, track, trackSpatialSpreadChanged } from '../../analytics';
 import { layerOrderOffline, layerOrderReloadAction } from '../../layer-order/engine/layerOrderLoadFailure';
+import type { Point } from '../../lib/geometry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import type { OristudioCpFigureSolutionStep } from '../../store/workspaceStore/types';
+import type { OristudioCpFigureSolutionStep, OristudioCpHoldOutcome } from '../../store/workspaceStore/types';
 import type { FoldedFigureCamera } from './folded3dCamera';
 import { foldedFigureCapabilities } from './foldedFigureCapabilities';
 import { foldedFigureGesture } from './foldedFigureGesture';
@@ -37,16 +38,12 @@ import { clampSpatialSpreadAmount } from './spatialSpreadSettings';
  */
 
 /**
- * The face folding holds fixed. Oriedita lets this be chosen and the kernel still
- * takes it per fold, but the product does not offer the choice: the picker was the
- * only thing that ever set it, so every fold was already from face 1.
- */
-const FOLD_STARTING_FACE_ID = 1;
-
-/**
  * Fold these creases into a new figure, as one entry: the viewport bar, `G` and
  * the selection toolbar all fold through here. A fold that is refused, fails or
- * is stopped leaves the figures as it found them, so it records nothing.
+ * is stopped leaves the figures as it found them, so it records nothing. It
+ * holds still the face under its sheet's picked spot, or under the middle of
+ * the paper it folds (`implementation-plans/hold-still-face.md`, decision 8),
+ * which the store resolves.
  */
 export function foldCreases(
   lineIds: readonly number[],
@@ -55,11 +52,38 @@ export function foldCreases(
   return foldedFigureGesture.run(
     'verb',
     t('panels:creasePattern.foldModelAction', 'Fold model'),
-    () =>
-      useWorkspaceStore.getState().foldOristudioCpDocument({
-        startingFaceId: FOLD_STARTING_FACE_ID,
-        lineIds: [...lineIds],
-      })
+    () => useWorkspaceStore.getState().foldOristudioCpDocument({ lineIds: [...lineIds] })
+  );
+}
+
+/**
+ * Hold flat figure `id`'s sheet still by the face under `spot` (Edit's Pick:
+ * the Held face row, the canvas pick, the menu), as one entry, "Hold face
+ * still": the sheet's spot and every figure it holds again, the figure picked
+ * on with its pose started over (`holdOristudioCpSheetFace`). A pick that
+ * changes nothing records nothing. Answers how it ended; undefined when the
+ * folded layer is busy with another gesture.
+ */
+export function holdFoldedFigureFaceAsEntry(
+  id: string,
+  spot: Point,
+  t: TFunction
+): Promise<OristudioCpHoldOutcome | undefined> {
+  return foldedFigureGesture.run('verb', t('panels:creasePattern.holdFaceAction', 'Hold face still'), () =>
+    useWorkspaceStore.getState().holdOristudioCpSheetFace(id, spot, { via: 'edit_pick' })
+  );
+}
+
+/**
+ * Put flat figure `id`'s sheet back to holding the middle of its paper (the
+ * Held face row's reset), as one entry, "Hold the middle of the paper"
+ * (`releaseOristudioCpSheetFace`).
+ */
+export function releaseFoldedFigureFaceAsEntry(id: string, t: TFunction): Promise<OristudioCpHoldOutcome | undefined> {
+  return foldedFigureGesture.run(
+    'verb',
+    t('panels:creasePattern.holdMiddleAction', 'Hold the middle of the paper'),
+    () => useWorkspaceStore.getState().releaseOristudioCpSheetFace(id, { via: 'edit_reset' })
   );
 }
 
