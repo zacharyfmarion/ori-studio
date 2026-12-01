@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { viewRotationFor } from '@treemaker/origami-simulator';
 import {
+  SIMULATOR_ORBIT_SENSITIVITY,
+  clampTurntablePitch,
   normalizeAngle,
   nextSimulatorOrbitView,
+  nextTurntableOrbitView,
   withRollAbsorbed,
+  type OrbitTurntable,
   type SimulatorOrbitDrag,
   type SimulatorOrbitView,
 } from './simulatorOrbit';
@@ -35,6 +39,32 @@ describe('simulator orbit controls', () => {
     expect(farOrbit.pitch).toBeGreaterThanOrEqual(-Math.PI);
     expect(farOrbit.pitch).toBeLessThan(Math.PI);
     expect(normalizeAngle(Math.PI * 3)).toBeCloseTo(-Math.PI);
+  });
+});
+
+describe('turntable orbit', () => {
+  const table: OrbitTurntable = { minPitch: -Math.PI, maxPitch: 0 };
+  const view: SimulatorOrbitView = { yaw: 1, pitch: -0.4, zoom: 1.5, roll: 0 };
+  const drag: SimulatorOrbitDrag = { x: 100, y: 100, yaw: view.yaw, pitch: view.pitch, roll: 0 };
+
+  it('turns yaw and pitch as the free orbit does, by the same sensitivity, inside the bounds', () => {
+    const point = { x: 140, y: 120 };
+    const free = nextSimulatorOrbitView(view, drag, point);
+    const table1 = nextTurntableOrbitView(view, drag, point, table);
+    expect(table1.yaw).toBe(free.yaw);
+    expect(table1.pitch).toBeCloseTo(view.pitch + 20 * SIMULATOR_ORBIT_SENSITIVITY, 12);
+    expect(table1.zoom).toBe(view.zoom);
+  });
+
+  it('holds pitch at the bounds instead of wrapping over a pole, and keeps the roll it had', () => {
+    expect(nextTurntableOrbitView(view, drag, { x: 100, y: 200 }, table).pitch).toBe(0);
+    expect(nextTurntableOrbitView(view, drag, { x: 100, y: 500 }, table).pitch).toBe(0);
+    expect(nextTurntableOrbitView(view, drag, { x: 100, y: -900 }, table).pitch).toBe(-Math.PI);
+    // The free orbit carries on past them.
+    expect(nextSimulatorOrbitView(view, drag, { x: 100, y: 200 }).pitch).toBeCloseTo(0.6, 12);
+    expect(nextTurntableOrbitView(view, drag, { x: 900, y: 900 }, table).roll).toBe(0);
+    expect(clampTurntablePitch(-4, table)).toBe(-Math.PI);
+    expect(clampTurntablePitch(-1, table)).toBe(-1);
   });
 });
 

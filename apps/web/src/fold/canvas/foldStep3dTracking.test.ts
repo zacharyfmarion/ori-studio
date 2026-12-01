@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { foldStep3dDetails, isTablePlane } from './foldStep3dTracking';
+import { foldStep3dDetails } from './foldStep3dTracking';
+import { isTablePlane } from './placed/foldTablePlane';
 
 /** A plane through height `z`, its up tilted `tilt` radians from +z about the x axis. */
 const plane = (tilt: number, z = 0) => ({ origin: [0.5, 0.5, z] as [number, number, number], up: [0, -Math.sin(tilt), Math.cos(tilt)] as [number, number, number] });

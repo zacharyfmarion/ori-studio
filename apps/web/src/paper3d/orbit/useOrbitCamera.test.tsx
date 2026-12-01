@@ -5,6 +5,7 @@ import {
   SIMULATOR_MAX_ZOOM,
   SIMULATOR_ORBIT_SENSITIVITY,
   simulatorViewLookingFrom,
+  type OrbitTurntable,
   type SimulatorOrbitView,
   type SimulatorViewDirection,
 } from './simulatorOrbit';
@@ -369,6 +370,109 @@ describe('useOrbitCamera input policy', () => {
   });
 });
 
+/**
+ * A turntable (Fold's pane): pitch held between its bounds, never over a pole,
+ * and nothing rolls — however many drags, from the surface or the cube.
+ */
+describe('useOrbitCamera turntable', () => {
+  const TABLE: OrbitTurntable = { minPitch: -Math.PI, maxPitch: 0 };
+  const LEANING: SimulatorOrbitView = { yaw: 0.5, pitch: -0.7, zoom: 1, roll: 0 };
+
+  it('turns yaw as freely as any surface, holds pitch at its bounds, and gains no roll from a long run of drags', () => {
+    const { camera } = renderCamera({ initialView: LEANING, turntable: TABLE });
+    // Up past the top, down past the bottom, and round and round, in every direction.
+    const strokes = [
+      [0, -400],
+      [300, 0],
+      [0, 900],
+      [-250, -150],
+      [700, 300],
+      [-40, -600],
+      [123, 77],
+      [0, 2000],
+      [-900, -2000],
+    ];
+    let x = 100;
+    let y = 100;
+    for (const [dx, dy] of strokes) {
+      act(() => {
+        camera().pointer.down(pointer({ clientX: x, clientY: y }));
+        for (let step = 1; step <= 8; step += 1) camera().pointer.move(pointer({ clientX: x + (dx! * step) / 8, clientY: y + (dy! * step) / 8 }));
+        camera().pointer.up(pointer({ clientX: x + dx!, clientY: y + dy! }));
+      });
+      x += dx!;
+      y += dy!;
+      for (const [view] of onView.mock.calls) {
+        expect(view.roll).toBe(0);
+        expect(view.pitch).toBeGreaterThanOrEqual(TABLE.minPitch);
+        expect(view.pitch).toBeLessThanOrEqual(TABLE.maxPitch);
+      }
+    }
+    // The last stroke left the eye at the bottom bound. Dragged on past it, the pitch holds there,
+    // and comes off it as soon as the pointer comes back past where it pressed.
+    act(() => {
+      camera().pointer.down(pointer({ clientX: 0, clientY: 0 }));
+      camera().pointer.move(pointer({ clientX: 0, clientY: -1000 }));
+    });
+    expect(lastView().pitch).toBe(TABLE.minPitch);
+    act(() => camera().pointer.move(pointer({ clientX: 0, clientY: 10 })));
+    expect(lastView().pitch).toBeCloseTo(TABLE.minPitch + 10 * S, 12);
+  });
+
+  it('orbits on a press the policy calls a roll, and gives the cube no ring', () => {
+    const { camera } = renderCamera({ initialView: LEANING, turntable: TABLE });
+    act(() => {
+      camera().pointer.down(pointer({ shiftKey: true }));
+      camera().pointer.move(pointer({ clientX: 190 }));
+    });
+    expect(lastView().roll).toBe(0);
+    expect(lastView().yaw).toBeCloseTo(LEANING.yaw - 90 * S, 12);
+    expect(camera().cube.onRoll).toBeUndefined();
+    // The simulator's camera keeps its ring.
+    const { camera: free } = renderCamera();
+    expect(free().cube.onRoll).toBeTypeOf('function');
+  });
+
+  it('turns from one pole to the other the direct way, down past the horizon rather than over the top', () => {
+    const frames: FrameRequestCallback[] = [];
+    let clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => frames.push(frame));
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {
+      frames.length = 0;
+    });
+    const { camera } = renderCamera({ initialView: { yaw: 0, pitch: -Math.PI, zoom: 1, roll: 0 }, turntable: TABLE });
+    act(() => camera().lookFrom(TOP));
+    const seen: number[] = [];
+    for (let i = 0; i < 60 && frames.length > 0; i += 1) {
+      const pending = frames.splice(0);
+      clock += 16;
+      act(() => pending.forEach((frame) => frame(clock)));
+      seen.push(lastView().pitch);
+    }
+    expect(lastView().pitch).toBeCloseTo(0, 12);
+    for (const pitch of seen) {
+      expect(pitch).toBeGreaterThanOrEqual(TABLE.minPitch);
+      expect(pitch).toBeLessThanOrEqual(TABLE.maxPitch);
+    }
+    expect(seen.some((pitch) => Math.abs(pitch + Math.PI / 2) < 0.4)).toBe(true);
+  });
+
+  it('holds a view it is turned to inside its bounds', () => {
+    const { camera } = renderCamera({ initialView: LEANING, turntable: TABLE });
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }),
+    });
+    try {
+      act(() => camera().turnTo({ yaw: 0.2, pitch: 0.6, zoom: 1, roll: 0 }));
+      expect(lastView().pitch).toBe(0);
+    } finally {
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    }
+  });
+});
+
 describe('useOrbitCamera reset and setting the view', () => {
   it('goes back to the opening view, angles and orientation', () => {
     const { camera } = renderCamera();
@@ -378,7 +482,7 @@ describe('useOrbitCamera reset and setting the view', () => {
       camera().pointer.up(pointer({ clientX: 180, clientY: 150 }));
       camera().zoomBy(2);
       camera().setUpright();
-      camera().cube.onRoll(0.5);
+      camera().cube.onRoll!(0.5);
     });
     expect(camera().view().orient).toBeDefined();
 
@@ -458,7 +562,7 @@ describe('useOrbitCamera view cube', () => {
 
   it('stands the picture back up on a pick', () => {
     const { camera } = renderCamera();
-    act(() => camera().cube.onRoll(0.9));
+    act(() => camera().cube.onRoll!(0.9));
     expect(lastView().roll).toBe(0.9);
 
     act(() => camera().lookFrom([0, 0, -1]));

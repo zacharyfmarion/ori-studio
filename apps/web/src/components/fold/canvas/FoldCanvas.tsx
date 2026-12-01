@@ -245,7 +245,6 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const placedSpread = importChoice || resolvingOrder ? shownSpread : posed.anchor || showsAnother ? null : reveal.shown;
   const placed = useFoldPlacedPane({
     view: posed.view,
-    anchor: posed.anchor,
     sequenceId: cameraSequence,
     style,
     flatScene: paint.folded.scene,

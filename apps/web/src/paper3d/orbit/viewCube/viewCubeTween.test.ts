@@ -59,4 +59,17 @@ describe('the view cube snap', () => {
     const target = { ...simulatorViewLookingFrom(OPENING, [1, 0, 0]), zoom: 3 };
     expect(viewCubeSnapAt(OPENING, target, 0.4).zoom).toBe(3);
   });
+
+  it('turns a turntable’s pitch the direct way, never over a pole, and leaves the free camera’s as it was', () => {
+    // From the cube's Bottom to its Top: half a turn either way, a tie the short way settles past −π.
+    const bottom: SimulatorOrbitView = { yaw: 0, pitch: -Math.PI, zoom: 1 };
+    const top: SimulatorOrbitView = { yaw: 0, pitch: 0, zoom: 1 };
+    expect(viewCubeSnapAt(bottom, top, 0.5, { turntable: true }).pitch).toBeCloseTo(-Math.PI / 2, 12);
+    expect(viewCubeSnapAt(bottom, top, 0.5).pitch).toBeCloseTo(-1.5 * Math.PI, 12);
+    // Yaw and roll still take the short way round on a turntable.
+    const from: SimulatorOrbitView = { yaw: 3.0, pitch: -1, zoom: 1 };
+    const to: SimulatorOrbitView = { yaw: -3.0, pitch: -0.2, zoom: 1 };
+    expect(Math.abs(viewCubeSnapAt(from, to, 0.5, { turntable: true }).yaw)).toBeGreaterThan(3.0);
+    expect(viewCubeSnapAt(from, to, 1, { turntable: true })).toBe(to);
+  });
 });

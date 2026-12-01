@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   beginOrbitGesture,
   endOrbitGesture,
@@ -6,10 +6,13 @@ import {
 } from '../../simulator/simulatorPerfProbe';
 import {
   clampSimulatorZoom,
+  clampTurntablePitch,
   nextSimulatorOrbitView,
   nextSimulatorRollView,
+  nextTurntableOrbitView,
   setUprightView,
   simulatorViewLookingFrom,
+  type OrbitTurntable,
   type SimulatorOrbitDrag,
   type SimulatorOrbitGesture,
   type SimulatorOrbitMode,
@@ -100,6 +103,14 @@ export interface OrbitCameraOptions {
   input: OrbitInputPolicy;
   /** Which surface this is, in the `sim-perf` orbit log. Debug-only, not localized. */
   perfSurface: string;
+  /**
+   * Turn as a turntable (`OrbitTurntable`): a drag's pitch stops at these
+   * bounds instead of carrying over a pole, a turn's pitch takes the direct
+   * way between two views inside them, and nothing rolls — a press the
+   * policy calls a roll orbits, and the cube offers no ring. Omitted, the
+   * camera turns freely, as the simulator's always has. Read once, at mount.
+   */
+  turntable?: OrbitTurntable;
 }
 
 /**
@@ -137,10 +148,14 @@ export interface OrbitPointerInput {
   doubleClick: () => boolean;
 }
 
-/** What `<SimulatorViewCube>` needs from the camera; spread it on, and add a placement. */
+/**
+ * What `<SimulatorViewCube>` needs from the camera; spread it on, and add a
+ * placement. A turntable's has no `onRoll`, so its cube has no ring.
+ */
 export type OrbitViewCubeBinding = Required<
-  Pick<SimulatorViewCubeProps, 'ref' | 'interactive' | 'onSnap' | 'onRoll' | 'orbit'>
->;
+  Pick<SimulatorViewCubeProps, 'ref' | 'interactive' | 'onSnap' | 'orbit'>
+> &
+  Pick<SimulatorViewCubeProps, 'onRoll'>;
 
 export interface OrbitCamera {
   /** The camera now. Read it to draw; it is not React state. */
@@ -161,7 +176,8 @@ export interface OrbitCamera {
    * The roll goes with it. A named viewpoint should be one view rather than a
    * family of them, and a Top that came back at whatever angle the last roll
    * left would give the cube no way home: the ring can only be reached square
-   * on to a face, so a view rolled from a corner would otherwise be stuck.
+   * on to a face, so a view rolled from a corner would otherwise be stuck. On a
+   * turntable the pitch is held in its bounds.
    */
   lookFrom: (direction: SimulatorViewDirection) => void;
   /**
@@ -214,6 +230,9 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
   useLayoutEffect(() => {
     optionsRef.current = options;
   });
+  // Read once: whether the cube has a ring is the camera's kind, not a setting that changes under a drag.
+  const [turntable] = useState<OrbitTurntable | null>(() => options.turntable ?? null);
+  const snapOptions = useMemo(() => ({ turntable: turntable !== null }), [turntable]);
   // Captured once. `reset` reads it too, so "reset" means the view this surface
   // was given rather than a view nobody chose.
   const openingViewRef = useRef<SimulatorOrbitView>({ ...options.initialView });
@@ -266,24 +285,24 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
   const turnTo = useCallback(
     (target: SimulatorOrbitView) => {
       const from = viewRef.current;
-      const to = { ...target };
+      const to = turntable ? { ...target, pitch: clampTurntablePitch(target.pitch, turntable) } : { ...target };
       const reducedMotion =
         typeof window !== 'undefined' &&
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      apply(reducedMotion ? to : viewCubeSnapAt(from, to, 0));
+      apply(reducedMotion ? to : viewCubeSnapAt(from, to, 0, snapOptions));
       if (reducedMotion) return;
 
       const duration = viewCubeSnapDurationMs(from, to);
       const started = performance.now();
       const step = (now: number) => {
         const progress = (now - started) / duration;
-        viewRef.current = viewCubeSnapAt(from, to, progress);
+        viewRef.current = viewCubeSnapAt(from, to, progress, snapOptions);
         publish();
         turnRef.current = progress >= 1 ? null : requestAnimationFrame(step);
       };
       turnRef.current = requestAnimationFrame(step);
     },
-    [apply, publish]
+    [apply, publish, turntable, snapOptions]
   );
 
   const lookFrom = useCallback(
@@ -345,7 +364,8 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
         // A drag is the unit the orbit readout reports on; see
         // `beginOrbitGesture`.
         beginOrbitGesture(optionsRef.current.perfSurface);
-        modeRef.current = mode;
+        // A turntable never rolls: a press called a roll turns it as any other does.
+        modeRef.current = turntable ? 'orbit' : mode;
         originRef.current = {
           x: point.x,
           y: point.y,
@@ -364,7 +384,9 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
         apply(
           modeRef.current === 'roll'
             ? nextSimulatorRollView(viewRef.current, origin, point)
-            : nextSimulatorOrbitView(viewRef.current, origin, point)
+            : turntable
+              ? nextTurntableOrbitView(viewRef.current, origin, point, turntable)
+              : nextSimulatorOrbitView(viewRef.current, origin, point)
         );
       },
       end: () => {
@@ -375,7 +397,7 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
         endOrbitGesture();
       },
     }),
-    [apply, cancelTurn]
+    [apply, cancelTurn, turntable]
   );
 
   const pointer = useMemo<OrbitPointerInput>(
@@ -454,8 +476,11 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
   }, []);
 
   const cube = useMemo<OrbitViewCubeBinding>(
-    () => ({ ref: attachCube, interactive, onSnap: lookFrom, onRoll: setRoll, orbit: gesture }),
-    [attachCube, interactive, lookFrom, setRoll, gesture]
+    () =>
+      turntable
+        ? { ref: attachCube, interactive, onSnap: lookFrom, orbit: gesture }
+        : { ref: attachCube, interactive, onSnap: lookFrom, onRoll: setRoll, orbit: gesture },
+    [attachCube, interactive, lookFrom, setRoll, gesture, turntable]
   );
 
   return useMemo(

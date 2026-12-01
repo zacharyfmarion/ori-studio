@@ -42,7 +42,8 @@ let orbit: { [K in keyof SimulatorOrbitGesture]: Mock<SimulatorOrbitGesture[K]> 
 let handle: SimulatorViewCubeHandle | null = null;
 let litCell: HTMLElement | null = null;
 
-function render(interactive = true) {
+/** The cube on a camera that rolls, or (`rolls` false) a turntable's, which has no roll handler. */
+function render(interactive = true, rolls = true) {
   act(() => {
     root?.render(
       <SimulatorViewCube
@@ -52,7 +53,7 @@ function render(interactive = true) {
         placement="bottom-left"
         interactive={interactive}
         onSnap={onSnap}
-        onRoll={onRoll}
+        {...(rolls ? { onRoll } : {})}
         orbit={orbit}
       />
     );
@@ -507,6 +508,22 @@ describe('SimulatorViewCube', () => {
     });
 
     expect(orbit.begin).toHaveBeenCalledWith({ x: 100, y: 100 }, 'roll');
+  });
+
+  it('offers no ring on a camera that does not roll, and turns the cube on Shift as on any drag', () => {
+    render(true, false);
+    expect(host?.querySelector('[data-view-cube-ring]')).toBeNull();
+    expect(host?.querySelector('[role="slider"]')).toBeNull();
+    // Turned square on to a face, where a ring would be offered, there is still none.
+    act(() => handle?.setView(simulatorViewLookingFrom(OPENING, [0, 1, 0])));
+    expect(host?.querySelector('[data-view-cube-ring]')).toBeNull();
+
+    act(() => {
+      faceButton('Front').dispatchEvent(
+        new PointerEvent('pointerdown', { pointerId: 4, clientX: 100, clientY: 100, shiftKey: true, bubbles: true })
+      );
+    });
+    expect(orbit.begin).toHaveBeenCalledWith({ x: 100, y: 100 }, 'orbit');
   });
 
   it('keeps a trackpad pinch off the page', () => {
