@@ -18,6 +18,7 @@ import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { POSE_REST_LENGTH_TOLERANCE } from '../src/pull.js';
 import { FIXTURES } from './fixtures.js';
+import { findNonFiniteNumbers } from './gpuAcceptance.js';
 
 const HARNESS_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'gpuParityHarness');
 const TIER_C = 1e-3;
@@ -277,6 +278,14 @@ describe('GPU solver parity', () => {
           }
           expect(row.sidesKept, `${label} a crease changed side`).toBe(true);
         }
+      }
+      for (const [label, result] of Object.entries({
+        parity: rows,
+        render: renderRows,
+        pull: pullRows,
+        shape: shapeRows,
+      })) {
+        expect(findNonFiniteNumbers(result, label), label + ' returned non-finite metrics').toEqual([]);
       }
       expect(pageErrors, 'browser page errors').toEqual([]);
     } finally {

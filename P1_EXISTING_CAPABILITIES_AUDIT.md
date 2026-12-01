@@ -31,7 +31,7 @@
 | 单折痕补全 | 已实现且通过 | crates/oristudio-cp/src/solve_fold_angles.rs 及 crates/oristudio-cp/tests 中相应求解测试由 P0 cp 覆盖。 |
 | 三折角解析解与数值补充 | 已实现且通过 | solve_fold_angles.rs 保持解析候选与数值补充阶段分离，求解测试由 P0 cp 覆盖；没有重写为全局网络求解。 |
 | 奇异与连续解族 | 部分实现 | 当前能报告部分不确定/奇异情形，但 rank、零空间维数和连续族的数学判定及其独立数值验证仍需完善；不得把候选数量当作秩的替代。 |
-| 多分支结果与分支切换 | 已实现但有缺陷 | apps/web/src/cp-workspace/foldAngleSolve/useVertexSolve.ts 原有候选切换和预览；step 后新 preview 未返回时，旧 solved.segments 会与新 candidate index 共存，Apply 可错配提交。本轮加入 lineIds/index 身份 key、隐藏错配预览并拒绝错配 apply，新增 useVertexSolve.test.tsx 的 deferred-promise 回归；结果以 focused/web 日志为准。 |
+| 多分支结果与分支切换 | 部分实现 | 本轮在 useVertexSolve.ts 以 lineIds/index 标识候选并记录 documentVersion；SolvedPreview 还记录 operationId/requestId。begin、cancel、文档变化和单次 preview 均参与异步有效性判断，step 同步失效并清空旧 preview；apply 在首次 execute 前无 await 地核对候选、文档和请求有效性。useVertexSolve.test.tsx 的 7 项回归覆盖 deferred step、乱序 begin、pending begin 后 cancel、文档变化、step 后 null，以及同批次 step/begin 后旧 apply；同批次两项在修复前实际失败、修复后通过。foldAngleSolve 3 文件 25 tests 与 web 全套通过。该结论只覆盖上述局部交互，不证明连续解族、传播或全局求解完成。 |
 | 孤立解、连续族与混合结果 UI | 部分实现 | 当前候选下拉框能表达离散分支，但不能证明 rank、零空间维数或连续族已穷举；mixed isolated/family UI 与独立数值分类验证列入 P1-B。 |
 | 方向 hint 与量化约束 | 部分实现 | 现有离散候选不等于方向 hint 已被求解器消费。M/V、方向 hint 和折角量化的约束顺序及假拒绝回归仍待实现。 |
 | 求解历史与取消 | 部分实现 | begin、step、apply、cancel 已有交互路径，但专门的原子 undo/redo 操作序列回归不足；后续复用项目历史机制，不另建旁路历史。 |
@@ -50,13 +50,13 @@
 
 | 功能 | 状态 | 代码、测试与结论 |
 | --- | --- | --- |
-| ReferenceSolver 与 WebglSolver | 已实现但有缺陷 | packages/origami-simulator 保留参考与 WebGL 求解器；P0 simulator 为 441 passed、3 failed、1 skipped，bird-base、high-valence、degenerate-zero-area 的 golden 残差仍红，不重写求解器或改写 golden 消除失败。 |
+| ReferenceSolver 与 WebglSolver | 已实现但有缺陷 | packages/origami-simulator 保留参考与 WebGL 求解器；本轮 simulator 为 454 passed、3 failed、1 skipped，新增 gpuAcceptance 13 项通过，但 bird-base、high-valence、degenerate-zero-area 的 golden 残差仍红。真实 stability 另捕获 lamprey-segment 两组后端失稳不一致；不重写求解器或改写 golden 消除失败。 |
 | Euler/Verlet、pin、pull 与形状检查 | 部分实现 | CPU 测试和 harness 场景已存在，但真实 GPU 全场景没有形成通过证据；必须分别验证 integrator、pinned、pull 阶段和 shape，而非只检查部分成功行。 |
-| GPU parity/stability 验收门槛 | 已实现但有缺陷 | bench/gpuParity.bench.ts 与 gpuStability.bench.ts 原逻辑过滤 error 行、只要求部分成功，pageErrors 只打印。本轮改为按 fixture/integrator/pinned/steps 等精确 key 检查缺失、重复和错误，并让 pageErrors 失败；不延长原时限。 |
-| 长时稳定性与失稳分类 | 需要进一步研究 | 同步前后真实 GPU parity 均在 180000 ms 超时；需要以强化后的实际运行定位最后阶段，并区分 GPU nonfinite 与 CPU 共有的物理 strain 失稳。超时不得记为通过。 |
+| GPU parity/stability 验收门槛 | 部分实现 | 本轮保留既有精确 key、缺失/重复/error/pageErrors 门槛，并新增 bench/gpuAcceptance.ts：compareFinitePositions、findNonFiniteNumbers、findStabilityMismatches。harness 将 texture 非有限值纳入 nonfinite；parity 检查 parity/render/pull/shape 返回行；stability 按 fixture/integrator/timeStepScale/pinned/pulled 配对 webgl2/reference，拒绝任一端 nonfinite、单向 strain 及非双方 strain 时的 firstBadStep 不一致。tests/gpuAcceptance.test.ts 13 项通过；原 180000 ms 与 900000 ms 时限未改，真实 GPU 验收仍未通过。 |
+| 长时稳定性与失稳分类 | 需要进一步研究 | 本轮真实 parity 仍在 180000 ms 超时，Vitest 181.22 s，最后输出推进到 high-valence verlet released，未形成完整验收。stability 在 381.12 s 完成并失败：lamprey-segment euler/ts=0.5 仅 reference 在 7400 步报告 strain，verlet/ts=0.35 仅 webgl2 在 6000 步报告 strain。新对拍发挥了拒绝作用，但后端失稳原因仍待独立定位；双方均为 strain 时允许不同失稳步号，不把这种差异误报为门槛失败。 |
 
 ## 审查结论与阶段边界
 
-本轮可以交付“受控 P1 审查与最小修复”，不等于整个折纸计算系统验收通过。P0 的 golden、性能、typecheck 和真实 GPU 红色或未完成项必须原样保留；P1 修改需另跑 focused 与全套回归，不能用既有失败证明新修改安全。
+本轮可以交付“受控 P1 审查与最小修复”，不等于整个折纸计算系统验收通过。针对性 hook/GPU helper 测试、lint 与 web 全套已通过；simulator golden、4 GiB typecheck、真实 GPU parity/stability 仍为红色或未完成。性能测试本轮未再次失败，但不能据此宣称性能稳定；既有失败也不能反过来证明新修改安全。
 
 P1-A 至 P1-D 的未完成事项见 implementation-plans/origami-computation-alignment-v1-p1-followup.md。本阶段不进入 P2，不预先假定 Computed/Simulated 的坐标、单位、层序映射正确，也不进入 P3 Bar-and-Hinge。

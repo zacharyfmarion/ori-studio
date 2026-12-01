@@ -9,6 +9,7 @@ import { WebglSolver } from '../../src/webgl/webglSolver.js';
 import { cameraUniforms, centroid, boundingRadius } from '../../src/webgl/camera.js';
 import type { RenderSettings } from '../../src/webgl/meshRenderer.js';
 import { FIXTURES } from '../fixtures.js';
+import { compareFinitePositions } from '../gpuAcceptance.js';
 import { createSolverShape, type SolverShape } from '../../src/solverBackend.js';
 import { POSE_REST_LENGTH_TOLERANCE } from '../../src/pull.js';
 import type { FoldDocument } from '../../src/types.js';
@@ -92,17 +93,6 @@ interface ShapeCheckRow {
   error?: string;
 }
 
-function compare(a: Float32Array, b: Float32Array): { maxAbs: number; meanAbs: number } {
-  const n = Math.min(a.length, b.length);
-  let maxAbs = 0;
-  let total = 0;
-  for (let i = 0; i < n; i += 1) {
-    const delta = Math.abs(a[i]! - b[i]!);
-    if (delta > maxAbs) maxAbs = delta;
-    total += delta;
-  }
-  return { maxAbs, meanAbs: n ? total / n : 0 };
-}
 
 /**
  * Pinned rows fix nodes part-way through the fold, not on the flat sheet: a
@@ -188,7 +178,7 @@ window.runGpuParity = (foldPercent, stepCounts) => {
           gpu.readPositions(gpuPositions);
           gpu.dispose();
 
-          row = { ...row, ...compare(referencePositions, gpuPositions) };
+          row = { ...row, ...compareFinitePositions(referencePositions, gpuPositions) };
           if (mask && held) row.heldDrift = maxDriftOf(mask, held, gpuPositions);
         } catch (cause) {
           row = { ...row, error: cause instanceof Error ? cause.message : String(cause) };
@@ -276,7 +266,7 @@ window.runPullParity = (foldPercent) => {
           gpu.readPositions(now);
           const heldDrift = maxDriftOf(mask, held, now);
           const reference3 = referenceModel.positions.slice(0, vertexCount * 3);
-          rows.push({ ...base, phase, heldDrift, ...compare(reference3, now), ...(movedCreases ? { movedCreases } : {}) });
+          rows.push({ ...base, phase, heldDrift, ...compareFinitePositions(reference3, now), ...(movedCreases ? { movedCreases } : {}) });
         };
 
         both((solver) => solver.beginPull(grip));
@@ -619,6 +609,7 @@ window.runStabilitySweep = (fixtureNames, totalSteps, chunk, strainLimit, extraF
 
           // Pinpoint which texture first goes non-finite, which identifies the
           // pass that produced the NaN.
+          let nonFiniteTexture = false;
           if (backendId === 'webgl2' && row.firstBadTexture === undefined) {
             const internals = solver as unknown as {
               gl: { readTexture(n: string): Float32Array };
@@ -650,6 +641,7 @@ window.runStabilitySweep = (fixtureNames, totalSteps, chunk, strainLimit, extraF
               } catch { /* texture may not exist */ }
             }
             if (badList.length) {
+              nonFiniteTexture = true;
               row.firstBadTexture = badList.join('+');
               row.firstBadTextureStep = done;
               row.maxAbsPositionAtFailure = maxAbsPos;
@@ -662,7 +654,8 @@ window.runStabilitySweep = (fixtureNames, totalSteps, chunk, strainLimit, extraF
           const strain = diagnostics.maxNodalStrain ?? diagnostics.maxEdgeStrain ?? 0;
           if (Number.isFinite(strain) && strain > row.maxStrainSeen) row.maxStrainSeen = strain;
 
-          const nonFinite = !Number.isFinite(velocity) || !Number.isFinite(strain);
+          const nonFinite =
+            nonFiniteTexture || !Number.isFinite(velocity) || !Number.isFinite(strain);
           const exceeds = Number.isFinite(strain) && strain > strainLimit;
           if ((nonFinite || exceeds) && row.firstBadStep === null) {
             row.firstBadStep = done;
@@ -773,7 +766,7 @@ window.runShapeChecks = () => {
             const after = new Float32Array(vertexCount * 3);
             solver.step(400);
             solver.readPositions(after);
-            return compare(positions, after).maxAbs;
+            return compareFinitePositions(positions, after).maxAbs;
           };
           const kept = make(modelOf(), foldPercent);
           kept.writeShape(shape, true);

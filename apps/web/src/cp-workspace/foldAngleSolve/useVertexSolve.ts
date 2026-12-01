@@ -40,6 +40,10 @@ import {
 
 const OPERATION: OristudioCpOperationId = 'VertexSolveFoldAngles';
 
+function keyForReview(review: VertexSolveReview): string {
+  return `${review.lineIds.join(',')}:${review.index}`;
+}
+
 export interface UseVertexSolveOptions {
   preview: (
     operationId: OristudioCpOperationId,
@@ -94,6 +98,11 @@ export interface VertexSolveController {
 interface SolvedPreview {
   /** The line ids and candidate index this response belongs to. */
   key: string;
+  /** The document whose geometry produced this response. */
+  documentVersion: unknown;
+  /** The operation and preview request that produced this response. */
+  operationId: number;
+  requestId: number;
   /**
    * The three creases as they would become, **in the order they were picked** —
    * the kernel re-orders them out of its own fan order for exactly this, so
@@ -119,6 +128,17 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
   });
   /** The document the open review was solved against. */
   const documentAtReview = useRef<unknown>(null);
+  // A begin/cancel/document change invalidates the whole operation. A separate
+  // request counter orders previews within that operation (notably fast steps).
+  const operation = useRef(0);
+  const request = useRef(0);
+  useEffect(
+    () => () => {
+      operation.current += 1;
+      request.current += 1;
+    },
+    []
+  );
 
   const payloadFor = useCallback(
     (lineIds: readonly number[], index: number): OristudioCpCommandPayload =>
@@ -129,7 +149,14 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
   const begin = useCallback(
     async (lineIds: readonly number[]) => {
       if (lineIds.length < 3) return false;
+      const operationId = ++operation.current;
+      request.current += 1;
+      const documentVersion = latest.current.documentVersion;
+      documentAtReview.current = documentVersion;
+      setReview(null);
+      setSolved(null);
       const preview = await latest.current.preview(OPERATION, payloadFor(lineIds, 0));
+      if (operationId !== operation.current || documentVersion !== latest.current.documentVersion) return true;
       const outcome = outcomeForPreview(lineIds, preview);
       if (outcome.kind === 'none') {
         // A toast rather than the context panel's inline line.
@@ -142,15 +169,16 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
         // than not saying anything.
         const message = cpToolUnavailableMessage(latest.current.t, outcome.reason);
         if (message) toast.info(message);
+        documentAtReview.current = null;
         setReview(null);
         return true;
       }
       if (outcome.kind === 'apply') {
+        documentAtReview.current = null;
         setReview(null);
         await latest.current.execute(OPERATION, payloadFor(lineIds, 0));
         return true;
       }
-      documentAtReview.current = latest.current.documentVersion;
       setReview(outcome.review);
       return true;
     },
@@ -169,16 +197,22 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
   // reaches here.
   const { documentVersion } = options;
   useEffect(() => {
-    if (!review || documentVersion === documentAtReview.current) return;
+    if (documentVersion === documentAtReview.current) return;
+    // With neither a pending begin nor an open review there is nothing to
+    // invalidate (including on the initial mount).
+    if (!review && documentAtReview.current === null) return;
+    operation.current += 1;
+    request.current += 1;
+    documentAtReview.current = null;
     setReview(null);
+    setSolved(null);
   }, [documentVersion, review]);
 
   // Re-preview whenever the selected answer changes, so stepping shows the
   // creases that answer would produce. Guarded by a request id because the
   // previews are async and a fast step would otherwise let an older response
   // land last.
-  const request = useRef(0);
-  const key = review ? `${review.lineIds.join(',')}:${review.index}` : null;
+  const key = review ? keyForReview(review) : null;
   useEffect(() => {
     if (!review || !key) {
       request.current += 1;
@@ -186,25 +220,41 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
       return;
     }
     const id = ++request.current;
+    const operationId = operation.current;
+    const reviewDocument = documentAtReview.current;
     void latest.current
       .preview(OPERATION, payloadFor(review.lineIds, review.index))
       .then((preview) => {
-        if (id !== request.current) return;
+        if (
+          id !== request.current ||
+          operationId !== operation.current ||
+          reviewDocument !== latest.current.documentVersion
+        ) {
+          return;
+        }
+        if (!preview) {
+          setSolved(null);
+          return;
+        }
         setSolved({
-            key,
-          segments: preview?.segments ?? [],
-          anchor: preview?.points?.[0] ?? null,
+          key,
+          documentVersion: reviewDocument,
+          operationId,
+          requestId: id,
+          segments: preview.segments,
+          anchor: preview.points?.[0] ?? null,
         });
         // Only the kernel knows whether the answer now shown is the one the
         // creases already hold, whether it folds one of them against a direction
         // the user marked, or whether it declines to fold one at all. All three
         // are refreshed from the same response that produced the segments rather
         // than guessed at step time.
-        const isCurrent = preview?.candidate_is_current === true;
-        const contradictsHint = preview?.candidate_contradicts_hint === true;
-        const leavesUndecided = preview?.candidate_leaves_undecided === true;
+        const isCurrent = preview.candidate_is_current === true;
+        const contradictsHint = preview.candidate_contradicts_hint === true;
+        const leavesUndecided = preview.candidate_leaves_undecided === true;
         setReview((current) =>
           current &&
+          keyForReview(current) === key &&
           (current.isCurrent !== isCurrent ||
             current.contradictsHint !== contradictsHint ||
             current.leavesUndecided !== leavesUndecided)
@@ -217,7 +267,14 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, payloadFor]);
 
+  const currentSolved =
+    review && solved?.key === key && solved.documentVersion === documentVersion ? solved : null;
+
   const step = useCallback((delta: number) => {
+    // Invalidate synchronously so even an apply closure from this render cannot
+    // commit the old branch before React processes the state update.
+    request.current += 1;
+    setSolved(null);
     setReview((current) => (current ? stepReview(current, delta) : current));
   }, []);
 
@@ -225,35 +282,49 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
     const current = review;
     // A step changes the branch before its async preview returns. Never let
     // Apply pair the previous branch's drawing with the new branch's index.
-    if (!current || solved?.key !== key) return;
-    // Clear first: the commit changes the document, and a stale review pointing
-    // at solutions of the *previous* geometry would preview creases that are no
-    // longer the answer.
+    if (
+      !current ||
+      !currentSolved ||
+      currentSolved.operationId !== operation.current ||
+      currentSolved.requestId !== request.current ||
+      documentAtReview.current !== latest.current.documentVersion
+    ) {
+      return;
+    }
+    // Invalidate every in-flight preview before the commit changes the document.
+    operation.current += 1;
+    request.current += 1;
+    documentAtReview.current = null;
     setReview(null);
+    setSolved(null);
     await latest.current.execute(OPERATION, payloadFor(current.lineIds, current.index));
-  }, [key, payloadFor, review, solved]);
+  }, [currentSolved, payloadFor, review]);
 
   const cancel = useCallback(() => {
+    operation.current += 1;
+    request.current += 1;
+    documentAtReview.current = null;
     setReview(null);
+    setSolved(null);
   }, []);
 
   const segments = useMemo(
-    () => toolPreviewSegments(solved?.key === key ? solved.segments : undefined, OPERATION),
-    [key, solved]
+    () => toolPreviewSegments(currentSolved?.segments, OPERATION),
+    [currentSolved]
   );
 
   const replacedLineIds = useMemo(
-    () => (review && solved?.key === key ? [...review.lineIds] : []),
-    [key, review, solved]
+    () => (review && currentSolved ? [...review.lineIds] : []),
+    [currentSolved, review]
   );
 
   const option = useMemo((): CpToolOptionWindow | null => {
-    if (!review || solved?.key !== key) return null;
+    if (!review || !currentSolved) return null;
     // The three creases, plus the vertex — so a solve whose creases all run one
     // way still frames the point they meet at rather than sitting off it.
     const bounds = boundsOfPoints([
-      ...solved.segments.flatMap((segment) => [segment.a, segment.b]),
-      ...(solved.anchor ? [solved.anchor] : []),
+      ...currentSolved.segments.flatMap((segment) => [segment.a, segment.b]),
+      ...(currentSolved.anchor ? [currentSolved.anchor] : []),
     ]);
     if (!bounds) return null;
     // Ordered by what the user stands to lose, not by how interesting each note
@@ -295,7 +366,7 @@ export function useVertexSolve(options: UseVertexSolveOptions): VertexSolveContr
       onApply: () => void apply(),
       onCancel: cancel,
     };
-  }, [apply, cancel, key, review, solved, step, t]);
+  }, [apply, cancel, currentSolved, review, step, t]);
 
   return useMemo(
     () => ({

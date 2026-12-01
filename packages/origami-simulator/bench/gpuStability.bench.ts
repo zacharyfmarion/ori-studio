@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { findNonFiniteNumbers, findStabilityMismatches } from './gpuAcceptance.js';
 
 const HARNESS_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'gpuParityHarness');
 const FIXTURES_TO_SWEEP: string[] = [];
@@ -245,6 +246,8 @@ describe('solver long-run stability', () => {
         rows.filter((row) => row.error).map((row) => row.fixture + ' ' + row.backend + ': ' + row.error),
         'stability scenarios reported errors'
       ).toEqual([]);
+      expect(findNonFiniteNumbers(rows, 'stability'), 'non-finite stability metrics').toEqual([]);
+      expect(findStabilityMismatches(rows), 'GPU/reference stability mismatch').toEqual([]);
       expect(pageErrors, 'browser page errors').toEqual([]);
       expect(rows.length).toBeGreaterThan(0);
 

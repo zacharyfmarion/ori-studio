@@ -5,8 +5,8 @@
 - 规格来源：docs/origami-computation-alignment-v1，HEAD b1227af141f088c1a3159fd3579f6934713a1c91；规格路径为 implementation-plans/origami-computation-alignment-and-completion-v1.md。
 - 本地 main 从 d3d4c7ff9e253b596ead9a60423d6554876a2a9a 纯快进到 upstream/main 的 bb6cf851fc5909cc6537e8b426c4c377cfd93742。
 - 当前工作分支：feat/origami-computation-workspace，起点同为 bb6cf851fc5909cc6537e8b426c4c377cfd93742。
-- origin 为 MichaelCSHN/ori-studio，upstream 为 zacharyfmarion/ori-studio。未 commit、push、建 PR 或删除分支。
-- 本报告写入前工作树干净；没有 reset --hard、git clean -fd、覆盖未提交工作或改写 golden。
+- origin 为 MichaelCSHN/ori-studio，upstream 为 zacharyfmarion/ori-studio。P0 基线执行时未 commit、push、建 PR 或删除分支；上一轮随后已完成 08cf189771bd17eb8bd3beb93504737b021a635d（Add origami computation baseline and P1 safeguards）的提交和推送。本轮第二轮 P1 修改尚未提交或推送。
+- P0 基线首次写入前工作树干净；全程没有 reset --hard、git clean -fd、覆盖未提交工作或改写 golden。
 
 ## 2. 环境与准备
 
@@ -56,3 +56,31 @@
 ## 6. 阶段门结论
 
 P0 的同步、环境准备和既有基线记录完成，但基线不是全绿。只能进入受控 P1：先审查已有能力，做有回归证据的最小修复，并保留 golden、typecheck、真实 GPU 和性能稳定性问题。不得宣称整个 P1 或系统验收通过，不自动进入 P2。
+
+## 7. 第二轮 P1 最小修复后的回归（2026-12-01）
+本轮 HEAD 为 08cf189771bd17eb8bd3beb93504737b021a635d，工作分支为 feat/origami-computation-workspace。范围只包括折角预览候选身份与异步有效性、GPU parity/stability 非有限值检测与失稳对拍、针对性测试和回归；未进入 P2、P3，未改写 golden、放宽容差或删除测试。
+
+### 针对性测试
+| 命令 | 结果 | 证据 |
+| --- | --- | --- |
+| npm --workspace @treemaker/origami-simulator exec -- vitest run tests/gpuAcceptance.test.ts | rc=0；1 文件、13 tests passed；Vitest 272 ms | /tmp/round2-postreview-focused-gpu.log |
+| npm --workspace @treemaker/web exec -- vitest run src/cp-workspace/foldAngleSolve/useVertexSolve.test.tsx | rc=0；1 文件、7 tests passed；Vitest 3.09 s | /tmp/round2-same-batch-postfix-result.txt |
+| npm --workspace @treemaker/web exec -- vitest run src/cp-workspace/foldAngleSolve | rc=0；3 文件、25 tests passed；Vitest 4.20 s | /tmp/round2-postreview-focused-foldangles.log |
+
+最终差异审阅发现旧 apply 闭包可在同一批次 step() 或新 begin() 后绕过失效。修复为 SolvedPreview 同时记录 operationId/requestId，step 同步递增 request 并清空旧 preview，apply 在首次 execute 前无 await 地核对候选、文档版本和两个失效序号。新增的同批次 step/begin 两项回归在修复前实际为 rc=1、2 failed／5 passed，证明能捕获问题；修复后单文件 7 项全部通过。证据为 /tmp/round2-same-batch-prefix.log、/tmp/round2-same-batch-prefix-result.txt 和 /tmp/round2-same-batch-postfix-result.txt。
+
+此前首轮全量尝试的未完成结果不采用；以下以最终审阅后串行全量运行为准。运行期间未修改源码，性能与真实 GPU 未并发。
+
+### 最终串行全量回归
+| 检查 | 实际结果 | 证据与限制 |
+| --- | --- | --- |
+| cargo test -p oristudio-cp | rc=0；1167 passed、0 failed、0 ignored；脚本 13 s | /tmp/round2-postreview-cp.log |
+| cargo test -p oristudio-cp-wasm | rc=0；三条 test result 均为 0 个 native 测试；脚本 2 s | /tmp/round2-postreview-cp-wasm.log；不能据此宣称 WASM 行为已覆盖 |
+| npm run test:simulator | rc=1；27 文件通过、1 失败、1 跳过，共 29；454 passed、3 failed、1 skipped，共 458；Vitest 45.89 s，脚本 46 s | /tmp/round2-postreview-simulator.log；新增 13 项 gpuAcceptance 测试通过，既有三个 golden 仍失败 |
+| 4 GiB typecheck | rc=143；脚本 383 s；日志第 144 行为 Terminated | /tmp/round2-postreview-typecheck.log；不能记作类型检查通过 |
+| npm run lint:web | rc=0；脚本 132 s | /tmp/round2-postreview-lint.log |
+| npm run test:web | rc=0；1455 文件通过、5 跳过，共 1460；18617 passed、1 expected fail、29 skipped，共 18647；Vitest 1710.06 s，脚本 2053 s | /tmp/round2-postreview-web.log |
+| 真实 GPU parity | rc=1；1 文件、1 test failed；180000 ms 超时，Vitest 181.22 s，脚本 183 s | /tmp/round2-postreview-gpu-parity.log；最后输出推进到 high-valence verlet released，未完成全套 parity/render/pull/shape 验收 |
+| 真实 GPU stability | rc=1；1 文件、1 test failed；Vitest 381.12 s，脚本 382 s | /tmp/round2-postreview-gpu-stability.log；强化对拍捕获 lamprey-segment 两组后端失稳不一致，共四条诊断 |
+三个既有 golden 差值仍为 bird-base 1.434e-18、high-valence 7.228e-18、degenerate-zero-area 4.583e-19。stability 的具体红色为：lamprey-segment、euler、timeStepScale=0.5、非 pinned/pulled 时 reference 在 7400 步报告 strain 而 webgl2 未报告；lamprey-segment、verlet、timeStepScale=0.35、非 pinned/pulled 时 webgl2 在 6000 步报告 strain 而 reference 未报告。不得回退或放松新门槛来消除这些结果。
+本轮 web 全套通过，diagramLayoutBudget.test.ts 与 layerPaneLabels.wasm.test.ts 未再次失败；但历史同步前两项性能失败、同步后未复现的事实仍不能推出性能稳定，也不替代大模型生产路径测量。总状态与磁盘记录见 /tmp/round2-postreview-status.txt，完成标记为 /tmp/round2-postreview-all.done；结束时磁盘约 88% 已用、剩余 3.6 GiB。本轮 P1 最小修复及回归已执行，但系统验收未通过。
