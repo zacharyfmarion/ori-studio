@@ -7,8 +7,8 @@
  * - **The gate** (plan "Risks", the Fold engine's first load): opening a
  *   diagram with constrained steps, switching between them in Pose and
  *   drawing the Step pane spawns no worker; the first press of the pane's ›
- *   spawns one, the host engine's solutions cursor, and every later press —
- *   the pane's or Pose's toolbar's, one session — steps on it.
+ *   spawns one, the host engine's solutions cursor, and every later press,
+ *   one session, steps on it.
  * - The pane's pager reads nothing at rest (D11) and where it stands once
  *   pressed; each press is one undo entry.
  */
@@ -31,7 +31,7 @@ import {
 } from '../../layer-order/engine/layerOrderEngine.fixtures';
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { byRole } from '../../test/roleQueries';
+import { byRole, queryByRole } from '../../test/roleQueries';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramPanel } from './DiagramPanel';
 import { DiagramStepPanel } from './DiagramStepPanel';
@@ -188,7 +188,6 @@ const readout = () => {
   for (const hidden of shown.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
   return shown.textContent?.trim() ?? '';
 };
-const toolbarButton = (name: string) => byRole(byRole(host!, 'toolbar', 'Pose'), 'button', name);
 const click = (element: Element) => act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 const layerOrderOf = (stepId: string) => (stepById(state().diagram!, stepId)!.source as DiagramCpSource).layerOrder;
 const idle = () => Object.keys(state().diagramCaptures).length === 0;
@@ -219,16 +218,15 @@ describe('a constrained step’s ‹ › in the Step pane and Pose (H9)', () => 
     expect(readout()).toBe('2 of 3');
     expect(state().diagramHistory.past.slice(entries).map((entry) => entry.label)).toEqual(['Show another solution']);
 
-    // Pose's toolbar's ›: the same session, the same worker. At the last, both pagers' › wait; neither wraps.
+    // › again: the same session, the same worker. At the last, › waits; it never wraps.
     const landed = layerOrderOf(first);
-    click(toolbarButton('Next Layer Order'));
-    await until(() => idle() && layerOrderOf(first) !== landed, 'the toolbar’s step landed');
+    click(pagerButton('Next Layer Order'));
+    await until(() => idle() && layerOrderOf(first) !== landed, 'the second step landed');
     expect(spawned).toHaveLength(1);
     await until(() => readout() === '3 of 3', 'the pager counted on');
     expect(pagerButton('Next Layer Order').getAttribute('aria-disabled')).toBe('true');
-    expect(toolbarButton('Next Layer Order').getAttribute('aria-disabled')).toBe('true');
-    // The toolbar never reads out a place (Round 4).
-    expect(byRole(host!, 'toolbar', 'Pose').textContent).not.toMatch(/\d of \d/);
+    // No bar under the picture repeats the pager (Zach, 2026-11-30).
+    expect(queryByRole(host!, 'toolbar', 'Pose')).toBeNull();
 
     // ‹ back, from the pane, to the first: there it waits.
     click(pagerButton('Previous Layer Order'));

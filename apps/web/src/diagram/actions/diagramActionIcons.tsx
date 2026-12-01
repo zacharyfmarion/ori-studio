@@ -41,7 +41,7 @@ export type DiagramActionIconId = DiagramStepActionId | DiagramStepChoice['id'] 
 /**
  * A step verb's icon, by its id: the card's menu, the Step pane's rows and
  * its header all draw a verb with this one, so a verb looks the same wherever
- * it is offered. Where the card or the Pose toolbar already drew a verb, it is
+ * it is offered. Where the card or the Pose section already drew a verb, it is
  * that glyph.
  */
 export const DIAGRAM_ACTION_ICONS: Readonly<Record<DiagramActionIconId, LucideIcon>> = {

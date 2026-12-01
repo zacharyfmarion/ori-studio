@@ -2,8 +2,22 @@ import { SpatialSpreadAmountRow } from '../paper/SpatialSpreadAmountRow';
 import { SpreadPresentationRow } from './SpreadPresentationRow';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  ArrowDownToDot,
+  ArrowUpToLine,
+  Axis3d,
+  RotateCcw,
+  RotateCcwSquare,
+  RotateCw,
+  Undo2,
+  type LucideIcon,
+} from 'lucide-react';
 import type { DiagramPoseAction } from '../../diagram/actions/diagramPoseActions';
-import type { DiagramLinkedPoseAction } from '../../diagram/actions/diagramLinkedPoseActions';
+import type {
+  DiagramLinkedPoseAction,
+  DiagramLinkedPoseActionId,
+} from '../../diagram/actions/diagramLinkedPoseActions';
+import type { DiagramCpRender } from '../../diagram/document/diagramDocument';
 import type { DiagramStepLayerOrderRow } from '../../diagram/actions/diagramStepLayerOrderActions';
 import { useOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
@@ -15,6 +29,8 @@ import { LayerOrderReadoutReserved, LayerOrderRow } from '../paper/LayerOrderRow
 import { LayerSpreadRows } from '../paper/LayerSpreadRows';
 import { DiagramWayRow } from './DiagramWayChooser';
 import type { ControlVerb } from '../../lib/controlVerb';
+import { useKeepFocusWithin } from '../../hooks/useKeepFocusWithin';
+import { ActionList, type ActionListItem } from '../ui/ActionList';
 import { FieldRow, NumberRow, SegmentedRow } from '../ui/fieldRows';
 import styles from './DiagramStepPose.module.css';
 
@@ -25,20 +41,103 @@ interface SideChoice {
   turnOver: { disabled: boolean; waiting?: boolean; hint?: string; run: () => void } | undefined;
 }
 
+/** A pose verb, an upload's or a References step's (`DiagramPoseAction`) or a linked pattern's. */
+interface PoseVerb {
+  id: string;
+  label: string;
+  disabled: boolean;
+  /** A capture is running: refused, but keeping the focus. */
+  waiting?: boolean;
+  hint?: string;
+  run: () => void;
+}
+
+/**
+ * Each pose verb's icon: the ones the bar under the picture had, as Edit's
+ * folded figures have them (`foldedFigureActionIcons`).
+ */
+const POSE_VERB_ICONS: Readonly<Record<string, LucideIcon>> = {
+  'rotate-left': RotateCcw,
+  'rotate-right': RotateCw,
+  // The sheet with a turn arrow: turning the paper over is not mirroring its shape.
+  flip: RotateCcwSquare,
+  'turn-over': RotateCcwSquare,
+  // Stood on its mirror axis: the axis up to the top.
+  upright: ArrowUpToLine,
+  'view-top': ArrowDownToDot,
+  'set-upright': Axis3d,
+  reset: Undo2,
+};
+
+/**
+ * The verbs `ids` names that the step has, in that order, as rows of the
+ * section's list, each run through `keep`: Reset Pose turns itself off the
+ * moment the pose is upright, and the focus it had stays among the verbs.
+ */
+function poseVerbItems(
+  verbs: readonly PoseVerb[],
+  ids: readonly string[],
+  keep: (run: () => void) => void
+): ActionListItem[] {
+  return ids.flatMap((id) => {
+    const verb = verbs.find((each) => each.id === id);
+    const icon = POSE_VERB_ICONS[id];
+    if (!verb || !icon) return [];
+    const { label, disabled, waiting, hint, run } = verb;
+    return [
+      { id, label, icon, disabled, ...(waiting ? { waiting } : {}), ...(hint ? { hint } : {}), run: () => keep(run) },
+    ];
+  });
+}
+
+/**
+ * A perspective spread's verbs as rows, a linked pattern's or a Fold step's:
+ * it has no Rotation or Side field, its other side being a view, not the
+ * paper turned over.
+ */
+const PERSPECTIVE_ROW_VERBS: readonly DiagramLinkedPoseActionId[] = ['turn-over', 'view-top', 'set-upright', 'reset'];
+
+/**
+ * A linked pattern's verbs that no field of its section sets, so each is a
+ * row of its own: its turn is the Rotation field, its side the Side field,
+ * its layer orders the pager and its spread the Spread Layers switch, and
+ * how it is shown is Show as.
+ */
+function linkedRowVerbs(render: DiagramCpRender, perspective: boolean): readonly DiagramLinkedPoseActionId[] {
+  if (perspective) return PERSPECTIVE_ROW_VERBS;
+  switch (render.mode) {
+    case 'crease-pattern':
+      return ['reset'];
+    case 'folded-flat':
+      return ['upright', 'reset'];
+    case 'folded-3d':
+      return ['view-top', 'set-upright', 'reset'];
+    case 'simulated':
+      return ['set-upright', 'reset'];
+    case 'defox':
+      return [];
+  }
+}
+
 /**
  * The Step pane's Pose section, while the step is open in Pose (D13): how the
- * step's picture is posed. The verbs that pose it are the detail's toolbar's;
- * here are the facts, and the two a field says better than a button:
+ * step's picture is posed, and every way to pose it. Fields for what a field
+ * says best — a turn, a side, a layer order, a spread — and under them the
+ * verbs no field sets. A bar under the picture once repeated these, and was
+ * taken out (Zach, 2026-11-30): this is the one place they are.
  *
- * - **An upload:** its turn and whether it is flipped.
+ * - **An upload:** its turn and whether it is flipped; Rotate Left and Right,
+ *   Flip Horizontally and Reset Pose.
  * - **A step sent from References:** which side of the paper it shows, Front
- *   or Back.
+ *   or Back; Reset Pose, back to the side its card showed.
  * - **A linked pattern:** for a crease pattern or a flat fold, its turn as a
  *   field (D5's angle field); a fold's side, Front or Back; a flat fold's
  *   layer order and its spread layers (Phase 13): on or off, and while on,
- *   by depth or affine and how. Its verbs are the open step's own pose controller's
- *   (`useOpenLinkedPose`): one capture session per step, whichever surface
- *   asks. How it is shown is Show as, at the top of the pane (D19).
+ *   by depth or affine and how; then Upright for a flat fold, View From Above
+ *   and Set Upright for a live view, and Reset Pose. Its verbs are the open
+ *   step's own pose controller's (`useOpenLinkedPose`): one capture session
+ *   per step, whichever surface asks. How it is shown is Show as, at the top
+ *   of the pane (D19).
  * - **A Fold step:** the same, but its layer order, which is the sequence's
  *   (`useDiagramFoldStepPose`; plan D17).
  *
@@ -72,6 +171,7 @@ export function DiagramStepPose({
   const ways = useReferencesStepWays(step);
   // A Fold step's angle and spread (plan D17).
   const foldPose = useDiagramFoldStepPose(isLockedStep(step) ? null : step);
+  const [verbsRef, keepVerbFocus] = useKeepFocusWithin<HTMLDivElement>();
   if (isLockedStep(step)) return null;
   const section = (body: ReactNode) =>
     main ? (
@@ -97,6 +197,16 @@ export function DiagramStepPose({
       }}
     />
   );
+  // The verbs no field sets, under the fields: not in the Pages view's Layers inspector, whose rows are the main ones.
+  const verbList = (verbs: readonly PoseVerb[], ids: readonly string[]) =>
+    !main && (
+      <div ref={verbsRef}>
+        <ActionList
+          aria-label={t('panels:diagram.pose.verbs', 'Pose actions')}
+          groups={[poseVerbItems(verbs, ids, keepVerbFocus)]}
+        />
+      </div>
+    );
 
   const { source } = step;
   if (source?.kind === 'upload') {
@@ -111,6 +221,7 @@ export function DiagramStepPose({
         <FieldRow label={t('panels:diagram.pose.flipped', 'Flipped')} kind="text">
           {source.mirrored ? t('panels:diagram.pose.yes', 'Yes') : t('panels:diagram.pose.no', 'No')}
         </FieldRow>
+        {verbList(actions, ['rotate-left', 'rotate-right', 'flip', 'reset'])}
       </>
     );
   }
@@ -123,6 +234,7 @@ export function DiagramStepPose({
           side: step.picture.mirrored ? 'back' : 'front',
           turnOver: actions.find((action) => action.id === 'turn-over'),
         })}
+        {verbList(actions, ['reset'])}
       </>
     );
   }
@@ -146,6 +258,9 @@ export function DiagramStepPose({
           {render.spread?.kind === 'connected' && <SpreadPresentationRow key={step.id} value={render.presentation?.kind ?? 'diagram'} onChange={foldPose.setPresentation} disabled={foldPose.presentationHeld} />}
           </>
         )}
+        {perspective
+          ? verbList(foldPose?.perspectiveActions ?? [], PERSPECTIVE_ROW_VERBS)
+          : verbList(actions, ['reset'])}
       </>
     );
   }
@@ -159,7 +274,8 @@ export function DiagramStepPose({
   const waiting = linked.some((action) => action.waiting);
   const turnOver = linked.find((action) => action.id === 'turn-over');
   const side = render.mode === 'folded-flat' || render.mode === 'folded-3d' ? render.side : null;
-  if (turn === null && side === null) return null;
+  const rowVerbs = linkedRowVerbs(render, perspective);
+  if (turn === null && side === null && (main || rowVerbs.length === 0)) return null;
   return section(
     <>
       {turn !== null && !perspective && (
@@ -204,6 +320,7 @@ export function DiagramStepPose({
         {render.mode === 'folded-flat' && render.spread?.kind === 'connected' && <SpreadPresentationRow key={step.id} value={render.presentation?.kind ?? 'diagram'} onChange={linkedPose.setPresentation} disabled={readOnly || step.annotations.some((annotation) => !!annotation.unknown) || spreadFailedOf(step.picture)} />}
         </>
       )}
+      {verbList(linked, rowVerbs)}
     </>
   );
 }

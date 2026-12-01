@@ -196,18 +196,16 @@ describe('the linked pose verbs', () => {
     expect(actions.find((action) => action.id === 'turn-over')?.disabled).toBe(false);
   });
 
-  it('holds a constrained step’s ‹ › at the ends its solutions cursor found, on every pager, in its words (H9)', () => {
+  it('holds a constrained step’s ‹ › at the ends its solutions cursor found, in its words (H9)', () => {
     const constrained = (
       index: number,
       n: number,
       exact: boolean,
       {
-        stopsAtLast = false,
         record = null,
         stale = false,
         ended,
       }: {
-        stopsAtLast?: boolean;
         record?: DiagramLinkedPoseState['record'];
         stale?: boolean;
         ended?: 'next' | 'previous';
@@ -228,8 +226,7 @@ describe('the linked pose verbs', () => {
           record,
           stale,
         },
-        { t, pose: vi.fn() },
-        { stopsAtLast }
+        { t, pose: vi.fn() }
       );
       const verb = (id: string) => actions.find((action) => action.id === id)!;
       return { previous: verb('previous-solution'), next: verb('next-solution') };
@@ -242,10 +239,8 @@ describe('the linked pose verbs', () => {
     // Not final: the count may find more, so › goes on looking.
     expect(constrained(3, 3, false).next.disabled).toBe(false);
     // The Step pane's never wraps on a constrained step (its unconstrained one does, D23): final, it waits.
-    for (const stopsAtLast of [false, true]) {
-      expect(constrained(3, 3, true, { stopsAtLast }).next).toMatchObject({ disabled: true, hint: 'This is its last solution' });
-      expect(constrained(3, 3, true, { stopsAtLast }).previous.disabled).toBe(false);
-    }
+    expect(constrained(3, 3, true).next).toMatchObject({ disabled: true, hint: 'This is its last solution' });
+    expect(constrained(3, 3, true).previous.disabled).toBe(false);
     // One picture from this side is not one layer order: no "This fold has one layer order".
     expect(constrained(1, 1, true).next).toMatchObject({ disabled: true, hint: 'This is its last solution' });
     // A way a step proved to end (E9) waits there, whatever the count says.
@@ -300,9 +295,9 @@ describe('the linked pose verbs', () => {
     expect(layerOrderLabel(flat(1), { discovered: 1, hasNext: false, none: true }, t)).toEqual({ count: 'None' });
   });
 
-  // The Pose toolbar's ‹ › have no readout (Round 4, H8): each holds at its end, where the Step pane's › wraps.
-  it('holds Next Layer Order at the last order once the count is done, for a pager with no readout', () => {
-    const next = (solutions: DiagramLinkedPoseState['solutions'], foldCase: number, stopsAtLast: boolean) =>
+  // The Step pane's pager reads "5 of 5": its › wraps round from the last order to the first.
+  it('wraps Next Layer Order round from the last order, and holds it only with one or none', () => {
+    const next = (solutions: DiagramLinkedPoseState['solutions'], foldCase: number) =>
       buildDiagramLinkedPoseActions(
         {
           render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase },
@@ -310,23 +305,22 @@ describe('the linked pose verbs', () => {
           busy: false,
           solutions,
         },
-        { t: ((_key: string, fallback: string) => fallback) as never, pose: vi.fn() },
-        { stopsAtLast }
+        { t: ((_key: string, fallback: string) => fallback) as never, pose: vi.fn() }
       ).find((action) => action.id === 'next-solution')!;
-    // The last of five, all found: held with no readout, on round to the first with one.
-    expect(next({ discovered: 5, hasNext: false }, 5, true)).toMatchObject({
-      disabled: true,
-      hint: 'This is its last layer order',
-    });
-    expect(next({ discovered: 5, hasNext: false }, 5, false).disabled).toBe(false);
+    // The last of five, all found: on, round to the first.
+    expect(next({ discovered: 5, hasNext: false }, 5).disabled).toBe(false);
     // Short of the last, or while the search may find more, or before it has looked: on.
-    expect(next({ discovered: 5, hasNext: false }, 4, true).disabled).toBe(false);
-    expect(next({ discovered: 5, hasNext: true }, 5, true).disabled).toBe(false);
-    expect(next(null, 1, true).disabled).toBe(false);
-    // One only, as before.
-    expect(next({ discovered: 1, hasNext: false }, 1, true)).toMatchObject({
+    expect(next({ discovered: 5, hasNext: false }, 4).disabled).toBe(false);
+    expect(next({ discovered: 5, hasNext: true }, 5).disabled).toBe(false);
+    expect(next(null, 1).disabled).toBe(false);
+    // One only, or none.
+    expect(next({ discovered: 1, hasNext: false }, 1)).toMatchObject({
       disabled: true,
       hint: 'This fold has one layer order',
+    });
+    expect(next({ discovered: 1, hasNext: false, none: true }, 1)).toMatchObject({
+      disabled: true,
+      hint: 'This fold has no layer order',
     });
   });
 

@@ -36,8 +36,8 @@ import type { FoldStepCaptureInput } from './foldStepCapture';
 import { rotateDiagramFoldStepTo, spreadDiagramFoldStep } from './foldStepActions';
 
 /**
- * Pose for a Diagram step linked to a Fold step (plan D17), beyond the
- * toolbar's turns: its flat fold's layers spread (Phase 13) — Spread Layers
+ * Pose for a Diagram step linked to a Fold step (plan D17), beyond its
+ * quarter-turn verbs: its flat fold's layers spread (Phase 13) — Spread Layers
  * on or off, its kind and values, the rows the linked pattern's Pose section
  * lays out — and its turn to any angle. Each is a capture from the step's
  * Fold state (`foldStepActions.ts`), one undo step, and none changes the

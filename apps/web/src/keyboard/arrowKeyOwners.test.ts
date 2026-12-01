@@ -28,7 +28,7 @@ describe('focusOwnsArrowKeys', () => {
 
   it('takes them from a plain button, in a toolbar or not, a step card, or nothing', () => {
     expect(inside('<button id="x">Add step</button>', '#x')).toBe(false);
-    // The pose toolbar's Rotate: the next step must still be a key away.
+    // A plain verb in a toolbar, as the simulator's transport has: the next step must still be a key away.
     expect(inside('<div role="toolbar"><button id="x">Rotate</button></div>', '#x')).toBe(false);
     expect(inside('<div role="listbox"><div role="option" id="x"></div></div>', '#x')).toBe(false);
     expect(focusOwnsArrowKeys(null)).toBe(false);

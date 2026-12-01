@@ -324,7 +324,7 @@ describe('DiagramStepPanel', () => {
       });
     });
 
-    it('shows the pose only while the step is open in detail, and no verbs: they are Pose’s toolbar’s', () => {
+    it('shows an upload’s pose only while the step is open in detail, with the verbs that turn it (Zach, 2026-11-30)', () => {
       let stepId = '';
       act(() => {
         stepId = state().addDiagramStep()!;
@@ -332,18 +332,32 @@ describe('DiagramStepPanel', () => {
         state().setDiagramStepPose(stepId, { rotationQuarterTurns: 1, mirrored: true });
       });
       expect(host?.textContent).not.toContain('clockwise');
+      expect(textButton('Rotate Right')).toBeUndefined();
       act(() => textButton('Adjust Pose')?.click());
       expect(state().diagramDetail).toBe('pose');
       // Open in Pose, the verb leads nowhere new.
       expect(textButton('Adjust Pose')).toBeUndefined();
       expect(host?.textContent).toContain('90° clockwise');
       expect(host?.textContent).toContain('FlippedYes');
-      for (const verb of ['Rotate Left', 'Rotate Right', 'Flip', 'Reset Pose']) {
-        expect(textButton(verb)).toBeUndefined();
-      }
-      act(() => state().setDiagramStepPose(stepId, { rotationQuarterTurns: 0, mirrored: false }));
+      // The bar under the picture is gone: its verbs are the pane's, under the facts they change.
+      const verbs = host!.querySelector('[role="group"][aria-label="Pose actions"]')!;
+      expect([...verbs.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
+        'Rotate Left',
+        'Rotate Right',
+        'Flip Horizontally',
+        'Reset Pose',
+      ]);
+      act(() => textButton('Rotate Right')?.click());
+      expect(host?.textContent).toContain('180° clockwise');
+      act(() => textButton('Flip Horizontally')?.click());
+      expect(host?.textContent).toContain('FlippedNo');
+      act(() => textButton('Reset Pose')?.focus());
+      act(() => textButton('Reset Pose')?.click());
       expect(host?.textContent).toContain('0° clockwise');
       expect(host?.textContent).toContain('FlippedNo');
+      // Upright and unflipped, it has nothing to reset: it turned itself off, and the focus stays among the verbs.
+      expect(textButton('Reset Pose')?.disabled).toBe(true);
+      expect(document.activeElement?.closest('[role="group"][aria-label="Pose actions"]')).not.toBeNull();
     });
 
     it('opens the References browser to fill an empty step from From References…', () => {
@@ -494,9 +508,7 @@ describe('DiagramStepPanel', () => {
         );
         publishOpenLinkedPose('step-f', {
           actions,
-          toolbar: actions,
           layerOrder: { count: '2 of 2+' },
-          layerOrderEdit: null,
           editLayerOrder: async () => false,
           spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
           onCamera: () => {},
@@ -537,6 +549,13 @@ describe('DiagramStepPanel', () => {
         act(() => rotation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
         expect(rotateTo).toHaveBeenLastCalledWith(turned);
       }
+      // Under the fields, the verbs no field sets, which the bar under the picture had (Zach, 2026-11-30).
+      const verbs = host!.querySelector('[role="group"][aria-label="Pose actions"]')!;
+      expect([...verbs.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Upright', 'Reset Pose']);
+      act(() => textButton('Upright')?.click());
+      expect(pose).toHaveBeenLastCalledWith('upright');
+      act(() => textButton('Reset Pose')?.click());
+      expect(pose).toHaveBeenLastCalledWith('reset');
       act(() => publishOpenLinkedPose(null, null));
     });
 
@@ -550,9 +569,7 @@ describe('DiagramStepPanel', () => {
         const controls = buildDiagramSpreadControls(poseState, null, { t, ...verbs });
         publishOpenLinkedPose('step-f', {
           actions: buildDiagramLinkedPoseActions(poseState, { t, pose: verbs.pose }),
-          toolbar: [],
           layerOrder: null,
-          layerOrderEdit: null,
           editLayerOrder: async () => false,
           spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
           onCamera: () => {},

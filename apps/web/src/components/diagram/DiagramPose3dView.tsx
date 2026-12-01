@@ -40,9 +40,9 @@ import { DiagramPoseStage, type DiagramPoseAnnotations } from './DiagramPoseStag
  * `folded3dCaptureFrame`. A turn away hides them: they belong to that picture.
  *
  * Where the worker cannot draw — no WebGL2 there — `fallback` (the captured
- * picture) is shown instead, and the toolbar's named views still turn it.
- * While the view is up it is registered (`registerLiveView`) for the
- * toolbar's Set Upright, which only a live view can take its up from.
+ * picture) is shown instead, and the Step pane's named views still turn it.
+ * While the view is up it is registered (`registerLiveView`) for the Step
+ * pane's Set Upright, which only a live view can take its up from.
  */
 export function DiagramPose3dView({
   view,

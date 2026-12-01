@@ -110,7 +110,9 @@ it('shares viewing zoom with the host and accumulates wheel input before the hos
   await show({ zoom: 1.2, onZoom });
   const canvas = host.querySelector('canvas')!;
   await act(async () => viewport.onCanvasChange?.(canvas));
-  expect(host.querySelector('[data-full-height]')).not.toBeNull();
+  // The whole stage: only a Simulated step's transport takes its foot.
+  expect(host.querySelector('[data-transport]')).toBeNull();
+  expect(host.querySelector('[data-status]')).not.toBeNull();
   act(() => {
     canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
     canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));

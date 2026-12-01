@@ -22,10 +22,6 @@ import {
   type DiagramLinkedPoseVerb,
   type DiagramSpreadControls,
 } from '../actions/diagramLinkedPoseActions';
-import {
-  buildDiagramPoseLayerOrderEntry,
-  type DiagramStepLayerOrderEntry,
-} from '../actions/diagramStepLayerOrderActions';
 import { layerOrderSummaryOf } from './captureLayerOrder';
 import { withCarriedAnnotations } from '../annotate/annotationCarry';
 import {
@@ -80,25 +76,17 @@ export interface DiagramLinkedPose {
   setPresentation: (kind: SpreadPresentation['kind']) => Promise<void>;
   actions: DiagramLinkedPoseAction[];
   /**
-   * The step detail's toolbar's verbs: {@link DiagramLinkedPose.actions}, but
-   * with no readout between its ‹ and ›, Next Layer Order holds at the last
-   * order rather than wrapping round (Round 4, H8).
-   */
-  toolbar: DiagramLinkedPoseAction[];
-  /**
    * A flat fold's place among its layer orders ("2 of 5+"), for the Step
    * pane's pager between its verbs; for a step whose order is a record's
    * (H7), its place among the solutions that fit once a press has asked (H9),
    * and null before; null for any other render.
    */
   layerOrder: { count: string } | null;
-  /** The toolbar's Edit order… (H8): the Layer order dialog on the fold Pose holds; null for a step not folded. */
-  layerOrderEdit: DiagramStepLayerOrderEntry | null;
   /**
    * Open the Layer order dialog on the fold Pose holds, and commit an Apply
-   * (`PoseController.editLayerOrder`): Edit order…'s, and the Step pane's
-   * Edit… and Review… while the step is open here, each saying which it is
-   * (`surface`). Whether it applied one.
+   * (`PoseController.editLayerOrder`): the Step pane's Edit… and Review…
+   * while the step is open here, each saying which it is (`surface`).
+   * Whether it applied one.
    */
   editLayerOrder: (via?: DiagramStepLayerOrderVia, surface?: PoseLayerOrderSurface) => Promise<boolean>;
   /** The live 3D fold, for a step shown in 3D once it is folded; null otherwise. */
@@ -303,8 +291,8 @@ export function useDiagramLinkedPose(
         : null,
     [render, readOnly, busy, solutions, seeThrough, spreadFailed, mirrorAxes, liveView, constrained, place, record, stale]
   );
-  const [actions, toolbar] = useMemo(() => {
-    if (!poseState || !controller) return [[], []];
+  const actions = useMemo(() => {
+    if (!poseState || !controller) return [];
     const deps = {
       t,
       pose: (verb: DiagramLinkedPoseVerb) => void controller.run({ verb }),
@@ -316,27 +304,14 @@ export function useDiagramLinkedPose(
           }
         : undefined,
     };
-    return [
-      buildDiagramLinkedPoseActions(poseState, deps),
-      buildDiagramLinkedPoseActions(poseState, deps, { stopsAtLast: true }),
-    ];
+    return buildDiagramLinkedPoseActions(poseState, deps);
   }, [poseState, t, controller, liveView]);
 
-  // The toolbar's Edit order…, from the saved source as the Step pane's Edit… is (H7, H8).
+  // The Step pane's Edit… and Review…, from the saved source (H7).
   const editLayerOrder = useCallback(
     async (via?: DiagramStepLayerOrderVia, surface?: PoseLayerOrderSurface) =>
       controller !== null && !readOnly ? controller.editLayerOrder(via, surface) : false,
     [controller, readOnly]
-  );
-  const layerOrderEdit = useMemo(
-    () =>
-      render
-        ? buildDiagramPoseLayerOrderEntry(
-            { render, record, readOnly, busy, seeThrough },
-            { t, open: () => void editLayerOrder() }
-          )
-        : null,
-    [render, record, readOnly, busy, seeThrough, t, editLayerOrder]
   );
 
   // A drag of a spread's slider, previewed: shown only while the step links to the creases it was drawn from.
@@ -434,9 +409,7 @@ export function useDiagramLinkedPose(
       source
         ? {
             actions,
-            toolbar,
             layerOrder,
-            layerOrderEdit,
             editLayerOrder,
             spatial: view,
             spatialAmount,
@@ -460,9 +433,7 @@ export function useDiagramLinkedPose(
     [
       source,
       actions,
-      toolbar,
       layerOrder,
-      layerOrderEdit,
       editLayerOrder,
       view,
       spatialAmount,

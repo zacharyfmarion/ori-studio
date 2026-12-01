@@ -2,28 +2,9 @@ import { PoseLoading } from '../paper/PoseLoading';
 import { posePictureBounds, spreadPosePicture } from '../../diagram/pictures/spreadPosePicture';
 import { sameSpread } from '../../cp-workspace/folded/layerSpreadSettings';
 import { DiagramSpreadView } from './DiagramSpreadView';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  Compass,
-  ImagePlus,
-  Link2,
-  Lock,
-  PenTool,
-  RotateCcw,
-  RotateCw,
-  RotateCcwSquare,
-  Undo2,
-  Upload,
-  type LucideIcon,
-} from 'lucide-react';
-import type {
-  DiagramPoseAction,
-  DiagramPoseActionId,
-} from '../../diagram/actions/diagramPoseActions';
+import { ArrowLeft, ChevronLeft, ChevronRight, Compass, ImagePlus, Link2, Lock, PenTool, Upload } from 'lucide-react';
 import {
   annotationsOutOfStep,
   isLockedStep,
@@ -44,12 +25,7 @@ import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPos
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { Toolbar } from '../ui/Toolbar';
 import { TouchHistoryButtons } from '../ui/TouchHistoryButtons';
-import { useKeepFocusWithin } from '../../hooks/useKeepFocusWithin';
-import { DiagramLinkedPoseControls } from './DiagramLinkedPoseControls';
-import { DiagramWayChooser } from './DiagramWayChooser';
-import type { ReferencesStepWayChoice } from '../../diagram/references/useReferencesStepWays';
 import { DiagramPose3dView } from './DiagramPose3dView';
 import { DiagramPoseSimulatedView } from './DiagramPoseSimulatedView';
 import type { DiagramPoseAnnotations } from './DiagramPoseStage';
@@ -60,16 +36,6 @@ import { xraySurfaceOf } from '../../diagram/xray/xrayPaint';
 import { useAnnotateToolInHand } from '../../diagram/annotate/useAnnotateToolInHand';
 import styles from './DiagramStepDetail.module.css';
 
-const POSE_ICONS: Record<DiagramPoseActionId, LucideIcon> = {
-  'rotate-left': RotateCcw,
-  'rotate-right': RotateCw,
-  // The sheet with a turn arrow Edit's folded figures flip with (`foldedFigureActionIcons`):
-  // turning the paper over is not mirroring its shape.
-  flip: RotateCcwSquare,
-  'turn-over': RotateCcwSquare,
-  reset: Undo2,
-};
-
 /** How much of an annotation shows in Pose: a ghost of where it is (D8). */
 const POSE_ANNOTATION_OPACITY = 0.3;
 
@@ -78,8 +44,11 @@ const POSE_ANNOTATION_OPACITY = 0.3;
  *
  * The top bar leads back to the list, walks the steps and switches between
  * Pose and Annotate. In Pose the picture fills what is left, its annotations
- * ghosted, posed by the toolbar under it; in Annotate it is the canvas,
- * Annotate's tools down its left. A phone's bar has no switch: Annotate
+ * ghosted, and the Step pane's Pose section beside it poses it: a bar under
+ * the picture only repeated the pane, and was taken out (Zach, 2026-11-30). A
+ * Simulated step keeps its simulator's transport over the foot of the view.
+ * In Annotate the picture is the canvas, Annotate's tools down its left. A
+ * phone's bar has no switch: Annotate
  * there is only a note to use a larger screen, with the way back to Pose. A
  * step with no picture says so and offers the ways to give it one; a newer
  * build's step says it cannot be shown here.
@@ -98,9 +67,7 @@ export function DiagramStepDetail({
   mode,
   onMode,
   onAnnotateTool,
-  poseActions,
   linkedPose,
-  ways = null,
   onBack,
   onStep,
   onUpload,
@@ -123,11 +90,8 @@ export function DiagramStepDetail({
   mode: DiagramDetailMode;
   onMode: (mode: DiagramDetailMode) => void;
   onAnnotateTool: (tool: AnnotateTool) => void;
-  poseActions: readonly DiagramPoseAction[];
-  /** A linked step's Pose: its verbs, and its live 3D view once folded. Null for any other step. */
+  /** A linked step's Pose: its live views once folded, and what they save. Null for any other step. */
   linkedPose: DiagramLinkedPose | null;
-  /** A References step's ways to fold its card (D23), chosen in Pose's toolbar; null for none. */
-  ways?: ReferencesStepWayChoice | null;
   onBack: () => void;
   /** Open the step before (-1) or after (1) this one. */
   onStep: (direction: -1 | 1) => void;
@@ -155,7 +119,6 @@ export function DiagramStepDetail({
   const [poseZoom, setPoseZoom] = useState({ step: step.id, value: 1 });
   const zoom = poseZoom.step === step.id ? poseZoom.value : 1;
   const changeZoom = useCallback((value: number) => setPoseZoom({ step: step.id, value }), [step.id]);
-  const [poseRef, keepPoseFocus] = useKeepFocusWithin<HTMLDivElement>();
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
   }, []);
@@ -211,49 +174,6 @@ export function DiagramStepDetail({
   const picture = url && <img className={styles.picture} src={url} alt="" draggable={false}
     style={connectedRender ? { transform: `scale(${zoom})` } : undefined} />;
   const title = t('panels:diagram.detail.title', 'Step {{number}} of {{total}}', { number, total: count });
-  // The bar under the picture: a linked step's verbs, with `transport` (the
-  // simulator's) between how it is shown and the rest, or an upload's.
-  const poseToolbar = (transport: ReactNode) => (
-    <Toolbar ref={poseRef} className={styles.pose} aria-label={t('panels:diagram.detail.pose', 'Pose')}>
-      {linkedPose ? (
-        <DiagramLinkedPoseControls
-          // A phone's Step drawer has Spread Layers with its amount, and Edit… on the Layer order row;
-          // the toolbar would wrap a row for them.
-          actions={phone ? linkedPose.toolbar.filter((action) => action.id !== 'spread-layers') : linkedPose.toolbar}
-          layerOrder={phone ? null : linkedPose.layerOrderEdit}
-          keep={keepPoseFocus}
-        >
-          {transport}
-        </DiagramLinkedPoseControls>
-      ) : foldPose?.perspectiveActions ? (
-        <><DiagramWayChooser choice={ways} readOnly={readOnly} />
-          <DiagramLinkedPoseControls actions={foldPose.perspectiveActions} keep={keepPoseFocus} /></>
-      ) : (
-        <>
-          <DiagramWayChooser choice={ways} readOnly={readOnly} />
-          {poseActions.map((action) => {
-            const Icon = POSE_ICONS[action.id];
-            return (
-              <IconButton
-                key={action.id}
-                size="sm"
-                title={action.disabled && action.hint ? action.hint : action.label}
-                aria-label={action.label}
-                disabled={action.disabled}
-                onClick={() => keepPoseFocus(action.run)}
-              >
-                <Icon size={15} />
-              </IconButton>
-            );
-          })}
-          {!phone && foldPose?.spreadToggle && (
-            // A Fold step's Spread Layers, as a linked pattern's toolbar has it; a phone's drawer has it with its amount.
-            <DiagramLinkedPoseControls actions={[foldPose.spreadToggle]} keep={keepPoseFocus} />
-          )}
-        </>
-      )}
-    </Toolbar>
-  );
 
   return (
     <div ref={root} className={styles.detail} role="region" aria-label={title} tabIndex={-1}>
@@ -343,6 +263,8 @@ export function DiagramStepDetail({
         className={styles.stage}
         aria-busy={linkedPose?.connectedPreparing || foldPose?.connectedPreparing || undefined}
         data-picture={url !== null || undefined}
+        // A Simulated step's transport floats over the foot of the stage: its picture stops above it.
+        data-transport={(linked?.render.mode === 'simulated' && linkedPose !== null) || undefined}
         data-drop-target={dropping || undefined}
       >
         {(linkedPose?.connectedPreparing || foldPose?.connectedPreparing) && <PoseLoading />}
@@ -373,7 +295,6 @@ export function DiagramStepDetail({
             wantsSave={linkedPose.wantsSave}
             registerLiveView={linkedPose.registerLiveView}
             fallback={picture}
-            toolbar={poseToolbar}
           />
         ) : url || linkedPose ? (
           <>
@@ -400,13 +321,12 @@ export function DiagramStepDetail({
               <div className={styles.message}>
                 <p>
                   {t(
-                    'panels:diagram.detail.notCaptured',
-                    'Not captured yet: choose how to show its pattern below.'
+                    'panels:diagram.detail.notCapturedShowAs',
+                    'Not captured yet: choose how to show its pattern in the Step pane’s Show as.'
                   )}
                 </p>
               </div>
             )}
-            {poseToolbar(null)}
           </>
         ) : (
           <div className={styles.message}>

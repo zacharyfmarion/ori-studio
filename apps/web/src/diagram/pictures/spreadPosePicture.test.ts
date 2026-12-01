@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConnectedSpreadView } from '../../layer-spread/view';
-import { spreadFrame } from '../../layer-spread/spreadFrame';
+import { POSE_PICTURE_INSET_PX, spreadFrame } from '../../layer-spread/spreadFrame';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import { DEFAULT_DIAGRAM_STYLE } from '../document/diagramDocument';
 import { scenePicture } from '../document/diagramSteps.fixtures';
@@ -26,14 +26,16 @@ describe('the final spread picture in a live viewport', () => {
       maxX: 120 * CAPTURE_PX_PER_UNIT, maxY: 50 * CAPTURE_PX_PER_UNIT };
     const source = { kind: 'scene' as const, picture: { ...picture, sceneJson: JSON.stringify(scene) }, pattern: false };
     const painted = paintScene(source, style)!;
+    // The picture's padding (`.picture` in DiagramStepDetail.module.css), on every side.
+    const inset = 2 * POSE_PICTURE_INSET_PX;
     for (const [width, height] of [[900,600], [400,800]]) {
-      const fitted = Math.min((width!-40)/painted.widthPx, (height!-84)/painted.heightPx);
+      const fitted = Math.min((width!-inset)/painted.widthPx, (height!-inset)/painted.heightPx);
       const expectedWidth = painted.frame.width * fitted * pixelRatio;
       const frame = spreadFrame(flatView, 0, false, width!*pixelRatio, height!*pixelRatio, 1,
         diagramScenePaintStyle(style, false), pixelRatio);
       expect(240 * frame.scale).toBeCloseTo(expectedWidth);
       expect(frame.x).toBeCloseTo(width!*pixelRatio/2);
-      expect(frame.y).toBeCloseTo((height!/2-22)*pixelRatio);
+      expect(frame.y).toBeCloseTo(height!*pixelRatio/2);
     }
   });
   it('uses the same painted scene as Pages', () => {

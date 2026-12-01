@@ -1,15 +1,15 @@
 /*
- * A live view in Pose (DiagramPoseStage.tsx): the stage above the toolbar
- * floating over its foot. Positioned, so the viewport's view cube anchors to
- * it.
+ * A live view in Pose (DiagramPoseStage.tsx): the whole stage, or the stage
+ * above a Simulated step's transport floating over its foot. Positioned, so
+ * the viewport's view cube anchors to it.
  */
 .view {
   position: absolute;
-  inset: 0 0 56px;
+  inset: 0;
 }
 
-.view[data-full-height] {
-  inset: 0;
+.view[data-transport] {
+  inset: 0 0 56px;
 }
 
 /* Still loading: laid out, so the view knows its size, but the picture shows. */

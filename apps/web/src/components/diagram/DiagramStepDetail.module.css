@@ -1,7 +1,6 @@
 /*
  * The step detail (DiagramStepDetail.tsx): a top bar in the shared toolbar
- * frame, then the picture filling what is left, its pose toolbar floating over
- * the foot of it.
+ * frame, then the picture filling what is left.
  */
 .detail {
   display: flex;
@@ -51,29 +50,22 @@
   outline-offset: -8px;
 }
 
-/* The picture keeps its shape, inset so the toolbar never sits on its foot. */
+/*
+ * The picture keeps its shape, inset by the margin the live spread's frame
+ * matches (`POSE_PICTURE_INSET_PX` in layer-spread/spreadFrame.ts).
+ */
 .picture {
   box-sizing: border-box;
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: var(--space-5) var(--space-5) 64px;
+  padding: var(--space-5);
   object-fit: contain;
-  /* The contain box's centre, after the toolbar clearance below it. */
-  transform-origin: 50% calc(50% - 22px);
 }
 
-/*
- * Centred on its own width: placed at `left: 50%`, an absolute box would lay
- * out in the half of the stage to its right, and wrap on a phone.
- */
-.pose {
-  position: absolute;
-  bottom: var(--space-3);
-  left: 50%;
-  width: max-content;
-  max-width: calc(100% - 2 * var(--space-3));
-  transform: translateX(-50%);
+/* Under a Simulated step's transport, as its live view stops above it (DiagramPoseStage). */
+.stage[data-transport] .picture {
+  padding-bottom: 64px;
 }
 
 .message {
