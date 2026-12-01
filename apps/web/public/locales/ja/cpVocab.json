@@ -829,9 +829,9 @@
       "disabledReason": "CP エディターではまだ実装されていません"
     },
     "cp_action_change_standard_face": {
-      "label": "基準面を変更",
-      "tooltip": "基準面を変更",
-      "disabledReason": "CP エディターではまだ実装されていません"
+      "label": "固定面を指定",
+      "tooltip": "選択した折り上がり図で動かない面を選びます",
+      "disabledReason": "準備完了"
     },
     "cp_action_add_folding_constraint": {
       "label": "折りの制約を追加",

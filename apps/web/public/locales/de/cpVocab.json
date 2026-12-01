@@ -829,9 +829,9 @@
       "disabledReason": "Im CP-Editor noch nicht implementiert"
     },
     "cp_action_change_standard_face": {
-      "label": "Standardfläche ändern",
-      "tooltip": "Standardfläche ändern",
-      "disabledReason": "Im CP-Editor noch nicht implementiert"
+      "label": "Fläche festhalten",
+      "tooltip": "Die Fläche wählen, die im ausgewählten gefalteten Modell stillhält",
+      "disabledReason": "Bereit"
     },
     "cp_action_add_folding_constraint": {
       "label": "Faltbeschränkung hinzufügen",

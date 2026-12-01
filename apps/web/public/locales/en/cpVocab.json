@@ -829,9 +829,9 @@
       "disabledReason": "Not implemented in the CP editor yet"
     },
     "cp_action_change_standard_face": {
-      "label": "Change standard face",
-      "tooltip": "Change standard face",
-      "disabledReason": "Not implemented in the CP editor yet"
+      "label": "Hold still",
+      "tooltip": "Pick the face the selected folded model holds still",
+      "disabledReason": "Ready"
     },
     "cp_action_add_folding_constraint": {
       "label": "Add folding constraint",

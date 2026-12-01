@@ -619,6 +619,10 @@
       "timedOut": "No se pudo comprobar {{sentence}} a tiempo.",
       "undoTimedOut": "No se pudo deshacer a tiempo. No se cambió nada."
     },
+    "hold": {
+      "pin": "Fijar cara",
+      "tip": "Elige la cara que se queda quieta"
+    },
     "keepTrying": "Seguir intentando",
     "list": {
       "clearAll": "Borrar todo",

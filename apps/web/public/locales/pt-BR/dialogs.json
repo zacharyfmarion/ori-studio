@@ -619,6 +619,10 @@
       "timedOut": "Não foi possível verificar {{sentence}} a tempo.",
       "undoTimedOut": "Não foi possível desfazer a tempo. Nada foi alterado."
     },
+    "hold": {
+      "pin": "Fixar face",
+      "tip": "Escolha a face que fica no lugar"
+    },
     "keepTrying": "Continuar tentando",
     "list": {
       "clearAll": "Limpar tudo",

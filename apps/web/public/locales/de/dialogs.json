@@ -603,6 +603,10 @@
       "timedOut": "{{sentence}} konnte nicht rechtzeitig geprüft werden.",
       "undoTimedOut": "Konnte nicht rechtzeitig rückgängig gemacht werden. Es wurde nichts geändert."
     },
+    "hold": {
+      "pin": "Fläche festhalten",
+      "tip": "Wähle die Fläche, die an ihrem Platz bleibt"
+    },
     "keepTrying": "Weiter versuchen",
     "list": {
       "clearAll": "Alle leeren",
