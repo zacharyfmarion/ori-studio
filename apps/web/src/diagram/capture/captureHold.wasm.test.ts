@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { heldSpotFor, NO_HELD_SPOTS, type HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
-import { relationsHeldBy, sameRelations } from '../../cp-workspace/held/heldOrder';
+import { relationsHeldBy, sameRelations, shownOrderRecord } from '../../cp-workspace/held/heldOrder';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { decodeCpGeometryToSnapshot } from '../../engine/oristudioCpGeometry';
@@ -18,8 +18,8 @@ import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
 import { DEFAULT_DIAGRAM_STYLE, type DiagramCpRender, type DiagramCpScope } from '../document/diagramDocument';
 import { BEFORE_HELD_FACES } from './capture.fixtures';
 import { chooseStepCreases, knownCreasesOf } from './captureCreases';
-import { captureStep, type CaptureStepRequest, type CpCaptureRuntime } from './captureFolded';
-import { stepLayerOrderOf, type CaptureLayerOrderResolve } from './captureLayerOrder';
+import { captureModel, captureStep, type CaptureStepRequest, type CpCaptureRuntime } from './captureFolded';
+import { stepFoldSource, stepLayerOrderOf, type CaptureLayerOrderResolve } from './captureLayerOrder';
 import { linkStatus } from './linkStatus';
 import { followSheetHold, NEW_LINK_HOLD } from './stepHold';
 
@@ -226,6 +226,74 @@ describe.skipIf(!available)('a Diagram step held by its sheet’s face, with the
     120_000
   );
 
+  // The Hold still pin on one step (P3–P5): what `applyHeldToStep` asks a capture for, the dialog's Apply
+  // answered as the dialog answers it.
+  it(
+    'holds a face picked across the paper for one step, keeping the order on screen, as a fresh capture from it draws it',
+    async () => {
+      const kabuto = await open('flat-folder/kabuto.fold');
+      const posed: DiagramCpRender = { mode: 'folded-flat', side: 'back', rotationDeg: 45, foldCase: 1 };
+      const before = await captured(kabuto, request(kabuto, posed));
+      const lineIds = lineIdsOf(kabuto);
+      // What the dialog opened on: the step's fold from face 1, and the order it shows, from face 1's front.
+      const opened = await stepFoldSource(kabuto.runtime, lineIds, captureModel(kabuto.document, 'back'), { startingFace: 1 });
+      const shown = layerOrderSceneRelations(opened.scene!);
+      expect(sameRelations(shown, layerOrderSceneRelations(before.scene))).toBe(true);
+      // The record Apply saves: the engine's save of the order shown, no constraints.
+      const saved = await resolveOrder(opened.source, shownOrderRecord(opened.scene!)!, undefined);
+      if (saved.outcome !== 'applied') throw new Error(`not applied: ${saved.outcome}`);
+      // The pin moved to face 2, across the paper from face 1 (measured), and the dialog turned it.
+      const spot = pointInFace(before.scene, 2);
+      const capture = (render: DiagramCpRender, patch: Partial<CaptureStepRequest>) =>
+        captured(kabuto, request(kabuto, render, { scope: before.source.scope, known: knownCreasesOf(before.source), ...patch }));
+      const held = await capture(
+        { mode: 'folded-flat', side: 'front', rotationDeg: 30, foldCase: 1 },
+        {
+          hold: { follow: 'pick', spot },
+          layerOrder: {
+            kind: 'applied',
+            applied: { record: saved.record, relations: shown, source: opened.source },
+            frame: opened.frame,
+            held: { spot },
+          },
+        }
+      );
+      // The order on screen, read from face 2's front: every pair swapped.
+      const kept = relationsHeldBy(shown, true);
+      expect(sameRelations(layerOrderSceneRelations(held.scene), kept)).toBe(true);
+      // Where a fold from scratch from face 2 shows another: the test has teeth.
+      const scratch = await kabuto.runtime.fold(2, 'Order5', undefined, lineIds);
+      const scratchScene = await kabuto.runtime.paperScene(scratch.handle);
+      await kabuto.runtime.free(scratch.handle);
+      expect(sameRelations(layerOrderSceneRelations(scratchScene!), kept)).toBe(false);
+      // Held for the step alone, from its sheet's least corner; from the front at the dialog's turn; its record kept.
+      const choice = chooseStepCreases(kabuto.document, kabuto.scope, kabuto.sheets);
+      if (choice.status !== 'found') throw new Error('found');
+      const { minX, minY } = choice.creases.sheet.bounds;
+      expect(held.source.held).toEqual({ at: [spot.x - minX, spot.y - minY], own: true });
+      expect(held.source.render).toMatchObject({ side: 'front', rotationDeg: 30 });
+      expect(stepLayerOrderOf(held.source.layerOrder)?.record.constraints).toEqual([]);
+      // Never out of date for a hold, whatever the sheet picks.
+      for (const spots of [NO_HELD_SPOTS, [spotOnFace(kabuto, before.scene, 3)]]) {
+        expect(linkStatus(held.source, kabuto.document, kabuto.sheets, spots)).toBe('current');
+      }
+
+      // A fresh capture from that face — a Refresh, which keeps it — draws the very picture.
+      kabuto.folds.length = 0;
+      const fresh = await capture(held.source.render, {
+        hold: followSheetHold(held.source),
+        heldSpots: [spotOnFace(kabuto, before.scene, 3)],
+        reheld: { resolve: resolveOrder },
+        layerOrder: { kind: 'record', json: held.source.layerOrder!, resolve: resolveOrder },
+      });
+      expect(kabuto.folds).toEqual([2]);
+      expect(fresh.key).toBe(held.key);
+      expect(fresh.source.held).toEqual(held.source.held);
+      await kernel.freeDocument(kabuto.handle);
+    },
+    120_000
+  );
+
   /** Every foldable line of the opened pattern's one sheet, as its capture folds them. */
   function lineIdsOf(at: Opened): number[] {
     const choice = chooseStepCreases(at.document, at.scope, at.sheets);
@@ -233,6 +301,11 @@ describe.skipIf(!available)('a Diagram step held by its sheet’s face, with the
     return [...choice.creases.foldLineIds];
   }
 });
+
+/** A point inside face `face` (1-based) of a fold's paper scene, in the crease pattern's coordinates. */
+function pointInFace(scene: OristudioCpFoldedPaperScene, face: number): Point {
+  return centroid(scene.faces[face - 1]!.points.map((point) => scene.sheet_points[point]!));
+}
 
 function centroid(ring: Point[]): Point {
   let twice = 0;
