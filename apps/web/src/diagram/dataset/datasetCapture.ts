@@ -12,15 +12,13 @@ import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
 import { folded3dMesh } from '../../cp-workspace/folded/folded3dMesh';
 import { folded3dPaperScene, folded3dSceneCamera } from '../../cp-workspace/folded/folded3dScene';
 import { WINDOW_PARITY_BOX, compareWithWindow } from '../../cp-workspace/folded/folded3dWindowParity.testSupport';
-import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
-import { heldStartingFace } from '../../lib/cpFoldRuntime';
 import { captureModel, captureStep, type CaptureStepResult } from '../capture/captureFolded';
 import { chooseStepCreases, knownCreasesOf } from '../capture/captureCreases';
-import { followSheetHold, sheetOrigin, stepOwnHold } from '../capture/stepHold';
 import { spreadStartsFor, type DiagramCpSource, type DiagramDocument, type DiagramStep } from '../document/diagramDocument';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import { sha256 } from './datasetCorpus';
+import { CORPUS_HELD_SPOTS, stepStartingFace } from './datasetHold';
 import type { LoadedPattern } from './datasetKernel';
 import type { CaptureRecord, WindowRecord } from './datasetResults';
 import { orderFreeDigest, sceneCounts } from './sceneCompare';
@@ -84,9 +82,10 @@ export async function captureForRefresh(
       style: diagram.style,
       sheetPaper: pattern.sheetPaper,
       spreadStart: spreadStartsFor(diagram, step.id).any,
-      // As Refresh holds it, on a corpus file with no picked spot: a step captured before held faces keeps face 1.
-      hold: followSheetHold(source),
-      heldSpots: NO_HELD_SPOTS,
+      // As Refresh holds it (`followSheetHold`, written out: `datasetHold.ts`), on a corpus file with no picked
+      // spot: a step captured before held faces keeps face 1. A capture older than held faces ignores both.
+      hold: { follow: 'sheet', held: source.held },
+      heldSpots: CORPUS_HELD_SPOTS,
       ...(options.env ? { env: options.env } : {}),
     });
     return { result, ms: Math.round(performance.now() - started) };
@@ -154,8 +153,8 @@ export async function windowCheck(pattern: LoadedPattern, diagram: DiagramDocume
   if (choice.status !== 'found') return null;
   const route = resolveFoldRoute(pattern.document, choice.creases.foldLineIds);
   if (route.kind !== 'spatial') return null;
-  const hold = stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) });
-  const face = await heldStartingFace(pattern.runtime, route.lineIds, hold);
+  // From the face the step holds, as Pose folds it; a 3D fold older than held faces ignores it, and holds face 1.
+  const face = await stepStartingFace(pattern.runtime, route.lineIds, source.held, choice.creases);
   const folded = await pattern.runtime.fold3d(route.lineIds, captureModel(pattern.document, 'front'), face);
   if (folded.status !== 'placed') return null;
   try {

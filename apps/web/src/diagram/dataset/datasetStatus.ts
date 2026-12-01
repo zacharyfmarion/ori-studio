@@ -11,7 +11,6 @@
  *   touching its picture — paper faces, marks, zoom — digested in the form a
  *   save writes, with the flags derived from them.
  */
-import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import type { HeldFoldSequence } from '../../fold/document/foldSequenceFile';
@@ -23,6 +22,7 @@ import { foldStepLinkStatus } from '../fold/foldStepLink';
 import { capturedStyleChange, lightingChanged } from '../pictures/lighting';
 import { stepZoomStatus } from '../zoom/zoomActions';
 import { sha256 } from './datasetCorpus';
+import { CORPUS_HELD_SPOTS } from './datasetHold';
 import type { StatusRecord } from './datasetResults';
 
 export interface StatusInputs {
@@ -47,7 +47,7 @@ export function statusRecords({ diagram, document, sheets, sequences }: StatusIn
       : source.kind === 'fold-step'
         ? foldStepLinkStatus(source, { sequences: [...sequences], replay: null })
         : // A corpus project's sheets hold no picked spot: it was saved before held faces.
-          linkStatus(source, document, sheets, NO_HELD_SPOTS);
+          linkStatus(source, document, sheets, CORPUS_HELD_SPOTS);
     const kept = written[index] as { picture?: { kind?: string; paperFaces?: unknown }; annotations?: unknown; annotatedPictureKey?: unknown; zoom?: unknown };
     records.set(step.id, {
       link,
