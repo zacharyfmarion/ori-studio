@@ -1386,18 +1386,31 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
     reads as 180° it is a full fold; at 180° or with no angle it is read by
     colour as always. The angle is part of an arranged edge's kind, so one
     stretch at two angles is refused as two creases. A pattern with any
-    crease strictly between lands as a 3D state (`import::Imported`); an
-    unassigned crease with no letter is then a precrease, as Edit's 3D fold
-    reads it. Sources: a `.fold` file, and the Edit pattern linked from
-    Import CP's From Edit (its FOLD export); Edit's folded figure stays flat
-    only.
+    crease strictly between that its arrangement keeps lands as a 3D state
+    (`import::Imported`); an unassigned crease with no letter is then a
+    precrease, as Edit's 3D fold reads it. That is decided once, by the
+    arranged edges (`import::arranged`), and a replay asks the same: an open
+    crease the arrangement drops (along the border, or shorter than the
+    tolerance) folds nothing, and the pattern imports flat exactly as
+    without it, its stored jump flat too. Sources: a `.fold` file, and the
+    Edit pattern linked from Import CP's From Edit (its FOLD export); Edit's
+    folded figure stays flat only.
+  - **A change for flat patterns:** a FOLD file whose M or V edge says
+    `edges_foldAngle` 0 imports that crease as a precrease remembering its
+    letter, so nothing folds there; before angles were read it folded by its
+    colour. Edit's own FOLD reader keeps 0 as a magnitude on M and V and its
+    3D fold leaves such a crease unfolded, so Fold now reads it as Edit
+    does. Stored steps are unaffected: a stored `cpJson` never held an angle
+    before this, so none replays differently.
   - **The state** is the 3D constructor's: the import's own sheet, faces,
     root and anchor (after a 3D state, the D5 re-base), the angles as
     `open`, Edit's admission (validity 1–4), then an order through validity
     5–8b. A gate refusal is `import_not_foldable_3d` with the gate's code.
   - **The order**, first that works: one the source carries — Edit's 3D
     figures' given orders, which the app sends with a linked pattern, and a
-    FOLD file's root `faceOrders` over its `faces_vertices` — read by
+    FOLD file's root `faceOrders` over its `faces_vertices`, each sign read
+    against g's normal by its ring's winding in the file (counter-clockwise
+    faces the front, as Edit's 3D placement winds faces) — read by
     witnesses placed as the kernel's reader places the text; the empty one
     when no paper stacks; Edit's own search (`Admitted::edit_search`: its
     enumerator, each order held to Fold's gate, up to 64, a 10 s deadline
