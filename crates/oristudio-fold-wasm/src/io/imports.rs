@@ -949,7 +949,7 @@ fn rehold(
         .checked_sub(1)
         .and_then(|face| link.faces.imported_face(FaceId(face)))
         .ok_or_else(|| {
-            IoCallError::invalid("the face held is none of the dialog's fold's, numbered from 1")
+            IoCallError::invalid("the face held must be a face of the dialog's fold, from 1")
         })?;
     // The view an import keeps from the sheet: turned over for a sequence
     // started from the back. A turn never turns it over.
