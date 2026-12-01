@@ -105,9 +105,11 @@ import { creasePatternScene } from './creasePatternScene';
  * the 3D fold beside it. Bound to one fold run, so a Stop reaches it.
  */
 export interface CpCaptureRuntime extends CpFoldRuntime {
+  /** The 3D fold of `lineIds`, holding face `startingFace` (from 1) still, as `openFold` holds a flat one. */
   fold3d: (
     lineIds: number[],
-    model: OristudioCpFoldedFigureModel | undefined
+    model: OristudioCpFoldedFigureModel | undefined,
+    startingFace: number
   ) => Promise<OristudioCpFold3dFoldResult>;
   fold3dAnother: (handle: number) => Promise<OristudioCpFold3dStepResult>;
   /** The document's aux lines carried onto a 3D figure, or null when it has none. */
@@ -594,7 +596,8 @@ export async function captureStep(
   if (render.mode === 'folded-3d') {
     // Folded front up: a 3D figure's side is where the camera stands, and the
     // camera is the render's (`antipodalCamera`), as in Edit.
-    const result = await runtime.fold3d(route.lineIds, captureModel(document, 'front'));
+    // From face 1, as every capture has folded.
+    const result = await runtime.fold3d(route.lineIds, captureModel(document, 'front'), 1);
     if (result.status === 'refused') return { status: 'refused', refusal: result.refusal };
     try {
       const aux = await runtime.aux3d(result.handle);
@@ -613,7 +616,7 @@ export async function captureStep(
       source,
     });
   }
-  const folded = await openFold(runtime, route.lineIds, captureModel(document, render.side));
+  const folded = await openFold(runtime, route.lineIds, captureModel(document, render.side), 1);
   try {
     let state: Omit<FoldedFigureState, 'handle'> = folded;
     let foldCase = 1;

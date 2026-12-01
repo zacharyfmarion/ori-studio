@@ -338,11 +338,14 @@ export function halfFoldOtherOrderScene(): OristudioCpFoldedPaperScene {
  * A kernel stand-in: a flat fold that reaches `Paper5` with
  * {@link halfFoldKernelScene}, unless told otherwise; a fold with a given
  * order lands in {@link ORDERED_HANDLE}, drawn as
- * {@link halfFoldOtherOrderScene}. Every call is a spy.
+ * {@link halfFoldOtherOrderScene}. Asked which face a fold holds still, it
+ * traces none, so every fold holds face 1 unless told otherwise. Every call
+ * is a spy.
  */
 export function fakeCaptureRuntime(overrides: Partial<CpCaptureRuntime> = {}): CpCaptureRuntime {
   return {
     fold: vi.fn(async () => ({ handle: 7, discoveredCases: 1, displayStyle: 'Paper5' as const, outcome: 'Solved' as const })),
+    startingFaceAt: vi.fn(async () => null),
     source: vi.fn(async () => fakeFoldSource()),
     foldWithOrder: vi.fn(async () => ({
       status: 'folded' as const,

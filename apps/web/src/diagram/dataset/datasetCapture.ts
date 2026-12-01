@@ -148,7 +148,7 @@ export async function windowCheck(pattern: LoadedPattern, diagram: DiagramDocume
   if (choice.status !== 'found') return null;
   const route = resolveFoldRoute(pattern.document, choice.creases.foldLineIds);
   if (route.kind !== 'spatial') return null;
-  const folded = await pattern.runtime.fold3d(route.lineIds, captureModel(pattern.document, 'front'));
+  const folded = await pattern.runtime.fold3d(route.lineIds, captureModel(pattern.document, 'front'), 1);
   if (folded.status !== 'placed') return null;
   try {
     const aux = await pattern.runtime.aux3d(folded.handle);

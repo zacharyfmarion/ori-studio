@@ -64,21 +64,30 @@ export interface FoldSource {
   readonly scene: OristudioCpFoldedPaperScene | null;
 }
 
+/** Which fold of some creases a host reads: the face it holds still, and the kernel's layer order it shows. */
+export interface FoldAt {
+  /** The face held still, from 1, as the host resolved it (`heldStartingFace`). */
+  readonly startingFace: number;
+  /** The kernel's layer order the host shows, 1-based; the first when left out. */
+  readonly foldCase?: number;
+}
+
 /**
- * Fold creases as a capture does — stepped to `foldCase`, the kernel's layer
- * order the host shows, when that is past the first — read what the fold
- * was made from and the paper it lies on ({@link heldFoldSource}), and free
- * it. A fold's source is the same at every case; its scene is the case's.
+ * Fold creases as a capture does — from the face `at` holds still, stepped
+ * to its `foldCase`, the kernel's layer order the host shows, when that is
+ * past the first — read what the fold was made from and the paper it lies on
+ * ({@link heldFoldSource}), and free it. A fold's source is the same at every
+ * case; its scene is the case's.
  */
 export async function stepFoldSource(
   runtime: CpFoldRuntime,
   lineIds: readonly number[],
   model: OristudioCpFoldedFigureModel,
   frameOf: PaperFrameOf,
-  foldCase = 1
+  { startingFace, foldCase = 1 }: FoldAt
 ): Promise<FoldSource> {
   if (!runtime.source) throw new Error('This crease kernel cannot say what a fold was made from');
-  const folded = await openFold(runtime, [...lineIds], model);
+  const folded = await openFold(runtime, [...lineIds], model, startingFace);
   try {
     if (foldCase > 1) await runtime.foldToCase(folded.handle, foldCase);
     return await heldFoldSource(runtime, folded.handle, model, frameOf);

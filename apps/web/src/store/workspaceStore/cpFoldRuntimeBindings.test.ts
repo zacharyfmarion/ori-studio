@@ -28,11 +28,48 @@ const kernel = vi.hoisted(() => {
       handle: 11,
       snapshot: { ...snapshot, discovered_fold_cases: 1, find_another_overlap_valid: false },
     })),
+    getOristudioCpStartingFaceAt: vi.fn(async () => ({ starting_face_id: 4, point: { x: 1, y: 2 }, found: 'spot', ring: [] })),
+    holdOristudioCpFoldSourceAt: vi.fn(async () => null),
+    fold3dOristudioCpDocument: vi.fn(async () => ({ status: 'refused', refusal: { code: 'self_intersection' } })),
+    fold3dOristudioCpFigureAnother: vi.fn(),
+    getOristudioCpFolded3dAuxLines: vi.fn(),
   };
 });
 vi.mock('./oristudioCpRuntime', () => kernel);
 
-import { createCpFoldRuntime } from './cpFoldRuntimeBindings';
+import type { CpClient } from '../../engines/cpTaskSession';
+import { createBoundCpCaptureRuntime, createCpCaptureRuntime, createCpFoldRuntime } from './cpFoldRuntimeBindings';
+
+// `implementation-plans/hold-still-face.md`, build decision 10: every fold names the face it holds.
+describe('the face a fold holds still, through the runtimes', () => {
+  it('asks the loaded document which face, and holds a source by another, as Edit asks them', async () => {
+    const runtime = createCpFoldRuntime(42);
+    expect(await runtime.startingFaceAt([3, 4], { x: 1, y: 2 })).toMatchObject({ starting_face_id: 4 });
+    expect(kernel.getOristudioCpStartingFaceAt).toHaveBeenCalledWith([3, 4], { x: 1, y: 2 });
+    await runtime.holdSourceAt?.(source, null);
+    expect(kernel.holdOristudioCpFoldSourceAt).toHaveBeenCalledWith(source, null);
+  });
+
+  it('folds a capture’s 3D figure from the face it is given, never face 1 unasked', async () => {
+    await createCpCaptureRuntime(42, null).fold3d([3, 4], undefined, 7);
+    expect(kernel.fold3dOristudioCpDocument).toHaveBeenCalledWith([3, 4], 7, undefined, 42);
+  });
+
+  it('asks a document of its own, by its handle, in a bound runtime', async () => {
+    const client = {
+      startingFaceAt: vi.fn(async () => null),
+      foldSourceHeldAt: vi.fn(async () => null),
+      fold3d: vi.fn(async () => ({ status: 'refused', refusal: { code: 'self_intersection' } })),
+    } as unknown as CpClient;
+    const bound = createBoundCpCaptureRuntime(client, 5, 9);
+    await bound.startingFaceAt([1, 2], null);
+    await bound.holdSourceAt?.(source, { x: 3, y: 4 });
+    await bound.fold3d([1, 2], undefined, 6);
+    expect(client.startingFaceAt).toHaveBeenCalledWith(5, [1, 2], null);
+    expect(client.foldSourceHeldAt).toHaveBeenCalledWith(source, { x: 3, y: 4 });
+    expect(client.fold3d).toHaveBeenCalledWith(5, [1, 2], 6, undefined, 9);
+  });
+});
 
 describe('createCpFoldRuntime', () => {
   it('binds every fold call to its run, so a Stop aimed at the run reaches each', async () => {

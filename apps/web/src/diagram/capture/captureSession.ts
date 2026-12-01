@@ -382,7 +382,7 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
     const ticket = ++generation;
     const model = captureModel(key.document, side);
     if (!layerOrder) {
-      const folded = await deps.search((runtime) => openFold(runtime, [...lineIds], model));
+      const folded = await deps.search((runtime) => openFold(runtime, [...lineIds], model, 1));
       return {
         kind: 'flat',
         ...key,
@@ -558,7 +558,7 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
       release();
       const ticket = ++generation;
       const result = await deps.search((runtime) =>
-        runtime.fold3d([...lineIds], captureModel(document, 'front'))
+        runtime.fold3d([...lineIds], captureModel(document, 'front'), 1)
       );
       if (result.status === 'refused') return { kind: 'refused', refusal: result.refusal };
       const epoch = adopt(ticket, result.handle);

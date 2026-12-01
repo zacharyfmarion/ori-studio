@@ -213,7 +213,8 @@ export function stepFoldSource(
   model: OristudioCpFoldedFigureModel,
   foldCase = 1
 ): Promise<StepFoldSource> {
-  return stepFoldSourceIn(runtime, lineIds, model, stepFrameOf, foldCase);
+  // From face 1, as every capture has folded.
+  return stepFoldSourceIn(runtime, lineIds, model, stepFrameOf, { startingFace: 1, foldCase });
 }
 
 /**
