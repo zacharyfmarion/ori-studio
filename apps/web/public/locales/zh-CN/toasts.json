@@ -131,6 +131,7 @@
     "failed": "无法导出此折叠模型"
   },
   "foldIo": {
+    "imported3dFirstOrder": "已按找到的第一个层序以 3D 导入。其他层序也可能折出这个折痕图。",
     "noStep": "还没有可导出的步骤。",
     "pathBroken": "此序列中有步骤已无法折叠，因此无法发送或导出这些步骤。",
     "sheetOnScreen": "请先转到一个步骤再导出。",

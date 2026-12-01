@@ -71,9 +71,11 @@ it('counts a sheet change by the setting and the sheet’s kind after it, never 
   expect(runtime.track).toHaveBeenCalledWith('fold sheet changed', { setting: 'shape', sheet_shape: 'polygon', start_side: 'back' });
 });
 
-it('says whether an Import CP added a step or updated a Collapse in place', () => {
+it('says whether an Import CP added a step or updated a Collapse in place, and whether it landed flat or in 3D', () => {
   trackFoldCpImported('sample');
-  expect(runtime.track).toHaveBeenLastCalledWith('fold cp imported', { origin: 'sample', action: 'insert' });
+  expect(runtime.track).toHaveBeenLastCalledWith('fold cp imported', { origin: 'sample', action: 'insert', fold_state: 'flat' });
   trackFoldCpImported('project_cp', 'update');
-  expect(runtime.track).toHaveBeenLastCalledWith('fold cp imported', { origin: 'project_cp', action: 'update' });
+  expect(runtime.track).toHaveBeenLastCalledWith('fold cp imported', { origin: 'project_cp', action: 'update', fold_state: 'flat' });
+  trackFoldCpImported('fold', 'insert', '3d');
+  expect(runtime.track).toHaveBeenLastCalledWith('fold cp imported', { origin: 'fold', action: 'insert', fold_state: '3d' });
 });

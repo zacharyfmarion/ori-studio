@@ -363,6 +363,9 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
     case 'import_witness_not_in_face':
     case 'import_relation_one_face':
     case 'import_needs_up':
+    case 'import_folds_in_3d':
+    case 'import_not_foldable_3d':
+    case 'import_3d_no_order':
     case 'import_internal':
     case 'import_unreadable':
     case 'import_folded_form':

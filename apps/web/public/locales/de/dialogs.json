@@ -387,6 +387,12 @@
         "text": "Bei den Berg- und Talfalten des Musters lassen sich die Lagen nicht stapeln, ohne einander zu durchdringen.",
         "title": "Keine Lagenfolge passt"
       },
+      "noOrder3d": {
+        "gaveUp": "Herauszufinden, wie die Lagen in 3D übereinanderliegen, dauerte länger, als ein Import Zeit hat. Es wurde nichts importiert.",
+        "none": "Es wurde keine Möglichkeit gefunden, diese Lagen in 3D zu stapeln, ohne dass sie einander durchdringen. Es wurde nichts importiert.",
+        "refused": "Jede gefundene Art, diese Lagen zu stapeln, führt Papier durch Papier. Es wurde nichts importiert.",
+        "title": "Keine Lagenfolge gefunden"
+      },
       "noProjectCp": {
         "text": "Öffne oder erstelle das Quell-Faltmuster in Bearbeiten und versuche es erneut. Der gespeicherte Zusammenfalten-Schritt bleibt unverändert.",
         "title": "Quell-CP nicht verfügbar"
@@ -398,6 +404,10 @@
       "notFlat": {
         "text": "Entlang seiner Berg- und Talfalten gefaltet, liegt das Muster nicht flach.",
         "title": "Lässt sich nicht flach falten"
+      },
+      "notFoldable3d": {
+        "text": "Auf ihre Winkel gefaltet, ergeben die Falten keine Form, die Papier annehmen kann – zum Beispiel schließen sie sich um einen Eckpunkt nicht, oder das Papier würde sich selbst durchdringen. Es wurde nichts importiert.",
+        "title": "Lässt sich nicht in 3D falten"
       },
       "orderOpen": {
         "text": "Das gefaltete Modell aus Bearbeiten lässt die Lagenfolge offen. Falte es in Bearbeiten zu einer Lösung und gehe dann erneut davon aus.",

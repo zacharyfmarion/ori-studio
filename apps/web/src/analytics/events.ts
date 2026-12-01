@@ -2043,8 +2043,9 @@ export const ANALYTICS_EVENTS = {
   /**
    * A crease pattern became a step of a Fold sequence (plan D16): a file, a
    * sample, or Edit's folded figure, by the step's closed `origin` — never a
-   * name, a crease or an order. Whether Import CP is how people start in
-   * Fold, and from where.
+   * name, a crease or an order — and whether it landed flat or in 3D
+   * (`fold_state`). Whether Import CP is how people start in Fold, and from
+   * where.
    */
   foldCpImported: 'fold cp imported',
   /**

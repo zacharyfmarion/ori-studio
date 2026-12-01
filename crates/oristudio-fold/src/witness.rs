@@ -92,6 +92,11 @@ pub enum Broken {
     /// The one order it resolves to does not pass the gate.
     #[error("{refusal}")]
     Gate { refusal: FoldRefusal },
+    /// The stored sides of a `cp-jump` that lands a 3D state
+    /// (`implementation-plans/fold-3d-folds.md`, Import CP of a pattern with
+    /// fold angles) do not pass the 3D state's gate: `code` is its refusal's.
+    #[error("the 3D state's gate refuses the stored order ({code})")]
+    Spatial { code: &'static str },
     /// A stored reverse-fold opening (`openings[opening]`) no longer names
     /// one of a flap's openings, or names a flap another one already does.
     #[error("stored opening {opening} names no opening of the tip")]

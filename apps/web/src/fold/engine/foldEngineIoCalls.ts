@@ -194,7 +194,13 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
   return {
     importCp(source, to, within) {
       requireObject('source', source);
-      const file = { format: source.format, sample: source.sample === true };
+      if (source.orders !== undefined && !Array.isArray(source.orders)) throw invalidInput('orders must be a list');
+      // The orders the source carries ride on the file object (`CarriedOrders`); none, no key.
+      const file = {
+        format: source.format,
+        sample: source.sample === true,
+        ...(source.orders && source.orders.length > 0 ? { orders: source.orders } : {}),
+      };
       return engine.import_cp(file, requireBytes(source), target(to), limits(within)) as FoldEngineOutcome<
         FoldImportOpened
       >;

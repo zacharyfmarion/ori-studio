@@ -1282,6 +1282,13 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
   - The reader locks an op with `angle` or `up` but no `on`, the way it locks a
     pleat's `secondRoot` without an axiom (#666), since every op with an angle
     carries `on` (D4).
+- A `cp-jump` that lands a 3D state carries `spatial: true` (Import CP of a
+  pattern with fold angles, "Downstream"), in its own key set: written last,
+  only when set; any other value, or `spatial` with `turnDeg`, locks the
+  step. A build without it locks the step and its subtree rather than fold
+  it flat. A flat import's op and `cpJson` are unchanged, so its fh1 and fs1
+  are too, and `FOLD_ENGINE_VERSION` stays: no stored input lands
+  differently (a stored `cpJson` never held an angle).
 - On 3D parents lines come from anchors only (the `model` line input is
   refused), axiom roots are stored in Π's frame, and seeds must lie in Π.
   Changing a fold that stands uses the crease line input plus a target angle,
@@ -1372,8 +1379,9 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
   states (after 16–25 s, once 286 s), and where it found an order, Fold's gate
   and the thick-layer oracle refused it on 658 of 4,083, every one paper
   through paper at a 0° crease. Edit needs a way to take a given order for its
-  3D figure; that is part of this work. Import CP keeps reading angles by
-  colour, so a 3D state does not come back as 3D.
+  3D figure; that is part of this work. Import CP first read angles by
+  colour, so a 3D state did not come back as 3D; since 2026-11-30 it does
+  (Import CP of a pattern with fold angles, below).
   - As built (wave 2 of Phase 3): Fold's engine sends a 3D state through
     `spatial_cp_to_model` (open creases as Red1/Blue2 with their angles;
     precreases still as unassigned creases, which Edit turns into aux lines
@@ -1382,12 +1390,63 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
     takes it through new Ori Studio code beside the port
     (`folding3d/given.rs`, `Fold3dSession::with_given_order`, the
     `folded_figure_fold_3d_with_order` entry point): no search, and the
-    snapshot keeps the order so a reopened figure folds with it again, up to
+    snapshot keeps the order so a reopened figure folds with it again (and
+    Import CP of the pattern carries it back, below), up to
     1 MiB (past it the creases arrive and the figure is refused as too large
     to save). A send is two undo entries. Where paper only touches, Edit's
-    own `cell_index` can leave a cell with no layer order though Fold sent
-    the pair (none of 17,038 campaign states did; checklist). A second send
+    own `cell_index` could leave a cell with no layer order though Fold sent
+    the pair (none of 17,038 campaign states did); since Phase 4 the figure
+    of a send uses Fold's cell stacks instead. A second send
     lands under the first figure's window, as every Import (add) does.
+- **Import CP of a pattern with fold angles** (owner, 2026-11-30, asked
+  whether a 3D pattern from Edit imports into Fold: "Yes, add it", in the
+  first release). As built:
+  - **Reading.** Only the FOLD reader gives a crease its angle (Edit's
+    `fold_magnitude`; `.cp`, `.ori` and `.orh` carry none): a mountain or
+    valley short of 180° is `ImportKind::Folded { letter, magnitude }`. At 0°
+    it is a precrease remembering its letter; at a magnitude Edit's flat snap
+    reads as 180° it is a full fold; at 180° or with no angle it is read by
+    colour as always. The angle is part of an arranged edge's kind, so one
+    stretch at two angles is refused as two creases. A pattern with any
+    crease strictly between that its arrangement keeps lands as a 3D state
+    (`import::Imported`); an unassigned crease with no letter is then a
+    precrease, as Edit's 3D fold reads it. That is decided once, by the
+    arranged edges (`import::arranged`), and a replay asks the same: an open
+    crease the arrangement drops (along the border, or shorter than the
+    tolerance) folds nothing, and the pattern imports flat exactly as
+    without it, its stored jump flat too. Sources: a `.fold` file, and the
+    Edit pattern linked from Import CP's From Edit (its FOLD export); Edit's
+    folded figure stays flat only.
+  - **A change for flat patterns:** a FOLD file whose M or V edge says
+    `edges_foldAngle` 0 imports that crease as a precrease remembering its
+    letter, so nothing folds there; before angles were read it folded by its
+    colour. Edit's own FOLD reader keeps 0 as a magnitude on M and V and its
+    3D fold leaves such a crease unfolded, so Fold now reads it as Edit
+    does. Stored steps are unaffected: a stored `cpJson` never held an angle
+    before this, so none replays differently.
+  - **The state** is the 3D constructor's: the import's own sheet, faces,
+    root and anchor (after a 3D state, the D5 re-base), the angles as
+    `open`, Edit's admission (validity 1–4), then an order through validity
+    5–8b. A gate refusal is `import_not_foldable_3d` with the gate's code.
+  - **The order**, first that works: one the source carries — Edit's 3D
+    figures' given orders, which the app sends with a linked pattern, and a
+    FOLD file's root `faceOrders` over its `faces_vertices`, each sign read
+    against g's normal by its ring's winding in the file (counter-clockwise
+    faces the front, as Edit's 3D placement winds faces) — read by
+    witnesses placed as the kernel's reader places the text; the empty one
+    when no paper stacks; Edit's own search (`Admitted::edit_search`: its
+    enumerator, each order held to Fold's gate, up to 64, a 10 s deadline
+    through Edit's cooperative cancel, in the engine's worker). Otherwise
+    `import_3d_no_order`, `why` `gave_up`, `none` or `refused`. One order, so
+    ‹ 1 of 1 › and no chooser; when Edit's search had others, a toast says
+    the first was taken.
+  - **The step** is a `cp-jump` with `spatial: true`; its `cpJson` keeps
+    `edges_foldAngle` (a flat import's text drops them as before) and its
+    `orderJson` holds the sides, faces by centroid, which replay reads back
+    with no search. Send to Edit of a 3D step and Import CP of that Edit
+    pattern after the step land the step's own `fs1`; into an empty
+    sequence the root is the face under the sheet's centre, so every key
+    but `v:` matches.
 - **Title block.** Unchanged: it draws M/V solid.
 - **Analytics** (`analytics/trackFold.ts`, `events.ts`). `fold step added`
   gains `fold_angle: 'flat' | 'open' | 'deg45' | 'deg90' | 'deg135' | 'other'`,
@@ -1793,7 +1852,6 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] Give back the tool's letter the user chose after changing a fold that
   stands (Phase 4: after the commit, Esc or another line mode, the letter
   chosen before the pick comes back)
-- [ ] 3D crease pattern import (D18)
 - [x] Tool gating in the rail and `selectTool`; refusals with fixes; Repeat
   refuses a range through a 3D state (#714; a flat-paper tool in hand when a
   3D state lands is put down with a toast; Collapse is greyed too, as the
@@ -1806,6 +1864,14 @@ overrule). "Size" was how much the answer changed the plan.
   Edit's own `cell_index` (Phase 4; where the cells alone would pass the
   order's 1 MiB budget the send leaves them out); the Diagram's capture of a
   3D pattern folds with a given order (Phase 4)
+- [x] Import CP of a pattern with fold angles lands as a 3D state (D18,
+  owner, 2026-11-30): angles read, the 3D constructor, the carried order then
+  Edit's search then a refusal, a `spatial` jump replayed with no search,
+  the round trip through Edit's real wasm at the same `fs1`, `fold_state` on
+  `fold cp imported`
+- [ ] Import CP's carried orders from a FOLD file's `foldedForm` frame (Edit's
+  3D figure export writes its `faceOrders` there, over folded geometry; only
+  a root frame's are read today), and Edit's folded figure as a 3D source
 - [x] Analytics: `fold_angle`, `fold_plane`, `fold 3d view shown`, `fold view orbited`
   (#709, #716)
 

@@ -5,8 +5,12 @@
 //! class FoldEngine {
 //!   /** Import CP: read the file, import it against the target and
 //!    *  complete its order. A sample's step records `origin: 'sample'`.
-//!    *  `limits` may be undefined. */
-//!   import_cp(file: { format: 'cp' | 'fold' | 'ori' | 'orh'; sample?: boolean },
+//!    *  `limits` may be undefined. A pattern with creases folded short of
+//!    *  flat lands in 3D with one order: the first of `orders` (FOLD
+//!    *  `faceOrders` over witnesses in the file's coordinates) or of the
+//!    *  file's own that its gate accepts, else Edit's search's. */
+//!   import_cp(file: { format: 'cp' | 'fold' | 'ori' | 'orh'; sample?: boolean;
+//!       orders?: { faces: [number, number][]; orders: [number, number, 1 | -1][] }[] },
 //!     bytes: Uint8Array, target: ImportTarget, limits?: ImportLimits):
 //!     Outcome<ImportOpened>;
 //!   /** Import starting sheet: the sheet the pattern's border outlines
@@ -87,7 +91,9 @@ use super::export::{export_fold, send_to_edit};
 use super::figure::import_figure;
 use super::imports::starting_sheet;
 use super::reorder;
-use super::wire::{CheckWireLimits, CollapseStep, CpFile, IoCallError, JumpOp, Limits, Target};
+use super::wire::{
+    CarriedOrders, CheckWireLimits, CollapseStep, CpFile, IoCallError, JumpOp, Limits, Target,
+};
 use crate::wire::Outcome;
 use crate::{FoldEngine, js_error, parse, to_js_value};
 
@@ -103,12 +109,15 @@ impl FoldEngine {
         target: JsValue,
         limits: JsValue,
     ) -> Result<JsValue, JsValue> {
+        // The layer orders the file carries beside it (a 3D import's), on
+        // the same object.
+        let carried: CarriedOrders = parse("file", file.clone())?;
         let file: CpFile = parse("file", file)?;
         let target: Target = parse("target", target)?;
         let limits: Limits = optional("limits", limits)?;
         let opened = self
             .imports
-            .open(&self.inner, file, bytes, target, &limits)
+            .open_carrying(&self.inner, file, &carried.orders, bytes, target, &limits)
             .map_err(thrown)?;
         to_js_value(&opened)
     }

@@ -6953,7 +6953,16 @@
     "tools:fold.window.creaseMade": "6c3f88e688de",
     "toasts:diagram.fold.placedLeftOut_one": "7f5a15953e57",
     "toasts:diagram.fold.placedLeftOut_other": "6285149dacea",
-    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8"
+    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "a458d8719645",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "175625f379a8",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -13909,7 +13918,16 @@
     "tools:fold.window.creaseMade": "6c3f88e688de",
     "toasts:diagram.fold.placedLeftOut_one": "7f5a15953e57",
     "toasts:diagram.fold.placedLeftOut_other": "6285149dacea",
-    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8"
+    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "a458d8719645",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "175625f379a8",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -20867,7 +20885,16 @@
     "tools:fold.window.creaseMade": "6c3f88e688de",
     "toasts:diagram.fold.placedLeftOut_one": "7f5a15953e57",
     "toasts:diagram.fold.placedLeftOut_other": "6285149dacea",
-    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8"
+    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "a458d8719645",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "175625f379a8",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27412,7 +27439,16 @@
     "tools:fold.steps.setAngle": "9af2a4ff02f5",
     "tools:fold.window.creaseMade": "6c3f88e688de",
     "toasts:diagram.fold.placedLeftOut_other": "6285149dacea",
-    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8"
+    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "a458d8719645",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "175625f379a8",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -33957,7 +33993,16 @@
     "tools:fold.steps.setAngle": "9af2a4ff02f5",
     "tools:fold.window.creaseMade": "6c3f88e688de",
     "toasts:diagram.fold.placedLeftOut_other": "6285149dacea",
-    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8"
+    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "a458d8719645",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "175625f379a8",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -40913,7 +40958,16 @@
     "tools:fold.window.creaseMade": "6c3f88e688de",
     "toasts:diagram.fold.placedLeftOut_one": "7f5a15953e57",
     "toasts:diagram.fold.placedLeftOut_other": "6285149dacea",
-    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8"
+    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "a458d8719645",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "175625f379a8",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -47869,7 +47923,16 @@
     "tools:fold.window.creaseMade": "6c3f88e688de",
     "toasts:diagram.fold.placedLeftOut_one": "7f5a15953e57",
     "toasts:diagram.fold.placedLeftOut_other": "6285149dacea",
-    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8"
+    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "a458d8719645",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "175625f379a8",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -54414,6 +54477,15 @@
     "tools:fold.steps.setAngle": "9af2a4ff02f5",
     "tools:fold.window.creaseMade": "6c3f88e688de",
     "toasts:diagram.fold.placedLeftOut_other": "6285149dacea",
-    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8"
+    "panels:diagram.fold.badgeFolded3d": "da1f2705f6a8",
+    "panels:fold.actions.exportPlacedHint": "e0b78540f341",
+    "common:capability.foldExportPlaced": "e0b78540f341",
+    "dialogs:foldImport.refusal.noOrder3d.gaveUp": "22bca6584352",
+    "dialogs:foldImport.refusal.noOrder3d.none": "a458d8719645",
+    "dialogs:foldImport.refusal.noOrder3d.refused": "5862c9ee677e",
+    "dialogs:foldImport.refusal.noOrder3d.title": "745928af8a45",
+    "dialogs:foldImport.refusal.notFoldable3d.text": "175625f379a8",
+    "dialogs:foldImport.refusal.notFoldable3d.title": "f7481ede04d8",
+    "toasts:foldIo.imported3dFirstOrder": "cadba7bab4e8"
   }
 }
