@@ -136,16 +136,73 @@ describe('the posed preview', () => {
     expect(other.view.placedScene).not.toEqual(sceneOf(2));
   });
 
-  it('stays 3D back at 180° until the tool lets go (the latch), with today’s preview on the state turned, then goes flat', () => {
+  it('goes back to the flat preview at 180° on flat paper — the pane 2D, no latch — and back to 3D short of flat', () => {
     scenes.set(2, sceneOf(2));
     show(landedAt(2, 90), located(90), previewAt(90));
+    // Let go at 180°: asked, and the 90° answer is not laid flat on the paper that stays while it is.
+    const asking = show({ status: 'working', request: { op: op() }, parent }, located(180), previewAt(180));
+    expect(asking).toMatchObject({ posed: false, anchor: null });
+    expect(asking.view).toBe(view);
+    // Its flat answer: today's preview on the state on screen, which is flat, so the pane is.
     const back = show(landedAt(3, undefined, flatSummary), located(180), previewAt(180));
-    // The tools' own state, turned: their line, picks and moving set are drawn on it (not posed), the arrow and clicks are not (turned).
-    expect(back).toMatchObject({ posed: false, turned: true, anchor: null });
-    expect(back.view).toMatchObject({ placed: true, flatShown: true });
+    expect(back).toMatchObject({ posed: false, anchor: null });
+    expect(back.view).toBe(view);
+    expect(back.view.placed).toBe(false);
+    // An angle short of flat typed in: the last answer for the line, re-posed while it is asked, 3D again.
+    const again = show({ status: 'working', request: { op: op(84) }, parent }, located(84), previewAt(84));
+    expect(again.posed).toBe(true);
+    expect(again.view).toMatchObject({ placed: true, placedScene: { id: 2, reposedBy: -6 } });
     const idle = show({ status: 'idle' }, located());
-    expect(idle).toMatchObject({ posed: false, turned: false });
+    expect(idle).toMatchObject({ posed: false });
     expect(idle.view).toBe(view);
+  });
+
+  it('never re-poses coplanar paper under a drag to an angle that lands flat, and turns 3D again dragged back, across 180° each way', async () => {
+    scenes.set(2, sceneOf(2));
+    const tools = located(90);
+    show(landedAt(2, 90), tools, previewAt(90));
+    const dragTo = async (angle: number) => {
+      await act(async () => {
+        setFoldAngleDrag(angle);
+        await new Promise((done) => setTimeout(done, 40));
+      });
+      return shown.current!;
+    };
+    reposed.mockClear();
+    const flat = await dragTo(180);
+    // At 180° the moving paper would lie on the paper that stays: nothing re-posed, the tools' flat view shown.
+    expect(flat).toMatchObject({ posed: false, anchor: null });
+    expect(flat.view).toBe(view);
+    expect(reposed).not.toHaveBeenCalled();
+    const short = await dragTo(170);
+    expect(short).toMatchObject({ posed: true, anchor: sceneOf(2) });
+    expect(short.view).toMatchObject({ placed: true, placedScene: { id: 2, reposedBy: 80 } });
+    expect((await dragTo(180)).posed).toBe(false);
+    expect((await dragTo(84)).view).toMatchObject({ placed: true, placedScene: { id: 2, reposedBy: -6 } });
+    // Let go at 180°, its flat answer in: dragged back short of flat, the last answer for the line turns 3D again.
+    await act(async () => {
+      setFoldAngleDrag(null);
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    const landedFlat = show(landedAt(3, undefined, flatSummary), located(180), previewAt(180));
+    expect(landedFlat.posed).toBe(false);
+    const back = await dragTo(84);
+    expect(back.posed).toBe(true);
+    expect(back.view).toMatchObject({ placed: true, placedScene: { id: 2, reposedBy: -6 } });
+  });
+
+  it('on a 3D parent shows the parent’s preview at 180°, 3D because the parent is, and re-poses nothing', async () => {
+    const parentView = { ...view, placed: true, placedShown: true, flatShown: false } as FoldStateView;
+    scenes.set(2, sceneOf(2));
+    show(landedAt(2, 90), located(90), previewAt(90), parentView);
+    reposed.mockClear();
+    await act(async () => {
+      setFoldAngleDrag(180);
+      await new Promise((done) => setTimeout(done, 40));
+    });
+    expect(shown.current).toMatchObject({ posed: false, anchor: null });
+    expect(shown.current?.view).toBe(parentView);
+    expect(reposed).not.toHaveBeenCalled();
   });
 
   it('keeps the released angle on screen, re-posed, until the engine’s answer for it lands', async () => {

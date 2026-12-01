@@ -1,32 +1,47 @@
 /**
  * The tool's overlays on a 3D state (`implementation-plans/fold-3d-folds.md`,
  * "The 3D paper core", step 6; "Folding a 3D model"): what the flat painter
- * draws into the paper on a flat state — the located line, the moving set's
- * tint — drawn over the 3D picture instead, each point of the picked plane
- * placed where the picture draws it (`FoldPickIndexPlane.toPane`; a plane
- * seen in perspective is a projective image of itself, so straight lines and
- * convex rings stay so); and paper of other planes than the picks' dimmed a
- * little on the picture itself (the core's per-face fills, #702).
+ * draws into the paper on a flat state, on the 3D picture instead.
+ *
+ * - **On the mesh** (the core's per-face fills, #702): the moving set's tint
+ *   — its picked plane's faces cut at the fold line, paper it carries off the
+ *   plane whole — the layers a tuck may go against, paper of other planes
+ *   than the picks' dimmed a little, and a refused fold's faces in refused
+ *   ink. They turn with the model in every frame of an orbit and lie on the
+ *   paper wherever the layers' spread puts it.
+ * - **Over the picture**: the located line, placed face by face where the
+ *   frame on screen drew each face's paper (`FoldPlacedMap.sheetOn`), so it
+ *   lies on the spread paper as drawn. Where the picture cannot carry the
+ *   tint (the main-thread picture, `foldPlacedFill`), the tint is drawn over
+ *   it too, each point of the picked plane placed where the picture draws it
+ *   (`FoldPickIndexPlane.toPane`; a plane seen in perspective is a projective
+ *   image of itself, so straight lines and convex rings stay so).
  *
  * Pure: no React, no store, no engine.
  */
+import { TINT } from '../../../cp-workspace/renderer/fillTint';
 import type { Point } from '../../../lib/geometry';
 import type { FillGeometry, Rgba } from '../../../cp-workspace/renderer/types';
 import { FOLDED_3D_FACE_ATTR_STRIDE } from '../../../engine/oristudioCpTypes';
-import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
-import type { FoldModelLine } from '../../document/foldSequenceDocument';
+import { toSimBasis } from '../../../paper3d/folded3dMesh';
+import type { SpatialFaceClip, SpatialFaceFill, SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
+import type { FoldModelLine, SheetPoint } from '../../document/foldSequenceDocument';
+import type { FoldPlaneFrame } from '../../engine/foldEngineSpatialWire';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import { lineAcrossPaper } from '../../tools/foldStepBuilder';
+import { applyIsometry, chordOfConvex, invertIsometry, pointOnLine } from '../foldCanvasGeometry';
 import type { FoldPaneSpreadMap } from '../foldPaneSpreadMap';
 import type { FoldPickIndex } from '../foldPicking';
+import { applyMat3, dot, type FoldKernelFrame, type Vec3 } from './foldPlacedCamera';
+import type { FoldPlacedMap } from './foldPlacedMap';
 
 /** How far paper of other planes is mixed toward the pane's ground once a plane is picked: a little. */
 export const FOLD_OTHER_PLANES_DIM = 0.35;
 
 /**
  * A line located on the picked plane (in its frame, the index's scene frame)
- * across that plane's paper, where the pane draws it; null off the paper, or
- * for an index of no plane.
+ * across that plane's paper, where the pane draws the plane at rest; null off
+ * the paper, or for an index of no plane.
  */
 export function foldPlacedLocatedLine(index: FoldPickIndex, sceneLine: FoldModelLine): [Point, Point] | null {
   const toPane = index.placed?.toPane;
@@ -35,6 +50,120 @@ export function foldPlacedLocatedLine(index: FoldPickIndex, sceneLine: FoldModel
   const a = toPane(across[0]);
   const b = toPane(across[1]);
   return a && b ? [a, b] : null;
+}
+
+/**
+ * The same line face by face, on the paper as the frame on screen drew it:
+ * across each of the plane's cells, on the face of its stack the eye sees
+ * there (the top of the stack where none is seen, as under paper of another
+ * plane), placed through that face (`FoldPlacedMap.sheetOn`). With the layers
+ * at rest every face of a stack lies in the plane and the pieces join into
+ * the line across the paper; with them spread, each piece lies on its own
+ * layer, which one frame of the plane cannot place. Null off the paper.
+ */
+export function foldPlacedLocatedLines(index: FoldPickIndex, map: FoldPlacedMap, sceneLine: FoldModelLine): [Point, Point][] | null {
+  if (!index.placed) return null;
+  const pieces: [Point, Point][] = [];
+  const sheetOf = (face: number, at: Point): SheetPoint | null => {
+    const transform = index.scene.face_transforms[face];
+    if (!transform) return null;
+    const sheet = applyIsometry(invertIsometry(transform), at);
+    return [sheet.x, sheet.y];
+  };
+  for (const cell of index.subfaces) {
+    const chord = cell.stack.length > 0 ? chordOfConvex(cell.polygon, sceneLine) : null;
+    if (!chord) continue;
+    const a = pointOnLine(sceneLine, chord[0]);
+    const b = pointOnLine(sceneLine, chord[1]);
+    const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const seen = cell.stack.find((face) => {
+      const sheet = sheetOf(face, middle);
+      return sheet !== null && map.visibleOn(face, sheet);
+    });
+    const face = seen ?? cell.stack[0]!;
+    const ends = [sheetOf(face, a), sheetOf(face, b)];
+    const p = ends[0] ? map.sheetOn(face, ends[0]) : null;
+    const q = ends[1] ? map.sheetOn(face, ends[1]) : null;
+    if (p && q) pieces.push([p, q]);
+  }
+  return pieces.length > 0 ? pieces : null;
+}
+
+/**
+ * The side of a fold line its paper moves on, as a clipped fill takes it
+ * (`SpatialFaceClip`): the plane through the line and the picked plane's
+ * normal, in the mesh's own basis at rest (`built`: its kernel frame and
+ * centroid, as `foldPlacedMesh` builds it). `line` is in the picked plane's
+ * frame (`frame`), and its `sign` side moves (`foldMovingTint`'s rule); so
+ * the clip cuts the plane's faces at the line, wherever a spread moves them.
+ */
+export function foldPlacedMovingClip(
+  frame: FoldPlaneFrame,
+  line: FoldModelLine,
+  sign: 1 | -1,
+  built: { kernel: FoldKernelFrame; centroid: readonly [number, number, number] }
+): SpatialFaceClip | null {
+  // In the model: side(X) = M·X − W, M = n.x u + n.y v, W = M·O + d.
+  const [nx, ny] = line.n;
+  const { u, v } = frame;
+  const m: Vec3 = [nx * u[0] + ny * v[0], nx * u[1] + ny * v[1], nx * u[2] + ny * v[2]];
+  const w = dot(m, frame.origin) + line.d;
+  // In the mesh: X_mesh = S(s L X + o − c), S orthogonal; s·side(X) = S(L M)·X_mesh + (L M)·(c − o) − s W.
+  const { kernel, centroid } = built;
+  const lm = applyMat3(kernel.linear, m);
+  const normal = toSimBasis(lm);
+  const length = Math.hypot(normal[0], normal[1], normal[2]);
+  if (!(length > 0)) return null;
+  const offset = dot(lm, [centroid[0] - kernel.offset[0], centroid[1] - kernel.offset[1], centroid[2] - kernel.offset[2]]) - kernel.scale * w;
+  const k = sign / length;
+  return [normal[0] * k, normal[1] * k, normal[2] * k, offset * k];
+}
+
+/** What the tool lights on a 3D state, faces by the engine's ids (`FoldAnalysis.moving`, a tuck's targets). */
+export interface FoldPlacedToolTint {
+  /** What a located fold moves, and the flap under the pointer, cut at the fold line on the picked plane by `clip`. */
+  moving: { faces: readonly number[]; hovered: readonly number[]; plane: number; clip: SpatialFaceClip | null } | null;
+  /** The layers a tuck may go against, and the ones taken. */
+  targets: { listed: readonly number[]; taken: readonly number[] } | null;
+}
+
+/**
+ * The tool's tint on a 3D state as fills on the mesh (see the module notes),
+ * bottom to top as the flat painter lays them (`foldTargetsTint`, then
+ * `foldMovingTint`): the targets whole, faintly and the taken brighter; what
+ * moves, on its plane cut to the moving side and carried off it whole; the
+ * flap under the pointer brighter over it. In `accent`, at the flat tints'
+ * strengths. Empty for nothing lit.
+ */
+export function foldPlacedToolFills(scene: FoldPlacedScene, tint: FoldPlacedToolTint, accent: Rgba): SpatialFaceFill[] {
+  const { render, face_ids: ids } = scene.spatial;
+  const faceOf = new Map(ids.map((id, face) => [id, face]));
+  const drawn = (named: readonly number[]) => [...new Set(named)].flatMap((id) => {
+    const face = faceOf.get(id);
+    return face === undefined ? [] : [face];
+  });
+  const color: [number, number, number] = [accent[0], accent[1], accent[2]];
+  const fills: SpatialFaceFill[] = [];
+  const add = (faces: readonly number[], strength: number, clip?: SpatialFaceClip) => {
+    if (faces.length > 0) fills.push({ faces, color, mix: accent[3] * strength, ...(clip ? { clip } : {}) });
+  };
+  if (tint.targets) {
+    add(drawn(tint.targets.listed), TINT.faint);
+    add(drawn(tint.targets.taken), TINT.picked);
+  }
+  const moving = tint.moving;
+  if (moving) {
+    const onPlane = (face: number) => (render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE] ?? -1) === moving.plane;
+    const lay = (faces: readonly number[], strength: number) => {
+      // The plane's faces the line crosses move on one side of it (with no side to cut at, none is lit
+      // rather than the whole face); paper carried off the plane moves whole.
+      if (moving.clip) add(faces.filter(onPlane), strength, moving.clip);
+      add(faces.filter((face) => !onPlane(face)), strength);
+    };
+    lay(drawn(moving.faces), TINT.moving);
+    lay(drawn(moving.hovered), TINT.emphasis);
+  }
+  return fills;
 }
 
 /**

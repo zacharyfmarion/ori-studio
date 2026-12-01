@@ -10,7 +10,7 @@ import { useFoldAngleDrag } from '../foldAngleDrag';
 import type { FoldToolPreview } from '../useFoldToolPreview';
 import type { FoldStateView } from '../useFoldStateView';
 import { foldReposedScene, foldReposeTurn } from './foldReposedScene';
-import { FOLD_PLACED_UNLATCHED, foldPlacedLatch, isAngledFoldOp } from './foldShownPlaced';
+import { isAngledFoldOp, isAngleShortOfFlat } from './foldShownPlaced';
 
 /** What the folded pane draws while a valley or mountain is previewed at an angle short of flat. */
 export interface FoldPosedPicture {
@@ -20,14 +20,6 @@ export interface FoldPosedPicture {
   anchor: FoldPlacedScene | null;
   /** The pane shows another state than the one the tools pick on: their marks are not drawn over it. */
   posed: boolean;
-  /**
-   * The pane shows the tools' own flat state, turned in 3D (the latch, back at
-   * a flat angle): its tint and marks are drawn into the flat picture and turn
-   * with it, but a layer placed in the flat frame over it — the fold's arrow —
-   * and a click, measured on the flat picture where it lies unseen, would
-   * land elsewhere than what is shown.
-   */
-  turned: boolean;
 }
 
 /** Two angles the same fold is posed at, in degrees: well under the file's unit, 1e-7°. */
@@ -54,15 +46,18 @@ function posedPending(pending: FoldPendingStep) {
  * The posed preview (`implementation-plans/fold-3d-folds.md`, "Setting the
  * angle", Live preview): a valley or mountain at an angle short of flat shows
  * its result in the folded pane — the moving paper turned to the angle, lit —
- * and the pane goes 3D, staying 3D until the tool commits or is let go
- * (`foldPlacedLatch`, the one latch rule), so a row dragged back to 180° does
- * not flip the camera. At 180° on a flat state today's preview stands: the
- * state on screen with the line, the arrow and what moves.
+ * and the pane is 3D for as long as it does. At 180° (or 0°, a bend
+ * unfolded) the fold lands flat, and today's preview stands — the state on
+ * screen with the line, the arrow and what moves — so on flat paper the pane
+ * goes back to 2D, and on a 3D parent shows the parent's preview.
  *
  * The held answer: while the next angle's answer is on its way, the last
  * answer for the same line stays on screen; while the row is dragged
  * (`drag`), that answer is re-posed by the client (`foldReposedScene`), and
- * the engine is asked once the row is let go. The tools' own view — what
+ * the engine is asked once the row is let go. A drag to an angle that lands
+ * flat re-poses nothing: the moving paper would lie on the paper that stays,
+ * two coplanar layers fighting for depth. Dragged back short of flat, the
+ * last answer for the line is re-posed again. The tools' own view — what
  * they pick on and build the step from — is never this one.
  */
 export function useFoldPosedPreview(input: {
@@ -73,7 +68,6 @@ export function useFoldPosedPreview(input: {
 }): FoldPosedPicture {
   const { view, session, tools, preview } = input;
   const { pending } = session;
-  const tool = tools.tool;
   const handle = session.cursor.state;
   // The answer is kept for the tools' line on the state on screen: the angle moving keeps it, another line lets it go.
   const line = handle ? `${handle.generation}:${handle.id}|${foldToolLineKey(tools)}` : null;
@@ -92,26 +86,21 @@ export function useFoldPosedPreview(input: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [landed?.state, landed?.op, landed?.report, line, scene]
   );
-  // The last posed answer, for its line: what stays on screen while the next is asked.
+  // The last posed answer, for its line: what stays on screen while the next is asked, and what a drag re-poses.
   const [last, setLast] = useState<PosedAnswer | null>(fresh);
   if (fresh && fresh !== last) setLast(fresh);
-  const asking = pending.status === 'working';
-  const answer = fresh ?? (last && asking && last.line === line ? last : null);
+  const held = last && last.line === line && (pending.status === 'working' || drag !== null) ? last : null;
+  const answer = fresh ?? held;
   // The angle the answer on screen is posed at: the row's under a drag, and once
   // it is let go (or an angle typed) the one asked of the engine — so until its
   // answer replaces the last, what was on screen stays there.
   const posedAt = drag ?? preview.angle?.value ?? null;
-
-  // The one latch: set by a preview that went 3D, held for the tool's session from the step on screen.
-  const plain = tool === 'valley' || tool === 'mountain';
-  const previewing = pending.status === 'idle' ? null : `${view.cursorId ?? ''}|${plain ? 'plain' : tool}`;
-  const [latch, setLatch] = useState(FOLD_PLACED_UNLATCHED);
-  const latched = foldPlacedLatch(latch, answer !== null, previewing);
-  if (latched.latch !== latch) setLatch(latched.latch);
+  // At an angle that lands flat there is no posed result: today's preview stands.
+  const shortOfFlat = posedAt === null || isAngleShortOfFlat(posedAt);
 
   // Re-posed to that angle; where it cannot be, the answer as it is.
   const shownScene = useMemo(() => {
-    if (!answer) return null;
+    if (!answer || !shortOfFlat) return null;
     if (posedAt === null || !op || !along || Math.abs(posedAt - (answer.op.angle ?? 180)) < SAME_ANGLE) return answer.scene;
     const turn = foldReposeTurn(answer.report, {
       along: along === 'line' ? 'line' : 'crease',
@@ -120,28 +109,22 @@ export function useFoldPosedPreview(input: {
       dragged: posedAt,
     });
     return (turn === null ? null : foldReposedScene(answer.scene, answer.report, turn)) ?? answer.scene;
-  }, [answer, posedAt, op, along]);
+  }, [answer, shortOfFlat, posedAt, op, along]);
 
   return useMemo<FoldPosedPicture>(() => {
-    if (answer && shownScene) {
-      return {
-        view: {
-          ...view,
-          placed: true,
-          placedScene: shownScene,
-          placedShown: true,
-          flatShown: false,
-          pictureless: false,
-          shown: { cursor: view.cursorId, preview: { op: answer.op, rebase: null }, report: answer.report },
-        },
-        anchor: shownScene === answer.scene ? null : answer.scene,
-        posed: true,
-        turned: false,
-      };
-    }
-    // Back at a flat angle on flat paper, the latch keeps the pane 3D: the state on screen, turned, with
-    // today's preview on it — the line, the picks and what moves — as the tools draw it.
-    if (latched.held && view.placed !== true) return { view: { ...view, placed: true }, anchor: null, posed: false, turned: true };
-    return { view, anchor: null, posed: false, turned: false };
-  }, [answer, shownScene, latched.held, view]);
+    if (!answer || !shownScene) return { view, anchor: null, posed: false };
+    return {
+      view: {
+        ...view,
+        placed: true,
+        placedScene: shownScene,
+        placedShown: true,
+        flatShown: false,
+        pictureless: false,
+        shown: { cursor: view.cursorId, preview: { op: answer.op, rebase: null }, report: answer.report },
+      },
+      anchor: shownScene === answer.scene ? null : answer.scene,
+      posed: true,
+    };
+  }, [answer, shownScene, view]);
 }

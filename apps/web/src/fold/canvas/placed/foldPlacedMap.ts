@@ -102,6 +102,14 @@ export interface FoldPlacedMap extends FoldPaneSpreadMap {
   seesUp(plane: number): boolean;
   /** Where the pane draws a sheet point on paper of `plane`; null when no face of that plane holds it. */
   sheetIn(plane: number, sheet: SheetPoint): Point | null;
+  /**
+   * Where the pane draws a sheet point of one face, where the frame drew that
+   * face (with the layers spread, its own layer's place); null when the face
+   * does not hold it, or it lies behind the eye.
+   */
+  sheetOn(face: number, sheet: SheetPoint): Point | null;
+  /** Whether one face's paper at a sheet point is the paper drawn there: no nearer paper covers it. */
+  visibleOn(face: number, sheet: SheetPoint): boolean;
   /** Whether the paper of `plane` at a sheet point is drawn there; false when none of that plane holds it. */
   visibleIn(plane: number, sheet: SheetPoint): boolean;
   /** Where the pane draws a point of a plane given in its frame (Fold's, `FoldPlaneFrame`); null behind the eye. */
@@ -365,6 +373,8 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     seesUp,
     sheet: (point) => drawnOn(facesAt(point), point),
     sheetIn: (plane, point) => drawnOn(facesAt(point).filter((face) => index.planeOf(face) === plane), point),
+    sheetOn: (face, point) => toPane(placedOn(face, point)),
+    visibleOn: (face, point) => placedOn(face, point)?.visible() ?? false,
     segment: (ends, [a, b]) => [map.sheet(ends[0]) ?? a, map.sheet(ends[1]) ?? b],
     under: (point): FoldDrawnPoint | null => {
       const paper = paperAt(point);

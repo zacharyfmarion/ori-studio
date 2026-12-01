@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FoldPlainOp, FoldStepNode } from '../../document/foldSequenceDocument';
-import {
-  FOLD_PLACED_UNLATCHED,
-  foldPathHoldsAngle,
-  foldPlacedLatch,
-  foldShowsPlaced,
-  isAngledFoldOp,
-} from './foldShownPlaced';
+import { foldPathHoldsAngle, foldShowsPlaced, isAngledFoldOp, isAngleShortOfFlat } from './foldShownPlaced';
 
 const book: FoldPlainOp = {
   kind: 'valley',
@@ -49,39 +43,9 @@ describe('the one predicate: is the folded pane 3D?', () => {
   });
 });
 
-describe('the latch: a preview that went 3D stays 3D until the tool commits or cancels', () => {
-  it('holds 3D while the same preview is in flight, past a flat answer', () => {
-    let latch = FOLD_PLACED_UNLATCHED;
-    const run = (previewPlaced: boolean, previewing: string | null) => {
-      const answer = foldPlacedLatch(latch, previewPlaced, previewing);
-      latch = answer.latch;
-      return answer.held;
-    };
-    expect(run(false, 's1|valley')).toBe(false);
-    expect(run(true, 's1|valley')).toBe(true);
-    // The slider back past 180°: the preview lands flat, the pane stays 3D.
-    expect(run(false, 's1|valley')).toBe(true);
-    expect(run(true, 's1|valley')).toBe(true);
-    // Committed or cancelled: nothing in flight, and the state shown decides again.
-    expect(run(false, null)).toBe(false);
-    expect(run(false, 's2|valley')).toBe(false);
-  });
-
-  it('is set only by a preview landing 3D: a flat preview from a 3D step never holds the pane', () => {
-    // Unfold to step from a 3D step to the flat sheet: the step on screen is 3D while the
-    // preview is on its way (`previewPlaced` false: nothing has landed), then it lands flat.
-    let latch = FOLD_PLACED_UNLATCHED;
-    for (const previewPlaced of [false, false]) {
-      const answer = foldPlacedLatch(latch, previewPlaced, 's2|unfold-to');
-      latch = answer.latch;
-      expect(answer.held).toBe(false);
-    }
-    expect(latch).toEqual(FOLD_PLACED_UNLATCHED);
-  });
-
-  it('lets go when another tool session takes over, and never latches without a preview', () => {
-    const latched = foldPlacedLatch(FOLD_PLACED_UNLATCHED, true, 's1|valley').latch;
-    expect(foldPlacedLatch(latched, false, 's1|mountain').held).toBe(false);
-    expect(foldPlacedLatch(FOLD_PLACED_UNLATCHED, true, null)).toEqual({ latch: FOLD_PLACED_UNLATCHED, held: false });
+describe('an angle that leaves paper standing', () => {
+  it('is short of flat either way: 180° folds flat, 0° turns nothing or opens a bend flat', () => {
+    for (const angle of [1e-7, 1, 84, 90, 179, 179.9999999]) expect(isAngleShortOfFlat(angle)).toBe(true);
+    for (const angle of [0, 180, -1, 181]) expect(isAngleShortOfFlat(angle)).toBe(false);
   });
 });

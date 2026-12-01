@@ -2,7 +2,7 @@ import { act, useLayoutEffect, type MutableRefObject } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FoldOp, FoldPlainOp, SheetPoint } from '../../document/foldSequenceDocument';
-import type { FoldEngineRefused } from '../../engine/foldEngineWire';
+import type { FoldAnalysis, FoldEngineRefused } from '../../engine/foldEngineWire';
 import type { FoldStateCall, FoldSessionWorker } from '../../session/foldSession';
 import type { FoldSessionSurface } from '../../session/useFoldSession';
 import { FOLD_TOOL_INITIAL, type FoldToolState } from '../../tools/foldToolState';
@@ -23,7 +23,8 @@ import {
   raised,
   type Raised,
 } from './foldPlacedPicks.fixtures';
-import type { FoldOrbitAngles } from './foldPlacedCamera';
+import { kernelToModel, type FoldOrbitAngles } from './foldPlacedCamera';
+import { inPlaneFrame } from './foldPlaneScene';
 import { useFoldPlacedOverlays, type FoldPlacedOverlays } from './useFoldPlacedOverlays';
 import { useFoldPlacedTools, type FoldPlacedTools } from './useFoldPlacedTools';
 
@@ -94,6 +95,8 @@ interface HarnessInput {
   view: FoldStateView;
   toolState: FoldToolState;
   refused?: FoldEngineRefused | null;
+  /** What the located fold moves, as the engine analysed it. */
+  analysis?: FoldAnalysis | null;
 }
 
 /** The hooks as `FoldCanvas` mounts them, what they answer handed out after each render. */
@@ -104,8 +107,8 @@ function Harness({ input, outRef }: { input: HarnessInput; outRef: MutableRefObj
     scene: input.view.placedScene ?? null,
     picks: tools.picks,
     plane: input.toolState.picks[0]?.placed?.plane ?? null,
-    build: { status: 'unlocated' },
-    refused: input.refused ?? null,
+    preview: { build: { status: 'unlocated' }, refused: input.refused ?? null, analysis: input.analysis ?? null, section: null, tuck: null },
+    hoveredFlap: null,
     inks: INKS,
   });
   useLayoutEffect(() => {
@@ -324,5 +327,65 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     render({ session, view: viewOf(r, [], false), toolState: tools([first]), refused });
     expect(out.current!.overlays.echo).toBeNull();
     expect(out.current!.overlays.faceFills).toBeNull();
+  });
+
+  it('lays what a fold on a standing flap of two layers moves on the mesh, cut at its line, the same at every frame the camera settles on', async () => {
+    const r = await raised([FOLD_UP], RAISE_STACK);
+    const asked: Asked = { marks: [], analyses: 0 };
+    const session = sessionOver(r, asked);
+    render({ session, view: viewOf(r), toolState: tools() });
+    settle(r, r.defaultView);
+    const map = (await until(() => out.current!.tools.picking, 'the picking')).map;
+    const standing = planeOfPoint(map, [0.75, 0.75]);
+    await until(() => out.current!.tools.picking?.index(standing), 'the standing plane');
+    const first = clickOn([0.9, 0.8]);
+    // A valley along x = 0.8 across the standing flap, its far part moving: the engine's own analysis on the 3D state.
+    const op: FoldPlainOp = {
+      kind: 'valley',
+      line: { via: 'free', through: [[0.8, 0.5], [0.8, 1]] },
+      moving: [0.9, 0.75],
+      seed: { scope: 'all' },
+      landing: { kind: 'outer' },
+      on: [0.9, 0.75],
+    };
+    const analysed = r.e.calls.analyse(r.state, op);
+    if (analysed.status !== 'ok') throw new Error(`refused: ${JSON.stringify(analysed)}`);
+    render({ session, view: viewOf(r), toolState: tools([first]), analysis: analysed.analysis });
+    const index = out.current!.tools.toolView.index!;
+    // The index's plane frame is the analysis's: the line the clip is made from is read in it.
+    expect(index.placed?.plane).toBe(analysed.spatial?.plane);
+    expect(index.placed?.frame).toEqual(analysed.spatial?.frame);
+    const fills = out.current!.overlays.faceFills!;
+    const render3d = r.scene.spatial.render;
+    const movingFaces = analysed.analysis.moving.map((id) => r.scene.spatial.face_ids.indexOf(id));
+    const clipped = fills.find((fill) => fill.clip);
+    expect(clipped).toBeDefined();
+    expect(new Set(clipped!.faces)).toEqual(new Set(movingFaces.filter((face) => map.planeOf(face) === standing)));
+    // At rest, every corner of the plane's faces lies on the clip's side the line puts it on, read in the plane's frame.
+    const [nx, ny, nz, w] = clipped!.clip!;
+    const { line, side } = analysed.analysis;
+    const sign = side === 'positive' ? 1 : -1;
+    const frame = analysed.spatial!.frame;
+    const positions = r.built.mesh.positions;
+    const material = render3d.material!;
+    let checked = 0;
+    for (const face of map.planeFaces(standing)) {
+      for (const v of material.faces[face]!) {
+        const at = [positions[v * 3]!, positions[v * 3 + 1]!, positions[v * 3 + 2]!] as const;
+        const model = kernelToModel(r.built.kernel, [at[0] + r.built.centroid[0], -at[2] + r.built.centroid[1], at[1] + r.built.centroid[2]]);
+        const planar = inPlaneFrame(frame, model);
+        const flat = sign * (line.n[0] * planar.x + line.n[1] * planar.y - line.d);
+        const cut = nx * at[0] + ny * at[1] + nz * at[2] + w;
+        if (Math.abs(flat) > 1e-6) {
+          expect(Math.sign(cut)).toBe(Math.sign(flat));
+          checked += 1;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(4);
+    // Turned to another view: the picks' map is rebuilt there, the fills on the mesh are the same.
+    settle(r, lookingFrom([1, 0.4, 0.6]));
+    await until(() => out.current!.tools.picking?.map !== map && out.current!.tools.picking, 'the turned frame');
+    expect(out.current!.overlays.faceFills).toEqual(fills);
   });
 });

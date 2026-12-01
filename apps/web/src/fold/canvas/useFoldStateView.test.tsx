@@ -312,7 +312,7 @@ describe('the Fold canvas’s state view', () => {
       expect(seen.slice(from).some((shown) => shown.placed === true)).toBe(true);
     });
 
-    it('stays 3D once a preview went 3D, past a flat one, until the tool cancels', async () => {
+    it('is 3D exactly while the preview it shows is: a 3D preview, then a flat one, then 3D again (no latch)', async () => {
       await act(async () => {
         moveTo('e');
         await settle();
@@ -321,8 +321,10 @@ describe('the Fold canvas’s state view', () => {
       await preview('d');
       expect(view()).toMatchObject({ placed: true, placedShown: true });
       await preview(null);
-      // The flat answer is shown, and the pane stays 3D.
-      expect(view()).toMatchObject({ placed: true, flatShown: true });
+      // The flat answer is shown, flat: nothing holds the pane 3D past what it shows.
+      expect(view()).toMatchObject({ placed: false, flatShown: true });
+      await preview('d');
+      expect(view()).toMatchObject({ placed: true, placedShown: true });
       await act(async () => {
         app.session!.cancel();
         await settle();
