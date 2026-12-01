@@ -29,8 +29,8 @@ interface KeptArrow {
  *
  * A drag of the angle row re-poses the answer as a new scene each frame,
  * whose frame reaches the pane a moment later. Every re-pose of one answer
- * is drawn in that answer's frame, the paper that stayed where it drew it
- * (`foldAnchoredMesh`), and the arrow lies on that paper: the one placed at
+ * is drawn in the camera's frame, the paper that stayed where it drew it
+ * (`foldCameraFrame`), and the arrow lies on that paper: the one placed at
  * the last frame stays on screen until the next frame places it again.
  */
 export function useFoldPlacedArrow(input: {

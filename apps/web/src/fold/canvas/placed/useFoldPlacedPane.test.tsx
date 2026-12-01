@@ -10,7 +10,7 @@ import type { OristudioCpFolded3dRenderModel } from '../../../engine/oristudioCp
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
 import { prepareSpatialMaterial, spatialRestMesh, type SpatialSpreadSolution } from '../../../paper3d/folded3dMaterial';
-import { folded3dMesh, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
+import { folded3dMesh, toSimBasis, type Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import { pickSkinsMesh } from '../../../paper3d/folded3dSkinsPick';
 import { pickSpatialMesh } from '../../../paper3d/folded3dSpatialScene';
@@ -32,12 +32,14 @@ import {
   foldHomeRotation,
   foldOrbitView,
   foldPlacedCamera,
+  foldTurntableAngles,
   kernelDirectionToModel,
   rotationAbout,
   type FoldKernelFrame,
+  type Vec3,
 } from './foldPlacedCamera';
 import { foldMeshPivot } from './foldPlacedMesh';
-import { foldDefaultView, foldEyeDirection } from './foldPlacedViews';
+import { foldDefaultView, foldEyeDirection, foldFollowingOrbit, foldFrameMotionOf } from './foldPlacedViews';
 import { foldViewVerbs } from './foldViewVerbs';
 import { useFoldPlacedPane, type FoldPlacedPane, type FoldPlacedSettled } from './useFoldPlacedPane';
 
@@ -62,11 +64,15 @@ vi.mock('../../../analytics/trackFold', async (importOriginal) => ({
   trackFoldViewOrbited: analytics.orbited,
 }));
 const kernel = { scale: 400, linear: [1, 0, 0, 0, -1, 0, 0, 0, 1], offset: [-200, 200, 0] };
-/** The state's mesh: a stand-in, unless a test hands a real one (the main-thread picture, the skins pick). */
-const meshes = vi.hoisted(() => ({ built: null as unknown }));
+/**
+ * The state's mesh: a stand-in, unless a test hands a real one (the main-thread picture, the skins pick),
+ * or one for a scene's render model (`byRender`).
+ */
+const meshes = vi.hoisted(() => ({ built: null as unknown, byRender: new Map<unknown, unknown>() }));
 vi.mock('./foldPlacedMesh', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./foldPlacedMesh')>()),
-  foldPlacedMesh: () => meshes.built ?? { mesh: { radius: 260 }, kind: 'material', kernel, centroid: [0, 0, 60] },
+  foldPlacedMesh: (spatial: { render: unknown }) =>
+    meshes.byRender.get(spatial.render) ?? meshes.built ?? { mesh: { radius: 260 }, kind: 'material', kernel, centroid: [0, 0, 60] },
 }));
 /** The worker's GPU answer: yes unless a test says otherwise (jsdom has no worker, which answers no). */
 const gpu = vi.hoisted(() => ({ support: true as boolean | null, asked: [] as boolean[] }));
@@ -122,6 +128,7 @@ afterEach(() => {
   session.snapshot = { sequence: null, nodes: new Map() };
   analytics.orbited.mockClear();
   meshes.built = null;
+  meshes.byRender.clear();
   gpu.support = true;
   gpu.asked = [];
   workers.held = 0;
@@ -492,6 +499,86 @@ describe('useFoldPlacedPane', () => {
       (['yaw', 'pitch', 'roll'] as const).forEach((key) => expect(reset[key]).toBeCloseTo(defaultView[key], 9));
     });
 
+    it('keeps the camera on the paper that stayed from one answer of a fold’s angle to the next, through the commit and the next fold; a jump takes the state’s own', () => {
+      const raise = (angle: number): FoldPlainOp => ({ ...book, angle, on: [0.75, 0.5] });
+      const steps: FoldStep[] = [
+        { id: 's1', parent: null, op: raise(45) },
+        { id: 's2', parent: 's1', op: raise(30) },
+        { id: 's3', parent: 's2', op: raise(60) },
+        { id: 's4', parent: 's3', op: raise(20) },
+      ];
+      session.snapshot = { sequence: { steps }, nodes: new Map() };
+      /** A 3D scene whose mesh has a centroid and reach of its own: the flap that moved moves both. */
+      const sceneAt = (centroid: Vec3, radius: number) => {
+        const render = { cell_points: [-200, 200, 0, 200, -200, 0, 2 * centroid[0], 0, 2 * centroid[2]] };
+        meshes.byRender.set(render, { mesh: { radius, center: [0, 0, 0] }, kind: 'material', kernel, centroid });
+        return { centroid, scene: { ...placedScene, spatial: { ...placedScene.spatial, render } } as unknown as FoldPlacedScene };
+      };
+      /** The state shown: an answer of the fold's angle on the step on screen, or the step itself. */
+      const shownAs = (cursor: string | null, angle: number | null, scene: FoldPlacedScene): FoldStateView => ({
+        ...view(cursor, '3d'),
+        placedScene: scene,
+        shown: { cursor, preview: angle === null ? null : { op: raise(angle), rebase: null }, report: null },
+      });
+      const { result, rerender } = render({ view: view(null, 'flat'), flat: flatPaper });
+      const a84 = sceneAt([-60, 0, 90], 270);
+      rerender({ view: shownAs(null, 84, a84.scene), flat: null });
+      const setCamera = vi.fn();
+      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.onFrame(FRAME));
+      // A corner of the half that stayed, on the table: where the camera the pane last asked for draws it.
+      const corner: Vec3 = [-200, 200, 0];
+      const cornerPx = (centroid: Vec3) => {
+        const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
+        const { center, radius } = result.current!.layer!.mesh;
+        const at = toSimBasis([corner[0] - centroid[0], corner[1] - centroid[1], corner[2] - centroid[2]]);
+        const { screen } = projectVertices(Float32Array.from(at), cameraUniforms(orbitView, center, radius, width, height, principal));
+        return [screen[0]!, screen[1]!];
+      };
+      const first = cornerPx(a84.centroid);
+      const expectStill = (centroid: Vec3) => cornerPx(centroid).forEach((v, i) => expect(v).toBeCloseTo(first[i]!, 3));
+      // Typed 45°: an answer of its own, its centroid and reach moved with the flap. The camera is the first's.
+      const a45 = sceneAt([-30, 0, 60], 250);
+      rerender({ view: shownAs(null, 45, a45.scene), flat: null });
+      expect(result.current!.layer!.mesh.radius).toBe(270);
+      expectStill(a45.centroid);
+      // Committed as s1: the answer's own scene, which the step's state shares. Then a fold on s1, which is
+      // one fold from s1 (not from the answer before it), and its commit as s2, a scene of its own.
+      rerender({ view: shownAs('s1', null, a45.scene), flat: null });
+      expectStill(a45.centroid);
+      const on1 = sceneAt([-80, 0, 100], 300);
+      rerender({ view: shownAs('s1', 30, on1.scene), flat: null });
+      expectStill(on1.centroid);
+      const s2 = sceneAt([-80, 0, 100], 300);
+      rerender({ view: shownAs('s2', null, s2.scene), flat: null });
+      expectStill(s2.centroid);
+      // The orbit was never touched: the paper did not move because the camera stood still.
+      expect(foldOrbitOf('fold-test')).toEqual(foldDefaultView({ axis: [0, 1, 0], seen: [-1, 0, 0], lean: [-1, 0, 0], raised: false }));
+      // A jump two steps on: the state's own frame, its paper where its own pivot puts it.
+      const s4 = sceneAt([100, 0, 40], 240);
+      rerender({ view: shownAs('s4', null, s4.scene), flat: null });
+      expect(result.current!.layer!.mesh.center).toEqual([0, 0, 0]);
+      expect(result.current!.layer!.mesh.radius).toBe(240);
+      const jumped = cornerPx(s4.centroid);
+      expect(Math.hypot(jumped[0]! - first[0]!, jumped[1]! - first[1]!)).toBeGreaterThan(5);
+    });
+
+    it('keeps for the sequence the turntable view a re-base is followed on to, once the camera has turned to it', () => {
+      session.snapshot = { sequence: { steps: STEPS }, nodes: new Map([['s2', { rebase: REBASE }]]) };
+      const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+      act(() => result.current!.layer!.onFrame(FRAME));
+      const before = foldOrbitOf('fold-test')!;
+      // The picture kept across the re-base tilts the new table under the eye: the camera turns from it.
+      const picture = foldFollowingOrbit(before, IDENTITY, IDENTITY, foldFrameMotionOf(REBASE));
+      expect(Math.abs(picture.roll)).toBeGreaterThan(0.1);
+      rerender({ view: view('s2', '3d'), flat: null });
+      // Kept as the view it turned to, the same eye, nothing rolled: what the next entry into 3D turns to.
+      const kept = foldOrbitOf('fold-test')!;
+      const upright = foldTurntableAngles(picture);
+      (['yaw', 'pitch', 'roll'] as const).forEach((key) => expect(kept[key]).toBeCloseTo(upright[key], 12));
+      expect(kept.roll).toBe(0);
+    });
+
     it('follows the re-base the session holds for a step when it goes back to 2D: the flat picture eases from where the re-base leaves it', () => {
       session.snapshot = { sequence: { steps: STEPS }, nodes: new Map([['s2', { rebase: REBASE }]]) };
       // The top view kept: with no re-base there would be nothing to ease.
@@ -560,6 +647,29 @@ describe('useFoldPlacedPane', () => {
       expect(pane().turning).toBe(false);
       expect(settled).toHaveBeenCalledTimes(3);
       expect(settled.mock.calls.at(-1)![0].camera).toEqual(drawnAt(-1));
+    });
+
+    it('tells a listener that comes in late the frame on screen: the tools, when a posed preview lets go of the frame its step shows', () => {
+      const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+      const pane = () => result.current!;
+      const asked: { view: OrbitView; width: number; height: number; principal: readonly [number, number] }[] = [];
+      act(() => pane().layer!.attach({ setCamera: (v, width, height, principal) => asked.push({ view: v, width, height, principal: principal ?? [0, 0] }) }));
+      (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+      act(() => pane().layer!.onFrame(FRAME));
+      const { view: v, width, height, principal } = asked.at(-1)!;
+      const bitmap = { width: 800, height: 600, close: () => undefined } as unknown as ImageBitmap;
+      // The frame settles while no one listens (a posed preview holds the tools' frame back).
+      act(() => pane().layer!.paint(bitmap, cameraUniforms(v, [0, 0, 0], 260, width, height, principal)));
+      const onScreen = pane().settled;
+      expect(onScreen).not.toBeNull();
+      // The tools listen again, the camera unmoved: they are told that frame at once.
+      const settled = vi.fn();
+      rerender({ view: view('s1', '3d'), flat: null, onSettled: settled });
+      expect(settled).toHaveBeenCalledTimes(1);
+      expect(settled.mock.calls[0]![0]).toBe(onScreen);
+      // Never twice for the same listener.
+      rerender({ view: view('s1', '3d'), flat: null, onSettled: settled });
+      expect(settled).toHaveBeenCalledTimes(1);
     });
 
     it('hands over at once at the top view when the session holds no re-base between the steps', () => {
