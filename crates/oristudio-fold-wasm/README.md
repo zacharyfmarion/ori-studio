@@ -147,6 +147,14 @@ shapes are `apps/web/src/fold/engine/foldEngineWire.ts`.
     writes it; `orderJson`, the order by sheet-point witnesses — is applied
     like any op: imported after its parent, its witnesses deciding the
     order, or refused (`import_*`) and the step broken.
+  - **A held spot** (`implementation-plans/hold-still-face.md`, build
+    decision 12): either target may carry `held`, a spot picked in Edit as
+    fractions of the pattern border's bounding box (which survives the FOLD
+    reader moving the pattern into the kernel's frame). Where the pattern
+    lands on the flat sheet — an empty sequence, or after its sheet's state
+    — the face under it holds still in place of the face under the middle,
+    and the `cp-jump` keeps the point in the sheet frame (`heldAt`), which
+    its replays hold again. After a fold it is not used.
   - **The face cap.** A pattern of more than
     `oristudio_layer_order::MAX_FACES` (4,096) faces is refused
     `import_too_many_faces` (`face_count`, `limit`) as soon as its faces are
