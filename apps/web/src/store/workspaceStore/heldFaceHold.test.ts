@@ -720,6 +720,29 @@ describe('the Layer order dialog’s moved pin', () => {
     expect(analytics.held).toHaveBeenCalledWith({ via: 'dialog_edit_pattern', side_changed: true });
   });
 
+  it('folds no new figure when the kernel holds the spot by another face than the one the dialog held', async () => {
+    const relations = Uint32Array.of(0, 1);
+    // The kernel holds this spot by face 2; the dialog held face 1 there, as a sliver beside an edge can come out.
+    const spot = { x: 10 / 3, y: 2 };
+    await state().foldOristudioCpDocument({
+      lineIds: ALL,
+      withOrder: {
+        source: layerOrderSourceOf(source(3), snapshot().model),
+        relations,
+        record: twoConstraintRecord(),
+        press: markFoldPress(state()),
+        figure: { sourceCpRevision: 0, provenance: {}, appearance: undefined },
+        heldAt: null,
+        held: { spot, startingFaceId: 1, sideChanged: false, relations },
+      },
+    });
+    expect(named('holdSourceAt')).toHaveLength(1);
+    expect(named('foldWithOrder')).toEqual([]);
+    expect(state().oristudioCpFoldedFigures.filter((entry) => entry.status !== 'loading')).toEqual([]);
+    expect(state().oristudioCpHeldSpots).toEqual([]);
+    expect(analytics.held).not.toHaveBeenCalled();
+  });
+
   it('records the face a chosen order’s source holds, never face 1', async () => {
     const record = twoConstraintRecord();
     await state().foldOristudioCpDocument({

@@ -2371,14 +2371,16 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * (decision 8): its source held again by the face under `held.spot`
    * through the kernel (the digest recomputed), the order on screen with
    * every pair swapped when that face lies across the paper (D6), folded
-   * front up (D5). Null when the creases trace no faces.
+   * front up (D5). Null when the creases trace no faces, or the kernel finds
+   * another face under the spot than the one the dialog held and previewed
+   * (a sliver's neighbour), as the figure's own Apply refuses it.
    */
   async function reheldChosenOrder(
     order: OristudioCpFoldWithChosenOrder,
     held: OristudioCpHeldLanding
   ): Promise<{ order: OristudioCpFoldWithChosenOrder; otherSide: boolean } | null> {
     const rehold = await holdOristudioCpFoldSourceAt(kernelFoldSourceOf(order.source), held.spot);
-    if (!rehold) return null;
+    if (!rehold || rehold.source.starting_face_id !== held.startingFaceId) return null;
     const model: OristudioCpFoldedFigureModel = { ...order.source.model, state: 'Front0' };
     return {
       order: {
