@@ -58,6 +58,7 @@ import type { PaperLook, PaperPaneOverlay } from '../../cp-workspace/surface/Pap
 import type { LayerOrderSessionStatus } from '../dialog/useLayerOrderSession';
 import type { FaceLetters, LayerFace } from '../engine/faceIndex';
 import type { LayerSide } from '../engine/layerOrderEngine';
+import { heldDotAt } from './layerHoldPose';
 import {
   creaseSegments,
   foldedOutlinesOf,
@@ -101,7 +102,6 @@ import {
   type LayerPanesStacks,
   type LayerPanesView,
 } from './layerPaneMarks';
-import { heldDotAt } from './layerHoldPose';
 
 /** A ring a pane draws over everything, inside its face: its face's ring in the pane's frame. */
 export interface LayerPaneRingMark {
