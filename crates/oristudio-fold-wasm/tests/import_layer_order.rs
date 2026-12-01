@@ -87,7 +87,10 @@ fn import(relative: &str, start: StartSide) -> Imported {
         &bridge,
         file,
         &bytes,
-        Target::Empty { start_side: start },
+        Target::Empty {
+            start_side: start,
+            held: None,
+        },
         &Limits::default(),
     ) {
         Ok(Outcome::Ok(opened)) => opened,
@@ -568,6 +571,7 @@ fn an_import_whose_faces_are_not_edits_keeps_its_chooser() {
             &bytes,
             Target::Empty {
                 start_side: StartSide::Front,
+                held: None,
             },
             &Limits::default(),
         ) {
@@ -638,6 +642,7 @@ fn corpus() {
                 &bytes,
                 Target::Empty {
                     start_side: StartSide::Front,
+                    held: None,
                 },
                 &Limits::default(),
             ) {

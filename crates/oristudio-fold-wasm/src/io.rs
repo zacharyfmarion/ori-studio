@@ -53,6 +53,12 @@
 //!   sheet-point witness, as FOLD `faceOrders` triples
 //!   ([`oristudio_fold::WitnessOrder`]).
 //! - **`origin`** is a closed enum, never a file name ([`CpOrigin`]).
+//! - **`turnDeg`**, when the Layer order dialog's Rotate turned the import:
+//!   how far its view turns from the step it lands after.
+//! - **`heldAt`**, when the pattern landed on the flat sheet holding a spot
+//!   picked in Edit (`implementation-plans/hold-still-face.md`, build
+//!   decision 12): that point in the sheet frame, whose face every replay
+//!   holds still in place of the face under the sheet's middle.
 //!
 //! A stored `cp-jump` lands only when its pattern still imports after its
 //! parent and its witnesses still decide one order; otherwise it is refused
