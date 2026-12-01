@@ -398,7 +398,7 @@
       },
       "noOrder3d": {
         "gaveUp": "Descobrir como as camadas se empilham em 3D levou mais tempo do que uma importação tem, então nada foi importado.",
-        "none": "Essas camadas não podem ser empilhadas em 3D sem se atravessarem, então nada foi importado.",
+        "none": "Não foi encontrada nenhuma forma de empilhar essas camadas em 3D sem que se atravessem, então nada foi importado.",
         "refused": "Cada forma encontrada de empilhar essas camadas faz papel atravessar papel, então nada foi importado.",
         "title": "Nenhuma ordem de camadas encontrada"
       },
@@ -415,7 +415,7 @@
         "title": "Não dobra plano"
       },
       "notFoldable3d": {
-        "text": "Dobrados nos seus ângulos, os vincos não se fecham em torno de um vértice, ou o papel atravessaria a si mesmo. Nada foi importado.",
+        "text": "Dobrados nos seus ângulos, os vincos não resultam em uma forma que o papel possa assumir: por exemplo, não se fecham em torno de um vértice, ou o papel atravessaria a si mesmo. Nada foi importado.",
         "title": "Não dobra em 3D"
       },
       "orderOpen": {

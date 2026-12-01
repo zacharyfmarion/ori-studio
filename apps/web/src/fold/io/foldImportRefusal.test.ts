@@ -56,11 +56,14 @@ describe('an import that did not land, as the dialog says it', () => {
   });
 
   it('says why a pattern that folds in 3D did not land, with nothing to retry and never a flat guess', () => {
-    expect(engine({ code: 'import_not_foldable_3d', reason: 'vertex_closure', points: [[0, 0]] })).toMatchObject({
+    // Every admission check refuses as this one code: the text gives examples, and claims no cause.
+    const notFoldable = engine({ code: 'import_not_foldable_3d', reason: 'open_in_one_plane', points: [] });
+    expect(notFoldable).toMatchObject({
       title: 'Does not fold in 3D',
-      text: 'Folded to their angles, the creases don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.',
+      text: 'Folded to their angles, the creases don’t make a shape paper can take — for example, they don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.',
       actions: [],
     });
+    expect(engine({ code: 'import_not_foldable_3d', reason: 'vertex_closure', points: [[0, 0]] }).text).toBe(notFoldable.text);
     const why = (value: string) => engine({ code: 'import_3d_no_order', why: value });
     expect(why('gave_up')).toMatchObject({
       title: 'No layer order found',
@@ -70,8 +73,11 @@ describe('an import that did not land, as the dialog says it', () => {
     expect(why('refused').text).toBe(
       'Every way of stacking these layers that was found passes paper through paper, so nothing was imported.'
     );
-    expect(why('none').text).toBe('These layers can’t be stacked in 3D without passing through each other, so nothing was imported.');
-    // A reason a newer engine added: said as no stacking.
+    // `none` is also Edit's search failing to start: it says no stacking was found, not that none exists.
+    expect(why('none').text).toBe(
+      'No way was found to stack these layers in 3D without passing through each other, so nothing was imported.'
+    );
+    // A reason a newer engine added: said as no stacking found.
     expect(why('other').text).toBe(why('none').text);
   });
 

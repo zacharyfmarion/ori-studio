@@ -195,15 +195,17 @@ function engineWords(t: TFunction, refusal: FoldEngineRefused['refusal']): { tit
           'The layers cannot be stacked without passing through each other, given the pattern’s mountains and valleys.'
         ),
       };
-    // A pattern with creases folded part way, which lands as a 3D state.
+    // A pattern with creases folded part way, which lands as a 3D state. Every check of the 3D
+    // gate's admission refuses under this one code, so the two it names are examples.
     case 'import_not_foldable_3d':
       return {
         title: t('dialogs:foldImport.refusal.notFoldable3d.title', 'Does not fold in 3D'),
         text: t(
           'dialogs:foldImport.refusal.notFoldable3d.text',
-          'Folded to their angles, the creases don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.'
+          'Folded to their angles, the creases don’t make a shape paper can take — for example, they don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.'
         ),
       };
+    // `none` is also the search failing to start, so it says only that no stacking was found.
     case 'import_3d_no_order':
       return {
         title: t('dialogs:foldImport.refusal.noOrder3d.title', 'No layer order found'),
@@ -220,7 +222,7 @@ function engineWords(t: TFunction, refusal: FoldEngineRefused['refusal']): { tit
                 )
               : t(
                   'dialogs:foldImport.refusal.noOrder3d.none',
-                  'These layers can’t be stacked in 3D without passing through each other, so nothing was imported.'
+                  'No way was found to stack these layers in 3D without passing through each other, so nothing was imported.'
                 ),
       };
     case 'import_budget_exceeded':

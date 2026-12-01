@@ -389,7 +389,7 @@
       },
       "noOrder3d": {
         "gaveUp": "Working out how the layers stack in 3D took longer than an import is given, so nothing was imported.",
-        "none": "These layers can’t be stacked in 3D without passing through each other, so nothing was imported.",
+        "none": "No way was found to stack these layers in 3D without passing through each other, so nothing was imported.",
         "refused": "Every way of stacking these layers that was found passes paper through paper, so nothing was imported.",
         "title": "No layer order found"
       },
@@ -406,7 +406,7 @@
         "title": "Does not fold flat"
       },
       "notFoldable3d": {
-        "text": "Folded to their angles, the creases don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.",
+        "text": "Folded to their angles, the creases don’t make a shape paper can take — for example, they don’t meet up around a vertex, or the paper would pass through itself. Nothing was imported.",
         "title": "Does not fold in 3D"
       },
       "orderOpen": {

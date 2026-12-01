@@ -398,7 +398,7 @@
       },
       "noOrder3d": {
         "gaveUp": "Averiguar cómo se apilan las capas en 3D llevó más tiempo del que tiene una importación, así que no se importó nada.",
-        "none": "Estas capas no se pueden apilar en 3D sin atravesarse, así que no se importó nada.",
+        "none": "No se encontró ninguna forma de apilar estas capas en 3D sin que se atraviesen, así que no se importó nada.",
         "refused": "Cada forma de apilar estas capas que se encontró hace pasar papel a través de papel, así que no se importó nada.",
         "title": "No se encontró ningún orden de capas"
       },
@@ -415,7 +415,7 @@
         "title": "No se pliega en plano"
       },
       "notFoldable3d": {
-        "text": "Plegados a sus ángulos, los pliegues no cierran alrededor de un vértice, o el papel se atravesaría a sí mismo. No se importó nada.",
+        "text": "Plegados a sus ángulos, los pliegues no forman una figura que el papel pueda adoptar: por ejemplo, no cierran alrededor de un vértice, o el papel se atravesaría a sí mismo. No se importó nada.",
         "title": "No se pliega en 3D"
       },
       "orderOpen": {

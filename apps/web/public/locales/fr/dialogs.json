@@ -398,7 +398,7 @@
       },
       "noOrder3d": {
         "gaveUp": "Trouver comment les couches s’empilent en 3D a pris plus de temps qu’un import n’en dispose, donc rien n’a été importé.",
-        "none": "Ces couches ne peuvent pas s’empiler en 3D sans se traverser, donc rien n’a été importé.",
+        "none": "Aucune façon d’empiler ces couches en 3D sans qu’elles se traversent n’a été trouvée, donc rien n’a été importé.",
         "refused": "Chaque façon trouvée d’empiler ces couches fait passer du papier à travers du papier, donc rien n’a été importé.",
         "title": "Aucun ordre des couches trouvé"
       },
@@ -415,7 +415,7 @@
         "title": "Ne se plie pas à plat"
       },
       "notFoldable3d": {
-        "text": "Pliés à leurs angles, les plis ne se referment pas autour d’un sommet, ou le papier se traverserait lui-même. Rien n’a été importé.",
+        "text": "Pliés à leurs angles, les plis ne donnent pas une forme que le papier peut prendre : par exemple, ils ne se referment pas autour d’un sommet, ou le papier se traverserait lui-même. Rien n’a été importé.",
         "title": "Ne se plie pas en 3D"
       },
       "orderOpen": {

@@ -389,7 +389,7 @@
       },
       "noOrder3d": {
         "gaveUp": "Herauszufinden, wie die Lagen in 3D übereinanderliegen, dauerte länger, als ein Import Zeit hat. Es wurde nichts importiert.",
-        "none": "Diese Lagen lassen sich in 3D nicht stapeln, ohne einander zu durchdringen. Es wurde nichts importiert.",
+        "none": "Es wurde keine Möglichkeit gefunden, diese Lagen in 3D zu stapeln, ohne dass sie einander durchdringen. Es wurde nichts importiert.",
         "refused": "Jede gefundene Art, diese Lagen zu stapeln, führt Papier durch Papier. Es wurde nichts importiert.",
         "title": "Keine Lagenfolge gefunden"
       },
@@ -406,7 +406,7 @@
         "title": "Lässt sich nicht flach falten"
       },
       "notFoldable3d": {
-        "text": "Auf ihre Winkel gefaltet, schließen sich die Falten um einen Eckpunkt nicht, oder das Papier würde sich selbst durchdringen. Es wurde nichts importiert.",
+        "text": "Auf ihre Winkel gefaltet, ergeben die Falten keine Form, die Papier annehmen kann – zum Beispiel schließen sie sich um einen Eckpunkt nicht, oder das Papier würde sich selbst durchdringen. Es wurde nichts importiert.",
         "title": "Lässt sich nicht in 3D falten"
       },
       "orderOpen": {
