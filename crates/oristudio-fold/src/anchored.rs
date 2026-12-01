@@ -367,6 +367,20 @@ impl State {
         Side::of_point(line, self.anchor_point(point)?).ok_or(LineRefusal::SideOnLine { point })
     }
 
+    /// What [`State::fold_anchored`] checks once its fold has moved paper,
+    /// for a fold of `resolved` that another path made: every feature the
+    /// axiom carries from the moving side is on a face in `moving` (the
+    /// parent's faces that move, in id order). A 3D fold of a flat parent
+    /// along an anchored line (`implementation-plans/fold-3d-folds.md`,
+    /// "Bridge, wire, fingerprints") asks it of the faces it turned.
+    pub fn check_resolved_movers(
+        &self,
+        resolved: &Resolved,
+        moving: &[FaceId],
+    ) -> Result<(), LineRefusal> {
+        self.check_movers(&resolved.movers, moving)
+    }
+
     /// Every mover is on a face in `moving` (the parent's faces that move, in
     /// id order).
     fn check_movers(&self, movers: &[Mover], moving: &[FaceId]) -> Result<(), LineRefusal> {

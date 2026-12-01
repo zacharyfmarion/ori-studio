@@ -1149,6 +1149,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · Padrão de vincos",
       "badgeFolded": "{{origin}} · Dobrado",
+      "badgeFolded3d": "{{origin}} · Dobrado · 3D",
       "card": "Passo {{number}}",
       "cardMissing": "Passo ausente",
       "currentHint": "Já mostra o passo como ele está",
@@ -1178,6 +1179,7 @@
         "mountainPrecreaseAllPlaces_many": "Dobre em monte e desdobre nos {{count}} lugares.",
         "mountainPrecreaseAllPlaces_other": "Dobre em monte e desdobre nos {{count}} lugares.",
         "mountainPrecreaseBothSides": "Dobre em monte e desdobre dos dois lados.",
+        "mountainToAngle": "Dobra monte até {{angle}}.",
         "openSink": "Afundamento aberto.",
         "outsideCrimp": "Crimp externo.",
         "outsideReverse": "Dobra invertida externa.",
@@ -1222,7 +1224,8 @@
         "valleyAllPlaces_many": "Dobra vale nos {{count}} lugares.",
         "valleyAllPlaces_other": "Dobra vale nos {{count}} lugares.",
         "valleyBothSides": "Dobra vale dos dois lados.",
-        "valleyPointsOntoLines": "Faça uma dobra vale levando os pontos até as duas linhas indicadas."
+        "valleyPointsOntoLines": "Faça uma dobra vale levando os pontos até as duas linhas indicadas.",
+        "valleyToAngle": "Dobra vale até {{angle}}."
       },
       "join": "Unir o passo {{first}} e o passo {{next}}",
       "joinMirror": "Unir os passos {{first}} e {{next}} em um só passo: são a imagem espelhada um do outro.",
@@ -1980,11 +1983,22 @@
       "flatCreasesTitle": "Desenhar os vincos planos no papel: pré-vincos e dobras desfeitas",
       "folded": "Dobrado",
       "foldedLabel": "A forma dobrada. Clique em seus pontos e vincos para posicionar uma dobra; arraste para mover, role para dar zoom.",
+      "foldedLabel3d": "O modelo dobrado em 3D. Arraste para girá-lo, arraste com {{modifier}} ou com o botão do meio para movê-lo, role para dar zoom.",
       "spreadLayers": "Separar camadas",
       "spreadLayersTitle": "Separa as camadas dobradas, como um diagrama as desenha, neste passo e nos seguintes",
       "stepCreases": "Vincos do passo",
       "stepCreasesTitle": "Desenhar em negrito os vincos feitos pelo passo mostrado, como sua instrução",
-      "toolbar": "Visualização da dobra"
+      "toolbar": "Visualização da dobra",
+      "view3d": {
+        "facePaper": "Olhar este papel de frente",
+        "facePaperTitle": "Girar para olhar de frente o papel sob o ponteiro",
+        "menu": "Vista 3D",
+        "reset": "Redefinir vista",
+        "resetTitle": "Voltar à vista própria do passo, inclinada para a última aba levantada",
+        "top": "Vista de cima",
+        "topTitle": "Olhar o modelo de cima, como o passo o mostra"
+      },
+      "view3dUnavailable": "Este navegador não consegue desenhar o modelo em 3D"
     },
     "collapse": {
       "changed": "Há uma atualização disponível. Este passo ainda usa a versão salva do CP.",
@@ -2103,6 +2117,10 @@
       "nothing": "Cada operação do intervalo é o próprio reflexo em relação a este eixo, então repeti-la não muda nada. Escolha outro eixo ou outro intervalo.",
       "open": "Repetir…",
       "orderConflict": "As relações originais entre as camadas não podem ser preservadas do outro lado.",
+      "placed": "Este intervalo passa por um passo em que o papel se levanta para fora do plano. Repetir funciona em papel plano: escolha um intervalo cujos passos fiquem todos planos.",
+      "placedNone": "Repetir funciona apenas com passos planos por enquanto, e aqui nenhum intervalo fica plano do primeiro passo até o passo na tela.",
+      "placedParent": "Dobrado a partir de um passo em que o papel se levanta para fora do plano.",
+      "placedStep": "Aqui o papel se levanta para fora do plano. Repetir funciona apenas com passos planos por enquanto.",
       "pleatBehind": "Vistos do outro lado, a montanha e o vale desta dobra sanfona trocam de lugar, o que uma etapa de dobra sanfona não consegue registrar. Vire o modelo e faça a dobra lá.",
       "preparing": "Preparando as dobras repetidas…",
       "previewShown": "A tela mostra as dobras repetidas e os vincos que elas adicionam.",
@@ -2168,6 +2186,13 @@
     },
     "sentence": {
       "adjustOrder": "Ajuste a ordem das camadas, sem nenhum vinco novo.",
+      "angle": {
+        "flat": "Dobre a aba até ficar plana.",
+        "further": "Dobre a aba até {{angle}}.",
+        "open": "Abra a aba até {{angle}}.",
+        "over": "Passe a aba para o outro lado, até {{angle}}.",
+        "stop": "{{sentence}} Pare em {{angle}}."
+      },
       "behind": {
         "petal": "Faça uma dobra pétala com a aba, por trás.",
         "petalScores": "Faça uma dobra pétala com a aba, por trás, vincando a dobradiça enquanto ela sobe.",
@@ -2741,6 +2766,53 @@
           "flaps_other": "Dobre só as {{count}} abas indicadas em monte de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}."
         }
       },
+      "mountainPartial": {
+        "o4": {
+          "all": "Dobre todas as camadas em monte, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "depth_one": "Dobre só a camada de baixo em monte, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "depth_many": "Dobre só as {{count}} camadas de baixo em monte, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "depth_other": "Dobre só as {{count}} camadas de baixo em monte, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "flaps_one": "Dobre só a aba indicada em monte, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "flaps_many": "Dobre só as {{count}} abas indicadas em monte, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}."
+        },
+        "o5": {
+          "all": "Dobre todas as camadas em monte, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "depth_one": "Dobre só a camada de baixo em monte, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "depth_many": "Dobre só as {{count}} camadas de baixo em monte, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "depth_other": "Dobre só as {{count}} camadas de baixo em monte, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "flaps_one": "Dobre só a aba indicada em monte, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "flaps_many": "Dobre só as {{count}} abas indicadas em monte, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}."
+        },
+        "o6": {
+          "all": "Dobre todas as camadas em monte, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "depth_one": "Dobre só a camada de baixo em monte, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "depth_many": "Dobre só as {{count}} camadas de baixo em monte, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "depth_other": "Dobre só as {{count}} camadas de baixo em monte, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "flaps_one": "Dobre só a aba indicada em monte, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "flaps_many": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}."
+        },
+        "o7": {
+          "all": "Dobre todas as camadas em monte perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_one": "Dobre só a camada de baixo em monte perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_many": "Dobre só as {{count}} camadas de baixo em monte perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_other": "Dobre só as {{count}} camadas de baixo em monte perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_one": "Dobre só a aba indicada em monte perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_many": "Dobre só as {{count}} abas indicadas em monte perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}."
+        },
+        "towards": {
+          "all": "Dobre todas as camadas em monte, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_one": "Dobre só a camada de baixo em monte, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_many": "Dobre só as {{count}} camadas de baixo em monte, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_other": "Dobre só as {{count}} camadas de baixo em monte, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_one": "Dobre só a aba indicada em monte, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_many": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_other": "Dobre só as {{count}} abas indicadas em monte, levando {{a}} em direção a {{b}}, até {{angle}}."
+        }
+      },
       "mountainPrecrease": {
         "crease": {
           "all": "Dobre todas as camadas em monte pelo vinco existente e desdobre.",
@@ -3096,6 +3168,53 @@
           "flaps_other": "Dobre só as {{count}} abas indicadas em vale de modo que {{self}} caia sobre sua própria linha e {{a}} caia sobre {{b}}."
         }
       },
+      "valleyPartial": {
+        "o4": {
+          "all": "Dobre todas as camadas em vale, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "depth_one": "Dobre só a camada de cima em vale, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "depth_many": "Dobre só as {{count}} camadas de cima em vale, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "depth_other": "Dobre só as {{count}} camadas de cima em vale, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "flaps_one": "Dobre só a aba indicada em vale, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "flaps_many": "Dobre só as {{count}} abas indicadas em vale, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}.",
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, com {{a}} como pivô, perpendicular a {{b}}, até {{angle}}."
+        },
+        "o5": {
+          "all": "Dobre todas as camadas em vale, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "depth_one": "Dobre só a camada de cima em vale, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "depth_many": "Dobre só as {{count}} camadas de cima em vale, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "depth_other": "Dobre só as {{count}} camadas de cima em vale, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "flaps_one": "Dobre só a aba indicada em vale, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "flaps_many": "Dobre só as {{count}} abas indicadas em vale, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}.",
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, com {{a}} como pivô, girando {{b}} em direção a {{c}}, até {{angle}}."
+        },
+        "o6": {
+          "all": "Dobre todas as camadas em vale, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "depth_one": "Dobre só a camada de cima em vale, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "depth_many": "Dobre só as {{count}} camadas de cima em vale, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "depth_other": "Dobre só as {{count}} camadas de cima em vale, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "flaps_one": "Dobre só a aba indicada em vale, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "flaps_many": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}.",
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} em direção a {{b}} e {{c}} em direção a {{d}}, até {{angle}}."
+        },
+        "o7": {
+          "all": "Dobre todas as camadas em vale perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_one": "Dobre só a camada de cima em vale perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_many": "Dobre só as {{count}} camadas de cima em vale perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_other": "Dobre só as {{count}} camadas de cima em vale perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_one": "Dobre só a aba indicada em vale perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_many": "Dobre só as {{count}} abas indicadas em vale perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale perpendicular a {{self}}, levando {{a}} em direção a {{b}}, até {{angle}}."
+        },
+        "towards": {
+          "all": "Dobre todas as camadas em vale, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_one": "Dobre só a camada de cima em vale, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_many": "Dobre só as {{count}} camadas de cima em vale, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "depth_other": "Dobre só as {{count}} camadas de cima em vale, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_one": "Dobre só a aba indicada em vale, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_many": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} em direção a {{b}}, até {{angle}}.",
+          "flaps_other": "Dobre só as {{count}} abas indicadas em vale, levando {{a}} em direção a {{b}}, até {{angle}}."
+        }
+      },
       "valleyPrecrease": {
         "crease": {
           "all": "Dobre todas as camadas em vale pelo vinco existente e desdobre.",
@@ -3297,6 +3416,8 @@
       "firstLine": "Primeira linha",
       "flat": "Planos",
       "flatHelp": "Dobrados uma vez e desdobrados: agora estão planos e lembram para que lado foram dobrados.",
+      "foldAngle": "Ângulo da dobra",
+      "foldAngleHelp": "Até onde a dobra vai: 180° a dobra por completo, 0° a deixa aberta.",
       "hinge": "Dobradiça",
       "hingeHelp": "A linha ao longo da qual a aba sobe: um vinco que já existe, ou a linha por dois pontos, que a dobra vinca na camada de cima.",
       "imported": "Padrão de vincos importado: este passo substitui o estado dobrado pelo do padrão.",
@@ -3362,6 +3483,7 @@
       "badgeImported": "Importado",
       "badgeInsideReverse": "Invertida interna",
       "badgeMountain": "Monte",
+      "badgeMountainAngle": "Monte {{angle}}",
       "badgeNewer": "Mais recente",
       "badgeOutsideReverse": "Invertida externa",
       "badgePetal": "Pétala",
@@ -3372,6 +3494,7 @@
       "badgeSwivelInside": "Giro interno",
       "badgeTuck": "Encaixe",
       "badgeValley": "Vale",
+      "badgeValleyAngle": "Vale {{angle}}",
       "behind": {
         "petal": "Dobra pétala por trás",
         "rabbitEar": "Orelha de coelho por trás",

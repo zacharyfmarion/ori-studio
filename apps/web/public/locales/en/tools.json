@@ -305,6 +305,18 @@
       "open": "Edit layer order…",
       "unreadable": "The Layer order dialog can’t read this step’s layers."
     },
+    "angle": {
+      "exact": "Exact fold angle, in degrees",
+      "exactHint": "Type an exact angle",
+      "inTheWay": {
+        "base": "The base is in the way",
+        "paper": "Paper is in the way",
+        "standing": "A standing flap is in the way"
+      },
+      "label": "Fold angle",
+      "standing": "Where it stands now: {{angle}}",
+      "touch": "Until it touches: {{angle}}"
+    },
     "categoryLabel": "Fold workspace",
     "chooser": {
       "noKeys": {
@@ -380,6 +392,7 @@
       "crimpFlap": "Crimp flap {{number}} only",
       "crimpThisFlap": "Crimp this flap only",
       "foldOntoLine": "Fold the edge onto the line instead",
+      "foldTo": "Fold to {{angle}}, where it touches",
       "includeFlap": "Include flap {{number}}",
       "includeFlaps_one": "Include the {{count}} flap",
       "includeFlaps_other": "Include the {{count}} flaps",
@@ -387,6 +400,7 @@
       "insideInstead": "Inside reverse fold instead",
       "mountainInstead": "Mountain fold instead",
       "openSinkInstead": "Open sink instead",
+      "otherWayTo": "Fold the other way, to {{angle}}",
       "outsideCrimpInstead": "Outside crimp instead",
       "outsideInstead": "Outside reverse fold instead",
       "pickFlap": "Fold flap {{number}} only",
@@ -540,6 +554,10 @@
       "title": "Fold tools",
       "trigger": "Tools"
     },
+    "placed": {
+      "putDown": "{{tool}} needs flat paper, so it was put down.",
+      "unavailable": "Needs flat paper. Fold or unfold every flap until the model lies flat."
+    },
     "pleat": {
       "blocked": "Both folds must fit within the selected flap without moving other paper. Check the lines and selected layers.",
       "intro": "Locate the mountain line first, then the valley line, on the model before it folds.",
@@ -644,6 +662,9 @@
         "text": "It would not land on a valid flat model.",
         "title": "This fold cannot be made"
       },
+      "invalidShape": {
+        "text": "It would not land on a shape paper can take."
+      },
       "kindInfeasible": {
         "neither": "Neither kind of reverse fold fits here: no way of stacking the layers lets the tip turn. Move the line, or reverse other flaps.",
         "text": "No way of stacking the layers lets the tip turn this way here. The other kind of reverse fold may fit."
@@ -676,9 +697,17 @@
         "text": "The layer that carries the point to move is not among the layers folding. Include its flap, or fold every layer.",
         "title": "The point would stay put"
       },
+      "nearFlat": {
+        "text": "The paper would lie too near another layer to tell the two apart. Pick an angle further from flat.",
+        "title": "Too close to flat"
+      },
       "nearMiss": {
         "text": "The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.",
         "title": "Too close to a point"
+      },
+      "needsUp": {
+        "text": "This fold lays the paper flat somewhere new, and nothing says which side of it should face up.",
+        "title": "Can’t tell which side faces up"
       },
       "noMovingSide": {
         "text": "No paper lies on the side of the line that would move. Swap the moving side, or move the line onto the paper.",
@@ -692,9 +721,24 @@
         "text": "Nothing says which side of the line moves. Pick a point off the line, on the side to move.",
         "title": "Which side moves?"
       },
+      "notClosing": {
+        "text": "At these angles the creases around a point don’t close up, so stiff paper can’t take this shape.",
+        "title": "The creases can’t meet here"
+      },
+      "notHinge": {
+        "text": "That crease doesn’t join this flap to the paper that stays. Pick the flap the crease turns.",
+        "title": "Not this flap’s crease"
+      },
       "nothingStays": {
         "text": "Every layer is on the moving side, so nothing would stay put. Pick a flap to fold.",
         "title": "Everything would move"
+      },
+      "notInPlane": {
+        "text": "That spot is not on the paper being folded. Pick on the paper the line was picked on."
+      },
+      "noTurn": {
+        "text": "This angle doesn’t turn the paper. Pick another angle.",
+        "title": "Nothing to fold"
       },
       "offPaper": {
         "text": "A point or edge the line was located from does not lie on the paper as it is folded now. Locate the line again.",
@@ -703,9 +747,29 @@
       "outsideInfeasible": {
         "title": "It cannot wrap round the outside"
       },
+      "paperHeld": {
+        "text": "This part is still joined along the marked crease, so it can’t fold on this line.",
+        "title": "This part is still joined"
+      },
+      "paperInTheWay": {
+        "text": "The moving paper would pass through other paper. Fold less far, or fold that paper out of the way first.",
+        "title": "Paper is in the way"
+      },
+      "paperThrough": {
+        "text": "No way of stacking the layers keeps the paper from passing through itself here.",
+        "title": "Paper would pass through paper"
+      },
+      "pastFlat": {
+        "text": "A crease would turn beyond folded flat. Fold less far.",
+        "title": "It would fold past flat"
+      },
       "pickAgain": {
         "text": "That spot is not inside a layer on the moving side. Pick inside a layer, away from its creases.",
         "title": "Pick again"
+      },
+      "placedParent": {
+        "text": "Fold or unfold every flap until the model lies flat.",
+        "title": "Needs flat paper"
       },
       "pointsTooClose": {
         "text": "The two points land in the same place on the folded paper, so they make no line. Pick two points farther apart.",
@@ -778,6 +842,10 @@
       "tooSmall": {
         "text": "The fold would leave a crease or a strip of paper thinner than the paper itself.",
         "title": "Too small to fold"
+      },
+      "tuckFlat": {
+        "text": "A tuck lays its paper flat between layers. Fold all the way flat, moving only paper that lies in one plane.",
+        "title": "A tuck folds flat"
       },
       "tuckInfeasible": {
         "none": "No way of stacking the layers puts the flap right against that layer. Tuck fewer flaps, or locate another line.",
@@ -934,6 +1002,7 @@
       "segmentFromTouch": "Tap where the crease starts along the line.",
       "segmentTo": "Click where it ends.",
       "segmentToTouch": "Tap where it ends.",
+      "setAngle": "Set the fold angle.",
       "sinkFinish": "Pick the point, then press Enter.",
       "sinkFinishTouch": "Pick the point, then tap {{action}}.",
       "tuckFinish": "Pick the flaps and the layer to tuck against, then press Enter.",
@@ -1291,6 +1360,7 @@
     },
     "window": {
       "cancel": "Cancel",
+      "creaseMade": "The crease is made already",
       "finding": "Finding the layers at the line…",
       "instructions": "Instructions",
       "kind": "Fold",
@@ -1305,6 +1375,7 @@
       "layersMoving_other": "{{moving}} of {{count}} layers moving",
       "lineMode": "Locate line",
       "movingSide": "Moving side",
+      "precreaseLayersFlatOnly": "Creasing only the layers you pick needs flat paper. On a 3D model, each pick creases its whole flap.",
       "precreaseLayersHelp": "Click layers to crease only them. Layers a bracket joins on the line are creased together.",
       "precreaseLayersHelpTouch": "Tap layers to crease only them. Layers a bracket joins on the line are creased together.",
       "precreaseLayersHelpWoven": "These layers weave through each other, so the stack shown is the one under the pointer. Click layers to crease only them.",

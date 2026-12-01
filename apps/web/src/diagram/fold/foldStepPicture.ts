@@ -32,8 +32,8 @@ import type { PreparedConnectedSpread } from '../../layer-spread/connectedScene'
 
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { creasePatternPaperScene } from '../../fold/canvas/foldPaneScenes';
-import type { FoldScene } from '../../fold/engine/foldEngineWire';
-import { foldStateFrame } from '../../fold/sequence/foldStateFrame';
+import { flatSceneOf, type FoldScene, type FoldStateScene } from '../../fold/engine/foldEngineWire';
+import { foldStatePatternThumbnail } from '../../fold/sequence/foldStateFrame';
 import { ORIEDITA_PAPER_SIZE } from '../../lib/creasePatternViewport';
 import { DIAGRAM_PUSH_INK } from '../../lib/stepDiagram/diagramInk';
 import { INK_UNITS } from '../annotate/canvasInk';
@@ -106,9 +106,9 @@ export function foldScenePattern(scene: FoldScene, side: 'front' | 'back'): Oris
   };
 }
 
-/** The step's own state, whose creases its crease pattern and thumbnail draw. */
+/** The step's own state, whose creases its crease pattern and thumbnail draw: flat or 3D, whose creases are read alike. */
 export interface FoldStepOwnState {
-  scene: FoldScene;
+  scene: FoldStateScene;
   /** How many steps led to it (`FoldStateSummary.step`): what its creases' `made_at` counts. */
   step: number;
   /** The sheet's outline, counter-clockwise, in sheet coordinates. */
@@ -125,8 +125,12 @@ export interface FoldStepOwnState {
 }
 
 export interface FoldStepPictureInput {
-  /** The state the picture shows: the step's parent's for `before`, its own for `after`. */
-  shown: FoldScene;
+  /**
+   * The state the picture shows: the step's parent's for `before`, its own for
+   * `after`. A flat state is drawn flat here; a 3D one in 3D
+   * (`foldStep3dPicture.ts`).
+   */
+  shown: FoldStateScene;
   own: FoldStepOwnState;
   moment: DiagramFoldMoment;
   /**
@@ -155,7 +159,7 @@ export interface FoldStepPicture {
 
 /** The step's crease pattern as a thumbnail, as the Fold strip draws it. */
 export function foldStepThumbnail(own: FoldStepOwnState): SheetThumbnail {
-  return foldStateFrame(own.scene).pattern ?? storedSheetThumbnail(null);
+  return foldStatePatternThumbnail(own.scene) ?? storedSheetThumbnail(null);
 }
 
 /** The middle of the sheet's box, in pattern units: what a crease pattern is turned about. */
@@ -398,8 +402,9 @@ export function foldStepMarks(
 
 /**
  * A Fold step's picture in `render`'s pose, its marks, and its thumbnail.
- * `render` is a crease pattern or a flat fold; the marks are a flat fold's,
- * before the step, when it folds.
+ * `render` is a crease pattern, of a flat state or a 3D one, or a flat fold
+ * of a flat state; the marks are a flat fold's, before the step, when it
+ * folds. A 3D state in 3D is `foldStep3dPicture`'s.
  *
  * A spread picture's marks are placed on the picture as it lies flat — the
  * engine says where the fold's line and arrow are on the paper unspread — and
@@ -419,8 +424,11 @@ export function foldStepPicture(
   if (render.mode === 'crease-pattern') {
     return { captured: creasePatternPicture(input, render), marks: [], thumbnail };
   }
-  if (render.mode !== 'folded-flat') throw new Error(`A Fold step is not shown ${render.mode}`);
-  const pattern = foldScenePattern(input.shown, render.side);
+  if (render.mode !== 'folded-flat') throw new Error(`A Fold step is not shown ${render.mode} here`);
+  // A 3D state is never drawn flat (`foldStep3dPicture.ts` draws it).
+  const shown = flatSceneOf(input.shown);
+  if (!shown) throw new Error('A 3D Fold state is not shown flat');
+  const pattern = foldScenePattern(shown, render.side);
   const captured = capturedOverride ?? flatScenePicture(pattern, render.rotationDeg, render.spread, { connected, presentation: render.presentation });
   const merged = input.merged ?? [];
   if (input.moment !== 'before' || (!input.action && !input.repeat && merged.length === 0)) {

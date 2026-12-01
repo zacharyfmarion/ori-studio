@@ -268,4 +268,51 @@ describe("Repeat's window", () => {
     expect(model.instructions.notes).toEqual(['Fold a step first.']);
     expect(model.footer?.commit.disabled).toBe(true);
   });
+
+  it('offers the steps a 3D state keeps out of the range as no choice, in path order, saying why (fold-3d-folds D6)', () => {
+    // s1 flat, s2 raised, s3 folded flat from it, s4 on screen.
+    const path = [entry(null, 0), entry('s1', 1), entry('s2', 2), entry('s3', 3), entry('s4', 4)];
+    const [, s1, s2, s3, s4] = path as [FoldPathEntry, FoldPathEntry, FoldPathEntry, FoldPathEntry, FoldPathEntry];
+    const range = {
+      entries: path,
+      starts: [s1, s4],
+      first: 's1',
+      ends: [s1],
+      last: 's1',
+      count: 1,
+      placedStarts: [
+        { entry: s2, why: 'placed' as const },
+        { entry: s3, why: 'placed-parent' as const },
+      ],
+      placedEnd: s2,
+    };
+    const model = windowOf(repeat({ kind: 'ready', busy: false }, { range }));
+    const here = 'The paper stands up out of flat here. Repeat works on flat steps for now.';
+    expect(model.steps?.options).toEqual([
+      { id: 's1', label: 'Step 1' },
+      { id: 's2', label: 'Step 2', disabled: true, description: here },
+      {
+        id: 's3',
+        label: 'Step 3',
+        disabled: true,
+        description: 'Folds from a step where the paper stands up out of flat.',
+      },
+      { id: 's4', label: 'Step 4' },
+    ]);
+    expect(model.repeat?.end?.options).toEqual([
+      { id: 's1', label: 'Step 1' },
+      { id: 's2', label: 'Step 2', disabled: true, description: here },
+    ]);
+  });
+
+  it('says so when a 3D state leaves no range at all', () => {
+    const model = windowOf(repeat({ kind: 'unavailable', why: 'placed' }, { range: null, axes: null, axis: -1, drawing: false }));
+    expect(model.steps).toBeNull();
+    expect(model.instructions.notes).toEqual([
+      'Repeat works on flat steps for now, and no range here lies flat from its first step to the step on screen.',
+    ]);
+    // The range is the step it waits on, not the axis after it.
+    expect(model.instructions.current).toBe(0);
+    expect(model.footer?.commit.disabled).toBe(true);
+  });
 });

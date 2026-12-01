@@ -13,6 +13,7 @@ import {
   type FoldEngineOutcome,
   type FoldEngineRefused,
 } from './foldEngineWire';
+import { flatScene } from './foldFlatScenes.fixtures';
 
 /**
  * The Fold engine's calls over the real bridge, in-process: exactly what
@@ -359,8 +360,11 @@ describe.skipIf(!available)('the Fold engine over the real bridge', () => {
     expect(landed(calls.stepSummary(sheet)).summary).toBeNull();
     expect(landed(calls.stepAction(sheet)).action).toBeNull();
 
-    // The scene: the kernel's schema 3, and Fold's own fields.
-    const scene = calls.scene(book);
+    // The scene: the kernel's schema 3, and Fold's own fields; a flat state's
+    // has no 3D block.
+    const answered = calls.scene(book);
+    expect('spatial' in answered).toBe(false);
+    const scene = flatScene(answered);
     expect(scene.schema_version).toBe(3);
     expect(scene.fold_schema).toBe(1);
     expect(scene.faces).toHaveLength(2);

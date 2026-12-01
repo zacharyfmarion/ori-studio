@@ -142,7 +142,7 @@ import { buildFoldedFigureActions, layerOrderCommand } from '../../cp-workspace/
 import { buildFoldedFigureProperties } from '../../cp-workspace/folded/foldedFigureProperties';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { toast } from 'sonner';
-import { foldedFigureOtherSideCamera } from '../../cp-workspace/folded/folded3dCamera';
+import { foldedFigureOtherSideCamera } from '../../paper3d/folded3dCamera';
 import {
   foldedFigureHandleRefCount,
   releaseFoldedFigureHandle,
@@ -189,6 +189,7 @@ const oristudioCpMocks = vi.hoisted(() => ({
   fetchOristudioCpSheetIndex: vi.fn(),
   exportOristudioCpDocumentAsOrh: vi.fn(),
   fold3dOristudioCpDocument: vi.fn(),
+  fold3dWithOrderOristudioCpDocument: vi.fn(),
   fold3dOristudioCpFigureAnother: vi.fn(),
   duplicateOristudioCp3dFoldedFigure: vi.fn(),
   foldOristudioCpDocument: vi.fn(),
@@ -344,6 +345,7 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     fetchOristudioCpSheetIndex: oristudioCpMocks.fetchOristudioCpSheetIndex,
     exportOristudioCpDocumentAsOrh: oristudioCpMocks.exportOristudioCpDocumentAsOrh,
     fold3dOristudioCpDocument: oristudioCpMocks.fold3dOristudioCpDocument,
+    fold3dWithOrderOristudioCpDocument: oristudioCpMocks.fold3dWithOrderOristudioCpDocument,
     fold3dOristudioCpFigureAnother: oristudioCpMocks.fold3dOristudioCpFigureAnother,
     duplicateOristudioCp3dFoldedFigure: oristudioCpMocks.duplicateOristudioCp3dFoldedFigure,
     foldOristudioCpDocument: oristudioCpMocks.foldOristudioCpDocument,
@@ -1514,6 +1516,7 @@ function resetStores(snapshot = makeSnapshot()) {
   // A 3D fold that places, by default: a refusal is what a test opts into, not
   // what it gets for forgetting to say.
   oristudioCpMocks.fold3dOristudioCpDocument.mockReset().mockResolvedValue(folded3dPlaced());
+  oristudioCpMocks.fold3dWithOrderOristudioCpDocument.mockReset().mockResolvedValue(folded3dPlaced());
   oristudioCpMocks.fold3dOristudioCpFigureAnother.mockReset().mockResolvedValue({
     snapshot: folded3dSnapshot({ discovered_fold_cases: 2, current_fold_case: 2 }),
     render: folded3dRenderModelFixture(),
@@ -3874,6 +3877,76 @@ describe('workspace store slices', () => {
       expect(figure?.camera).toBeTruthy();
     });
 
+    it('folds a 3D send with the order it came with, through its own door and with no pre-fold check (fold-3d-folds, "Send to Edit")', async () => {
+      resetStores(seedSnapshot());
+      seedDocument(nonFlatSquare(), []);
+      const givenOrder = { faces: [[-100, 50], [100, -50]] as [number, number][], orders: [[0, 1, 1]] as [number, number, number][] };
+      // The kernel keeps the order on the snapshot as one compact string.
+      const kept = JSON.stringify(givenOrder);
+      oristudioCpMocks.fold3dWithOrderOristudioCpDocument.mockResolvedValueOnce({
+        ...folded3dPlaced(),
+        snapshot: folded3dSnapshot({ given_order: kept }),
+      });
+
+      await expect(
+        useWorkspaceStore.getState().foldOristudioCpDocument({ startingFaceId: 1, lineIds: WHOLE_REGION, givenOrder })
+      ).resolves.toBe(true);
+
+      expect(oristudioCpMocks.fold3dWithOrderOristudioCpDocument).toHaveBeenCalledWith(
+        WHOLE_REGION,
+        1,
+        givenOrder,
+        undefined,
+        A_RUN_ID
+      );
+      expect(oristudioCpMocks.fold3dOristudioCpDocument).not.toHaveBeenCalled();
+      // A send's creases are a state Fold's gate admitted: no "fold anyway?" over the canvas.
+      expect(oristudioCpMocks.runOristudioCpCheckCommand).not.toHaveBeenCalled();
+      const figure = useWorkspaceStore.getState().oristudioCpFoldedFigures[0];
+      expect(figure?.folded3d?.given_order).toBe(kept);
+      const vias = analyticsMocks.track.mock.calls
+        .filter(([event]) => event === 'fold attempted' || event === 'fold completed')
+        .map(([event, properties]) => [event, (properties as { via?: string }).via]);
+      expect(vias).toEqual([
+        ['fold attempted', 'fold_send'],
+        ['fold completed', 'fold_send'],
+      ]);
+    });
+
+    it('says a given order too large for the figure to keep is too large, folding nothing', async () => {
+      resetStores(seedSnapshot());
+      seedDocument(nonFlatSquare(), []);
+      oristudioCpMocks.fold3dWithOrderOristudioCpDocument.mockRejectedValueOnce({
+        code: 'fold_3d_given_order_too_large',
+        message: 'the given layer order does not fit: the order is 1048577 bytes, past the 1048576 a figure keeps',
+      });
+
+      await expect(
+        useWorkspaceStore
+          .getState()
+          .foldOristudioCpDocument({ startingFaceId: 1, lineIds: WHOLE_REGION, givenOrder: { faces: [], orders: [] } })
+      ).resolves.toBe(false);
+
+      const message = 'This layer order is too large to save with a folded model, so nothing was folded.';
+      expect(useWorkspaceStore.getState().oristudioCpError).toBe(message);
+      expect(useWorkspaceStore.getState().error).toEqual({ code: 'fold_3d_given_order_too_large', message });
+      expect(useWorkspaceStore.getState().oristudioCpFoldedFigures).toHaveLength(0);
+    });
+
+    it('refuses a given order on creases that fold flat, folding nothing', async () => {
+      resetStores(seedSnapshot());
+      seedDocument(editableCpState([...BORDER, diagonal()]), []);
+      const givenOrder = { faces: [], orders: [] };
+
+      await expect(
+        useWorkspaceStore.getState().foldOristudioCpDocument({ lineIds: WHOLE_REGION, givenOrder })
+      ).resolves.toBe(false);
+
+      expect(oristudioCpMocks.fold3dWithOrderOristudioCpDocument).not.toHaveBeenCalled();
+      expect(oristudioCpMocks.foldOristudioCpDocument).not.toHaveBeenCalled();
+      expect(useWorkspaceStore.getState().oristudioCpFoldedFigures).toHaveLength(0);
+    });
+
     it('routes a black crease carrying a fold angle to the 3D folder', async () => {
       // The kernel's `is_classic_crease` is colour-blind, so this must be too.
       // Constructors normalise a magnitude off a non-crease colour, but the
@@ -4683,6 +4756,48 @@ describe('workspace store slices', () => {
         // takes two steps to get back to the layer order it is drawn with.
         expect(oristudioCpMocks.fold3dOristudioCpFigureAnother).toHaveBeenCalledTimes(2);
         expect(figureNow().folded3d?.current_fold_case).toBe(3);
+      });
+
+      it('folds a figure whose order came with its creases with that order again, never a search', async () => {
+        const givenOrder = {
+          faces: [[-100, 50], [100, -50]] as [number, number][],
+          orders: [[0, 1, -1]] as [number, number, number][],
+        };
+        // Saved as the kernel keeps it, one compact string; folded with what it reads as.
+        const kept = JSON.stringify(givenOrder);
+        const figure = await reopened3dFigure({ folded3d: folded3dSnapshot({ given_order: kept }) });
+        oristudioCpMocks.fold3dWithOrderOristudioCpDocument.mockResolvedValueOnce({
+          ...folded3dPlaced(),
+          snapshot: folded3dSnapshot({ given_order: kept }),
+        });
+
+        await expect(
+          useWorkspaceStore.getState().rehydrateOristudioCpFolded3dFigure(figure.id)
+        ).resolves.toBe(true);
+
+        expect(oristudioCpMocks.fold3dWithOrderOristudioCpDocument).toHaveBeenCalledWith(
+          expect.any(Array),
+          1,
+          givenOrder,
+          expect.anything(),
+          expect.any(Number)
+        );
+        expect(oristudioCpMocks.fold3dOristudioCpDocument).not.toHaveBeenCalled();
+        expect(oristudioCpMocks.fold3dOristudioCpFigureAnother).not.toHaveBeenCalled();
+        expect(figureNow().handle).not.toBeNull();
+        expect(figureNow().folded3d?.given_order).toBe(kept);
+      });
+
+      it('leaves a figure whose saved order does not read as it was, folding nothing', async () => {
+        const figure = await reopened3dFigure({ folded3d: folded3dSnapshot({ given_order: '{"faces": [' }) });
+
+        await expect(
+          useWorkspaceStore.getState().rehydrateOristudioCpFolded3dFigure(figure.id)
+        ).resolves.toBe(false);
+
+        expect(oristudioCpMocks.fold3dWithOrderOristudioCpDocument).not.toHaveBeenCalled();
+        expect(oristudioCpMocks.fold3dOristudioCpDocument).not.toHaveBeenCalled();
+        expect(figureNow().handle).toBeNull();
       });
 
       it('refuses geometry that would land on a different solution', async () => {

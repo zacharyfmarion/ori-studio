@@ -18,9 +18,12 @@ import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { isLockedStep, type FoldOp, type FoldSequenceDocument, type FoldStep } from '../document/foldSequenceDocument';
 import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
+import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldEngineCrimpTuckCalls } from '../engine/foldEngineCrimpTuckCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { createFoldEngineVertexCalls } from '../engine/foldEngineSquashCalls';
+import { createFoldEngineReachCalls } from '../engine/foldEngineReachCalls';
+import { createFoldEnginePlaneCalls } from '../engine/foldEnginePlaneCalls';
 import type { FoldSession } from '../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { selectFoldCursorNode } from '../session/foldSessionState';
@@ -31,6 +34,7 @@ import { foldPickIndex, type FoldHit, type FoldPaneId, type FoldPickIndex } from
 import { useFoldCanvasVerbs, type FoldCanvasVerbs } from './useFoldCanvasVerbs';
 import type { FoldStateView } from './useFoldStateView';
 import { useFoldToolPreview, type FoldToolPreview } from './useFoldToolPreview';
+import { useFoldPlacedTools, type FoldPlacedTools } from './placed/useFoldPlacedTools';
 
 const ROOT = process.cwd();
 const WASM = resolve(ROOT, 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
@@ -73,6 +77,10 @@ export async function foldFlowBridge() {
       ...compound,
       ...createFoldEngineCrimpTuckCalls(engine),
       ...createFoldEngineVertexCalls(engine),
+      // The fold angle row's reach, as `foldSequenceWorker` composes it.
+      ...createFoldEngineReachCalls(engine),
+      // A 3D state's planes: their landmarks, sections and axiom roots, as the worker composes them.
+      ...createFoldEnginePlaneCalls(engine),
       swivelReach: (state: number, ask: FoldSwivelReachAsk) => swivelReach((op) => compound.compoundAnalysis(state, op), ask),
     } as FoldEngineCalls;
   };
@@ -143,6 +151,40 @@ export function FoldFlowCanvas({
   return null;
 }
 
+/** What the canvas shows of the tools on a 3D state: its picks too, and the 3D pane's `onSettled`. */
+export interface FoldFlowPlacedSeen extends FoldFlowSeen {
+  placed: FoldPlacedTools;
+}
+
+export type FoldFlowPlacedSeenRef = { current: FoldFlowPlacedSeen | null };
+
+/**
+ * The Fold canvas's tool pipeline over a 3D state, as `FoldCanvas` mounts it:
+ * the 3D state's picks (`useFoldPlacedTools`), the view the tools read from
+ * them, and the panes hit-tested through them.
+ */
+export function FoldFlowPlacedCanvas({
+  session,
+  tools,
+  view,
+  seenRef,
+}: {
+  session: FoldSession;
+  tools: FoldTools;
+  view: FoldStateView;
+  seenRef: FoldFlowPlacedSeenRef;
+}) {
+  const surface = useSurface(session);
+  const state = useStore(tools.store);
+  const placed = useFoldPlacedTools({ session: surface, view, toolState: state });
+  const preview = useFoldToolPreview(surface, placed.toolView, state);
+  const { verbs } = useFoldCanvasVerbs(surface, tools, placed.toolView, preview, null, placed.picking);
+  useEffect(() => {
+    seenRef.current = { preview, verbs, placed };
+  });
+  return null;
+}
+
 /** Let the session and the hooks answer until `ready` holds. */
 export async function untilFlow<T>(ready: () => T | null | undefined | false, what: string): Promise<T> {
   for (let round = 0; round < 400; round += 1) {
@@ -160,7 +202,7 @@ export async function shownPickIndex(session: FoldSession): Promise<FoldPickInde
   const scene = await session.withCursor((engine, at) => engine.scene(at));
   const landmarks = await session.withCursor((engine, at) => engine.landmarks(at, []));
   if (scene.status !== 'answered' || landmarks.status !== 'answered') throw new Error('no scene');
-  return foldPickIndex(scene.value, landmarks.value, []);
+  return foldPickIndex(flatScene(scene.value), landmarks.value, []);
 }
 
 /** A click on a pane where the canvas would take it: its hit test, then its pick. */

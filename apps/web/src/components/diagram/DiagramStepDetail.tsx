@@ -171,6 +171,8 @@ export function DiagramStepDetail({
     return { annotations: marks, bounds, zoom };
   }, [step, annotations]);
   const linked = !locked && step.source?.kind === 'cp' ? step.source : null;
+  // A Fold step showing a 3D state: turned in its live view, as a linked pattern's 3D picture is.
+  const fold3d = !locked && step.source?.kind === 'fold-step' && step.source.render.mode === 'folded-3d' ? step.source.render : null;
   // Enlarged is not Pose's: Annotate's Step pane turns it on (Zach's review of #436, 2026-10-08).
   const finalSpreadPicture = useMemo(() => spreadPosePicture(
     connectedRender?.spread?.kind === 'connected' ? source : null, style, url),
@@ -319,6 +321,18 @@ export function DiagramStepDetail({
                 style={style}
                 onCamera={linkedPose.onCamera}
                 registerLiveView={linkedPose.registerLiveView}
+                ghost={ghost}
+                fallback={url && picture}
+              />
+            ) : fold3d && foldPose?.spatial ? (
+              <DiagramPose3dView
+                key={step.id}
+                view={foldPose.spatial}
+                camera={fold3d.camera}
+                spread={fold3d.spread && foldPose.spatialAmount ? { ...fold3d.spread, amount: foldPose.spatialAmount.amount } : fold3d.spread}
+                style={style}
+                onCamera={foldPose.onCamera}
+                registerLiveView={foldPose.registerLiveView}
                 ghost={ghost}
                 fallback={url && picture}
               />

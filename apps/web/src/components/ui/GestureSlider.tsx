@@ -42,6 +42,8 @@ export interface GestureSliderProps {
   className?: string;
   /** Where the fill starts (`Slider.fillFrom`): the low end by default. */
   fillFrom?: number;
+  /** The track's paint in place of the accent fill (`Slider.background`). */
+  background?: string;
 }
 
 export function GestureSlider({
@@ -58,6 +60,7 @@ export function GestureSlider({
   'aria-valuetext': ariaValueText,
   className,
   fillFrom,
+  background,
 }: GestureSliderProps) {
   const sliderRef = useRef<HTMLInputElement | null>(null);
   const sessionRef = useRef(false);
@@ -106,6 +109,7 @@ export function GestureSlider({
     <Slider
       ref={sliderRef}
       className={className}
+      background={background}
       min={min}
       max={max}
       step={step}

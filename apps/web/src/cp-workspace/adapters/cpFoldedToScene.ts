@@ -66,8 +66,8 @@ import {
   type Rgba,
   type ShadowGeometry,
 } from '../renderer/types';
-import { folded3dFrameHalfSide } from '../folded/folded3dFrame';
-import { folded3dStylePlan } from '../folded/folded3dStyle';
+import { folded3dFrameHalfSide } from '../../paper3d/folded3dFrame';
+import { folded3dStylePlan } from '../../paper3d/folded3dStyle';
 import type { FoldedFlatAuxSegment } from '../folded/foldedFlatAux';
 import { foldedFigureSpreadReach } from '../folded/foldedFigureSpreadReach';
 import { foldedFigureSpreadPlacement } from '../folded/foldedFigureSpreadFrame';
@@ -775,8 +775,19 @@ export interface FoldedFaceInk {
    * the faces a fold moves, drawn over the paper and never in place of it.
    */
   tint?: Rgba;
+  /**
+   * The tint of the face's pieces its clip reaches ({@link PaperFaceItem.clipped}),
+   * in place of {@link tint} there: a fold's moving side, cut at its line.
+   */
+  clipTint?: Rgba;
   /** The face's fill alpha in place of {@link FoldedSceneInk.faceAlpha}, 0..1. */
   alpha?: number;
+}
+
+/** The override one piece of a face is filled by: its face's, with the clip's tint where the piece is clipped. */
+export function pieceInk(faces: ReadonlyMap<number, FoldedFaceInk> | undefined, piece: PaperFaceItem): FoldedFaceInk | undefined {
+  const ink = faces?.get(piece.face);
+  return piece.clipped && ink?.clipTint ? { ...ink, tint: ink.clipTint } : ink;
 }
 
 /**
@@ -835,7 +846,7 @@ export function foldedSceneLocalGeometry(
 
   const opaque = faceAlpha >= 1 && !someFaceSeeThrough(faces);
   const fill = (face: PaperFaceItem): Rgba =>
-    faceFill(paperFaceFill(style, face.side, face.shade), faceAlpha, faces?.get(face.face));
+    faceFill(paperFaceFill(style, face.side, face.shade), faceAlpha, pieceInk(faces, face));
   const builder = new FoldedBuilder();
   const erodePx = style.erode * scene.sheet;
   const steps = scene.items.length + 1;
@@ -984,7 +995,7 @@ function someFaceSeeThrough(faces: FoldedSceneInk['faces']): boolean {
 function faceInkKey(faces: ReadonlyMap<number, FoldedFaceInk>): string {
   return [...faces]
     .sort(([l], [r]) => l - r)
-    .map(([face, { tint, alpha }]) => `${face}:${tint ? tint.join(',') : ''}:${alpha ?? ''}`)
+    .map(([face, { tint, clipTint, alpha }]) => `${face}:${tint ? tint.join(',') : ''}:${clipTint ? clipTint.join(',') : ''}:${alpha ?? ''}`)
     .join(';');
 }
 

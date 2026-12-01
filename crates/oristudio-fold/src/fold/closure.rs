@@ -18,28 +18,43 @@
 //!
 //! "Everything would move" is a refusal from U, never from where ℓ sits; its
 //! remedy is to pick a flap.
+//!
+//! # Layers
+//!
+//! All of it runs on [`Layers`]: a flat state, or one plane of a 3D state
+//! (`fold-3d-folds.md`, "The 3D fold"). Faces the layers do not hold have no
+//! piece, so they are never seeded, never joined by either rule and never in
+//! a flap; a crease to one is an edge of the layers' paper. `Valley` means
+//! toward the layers' up. "Everything would move" is the whole state's to
+//! decide ([`nothing_stays`]): on layers that hold only part of a state, U
+//! never takes the rest, so the closure's own check never refuses there.
 
 use std::collections::{BTreeMap, VecDeque};
 
 use oristudio_geometry::convex;
 use oristudio_layer_order::{FacePair, Violation};
 
+use crate::fold::layers::Layers;
 use crate::fold::line::{Axis, Classified};
 use crate::fold::{ClosurePolicy, Placement, ResolvedSeed};
 use crate::index::BoxIndex;
 use crate::numerics::TOL;
 use crate::pattern::FaceId;
 use crate::refusal::{Fix, Flap, FoldRefusal, Refused};
-use crate::state::{State, sort_top_first};
+use crate::state::sort_top_first;
 use crate::view::Direction;
 
 type Point = [f64; 2];
 
-/// A tuck's placement: the stationary faces that end above the moving block.
+/// A tuck's placement, the plain fold's (`Placement::Over` and
+/// `Placement::Under`, the face it names read alone): the stationary faces
+/// that end above the moving block. The compound tuck
+/// (`crate::compound::tuck`), which reads its target as a layer and
+/// completes, is another thing.
 #[derive(Debug, Clone)]
 pub(crate) struct Tuck {
-    /// The named face's position.
-    target: usize,
+    /// The positions of the faces read as the target.
+    targets: Vec<usize>,
     /// Per face position.
     pub(crate) ends_above: Vec<bool>,
     /// Faces rule (ii) leaves in place: they end on the side the block would
@@ -51,7 +66,8 @@ pub(crate) struct Tuck {
 #[derive(Debug, Clone)]
 pub(crate) struct Analysis {
     pub(crate) classified: Classified,
-    /// The direction in the model frame.
+    /// The direction in the layers' frame: for a flat state, the model
+    /// frame.
     pub(crate) direction: Direction,
     /// Per face position: whether it has a vertex on the stationary side.
     pub(crate) has_stationary: Vec<bool>,
@@ -68,13 +84,13 @@ impl Analysis {
         &self.classified.axis
     }
 
-    pub(crate) fn moved_faces(&self, state: &State) -> Vec<FaceId> {
-        moved(state, &self.moving)
+    pub(crate) fn moved_faces<L: Layers>(&self, layers: &L) -> Vec<FaceId> {
+        moved(layers, &self.moving)
     }
 }
 
-fn moved(state: &State, moving: &[bool]) -> Vec<FaceId> {
-    state
+fn moved<L: Layers>(layers: &L, moving: &[bool]) -> Vec<FaceId> {
+    layers
         .faces()
         .iter()
         .zip(moving)
@@ -83,19 +99,19 @@ fn moved(state: &State, moving: &[bool]) -> Vec<FaceId> {
         .collect()
 }
 
-/// Pieces, seed, flaps and closure for one fold of `state` along the
+/// Pieces, seed, flaps and closure for one fold of `layers` along the
 /// classified line.
-pub(crate) fn analyse(
-    state: &State,
+pub(crate) fn analyse<L: Layers>(
+    layers: &L,
     classified: Classified,
     direction: Direction,
     seed: &ResolvedSeed,
     placement: &Placement,
     policy: ClosurePolicy,
 ) -> Result<Analysis, Refused> {
-    let side = moving_side(state, &classified)?;
-    let seed_faces = resolve_seed(state, &side.pieces, direction, seed, &classified.axis)?;
-    let mut closure = Closure::new(state, classified, direction, side, placement)?;
+    let side = moving_side(layers, &classified)?;
+    let seed_faces = resolve_seed(layers, &side.pieces, direction, seed, &classified.axis)?;
+    let mut closure = Closure::new(layers, classified, direction, side, placement)?;
     closure.grow(&seed_faces)?;
     if let Some(refused) = closure.refusal() {
         return Err(refused);
@@ -110,25 +126,7 @@ pub(crate) fn analyse(
             fixes: vec![Fix::IncludeFlaps { flaps: added }],
         });
     }
-    let Closure {
-        classified,
-        direction,
-        side,
-        has_stationary,
-        tuck,
-        moving,
-        ..
-    } = closure;
-    Ok(Analysis {
-        classified,
-        direction,
-        has_stationary,
-        moving,
-        flaps: side.flaps,
-        picked,
-        added,
-        tuck,
-    })
+    Ok(closure.into_analysis(picked, added))
 }
 
 /// U while it grows: the moving side, the tuck, and the faces in U so far.
@@ -138,9 +136,11 @@ pub(crate) fn analyse(
 /// does not depend on U. So the closure of a larger seed contains that of a
 /// smaller one, and growing U by more faces from where it stopped gives the
 /// closure of the larger seed from scratch. The depth preview
-/// (`State::depth_choices`) grows it one layer at a time on that account.
-pub(crate) struct Closure<'s> {
-    state: &'s State,
+/// (`State::depth_choices`) grows it one layer at a time on that account, and
+/// a 3D fold can grow it by the faces of the plane that paper off the plane
+/// drags along.
+pub(crate) struct Closure<'s, L> {
+    layers: &'s L,
     classified: Classified,
     direction: Direction,
     side: MovingSide,
@@ -154,36 +154,35 @@ pub(crate) struct Closure<'s> {
     moving: Vec<bool>,
 }
 
-impl<'s> Closure<'s> {
-    /// An empty U on `side`, the moving side of `classified`. Refused when a
-    /// tuck's target is in no face.
+impl<'s, L: Layers> Closure<'s, L> {
+    /// An empty U on `side`, the moving side of `classified`. Refused when
+    /// a tuck's target is in no face of the layers.
     pub(crate) fn new(
-        state: &'s State,
+        layers: &'s L,
         classified: Classified,
         direction: Direction,
         side: MovingSide,
         placement: &Placement,
-    ) -> Result<Closure<'s>, Refused> {
-        let has_stationary: Vec<bool> = state
+    ) -> Result<Closure<'s, L>, Refused> {
+        let has_stationary: Vec<bool> = layers
             .faces()
             .iter()
-            .map(|face| {
-                face.ring
-                    .iter()
-                    .any(|v| classified.classes[v.index()] == -1)
+            .enumerate()
+            .map(|(f, face)| {
+                layers.contains(f)
+                    && face
+                        .ring
+                        .iter()
+                        .any(|v| classified.classes[v.index()] == -1)
             })
             .collect();
         let tuck = match placement {
             Placement::OnTop => None,
             Placement::Over { at } | Placement::Under { at } => {
-                let target = state
-                    .face_at(*at)
-                    .and_then(|id| state.face_position(id))
-                    .ok_or(FoldRefusal::WitnessNotInFace { point: *at })
-                    .map_err(Refused::from)?;
+                let target = layers.face_named(*at).map_err(Refused::from)?;
                 Some(tuck(
-                    state,
-                    target,
+                    layers,
+                    &[target],
                     matches!(placement, Placement::Under { .. }),
                     direction,
                 ))
@@ -199,7 +198,7 @@ impl<'s> Closure<'s> {
             .collect();
         let index = BoxIndex::new(boxes.clone());
         Ok(Closure {
-            state,
+            layers,
             moving: vec![false; has_stationary.len()],
             classified,
             direction,
@@ -216,8 +215,8 @@ impl<'s> Closure<'s> {
     /// U with their pair missing from the order, which a state that passed
     /// the gate never has (pieces overlap no more than their faces do).
     pub(crate) fn grow(&mut self, faces: &[usize]) -> Result<bool, Refused> {
-        let state = self.state;
-        let ids = state.faces();
+        let layers = self.layers;
+        let ids = layers.faces();
         let wants_above = self.direction == Direction::Valley;
         let mut queue = VecDeque::new();
         for &f in faces {
@@ -247,7 +246,7 @@ impl<'s> Closure<'s> {
                 if convex::penetration(piece_p, piece_q) <= TOL {
                     continue;
                 }
-                let Some(above) = state.above(ids[p].id, ids[q].id) else {
+                let Some(above) = layers.above(ids[p].id, ids[q].id) else {
                     return Err(missing_pair(ids[p].id, ids[q].id));
                 };
                 if above == wants_above {
@@ -260,9 +259,11 @@ impl<'s> Closure<'s> {
     }
 
     /// Why U cannot be folded: participating paper has a near miss,
-    /// everything moves, or a tuck's target does. All stay true as U grows.
+    /// everything moves ([`nothing_stays`], which on layers holding only
+    /// part of a state never refuses), or a tuck's target does. All stay
+    /// true as U grows.
     pub(crate) fn refusal(&self) -> Option<Refused> {
-        let faces = self.state.faces();
+        let faces = self.layers.faces();
         let moving = &self.moving;
         if let Some(refused) = self.classified.refusal_for(
             faces
@@ -273,32 +274,18 @@ impl<'s> Closure<'s> {
         ) {
             return Some(refused);
         }
-        if (0..faces.len()).all(|f| moving[f] && !self.has_stationary[f]) {
-            let flaps = &self.side.flaps;
-            let fixes = if flaps.len() > 1 {
-                vec![Fix::PickFlap {
-                    flaps: flaps.clone(),
-                }]
-            } else {
-                Vec::new()
-            };
-            return Some(Refused {
-                refusal: FoldRefusal::NothingStays,
-                fixes,
-            });
+        if let Some(refused) = nothing_stays(moving, &self.has_stationary, &self.side.flaps) {
+            return Some(refused);
         }
         // A target the fold splits keeps its stationary part, which is what
         // the block lands against; one that moves entirely is no target.
         if let Some(t) = &self.tuck
-            && moving[t.target]
-            && !self.has_stationary[t.target]
+            && let Some(&f) = t
+                .targets
+                .iter()
+                .find(|&&f| moving[f] && !self.has_stationary[f])
         {
-            return Some(
-                FoldRefusal::TuckTargetMoves {
-                    face: faces[t.target].id,
-                }
-                .into(),
-            );
+            return Some(FoldRefusal::TuckTargetMoves { face: faces[f].id }.into());
         }
         None
     }
@@ -330,8 +317,84 @@ impl<'s> Closure<'s> {
 
     /// U's faces, in id order.
     pub(crate) fn moved_faces(&self) -> Vec<FaceId> {
-        moved(self.state, &self.moving)
+        moved(self.layers, &self.moving)
     }
+
+    /// Per face position: whether it is in U so far.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn moving(&self) -> &[bool] {
+        &self.moving
+    }
+
+    /// Per face position: its image clipped to the moving side; none for a
+    /// face with no piece there.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn pieces(&self) -> &[Option<Vec<Point>>] {
+        &self.side.pieces
+    }
+
+    /// Per face position: whether it has a vertex on the stationary side.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn has_stationary(&self) -> &[bool] {
+        &self.has_stationary
+    }
+
+    /// The flaps on the moving side.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn flaps(&self) -> &[Flap] {
+        &self.side.flaps
+    }
+
+    /// The snapped line and every vertex's class against it.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn classified(&self) -> &Classified {
+        &self.classified
+    }
+
+    /// U as it stands, with the flaps the seed `picked` and those the
+    /// closure `added` beyond them.
+    pub(crate) fn into_analysis(self, picked: Vec<usize>, added: Vec<usize>) -> Analysis {
+        Analysis {
+            classified: self.classified,
+            direction: self.direction,
+            has_stationary: self.has_stationary,
+            moving: self.moving,
+            flaps: self.side.flaps,
+            picked,
+            added,
+            tuck: self.tuck,
+        }
+    }
+}
+
+/// Everything would move: every face of the state in U, and none with a
+/// vertex on the stationary side; refused offering the flaps to pick, when
+/// there is more than one.
+///
+/// It is the whole state's to decide (`fold-3d-folds.md`: "`NothingStays`
+/// moves to the whole-state closure"). U on layers that hold only part of a
+/// state never takes the faces they do not hold, so [`Closure::refusal`]'s
+/// call never refuses there; the closure over the whole state, with what a
+/// 3D fold carries along, asks it with its own `moving`.
+pub(crate) fn nothing_stays(
+    moving: &[bool],
+    has_stationary: &[bool],
+    flaps: &[Flap],
+) -> Option<Refused> {
+    if !(0..moving.len()).all(|f| moving[f] && !has_stationary[f]) {
+        return None;
+    }
+    let fixes = if flaps.len() > 1 {
+        vec![Fix::PickFlap {
+            flaps: flaps.to_vec(),
+        }]
+    } else {
+        Vec::new()
+    };
+    Some(Refused {
+        refusal: FoldRefusal::NothingStays,
+        fixes,
+    })
 }
 
 /// The moving side of a classified line before any seed: its pieces, rule
@@ -340,36 +403,38 @@ impl<'s> Closure<'s> {
 #[derive(Debug, Clone)]
 pub(crate) struct MovingSide {
     /// Per face position, its image clipped to the moving side; none for a
-    /// face with no vertex there.
+    /// face with no vertex there, or one the layers do not hold.
     pub(crate) pieces: Vec<Option<Vec<Point>>>,
     /// Per face position, the faces rule (i) joins it to: across a crease
-    /// with an end on the moving side.
+    /// of the layers with an end on the moving side.
     pub(crate) adjacent: Vec<Vec<usize>>,
     pub(crate) flaps: Vec<Flap>,
     /// Per face position, its flap; none for a face without a piece.
     pub(crate) flap_of: Vec<Option<usize>>,
 }
 
-/// The pieces, adjacency and flaps of `classified`'s moving side. Refused
-/// when no face has a piece there.
-pub(crate) fn moving_side(state: &State, classified: &Classified) -> Result<MovingSide, Refused> {
-    let faces = state.faces();
-    let geometry = state.geometry();
+/// The pieces, adjacency and flaps of `classified`'s moving side in
+/// `layers`. Refused when no face has a piece there.
+pub(crate) fn moving_side<L: Layers>(
+    layers: &L,
+    classified: &Classified,
+) -> Result<MovingSide, Refused> {
+    let faces = layers.faces();
+    let images = layers.images();
     let classes = &classified.classes;
     let axis = classified.axis;
     let half = axis
         .moving_half_plane()
         .ok_or(FoldRefusal::NoMovingSide)
         .map_err(Refused::from)?;
-    // Pieces: each face with a vertex on the moving side, clipped to it.
+    // Pieces: each face of the layers with a vertex on the moving side,
+    // clipped to it.
     let pieces: Vec<Option<Vec<Point>>> = faces
         .iter()
         .enumerate()
         .map(|(f, face)| {
-            face.ring
-                .iter()
-                .any(|v| classes[v.index()] == 1)
-                .then(|| convex::split(&geometry.images[f], &half, TOL).inside)
+            (layers.contains(f) && face.ring.iter().any(|v| classes[v.index()] == 1))
+                .then(|| convex::split(&images[f], &half, TOL).inside)
                 .filter(|piece| piece.len() >= 3)
         })
         .collect();
@@ -378,17 +443,17 @@ pub(crate) fn moving_side(state: &State, classified: &Classified) -> Result<Movi
     }
     // Rule (i): creases with an end on the moving side.
     let mut adjacent: Vec<Vec<usize>> = vec![Vec::new(); faces.len()];
-    for (k, crease) in state.creases().iter().enumerate() {
+    for (k, crease) in layers.creases().iter().enumerate() {
         let [a, b] = crease.vertices;
         if classes[a.index()].max(classes[b.index()]) < 1 {
             continue;
         }
-        if let [f, g] = state.topology().crease_faces[k][..] {
+        if let [f, g] = layers.crease_faces(k)[..] {
             adjacent[f].push(g);
             adjacent[g].push(f);
         }
     }
-    let (flaps, flap_of) = flaps_of(state, &pieces, &adjacent, &axis);
+    let (flaps, flap_of) = flaps_of(layers, &pieces, &adjacent, &axis);
     Ok(MovingSide {
         pieces,
         adjacent,
@@ -399,8 +464,8 @@ pub(crate) fn moving_side(state: &State, classified: &Classified) -> Result<Movi
 
 /// The components of rule (i) among the faces with a moving piece, ordered
 /// by their least face id, each with a witness; and each face's flap.
-fn flaps_of(
-    state: &State,
+fn flaps_of<L: Layers>(
+    layers: &L,
     pieces: &[Option<Vec<Point>>],
     adjacent: &[Vec<usize>],
     axis: &Axis,
@@ -428,8 +493,8 @@ fn flaps_of(
         }
         members.sort_unstable();
         flaps.push(Flap {
-            faces: members.iter().map(|&f| state.faces()[f].id).collect(),
-            witness: witness(state, members[0], pieces, axis),
+            faces: members.iter().map(|&f| layers.faces()[f].id).collect(),
+            witness: witness(layers, members[0], pieces, axis),
         });
     }
     // Faces are in id order and each flap starts at its least position, so
@@ -437,56 +502,52 @@ fn flaps_of(
     (flaps, flap_of)
 }
 
-/// An interior sheet point of face `f` whose image is on the moving side: its
-/// moving piece's centroid, taken back to the sheet.
-pub(crate) fn witness(
-    state: &State,
+/// An interior sheet point of face `f` (one with a piece) whose image is on
+/// the moving side: its moving piece's centroid, taken back to the sheet.
+pub(crate) fn witness<L: Layers>(
+    layers: &L,
     f: usize,
     pieces: &[Option<Vec<Point>>],
     axis: &Axis,
 ) -> Point {
-    let geometry = state.geometry();
     let centroid = pieces[f]
         .as_deref()
         .and_then(convex::centroid)
         .filter(|c| axis.distance(*c) > TOL)
         .unwrap_or_else(|| {
-            let image = &geometry.images[f];
+            let image = &layers.images()[f];
             let n = image.len() as f64;
             let sum = image
                 .iter()
                 .fold([0.0, 0.0], |s, p| [s[0] + p[0], s[1] + p[1]]);
             [sum[0] / n, sum[1] / n]
         });
-    geometry.isometries[f].inverse().apply(centroid)
+    layers.isometries()[f].inverse().apply(centroid)
 }
 
-/// The seed's face positions, each with a moving piece.
-pub(crate) fn resolve_seed(
-    state: &State,
+/// The seed's face positions, each with a moving piece. A sheet point the
+/// seed names is refused when it is in no face of the layers.
+pub(crate) fn resolve_seed<L: Layers>(
+    layers: &L,
     pieces: &[Option<Vec<Point>>],
     direction: Direction,
     seed: &ResolvedSeed,
     axis: &Axis,
 ) -> Result<Vec<usize>, Refused> {
-    let in_face = |p: Point| -> Result<usize, Refused> {
-        state
-            .face_at(p)
-            .and_then(|id| state.face_position(id))
-            .ok_or(FoldRefusal::WitnessNotInFace { point: p }.into())
-    };
+    let in_face =
+        |p: Point| -> Result<usize, Refused> { layers.face_named(p).map_err(Refused::from) };
     let faces: Vec<usize> = match seed {
         ResolvedSeed::All => (0..pieces.len()).filter(|&f| pieces[f].is_some()).collect(),
         ResolvedSeed::Faces(ids) => ids
             .iter()
-            .filter_map(|&id| state.face_position(id))
+            .filter_map(|&id| layers.face_position(id))
             .filter(|&f| pieces[f].is_some())
             .collect(),
         ResolvedSeed::Flaps(points) => {
             let mut out = Vec::with_capacity(points.len());
             for &p in points {
                 let f = in_face(p)?;
-                let image = state.geometry().isometries[f].apply(p);
+                let image = layers.isometries()[f].apply(p);
                 if pieces[f].is_none() || axis.distance(image) <= TOL {
                     return Err(FoldRefusal::SeedNotOnMovingSide { point: p }.into());
                 }
@@ -494,32 +555,31 @@ pub(crate) fn resolve_seed(
             }
             out
         }
-        ResolvedSeed::Depth { at, layers } => {
+        ResolvedSeed::Depth { at, layers: depth } => {
             let f = in_face(*at)?;
-            let image = state.geometry().isometries[f].apply(*at);
+            let image = layers.isometries()[f].apply(*at);
             if axis.distance(image) <= TOL {
                 return Err(FoldRefusal::SeedNotOnMovingSide { point: *at }.into());
             }
             let ids: Vec<FaceId> = (0..pieces.len())
                 .filter(|&g| {
-                    pieces[g].is_some()
-                        && convex::contains_point(&state.geometry().images[g], image, TOL)
+                    pieces[g].is_some() && convex::contains_point(&layers.images()[g], image, TOL)
                 })
-                .map(|g| state.faces()[g].id)
+                .map(|g| layers.faces()[g].id)
                 .collect();
-            let stack = sort_top_first(&ids, state.order()).ok_or_else(|| {
+            let stack = sort_top_first(&ids, layers.order()).ok_or_else(|| {
                 Refused::from(FoldRefusal::LayerOrder {
-                    violations: unstacked(state, &ids),
+                    violations: unstacked(layers, &ids),
                 })
             })?;
-            let k = (*layers).min(stack.len());
+            let k = (*depth).min(stack.len());
             let chosen: Vec<FaceId> = match direction {
                 Direction::Valley => stack[..k].to_vec(),
                 Direction::Mountain => stack[stack.len() - k..].to_vec(),
             };
             chosen
                 .into_iter()
-                .filter_map(|id| state.face_position(id))
+                .filter_map(|id| layers.face_position(id))
                 .collect()
         }
     };
@@ -530,11 +590,11 @@ pub(crate) fn resolve_seed(
 }
 
 /// Why a set of faces at one point has no stack: its absent pairs.
-fn unstacked(state: &State, faces: &[FaceId]) -> Vec<Violation> {
+fn unstacked<L: Layers>(layers: &L, faces: &[FaceId]) -> Vec<Violation> {
     let mut out = Vec::new();
     for (i, &f) in faces.iter().enumerate() {
         for &g in &faces[i + 1..] {
-            if state.above(f, g).is_none()
+            if layers.above(f, g).is_none()
                 && let Some(pair) = FacePair::new(f, g)
             {
                 out.push(Violation::MissingPair { pair });
@@ -554,15 +614,21 @@ fn missing_pair(f: FaceId, g: FaceId) -> Refused {
     .into()
 }
 
-/// A tuck over or under the face at position `target`: the faces that end
-/// above the block are the target's upward chain (with the target itself for
-/// "under"); rule (ii) leaves alone the faces on the side the block would
-/// otherwise sweep (upward for a valley, downward for a mountain).
-fn tuck(state: &State, target: usize, under: bool, direction: Direction) -> Tuck {
-    let nf = state.faces().len();
+/// A tuck over or under the faces at positions `targets` (one face, or one
+/// layer of them): the faces that end above the block are the targets'
+/// upward chain (with the targets themselves for "under"); rule (ii) leaves
+/// alone the faces on the side the block would otherwise sweep (upward for a
+/// valley, downward for a mountain).
+pub(crate) fn tuck<L: Layers>(
+    layers: &L,
+    targets: &[usize],
+    under: bool,
+    direction: Direction,
+) -> Tuck {
+    let nf = layers.faces().len();
     let mut over_of: BTreeMap<FaceId, Vec<FaceId>> = BTreeMap::new();
     let mut under_of: BTreeMap<FaceId, Vec<FaceId>> = BTreeMap::new();
-    for (pair, lo_above) in state.order().pairs() {
+    for (pair, lo_above) in layers.order().pairs() {
         let Some(lo_above) = lo_above else {
             continue;
         };
@@ -576,11 +642,11 @@ fn tuck(state: &State, target: usize, under: bool, direction: Direction) -> Tuck
     }
     let chain = |next: &BTreeMap<FaceId, Vec<FaceId>>| {
         let mut seen = vec![false; nf];
-        let mut stack = vec![state.faces()[target].id];
+        let mut stack: Vec<FaceId> = targets.iter().map(|&t| layers.faces()[t].id).collect();
         while let Some(x) = stack.pop() {
             for &y in next.get(&x).map_or(&[][..], Vec::as_slice) {
-                if let Some(p) = state.face_position(y)
-                    && p != target
+                if let Some(p) = layers.face_position(y)
+                    && !targets.contains(&p)
                     && !seen[p]
                 {
                     seen[p] = true;
@@ -592,17 +658,19 @@ fn tuck(state: &State, target: usize, under: bool, direction: Direction) -> Tuck
     };
     let mut up = chain(&over_of);
     let mut down = chain(&under_of);
-    if under {
-        up[target] = true;
-    } else {
-        down[target] = true;
+    for &target in targets {
+        if under {
+            up[target] = true;
+        } else {
+            down[target] = true;
+        }
     }
     let keep = match direction {
         Direction::Valley => up.clone(),
         Direction::Mountain => down,
     };
     Tuck {
-        target,
+        targets: targets.to_vec(),
         ends_above: up,
         keep,
     }

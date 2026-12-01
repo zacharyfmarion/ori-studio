@@ -94,6 +94,19 @@ export type FoldStepPleatEnd = 'valley' | 'mountain';
 export type FoldStepRotationAmount = 'eighth' | 'quarter' | 'half' | 'other';
 
 /**
+ * How far a 3D Fold step's valley or mountain fold goes (`fold_angle`, since
+ * 2026-11-30): folded flat, open, one of the Fold angle slider's detents, or
+ * any other angle — never the angle itself, as for a rotation's `amount`.
+ */
+export type FoldStepAngle = 'flat' | 'open' | 'deg45' | 'deg90' | 'deg135' | 'other';
+
+/** Which part of the Fold angle control set a 3D step's angle (`fold_angle_input`): the slider, or its exact field. */
+export type FoldStepAngleInput = 'slider' | 'typed';
+
+/** Whether the paper a 3D step's line was picked on lay on the table or stood off it (`fold_plane`). */
+export type FoldStepPlane = 'table' | 'raised';
+
+/**
  * How a Fold vertex fold named what it takes (`fold step added`, since
  * 2026-10-12): a petal fold's hinge — a crease already there, or its two
  * ends, which the fold creases (`hinge`) — and a swivel's form, by its edge
@@ -1919,6 +1932,20 @@ export const ANALYTICS_EVENTS = {
   spatialSpreadChanged: 'spatial spread changed',
   foldFreeLineSnapChanged: 'fold free line snapping changed',
   /**
+   * The folded pane turned 3D: once each time it goes from flat to 3D,
+   * fired from the 3D view as it mounts (`useFold3dViewShownEvent`), once the
+   * worker has said whether it can draw. `drawer`: `gpu` (the worker) or
+   * `cpu` (the pane's own canvas, where the worker cannot). Whether 3D
+   * states are reached at all, and how often the slow path draws them.
+   */
+  fold3dViewShown: 'fold 3d view shown',
+  /**
+   * A 3D state on the folded pane was turned by dragging: once per drag that
+   * turned it, on release, as `folded figure orbited` is Edit's. No
+   * properties: an angle is a measured value about someone's model.
+   */
+  foldViewOrbited: 'fold view orbited',
+  /**
    * The Fold engine crashed and the session restarted it, or gave up: how
    * often, why, and whether the steps came back (`trackFoldEngine.ts`).
    */
@@ -2056,8 +2083,9 @@ export const ANALYTICS_EVENTS = {
   /**
    * A crease pattern became a step of a Fold sequence (plan D16): a file, a
    * sample, or Edit's folded figure, by the step's closed `origin` — never a
-   * name, a crease or an order. Whether Import CP is how people start in
-   * Fold, and from where.
+   * name, a crease or an order — and whether it landed flat or in 3D
+   * (`fold_state`). Whether Import CP is how people start in Fold, and from
+   * where.
    */
   foldCpImported: 'fold cp imported',
   /**

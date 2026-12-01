@@ -23,6 +23,7 @@ import { useOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
 import { rotationStops } from '../../diagram/capture/rotationStops';
 import type { DiagramStepTurn } from '../../diagram/capture/stepTurn';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
+import { useOpenFoldPose } from '../../diagram/fold/openFoldPose';
 import { isLockedStep, spreadFailedOf, type DiagramStep } from '../../diagram/document/diagramDocument';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { useReferencesStepWays } from '../../diagram/references/useReferencesStepWays';
@@ -101,6 +102,12 @@ function poseVerbItems(
 const PERSPECTIVE_ROW_VERBS: readonly DiagramLinkedPoseActionId[] = ['turn-over', 'view-top', 'set-upright', 'reset'];
 
 /**
+ * A 3D picture's verbs as rows, a linked pattern's or a Fold step's 3D
+ * state's: its side is the Side field and its spread the Spread Layers rows.
+ */
+const SPATIAL_ROW_VERBS: readonly DiagramLinkedPoseActionId[] = ['view-top', 'set-upright', 'reset'];
+
+/**
  * A linked pattern's verbs that no field of its section sets, so each is a
  * row of its own: its turn is the Rotation field, its side the Side field,
  * its layer orders the pager and its spread the Spread Layers switch, and
@@ -114,7 +121,7 @@ function linkedRowVerbs(render: DiagramCpRender, perspective: boolean): readonly
     case 'folded-flat':
       return ['upright', 'reset'];
     case 'folded-3d':
-      return ['view-top', 'set-upright', 'reset'];
+      return SPATIAL_ROW_VERBS;
     case 'simulated':
       return ['set-upright', 'reset'];
     case 'defox':
@@ -173,7 +180,11 @@ export function DiagramStepPose({
   // A References step's ways to fold its card (D23).
   const ways = useReferencesStepWays(step);
   // A Fold step's angle and spread (plan D17).
-  const foldPose = useDiagramFoldStepPose(isLockedStep(step) ? null : step);
+  // The step open in detail lends its live Fold pose (`openFoldPose.ts`): its view's Set Upright and its
+  // default view's Reset. Otherwise — the Pages view's inspector — the pane's own, which has no live view.
+  const openFoldPose = useOpenFoldPose(step.id);
+  const ownFoldPose = useDiagramFoldStepPose(isLockedStep(step) || openFoldPose ? null : step);
+  const foldPose = openFoldPose ?? ownFoldPose;
   const [verbsRef, keepVerbFocus] = useKeepFocusWithin<HTMLDivElement>();
   if (isLockedStep(step)) return null;
   const section = (body: ReactNode) =>
@@ -261,9 +272,23 @@ export function DiagramStepPose({
           {render.spread?.kind === 'connected' && <SpreadPresentationRow key={step.id} value={render.presentation?.kind ?? 'diagram'} onChange={foldPose.setPresentation} disabled={foldPose.presentationHeld} />}
           </>
         )}
+        {render.mode === 'folded-3d' && (
+          // A 3D state, as a linked pattern's 3D picture: the side the eye is on, and its layers spread (D17).
+          <>
+            {sideRow({ side: render.side, turnOver: actions.find((action) => action.id === 'turn-over') })}
+            {!main && foldPose && (
+              <>
+                <LayerSpreadRows toggle={foldPose.viewActions?.find((action) => action.id === 'spread-layers')} spread={null} />
+                {foldPose.spatialAmount && <SpatialSpreadAmountRow value={foldPose.spatialAmount} />}
+              </>
+            )}
+          </>
+        )}
         {perspective
-          ? verbList(foldPose?.perspectiveActions ?? [], PERSPECTIVE_ROW_VERBS)
-          : verbList(actions, ['reset'])}
+          ? verbList(foldPose?.viewActions ?? [], PERSPECTIVE_ROW_VERBS)
+          : render.mode === 'folded-3d'
+            ? verbList(foldPose?.viewActions ?? [], SPATIAL_ROW_VERBS)
+            : verbList(actions, ['reset'])}
       </>
     );
   }

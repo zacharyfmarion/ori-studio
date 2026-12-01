@@ -1,0 +1,81 @@
+/**
+ * Taking a tool in hand through the gate the rail shows
+ * (`implementation-plans/fold-3d-folds.md`, D6, "Unavailable on a 3D state"):
+ * on a 3D state, a tool that needs flat paper is greyed out on the rail, and
+ * a key to it does nothing and says why, in the rail's words. The tool in
+ * hand stays as it was.
+ *
+ * Keys reach the tools without the rail (`useFoldCanvasShortcuts`), so the
+ * gate is here, where the rail's and the canvas's `selectTool` both go
+ * through it, rather than in the rail alone.
+ *
+ * A tool already in hand when a 3D state lands on screen (a strip card, an
+ * undo, a file opened) is put down ({@link foldPlacedToolDrop},
+ * `useFoldPlacedToolDrop`), so no tool that needs flat paper is ever in hand
+ * on one.
+ */
+import type { TFunction } from 'i18next';
+import { toast } from 'sonner';
+import i18n from '../../i18n';
+import { foldSession } from '../../store/workspaceStore/foldSession';
+import {
+  foldToolLabel,
+  foldToolPlacedBlock,
+  isOneStepTool,
+  worksOnPlacedState,
+  type FoldToolId,
+} from '../tools/foldToolCatalog';
+import { locatesFoldThatStands, type FoldToolState, type FoldTools } from '../tools/foldToolState';
+import { foldCursorPlaced } from './placed/foldNodePlaced';
+
+export interface FoldToolGateOptions {
+  /** Whether the step on screen is 3D; by default, as the session holds it now. */
+  placed?: boolean;
+  t?: TFunction;
+  /** Say why a tool was not taken in hand; a toast by default, as a refused Fold menu verb says it. */
+  refused?: (why: string) => void;
+}
+
+/**
+ * Take `tool` in hand, or say why the step on screen cannot take it (D6), or
+ * why the fold located cannot: Precrease along the crease of a fold that
+ * stands, which is made already (`locatesFoldThatStands`, read from
+ * `tools.store` when it is handed). Whether it was taken.
+ */
+export function selectFoldTool(
+  tools: Pick<FoldTools, 'selectTool'> & { store?: FoldTools['store'] },
+  tool: FoldToolId,
+  {
+    placed = foldCursorPlaced(foldSession().store.getState()),
+    t = i18n.t.bind(i18n),
+    refused = (why) => void toast.info(why),
+  }: FoldToolGateOptions = {}
+): boolean {
+  const state = tools.store?.getState();
+  const made = tool === 'precrease' && state !== undefined && locatesFoldThatStands(state);
+  const why = foldToolPlacedBlock(t, tool, placed) ?? (made ? t('tools:fold.window.creaseMade', 'The crease is made already') : null);
+  if (why !== null) {
+    refused(why);
+    return false;
+  }
+  tools.selectTool(tool);
+  return true;
+}
+
+/**
+ * The tool to put in hand in place of the one there, once a 3D state has
+ * landed on screen (`placed`), or null to keep it (D6): a tool that needs
+ * flat paper goes down. A tool held for one step (Repeat, Adjust order,
+ * Collapse) gives back the tool it was taken up from, as Escape would, when
+ * that one works on a 3D state; any other tool gives way to Valley.
+ */
+export function foldPlacedToolDrop(state: Pick<FoldToolState, 'tool' | 'resume'>, placed: boolean): FoldToolId | null {
+  if (!placed || worksOnPlacedState(state.tool)) return null;
+  const { resume } = state;
+  return isOneStepTool(state.tool) && !isOneStepTool(resume) && worksOnPlacedState(resume) ? resume : 'valley';
+}
+
+/** What a toast says when a tool is put down for a 3D state: which tool, and why. */
+export function foldPlacedToolDropped(t: TFunction, tool: FoldToolId): string {
+  return t('tools:fold.placed.putDown', '{{tool}} needs flat paper, so it was put down.', { tool: foldToolLabel(t, tool) });
+}

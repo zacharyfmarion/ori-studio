@@ -10,6 +10,7 @@ import { shortcutLabelForAction } from '../../keyboard/shortcuts';
 import {
   chooserBounds,
   chooserKeys,
+  foldCanvasHover,
   foldChoiceNote,
   foldCrimpWindowView,
   foldFreeLineStart,
@@ -118,6 +119,23 @@ describe('the Fold canvas model', () => {
     expect(foldWindowPreview(located, preview({ seed: { scope: 'all' }, step: { op: { kind: 'valley', line: { via: 'free', through: [[0, 0.5], [0.5, 0.5]] }, seed: { scope: 'all' } }, key: 'one' } }))?.seed).toBe('all');
     // While the section the top flap is read from is asked, nothing is pressed.
     expect(foldWindowPreview(located, preview({ seed: null, analysis: null, section: null }))?.seed).toEqual([]);
+  });
+
+  it('picks layers for a precrease on flat paper, and flaps on a 3D state, saying why', () => {
+    const flat: FoldToolState = { ...located, tool: 'precrease', hoveredFlap: 1 };
+    const flatPreview = foldWindowPreview(flat, preview());
+    expect(flatPreview?.layers?.offered).toEqual([true, true]);
+    expect(flatPreview?.layersFlatOnly).toBeUndefined();
+    // On a 3D state its first pick names a plane: the rows pick flaps, as every fold's do.
+    const placed = { plane: 1, on: [0.75, 0.5] as [number, number], seen: 'front' as const };
+    const raised: FoldToolState = { ...flat, picks: [{ ...free(0, 0.5), placed }, free(1, 0.5)] };
+    const raisedPreview = foldWindowPreview(raised, preview());
+    expect(raisedPreview?.layers).toBeUndefined();
+    expect(raisedPreview?.layersFlatOnly).toBe(true);
+    // The flap under the pointer is lit whole, as on any fold's Layers section.
+    expect(foldCanvasHover(raised, preview(), null)).toEqual({ faces: flaps[1]!.faces, joins: [] });
+    // Another tool's preview says nothing of layers.
+    expect(foldWindowPreview(located, preview())?.layersFlatOnly).toBeUndefined();
   });
 
   it('hands the window the woven stack the pointer is over, the first while it has been over none', () => {

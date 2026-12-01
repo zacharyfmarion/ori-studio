@@ -13,7 +13,7 @@
  */
 
 import type { FoldStepNode } from '../../fold/document/foldSequenceDocument';
-import type { FoldScene } from '../../fold/engine/foldEngineWire';
+import { flatSceneOf, type FoldScene } from '../../fold/engine/foldEngineWire';
 import { foldStepReady } from '../../fold/io/foldSessionWaits';
 import type { FoldSession } from '../../fold/session/foldSession';
 import { FOLD_SCENE_QUERY } from '../../fold/session/foldStateQueries';
@@ -63,7 +63,10 @@ async function mergeSteps(session: FoldSession, sequence: string, path: readonly
   const sceneOf = (state: Parameters<FoldSession['query']>[0], fingerprint: string) => {
     let asked = scenes.get(fingerprint);
     if (!asked) {
-      asked = session.query(state, FOLD_SCENE_QUERY).then((answer) => (answer.status === 'answered' ? answer.value : null));
+      // A 3D state's scene draws nothing flat, so a step through one merges with none.
+      asked = session
+        .query(state, FOLD_SCENE_QUERY)
+        .then((answer) => (answer.status === 'answered' ? flatSceneOf(answer.value) : null));
       scenes.set(fingerprint, asked);
     }
     return asked;

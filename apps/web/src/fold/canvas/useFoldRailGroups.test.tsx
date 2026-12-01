@@ -1,0 +1,131 @@
+/**
+ * The rail's groups as the session drives them (`implementation-plans/fold-3d-folds.md`,
+ * D6): on a 3D step the tools that need flat paper are greyed out, saying why,
+ * and picking one there does nothing; the step on screen landing flat again
+ * brings them back in the same mount, with no reload.
+ */
+import { act, useEffect } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createStore, type StoreApi } from 'zustand/vanilla';
+
+const toasts = vi.hoisted(() => ({ info: vi.fn() }));
+vi.mock('sonner', () => ({ toast: toasts }));
+
+/** The app's session, as the rail and its gate read it: a store a test sets. */
+const held = vi.hoisted(() => ({ store: null as unknown }));
+vi.mock('../../store/workspaceStore/foldSession', () => ({
+  foldSession: () => ({ store: held.store }),
+}));
+
+import '../../i18n';
+import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
+import type { FoldStateSummary } from '../engine/foldEngineWire';
+import { FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
+import type { FoldRailGroup, FoldRailItem } from '../tools/foldRailGroups';
+import { foldTools } from '../tools/foldToolState';
+import { useFoldRailGroups } from './useFoldRailGroups';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const NEEDS_FLAT = 'Needs flat paper. Fold or unfold every flap until the model lies flat.';
+
+/** A landed step, 3D or flat by its summary. */
+function landed(spatial: boolean): FoldSessionNode {
+  const summary = { step: 1, ...(spatial ? { spatial: true } : {}) } as unknown as FoldStateSummary;
+  return { ...FOLD_PENDING_NODE, status: 'ok', state: { generation: 1, id: 1 }, summary };
+}
+
+/** The session with step `a` on screen, landed 3D or flat. */
+function onStep(spatial: boolean) {
+  return {
+    readOnly: false,
+    sequence: sequenceOf([step('a', null, valleyAt(0.5))]),
+    cursor: 'a',
+    sheet: landed(false),
+    nodes: new Map([['a', landed(spatial)]]),
+  };
+}
+
+let host: HTMLDivElement;
+let root: Root;
+let session: StoreApi<ReturnType<typeof onStep>>;
+let groups: readonly FoldRailGroup[] = [];
+
+function Probe() {
+  const shown = useFoldRailGroups();
+  useEffect(() => {
+    groups = shown;
+  });
+  return null;
+}
+
+/** The rail's item for `id`, as last rendered. */
+function item(id: string): FoldRailItem {
+  const found = groups.flatMap((group) => group.items).find((each) => each.id === id);
+  if (!found) throw new Error(`no rail item ${id}`);
+  return found;
+}
+
+beforeEach(() => {
+  session = createStore(() => onStep(true));
+  held.store = session;
+  host = document.createElement('div');
+  root = createRoot(host);
+  act(() => foldTools().selectTool('valley'));
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  act(() => foldTools().selectTool('valley'));
+  toasts.info.mockReset();
+});
+
+describe('useFoldRailGroups on a 3D state', () => {
+  it('greys out the tools that need flat paper while the step on screen is 3D, and brings them back once it is flat', () => {
+    act(() => root.render(<Probe />));
+    for (const id of ['squash', 'inside-reverse', 'adjust-order', 'repeat']) {
+      expect(item(id)).toMatchObject({ available: false, reason: NEEDS_FLAT });
+    }
+    expect(item('mountain')).toMatchObject({ available: true, reason: null });
+    // Picking a greyed tool on the rail does nothing, and says why.
+    act(() => item('squash').select());
+    expect(foldTools().store.getState().tool).toBe('valley');
+    expect(toasts.info).toHaveBeenCalledExactlyOnceWith(NEEDS_FLAT);
+    // The step on screen lands flat: the same mount offers them again, and takes one.
+    act(() => session.setState(onStep(false)));
+    expect(item('squash')).toMatchObject({ available: true, reason: null });
+    expect(item('adjust-order').available).toBe(true);
+    act(() => item('squash').select());
+    expect(foldTools().store.getState().tool).toBe('squash');
+    expect(toasts.info).toHaveBeenCalledTimes(1);
+  });
+
+  it('greys out Precrease while a fold that stands is located, its crease made already, and offers it again once let go', () => {
+    act(() => root.render(<Probe />));
+    expect(item('precrease')).toMatchObject({ available: true, reason: null });
+    const tools = foldTools();
+    act(() => {
+      tools.selectLineMode('crease');
+      tools.pick({
+        kind: 'segment',
+        edge: 3,
+        segment: 'bend',
+        sheet: [[0.5, 0], [0.5, 1]],
+        scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }],
+        placed: { plane: 1, on: [0.75, 0.5], seen: 'front' },
+      });
+    });
+    expect(item('precrease')).toMatchObject({ available: false, reason: 'The crease is made already' });
+    expect(item('mountain').available).toBe(true);
+    // Picked on the rail anyway, it is not taken, and says why.
+    act(() => item('precrease').select());
+    expect(tools.store.getState()).toMatchObject({ tool: 'valley', lineMode: 'crease' });
+    expect(tools.store.getState().picks).toHaveLength(1);
+    expect(toasts.info).toHaveBeenCalledExactlyOnceWith('The crease is made already');
+    // Let go, Precrease is offered again.
+    act(() => tools.clear());
+    expect(item('precrease')).toMatchObject({ available: true, reason: null });
+    act(() => tools.selectLineMode('free'));
+  });
+});

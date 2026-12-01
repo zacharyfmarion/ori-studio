@@ -1217,6 +1217,72 @@ describe('spreading a flat fold’s layers (Phase 13)', () => {
   });
 });
 
+// Creases a 3D Send to Edit landed (fold-3d-folds plan, Phase 3: "the Diagram's capture of a 3D pattern folds
+// with a given order"): Edit's figure of the send keeps Fold's order, and the store hands it to both captures.
+describe('a pattern sent from Fold in 3D, captured and posed', () => {
+  const placed = {
+    status: 'placed' as const,
+    handle: 11,
+    snapshot: { verdict: { verdict: 'folded' } } as never,
+    render: { cell_points: [0, 0, 0, 1, 0, 0, 0, 1, 0], span: 1 } as never,
+  };
+  const order = { faces: [[25, 75], [75, 25]] as [number, number][], orders: [[0, 1, 1]] as [number, number, number][] };
+  /** The left square's diagonal at 90°: its creases fold in 3D. */
+  const standing = cpDocument(undefined, (cp, id) => (id === 8 ? { ...cp, fold_magnitude: 90 } : cp));
+
+  async function sentStep(givenOrder: string | undefined): Promise<string> {
+    useWorkspaceStore.setState({
+      oristudioCpDocument: { handle: 1, document: standing, geometry: null } as unknown as OristudioCpDocumentState,
+      // Edit's figure of the send: folded over the left square's creases, Fold's order kept on its snapshot.
+      oristudioCpFoldedFigures: [
+        { sourceBounds: { minX: 0, minY: 0, maxX: 100, maxY: 100 }, folded3d: givenOrder ? { given_order: givenOrder } : {} },
+      ] as never,
+    });
+    bindings.runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed), fold3dWithOrder: vi.fn(async () => placed) });
+    return linkedStep();
+  }
+
+  it('folds it in the order Fold sent, in a one-shot capture and in Pose’s held fold, and never searches it', async () => {
+    const stepId = await sentStep(JSON.stringify(order));
+    const runtime = bindings.runtime!;
+    // Show as Folded: the one-shot capture (`runDiagramCapture`).
+    const outcome = await state().captureDiagramStep(stepId, {
+      scope: { kind: 'segment', region: regionReferenceFor(left!) },
+      render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+      kind: 'diagram-capture',
+      label: 'Show folded',
+    });
+    expect(outcome.status).toBe('captured');
+    expect(render(stepId)).toMatchObject({ render: { mode: 'folded-3d' } });
+    expect(runtime.fold3dWithOrder).toHaveBeenCalledOnce();
+    expect(vi.mocked(runtime.fold3dWithOrder!).mock.calls[0]!.slice(0, 2)).toEqual([[1, 3, 5, 7, 8], order]);
+    // A Pose verb: the controller's session folds it again, in the same order.
+    const controller = createPoseController(stepId, listener());
+    await controller.run({ verb: 'view-top' });
+    expect(render(stepId)).toMatchObject({ render: { mode: 'folded-3d', camera: { yaw: 0, pitch: 0 } } });
+    expect(runtime.fold3dWithOrder).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(runtime.fold3dWithOrder!).mock.calls[1]![1]).toEqual(order);
+    expect(runtime.fold3d).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('searches it where Edit’s figure keeps no order, as every capture did before', async () => {
+    const stepId = await sentStep(undefined);
+    const runtime = bindings.runtime!;
+    await state().captureDiagramStep(stepId, {
+      scope: { kind: 'segment', region: regionReferenceFor(left!) },
+      render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+      kind: 'diagram-capture',
+      label: 'Show folded',
+    });
+    const controller = createPoseController(stepId, listener());
+    await controller.run({ verb: 'view-top' });
+    expect(runtime.fold3d).toHaveBeenCalledTimes(2);
+    expect(runtime.fold3dWithOrder).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+});
+
 describe('a step with a layer order, posed (H7)', () => {
   const json = stepLayerOrderJson();
   const inSource = STEP_LAYER_ORDER_IN_SOURCE;

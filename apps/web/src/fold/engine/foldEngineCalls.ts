@@ -34,10 +34,10 @@ import type {
   FoldLandmarks,
   FoldLayerGrouped,
   FoldModelPoint,
-  FoldScene,
   FoldSectioned,
   FoldSheetLanded,
   FoldSide,
+  FoldStateScene,
   FoldStateSummary,
   FoldStepActed,
   FoldStepFingerprinted,
@@ -91,11 +91,11 @@ export function requireObject<T>(name: string, value: T): T {
   return value;
 }
 
-function requireChoices(choices: FoldChoices | undefined): FoldChoices | undefined {
+export function requireChoices(choices: FoldChoices | undefined): FoldChoices | undefined {
   return choices === undefined ? undefined : requireObject('choices', choices);
 }
 
-function requirePoint<T extends readonly [number, number]>(name: string, value: T): T {
+export function requirePoint<T extends readonly [number, number]>(name: string, value: T): T {
   if (
     !Array.isArray(value) ||
     value.length !== 2 ||
@@ -106,7 +106,7 @@ function requirePoint<T extends readonly [number, number]>(name: string, value: 
   return value;
 }
 
-function requireSide(value: FoldSide): FoldSide {
+export function requireSide(value: FoldSide): FoldSide {
   if (value !== 'positive' && value !== 'negative') {
     throw invalidInput(`side must be 'positive' or 'negative', got ${String(value)}`);
   }
@@ -155,7 +155,8 @@ export interface FoldEngineCalls {
   stepSummary(state: number): FoldEngineOutcome<FoldStepSummarised>;
   /** The picture of the step that landed `state`; its parent must still be held. */
   stepAction(state: number): FoldEngineOutcome<FoldStepActed>;
-  scene(state: number): FoldScene;
+  /** A flat state's scene, or a 3D state's with its `spatial` block: narrow it before a flat painter reads it. */
+  scene(state: number): FoldStateScene;
   /** Landmarks with provenance and visibility; Divide-line marks are passed in as sheet points. */
   landmarks(state: number, marks: readonly SheetPoint[]): FoldLandmarks;
   /** The face the viewer sees at a model-frame point, and the sheet point there; null off the paper or on a crease. */
@@ -290,7 +291,7 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
     },
 
     scene(state) {
-      return engine.scene(requireHandle('state', state)) as FoldScene;
+      return engine.scene(requireHandle('state', state)) as FoldStateScene;
     },
 
     landmarks(state, marks) {

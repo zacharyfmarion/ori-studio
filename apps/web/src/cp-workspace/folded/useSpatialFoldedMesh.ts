@@ -11,7 +11,7 @@ import {
   spatialBaseMesh,
   spatialSource,
 } from './folded3dSpread';
-import type { SpatialSpreadSolution } from './folded3dMaterial';
+import type { SpatialSpreadSolution } from '../../paper3d/folded3dMaterial';
 
 export function usePreparedSpatialMesh(
   model: OristudioCpFolded3dRenderModel | undefined,

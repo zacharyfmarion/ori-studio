@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type {
   FoldedFigurePlacement,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFoldedFigureDisplayStyle,
   OristudioCpFoldedFigureModel,
 } from '../../engine/oristudioCpTypes';
@@ -9,7 +10,7 @@ import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, track, trackSpatialSpread
 import { layerOrderOffline, layerOrderReloadAction } from '../../layer-order/engine/layerOrderLoadFailure';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { OristudioCpFigureSolutionStep } from '../../store/workspaceStore/types';
-import type { FoldedFigureCamera } from './folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { foldedFigureCapabilities } from './foldedFigureCapabilities';
 import { foldedFigureGesture } from './foldedFigureGesture';
 import { foldedFigureLayerOrderHold } from './foldedFigureLayerOrderState';
@@ -19,7 +20,7 @@ import { noteFoldedFigureSpreadSet } from './foldedFigureSpreadStarts';
 import { foldedFigureCurrentCase, foldedFigureFrontier } from './foldedFigureState';
 import { withSpreadField, type LayerSpreadEdit } from './layerSpreadSettings';
 import { openFoldedFigureExport } from './openFoldedFigureExport';
-import { clampSpatialSpreadAmount } from './spatialSpreadSettings';
+import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
 
 /**
  * The folded-figure layer's one-entry setters as React-free functions over the
@@ -59,6 +60,28 @@ export function foldCreases(
       useWorkspaceStore.getState().foldOristudioCpDocument({
         startingFaceId: FOLD_STARTING_FACE_ID,
         lineIds: [...lineIds],
+      })
+  );
+}
+
+/**
+ * Fold these creases into a new 3D figure with the layer order they came
+ * with (a 3D Send to Edit from Fold, `openSentFoldedFigure.ts`), as one
+ * entry, the same "Fold model" a press makes.
+ */
+export function foldCreasesWithGivenOrder(
+  lineIds: readonly number[],
+  givenOrder: OristudioCpFold3dGivenOrder,
+  t: TFunction
+): Promise<boolean | undefined> {
+  return foldedFigureGesture.run(
+    'verb',
+    t('panels:creasePattern.foldModelAction', 'Fold model'),
+    () =>
+      useWorkspaceStore.getState().foldOristudioCpDocument({
+        startingFaceId: FOLD_STARTING_FACE_ID,
+        lineIds: [...lineIds],
+        givenOrder,
       })
   );
 }

@@ -67,6 +67,7 @@ use crate::crease_marks::{self, Extent};
 use crate::fold::apply::Landed;
 use crate::fold::closure::{MovingSide, moving_side, resolve_seed, witness};
 use crate::fold::line::{Axis, Classified, classify_for_selection};
+use crate::fold::partial::{extent_along, marks_within};
 use crate::fold::score::{self, Piece};
 use crate::fold::section::{DepthChoice, clip_line, flat_components};
 use crate::fold::{ClosurePolicy, FoldAnalysis, FoldReport, Folded, PlainFold, ResolvedSeed, Seed};
@@ -130,7 +131,8 @@ impl State {
                 extent: None,
             });
         }
-        let marks = self.marks_within(
+        let marks = marks_within(
+            self,
             &on.classified.classes,
             on.direction,
             &creased,
@@ -267,7 +269,7 @@ impl OnLine {
         let span = if extent.is_whole() {
             [f64::NEG_INFINITY, f64::INFINITY]
         } else {
-            state.extent_along(&line, extent)?
+            extent_along(state, &line, extent)?
         };
         let crossed = crossed(state, &classified, &line, span);
         let joins = joins(state, &classified, &line, span, &crossed);
@@ -551,7 +553,7 @@ fn land_split(
     let parts = state.parts();
     let geometry = state.geometry();
     let scored = score::score(
-        parts,
+        parts.pattern(),
         state.topology(),
         &classified.classes,
         &classified.distances,
@@ -586,7 +588,7 @@ fn land_split(
         step,
         marks,
     };
-    let topology = Topology::build(&next)?;
+    let topology = Topology::build(next.pattern())?;
     let valley = direction == Direction::Valley;
     for k in chords_from..next.creases.len() {
         let edge = next.creases[k].id;

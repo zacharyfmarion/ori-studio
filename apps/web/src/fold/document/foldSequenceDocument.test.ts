@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { builtInPaperPreset } from '../../lib/paper/paperPresets';
+import { FOLD_MAGNITUDE_FULL, FOLD_MAGNITUDE_UNITS_PER_DEGREE } from '../../lib/foldAngle';
 import {
+  canonicalFoldAngle,
   createFoldSequence,
   markPoints,
   rectangleShape,
@@ -64,6 +66,39 @@ describe('markPoints', () => {
     // 1 : √2 from the left end.
     const ratio = { a: 1, b: 0, c: 0, d: 0, e: 1, f: 2 };
     near(markPoints({ id: 'm', from: [0, 0], to: [1, 0], divide: { mode: 'ratio', ratio } }), [[1 / (1 + Math.SQRT2), 0]]);
+  });
+});
+
+describe('canonicalFoldAngle', () => {
+  it('keeps an angle already in Edit’s unit of 1e-7°, from open to folded flat', () => {
+    for (const degrees of [0, 1e-7, 22.5, 33.3333333, 45, 90, 135, 179.9999999, 180]) {
+      expect(canonicalFoldAngle(degrees), String(degrees)).toBe(degrees);
+    }
+  });
+
+  it('rounds any other to the nearest unit, so each angle has one spelling', () => {
+    expect(canonicalFoldAngle(1 / 3)).toBe(0.3333333);
+    expect(canonicalFoldAngle(33.33333333)).toBe(33.3333333);
+    expect(canonicalFoldAngle(90.00000004)).toBe(90);
+    expect(canonicalFoldAngle(4e-8)).toBe(0);
+    // Zero has one spelling too: never −0, which JSON writes as 0.
+    expect(Object.is(canonicalFoldAngle(-0), 0)).toBe(true);
+  });
+
+  it('is its own spelling: an angle read back from its units comes back as it was', () => {
+    const units = [0, 1, 7, 333_333_333, 899_999_999, 1_234_567_891, FOLD_MAGNITUDE_FULL - 1, FOLD_MAGNITUDE_FULL];
+    for (let k = 0; k < 2000; k += 1) units.push(Math.floor((k * 0.618_033_988_75 % 1) * FOLD_MAGNITUDE_FULL));
+    for (const unit of units) {
+      const degrees = canonicalFoldAngle(unit / FOLD_MAGNITUDE_UNITS_PER_DEGREE);
+      expect(degrees, String(unit)).toBe(unit / FOLD_MAGNITUDE_UNITS_PER_DEGREE);
+      expect(canonicalFoldAngle(degrees!), String(unit)).toBe(degrees);
+    }
+  });
+
+  it('is no angle past either end, or not a number', () => {
+    for (const degrees of [-1e-7, -90, 180.0000001, 270, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(canonicalFoldAngle(degrees), String(degrees)).toBeNull();
+    }
   });
 });
 

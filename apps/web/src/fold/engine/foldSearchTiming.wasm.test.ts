@@ -26,6 +26,7 @@ import { prepareRepeatSearch, type RepeatRequest, type RepeatSourceStep } from '
 import { pleatOrderSearch } from '../tools/pleat/pleatEngine';
 import { createFoldEngineCalls } from './foldEngineCalls';
 import { createFoldEngineCompoundCalls } from './foldEngineCompoundCalls';
+import { withFlatScenes } from './foldFlatScenes.fixtures';
 import { runFoldSearch } from './foldSearch';
 
 const ON = process.env.FOLD_SEARCH_TIMING === '1';
@@ -53,7 +54,7 @@ async function engine() {
       };
     },
   });
-  const calls = { ...createFoldEngineCalls(counted), ...createFoldEngineCompoundCalls(counted) };
+  const calls = withFlatScenes({ ...createFoldEngineCalls(counted), ...createFoldEngineCompoundCalls(counted) });
   const tally = () => [...counts].map(([key, c]) => `${key}×${c.n}=${fmt(c.ms)}`).join(' ');
   return { calls, raw: counted, counts, tally };
 }

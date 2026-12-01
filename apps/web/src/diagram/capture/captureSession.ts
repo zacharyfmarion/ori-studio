@@ -49,13 +49,15 @@ import {
 import { foldedMirrorAxes } from './mirrorAxes';
 import { foldTurnMeasure, type TurnMeasure } from './rotationStops';
 import type { SanitizeEnv } from '../upload/svgSanitize';
-import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import {
+  capture3dFold,
   capture3dPicture,
   captureModel,
   connectedFlatPicture,
   flatPicture,
   spreadFailedPicture,
+  type CaptureGivenOrder,
   type CapturedPicture,
   type CpCaptureRuntime,
 } from './captureFolded';
@@ -74,6 +76,13 @@ export interface CaptureSessionDeps {
   /** The handle registry's epoch: a change means every held handle is gone. */
   epoch: () => number;
   env?: SanitizeEnv;
+  /**
+   * The layer order Fold sent with a document's creases, where an Edit
+   * figure of a 3D Send to Edit holds one (`figuresGivenOrder`): a 3D fold
+   * of them is drawn in it, as a one-shot capture's is (`capture3dFold`).
+   * Absent, every 3D fold searches.
+   */
+  givenOrder?: (document: OristudioCpDocumentSnapshot) => CaptureGivenOrder;
 }
 
 /** Which fold a session holds: what it was folded from, so a change of any of it folds again. */
@@ -582,8 +591,9 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
       if (live(key) && held?.kind === 'spatial') return held;
       release();
       const ticket = ++generation;
+      const order = deps.givenOrder?.(document)(lineIds) ?? null;
       const result = await deps.search((runtime) =>
-        runtime.fold3d([...lineIds], captureModel(document, 'front'))
+        capture3dFold(runtime, [...lineIds], captureModel(document, 'front'), order)
       );
       if (result.status === 'refused') return { kind: 'refused', refusal: result.refusal };
       const epoch = adopt(ticket, result.handle);

@@ -494,7 +494,7 @@ impl State {
             .map(|f| tip.in_tip[f] && crosses(f))
             .collect();
         let first = score::score(
-            parts,
+            parts.pattern(),
             self.topology(),
             classes,
             &tip.classified.distances,
@@ -737,7 +737,7 @@ impl State {
             step,
             marks: Vec::new(),
         };
-        let topology = Topology::build(&parts)?;
+        let topology = Topology::build(parts.pattern())?;
         let after_first = (
             parts
                 .faces
@@ -753,7 +753,7 @@ impl State {
                 .unwrap_or(next_crease),
         );
         let second = score::score(
-            &parts,
+            parts.pattern(),
             &topology,
             classes,
             &crimp.second.distances,

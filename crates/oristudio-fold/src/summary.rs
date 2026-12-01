@@ -24,6 +24,7 @@ use crate::fold::{CrossSection, Folded, Refold};
 use crate::numerics::TOL;
 use crate::pattern::{CreaseKind, EdgeId, Letter};
 use crate::refusal::Refused;
+use crate::reversal::StateRef;
 use crate::state::State;
 
 type Point = [f64; 2];
@@ -76,6 +77,19 @@ pub struct StepSummary {
 impl StepSummary {
     /// The summary of the step from `parent` to `child`, given its layers.
     pub fn new(parent: &State, child: &State, layers: Option<usize>) -> StepSummary {
+        StepSummary::between(StateRef::Flat(parent), StateRef::Flat(child), layers)
+    }
+
+    /// [`StepSummary::new`] between states of either kind, flat or 3D
+    /// (`implementation-plans/fold-3d-folds.md`, "Bridge, wire,
+    /// fingerprints"): a step summary reads only the crease patterns, the
+    /// crease marks and the step, which both kinds have. A crease open at an
+    /// angle counts by its letter, as one folded flat does.
+    pub fn between(
+        parent: StateRef<'_>,
+        child: StateRef<'_>,
+        layers: Option<usize>,
+    ) -> StepSummary {
         StepSummary {
             counts: child.crease_counts(),
             diff: parent.crease_diff(child),
@@ -86,6 +100,20 @@ impl StepSummary {
 
 impl State {
     pub fn crease_counts(&self) -> CreaseCounts {
+        StateRef::Flat(self).crease_counts()
+    }
+
+    /// How `child`'s crease pattern differs from this one's (see the module
+    /// docs).
+    pub fn crease_diff(&self, child: &State) -> CreaseDiff {
+        StateRef::Flat(self).crease_diff(StateRef::Flat(child))
+    }
+}
+
+impl StateRef<'_> {
+    /// The crease pattern's M, V and F edges, front-relative (see the module
+    /// docs).
+    pub fn crease_counts(self) -> CreaseCounts {
         let mut counts = CreaseCounts::default();
         for crease in self.creases() {
             match crease.kind {
@@ -100,7 +128,7 @@ impl State {
 
     /// How `child`'s crease pattern differs from this one's (see the module
     /// docs).
-    pub fn crease_diff(&self, child: &State) -> CreaseDiff {
+    pub fn crease_diff(self, child: StateRef<'_>) -> CreaseDiff {
         let mut diff = CreaseDiff::default();
         for crease in child.creases() {
             if crease.kind == CreaseKind::Border {

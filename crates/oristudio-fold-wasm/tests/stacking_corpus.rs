@@ -118,7 +118,7 @@ fn replay(name: &str, doc: &Value) -> (u64, State) {
             panic!("{name}: step {} did not land", step["id"])
         };
         let state = bridge
-            .state(applied.state)
+            .flat_state(applied.state)
             .unwrap_or_else(|e| panic!("{e:?}"));
         most = most.max(triples(state));
         at.insert(
@@ -128,7 +128,7 @@ fn replay(name: &str, doc: &Value) -> (u64, State) {
         last = applied.state;
     }
     let last = bridge
-        .state(last)
+        .flat_state(last)
         .unwrap_or_else(|e| panic!("{e:?}"))
         .clone();
     (most, last)

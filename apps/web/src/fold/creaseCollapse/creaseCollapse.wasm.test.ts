@@ -9,6 +9,7 @@ import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import type { FoldScene } from '../engine/foldEngineWire';
+import { withFlatScenes, type FlatScenes } from '../engine/foldFlatScenes.fixtures';
 import { collapseChoice } from './useFoldCreaseCollapseTool';
 
 /**
@@ -29,13 +30,13 @@ const WASM = resolve(ROOT, 'src/generated/oristudio-fold-wasm/oristudio_fold_was
 const FIXTURE = resolve(ROOT, '../../tests/fixtures/fold-regressions/collapse-person-step-28.osf');
 const available = existsSync(WASM) && existsSync(FIXTURE);
 
-type Calls = FoldEngineCalls & FoldEngineIoCalls;
+type Calls = FlatScenes<FoldEngineCalls & FoldEngineIoCalls>;
 
 async function engine(): Promise<{ calls: Calls; keys: (state: number) => string[] }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const fold = new wasm.FoldEngine();
-  return { calls: { ...createFoldEngineCalls(fold), ...createFoldEngineIoCalls(fold) }, keys: (state) => fold.canonical_keys(state) };
+  return { calls: withFlatScenes({ ...createFoldEngineCalls(fold), ...createFoldEngineIoCalls(fold) }), keys: (state) => fold.canonical_keys(state) };
 }
 
 function landed(calls: Calls, state: number, op: FoldOp, choices?: FoldStep['choices']): number {

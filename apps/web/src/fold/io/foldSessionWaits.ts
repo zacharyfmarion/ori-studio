@@ -15,6 +15,7 @@ import type { FoldPathDigest, FoldStateFingerprint } from '../document/foldDiges
 import type { FoldOp, FoldPaper } from '../document/foldSequenceDocument';
 import { foldedLineOf, squashPocketsOf, type FoldedLine } from '../engine/foldEngineCompoundWire';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
+import type { FoldSpatialFoldReport } from '../engine/foldEngineSpatialWire';
 import type { FoldSession } from '../session/foldSession';
 import { selectFoldCursorNode, type FoldSessionNode, type FoldSessionSnapshot } from '../session/foldSessionState';
 
@@ -116,6 +117,11 @@ export interface FoldStepReady {
   readonly folded: FoldedLine | null;
   /** A squash that folded pockets on one lower layer together: how many (`squashPocketsOf`); null otherwise. */
   readonly pockets: number | null;
+  /**
+   * What a 3D fold turned (`FoldStepLanded.spatial`), which says how a fold
+   * that stands changed, as the strip's words read it; null for any other step.
+   */
+  readonly spatial: FoldSpatialFoldReport | null;
 }
 
 /**
@@ -168,6 +174,7 @@ export function foldStepReady(
       op: held.op,
       folded: foldedLineOf(node),
       pockets: squashPocketsOf(node),
+      spatial: node.spatial ?? null,
     };
   });
 }

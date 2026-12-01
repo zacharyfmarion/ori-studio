@@ -7,6 +7,7 @@ import type {
 import {
   fold3dOristudioCpDocument,
   fold3dOristudioCpFigureAnother,
+  fold3dWithOrderOristudioCpDocument,
   foldOristudioCpDocument,
   foldOristudioCpFigureAnother,
   foldOristudioCpFigureToCase,
@@ -89,6 +90,7 @@ export function createCpCaptureRuntime(
     ...createCpFoldRuntime(runId),
     // Starting face 1, as every capture folds.
     fold3d: (lineIds, model) => fold3dOristudioCpDocument(lineIds, 1, model, runId),
+    fold3dWithOrder: (lineIds, order, model) => fold3dWithOrderOristudioCpDocument(lineIds, 1, order, model, runId),
     fold3dAnother: (handle) => fold3dOristudioCpFigureAnother(handle, runId),
     aux3d: async (handle) =>
       auxDocumentHandle === null ? null : getOristudioCpFolded3dAuxLines(handle, auxDocumentHandle),
@@ -116,6 +118,7 @@ export function createBoundCpCaptureRuntime(
     paperScene: (handle) => client.foldedFigurePaperScene(handle, documentHandle),
     free: (handle) => client.freeFoldedFigure(handle),
     fold3d: (lines, model) => client.fold3d(documentHandle, lines, 1, model, runId),
+    fold3dWithOrder: (lines, order, model) => client.fold3dWithOrder(documentHandle, lines, 1, order, model, runId),
     fold3dAnother: (handle) => client.fold3dAnother(handle, runId),
     aux3d: (handle) => client.folded3dAuxLines(handle, documentHandle),
   };

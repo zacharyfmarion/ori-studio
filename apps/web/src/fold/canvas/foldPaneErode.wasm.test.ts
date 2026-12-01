@@ -8,8 +8,9 @@ import { storedScene } from '../../diagram/pictures/storedScene';
 import type { Point } from '../../lib/geometry';
 import type { PaperLineItem, PaperScene, ScenePoint } from '../../lib/paper/paperScene';
 import { erodeLine, erodeSegment } from '../../lib/paper/paperSvg';
-import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
+import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineOp, FoldScene } from '../engine/foldEngineWire';
+import { withFlatScenes, type FlatFoldEngineCalls } from '../engine/foldFlatScenes.fixtures';
 import { foldUnitToScenePx } from './foldCanvasGeometry';
 import { creasePatternPaperScene, FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene } from './foldPaneScenes';
 
@@ -31,10 +32,10 @@ const ERODE = 0.04;
 /** A pinch's length, a sixteenth of the sheet, as the tool offers. */
 const PINCH = 1 / 16;
 
-async function engine(): Promise<FoldEngineCalls> {
+async function engine(): Promise<FlatFoldEngineCalls> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return createFoldEngineCalls(new wasm.FoldEngine());
+  return withFlatScenes(createFoldEngineCalls(new wasm.FoldEngine()));
 }
 
 type Pair = [number, number];
@@ -59,7 +60,7 @@ const BOOK: Step = {
   root: horizontal(0.5),
 };
 
-function fold(calls: FoldEngineCalls, steps: readonly Step[]): { scene: FoldScene; sheet: [number, number][]; step: number } {
+function fold(calls: FlatFoldEngineCalls, steps: readonly Step[]): { scene: FoldScene; sheet: [number, number][]; step: number } {
   const sheet = calls.sheet({ shape: { kind: 'square' }, startSide: 'front' });
   if (sheet.status !== 'ok') throw new Error('no sheet');
   let state = sheet.state;

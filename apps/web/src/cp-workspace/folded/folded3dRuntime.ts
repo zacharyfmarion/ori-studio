@@ -39,7 +39,7 @@
  */
 
 import type { PaperScene } from '@treemaker/origami-simulator';
-import type { FoldedFigureCamera } from './folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 
 /** One figure's live orbit state: where the eye is, and the picture from there. */
 export interface Folded3dOrbitFrame {

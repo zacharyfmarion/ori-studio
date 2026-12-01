@@ -28,17 +28,20 @@
  * Pure: no React, no store, no engine.
  */
 import type { Point } from '../../lib/geometry';
-import type {
-  FoldChoices,
-  FoldDirection,
-  FoldLineInput,
-  FoldLineVia,
-  FoldModelLine,
-  FoldOp,
-  FoldPrecreaseExtent,
-  FoldSeed,
-  FoldSeedScope,
-  SheetPoint,
+import {
+  canonicalFoldAngle,
+  type FoldChoices,
+  type FoldDirection,
+  type FoldLineInput,
+  type FoldLineVia,
+  type FoldModelLine,
+  type FoldOp,
+  type FoldPaperSide,
+  type FoldPlainOp,
+  type FoldPrecreaseExtent,
+  type FoldSeed,
+  type FoldSeedScope,
+  type SheetPoint,
 } from '../document/foldSequenceDocument';
 import type { FoldAxiomCandidate, FoldAxiomLine, FoldEngineRefused, FoldScene } from '../engine/foldEngineWire';
 import {
@@ -86,6 +89,23 @@ export interface FoldStepIntent extends FoldLocateIntent {
   precreaseDirection: FoldDirection;
   /** A precrease of part of its line only: a segment, or a pinch. Absent for the whole line. */
   extent?: FoldPrecreaseExtent;
+  /**
+   * A valley's or mountain's fold angle, in degrees, as the Fold angle row set
+   * it; null or absent for the default (`foldAngleDefault`).
+   */
+  angle?: number | null;
+  /**
+   * Along a crease, the angle it stands at now, as the reach says
+   * (`FoldReached.standing`): what the row starts at for a crease that
+   * stands. Absent until the reach is in.
+   */
+  standing?: number | null;
+  /**
+   * Whether the folder chose the side or the layers (Swap, a flap or layer
+   * picked, a depth clicked): a folded crease of a 3D state picked with
+   * neither turns the flap clicked (`foldThatStands`). Absent: neither.
+   */
+  chosen?: boolean;
 }
 
 /** A step ready to preview and commit, with what the canvas draws and analytics names of it. */
@@ -99,6 +119,8 @@ export interface FoldBuiltStep {
   movingSign: 1 | -1;
   via: FoldLineVia;
   scope: FoldSeedScope;
+  /** A valley's or mountain's: what it folds along, which its fold angle reads (`FoldAngleAlong`). */
+  along?: FoldAngleAlong;
   /**
    * A free line drawn on the crease pattern across faces the folded form
    * puts apart: the fold runs through the two points as they lie folded, so
@@ -498,6 +520,17 @@ export function besideBend(
 }
 
 /**
+ * A letter as the eye sees it, read on the paper's front (D4,
+ * `implementation-plans/fold-3d-folds.md`, "Valley means towards you"): the
+ * same letter on a face seen from its front, the other on one seen from its
+ * back. A 3D step stores this, with the face it is read on (`on`), so it
+ * replays the same whatever the camera.
+ */
+export function frontRelativeLetter(letter: FoldDirection, seen: FoldPaperSide): FoldDirection {
+  return seen === 'front' ? letter : letter === 'valley' ? 'mountain' : 'valley';
+}
+
+/**
  * The step the intent describes, from the state `index` was made for; or why
  * there is none yet. Pure, and cheap: the canvas asks it on every change of
  * the tools.
@@ -506,19 +539,44 @@ export function buildFoldStep(intent: FoldStepIntent, index: FoldPickIndex): Fol
   const located = locateAlongLine(intent, index, intent.kind !== 'precrease');
   if ('status' in located) return located;
   const { line, choices, along, sceneLine, movingSign, acrossLayers } = located;
+  // On a 3D state the step names its plane by the face of its first pick and
+  // reads its letter on that face as the eye saw it then (D4).
+  const placed = intent.picks[0]?.placed;
+  const on = placed ? { on: placed.on } : {};
+  const alongAngle = intent.kind === 'precrease' ? undefined : foldAlongOf(located);
   let op: FoldOp;
   if (intent.kind === 'precrease') {
+    const direction = placed ? frontRelativeLetter(intent.precreaseDirection, placed.seen) : intent.precreaseDirection;
     op = {
       kind: 'precrease',
-      direction: intent.precreaseDirection,
+      direction,
       line,
       ...along,
       ...(intent.extent ? { extent: intent.extent } : {}),
-      // Layers or a depth picked: only those layers (`precrease/precreaseLayers`).
-      ...(choosesLayers(intent.kind, intent.seed) ? { layers: 'chosen' as const } : {}),
+      ...on,
+      // Layers or a depth picked: only those layers (`precrease/precreaseLayers`),
+      // which flat paper alone chooses; on a 3D state a pick is carried, as before.
+      ...(choosesLayers({ tool: intent.kind, picks: intent.picks }, intent.seed) ? { layers: 'chosen' as const } : {}),
     };
   } else {
-    op = { kind: intent.kind, line, ...along, landing: { kind: 'outer' } };
+    const plain: FoldPlainOp = {
+      kind: placed ? frontRelativeLetter(intent.kind, placed.seen) : intent.kind,
+      line,
+      ...along,
+      landing: { kind: 'outer' },
+      ...on,
+    };
+    const crease = intent.picks[0]?.kind === 'segment' ? intent.picks[0] : null;
+    const angled = angledFoldOp(plain, intent.kind, foldAlongOf(located), intent, {
+      index,
+      sceneLine,
+      movingSign,
+      crease,
+      placed: placed !== undefined,
+      chosen: intent.chosen === true,
+    });
+    if (!angled) return { status: 'refused', refused: clientRefusal('no_moving_side') };
+    op = angled;
   }
   return {
     status: 'built',
@@ -528,6 +586,150 @@ export function buildFoldStep(intent: FoldStepIntent, index: FoldPickIndex): Fol
     movingSign,
     via: line.via,
     scope: along.seed.scope,
+    ...(alongAngle ? { along: alongAngle } : {}),
     ...(acrossLayers ? { acrossLayers } : {}),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The fold angle (`implementation-plans/fold-3d-folds.md`, "Setting the angle", D3, D4)
+
+/**
+ * What a valley or mountain folds along, as its fold angle reads it: a
+ * located line (the angle is how far its paper turns), a bend folded flat or
+ * a crease that is not (the angle is the one that crease is set to).
+ */
+export type FoldAngleAlong = 'line' | 'bend' | 'crease';
+
+/** What a located valley or mountain folds along (`FoldAngleAlong`). */
+export function foldAlongOf(located: Pick<FoldAlongLocated, 'line' | 'unfolding'>): FoldAngleAlong {
+  if (located.line.via !== 'crease') return 'line';
+  return located.unfolding ? 'bend' : 'crease';
+}
+
+/**
+ * The Fold angle row's default, today's fold, so a flat-only folder's steps
+ * are unchanged: for a crease that stands (`standing`, between flat and
+ * folded flat) the angle it stands at — read first, since a hinge standing
+ * on a 3D state locates as a bend; then 0° for a bend unfolded, and 180° for
+ * a fold along a line and for a crease folded again.
+ */
+export function foldAngleDefault(along: FoldAngleAlong, standing: number | null = null): number {
+  if (along !== 'line' && standing !== null && standing > 0 && standing < 180) return standing;
+  if (along === 'bend') return 0;
+  return 180;
+}
+
+/**
+ * A valley or mountain as `buildFoldStep` stores it at the row's default,
+ * from one at any angle: no angle, and on flat paper the letter as seen
+ * (`seenKind`) and no reference face, which only an angle brings there. On a
+ * 3D state (`placed`) its reference face and letter are the picks'.
+ */
+export function foldOpAtDefault(op: FoldPlainOp, seenKind: FoldDirection, placed: boolean): FoldPlainOp {
+  const { angle: _angle, ...rest } = op;
+  if (placed || op.angle === undefined) return rest;
+  const { on: _on, ...flat } = rest;
+  return { ...flat, kind: seenKind };
+}
+
+/**
+ * A valley or mountain along a line at the row's angle (`angle`, null for
+ * the default), from the op as stored at the default (`foldOpAtDefault`):
+ * what `buildFoldStep` stores for the picks' own line, for a line the tools
+ * took from a fix instead (`FoldToolOverride.angled`). Null where no paper
+ * moves to read its letter on.
+ */
+export function foldLineOpAtAngle(
+  plain: FoldPlainOp,
+  seenKind: FoldDirection,
+  angle: number | null,
+  at: { index: FoldPickIndex; sceneLine: FoldModelLine; movingSign: 1 | -1; placed: boolean }
+): FoldPlainOp | null {
+  return angledFoldOp(plain, seenKind, 'line', { angle }, { ...at, crease: null, chosen: true });
+}
+
+/** The angle at which a fold on flat paper is today's op, stored with no angle: refolding a crease flat, unfolding a bend. */
+function flatDefault(along: FoldAngleAlong): number {
+  return along === 'bend' ? 0 : 180;
+}
+
+/**
+ * A fold that stands on a 3D state, as it is picked with no side or layers
+ * chosen (`implementation-plans/fold-3d-folds.md`, "Changing a fold that
+ * stands", "Swap and Layers along a crease"): a valley or mountain along a
+ * crease folded flat or standing, at `angle`, the angle the crease is set to
+ * (D3) — 0° to unfold a crease folded flat, any other to pose one that
+ * stands. It turns the flap at its reference face (`on`, the flap clicked),
+ * so the moving point it stores is that face's, inside that flap, and its
+ * seed is that one flap: one step turns one flap where the flat tools would
+ * unfold several at once, and its words say "the flap". The engine moves
+ * the side and the layers an op along a crease names
+ * (`FoldParent::crease_fold_moving`), so these are what turn it. An op that
+ * names no face is returned as it is, with its angle.
+ */
+export function foldThatStands(plain: FoldPlainOp, angle: number): FoldPlainOp {
+  if (!plain.on) return { ...plain, angle };
+  const { moving: _moving, seed: _seed, ...rest } = plain;
+  return { ...rest, moving: plain.on, seed: { scope: 'flaps', at: [plain.on] }, angle };
+}
+
+/** The top face under a point of a flat state's scene: the sheet point there, and which side of the face the viewer sees. */
+function flatFaceAt(index: FoldPickIndex, scene: Point): { sheet: SheetPoint; seen: FoldPaperSide } | null {
+  const top = index.stacks.stackAt(scene, 1e-9)?.faces[0];
+  const transform = top === undefined ? undefined : index.scene.face_transforms[top];
+  if (!transform) return null;
+  const [a, b, , d, e] = transform;
+  return { sheet: toPair(applyIsometry(invertIsometry(transform), scene)), seen: a * e - b * d > 0 ? 'front' : 'back' };
+}
+
+/**
+ * A valley or mountain at the row's angle (`intent.angle`, or the default):
+ * the op as it is at today's default on flat paper, byte for byte; else with
+ * its `angle` — the turn of the moving paper along a line, the angle the
+ * crease is set to along one (D3) — and on flat paper its reference face,
+ * the face at a point of the paper that moves, its letter read on that
+ * face's front (D4). A 3D step names its face already. Null when no paper
+ * moves to name one by.
+ */
+function angledFoldOp(
+  plain: FoldPlainOp,
+  seenKind: FoldDirection,
+  along: FoldAngleAlong,
+  intent: Pick<FoldStepIntent, 'angle' | 'standing'>,
+  at: {
+    index: FoldPickIndex;
+    sceneLine: FoldModelLine;
+    movingSign: 1 | -1;
+    crease: FoldSegmentPick | null;
+    placed: boolean;
+    /** Whether the folder chose the side or the layers (`FoldStepIntent.chosen`). */
+    chosen: boolean;
+  }
+): FoldPlainOp | null {
+  const angle = canonicalFoldAngle(intent.angle ?? foldAngleDefault(along, intent.standing ?? null));
+  if (angle === null) return plain;
+  // A full turn along a line is today's fold, flat paper or 3D.
+  if (along === 'line' && angle === 180) return plain;
+  if (!at.placed && angle === flatDefault(along)) return plain;
+  // On a 3D state the side and the layers are the tools', as along a line
+  // and on flat paper: a precrease's side is the one with less paper, its
+  // layers the top flap. A crease folded flat or standing, picked with
+  // neither chosen, turns the flap clicked (`foldThatStands`).
+  if (at.placed && along === 'bend' && !at.chosen) return foldThatStands(plain, angle);
+  if (at.placed) return { ...plain, angle };
+  const point =
+    along === 'line' || !at.crease
+      ? movingPoint(at.index, at.sceneLine, at.movingSign)?.scene
+      : besideBend(at.index, at.crease, at.sceneLine, at.movingSign)?.scene;
+  const face = point ? flatFaceAt(at.index, point) : null;
+  if (!face) return null;
+  return {
+    ...plain,
+    kind: frontRelativeLetter(seenKind, face.seen),
+    angle,
+    on: face.sheet,
+    // A fold that stands turns the flap at `on`: a stored point of the moving side must lie in it.
+    ...(along !== 'line' && plain.moving ? { moving: face.sheet } : {}),
   };
 }
