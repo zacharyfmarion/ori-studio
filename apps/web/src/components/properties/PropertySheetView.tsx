@@ -525,6 +525,31 @@ function StackedSegmentedFieldView({
 }
 
 /**
+ * A row's verb as the row draws it: refused — keeping its place and the focus
+ * a press gave it, and doing nothing — while its descriptor refuses it, or
+ * while the whole field is unsupported, with the field's reason as its hint
+ * then. `after` runs once the verb has run: a step's commit, a reset's.
+ */
+function refusable(
+  verb: ControlVerb,
+  unsupported: boolean,
+  reason: string | undefined,
+  after?: () => void
+): ControlVerb {
+  const refused = unsupported || verb.disabled;
+  return {
+    label: verb.label,
+    disabled: refused,
+    hint: unsupported ? (reason ?? verb.hint) : verb.hint,
+    run: () => {
+      if (refused) return;
+      verb.run();
+      after?.();
+    },
+  };
+}
+
+/**
  * ‹ where it stands ›, in a row with its label and its note, and the row's
  * button after it when it has one. A refused verb — the descriptor's, or every
  * one on an unsupported field, with its reason — keeps its place and its focus
@@ -542,20 +567,8 @@ function StepperFieldView({
   title?: string;
   onCommit: () => void;
 }) {
-  const refusable = (verb: ControlVerb, after?: () => void): ControlVerb => {
-    const refused = disabled || verb.disabled;
-    return {
-      label: verb.label,
-      disabled: refused,
-      hint: disabled ? (field.reason ?? verb.hint) : verb.hint,
-      run: () => {
-        if (refused) return;
-        verb.run();
-        after?.();
-      },
-    };
-  };
-  const step = (verb: ControlVerb | undefined) => (verb ? refusable(verb, onCommit) : undefined);
+  const step = (verb: ControlVerb | undefined) =>
+    verb ? refusable(verb, disabled, field.reason, onCommit) : undefined;
   // Named by the row's label, so "Layer order" is said once.
   const labelId = useId();
   const pager = (
@@ -563,7 +576,7 @@ function StepperFieldView({
       {field.readout}
     </Pager>
   );
-  const action = field.action ? refusable(field.action) : undefined;
+  const action = field.action ? refusable(field.action, disabled, field.reason) : undefined;
   return (
     <FieldRow
       label={field.label}
