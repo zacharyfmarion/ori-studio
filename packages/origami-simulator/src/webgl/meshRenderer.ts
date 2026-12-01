@@ -666,7 +666,7 @@ void main(){
   }
 }`;
 
-const FACE_FRAG = `#version 300 es
+export const FACE_FRAG = `#version 300 es
 precision highp float;
 in vec3 v_view;
 in float v_strain;
