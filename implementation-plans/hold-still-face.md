@@ -329,14 +329,25 @@ drawn (checked on all 10 faces of the strip and 7 of the kabuto).
   stays armed until a face is held and says why not; the check scripts; the
   corpus harness runs on an older checkout; a Diagram Refresh refuses a move
   whose kept order has no record.
-- [ ] **Open, needs Zach:** an Edit re-hold of a recordless figure whose fold
-  has more than one order lands the kept order without a record when the
-  layer-order engine cannot make one (offline, timed out, over budget). The
-  canvas shows the right order, but a later reopen, Refold or Another
-  solution folds the new face's own order. Refusing the pick instead (as the
-  Diagram now does) would make the engine a hard dependency of every such
-  pick.
-- [ ] Draft PR to `main`
+- [x] An Edit re-hold of a recordless figure whose fold may have another
+  order, when the layer order engine cannot record the order shown (it shows
+  another, the record is past what a figure saves, it is not there, or a
+  Stop): Zach, 2026-12-01, "Refuse the pick". The figure keeps its face; the
+  figure picked on refuses the pick (`order-not-kept`, or `layer-order-lost`
+  with whether it failed to load) and the pick or the reset says why; a
+  sheet's other figure keeps its face and counts as left, as the Diagram
+  leaves a step out of date.
+- [x] Draft PR to `main`
+  ([#723](https://github.com/zacharyfmarion/ori-studio/pull/723))
+- [ ] **Open, needs Zach (2026-12-01):** the pin in the Diagram step's and
+  Fold import's Layer order dialogs. Today only Edit's two hosts pass
+  `held`. A Diagram step always folds one of Edit's sheets, so a pick there
+  either changes that sheet's held face (Edit's figures and the sheet's
+  other steps follow; one compound undo across both stacks, as Diagram batch
+  import does) or holds only that step. Fold's held spot picks the import's
+  root when it opens, so a pick needs an engine call that re-roots an open
+  import (as `rotate_view` turns one), and only applies where the import
+  lands on the flat sheet.
 
 Follow-ups, not in this change: share links carrying the spot; Fold's
 "Update available" notice does not yet react to a new pick (Update from CP
