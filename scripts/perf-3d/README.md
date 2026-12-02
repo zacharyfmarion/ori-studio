@@ -119,7 +119,8 @@ $NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --
   no `EXT_disjoint_timer_query_webgl2`), draws as no-ops, or a readback;
   main-thread blocks from the gaps of a 4 ms worker ticker (WebKit has no Long
   Tasks API; Chromium's `longtask` entries are kept beside them); and the rAF
-  cadence.
+  cadence. A timing run wraps only draws and clears; `--no-shim` runs with no
+  wrapper at all (results under `<model>-noshim/`), to show what it costs.
 - Output: `artifacts/perf/<label>/<engine>/<model>/run-<n>/results.json`,
   `pixels/*.png` and a screenshot per phase.
 

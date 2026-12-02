@@ -5,7 +5,7 @@
 //
 //   node scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf <model.osf> --engine chromium|webkit
 //     [--run 1] [--label <label>] [--dist apps/web/dist] [--only <phases>] [--control <group>]
-//     [--step <card>] [--viewport 1440x900] [--dpr 2] [--headed]
+//     [--step <card>] [--viewport 1440x900] [--dpr 2] [--headed] [--no-shim]
 //
 // The label defaults to the commit stamped into the build in --dist (the one
 // `vite preview` serves). The model is opened through the app's own drop path
@@ -34,8 +34,9 @@
 //
 // --control <group> skips the fill-mask draws of one group in every frame
 // (the group after that many stencil-1 clears, `gl-shim.js`), so a pixel run
-// shows the diff can see a change. Results go to
-// artifacts/perf/<label>/<engine>/<model>[-control<group>]/run-<n>/:
+// shows the diff can see a change; --no-shim starts the simulator worker
+// without the WebGL wrapper, to show what the wrapper costs. Results go to
+// artifacts/perf/<label>/<engine>/<model>[-control<group>][-noshim]/run-<n>/:
 // results.json, pixels/*.png, and a screenshot per phase.
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -62,7 +63,8 @@ const modelName = basename(model.file, extname(model.file));
 const dist = resolve(opt.get('dist', join(REPO_ROOT, 'apps/web/dist')));
 const stamp = buildStamp(dist);
 const label = opt.get('label') ?? stamp ?? 'unlabelled';
-const out = perfDir(label, engine, `${modelName}${control >= 0 ? `-control${control}` : ''}`, `run-${opt.get('run', 1)}`);
+const variant = `${control >= 0 ? `-control${control}` : ''}${opt.has('no-shim') ? '-noshim' : ''}`;
+const out = perfDir(label, engine, `${modelName}${variant}`, `run-${opt.get('run', 1)}`);
 mkdirSync(join(out, 'pixels'), { recursive: true });
 
 /** The commit `vite.config.ts` stamps into the bundle (`ori-studio@<version>+<sha>`), to say which build was measured. */
@@ -113,13 +115,18 @@ await context.addInitScript({ path: join(here, 'browser', 'inject.js') });
 // The simulator worker's script, served with the WebGL wrapper in front of it:
 // the worker starts from its own URL, as the app starts it (a blob wrapper
 // that imports it is refused by WebKit under the page's COEP).
+// --no-shim leaves the worker as it ships (getPerfStats still answers), to
+// show what the wrapper itself costs.
 const glShim = readFileSync(join(here, 'browser', 'gl-shim.js'), 'utf8');
 const shimmed = { count: 0 };
-await context.route(/\/assets\/simulatorWorker-[^/]*\.js(\?.*)?$/, async (route) => {
-  const response = await route.fetch();
-  shimmed.count++;
-  await route.fulfill({ response, body: `${glShim}\n${await response.text()}` });
-});
+results.shim = !opt.has('no-shim');
+if (results.shim) {
+  await context.route(/\/assets\/simulatorWorker-[^/]*\.js(\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    shimmed.count++;
+    await route.fulfill({ response, body: `${glShim}\n${await response.text()}` });
+  });
+}
 const page = await context.newPage();
 const pageErrors = [];
 page.on('pageerror', (error) => pageErrors.push(error.message.slice(0, 300)));
@@ -263,7 +270,7 @@ await phase('open', async () => {
 });
 results.gl = await page.evaluate(() => window.__perf3d.winfo);
 results.shimmedWorkers = shimmed.count;
-if (!shimmed.count) log('no simulator worker script matched the route: no per-frame counts (did the worker file name change?)');
+if (results.shim && !shimmed.count) log('no simulator worker script matched the route: no per-frame counts (did the worker file name change?)');
 results.drawer = await page.$eval('[data-fold-3d-drawer]', (el) => el.getAttribute('data-fold-3d-drawer'));
 if (results.drawer !== 'gpu') log(`the 3D state is drawn by "${results.drawer}", not the worker's GPU`);
 await settle(1000, 2000);
