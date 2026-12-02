@@ -97,21 +97,24 @@ New: `poses(state)`, a serialisation of what every state already holds.
 
 - **Per face:** its id; its ring of vertex ids; its pose (sheet z = 0 to the
   model frame); its plane index; its isometry into that plane's 2D frame.
-- **Per plane:** Fold's own frame. The table's frame is exactly
-  `PlaneFrame::TABLE`.
+- **Per plane:** its frame in the model frame. The table's frame is exactly
+  `PlaneFrame::TABLE`; any other plane's is Edit's frame for it, chosen per
+  state (see "Why a query" below).
 - **The order as sides.** Each pair of coplanar overlapping faces, packed as
   `lo, hi, lo lies on hi's front side`.
 - **Every crease:** its ends, kind, front-relative letter, `made_at` and
   signed angle in integer 1e-7° (`units`).
 - **The rest:** crease marks, root, view, `view_transform`, sheet points and
   outline.
+- **Faces are named by id** in `sides` and `root`, as the engine's reports
+  name them; `faces` is in id order (as built, `poses.rs`).
 
 **How each kind of state fills it (V for the accessors):**
 
 | | Flat state | 3D state |
 |---|---|---|
 | pose | `Pose::embed(isometry)`, every entry copied (`crates/oristudio-fold/src/spatial/pose.rs:132-156`) | `SpatialState::poses()` (`spatial/mod.rs:636`): the root's pose is exact; every other pose is Edit's placement, anchored at the root (`spatial/edit.rs:144-146`) |
-| planes, in-plane | one plane, the table; the isometry itself | `planes()[p].frame()` and `.isometry(f)` (`spatial/plane.rs:72, 91`); the table plane's isometries are exact |
+| planes, in-plane | one plane, the table; the isometry itself | `planes()[p].frame()` and `.isometry(f)` (`spatial/plane.rs:72, 91`); on the table, the isometries of the paper joined to the root through 0° or 180° creases are exact (Fold's walk from the root); a patch reached only through standing paper starts from Edit's placement (`spatial/plane.rs:6-17`, V). On every plane but the table the query has the scene's per-state up, axes and index; what it removes is reading the order through them (V, below) |
 | sides | `SideOrder::from_above` (`spatial/sides.rs:101`) | the stored `order` (`spatial/mod.rs:165`) |
 | units | 0 or ±1,800,000,000 | `signed_units(c, open)` (`spatial/angle.rs:169`) |
 
@@ -129,6 +132,38 @@ scene's failures apply.
 - Its plane indices reorder between states.
 - Its poses would have to be fitted from the drawing, and it can fail with
   `scene_*` errors.
+
+The query has the same up and index behaviour on every plane but the table,
+and its axes too; what it removes is reading the order through them (V):
+
+- **A plane off the table** is Edit's frame for it, chosen per state: its up
+  is the placed normal of its lowest-indexed member face in Edit's numbering,
+  its origin is that face's centroid, and its axes are Edit's tangent frame
+  for that up in Edit's placement of the state (`spatial/edit.rs:148-162`,
+  `spatial/mod.rs:404-409`,
+  `crates/oristudio-cp/src/folding3d/planes.rs:78-94, 424-426`).
+- **Plane indices** follow Edit's partition, numbered in the order of Edit's
+  faces (`planes.rs:355, 618-627`), in every state, the table's included.
+  The table is found by its frame, exactly `PlaneFrame::TABLE`, never by its
+  index.
+- **So states are compared by `pose` and `sides` only** (and the creases).
+  `planes` and `in_plane` are for reading one state's own planes, such as an
+  analysis's line or an axiom root.
+- **Seen over the wasm built from the query's branch:**
+  - T7's L carried on to five states (then the wall's bottom corner folded
+    onto the wall, the table's top corner and the wall's top corner): from
+    the 4th state to the 5th the wall's plane index went from 0 to 1 and the
+    table's from 1 to 0. A wall face that did not move (pose within 3.1e-16)
+    had its `in_plane` change by 1.27, since the wall's origin moved from
+    (0.5, 0.44, 0.26) to (0.5, 0.5, 0.267).
+  - Walls of two layers (the square folded in half, then half the stack
+    raised to 90°), then up to three small folds, each as a valley and as a
+    mountain: 9,600 steps landed. A face off the table kept its pose from
+    one state to the next 16,256 times. After a fold on the table, which
+    moved no paper off it, 3,840 of 14,976 were re-indexed and 5,504 had
+    their `in_plane` change: the wall's axes turned about the same up, its
+    origin and up unchanged. After a fold on the wall, all 1,280 saw the
+    origin move and 960 the up flip.
 
 **Cost (R).** The query is O(faces + pairs + creases). At the owner's sizes a
 3D scene already costs under 0.3 ms, and 8.3 ms at 256 faces, against 70 ms
@@ -241,11 +276,22 @@ range, from the summaries:
 - One reader for everything is Later. It waits on a shadow run showing that no
   status, code or `matched` changes.
 
-**Pose helpers in today's operation order.** The z term goes last. The inverse
-is the transpose, with today's grouping. Distances use a nested `Math.hypot`.
+**Pose helpers in today's operation order** (`fold/repeat/repeatPose.ts`).
+The z term goes last, and a z term that is zero is not added at all (`plus`,
+`repeatPose.ts:58`). The inverse is the transpose, with today's grouping.
+Distances use a nested `Math.hypot`.
 
-- Written so, they reproduce the 2D helpers bit for bit: 300,000 random
-  isometries, 4.2M numbers, 0 different (R).
+- **Why the zero term is skipped.** "Last" is not enough under `Object.is`.
+  `−0 + 0` is `+0`, so adding a zero z term would turn a flat pose's `−0`,
+  which quarter turns make, into `+0`. The investigation's "300,000
+  isometries, 4.2M numbers, 0 different" was counted with `===`, which does
+  not see a zero's sign. The guard is load-bearing, not redundant.
+- **Written so, they reproduce the 2D helpers bit for bit, zero signs
+  included** (V, `fold/repeat/repeatPose.test.ts:101`). The test compares
+  14.2M numbers with `Object.is` over 600,000 seeded random isometries, among
+  them exact quarter turns and ±0 translations, and finds 0 different. It
+  fails when the zero guard is removed, and when a distance is one
+  three-argument `Math.hypot`.
 - The trap: `Math.hypot(a, b, 0)` differs from `Math.hypot(a, b)` in the last
   bit about 3.6% of the time (R).
 
@@ -517,11 +563,15 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
      - Each run bundles one checkout's TS with esbuild and loads that
        checkout's fold wasm, built and copied aside.
      - It prepares every range and axis of every Fold sequence, with no
-       budget, over `tests/fixtures/**` and the external corpus.
+       budget, over `tests/fixtures/**` and the external corpus. It walks
+       every root-to-leaf path of a sequence's steps and prepares each range
+       once, so branches are covered: `fold-examples/raise-flap-3d.osf`, the
+       one 3D fixture, has its steps 3 and 4 on branches. Rows name steps by
+       their ids.
      - It writes one JSON line per preparation: status, code, step, refusal,
        every entry's op, choices and `expect`, and `matched`.
-     - It also writes `stepRelation` for each pair of consecutive steps,
-       which is the Diagram's merge question.
+     - It also writes `stepRelation` for each step and the step it folds
+       from, which is the Diagram's merge question.
    - **Prototype timings (R).** The fixtures gave 1,896 rows in 5.6 s, the same
      across runs. The external corpus takes about 5–7 minutes per checkout.
    - **Wave 1:** every row identical, 3D rows included, since 3D is still
@@ -701,20 +751,21 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - [x] Feature branch `claude/fold-3d-repeat` cut from `main`, this plan its first commit
 
 ### Wave 1
-- [ ] `poses(state)`: Rust module, `Serialize` for `Pose`, wasm and bridge, `FoldStatePoses`, `FoldEngineCalls.poses`
-- [ ] Rust tests: flat poses bit-equal to `embed`; sides equal `from_above`; 3D root and table plane exact; units
-- [ ] Pose helpers in today's operation order; differential test, `Object.is` on every number
-- [ ] `RepeatState`, the flat reader, and Repeat's functions over it; the 2D helpers that Diagram and Pleat import kept
-- [ ] `scripts/repeat-before-after.mjs` with the `stepRelation` column, and the compare script
-- [ ] Harness, main against branch: every row identical (fixtures and the external corpus)
+- [x] `poses(state)`: Rust module, `Serialize` for `Pose`, wasm and bridge, `FoldStatePoses`, `FoldEngineCalls.poses`
+- [x] Rust tests: flat poses bit-equal to `embed`; sides equal `from_above`; 3D root and table plane exact; units
+- [x] Pose helpers in today's operation order; differential test, `Object.is` on every number
+- [x] `RepeatState`, the flat reader, and Repeat's functions over it; the 2D helpers that Diagram and Pleat import kept
+- [x] `scripts/repeat-before-after.mjs` with the `stepRelation` column, and the compare script
+- [x] Harness, main against branch: every row identical (fixtures and the external corpus)
+  - Integration (`claude/fold-3d-repeat-w1`, both branches merged) against `b5708a1cd`, main at the cut, each side with its own TypeScript and Fold wasm: 118,197 rows (114,995 Repeats, 3,202 relations), every one identical; the 16 that touch 3D are `repeat_placed` on both sides. The existing Repeat suites are unchanged, and the cargo and web checks pass on the merged tree.
 
 ### Wave 2
 - [ ] Reader chosen per range from the summaries; states cached per handle within a preparation
-- [ ] 3D symmetry test and its classification; the worker offers axes on 3D states
-- [ ] Sides on ranges touching 3D; the shadow count on flat ranges
+- [ ] 3D symmetry test and its classification (R5's same, behind and tilted, in place of `mirrorSide`'s `repeat_placed` fence on a frame off the table); the worker offers axes on 3D states
+- [ ] Sides on ranges touching 3D (in place of `seenOrder`'s fence); the shadow count on flat ranges
 - [ ] Crease values with units; the on-axis rule with real angles
 - [ ] Re-bases undone: the source's from `RepeatSourceStep.rebase`, the mirror's from its answer, returns composed; root cross-check in tests
-- [ ] 3D held gauge (tilt parity)
+- [ ] 3D held gauge (tilt parity `n·(R n)`, in place of `heldGauge`'s fence on any face off the table)
 - [ ] `flapMaterial` through in-plane isometries; carried faces
 - [ ] Mirrored ops: `on` face-aware; letter kept; only the predicted way for ops with `on`; gained `on` and letter; the on-axis end angle; the `up` retry; roots through plane frames; the view-axis rule; refusals before folding
 - [ ] Own-mirror steps left out; `repeat_nothing`
