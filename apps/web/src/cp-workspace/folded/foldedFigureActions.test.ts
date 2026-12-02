@@ -25,6 +25,8 @@ import {
   foldedFigureFlipState,
   foldedFigureHeaderCommands,
   foldedFigureStyleGroup,
+  heldFacePickHint,
+  holdStillCommand,
   isFoldedFigureReady,
   layerOrderCommand,
   previousSolutionCommand,
@@ -40,6 +42,7 @@ import { foldedFigureNotice } from './foldedFigureNotice';
 import { foldedFigureLayerOrder } from '../../lib/layerOrder/foldedFigureLayerOrder';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import { twoConstraintRecord } from '../../lib/layerOrder/layerOrderRecord.fixtures';
+import type { HeldFaceRow } from '../held/heldFaceRow';
 
 // The builder only ever calls t(key, defaultValue); return the default so the
 // assertions read as the English UI.
@@ -852,6 +855,64 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
     const deps = withLayerOrder();
     expect(command(spatial, deps, 'another').disabled).toBe(command(plain, deps, 'another').disabled);
     expect(command(spatial, deps, 'another').hint).toBe(command(plain, deps, 'another').hint);
+  });
+});
+
+/**
+ * Hold still (`implementation-plans/hold-still-face.md`, D3): the pose verb
+ * after Flip that arms the pick on the crease pattern, a flat figure's only,
+ * waiting with the Held face row's reasons.
+ */
+describe('Hold still, the pick’s entry on a figure', () => {
+  const MIDDLE: HeldFaceRow = { held: 'middle', canPick: true, spot: null };
+  const withHoldStill = (row: HeldFaceRow | null = MIDDLE, overrides: Partial<FoldedFigureActionDeps> = {}) =>
+    makeDeps({ holdStill: vi.fn(), heldFace: () => row, holdingStill: () => false, ...overrides });
+
+  it('sits right after Flip, with the pin, and arms the pick on the figure', () => {
+    const deps = withHoldStill();
+    const figure = makeFigure();
+    expect(commandIds(figure, deps)).toEqual(['flip', 'hold-still', 'another', 'duplicate', 'delete']);
+    const entry = command(figure, deps, 'hold-still');
+    expect(entry).toMatchObject({ label: 'Hold still', icon: 'hold-still', disabled: false, pressed: false });
+    expect(entry.hint).toBeUndefined();
+    entry.run();
+    expect(deps.holdStill).toHaveBeenCalledWith(figure);
+  });
+
+  it('is drawn pressed while the pick waits on the canvas', () => {
+    expect(command(makeFigure(), withHoldStill(MIDDLE, { holdingStill: () => true }), 'hold-still').pressed).toBe(true);
+  });
+
+  it('is absent on a 3D figure, whose pose is its camera, and where the surface offers no pick', () => {
+    expect(commandIds(make3dFigure(), withHoldStill())).not.toContain('hold-still');
+    expect(commandIds(makeFigure(), makeDeps())).not.toContain('hold-still');
+    expect(holdStillCommand(make3dFigure(), withHoldStill())).toBeNull();
+  });
+
+  it('waits with the Held face row’s reason while no face can be picked', () => {
+    const noSheet: HeldFaceRow = { held: 'middle', canPick: false, reason: 'no-sheet', spot: null };
+    expect(command(makeFigure(), withHoldStill(noSheet), 'hold-still')).toMatchObject({
+      disabled: true,
+      hint: 'Fold one sheet to pick the face that holds still',
+    });
+    expect(heldFacePickHint(noSheet, makeFigure(), t)).toBe('Fold one sheet to pick the face that holds still');
+    const folding: HeldFaceRow = { held: 'middle', canPick: false, reason: 'not-ready', spot: null };
+    expect(heldFacePickHint(folding, makeFigure({ status: 'loading' }), t)).toBe('Folding…');
+    expect(heldFacePickHint(folding, makeFigure({ status: 'error' }), t)).toBe('Refold to change how this figure looks');
+    const blocked: HeldFaceRow = { held: 'middle', canPick: false, reason: 'blocked', spot: null };
+    expect(heldFacePickHint(blocked, makeFigure(), t)).toBe(
+      'Made with a newer Ori Studio: its layer constraints can’t be changed here.'
+    );
+    const indexing: HeldFaceRow = { held: 'middle', canPick: false, reason: 'no-index', spot: null };
+    expect(heldFacePickHint(indexing, makeFigure(), t)).toBe('Finding its sheet…');
+    // No row to read (the figure gone from the document): held, saying nothing.
+    expect(command(makeFigure(), withHoldStill(null), 'hold-still').disabled).toBe(true);
+  });
+
+  it('waits only on the figure being ready where the surface reads no row', () => {
+    const deps = makeDeps({ holdStill: vi.fn() });
+    expect(command(makeFigure(), deps, 'hold-still').disabled).toBe(false);
+    expect(command(makeFigure({ status: 'loading' }), deps, 'hold-still').disabled).toBe(true);
   });
 });
 

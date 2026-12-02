@@ -838,9 +838,9 @@
       "disabledReason": "아직 전개도 편집기에 구현되지 않음"
     },
     "cp_action_change_standard_face": {
-      "label": "표준 면 변경",
-      "tooltip": "표준 면 변경",
-      "disabledReason": "아직 전개도 편집기에 구현되지 않음"
+      "label": "고정 면 지정",
+      "tooltip": "선택한 접힌 모델에서 움직이지 않을 면 지정",
+      "disabledReason": "준비됨"
     },
     "cp_action_add_folding_constraint": {
       "label": "접기 제약 조건 추가",

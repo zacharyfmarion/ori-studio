@@ -99,7 +99,7 @@ async function pose(
 ) {
   return poseLinkedStep(
     session,
-    { document, creases: creasesOf(document), render, remembered, style: DEFAULT_DIAGRAM_STYLE },
+    { document, creases: creasesOf(document), startingFace: 1,render, remembered, style: DEFAULT_DIAGRAM_STYLE },
     request
   );
 }
@@ -323,7 +323,7 @@ describe('showing it simulated (D19)', () => {
     const asSimulated = (render: DiagramCpRender, request: LinkedPoseRequest, remembered?: DiagramCpSource['remembered']) =>
       poseLinkedStep(
         session,
-        { document, creases: creasesOf(document), render, remembered, style: DEFAULT_DIAGRAM_STYLE, simulateFlat },
+        { document, creases: creasesOf(document), startingFace: 1,render, remembered, style: DEFAULT_DIAGRAM_STYLE, simulateFlat },
         request
       );
     const view = { yaw: 1, pitch: -0.5, zoom: 2 };
@@ -348,6 +348,7 @@ describe('showing it simulated (D19)', () => {
       {
         document,
         creases: creasesOf(document),
+        startingFace: 1,
         render: { mode: 'simulated', foldPercent: 0, view: DEFAULT_SIMULATED_VIEW },
         style: DEFAULT_DIAGRAM_STYLE,
         simulateFlat,
@@ -370,7 +371,7 @@ describe('showing it simulated (D19)', () => {
     const document = cpDocument();
     const result = await poseLinkedStep(
       session,
-      { document, creases: creasesOf(document), render: CP, style: DEFAULT_DIAGRAM_STYLE, simulateFlat: async () => null },
+      { document, creases: creasesOf(document), startingFace: 1,render: CP, style: DEFAULT_DIAGRAM_STYLE, simulateFlat: async () => null },
       { verb: 'show-simulated' }
     );
     expect(result).toEqual({ status: 'unavailable' });
@@ -662,7 +663,7 @@ describe('a flat fold’s spread (Phase 13)', () => {
     const document = cpDocument();
     return poseLinkedStep(
       session,
-      { document, creases: creasesOf(document), render, remembered, style: DEFAULT_DIAGRAM_STYLE, spreadStart },
+      { document, creases: creasesOf(document), startingFace: 1,render, remembered, style: DEFAULT_DIAGRAM_STYLE, spreadStart },
       request
     );
   }
@@ -767,16 +768,18 @@ describe('a flat fold’s spread (Phase 13)', () => {
     expect(runtime.fold).toHaveBeenCalledOnce();
   });
 
-  it('draws the held fold now for a preview, and nothing for another side, layer order or pattern', async () => {
+  it('draws the held fold now for a preview, and nothing for another side, layer order, pattern or held face', async () => {
     const { session } = sessionWith();
     const document = cpDocument();
-    const held = { document, side: 'front' as const, foldCase: 1 };
+    const held = { document, startingFace: 1, side: 'front' as const, foldCase: 1 };
     expect(session.heldFlatPicture(held, 0, SPREAD)).toBeNull();
     await pose(session, SPREAD_FLAT, { verb: 'show-folded' }, document);
     expect(session.heldFlatPicture(held, 30, SPREAD)).toMatchObject({ kind: 'picture', picture: { kind: 'scene' } });
     expect(session.heldFlatPicture({ ...held, side: 'back' }, 30, SPREAD)).toBeNull();
     expect(session.heldFlatPicture({ ...held, foldCase: 2 }, 30, SPREAD)).toBeNull();
     expect(session.heldFlatPicture({ ...held, document: cpDocument() }, 30, SPREAD)).toBeNull();
+    // Held by another face, it is another fold (`stepHold.ts`).
+    expect(session.heldFlatPicture({ ...held, startingFace: 2 }, 30, SPREAD)).toBeNull();
     session.dispose();
     expect(session.heldFlatPicture(held, 30, SPREAD)).toBeNull();
   });
@@ -789,7 +792,7 @@ describe('a flat fold’s spread (Phase 13)', () => {
       throw new Error('expected a scene');
     }
     expect(committed.picture.picture.paperFaces).toEqual(expect.any(String));
-    const preview = session.heldFlatPicture({ document, side: 'front', foldCase: 1 }, 30, SPREAD);
+    const preview = session.heldFlatPicture({ document, startingFace: 1, side: 'front', foldCase: 1 }, 30, SPREAD);
     expect(preview).toMatchObject({ kind: 'picture', picture: { kind: 'scene' } });
     expect(preview?.kind === 'picture' && preview.picture.kind === 'scene' && preview.picture.paperFaces).toBeUndefined();
   });
@@ -856,6 +859,21 @@ describe('posing a 3D fold', () => {
     expect(searched.fold3d).toHaveBeenCalledOnce();
     expect(searched.fold3dWithOrder).not.toHaveBeenCalled();
   });
+
+  // Held faces: the order Fold sent is drawn from the face the step holds, as its search would be.
+  it('holds them by the face the step holds, and folds them again for another face', async () => {
+    const order: OristudioCpFold3dGivenOrder = { faces: [[25, 75], [75, 25]], orders: [[0, 1, 1]] };
+    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed), fold3dWithOrder: vi.fn(async () => placed) });
+    const { session } = sessionWith(runtime, { givenOrder: () => () => order });
+    const document = partial();
+    expect(await session.spatial(document, LEFT_FOLD_LINE_IDS, 3)).toMatchObject({ kind: 'spatial', face: 3 });
+    expect(await session.spatial(document, LEFT_FOLD_LINE_IDS, 3)).toMatchObject({ kind: 'spatial', face: 3 });
+    expect(runtime.fold3dWithOrder).toHaveBeenCalledOnce();
+    expect(vi.mocked(runtime.fold3dWithOrder!).mock.calls[0]![3]).toBe(3);
+    expect(await session.spatial(document, LEFT_FOLD_LINE_IDS, 2)).toMatchObject({ kind: 'spatial', face: 2 });
+    expect(vi.mocked(runtime.fold3dWithOrder!).mock.calls[1]![3]).toBe(2);
+    expect(runtime.fold3d).not.toHaveBeenCalled();
+  });
 });
 
 describe('a session let go while it folds', () => {
@@ -895,7 +913,7 @@ describe('a session let go while it folds', () => {
     });
     const { session, held } = sessionWith(runtime);
     const partial = cpDocument(undefined, (cp, id) => (id === 8 ? { ...cp, fold_magnitude: 90 } : cp));
-    const folding = session.spatial(partial, LEFT_FOLD_LINE_IDS);
+    const folding = session.spatial(partial, LEFT_FOLD_LINE_IDS, 1);
     await vi.waitFor(() => expect(runtime.fold3d).toHaveBeenCalled());
     session.dispose();
     land();
@@ -908,7 +926,7 @@ describe('a session let go while it folds', () => {
     let answer: (resolution: LayerOrderResolution) => void = () => {};
     const resolve = vi.fn((_source: LayerOrderSource) => new Promise<LayerOrderResolution>((done) => (answer = done)));
     const order = stepLayerOrderOf(stepLayerOrderJson())!;
-    const folding = session.flat(cpDocument(), creasesOf().foldLineIds, 'front', 1, 0, { order, resolve });
+    const folding = session.flat(cpDocument(), creasesOf().foldLineIds, 1, 'front', 1, 0, { order, resolve });
     await vi.waitFor(() => expect(resolve).toHaveBeenCalled());
     // The detail closes while the host engine restores; then the order comes back and is folded.
     session.dispose();
@@ -944,7 +962,7 @@ describe('a session let go while it folds', () => {
     let answer: (resolution: LayerOrderResolution) => void = () => {};
     const resolve = vi.fn((_source: LayerOrderSource) => new Promise<LayerOrderResolution>((done) => (answer = done)));
     const order = stepLayerOrderOf(stepLayerOrderJson())!;
-    const folding = session.flat(cpDocument(), creasesOf().foldLineIds, 'front', 1, 0, { order, resolve });
+    const folding = session.flat(cpDocument(), creasesOf().foldLineIds, 1, 'front', 1, 0, { order, resolve });
     await vi.waitFor(() => expect(resolve).toHaveBeenCalled());
     session.dispose();
     answer(fakeLayerOrderResolutions.kept('clash', STEP_LAYER_ORDER_IN_SOURCE));
@@ -1015,7 +1033,7 @@ describe('the order the Layer order dialog applied, posed (H8)', () => {
     again.order = result.layerOrder!.order;
     await poseLinkedStep(
       session,
-      { document, creases: creasesOf(document), render: result.render, style: DEFAULT_DIAGRAM_STYLE, layerOrder: again },
+      { document, creases: creasesOf(document), startingFace: 1,render: result.render, style: DEFAULT_DIAGRAM_STYLE, layerOrder: again },
       { verb: 'rotate-right' }
     );
     expect(again.resolve).not.toHaveBeenCalled();
@@ -1075,12 +1093,12 @@ describe('the order the Layer order dialog applied, posed (H8)', () => {
     const document = cpDocument();
     const lineIds = creasesOf(document).foldLineIds;
     const first = restored();
-    const folded = await session.flat(document, lineIds, 'front', 1, 0, first);
+    const folded = await session.flat(document, lineIds, 1, 'front', 1, 0, first);
     const shown = folded.layerOrder!.order.json;
     expect(shown).not.toBe(stepLayerOrderJson());
     // Its own record, and the record of what it shows: the fold held.
-    await session.flat(document, lineIds, 'front', 1, 0, { ...first, order: stepLayerOrderOf(shown)! });
-    await session.flat(document, lineIds, 'front', 1, 0, first);
+    await session.flat(document, lineIds, 1, 'front', 1, 0, { ...first, order: stepLayerOrderOf(shown)! });
+    await session.flat(document, lineIds, 1, 'front', 1, 0, first);
     expect(first.resolve).toHaveBeenCalledOnce();
     expect(session.releaseUnlessIn(stepLayerOrderJson())).toBe(false);
     expect(session.releaseUnlessIn(shown)).toBe(false);
@@ -1088,7 +1106,7 @@ describe('the order the Layer order dialog applied, posed (H8)', () => {
     // Another record is another fold.
     const other = restored();
     other.order = stepLayerOrderOf(stepLayerOrderJson({ ...STEP_LAYER_ORDER, constraints: [[1, 0, 1]] }))!;
-    await session.flat(document, lineIds, 'front', 1, 0, other);
+    await session.flat(document, lineIds, 1, 'front', 1, 0, other);
     expect(other.resolve).toHaveBeenCalledOnce();
     // No record (an undo back past an Apply) lets a record's fold go; a plain one stays for none.
     expect(session.releaseUnlessIn(null)).toBe(true);

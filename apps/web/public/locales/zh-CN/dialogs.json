@@ -597,6 +597,10 @@
       "timedOut": "未能及时检查：{{sentence}}。",
       "undoTimedOut": "未能及时撤销。没有任何改动。"
     },
+    "hold": {
+      "pin": "指定固定面",
+      "tip": "选取保持不动的面"
+    },
     "keepTrying": "继续尝试",
     "list": {
       "clearAll": "全部清除",

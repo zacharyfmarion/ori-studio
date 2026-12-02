@@ -9,6 +9,11 @@
  * Moved here from `creaseExportFold.ts`, which re-exports it, so the shared
  * layer-order fold (`layerOrder/layerOrderFold.ts`) and the export can both
  * build on it.
+ *
+ * Every fold names the face it holds still (`implementation-plans/hold-still-face.md`):
+ * {@link openFold} takes it as a number the caller resolved once, from a
+ * {@link FoldHold} ({@link heldStartingFace}), so no host folds from face 1
+ * by default.
  */
 import type {
   OristudioCpFoldOrderRefusal,
@@ -18,7 +23,10 @@ import type {
   OristudioCpFoldedFigureModel,
   OristudioCpFoldedPaperScene,
   OristudioCpFoldedRenderSnapshot,
+  OristudioCpHeldFace,
+  OristudioCpHeldSource,
 } from '../engine/oristudioCpTypes';
+import type { Point } from './geometry';
 
 /**
  * The kernel calls an export needs to fold a pattern. Injected so this module
@@ -32,6 +40,13 @@ export interface CreaseExportFoldRuntime {
     model: OristudioCpFoldedFigureModel | undefined,
     lineIds: number[]
   ) => Promise<FoldedFigureState>;
+  /**
+   * Which face a fold of `lineIds` holds still (`starting_face_at`): the face
+   * under `spot`, in crease-pattern coordinates, or under the middle of the
+   * paper they fold when `spot` is null or not on that paper. Null when they
+   * trace no faces. It builds the fold graph and folds nothing.
+   */
+  startingFaceAt: (lineIds: number[], spot: Point | null) => Promise<OristudioCpHeldFace | null>;
   /** Advance the figure to a later layer-ordering solution. */
   foldToCase: (handle: number, objective: number) => Promise<Omit<FoldedFigureState, 'handle'>>;
   renderSnapshot: (
@@ -75,6 +90,56 @@ export interface CpFoldRuntime extends CreaseExportFoldRuntime {
     relations: Uint32Array,
     model: OristudioCpFoldedFigureModel | undefined
   ) => Promise<FoldWithOrderOutcome>;
+  /**
+   * `source` held still by the face under `spot` (crease-pattern
+   * coordinates; null, the middle of its paper) instead of its own starting
+   * face (`fold_source_held_at`): the same creases from that face, with
+   * their digest, and whether it lies across the paper from the old one.
+   * Null when they trace no faces. Optional, as `source` is: only a runtime
+   * over the CP kernel has one.
+   */
+  holdSourceAt?: (source: OristudioCpFoldSource, spot: Point | null) => Promise<OristudioCpHeldSource | null>;
+}
+
+/**
+ * The face a fold holds still (`implementation-plans/hold-still-face.md`):
+ *
+ * - `face`, a face by its number: face 1 for a Diagram step captured before
+ *   held faces, which keeps it until its sheet's spot is picked;
+ * - `spot`, the face under a spot on the paper, in crease-pattern
+ *   coordinates — a sheet's picked spot — or, for null, under the middle of
+ *   the paper folded (D8).
+ */
+export type FoldHold =
+  | { readonly kind: 'face'; readonly face: number }
+  | { readonly kind: 'spot'; readonly spot: Point | null };
+
+/** Face 1, which every fold held before held faces. */
+export const FACE_ONE: FoldHold = Object.freeze({ kind: 'face', face: 1 });
+
+/** The middle of the paper folded: what a sheet with no picked spot holds. */
+export const MIDDLE_OF_THE_PAPER: FoldHold = Object.freeze({ kind: 'spot', spot: null });
+
+/** The face under `spot` (crease-pattern coordinates), or the middle of the paper for null. */
+export function holdAt(spot: Point | null): FoldHold {
+  return spot === null ? MIDDLE_OF_THE_PAPER : { kind: 'spot', spot };
+}
+
+/**
+ * The face, from 1, a fold of `lineIds` holds still for `hold`: its number,
+ * or the kernel's answer for a spot or the middle, read on the very lines the
+ * fold folds, so the number names a face of that fold. Resolved once by the
+ * caller and passed to every fold of those lines. Face 1 when they trace no
+ * faces: the fold that follows says why. A kernel error is the caller's, as
+ * the fold's would be: a step never records a hold it did not fold from.
+ */
+export async function heldStartingFace(
+  runtime: Pick<CreaseExportFoldRuntime, 'startingFaceAt'>,
+  lineIds: readonly number[],
+  hold: FoldHold
+): Promise<number> {
+  if (hold.kind === 'face') return hold.face;
+  return (await runtime.startingFaceAt([...lineIds], hold.spot))?.starting_face_id ?? 1;
 }
 
 /** A fold with a given layer order: the new figure, or why there is none. */
@@ -119,18 +184,21 @@ export function hasFoldedLayerOrder(state: Omit<FoldedFigureState, 'handle'>): b
 }
 
 /**
- * Fold a set of crease-pattern lines, and hand the figure to the caller, who
- * owns its handle from here and frees it (`runtime.free`).
+ * Fold a set of crease-pattern lines holding face `startingFace` (from 1)
+ * still, and hand the figure to the caller, who owns its handle from here and
+ * frees it (`runtime.free`). The face is the caller's, resolved for these
+ * lines ({@link heldStartingFace}): there is no default.
  */
 export async function openFold(
   runtime: CreaseExportFoldRuntime,
   lineIds: number[],
-  model?: OristudioCpFoldedFigureModel
+  model: OristudioCpFoldedFigureModel | undefined,
+  startingFace: number
 ): Promise<FoldedFigureState> {
   if (lineIds.length === 0) {
     throw new Error('This crease pattern has no foldable creases');
   }
-  return runtime.fold(1, 'Order5', model, lineIds);
+  return runtime.fold(startingFace, 'Order5', model, lineIds);
 }
 
 /**

@@ -13,6 +13,7 @@ import { PICTURE_REACH, withinReach, type PicturePoint } from '../annotate/annot
 import {
   isKnownAnnotation,
   isLockedStep,
+  isPosedSource,
   isTurn,
   showAsOf,
   stepById,
@@ -21,6 +22,7 @@ import {
   type DiagramCpRender,
   type DiagramDocument,
   type DiagramLayerSpread,
+  type DiagramPosedSource,
   type DiagramShowAs,
   type DiagramStep,
   type DiagramStepZoom,
@@ -367,6 +369,13 @@ export function runShowAs(document: DiagramDocument, stepId: string): DiagramSho
   return source?.kind === 'cp' ? showAsOf(source.render) : null;
 }
 
+/** An enlarged step's first pose ({@link firstLinkPose}), and the source of the step it is taken from. */
+export interface FirstLinkPose {
+  readonly render: DiagramCpRender;
+  /** The step its frame comes from: the run's source, or the step its area is on. */
+  readonly from: DiagramPosedSource;
+}
+
 /**
  * The pose an enlarged step's first link starts in (16h), linked shown as
  * `way`: the turn of the step its frame comes from ({@link runOrigin}) — the
@@ -380,29 +389,34 @@ export function runShowAs(document: DiagramDocument, stepId: string): DiagramSho
  * is linked another way starts whole (review fix 3), and so at no turn, as a
  * whole step's first link always does. A step that starts a run keeps its
  * frame however it is linked, and its link takes this turn to its own way
- * (`renderToShowAs`). Null for a step linked already, one not enlarged, one
- * continuing a run linked another way, or one whose source is not a linked
- * crease pattern or flat fold.
+ * (`renderToShowAs`). With the pose, the source it is taken from, whose
+ * held face the turn belongs to (`linkDiagramStep`). Null for a step linked
+ * already, one not enlarged, one continuing a run linked another way, or one
+ * whose source is not a linked crease pattern or flat fold.
  */
 export function firstLinkPose(
   document: DiagramDocument,
   stepId: string,
   way: DiagramShowAs,
   spread?: DiagramLayerSpread
-): DiagramCpRender | null {
+): FirstLinkPose | null {
   const step = stepById(document, stepId);
   // A Fold step's pose is a linked pattern's (`posedRenderOf`): either starts the run's turn.
   if (!step?.zoom || posedRenderOf(step.source)) return null;
   const origin = runOrigin(document, stepId);
-  const render = posedRenderOf(origin?.step.source);
-  if (!origin || !render) return null;
+  const from = origin?.step.source;
+  if (!origin || !isPosedSource(from)) return null;
+  const { render } = from;
   if ('zoom' in origin && showAsOf(render) !== way) return null;
   switch (render.mode) {
     case 'crease-pattern':
       // Its side and Flip creases too: a pattern turned over faces the other way.
-      return render;
+      return { render, from };
     case 'folded-flat':
-      return { mode: 'folded-flat', side: render.side, rotationDeg: render.rotationDeg, foldCase: 1, ...(spread ? { spread } : {}) };
+      return {
+        render: { mode: 'folded-flat', side: render.side, rotationDeg: render.rotationDeg, foldCase: 1, ...(spread ? { spread } : {}) },
+        from,
+      };
     case 'folded-3d':
     case 'simulated':
     case 'defox':

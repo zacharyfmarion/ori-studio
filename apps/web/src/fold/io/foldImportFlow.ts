@@ -39,6 +39,19 @@
  * - **One request at a time.** Several files are imported one after another
  *   by `foldImportQueue`, which opens each in turn with the batch they share:
  *   their steps are one undo step.
+ * - **A spot picked in Edit holds its face still** where the pattern lands on
+ *   the flat sheet (`implementation-plans/hold-still-face.md`, build decision
+ *   12): Edit's sheet and Edit's figure bring the spot they are held by, and
+ *   an import onto the sheet — the first of an empty sequence, a branch from
+ *   its sheet, or an update of a step that folds from it — sends it with its
+ *   target; the step keeps it (`FoldCpJumpOp.heldAt`). After a step the model
+ *   continues from that step, so none is sent. With no spot, the face under
+ *   the middle of the sheet holds still, as in Edit.
+ * - **The Layer order dialog's Hold still pin** picks that face for an import
+ *   landing on the flat sheet (the same plan, P8–P11): the engine's opening
+ *   offers it, and an Apply after a pick lands holding the face picked in
+ *   one engine call, its turn travelling with it; the step keeps the spot.
+ *   Edit's sheet is not changed.
  *
  * Pure: no React, no store, no wasm. The session and Edit's figure are
  * handed in.
@@ -53,7 +66,9 @@ import { FOLD_POLYGON_MAX_SIDES, rectangleShape } from '../document/foldSequence
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldSampleId } from '../engine/foldEngineIoSamples';
 import type {
+  FoldHeldOnPaper,
   FoldImportFingerprinted,
+  FoldImportHeldMove,
   FoldImportLayerOpening,
   FoldImportLimits,
   FoldImportOpened,
@@ -93,6 +108,15 @@ export interface FoldProjectCpImport {
   at?: string | null;
   current: () => boolean;
   replace?: (landed: FoldImportFingerprinted) => boolean;
+  /** The sheet's picked spot, as an import names it; absent when the sheet holds the middle of its paper. */
+  held?: FoldHeldOnPaper;
+}
+
+/** Edit's folded figure as an import takes it: the kernel's paper scene of it, and the spot it is held by. */
+export interface FoldEditFigureImport {
+  scene: OristudioCpFoldedPaperScene;
+  /** The spot its sheet's folds hold still, as an import names it; absent when it holds the middle of its paper. */
+  held?: FoldHeldOnPaper;
 }
 
 /** What the flow asks the Layer order dialog: the import, and the engine's opening of it onto the dialog's faces. */
@@ -109,12 +133,43 @@ export interface FoldImportLayerOrderAsk {
  * import keeps its own chooser. Apply carries `turnDeg` when the dialog's
  * Rotate turned the import, in its opening's `look` terms: the step lands
  * turned so.
+ *
+ * After the Hold still pin moved the face held (the opening offered it,
+ * `FoldImportLayerOpening.held`), Apply carries `held`, and `turnDeg` is
+ * then always there and in the new face's terms: the import lands holding
+ * that face (`implementation-plans/hold-still-face.md`, P10).
  */
 export type FoldImportLayerOrderAnswer =
-  | { readonly kind: 'applied'; readonly relations: Uint32Array; readonly digest: string; readonly turnDeg?: number }
+  | {
+      readonly kind: 'applied';
+      readonly relations: Uint32Array;
+      readonly digest: string;
+      readonly turnDeg?: number;
+      readonly held?: undefined;
+    }
+  | {
+      readonly kind: 'applied';
+      readonly relations: Uint32Array;
+      readonly digest: string;
+      readonly turnDeg: number;
+      readonly held: FoldImportHeldPick;
+    }
   | { readonly kind: 'unchanged'; readonly turnDeg?: number }
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'fallback' };
+
+/**
+ * The face the Layer order dialog's Hold still pin moved the hold to: the
+ * spot picked, in the coordinates of the opening's source; the face under
+ * it, as the source numbers its faces (from 1); and whether it lies across
+ * the paper from the face the source starts from. The relations stay read
+ * from that face, as the engine takes them.
+ */
+export interface FoldImportHeldPick {
+  readonly spot: { readonly x: number; readonly y: number };
+  readonly startingFaceId: number;
+  readonly sideChanged: boolean;
+}
 
 /** One order's picture: the folded state it lands. */
 export type FoldOrderPreview =
@@ -164,8 +219,8 @@ export interface FoldImportLandedAs {
 
 export interface FoldImportFlowOptions {
   session: FoldSession;
-  /** Edit's chosen flat folded figure as the CP kernel's paper scene, or null when Edit has none. */
-  editFoldedFigure: () => Promise<OristudioCpFoldedPaperScene | null>;
+  /** Edit's chosen flat folded figure as the CP kernel's paper scene, with its held spot, or null when Edit has none. */
+  editFoldedFigure: () => Promise<FoldEditFigureImport | null>;
   projectCp?: (stepId?: string, region?: RegionReference) => Promise<FoldProjectCpImport | null>;
   /** A step was imported: the analytics event, by the step's closed origin, and what it landed. */
   onImported?: (origin: FoldCpOrigin, action: 'insert' | 'update', landed: FoldImportLandedAs) => void;
@@ -188,6 +243,13 @@ export interface FoldImportFlowOptions {
    * Never for a pattern with one order.
    */
   prefetchLayerOrder?: () => void;
+  /**
+   * The Layer order dialog's Hold still pin moved the face an import holds,
+   * and the step holding it was committed: the analytics event, with whether
+   * that face lies across the paper from the one the import held. Once per
+   * such step.
+   */
+  onHeldFaceChanged?: (sideChanged: boolean) => void;
 }
 
 /** How a request is opened: on its own, or as one file of a batch. */
@@ -292,6 +354,7 @@ export function createFoldImportFlow({
   onRefused,
   chooseLayerOrder,
   prefetchLayerOrder,
+  onHeldFaceChanged,
 }: FoldImportFlowOptions): FoldImportFlow {
   const store = createStore<FoldImportFlowState>(() => IDLE);
   // Every refusal is a new state, set once: heard here rather than at each place that sets one.
@@ -354,10 +417,22 @@ export function createFoldImportFlow({
     void ask(import_.where.state, (engine) => engine.releaseImports([import_.handle])).catch(() => {});
   };
 
-  const targetOf = (where: FoldCursorReady, id: number): FoldImportTarget =>
-    where.empty ? { kind: 'empty', startSide: where.paper.startSide } : { kind: 'after', state: id };
+  /**
+   * Where an import after `where` lands, holding `held` when it lands on the
+   * flat sheet (see the module docs): after a step the model continues.
+   */
+  const targetOf = (where: FoldCursorReady, id: number, held?: FoldHeldOnPaper): FoldImportTarget => {
+    const holding = held && where.cursor === null ? { held } : {};
+    return where.empty
+      ? { kind: 'empty', startSide: where.paper.startSide, ...holding }
+      : { kind: 'after', state: id, ...holding };
+  };
 
-  /** Commit a landed step after `where`; the flow's state says how it went. */
+  /**
+   * Commit a landed step after `where`; the flow's state says how it went.
+   * Whether the step was committed (appended, or put in place of the step
+   * it updates).
+   */
   const commitLandedStep = async (
     request: FoldImportRequest,
     where: FoldCursorReady,
@@ -367,7 +442,7 @@ export function createFoldImportFlow({
     project?: FoldProjectCpImport,
     batch?: number,
     spatial?: FoldImportOpenedSpatial
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const landedAs: FoldImportLandedAs = landed.op.spatial
       ? { state: '3d', ...(spatial?.order === 'searched' && spatial.others ? { firstOfSeveral: true } : {}) }
       : { state: 'flat' };
@@ -375,23 +450,23 @@ export function createFoldImportFlow({
     if (over !== null) {
       // A sheet the document cannot keep: nothing lands.
       await ask(where.state, (engine) => engine.release([landed.state]));
-      if (mine !== ticket) return;
+      if (mine !== ticket) return false;
       store.setState(local(request, 'sheet_sides', over), true);
-      return;
+      return false;
     }
     if (project) {
       landed = { ...landed, op: { ...landed.op, origin: 'project_cp', source: project.link } };
       if (!project.current() || project.replace) {
         await ask(where.state, (engine) => engine.release([landed.state]));
-        if (mine !== ticket) return;
+        if (mine !== ticket) return false;
         if (!project.current() || !project.replace?.(landed)) {
           store.setState(local(request, 'changed'), true);
-          return;
+          return false;
         }
         letGo();
         store.setState({ phase: 'done', request, stepId: request.kind === 'project-cp' ? request.stepId! : '', origin: 'project_cp' }, true);
         onImported?.('project_cp', 'update', landedAs);
-        return;
+        return true;
       }
     }
     const state = { generation: where.state.generation, id: landed.state };
@@ -405,32 +480,32 @@ export function createFoldImportFlow({
       ...(where.empty && adopt ? { adopt } : {}),
       ...(batch === undefined ? {} : { batch }),
     });
-    if (mine !== ticket) return;
+    if (mine !== ticket) return false;
     switch (outcome.status) {
       case 'committed':
         letGo();
         store.setState({ phase: 'done', request, stepId: outcome.stepId, origin: landed.op.origin }, true);
         onImported?.(landed.op.origin, 'insert', landedAs);
-        return;
+        return true;
       case 'refused':
         store.setState({ phase: 'refused', request, refusal: { kind: 'engine', refused: outcome.refused } }, true);
-        return;
+        return false;
       case 'failed':
         store.setState({ phase: 'failed', request, error: outcome.error }, true);
-        return;
+        return false;
       case 'stale':
         store.setState(local(request, 'changed'), true);
-        return;
+        return false;
       case 'unavailable':
         store.setState(local(request, outcome.reason === 'read-only' ? 'read_only' : 'no_state'), true);
-        return;
+        return false;
     }
   };
 
   /**
    * Land the order `land` picks of the held import and commit it. A refusal
    * of the order the Layer order dialog chose says so (`via`): its words are
-   * its own, with nothing to search again.
+   * its own, with nothing to search again. Whether the step was committed.
    */
   const landAndCommit = async (
     request: FoldImportRequest,
@@ -438,24 +513,24 @@ export function createFoldImportFlow({
     land: (engine: FoldSessionWorker) => Promise<FoldEngineOutcome<FoldImportFingerprinted>>,
     mine: number,
     via?: 'layer_order'
-  ) => {
+  ): Promise<boolean> => {
     const picked = await ask(import_.where.state, land);
     if (mine !== ticket) {
       if (picked?.status === 'ok') {
         void ask(import_.where.state, (engine) => engine.release([picked.state])).catch(() => {});
       }
-      return;
+      return false;
     }
     if (!picked) {
       store.setState(local(request, 'no_state'), true);
-      return;
+      return false;
     }
     if (picked.status !== 'ok') {
       const refusal: FoldImportRefusal = { kind: 'engine', refused: picked, ...(via ? { via } : {}) };
       store.setState({ phase: 'refused', request, refusal }, true);
-      return;
+      return false;
     }
-    await commitLandedStep(
+    return commitLandedStep(
       request,
       import_.where,
       picked,
@@ -533,6 +608,15 @@ export function createFoldImportFlow({
       case 'applied': {
         store.setState({ phase: 'working', request }, true);
         const { digest, relations } = answer;
+        if (answer.held) {
+          // The pin moved the face held: the engine lands the import holding that face, turned
+          // as the dialog left it, in one call, so no turn goes first.
+          const { held, turnDeg } = answer;
+          const moved: FoldImportHeldMove = { spot: [held.spot.x, held.spot.y], turnDeg, startingFaceId: held.startingFaceId };
+          const pick = (engine: FoldSessionWorker) => engine.importPickLayerOrder(import_.handle, digest, relations, moved);
+          if (await landAndCommit(request, import_, pick, mine, 'layer_order')) onHeldFaceChanged?.(held.sideChanged);
+          return true;
+        }
         const pick = (engine: FoldSessionWorker) => engine.importPickLayerOrder(import_.handle, digest, relations);
         await landAndCommit(request, import_, turnedFirst(import_, answer.turnDeg, pick), mine, 'layer_order');
         return true;
@@ -608,12 +692,13 @@ export function createFoldImportFlow({
       }
 
       if (request.kind === 'edit-folded-figure') {
-        const scene = await editFoldedFigure();
+        const figure = await editFoldedFigure();
         if (mine !== ticket) return;
-        if (!scene) {
+        if (!figure) {
           store.setState(local(request, 'no_folded_figure'), true);
           return;
         }
+        const { scene } = figure;
         // Its faces are the import's: over the cap, refused here as the
         // engine would refuse it, before the figure crosses to the worker.
         const over = foldOverFaceCap(scene.faces.length);
@@ -622,7 +707,7 @@ export function createFoldImportFlow({
           return;
         }
         const landed = await ask(where.state, (engine, id) =>
-          engine.importEditFoldedFigure(scene, targetOf(where, id), limits)
+          engine.importEditFoldedFigure(scene, targetOf(where, id, figure.held), limits)
         );
         if (mine !== ticket) {
           if (landed?.status === 'ok') void ask(where.state, (engine) => engine.release([landed.state])).catch(() => {});
@@ -646,7 +731,7 @@ export function createFoldImportFlow({
         return;
       }
       const opened: FoldEngineOutcome<FoldImportOpened> | null = await ask(where.state, (engine, id) =>
-        engine.importCp(source, targetOf(where, id), limits)
+        engine.importCp(source, targetOf(where, id, project?.held), limits)
       );
       if (mine !== ticket || disposed) {
         if (opened?.status === 'ok') {

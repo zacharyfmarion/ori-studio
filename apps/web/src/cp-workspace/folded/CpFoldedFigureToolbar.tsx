@@ -22,13 +22,15 @@ import { foldedFigureActionIconNode } from './foldedFigureActionIcons';
 import { choiceMenuItems, styleMenuItems } from './foldedFigureMenuItems';
 import { foldedSolutionCursorVersion, subscribeFoldedSolutionCursor } from './foldedSolutionCursor';
 import { useFoldedFigureSpreadReachVersion } from './foldedFigureSpreadReach';
+import { useHeldFaceRow } from '../held/useHeldFaceRow';
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
 import { ToolbarSeparator } from '../../components/ui/Toolbar';
 
 /**
  * One verb as a button: its icon, named by its label, or — for a verb no
  * glyph says (Layer order…) — its word. While it cannot act, its tooltip says
- * why, when the catalog says (`ControlVerb.hint`).
+ * why, when the catalog says (`ControlVerb.hint`). A verb that turns
+ * something on and off (Hold still) is drawn pressed while it is on.
  */
 function CommandButton({ action }: { action: FoldedFigureCommand }) {
   const icon = foldedFigureActionIconNode(action.icon);
@@ -41,6 +43,8 @@ function CommandButton({ action }: { action: FoldedFigureCommand }) {
       aria-label={action.label}
       title={why ?? action.label}
       disabled={action.disabled}
+      isActive={action.pressed}
+      aria-pressed={action.pressed}
       onClick={action.run}
     >
       {icon}
@@ -151,7 +155,7 @@ function ToolbarMenu({
 }
 
 /**
- * Floating actions for the selected folded figure: flip, style, another
+ * Floating actions for the selected folded figure: flip, hold still, style, another
  * solution, layer order, refold (when stale), export, duplicate, and delete. Hovers above the
  * figure via {@link FloatingToolbar}, mirroring {@link CpImageInspector}.
  *
@@ -186,11 +190,20 @@ export function CpFoldedFigureToolbar({
   // A constrained figure's Another solution waits at its last solution, which
   // its solutions cursor learns without the figure changing.
   const cursorVersion = useSyncExternalStore(subscribeFoldedSolutionCursor, foldedSolutionCursorVersion);
+  // Hold still waits on the figure's sheet and is pressed while its pick is
+  // armed, both of which move without the figure changing.
+  const held = useHeldFaceRow(figure);
   const actions = useMemo(
-    () => buildFoldedFigureActions(figure, { ...deps, t }),
+    () =>
+      buildFoldedFigureActions(figure, {
+        ...deps,
+        t,
+        heldFace: () => held.row,
+        holdingStill: () => held.picking,
+      }),
     // The cursor's version is read by the catalog through `foldedSolutionPlace`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [figure, deps, t, cursorVersion]
+    [figure, deps, t, cursorVersion, held]
   );
 
   // A figure that draws nothing (still folding, errored, empty) has no box to

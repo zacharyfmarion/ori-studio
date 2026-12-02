@@ -629,6 +629,10 @@
       "timedOut": "Impossible de vérifier {{sentence}} à temps.",
       "undoTimedOut": "Impossible d’annuler à temps. Rien n’a été modifié."
     },
+    "hold": {
+      "pin": "Immobiliser une face",
+      "tip": "Choisissez la face qui reste en place"
+    },
     "keepTrying": "Continuer à essayer",
     "list": {
       "clearAll": "Tout effacer",

@@ -65,6 +65,9 @@ pub struct ImportedSpatial {
     summary: ImportSummary,
     /// After a 3D state, the re-base that brought its root to the table.
     rebase: Option<Pose>,
+    /// The sheet point whose face it holds still, when a held point chose
+    /// its root ([`super::ImportTarget::Holding`]).
+    held: Option<Point>,
 }
 
 /// Where a 3D import's order came from.
@@ -110,6 +113,7 @@ impl ImportedSpatial {
             parts,
             open,
             rebase,
+            held,
             ..
         } = read;
         if open.is_empty() {
@@ -147,6 +151,7 @@ impl ImportedSpatial {
             placement,
             summary,
             rebase,
+            held,
         })
     }
 
@@ -158,6 +163,15 @@ impl ImportedSpatial {
     /// (plan D5, D6), as [`super::ImportedPattern::rebase`].
     pub fn rebase(&self) -> Option<Pose> {
         self.rebase
+    }
+
+    /// The sheet point, in the sheet frame, whose face the import holds
+    /// still in place of the face under the sheet's witness, as
+    /// [`super::ImportedPattern::held`]: what its step keeps (`cp-jump`'s
+    /// `heldAt`), so that its replays hold that face too. None when no held
+    /// point chose the root.
+    pub fn held(&self) -> Option<Point> {
+        self.held
     }
 
     pub fn sheet(&self) -> &Sheet {

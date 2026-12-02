@@ -42,6 +42,7 @@ import type { BpHistorySnapshot } from '../types';
 import type { OristudioCpFoldedFigureEntry } from '../../../engine/oristudioCpTypes';
 import type { CanvasAnnotation } from '../../../cp-workspace/annotations/annotation';
 import type { InlineSimulation } from '../../../cp-workspace/inlineSimulation/inlineSimulation';
+import type { HeldSpotEntry } from '../../../cp-workspace/held/heldSpots';
 import { markGeneratedCpLineageStale } from '../../../lib/oristudioCpLineage';
 import {
   releaseFoldedFigureHandles,
@@ -76,6 +77,7 @@ function cpHistoryEntry(
   foldedFigures: OristudioCpFoldedFigureEntry[],
   activeFoldedFigureId: string | null,
   inlineSimulations: InlineSimulation[],
+  heldSpots: readonly HeldSpotEntry[],
   label = 'Edit'
 ): OristudioCpHistoryEntry {
   return {
@@ -88,6 +90,7 @@ function cpHistoryEntry(
     foldedFigures: foldedFiguresAtRest(foldedFigures),
     activeFoldedFigureId: foldedSelectionAtRest(activeFoldedFigureId, foldedFigures),
     inlineSimulations,
+    heldSpots,
     overlayOnly: content.kind === 'overlay',
     label,
     timestamp: new Date().toISOString(),
@@ -122,6 +125,17 @@ function restoredFoldedFigureState(entry: OristudioCpHistoryEntry) {
 function restoredInlineSimulationState(entry: OristudioCpHistoryEntry) {
   if (!entry.inlineSimulations) return {};
   return { oristudioCpInlineSimulations: entry.inlineSimulations };
+}
+
+/**
+ * The sheets' held spots a history entry restores, with the figures held
+ * from them (a pick is one entry). Same rule as
+ * {@link restoredFoldedFigureState}: an entry written before spots joined
+ * the stack has none, and leaves the live list alone.
+ */
+function restoredHeldSpotState(entry: OristudioCpHistoryEntry) {
+  if (!entry.heldSpots) return {};
+  return { oristudioCpHeldSpots: entry.heldSpots };
 }
 
 /**
@@ -385,6 +399,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
       const currentFoldedFigures = get().oristudioCpFoldedFigures;
       const currentActiveFoldedId = get().oristudioCpActiveFoldedFigureId;
       const currentInlineSimulations = get().oristudioCpInlineSimulations;
+      const currentHeldSpots = get().oristudioCpHeldSpots;
       set({
       oristudioCpHistoryBusy: true, error: null, oristudioCpError: null });
       try {
@@ -400,6 +415,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
             ),
             ...restoredFoldedFigureState(previous),
             ...restoredInlineSimulationState(previous),
+            ...restoredHeldSpotState(previous),
             oristudioCpHistoryPast: past.slice(0, -1),
             oristudioCpHistoryFuture: [
               swappedCpHistoryEntry(
@@ -410,6 +426,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
                 currentFoldedFigures,
                 currentActiveFoldedId,
                 currentInlineSimulations,
+                currentHeldSpots,
                 previous.label
               ),
               ...get().oristudioCpHistoryFuture,
@@ -448,6 +465,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
           ),
           ...restoredFoldedFigureState(previous),
           ...restoredInlineSimulationState(previous),
+          ...restoredHeldSpotState(previous),
           oristudioCpHistoryPast: past.slice(0, -1),
           oristudioCpHistoryFuture: [
             swappedCpHistoryEntry(
@@ -458,6 +476,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
               currentFoldedFigures,
               currentActiveFoldedId,
               currentInlineSimulations,
+              currentHeldSpots,
               previous.label
             ),
             ...get().oristudioCpHistoryFuture,
@@ -575,6 +594,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
       const currentFoldedFigures = get().oristudioCpFoldedFigures;
       const currentActiveFoldedId = get().oristudioCpActiveFoldedFigureId;
       const currentInlineSimulations = get().oristudioCpInlineSimulations;
+      const currentHeldSpots = get().oristudioCpHeldSpots;
       set({
       oristudioCpHistoryBusy: true, error: null, oristudioCpError: null });
       try {
@@ -588,6 +608,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
             ),
             ...restoredFoldedFigureState(next),
             ...restoredInlineSimulationState(next),
+            ...restoredHeldSpotState(next),
             oristudioCpHistoryPast: [
               ...get().oristudioCpHistoryPast,
               swappedCpHistoryEntry(
@@ -598,6 +619,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
                 currentFoldedFigures,
                 currentActiveFoldedId,
                 currentInlineSimulations,
+                currentHeldSpots,
                 next.label
               ),
             ].slice(-MAX_HISTORY),
@@ -626,6 +648,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
           ),
           ...restoredFoldedFigureState(next),
           ...restoredInlineSimulationState(next),
+          ...restoredHeldSpotState(next),
           oristudioCpHistoryPast: [
             ...get().oristudioCpHistoryPast,
             swappedCpHistoryEntry(
@@ -636,6 +659,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
               currentFoldedFigures,
               currentActiveFoldedId,
               currentInlineSimulations,
+              currentHeldSpots,
               next.label
             ),
           ].slice(-MAX_HISTORY),

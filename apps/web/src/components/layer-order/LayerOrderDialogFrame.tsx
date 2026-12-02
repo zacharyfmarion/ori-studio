@@ -6,8 +6,9 @@ import type { FaceLetters } from '../../layer-order/engine/faceIndex';
 import type { LayerRefusal } from '../../layer-order/engine/layerOrderEngine';
 import { useLayerOrderLongOpen } from '../../layer-order/dialog/useLayerOrderLongOpen';
 import type { LayerOrderSessionStatus } from '../../layer-order/dialog/useLayerOrderSession';
+import type { LayerHoldControls } from '../../layer-order/model/layerOrderHold';
 import type { LayerPanesEvents } from '../../layer-order/panes/layerPaneInput';
-import type { LayerFaceMarks, LayerPanesStacks, LayerPanesView } from '../../layer-order/panes/layerPaneMarks';
+import type { LayerFaceMarks, LayerPaneHeld, LayerPanesStacks, LayerPanesView } from '../../layer-order/panes/layerPaneMarks';
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
 import { Button } from '../ui/Button';
 import { ModalFrame } from '../ui/ModalFrame';
@@ -52,6 +53,13 @@ export interface LayerOrderPanesProps extends LayerPanesEvents {
   readonly marks?: LayerFaceMarks;
   /** The order the folded figure draws, per side: a preview's while one shows; absent for the session's own. */
   readonly stacks?: LayerPanesStacks | null;
+  /**
+   * The Hold still pin on the crease pattern pane's bar, when the host offers
+   * it: pressed, and whether it can be. Shown only with `onHoldToggle`.
+   */
+  readonly hold?: LayerHoldControls | null;
+  /** The face the fold holds still, dotted on the crease pattern (D4). */
+  readonly held?: LayerPaneHeld | null;
 }
 
 export interface LayerOrderDialogFrameProps {
