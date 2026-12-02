@@ -224,12 +224,14 @@ export interface FoldFacePose {
   ring: number[];
   /** Its sheet, at z = 0, into Fold's model frame; its front looks along the rotation's third column. */
   pose: FoldRigidMotion;
-  /** The plane it lies in: an index into `planes`. */
+  /** The plane it lies in: an index into this state's `planes`, never compared with another state's. */
   plane: number;
   /**
    * Its sheet into that plane's 2D frame: a plane point `[x, y]` lies at
    * `origin + x·u + y·v`. Front up (determinant +1) where its front looks
-   * along the plane's up.
+   * along the plane's up. Off the table it is read in this state's frame for
+   * the plane, so it can change between two states in which the face did not
+   * move: compare `pose` instead.
    */
   in_plane: FoldIsometry;
 }
@@ -249,16 +251,29 @@ export type FoldMarkPose = Omit<FoldSceneCreaseMark, 'pieces'>;
 /**
  * A state's poses (`oristudio-fold/src/spatial/poses.rs`): what a comparison
  * of states reads (Repeat), for a flat state and a 3D state alike. Every face's
- * pose in Fold's model frame, its plane and its isometry there; Fold's frame
- * for each plane, the table's exactly the model frame's; the order as sides;
- * and every crease's signed angle. Unlike a 3D scene it is in Fold's own frame,
- * nothing in it is fitted, and it fails only for a handle the engine does not
- * hold (`unknown_state`).
+ * pose in Fold's model frame, its plane and its isometry there; each plane's
+ * frame; the order as sides; and every crease's signed angle. Unlike a 3D
+ * scene it is in Fold's model frame, nothing in it is fitted, the order needs
+ * no plane's up, and it fails only for a handle the engine does not hold
+ * (`unknown_state`).
  *
  * Faces are named by id, as the engine's reports name them; `faces` is in id
  * order. A flat state's poses are its isometries embedded, every entry copied,
  * in one plane, the table. A 3D state's root pose is exact and every other pose
  * is Edit's placement, to rounding.
+ *
+ * The planes hold for one state only. The table's frame is exactly the model
+ * frame's, and the table is found by that frame, never by its index. Any other
+ * plane is read in Edit's frame for it, chosen per state: its up is the placed
+ * normal of its lowest-indexed member face in Edit's numbering, its origin is
+ * that face's centroid, and its axes are Edit's tangent frame for that up. So
+ * between two states a face that did not move can find its plane in another
+ * frame, and its `in_plane` changes with it: the axes can turn about the same
+ * up even when no paper in that plane moved, and the origin move and the up
+ * flip when some of it did. Plane indices follow Edit's partition, the table's
+ * included. So two states are compared through `pose` and `sides` (and the
+ * creases), never through `plane`, `planes` or `in_plane`: those read one
+ * state's own planes, such as an analysis's line or an axiom root.
  */
 export interface FoldStatePoses {
   /** How many steps led here. */
@@ -269,7 +284,12 @@ export interface FoldStatePoses {
   sheet_points: Point[];
   /** Every face, in id order. */
   faces: FoldFacePose[];
-  /** Fold's frame of each plane, by index: a flat state's one plane is the table. */
+  /**
+   * Each plane's frame, by an index that holds for this state only: the
+   * table's exactly the model frame's (find it by that, never by its index),
+   * any other plane's Edit's frame for it in this state. A flat state's one
+   * plane is the table.
+   */
   planes: FoldPlaneFrame[];
   /**
    * Every pair of faces lying in one plane and overlapping, packed as

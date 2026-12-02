@@ -5,8 +5,9 @@
 //!
 //! - **Per face:** its id, its ring, its pose (its sheet, at z = 0, into the
 //!   model frame), its plane, and its isometry into that plane's 2D frame.
-//! - **Per plane:** Fold's own frame for it. The table's is exactly
-//!   [`PlaneFrame::TABLE`].
+//! - **Per plane:** its frame in the model frame. The table's is exactly
+//!   [`PlaneFrame::TABLE`]; any other plane's is Edit's frame for it, chosen
+//!   per state (see "What holds for one state only").
 //! - **The order as sides:** every pair of faces lying in one plane and
 //!   overlapping, with whether its `lo` lies on its `hi`'s front side
 //!   ([`SideOrder`]). A side belongs to the paper, so it needs no up.
@@ -22,13 +23,34 @@
 //! # Why not the scene
 //!
 //! A 3D state's scene is the 3D view's picture: Edit's render model in the
-//! kernel's frame, y down. Each plane's up there is Edit's choice, which can
-//! flip between two states of the same paper, and its plane indices reorder
-//! between states. A pose would have to be fitted from the drawing, and the
+//! kernel's frame, y down. A pose would have to be fitted from the drawing,
+//! the order read through each plane's up, which is Edit's choice, and the
 //! scene can fail (`SceneError`). A flat state's scene shows its faces only
 //! through the view. Here every number is one the state already holds, read
 //! in Fold's model frame: nothing is fitted, averaged or read back from the
-//! kernel's frame, and no cell is built, so the query cannot fail.
+//! kernel's frame, the order is sides, which need no up, and no cell is
+//! built, so the query cannot fail.
+//!
+//! # What holds for one state only
+//!
+//! Every plane but the table keeps the scene's choices; what this query
+//! removes is reading the order through them. Such a plane is read in Edit's
+//! frame for it, chosen per state (`oristudio-cp/src/folding3d/planes.rs`):
+//! its up is the placed normal of its lowest-indexed member face in Edit's
+//! numbering, its origin is that face's centroid, and its axes are Edit's
+//! tangent frame for that up in Edit's placement of the state. So between
+//! two states a face that did not move can find its plane in another frame,
+//! and its `in_plane` changes with it: the axes can turn about the same up
+//! even when no paper in that plane moved, and the origin move and the up
+//! flip when some of it did. Plane indices follow Edit's partition, numbered
+//! in the order of Edit's faces, so an index names a plane in one state only,
+//! the table's included: find the table by its frame, exactly
+//! [`PlaneFrame::TABLE`] ([`PlaneFrame::is_table`]), never by its index.
+//!
+//! So two states are compared through `pose` and `sides` (and the creases),
+//! never through `plane`, `planes` or `in_plane`: those read one state's own
+//! planes, such as an analysis's line or an axiom root in the plane it was
+//! made in.
 //!
 //! # How each kind of state fills it
 //!
@@ -36,7 +58,7 @@
 //! |---|---|---|
 //! | pose | [`Pose::embed`] of its isometry, every entry copied | Edit's placement, anchored at the root ([`SpatialState::poses`]) |
 //! | plane, in-plane | the table, plane 0; the isometry itself | its plane; Fold's walk there ([`PlaneView::isometry`]) |
-//! | planes | `[PlaneFrame::TABLE]` | each plane view's frame ([`PlaneView::frame`]) |
+//! | planes | `[PlaneFrame::TABLE]` | each plane view's frame ([`PlaneView::frame`]): the table's `TABLE`, any other Edit's for this state |
 //! | sides | [`SideOrder::from_above`] of its order, as a 3D fold of it reads it ([`SpatialParts::from_state`](super::SpatialParts::from_state)) | the stored order |
 //! | units | 0, or ±180° for a folded crease | [`signed_units`] with the state's open angles |
 //!
@@ -88,7 +110,10 @@ pub struct StatePoses {
     pub sheet_points: Vec<ScenePoint>,
     /// Every face, in id order.
     pub faces: Vec<FacePose>,
-    /// Fold's frame of each plane, by index: a flat state's one is the table.
+    /// Each plane's frame, by an index that holds for this state only: the
+    /// table's exactly [`PlaneFrame::TABLE`] (find it by that, never by its
+    /// index), any other plane's Edit's frame for it in this state (module
+    /// docs). A flat state's one plane is the table.
     pub planes: Vec<PlaneFrame>,
     /// Every pair of faces lying in one plane and overlapping, packed as
     /// `lo, hi, side`: the two faces' ids, `lo` the smaller, and 1 when `lo`
@@ -117,11 +142,14 @@ pub struct FacePose {
     /// Its sheet, at z = 0, into the model frame. Its front looks along the
     /// rotation's third column.
     pub pose: Pose,
-    /// The plane it lies in: an index into `planes`.
+    /// The plane it lies in: an index into this state's `planes`, never
+    /// compared with another state's.
     pub plane: usize,
     /// Its sheet into that plane's 2D frame: a plane point `[x, y]` lies at
     /// `origin + x·u + y·v`. Front up (determinant +1) where its front looks
-    /// along the plane's up.
+    /// along the plane's up. Off the table it is read in this state's frame
+    /// for the plane, so it can change between two states in which the face
+    /// did not move: compare `pose` instead.
     pub in_plane: Isometry,
 }
 
