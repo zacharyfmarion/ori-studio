@@ -757,6 +757,7 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - [x] `RepeatState`, the flat reader, and Repeat's functions over it; the 2D helpers that Diagram and Pleat import kept
 - [x] `scripts/repeat-before-after.mjs` with the `stepRelation` column, and the compare script
 - [x] Harness, main against branch: every row identical (fixtures and the external corpus)
+  - Integration (`claude/fold-3d-repeat-w1`, both branches merged) against `b5708a1cd`, main at the cut, each side with its own TypeScript and Fold wasm: 118,197 rows (114,995 Repeats, 3,202 relations), every one identical; the 16 that touch 3D are `repeat_placed` on both sides. The existing Repeat suites are unchanged, and the cargo and web checks pass on the merged tree.
 
 ### Wave 2
 - [ ] Reader chosen per range from the summaries; states cached per handle within a preparation
