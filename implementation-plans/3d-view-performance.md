@@ -275,9 +275,24 @@ what could change on screen and the proof that it does not.
   fixtures; the bench's 1,000 picks equal on both sides.
 
 **2. No 3D frame at an unchanged camera** (Wave 1)
-- Change: `setCamera` (`useFolded3dMeshRuntime.ts:271-285`) drops a request
-  equal to the last camera sent (view, width, height, principal) while no
-  settings or fills are pending.
+- Change: `setCamera` (`useFolded3dMeshRuntime.ts`) drops a request equal,
+  number for number (view, width, height, principal), to the camera of the
+  frame in flight or on screen, while no settings or fills are pending, on
+  the same mesh; a different camera waiting behind it is dropped with it.
+- A frame stops counting as on screen, so the same camera draws again, when
+  its reply fails or has no picture, when it is drawn smaller than the worker
+  draws that camera (the request's own size, or past the 2,048 px cap the
+  cap's fit: `fitRenderWithin` in `simulatorLimits.ts`), when a mesh loads,
+  and when the caller calls `invalidate()`. A caller whose canvas loses its
+  frame says so: the Fold pane when a flat preview clears its 3D canvas or
+  drops a frame, when its canvas has no 2D context, and when the browser
+  restores a lost 2D context (blank). A camera dropped as the equal of one in
+  flight is sent once after it if that frame does not count.
+- The rule this sets for later items: a frame is drawn only when the camera,
+  settings, fills or mesh change. Any other input a frame is drawn from
+  (items 13 and 16) must mark the runtime pending, as settings and fills do,
+  or call `invalidate()` and push the camera again; otherwise the previous
+  frame stays on screen at an unchanged camera.
 - Gain: hovering with no tool, 10 full frames a second → none (M baseline);
   the settle's extra frame goes, and with it up to one frame (62 ms today) of
   delay before the next real orbit frame. Hover frames that change fills still
@@ -292,7 +307,9 @@ what could change on screen and the proof that it does not.
 **3. One mesh load in flight** (Wave 1)
 - Change: the load effect (`useFolded3dMeshRuntime.ts:207-269`) keeps one
   load in flight and only the newest waiting, as the camera pump does
-  (`:153-205`).
+  (`:153-205`). The gate is each load's own: a load abandoned with its client
+  (StrictMode's remount in dev lets the worker go, and a call to a terminated
+  worker never answers) neither holds it shut nor opens it for another.
 - Gain: a slider drag no longer queues a load per frame in the worker (each
   ~45 ms of plans plus compiles, M Node). Latency, not frame rate; item 13
   fixes the rate.
@@ -439,6 +456,11 @@ picture shown; kept here as the record of what was weighed)
   (`foldReposedScene.ts:9-13`), the slider keeps the material, its order and
   every plan, and sends new vertex positions only; `useFoldPosedPreview`
   (`useFoldPosedPreview.ts:102-112`) stops making a new mesh per frame.
+- The runtime draws nothing at an unchanged camera unless the camera,
+  settings, fills or mesh changed (item 2). New positions are none of these,
+  so they mark the runtime pending (sent with the next message, as fills
+  are) or call `invalidate()` and push the camera again; otherwise the slider
+  leaves the old frame on screen while the camera holds still.
 - Gain: per slider frame, main thread 59 ms → ~1 ms (M: the re-pose is
   0.46 ms) and worker plans 45 ms → 0, so the slider runs at the orbit's rate
   (E: ~60 fps after Wave 2).
@@ -472,6 +494,9 @@ with zoom at the same call count)
   (`useFoldPlacedSpread.ts:34-50`); compile one program pair per worker
   (`meshRenderer.ts:1137-1138`); build the schedule once. First attribute the
   790–854 ms task after the first 3D frame with a trace.
+- The displacement updated in place changes the picture with the camera,
+  settings, fills and mesh unchanged, so, as in item 13, it marks the runtime
+  pending or calls `invalidate()` and pushes the camera again (item 2).
 - Gain: the cached switch 450 ms → ~250 ms (E: one load, compile and frame
   fewer). Risk: low to medium.
 
