@@ -111,6 +111,17 @@ vi.mock('./foldPlacedViews', async (importOriginal) => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/**
+ * The 3D layer's canvas as a browser gives it, with a 2D context that takes the frames painted on
+ * it. jsdom's has none, and a frame with no context to draw it on is not on screen (`paint`).
+ */
+function paperCanvas(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  const context = { clearRect: vi.fn(), drawImage: vi.fn() };
+  canvas.getContext = (() => context) as unknown as HTMLCanvasElement['getContext'];
+  return canvas;
+}
+
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
@@ -430,7 +441,7 @@ describe('useFoldPlacedPane', () => {
     const setCamera = vi.fn();
     const invalidate = vi.fn();
     act(() => pane().layer!.attach({ setCamera, invalidate }));
-    (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+    (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
     act(() => pane().layer!.onFrame(FRAME));
     const [v, width, height, principal] = setCamera.mock.calls.at(-1)!;
     const drawn = cameraUniforms(v, [0, 0, 0], 260, width, height, principal);
@@ -451,6 +462,31 @@ describe('useFoldPlacedPane', () => {
     rerender({ view: view('s1', '3d'), flat: null });
     expect(setCamera.mock.calls.length).toBeGreaterThan(asked);
     expect(setCamera.mock.calls.at(-1)).toEqual([v, width, height, principal]);
+  });
+
+  it('counts a frame with no 2D context to draw it on as not on screen: closed, the runtime told, nothing settled on it', () => {
+    const settled = vi.fn();
+    const { result } = render({ view: view('s1', '3d'), flat: null, onSettled: settled });
+    const pane = () => result.current!;
+    const setCamera = vi.fn();
+    const invalidate = vi.fn();
+    act(() => pane().layer!.attach({ setCamera, invalidate }));
+    const contextless = document.createElement('canvas');
+    contextless.getContext = (() => null) as unknown as HTMLCanvasElement['getContext'];
+    (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = contextless;
+    act(() => pane().layer!.onFrame(FRAME));
+    const [v, width, height, principal] = setCamera.mock.calls.at(-1)!;
+    const drawn = cameraUniforms(v, [0, 0, 0], 260, width, height, principal);
+    const frame = { width: 800, height: 600, close: vi.fn() } as unknown as ImageBitmap;
+    act(() => pane().layer!.paint(frame, drawn));
+    expect(frame.close).toHaveBeenCalledOnce();
+    expect(invalidate).toHaveBeenCalledOnce();
+    expect(settled).not.toHaveBeenCalled();
+    // The same frame on a canvas that takes it is on screen, and settles.
+    (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
+    act(() => pane().layer!.paint({ width: 800, height: 600, close: vi.fn() } as unknown as ImageBitmap, drawn));
+    expect(invalidate).toHaveBeenCalledOnce();
+    expect(settled).toHaveBeenCalledOnce();
   });
 
   describe('the orbit mode (D9), the views and the analytics', () => {
@@ -672,7 +708,7 @@ describe('useFoldPlacedPane', () => {
         })
       );
       // The frame the worker draws: the camera last asked for, or an older one still on its way.
-      (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+      (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
       const drawnAt = (k: number) => {
         const { view: v, width, height, principal } = asked.at(k)!;
         return cameraUniforms(v, [0, 0, 0], 260, width, height, principal);
@@ -737,7 +773,7 @@ describe('useFoldPlacedPane', () => {
           invalidate: () => undefined,
         })
       );
-      (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+      (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
       act(() => pane().layer!.onFrame(FRAME));
       const { view: v, width, height, principal } = asked.at(-1)!;
       const bitmap = { width: 800, height: 600, close: () => undefined } as unknown as ImageBitmap;
@@ -1117,12 +1153,11 @@ describe('useFoldPlacedPane', () => {
       // The worker's frame at the camera last asked for.
       const paintAsked = () => {
         const layer = result.current!.layer!;
-        (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+        (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
         const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
         const camera = drawnCamera({ view: orbitView, center: spreadMesh.center, radius: spreadMesh.radius, width, height, principal }, width, height);
         act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
       };
-      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
       paintAsked();
       expect(result.current!.layer!.mesh).toBe(spreadMesh);
       const posed = Float32Array.from(spreadMesh.positions, (v, i) => v + 1.2 * spreadMesh.displacement![i]!);
@@ -1134,7 +1169,6 @@ describe('useFoldPlacedPane', () => {
       paintAsked();
       expect(settled.mock.calls.length).toBe(before + 1);
       expect(result.current!.settled!.mesh).toBe(spreadMesh);
-      context.mockRestore();
     });
 
     it('lays the picks’ face fills over the spread mesh too: the state’s own faces, vertex for vertex', () => {
@@ -1154,14 +1188,12 @@ describe('useFoldPlacedPane', () => {
       act(() => result.current!.layer!.onFrame(frameAt(400, 300)));
       const layer = result.current!.layer!;
       expect(layer.mesh).toBe(solve.mesh);
-      (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
-      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+      (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
       const camera = drawnCamera({ view: orbitView, center: layer.mesh.center, radius: layer.mesh.radius, width, height, principal }, width, height);
       act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
       expect(result.current!.settled).not.toBeNull();
       expect(result.current!.layer!.fills).toBe(fills);
-      context.mockRestore();
     });
 
     it('lays the picks’ face fills over the skins fallback once its frame settles, as over the material mesh', () => {
@@ -1175,8 +1207,7 @@ describe('useFoldPlacedPane', () => {
       expect(layer.mesh).toBe(state.skins);
       // No fills over a picture the picks cannot read yet.
       expect(layer.fills).toBeNull();
-      (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
-      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+      (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
       const camera = drawnCamera({ view: orbitView, center: layer.mesh.center, radius: layer.mesh.radius, width, height, principal }, width, height);
       act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
@@ -1184,7 +1215,6 @@ describe('useFoldPlacedPane', () => {
       // The runtime tints the skins by these faces (`skinsFaceFills.ts`), which the skins mesh's runs name.
       expect(result.current!.layer!.fills).toBe(fills);
       expect([...state.skins.faceRuns!.face]).toContain(1);
-      context.mockRestore();
     });
 
     it('says a 3D state the skins fallback draws cannot spread, and asks for no solve', () => {
@@ -1260,12 +1290,11 @@ describe('useFoldPlacedPane', () => {
       // The worker's frame at the camera last asked for.
       const paintAsked = () => {
         const layer = result.current!.layer!;
-        (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+        (layer.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = paperCanvas();
         const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
         act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, cameraUniforms(orbitView, [0, 0, 0], 260, width, height, principal)));
         return orbitView as OrbitView;
       };
-      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
       paintAsked();
       expect(settled).toHaveBeenCalledTimes(1);
       window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
@@ -1282,7 +1311,6 @@ describe('useFoldPlacedPane', () => {
       expect(result.current!.turning).toBe(false);
       expect(settled).toHaveBeenCalledTimes(2);
       expect(result.current!.settled!.camera.rotation).toEqual(cameraUniforms(end, [0, 0, 0], 260, 800, 600).rotation);
-      context.mockRestore();
     });
 
     it('faces the paper as it is drawn, spread included: a point only the spread paper covers', async () => {
@@ -1341,7 +1369,6 @@ describe('useFoldPlacedPane', () => {
       const state = realState('hinge_90', 'skins');
       setFoldOrbit('fold-test', { yaw: 0.6, pitch: -0.5, roll: 0 });
       const { result } = render({ view: state.view, flat: null });
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
       const layer = result.current!.layer!;
       const frame = frameAt(400, 300);
       const setCamera = vi.fn();
@@ -1350,7 +1377,7 @@ describe('useFoldPlacedPane', () => {
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
       const camera = drawnCamera({ view: orbitView, center: state.skins.center, radius: state.skins.radius, width, height, principal }, width, height);
       // The frame on screen: the GPU's bitmap and the camera it drew with.
-      (layer.canvasRef as { current: HTMLCanvasElement | null }).current = document.createElement('canvas');
+      (layer.canvasRef as { current: HTMLCanvasElement | null }).current = paperCanvas();
       act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
       // The pane's canvas, 400 × 300 CSS px over the 800 × 600 device px frame, and a pointer over paper on it.
       const surface = document.createElement('canvas');
@@ -1386,7 +1413,6 @@ describe('useFoldPlacedPane', () => {
       // From the standing face's own side, where the table half does not hide it: it hangs below the table's edge.
       setFoldOrbit('fold-test', { yaw: -2.3, pitch: -0.6, roll: 0 });
       const { result } = render({ view: state.view, flat: null });
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
       const layer = result.current!.layer!;
       const frame = frameAt(400, 300);
       const setCamera = vi.fn();
@@ -1394,7 +1420,7 @@ describe('useFoldPlacedPane', () => {
       act(() => layer.onFrame(frame));
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
       const camera = drawnCamera({ view: orbitView, center: state.skins.center, radius: state.skins.radius, width, height, principal }, width, height);
-      (layer.canvasRef as { current: HTMLCanvasElement | null }).current = document.createElement('canvas');
+      (layer.canvasRef as { current: HTMLCanvasElement | null }).current = paperCanvas();
       act(() => layer.paint({ width, height, close: () => undefined } as unknown as ImageBitmap, camera));
       const surface = document.createElement('canvas');
       surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300, x: 0, y: 0, toJSON: () => ({}) });
