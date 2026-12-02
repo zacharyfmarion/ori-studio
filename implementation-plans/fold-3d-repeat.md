@@ -760,6 +760,7 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
   - Integration (`claude/fold-3d-repeat-w1`, both branches merged) against `b5708a1cd`, main at the cut, each side with its own TypeScript and Fold wasm: 118,197 rows (114,995 Repeats, 3,202 relations), every one identical; the 16 that touch 3D are `repeat_placed` on both sides. The existing Repeat suites are unchanged, and the cargo and web checks pass on the merged tree.
 
 ### Wave 2
+- [x] main merged in before Wave 2 (#671, #723 Hold still); harness against main d4c8970df: every row identical (118,197 rows: 114,995 Repeats, 3,202 relations)
 - [ ] Reader chosen per range from the summaries; states cached per handle within a preparation
 - [ ] 3D symmetry test and its classification (R5's same, behind and tilted, in place of `mirrorSide`'s `repeat_placed` fence on a frame off the table); the worker offers axes on 3D states
 - [ ] Sides on ranges touching 3D (in place of `seenOrder`'s fence); the shadow count on flat ranges
