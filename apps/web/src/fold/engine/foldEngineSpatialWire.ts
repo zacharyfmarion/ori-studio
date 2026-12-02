@@ -7,7 +7,8 @@
  * A held state is flat or 3D. A 3D state's summary says so (`spatial`, with
  * its open creases), its scene carries a `spatial` block in place of every
  * flat field ({@link FoldSpatialScene}), and a 3D fold's step reports what it
- * turned ({@link FoldSpatialFoldReport}). What needs flat paper refuses a 3D
+ * turned ({@link FoldSpatialFoldReport}). Any state's poses read it in Fold's
+ * own frame, flat or 3D ({@link FoldStatePoses}). What needs flat paper refuses a 3D
  * parent as `placed_parent`, a refusal or, for a query answering a plain
  * value, a thrown `{ code: 'placed_parent' }`.
  *
@@ -15,9 +16,10 @@
  */
 
 import type { OristudioCpFolded3dAuxLines, OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
+import type { Point } from '../../lib/geometry';
 import type { FoldPaperSide } from '../document/foldSequenceDocument';
 // Types only: `foldEngineWire.ts` imports this module's lists, so nothing here runs from it.
-import type { FoldReport } from './foldEngineWire';
+import type { FoldIsometry, FoldReport, FoldSceneCrease, FoldSceneCreaseMark, FoldView } from './foldEngineWire';
 
 /**
  * A 3D state's and a 3D fold's own refusals, in `SpatialRefusal::code`'s
@@ -209,4 +211,77 @@ export interface FoldRigidMotion {
 export interface FoldCreaseTarget {
   kind: 'valley' | 'mountain';
   angle: number;
+}
+
+/** One face's place in a state's poses ({@link FoldStatePoses}). */
+export interface FoldFacePose {
+  id: number;
+  /** Its vertices, counter-clockwise on the sheet: indices into `sheet_points`. */
+  ring: number[];
+  /** Its sheet, at z = 0, into Fold's model frame; its front looks along the rotation's third column. */
+  pose: FoldRigidMotion;
+  /** The plane it lies in: an index into `planes`. */
+  plane: number;
+  /**
+   * Its sheet into that plane's 2D frame: a plane point `[x, y]` lies at
+   * `origin + x·u + y·v`. Front up (determinant +1) where its front looks
+   * along the plane's up.
+   */
+  in_plane: FoldIsometry;
+}
+
+/** A crease in a state's poses: the scene's crease, with its angle. */
+export interface FoldCreasePose extends FoldSceneCrease {
+  /**
+   * Its signed angle in 1e-7° units, valley positive: ±1,800,000,000 folded
+   * flat, the open angle when it stands open, 0 unfolded; null for the border.
+   */
+  units: number | null;
+}
+
+/** A crease mark in a state's poses: the scene's, without the flat picture's pieces. */
+export type FoldMarkPose = Omit<FoldSceneCreaseMark, 'pieces'>;
+
+/**
+ * A state's poses (`oristudio-fold/src/spatial/poses.rs`): what a comparison
+ * of states reads (Repeat), for a flat state and a 3D state alike. Every face's
+ * pose in Fold's model frame, its plane and its isometry there; Fold's frame
+ * for each plane, the table's exactly the model frame's; the order as sides;
+ * and every crease's signed angle. Unlike a 3D scene it is in Fold's own frame,
+ * nothing in it is fitted, and it fails only for a handle the engine does not
+ * hold (`unknown_state`).
+ *
+ * Faces are named by id, as the engine's reports name them; `faces` is in id
+ * order. A flat state's poses are its isometries embedded, every entry copied,
+ * in one plane, the table. A 3D state's root pose is exact and every other pose
+ * is Edit's placement, to rounding.
+ */
+export interface FoldStatePoses {
+  /** How many steps led here. */
+  step: number;
+  /** The sheet's outline, counter-clockwise, in sheet coordinates. */
+  outline: [number, number][];
+  /** Sheet coordinates of every crease-pattern vertex, by vertex id. */
+  sheet_points: Point[];
+  /** Every face, in id order. */
+  faces: FoldFacePose[];
+  /** Fold's frame of each plane, by index: a flat state's one plane is the table. */
+  planes: FoldPlaneFrame[];
+  /**
+   * Every pair of faces lying in one plane and overlapping, packed as
+   * `lo, hi, side`: the two faces' ids, `lo` the smaller, and 1 when `lo` lies
+   * on `hi`'s front side, else 0. A side belongs to the paper, so it reads the
+   * same whichever way a plane's up points.
+   */
+  sides: number[];
+  /** Every crease, in edge id order. */
+  creases: FoldCreasePose[];
+  /** The crease marks, in the state's order. */
+  marks: FoldMarkPose[];
+  /** The id of the face every fold keeps still, whose pose the others are placed from. */
+  root: number;
+  /** The home camera. */
+  view: FoldView;
+  /** Model frame to display, as the scene's `view_transform`. */
+  view_transform: FoldIsometry;
 }
