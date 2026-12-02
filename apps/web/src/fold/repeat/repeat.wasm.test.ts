@@ -757,8 +757,9 @@ describe('sequential Repeat through the public engine', () => {
     });
     expect(prepared).toEqual({ status: 'blocked', step: 0, code: 'repeat_placed' });
     expect(e.live()).toBe(count);
+    // Its words of its own are gone with the gates (fold-3d-repeat R1): the plain ones, until it goes too.
     expect(repeatFailure(i18n.t.bind(i18n), { code: 'repeat_placed' }, { otherAxis: true, laterStart: true })).toBe(
-      'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.'
+      'The mirrored operation cannot be folded. No steps were added. Try another axis, or start the range after this operation.'
     );
   });
 
@@ -820,10 +821,10 @@ describe('sequential Repeat through the public engine', () => {
       refusal: { code: 'repeat_failed', reason: 'repeat_placed', step: 0 },
     });
     expect(e.live()).toBe(live);
-    // Said in Repeat's words for it, wherever a broken step's notice is.
+    // Said as any saved repeat that no longer matches, wherever a broken step's notice is: D6's words are gone (fold-3d-repeat R1).
     if (from.status !== 'refused') return;
     expect(foldRefusalWords(i18n.t.bind(i18n), from.refusal, { kind: 'valley' }).text).toBe(
-      'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.'
+      'The saved repeat no longer matches this state. Update it from its source steps.'
     );
   });
 });

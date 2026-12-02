@@ -275,16 +275,22 @@ describe('the rail on a 3D state (fold-3d-folds D6)', () => {
     'unsink',
     'adjust-order',
     'collapse',
-    'repeat',
   ];
-  const working = ['valley', 'mountain', 'precrease', 'divide-line', 'rotate', 'unfold-to'];
+  // Repeat among them since it mirrors a range wherever Valley and Mountain fold (fold-3d-repeat R1).
+  const working = ['valley', 'mountain', 'precrease', 'divide-line', 'rotate', 'unfold-to', 'repeat'];
 
-  it('greys out the compound tools, Adjust order, Collapse and Repeat, saying why, and keeps the rest', () => {
+  it('greys out the compound tools, Adjust order and Collapse, saying why, and keeps the rest, Repeat among them', () => {
     const groups = foldRailGroups(t, view({ placed: true }), verbs());
     for (const id of flatOnly) {
       expect(item(groups, id)).toMatchObject({ available: false, reason: needsFlat });
     }
     for (const id of working) expect(item(groups, id)).toMatchObject({ available: true, reason: null });
+    // Repeat says what it does, and is taken in hand there.
+    const calls = verbs();
+    const repeat = item(foldRailGroups(t, view({ placed: true }), calls), 'repeat');
+    expect(foldRailTooltip(repeat, undefined)).not.toContain(needsFlat);
+    repeat.select();
+    expect(calls.selectTool).toHaveBeenCalledExactlyOnceWith('repeat');
     // Turn over and every line mode work there too.
     expect(item(groups, 'turn-over')).toMatchObject({ available: true, reason: null });
     for (const id of ['axiom-1', 'axiom-7', 'free', 'crease']) expect(item(groups, id).available).toBe(true);

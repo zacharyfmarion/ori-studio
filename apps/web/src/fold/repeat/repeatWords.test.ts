@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import type { FoldRefusalBody } from '../engine/foldEngineWire';
 import { foldRefusalNotice } from '../tools/refusalNotice';
-import { repeatAxisName, repeatFailure, type RepeatRemedies } from './repeatWords';
+import { repeatAxisName, repeatAxisRefusal, repeatFailure, type RepeatRemedies } from './repeatWords';
 
 const t = i18n.t.bind(i18n);
 
@@ -41,6 +41,22 @@ describe("Repeat's refusal words", () => {
       repeatFailure(t, { code: 'witness_not_in_face', refusal: { code: 'witness_not_in_face' } as FoldRefusalBody }, BOTH)
     ).toBe(
       'The spot the mirrored fold picks is not inside a layer on the moving side. Try another axis, or start the range after this operation.'
+    );
+  });
+
+  it("says a mirror that needs flat paper about the mirror, without the tool's advice to lay the model flat (fold-3d-repeat R12)", () => {
+    // A compound fold, an Unfold or a chosen-layers precrease mirrored onto paper that stands up out of flat.
+    const refusal = { code: 'placed_parent', op: 'inside-reverse' } as FoldRefusalBody;
+    const tool = toolWindow(refusal);
+    expect(tool).toMatchObject({ title: 'Needs flat paper', text: 'Fold or unfold every flap until the model lies flat.' });
+    const words = repeatFailure(t, { code: 'placed_parent', refusal, op: 'inside-reverse' }, BOTH);
+    expect(words).toBe(
+      'The mirrored operation needs flat paper, and the paper it would fold stands up out of flat. Try another axis, or start the range after this operation.'
+    );
+    expect(words).not.toContain(tool.text);
+    // Under an axis offered disabled: the reason alone, at the operation the repeat stops at.
+    expect(repeatAxisRefusal(t, { code: 'placed_parent', refusal, op: 'inside-reverse' }, 0)).toBe(
+      'Stops at operation 1: The mirrored operation needs flat paper, and the paper it would fold stands up out of flat.'
     );
   });
 

@@ -99,8 +99,8 @@ function refusalKindOf(op: FoldOpKind | undefined): Pick<FoldRefusalContext, 'ki
  * the tool in hand — pick again, swap the moving side, draw the line again —
  * which a repeat has no control for, so Repeat says their reason in a
  * headline (the window's title) or, for the refusals of a plain fold's own
- * picks and line, in a sentence of its own about the mirrored fold
- * (`mirrorReason`).
+ * picks and line and of a mirror that needs flat paper, in a sentence of its
+ * own about the mirrored fold (`mirrorReason`).
  */
 const REASON_ONLY: ReadonlySet<FoldRefusalCode> = new Set<FoldRefusalCode>([
   'near_miss',
@@ -115,10 +115,20 @@ const REASON_ONLY: ReadonlySet<FoldRefusalCode> = new Set<FoldRefusalCode>([
 /**
  * A mirrored fold's refusal of its own picks and line, said of the mirror:
  * the tool's words speak of a spot, a line or references the user picked,
- * and in a repeat the user picked none of them. Null for the rest.
+ * and in a repeat the user picked none of them. So is a mirror that needs
+ * flat paper where the paper it would fold stands up out of flat
+ * (`placed_parent`: a compound fold, an Unfold or Refold, or a chosen-layers
+ * precrease, `implementation-plans/fold-3d-repeat.md`, R12): the tool's
+ * headline, "Needs flat paper", says nothing of the mirror, and its advice
+ * to lay the model flat is no remedy a repeat offers. Null for the rest.
  */
 function mirrorReason(t: TFunction, code: FoldRefusalCode): string | null {
   switch (code) {
+    case 'placed_parent':
+      return t(
+        'panels:fold.repeat.mirror.placedParent',
+        'The mirrored operation needs flat paper, and the paper it would fold stands up out of flat.',
+      );
     case 'witness_not_in_face':
     case 'seed_not_on_moving_side':
       return t(
@@ -248,11 +258,6 @@ export function repeatFailure(t: TFunction, stop: RepeatStop, remedies: RepeatRe
       return t(
         'panels:fold.repeat.unsupported',
         'This range includes a Collapse or another Repeat that cannot yet be mirrored. Choose a range of fold operations.',
-      );
-    case 'repeat_placed':
-      return t(
-        'panels:fold.repeat.placed',
-        'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.',
       );
     case 'repeat_limit':
     case 'repeat_order_limit':

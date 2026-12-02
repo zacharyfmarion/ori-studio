@@ -771,8 +771,8 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - [ ] Mirrored ops: `on` face-aware; letter kept; only the predicted way for ops with `on`; gained `on` and letter; the on-axis end angle; the `up` retry; roots through plane frames; the view-axis rule; refusals before folding
 - [ ] Own-mirror steps left out; `repeat_nothing`
 - [ ] Execution: `repeat_placed` gone; the composed re-base reported
-- [ ] Rail, Fold menu, range and window gates lifted; `context.placed` and `foldPathPlaced` deleted once unused
-- [ ] Words: four keys removed, the `placed_parent` reason added, 8 locales, `i18n:check`
+- [x] Rail, Fold menu, range and window gates lifted; `context.placed` and `foldPathPlaced` deleted once unused
+- [x] Words: four keys removed, the `placed_parent` reason added, 8 locales, `i18n:check`
 - [ ] T1–T13 and X1–X6
 - [ ] Harness: flat rows identical, ready 3D recipes replay; replay check unchanged
 - [ ] Browser: T1 and T2 through the window's axis list

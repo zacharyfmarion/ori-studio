@@ -2050,6 +2050,7 @@
         "nothingStays": "Every layer is on the moving side of the mirrored line, so nothing would stay put.",
         "offPaper": "A point or edge the mirrored line is located from does not lie on the paper as it is folded now.",
         "pickAgain": "The spot the mirrored fold picks is not inside a layer on the moving side.",
+        "placedParent": "The mirrored operation needs flat paper, and the paper it would fold stands up out of flat.",
         "pointsTooClose": "The mirrored line’s two points land in the same place on the folded paper, so they make no line.",
         "wrongCrease": "The mirrored line does not run along a folded edge to unfold, or a flat crease to refold."
       },
@@ -2059,10 +2060,6 @@
       "nothing": "Every operation in the range is its own mirror across this axis, so repeating it changes nothing. Choose another axis or range.",
       "open": "Repeat…",
       "orderConflict": "The original layer relationships cannot be preserved on the other side.",
-      "placed": "This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.",
-      "placedNone": "Repeat works on flat steps for now, and no range here lies flat from its first step to the step on screen.",
-      "placedParent": "Folds from a step where the paper stands up out of flat.",
-      "placedStep": "The paper stands up out of flat here. Repeat works on flat steps for now.",
       "pleatBehind": "Seen from the other side, this pleat’s mountain and valley trade places, which a pleat step cannot record. Turn the model over and make the pleat there.",
       "preparing": "Preparing repeated folds…",
       "previewShown": "The canvas shows the repeated folds and the creases they add.",

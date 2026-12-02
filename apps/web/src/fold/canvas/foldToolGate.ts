@@ -65,9 +65,11 @@ export function selectFoldTool(
 /**
  * The tool to put in hand in place of the one there, once a 3D state has
  * landed on screen (`placed`), or null to keep it (D6): a tool that needs
- * flat paper goes down. A tool held for one step (Repeat, Adjust order,
+ * flat paper goes down. A tool held for one step that needs it (Adjust order,
  * Collapse) gives back the tool it was taken up from, as Escape would, when
- * that one works on a 3D state; any other tool gives way to Valley.
+ * that one works on a 3D state; any other tool gives way to Valley. Rotate
+ * and the sequence tools, Unfold to step and Repeat, work on a 3D state and
+ * stay in hand (`implementation-plans/fold-3d-repeat.md`, R1).
  */
 export function foldPlacedToolDrop(state: Pick<FoldToolState, 'tool' | 'resume'>, placed: boolean): FoldToolId | null {
   if (!placed || worksOnPlacedState(state.tool)) return null;
