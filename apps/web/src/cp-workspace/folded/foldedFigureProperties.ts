@@ -16,6 +16,7 @@ import type {
 } from '../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES, policyApplies } from '../../lib/paper/paperStyleResolve';
 import type {
+  ActionField,
   ControlVerb,
   FieldNote,
   LiveValue,
@@ -26,14 +27,16 @@ import type {
   PropertySupport,
   StepperField,
 } from '../../lib/propertyDescriptors';
-import { clampSimulatorZoom, SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../../lib/simulatorOrbit';
+import type { HeldFaceRow } from '../held/heldFaceRow';
+import { clampSimulatorZoom, SIMULATOR_MAX_ZOOM, SIMULATOR_MIN_ZOOM } from '../../paper3d/orbit/simulatorOrbit';
 import { degreesToRadians, radiansToDegrees, wrapDegrees } from '../../lib/angleUnits';
 import type { TargetOf } from '../canvasObjects/canvasObjectKinds';
-import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from './folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import {
   anotherSolutionCommand,
   foldedDisplayStyleChoiceLabel,
   foldedFigureHeaderCommands,
+  holdStillCommand,
   isFoldedFigureReady,
   layerOrderCommand,
   previousSolutionCommand,
@@ -114,6 +117,18 @@ export interface FoldedFigurePropertyDeps extends FoldedFigureSpreadFieldDeps {
   reviewLayerOrder(figure: OristudioCpFoldedFigureEntry): void;
   /** Beside Review… on constraints a reload found detached: let them go, as one entry. */
   dismissDetachedLayerOrder(figure: OristudioCpFoldedFigureEntry): void;
+  /**
+   * The Held face row's Pick: arm the pick on the crease pattern, or turn it
+   * off while it is armed, as the toolbar's Hold still (`holdStillCommand`).
+   * Omitted, with the three below, leaves the row out.
+   */
+  holdStill?(figure: OristudioCpFoldedFigureEntry): void;
+  /** What the row says of the figure (`useHeldFaceRow`); null leaves it out. */
+  heldFace?(figure: OristudioCpFoldedFigureEntry): HeldFaceRow | null;
+  /** Whether the pick is armed for the figure: Pick is drawn pressed. */
+  holdingStill?(figure: OristudioCpFoldedFigureEntry): boolean;
+  /** The row's reset: hold the middle of the paper again, as one entry. */
+  releaseHeldFace?(figure: OristudioCpFoldedFigureEntry): void;
 }
 
 /**
@@ -121,7 +136,8 @@ export interface FoldedFigurePropertyDeps extends FoldedFigureSpreadFieldDeps {
  * (the approved Properties board, A4): the figure's verbs in the header
  * (Export…, Duplicate, Delete — the toolbar's last group, from the catalog),
  * Render as over a control across the pane, then Pose (a flat figure's
- * Rotation, its Side, and its Layer order: ‹ where it stands ›), Spread (its
+ * Rotation, its Side, its Held face — which face stays put, with Pick — and
+ * its Layer order: ‹ where it stands ›), Spread (its
  * layers spread apart, `foldedFigureSpreadFields.ts`), Camera on a 3D figure,
  * Appearance (what the kernel or the canvas draws) and Placement
  * (where it sits on the paper; a 3D figure's Rotation stays here, since its
@@ -152,7 +168,9 @@ export interface FoldedFigurePropertyDeps extends FoldedFigureSpreadFieldDeps {
  *
  * Never wired: `model.scale` / `model.rotation` (Oriedita's own display
  * transform; the placement is ours and the canvas handles drive it),
- * `transparent_transparency`, the title, the starting face. Not here because
+ * `transparent_transparency`, the title. The starting face is the Held face
+ * row's, as a spot on the sheet rather than a face number
+ * (`implementation-plans/hold-still-face.md`, D9). Not here because
  * they are verbs the toolbar keeps: flip / other side, reset view as a whole,
  * set upright, refold.
  */
@@ -358,6 +376,7 @@ export function buildFoldedFigureProperties(
       ),
   };
 
+  const heldFace = spatial ? null : heldFaceField(figure, deps);
   const sections: PropertySection[] = [
     // Untitled, so the sheet's plain body: Render as heads the pane, over
     // everything it changes, as Show as heads the Step pane.
@@ -366,9 +385,12 @@ export function buildFoldedFigureProperties(
       id: 'pose',
       title: t('panels:cpProperties.folded.pose', 'Pose'),
       spaced: true,
-      // A flat figure's turn is its pose; a 3D figure's pose is its camera,
-      // and its turn on the page stays with where it sits (Placement).
-      fields: spatial ? [side, layerOrderField(figure, deps)] : [rotation, side, layerOrderField(figure, deps)],
+      // A flat figure's turn and the face it holds still are its pose; a 3D
+      // figure's pose is its camera, and its turn on the page stays with
+      // where it sits (Placement).
+      fields: spatial
+        ? [side, layerOrderField(figure, deps)]
+        : [rotation, side, ...(heldFace ? [heldFace] : []), layerOrderField(figure, deps)],
       // Under the Layer order row, while its constraints need a look.
       notice: layerOrderAttentionNotice(figure, deps),
     },
@@ -472,6 +494,60 @@ export function buildFoldedFigureProperties(
     // its step's.
     actions: foldedFigureHeaderCommands(figure, deps),
     sections,
+  };
+}
+
+/**
+ * The Held face row (`implementation-plans/hold-still-face.md`, D9): which
+ * face the figure's fold holds still — the middle of the paper, a face
+ * picked on its sheet, or, for a figure saved before held faces, the face it
+ * was saved with ("As saved") — then Pick, the toolbar's Hold still under the
+ * row's own word, which arms the pick on the crease pattern and is drawn
+ * pressed while it waits there; and, while the figure holds anything but the
+ * middle, the reset before the readout, which holds the middle again as one
+ * entry. Both wait, saying why, while no face can be picked
+ * (`heldFacePickHint`). A flat figure's row only, and none on a surface that
+ * offers no pick.
+ */
+function heldFaceField(
+  figure: OristudioCpFoldedFigureEntry,
+  deps: FoldedFigurePropertyDeps
+): ActionField | null {
+  const { t, releaseHeldFace } = deps;
+  const row = deps.heldFace?.(figure) ?? null;
+  const pick = holdStillCommand(figure, deps);
+  if (!row || !pick || !releaseHeldFace) return null;
+  const hint = pick.hint ? { hint: pick.hint } : {};
+  return {
+    id: 'heldFace',
+    kind: 'action',
+    label: t('panels:cpProperties.folded.heldFace', 'Held face'),
+    support: 'supported',
+    protocol: 'action',
+    readout:
+      row.held === 'picked'
+        ? t('panels:cpProperties.folded.heldFacePicked', 'Picked')
+        : row.held === 'middle'
+          ? t('panels:cpProperties.folded.heldFaceMiddle', 'Middle of the paper')
+          : t('panels:cpProperties.folded.heldFaceAsSaved', 'As saved'),
+    action: {
+      label: t('panels:cpProperties.folded.heldFacePick', 'Pick'),
+      icon: 'hold-still',
+      pressed: pick.pressed ?? false,
+      disabled: pick.disabled,
+      ...hint,
+      run: pick.run,
+    },
+    ...(row.held === 'middle'
+      ? {}
+      : {
+          resetVerb: {
+            label: t('panels:cpProperties.folded.heldFaceReset', 'Hold the middle of the paper again'),
+            disabled: !row.canPick,
+            ...hint,
+            run: () => releaseHeldFace(figure),
+          },
+        }),
   };
 }
 

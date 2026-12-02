@@ -10,7 +10,8 @@ use js_sys::{Float64Array, Int32Array, Object, Reflect, Uint8Array, Uint32Array}
 use oristudio_cp::folding::{
     DisplayStyle, EstimationOrder, FoldedFigureModel, FoldedFigureRenderOptions,
 };
-use oristudio_cp::geometry::LineSegment;
+use oristudio_cp::folding3d::Fold3dGivenOrder;
+use oristudio_cp::geometry::{LineSegment, Point};
 use oristudio_cp::geometry_transport::CompactGeometry;
 use oristudio_cp::line_selection::SelectedLines;
 use oristudio_cp::session::{CpSession, EngineError, FoldSource, relations_from_flat_pairs};
@@ -503,6 +504,37 @@ pub fn fold_source_of_selection(
     to_js_value(&source)
 }
 
+/// Which face folding the selection holds still: the face under `spot`
+/// (`{ x, y }` in crease-pattern coordinates), or under the middle of the
+/// paper being folded when `spot` is `null`, absent or not on that paper:
+/// `{ starting_face_id, point, found, ring }`, or `null` when the lines trace
+/// no faces. Builds the fold graph, never folds: no `run_id`.
+#[wasm_bindgen]
+pub fn starting_face_at(
+    document_handle: u32,
+    selected_line_ids: JsValue,
+    spot: JsValue,
+) -> Result<JsValue, JsValue> {
+    let selected_line_ids: Vec<usize> = from_js(selected_line_ids)?;
+    let spot = spot_from_js(spot)?;
+    let held = with_session(|session| {
+        session.starting_face_at(document_handle, &selected_line_ids, spot)
+    })?;
+    to_js_value(&held)
+}
+
+/// `source` held still by the face under `spot` (as for `starting_face_at`):
+/// `{ source, held, other_side }`, `source` re-based on the new face with its
+/// digest, or `null` when its creases trace no faces. A source whose digest is
+/// not its creases' throws `fold_source_digest_mismatch`.
+#[wasm_bindgen]
+pub fn fold_source_held_at(source: JsValue, spot: JsValue) -> Result<JsValue, JsValue> {
+    let source: FoldSource = from_js(source)?;
+    let spot = spot_from_js(spot)?;
+    let held = with_session(|session| session.fold_source_held_at(&source, spot))?;
+    to_js_value(&held)
+}
+
 /// Fold `source` with `relations` given, into a new handle:
 /// `{ status: "folded", handle, snapshot }`, or
 /// `{ status: "refused", refusal: { code, ... } }`, which leaves no handle.
@@ -552,6 +584,36 @@ pub fn folded_figure_fold_3d(
     to_js_value(&result)
 }
 
+/// [`folded_figure_fold_3d`] with the layer order the creases came with,
+/// `{ faces: [[x, y], …], orders: [[f, g, s], …] }`, drawn rather than
+/// searched for. Same result shape; an order that does not fit the creases
+/// throws `fold_3d_given_order`, and one too large for the figure to keep
+/// `fold_3d_given_order_too_large`. The snapshot carries the order as one
+/// compact JSON string.
+#[wasm_bindgen]
+pub fn folded_figure_fold_3d_with_order(
+    document_handle: u32,
+    selected_line_ids: JsValue,
+    starting_face_id: i32,
+    order: JsValue,
+    model: JsValue,
+    run_id: u32,
+) -> Result<JsValue, JsValue> {
+    let selected_line_ids: Vec<usize> = from_js(selected_line_ids)?;
+    let order: Fold3dGivenOrder = from_js(order)?;
+    let model = folded_figure_model_from_js(model)?;
+    let result = with_fold(run_id, |session| {
+        session.folded_figure_fold_3d_with_order(
+            document_handle,
+            &selected_line_ids,
+            starting_face_id,
+            order,
+            model,
+        )
+    })?;
+    to_js_value(&result)
+}
+
 #[wasm_bindgen]
 pub fn folded_figure_3d_fold_another(handle: u32, run_id: u32) -> Result<JsValue, JsValue> {
     let result = with_fold(run_id, |session| {
@@ -585,6 +647,15 @@ pub fn free_folded_figure(handle: u32) -> Result<(), JsValue> {
 
 fn from_js<T: DeserializeOwned>(value: JsValue) -> Result<T, JsValue> {
     serde_wasm_bindgen::from_value(value).map_err(to_js_value_error)
+}
+
+/// A spot on the paper, or none for `null` and `undefined`.
+fn spot_from_js(spot: JsValue) -> Result<Option<Point>, JsValue> {
+    if spot.is_undefined() || spot.is_null() {
+        Ok(None)
+    } else {
+        from_js(spot).map(Some)
+    }
 }
 
 fn folded_figure_model_from_js(model: JsValue) -> Result<FoldedFigureModel, JsValue> {

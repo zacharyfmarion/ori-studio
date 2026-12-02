@@ -57,6 +57,129 @@ describe('foldRefusalNotice', () => {
     }
   });
 
+  it('words a replayed Import CP step that needs a side to face the viewer as a step this build cannot fold', () => {
+    // A cp-jump after a 3D state whose root lies off the table, stored without `up` (plan D5, D6).
+    const notice = foldRefusalNotice(t, { refusal: { code: 'import_needs_up' }, fixes: [] }, context(), verbs());
+    expect(notice).toMatchObject({
+      code: 'import_needs_up',
+      title: 'This step cannot be folded',
+      text: 'This version of Ori Studio cannot fold it as it is stored.',
+    });
+  });
+
+  it('says every refusal a fold on a 3D state can reach the tools with in its own words, none as a flat model (fold-3d-folds §3)', () => {
+    const invalidFlat = foldRefusalNotice(t, { refusal: { code: 'internal' }, fixes: [] }, context(), verbs());
+    // The 3D fold's own rules, the 3D state's gate, Edit's 3D refusals, and a step needing flat paper.
+    const reached = [
+      'fold_paper_held',
+      'folds_past_flat',
+      'fold_sweeps_through_paper',
+      'edge_on_contact',
+      'standing_paper_pierces',
+      'invalid_turn',
+      'tuck_needs_flat_landing',
+      'tuck_needs_full_turn',
+      'crease_not_hinge',
+      'not_in_plane',
+      'placed_parent',
+      'local_crossing',
+      'tolerance_window_closed',
+      'open_in_one_plane',
+      'plane_order',
+      'interleaving',
+      'faces_cross',
+      'wall',
+      'edit_seed_unordered',
+      'edit_seed',
+      'edit_crossing',
+      'flat_foldability',
+      'vertex_indeterminate',
+      'vertex_closure',
+      'loop_not_closed',
+      // A side to face up, a crease named by a point, and a shape the engine could not make valid.
+      'needs_up',
+      'up_not_in_face',
+      'crease_not_found',
+      'open_unknown_crease',
+      'open_not_folded',
+      'face_map',
+      'hinge_mismatch',
+      'plane_off_placement',
+      'order_unknown_face',
+      'order_missing_pairs',
+      'order_across_planes',
+      'no_faces',
+      'faces_unresolved',
+      'disconnected',
+      'non_crease_join',
+      'interior_cut',
+    ] as const;
+    for (const code of reached) {
+      const notice = foldRefusalNotice(t, { refusal: { code } as FoldRefusalBody, fixes: [] }, context(), verbs());
+      expect(notice.text, code).not.toBe(invalidFlat.text);
+      expect(notice.text, code).not.toMatch(/flat model/);
+    }
+    const words = (code: string) =>
+      foldRefusalNotice(t, { refusal: { code } as FoldRefusalBody, fixes: [] }, context(), verbs());
+    expect(words('fold_paper_held')).toMatchObject({
+      title: 'This part is still joined',
+      text: 'This part is still joined along the marked crease, so it can’t fold on this line.',
+    });
+    expect(words('placed_parent')).toMatchObject({
+      title: 'Needs flat paper',
+      text: 'Fold or unfold every flap until the model lies flat.',
+    });
+    expect(words('not_in_plane').text).toBe('That spot is not on the paper being folded. Pick on the paper the line was picked on.');
+    expect(words('fold_sweeps_through_paper').title).toBe('Paper is in the way');
+    // A fold with no side to face up, a tool's included: what is missing, not the build.
+    expect(words('needs_up')).toMatchObject({
+      title: 'Can’t tell which side faces up',
+      text: 'This fold lays the paper flat somewhere new, and nothing says which side of it should face up.',
+    });
+    expect(words('up_not_in_face').text).toBe('This version of Ori Studio cannot fold it as it is stored.');
+  });
+
+  it('gives the closure’s and a line fold’s fixes on a 3D fold a button, in the engine’s order', () => {
+    const calls = verbs();
+    const refused: FoldRefused = {
+      refusal: { code: 'fold_sweeps_through_paper' } as FoldRefusalBody,
+      fixes: [
+        { fix: 'include_flaps', flaps: [1] },
+        { fix: 'opposite_direction' },
+        // A fold that stands: its other way and its stop store the angle `to` names (#676).
+        { fix: 'opposite_direction', to: { kind: 'mountain', angle: 45 } },
+        { fix: 'stop_at', turn: 60 },
+      ] as FoldRefused['fixes'],
+    };
+    const notice = foldRefusalNotice(t, refused, context(), calls);
+    // The stop and a standing fold's other way are the angle control's buttons (the slider's work), after these.
+    expect(notice.actions.slice(0, 2).map((action) => action.label)).toEqual(['Include flap 1', 'Mountain fold instead']);
+    notice.actions[0]!.run();
+    expect(calls.includeFlaps).toHaveBeenCalledExactlyOnceWith([1]);
+    notice.actions[1]!.run();
+    expect(calls.foldOtherWay).toHaveBeenCalledOnce();
+  });
+
+  it('says a saved repeat through a 3D state in Repeat’s words for it', () => {
+    const notice = foldRefusalNotice(
+      t,
+      { refusal: { code: 'repeat_failed', reason: 'repeat_placed', step: 0 } as FoldRefusalBody, fixes: [] },
+      context(),
+      verbs()
+    );
+    expect(notice).toMatchObject({
+      title: 'Cannot repeat',
+      text: 'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.',
+    });
+    const other = foldRefusalNotice(
+      t,
+      { refusal: { code: 'repeat_failed', reason: 'repeat_step_changed', step: 0 } as FoldRefusalBody, fixes: [] },
+      context(),
+      verbs()
+    );
+    expect(other.text).toBe('The saved repeat no longer matches this state. Update it from its source steps.');
+  });
+
   it('words every sink refusal in its own words, and a pocket still to choose as its chooser asks', () => {
     const generic = foldRefusalNotice(t, { refusal: { code: 'internal' }, fixes: [] }, context(), verbs());
     const titles = new Set<string>();
@@ -140,6 +263,23 @@ describe('foldRefusalNotice', () => {
     expect(notice.title).toBe('Collision');
     notice.actions[0]?.run();
     expect(calls.foldOtherWay).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no other-way button for a fold that stands, whose fix stores an angle the button would not', () => {
+    const calls = verbs();
+    // Set to 150° from 90°, the other way is 30°: folding the other way at the same angle would store 150° again.
+    const refused: FoldRefused = {
+      refusal: { code: 'faces_cross' } as FoldRefusalBody,
+      fixes: [{ fix: 'opposite_direction', to: { kind: 'valley', angle: 30 } }],
+    };
+    const notice = foldRefusalNotice(t, refused, context(), calls);
+    expect(notice.actions).toEqual([]);
+    // A fold along a line names no angle, and keeps its button.
+    const along: FoldRefused = { ...refused, fixes: [{ fix: 'opposite_direction' }] };
+    expect(foldRefusalNotice(t, along, context(), calls).actions.map((action) => action.label)).toEqual([
+      'Mountain fold instead',
+    ]);
+    expect(calls.foldOtherWay).not.toHaveBeenCalled();
   });
 
   it('offers each flap to fold alone when everything would move', () => {

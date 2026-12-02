@@ -20,6 +20,40 @@ describe('shortcut dispatcher', () => {
     input.remove();
   });
 
+  it('lets Escape out of a slider, a checkbox and a radio, which do nothing with it, and keeps their other keys and a field’s Escape', () => {
+    const viewport = vi.fn(() => true);
+    const fold = vi.fn(() => true);
+    const options: Parameters<typeof handleShortcutKeyDown>[1] = { scopeStack: ['fold', 'viewport', 'global'], executors: { viewport, fold } };
+    const pressOn = (target: HTMLElement, key: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      return event;
+    };
+    for (const type of ['range', 'checkbox', 'radio']) {
+      const control = Object.assign(document.createElement('input'), { type });
+      document.body.append(control);
+      const escape = pressOn(control, 'Escape');
+      expect(handleShortcutKeyDown(escape, options)).toBe(true);
+      expect(viewport).toHaveBeenLastCalledWith('viewport.cancel');
+      expect(escape.defaultPrevented).toBe(true);
+      viewport.mockClear();
+      // Its own keys stay its own: the arrows, Enter, and Escape with a modifier.
+      for (const [key, init] of [['ArrowRight', {}], ['Enter', {}], ['a', {}], ['Escape', { shiftKey: true }]] as const) {
+        expect(handleShortcutKeyDown(pressOn(control, key, init), options)).toBe(false);
+      }
+      expect(viewport).not.toHaveBeenCalled();
+      expect(fold).not.toHaveBeenCalled();
+      control.remove();
+    }
+    // A field uses Escape: it keeps it.
+    for (const field of [document.createElement('input'), document.createElement('textarea')]) {
+      document.body.append(field);
+      expect(handleShortcutKeyDown(pressOn(field, 'Escape'), options)).toBe(false);
+      field.remove();
+    }
+    expect(viewport).not.toHaveBeenCalled();
+  });
+
   it('runs scoped CP shortcuts before global shortcuts', () => {
     const cpAction = vi.fn();
     const menu = vi.fn();

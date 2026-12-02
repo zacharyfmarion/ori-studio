@@ -5,6 +5,7 @@ import { builtInPaperPreset } from '../../lib/paper/paperPresets';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { FOLD_DEFAULT_PAPER_STYLE, isLockedStep, type FoldStep, type FoldStepNode } from './foldSequenceDocument';
 import {
+  readBackFoldStep,
   readFoldSequence,
   readFoldSequences,
   writeFoldSequence,
@@ -141,6 +142,11 @@ describe('the step tree', () => {
       // The Layer order dialog's turn on an import: degrees, at most half a turn either way.
       { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnDeg: 'a quarter' },
       { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', turnDeg: 270 },
+      // The face a first import holds still: a sheet point, two finite numbers.
+      { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', heldAt: [0.5] },
+      { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', heldAt: { x: 0.5, y: 0.5 } },
+      { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', heldAt: [0.5, 'middle'] },
+      { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp', heldAt: null },
       // Adjust order stores its order and nothing else: never a turn or a side.
       { kind: 'adjust-order' },
       { kind: 'adjust-order', orderJson: 7 },
@@ -214,6 +220,39 @@ describe('the step tree', () => {
     }
   });
 
+  it('reads the face an import holds still, writes it back last and only when there is one', () => {
+    const jump = { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'project_cp', turnDeg: 15 };
+    const held = readSteps([raw('a', null, { op: { ...jump, heldAt: [0.3125, 0.625] } }), raw('b', null, { op: jump })]);
+    expect(held.document.steps.map(isLockedStep)).toEqual([false, false]);
+    const [holding, middle] = held.document.steps as FoldStep[];
+    expect(holding!.op).toEqual({ ...jump, heldAt: [0.3125, 0.625] });
+    // A step saved before held faces reads as it always did: the middle.
+    expect(middle!.op).toEqual(jump);
+    expect('heldAt' in middle!.op).toBe(false);
+    const written = (writeFoldSequence(held).steps as { op: Record<string, unknown> }[]).map((step) => step.op);
+    expect(Object.keys(written[0]!)).toEqual(['kind', 'cpJson', 'orderJson', 'origin', 'turnDeg', 'heldAt']);
+    expect(written[0]!.heldAt).toEqual([0.3125, 0.625]);
+    expect(Object.keys(written[1]!)).toEqual(['kind', 'cpJson', 'orderJson', 'origin', 'turnDeg']);
+    // And it reads back the same.
+    expect(readBackFoldStep(holding!.op)?.op).toEqual(holding!.op);
+  });
+
+  it('locks an import with a key it does not know: the rule that makes a build without held faces lock a held one', () => {
+    // A build from before held faces knew a cp-jump's keys to be these, and
+    // locked any other: a held step never lands from the middle there. This
+    // build applies the same rule to a key newer than it.
+    const before = ['kind', 'cpJson', 'orderJson', 'origin', 'source', 'turnDeg'];
+    const newer = { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'project_cp', heldOn: 'the back' };
+    const held = readSteps([raw('a', null, { op: newer }), raw('b', 'a')]);
+    expect([...lockedIds(foldStepTree(held.document.steps))].sort()).toEqual(['a', 'b']);
+    expect((writeFoldSequence(held).steps as { op: unknown }[])[0]!.op).toEqual(newer);
+    // What this build writes of a held step: one key a build from before does not know.
+    const op = { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'project_cp', heldAt: [0.5, 0.25] };
+    const written = writeFoldSequence(readSteps([raw('c', null, { op })]));
+    const keys = Object.keys((written.steps as { op: Record<string, unknown> }[])[0]!.op);
+    expect(keys.filter((key) => !before.includes(key))).toEqual(['heldAt']);
+  });
+
   it('reads a precrease’s extent, a segment or a pinch, and writes it back only when present', () => {
     const precrease = { kind: 'precrease', line: valleyOp.line, direction: 'valley', moving: [0.5, 0.75], seed: { scope: 'all' } };
     const pinch = { kind: 'pinch', at: { kind: 'point', at: [0.5, 0.5] }, length: 0.0625 };
@@ -237,6 +276,37 @@ describe('the step tree', () => {
     expect(Object.keys(written[0]!.op)).toEqual(['kind', 'line', 'direction', 'moving', 'seed']);
     expect(Object.keys(written[1]!.op)).toEqual(['kind', 'line', 'direction', 'moving', 'seed', 'extent']);
     expect(written[2]!.op.extent).toEqual(segment);
+  });
+
+  it('reads a precrease through chosen layers, and writes `layers` back only then, last', () => {
+    const precrease = { kind: 'precrease', line: valleyOp.line, direction: 'valley', seed: { scope: 'flaps', at: [[0.6, 0.5]] } };
+    const pinch = { kind: 'pinch', at: { kind: 'point', at: [0.5, 0.5] }, length: 0.0625 };
+    const { document } = readSteps([
+      raw('carried', null, { op: precrease }),
+      raw('chosen', null, { op: { ...precrease, layers: 'chosen' } }),
+      raw('pinched', null, { op: { ...precrease, extent: pinch, layers: 'chosen' } }),
+    ]);
+    expect(document.steps.map(isLockedStep)).toEqual([false, false, false]);
+    const [carried, chosen, pinched] = document.steps as FoldStep[];
+    expect(carried!.op).toEqual(precrease);
+    expect(chosen!.op).toEqual({ ...precrease, layers: 'chosen' });
+    expect(pinched!.op).toEqual({ ...precrease, extent: pinch, layers: 'chosen' });
+    const written = writeFoldSequence({ document, readOnlyRaw: null }).steps as { op: Record<string, unknown> }[];
+    expect(Object.keys(written[0]!.op)).toEqual(['kind', 'line', 'direction', 'seed']);
+    expect(Object.keys(written[1]!.op)).toEqual(['kind', 'line', 'direction', 'seed', 'layers']);
+    expect(Object.keys(written[2]!.op)).toEqual(['kind', 'line', 'direction', 'seed', 'extent', 'layers']);
+    expect(written[1]!.op.layers).toBe('chosen');
+  });
+
+  it('locks a precrease whose layers it does not know, rather than creasing every layer its seed carries', () => {
+    const precrease = { kind: 'precrease', line: valleyOp.line, direction: 'valley', seed: { scope: 'flaps', at: [[0.6, 0.5]] } };
+    for (const layers of ['every', 'top', '', null, true, { kind: 'chosen' }]) {
+      const op = { ...precrease, layers };
+      const held = readSteps([raw('a', null, { op }), raw('b', 'a')]);
+      expect(isLockedStep(held.document.steps[0]!), JSON.stringify(layers)).toBe(true);
+      expect([...lockedIds(foldStepTree(held.document.steps))].sort(), JSON.stringify(layers)).toEqual(['a', 'b']);
+      expect((writeFoldSequence(held).steps as { op: unknown }[])[0]!.op).toEqual(op);
+    }
   });
 
   it('locks a precrease whose extent does not read, rather than folding the whole line', () => {

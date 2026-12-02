@@ -442,6 +442,10 @@ const ORIEDITA_RAIL_ACTION_OVERRIDES: Partial<
     railOrder: 50,
     upstreamAction: 'propagateFoldAnglesAction',
   },
+  VertexAddCreaseAdjustFold: {
+    group: 'color',
+    upstreamAction: 'addCreaseAdjustFoldAction',
+  },
   VertexSolveFoldAngles: {
     label: 'Solve Fold Angles',
     group: 'color',
@@ -817,6 +821,14 @@ export function cpActionByOperation(
     (action): action is OristudioCpCommandActionDefinition =>
       action.kind === 'command' && action.operationId === operationId
   );
+}
+
+/** A merged tool keeps its rail identity while its mode supplies the pick instructions. */
+export function cpActionForVariant(
+  action: OristudioCpCommandActionDefinition,
+  operationId: OristudioCpOperationId
+): OristudioCpCommandActionDefinition {
+  return action.operationId === operationId ? action : cpActionByOperation(operationId) ?? action;
 }
 
 export function cpActionByUpstreamMouseMode(

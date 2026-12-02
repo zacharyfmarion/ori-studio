@@ -15,7 +15,7 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
  * React-free, store-free and DOM-free.
  */
 
-import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type {
   AffineSpreadOptions,
   DepthSpreadOptions,
@@ -472,6 +472,22 @@ export function showAsOf(render: DiagramCpRender): DiagramShowAs {
   }
 }
 
+/**
+ * The face a linked step's fold holds still, as it was captured
+ * (`implementation-plans/hold-still-face.md`, build decision 11): `middle`,
+ * the middle of its sheet's paper, which a sheet with no picked spot holds;
+ * or its sheet's picked spot, `at`, measured from the sheet outline's least
+ * corner in pattern units, as the sheet keeps its spot (`HeldSpot.at`), so
+ * the two compare exactly and move with the sheet.
+ *
+ * `own`: a spot picked for this step alone, in its Layer order dialog
+ * (`implementation-plans/hold-still-face.md`, P3), measured the same way. It
+ * never follows its sheet's spot, so a pick in Edit leaves the step as it is;
+ * the step's Held face row puts it back on its sheet's. Only `true` is
+ * written: a step without it follows its sheet.
+ */
+export type DiagramHeldFace = 'middle' | { readonly at: readonly [number, number]; readonly own?: true };
+
 /** A step drawn from the open crease pattern, and linked to it (D3). */
 export interface DiagramCpSource {
   kind: 'cp';
@@ -513,6 +529,16 @@ export interface DiagramCpSource {
    * field it has no name for, and so does this one a newer build's record.
    */
   layerOrder?: string;
+  /**
+   * The face its fold holds still (`stepHold.ts`), written by every capture
+   * of a link made since held faces: its sheet's, or one picked for the step
+   * alone (`own`). Absent on a step captured before: it keeps folding from
+   * face 1, its picture as it was, until its sheet's spot is picked, when it
+   * shows out of date and a Refresh holds that spot. Its turn, side and layer
+   * order are relative to it. A build without the field carries the step
+   * locked, as any source field it has no name for.
+   */
+  held?: DiagramHeldFace;
 }
 
 /**
@@ -569,7 +595,11 @@ export interface DiagramFoldStepSource {
   engine: number;
   /** The step's crease pattern as it was linked, for the card and a step whose sequence is gone. */
   thumbnail: SheetThumbnail;
-  /** A crease pattern or a flat fold (`foldCase` 1), never 3D or simulated. */
+  /**
+   * A crease pattern, a flat fold (`foldCase` 1) of a flat state, or a 3D
+   * state in 3D (`folded-3d`: its camera, side and spatial spread, as a
+   * linked pattern's); never simulated.
+   */
   render: DiagramCpRender;
   /** The pose the other way of showing it last had, as a linked pattern's (D19); absent when empty. */
   remembered?: Partial<Record<DiagramShowAs, DiagramCpRender>>;
@@ -841,7 +871,20 @@ export interface DiagramPaperFaces {
   triangles?: [number, number, number][][];
   /** Whole projected rings, separate from the visible clipped pieces. */
   drawn?: [number, number][][];
+  /**
+   * Each face's own aux creases (the kernel's `aux_lines`, Revision 3,
+   * R3-16b B), on the unspread picture as `points`' last two are:
+   * `[face, ax, ay, bx, by, ends]`, `ends` saying which of its ends retreats
+   * under erode as the picture's own creases do — 1 the first, 2 the second,
+   * 3 both. What an x-ray's window draws on the faces it shows: the stored
+   * scene has only the creases of the faces that show, where they show.
+   * Absent on a capture made before they were kept.
+   */
+  creases?: DiagramPaperCrease[];
 }
+
+/** One of {@link DiagramPaperFaces.creases}: `[face, ax, ay, bx, by, ends]`. */
+export type DiagramPaperCrease = [number, number, number, number, number, number];
 
 /**
  * A fold with no layer order (D4): the kernel's transparent development, which

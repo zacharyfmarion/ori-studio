@@ -41,11 +41,12 @@ import type { PaperStyle } from '../../lib/paper/paperStyle';
 import {
   FOLDED_3D_LOCAL_CENTER,
   folded3dLocalFrameSide,
+  foldedFigureBox,
   type FoldedFigureDrawing,
 } from '../adapters/cpFoldedToScene';
-import { folded3dMesh, type Folded3dMeshResult } from './folded3dMesh';
-import { folded3dFigureBoxCssPx, folded3dPaperScene, folded3dSceneCamera } from './folded3dScene';
-import { folded3dFrameRadius, type FoldedFigureCamera } from './folded3dCamera';
+import { folded3dMesh, type Folded3dMeshResult } from '../../paper3d/folded3dMesh';
+import { folded3dPaperScene, folded3dSceneCamera } from '../../paper3d/folded3dScene';
+import { folded3dFrameRadius, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { ensureSpatialSpread, posedSpatialMesh, spatialAmount } from './folded3dSpread';
 import { captureSpatialScene } from '../../layer-spread/spatialCapture';
 import { PAPER_STYLE_POLICIES, surfacePaperStyle } from '../../lib/paper/paperStyleResolve';
@@ -61,7 +62,17 @@ export interface Folded3dSceneFigure extends Partial<FoldedFigureDrawing> {
   spread?: FoldedFigureSpread | null;
   camera?: FoldedFigureCamera | null;
   displayStyle: OristudioCpFoldedFigureDisplayStyle;
-  folded3d?: OristudioCpFolded3dSnapshot | null;
+  folded3d?: Folded3dSceneFold | null;
+}
+
+/**
+ * What a scene reads of the 3D fold beside its render model: whether it
+ * closed, and the kernel tolerances it was folded at. An Edit figure's
+ * snapshot, or a Fold state's, which passed the same gate.
+ */
+export interface Folded3dSceneFold {
+  verdict: Pick<OristudioCpFolded3dSnapshot['verdict'], 'verdict'>;
+  diagnostics: Pick<OristudioCpFolded3dSnapshot['diagnostics'], 'tolerances'>;
 }
 
 export interface Folded3dFigureSceneOptions {
@@ -157,6 +168,23 @@ function sceneBox(
     side,
     shift: [FOLDED_3D_LOCAL_CENTER.x - side / 2, FOLDED_3D_LOCAL_CENTER.y - side / 2],
   };
+}
+
+/**
+ * The side of a figure's box in CSS px at a crease-pattern camera whose user
+ * space is `cssPerUserUnit` px per unit — 1 at the canvas's 100%, which is the
+ * box at zoom 1 when no canvas is mounted. The same box the window is sized
+ * from (`foldedFigureBox`, the frame from the figure's `frameRadius`); null
+ * when the figure has none.
+ */
+export function folded3dFigureBoxCssPx(
+  figure: FoldedFigureDrawing,
+  cssPerUserUnit = 1
+): number | null {
+  const box = foldedFigureBox(figure);
+  if (!box) return null;
+  const side = Math.min(box.width, box.height) * cssPerUserUnit;
+  return Number.isFinite(side) && side > 0 ? side : null;
 }
 
 /**

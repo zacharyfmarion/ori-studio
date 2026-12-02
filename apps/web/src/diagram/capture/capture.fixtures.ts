@@ -16,6 +16,14 @@ import {
 } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import type { CpCaptureRuntime } from './captureFolded';
+import type { StepHoldRequest } from './stepHold';
+
+/**
+ * How a capture holds a step captured before held faces, on a sheet whose
+ * spot was never picked: face 1, writing nothing, as every capture held one
+ * before held faces (`stepHold.ts`).
+ */
+export const BEFORE_HELD_FACES: StepHoldRequest = Object.freeze({ follow: 'sheet', held: undefined });
 
 /**
  * A pattern for the capture tests, without a kernel: two bordered squares side
@@ -157,9 +165,13 @@ export function halfFoldKernelScene(): OristudioCpFoldedPaperScene {
  * the near one — the near half (face 0) on top here — with every point named
  * on the sheet: sheet vertices 0–3 the near half's corners, 4 and 5 the far
  * corners, which the fold lays on 0 and 1. Two layers, one buried, each on
- * its own paper: what anchoring an enlarged step reads (Revision 2).
+ * its own paper: what anchoring an enlarged step reads (Revision 2). With
+ * `auxLines`, those aux creases on its faces.
  */
-export function halfFoldOnSheetKernelScene({ flipped = false }: { flipped?: boolean } = {}): OristudioCpFoldedPaperScene {
+export function halfFoldOnSheetKernelScene({
+  flipped = false,
+  auxLines = [],
+}: { flipped?: boolean; auxLines?: OristudioCpFoldedPaperScene['aux_lines'] } = {}): OristudioCpFoldedPaperScene {
   const outline = [
     { x: 0, y: 0 },
     { x: 100, y: 0 },
@@ -189,7 +201,7 @@ export function halfFoldOnSheetKernelScene({ flipped = false }: { flipped?: bool
     ],
     // A back pass reads its stacks from the other side: the far half on top.
     subfaces: [{ polygon: outline, faces_top_to_bottom: flipped ? [1, 0] : [0, 1] }],
-    aux_lines: [],
+    aux_lines: auxLines,
   };
 }
 
@@ -334,11 +346,14 @@ export function halfFoldOtherOrderScene(): OristudioCpFoldedPaperScene {
  * A kernel stand-in: a flat fold that reaches `Paper5` with
  * {@link halfFoldKernelScene}, unless told otherwise; a fold with a given
  * order lands in {@link ORDERED_HANDLE}, drawn as
- * {@link halfFoldOtherOrderScene}. Every call is a spy.
+ * {@link halfFoldOtherOrderScene}. Asked which face a fold holds still, it
+ * traces none, so every fold holds face 1 unless told otherwise. Every call
+ * is a spy.
  */
 export function fakeCaptureRuntime(overrides: Partial<CpCaptureRuntime> = {}): CpCaptureRuntime {
   return {
     fold: vi.fn(async () => ({ handle: 7, discoveredCases: 1, displayStyle: 'Paper5' as const, outcome: 'Solved' as const })),
+    startingFaceAt: vi.fn(async () => null),
     source: vi.fn(async () => fakeFoldSource()),
     foldWithOrder: vi.fn(async () => ({
       status: 'folded' as const,

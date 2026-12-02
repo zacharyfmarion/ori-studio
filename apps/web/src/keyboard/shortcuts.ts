@@ -243,7 +243,11 @@ export type FoldShortcutId =
   // The sequence verbs a key runs through their menu rows (`fold.repeat`,
   // `fold.unfold-to`): Repeat on the other side, Unfold to step.
   | 'fold.toolRepeat'
-  | 'fold.toolUnfoldTo';
+  | 'fold.toolUnfoldTo'
+  // The folded pane's 3D views, on a 3D state: Top view, Reset view, Face this paper.
+  | 'fold.topView'
+  | 'fold.resetView'
+  | 'fold.facePaper';
 export type ShortcutActionId =
   | MenuActionId
   | OristudioCpActionId
@@ -923,6 +927,14 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   foldShortcut('fold.nextCandidate', 'Next Root', { shift: true, key: 'arrowright' }),
   // Declines while a focused control owns Enter, as the Diagram's does.
   foldShortcut('fold.commit', 'Commit Fold', { key: 'enter' }),
+  // The folded pane's 3D views (implementation-plans/fold-3d-folds.md, "View
+  // controls"), on a 3D state only; on a flat one they fall through. Home is
+  // the simulator's own key for its opening view, so the face-on view is
+  // Home here, the state's default tilt Shift+Home beside it, and P faces
+  // the paper under the pointer: free in Fold's scope.
+  foldShortcut('fold.topView', 'Top View', { key: 'home' }),
+  foldShortcut('fold.resetView', 'Reset 3D View', { shift: true, key: 'home' }),
+  foldShortcut('fold.facePaper', 'Face This Paper', { key: 'p' }),
 ];
 
 /**
@@ -1174,13 +1186,18 @@ export function shortcutIdForOrieditaAction(action: string): ShortcutActionId | 
 }
 
 /**
- * Hidden crease-pattern stubs that may still hold a chord: `handleCpShortcutAction`
- * intercepts them and drives the real fold path, so the key lands on something
+ * Hidden crease-pattern actions that may still hold a chord: `handleCpShortcutAction`
+ * intercepts them and drives the real path — the fold, or Hold still's pick on
+ * the selected folded figure (`cp.action.change-standard-face`, upstream's
+ * Change standard face, which ships no chord) — so the key lands on something
  * visible after all. The same exemption `shortcutRegistry.test.ts` and
  * `importPlan.ts` grant, for the same reason.
  */
-export const ROUTED_CP_SHORTCUT_ACTIONS: ReadonlySet<ShortcutActionId> =
-  new Set<ShortcutActionId>(['cp.action.folding-estimate', 'cp.action.fold']);
+export const ROUTED_CP_SHORTCUT_ACTIONS: ReadonlySet<ShortcutActionId> = new Set<ShortcutActionId>([
+  'cp.action.folding-estimate',
+  'cp.action.fold',
+  'cp.action.change-standard-face',
+]);
 
 /**
  * Whether a definition may carry a *default* chord at all.

@@ -44,7 +44,13 @@ describe('the engine’s answers as the model reads them', () => {
       constraints: [],
       restore: null,
       letterOrder,
+      holds: null,
     });
+  });
+
+  it('an open for a host that offers the Hold still pin: each face’s pose as the hook read it', () => {
+    const holds = [{ side: 'front' as const, paneTurnDeg: 0, spot: { x: 1, y: 2 } }, null];
+    expect(openFacts(OPENED, STACKS, null, [], ORDER, holds).holds).toBe(holds);
   });
 
   it('a restore: its constraints, and each carried row’s faces as they are now; a gone face is null', () => {

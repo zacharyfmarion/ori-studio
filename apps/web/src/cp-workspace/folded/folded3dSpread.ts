@@ -9,8 +9,8 @@ import {
   spatialMaterialMesh,
   type SpatialMaterial,
   type SpatialSpreadSolution,
-} from './folded3dMaterial';
-import type { Folded3dMesh } from './folded3dMesh';
+} from '../../paper3d/folded3dMaterial';
+import type { Folded3dMesh } from '../../paper3d/folded3dMesh';
 
 const sources = new WeakMap<OristudioCpFolded3dRenderModel, SpatialMaterial>();
 export function spatialSource(

@@ -37,6 +37,12 @@ describe('outcomeForPreview', () => {
     });
   });
 
+  it('always reviews a crease insertion, including a single isolated answer', () => {
+    expect(outcomeForPreview([4], preview({ candidate_count: 1 }), true)).toMatchObject({
+      kind: 'review', review: { count: 1, lineIds: [4] },
+    });
+  });
+
   it('reviews a lone family member rather than applying it', () => {
     // The distinction the counter exists to protect: this is one point on a
     // curve of equally valid answers, not "the" answer, so committing it unasked

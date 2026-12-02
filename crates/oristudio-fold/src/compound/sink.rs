@@ -1144,7 +1144,7 @@ impl Tip {
             },
         )?;
         let (parts, block_of) = prepared.landed();
-        let topology = Topology::build(parts)?;
+        let topology = Topology::build(parts.pattern())?;
         let partners = partners(&topology, block_of);
         let layers = point_layers(parts, &topology, block_of, &partners);
         let anchors: Vec<Anchor> = (0..parts.faces.len())

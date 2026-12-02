@@ -5,6 +5,7 @@ import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { cpOverlayViewStore } from '../cpOverlayViewStore';
 import { TooltipProvider } from '../../components/ui/Tooltip';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 import { CpFoldedFigureToolbar } from './CpFoldedFigureToolbar';
 import type { FoldedFigureActionDeps } from './foldedFigureActions';
 
@@ -421,5 +422,34 @@ describe('CpFoldedFigureToolbar', () => {
 
     render(makeFigure(), makeDeps({ refold, isStale: () => true }));
     expect(labels()).toContain('Refold');
+  });
+
+  it('offers Hold still after Flip, drawn pressed while its pick waits on the canvas', () => {
+    // Colours the paper mirror agrees with, so selecting the figure writes nothing.
+    const figure = makeFigure({
+      snapshot: {
+        model: {
+          state: 'Front0',
+          front_color: { red: 255, green: 255, blue: 50 },
+          back_color: { red: 233, green: 233, blue: 233 },
+          line_color: { red: 0, green: 0, blue: 0 },
+        },
+        find_another_overlap_valid: true,
+      },
+    } as unknown as Partial<OristudioCpFoldedFigureEntry>);
+    const initial = useWorkspaceStore.getInitialState();
+    useWorkspaceStore.setState({ oristudioCpFoldedFigures: [figure], oristudioCpActiveFoldedFigureId: figure.id });
+    try {
+      render(figure, makeDeps({ holdStill: vi.fn() }));
+      expect(labels().slice(0, 3)).toEqual(['Flip', 'Hold still', 'Style']);
+      const holdStill = () => buttons().find((button) => button.getAttribute('aria-label') === 'Hold still');
+      expect(holdStill()?.getAttribute('aria-pressed')).toBe('false');
+      act(() => useWorkspaceStore.getState().armOristudioCpHeldFacePick(figure.id));
+      expect(holdStill()?.getAttribute('aria-pressed')).toBe('true');
+      act(() => useWorkspaceStore.getState().disarmOristudioCpHeldFacePick());
+      expect(holdStill()?.getAttribute('aria-pressed')).toBe('false');
+    } finally {
+      useWorkspaceStore.setState(initial, true);
+    }
   });
 });

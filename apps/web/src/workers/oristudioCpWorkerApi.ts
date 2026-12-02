@@ -29,13 +29,16 @@ import init, {
   folded_figure_duplicate,
   folded_figure_fold,
   folded_figure_fold_3d,
+  folded_figure_fold_3d_with_order,
   folded_figure_fold_selected,
   folded_figure_fold_another,
   folded_figure_fold_to_case,
   folded_figure_fold_with_order,
   folded_figure_paper_scene,
   folded_figure_source,
+  fold_source_held_at,
   fold_source_of_selection,
+  starting_face_at,
   folded_figure_render_snapshot,
   folded_figure_set_model,
   folded_figure_snapshot,
@@ -72,6 +75,7 @@ import type {
   OristudioCpDocumentSummary,
   OristudioCpEstimationOrder,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dStepResult,
   OristudioCpFolded3dAuxLines,
   OristudioCpFoldedFigureBatchResult,
@@ -83,11 +87,14 @@ import type {
   OristudioCpFoldedFigureSnapshot,
   OristudioCpFoldSource,
   OristudioCpFoldWithOrderResult,
+  OristudioCpHeldFace,
+  OristudioCpHeldSource,
   OristudioCpLineSegment,
   OristudioCpOperationDescriptor,
   OristudioCpSelectedLines,
   OristudioCpSelectionCommandResult,
 } from '../engine/oristudioCpTypes';
+import type { Point } from '../lib/geometry';
 import type { OristudioCpOperationId } from '../lib/oristudioCpCommands';
 import type { WasmErrorEnvelope } from '../engine/types';
 import type { FlatText } from '../cp-workspace/annotations/annotation';
@@ -414,6 +421,33 @@ export const oristudioCpWorkerApi = {
     );
   },
   /**
+   * Which face folding the selection holds still: the face under `spot`
+   * (crease-pattern coordinates), or under the middle of the paper being
+   * folded when there is none or it is not on that paper. Null when the lines
+   * trace no faces. Builds the fold graph and does not fold.
+   */
+  async startingFaceAt(
+    handle: number,
+    selectedLineIds: number[],
+    spot?: Point | null
+  ): Promise<OristudioCpHeldFace | null> {
+    return call(
+      () => starting_face_at(handle, selectedLineIds, spot ?? null) as OristudioCpHeldFace | null
+    );
+  },
+  /**
+   * `source` held still by the face under `spot` instead: the same creases
+   * from that face, with their digest, and whether it lies across the paper
+   * from the old one. Rejects with `fold_source_digest_mismatch` for a source
+   * whose digest is not its creases'.
+   */
+  async foldSourceHeldAt(
+    source: OristudioCpFoldSource,
+    spot?: Point | null
+  ): Promise<OristudioCpHeldSource | null> {
+    return call(() => fold_source_held_at(source, spot ?? null) as OristudioCpHeldSource | null);
+  },
+  /**
    * Fold `source` again with `relations` given — `[upper, lower]` face pairs,
    * flat — into a new handle. Resolves to a refusal, with no handle, when the
    * order cannot be drawn on the source's creases.
@@ -459,6 +493,32 @@ export const oristudioCpWorkerApi = {
           handle,
           selectedLineIds,
           startingFaceId,
+          model ?? null,
+          runId
+        ) as OristudioCpFold3dFoldResult
+    );
+  },
+  /**
+   * {@link fold3d} with the layer order the creases came with, drawn rather
+   * than searched for (a 3D Send to Edit from Fold). Same result; an order
+   * that does not fit the creases rejects with `fold_3d_given_order`, and one
+   * too large for the figure to keep with `fold_3d_given_order_too_large`.
+   */
+  async fold3dWithOrder(
+    handle: number,
+    selectedLineIds: number[],
+    startingFaceId: number,
+    order: OristudioCpFold3dGivenOrder,
+    model?: OristudioCpFoldedFigureModel,
+    runId = 0
+  ): Promise<OristudioCpFold3dFoldResult> {
+    return call(
+      () =>
+        folded_figure_fold_3d_with_order(
+          handle,
+          selectedLineIds,
+          startingFaceId,
+          order,
           model ?? null,
           runId
         ) as OristudioCpFold3dFoldResult

@@ -494,6 +494,11 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
         'Work out the creases you have left undecided, within one pattern or within the selection',
     }
   ),
+  ready('VertexAddCreaseAdjustFold', 'Add crease and adjust one fold', 'construct', 'angle-solve', 'OriStudioAddCreaseAdjustFold', {
+    placement: 'hidden-ui-only',
+    toolSteps: ['Pick the vertex to complete', 'Pick the crease whose fold can change'],
+    tooltip: 'Add a crease and adjust one fold to close the vertex',
+  }),
   ready('VertexSolveFoldAngles', 'Solve fold angles', 'construct', 'angle-solve', 'OriStudioSolveVertexFoldAngles', {
     toolSteps: [
       'Pick the first crease to change',
@@ -794,8 +799,14 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
   notImplemented('MoveCalculatedShape', 'Move calculated shape', 'folding', 'move', 'MouseHandlerMoveCalculatedShape', {
     placement: 'hidden-ui-only',
   }),
-  notImplemented('ChangeStandardFace', 'Change standard face', 'folding', 'layers', 'MouseHandlerChangeStandardFace', {
+  // Upstream's Change standard face, as Edit's Hold still: no tool and no
+  // button of its own. Its chord (none ships, as upstream binds none) arms the
+  // pick on the selected flat figure, which `handleCpShortcutAction` routes to
+  // (`held/heldFacePick.ts`), the pick the figure's Hold still and the Held face
+  // row's Pick arm; hidden, so no palette arms it as a tool.
+  ready('ChangeStandardFace', 'Hold still', 'folding', 'pin', 'MouseHandlerChangeStandardFace', {
     placement: 'hidden-ui-only',
+    tooltip: 'Pick the face the selected folded model holds still',
   }),
   notImplemented('AddFoldingConstraint', 'Add folding constraint', 'folding', 'list-plus', 'MouseHandlerAddFoldingConstraints', {
     placement: 'hidden-ui-only',
@@ -1010,6 +1021,7 @@ export const ORISTUDIO_CP_SOURCE_MAP_OPERATION_IDS = [
   'CreaseSetLineColor',
   'CreaseSetFoldAngle',
   'VertexSolveFoldAngles',
+  'VertexAddCreaseAdjustFold',
   'BackgroundChangePosition',
   'LineSegmentDivision',
   'LineSegmentRatioSet',
@@ -1300,6 +1312,7 @@ const CP_KERNEL_DECIDED_CANDIDATE_OPERATIONS = new Set<OristudioCpOperationId>([
   'VertexMakeAngularlyFlatFoldable',
   'FoldableLineDraw',
   'VertexSolveFoldAngles',
+  'VertexAddCreaseAdjustFold',
   'PropagateFoldAngles',
 ]);
 

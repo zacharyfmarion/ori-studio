@@ -9,11 +9,11 @@
 import { spreadAmountSlider } from '../cp-workspace/folded/layerSpreadControls';
 import { clampSpreadAmount, DEFAULT_CONNECTED_SPREAD } from '../cp-workspace/folded/layerSpreadSettings';
 import {
-  clampSpatialSpreadAmount,
   DEFAULT_SPATIAL_SPREAD_AMOUNT,
   spatialSpreadFromPercent,
   spatialSpreadPercent,
 } from '../cp-workspace/folded/spatialSpreadSettings';
+import { clampSpatialSpreadAmount } from '../paper3d/spatialSpreadAmount';
 import type { PaperObjSpreadSource } from './paperExportTarget';
 
 export interface ObjSpreadSlider {

@@ -2,10 +2,12 @@ import { foldTools } from '../tools/foldToolState';
 import { useFoldImportUiStore } from './foldImportUiStore';
 import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import { trackFoldChoiceOffered, trackFoldOrderResolved } from '../../analytics/trackFold';
 import { trackFoldCpBatchEnded, trackFoldCpImported, trackFoldImportRefused } from '../../analytics/trackFoldIo';
+import { trackHeldFaceChanged } from '../../analytics/trackHeldFace';
 import i18n from '../../i18n';
 import { prefetchLayerOrderDialog } from '../../layer-order/dialog/layerOrderDialogGateway';
 import { reportError } from '../../monitoring';
@@ -14,7 +16,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { getOristudioCpFoldedFigurePaperScene } from '../../store/workspaceStore/oristudioCpRuntime';
 import { projectCpImport } from '../collapse/projectCpImport';
-import { foldStartingFigureScene } from './foldEditFigure';
+import { foldStartingFigureImport } from './foldEditFigure';
 import { createFoldImportFlow, type FoldImportFlow, type FoldImportFlowState, type FoldImportRequest } from './foldImportFlow';
 import { chooseFoldImportLayerOrder, foldImportView } from './foldImportLayerOrder';
 import { createFoldImportQueue, type FoldImportQueue, type FoldImportQueueState } from './foldImportQueue';
@@ -34,15 +36,27 @@ export function createAppFoldImportFlow(): FoldImportFlow {
   return createFoldImportFlow({
     session: foldSession(),
     editFoldedFigure: () =>
-      foldStartingFigureScene(useWorkspaceStore.getState(), (handle) => getOristudioCpFoldedFigurePaperScene(handle)),
+      foldStartingFigureImport(useWorkspaceStore.getState(), (handle) => getOristudioCpFoldedFigurePaperScene(handle)),
     projectCp: projectCpImport,
-    onImported: trackFoldCpImported,
+    onImported: (origin, action, landed) => {
+      trackFoldCpImported(origin, action, landed.state);
+      // A 3D import takes one layer order: when Edit's search had others, say which it took.
+      if (landed.firstOfSeveral) {
+        toast.info(
+          i18n.t(
+            'toasts:foldIo.imported3dFirstOrder',
+            'Imported in 3D with the first layer order found. Other layer orders may fold this pattern too.'
+          )
+        );
+      }
+    },
     onChoiceOffered: (orders) => trackFoldChoiceOffered('import_order', orders),
     onOrderResolved: (result, count) => trackFoldOrderResolved(result, 'cp', count),
     onRefused: trackFoldImportRefused,
     chooseLayerOrder: (ask, signal) =>
       chooseFoldImportLayerOrder(ask, foldImportView(useWorkspaceStore.getState()), i18n.t.bind(i18n), signal),
     prefetchLayerOrder: prefetchLayerOrderDialog,
+    onHeldFaceChanged: (sideChanged) => trackHeldFaceChanged({ via: 'dialog_fold_import', side_changed: sideChanged }),
   });
 }
 

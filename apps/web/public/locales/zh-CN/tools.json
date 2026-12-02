@@ -132,13 +132,24 @@
     "settingCountOne_other": "{{count}} 项设置",
     "settingCountOther_other": "{{count}} 项设置",
     "solveAngles": {
+      "add": "添加一条折痕并调整一个折角",
       "againstHint": "此解会将该折痕按与其记忆的折叠方向相反的方向折叠——应用后会覆盖该记忆。",
+      "changes": "现有折痕 {{before}} → {{after}} · 新折痕 {{added}}",
       "creaseNotInFan": "请选择交于同一顶点的三条不同折线。",
+      "crossing": "折叠后的纸张在该顶点处自相交。",
       "current": "这就是该顶点当前的状态——继续切换可查看另一个解。",
       "family": "这三条折线仍留有一个自由度，因此这只是无穷多解中的一个——若需确定解，请换一条第三折线。",
+      "free": "存在多个可行的折角。请先设定现有折痕的折角，再使用“可折线”。",
+      "incident": "请选择一个顶点，再选择以该顶点为端点的折痕。",
       "leavesUndecided": "此解完全不折叠其中一条折线，因此该折线仍为未定——继续切换可查看能定下全部三条的解。",
+      "mode": "求解模式",
+      "needsFlat": "所选折痕必须保持平坦。请先指定折叠方向，再将折角设为 0°。",
+      "noRay": "调整所选折痕时，没有任何新折痕能使该顶点闭合。请选择另一条折痕进行调整。",
+      "noStop": "新折痕未遇到可作为终点的纸边或折痕。",
       "notEnoughCreases": "此处交会的折线不足三条，没有三个角度可解。",
+      "three": "三条现有折痕",
       "title": "折叠角度",
+      "undecided": "未确定",
       "unreachable": "无论折叠角度为何，这三条折线都无法闭合此顶点——请换三条试试。"
     },
     "square": "正方形",
@@ -286,6 +297,18 @@
       "open": "编辑层叠顺序…",
       "unreadable": "“层叠顺序”对话框无法读取这一步的层。"
     },
+    "angle": {
+      "exact": "精确折叠角度（度）",
+      "exactHint": "输入精确角度",
+      "inTheWay": {
+        "base": "底座挡住了",
+        "paper": "有纸挡住",
+        "standing": "一个立起的翼片挡住了"
+      },
+      "label": "折叠角度",
+      "standing": "当前角度：{{angle}}",
+      "touch": "折到相碰为止：{{angle}}"
+    },
     "categoryLabel": "折叠工作区",
     "chooser": {
       "noKeys": {
@@ -358,12 +381,14 @@
       "crimpFlap": "只压褶翼片 {{number}}",
       "crimpThisFlap": "只压褶这个翼片",
       "foldOntoLine": "改为把边折到这条线上",
+      "foldTo": "折到 {{angle}}，即相碰处",
       "includeFlap": "包含翼片 {{number}}",
       "includeFlaps_other": "包含这 {{count}} 个翼片",
       "insideCrimpInstead": "改为内翻阶梯折",
       "insideInstead": "改为内翻折",
       "mountainInstead": "改为山折",
       "openSinkInstead": "改为开放沉折",
+      "otherWayTo": "反向折到 {{angle}}",
       "outsideCrimpInstead": "改为外翻阶梯折",
       "outsideInstead": "改为外翻折",
       "pickFlap": "只折翼片 {{number}}",
@@ -510,6 +535,10 @@
       "title": "折叠工具",
       "trigger": "工具"
     },
+    "placed": {
+      "putDown": "{{tool}}需要平放的纸，因此已放下该工具。",
+      "unavailable": "需要平放的纸。请折叠或展开每个翼片，直到模型平放。"
+    },
     "pleat": {
       "blocked": "两次折叠都必须在所选纸瓣内完成，且不能带动其他纸张。请检查折线和所选纸层。",
       "intro": "在折叠前的模型上，先确定山折线，再确定谷折线。",
@@ -613,9 +642,20 @@
         "text": "它无法得到有效的平面模型。",
         "title": "无法进行这次折叠"
       },
+      "invalidShape": {
+        "text": "它无法得到纸张能够形成的形状。"
+      },
       "kindInfeasible": {
         "neither": "这里两种翻折都不适用：无论各层如何叠放，尖端都无法翻转。请移动折线，或翻折其他翼片。",
         "text": "无论各层如何叠放，尖端都无法在这里朝这个方向翻转。另一种翻折也许可行。"
+      },
+      "layerNotCrossed": {
+        "text": "所选的某一层在这里不与折线相交，因此无法压出折痕。请只选择折线穿过的层。",
+        "title": "折线没有穿过某一层"
+      },
+      "layersJoined": {
+        "text": "折线穿过一处把这些层与其他层连在一起的折叠，因此折痕会延续到那些层。请把那些层也选上。",
+        "title": "更多层会被压出折痕"
       },
       "markOffSheet": {
         "text": "印记的一部分会落在纸外。请在纸内沿线单击各点。",
@@ -637,9 +677,17 @@
         "text": "带着要移动的点的那一层不在要折的层里。请把它的翼片加进来，或折叠所有层。",
         "title": "该点不会移动"
       },
+      "nearFlat": {
+        "text": "纸会离另一层太近，无法区分两者。请选择一个离平放状态更远的角度。",
+        "title": "太接近平放状态"
+      },
       "nearMiss": {
         "text": "折线紧挨着纸上的一个点经过：太近，无法折得干净；太远，又无法穿过它。",
         "title": "离一个点太近"
+      },
+      "needsUp": {
+        "text": "这次折叠会让纸在新的位置平放，但没有指明哪一面应朝上。",
+        "title": "无法确定哪一面朝上"
       },
       "noMovingSide": {
         "text": "折线会移动的那一侧没有纸。请交换移动的一侧，或把折线移到纸上。",
@@ -653,9 +701,24 @@
         "text": "没有指明折线的哪一侧移动。请在要移动的一侧、折线以外选一个点。",
         "title": "哪一侧移动？"
       },
+      "notClosing": {
+        "text": "在这些角度下，一个点周围的折痕无法闭合，因此硬纸无法形成这种形状。",
+        "title": "折痕无法在此处相接"
+      },
+      "notHinge": {
+        "text": "那条折痕没有把这个翼片和保持不动的纸连在一起。请选择绕这条折痕转动的翼片。",
+        "title": "不是这个翼片的折痕"
+      },
       "nothingStays": {
         "text": "所有层都在移动的一侧，没有任何部分会留在原处。请选择一个要折的翼片。",
         "title": "所有部分都会移动"
+      },
+      "notInPlane": {
+        "text": "该位置不在正在折叠的纸上。请在选取折线的那张纸上选择。"
+      },
+      "noTurn": {
+        "text": "这个角度不会转动纸。请选择其他角度。",
+        "title": "没有可折的部分"
       },
       "offPaper": {
         "text": "用来确定折线的某个点或边，已不在纸现在折好的样子上。请重新确定折线。",
@@ -664,9 +727,29 @@
       "outsideInfeasible": {
         "title": "无法从外侧包住"
       },
+      "paperHeld": {
+        "text": "这部分仍沿着标出的折痕相连，因此无法沿这条线折叠。",
+        "title": "这部分仍然相连"
+      },
+      "paperInTheWay": {
+        "text": "移动的纸会穿过其他纸。请少折一些，或先把那部分纸折开让路。",
+        "title": "有纸挡住"
+      },
+      "paperThrough": {
+        "text": "无论各层如何叠放，纸都会在此处穿过自身。",
+        "title": "纸会穿过纸"
+      },
+      "pastFlat": {
+        "text": "某条折痕会转过完全折平的位置。请少折一些。",
+        "title": "会折过平放状态"
+      },
       "pickAgain": {
         "text": "该位置不在移动一侧的某一层内。请在层内选择，避开它的折痕。",
         "title": "请重新选择"
+      },
+      "placedParent": {
+        "text": "请折叠或展开每个翼片，直到模型平放。",
+        "title": "需要平放的纸"
       },
       "pointsTooClose": {
         "text": "这两个点落在折好的纸上的同一位置，连不成线。请选两个相距更远的点。",
@@ -739,6 +822,10 @@
         "text": "这次折叠会留下比纸本身还细的折痕或纸条。",
         "title": "太小，无法折叠"
       },
+      "tuckFlat": {
+        "text": "塞入会把纸平放在层与层之间。请完全折平，并且只移动位于同一平面内的纸。",
+        "title": "塞入要折平"
+      },
       "tuckInfeasible": {
         "none": "无论各层如何叠放，都无法让翼片紧贴那一层。请少塞入一些翼片，或确定另一条折线。",
         "text": "无论各层如何叠放，都无法让翼片紧贴那一层。此处另有一层可以接受它。",
@@ -793,6 +880,7 @@
     "section": {
       "label": "折线处的层，从上到下",
       "labelWoven": "指针下折线处的层，从上到下",
+      "notCrossed": "折线在这里不穿过这一层，因此无法压出折痕。",
       "row": "第 {{layer}} 层，{{flap}}",
       "rowAdded": "第 {{layer}} 层，{{flap}}，随折叠一起移动",
       "rowAddedBeside": "第 {{layer}} 层，{{flap}}，随折叠一起移动，在第 {{above}} 层旁边",
@@ -893,6 +981,7 @@
       "segmentFromTouch": "沿线轻点折痕开始的位置。",
       "segmentTo": "单击它结束的位置。",
       "segmentToTouch": "轻点它结束的位置。",
+      "setAngle": "设置折叠角度。",
       "sinkFinish": "选择角，然后按 Enter。",
       "sinkFinishTouch": "选择角，然后轻点“{{action}}”。",
       "tuckFinish": "选择要塞入的翼片和塞入的那一层，然后按 Enter。",
@@ -1245,6 +1334,7 @@
     },
     "window": {
       "cancel": "取消",
+      "creaseMade": "这条折痕已经折出",
       "finding": "正在查找折线处的层…",
       "instructions": "操作说明",
       "kind": "折法",
@@ -1254,9 +1344,15 @@
       "layersHelpTouch": "轻点某一层可包含或排除它所在的翼片。括号表示折叠把两层连在一起的位置。",
       "layersHelpWoven": "这些层相互交织，因此显示的是指针下的层叠。单击某一层可包含或排除它所在的翼片。",
       "layersHelpWovenTouch": "这些层相互交织，因此显示的是你最后触碰折线处的层叠。轻点某一层可包含或排除它所在的翼片。",
+      "layersJoined": "第 {{layers, list}} 层由折线穿过的折边相连，因此会一起压出折痕。",
       "layersMoving_other": "{{count}} 层中有 {{moving}} 层移动",
       "lineMode": "确定折线",
       "movingSide": "移动的一侧",
+      "precreaseLayersFlatOnly": "只给所选的层压出折痕需要平放的纸。在 3D 模型上，每次选择都会给整个翼片压出折痕。",
+      "precreaseLayersHelp": "单击层可只给这些层压出折痕。括号在折线上连在一起的层会一起压出折痕。",
+      "precreaseLayersHelpTouch": "轻点层可只给这些层压出折痕。括号在折线上连在一起的层会一起压出折痕。",
+      "precreaseLayersHelpWoven": "这些层相互交织，因此显示的是指针下的层叠。单击层可只给这些层压出折痕。",
+      "precreaseLayersHelpWovenTouch": "这些层相互交织，因此显示的是你最后触碰折线处的层叠。轻点层可只给这些层压出折痕。",
       "settings_other": "{{count}} 项设置",
       "snapFreeLine": "吸附到点",
       "swap": "交换"

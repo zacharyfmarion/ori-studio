@@ -4,23 +4,26 @@ import { reportError } from '../../monitoring';
 import { canonicalJson } from '../document/foldDigest';
 import type { FoldRootSectionHint } from '../engine/foldEngineRoots';
 import type { FoldAxiomCandidate, FoldAxiomLine, FoldEngineRefused } from '../engine/foldEngineWire';
+import type { SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { clientRefusal } from '../tools/foldStepBuilder';
 
 /**
  * Independently keyed roots for one construction on the current pose. With a
  * `hint`, the layers at the root it names come back with them, kept where
- * the line's section is asked for (`FoldSession.axiomRoots`).
+ * the line's section is asked for (`FoldSession.axiomRoots`). With `on`, on a
+ * 3D state, the roots of the plane of the face at `on` (the first pick's).
  */
 export function useFoldAxiomCandidates(
   session: FoldSessionSurface,
   axiomLine: FoldAxiomLine | null,
-  hint: FoldRootSectionHint | null = null
+  hint: FoldRootSectionHint | null = null,
+  on: SheetPoint | null = null
 ) {
   const { axiomRoots } = session;
   const state = session.cursor.state;
   const stateKey = state ? `${state.generation}:${state.id}` : null;
-  const axiomKey = axiomLine && stateKey ? `${stateKey}|${canonicalJson(axiomLine)}` : null;
+  const axiomKey = axiomLine && stateKey ? `${stateKey}|${canonicalJson(axiomLine)}${on ? `|on:${on[0]},${on[1]}` : ''}` : null;
   const [roots, setRoots] = useState<{
     key: string;
     candidates: FoldAxiomCandidate[] | null;
@@ -31,7 +34,7 @@ export function useFoldAxiomCandidates(
   useEffect(() => {
     if (!axiomLine || axiomKey === null || roots?.key === axiomKey) return undefined;
     let current = true;
-    void axiomRoots(axiomLine, hint).then(
+    void (on ? axiomRoots(axiomLine, null, on) : axiomRoots(axiomLine, hint)).then(
       (answer) => {
         if (!current || answer.status !== 'answered') return;
         const outcome = answer.value;

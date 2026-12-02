@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import type { OristudioCpFold3dFoldResult } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
-import { DEFAULT_FOLDED_3D_CAMERA, antipodalCamera } from '../../cp-workspace/folded/folded3dCamera';
-import { folded3dSceneStyleKey } from '../../cp-workspace/folded/folded3dScene';
+import { DEFAULT_FOLDED_3D_CAMERA, antipodalCamera } from '../../paper3d/folded3dCamera';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { line, sceneOf, sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
@@ -14,13 +18,19 @@ import {
   createStep,
   type DiagramCpRender,
   type DiagramCpScope,
+  type DiagramHeldFace,
   type DiagramPaperFaces,
 } from '../document/diagramDocument';
 import { readDiagram, writeDiagram } from '../document/diagramFile';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { paintScene } from '../pictures/paintDiagramStep';
 import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
+import { heldSpotFor, NO_HELD_SPOTS, type HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
+import { relationsHeldBy } from '../../cp-workspace/held/heldOrder';
+import { layerOrderSceneRelations } from '../../layer-order/engine/layerOrderSceneRelations';
+import { followSheetHold, keepStepHold, NEW_LINK_HOLD } from './stepHold';
 import {
+  BEFORE_HELD_FACES,
   cpDocument,
   fakeCaptureRuntime,
   fakeFoldSource,
@@ -65,7 +75,16 @@ const [left] = sheetRegions(sheets);
 const scope: DiagramCpScope = { kind: 'segment', region: regionReferenceFor(left!) };
 
 function request(render: DiagramCpRender, patch: Partial<CaptureStepRequest> = {}): CaptureStepRequest {
-  return { document: cpDocument(), sheets, scope, render, style: DEFAULT_DIAGRAM_STYLE, ...patch };
+  return {
+    document: cpDocument(),
+    sheets,
+    scope,
+    render,
+    style: DEFAULT_DIAGRAM_STYLE,
+    hold: BEFORE_HELD_FACES,
+    heldSpots: NO_HELD_SPOTS,
+    ...patch,
+  };
 }
 
 const FLAT: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 };
@@ -348,8 +367,13 @@ describe('readFlatPicture with a spread', () => {
 
 describe('a flat capture’s faces on the paper (Revision 2)', () => {
   /** A flat picture of the half fold on its sheet, and its stored faces. */
-  async function captured(rotationDeg: number, spread?: LayerSpreadOptions, flipped = false) {
-    const runtime = fakeCaptureRuntime({ paperScene: vi.fn(async () => halfFoldOnSheetKernelScene({ flipped })) });
+  async function captured(
+    rotationDeg: number,
+    spread?: LayerSpreadOptions,
+    flipped = false,
+    auxLines: OristudioCpFoldedPaperScene['aux_lines'] = []
+  ) {
+    const runtime = fakeCaptureRuntime({ paperScene: vi.fn(async () => halfFoldOnSheetKernelScene({ flipped, auxLines })) });
     const picture = await readFlatPicture(runtime, 7, { displayStyle: 'Paper5' }, rotationDeg, undefined, spread);
     if (picture.kind !== 'picture' || picture.picture.kind !== 'scene') throw new Error('expected a scene');
     const faces = JSON.parse(picture.picture.paperFaces!) as DiagramPaperFaces;
@@ -392,6 +416,33 @@ describe('a flat capture’s faces on the paper (Revision 2)', () => {
   it('with no spread, places each face where the stored scene draws it', async () => {
     const { faces, drawn } = await captured(90);
     expect(faces.rings[0]!.map((vertex) => faces.points[vertex]!.slice(2))).toEqual(drawn.get(0));
+  });
+
+  it('keeps each face’s own aux creases on the unspread picture, with the ends erode pulls back, buried faces’ too (R3-16b B)', async () => {
+    // On the buried half, a crease from its border to the fold: both ends on the outline of its layer, so both
+    // retreat. On the top half, one inside it: neither does.
+    const auxLines = [
+      { face: 1, from: { x: 20, y: 0 }, to: { x: 20, y: 50 } },
+      { face: 0, from: { x: 10, y: 10 }, to: { x: 40, y: 40 } },
+    ];
+    const { faces } = await captured(30, undefined, false, auxLines);
+    const step = storedSceneStep(100 * CAPTURE_PX_PER_UNIT);
+    const at = (point: { x: number; y: number }) => turned(30, point).map((value) => Math.round(value / step) * step);
+    expect(faces.creases).toHaveLength(2);
+    const [buried, top] = faces.creases!;
+    expect(buried![0]).toBe(1);
+    expect(buried![5]).toBe(3);
+    expect(top![0]).toBe(0);
+    expect(top![5]).toBe(0);
+    for (const [crease, line] of [[buried!, auxLines[0]!], [top!, auxLines[1]!]] as const) {
+      const [[ax, ay], [bx, by]] = [at(line.from), at(line.to)];
+      expect(crease[1]).toBeCloseTo(ax!, 6);
+      expect(crease[2]).toBeCloseTo(ay!, 6);
+      expect(crease[3]).toBeCloseTo(bx!, 6);
+      expect(crease[4]).toBeCloseTo(by!, 6);
+    }
+    // A fold with none keeps the field empty, so its capture is told from one made before creases were kept.
+    expect((await captured(30)).faces.creases).toEqual([]);
   });
 
   it.each([
@@ -512,6 +563,32 @@ describe('captureStep, 3D', () => {
       refusal,
     });
     expect(runtime.free).not.toHaveBeenCalled();
+  });
+
+  // Creases a 3D Send to Edit landed (fold-3d-folds plan, Phase 3: "the Diagram's capture of a 3D pattern folds
+  // with a given order"): drawn in the order Fold sent, as Edit's figure of the send draws them.
+  it('folds creases Fold sent an order with in that order, and never searches them', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const order: OristudioCpFold3dGivenOrder = { faces: [[25, 75], [75, 25]], orders: [[0, 1, 1]] };
+    const givenOrder = vi.fn(() => order);
+    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed), fold3dWithOrder: vi.fn(async () => placed) });
+    const result = await captureStep(runtime, request(FLAT, { document: partial(), givenOrder }));
+    expect(result.status).toBe('captured');
+    // Asked for the creases it folds, and folded them in the order it was given.
+    expect(givenOrder).toHaveBeenCalledWith(LEFT_FOLD_LINE_IDS);
+    expect(runtime.fold3dWithOrder).toHaveBeenCalledOnce();
+    expect(vi.mocked(runtime.fold3dWithOrder!).mock.calls[0]!.slice(0, 2)).toEqual([LEFT_FOLD_LINE_IDS, order]);
+    expect(runtime.fold3d).not.toHaveBeenCalled();
+    expect(runtime.free).toHaveBeenCalledWith(11);
+  });
+
+  it('searches creases no figure was given an order for, as every 3D capture did before', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed), fold3dWithOrder: vi.fn(async () => placed) });
+    const result = await captureStep(runtime, request(FLAT, { document: partial(), givenOrder: () => null }));
+    expect(result.status).toBe('captured');
+    expect(runtime.fold3d).toHaveBeenCalledOnce();
+    expect(runtime.fold3dWithOrder).not.toHaveBeenCalled();
   });
 });
 
@@ -807,5 +884,264 @@ describe('captureStep, a step’s layer order (H7)', () => {
     ], 0);
     const read = readDiagram(JSON.parse(JSON.stringify(writeDiagram(document))))!;
     expect(stepsIn(read.document)[0]!.source).toEqual(result.source);
+  });
+});
+
+// `implementation-plans/hold-still-face.md`, build decision 11: a step records the face its fold holds
+// still, keeps face 1 until its sheet's spot is picked, and a Refresh then holds the spot, keeping its
+// turn, side and layer order.
+describe('captureStep, the face its fold holds still', () => {
+  /** The kernel's answer for the face a fold holds: face `id`. */
+  const heldFace = (id: number) => ({ starting_face_id: id, point: { x: 0, y: 0 }, found: 'spot' as const, ring: [] });
+  const leftCreases = () => {
+    const choice = chooseStepCreases(cpDocument(), scope, sheets);
+    if (choice.status !== 'found') throw new Error('found');
+    return choice.creases;
+  };
+  /** A spot picked on the left square at (30, 70): kept as (30, 70) from its corner. */
+  const picked: HeldSpotEntry[] = [{ kind: 'spot', spot: heldSpotFor(leftCreases(), { x: 30, y: 70 }) }];
+  const PICKED_AT: DiagramHeldFace = { at: [30, 70] };
+  const POSED: DiagramCpRender = { mode: 'folded-flat', side: 'back', rotationDeg: 135, foldCase: 1 };
+
+  it('folds a step captured before held faces from face 1, asks nothing, and records nothing', async () => {
+    const runtime = fakeCaptureRuntime();
+    const result = await captureStep(runtime, request(POSED));
+    expect(runtime.startingFaceAt).not.toHaveBeenCalled();
+    expect(vi.mocked(runtime.fold).mock.calls[0]![0]).toBe(1);
+    expect(result.status === 'captured' && result.source).not.toHaveProperty('held');
+  });
+
+  it('folds a link made now from the face under the middle of its paper, and records the middle', async () => {
+    const runtime = fakeCaptureRuntime({ startingFaceAt: vi.fn(async () => heldFace(3)) });
+    const result = await captureStep(runtime, request(FLAT, { hold: NEW_LINK_HOLD }));
+    expect(runtime.startingFaceAt).toHaveBeenCalledWith(LEFT_FOLD_LINE_IDS, null);
+    expect(vi.mocked(runtime.fold).mock.calls[0]![0]).toBe(3);
+    expect(result.status === 'captured' && result.source.held).toBe('middle');
+  });
+
+  it('folds a link made now on a picked sheet from the face under its spot, and records the spot', async () => {
+    const runtime = fakeCaptureRuntime({ startingFaceAt: vi.fn(async () => heldFace(2)) });
+    const result = await captureStep(runtime, request(FLAT, { hold: NEW_LINK_HOLD, heldSpots: picked }));
+    expect(runtime.startingFaceAt).toHaveBeenCalledWith(LEFT_FOLD_LINE_IDS, { x: 30, y: 70 });
+    expect(vi.mocked(runtime.fold).mock.calls[0]![0]).toBe(2);
+    expect(result.status === 'captured' && result.source.held).toEqual(PICKED_AT);
+  });
+
+  it('holds a 3D fold the same way: face 1 before held faces, the kernel’s face for a link made now', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const placed: OristudioCpFold3dFoldResult = {
+      status: 'placed',
+      handle: 11,
+      snapshot: {} as never,
+      render: { cell_points: [0, 0, 0, 1, 0, 0, 0, 1, 0], span: 1 } as never,
+    };
+    const before = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed) });
+    const kept = await captureStep(before, request(FLAT, { document: partial() }));
+    expect(vi.mocked(before.fold3d).mock.calls[0]![2]).toBe(1);
+    expect(kept.status === 'captured' && kept.source).not.toHaveProperty('held');
+    const now = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed), startingFaceAt: vi.fn(async () => heldFace(4)) });
+    const linked = await captureStep(now, request(FLAT, { document: partial(), hold: NEW_LINK_HOLD, heldSpots: picked }));
+    expect(vi.mocked(now.fold3d).mock.calls[0]![2]).toBe(4);
+    expect(linked.status === 'captured' && linked.source.held).toEqual(PICKED_AT);
+  });
+
+  // Creases a 3D Send to Edit landed fold in the order Fold sent (fold-3d-folds plan, "Send to Edit"): from the
+  // face the step holds, as every other fold of its paper is, and searched from it where the order no longer fits.
+  it('holds a 3D fold drawn in the order Fold sent the same way, and a search where that order no longer fits', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const placed: OristudioCpFold3dFoldResult = {
+      status: 'placed',
+      handle: 11,
+      snapshot: {} as never,
+      render: { cell_points: [0, 0, 0, 1, 0, 0, 0, 1, 0], span: 1 } as never,
+    };
+    const order: OristudioCpFold3dGivenOrder = { faces: [[25, 75], [75, 25]], orders: [[0, 1, 1]] };
+    const sent = { document: partial(), hold: NEW_LINK_HOLD, heldSpots: picked, givenOrder: () => order };
+    const given = fakeCaptureRuntime({
+      fold3d: vi.fn(async () => placed),
+      fold3dWithOrder: vi.fn(async () => placed),
+      startingFaceAt: vi.fn(async () => heldFace(4)),
+    });
+    const drawn = await captureStep(given, request(FLAT, sent));
+    expect(vi.mocked(given.fold3dWithOrder!).mock.calls[0]!.slice(1)).toEqual([order, expect.anything(), 4]);
+    expect(given.fold3d).not.toHaveBeenCalled();
+    expect(drawn.status === 'captured' && drawn.source.held).toEqual(PICKED_AT);
+    const moved = fakeCaptureRuntime({
+      fold3d: vi.fn(async () => placed),
+      fold3dWithOrder: vi.fn(async () => {
+        throw Object.assign(new Error('the order does not fit these creases'), { code: 'fold_3d_given_order' });
+      }),
+      startingFaceAt: vi.fn(async () => heldFace(4)),
+    });
+    const searched = await captureStep(moved, request(FLAT, sent));
+    expect(searched.status).toBe('captured');
+    expect(vi.mocked(moved.fold3d).mock.calls[0]![2]).toBe(4);
+  });
+
+  it('keeps the hold a picture of no fold has: its folded pose is relative to it', async () => {
+    const runtime = fakeCaptureRuntime();
+    const CP: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 };
+    const kept = await captureStep(runtime, request(CP, { hold: followSheetHold({ held: 'middle' }), heldSpots: picked }));
+    expect(kept.status === 'captured' && kept.source.held).toBe('middle');
+    const before = await captureStep(runtime, request(CP, { heldSpots: picked }));
+    expect(before.status === 'captured' && before.source).not.toHaveProperty('held');
+    // A link made now records its sheet's, to fold from when it is shown folded.
+    const linked = await captureStep(runtime, request(CP, { hold: NEW_LINK_HOLD, heldSpots: picked }));
+    expect(linked.status === 'captured' && linked.source.held).toEqual(PICKED_AT);
+    expect(runtime.startingFaceAt).not.toHaveBeenCalled();
+  });
+
+  /** A kernel whose fold from face 1 shows the near half on top, and holds the spot by face 2, across the paper. */
+  function rehold(overrides: Parameters<typeof fakeCaptureRuntime>[0] = {}) {
+    const held = { ...fakeFoldSource(), starting_face_id: 2, digest: 'held-by-face-2' };
+    return fakeCaptureRuntime({
+      fold: vi.fn(async () => ({
+        handle: 7,
+        discoveredCases: 2,
+        displayStyle: 'Paper5' as const,
+        outcome: 'Solved' as const,
+        currentCase: 1,
+        hasNext: true,
+      })),
+      paperScene: vi.fn(async (handle: number) =>
+        handle === ORDERED_HANDLE ? halfFoldOnSheetKernelScene({ flipped: true }) : halfFoldOnSheetKernelScene()
+      ),
+      startingFaceAt: vi.fn(async () => heldFace(2)),
+      holdSourceAt: vi.fn(async () => ({ source: held, held: heldFace(2), other_side: true })),
+      ...overrides,
+    });
+  }
+
+  /** The host engine, making exactly the record of the order seeded. */
+  const recording = () =>
+    vi.fn<CaptureLayerOrderResolve>(async (source, record) => fakeLayerOrderResolutions.applied(record, source));
+
+  it('on a Refresh after a pick, folds from the spot keeping the order shown, swapped across the paper, and the turn and side', async () => {
+    const runtime = rehold();
+    const result = await captureStep(runtime, request(POSED, { heldSpots: picked, reheld: { resolve: recording() } }));
+    // The order the step showed: its fold from face 1, at its case, read before it is let go.
+    expect(vi.mocked(runtime.fold).mock.calls[0]![0]).toBe(1);
+    expect(runtime.holdSourceAt).toHaveBeenCalledWith(fakeFoldSource(), { x: 30, y: 70 });
+    // Near half over far, from face 1's front: from face 2's, across the paper, the far over the near.
+    expect(runtime.foldWithOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ starting_face_id: 2, digest: 'held-by-face-2' }),
+      relationsHeldBy(layerOrderSceneRelations(halfFoldOnSheetKernelScene()), true),
+      expect.objectContaining({ state: 'Back1' })
+    );
+    expect(runtime.free).toHaveBeenCalledWith(7);
+    expect(runtime.free).toHaveBeenCalledWith(ORDERED_HANDLE);
+    if (result.status !== 'captured') throw new Error('captured');
+    expect(result.source.held).toEqual(PICKED_AT);
+    expect(result.source.render).toMatchObject({ side: 'back', rotationDeg: 135, foldCase: 1 });
+  });
+
+  it('keeps a record of no constraints of that order for a fold that may have another, when the engine shows it exactly', async () => {
+    const resolve = recording();
+    const result = await captureStep(rehold(), request(POSED, { heldSpots: picked, reheld: { resolve } }));
+    // The order shown, named by its faces on the paper, asked of the held source.
+    expect(resolve).toHaveBeenCalledWith(
+      expect.objectContaining({ startingFaceId: 2, digest: 'held-by-face-2' }),
+      // The near half over the far one, which shows its back: FOLD's paper-relative sign.
+      expect.objectContaining({ constraints: [], order: [[0, 1, -1]] }),
+      undefined
+    );
+    if (result.status !== 'captured') throw new Error('captured');
+    const kept = stepLayerOrderOf(result.source.layerOrder);
+    expect(kept?.record.constraints).toEqual([]);
+    expect(kept?.record.faces).toHaveLength(2);
+  });
+
+  // Never a picture whose order nothing folds again: Pose and the step's dialog fold the new face's own.
+  it('refuses the move when no record of the order kept can be made: the step keeps its picture and its face', async () => {
+    const runtime = rehold();
+    const lost = vi.fn<CaptureLayerOrderResolve>(async (_source, record) => fakeLayerOrderResolutions.lost(record, 'load'));
+    expect(await captureStep(runtime, request(POSED, { heldSpots: picked, reheld: { resolve: lost } }))).toEqual({
+      status: 'layer-order-lost',
+      cause: 'load',
+    });
+    expect(lost).toHaveBeenCalledTimes(1);
+    // Nothing drawn: the fold the step showed is let go, and no other is made.
+    expect(runtime.foldWithOrder).not.toHaveBeenCalled();
+    expect(runtime.free).toHaveBeenCalledWith(7);
+
+    // An engine that shows another order than the one seeded, or none to ask.
+    const other = vi.fn<CaptureLayerOrderResolve>(async (source, record) => ({
+      ...fakeLayerOrderResolutions.applied(record, source),
+      applied: { record, relations: new Uint32Array([0, 1]), source },
+    }));
+    const unrecorded = { status: 'order-not-kept' };
+    expect(await captureStep(rehold(), request(POSED, { heldSpots: picked, reheld: { resolve: other } }))).toEqual(unrecorded);
+    expect(await captureStep(rehold(), request(POSED, { heldSpots: picked }))).toEqual(unrecorded);
+    // A Stop while the record was being made.
+    const stop = vi.fn<CaptureLayerOrderResolve>(async () => ({ outcome: 'cancelled' }));
+    expect(await captureStep(rehold(), request(POSED, { heldSpots: picked, reheld: { resolve: stop } }))).toEqual({
+      status: 'stopped',
+    });
+  });
+
+  it('moves a fold that proved its order the only one with no record, asking the engine nothing', async () => {
+    const resolve = recording();
+    const runtime = rehold({
+      fold: vi.fn(async () => ({
+        handle: 7,
+        discoveredCases: 1,
+        displayStyle: 'Paper5' as const,
+        outcome: 'Solved' as const,
+        currentCase: 1,
+        hasNext: false,
+      })),
+    });
+    const result = await captureStep(runtime, request(POSED, { heldSpots: picked, reheld: { resolve } }));
+    expect(resolve).not.toHaveBeenCalled();
+    expect(runtime.foldWithOrder).toHaveBeenCalledTimes(1);
+    if (result.status !== 'captured') throw new Error('captured');
+    expect(result.source.held).toEqual(PICKED_AT);
+    expect(result.source.render).toMatchObject({ foldCase: 1 });
+    expect(result.source).not.toHaveProperty('layerOrder');
+  });
+
+  it('folds a step whose sheet holds what it does from that face alone, with no re-hold', async () => {
+    const runtime = rehold();
+    const result = await captureStep(runtime, request(POSED, { hold: followSheetHold({ held: PICKED_AT }), heldSpots: picked }));
+    expect(vi.mocked(runtime.fold).mock.calls[0]![0]).toBe(2);
+    expect(runtime.holdSourceAt).not.toHaveBeenCalled();
+    expect(runtime.foldWithOrder).not.toHaveBeenCalled();
+    expect(result.status === 'captured' && result.source.held).toEqual(PICKED_AT);
+  });
+
+  it('moves to the new face by the plain fold when the old one showed no layer order to keep', async () => {
+    const runtime = rehold({
+      fold: vi.fn(async () => ({ handle: 7, discoveredCases: 0, displayStyle: 'Transparent3' as const, outcome: 'NoSolutions' as const })),
+    });
+    const result = await captureStep(runtime, request(POSED, { heldSpots: picked }));
+    expect(vi.mocked(runtime.fold).mock.calls.map(([face]) => face)).toEqual([1, 2]);
+    expect(runtime.foldWithOrder).not.toHaveBeenCalled();
+    expect(result.status === 'captured' && result.source.held).toEqual(PICKED_AT);
+  });
+
+  it('changes nothing when the kernel will not fold the order kept', async () => {
+    const runtime = rehold({
+      foldWithOrder: vi.fn(async () => ({ status: 'refused' as const, refusal: { code: 'not_found' as const } })),
+    });
+    expect(await captureStep(runtime, request(POSED, { heldSpots: picked, reheld: { resolve: recording() } }))).toEqual({
+      status: 'order-refused',
+    });
+    expect(runtime.free).toHaveBeenCalledWith(7);
+  });
+
+  it('keeps the step’s own hold for the order the Layer order dialog applied on it', async () => {
+    const runtime = rehold();
+    const source = layerOrderSourceOf(fakeFoldSource(), captureModel(cpDocument(), 'front'));
+    const frame = diagramLayerOrderFrame({ sheet_points: [{ x: 0, y: 0 }, { x: 100, y: 100 }] });
+    const result = await captureStep(
+      runtime,
+      request(FLAT, {
+        hold: keepStepHold({ held: 'middle' }),
+        heldSpots: picked,
+        layerOrder: { kind: 'applied', applied: { record: STEP_LAYER_ORDER_IN_SOURCE, relations: new Uint32Array([1, 0]), source }, frame },
+      })
+    );
+    expect(runtime.startingFaceAt).not.toHaveBeenCalled();
+    expect(result.status === 'captured' && result.source.held).toBe('middle');
   });
 });

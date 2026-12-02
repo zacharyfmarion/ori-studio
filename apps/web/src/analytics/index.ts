@@ -76,12 +76,16 @@ export type {
   FoldMode,
   FoldSimulationSource,
   FoldVerdict,
+  HeldFaceVia,
   FoldChoiceKind,
   FoldSpreadAction,
   FoldSpreadVia,
   FoldStepAddedOpKind,
+  FoldStepAngle,
+  FoldStepAngleInput,
   FoldStepExtent,
   FoldStepLayerScope,
+  FoldStepPlane,
   FoldStepRotationAmount,
   FoldStepVertexForm,
   FoldStepVia,
@@ -184,6 +188,7 @@ export { trackDesktopDownload } from './trackDesktopDownload';
 export { trackSpatialSpreadChanged } from './trackSpatialSpread';
 export { trackFoldChoiceOffered, trackFoldRefused, trackFoldSpreadChanged, trackFoldStepAdded } from './trackFold';
 export { trackLayerConstraintsDismissed, trackLayerConstraintsNeedAttention } from './trackLayerOrder';
+export { trackHeldFaceChanged } from './trackHeldFace';
 export {
   creasePatternSpreadProperties,
   trackCreasePatternExported,

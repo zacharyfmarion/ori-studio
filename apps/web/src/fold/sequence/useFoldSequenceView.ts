@@ -11,7 +11,7 @@ import { foldNodeSentenceStep, foldSentenceStepOf, repeatEarlierOf } from './fol
 import type { FoldPathEntry } from './foldSequencePath';
 import type { FoldStateFrame } from './foldStateFrame';
 import { useFoldPath } from './useFoldPath';
-import { useFoldStateFrames } from './useFoldStateFrames';
+import { useFoldPlacedSides, useFoldStateFrames } from './useFoldStateFrames';
 
 /** The step a tool is folding, as the sequence chrome shows it. */
 export interface FoldSequencePending {
@@ -70,6 +70,8 @@ export function useFoldSequenceView(): FoldSequenceView {
   const allFrames = useFoldStateFrames(states);
   const frames = useMemo(() => allFrames.slice(0, entries.length), [allFrames, entries.length]);
   const pendingFrame = allFrames[entries.length] ?? null;
+  // The 3D states' faces as their pictures show them: what a 3D step's letter is said by.
+  const sides = useFoldPlacedSides(states);
 
   const words = useMemo(
     () =>
@@ -82,10 +84,12 @@ export function useFoldSequenceView(): FoldSequenceView {
               child: frames[index] ?? null,
               report: foldedLineOf(entry.session),
               pockets: squashPocketsOf(entry.session),
+              spatial: entry.session.spatial ?? null,
+              placedParent: sides[index - 1] ?? null,
             })
           : { op: 'unknown' }
       ),
-    [entries, frames]
+    [entries, frames, sides]
   );
 
   const pending = useMemo((): FoldSequencePending | null => {
@@ -105,13 +109,15 @@ export function useFoldSequenceView(): FoldSequenceView {
         child: pendingFrame,
         report: folded,
         pockets,
+        spatial: pendingStep.status === 'landed' ? (pendingStep.spatial ?? null) : null,
+        placedParent: sides[cursor] ?? null,
       }),
       state: pendingStep.status === 'landed' ? pendingStep.state : null,
       frame: pendingFrame,
       report,
       branch: cursor !== entries.length - 1 && op.kind !== rebuilding,
     };
-  }, [pendingStep, frames, cursor, pendingFrame, entries, rebuilding]);
+  }, [pendingStep, frames, sides, cursor, pendingFrame, entries, rebuilding]);
 
   return {
     document,

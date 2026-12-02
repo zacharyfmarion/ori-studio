@@ -396,6 +396,12 @@
         "text": "Com as dobras montanha e vale do padrão, as camadas não podem ser empilhadas sem se atravessarem.",
         "title": "Nenhuma ordem de camadas serve"
       },
+      "noOrder3d": {
+        "gaveUp": "Descobrir como as camadas se empilham em 3D levou mais tempo do que uma importação tem, então nada foi importado.",
+        "none": "Não foi encontrada nenhuma forma de empilhar essas camadas em 3D sem que se atravessem, então nada foi importado.",
+        "refused": "Cada forma encontrada de empilhar essas camadas faz papel atravessar papel, então nada foi importado.",
+        "title": "Nenhuma ordem de camadas encontrada"
+      },
       "noProjectCp": {
         "text": "Abra ou crie o padrão de dobras de origem em Editar e tente novamente. O passo de colapso salvo permanece inalterado.",
         "title": "CP de origem indisponível"
@@ -407,6 +413,10 @@
       "notFlat": {
         "text": "Dobrado pelas suas montanhas e vales, o padrão não fica plano.",
         "title": "Não dobra plano"
+      },
+      "notFoldable3d": {
+        "text": "Dobrados nos seus ângulos, os vincos não resultam em uma forma que o papel possa assumir: por exemplo, não se fecham em torno de um vértice, ou o papel atravessaria a si mesmo. Nada foi importado.",
+        "title": "Não dobra em 3D"
       },
       "orderOpen": {
         "text": "O modelo dobrado da Edição deixa a ordem de camadas em aberto. Dobre-o até uma única solução na Edição e comece a partir dele de novo.",
@@ -618,6 +628,10 @@
       "subjectSettled": "Não há mais nada a escolher para {{face}}: tudo o que ela sobrepõe está decidido. Escolha outra face.",
       "timedOut": "Não foi possível verificar {{sentence}} a tempo.",
       "undoTimedOut": "Não foi possível desfazer a tempo. Nada foi alterado."
+    },
+    "hold": {
+      "pin": "Fixar face",
+      "tip": "Escolha a face que fica no lugar"
     },
     "keepTrying": "Continuar tentando",
     "list": {

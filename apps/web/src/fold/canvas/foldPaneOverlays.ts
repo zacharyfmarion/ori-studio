@@ -33,7 +33,7 @@ import {
   type FoldPointPick,
   type FoldSegmentPick,
 } from './foldPicking';
-import type { FoldScene } from '../engine/foldEngineWire';
+import type { FoldLayerJoin, FoldScene } from '../engine/foldEngineWire';
 import { clipConvex, toPoint } from './foldCanvasGeometry';
 
 export interface FoldOverlayInks {
@@ -141,17 +141,19 @@ function pickOnPane(
   spread: FoldPaneSpreadMap | null = null
 ): Point | readonly [Point, Point] | null {
   const folded = pane === 'folded';
+  // A point known only in the scene frame: drawn where the pane draws that frame (a 3D state's plane), else as it is.
+  const scene = (point: Point | null): Point | null => (point && spread?.fromScene ? spread.fromScene(point) : point);
   switch (pick.kind) {
     case 'point':
       if (!folded) return toPoint(pick.sheet);
-      return spread ? (spread.sheet(pick.sheet) ?? pick.scene) : pick.scene;
+      return spread ? (spread.sheet(pick.sheet) ?? scene(pick.scene)) : pick.scene;
     case 'segment':
       if (!folded) return [toPoint(pick.sheet[0]), toPoint(pick.sheet[1])];
       return spread ? spread.segment(pick.sheet, pick.scene) : pick.scene;
     case 'free':
       // A free line's end: where it lies folded, and on the sheet under it (none off the paper).
       if (!folded) return pick.sheet ? toPoint(pick.sheet) : null;
-      return spread && pick.sheet ? (spread.sheet(pick.sheet) ?? pick.scene) : pick.scene;
+      return spread && pick.sheet ? (spread.sheet(pick.sheet) ?? scene(pick.scene)) : scene(pick.scene);
   }
 }
 
@@ -272,6 +274,18 @@ export interface FoldPaneOverlayInput {
    * paper in the scene frame. Drawn on the folded pane only.
    */
   located?: readonly (readonly [Point, Point])[];
+  /**
+   * What the located lines are inked in, when not the pick accent: a fold
+   * the engine refuses, on a 3D state, whose line is drawn in refused ink
+   * ("Held paper").
+   */
+  locatedInk?: Rgba | null;
+  /**
+   * The creases a refused fold names as holding its paper, on this pane, in
+   * the pane's frame, and their ink ("Held paper": the crease that holds the
+   * paper is marked). Drawn over the paper as a picked line is, under the picks.
+   */
+  held?: { lines: readonly (readonly [Point, Point])[]; ink: Rgba } | null;
   marks: readonly FoldMark[];
   inks: FoldOverlayInks;
   /** The tool's own marks for this pane, under its picks: a vertex fold's vertex, landing line and choices. */
@@ -293,6 +307,12 @@ export interface FoldPaneOverlayInput {
    * the one under the pointer lit as brightly as a pick.
    */
   offered?: readonly FoldSegmentPick[] | null;
+  /**
+   * Folded edges lit as a picked line is: where a precrease's layers chosen,
+   * or under the pointer in its Layers section, are joined on the line, so
+   * they crease together (`foldCanvasHover`).
+   */
+  joins?: readonly FoldLayerJoin[];
   /**
    * The point a click on the other pane would take, from its pointer
    * ({@link foldHoverEcho}): marked where it lies on this pane as a picked
@@ -384,10 +404,19 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
     const at = pickOnPane(line, pane, spread);
     if (at && !('x' in at)) strokes.push({ a: at[0], b: at[1], color: withAlpha(inks.accent, OFFERED_ALPHA), widthMul: OFFERED_WIDTH_MUL });
   }
+  // A precrease's layers picked as one: the folded edges that join them.
+  for (const join of input.joins ?? []) {
+    const edge: FoldSegmentPick = { kind: 'segment', edge: join.edge, segment: 'bend', sheet: join.sheet, scene: [join.from, join.to] };
+    const at = pickOnPane(edge, pane, spread);
+    if (at && !('x' in at)) strokes.push({ a: at[0], b: at[1], color: inks.accent, widthMul: LINE_WIDTH_MUL });
+  }
   // A located line, under the picks that located it.
   if (pane === 'folded') {
-    for (const [a, b] of input.located ?? []) strokes.push({ a, b, color: inks.accent, widthMul: LOCATED_WIDTH_MUL });
+    for (const [a, b] of input.located ?? []) strokes.push({ a, b, color: input.locatedInk ?? inks.accent, widthMul: LOCATED_WIDTH_MUL });
   }
+  // The creases that hold paper a refused fold would move, marked as a picked line is.
+  const held = input.held ?? null;
+  for (const [a, b] of held?.lines ?? []) strokes.push({ a, b, color: held?.ink ?? inks.accent, widthMul: LINE_WIDTH_MUL });
   // A partial precrease's line, where its points are clicked: solid, in the
   // pick accent, as any located line — never dashed, which a crease is.
   const along = input.along ?? null;

@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-11-29
+
+Collapse and Adjust order steps in Fold, Import CP of many step files at once, OBJ export of a folded model with its layers spread, and Fold steps that come into the Diagram spread, with their marks, and merged where one fold is made in several places.
+
+Folded Diagram steps captured or refreshed in this version, and Fold's Adjust order and Collapse steps, open locked in earlier versions.
+
+### Added
+
+- Collapse a step along creases it already has, with the new **Collapse** tool in Fold (Shift+D). Click creases on either pane to set each one to **Valley**, **Mountain** or **Open**, and the fold lands live on the folded pane; with several layer orders, Enter steps through them. A Collapse stores only the creases it changes, so it follows edits to earlier steps, where an Import CP step keeps a fixed crease pattern.
+- Change only which layers lie in front with the new **Adjust order** tool in Fold (Shift+T), as when a flap is tucked under another layer without a fold. It opens the Layer order dialog on the step's paper and adds a step that keeps every crease. In the Diagram the step reads "Rearrange the layers."
+- Import several crease patterns into Fold at once: drop them on the Fold workspace or on the Import CP dialog, or pick several in its file chooser. Each file becomes the step after the one before, in the order of the numbers in their names, so `step-2` comes before `step-10`. A file that can't be imported pauses the batch with **Skip this file**, and the whole batch is one undo step.
+- Export a folded model as **OBJ**, for Blender or any 3D tool, from a folded figure's **Export…** in Edit. The dialog sets **Spread layers** and **Amount** and previews the paper in 3D, and the file's layers are lifted apart as the preview draws them. A figure reopened from a saved project is folded again for the export.
+- Use a crease pattern from a file in the Diagram's title block: the Page pane's Crease pattern menu ends with **Upload a CP or FOLD file…** (`.cp`, `.fold`, `.ori`, `.orh`).
+- End a Fold Repeat before the step on screen with **End with**, beside **Start with**. A flap can be repeated across several axes in turn, as in a blintz: fold it, repeat it across one axis, then repeat the same steps across another.
+
+### Improved
+
+- Bring Fold steps into the Diagram spread. From Fold… and Send to Diagram give a step that Fold shows unspread the Diagram's default spread, and From Fold…'s cards now show each step as Add will make it, with its fold lines and arrows.
+- Merge one fold made in several places into one Diagram step when importing from Fold. A fold made on both sides reads "Valley fold on both sides.", and one made at four corners "Valley fold in all 4 places." **Split** takes a merged card apart, **Join** merges a card with the next one, and **Merge symmetric steps** switches every mirrored group at once. Turned copies, such as a star's arms, are offered with Join rather than merged.
+- Draw an Axiom 6 fold in the Diagram with circles at its two points and where they land, each arrow joining its own pair, captioned "Valley fold the points onto the two indicated lines." A fold along a line that is already creased keeps the usual arrow.
+- Add a layer order constraint with a plain click: once a subject is picked, a click on a face adds the constraint as soon as it fits. Shift+click picks several faces for one constraint. Escape now clears the constraint being built and no longer closes the Layer order dialog.
+- Shade 3D creases in every small picture of a crease pattern, as Edit's canvas draws them: the Diagram's pattern picker, step cards and References cards, Fold's Import CP list, the Simulate and References rails, the Export dialog's thumbnails and the Layer order dialog. A Diagram step linked before keeps its creases at full ink until it is linked again.
+- Simulate a crease pattern with aux lines as though they weren't there. The aux lines are drawn on the paper and fold with it, where they cut the paper into thin triangles that crumpled as it folded. This covers Simulate, inline simulation windows and the Diagram's Simulated steps. A FOLD file from Origami Simulator, whose aux lines are facets, still bends along them, and **Bend along auxiliary creases** in Simulate's Creases section switches this for each document.
+- Drag the model or the Layer reveal in the Diagram's Pose about twice as smoothly on large models: a 940-face model went from about 20 frames a second to 50 or more, in Chrome and in Safari. Fold's folded pane and Edit's spread figures share the speedup.
+- In Fold's Reverse fold and Crimp tools, the **Opening** stepper lists only openings that land, the most even first, so the first one offered is usually the one a diagram draws. A flap the fold can't land without can't be left out, and the Layers section stays when a fold is refused.
+- Squash more flaps at one vertex: at either end of the flap, with walls that don't nest inside each other, or with a top layer that runs on past the hinge.
+- Tuck a strip into a pocket where a side flap lies over the pocket's layer at one end and folds into the strip at its hinge. The Valley and Mountain tools offer it as one more layer order.
+- In Fold, Axiom 3 offers only folds that lay one picked crease or edge onto the other, and offers first the fold that brings the two picked pieces together. Axioms 5 and 6 order their folds the same way.
+- In Fold, snap to a hidden fold where it reaches the side of the folded stack, as for "fold the flaps over, aligning them with the other edges" after a pleat folded behind.
+
+### Fixed
+
+- Fold a crease pattern in Edit that stopped at the wireframe with "Layer order couldn't be determined", with nothing drawn in X-ray or Paper. Whether it folded depended on rounding, so moving or re-exporting the pattern sometimes made it fold. A figure saved at the wireframe needs **Refold folded model**.
+- Keep the crease pattern editable after File ▸ Open fails on a file Ori Studio can't read, such as a picture or a broken `.cp` or `.fold`. Edits, Simulate and References stopped working until the page was reloaded.
+- Open the Layer order dialog on a fold whose crease is a mountain along part of a join and a valley along the rest. The dialog failed with an internal error; it now says the creases admit no layer order.
+- Mark a folded Diagram step out of date when an aux line on its sheet is added or moved, and offer Refresh Picture. A step linked before offers Refresh when its pattern has aux lines.
+- Peel layers in a Diagram X-ray window on a step spread by Default, where it peeled nothing, and draw the creases of the faces the window reveals. An Enlarged step's frame on a Default spread lands on the top layer, not the one under it. An X-rayed step captured before offers Refresh to add its creases.
+- In a Diagram step folded in 3D, keep an aux line on a buried layer under the paper over it. It was drawn on top, as a stub across the face.
+- Save exactly what Pose shows when you press Done on a Simulated Diagram step, and show the same shape when Pose opens again. A model still settling, a shape reached by moving the fold away and back, or Done during Play saved the wrong shape or nothing. A shape saved before it settled opens held, with **Resume simulation**.
+- Draw only mountain and valley folds and the paper's edge in the Diagram's title block. Precreases and aux lines were drawn in its crease pattern and on the finished model.
+- In Fold, with Spread layers off, keep a buried edge hidden under a woven layer order. A flap tucked into a pocket could show its folded edges through the layers over it as thin lines.
+- Rabbit ear a folded corner in Fold without turning the whole sheet over: the tool now keeps the larger part of the paper still.
+- Repeat a precrease in Fold across its perpendicular, such as a diagonal across a center line, which was refused. A Repeat can also be repeated across another axis; it was refused.
+- In Fold, after clicking a rail button, Enter adds the step a shortcut such as Shift+R started. It pressed the button instead, in Chrome, Edge and the Windows app.
+- Stop warning "Edge with paper on both sides" on a crease pattern's outer edges where its creases are drawn over aux lines. A stray aux line could also hide a real cut from the same check.
+
 ## [0.10.0] - 2026-11-19
 
 Layer spread for 3D folded figures, a swivel on both sides of a model in one step, many more tutorial folds made directly in Fold, and a Default spread that keeps the paper its true size and reaches large models.

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cameraUniforms, projectVertices } from '@treemaker/origami-simulator';
 import { FOLDED_3D_LOCAL_CENTER, folded3dLocalFrameSide } from '../../cp-workspace/adapters/cpFoldedToScene';
-import { folded3dSceneCamera } from '../../cp-workspace/folded/folded3dScene';
-import { folded3dFrameFillZoom, folded3dWindowView } from '../../cp-workspace/folded/folded3dWindow';
+import { folded3dSceneCamera } from '../../paper3d/folded3dScene';
+import { folded3dFrameFillZoom, folded3dWindowView } from '../../paper3d/folded3dWindow';
 import { folded3dCaptureFrame } from './folded3dCaptureFrame';
 
 /**

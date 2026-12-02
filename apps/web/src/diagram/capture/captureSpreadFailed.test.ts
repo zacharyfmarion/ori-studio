@@ -9,11 +9,12 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
-import { DEFAULT_FOLDED_3D_CAMERA } from '../../cp-workspace/folded/folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { DEFAULT_DIAGRAM_STYLE, DEFAULT_LAYER_SPREAD, type DiagramCpRender } from '../document/diagramDocument';
-import { cpDocument, fakeCaptureRuntime, twoSquaresIndex } from './capture.fixtures';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
+import { BEFORE_HELD_FACES, cpDocument, fakeCaptureRuntime, twoSquaresIndex } from './capture.fixtures';
 import { chooseStepCreases } from './captureCreases';
 import { captureStep, capturedSpreadFailed, type CaptureStepRequest, type CapturedPicture } from './captureFolded';
 import { createCaptureSession, type CaptureSessionDeps } from './captureSession';
@@ -77,7 +78,15 @@ const SPREAD_FLAT: DiagramCpRender = {
 };
 
 function request(render: DiagramCpRender): CaptureStepRequest {
-  return { document: cpDocument(), sheets, scope, render, style: DEFAULT_DIAGRAM_STYLE };
+  return {
+    document: cpDocument(),
+    sheets,
+    scope,
+    render,
+    style: DEFAULT_DIAGRAM_STYLE,
+    hold: BEFORE_HELD_FACES,
+    heldSpots: NO_HELD_SPOTS,
+  };
 }
 
 function keyOf(captured: CapturedPicture): string {
@@ -132,7 +141,7 @@ describe('a step posed with a Default spread its layers can’t take', () => {
   const choice = chooseStepCreases(document, scope, sheets);
   if (choice.status !== 'found') throw new Error('the left region should be found');
   const pose = (held: ReturnType<typeof session>, render: DiagramCpRender, verb: LinkedPoseRequest) =>
-    poseLinkedStep(held, { document, creases: choice.creases, render, style: DEFAULT_DIAGRAM_STYLE }, verb);
+    poseLinkedStep(held, { document, creases: choice.creases, startingFace: 1, render, style: DEFAULT_DIAGRAM_STYLE }, verb);
   const failed = (posed: Awaited<ReturnType<typeof pose>>) => posed.status === 'posed' && capturedSpreadFailed(posed.picture);
 
   it('is folded unspread, its Default spread kept, and solved again by the next pose', async () => {

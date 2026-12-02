@@ -5,7 +5,7 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { registerCanvasSessionEnder } from '../../cp-workspace/canvasObjects/canvasSessions';
-import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { spreadValuesHold } from '../../cp-workspace/folded/layerSpreadControls';
 import { onEngineLost } from '../../engines/engineHost';
 import { announceUprightSet } from '../../lib/uprightFeedback';
@@ -42,7 +42,7 @@ import { creasePatternPaperShows, type CreasePatternPaperRequest } from './creas
 import { publishOpenLinkedPose } from './openLinkedPose';
 import { stepSolutionCursorVersion, stepSolutionPlace, subscribeStepSolutionCursor } from './stepSolutionCursor';
 import { useDiagramLinkStatuses } from './useLinkStatus';
-import type { DiagramStepLayerOrderVia } from './stepLayerOrderActions';
+import type { DiagramStepLayerOrderVia, StepLayerOrderOptions } from './stepLayerOrderActions';
 import {
   createPoseController,
   linkedFoldKey,
@@ -98,9 +98,14 @@ export interface DiagramLinkedPose {
    * Open the Layer order dialog on the fold Pose holds, and commit an Apply
    * (`PoseController.editLayerOrder`): Edit order…'s, and the Step pane's
    * Edit… and Review… while the step is open here, each saying which it is
-   * (`surface`). Whether it applied one.
+   * (`surface`); the Held face row's Pick opens it with the Hold still pin
+   * pressed (`armHold`). Whether it applied one.
    */
-  editLayerOrder: (via?: DiagramStepLayerOrderVia, surface?: PoseLayerOrderSurface) => Promise<boolean>;
+  editLayerOrder: (
+    via?: DiagramStepLayerOrderVia,
+    surface?: PoseLayerOrderSurface,
+    options?: StepLayerOrderOptions
+  ) => Promise<boolean>;
   /** The live 3D fold, for a step shown in 3D once it is folded; null otherwise. */
   spatial: DiagramPoseSpatialView | null;
   /** The 3D view moved: captured once it rests. */
@@ -324,8 +329,8 @@ export function useDiagramLinkedPose(
 
   // The toolbar's Edit order…, from the saved source as the Step pane's Edit… is (H7, H8).
   const editLayerOrder = useCallback(
-    async (via?: DiagramStepLayerOrderVia, surface?: PoseLayerOrderSurface) =>
-      controller !== null && !readOnly ? controller.editLayerOrder(via, surface) : false,
+    async (via?: DiagramStepLayerOrderVia, surface?: PoseLayerOrderSurface, options?: StepLayerOrderOptions) =>
+      controller !== null && !readOnly ? controller.editLayerOrder(via, surface, options) : false,
     [controller, readOnly]
   );
   const layerOrderEdit = useMemo(

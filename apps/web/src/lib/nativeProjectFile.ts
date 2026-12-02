@@ -1,7 +1,9 @@
 import { designKindRegistry } from '../designKinds';
-import { readFoldedFigureCamera } from '../cp-workspace/folded/folded3dCamera';
+import { readFoldedFigureCamera } from '../paper3d/folded3dCamera';
 import { withFoldedFigureLayerOrders } from '../cp-workspace/folded/foldedFigureLayerOrders';
 import { withFoldedFigureSpreads } from '../cp-workspace/folded/foldedFigureSpreads';
+import { withHeldSpots } from '../cp-workspace/held/heldFacesFile';
+import type { HeldSpotEntry } from '../cp-workspace/held/heldSpots';
 import type { FoldArtifacts, FoldDocument } from '../engine/types';
 import {
   CREASE_PATTERN_DOCUMENT_ID,
@@ -525,6 +527,12 @@ export interface NativeCreasePatternProjectInput extends NativeProjectDocumentsW
    */
   extensions?: Record<string, unknown>;
   /**
+   * The sheets' held spots (`cp-workspace/held/heldSpots.ts`), saved in the
+   * extensions bag under `oristudio.heldFaces` (`heldFacesFile.ts`); none,
+   * the default, writes the bag as it came.
+   */
+  heldSpots?: readonly HeldSpotEntry[];
+  /**
    * Design documents of a kind this build cannot read, carried through verbatim.
    *
    * Same forward-compatibility contract as the design writer's: a project saved
@@ -929,10 +937,10 @@ function createNativeCreasePatternDocument(
     // Preserve any extension bag carried forward from a loaded file rather than
     // clobbering it with `{}` — keeps forward-compat data written by a newer app
     // version across a round-trip through this one. The figures' layer orders
-    // and spreads are saved in it, and only when there are any: a bag is
-    // otherwise written as it came.
+    // and spreads, and the sheets' held spots, are saved in it, and only when
+    // there are any: a bag is otherwise written as it came.
     extensions: withFoldedFigureSpreads(
-      withFoldedFigureLayerOrders(input.extensions ?? {}, input.foldedFigures),
+      withFoldedFigureLayerOrders(withHeldSpots(input.extensions ?? {}, input.heldSpots ?? []), input.foldedFigures),
       input.foldedFigures
     ),
   };
@@ -997,6 +1005,7 @@ function validateFoldedFigure(value: unknown, index: number): OristudioCpFoldedF
   const folded3d = isRecord(entry.folded3d)
     ? (entry.folded3d as unknown as OristudioCpFoldedFigureEntry['folded3d'])
     : null;
+  const heldAt = foldedFigureHeldAt(entry);
   return {
     id: stringField(entry.id, `document.viewState.foldedFigures[${index}].id`),
     title: stringField(entry.title, `document.viewState.foldedFigures[${index}].title`),
@@ -1004,6 +1013,9 @@ function validateFoldedFigure(value: unknown, index: number): OristudioCpFoldedF
     sourceKind: foldedFigureSourceKind(entry.sourceKind, folded3d != null),
     sourceCpRevision: numberField(entry.sourceCpRevision),
     startingFaceId: numberField(entry.startingFaceId),
+    // How its face was chosen; absent on a figure saved before held faces,
+    // which keeps its face, and written only when present, so its bytes do too.
+    ...(heldAt !== undefined ? { heldAt } : {}),
     displayStyle:
       foldedFigureDisplayStyle(entry.displayStyle) ??
       foldedFigureDisplayStyle(snapshot?.display_style) ??
@@ -1053,6 +1065,23 @@ function validateFoldedFigure(value: unknown, index: number): OristudioCpFoldedF
       : null,
     appearance: foldedFigureAppearance(entry, folded3d?.model ?? snapshot?.model),
   };
+}
+
+/**
+ * A figure's `heldAt` (`implementation-plans/hold-still-face.md`, build
+ * decision 5): the picked spot its face was resolved from, null for the
+ * middle of the paper, or undefined — absent, or a value that is neither,
+ * which reads as a figure saved before held faces, whose face is kept: the
+ * one reading that never turns a figure.
+ */
+function foldedFigureHeldAt(entry: Record<string, unknown>): Point | null | undefined {
+  const value = entry.heldAt;
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  const { x, y } = value;
+  return typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y)
+    ? { x, y }
+    : undefined;
 }
 
 /**

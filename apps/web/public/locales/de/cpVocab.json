@@ -444,6 +444,15 @@
         "0": "Auf eine Falte oder einen Punkt klicken, von dem aus gelöst wird, oder Falten auswählen und anwenden"
       }
     },
+    "cp_action_vertex_add_crease_adjust_fold": {
+      "label": "Faltlinie hinzufügen und einen Faltwinkel anpassen",
+      "tooltip": "Eine Faltlinie hinzufügen und einen Faltwinkel anpassen, um den Knoten zu schließen",
+      "disabledReason": "Bereit",
+      "steps": {
+        "0": "Zu vervollständigenden Knoten wählen",
+        "1": "Faltlinie wählen, deren Faltwinkel sich ändern darf"
+      }
+    },
     "cp_action_vertex_solve_fold_angles": {
       "label": "Faltwinkel lösen",
       "tooltip": "Wählen Sie drei Falten an einem Knoten und lösen Sie ihre Faltwinkel, sodass der Knoten schließt, ohne etwas zu verschieben",
@@ -829,9 +838,9 @@
       "disabledReason": "Im CP-Editor noch nicht implementiert"
     },
     "cp_action_change_standard_face": {
-      "label": "Standardfläche ändern",
-      "tooltip": "Standardfläche ändern",
-      "disabledReason": "Im CP-Editor noch nicht implementiert"
+      "label": "Fläche festhalten",
+      "tooltip": "Die Fläche wählen, die im ausgewählten gefalteten Modell stillhält",
+      "disabledReason": "Bereit"
     },
     "cp_action_add_folding_constraint": {
       "label": "Faltbeschränkung hinzufügen",

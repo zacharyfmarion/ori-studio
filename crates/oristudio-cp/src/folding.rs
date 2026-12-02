@@ -2654,6 +2654,129 @@ pub fn face_ring_digest_from_segments(
     Some(face_ring_digest(segments, starting_face_id, &graph.faces))
 }
 
+/// Which face a flat fold of some creases holds still: the face that stays
+/// where it is drawn, at its angle, with its front toward the viewer, while
+/// every other face folds around it (`implementation-plans/hold-still-face.md`,
+/// build decisions 1 and 2).
+///
+/// **Ori Studio native.** Oriedita's own default, the face under the canvas
+/// origin, or face 1 when the origin is on a crease or off the paper, is what
+/// a fold does with a starting face below 1, and is not changed; a host asks
+/// for this before it folds, and folds from [`Self::starting_face_id`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeldFace {
+    /// 1-based, as every fold entry takes its starting face.
+    pub starting_face_id: i32,
+    /// A point inside the face by more than the tolerance: the spot (or the
+    /// middle) when it lies inside the face, else the face's interior point.
+    pub point: Point,
+    pub found: HeldFaceFound,
+    /// The face's ring in crease-pattern coordinates.
+    pub ring: Vec<Point>,
+}
+
+/// How a [`HeldFace`] was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeldFaceFound {
+    /// The face under the spot asked for.
+    Spot,
+    /// The face under the middle of the paper: no spot was asked for, or the
+    /// one asked for is not on the paper being folded.
+    Middle,
+    /// No face is under the middle (a sheet that bends round it, or a hole
+    /// there): the face nearest it.
+    Nearest,
+}
+
+/// The face a flat fold of `segments` holds still for `spot` (crease-pattern
+/// coordinates): the face under it, or, with no spot or one that is not on
+/// this paper, the face under the middle of the paper. On a crease or a
+/// vertex, of the faces touching the point, the first counter-clockwise from
+/// +x by the direction of its centroid, seen with y up: the rule and the point
+/// Fold's first Import CP holds the paper by. Builds the fold graph and no
+/// more. `None` when the segments trace no faces.
+pub fn held_face_from_segments(segments: &[LineSegment], spot: Option<Point>) -> Option<HeldFace> {
+    if segments.is_empty() {
+        return None;
+    }
+    held_face_of_graph(&FoldGraph::from_sheet_segments(segments), spot).map(|(_, held)| held)
+}
+
+/// The held face, and its 0-based index among `graph`'s faces.
+fn held_face_of_graph(graph: &FoldGraph, spot: Option<Point>) -> Option<(usize, HeldFace)> {
+    let hit = graph.held_face(spot)?;
+    let held = HeldFace {
+        starting_face_id: i32::try_from(hit.face + 1).ok()?,
+        point: hit.point,
+        found: hit.found,
+        ring: graph.face_ring(hit.face),
+    };
+    Some((hit.face, held))
+}
+
+/// A flat fold source's creases held again at a spot ([`rehold_from_segments`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rehold {
+    pub held: HeldFace,
+    /// The digest of the creases' faces from the held face: what a source
+    /// re-based on it carries, since the digest hashes the starting face.
+    pub digest: FaceRingDigest,
+    /// The held face lies on the other side of the paper from the source's
+    /// own starting face, so an order written from that face's front reads
+    /// every pair the other way round from the held face's.
+    pub other_side: bool,
+}
+
+/// Why [`rehold_from_segments`] refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReholdError {
+    /// The creases from the starting face given trace other faces than the
+    /// digest given names (its [`fmt::Display`] form, sixteen hex digits).
+    DigestMismatch { expected: String, actual: String },
+    /// The walk over the faces could not say which side each face is on.
+    FoldGraph(FoldGraphError),
+}
+
+/// The creases of a fold source, from `starting_face_id` with `digest`, held
+/// again at `spot` instead ([`held_face_from_segments`]): the face, the
+/// digest from it, and whether it lies on the other side of the paper from
+/// the face the source held. Refuses creases whose faces from
+/// `starting_face_id` are not the ones `digest` names, before anything else.
+/// `Ok(None)` when the segments trace no faces.
+pub fn rehold_from_segments(
+    segments: &[LineSegment],
+    starting_face_id: i32,
+    digest: &str,
+    spot: Option<Point>,
+) -> Result<Option<Rehold>, ReholdError> {
+    if segments.is_empty() {
+        return Ok(None);
+    }
+    let graph = FoldGraph::from_sheet_segments(segments);
+    if graph.faces.is_empty() {
+        return Ok(None);
+    }
+    let actual = face_ring_digest(segments, starting_face_id, &graph.faces).to_string();
+    if actual != digest {
+        return Err(ReholdError::DigestMismatch {
+            expected: digest.to_string(),
+            actual,
+        });
+    }
+    let Some((face, held)) = held_face_of_graph(&graph, spot) else {
+        return Ok(None);
+    };
+    let other_side = graph
+        .across_the_paper(starting_face_id, face)
+        .map_err(ReholdError::FoldGraph)?;
+    Ok(Some(Rehold {
+        digest: face_ring_digest(segments, held.starting_face_id, &graph.faces),
+        held,
+        other_side,
+    }))
+}
+
 fn face_ring_digest(
     segments: &[LineSegment],
     starting_face_id: i32,

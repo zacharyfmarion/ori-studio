@@ -122,7 +122,7 @@ use crate::resolve::{Rejection, check_choices, finite_point};
 use crate::wire::{
     Applied, BridgeError, BridgeRefusal, Choices, LineInput, Op, Outcome, Point, Refusal, SeedInput,
 };
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 
 // ---------------------------------------------------------------------------
 // The document's ops
@@ -1119,7 +1119,11 @@ impl Pending {
         op: &Op,
         choices: &Choices,
     ) -> Result<Outcome<VertexTried>, BridgeError> {
-        let parent = bridge.state(state)?;
+        // A vertex fold needs flat paper (plan D6).
+        let parent = match bridge.flat_parent(state, op.kind())? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         // The choices first, as `apply` checks them; then the anchors, which
         // only a vertex op has.
         let resolved =
@@ -1209,7 +1213,7 @@ impl FoldEngine {
         op: JsValue,
         choices: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(
             &self

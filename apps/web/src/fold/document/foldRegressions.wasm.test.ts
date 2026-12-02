@@ -16,6 +16,7 @@ import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngin
 import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { createFoldEnginePort } from '../engine/foldEnginePort';
 import type { FoldSceneCrease } from '../engine/foldEngineWire';
+import { withFlatScenes, type FlatScenes } from '../engine/foldFlatScenes.fixtures';
 import { orderResolvedStep } from '../engine/foldEnginePreview';
 import { findMoverFix, withMoverSwapped } from '../tools/moverStays';
 import { FOLD_EVERY_LAYER, type FoldResolvedSeed } from '../tools/foldToolState';
@@ -74,13 +75,13 @@ const RADII = { point: 0.02, line: 0.02 };
 const POINT_RULE = { snap: 'point', edges: true, free: false } as const;
 const FREE_RULE = { snap: 'free', edges: false, free: false } as const;
 
-type Calls = FoldEngineCalls & FoldEngineCompoundCalls;
+type Calls = FlatScenes<FoldEngineCalls & FoldEngineCompoundCalls>;
 
 async function engine(): Promise<{ calls: Calls; version: number }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const fold = new wasm.FoldEngine();
-  return { calls: { ...createFoldEngineCalls(fold), ...createFoldEngineCompoundCalls(fold) }, version: wasm.fold_engine_version() };
+  return { calls: withFlatScenes({ ...createFoldEngineCalls(fold), ...createFoldEngineCompoundCalls(fold) }), version: wasm.fold_engine_version() };
 }
 
 /** The one sequence a fixture holds, read as the app opens a project. */

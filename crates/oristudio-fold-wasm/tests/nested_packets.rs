@@ -110,8 +110,8 @@ fn verify(fixture: &str) {
     let direct = apply(&mut bridge, before, &fixture["op"], &fixture["choices"]);
     let control = apply(&mut bridge, before, &fixture["control"], &json!({}));
     same_material_and_order(
-        bridge.state(direct).unwrap(),
-        bridge.state(control).unwrap(),
+        bridge.flat_state(direct).unwrap(),
+        bridge.flat_state(control).unwrap(),
     );
     let mut reopened = Bridge::new();
     let parent = prefix(&mut reopened, &fixture);

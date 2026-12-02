@@ -83,6 +83,23 @@ export function plainFoldSentence(
 }
 
 /**
+ * The sentence for a precrease through chosen layers
+ * (`FoldPrecreaseOp.layers: 'chosen'`): "…, creasing only the 2 layers
+ * shown." It names the layers chosen — never flaps, which it does not take
+ * whole — by their count.
+ */
+export function chosenLayersPrecreaseSentence(
+  t: TFunction,
+  direction: FoldDirection,
+  clause: SentenceClause,
+  count: number
+): string {
+  return direction === 'valley'
+    ? valleyLayersPrecreaseSentence(t, clause, count)
+    : mountainLayersPrecreaseSentence(t, clause, count);
+}
+
+/**
  * The sentence for an unfold: along an existing bend, so no line to name. A
  * depth counts from the side the fold opens toward, as a fold's does.
  */
@@ -1882,5 +1899,151 @@ function outsideCrimpSentence(t: TFunction, clause: SentenceClause, second: Crim
                 defaultValue_other: 'Outside crimp {{self}} onto itself so that {{a}} lands on {{b}}, then back along an existing crease beyond it, crimping only the {{count}} flaps shown.',
               })
           );
+  }
+}
+
+/** A valley precrease through chosen layers: "Valley fold and unfold …, creasing only the layer shown." */
+function valleyLayersPrecreaseSentence(t: TFunction, clause: SentenceClause, count: number): string {
+  const { a, b, c, d, self } = clause.names;
+  switch (clause.line) {
+    case 'free':
+      return t('panels:fold.sentence.valleyPrecrease.free.layers', {
+        count,
+        defaultValue_one: 'Valley fold and unfold along the line drawn, creasing only the layer shown.',
+        defaultValue_other: 'Valley fold and unfold along the line drawn, creasing only the {{count}} layers shown.',
+      });
+    case 'crease':
+      return t('panels:fold.sentence.valleyPrecrease.crease.layers', {
+        count,
+        defaultValue_one: 'Valley fold and unfold along the existing crease, creasing only the layer shown.',
+        defaultValue_other: 'Valley fold and unfold along the existing crease, creasing only the {{count}} layers shown.',
+      });
+    case 'o1':
+      return t('panels:fold.sentence.valleyPrecrease.o1.layers', {
+        a, b, count,
+        defaultValue_one: 'Valley fold and unfold along the line joining {{a}} and {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Valley fold and unfold along the line joining {{a}} and {{b}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o2':
+      return t('panels:fold.sentence.valleyPrecrease.o2.layers', {
+        a, b, count,
+        defaultValue_one: 'Valley fold and unfold, bringing {{a}} onto {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Valley fold and unfold, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o2Half':
+      return t('panels:fold.sentence.valleyPrecrease.o2Half.layers', {
+        a, b, count,
+        defaultValue_one: 'Valley fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Valley fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o3':
+      return t('panels:fold.sentence.valleyPrecrease.o3.layers', {
+        a, b, count,
+        defaultValue_one: 'Valley fold and unfold, bringing {{a}} onto {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Valley fold and unfold, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o3Half':
+      return t('panels:fold.sentence.valleyPrecrease.o3Half.layers', {
+        a, b, count,
+        defaultValue_one: 'Valley fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Valley fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o4':
+      return t('panels:fold.sentence.valleyPrecrease.o4.layers', {
+        a, b, count,
+        defaultValue_one: 'Valley fold and unfold {{b}} onto itself, pivoting on {{a}}, creasing only the layer shown.',
+        defaultValue_other: 'Valley fold and unfold {{b}} onto itself, pivoting on {{a}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o5':
+      return t('panels:fold.sentence.valleyPrecrease.o5.layers', {
+        a, b, c, count,
+        defaultValue_one: 'Valley fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, creasing only the layer shown.',
+        defaultValue_other: 'Valley fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o6':
+      return t('panels:fold.sentence.valleyPrecrease.o6.layers', {
+        a, b, c, d, count,
+        defaultValue_one: 'Valley fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, creasing only the layer shown.',
+        defaultValue_other: 'Valley fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o7':
+      return t('panels:fold.sentence.valleyPrecrease.o7.layers', {
+        self, a, b, count,
+        defaultValue_one: 'Valley fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Valley fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, creasing only the {{count}} layers shown.',
+      });
+  }
+}
+
+/** A mountain precrease through chosen layers: "Mountain fold and unfold …, creasing only the layer shown." */
+function mountainLayersPrecreaseSentence(t: TFunction, clause: SentenceClause, count: number): string {
+  const { a, b, c, d, self } = clause.names;
+  switch (clause.line) {
+    case 'free':
+      return t('panels:fold.sentence.mountainPrecrease.free.layers', {
+        count,
+        defaultValue_one: 'Mountain fold and unfold along the line drawn, creasing only the layer shown.',
+        defaultValue_other: 'Mountain fold and unfold along the line drawn, creasing only the {{count}} layers shown.',
+      });
+    case 'crease':
+      return t('panels:fold.sentence.mountainPrecrease.crease.layers', {
+        count,
+        defaultValue_one: 'Mountain fold and unfold along the existing crease, creasing only the layer shown.',
+        defaultValue_other: 'Mountain fold and unfold along the existing crease, creasing only the {{count}} layers shown.',
+      });
+    case 'o1':
+      return t('panels:fold.sentence.mountainPrecrease.o1.layers', {
+        a, b, count,
+        defaultValue_one: 'Mountain fold and unfold along the line joining {{a}} and {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Mountain fold and unfold along the line joining {{a}} and {{b}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o2':
+      return t('panels:fold.sentence.mountainPrecrease.o2.layers', {
+        a, b, count,
+        defaultValue_one: 'Mountain fold and unfold, bringing {{a}} onto {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Mountain fold and unfold, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o2Half':
+      return t('panels:fold.sentence.mountainPrecrease.o2Half.layers', {
+        a, b, count,
+        defaultValue_one: 'Mountain fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Mountain fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o3':
+      return t('panels:fold.sentence.mountainPrecrease.o3.layers', {
+        a, b, count,
+        defaultValue_one: 'Mountain fold and unfold, bringing {{a}} onto {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Mountain fold and unfold, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o3Half':
+      return t('panels:fold.sentence.mountainPrecrease.o3Half.layers', {
+        a, b, count,
+        defaultValue_one: 'Mountain fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Mountain fold and unfold in half, bringing {{a}} onto {{b}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o4':
+      return t('panels:fold.sentence.mountainPrecrease.o4.layers', {
+        a, b, count,
+        defaultValue_one: 'Mountain fold and unfold {{b}} onto itself, pivoting on {{a}}, creasing only the layer shown.',
+        defaultValue_other: 'Mountain fold and unfold {{b}} onto itself, pivoting on {{a}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o5':
+      return t('panels:fold.sentence.mountainPrecrease.o5.layers', {
+        a, b, c, count,
+        defaultValue_one: 'Mountain fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, creasing only the layer shown.',
+        defaultValue_other: 'Mountain fold and unfold, pivoting on {{a}}, bringing {{b}} onto {{c}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o6':
+      return t('panels:fold.sentence.mountainPrecrease.o6.layers', {
+        a, b, c, d, count,
+        defaultValue_one: 'Mountain fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, creasing only the layer shown.',
+        defaultValue_other: 'Mountain fold and unfold, bringing {{a}} onto {{b}} and {{c}} onto {{d}}, creasing only the {{count}} layers shown.',
+      });
+    case 'o7':
+      return t('panels:fold.sentence.mountainPrecrease.o7.layers', {
+        self, a, b, count,
+        defaultValue_one: 'Mountain fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, creasing only the layer shown.',
+        defaultValue_other: 'Mountain fold and unfold {{self}} onto itself so that {{a}} lands on {{b}}, creasing only the {{count}} layers shown.',
+      });
   }
 }

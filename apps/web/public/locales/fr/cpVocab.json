@@ -444,6 +444,15 @@
         "0": "Cliquez sur un pli ou un sommet d'où partir, ou sélectionnez des plis et appliquez"
       }
     },
+    "cp_action_vertex_add_crease_adjust_fold": {
+      "label": "Ajouter un pli et en ajuster un autre",
+      "tooltip": "Ajouter un pli et ajuster l’angle d’un autre pour fermer le sommet",
+      "disabledReason": "Prêt",
+      "steps": {
+        "0": "Choisissez le sommet à compléter",
+        "1": "Choisissez le pli dont l’angle peut changer"
+      }
+    },
     "cp_action_vertex_solve_fold_angles": {
       "label": "Résoudre les angles de pliage",
       "tooltip": "Choisissez trois plis à un sommet et résolvez leurs angles pour que le sommet se ferme, sans rien déplacer",
@@ -829,9 +838,9 @@
       "disabledReason": "Pas encore implémenté dans l'éditeur de CP"
     },
     "cp_action_change_standard_face": {
-      "label": "Changer la face standard",
-      "tooltip": "Changer la face standard",
-      "disabledReason": "Pas encore implémenté dans l'éditeur de CP"
+      "label": "Immobiliser une face",
+      "tooltip": "Choisir la face que le modèle plié sélectionné garde immobile",
+      "disabledReason": "Prêt"
     },
     "cp_action_add_folding_constraint": {
       "label": "Ajouter une contrainte de pliage",

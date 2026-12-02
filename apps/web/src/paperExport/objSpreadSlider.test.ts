@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONNECTED_SPREAD } from '../cp-workspace/folded/layerSpreadSettings';
-import { DEFAULT_SPATIAL_SPREAD_AMOUNT, MAX_SPATIAL_SPREAD_AMOUNT } from '../cp-workspace/folded/spatialSpreadSettings';
+import { DEFAULT_SPATIAL_SPREAD_AMOUNT } from '../cp-workspace/folded/spatialSpreadSettings';
+import { MAX_SPATIAL_SPREAD_AMOUNT } from '../paper3d/spatialSpreadAmount';
 import { objSpreadSlider } from './objSpreadSlider';
 
 describe('objSpreadSlider', () => {

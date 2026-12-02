@@ -87,6 +87,18 @@ export function visibleFragments(mesh: ProjectedSpread, budget = 2_000_000): Vis
 interface Piece extends VisibleFragment {
   box: Box;
 }
+
+/** Each face's blockers as a set, one set per list: the faces of a display
+ * layer share their list (`spatialVisibility`), so a layer costs one set
+ * however many faces it has. */
+function sharedSets(above: readonly (readonly number[])[]): ReadonlySet<number>[] {
+  const sets = new Map<readonly number[], ReadonlySet<number>>();
+  return above.map((list) => {
+    let set = sets.get(list);
+    if (!set) sets.set(list, (set = new Set(list)));
+    return set;
+  });
+}
 function maskedFragments(
   mesh: ProjectedSpread,
   polygons: Point[][],
@@ -104,9 +116,10 @@ function maskedFragments(
       charge();
       return partition(p, mask).outside;
     });
+  const blockerSets = sharedSets(mesh.visibility.above);
   const survivors: Piece[] = [];
   for (const own of original) {
-    const blockers = new Set(mesh.visibility.above[own.face]);
+    const blockers = blockerSets[own.face]!;
     let pieces = [own.polygon];
     for (const other of neighbors[own.triangle]) {
       if (!polygons[other].length || !blockers.has(mesh.triangleFaces[other])) continue;
@@ -116,9 +129,12 @@ function maskedFragments(
     for (const polygon of pieces) survivors.push({ ...own, polygon, box: bounds(polygon) });
   }
   // Subtract the union of surviving coverage from the physical baseline.
-  // Only all-masked projected cycles need this fallback.
+  // Only all-masked projected cycles need this fallback, so a spatial plane
+  // whose blockers close no cycle skips it.
+  const { planeOf, planeCyclic } = mesh.visibility;
   const fallback: Piece[] = [];
   for (const own of mesh.visibility.cyclic === false ? [] : original) {
+    if (planeOf && planeCyclic && planeCyclic[planeOf[own.face]] === false) continue;
     let pieces = [own.polygon];
     for (const other of survivors) {
       if (mesh.visibility.planeOf && mesh.visibility.planeOf[own.face] !== mesh.visibility.planeOf[other.face]) continue;
@@ -157,7 +173,7 @@ function maskedFragments(
  * the capture, not a persistent cache: camera/pose changes get fresh planes. */
 export function createLineClipper(mesh: ProjectedSpread): (face: number, a: Point3, b: Point3) => [number, number][] {
   const winner = createWinner(mesh.visibility);
-  const direct = mesh.visibility.above.map(faces => new Set(faces));
+  const direct = sharedSets(mesh.visibility.above);
   const owners = new Map<number, number>();
   const geometry = mesh.triangles.map((ids, triangle) => {
     owners.set(mesh.triangleFaces[triangle], triangle);
@@ -169,7 +185,54 @@ export function createLineClipper(mesh: ProjectedSpread): (face: number, a: Poin
       triangle, face: mesh.triangleFaces[triangle], points, x, y, u, v, determinant: x * v - y * u,
     };
   });
-  return (face, a, b) => lineIntervals(mesh, face, a, b, geometry, owners.get(face) ?? -1, winner, direct[face]);
+  const near = boxIndex(geometry.map((g) => g.box));
+  return (face, a, b) => lineIntervals(mesh, face, a, b, geometry, owners.get(face) ?? -1, winner, direct[face], near);
+}
+
+/**
+ * The boxes that may overlap a query box, in ascending index order: a grid
+ * over the boxes' extent, about one box per cell, so a short crease visits the
+ * few triangles near it instead of every one. Boxes that touch share a cell
+ * (both ends floor the same coordinate), so nothing `overlap` would keep is
+ * left out; the caller still tests `overlap` itself. Where the boxes are
+ * large — on average as many cells as a row of the grid, as in a stack whose
+ * triangles all cover the same paper — every cell holds most of them and a
+ * query would visit each many times over, so it is every box, as without a
+ * grid.
+ */
+function boxIndex(boxes: readonly Box[]): (box: Box) => number[] {
+  const every = boxes.map((_, i) => i);
+  const [x0, y0, x1, y1] = boxes.reduce<Box>(
+    (all, b) => [Math.min(all[0], b[0]), Math.min(all[1], b[1]), Math.max(all[2], b[2]), Math.max(all[3], b[3])],
+    [Infinity, Infinity, -Infinity, -Infinity],
+  );
+  const n = Math.max(1, Math.ceil(Math.sqrt(boxes.length)));
+  const w = (x1 - x0) / n, h = (y1 - y0) / n;
+  if (!(w > 0 && h > 0) || !Number.isFinite(w + h)) return () => every;
+  const column = (x: number) => Math.min(n - 1, Math.max(0, Math.floor((x - x0) / w)));
+  const row = (y: number) => Math.min(n - 1, Math.max(0, Math.floor((y - y0) / h)));
+  let entries = 0;
+  for (const b of boxes) entries += (row(b[3]) - row(b[1]) + 1) * (column(b[2]) - column(b[0]) + 1);
+  if (entries >= n * boxes.length) return () => every;
+  const cells: number[][] = Array.from({ length: n * n }, () => []);
+  boxes.forEach((b, i) => {
+    for (let r = row(b[1]); r <= row(b[3]); r++)
+      for (let c = column(b[0]); c <= column(b[2]); c++) cells[r * n + c].push(i);
+  });
+  const seen = new Uint32Array(boxes.length);
+  let stamp = 0;
+  return (box) => {
+    if (++stamp === 0xffffffff) { seen.fill(0); stamp = 1; }
+    const found: number[] = [];
+    for (let r = row(box[1]); r <= row(box[3]); r++)
+      for (let c = column(box[0]); c <= column(box[2]); c++)
+        for (const i of cells[r * n + c])
+          if (seen[i] !== stamp) {
+            seen[i] = stamp;
+            found.push(i);
+          }
+    return found.sort((p, q) => p - q);
+  };
 }
 
 interface LineTriangle {
@@ -274,6 +337,7 @@ function lineIntervals(
   owner: number,
   winner: WinnerQuery,
   blockers: ReadonlySet<number>,
+  near: (box: Box) => number[],
 ): [number, number][] {
   const box = bounds([a, b]);
   const cuts = [0, 1];
@@ -281,7 +345,7 @@ function lineIntervals(
   const ranks = mesh.visibility.ranks;
   const dx = b[0] - a[0],
     dy = b[1] - a[1];
-  for (let t = 0; t < geometry.length; t++) {
+  for (const t of near(box)) {
     const triangle = geometry[t];
     if (!overlap(box, triangle.box)) continue;
     // Convex coverage at both endpoints proves the whole segment is hidden.

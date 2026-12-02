@@ -174,6 +174,24 @@ describe('oristudio CP tool state', () => {
       expect(switched.prompt).toBe(midGesture.prompt);
     });
 
+    it('starts a mixed solve at the vertex and then asks for the adjustable crease', () => {
+      const base = transitionOristudioCpToolState(IDLE_ORISTUDIO_CP_TOOL_STATE, {
+        type: 'selectAction',
+        action: action('cp.action.vertex-solve-fold-angles'),
+        editable: true,
+        toolOptions: DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS,
+      });
+      const middle = transitionOristudioCpToolState(base, { type: 'advanceStep' });
+      const switched = transitionOristudioCpToolState(middle, {
+        type: 'resolveVariant',
+        toolOptions: { ...DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS, solveMode: 'add' },
+      });
+      expect(switched.stepIndex).toBe(0);
+      expect(switched.prompt).toContain('Pick the vertex to complete');
+      expect(transitionOristudioCpToolState(switched, { type: 'advanceStep' }).prompt)
+        .toContain('Pick the crease whose fold can change');
+    });
+
     it('is identity for an unchanged mode and for an ordinary tool', () => {
       const drawing = transitionOristudioCpToolState(IDLE_ORISTUDIO_CP_TOOL_STATE, {
         type: 'selectAction',

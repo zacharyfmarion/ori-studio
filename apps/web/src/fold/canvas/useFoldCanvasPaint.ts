@@ -56,11 +56,14 @@ export interface FoldCanvasPaint {
 }
 
 /**
- * The spread the folded pane draws: the step's at rest, none once a tool has
- * a pick in hand (`picking`) or has located a fold. A reference is picked on
- * the spread paper where the pane draws it (`useFoldPaneSpread`); from then
- * on the paper lies flat, so the picks, the lines they locate, what moves and
- * the layers a fold is picked through are drawn where they lie.
+ * The spread the flat folded pane draws: the step's at rest, none once a tool
+ * has a pick in hand (`picking`) or has located a fold. A reference is picked
+ * on the spread paper where the pane draws it (`useFoldPaneSpread`); from
+ * then on the paper lies flat, so the picks, the lines they locate, what
+ * moves and the layers a fold is picked through are drawn where they lie.
+ * A 3D state keeps its spread instead (`FoldCanvas`'s `placedSpread`): its
+ * tint is on the mesh and its marks are placed face by face on the paper as
+ * drawn.
  */
 export function restingSpread(
   spread: LayerSpreadOptions | null,
@@ -126,7 +129,7 @@ export function useFoldCanvasPaint(
   view: FoldStateView,
   preview: FoldToolPreview,
   display: FoldPaneDisplay,
-  hoveredFlap: number | null,
+  hoveredFaces: readonly number[],
   inks: FoldCanvasInks | null,
   spread: LayerSpreadOptions | null = null,
   pending: FoldPendingCreases | null = null,
@@ -169,7 +172,7 @@ export function useFoldCanvasPaint(
     }),
     [scene, preview, inks]
   );
-  const { analysis, refused, section } = preview;
+  const { analysis, refused } = preview;
   // While the reverse fold's opening is being chosen — or a crimp's at its
   // first line — the way it opens is lit instead: its blocks over the paper,
   // the upper block lit again.
@@ -198,7 +201,7 @@ export function useFoldCanvasPaint(
         }
       : {
           faces: analysis.moving,
-          hovered: hoveredFlap === null ? [] : (section?.flaps[hoveredFlap]?.faces ?? []),
+          hovered: hoveredFaces,
         };
     const moving = foldMovingTint(
       index,
@@ -210,7 +213,7 @@ export function useFoldCanvasPaint(
       inks.accent
     );
     return joinFills(targets, moving);
-  }, [index, inks, analysis, refused, section, hoveredFlap, opening, tuck, swivel]);
+  }, [index, inks, analysis, refused, hoveredFaces, opening, tuck, swivel]);
   const { foldedBounds, formBounds } = useMemo(() => {
     const form = scene
       ? boundsOf(scene.subfaces.flatMap((cell) => cell.polygon.map((p) => ({ x: p.x + offset.x, y: p.y + offset.y }))))
@@ -220,7 +223,8 @@ export function useFoldCanvasPaint(
   }, [scene, offset, sheetBounds]);
 
   const landed = preview.landed;
-  const cpSource = resolvedScene ?? landed?.scene ?? view.scene;
+  // A 3D state's crease pattern is its sheet's, as a flat one's is: the pane draws it, and its picks find it.
+  const cpSource = resolvedScene ?? landed?.scene ?? view.scene ?? view.placedScene ?? null;
   const cpSummary = landed?.summary ?? summary;
   // The step on screen's own creases: all a Repeat made, not only its last operation's.
   const since = landed ? null : view.since;

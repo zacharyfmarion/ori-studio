@@ -9,7 +9,7 @@ import {
   type DiagramEntry,
   type DiagramStep,
 } from '../../diagram/document/diagramDocument';
-import { cpStep, fixedPicture, scenePicture } from '../../diagram/document/diagramSteps.fixtures';
+import { cpStep, fixedPicture, foldStepStep, scenePicture } from '../../diagram/document/diagramSteps.fixtures';
 import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
 import type { DiagramCardLinks } from '../../diagram/capture/useCardLinks';
 import type { StepPageFit } from '../../diagram/pages/pageOverflow';
@@ -496,6 +496,18 @@ describe('DiagramStepsGrid', () => {
     // The two with pictures show them; the one not yet posed has none to show.
     expect(host?.querySelectorAll('img')).toHaveLength(2);
     expect(host?.querySelectorAll('[data-picture]')).toHaveLength(2);
+  });
+
+  it('names a Fold step’s 3D picture as a linked pattern’s 3D picture is named, after where it comes from', () => {
+    render(null, vi.fn(), {
+      steps: [
+        foldStepStep('step-fold-pattern', { render: { mode: 'crease-pattern', rotationDeg: 0 } }),
+        foldStepStep('step-fold-flat'),
+        foldStepStep('step-fold-3d', { moment: 'after', render: { mode: 'folded-3d', camera: { yaw: 0, pitch: 0, zoom: 1 }, side: 'front' } }),
+      ],
+    });
+    const badges = options().map((option) => option.querySelector('[id$="-kind"]')?.textContent);
+    expect(badges).toEqual(['Fold · Crease pattern', 'Fold · Folded', 'Fold · Folded · 3D']);
   });
 
   it('marks a linked step with its pattern, and says when the pattern changed or went', () => {

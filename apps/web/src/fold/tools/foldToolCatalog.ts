@@ -309,6 +309,40 @@ export function foldReadOnlyReason(t: TFunction, reason: FoldReadOnlyReason): st
   }
 }
 
+/**
+ * The tools that work on a 3D state (`implementation-plans/fold-3d-folds.md`,
+ * D6): Valley, Mountain, Precrease, the Divide line, Rotate and Unfold to
+ * step. Every other tool needs flat paper for now: the compound folds, Adjust
+ * order, Collapse and Repeat. The line modes and Turn over are not tools, and
+ * work on a 3D state too.
+ */
+const FOLD_PLACED_TOOLS: ReadonlySet<FoldToolId> = new Set<FoldToolId>([
+  'valley',
+  'mountain',
+  'precrease',
+  'divide-line',
+  'rotate',
+  'unfold-to',
+]);
+
+export function worksOnPlacedState(id: FoldToolId): boolean {
+  return FOLD_PLACED_TOOLS.has(id);
+}
+
+/** Why a tool cannot be used on a 3D state: the words the rail, a key and the Fold menu say it in. */
+export function foldPlacedToolReason(t: TFunction): string {
+  return t('tools:fold.placed.unavailable', 'Needs flat paper. Fold or unfold every flap until the model lies flat.');
+}
+
+/**
+ * Why `id` cannot be taken in hand on the state on screen, for being 3D (D6);
+ * null while it can. What `selectTool` and the rail both ask, so a key to a
+ * greyed tool does nothing and says why.
+ */
+export function foldToolPlacedBlock(t: TFunction, id: FoldToolId, placed: boolean): string | null {
+  return placed && !worksOnPlacedState(id) ? foldPlacedToolReason(t) : null;
+}
+
 export function foldToolLabel(t: TFunction, id: FoldToolId): string {
   switch (id) {
     case 'valley':

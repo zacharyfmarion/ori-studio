@@ -227,10 +227,15 @@ export const CP_INPUT_MODELS: Partial<Record<OristudioCpOperationId, CpInputMode
   // share, which the kernel derives rather than asking for a fourth click.
   // The commit is intercepted by `useVertexSolve` — the solve usually has more
   // than one answer, so the tool holds them for review instead of applying.
+  VertexAddCreaseAdjustFold: { model: 'point-sequence', pointCount: 2, snapPerStep: ['point', 'crease-required'] },
   VertexSolveFoldAngles: { model: 'line-entity', lineCount: 3 },
   SquareBisector: { model: 'bespoke' },
   Text: { model: 'bespoke' },
   VoronoiCreate: { model: 'bespoke' },
+  // Hold still (upstream's Change standard face) is never armed as a tool:
+  // `handleCpShortcutAction` routes its chord to the folded figure's pick
+  // (`held/heldFacePick.ts`), which takes the canvas's clicks itself.
+  ChangeStandardFace: { model: 'bespoke' },
 
   // SELECT-APPLY — no canvas interaction, operates on selection via Apply (§4.I)
   ChangeCreaseType: { model: 'select-apply' },

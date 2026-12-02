@@ -150,7 +150,9 @@ describe.skipIf(!available)('Import CP and the FOLD hand-offs through the built 
     const { io } = engine;
     // The pleat has no precrease, so Edit folds every crease Fold has.
     const pleat = importSample(engine, 'pleat-in-eighths');
-    const text = io.sendToEdit(pleat.state, 'Pleat');
+    const { text, folded } = io.sendToEdit(pleat.state, 'Pleat');
+    // A flat state sends its text alone.
+    expect(folded).toBeUndefined();
     for (const scene of editFigure(text)) {
       const figure = landed(io.importEditFoldedFigure(scene, { kind: 'after', state: pleat.state }));
       expect(figure.op.origin).toBe('edit_folded_figure');
@@ -160,7 +162,7 @@ describe.skipIf(!available)('Import CP and the FOLD hand-offs through the built 
     // A precrease is written unassigned, remembering its letter; the
     // payload's flag, always set, asks Edit to make it an auxiliary line.
     const base = importSample(engine, 'preliminary-base');
-    const sent = io.sendToEdit(base.state);
+    const sent = io.sendToEdit(base.state).text;
     const document = load_fold_file(sent);
     const snapshot = document_snapshot(document) as OristudioCpDocumentSnapshot;
     free_document(document);

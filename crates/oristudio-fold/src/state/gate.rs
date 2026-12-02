@@ -29,7 +29,8 @@
 //!    from the order.
 //!
 //! Steps 1–5 are [`before_order`], which `Unordered` also runs on parts whose
-//! order is still to be decided, and step 6 with them.
+//! order is still to be decided, and step 6 with them. Steps 1 and 2 are
+//! [`sheet_checks`], which a 3D state's gate runs too (`crate::spatial`).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -154,61 +155,7 @@ pub(crate) fn before_order(
     parts: &StateParts,
     unknown: &BTreeSet<EdgeId>,
 ) -> Result<BeforeOrder, FoldRefusal> {
-    // Before anything is derived: every table the layer order builds is over
-    // the faces' pairs.
-    if parts.faces.len() > MAX_FACES {
-        return Err(FoldRefusal::TooManyFaces {
-            face_count: parts.faces.len(),
-            limit: MAX_FACES,
-        });
-    }
-    if !parts.view.rotation.is_finite() {
-        return Err(FoldRefusal::ViewNotFinite);
-    }
-    for pair in parts.faces.windows(2) {
-        if pair[0].id == pair[1].id {
-            return Err(FoldRefusal::DuplicateId {
-                what: "face",
-                id: pair[0].id.0,
-            });
-        }
-    }
-    for pair in parts.creases.windows(2) {
-        if pair[0].id == pair[1].id {
-            return Err(FoldRefusal::DuplicateId {
-                what: "crease",
-                id: pair[0].id.0,
-            });
-        }
-    }
-    let root = parts
-        .faces
-        .binary_search_by_key(&parts.root, |f| f.id)
-        .map_err(|_| FoldRefusal::UnknownRoot { face: parts.root })?;
-
-    let topology = Topology::build(parts)?;
-
-    on_the_sheet(parts)?;
-    crate::crease_marks::check(parts)?;
-    let mut area = 0.0;
-    for face in &parts.faces {
-        let ring: Vec<[f64; 2]> = face
-            .ring
-            .iter()
-            .map(|v| parts.vertices[v.index()])
-            .collect();
-        if !convex::is_convex(&ring, TOL) {
-            return Err(FoldRefusal::NonConvexFace { face: face.id });
-        }
-        area += convex::signed_area(&ring);
-    }
-    let sheet_area = parts.sheet.area();
-    if (area - sheet_area).abs() > TOL {
-        return Err(FoldRefusal::AreaMismatch {
-            faces_area: area,
-            sheet_area,
-        });
-    }
+    let (topology, root) = sheet_checks(parts)?;
 
     // Every isometry is derived from the root's, so they all agree whatever
     // it is; only a rigid one makes them isometries.
@@ -267,6 +214,69 @@ pub(crate) fn before_order(
         view,
         edge_creases,
     })
+}
+
+/// Steps 1 and 2: the checks that read only the crease pattern, its faces
+/// and marks, never an isometry or the order. A 3D state's crease pattern
+/// passes them too (`crate::spatial`, validity 1). Returns the topology and
+/// the root's position.
+pub(crate) fn sheet_checks(parts: &StateParts) -> Result<(Topology, usize), FoldRefusal> {
+    // Before anything is derived: every table the layer order builds is over
+    // the faces' pairs.
+    if parts.faces.len() > MAX_FACES {
+        return Err(FoldRefusal::TooManyFaces {
+            face_count: parts.faces.len(),
+            limit: MAX_FACES,
+        });
+    }
+    if !parts.view.rotation.is_finite() {
+        return Err(FoldRefusal::ViewNotFinite);
+    }
+    for pair in parts.faces.windows(2) {
+        if pair[0].id == pair[1].id {
+            return Err(FoldRefusal::DuplicateId {
+                what: "face",
+                id: pair[0].id.0,
+            });
+        }
+    }
+    for pair in parts.creases.windows(2) {
+        if pair[0].id == pair[1].id {
+            return Err(FoldRefusal::DuplicateId {
+                what: "crease",
+                id: pair[0].id.0,
+            });
+        }
+    }
+    let root = parts
+        .faces
+        .binary_search_by_key(&parts.root, |f| f.id)
+        .map_err(|_| FoldRefusal::UnknownRoot { face: parts.root })?;
+
+    let topology = Topology::build(parts.pattern())?;
+
+    on_the_sheet(parts)?;
+    crate::crease_marks::check(parts)?;
+    let mut area = 0.0;
+    for face in &parts.faces {
+        let ring: Vec<[f64; 2]> = face
+            .ring
+            .iter()
+            .map(|v| parts.vertices[v.index()])
+            .collect();
+        if !convex::is_convex(&ring, TOL) {
+            return Err(FoldRefusal::NonConvexFace { face: face.id });
+        }
+        area += convex::signed_area(&ring);
+    }
+    let sheet_area = parts.sheet.area();
+    if (area - sheet_area).abs() > TOL {
+        return Err(FoldRefusal::AreaMismatch {
+            faces_area: area,
+            sheet_area,
+        });
+    }
+    Ok((topology, root))
 }
 
 /// Every vertex finite and on the sheet (outside it by at most the

@@ -1,4 +1,5 @@
 import { cpLinesByIds } from '../../cp-workspace/folded/foldedFigureStaleness';
+import { heldPointOfSheet } from '../../cp-workspace/held/heldSpots';
 import { regionReferenceFor, type RegionReference } from '../../cp-workspace/regions/regionReference';
 import { chooseRegionCreases } from '../../cp-workspace/regions/regionCreases';
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
@@ -6,11 +7,17 @@ import { CREASE_PATTERN_DOCUMENT_ID } from '../../lib/nativeProjectDesigns';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { exportOristudioCpDocumentAsFold, exportOristudioCpCreasesAsFold } from '../../store/workspaceStore/oristudioCpRuntime';
 import type { FoldProjectCpImport } from '../io/foldImportFlow';
+import { foldHeldOnPaper } from '../io/foldHeldSpot';
+import { foldEditGivenOrders } from '../io/foldEditFigure';
 import { canonicalJson } from '../document/foldDigest';
 import { projectCpRevision } from './projectCpRevision';
 
 /** Capture once. An editor change after capture leaves the saved revision
- * alone; a different project, sequence edit or cursor move cancels the transaction. */
+ * alone; a different project, sequence edit or cursor move cancels the transaction.
+ * The sheet's picked spot travels with it (`held`), measured on the sheet's
+ * outline box, which is the box of the border its FOLD export draws: an
+ * import onto the flat sheet holds that face still, as Edit's folds of the
+ * sheet do (`implementation-plans/hold-still-face.md`, build decision 12). */
 export async function projectCpImport(stepId?: string, region?: RegionReference): Promise<FoldProjectCpImport | null> {
   const before = useWorkspaceStore.getState();
   const cp = before.oristudioCpDocument;
@@ -27,6 +34,8 @@ export async function projectCpImport(stepId?: string, region?: RegionReference)
     saved?.region ? { fingerprint: saved.revision, drawn: true } : null) : null;
   if (choice && choice.status !== 'found') return null;
   const creases = choice?.status === 'found' ? choice.creases : null;
+  const spot = creases && index ? heldPointOfSheet(cp.document, index, creases.sheet.id, before.oristudioCpHeldSpots) : null;
+  const held = creases && spot ? foldHeldOnPaper(spot, creases.sheet.bounds) : null;
   const text = creases
     ? await exportOristudioCpCreasesAsFold(cp.document.crease_pattern, cpLinesByIds(cp.document, creases.scopedLineIds))
     : await exportOristudioCpDocumentAsFold();
@@ -39,12 +48,16 @@ export async function projectCpImport(stepId?: string, region?: RegionReference)
     return now.projectLoadId === before.projectLoadId && now.foldLoadId === before.foldLoadId &&
       now.foldSequences === before.foldSequences && now.foldReader === before.foldReader;
   };
+  // The orders Edit's 3D figures were given by a Send to Edit: a pattern with creases folded short
+  // of flat comes back as the 3D state Fold sent, with Fold's order rather than a search's.
+  const orders = foldEditGivenOrders(before);
   return {
-    source: { format: 'fold', text },
+    source: { format: 'fold', text, ...(orders.length > 0 ? { orders } : {}) },
     link: { documentId: CREASE_PATTERN_DOCUMENT_ID,
       revision: creases?.drawnFingerprint ?? revision,
       ...(creases ? { region: regionReferenceFor(creases.sheet) } : {}),
     },
+    ...(held ? { held } : {}),
     current,
     ...(node && expected ? {
       at: node.parent,

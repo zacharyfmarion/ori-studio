@@ -240,6 +240,14 @@
       "chosenOrderNeedsAttention": "L’ordre des couches choisi pour ce modèle demande votre attention depuis que les plis ont changé.",
       "chosenOrderNotApplied": "Ordre des couches choisi non appliqué",
       "chosenOrderTimedOut": "L’ordre des couches choisi pour ce modèle n’a pas pu être vérifié à temps.",
+      "heldFace": "Face immobile",
+      "heldFaceAsSaved": "Telle qu’enregistrée",
+      "heldFaceMiddle": "Centre de la feuille",
+      "heldFaceNoIndex": "Recherche de sa feuille…",
+      "heldFaceNoSheet": "Pliez une seule feuille pour choisir la face qui reste immobile",
+      "heldFacePick": "Choisir",
+      "heldFacePicked": "Choisie",
+      "heldFaceReset": "Immobiliser de nouveau le centre de la feuille",
       "layerConstraints_one": "{{count}} contrainte",
       "layerConstraints_many": "{{count}} de contraintes",
       "layerConstraints_other": "{{count}} contraintes",
@@ -552,6 +560,8 @@
       "front": "Recto"
     },
     "foldModelAction": "Plier le modèle",
+    "holdFaceAction": "Immobiliser la face",
+    "holdMiddleAction": "Immobiliser le centre de la feuille",
     "inlineSimulation": {
       "addAction": "Ajouter une fenêtre de simulation",
       "canvasAriaLabel": "Simulation intégrée. Faites glisser pour pivoter.",
@@ -1149,6 +1159,7 @@
     "fold": {
       "badgeCreasePattern": "{{origin}} · Patron de plis",
       "badgeFolded": "{{origin}} · Plié",
+      "badgeFolded3d": "{{origin}} · Plié · 3D",
       "card": "Étape {{number}}",
       "cardMissing": "Étape introuvable",
       "currentHint": "Montre déjà son étape telle qu’elle est",
@@ -1178,6 +1189,7 @@
         "mountainPrecreaseAllPlaces_many": "Pliez en montagne et dépliez aux {{count}} endroits.",
         "mountainPrecreaseAllPlaces_other": "Pliez en montagne et dépliez aux {{count}} endroits.",
         "mountainPrecreaseBothSides": "Pliez en montagne et dépliez des deux côtés.",
+        "mountainToAngle": "Pli montagne jusqu’à {{angle}}.",
         "openSink": "Enfoncement ouvert.",
         "outsideCrimp": "Crimp extérieur.",
         "outsideReverse": "Pli inversé extérieur.",
@@ -1218,11 +1230,12 @@
         "unfoldToStep": "Dépliez jusqu’à l’étape {{number}}.",
         "unsink": "Désenfoncer.",
         "valley": "Pli vallée.",
-        "valleyAllPlaces_many": "Pli vallée aux {{count}} endroits.",
         "valleyAllPlaces_one": "Pli vallée à {{count}} endroit.",
+        "valleyAllPlaces_many": "Pli vallée aux {{count}} endroits.",
         "valleyAllPlaces_other": "Pli vallée aux {{count}} endroits.",
         "valleyBothSides": "Pli vallée des deux côtés.",
-        "valleyPointsOntoLines": "Faites un pli vallée pour amener les points sur les deux lignes indiquées."
+        "valleyPointsOntoLines": "Faites un pli vallée pour amener les points sur les deux lignes indiquées.",
+        "valleyToAngle": "Pli vallée jusqu’à {{angle}}."
       },
       "join": "Joindre l’étape {{first}} et l’étape {{next}}",
       "joinMirror": "Joindre les étapes {{first}} et {{next}} en une seule étape\u00a0: elles sont l’image miroir l’une de l’autre.",
@@ -1632,6 +1645,13 @@
       "foldPercent": "Pourcentage de pliage",
       "foldStep": "Plier d’un pas",
       "front": "Recto",
+      "heldFace": "Face immobile",
+      "heldFaceAutoHint": "Immobilise la même face que dans Édition",
+      "heldFacePick": "Choisir",
+      "heldFacePickedHint": "Immobilise une face choisie pour cette étape",
+      "heldFacePickHint": "Choisir la face qui reste en place, dans la boîte de dialogue Ordre des couches",
+      "heldFaceReset": "Réinitialiser",
+      "heldFaceResetHint": "Immobiliser de nouveau la même face que dans Édition",
       "lastSolution": "C’est son dernier ordre des couches",
       "layerOrder": "Ordre des couches",
       "layerOrderNone": "Aucun",
@@ -1986,11 +2006,22 @@
       "flatCreasesTitle": "Dessiner les plis à plat sur le papier : prépliages et plis défaits",
       "folded": "Plié",
       "foldedLabel": "La forme pliée. Cliquez sur ses points et ses plis pour situer un pliage ; faites glisser pour vous déplacer, défilez pour zoomer.",
+      "foldedLabel3d": "Le modèle plié en 3D. Faites glisser pour le tourner, glissez avec {{modifier}} ou avec le bouton central pour le déplacer, faites défiler pour zoomer.",
       "spreadLayers": "Écarter les couches",
       "spreadLayersTitle": "Écarte les couches pliées, comme un diagramme les dessine, à cette étape et aux suivantes",
       "stepCreases": "Plis de l’étape",
       "stepCreasesTitle": "Dessiner en gras les plis faits par l’étape affichée, comme son instruction",
-      "toolbar": "Vue de pliage"
+      "toolbar": "Vue de pliage",
+      "view3d": {
+        "facePaper": "Voir ce papier de face",
+        "facePaperTitle": "Tourner pour regarder de face le papier sous le pointeur",
+        "menu": "Vue 3D",
+        "reset": "Réinitialiser la vue",
+        "resetTitle": "Revenir à la vue propre à l’étape, inclinée vers son dernier rabat relevé",
+        "top": "Vue de dessus",
+        "topTitle": "Regarder le modèle d’en haut, tel que l’étape le montre"
+      },
+      "view3dUnavailable": "Ce navigateur ne peut pas dessiner le modèle en 3D"
     },
     "collapse": {
       "changed": "Une mise à jour est disponible. Cette étape utilise toujours la version enregistrée du CP.",
@@ -2109,6 +2140,10 @@
       "nothing": "Chaque opération de la plage est son propre reflet par rapport à cet axe : la répéter ne change donc rien. Choisissez un autre axe ou une autre plage.",
       "open": "Répéter…",
       "orderConflict": "Les relations initiales entre les couches ne peuvent pas être conservées de l’autre côté.",
+      "placed": "Cette plage passe par une étape où le papier se dresse hors du plat. Répéter fonctionne sur du papier à plat : choisissez une plage dont toutes les étapes sont à plat.",
+      "placedNone": "Répéter ne fonctionne que sur des étapes à plat pour l’instant, et aucune plage ici n’est à plat de sa première étape jusqu’à l’étape affichée.",
+      "placedParent": "Pliée à partir d’une étape où le papier se dresse hors du plat.",
+      "placedStep": "Ici, le papier se dresse hors du plat. Répéter ne fonctionne que sur des étapes à plat pour l’instant.",
       "pleatBehind": "Vues de l’autre côté, la montagne et la vallée de ce pli en accordéon échangent leurs places, ce qu’une étape de pli en accordéon ne peut pas enregistrer. Retournez le modèle et faites le pli là-bas.",
       "preparing": "Préparation des plis répétés…",
       "previewShown": "Le canevas montre les plis répétés et les marques de pli qu’ils ajoutent.",
@@ -2174,6 +2209,13 @@
     },
     "sentence": {
       "adjustOrder": "Ajustez l’ordre des couches, sans nouveau pli.",
+      "angle": {
+        "flat": "Pliez le rabat à plat.",
+        "further": "Pliez le rabat jusqu’à {{angle}}.",
+        "open": "Ouvrez le rabat jusqu’à {{angle}}.",
+        "over": "Rabattez le rabat de l’autre côté, jusqu’à {{angle}}.",
+        "stop": "{{sentence}} Arrêtez-vous à {{angle}}."
+      },
       "behind": {
         "petal": "Faites un pli pétale avec le rabat, vers l’arrière.",
         "petalScores": "Faites un pli pétale avec le rabat, vers l’arrière, en marquant sa charnière pendant qu’il se soulève.",
@@ -2747,6 +2789,53 @@
           "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}."
         }
       },
+      "mountainPartial": {
+        "o4": {
+          "all": "Pliez toutes les couches en montagne par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "depth_one": "Pliez seulement la couche du dessous en montagne par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "depth_many": "Pliez seulement les {{count}} couches du dessous en montagne par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "flaps_one": "Pliez seulement le rabat indiqué en montagne par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}."
+        },
+        "o5": {
+          "all": "Pliez toutes les couches en montagne par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "depth_one": "Pliez seulement la couche du dessous en montagne par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "depth_many": "Pliez seulement les {{count}} couches du dessous en montagne par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "flaps_one": "Pliez seulement le rabat indiqué en montagne par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}."
+        },
+        "o6": {
+          "all": "Pliez toutes les couches en montagne, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "depth_one": "Pliez seulement la couche du dessous en montagne, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "depth_many": "Pliez seulement les {{count}} couches du dessous en montagne, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "flaps_one": "Pliez seulement le rabat indiqué en montagne, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}."
+        },
+        "o7": {
+          "all": "Pliez toutes les couches en montagne perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_one": "Pliez seulement la couche du dessous en montagne perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_many": "Pliez seulement les {{count}} couches du dessous en montagne perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_one": "Pliez seulement le rabat indiqué en montagne perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}."
+        },
+        "towards": {
+          "all": "Pliez toutes les couches en montagne, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_one": "Pliez seulement la couche du dessous en montagne, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_many": "Pliez seulement les {{count}} couches du dessous en montagne, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_one": "Pliez seulement le rabat indiqué en montagne, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}."
+        }
+      },
       "mountainPrecrease": {
         "crease": {
           "all": "Pliez toutes les couches en montagne le long du pli existant, puis dépliez.",
@@ -2755,7 +2844,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne le long du pli existant, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en montagne le long du pli existant, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne le long du pli existant, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne le long du pli existant, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne le long du pli existant, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en montagne le long du pli existant, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en montagne le long du pli existant, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en montagne le long du pli existant, puis dépliez."
         },
         "free": {
           "all": "Pliez toutes les couches en montagne le long de la ligne tracée, puis dépliez.",
@@ -2764,7 +2856,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne le long de la ligne tracée, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en montagne le long de la ligne tracée, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne le long de la ligne tracée, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne le long de la ligne tracée, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne le long de la ligne tracée, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en montagne le long de la ligne tracée, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en montagne le long de la ligne tracée, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en montagne le long de la ligne tracée, puis dépliez."
         },
         "o1": {
           "all": "Pliez toutes les couches en montagne le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
@@ -2773,7 +2868,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en montagne le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne le long de la ligne passant par {{a}} et {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en montagne le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en montagne le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en montagne le long de la ligne passant par {{a}} et {{b}}, puis dépliez."
         },
         "o2": {
           "all": "Pliez toutes les couches en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
@@ -2782,7 +2880,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} sur {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en montagne, en amenant {{a}} sur {{b}}, puis dépliez."
         },
         "o2Half": {
           "all": "Pliez toutes les couches en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
@@ -2791,7 +2892,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessous en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez."
         },
         "o3": {
           "all": "Pliez toutes les couches en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
@@ -2800,7 +2904,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} sur {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en montagne, en amenant {{a}} sur {{b}}, puis dépliez."
         },
         "o3Half": {
           "all": "Pliez toutes les couches en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
@@ -2809,7 +2916,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessous en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en deux en montagne, en amenant {{a}} sur {{b}}, puis dépliez."
         },
         "o4": {
           "all": "Pliez toutes les couches en montagne par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
@@ -2818,7 +2928,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en montagne par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en montagne par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en montagne par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en montagne par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez."
         },
         "o5": {
           "all": "Pliez toutes les couches en montagne par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
@@ -2827,7 +2940,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en montagne par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en montagne par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en montagne par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en montagne par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez."
         },
         "o6": {
           "all": "Pliez toutes les couches en montagne, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
@@ -2836,7 +2952,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en montagne, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en montagne, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en montagne, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en montagne, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez."
         },
         "o7": {
           "all": "Pliez toutes les couches en montagne de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
@@ -2845,7 +2964,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessous en montagne de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en montagne de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en montagne de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en montagne de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en montagne de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en montagne de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en montagne de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez."
         }
       },
       "openSink": "Enfoncez la pointe en enfoncement ouvert : poussez-la vers l’intérieur en retournant chaque couche.",
@@ -3069,6 +3191,53 @@
           "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}."
         }
       },
+      "valleyPartial": {
+        "o4": {
+          "all": "Pliez toutes les couches en vallée par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "depth_one": "Pliez seulement la couche du dessus en vallée par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "depth_many": "Pliez seulement les {{count}} couches du dessus en vallée par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "flaps_one": "Pliez seulement le rabat indiqué en vallée par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}.",
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée par {{a}}, perpendiculairement à {{b}}, jusqu’à {{angle}}."
+        },
+        "o5": {
+          "all": "Pliez toutes les couches en vallée par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "depth_one": "Pliez seulement la couche du dessus en vallée par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "depth_many": "Pliez seulement les {{count}} couches du dessus en vallée par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "flaps_one": "Pliez seulement le rabat indiqué en vallée par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}.",
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée par {{a}}, en faisant pivoter {{b}} vers {{c}}, jusqu’à {{angle}}."
+        },
+        "o6": {
+          "all": "Pliez toutes les couches en vallée, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "depth_one": "Pliez seulement la couche du dessus en vallée, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "depth_many": "Pliez seulement les {{count}} couches du dessus en vallée, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "flaps_one": "Pliez seulement le rabat indiqué en vallée, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}.",
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} vers {{b}} et {{c}} vers {{d}}, jusqu’à {{angle}}."
+        },
+        "o7": {
+          "all": "Pliez toutes les couches en vallée perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_one": "Pliez seulement la couche du dessus en vallée perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_many": "Pliez seulement les {{count}} couches du dessus en vallée perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_one": "Pliez seulement le rabat indiqué en vallée perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée perpendiculairement à {{self}}, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}."
+        },
+        "towards": {
+          "all": "Pliez toutes les couches en vallée, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_one": "Pliez seulement la couche du dessus en vallée, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_many": "Pliez seulement les {{count}} couches du dessus en vallée, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_one": "Pliez seulement le rabat indiqué en vallée, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}.",
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} vers {{b}}, jusqu’à {{angle}}."
+        }
+      },
       "valleyPrecrease": {
         "crease": {
           "all": "Pliez toutes les couches en vallée le long du pli existant, puis dépliez.",
@@ -3077,7 +3246,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée le long du pli existant, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en vallée le long du pli existant, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée le long du pli existant, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée le long du pli existant, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée le long du pli existant, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en vallée le long du pli existant, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en vallée le long du pli existant, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en vallée le long du pli existant, puis dépliez."
         },
         "free": {
           "all": "Pliez toutes les couches en vallée le long de la ligne tracée, puis dépliez.",
@@ -3086,7 +3258,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée le long de la ligne tracée, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en vallée le long de la ligne tracée, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée le long de la ligne tracée, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée le long de la ligne tracée, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée le long de la ligne tracée, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en vallée le long de la ligne tracée, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en vallée le long de la ligne tracée, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en vallée le long de la ligne tracée, puis dépliez."
         },
         "o1": {
           "all": "Pliez toutes les couches en vallée le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
@@ -3095,7 +3270,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en vallée le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée le long de la ligne passant par {{a}} et {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en vallée le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en vallée le long de la ligne passant par {{a}} et {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en vallée le long de la ligne passant par {{a}} et {{b}}, puis dépliez."
         },
         "o2": {
           "all": "Pliez toutes les couches en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
@@ -3104,7 +3282,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} sur {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en vallée, en amenant {{a}} sur {{b}}, puis dépliez."
         },
         "o2Half": {
           "all": "Pliez toutes les couches en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
@@ -3113,7 +3294,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessus en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez."
         },
         "o3": {
           "all": "Pliez toutes les couches en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
@@ -3122,7 +3306,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} sur {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en vallée, en amenant {{a}} sur {{b}}, puis dépliez."
         },
         "o3Half": {
           "all": "Pliez toutes les couches en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
@@ -3131,7 +3318,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessus en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en deux en vallée, en amenant {{a}} sur {{b}}, puis dépliez."
         },
         "o4": {
           "all": "Pliez toutes les couches en vallée par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
@@ -3140,7 +3330,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en vallée par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en vallée par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en vallée par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en vallée par {{a}}, de sorte que {{b}} retombe sur sa propre ligne, puis dépliez."
         },
         "o5": {
           "all": "Pliez toutes les couches en vallée par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
@@ -3149,7 +3342,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en vallée par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en vallée par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en vallée par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en vallée par {{a}}, en amenant {{b}} sur {{c}}, puis dépliez."
         },
         "o6": {
           "all": "Pliez toutes les couches en vallée, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
@@ -3158,7 +3354,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en vallée, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en vallée, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en vallée, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en vallée, en amenant {{a}} sur {{b}} et {{c}} sur {{d}}, puis dépliez."
         },
         "o7": {
           "all": "Pliez toutes les couches en vallée de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
@@ -3167,7 +3366,10 @@
           "depth_other": "Pliez seulement les {{count}} couches du dessus en vallée de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
           "flaps_one": "Pliez seulement le rabat indiqué en vallée de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
           "flaps_many": "Pliez seulement les {{count}} rabats indiqués en vallée de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
-          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez."
+          "flaps_other": "Pliez seulement les {{count}} rabats indiqués en vallée de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
+          "layers_one": "Pliez seulement la couche indiquée en vallée de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
+          "layers_many": "Pliez seulement les {{count}} couches indiquées en vallée de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez.",
+          "layers_other": "Pliez seulement les {{count}} couches indiquées en vallée de sorte que {{self}} retombe sur sa propre ligne et que {{a}} tombe sur {{b}}, puis dépliez."
         }
       }
     },
@@ -3237,6 +3439,8 @@
       "firstLine": "Première ligne",
       "flat": "À plat",
       "flatHelp": "Pliés une fois puis dépliés\u00a0: ils sont maintenant à plat et gardent le sens dans lequel ils ont été pliés.",
+      "foldAngle": "Angle de pliage",
+      "foldAngleHelp": "Jusqu’où va le pli : 180° le plie à plat, 0° le laisse ouvert.",
       "hinge": "Charnière",
       "hingeHelp": "La ligne le long de laquelle le rabat se soulève : un pli déjà là, ou la ligne passant par deux points, que le pliage marque dans la couche du dessus.",
       "imported": "Patron de plis importé\u00a0: cette étape remplace l’état plié par celui du patron.",
@@ -3302,6 +3506,7 @@
       "badgeImported": "Importé",
       "badgeInsideReverse": "Inversé intérieur",
       "badgeMountain": "Montagne",
+      "badgeMountainAngle": "Montagne {{angle}}",
       "badgeNewer": "Plus récente",
       "badgeOutsideReverse": "Inversé extérieur",
       "badgePetal": "Pétale",
@@ -3312,6 +3517,7 @@
       "badgeSwivelInside": "Pivot intérieur",
       "badgeTuck": "Rentré",
       "badgeValley": "Vallée",
+      "badgeValleyAngle": "Vallée {{angle}}",
       "behind": {
         "petal": "Pli pétale vers l’arrière",
         "rabbitEar": "Oreille de lapin vers l’arrière",
@@ -3404,6 +3610,16 @@
     "firstSolution": "Revenir à la première solution",
     "firstSolutionShown": "C’est sa première solution",
     "flip": "Retourner",
+    "holdStill": "Immobiliser une face",
+    "holdStillGone": "Ce modèle plié n’existe plus, aucune face n’a donc été immobilisée.",
+    "holdStillLost": "L’ordre des couches s’est arrêté de façon inattendue, rien n’a donc été modifié.",
+    "holdStillLostLoadOffline": "L’ordre des couches n’a pas pu se charger hors ligne, rien n’a donc été modifié. Reconnectez-vous, puis rechargez Ori Studio pour réessayer.",
+    "holdStillLostLoadReload": "L’ordre des couches n’a pas pu se charger, rien n’a donc été modifié. Rechargez Ori Studio pour réessayer.",
+    "holdStillNoFigure": "Sélectionnez un modèle plié à plat pour choisir la face qui reste immobile",
+    "holdStillNotDrawn": "Le modèle n’a pas pu être plié en immobilisant cette face, rien n’a donc été modifié.",
+    "holdStillNotFlat": "Ce modèle plié ne se plie plus à plat, aucune face ne peut donc être immobilisée.",
+    "holdStillNotReady": "Ce modèle plié n’est pas prêt, aucune face n’a donc été immobilisée.",
+    "holdStillOrderNotKept": "L’ordre des couches de ce modèle n’a pas pu être conservé en immobilisant une autre face, rien n’a donc été modifié.",
     "label": "Actions du modèle plié",
     "lastSolutionShown": "C’est sa dernière solution",
     "layerOrder": "Ordre des couches…",

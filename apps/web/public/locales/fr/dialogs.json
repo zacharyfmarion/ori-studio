@@ -396,6 +396,12 @@
         "text": "Avec les plis montagne et vallée du patron, les couches ne peuvent pas s’empiler sans se traverser.",
         "title": "Aucun ordre des couches ne convient"
       },
+      "noOrder3d": {
+        "gaveUp": "Trouver comment les couches s’empilent en 3D a pris plus de temps qu’un import n’en dispose, donc rien n’a été importé.",
+        "none": "Aucune façon d’empiler ces couches en 3D sans qu’elles se traversent n’a été trouvée, donc rien n’a été importé.",
+        "refused": "Chaque façon trouvée d’empiler ces couches fait passer du papier à travers du papier, donc rien n’a été importé.",
+        "title": "Aucun ordre des couches trouvé"
+      },
       "noProjectCp": {
         "text": "Ouvrez ou créez le canevas de plis source dans Modifier, puis réessayez. L’étape de mise en forme enregistrée reste inchangée.",
         "title": "CP source indisponible"
@@ -407,6 +413,10 @@
       "notFlat": {
         "text": "Plié selon ses montagnes et ses vallées, le patron ne se pose pas à plat.",
         "title": "Ne se plie pas à plat"
+      },
+      "notFoldable3d": {
+        "text": "Pliés à leurs angles, les plis ne donnent pas une forme que le papier peut prendre : par exemple, ils ne se referment pas autour d’un sommet, ou le papier se traverserait lui-même. Rien n’a été importé.",
+        "title": "Ne se plie pas en 3D"
       },
       "orderOpen": {
         "text": "Le modèle plié d’Édition laisse l’ordre des couches ouvert. Pliez-le jusqu’à une seule solution dans Édition, puis repartez-en.",
@@ -618,6 +628,10 @@
       "subjectSettled": "Plus rien à choisir pour {{face}} : tout ce qu’elle chevauche est décidé. Choisissez une autre face.",
       "timedOut": "Impossible de vérifier {{sentence}} à temps.",
       "undoTimedOut": "Impossible d’annuler à temps. Rien n’a été modifié."
+    },
+    "hold": {
+      "pin": "Immobiliser une face",
+      "tip": "Choisissez la face qui reste en place"
     },
     "keepTrying": "Continuer à essayer",
     "list": {

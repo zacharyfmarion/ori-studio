@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type FocusEvent, type RefObject } from 'react';
-import { isOpenLayerTarget, isShortcutEditingTarget, isTopmostDialog } from '../../keyboard/shortcutDispatcher';
+import { isOpenLayerTarget, isShortcutEditingTarget, isTopmostDialog, usesEscape } from '../../keyboard/shortcutDispatcher';
 
 /**
  * What a dialog opening now gives focus back to when it closes: what has
@@ -133,15 +133,6 @@ function isHistoryChord(event: KeyboardEvent): boolean {
   return (
     event.altKey && !event.metaKey && !event.ctrlKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
   );
-}
-
-/** An input whose kind does nothing with Escape: a checkbox or a radio. */
-const ESCAPE_FREE_INPUTS = new Set(['checkbox', 'radio']);
-
-/** Whether a key aimed at `target` is the control's own Escape to use: a field's, not a checkbox's. */
-function usesEscape(target: EventTarget | null): boolean {
-  if (target instanceof HTMLInputElement && ESCAPE_FREE_INPUTS.has(target.type)) return false;
-  return isShortcutEditingTarget(target);
 }
 
 const TABBABLE =

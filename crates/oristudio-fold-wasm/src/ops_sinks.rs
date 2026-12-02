@@ -68,7 +68,7 @@ use crate::resolve::{Rejection, along_line, check_choices, finite_point};
 use crate::wire::{
     AlongLine, BridgeError, Choices, LineInput, Motion, Op, Outcome, Point, Refusal, SeedInput,
 };
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 
 /// A sink op (`FoldSinkOp`): the line, as a fold along one names it; the
 /// side, by `moving` (or the tools' `side` of a model line) or the seed's
@@ -459,12 +459,16 @@ fn sink_of<'b>(
     op: &Op,
     choices: &Choices,
 ) -> Result<Result<(&'b State, SinkResolved), Refusal>, BridgeError> {
-    let parent = bridge.state(state)?;
     let (Op::OpenSink(sink) | Op::ClosedSink(sink) | Op::Unsink(sink)) = op else {
         return Err(BridgeError::InvalidInput(format!(
             "a {} step is no sink: give an open-sink, closed-sink or unsink op",
             op.kind()
         )));
+    };
+    // A sink needs flat paper (plan D6).
+    let parent = match bridge.flat_parent(state, op.kind())? {
+        Ok(parent) => parent,
+        Err(refusal) => return Ok(Err(refusal)),
     };
     let resolved =
         check_choices(op.takes(), choices).and_then(|()| resolve(parent, op, sink, choices));
@@ -480,7 +484,7 @@ impl FoldEngine {
         op: JsValue,
         choices: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(&sink_orders(&self.inner, state, &op, &choices).map_err(bridge_error)?)
     }
@@ -493,7 +497,7 @@ impl FoldEngine {
         choices: JsValue,
         choice: &[u32],
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         let choice: Vec<usize> = choice.iter().map(|&k| k as usize).collect();
         to_js_value(&sink_pick(&self.inner, state, &op, &choices, &choice).map_err(bridge_error)?)
@@ -506,7 +510,7 @@ impl FoldEngine {
         op: JsValue,
         choices: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(&sunk_points(&self.inner, state, &op, &choices).map_err(bridge_error)?)
     }

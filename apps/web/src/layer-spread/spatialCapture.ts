@@ -1,5 +1,5 @@
 import type { CameraUniforms, PaperScene } from '@treemaker/origami-simulator';
-import type { Folded3dMesh } from '../cp-workspace/folded/folded3dMesh';
+import type { Folded3dMesh } from '../paper3d/folded3dMesh';
 import type { PaperStyle } from '../lib/paper/paperStyle';
 
 export interface SpatialCaptureRequest {

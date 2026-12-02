@@ -15,6 +15,7 @@ import type {
   OristudioCpDocumentSummary,
   OristudioCpEstimationOrder,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dStepResult,
   OristudioCpFolded3dAuxLines,
   OristudioCpFoldedFigureBatchResult,
@@ -26,11 +27,14 @@ import type {
   OristudioCpFoldedRenderSnapshot,
   OristudioCpFoldSource,
   OristudioCpFoldWithOrderResult,
+  OristudioCpHeldFace,
+  OristudioCpHeldSource,
   OristudioCpLineSegment,
   OristudioCpOperationDescriptor,
   OristudioCpSelectedLines,
   OristudioCpSelectionCommandResult,
 } from './oristudioCpTypes';
+import type { Point } from '../lib/geometry';
 import type { CpGeometryTransport } from './oristudioCpGeometry';
 import { decodeSheetIndexBytes, type CpSheetIndexTransport } from './oristudioCpSheetIndex';
 import type { WasmErrorEnvelope } from './types';
@@ -489,6 +493,23 @@ async function exportWithTexts(
         startingFaceId,
       });
     },
+    async startingFaceAt(
+      handle: number,
+      selectedLineIds: number[],
+      spot?: Point | null
+    ): Promise<OristudioCpHeldFace | null> {
+      return callSession('cp_starting_face_at', {
+        documentHandle: handle,
+        selectedLineIds,
+        spot: spot ?? null,
+      });
+    },
+    async foldSourceHeldAt(
+      source: OristudioCpFoldSource,
+      spot?: Point | null
+    ): Promise<OristudioCpHeldSource | null> {
+      return callSession('cp_fold_source_held_at', { source, spot: spot ?? null });
+    },
     /** `relations` crosses as a number array: the command takes `Vec<u32>`. */
     async foldFigureWithOrder(
       source: OristudioCpFoldSource,
@@ -517,6 +538,23 @@ async function exportWithTexts(
         documentHandle: handle,
         selectedLineIds,
         startingFaceId,
+        model: model ?? null,
+        runId,
+      });
+    },
+    async fold3dWithOrder(
+      handle: number,
+      selectedLineIds: number[],
+      startingFaceId: number,
+      order: OristudioCpFold3dGivenOrder,
+      model?: OristudioCpFoldedFigureModel,
+      runId = 0
+    ): Promise<OristudioCpFold3dFoldResult> {
+      return callSession('cp_folded_figure_fold_3d_with_order', {
+        documentHandle: handle,
+        selectedLineIds,
+        startingFaceId,
+        order,
         model: model ?? null,
         runId,
       });
