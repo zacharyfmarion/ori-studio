@@ -105,13 +105,15 @@ New: `poses(state)`, a serialisation of what every state already holds.
   signed angle in integer 1e-7° (`units`).
 - **The rest:** crease marks, root, view, `view_transform`, sheet points and
   outline.
+- **Faces are named by id** in `sides` and `root`, as the engine's reports
+  name them; `faces` is in id order (as built, `poses.rs`).
 
 **How each kind of state fills it (V for the accessors):**
 
 | | Flat state | 3D state |
 |---|---|---|
 | pose | `Pose::embed(isometry)`, every entry copied (`crates/oristudio-fold/src/spatial/pose.rs:132-156`) | `SpatialState::poses()` (`spatial/mod.rs:636`): the root's pose is exact; every other pose is Edit's placement, anchored at the root (`spatial/edit.rs:144-146`) |
-| planes, in-plane | one plane, the table; the isometry itself | `planes()[p].frame()` and `.isometry(f)` (`spatial/plane.rs:72, 91`); the table plane's isometries are exact |
+| planes, in-plane | one plane, the table; the isometry itself | `planes()[p].frame()` and `.isometry(f)` (`spatial/plane.rs:72, 91`); on the table, the isometries of the paper joined to the root through 0° or 180° creases are exact (Fold's walk from the root); a patch reached only through standing paper starts from Edit's placement (`spatial/plane.rs:6-17`, V) |
 | sides | `SideOrder::from_above` (`spatial/sides.rs:101`) | the stored `order` (`spatial/mod.rs:165`) |
 | units | 0 or ±1,800,000,000 | `signed_units(c, open)` (`spatial/angle.rs:169`) |
 
@@ -701,8 +703,8 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - [x] Feature branch `claude/fold-3d-repeat` cut from `main`, this plan its first commit
 
 ### Wave 1
-- [ ] `poses(state)`: Rust module, `Serialize` for `Pose`, wasm and bridge, `FoldStatePoses`, `FoldEngineCalls.poses`
-- [ ] Rust tests: flat poses bit-equal to `embed`; sides equal `from_above`; 3D root and table plane exact; units
+- [x] `poses(state)`: Rust module, `Serialize` for `Pose`, wasm and bridge, `FoldStatePoses`, `FoldEngineCalls.poses`
+- [x] Rust tests: flat poses bit-equal to `embed`; sides equal `from_above`; 3D root and table plane exact; units
 - [ ] Pose helpers in today's operation order; differential test, `Object.is` on every number
 - [ ] `RepeatState`, the flat reader, and Repeat's functions over it; the 2D helpers that Diagram and Pleat import kept
 - [ ] `scripts/repeat-before-after.mjs` with the `stepRelation` column, and the compare script
