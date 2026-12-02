@@ -106,7 +106,7 @@ export interface DiagramLinkedPose {
   /** The 3D view moved: captured once it rests. */
   onCamera: (camera: FoldedFigureCamera) => void;
   /** A drag of the 3D view began or let go: no orbit is captured while one is held. */
-  onGesture?: (active: boolean) => void;
+  onOrbitGesture?: (active: boolean) => void;
   /**
    * A live view — the 3D one, or the simulator — showing the step, for Set
    * Upright: registered while its viewport is up, and the unregister.
@@ -252,7 +252,7 @@ export function useDiagramLinkedPose(
     (camera: FoldedFigureCamera) => controller?.orbit(camera, storedCamera),
     [controller, storedCamera]
   );
-  const onGesture = useCallback((active: boolean) => controller?.pressOrbit(active), [controller]);
+  const onOrbitGesture = useCallback((active: boolean) => controller?.pressOrbit(active), [controller]);
 
   // The live view Set Upright turns, while one shows: the latest registered, until it goes.
   const [liveView, setLiveView] = useState<SimulatorViewHandle | null>(null);
@@ -449,7 +449,7 @@ export function useDiagramLinkedPose(
             setPresentation,
             onReveal,
             onCamera,
-            onGesture,
+            onOrbitGesture,
             registerLiveView,
             rotateTo,
             showAs,
@@ -477,7 +477,7 @@ export function useDiagramLinkedPose(
       setPresentation,
       onReveal,
       onCamera,
-      onGesture,
+      onOrbitGesture,
       registerLiveView,
       rotateTo,
       showAs,

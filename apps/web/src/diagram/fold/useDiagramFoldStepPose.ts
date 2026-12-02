@@ -75,7 +75,7 @@ export interface DiagramFoldStepPose {
   presentationHeld: boolean;
   onCamera: (camera: FoldedFigureCamera) => void;
   /** A drag of a 3D state's live view began or let go: no orbit is captured while one is held. */
-  onGesture: (active: boolean) => void;
+  onOrbitGesture: (active: boolean) => void;
   onReveal: (reveal: [number, number]) => void;
   /** Spread Layers, the pose verb: absent unless the step shows a flat fold. */
   spreadToggle: DiagramLinkedPoseAction | undefined;
@@ -315,7 +315,7 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
   );
   // A 3D state's view is its own; a flat fold's perspective the spread camera's.
   const onCamera = spatial3d ? spatial3d.onCamera : camera.onCamera;
-  const onGesture = spatial3d ? spatial3d.onGesture : noGesture;
+  const onOrbitGesture = spatial3d ? spatial3d.onOrbitGesture : noGesture;
   const registerLiveView = spatial3d ? spatial3d.registerLiveView : camera.registerLiveView;
   const viewActions = camera.actions ?? spatial3d?.actions ?? null;
   const spatialView = spatial3d?.spatial ?? null;
@@ -352,7 +352,7 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
             setPresentation,
             presentationHeld: readOnly || unknownMarks || spreadFailed,
             onCamera,
-            onGesture,
+            onOrbitGesture,
             onReveal,
             spreadToggle,
             spread,
@@ -371,7 +371,7 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
       connectedSpread,
       setPresentation,
       onCamera,
-      onGesture,
+      onOrbitGesture,
       onReveal,
       source,
       spreadToggle,

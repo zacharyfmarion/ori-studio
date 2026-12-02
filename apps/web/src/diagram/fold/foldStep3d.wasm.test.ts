@@ -391,7 +391,7 @@ describe.skipIf(!available)('a pulled 3D step posed in the Diagram (Pose), over 
     const last = { yaw: 0.9, pitch: -0.5, zoom: 1.1 };
     try {
       await act(async () => {
-        pose!.onGesture(true);
+        pose!.onOrbitGesture(true);
         pose!.onCamera({ yaw: 0.2, pitch: -0.3, zoom: 1 });
         await wait(600);
         pose!.onCamera({ yaw: 0.5, pitch: -0.4, zoom: 1 });
@@ -400,7 +400,7 @@ describe.skipIf(!available)('a pulled 3D step posed in the Diagram (Pose), over 
       });
       expect(state().diagramHistory.past.length).toBe(pulled);
       await act(async () => {
-        pose!.onGesture(false);
+        pose!.onOrbitGesture(false);
         await wait(450);
         for (let tries = 0; tries < 200 && state().diagramHistory.past.length === pulled; tries += 1) await wait(25);
         // Anything else the drag would have queued has had its chance to land.

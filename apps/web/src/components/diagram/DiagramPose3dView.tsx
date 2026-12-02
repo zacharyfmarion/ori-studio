@@ -32,7 +32,7 @@ import { DiagramPoseStage, type DiagramPoseAnnotations } from './DiagramPoseStag
  * window draws, in the simulator's worker, but taking the drag itself, with the
  * view cube for the named views. The camera the step stores is pushed in (an
  * undo or a named view moves it); every move is reported, and the hook captures
- * the picture once the view rests — with no drag held (`onGesture`), so a drag
+ * the picture once the view rests — with no drag held (`onOrbitGesture`), so a drag
  * that pauses is still one capture.
  *
  * Over it, the camera's yaw and pitch in the corner, how to turn it, and the
@@ -50,7 +50,7 @@ export function DiagramPose3dView({
   camera,
   style,
   onCamera,
-  onGesture,
+  onOrbitGesture,
   registerLiveView,
   ghost,
   fallback,
@@ -61,7 +61,7 @@ export function DiagramPose3dView({
   style: DiagramStyle;
   onCamera: (camera: FoldedFigureCamera) => void;
   /** A drag of the view began (`true`) or let go (`false`): the hook captures nothing while one is held. */
-  onGesture?: (active: boolean) => void;
+  onOrbitGesture?: (active: boolean) => void;
   registerLiveView?: (view: SimulatorViewHandle) => () => void;
   /** The annotations to ghost, when they are in step with the stored picture; null otherwise. */
   ghost: DiagramPoseAnnotations | null;
@@ -183,7 +183,7 @@ export function DiagramPose3dView({
           viewCube
           initialView={stored}
           pushCamera={pushCamera}
-          onOrbitGesture={onGesture}
+          onOrbitGesture={onOrbitGesture}
           pushRenderSettings={setRenderSettings}
           className={canvasClassName}
           ariaLabel={t('panels:diagram.pose.view3d', 'Folded model in 3D: drag to turn it')}

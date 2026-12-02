@@ -39,7 +39,7 @@ export interface FoldStep3dPose {
   actions: DiagramLinkedPoseAction[];
   onCamera: (camera: FoldedFigureCamera) => void;
   /** A drag of the live view began or let go: no capture starts while one is held. */
-  onGesture: (active: boolean) => void;
+  onOrbitGesture: (active: boolean) => void;
   registerLiveView: (view: SimulatorViewHandle) => () => void;
   /** Its spread's Amount while its layers are spread; null otherwise. */
   spatialAmount: SpatialSpreadAmount | null;
@@ -135,7 +135,7 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
     },
     [live, blocked, stored, queue]
   );
-  const onGesture = useCallback((active: boolean) => (active ? queue.hold() : queue.release()), [queue]);
+  const onOrbitGesture = useCallback((active: boolean) => (active ? queue.hold() : queue.release()), [queue]);
 
   const render = source?.render ?? null;
   const actions = useMemo((): DiagramLinkedPoseAction[] => {
@@ -187,8 +187,8 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
   return useMemo(
     () =>
       source
-        ? { spatial: held?.view ?? null, actions, onCamera, onGesture, registerLiveView, spatialAmount }
+        ? { spatial: held?.view ?? null, actions, onCamera, onOrbitGesture, registerLiveView, spatialAmount }
         : null,
-    [source, held, actions, onCamera, onGesture, registerLiveView, spatialAmount]
+    [source, held, actions, onCamera, onOrbitGesture, registerLiveView, spatialAmount]
   );
 }

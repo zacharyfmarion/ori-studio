@@ -49,8 +49,8 @@ vi.mock('../../workspaces/foldGateway', async (importOriginal) => ({
 /** The live view, as the detail mounts it: what it is handed, and its camera callback. */
 const live = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
 vi.mock('./DiagramPose3dView', () => ({
-  DiagramPose3dView: ({ view, camera, spread, onCamera, onGesture }: Record<string, unknown>) => {
-    live.props = { view, camera, spread, onCamera, onGesture };
+  DiagramPose3dView: ({ view, camera, spread, onCamera, onOrbitGesture }: Record<string, unknown>) => {
+    live.props = { view, camera, spread, onCamera, onOrbitGesture };
     return <div data-pose-3d="" />;
   },
 }));
@@ -182,10 +182,10 @@ describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
     const step = standingStep(HOME);
     await show(step);
     const onCamera = live.props!.onCamera as (camera: FoldedFigureCamera) => void;
-    const onGesture = live.props!.onGesture as (active: boolean) => void;
+    const onOrbitGesture = live.props!.onOrbitGesture as (active: boolean) => void;
     const last = { yaw: 1.2, pitch: -0.3, zoom: 1 };
     await act(async () => {
-      onGesture(true);
+      onOrbitGesture(true);
       onCamera({ yaw: 0.5, pitch: -0.2, zoom: 1 });
       // Held still with the button down, longer than the rest: nothing is captured.
       await new Promise((resolve) => setTimeout(resolve, 600));
@@ -195,7 +195,7 @@ describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
     });
     expect(captures.orbit).not.toHaveBeenCalled();
     await act(async () => {
-      onGesture(false);
+      onOrbitGesture(false);
       await new Promise((resolve) => setTimeout(resolve, 600));
     });
     expect(captures.orbit).toHaveBeenCalledOnce();
@@ -206,7 +206,7 @@ describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
     const step = standingStep(HOME);
     await show(step);
     const onCamera = live.props!.onCamera as (camera: FoldedFigureCamera) => void;
-    const onGesture = live.props!.onGesture as (active: boolean) => void;
+    const onOrbitGesture = live.props!.onOrbitGesture as (active: boolean) => void;
     let finish!: () => void;
     const slow = new Promise<boolean>((resolve) => {
       finish = () => resolve(true);
@@ -221,7 +221,7 @@ describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
     const [, , current, signal] = captures.orbit.mock.calls[0] as unknown as [string, FoldedFigureCamera, () => boolean, AbortSignal];
     expect(signal.aborted).toBe(false);
     // A press while it runs: stopped, and what it finishes is not the step's.
-    await act(async () => onGesture(true));
+    await act(async () => onOrbitGesture(true));
     expect(signal.aborted).toBe(true);
     expect(current()).toBe(false);
     await act(async () => {
@@ -231,7 +231,7 @@ describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
     expect(captures.orbit).toHaveBeenCalledOnce();
     // Let go with no move: the view still shows that orbit, and it is captured.
     await act(async () => {
-      onGesture(false);
+      onOrbitGesture(false);
       await new Promise((resolve) => setTimeout(resolve, 600));
     });
     expect(captures.orbit).toHaveBeenCalledTimes(2);
