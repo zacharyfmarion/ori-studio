@@ -34,7 +34,15 @@ On `bodo_slow.osf` and models like it, in Chrome and in the desktop app
 - **Diagram: page redraws** (zoom, scroll, edits) with no task over 50 ms.
 
 Not a goal: changing any picture. Every item below leaves the pixels as they
-are and says how that is proven, or is marked as the owner's call.
+are and says how that is proven.
+
+## Decisions
+
+| # | Question | Status |
+|---|---|---|
+| P1 | Should a state too deep to draw at 60 fps fall back to a simpler picture (the skins mesh, no layer spread)? | **Owner, 2026-12-02:** "I never want to show a simpler / incorrect picture, worse performance is better than wrong." No fallback: item 9 is dropped. A state the waves leave slow stays exact; visibility by rank (Later) is the route for it. |
+| P2 | Does Wave 1 go to main on its own? | My call, under the owner's standing rule to go with my recommendations unless the design forks: yes. Wave 1's PR goes into main for his QA; Waves 2–4 continue on this branch, which merges main first. |
+| P3 | Is the desktop app held to the same 60 fps bar? | **Owner, 2026-12-02:** "Yes desktop performance is important as well." Every wave's bench runs WebKit beside Chrome; Wave 1 measures WebKit's baseline, which no run has yet. |
 
 ## Baseline
 
@@ -377,7 +385,8 @@ call, recorded for the owner)
 - On screen: nothing. Proof: as item 7, with fixtures that exercise tints,
   clips, translucent faces, the highlight path and a synthetic cyclic plane.
 
-**9. A command budget** (Wave 2; **owner call**)
+**9. A command budget** (**dropped**, P1: the owner never wants a simpler
+picture shown; kept here as the record of what was weighed)
 - Change: `spatialDrawWork` (`spatialDrawWork.ts:44-141`), which walks the same
   schedule, also counts commands per frame, and `prepareSpatialMaterial`
   refuses a state over a cap to the skins mesh (`folded3dMaterial.ts:252-257`),
@@ -618,8 +627,8 @@ risk). Branches: the bench; item 1; items 2–3; items 4–6.
   Pose: no freeze during a drag; the freeze after release ~1.1 → ~0.9 s.
   Import ~1.5 → ~1.2 s. The slider stops queueing loads.
 
-**Wave 2: the frame** (items 7–9; ~1 week; low to medium risk). Branches:
-item 7; item 8 on it; item 9 after 7 and 8 are measured, if the owner agrees.
+**Wave 2: the frame** (items 7–8; ~1 week; low to medium risk). Branches:
+item 7; item 8 on it.
 - After: Fold orbit, zoom and pan ~16 → ~60 fps in Chrome (the worker's issue
   ~5 ms; the GPU under a 14 ms timer that over-reads). The desktop app measured
   for the first time, 30–60 fps (E). Hover frames that change fills, and Pose
@@ -644,8 +653,9 @@ Chrome and WebKit with 4 ms to spare, the rest of Wave 4 and Later wait.
 - [x] Feature branch `claude/3d-view-perf` cut from `main`, this plan its first commit
 
 Wave 1
-- [ ] The owner's three calls answered (command budget; Wave 1 to main on its
-  own; the desktop app held to the same bar)
+- [x] The owner's three calls answered (P1 no simpler picture; P2 Wave 1 to
+  main on its own; P3 the desktop app held to the same bar)
+- [ ] WebKit baseline on the base commit (P3), beside Chrome's
 - [ ] Bench committed as `scripts/perf-3d/` (Node, Chrome and WebKit drivers,
   model path as an argument); base results saved for the base commit
 - [ ] `sheetFaceAt` by grid, same face as the scan (unit test over fixtures)
@@ -670,8 +680,6 @@ Wave 2
   control differs
 - [ ] Bench: orbit, zoom and pan in Chrome and WebKit; one GPU-process trace
   per side; the face-cap campaign states
-- [ ] Command budget, if agreed: cap from the measured cost per command; test
-  that a state over it draws the skins mesh; the models it catches listed
 
 Wave 3
 - [ ] Persistent capture worker with an AbortSignal
