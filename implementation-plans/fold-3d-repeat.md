@@ -241,11 +241,22 @@ range, from the summaries:
 - One reader for everything is Later. It waits on a shadow run showing that no
   status, code or `matched` changes.
 
-**Pose helpers in today's operation order.** The z term goes last. The inverse
-is the transpose, with today's grouping. Distances use a nested `Math.hypot`.
+**Pose helpers in today's operation order** (`fold/repeat/repeatPose.ts`).
+The z term goes last, and a z term that is zero is not added at all (`plus`,
+`repeatPose.ts:58`). The inverse is the transpose, with today's grouping.
+Distances use a nested `Math.hypot`.
 
-- Written so, they reproduce the 2D helpers bit for bit: 300,000 random
-  isometries, 4.2M numbers, 0 different (R).
+- **Why the zero term is skipped.** "Last" is not enough under `Object.is`.
+  `−0 + 0` is `+0`, so adding a zero z term would turn a flat pose's `−0`,
+  which quarter turns make, into `+0`. The investigation's "300,000
+  isometries, 4.2M numbers, 0 different" was counted with `===`, which does
+  not see a zero's sign. The guard is load-bearing, not redundant.
+- **Written so, they reproduce the 2D helpers bit for bit, zero signs
+  included** (V, `fold/repeat/repeatPose.test.ts:101`). The test compares
+  14.2M numbers with `Object.is` over 600,000 seeded random isometries, among
+  them exact quarter turns and ±0 translations, and finds 0 different. It
+  fails when the zero guard is removed, and when a distance is one
+  three-argument `Math.hypot`.
 - The trap: `Math.hypot(a, b, 0)` differs from `Math.hypot(a, b)` in the last
   bit about 3.6% of the time (R).
 
@@ -517,11 +528,15 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
      - Each run bundles one checkout's TS with esbuild and loads that
        checkout's fold wasm, built and copied aside.
      - It prepares every range and axis of every Fold sequence, with no
-       budget, over `tests/fixtures/**` and the external corpus.
+       budget, over `tests/fixtures/**` and the external corpus. It walks
+       every root-to-leaf path of a sequence's steps and prepares each range
+       once, so branches are covered: `fold-examples/raise-flap-3d.osf`, the
+       one 3D fixture, has its steps 3 and 4 on branches. Rows name steps by
+       their ids.
      - It writes one JSON line per preparation: status, code, step, refusal,
        every entry's op, choices and `expect`, and `matched`.
-     - It also writes `stepRelation` for each pair of consecutive steps,
-       which is the Diagram's merge question.
+     - It also writes `stepRelation` for each step and the step it folds
+       from, which is the Diagram's merge question.
    - **Prototype timings (R).** The fixtures gave 1,896 rows in 5.6 s, the same
      across runs. The external corpus takes about 5–7 minutes per checkout.
    - **Wave 1:** every row identical, 3D rows included, since 3D is still
@@ -710,11 +725,11 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 
 ### Wave 2
 - [ ] Reader chosen per range from the summaries; states cached per handle within a preparation
-- [ ] 3D symmetry test and its classification; the worker offers axes on 3D states
-- [ ] Sides on ranges touching 3D; the shadow count on flat ranges
+- [ ] 3D symmetry test and its classification (R5's same, behind and tilted, in place of `mirrorSide`'s `repeat_placed` fence on a frame off the table); the worker offers axes on 3D states
+- [ ] Sides on ranges touching 3D (in place of `seenOrder`'s fence); the shadow count on flat ranges
 - [ ] Crease values with units; the on-axis rule with real angles
 - [ ] Re-bases undone: the source's from `RepeatSourceStep.rebase`, the mirror's from its answer, returns composed; root cross-check in tests
-- [ ] 3D held gauge (tilt parity)
+- [ ] 3D held gauge (tilt parity `n·(R n)`, in place of `heldGauge`'s fence on any face off the table)
 - [ ] `flapMaterial` through in-plane isometries; carried faces
 - [ ] Mirrored ops: `on` face-aware; letter kept; only the predicted way for ops with `on`; gained `on` and letter; the on-axis end angle; the `up` retry; roots through plane frames; the view-axis rule; refusals before folding
 - [ ] Own-mirror steps left out; `repeat_nothing`
