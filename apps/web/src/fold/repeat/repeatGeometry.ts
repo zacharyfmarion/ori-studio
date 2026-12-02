@@ -5,6 +5,12 @@
  * pose a motion of space (`repeatPose.ts`); flat paper's poses are its model
  * maps, to the bit. The plane helpers the Diagram and Pleat take from here
  * read a flat scene in place, as they always have.
+ *
+ * Four readings hold only on flat paper. Each refuses paper off the table as
+ * `repeat_placed` until Repeat reads 3D (`implementation-plans/fold-3d-repeat.md`,
+ * Wave 2): a frame as a plane isometry (`correspondingFrame`), a mirror's
+ * side (`mirrorSide`), the layer order as the viewer sees it (`seenOrder`),
+ * and the held gauge's turn-overs (`repeatVerification.ts`).
  */
 import type { Point } from '../../lib/geometry';
 import {
@@ -268,9 +274,18 @@ export const samePose = (a: RepeatPose, b: RepeatPose): boolean => samePlaces(a,
  * reflection with the layers reversed — a half-turn about a line in the
  * plane — would turn every crease's letter on the paper; it is no repeat,
  * and the layer check refuses it.)
+ *
+ * Only a frame that keeps the table is read so. A mirror across a slanted
+ * plane, between a half on the table and a half raised about the axis, is
+ * neither: read by its tilt alone, a half raised 120° would be behind, and
+ * one raised 90° same or behind by the sign of its rounding. It is a third
+ * side, tilted (`implementation-plans/fold-3d-repeat.md`, R5), which Repeat
+ * does not read yet, so it is refused as `repeat_placed`, as
+ * `correspondingFrame` refuses such a frame.
  */
 function mirrorSide(m: RepeatPose): RepeatSide | null {
   if (!samePose(composePose(m, m), IDENTITY_POSE)) return null;
+  if (!poseOnTable(m)) throw new RepeatFailure('repeat_placed');
   return turnsTableOver(m) ? 'behind' : 'same';
 }
 /**

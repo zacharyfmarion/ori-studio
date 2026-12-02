@@ -111,9 +111,23 @@ export function placedApart(a: RepeatPose, b: RepeatPose, point: Point): number 
 }
 
 /**
- * Whether a motion turns the table over: takes its up, +z, below it. For a
- * motion of flat paper — a reflection's frame, or paper turned about a line
- * on the table — whether it turns the paper over.
+ * Whether a motion turns the table over: takes the table's up, +z, below
+ * it. That is the sign of the motion's tilt, `r22`, and nothing else.
+ *
+ * Only for flat paper, every face lying on the table, is it whether the
+ * motion turns the paper over: a reflection's frame, or paper turned about
+ * a line on the table. Off the table it says nothing of the paper:
+ *
+ * - a wall standing on the table, turned over about a vertical line, turns
+ *   over without turning the table;
+ * - the mirror between a half on the table and a half raised 120° about the
+ *   axis takes the table's up below it (`r22` = −½), yet it is tilted, not
+ *   behind (`implementation-plans/fold-3d-repeat.md`, R5).
+ *
+ * That plan reads the paper's own tilt, `n·(R n)`, instead (§2, the held
+ * gauge). Until Repeat does, every reader is fenced to flat paper and
+ * refuses the rest as `repeat_placed`: `mirrorSide` reads only a frame that
+ * keeps the table, and `heldGauge` only states whose every face lies on it.
  */
 export const turnsTableOver = (m: RepeatPose): boolean => m[10] < 0;
 

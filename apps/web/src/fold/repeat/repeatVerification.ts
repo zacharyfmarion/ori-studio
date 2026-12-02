@@ -25,7 +25,7 @@ import {
   type RepeatSide,
   type RepeatSymmetry,
 } from './repeatGeometry';
-import { composePose, embedPose, invertPose, liftSheetMap, turnsTableOver, type RepeatPose } from './repeatPose';
+import { composePose, embedPose, invertPose, liftSheetMap, poseOnTable, turnsTableOver, type RepeatPose } from './repeatPose';
 import { creasesOf, repeatStateOf, type RepeatCrease, type RepeatState, type RepeatStateOrScene } from './repeatState';
 
 const AREA = 1e-12;
@@ -209,8 +209,17 @@ function verifyMirrored(
  * that paper where `tb` had it. Turns and slides are tried before
  * turn-overs; null when none qualifies, or the source's moved paper lies
  * clear of its own mirror.
+ *
+ * It is flat paper's gauge. What turns the paper over is read as what turns
+ * the table over (`turnsTableOver`), which holds only while every face lies
+ * on the table. A wall standing off it, turned over about a vertical line,
+ * turns the paper over but not the table. Its motion keeps the table too,
+ * so a test of the motions alone would let it through. The test is of the
+ * faces instead: when any face of the four states is off the table, the
+ * gauge refuses as `repeat_placed`.
  */
 function heldGauge(before: RepeatState, after: RepeatState, tb: RepeatState, ta: RepeatState, map: FoldIsometry): HeldGauge | null {
+  if (![before, after, tb, ta].every(liesFlat)) throw new RepeatFailure('repeat_placed');
   const changed = changedFaces(before, after);
   if (onOneSide(after, changed, map) || !overliesItsMirror(after, changed, map)) return null;
   for (const { motion, paper } of motions(before, after, changed)) {
@@ -225,6 +234,11 @@ function heldGauge(before: RepeatState, after: RepeatState, tb: RepeatState, ta:
     return { after: held, ta: regauged(ta, back), order: turnsTableOver(back) ? -1 : 1 };
   }
   return null;
+}
+
+/** Whether every face of a state lies on the table (`poseOnTable`): flat paper. */
+function liesFlat(state: RepeatState): boolean {
+  return state.faces.every((face) => poseOnTable(face.pose) !== null);
 }
 
 /** The distinct motions of the paper a step moved, each with a piece it moved so: turns and slides first. */
