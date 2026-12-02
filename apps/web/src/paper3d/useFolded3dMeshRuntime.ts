@@ -15,6 +15,7 @@ import {
   endCameraMessage,
   recordSimulatorProbe,
 } from '../simulator/simulatorPerfProbe';
+import { MAX_BITMAP_RENDER_EDGE, fitRenderWithin } from '../simulator/simulatorLimits';
 import { useSimulatorPerfLog } from '../simulator/useSimulatorPerfLog';
 import { folded3dMeshPayload } from './folded3dWindow';
 import type { Folded3dMesh } from './folded3dMesh';
@@ -60,13 +61,18 @@ function sameAsked(a: CameraAsked, b: CameraAsked): boolean {
 }
 
 /**
- * Whether a frame was drawn at the size asked. The worker draws a smaller
- * one when the shared buffer cannot hold it (`fitRenderWithin`, which floors
- * a size and keeps at least a pixel); the same camera asked again may then
- * draw it whole.
+ * Whether a frame is the whole of the one asked: as large as the worker draws
+ * that request, which is its own size (floored, at least a pixel) unless an
+ * edge is past `MAX_BITMAP_RENDER_EDGE`, where every frame of it is scaled to
+ * the cap (`fitRenderWithin`) and asking again draws the same. Smaller than
+ * that, the browser gave the worker a smaller drawing buffer than it sized (it
+ * may, silently): the frame is not trusted to stand for its camera, and the
+ * same camera draws again. Read from the bitmap itself, before it is handed
+ * over and closed.
  */
-function drawnWhole(drawn: CameraUniforms | undefined, asked: CameraAsked): boolean {
-  return drawn !== undefined && drawn.width === Math.max(1, Math.floor(asked.width)) && drawn.height === Math.max(1, Math.floor(asked.height));
+function drawnWhole(bitmap: ImageBitmap, asked: CameraAsked): boolean {
+  const largest = fitRenderWithin(asked, { width: MAX_BITMAP_RENDER_EDGE, height: MAX_BITMAP_RENDER_EDGE });
+  return bitmap.width === largest.width && bitmap.height === largest.height;
 }
 
 /**
@@ -96,9 +102,14 @@ export interface Folded3dMeshRuntime {
    * where it was. Absent is the centre.
    *
    * A camera the frame on its way or on screen was asked at, every number
-   * the same, with no settings or fills changed since, draws nothing: the
-   * picture would be that frame's. A frame handed over counts as on screen
-   * until {@link invalidate} says it is not.
+   * the same, with no settings or fills changed since and the same mesh,
+   * draws nothing: the picture would be that frame's. A frame handed over
+   * counts as on screen until {@link invalidate} says it is not. One that
+   * fails, comes back without a picture or smaller than the worker draws
+   * that camera never counts, and a camera dropped as the equal of one on
+   * its way is sent after it when it does not. So anything else a frame is
+   * drawn from must reach the worker as settings, fills or a mesh, or the
+   * caller must invalidate and ask again: an unchanged camera draws nothing.
    */
   setCamera: (
     view: OrbitView,
@@ -169,12 +180,24 @@ export function useFolded3dMeshRuntime(options: {
   // its way or on screen: null once none is (none sent yet, a reply failed or
   // came back without the whole picture, or the caller said it is gone).
   const sentRef = useRef<CameraAsked | null>(null);
+  // Whether a camera equal to the one in flight was dropped while it was
+  // (`setCamera`). Sent, it would have drawn once more after that frame.
+  const coalescedRef = useRef(false);
+  /**
+   * A frame of `camera`, the message in flight, that did not reach the screen
+   * whole: the same camera draws again, and a camera dropped as its equal while
+   * it was on its way is sent after it, as it would have been had it not been
+   * dropped. Once only: the next message clears `coalescedRef`, so a worker
+   * that keeps failing is asked again once, not for ever.
+   */
   const forget = useCallback((camera: CameraAsked | null) => {
     if (camera && sentRef.current === camera) sentRef.current = null;
+    if (coalescedRef.current) dirtyRef.current = true;
   }, []);
   // One mesh load in flight, and the newest waiting behind it (`start` of the
-  // load effect that asked for it): see that effect.
-  const loadingRef = useRef(false);
+  // load effect that asked for it): see that effect. The gate holds the load's
+  // own token, so a load abandoned with its client cannot keep it shut.
+  const loadingRef = useRef<object | null>(null);
   const nextLoadRef = useRef<(() => void) | null>(null);
 
   // A mounted runtime is what "someone is drawing with the simulator" means, so
@@ -189,6 +212,13 @@ export function useFolded3dMeshRuntime(options: {
       }
       tokenRef.current = undefined;
       clientRef.current = null;
+      // A load sent through this client is abandoned with it: once let go, the
+      // worker may be terminated, and a call to a terminated worker never
+      // answers (Comlink waits for a reply), so a load waiting behind one would
+      // wait for ever. StrictMode runs this cleanup and the effect again on a
+      // view it mounts, refs kept: the next client's load must start at once.
+      loadingRef.current = null;
+      nextLoadRef.current = null;
       releaseSimulatorClient();
     };
   }, []);
@@ -226,6 +256,10 @@ export function useFolded3dMeshRuntime(options: {
     // Settings ride along with every message.
     settingsPendingRef.current = false;
     sentRef.current = camera;
+    coalescedRef.current = false;
+    // Whether a reply is still this mesh's: one for a mesh since replaced is not.
+    const current = () =>
+      generationRef.current === generation && tokenRef.current === token;
     const started = beginCameraMessage();
     void (
       camera
@@ -233,10 +267,7 @@ export function useFolded3dMeshRuntime(options: {
         : client.setFolded3dMeshRenderSettings(token, settings!, ...fills)
     )
       .then((frame) => {
-        if (
-          generationRef.current !== generation ||
-          tokenRef.current !== token
-        ) {
+        if (!current()) {
           frame?.bitmap?.close();
           return;
         }
@@ -247,11 +278,16 @@ export function useFolded3dMeshRuntime(options: {
           setReloadNonce((nonce) => nonce + 1);
           return;
         }
-        if (frame.bitmap) onFrameRef.current(frame.bitmap, frame.camera);
+        const { bitmap } = frame;
+        // Measured before it is handed over: the caller closes it.
+        const whole = bitmap !== null && (camera === null || drawnWhole(bitmap, camera));
+        if (bitmap) onFrameRef.current(bitmap, frame.camera);
         // No picture, or not the whole of it: the same camera must draw again.
-        if (!frame.bitmap || (camera && !drawnWhole(frame.camera, camera))) forget(camera);
+        if (!whole) forget(camera);
       })
-      .catch(() => forget(camera))
+      .catch(() => {
+        if (current()) forget(camera);
+      })
       .finally(() => {
         endCameraMessage(started);
         // A previous mesh must not release the new mesh's in-flight guard.
@@ -321,9 +357,13 @@ export function useFolded3dMeshRuntime(options: {
       }
     };
     const start = () => {
-      loadingRef.current = true;
+      // The gate is this load's: once its client lets it go (the client
+      // effect), its end neither reopens the gate nor starts the next load.
+      const gate = {};
+      loadingRef.current = gate;
       void load().finally(() => {
-        loadingRef.current = false;
+        if (loadingRef.current !== gate) return;
+        loadingRef.current = null;
         const next = nextLoadRef.current;
         nextLoadRef.current = null;
         next?.();
@@ -338,6 +378,7 @@ export function useFolded3dMeshRuntime(options: {
       busyRef.current = null;
       dirtyRef.current = false;
       sentRef.current = null;
+      coalescedRef.current = false;
       const token = tokenRef.current;
       tokenRef.current = undefined;
       if (token !== undefined) {
@@ -361,10 +402,12 @@ export function useFolded3dMeshRuntime(options: {
       cameraRef.current = camera;
       // The frame on its way or on screen was asked at this camera, and nothing
       // else has changed since: it is this frame's picture. A camera waiting
-      // behind it is dropped with it.
+      // behind it is dropped with it. One still on its way may yet fail, or
+      // come back short: then this camera is sent after it (`forget`).
       const sent = sentRef.current;
       if (sent && !settingsPendingRef.current && !fillsPendingRef.current && sameAsked(sent, camera)) {
         dirtyRef.current = false;
+        if (busyRef.current) coalescedRef.current = true;
         return;
       }
       dirtyRef.current = true;
