@@ -703,10 +703,10 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 ### Wave 1
 - [ ] `poses(state)`: Rust module, `Serialize` for `Pose`, wasm and bridge, `FoldStatePoses`, `FoldEngineCalls.poses`
 - [ ] Rust tests: flat poses bit-equal to `embed`; sides equal `from_above`; 3D root and table plane exact; units
-- [ ] Pose helpers in today's operation order; differential test, `Object.is` on every number
-- [ ] `RepeatState`, the flat reader, and Repeat's functions over it; the 2D helpers that Diagram and Pleat import kept
-- [ ] `scripts/repeat-before-after.mjs` with the `stepRelation` column, and the compare script
-- [ ] Harness, main against branch: every row identical (fixtures and the external corpus)
+- [x] Pose helpers in today's operation order; differential test, `Object.is` on every number
+- [x] `RepeatState`, the flat reader, and Repeat's functions over it; the 2D helpers that Diagram and Pleat import kept
+- [x] `scripts/repeat-before-after.mjs` with the `stepRelation` column, and the compare script
+- [x] Harness, main against branch: every row identical (fixtures and the external corpus)
 
 ### Wave 2
 - [ ] Reader chosen per range from the summaries; states cached per handle within a preparation
