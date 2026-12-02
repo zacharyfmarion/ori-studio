@@ -62,11 +62,11 @@ function FoldPlacedGpuRuntime({ layer, onStatus }: { layer: FoldPlacedLayer; onS
     },
     [paint]
   );
-  const { status, setCamera, setRenderSettings, setFaceFills } = useFolded3dMeshRuntime({ mesh: layer.mesh, onFrame });
+  const { status, setCamera, invalidate, setRenderSettings, setFaceFills } = useFolded3dMeshRuntime({ mesh: layer.mesh, onFrame });
   useLayoutEffect(() => {
-    attach({ setCamera });
+    attach({ setCamera, invalidate });
     return () => attach(null);
-  }, [attach, setCamera]);
+  }, [attach, setCamera, invalidate]);
   useEffect(() => setRenderSettings(settings), [settings, setRenderSettings]);
   useEffect(() => setFaceFills(fills), [fills, setFaceFills]);
   useEffect(() => {

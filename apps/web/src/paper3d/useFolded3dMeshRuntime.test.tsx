@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Folded3dMeshRuntime } from './useFolded3dMeshRuntime';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CameraUniforms, RenderSettings } from '@treemaker/origami-simulator';
+import type { CameraUniforms, OrbitView, RenderSettings } from '@treemaker/origami-simulator';
 import type { Folded3dMesh } from './folded3dMesh';
 import type { SpatialFaceFills } from './spatialFaceFills';
 import { useFolded3dMeshRuntime } from './useFolded3dMeshRuntime';
@@ -45,8 +45,9 @@ vi.mock('../store/workspaceStore/simulatorRuntime', () => ({
 vi.mock('../simulator/useSimulatorPerfLog', () => ({
   useSimulatorPerfLog: () => {},
 }));
+// The mesh itself is the payload, so a test can tell which mesh a load was for.
 vi.mock('./folded3dWindow', () => ({
-  folded3dMeshPayload: () => ({ payload: {}, transferables: [] }),
+  folded3dMeshPayload: (mesh: unknown) => ({ payload: mesh, transferables: [] }),
 }));
 
 beforeEach(() => {
@@ -318,5 +319,164 @@ describe('options for a pane that pans, tints and picks', () => {
       fills
     );
     await h.unmount();
+  });
+});
+
+describe('a camera asked again with nothing changed', () => {
+  /** A frame drawn whole at a size, as the worker answers: its camera in the pixels it was drawn in. */
+  const whole = (width: number, height: number): Frame => ({ bitmap: bitmap(), camera: { width, height } as CameraUniforms });
+  /** The reply to the message in flight. */
+  const land = (frame: Frame) => act(async () => mock.frames.at(-1)!(frame));
+  const sent = () => mock.client.setFolded3dMeshCamera.mock.calls.length;
+
+  it('draws nothing: the frame on screen was drawn at it. Any number of it changed draws', async () => {
+    const h = await mount();
+    act(() => h.runtime.setCamera(camera(0), 100, 100));
+    await land(whole(100, 100));
+    act(() => {
+      h.runtime.setCamera(camera(0), 100, 100);
+      h.runtime.setCamera({ ...camera(0) }, 100, 100);
+    });
+    expect(sent()).toBe(1);
+    expect(h.present).toHaveBeenCalledOnce();
+    const changes: [OrbitView, number, number, (readonly [number, number])?][] = [
+      [camera(0), 100, 100, [0, 0]],
+      [camera(0), 101, 100, [0, 0]],
+      [{ ...camera(0), roll: 0.1 }, 101, 100, [0, 0]],
+      [{ ...camera(0), roll: 0.1, orient: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, 101, 100, [0, 0]],
+      [{ ...camera(0), roll: 0.1, orient: [1, 0, 0, 0, 1, 0, 0, 0, -1] }, 101, 100, [0, 0]],
+      [{ ...camera(0), roll: 0.1, orient: [1, 0, 0, 0, 1, 0, 0, 0, -1] }, 101, 100, [0, -0.5]],
+    ];
+    for (const [k, [view, width, height, principal]] of changes.entries()) {
+      act(() => h.runtime.setCamera(view, width, height, principal));
+      expect(sent()).toBe(k + 2);
+      await land(whole(width, height));
+      act(() => h.runtime.setCamera(view, width, height, principal));
+      expect(sent()).toBe(k + 2);
+    }
+    await h.unmount();
+  });
+
+  it('drops a camera waiting behind a frame of the same one', async () => {
+    const h = await mount();
+    act(() => {
+      h.runtime.setCamera(camera(0), 100, 100);
+      h.runtime.setCamera(camera(1), 100, 100);
+      h.runtime.setCamera(camera(0), 100, 100);
+    });
+    await land(whole(100, 100));
+    expect(sent()).toBe(1);
+    act(() => h.runtime.setCamera(camera(1), 100, 100));
+    expect(sent()).toBe(2);
+    await h.unmount();
+  });
+
+  it('still draws when settings or fills changed, and on a mesh loaded again', async () => {
+    const h = await mount();
+    const settings = { displacementScale: 1 } as RenderSettings;
+    act(() => {
+      h.runtime.setCamera(camera(0), 100, 100);
+      // Set while the first frame is on its way: the same camera is asked again with them.
+      h.runtime.setRenderSettings(settings);
+      h.runtime.setCamera(camera(0), 100, 100);
+    });
+    await land(whole(100, 100));
+    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(1, { view: camera(0), width: 100, height: 100 }, settings);
+    await land(whole(100, 100));
+    act(() => h.runtime.setCamera(camera(0), 100, 100));
+    expect(sent()).toBe(2);
+    const fills: SpatialFaceFills = [{ faces: [1], color: [1, 0, 0], mix: 0.5 }];
+    act(() => h.runtime.setFaceFills(fills));
+    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(1, { view: camera(0), width: 100, height: 100 }, settings, fills);
+    await land(whole(100, 100));
+    act(() => h.runtime.setCamera(camera(0), 100, 100));
+    expect(sent()).toBe(3);
+    // A new mesh draws at once at the camera it has, and then holds it.
+    await h.render({} as Folded3dMesh);
+    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(2, { view: camera(0), width: 100, height: 100 }, settings, fills);
+    await land(whole(100, 100));
+    act(() => h.runtime.setCamera(camera(0), 100, 100));
+    expect(sent()).toBe(4);
+    // Evicted: reloaded, and drawn again at the same camera.
+    act(() => h.runtime.setRenderSettings(settings));
+    await land(null);
+    expect(mock.client.loadFolded3dMesh).toHaveBeenCalledTimes(3);
+    expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(3, { view: camera(0), width: 100, height: 100 }, settings, fills);
+    await h.unmount();
+  });
+
+  it('draws again once its frame is not on screen: the caller says so, or no whole picture came back', async () => {
+    const h = await mount();
+    act(() => h.runtime.setCamera(camera(0), 100, 100));
+    await land(whole(100, 100));
+    // The caller dropped the frame, or cleared it.
+    act(() => {
+      h.runtime.invalidate();
+      h.runtime.setCamera(camera(0), 100, 100);
+    });
+    expect(sent()).toBe(2);
+    // No picture; one drawn smaller than asked (the shared buffer could not hold it); a failed message.
+    await land({ bitmap: null, camera: { width: 100, height: 100 } as CameraUniforms });
+    act(() => h.runtime.setCamera(camera(0), 100, 100));
+    expect(sent()).toBe(3);
+    await land(whole(50, 50));
+    expect(h.present).toHaveBeenCalledTimes(2);
+    act(() => h.runtime.setCamera(camera(0), 100, 100));
+    expect(sent()).toBe(4);
+    await act(async () => mock.failures.at(-1)!(new Error('lost')));
+    act(() => h.runtime.setCamera(camera(0), 100, 100));
+    expect(sent()).toBe(5);
+    // Drawn whole at last: held.
+    await land(whole(100, 100));
+    act(() => h.runtime.setCamera(camera(0), 100, 100));
+    expect(sent()).toBe(5);
+    await h.unmount();
+  });
+});
+
+describe('mesh loads', () => {
+  type Loaded = { token: number; shallowDepthBuffer: boolean };
+  /** Loads that land when a test says. */
+  function heldLoads(count: number) {
+    const landings: ((info: Loaded) => void)[] = [];
+    for (let k = 0; k < count; k += 1)
+      mock.client.loadFolded3dMesh.mockImplementationOnce(() => new Promise<Loaded>((resolve) => landings.push(resolve)));
+    return (k: number, token: number) => act(async () => landings[k]!({ token, shallowDepthBuffer: false }));
+  }
+
+  it('keeps one load in flight and only the newest mesh waiting: one passed over while it waits is never loaded', async () => {
+    const landLoad = heldLoads(2);
+    const h = await mount();
+    expect(mock.client.loadFolded3dMesh).toHaveBeenCalledTimes(1);
+    // A slider's meshes, one a frame, while the first loads.
+    await h.render({} as Folded3dMesh);
+    await h.render({} as Folded3dMesh);
+    const newest = {} as Folded3dMesh;
+    await h.render(newest);
+    expect(mock.client.loadFolded3dMesh).toHaveBeenCalledTimes(1);
+    expect(h.runtime.status).toBe('loading');
+    act(() => h.runtime.setCamera(camera(3), 100, 100));
+    expect(mock.client.setFolded3dMeshCamera).not.toHaveBeenCalled();
+    // The first lands, superseded: released, and the newest loads next.
+    await landLoad(0, 11);
+    expect(mock.client.releaseFolded3dMesh).toHaveBeenCalledExactlyOnceWith(11);
+    expect(mock.client.loadFolded3dMesh).toHaveBeenCalledTimes(2);
+    expect(mock.client.loadFolded3dMesh).toHaveBeenLastCalledWith(newest);
+    expect(mock.client.setFolded3dMeshCamera).not.toHaveBeenCalled();
+    await landLoad(1, 12);
+    expect(h.runtime.status).toBe('ready');
+    expect(mock.client.setFolded3dMeshCamera).toHaveBeenCalledExactlyOnceWith(12, { view: camera(3), width: 100, height: 100 }, undefined);
+    expect(mock.client.loadFolded3dMesh).toHaveBeenCalledTimes(2);
+    await h.unmount();
+  });
+
+  it('releases a load that lands after the view is gone, and starts none waiting behind it', async () => {
+    const landLoad = heldLoads(1);
+    const h = await mount();
+    await h.render({} as Folded3dMesh);
+    await h.unmount();
+    await landLoad(0, 21);
+    expect(mock.client.releaseFolded3dMesh).toHaveBeenCalledExactlyOnceWith(21);
+    expect(mock.client.loadFolded3dMesh).toHaveBeenCalledTimes(1);
   });
 });

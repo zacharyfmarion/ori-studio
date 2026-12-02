@@ -283,7 +283,7 @@ describe('useFoldPlacedPane', () => {
     // The view attaches the core's runtime; each 2D frame then draws at the orbit, its pivot the principal point.
     expect(pane.layer!.settings.lighting).toBeDefined();
     const setCamera = vi.fn();
-    act(() => pane.layer!.attach({ setCamera }));
+    act(() => pane.layer!.attach({ setCamera, invalidate: () => undefined }));
     act(() =>
       pane.layer!.onFrame({
         view: { origin: [400, 300], ex: [500, 0], ey: [0, -500] },
@@ -424,6 +424,35 @@ describe('useFoldPlacedPane', () => {
     expect(shows.at(-1)).toBeNull();
   });
 
+  it('tells the runtime its 3D picture is gone while a preview keeps a flat state 3D, so the camera it was drawn at draws it again', () => {
+    const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
+    const pane = () => result.current!;
+    const setCamera = vi.fn();
+    const invalidate = vi.fn();
+    act(() => pane().layer!.attach({ setCamera, invalidate }));
+    (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
+    act(() => pane().layer!.onFrame(FRAME));
+    const [v, width, height, principal] = setCamera.mock.calls.at(-1)!;
+    const drawn = cameraUniforms(v, [0, 0, 0], 260, width, height, principal);
+    const bitmap = () => ({ width: 800, height: 600, close: vi.fn() }) as unknown as ImageBitmap;
+    // A frame painted stays on screen: nothing to say.
+    act(() => pane().layer!.paint(bitmap(), drawn));
+    expect(invalidate).not.toHaveBeenCalled();
+    // The flat state shows: the 3D canvas is cleared, and a frame still on its way is dropped. Each is said.
+    const returnOp: FoldReturnOp = { kind: 'unfold-to', target: null, source: { path: 'p', state: 'a', targetState: 'b' } };
+    rerender({ view: { ...view('s1', 'flat'), placed: true, shown: { cursor: 's1', preview: { op: returnOp, rebase: null }, report: null } }, flat: flatPaper });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    const late = bitmap();
+    act(() => pane().layer!.paint(late, drawn));
+    expect(late.close).toHaveBeenCalledOnce();
+    expect(invalidate).toHaveBeenCalledTimes(2);
+    // Back on the 3D state, the same mesh and the same camera: asked again, for the runtime to draw.
+    const asked = setCamera.mock.calls.length;
+    rerender({ view: view('s1', '3d'), flat: null });
+    expect(setCamera.mock.calls.length).toBeGreaterThan(asked);
+    expect(setCamera.mock.calls.at(-1)).toEqual([v, width, height, principal]);
+  });
+
   describe('the orbit mode (D9), the views and the analytics', () => {
     it('turns the model on a drag past the slop, the overlays hidden until it settles, and counts one orbit a drag', () => {
       const { result } = render({ view: view('s1', '3d'), flat: null });
@@ -474,7 +503,7 @@ describe('useFoldPlacedPane', () => {
     it('turns as a turntable: however many drags, the table’s normal stays up and the eye never goes over a pole', () => {
       const { result } = render({ view: view('s1', '3d'), flat: null });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(FRAME));
       const orbit = result.current!.orbit()!;
       let x = 300;
@@ -539,7 +568,7 @@ describe('useFoldPlacedPane', () => {
       const a84 = sceneAt([-60, 0, 90], 270);
       rerender({ view: shownAs(null, 84, a84.scene), flat: null });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(FRAME));
       // A corner of the half that stayed, on the table: where the camera the pane last asked for draws it.
       const corner: Vec3 = [-200, 200, 0];
@@ -636,7 +665,12 @@ describe('useFoldPlacedPane', () => {
       const { result } = render({ view: view('s1', '3d'), flat: null, onSettled: settled, faceFills: fills });
       const pane = () => result.current!;
       const asked: { view: OrbitView; width: number; height: number; principal: readonly [number, number] }[] = [];
-      act(() => pane().layer!.attach({ setCamera: (view, width, height, principal) => asked.push({ view, width, height, principal: principal ?? [0, 0] }) }));
+      act(() =>
+        pane().layer!.attach({
+          setCamera: (view, width, height, principal) => asked.push({ view, width, height, principal: principal ?? [0, 0] }),
+          invalidate: () => undefined,
+        })
+      );
       // The frame the worker draws: the camera last asked for, or an older one still on its way.
       (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
       const drawnAt = (k: number) => {
@@ -697,7 +731,12 @@ describe('useFoldPlacedPane', () => {
       const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
       const pane = () => result.current!;
       const asked: { view: OrbitView; width: number; height: number; principal: readonly [number, number] }[] = [];
-      act(() => pane().layer!.attach({ setCamera: (v, width, height, principal) => asked.push({ view: v, width, height, principal: principal ?? [0, 0] }) }));
+      act(() =>
+        pane().layer!.attach({
+          setCamera: (v, width, height, principal) => asked.push({ view: v, width, height, principal: principal ?? [0, 0] }),
+          invalidate: () => undefined,
+        })
+      );
       (pane().layer!.canvasRef as MutableRefObject<HTMLCanvasElement | null>).current = document.createElement('canvas');
       act(() => pane().layer!.onFrame(FRAME));
       const { view: v, width, height, principal } = asked.at(-1)!;
@@ -837,7 +876,7 @@ describe('useFoldPlacedPane', () => {
       const frame = frameAt(400, 300);
       const { result, rerender } = render({ view: state.view, flat: null });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(frame));
       // The camera the GPU path asks the worker for is the one rebuilt here.
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
@@ -1073,7 +1112,7 @@ describe('useFoldPlacedPane', () => {
       const { result, rerender } = render({ view: state.view, flat: null, spread: 1.2, onSettled: settled });
       const frame = frameAt(400, 300);
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(frame));
       // The worker's frame at the camera last asked for.
       const paintAsked = () => {
@@ -1111,7 +1150,7 @@ describe('useFoldPlacedPane', () => {
       const fills: SpatialFaceFills = [{ faces: [1], color: [0, 0, 0], mix: 0.35 }];
       const { result } = render({ view: state.view, flat: null, spread: 1, faceFills: fills });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(frameAt(400, 300)));
       const layer = result.current!.layer!;
       expect(layer.mesh).toBe(solve.mesh);
@@ -1130,7 +1169,7 @@ describe('useFoldPlacedPane', () => {
       const fills: SpatialFaceFills = [{ faces: [1], color: [0, 0, 0], mix: 0.35 }];
       const { result } = render({ view: state.view, flat: null, faceFills: fills });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(frameAt(400, 300)));
       const layer = result.current!.layer!;
       expect(layer.mesh).toBe(state.skins);
@@ -1161,7 +1200,7 @@ describe('useFoldPlacedPane', () => {
       setFoldOrbit('fold-test', kept);
       const { result, rerender } = render({ view: view('s1', '3d'), flat: null });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(FRAME));
       const [before, width, height, principalBefore] = setCamera.mock.calls.at(-1)!;
       window.matchMedia = ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
@@ -1216,7 +1255,7 @@ describe('useFoldPlacedPane', () => {
       const settled = vi.fn();
       const { result, rerender } = render({ view: view('s1', '3d'), flat: null, onSettled: settled });
       const setCamera = vi.fn();
-      act(() => result.current!.layer!.attach({ setCamera }));
+      act(() => result.current!.layer!.attach({ setCamera, invalidate: () => undefined }));
       act(() => result.current!.layer!.onFrame(FRAME));
       // The worker's frame at the camera last asked for.
       const paintAsked = () => {
@@ -1306,7 +1345,7 @@ describe('useFoldPlacedPane', () => {
       const layer = result.current!.layer!;
       const frame = frameAt(400, 300);
       const setCamera = vi.fn();
-      act(() => layer.attach({ setCamera }));
+      act(() => layer.attach({ setCamera, invalidate: () => undefined }));
       act(() => layer.onFrame(frame));
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
       const camera = drawnCamera({ view: orbitView, center: state.skins.center, radius: state.skins.radius, width, height, principal }, width, height);
@@ -1351,7 +1390,7 @@ describe('useFoldPlacedPane', () => {
       const layer = result.current!.layer!;
       const frame = frameAt(400, 300);
       const setCamera = vi.fn();
-      act(() => layer.attach({ setCamera }));
+      act(() => layer.attach({ setCamera, invalidate: () => undefined }));
       act(() => layer.onFrame(frame));
       const [orbitView, width, height, principal] = setCamera.mock.calls.at(-1)!;
       const camera = drawnCamera({ view: orbitView, center: state.skins.center, radius: state.skins.radius, width, height, principal }, width, height);

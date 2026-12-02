@@ -77,8 +77,12 @@ export const FOLD_VIEW_TWEEN_MS = 250;
 /** A frame at 60 Hz: the main-thread picture is built at most once in this long, the rest at the next frame. */
 const FOLD_CPU_FRAME_MS = 16;
 
-/** What the pane asks of the 3D paper core's runtime: the camera of each frame. */
-export type FoldPlacedRuntime = Pick<Folded3dMeshRuntime, 'setCamera'>;
+/**
+ * What the pane asks of the 3D paper core's runtime: the camera of each
+ * frame, and a redraw at the same camera once the frame it painted is gone
+ * (a flat state a preview keeps 3D clears it, and drops frames).
+ */
+export type FoldPlacedRuntime = Pick<Folded3dMeshRuntime, 'setCamera' | 'invalidate'>;
 
 /**
  * How a 3D state is drawn: `gpu` by the core's runtime in the simulator's
@@ -486,11 +490,16 @@ export function useFoldPlacedPane(options: {
   // --- The 3D layer: the core's runtime, on the mesh while a 3D state is drawn.
   const shows3d = on && !flatShown && built !== null;
   const drawn3d = shows3d && (phase === 'entering' || phase === 'placed');
+  // The core's runtime, held by the 3D view while it is mounted (`FoldPlacedPaper`):
+  // the simulator's worker is started only for a 3D state, never for flat folding.
+  const runtimeRef = useRef<FoldPlacedRuntime | null>(null);
   const paint = useCallback((bitmap: ImageBitmap, camera: CameraUniforms) => {
     const canvas = bitmapRef.current;
-    // A flat state a preview keeps 3D is the flat picture's, turned: a 3D frame still on its way is dropped.
+    // A flat state a preview keeps 3D is the flat picture's, turned: a 3D frame still on its way is
+    // dropped, and the runtime told, so the same camera draws it again once the state is 3D.
     if (!canvas || live.current.flatShown) {
       bitmap.close();
+      runtimeRef.current?.invalidate();
       return;
     }
     if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
@@ -513,9 +522,6 @@ export function useFoldPlacedPane(options: {
     }),
     [style, spread.amount]
   );
-  // The core's runtime, held by the 3D view while it is mounted (`FoldPlacedPaper`):
-  // the simulator's worker is started only for a 3D state, never for flat folding.
-  const runtimeRef = useRef<FoldPlacedRuntime | null>(null);
 
   /** When the last main-thread picture was built, and the one deferred to the next animation frame. */
   const cpuBuiltAtRef = useRef(-Infinity);
@@ -1002,6 +1008,8 @@ export function useFoldPlacedPane(options: {
     const canvas = bitmapRef.current;
     if (!showsFlatWhile3d || !canvas) return;
     canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    // The frame it showed is gone: back on the 3D state, the camera it was drawn at draws again.
+    runtimeRef.current?.invalidate();
   }, [showsFlatWhile3d]);
   const mesh = drawn3d ? drawnMesh : keptMesh;
   const failed = useCallback(() => setGpuFailed(true), []);

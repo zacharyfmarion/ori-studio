@@ -34,8 +34,40 @@ import type { SpatialFaceFills } from './spatialFaceFills';
  *
  * There is no tick loop here at all: a frame is produced only when something
  * asks for one — a camera change, a colour change, or the window being resized
- * by the crease-pattern camera.
+ * by the crease-pattern camera. A camera asked again with nothing changed
+ * draws nothing (`setCamera`): the frame on screen already shows it.
  */
+
+/** What a frame is asked at: `setCamera`'s arguments. */
+interface CameraAsked {
+  view: OrbitView;
+  width: number;
+  height: number;
+  principal?: readonly [number, number];
+}
+
+/** Numbers, or lists of them, the same value for value: what the worker draws from, compared as it reads it. */
+function sameNumbers(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, k) => Object.is(value, b[k]));
+}
+
+/** Whether two cameras ask the very same frame: every number of the view, the size and the principal point. */
+function sameAsked(a: CameraAsked, b: CameraAsked): boolean {
+  if (!sameNumbers(a.width, b.width) || !sameNumbers(a.height, b.height) || !sameNumbers(a.principal, b.principal)) return false;
+  const views = [a.view as unknown as Record<string, unknown>, b.view as unknown as Record<string, unknown>] as const;
+  return [...new Set([...Object.keys(views[0]), ...Object.keys(views[1])])].every((key) => sameNumbers(views[0][key], views[1][key]));
+}
+
+/**
+ * Whether a frame was drawn at the size asked. The worker draws a smaller
+ * one when the shared buffer cannot hold it (`fitRenderWithin`, which floors
+ * a size and keeps at least a pixel); the same camera asked again may then
+ * draw it whole.
+ */
+function drawnWhole(drawn: CameraUniforms | undefined, asked: CameraAsked): boolean {
+  return drawn !== undefined && drawn.width === Math.max(1, Math.floor(asked.width)) && drawn.height === Math.max(1, Math.floor(asked.height));
+}
 
 /**
  * Render-target edge a window opens at, in device pixels. Replaced by the real
@@ -62,6 +94,11 @@ export interface Folded3dMeshRuntime {
    * pixels from its centre (`CameraUniforms.principal`): a pane that pans
    * slides the picture with it and leaves the eye, and so the perspective,
    * where it was. Absent is the centre.
+   *
+   * A camera the frame on its way or on screen was asked at, every number
+   * the same, with no settings or fills changed since, draws nothing: the
+   * picture would be that frame's. A frame handed over counts as on screen
+   * until {@link invalidate} says it is not.
    */
   setCamera: (
     view: OrbitView,
@@ -69,6 +106,12 @@ export interface Folded3dMeshRuntime {
     height: number,
     principal?: readonly [number, number]
   ) => void;
+  /**
+   * Say the last frame handed over is not on screen any more — the caller
+   * dropped it, or cleared what it was drawn on — so the next camera draws
+   * even when it is the same. Draws nothing itself.
+   */
+  invalidate: () => void;
   /** Change colours or style and redraw. */
   setRenderSettings: (settings: RenderSettings) => void;
   /**
@@ -114,17 +157,25 @@ export function useFolded3dMeshRuntime(options: {
   }, [onFrame]);
   // The last camera and settings pushed, so a reload after an eviction comes
   // back looking the way the window looked rather than at the defaults.
-  const cameraRef = useRef<{
-    view: OrbitView;
-    width: number;
-    height: number;
-    principal?: readonly [number, number];
-  } | null>(null);
+  const cameraRef = useRef<CameraAsked | null>(null);
   const settingsRef = useRef<RenderSettings | null>(null);
+  // Whether settings were pushed since the last message carried them.
+  const settingsPendingRef = useRef(false);
   // The fills, and whether the worker's mesh has them yet. Sent only when they
   // change: a camera frame is the hot path and a fill list can name every face.
   const fillsRef = useRef<SpatialFaceFills | null>(null);
   const fillsPendingRef = useRef(false);
+  // The camera of the last message sent for this mesh while its frame is on
+  // its way or on screen: null once none is (none sent yet, a reply failed or
+  // came back without the whole picture, or the caller said it is gone).
+  const sentRef = useRef<CameraAsked | null>(null);
+  const forget = useCallback((camera: CameraAsked | null) => {
+    if (camera && sentRef.current === camera) sentRef.current = null;
+  }, []);
+  // One mesh load in flight, and the newest waiting behind it (`start` of the
+  // load effect that asked for it): see that effect.
+  const loadingRef = useRef(false);
+  const nextLoadRef = useRef<(() => void) | null>(null);
 
   // A mounted runtime is what "someone is drawing with the simulator" means, so
   // the worker's lifetime hangs off it exactly as it does for a simulation.
@@ -172,6 +223,9 @@ export function useFolded3dMeshRuntime(options: {
       ? [fillsRef.current]
       : [];
     fillsPendingRef.current = false;
+    // Settings ride along with every message.
+    settingsPendingRef.current = false;
+    sentRef.current = camera;
     const started = beginCameraMessage();
     void (
       camera
@@ -191,9 +245,13 @@ export function useFolded3dMeshRuntime(options: {
           tokenRef.current = undefined;
           setStatus('loading');
           setReloadNonce((nonce) => nonce + 1);
-        } else if (frame.bitmap) onFrameRef.current(frame.bitmap, frame.camera);
+          return;
+        }
+        if (frame.bitmap) onFrameRef.current(frame.bitmap, frame.camera);
+        // No picture, or not the whole of it: the same camera must draw again.
+        if (!frame.bitmap || (camera && !drawnWhole(frame.camera, camera))) forget(camera);
       })
-      .catch(() => undefined)
+      .catch(() => forget(camera))
       .finally(() => {
         endCameraMessage(started);
         // A previous mesh must not release the new mesh's in-flight guard.
@@ -202,8 +260,16 @@ export function useFolded3dMeshRuntime(options: {
         send();
       });
     recordSimulatorProbe('cameraDispatch', performance.now() - started);
-  }, []);
+  }, [forget]);
 
+  /**
+   * Load each mesh it is given, one load in flight and only the newest mesh
+   * waiting behind it, as `flush` keeps one frame: a mesh asked for while
+   * another loads waits, and one that waits when a newer comes is never
+   * loaded. A fold-angle slider makes a mesh a frame, and each load plans,
+   * compiles and uploads in the worker, so loads started on every change
+   * would queue there, the superseded ones finishing only to be released.
+   */
   useEffect(() => {
     if (!mesh) {
       setStatus('idle');
@@ -212,9 +278,9 @@ export function useFolded3dMeshRuntime(options: {
     let cancelled = false;
     const generation = ++generationRef.current;
     setStatus('loading');
-    void (async () => {
+    const load = async () => {
       const client = clientRef.current;
-      if (!client) return;
+      if (cancelled || !client) return;
       try {
         // The same private canvas every inline simulation renders into, grown to
         // whichever window has asked for the most pixels. Requested before the
@@ -241,8 +307,9 @@ export function useFolded3dMeshRuntime(options: {
           return;
         }
         tokenRef.current = info.token;
-        // A mesh just loaded has no fills: the current ones go with its first frame.
+        // A mesh just loaded has no fills, and no frame: the current ones go with its first.
         fillsPendingRef.current = fillsRef.current !== null;
+        sentRef.current = null;
         setShallowDepthBuffer(info.shallowDepthBuffer);
         setStatus('ready');
         // Draw immediately at whatever the window already knows, so a reload
@@ -252,12 +319,25 @@ export function useFolded3dMeshRuntime(options: {
       } catch {
         if (!cancelled) setStatus('error');
       }
-    })();
+    };
+    const start = () => {
+      loadingRef.current = true;
+      void load().finally(() => {
+        loadingRef.current = false;
+        const next = nextLoadRef.current;
+        nextLoadRef.current = null;
+        next?.();
+      });
+    };
+    if (loadingRef.current) nextLoadRef.current = start;
+    else start();
     return () => {
       cancelled = true;
+      if (nextLoadRef.current === start) nextLoadRef.current = null;
       generationRef.current = generation + 1;
       busyRef.current = null;
       dirtyRef.current = false;
+      sentRef.current = null;
       const token = tokenRef.current;
       tokenRef.current = undefined;
       if (token !== undefined) {
@@ -275,9 +355,18 @@ export function useFolded3dMeshRuntime(options: {
       height: number,
       principal?: readonly [number, number]
     ) => {
-      cameraRef.current = principal
+      const camera: CameraAsked = principal
         ? { view, width, height, principal }
         : { view, width, height };
+      cameraRef.current = camera;
+      // The frame on its way or on screen was asked at this camera, and nothing
+      // else has changed since: it is this frame's picture. A camera waiting
+      // behind it is dropped with it.
+      const sent = sentRef.current;
+      if (sent && !settingsPendingRef.current && !fillsPendingRef.current && sameAsked(sent, camera)) {
+        dirtyRef.current = false;
+        return;
+      }
       dirtyRef.current = true;
       flush();
     },
@@ -287,11 +376,16 @@ export function useFolded3dMeshRuntime(options: {
   const setRenderSettings = useCallback(
     (settings: RenderSettings) => {
       settingsRef.current = settings;
+      settingsPendingRef.current = true;
       dirtyRef.current = true;
       flush();
     },
     [flush]
   );
+
+  const invalidate = useCallback(() => {
+    sentRef.current = null;
+  }, []);
 
   const setFaceFills = useCallback(
     (fills: SpatialFaceFills | null) => {
@@ -315,6 +409,7 @@ export function useFolded3dMeshRuntime(options: {
     status,
     shallowDepthBuffer,
     setCamera,
+    invalidate,
     setRenderSettings,
     setFaceFills,
   };
