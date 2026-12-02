@@ -1,22 +1,23 @@
-/** Compare material effects, including flat precreases and internal layer order. */
+/**
+ * Compare material effects, including flat precreases and internal layer
+ * order: over states as Repeat reads them (`repeatState.ts`), or flat scenes,
+ * read so.
+ */
 import type { Point } from '../../lib/geometry';
 import { applyIsometry, invertIsometry, polygonArea, polygonCentroid, toPair } from '../canvas/foldCanvasGeometry';
 import type { FoldModelLine } from '../document/foldSequenceDocument';
-import type { FoldIsometry, FoldScene } from '../engine/foldEngineWire';
+import type { FoldIsometry } from '../engine/foldEngineWire';
 import {
-  compose,
-  correspondingFrame,
-  faceAt,
+  faceHolding,
+  frameBetween,
   mappedPoint,
-  modelMap,
-  orderPairs,
   overlap,
   reflection,
   REPEAT_TOL,
   RepeatFailure,
-  sameImages,
-  sameIsometry,
-  sheetRing,
+  samePlaces,
+  samePose,
+  seenOrder,
   sideSign,
   turnsOver,
   verifiedSymmetry,
@@ -24,6 +25,8 @@ import {
   type RepeatSide,
   type RepeatSymmetry,
 } from './repeatGeometry';
+import { composePose, embedPose, invertPose, liftSheetMap, turnsTableOver, type RepeatPose } from './repeatPose';
+import { creasesOf, repeatStateOf, type RepeatCrease, type RepeatState, type RepeatStateOrScene } from './repeatState';
 
 const AREA = 1e-12;
 
@@ -37,16 +40,16 @@ const AREA = 1e-12;
 export type RepeatCreaseTest = 'exact' | 'angles';
 
 /** The native operations refine faces; import/history operations need their own adapter. */
-export function changedFaces(before: FoldScene, after: FoldScene): number[] {
-  return after.faces.flatMap((_, i) => {
-    const ring = sheetRing(after, i);
-    return before.faces.some((__, j) => {
-      const part = overlap(ring, sheetRing(before, j));
-      return polygonArea(part) > AREA && !sameImages(modelMap(after, i), modelMap(before, j), part);
+export function changedFaces(before: RepeatStateOrScene, after: RepeatStateOrScene): number[] {
+  const [was, now] = [repeatStateOf(before), repeatStateOf(after)];
+  return now.faces.flatMap((face, i) =>
+    was.faces.some((old) => {
+      const part = overlap(face.ring, old.ring);
+      return polygonArea(part) > AREA && !samePlaces(face.pose, old.pose, part);
     })
       ? [i]
-      : [];
-  });
+      : [],
+  );
 }
 
 /**
@@ -72,13 +75,26 @@ export function changedFaces(before: FoldScene, after: FoldScene): number[] {
  * measured again against held paper.
  */
 export function verifyMaterial(
-  before: FoldScene,
-  after: FoldScene,
-  tb: FoldScene,
-  ta: FoldScene,
+  before: RepeatStateOrScene,
+  after: RepeatStateOrScene,
+  tb: RepeatStateOrScene,
+  ta: RepeatStateOrScene,
   map: FoldIsometry,
   side: RepeatSide = 'same',
   creases: RepeatCreaseTest = 'exact',
+): RepeatMeasure {
+  return verified(repeatStateOf(before), repeatStateOf(after), repeatStateOf(tb), repeatStateOf(ta), map, side, creases);
+}
+
+/** `verifyMaterial` of four states read. */
+function verified(
+  before: RepeatState,
+  after: RepeatState,
+  tb: RepeatState,
+  ta: RepeatState,
+  map: FoldIsometry,
+  side: RepeatSide,
+  creases: RepeatCreaseTest,
 ): RepeatMeasure {
   try {
     verifyMirrored(before, after, tb, ta, map, side, null, creases);
@@ -111,19 +127,19 @@ const MISPLACED = new Set(['repeat_material', 'repeat_extra_material']);
  * before its step (`heldGauge`): `after` and `ta` so placed, and how the
  * target's pairs of layers read against the source's — reversed where both
  * turned that paper over: the target then folds paper the source left seen
- * from its back.
+ * from its back. Of the two states, only where each face lies is read.
  */
 interface HeldGauge {
-  after: FoldScene;
-  ta: FoldScene;
+  after: RepeatState;
+  ta: RepeatState;
   order: 1 | -1;
 }
 
 function verifyMirrored(
-  before: FoldScene,
-  after: FoldScene,
-  tb: FoldScene,
-  ta: FoldScene,
+  before: RepeatState,
+  after: RepeatState,
+  tb: RepeatState,
+  ta: RepeatState,
   map: FoldIsometry,
   side: RepeatSide,
   gauge: HeldGauge | null,
@@ -133,41 +149,42 @@ function verifyMirrored(
   const [moved, landed] = gauge ? [gauge.after, gauge.ta] : [after, ta];
   // The target's paper back to the source's: a reflection's own map, a turn's the other way round.
   const back = invertIsometry(map);
+  const lifted = liftSheetMap(back);
   const changed = new Set(changedFaces(before, moved));
   for (const i of changed) {
-    const ring = sheetRing(after, i);
-    for (let old = 0; old < before.faces.length; old++) {
-      const sourcePart = overlap(ring, sheetRing(before, old));
+    const ring = after.faces[i]!.ring;
+    for (const old of before.faces) {
+      const sourcePart = overlap(ring, old.ring);
       if (polygonArea(sourcePart) < AREA) continue;
       const mapped = sourcePart.map((p) => applyIsometry(map, p));
-      for (let t = 0; t < tb.faces.length; t++) {
-        const targetPart = overlap(mapped, sheetRing(tb, t));
+      for (const target of tb.faces) {
+        const targetPart = overlap(mapped, target.ring);
         if (polygonArea(targetPart) < AREA) continue;
         const at = mappedPoint(back, toPair(polygonCentroid(targetPart)));
-        const expected = compose(correspondingFrame(before, tb, map, at), compose(modelMap(moved, i), back));
+        const expected = composePose(frameBetween(before, tb, map, at), composePose(moved.faces[i]!.pose, lifted));
         for (let j = 0; j < ta.faces.length; j++) {
-          const part = overlap(targetPart, sheetRing(ta, j));
-          if (polygonArea(part) > AREA && !sameImages(expected, modelMap(landed, j), part))
+          const part = overlap(targetPart, ta.faces[j]!.ring);
+          if (polygonArea(part) > AREA && !samePlaces(expected, landed.faces[j]!.pose, part))
             throw new RepeatFailure('repeat_material');
         }
       }
     }
   }
   for (const j of changedFaces(tb, landed)) {
-    const inverse = sheetRing(ta, j).map((p) => applyIsometry(back, p));
+    const inverse = ta.faces[j]!.ring.map((p) => applyIsometry(back, p));
     for (let i = 0; i < after.faces.length; i++) {
-      if (!changed.has(i) && polygonArea(overlap(inverse, sheetRing(after, i))) > AREA)
+      if (!changed.has(i) && polygonArea(overlap(inverse, after.faces[i]!.ring)) > AREA)
         throw new RepeatFailure('repeat_extra_material');
     }
   }
   // Compare ordered material patches, not face numbers or silhouette.
-  const pairs = orderPairs(ta);
-  const owners = after.faces.map((_, i) => {
-    const polygon = sheetRing(after, i).map((p) => applyIsometry(map, p));
-    return ta.faces.flatMap((__, j) => (polygonArea(overlap(polygon, sheetRing(ta, j))) > AREA ? [j] : []));
+  const pairs = seenOrder(ta);
+  const owners = after.faces.map((face) => {
+    const polygon = face.ring.map((p) => applyIsometry(map, p));
+    return ta.faces.flatMap((other, j) => (polygonArea(overlap(polygon, other.ring)) > AREA ? [j] : []));
   });
   const flip = (after.view.flipped === ta.view.flipped ? 1 : -1) * sideSign(side) * (gauge?.order ?? 1);
-  for (const [key, sign] of orderPairs(after)) {
+  for (const [key, sign] of seenOrder(after)) {
     const [a, b] = key.split(':').map(Number) as [number, number];
     if (!changed.has(a) && !changed.has(b)) continue;
     for (const x of owners[a]!)
@@ -193,62 +210,73 @@ function verifyMirrored(
  * turn-overs; null when none qualifies, or the source's moved paper lies
  * clear of its own mirror.
  */
-function heldGauge(before: FoldScene, after: FoldScene, tb: FoldScene, ta: FoldScene, map: FoldIsometry): HeldGauge | null {
+function heldGauge(before: RepeatState, after: RepeatState, tb: RepeatState, ta: RepeatState, map: FoldIsometry): HeldGauge | null {
   const changed = changedFaces(before, after);
   if (onOneSide(after, changed, map) || !overliesItsMirror(after, changed, map)) return null;
   for (const { motion, paper } of motions(before, after, changed)) {
-    const held = regauged(after, invertIsometry(motion));
+    const held = regauged(after, invertPose(motion));
     const moving = changedFaces(before, held);
     // All the moved paper held still leaves nothing to measure: any rigid motion would pass.
     if (!moving.length || !onOneSide(held, moving, map)) continue;
     const back = putBack(tb, ta, paper.map((p) => applyIsometry(map, p)));
     // A mirror turns that paper over as the source did; one that holds it
     // still instead is the same shape turned over, and no mirror of the step.
-    if (!back || turnsOver(back) !== turnsOver(motion)) return null;
-    return { after: held, ta: regauged(ta, back), order: turnsOver(back) ? -1 : 1 };
+    if (!back || turnsTableOver(back) !== turnsTableOver(motion)) return null;
+    return { after: held, ta: regauged(ta, back), order: turnsTableOver(back) ? -1 : 1 };
   }
   return null;
 }
 
 /** The distinct motions of the paper a step moved, each with a piece it moved so: turns and slides first. */
-function motions(before: FoldScene, after: FoldScene, changed: readonly number[]) {
-  const found: { motion: FoldIsometry; paper: Point[] }[] = [];
+function motions(before: RepeatState, after: RepeatState, changed: readonly number[]) {
+  const found: { motion: RepeatPose; paper: Point[] }[] = [];
   for (const i of changed) {
-    const ring = sheetRing(after, i);
-    for (let old = 0; old < before.faces.length; old++) {
-      const paper = overlap(ring, sheetRing(before, old));
-      if (polygonArea(paper) < AREA || sameImages(modelMap(after, i), modelMap(before, old), paper)) continue;
-      const motion = compose(modelMap(after, i), invertIsometry(modelMap(before, old)));
-      if (!found.some((each) => sameIsometry(each.motion, motion))) found.push({ motion, paper });
+    const face = after.faces[i]!;
+    for (const old of before.faces) {
+      const paper = overlap(face.ring, old.ring);
+      if (polygonArea(paper) < AREA || samePlaces(face.pose, old.pose, paper)) continue;
+      const motion = composePose(face.pose, invertPose(old.pose));
+      if (!found.some((each) => samePose(each.motion, motion))) found.push({ motion, paper });
     }
   }
-  return [...found.filter((each) => !turnsOver(each.motion)), ...found.filter((each) => turnsOver(each.motion))];
+  return [
+    ...found.filter((each) => !turnsTableOver(each.motion)),
+    ...found.filter((each) => turnsTableOver(each.motion)),
+  ];
 }
 
-/** `scene` with every face moved by `g` in the model frame: the same state, other paper held still. */
-function regauged(scene: FoldScene, g: FoldIsometry): FoldScene {
+/**
+ * `state` with every face moved by `g` in the model frame: the same state,
+ * other paper held still. A flat scene holds each face's map into the view
+ * and reads its model map back through the view (`modelMap`), so each pose
+ * is moved there and back as the scene's would be: the plane's numbers, to
+ * the bit. Only the poses move; a gauge reads nothing else (`HeldGauge`).
+ */
+function regauged(state: RepeatState, g: RepeatPose): RepeatState {
+  const view = embedPose(state.viewTransform);
+  const unview = invertPose(view);
   return {
-    ...scene,
-    face_transforms: scene.faces.map((_, i) => compose(scene.view_transform, compose(g, modelMap(scene, i)))),
+    ...state,
+    faces: state.faces.map((face) => ({ ...face, pose: composePose(unview, composePose(view, composePose(g, face.pose))) })),
   };
 }
 
 /** The motion putting `ta`'s paper over the sheet polygon `paper` back where `tb` had it, read through one face of each. */
-function putBack(tb: FoldScene, ta: FoldScene, paper: readonly Point[]): FoldIsometry | null {
-  for (let j = 0; j < ta.faces.length; j++) {
-    const part = overlap(paper, sheetRing(ta, j));
+function putBack(tb: RepeatState, ta: RepeatState, paper: readonly Point[]): RepeatPose | null {
+  for (const face of ta.faces) {
+    const part = overlap(paper, face.ring);
     if (polygonArea(part) < AREA) continue;
-    const t = tb.faces.findIndex((_, k) => polygonArea(overlap(part, sheetRing(tb, k))) > AREA);
-    if (t >= 0) return compose(modelMap(tb, t), invertIsometry(modelMap(ta, j)));
+    const held = tb.faces.find((other) => polygonArea(overlap(part, other.ring)) > AREA);
+    if (held) return composePose(held.pose, invertPose(face.pose));
   }
   return null;
 }
 
 /** Whether every one of `faces` lies on one side of the axis `map` reflects across, touching it at most. */
-function onOneSide(scene: FoldScene, faces: readonly number[], map: FoldIsometry): boolean {
+function onOneSide(state: RepeatState, faces: readonly number[], map: FoldIsometry): boolean {
   let side: Point | null = null;
   for (const i of faces)
-    for (const p of sheetRing(scene, i)) {
+    for (const p of state.faces[i]!.ring) {
       const q = applyIsometry(map, p);
       const across = { x: p.x - q.x, y: p.y - q.y };
       if (Math.hypot(across.x, across.y) < REPEAT_TOL) continue;
@@ -259,25 +287,19 @@ function onOneSide(scene: FoldScene, faces: readonly number[], map: FoldIsometry
 }
 
 /** Whether paper of `faces` lies over the mirror of paper of theirs. */
-function overliesItsMirror(scene: FoldScene, faces: readonly number[], map: FoldIsometry): boolean {
-  const rings = faces.map((i) => sheetRing(scene, i));
+function overliesItsMirror(state: RepeatState, faces: readonly number[], map: FoldIsometry): boolean {
+  const rings = faces.map((i) => state.faces[i]!.ring);
   return rings.some((ring) => {
     const mirrored = ring.map((p) => applyIsometry(map, p));
     return rings.some((other) => polygonArea(overlap(mirrored, other)) > AREA);
   });
 }
 
-/** A crease of a scene as a sheet segment, with its value (`kind:letter`). */
+/** A crease of a state as a sheet segment, with its value (`kind:letter`, `RepeatCrease`). */
 export interface CreaseSegment {
   a: Point;
   b: Point;
   value: string;
-}
-function segments(s: FoldScene): CreaseSegment[] {
-  return [
-    ...s.creases.map((c) => ({ a: c.from, b: c.to, value: `${c.kind}:${c.letter}` })),
-    ...(s.crease_marks ?? []).map((c) => ({ a: c.from, b: c.to, value: `flat:${c.letter}` })),
-  ];
 }
 function parameter(s: CreaseSegment, p: Point): number | null {
   const x = s.b.x - s.a.x,
@@ -286,7 +308,7 @@ function parameter(s: CreaseSegment, p: Point): number | null {
   if (length < 1e-10 || Math.abs(x * (p.y - s.a.y) - y * (p.x - s.a.x)) > 1e-7 * length) return null;
   return ((p.x - s.a.x) * x + (p.y - s.a.y) * y) / (length * length);
 }
-function valueAt(all: CreaseSegment[], p: Point): string {
+function valueAt(all: readonly CreaseSegment[], p: Point): string {
   return [
     ...new Set(
       all
@@ -313,22 +335,22 @@ function foldAngle(value: string): number | null {
 }
 
 function verifyCreases(
-  before: FoldScene,
-  after: FoldScene,
-  tb: FoldScene,
-  ta: FoldScene,
+  before: RepeatState,
+  after: RepeatState,
+  tb: RepeatState,
+  ta: RepeatState,
   map: FoldIsometry,
   creases: RepeatCreaseTest,
 ) {
   // What a crease the step changes held before it, alike on both sides: the same value, or with `angles` as far folded.
   const heldAlike = (was: string, old: string) =>
     was === old || (creases === 'angles' && foldAngle(was) !== null && foldAngle(was) === foldAngle(old));
-  const mapped = (scene: FoldScene) =>
-    segments(scene).map((s) => ({ ...s, a: applyIsometry(map, s.a), b: applyIsometry(map, s.b) }));
+  const mapped = (state: RepeatState) =>
+    state.creases.map((s) => ({ ...s, a: applyIsometry(map, s.a), b: applyIsometry(map, s.b) }));
   const sb = mapped(before),
     sa = mapped(after),
-    b = segments(tb),
-    a = segments(ta);
+    b = tb.creases,
+    a = ta.creases;
   const all = [...sb, ...sa, ...b, ...a];
   if (all.length > 2400) throw new RepeatFailure('repeat_limit');
   // Refine each supporting line once. Rechecking every overlapping segment
@@ -381,12 +403,12 @@ function verifyCreases(
   }
 }
 
-/** The creases the step that landed `scene` made — the newest — as sheet segments. */
-function newestCreases(scene: FoldScene): CreaseSegment[] {
-  const all = [...scene.creases.filter((crease) => crease.kind !== 'border'), ...(scene.crease_marks ?? [])];
-  const newest = all.reduce((latest, crease) => Math.max(latest, crease.made_at), 0);
+/** The creases the step that landed a state made — the newest — as sheet segments. */
+function newestCreases(creases: readonly RepeatCrease[]): CreaseSegment[] {
+  const all = creases.filter((crease) => !crease.border);
+  const newest = all.reduce((latest, crease) => Math.max(latest, crease.madeAt), 0);
   return newest > 0
-    ? all.filter((crease) => crease.made_at === newest).map((crease) => ({ a: crease.from, b: crease.to, value: '' }))
+    ? all.filter((crease) => crease.madeAt === newest).map((crease) => ({ a: crease.a, b: crease.b, value: '' }))
     : [];
 }
 
@@ -476,9 +498,9 @@ function joined(pieces: readonly CreaseSegment[]): CreaseSegment[] {
  * step folds along, made by it or not. A fold along a crease an earlier step
  * left makes none, so the newest `made_at` would name that step's.
  */
-export function changedCreases(before: FoldScene, after: FoldScene): CreaseSegment[] {
-  const creased = (scene: FoldScene) =>
-    segments(scene).filter(
+export function changedCreases(before: RepeatStateOrScene, after: RepeatStateOrScene): CreaseSegment[] {
+  const creased = (state: RepeatStateOrScene) =>
+    creasesOf(state).filter(
       (s) => !s.value.startsWith('border:') && Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) > REPEAT_TOL,
     );
   const [was, now] = [creased(before), creased(after)];
@@ -521,16 +543,23 @@ export type StepRelation = 'mirror' | 'turn';
  * The maps tried take the source's first changed line (`changedCreases`)
  * onto one of the target's, kept only where each step's lines, so mapped,
  * lie along the other's — cheap, so a pair that plainly does not repeat
- * costs next to nothing. Mirrors are tried first. Null when neither, or the
- * states are past what Repeat checks.
+ * costs next to nothing: its states' creases are all it reads. Mirrors are
+ * tried first. Null when neither, or the states are past what Repeat checks.
  */
-export function stepRelation(before: FoldScene, after: FoldScene, tb: FoldScene, ta: FoldScene): StepRelation | null {
+export function stepRelation(
+  before: RepeatStateOrScene,
+  after: RepeatStateOrScene,
+  tb: RepeatStateOrScene,
+  ta: RepeatStateOrScene,
+): StepRelation | null {
   const [source, target] = [changedCreases(before, after), changedCreases(tb, ta)];
   if (source.length === 0 || target.length === 0) return null;
+  let states: [RepeatState, RepeatState, RepeatState, RepeatState] | undefined;
   const repeats = (map: FoldIsometry) => {
     if (!liesAlong(source, target, map) || !liesAlong(target, source, map)) return false;
+    states ??= [repeatStateOf(before), repeatStateOf(after), repeatStateOf(tb), repeatStateOf(ta)];
     try {
-      verifyMaterial(before, after, tb, ta, map, 'same', 'angles');
+      verified(...states, map, 'same', 'angles');
       return true;
     } catch (error) {
       if (error instanceof RepeatFailure) return false;
@@ -568,18 +597,25 @@ export function stepRelation(before: FoldScene, after: FoldScene, tb: FoldScene,
  * each step it mirrors). Null when no axis is, or the states are past what
  * Repeat checks.
  */
-export function mirroredStepAxis(before: FoldScene, first: FoldScene, second: FoldScene): RepeatSymmetry | null {
-  const [made, mirrored] = [newestCreases(first), newestCreases(second)];
+export function mirroredStepAxis(
+  before: RepeatStateOrScene,
+  first: RepeatStateOrScene,
+  second: RepeatStateOrScene,
+): RepeatSymmetry | null {
+  const [made, mirrored] = [newestCreases(creasesOf(first)), newestCreases(creasesOf(second))];
   if (made.length === 0 || mirrored.length === 0) return null;
+  let states: [RepeatState, RepeatState, RepeatState] | undefined;
   for (const axis of axesBetween(made[0]!, mirrored[0]!)) {
     try {
       const map = reflection(axis);
       if (!liesAlong(made, mirrored, map) || !liesAlong(mirrored, made, map)) continue;
-      const symmetry = verifiedSymmetry(before, axis);
+      states ??= [repeatStateOf(before), repeatStateOf(first), repeatStateOf(second)];
+      const [start, one, two] = states;
+      const symmetry = verifiedSymmetry(start, axis);
       // Two precreases mirrored on one side merge into one Diagram step; a
       // pair front and back stays two, as it always has.
       if (!symmetry || symmetry.side !== 'same') continue;
-      verifyMaterial(before, first, first, second, map);
+      verified(start, one, one, two, map, 'same', 'exact');
       return symmetry;
     } catch (error) {
       if (!(error instanceof RepeatFailure)) throw error;
@@ -589,11 +625,11 @@ export function mirroredStepAxis(before: FoldScene, first: FoldScene, second: Fo
 }
 
 /** The faces a step moved, each whole and named by its middle: for compounds whose API has no plain analysis. */
-export function movingMaterial(before: FoldScene, after: FoldScene): RepeatMaterial[] {
+export function movingMaterial(before: RepeatState, after: RepeatState): RepeatMaterial[] {
   return changedFaces(before, after).map((i) => {
-    const ring = sheetRing(after, i);
+    const ring = after.faces[i]!.ring;
     const witness = toPair(polygonCentroid(ring));
-    faceAt(before, witness);
+    faceHolding(before, witness);
     return { witness, pieces: [ring] };
   });
 }

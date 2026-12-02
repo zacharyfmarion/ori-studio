@@ -14,18 +14,20 @@ import { foldReturnHistory } from '../document/foldReturn';
 import { FoldSearchStopped, runFoldSearch, type FoldSearch } from '../engine/foldSearch';
 import { insideConvex, toPoint } from '../canvas/foldCanvasGeometry';
 import type { FoldEngineCompoundOp } from '../engine/foldEngineCompoundWire';
-import { flatSceneOf, type FoldScene } from '../engine/foldEngineWire';
+import { flatSceneOf } from '../engine/foldEngineWire';
 import {
   flapMaterial,
   reflection,
   REPEAT_TOL,
   RepeatFailure,
-  sheetRing,
+  repeatSymmetries,
   verifiedSymmetry,
   type RepeatMaterial,
   type RepeatSide,
+  type RepeatSymmetry,
 } from './repeatGeometry';
 import { mirrorOperation, otherDirection, type RepeatMirrored } from './repeatOperation';
+import { flatRepeatState, type RepeatState } from './repeatState';
 import { movingMaterial, verifyMaterial } from './repeatVerification';
 
 export interface RepeatSourceStep {
@@ -79,14 +81,24 @@ export function prepareRepeat(
 }
 
 /**
- * A state's scene as Repeat reads it: flat, since Repeat runs on flat paper
- * only (`implementation-plans/fold-3d-folds.md`, D6). A range through a 3D
- * state stops as `repeat_placed`, saying so.
+ * A state as Repeat reads it (`repeatState.ts`): through its flat scene,
+ * since Repeat runs on flat paper only (`implementation-plans/fold-3d-folds.md`,
+ * D6). A range through a 3D state stops as `repeat_placed`, saying so.
  */
-function flatScene(engine: FoldEngineCalls, state: number): FoldScene {
+function readState(engine: FoldEngineCalls, state: number): RepeatState {
   const scene = flatSceneOf(engine.scene(state));
   if (!scene) throw new RepeatFailure('repeat_placed');
-  return scene;
+  return flatRepeatState(scene);
+}
+
+/**
+ * The axes Repeat offers at a state, the worker's `repeatAxes`: the sheet
+ * outline's mirror lines that are symmetries of the folded state. A 3D state
+ * offers none (D6).
+ */
+export function repeatAxesAt(engine: FoldEngineCalls, state: number): RepeatSymmetry[] {
+  const scene = flatSceneOf(engine.scene(state));
+  return scene ? repeatSymmetries(scene, engine.summary(state).sheet) : [];
 }
 
 /**
@@ -107,7 +119,7 @@ export function* prepareRepeatSearch(
   const matched: number[] = [];
   try {
     if (!request.steps.length || request.steps.length > 128) throw new RepeatFailure('repeat_limit');
-    const symmetry = verifiedSymmetry(flatScene(engine, request.steps[0]!.before), request.axis);
+    const symmetry = verifiedSymmetry(readState(engine, request.steps[0]!.before), request.axis);
     if (!symmetry) throw new RepeatFailure('repeat_axis');
     const { side } = symmetry;
     const map = reflection(request.axis);
@@ -125,9 +137,9 @@ export function* prepareRepeatSearch(
     for (index = 0; index < request.steps.length; index++) {
       yield;
       const item = request.steps[index]!;
-      const before = flatScene(engine, item.before),
-        after = flatScene(engine, item.after),
-        target = flatScene(engine, current);
+      const before = readState(engine, item.before),
+        after = readState(engine, item.after),
+        target = readState(engine, current);
       if (item.op.kind === 'unfold-to') {
         const returnTarget = item.op.target;
         const targetIndex =
@@ -141,7 +153,7 @@ export function* prepareRepeatSearch(
         const returned = engine.returnTo(current, targetState, foldReturnHistory(states, targetIndex));
         if (returned.status !== 'ok') throw RepeatFailure.refused(returned.refusal);
         owned.push(returned.state);
-        verifyMaterial(before, after, target, flatScene(engine, returned.state), map, side);
+        verifyMaterial(before, after, target, readState(engine, returned.state), map, side);
         matched.push(0);
         entries.push({
           op: {
@@ -194,7 +206,7 @@ export function* prepareRepeatSearch(
           }
           owned.push(result.state);
           try {
-            verifyMaterial(before, after, target, flatScene(engine, result.state), map, side);
+            verifyMaterial(before, after, target, readState(engine, result.state), map, side);
           } catch (error) {
             if (error instanceof RepeatFailure) {
               reason = error;
@@ -317,7 +329,7 @@ export function* prepareRepeatSearch(
 export function mirrorVariants(
   engine: FoldEngineCompoundCalls,
   state: number,
-  target: FoldScene,
+  target: RepeatState,
   predicted: RepeatMirrored,
   side: RepeatSide,
 ): RepeatMirrored[] {
@@ -340,7 +352,7 @@ export function mirrorVariants(
 function openingsBehind(
   engine: FoldEngineCompoundCalls,
   state: number,
-  target: FoldScene,
+  target: RepeatState,
   mirrored: RepeatMirrored,
 ): RepeatMirrored | null {
   const { op, choices } = mirrored;
@@ -350,11 +362,11 @@ function openingsBehind(
   if (asked.status !== 'ok') return null;
   const flaps = asked.family === 'reverse' ? asked.analysis.flaps : asked.family === 'crimp' ? asked.analysis.tip.flaps : null;
   if (!flaps) return null;
-  const at = new Map(target.lineage.map((face, index) => [face.id, index]));
+  const at = new Map(target.faces.map((face, index) => [face.id, index]));
   const holds = (faces: readonly number[], point: SheetPoint) =>
     faces.some((id) => {
       const index = at.get(id);
-      return index !== undefined && insideConvex(sheetRing(target, index), toPoint(point), REPEAT_TOL);
+      return index !== undefined && insideConvex(target.faces[index]!.ring, toPoint(point), REPEAT_TOL);
     });
   const openings = flaps.flatMap((flap) => flap.openings);
   const lowered = [];

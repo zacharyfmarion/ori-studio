@@ -1,5 +1,10 @@
-import { prepareRepeatSearch, REPEAT_PREPARATION_MS, type RepeatPrepared, type RepeatRequest } from '../fold/repeat/repeatPreparation';
-import { repeatSymmetries } from '../fold/repeat/repeatGeometry';
+import {
+  prepareRepeatSearch,
+  repeatAxesAt,
+  REPEAT_PREPARATION_MS,
+  type RepeatPrepared,
+  type RepeatRequest,
+} from '../fold/repeat/repeatPreparation';
 import type { FoldOrderQuery, FoldOrderSelection } from '../fold/engine/foldEngineCompoundCalls';
 import {
   createFoldEngineTurns,
@@ -123,7 +128,6 @@ import type {
   FoldStepSummarised,
   FoldTopVisible,
 } from '../fold/engine/foldEngineWire';
-import { flatSceneOf } from '../fold/engine/foldEngineWire';
 
 /** The step calls, the reach, a 3D state's plane calls, the io calls, the compound question and each compound family's own calls, over one engine. */
 type FoldWorkerCalls = FoldEngineCalls &
@@ -256,11 +260,7 @@ function selectOrders(
 
 const api = {
   async repeatAxes(state: number) {
-    return call((calls) => {
-      // Repeat runs on flat paper only (plan D6): a 3D state offers no axis.
-      const scene = flatSceneOf(calls.scene(state));
-      return scene ? repeatSymmetries(scene, calls.summary(state).sheet) : [];
-    });
+    return call((calls) => repeatAxesAt(calls, state));
   },
   /** A repeat's preparation, in slices; rejects with `fold_search_cancelled` once its ticket is cancelled. */
   async prepareRepeat(request: RepeatRequest, search?: FoldSearchTicket): Promise<RepeatPrepared> {
