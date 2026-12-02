@@ -44,7 +44,8 @@ describe('a Fold step’s 3D picture posed (fold-3d-folds plan, Phase 4)', () =>
 
   it('spreads its layers at the spatial default, and takes the spread off', () => {
     const on = posedFold3dRender(SPATIAL, 'spread-layers').render;
-    expect(on).toEqual({ ...SPATIAL, spread: { kind: 'spatial', version: 1, amount: 1 } });
+    // At 25%, and at version 2, as a linked pattern's 3D picture starts a spread: the new scale.
+    expect(on).toEqual({ ...SPATIAL, spread: { kind: 'spatial', version: 2, amount: 1 } });
     expect(posedFold3dRender(on, 'spread-layers').render).toEqual(SPATIAL);
   });
 

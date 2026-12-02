@@ -109,3 +109,19 @@ it('shows the notice in Pose’s Step pane, and not in the Pages view’s inspec
   act(() => root.render(<TooltipProvider><DiagramStepPose step={step} actions={[]} main /></TooltipProvider>));
   expect(host.textContent).not.toContain(notice);
 });
+
+it('offers no Update for a 3D picture, whose gain only the open Pose could measure', () => {
+  // A Fold step's 3D picture at the spatial scale it was pulled at, version 1.
+  const spatial: DiagramCpRender = {
+    mode: 'folded-3d',
+    side: 'front',
+    camera: { yaw: 0.5, pitch: -0.6, zoom: 1 },
+    spread: { kind: 'spatial', version: 1, amount: 1 },
+  };
+  const diagram = insertSteps(createDiagram(), [foldStepStep('s', { render: spatial })], 0);
+  useWorkspaceStore.getState().installDiagram({ document: diagram, readOnly: false, raw: {} });
+  shared.solved = solvedView();
+  act(() => root.render(<Pane />));
+  expect(seen.pose).not.toBeNull();
+  expect(seen.pose!.equalOpening).toBeNull();
+});

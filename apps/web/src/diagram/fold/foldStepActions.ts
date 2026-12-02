@@ -1,5 +1,6 @@
 import { antipodalCamera, DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
+import { DEFAULT_SPATIAL_SPREAD } from '../../cp-workspace/folded/spatialSpreadSettings';
 import type { FoldStateView } from './foldStep3dCamera';
 import { queueStepPoseEdit } from '../capture/stepPoseQueue';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
@@ -266,8 +267,9 @@ export function posedFold3dRender(
     case 'reset':
       return { render: { ...render, side: 'front' }, view: 'default' };
     case 'spread-layers': {
+      // A new spread, at the version a linked pattern's 3D picture starts one at.
       const { spread, ...unspread } = render;
-      return { render: spread ? unspread : { ...unspread, spread: { kind: 'spatial', version: 1, amount: 1 } } };
+      return { render: spread ? unspread : { ...unspread, spread: DEFAULT_SPATIAL_SPREAD } };
     }
   }
 }

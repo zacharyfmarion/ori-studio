@@ -74,7 +74,11 @@ export interface DiagramFoldStepPose {
   connectedSpread: import('@oristudio/layer-spread').ConnectedSpread | null;
   setPresentation: (kind: SpreadPresentation['kind']) => Promise<void>;
   presentationHeld: boolean;
-  /** Update, for a Default spread saved in Perspective 3D before equal opening; null for any other. */
+  /**
+   * Update, for a flat picture's Default spread saved before the shared scale;
+   * null for any other. A 3D picture has none here: its gain is measured on
+   * its view, which only the open Pose holds (`useFoldStep3dPose`).
+   */
   equalOpening: EqualOpeningUpdate | null;
   onCamera: (camera: FoldedFigureCamera) => void;
   onReveal: (reveal: [number, number]) => void;
@@ -337,7 +341,10 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
   );
   // Measured from the open Pose's solve, which the Step pane beside it does not hold itself.
   const equalOpening = useEqualOpeningUpdate(
-    source?.render, solved, { blocked: readOnly || unknownMarks || spreadFailed, busy }, applyEqualOpening,
+    source?.render.mode === 'folded-flat' ? source.render : null,
+    solved,
+    { blocked: readOnly || unknownMarks || spreadFailed, busy },
+    applyEqualOpening,
   );
 
   const rotateTo = useCallback(
