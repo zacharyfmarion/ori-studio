@@ -60,6 +60,11 @@
   }
   /** Presents on canvases matching `selector` (one of `P.watch`), after `since`. */
   P.presentsOn = (selector, since = 0) => P.presents.filter((p) => p.k === selector && p.t > since);
+  /** When a watched canvas was last presented to (0 for never). */
+  P.lastPresent = () => {
+    for (let i = P.presents.length - 1; i >= 0; i--) if (P.presents[i].k !== null) return P.presents[i].t;
+    return 0;
+  };
 
   // ---- timers a busy main thread cannot hold up: a dedicated worker's
   const Worker0 = window.Worker;
@@ -96,8 +101,15 @@
   /** Gaps between ticks in [t0, t1] longer than `over` ms past the tick, as [start, ms]: when the thread was busy, and for how long. */
   P.blocks = (t0, t1, over = 3 * TICK_MS) => {
     const out = [];
-    let i = 0;
-    while (i < P.ticks.length && P.ticks[i] < t0) i++;
+    // The first tick at or after t0, by bisection: the list grows by 250 a second.
+    let lo = 0;
+    let hi = P.ticks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (P.ticks[mid] < t0) lo = mid + 1;
+      else hi = mid;
+    }
+    let i = lo;
     let last = i > 0 ? Math.max(P.ticks[i - 1], t0) : t0;
     for (; i < P.ticks.length && P.ticks[i] <= t1; i++) {
       const gap = P.ticks[i] - last - TICK_MS;

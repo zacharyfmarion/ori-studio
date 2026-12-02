@@ -160,9 +160,8 @@ const settle = (quietMs = 700, minMs = 1200) =>
       for (;;) {
         await P.sleep(100);
         const t = performance.now();
-        const lastPresent = P.presents.filter((p) => p.k !== null).at(-1)?.t ?? 0;
-        const lastBlock = P.blocks(t - q, t).length;
-        if (t - t0 >= m && t - lastPresent >= q && lastBlock === 0) return Math.round(t - t0);
+        const quiet = t - P.lastPresent() >= q && P.blocks(t - q, t).length === 0;
+        if (t - t0 >= m && quiet) return Math.round(t - t0);
         if (t - t0 > 60_000) return -1;
       }
     },
