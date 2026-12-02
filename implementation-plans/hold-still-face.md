@@ -451,6 +451,18 @@ drawn (checked on all 10 faces of the strip and 7 of the kabuto).
   into an empty sequence offers the pin and lands held by the face picked,
   `heldAt` stored. Not tried in the browser: a sequence started from the
   back, and the step's Review… way in (both covered by tests).
+- [x] Merged main with #724 (Fold 3D folds, 2026-12-01): both kept. Where
+  they meet, the merge holds the held face in #724's new paths too: a first
+  Import CP that lands in 3D keeps the spot picked in Edit (`heldAt` on the
+  spatial cp-jump, replayed); a 3D Send to Edit and a Diagram 3D capture in
+  the order Fold sent fold from the held face (the sheet's spot, or the
+  middle of the paper) rather than face 1, the given order naming faces by
+  points on the paper (the same order from every face on the five 3D
+  fixtures, 258 folds); Fold's op-key check accepts `heldAt`. A 3D import
+  has one order and offers no pin. Checks after the merge: web suite (1,563
+  files, 19,874 tests), tsc, lint, i18n, Rust (2,360 tests on the CP and
+  Fold crates), `check:desktop`; in the browser both pins and a 90° valley
+  fold.
 - [x] One review (three readers by area; Fold had no findings) and one fix:
   the pin is let go wherever no pane bar draws it (full screen); an open or
   restore answered after a pick puts the hold back with the rest of the
