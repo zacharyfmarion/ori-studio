@@ -629,7 +629,7 @@ describe('DiagramPanel', () => {
       expect(options()).toHaveLength(2);
     });
 
-    it('offers an upload for an empty step, and shows an uploaded picture with nothing over it', () => {
+    it('offers an upload for an empty step, and turns an uploaded picture', () => {
       const [first, second] = addSteps(2);
       act(() => {
         state().setDiagramStepPicture(second, asset);
@@ -644,10 +644,16 @@ describe('DiagramPanel', () => {
 
       act(() => namedButton('Next Step')?.click());
       expect(host?.querySelector('img')).not.toBeNull();
-      // Its pose verbs are the Step pane's (DiagramStepPanel.test.tsx): no bar under the picture (Zach, 2026-11-30).
-      expect(host?.querySelector('[role="toolbar"]')).toBeNull();
-      expect(namedButton('Rotate Right')).toBeNull();
-      expect(namedButton('Reset Pose')).toBeNull();
+      expect(namedButton('Reset Pose')?.disabled).toBe(true);
+      act(() => namedButton('Rotate Right')?.click());
+      expect(stepsIn(state().diagram!)[1].source).toMatchObject({ rotationQuarterTurns: 1, mirrored: false });
+      act(() => namedButton('Flip Horizontally')?.click());
+      expect(stepsIn(state().diagram!)[1].source).toMatchObject({ rotationQuarterTurns: 3, mirrored: true });
+      act(() => namedButton('Reset Pose')?.focus());
+      act(() => namedButton('Reset Pose')?.click());
+      expect(stepsIn(state().diagram!)[1].source).toMatchObject({ rotationQuarterTurns: 0, mirrored: false });
+      // Reset turned itself off; focus stays among the pose verbs.
+      expect(document.activeElement?.closest('[role="toolbar"]')).not.toBeNull();
     });
   });
 });

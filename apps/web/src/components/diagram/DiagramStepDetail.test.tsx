@@ -33,7 +33,9 @@ const FLAT = { mode: 'folded-flat' as const, side: 'front' as const, rotationDeg
 function linkedPose(preview: DiagramStep | null, actions: DiagramLinkedPoseAction[] = []): DiagramLinkedPose {
   return {
     actions,
+    toolbar: actions,
     layerOrder: null,
+    layerOrderEdit: null,
     editLayerOrder: async () => false,
     spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
     onCamera: () => {},
@@ -72,6 +74,7 @@ function show(
           mode={mode}
           onMode={onMode}
           onAnnotateTool={() => {}}
+          poseActions={[]}
           linkedPose={{...linkedPose(preview, actions), connectedPreparing: preparing}}
           onBack={() => {}}
           onStep={() => {}}
@@ -143,7 +146,7 @@ describe('DiagramStepDetail in Pose', () => {
     expect(decoded(show(cpStep('step-1', FLAT), null)!)).not.toContain('data-zoom-frame-ghost');
   });
 
-  it('has no bar of verbs under the picture: the Step pane’s Pose section poses it (Zach, 2026-11-30)', () => {
+  it('leaves Spread Layers to the Step drawer on a phone, where the toolbar has no room for it', () => {
     const verb = (id: DiagramLinkedPoseAction['id'], label: string): DiagramLinkedPoseAction => ({
       id,
       label,
@@ -151,14 +154,25 @@ describe('DiagramStepDetail in Pose', () => {
       waiting: false,
       run: () => {},
     });
-    const actions = [verb('show-folded', 'Folded'), verb('turn-over', 'Turn Over'), verb('reset', 'Reset Pose')];
-    show(cpStep('step-1', FLAT), null, 'pose', actions);
-    expect(host!.querySelector('[role="toolbar"]')).toBeNull();
-    for (const name of ['Folded', 'Turn Over', 'Reset Pose']) {
-      expect(host!.querySelector(`[aria-label="${name}"]`)).toBeNull();
-    }
-    // The picture has the stage to itself: nothing floats over its foot.
-    expect(host!.querySelector('[data-transport]')).toBeNull();
+    const actions = [verb('turn-over', 'Turn Over'), verb('spread-layers', 'Spread Layers')];
+    const step = cpStep('step-1', FLAT);
+    const toolbarHas = (name: string) => host!.querySelector(`[aria-label="${name}"]`) !== null;
+    show(step, null, 'pose', actions);
+    expect(toolbarHas('Spread Layers')).toBe(true);
+    act(() => root?.unmount());
+    root = null;
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query === PHONE_MEDIA_QUERY,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }))
+    );
+    show(step, null, 'pose', actions);
+    expect(toolbarHas('Turn Over')).toBe(true);
+    expect(toolbarHas('Spread Layers')).toBe(false);
   });
 });
 

@@ -227,7 +227,7 @@ export async function poseLinkedStep(
    * verb: like Turn Over it is a choice about the picture, which the held
    * fold draws again with no call to the kernel. `upright` turns it to stand
    * on a mirror axis (`uprightTurn`) measured on the fold just held, and every
-   * pose reports the axes, so the Step pane can say whether Upright can act.
+   * pose reports the axes, so the toolbar can say whether Upright can act.
    * `applied`, the order the Layer order dialog applied, folded into a new
    * held fold (H8): the pose stays, its layer order is the dialog's.
    * `carry`, a fresh pose's step before: the pose is the one that keeps the

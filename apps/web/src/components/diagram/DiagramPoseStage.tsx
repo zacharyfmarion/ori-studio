@@ -27,8 +27,8 @@ export interface DiagramPoseGhost {
 
 /**
  * A live view in Pose (D5, D19) — a step folded in 3D, or shown Simulated —
- * over the whole stage, or above the transport floating at its foot: the view
- * itself (`children`, handed the class that sizes its canvas), the step's
+ * over the stage, above the toolbar floating at its foot: the view itself
+ * (`children`, handed the class that sizes its canvas), the step's
  * annotations ghosted over it while it shows the pose they were drawn at, its
  * camera's yaw and pitch in the corner, and how to turn it. Positioned, so the
  * viewport's view cube anchors to it.
@@ -43,14 +43,14 @@ export function DiagramPoseStage({
   children,
   hint,
   cameraReadout = true,
-  transport = false,
+  fullHeight = false,
 }: {
   /** Final Pages rendering at rest; the live canvas and its controls stay mounted. */
   finalPicture?: ReactNode;
   hint?: string;
   cameraReadout?: boolean;
-  /** A transport floats over the stage's foot (a Simulated step's): the view stops above it. */
-  transport?: boolean;
+  /** Diagram framing includes toolbar clearance in its camera fit already. */
+  fullHeight?: boolean;
   /** The view's own state, for the inspector (`data-status`). */
   status: string;
   /** Laid out but not shown: a view still loading sizes itself under the picture. */
@@ -63,7 +63,7 @@ export function DiagramPoseStage({
 }) {
   const { t } = useTranslation();
   return (
-    <div className={styles.view} data-transport={transport || undefined} data-status={status} data-hidden={hidden || undefined} data-final={!!finalPicture || undefined}>
+    <div className={styles.view} data-full-height={fullHeight || undefined} data-status={status} data-hidden={hidden || undefined} data-final={!!finalPicture || undefined}>
       {finalPicture}
       {children(styles.canvas)}
       {ghost && (

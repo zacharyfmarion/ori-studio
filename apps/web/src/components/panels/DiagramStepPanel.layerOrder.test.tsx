@@ -117,7 +117,9 @@ function publishPose(
   );
   const pose: DiagramLinkedPose = {
     actions,
+    toolbar: actions,
     layerOrder: constrained ? null : { count: '1' },
+    layerOrderEdit: null,
     editLayerOrder,
     spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
     onCamera: () => {},

@@ -4,22 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiagramPoseSpatialView } from '../../diagram/capture/poseController';
 import { createDiagram, DEFAULT_DIAGRAM_STYLE, insertSteps, type DiagramStep } from '../../diagram/document/diagramDocument';
 import { foldStepStep } from '../../diagram/document/diagramSteps.fixtures';
-import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
+import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import { PHONE_MEDIA_QUERY } from '../../platform/phoneLayout';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramStepDetail } from './DiagramStepDetail';
-import { DiagramStepPose } from './DiagramStepPose';
 
 /**
  * Pose for a Diagram step showing a Fold step's 3D state
  * (`implementation-plans/fold-3d-folds.md`, Phase 4: "Pose orbit through
  * DiagramPose3dView"), wired as the step detail mounts it: the live view
  * draws what the Fold session holds for the state, an orbit is captured once
- * the view rests, and the Step pane beside it offers the state's verbs — its
- * Set Upright turns the detail's live view, and Reset Pose is held while the
- * step sits at the state's default view. The Fold session (through the
- * gateway), the live view (WebGL) and the captures are stubbed; what each is
- * handed is what is checked.
+ * the view rests, and Reset Pose is held while the step sits at the state's
+ * default view. The Fold session (through the gateway), the live view (WebGL)
+ * and the captures are stubbed; what each is handed is what is checked.
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,19 +46,14 @@ vi.mock('../../workspaces/foldGateway', async (importOriginal) => ({
   }),
 }));
 
-/** The live view, as the detail mounts it: what it is handed, its camera callback, and Set Upright's handle. */
-const live = vi.hoisted(() => ({ props: null as null | Record<string, unknown>, setUpright: vi.fn() }));
-vi.mock('./DiagramPose3dView', async () => {
-  const { useEffect } = await import('react');
-  return {
-    DiagramPose3dView: ({ view, camera, spread, onCamera, registerLiveView }: Record<string, unknown>) => {
-      live.props = { view, camera, spread, onCamera };
-      const register = registerLiveView as (handle: { setUpright: () => void }) => () => void;
-      useEffect(() => register({ setUpright: live.setUpright }), [register]);
-      return <div data-pose-3d="" />;
-    },
-  };
-});
+/** The live view, as the detail mounts it: what it is handed, and its camera callback. */
+const live = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
+vi.mock('./DiagramPose3dView', () => ({
+  DiagramPose3dView: ({ view, camera, spread, onCamera }: Record<string, unknown>) => {
+    live.props = { view, camera, spread, onCamera };
+    return <div data-pose-3d="" />;
+  },
+}));
 
 const captures = vi.hoisted(() => ({
   orbit: vi.fn(async () => true),
@@ -103,11 +97,7 @@ function standingStep(camera: FoldedFigureCamera, amount?: number): DiagramStep 
   });
 }
 
-/**
- * Open `step` in the detail, in Pose, as the Diagram panel does for a Fold
- * step — no linked pattern's Pose — with the Step pane's Pose section beside
- * it, which has its verbs.
- */
+/** Open `step` in the detail, in Pose, as the Diagram panel does for a Fold step: no linked pattern's Pose. */
 async function show(step: DiagramStep) {
   useWorkspaceStore.setState({ diagram: insertSteps(createDiagram({ title: 'Raise' }), [step], 0) });
   host ??= document.body.appendChild(document.createElement('div'));
@@ -125,6 +115,7 @@ async function show(step: DiagramStep) {
           mode="pose"
           onMode={() => {}}
           onAnnotateTool={() => {}}
+          poseActions={[]}
           linkedPose={null}
           onBack={() => {}}
           onStep={() => {}}
@@ -136,7 +127,6 @@ async function show(step: DiagramStep) {
           dropping={false}
           drawerSlot={createRef()}
         />
-        <DiagramStepPose step={step} actions={[]} />
       </TooltipProvider>
     );
   });
@@ -146,11 +136,7 @@ async function show(step: DiagramStep) {
   });
 }
 
-/** A button by its name: its label, or the words on it (the Step pane's rows). */
-const button = (name: string) =>
-  [...host!.querySelectorAll<HTMLButtonElement>('button')].find(
-    (each) => each.getAttribute('aria-label') === name || each.textContent?.trim() === name
-  ) ?? null;
+const button = (name: string) => host!.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`);
 
 describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
   it('draws the state the Fold session holds in the live view, at the step’s camera, and lets the session go', async () => {
@@ -192,9 +178,9 @@ describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
     expect(captures.orbit).toHaveBeenCalledOnce();
   });
 
-  it('holds the Step pane’s Reset Pose at the state’s default view, and offers it anywhere else', async () => {
+  it('holds Reset Pose at the state’s default view, and offers it anywhere else', async () => {
     await show(standingStep(HOME));
-    expect(button('Reset Pose')?.disabled).toBe(true);
+    expect(button('Reset Pose')?.getAttribute('aria-disabled')).toBe('true');
     act(() => button('Reset Pose')!.click());
     expect(captures.pose).not.toHaveBeenCalled();
     act(() => root?.unmount());
@@ -202,7 +188,7 @@ describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
 
     const posed = standingStep({ yaw: 0.956, pitch: -0.134, zoom: 1 });
     await show(posed);
-    expect(button('Reset Pose')?.disabled).toBe(false);
+    expect(button('Reset Pose')?.getAttribute('aria-disabled')).toBeNull();
     act(() => button('Reset Pose')!.click());
     expect(captures.pose).toHaveBeenCalledWith(posed.id, 'reset');
   });
@@ -212,17 +198,45 @@ describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
     expect(live.props).toMatchObject({ spread: { kind: 'spatial', amount: 0.07 } });
   });
 
-  it('offers the state’s verbs in the Step pane, its Set Upright turning the detail’s live view', async () => {
+  it('leaves Spread Layers to the Step drawer on a phone, as a linked pattern’s 3D picture does', async () => {
     await show(standingStep(HOME));
-    // Its side is the Side field and its spread the Spread layers switch; the rest are rows under them.
-    expect(host!.querySelector('[role="group"][aria-label="Side"]')).not.toBeNull();
-    expect(host!.querySelector('button[role="switch"][aria-label="Spread layers"]')).not.toBeNull();
-    expect(button('View From Above')).not.toBeNull();
-    act(() => button('View From Above')!.click());
-    expect(captures.pose).toHaveBeenLastCalledWith('step-3d', 'view-top');
-    expect(button('Set Upright')?.disabled).toBe(false);
-    act(() => button('Set Upright')!.click());
-    expect(live.setUpright).toHaveBeenCalledOnce();
+    expect(button('Spread Layers')).not.toBeNull();
+    act(() => root?.unmount());
+    root = null;
+    onPhone();
+    await show(standingStep(HOME));
+    expect(button('View From the Other Side')).not.toBeNull();
+    expect(button('Spread Layers')).toBeNull();
+  });
+
+  // Flat-only use is unchanged: a flat fold seen in perspective kept Spread Layers in a phone's toolbar before 3D.
+  it('keeps Spread Layers in a phone’s toolbar for a flat fold seen in perspective, as it had it', async () => {
+    onPhone();
+    await show(
+      foldStepStep('step-flat', {
+        render: {
+          mode: 'folded-flat',
+          side: 'front',
+          rotationDeg: 0,
+          foldCase: 1,
+          spread: DEFAULT_CONNECTED_SPREAD,
+          presentation: { kind: 'perspective', camera: DEFAULT_FOLDED_3D_CAMERA, orderSide: 'front' },
+        },
+      })
+    );
+    expect(button('Spread Layers')).not.toBeNull();
+    expect(fold.read).not.toHaveBeenCalled();
   });
 });
 
+function onPhone() {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: query === PHONE_MEDIA_QUERY,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+  );
+}

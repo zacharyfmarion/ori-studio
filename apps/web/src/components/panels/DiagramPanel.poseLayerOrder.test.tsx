@@ -4,11 +4,8 @@
  * fixtures' kernel and the Layer order engine's fake backend (the global
  * `Worker` replaced by a spy):
  *
- * - the step detail has no bar of its own under the picture (Zach,
- *   2026-11-30): the Step pane's Rotation field and Layer order row's Edit…
- *   are the way in, each calling the open step's pose (`openLinkedPoseOf`),
- *   as they are called here — the pane's wiring is DiagramStepPanel's tests';
- * - Edit… opens the dialog on the fold Pose holds, with no fold of its
+ * - the Pose toolbar's ‹ › with no readout, then Edit order…;
+ * - Edit order… opens the dialog on the fold Pose holds, with no fold of its
  *   own, and Cancel writes nothing;
  * - Pose's keys stand down while the dialog is open: every key a Diagram
  *   step open in Pose answers goes through the app's one keydown chokepoint,
@@ -32,7 +29,6 @@ import { handleAppKeyDown } from '../../lib/appKeyboard';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { byRole, queryByRole } from '../../test/roleQueries';
 import { LayerOrderDialogMount } from '../layer-order/LayerOrderDialogMount';
-import { openLinkedPoseOf } from '../../diagram/capture/openLinkedPose';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramPanel } from './DiagramPanel';
 
@@ -146,18 +142,10 @@ async function until(check: () => boolean, what: string) {
   if (!check()) throw new Error(`never: ${what}`);
 }
 
+const toolbar = () => byRole(host!, 'toolbar', 'Pose');
+const toolbarButton = (name: string) => byRole(toolbar(), 'button', name);
 const dialog = () => queryByRole(document, 'dialog', 'Layer order');
 const click = (element: Element) => act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-
-/** The open step's pose, as the Step pane beside the detail reads it. */
-const openPose = (stepId: string) => {
-  const pose = openLinkedPoseOf(stepId);
-  if (!pose) throw new Error('no pose published for the open step');
-  return pose;
-};
-
-/** The Step pane's Edit… on its Layer order row: the dialog on the fold Pose holds. */
-const editLayerOrder = (stepId: string) => act(() => void openPose(stepId).editLayerOrder('edit', 'diagram_step'));
 
 /** A key as the app's one keydown listener hands it on, aimed at `target`; whether anything took it. */
 function press(key: string, target: EventTarget) {
@@ -175,21 +163,33 @@ function press(key: string, target: EventTarget) {
   return claimed;
 }
 
-describe('Pose’s way into the Layer order dialog', () => {
-  it('opens the dialog from the Step pane on the fold Pose holds; Cancel writes nothing', async () => {
+describe('Pose’s Edit order…', () => {
+  it('steps with ‹ › and no readout, then opens the dialog on the fold Pose holds; Cancel writes nothing', async () => {
     const [first] = await twoFlatSteps();
-    // No bar under the picture: the pane beside it poses the step.
-    expect(queryByRole(host!, 'toolbar', 'Pose')).toBeNull();
-    // A Pose verb first, so Pose holds the step's fold: the Step pane's Rotation slider's.
+    // Each button's accessible name: its label, or the words it shows.
+    const names = [...toolbar().querySelectorAll('button')].map(
+      (button) => button.getAttribute('aria-label') ?? button.textContent
+    );
+    expect(names.slice(names.indexOf('Previous Layer Order'))).toEqual([
+      'Previous Layer Order',
+      'Next Layer Order',
+      'Edit order…',
+      'Spread Layers',
+      'Reset Pose',
+    ]);
+    expect(toolbar().textContent).not.toMatch(/\d of \d|Layer order \d/);
+    // A Pose verb first, so Pose holds the step's fold.
     await act(async () => {
-      void openPose(first).turn!.commit(15, 'typed');
+      toolbarButton('Rotate Right').click();
       await vi.waitFor(() => expect((stepById(state().diagram!, first)!.source as DiagramCpSource).render).toMatchObject({ rotationDeg: 15 }));
     });
     const folds = vi.mocked(bindings.runtime!.fold).mock.calls.length;
     const entries = state().diagramHistory.past.length;
     expect(spawned).toHaveLength(0);
 
-    editLayerOrder(first);
+    const edit = toolbarButton('Edit order…');
+    expect(edit.title).toBe('Edit layer order…');
+    click(edit);
     await until(() => dialog() !== null, 'the dialog opened');
     // On the fold Pose holds: read, never folded again for the dialog; opened on the order the step shows.
     expect(vi.mocked(bindings.runtime!.fold).mock.calls.length).toBe(folds);
@@ -214,7 +214,7 @@ describe('Pose’s way into the Layer order dialog', () => {
     expect(press('[', document.body)).toBe(true);
     expect(state().diagramSelectedStepId).toBe(first);
 
-    editLayerOrder(first);
+    click(toolbarButton('Edit order…'));
     await until(() => dialog() !== null, 'the dialog opened');
     expect(isShortcutBarrierOpen()).toBe(true);
     const detail = state().diagramDetail;

@@ -21,7 +21,6 @@ import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry'
 import { SIMULATED_FRAME_PX } from '../../store/workspaceStore/diagramCapture';
 import { IconButton } from '../ui/IconButton';
 import { Slider } from '../ui/Slider';
-import { Toolbar } from '../ui/Toolbar';
 import { DiagramPoseResumeButton } from './DiagramPoseResumeButton';
 import { DiagramPoseStage, type DiagramPoseAnnotations } from './DiagramPoseStage';
 import styles from './DiagramPoseSimulatedView.module.css';
@@ -37,13 +36,12 @@ const ignoreCanvas = () => {};
  * (`useDiagramSimulatedPose`). A step saved before its solver settled opens
  * held there, with a play button in the middle of the view to let it go on.
  *
- * The transport floats over the foot of the view, the simulator's own player:
- * how the step is shown and the rest of its pose are the Step pane's. While
- * the simulator cannot run here — no pattern open, the region gone, no WebGL2
- * in its worker, a region with no model, a solver that failed — the captured
- * picture (`fallback`) shows with a line saying why, and the transport is
- * held. While it runs it is registered (`registerLiveView`) for the Step
- * pane's Set Upright.
+ * The transport is handed to `toolbar`, the detail's Pose bar, between its
+ * Show switch and its Reset. While the simulator cannot run here — no pattern
+ * open, the region gone, no WebGL2 in its worker, a region with no model, a
+ * solver that failed — the captured picture (`fallback`) shows with a line
+ * saying why, and the bar still shows the step another way. While it runs it
+ * is registered (`registerLiveView`) for the bar's Set Upright.
  */
 export function DiagramPoseSimulatedView({
   stepId,
@@ -56,6 +54,7 @@ export function DiagramPoseSimulatedView({
   wantsSave,
   registerLiveView,
   fallback,
+  toolbar,
 }: {
   stepId: string;
   scope: DiagramCpScope;
@@ -70,6 +69,7 @@ export function DiagramPoseSimulatedView({
   wantsSave: (untouched: boolean) => boolean;
   registerLiveView?: (view: SimulatorViewHandle) => () => void;
   fallback: ReactNode;
+  toolbar: (transport: ReactNode) => ReactNode;
 }) {
   const { t } = useTranslation();
   const pose = useDiagramSimulatedPose({ stepId, scope, known, render, onSave, wantsSave });
@@ -125,7 +125,6 @@ export function DiagramPoseSimulatedView({
         <DiagramPoseStage
           status={pose.status}
           hidden={pose.status !== 'ready'}
-          transport
           ghost={ghost}
           yaw={degrees.yaw}
           pitch={degrees.pitch}
@@ -168,9 +167,7 @@ export function DiagramPoseSimulatedView({
           {note}
         </p>
       )}
-      <Toolbar className={styles.transport} aria-label={t('panels:diagram.detail.pose', 'Pose')}>
-        <DiagramSimulatedTransport pose={pose} />
-      </Toolbar>
+      {toolbar(<DiagramSimulatedTransport pose={pose} />)}
     </>
   );
 }

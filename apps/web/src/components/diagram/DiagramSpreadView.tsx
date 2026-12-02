@@ -231,6 +231,7 @@ export function DiagramSpreadView({
       {status === 'preparing' && <>{fallback}<PoseLoading /></>}
       <DiagramPoseStage
         status={status}
+        fullHeight={!spatial}
         finalPicture={settled.url && <img className={styles.finalPicture} src={settled.url} alt="" draggable={false}
           style={pictureFrame ?? { transform: `scale(${spatial ? 1 : zoom})` }} data-framed={!!pictureFrame || undefined}
           data-pose-final-picture="" />}

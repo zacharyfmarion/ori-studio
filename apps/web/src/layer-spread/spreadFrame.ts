@@ -6,12 +6,6 @@ import { DEFAULT_PAPER_STYLE, type PaperStyle } from '../lib/paper/paperStyle';
 import { DEFAULT_PAPER_SIZE_MM } from '../lib/paper/paperPage';
 import { STEP_CARD_PADDING_MM } from '../diagram/pictures/pictureMetrics';
 
-/**
- * The margin round the ordinary Pose picture, in CSS px: its padding, `--space-5`
- * (`.picture` in DiagramStepDetail.module.css), which a live spread's frame matches.
- */
-export const POSE_PICTURE_INSET_PX = 20;
-
 /** Stable framing uses only the flat paper, not another full render of it. */
 export function spreadFrame(
   view: ConnectedSpreadView,
@@ -36,18 +30,18 @@ export function spreadFrame(
     maxY = Math.max(maxY, p.y);
   }
   // Match the ordinary Pose picture's contain fit, including its print margin
-  // and its inset. Spread changes positions, never this flat frame.
+  // and toolbar clearance. Spread changes positions, never this flat frame.
   const page = { sheet: { mm: DEFAULT_PAPER_SIZE_MM }, paddingMm: STEP_CARD_PADDING_MM, background: null, keepHiddenFaces: false };
   const flat = { items: [], sheet: 1, bounds: { minX, minY, maxX, maxY } };
   const margin = pageMarginPt(style, page) / pagePtPerPx(flat, page, 'figure');
-  const inset = 2 * POSE_PICTURE_INSET_PX * pixelRatio;
+  const horizontal = 40 * pixelRatio, vertical = 84 * pixelRatio;
   const scale = spatial
     ? Math.min(width, height) / Math.max(1.2 * Math.hypot(maxX - minX, maxY - minY), 1e-9)
-    : Math.min(Math.max(1, width - inset) / Math.max(maxX - minX + 2 * margin, 1e-9),
-      Math.max(1, height - inset) / Math.max(maxY - minY + 2 * margin, 1e-9)) * zoom;
+    : Math.min(Math.max(1, width - horizontal) / Math.max(maxX - minX + 2 * margin, 1e-9),
+      Math.max(1, height - vertical) / Math.max(maxY - minY + 2 * margin, 1e-9)) * zoom;
   return {
     scale,
     x: width / 2 - (spatial ? 0 : (minX + maxX) / 2) * scale,
-    y: height / 2 - (spatial ? 0 : (minY + maxY) / 2) * scale,
+    y: height / 2 - (spatial ? 0 : 22 * pixelRatio + (minY + maxY) / 2 * scale),
   };
 }

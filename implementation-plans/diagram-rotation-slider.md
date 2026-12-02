@@ -5,8 +5,9 @@
 Bodo's report: Rotate turned a step 15° at a time, and the Rotation field took
 any angle but left him to find it. The design page (artifact
 `XFfPLAtJW1CstkTm6Nt2GB`) proposed a slider, which Zach had suggested in his
-reply; Zach, 2026-11-30, "Yes, add it" (to PR #721, beside the bar removal
-and the pose carry).
+reply; Zach, 2026-11-30, "Yes, add it" (to PR #721, beside the pose carry).
+The Pose bar under the picture stays, its Rotate Left and Right with it: the
+"view" Zach agreed was useless was the View menu (2026-12-02), not this PR's.
 
 The Step pane's Rotation row becomes a slider:
 

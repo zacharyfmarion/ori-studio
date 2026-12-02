@@ -31,6 +31,7 @@ import {
   makeDiagramStepTurn,
   openDiagramStep,
   useAddDiagramStep,
+  useDiagramPoseActions,
 } from '../../diagram/useDiagramActions';
 import { useDiagramShortcuts } from '../../diagram/useDiagramShortcuts';
 import { useDiagramStepMenu } from '../../diagram/useDiagramStepMenu';
@@ -42,6 +43,7 @@ import { DiagramEmptyState } from '../diagram/DiagramEmptyState';
 import { DiagramHeader } from '../diagram/DiagramHeader';
 import { DiagramPageOverflowNotice } from '../diagram/DiagramPageOverflowNotice';
 import { DiagramPagesView } from '../diagram/DiagramPagesView';
+import { useReferencesStepWays } from '../../diagram/references/useReferencesStepWays';
 import { usePublishPrintedFrames } from '../../diagram/pages/printedFrames';
 import { useZoomSplitNotice } from '../../diagram/pages/useZoomSplitNotice';
 import { DiagramStepDetail } from '../diagram/DiagramStepDetail';
@@ -118,6 +120,7 @@ export function DiagramPanel() {
   const closeStep = useWorkspaceStore((state) => state.closeDiagramStep);
   const openStepIn = useWorkspaceStore((state) => state.openDiagramStep);
   const setAnnotateTool = useWorkspaceStore((state) => state.setDiagramAnnotateTool);
+  const poseActions = useDiagramPoseActions(detail !== null ? selectedStepId : null);
   const addStep = useAddDiagramStep();
   const rootRef = useRef<HTMLElement | null>(null);
   const menu = useDiagramStepMenu(rootRef);
@@ -152,6 +155,8 @@ export function DiagramPanel() {
   // when a verb asks, never for a live view it does not have.
   const inspected = detailIndex < 0 && view === 'pages' ? (steps.find((step) => step.id === selectedStepId) ?? null) : null;
   const linkedPose = useDiagramLinkedPose(detailIndex >= 0 ? steps[detailIndex] : inspected, { live: detailIndex >= 0 });
+  // A References step's other ways to fold its card, while its detail is open (D23).
+  const ways = useReferencesStepWays(detailIndex >= 0 ? steps[detailIndex]! : null);
   if (detailIndex >= 0) {
     const step = steps[detailIndex];
     return (
@@ -174,7 +179,9 @@ export function DiagramPanel() {
           mode={detail ?? 'pose'}
           onMode={(mode) => openStepIn(step.id, mode)}
           onAnnotateTool={setAnnotateTool}
+          poseActions={poseActions}
           linkedPose={linkedPose}
+          ways={ways}
           onBack={closeStep}
           onStep={(direction) => {
             const next = steps[detailIndex + direction];

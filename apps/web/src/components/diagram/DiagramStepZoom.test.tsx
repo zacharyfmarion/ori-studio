@@ -120,7 +120,9 @@ const reset: DiagramLinkedPoseAction = { id: 'reset', label: 'Reset Pose', disab
 function linkedPose(): DiagramLinkedPose {
   return {
     actions: [reset],
+    toolbar: [reset],
     layerOrder: null,
+    layerOrderEdit: null,
     editLayerOrder: async () => false,
     spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
     onCamera: () => {},
@@ -150,6 +152,7 @@ function detail(linked: boolean) {
           mode="pose"
           onMode={() => {}}
           onAnnotateTool={() => {}}
+          poseActions={[]}
           linkedPose={linked ? linkedPose() : null}
           onBack={() => {}}
           onStep={() => {}}
@@ -204,10 +207,10 @@ async function clickAndSettle(button: HTMLButtonElement) {
 }
 
 describe('Enlarged is not Pose’s (review of #436)', () => {
-  it('is not in Pose’s step detail, on a linked step or any other', () => {
+  it('is not on Pose’s toolbar, on a linked step or any other', () => {
     install();
     detail(true);
-    expect(host!.querySelector('[aria-label="Step 2 of 2"]')).not.toBeNull();
+    expect(host!.querySelector('[role="toolbar"]')!.querySelector('button[aria-label="Reset Pose"]')).not.toBeNull();
     expect(host!.querySelector('button[aria-label="Enlarged"]')).toBeNull();
     expect(zoomAction('enlarged')).toBeNull();
     detail(false);

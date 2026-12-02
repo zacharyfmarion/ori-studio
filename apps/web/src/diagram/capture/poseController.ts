@@ -697,10 +697,10 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
    * that fit its record, in the stepper's fixed order, on the host engine's
    * cursor (`stepSolutionCursor.ts`), never through the kernel's enumeration,
    * which knows nothing of the constraints. One capture, as every pose is,
-   * whichever surface pressed: the step's
+   * whichever surface pressed (the Step pane, Pose's toolbar): the step's
    * creases chosen; the cursor made on the first press, from the fold held in
    * the record's order — or, holding none, the creases folded and freed, as
-   * the Step pane's Edit… reads them — or kept from the press before; stepped, its
+   * Edit order… reads them — or kept from the press before; stepped, its
    * Stop the capture's; and an order it moved to folded as an Apply's is
    * (`fold_with_order`, a new held fold), committed with its record as one
    * undo step under the label a constrained figure's step has in Edit. A

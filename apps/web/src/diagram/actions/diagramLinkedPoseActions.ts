@@ -178,7 +178,8 @@ function constrainedSolutionsHeld(state: DiagramLinkedPoseState, t: TFunction): 
  * between ‹ and ›, under its row's own "Layer order": "2 of 5" when the
  * search has found them all, "2 of 5+" while it may find more, the number
  * alone before it has looked, "None" for a fold whose layers could not be
- * ordered. Null for any other render.
+ * ordered. The Pose toolbar's ‹ › have no readout (Round 4, H8). Null for any
+ * other render.
  */
 export function layerOrderLabel(
   render: DiagramCpRender,
@@ -223,7 +224,18 @@ export function buildDiagramLinkedPoseActions(
     pose: (verb: DiagramLinkedPoseVerb) => void;
     /** Set Upright, in the live view: what pointed up on screen is the model's up. */
     setUpright?: () => void;
-  }
+  },
+  {
+    stopsAtLast = false,
+  }: {
+    /**
+     * For a pager with no readout — the Pose toolbar's (Round 4, H8): Next
+     * Layer Order holds at the last order once the search has run out,
+     * rather than wrapping round to the first, which nothing there would
+     * show. The Step pane's, which reads "5 of 5", wraps.
+     */
+    stopsAtLast?: boolean;
+  } = {}
 ): DiagramLinkedPoseAction[] {
   const { t } = deps;
   const { render } = state;
@@ -310,12 +322,15 @@ export function buildDiagramLinkedPoseActions(
 
   const { solutions } = state;
   const foldCase = render.mode === 'folded-flat' ? render.foldCase : 1;
-  // Nowhere to go: no layer order, or one only.
+  // Nowhere to go: no layer order, or one only; with `stopsAtLast`, the last of several once the search ran out.
   const single = solutions !== null && !solutions.hasNext && solutions.discovered <= 1;
-  const nextHeld = solutions?.none === true || (single && foldCase === 1);
+  const last = stopsAtLast && solutions !== null && !solutions.hasNext && foldCase >= solutions.discovered;
+  const nextHeld = solutions?.none === true || (single && foldCase === 1) || last;
   const nextHint = solutions?.none
     ? t('panels:diagram.pose.noSolution', 'This fold has no layer order')
-    : t('panels:diagram.pose.onlySolution', 'This fold has one layer order');
+    : single
+      ? t('panels:diagram.pose.onlySolution', 'This fold has one layer order')
+      : t('panels:diagram.pose.lastSolution', 'This is its last layer order');
   // A layer order chosen in the dialog is the record's (H9, D9): ‹ › step through the solutions that fit it,
   // in a fixed order with ends, which every pager waits at — the Step pane's too — once a press has found
   // them, a way a step proved to end (E9) among them; before one has, both are offered, from saved data
@@ -356,7 +371,8 @@ export function buildDiagramLinkedPoseActions(
         }),
         // Any layer order found, in either direction (D23): back to the one
         // before, on to the next — the search's next when none is found past
-        // this one — the last wrapping round to the first, as Edit's does. A
+        // this one — the last wrapping round to the first, as Edit's does,
+        // unless the pager has no readout to show it (`stopsAtLast`). A
         // constrained step's, through the solutions that fit, never wrap.
         action('previous-solution', t('panels:diagram.pose.previousSolution', 'Previous Layer Order'), {
           disabled: previousHeld,

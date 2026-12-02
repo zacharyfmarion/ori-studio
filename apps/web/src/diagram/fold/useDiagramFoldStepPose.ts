@@ -6,7 +6,7 @@ import { setDiagramFoldPresentation } from './foldStepActions';
 import type { ConnectedSpreadView } from '../../layer-spread/view';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 import { type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
@@ -35,14 +35,13 @@ import {
 import type { FoldStepCaptureInput } from './foldStepCapture';
 import { spreadDiagramFoldStep, turnDiagramFoldStepTo } from './foldStepActions';
 import { storedTurnOf, type DiagramStepTurn } from '../capture/stepTurn';
-import { publishOpenFoldPose, releaseOpenFoldPose } from './openFoldPose';
 import { useFoldStep3dPose } from './useFoldStep3dPose';
 import type { DiagramPoseSpatialView } from '../capture/poseController';
 import type { SpatialSpreadAmount } from '../capture/useSpatialSpreadAmount';
 
 /**
- * Pose for a Diagram step linked to a Fold step (plan D17), beyond its
- * quarter-turn verbs: its flat fold's layers spread (Phase 13) — Spread Layers
+ * Pose for a Diagram step linked to a Fold step (plan D17), beyond the
+ * toolbar's turns: its flat fold's layers spread (Phase 13) — Spread Layers
  * on or off, its kind and values, the rows the linked pattern's Pose section
  * lays out — and its turn to any angle. Each is a capture from the step's
  * Fold state (`foldStepActions.ts`), one undo step, and none changes the
@@ -409,7 +408,7 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
     };
   }, [source, stepId, key, readOnly, unknownMarks, t, ours]);
 
-  const pose = useMemo(
+  return useMemo(
     () =>
       source
         ? {
@@ -451,11 +450,4 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
       preview,
     ],
   );
-  // The live hook's Pose is the open step's, for the Step pane beside the detail (`openFoldPose.ts`).
-  useEffect(() => {
-    if (!live || stepId === null || !pose) return undefined;
-    publishOpenFoldPose(stepId, pose);
-    return () => releaseOpenFoldPose(pose);
-  }, [live, stepId, pose]);
-  return pose;
 }

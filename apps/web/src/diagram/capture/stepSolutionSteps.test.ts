@@ -854,13 +854,16 @@ describe('an unconstrained step (the parity guard)', () => {
     expect(hostEngine.resolveLayerOrder).not.toHaveBeenCalled();
     expect(labelsSince(state().diagramHistory.past.length - 2)).toEqual(['Adjust pose', 'Adjust pose']);
     expect(analytics.trackDiagramPicturePosed).toHaveBeenCalledWith('next_solution', 'flat', {});
-    // The Step pane's › wraps past the last (D23).
+    // The Step pane's › wraps past the last (D23); only Pose's toolbar, with no readout, holds there.
     const source = sourceOf(stepId);
-    const held = buildDiagramLinkedPoseActions(
-      { render: { ...FLAT, foldCase: 2 }, readOnly: false, busy: false, solutions: { discovered: 2, hasNext: false } },
-      { t, pose: vi.fn() }
-    ).find((action) => action.id === 'next-solution')!.disabled;
+    const at = (stopsAtLast: boolean) =>
+      buildDiagramLinkedPoseActions(
+        { render: { ...FLAT, foldCase: 2 }, readOnly: false, busy: false, solutions: { discovered: 2, hasNext: false } },
+        { t, pose: vi.fn() },
+        { stopsAtLast }
+      ).find((action) => action.id === 'next-solution')!.disabled;
     expect(source.layerOrder).toBeUndefined();
-    expect(held).toBe(false);
+    expect(at(false)).toBe(false);
+    expect(at(true)).toBe(true);
   });
 });
