@@ -91,10 +91,10 @@
   background: var(--accent-primary);
 }
 
-/* A detent: a dot on the track where a drag snaps. Its box is taller than the
-   track and otherwise clear, so its hover (what the stop is) is under the
-   pointer just above and below the track; the slider takes every press on
-   the track itself. */
+/* A detent: a dot on the track where a drag snaps. Its clear box, taller than
+   the track, names the stop (its title) under a pointer the slider does not
+   take first: Chromium hit-tests the range input a thumb's height across,
+   which leaves only the box's bottom edge. */
 .tick {
   --dot: var(--text-muted);
   left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at));

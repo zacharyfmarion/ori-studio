@@ -35,8 +35,9 @@ detents and an exact readout.
   be", and the ticks' bars are "visually unappealing… maybe more subtle").
   A stop is a dot inside the track, not a bar across it: muted past the
   thumb, a hole in the fill once the thumb has passed it, the strong one the
-  same dot, stronger; its clear box still names the stop on hover above and
-  below the track. The readout's box is as wide as the widest text its own
+  same dot, stronger. (Its name on hover is no easier to reach than the bar's
+  was: in Chromium the range input takes the pointer a thumb's height across,
+  over all but the box's bottom edge. Not checked in WebKit.) The readout's box is as wide as the widest text its own
   row shows (`exact.widest`): "359.9°" here, "179.99°" for the Fold angle,
   where it was a fixed width for both. The field holds a tenth of a degree,
   as the readout shows and a typed turn keeps; closed as it opened, it sets
