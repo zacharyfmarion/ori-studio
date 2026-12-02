@@ -91,20 +91,44 @@
   background: var(--accent-primary);
 }
 
+/* A detent: a dot on the track where a drag snaps. Its box is taller than the
+   track and otherwise clear, so its hover (what the stop is) is under the
+   pointer just above and below the track; the slider takes every press on
+   the track itself. */
 .tick {
+  --dot: var(--text-muted);
   left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at));
-  width: 1px;
-  height: 9px;
-  background: var(--text-muted);
+  width: 9px;
+  height: 15px;
   transform: translate(-50%, -50%);
   pointer-events: auto;
 }
 
-/* The detent that matters most: where the paper first meets paper. */
+.tick::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--dot);
+  content: '';
+  transform: translate(-50%, -50%);
+}
+
+/* The detent that matters most (the Fold angle's "until it touches", the
+   Rotation's Upright): the same dot, stronger. */
 .tick[data-strong] {
-  width: 2px;
-  height: 13px;
-  background: var(--text-secondary);
+  --dot: var(--text-secondary);
+}
+
+/* On the fill, a dot is a hole in it. */
+.tick[data-on-fill] {
+  --dot: color-mix(in srgb, var(--text-on-accent) 45%, transparent);
+}
+
+.tick[data-on-fill][data-strong] {
+  --dot: color-mix(in srgb, var(--text-on-accent) 80%, transparent);
 }
 
 /* Over the hairline, above the input: a press there does nothing, and the
@@ -133,14 +157,43 @@
 }
 
 /* The exact readout, a button, and the field it opens: one box, so opening
-   it moves nothing in the row. Just wide enough, in tabular figures, for the
-   widest value it shows ("179.99°") and the widest the field holds
-   ("179.99"): five figures, a point and a degree sign. */
+   it moves nothing in the row, and just as wide as the widest text the row
+   shows in it. Two unseen copies of that text, the readout's ("179.99°") and
+   the field's ("179.99") (`exact.widest`), share the box's one cell and set
+   its width, so a longer value never moves the slider either. */
+.exactBox {
+  --inset: 3px; /* the box's border and padding, each side */
+  display: grid;
+}
+
+.exactBox::before,
+.exactBox::after,
+.exact {
+  grid-area: 1 / 1;
+}
+
+.exactBox::before,
+.exactBox::after {
+  height: 0;
+  padding: 0 var(--inset);
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  visibility: hidden;
+}
+
+.exactBox::before {
+  content: attr(data-widest);
+}
+
+.exactBox::after {
+  content: attr(data-widest-field);
+}
+
 .exact {
   box-sizing: border-box;
-  width: calc(6.5ch + 6px);
+  width: 100%;
   height: 22px;
-  padding: 0 2px;
+  padding: 0 calc(var(--inset) - 1px);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;

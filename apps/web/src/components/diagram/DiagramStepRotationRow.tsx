@@ -7,8 +7,14 @@ import { storedTurnOf } from '../../diagram/capture/stepTurn';
 import { SliderRow, type SliderRowDetent } from '../ui/fieldRows/SliderRow';
 import styles from './DiagramStepRotationRow.module.css';
 
-/** A turn as the readout says it: to a tenth of a degree. */
-const degrees = (turn: number) => `${Number(turn.toFixed(1))}°`;
+/** A turn as the readout's field holds it: to a tenth of a degree, as a typed turn is kept. */
+const tenths = (turn: number) => String(Number(turn.toFixed(1)));
+
+/** A turn as the readout says it. */
+const degrees = (turn: number) => `${tenths(turn)}°`;
+
+/** The turn whose text is the widest the row shows, "359.9°": the readout's box is sized for it. */
+const WIDEST_TURN = 359.9;
 
 /** Turns this close are the same stop. */
 const SAME_STOP_DEG = 0.0005;
@@ -107,7 +113,9 @@ export function DiagramStepRotationRow({
         exact={{
           label: t('panels:diagram.pose.rotationExact', 'Exact rotation, in degrees'),
           title: t('panels:diagram.pose.rotationExactHint', 'Type an exact angle'),
-          text: (value) => String(Number(value.toFixed(3))),
+          // A stop finer than a tenth stays put when the field closes as it opened (`SliderRow`).
+          text: tenths,
+          widest: WIDEST_TURN,
         }}
         disabled={disabled}
         onDrag={(value) => {

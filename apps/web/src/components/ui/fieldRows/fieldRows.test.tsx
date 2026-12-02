@@ -581,6 +581,67 @@ describe('SliderRow', () => {
       expect(readout()?.textContent).toBe('90°');
     });
 
+    it('marks the ticks the fill has reached, which it draws as holes in the fill', () => {
+      const onCommit = vi.fn();
+      const view = render(angleRow({ onCommit }));
+      const onFill = () =>
+        [...view.querySelectorAll('[data-slider-detent]')].filter((tick) => tick.hasAttribute('data-on-fill')).map((tick) => tick.getAttribute('data-slider-detent'));
+      expect(onFill()).toEqual(['45', '90']);
+      // Under a drag the fill follows the thumb, and the marks with it.
+      move(slider(view), '60');
+      expect(onFill()).toEqual(['45']);
+    });
+
+    it('sizes the readout\'s box for the widest text the row shows in it, the readout\'s and the field\'s', () => {
+      const view = render(angleRow({ onCommit: vi.fn() }));
+      const box = () => view.querySelector('[data-slider-exact]')?.parentElement;
+      // Without a widest value named, the slider's end.
+      expect([box()?.getAttribute('data-widest'), box()?.getAttribute('data-widest-field')]).toEqual(['180°', '180']);
+      rerender(
+        angleRow({
+          onCommit: vi.fn(),
+          exact: { label: 'Exact fold angle', text: (value) => String(Number(value.toFixed(2))), widest: 179.99 },
+        })
+      );
+      expect([box()?.getAttribute('data-widest'), box()?.getAttribute('data-widest-field')]).toEqual(['179.99°', '179.99']);
+      // Opening the field keeps the box: the field is in it, as the readout was.
+      act(() => view.querySelector<HTMLElement>('[data-slider-exact]')?.click());
+      expect(view.querySelector('[data-slider-exact="field"]')?.parentElement).toBe(box());
+      expect(view.querySelector<HTMLInputElement>('[data-slider-exact="field"]')?.size).toBe(1);
+    });
+
+    it('sets nothing when the field closes with the text it opened with, so a value finer than it shows stays', () => {
+      const onCommit = vi.fn();
+      const view = render(
+        angleRow({ onCommit, value: 37.147, exact: { label: 'Exact rotation', text: (value) => String(Number(value.toFixed(1))) } })
+      );
+      const open = () => {
+        act(() => view.querySelector<HTMLElement>('[data-slider-exact]')?.click());
+        const field = view.querySelector<HTMLInputElement>('[data-slider-exact="field"]');
+        if (!field) throw new Error('no field');
+        return field;
+      };
+      let field = open();
+      expect(field.value).toBe('37.1');
+      act(() => {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      // Leaving it as it opened sets nothing either.
+      field = open();
+      act(() => field.blur());
+      expect(onCommit).not.toHaveBeenCalled();
+      // Anything else typed is set.
+      field = open();
+      act(() => {
+        setter?.call(field, '37.2');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      act(() => {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      expect(onCommit).toHaveBeenLastCalledWith(37.2, 'typed');
+    });
+
     it('lays out only a row whose readout opens an exact field for its slider: its own root class on the row', () => {
       const view = render(angleRow({ onCommit: vi.fn() }));
       const row = () => view.querySelector('[data-field-row]');

@@ -31,6 +31,16 @@ detents and an exact readout.
   the Fold angle's 3° of its 180°), the readout a button that opens a field
   for an exact value (`exact`), Shift for 15° (`bigStep`). No Option to turn
   freely: the Fold angle has none, and a typed angle is any angle.
+- **Look** (Zach, 2026-12-02: the box "still feels wider than it needs to
+  be", and the ticks' bars are "visually unappealing… maybe more subtle").
+  A stop is a dot inside the track, not a bar across it: muted past the
+  thumb, a hole in the fill once the thumb has passed it, the strong one the
+  same dot, stronger; its clear box still names the stop on hover above and
+  below the track. The readout's box is as wide as the widest text its own
+  row shows (`exact.widest`): "359.9°" here, "179.99°" for the Fold angle,
+  where it was a fixed width for both. The field holds a tenth of a degree,
+  as the readout shows and a typed turn keeps; closed as it opened, it sets
+  nothing, so a finer stop stays put.
 - **Range.** 0° to 360°, as the step stores its turn. A typed or
   Shift-stepped turn past either end comes round from the other (`wrap`, a
   `SliderRow` option for a turn): a typed −90° is 270°. A drag stops at the
@@ -91,6 +101,8 @@ detents and an exact readout.
 - [x] Stage: the live view and the picture show the previewed turn.
 - [x] `turned_by` on `diagram picture posed`; `docs/analytics.md`.
 - [x] Strings in all 8 locales; lint, typecheck, tests, i18n.
+- [x] Look (2026-12-02): dots for ticks, the box sized to its row (`exact.widest`), the field to a
+  tenth; the Rotation and Fold angle rows shot before and after, dark and light.
 - [x] In the app, on the example crane: a drag previewed and committed once, snapping, keys (Shift
   coming round past 360°), a typed 307°, undo with the slider focused; an old affine step's stops from the held fold; a Default
   spread's live view; a crease pattern; the Pages view's inspector. Not in the app: a Fold step (the
