@@ -10,20 +10,24 @@
  * (bundled here from that checkout with esbuild) and its own Fold wasm (that
  * checkout's `apps/web/src/generated/oristudio-fold-wasm`, copied aside first,
  * so a rebuild during the run changes nothing). Per Fold sequence it replays
- * the document with the app's replayer, walks the sequence's longest path,
- * and writes one JSON line per question:
+ * the document with the app's replayer and walks every root-to-leaf path of
+ * its steps, the tree of steps that landed, so a step on a branch is asked
+ * about as one on the longest path is, and each range only once. It writes
+ * one JSON line per question, naming steps by their ids:
  *
  * - `repeat`: a Repeat prepared as the worker prepares one — every range
  *   start whose state offers an axis (the worker's `repeatAxes`), every axis
- *   it offers, every range end, the Repeat added right after the range's last
- *   step — with no time budget, so no row depends on the machine. Its file,
- *   sequence, range and axis; the status; a blocked one's code, step,
- *   refusal, the kind of step refused and the steps prepared before it; a
- *   ready one's whole recipe — every entry's op, choices and expect — and
- *   which way of each mirror passed (`matched`); a choice's candidates. Also
- *   `placed`, whether the range touches a 3D state, and the time taken;
- * - `relation`: the Diagram's merge question (`stepRelation`) of each pair
- *   of consecutive steps whose states are flat;
+ *   it offers, every range end on a path down from it, the Repeat added right
+ *   after the range's last step — with no time budget, so no row depends on
+ *   the machine. Its file, sequence, range (`first` and `last`) and axis; the
+ *   status; a blocked one's code, step, refusal, the kind of step refused and
+ *   the steps prepared before it; a ready one's whole recipe — every entry's
+ *   op, choices and expect — and which way of each mirror passed (`matched`);
+ *   a choice's candidates. Also `placed`, whether the range touches a 3D
+ *   state, and the time taken;
+ * - `relation`: the Diagram's merge question (`stepRelation`) of each step
+ *   (`second`) and the step it folds from (`first`), where their states are
+ *   flat;
  * - `sequence`: a sequence the reader skipped, and `error`: a file that threw.
  *
  * Inputs are `.osf` files or folders searched for them; `file` is written
@@ -89,16 +93,40 @@ function inventory(input) {
   return found;
 }
 
-/** The longest root-to-leaf path of a sequence's steps, first step first; the first such in document order. */
-function longestPath(steps) {
-  const byId = new Map(steps.map((step) => [step.id, step]));
-  let best = [];
-  for (const step of steps) {
-    const path = [];
-    for (let node = step; node; node = node.parent ? byId.get(node.parent) : undefined) path.unshift(node);
-    if (path.length > best.length) best = path;
+/**
+ * A sequence's steps that landed, as the tree they make: every root-to-leaf
+ * path at once, each step once. Each holds its source step (the states it
+ * folds from and lands at, its op and choices), the landed step it folds from
+ * (null for the sheet) and `size`, the steps of its subtree. They come depth
+ * first in document order, so a step's subtree is the run of `size` steps it
+ * starts. A step that did not land, or has no op, ends its branch.
+ */
+function landedTree(nodes, result) {
+  const children = new Map();
+  for (const node of nodes) {
+    const parent = node.parent ?? null;
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(node);
   }
-  return best;
+  const landed = [];
+  // A node is visited once, even in a file whose ids repeat.
+  const visited = new Set();
+  const stack = [...(children.get(null) ?? [])].reverse().map((node) => ({ node, parent: null }));
+  while (stack.length) {
+    const { node, parent } = stack.pop();
+    if (visited.has(node)) continue;
+    visited.add(node);
+    const replayed = result.steps.get(node.id);
+    if (!replayed?.state || !node.op || (replayed.status !== 'ok' && replayed.status !== 'changed')) continue;
+    // The port's handles are `{ generation, id }`; the calls take the id.
+    const before = parent ? parent.step.after : result.sheet.state.id;
+    const step = { id: node.id, before, after: replayed.state.id, op: node.op, ...(node.choices ? { choices: node.choices } : {}) };
+    const here = { step, parent, size: 1 };
+    landed.push(here);
+    for (const child of [...(children.get(node.id) ?? [])].reverse()) stack.push({ node: child, parent: here });
+  }
+  for (let i = landed.length - 1; i >= 0; i--) if (landed[i].parent) landed[i].parent.size += landed[i].size;
+  return landed;
 }
 
 /** One checkout's run, in a worker thread: bundle, wasm aside, every question, one JSON line each. */
@@ -150,7 +178,7 @@ async function runCheckout({ side, checkout, out, inputs }) {
   return rows;
 }
 
-/** Every question of one sequence: its consecutive steps' relations, then every Repeat of its longest path. */
+/** Every question of one sequence, over every root-to-leaf path: each step's relation to the one it folds from, then every Repeat. */
 async function questions(app, wasm, stored) {
   let ids = 0;
   const held = app.readFoldSequence(stored, { newId: (prefix) => `${prefix}-harness-${++ids}` });
@@ -171,53 +199,53 @@ async function questions(app, wasm, stored) {
   try {
     const result = await replayer.run({ sequence: document, loadId: 1 });
     if (!result?.sheet.state) return [{ kind: 'sequence', skipped: 'sheet' }];
-    // The port's handles are `{ generation, id }`; the calls take the id.
-    const states = [result.sheet.state.id];
-    const steps = [];
-    for (const node of longestPath(document.steps)) {
-      const landed = result.steps.get(node.id);
-      if (!landed?.state || !node.op || (landed.status !== 'ok' && landed.status !== 'changed')) break;
-      steps.push({ id: node.id, before: states.at(-1), after: landed.state.id, op: node.op, ...(node.choices ? { choices: node.choices } : {}) });
-      states.push(landed.state.id);
-    }
+    const landed = landedTree(document.steps, result);
     const spatial = new Map();
     const placed = (state) => {
       if (!spatial.has(state)) spatial.set(state, calls.summary(state).spatial === true);
       return spatial.get(state);
     };
-    for (let k = 0; k + 1 < steps.length; k++) {
-      const three = states.slice(k, k + 3);
+    for (const { step, parent } of landed) {
+      if (!parent) continue;
+      const pair = { kind: 'relation', first: parent.step.id, second: step.id };
+      const three = [parent.step.before, step.before, step.after];
       if (three.some(placed)) {
-        rows.push({ kind: 'relation', step: k, placed: true });
+        rows.push({ ...pair, placed: true });
         continue;
       }
       const [before, between, after] = three.map((state) => app.flatSceneOf(calls.scene(state)));
       try {
-        rows.push({ kind: 'relation', step: k, relation: app.verification.stepRelation(before, between, between, after) });
+        rows.push({ ...pair, relation: app.verification.stepRelation(before, between, between, after) });
       } catch (error) {
-        rows.push({ kind: 'relation', step: k, ...failure(error) });
+        rows.push({ ...pair, ...failure(error) });
       }
     }
-    for (let first = 0; first < steps.length; first++) {
-      for (const axis of axesAt(app, calls, steps[first].before)) {
-        for (let last = first; last < steps.length; last++) {
+    for (const [index, first] of landed.entries()) {
+      for (const axis of axesAt(app, calls, first.step.before)) {
+        // Each step of `first`'s subtree ends one range: the path down to it.
+        for (const last of landed.slice(index, index + first.size)) {
+          const steps = [];
+          for (let node = last; ; node = node.parent) {
+            steps.unshift(node.step);
+            if (node === first) break;
+          }
           const request = {
-            parent: states[last + 1],
-            source: { first: steps[first].id, last: steps[last].id, revision: 'harness' },
-            steps: steps.slice(first, last + 1),
+            parent: last.step.after,
+            source: { first: first.step.id, last: last.step.id, revision: 'harness' },
+            steps,
             axis: axis.sheet,
-            baseline: first === 0 ? null : steps[first - 1].id,
+            baseline: first.parent ? first.parent.step.id : null,
           };
           const started = performance.now();
           const prepared = app.runFoldSearch(app.preparation.prepareRepeatSearch(calls, request), Infinity);
           const ms = performance.now() - started;
           rows.push({
             kind: 'repeat',
-            first,
-            last,
+            first: first.step.id,
+            last: last.step.id,
             axis: axis.sheet,
             side: axis.side,
-            placed: states.slice(first, last + 2).some(placed),
+            placed: [first.step.before, ...steps.map((step) => step.after)].some(placed),
             status: prepared.status,
             ...(prepared.status === 'blocked'
               ? {

@@ -4,12 +4,13 @@
  * (`implementation-plans/fold-3d-repeat.md`, Validation 1).
  *
  * A row is one question: a Repeat prepared (its file, sequence, range and
- * axis), the relation of two consecutive steps, a sequence the reader
- * skipped, a file that threw. Two rows are identical when everything but the
- * time taken and an error's stack is the same JSON text: status, code, step,
- * refusal, every entry's op, choices and expect, `matched`. Key order is part
- * of that text, as it is of a saved file; a change of key order alone is
- * reported as such.
+ * axis), the relation of a step and the step it folds from, a sequence the
+ * reader skipped, a file that threw. Steps are named by their ids, so a step
+ * on a branch is the same question in both runs. Two rows are identical when
+ * everything but the time taken and an error's stack is the same JSON text:
+ * status, code, step, refusal, every entry's op, choices and expect,
+ * `matched`. Key order is part of that text, as it is of a saved file; a
+ * change of key order alone is reported as such.
  *
  *   node scripts/repeat-before-after-compare.mjs <base.jsonl> <after.jsonl>
  *
@@ -23,13 +24,13 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** What a row is asked: its kind, file, sequence and, per kind, its range and axis or its steps. */
+/** What a row is asked: its kind, file, sequence and, per kind, its range and axis or its steps, by step id. */
 function keyOf(row) {
   switch (row.kind) {
     case 'repeat':
       return `repeat ${row.file} #${row.sequence} steps ${row.first}..${row.last} axis ${row.axis.n.join(',')};${row.axis.d}`;
     case 'relation':
-      return `relation ${row.file} #${row.sequence} steps ${row.step},${row.step + 1}`;
+      return `relation ${row.file} #${row.sequence} steps ${row.first},${row.second}`;
     case 'sequence':
       return `sequence ${row.file} #${row.sequence}`;
     default:
