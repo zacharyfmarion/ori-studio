@@ -1,15 +1,11 @@
 import type { SpreadInput, SpreadSolution } from '@oristudio/layer-spread';
-type Request<I> = { generation: number; input: I };
-/** `refused` and `unavailable` as `SpreadResponse` says: only a refusal is kept. */
-type Response<S> =
-  | { generation: number; kind: 'ready'; solution: S }
-  | { generation: number; kind: 'refused' | 'unavailable'; message: string };
-import { validSolution } from './protocol';
+import { validSolution, type SolveRequest, type SolveResponse } from './protocol';
 
 export interface SpreadWorker<I = SpreadInput, S = SpreadSolution> {
-  postMessage(request: Request<I>): void;
+  postMessage(request: SolveRequest<I>): void;
   terminate(): void;
-  onmessage: ((event: MessageEvent<Response<S>>) => void) | null;
+  /** `refused` and `unavailable` as `SolveResponse` says: only a refusal is kept. */
+  onmessage: ((event: MessageEvent<SolveResponse<S>>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
 }
 export interface SpreadLease<S = SpreadSolution> {
@@ -35,9 +31,10 @@ type Cached<S> = { solution: S; bytes: number } | { refusal: Error; bytes: numbe
  * The cache keeps the solver's refusals too, by the same content key and in the
  * same budget: asking again answers the same, so a refused input is answered at
  * once — every lease rejects with the one error kept, so a caller can tell a
- * refusal it has seen (`foldStep3dPicture` reports one once). Only a refusal is
- * kept (`SpreadResponse`): a solver that never loaded, a trap, a timeout or a
- * worker that failed may answer on another try, and keeps nothing.
+ * refusal it has seen (`foldStep3dPicture` reports one once). Only a refusal of
+ * the input itself is kept (`SolveResponse`, `isSolverRefusal`): a solver that
+ * never loaded, a trap, a solve that failed or stopped on its clock, a timeout
+ * or a worker that failed may answer on another try, and keeps nothing.
  */
 export class SpreadService<I = SpreadInput, S = SpreadSolution> {
   private worker: SpreadWorker<I, S> | null = null;

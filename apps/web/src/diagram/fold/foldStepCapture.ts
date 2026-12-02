@@ -19,6 +19,7 @@ import { foldScenePattern } from './foldStepPicture';
  */
 
 import type { TFunction } from 'i18next';
+import { borrowFolded3dModel } from '../../cp-workspace/folded/folded3dStoredScene';
 import { foldStateSpread } from '../../fold/document/foldStepSpread';
 import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
 import { flatSceneOf, isPlacedFoldScene } from '../../fold/engine/foldEngineWire';
@@ -161,9 +162,10 @@ export function foldShownSpread(
  * own surfaces read them: the engine is asked once per state, and every
  * capture and Pose view of a state gets the one scene object, so what is
  * built per render model — its mesh, its spread's material, its pictures — is
- * built once. Nothing that reads them may write to them. The state before the
- * step, and the fold's line and arrow, are read only for a picture of that
- * state ('before'), the one that draws them.
+ * built once while it is drawn from (`borrowFolded3dModel` bounds how many
+ * states keep their meshes and captures). Nothing that reads them may write to
+ * them. The state before the step, and the fold's line and arrow, are read
+ * only for a picture of that state ('before'), the one that draws them.
  */
 export async function readFoldStepCapture(
   session: FoldSession,
@@ -200,6 +202,9 @@ export async function readFoldStepCapture(
   // Either side may be 3D: a 3D state has no flat frame, and is pictured in 3D (plan "Downstream").
   const scene = ownScene.value;
   const parentScene = parentAsked?.value ?? null;
+  // The session keeps these as long as it keeps their scenes: what a 3D one's pictures build is kept only
+  // while it is among the few drawn from last, not as long as the session keeps it.
+  for (const each of [scene, parentScene]) if (each && isPlacedFoldScene(each)) borrowFolded3dModel(each.spatial.render);
   const shown = before ? parentScene : scene;
   if (shown === null) return { status: 'unknown', why: 'unavailable' };
   const flat = flatSceneOf(scene);

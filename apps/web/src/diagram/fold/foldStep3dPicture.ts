@@ -80,13 +80,22 @@ export function foldStepRenderFor(
 /** The spread failures already reported: a refusal the spread service keeps comes back as the same error. */
 const reported = new WeakSet<object>();
 
-/** Report a spread failure, unless this very error was reported already. */
+/**
+ * Report a spread failure, unless this very error was reported already.
+ *
+ * Reported as an error of the Diagram's own, the failure its `cause`: a kept
+ * refusal is one object for every surface that asks of the state — Fold's
+ * cards, Edit's save — and Sentry drops an object it captured before, so the
+ * Diagram's report would be lost whenever another surface reported first.
+ */
 function reportSpreadFailure(error: unknown): void {
   if (error !== null && typeof error === 'object') {
     if (reported.has(error)) return;
     reported.add(error);
   }
-  reportError(error, { surface: 'diagram:fold-3d-spread' });
+  reportError(error instanceof Error ? new Error(error.message, { cause: error }) : error, {
+    surface: 'diagram:fold-3d-spread',
+  });
 }
 
 /**

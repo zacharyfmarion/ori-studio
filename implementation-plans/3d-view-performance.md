@@ -313,6 +313,11 @@ call, recorded for the owner)
 - On screen: nothing (same stored picture for the same camera). Proof: stored
   scenes byte-identical for a fixed camera; a test that one drag with pauses
   makes one undo entry.
+- Built for both Poses, a Fold step's and a linked pattern's: a drag of the
+  canvas, the view cube or its roll ring holds the capture, a press stops the
+  one running (its camera waits for the release), and a press whose capture is
+  lost with no release to come lets go. The abort lands between stages: the
+  ~1 s scene build itself runs to its end until Wave 3.
 
 **5. The Diagram reads through the cached scene query** (Wave 1)
 - Change: `readFoldStepCapture` (`foldStepCapture.ts:157-234`) and
@@ -326,6 +331,11 @@ call, recorded for the owner)
   main thread, and 58–82 ms of material when a spread is asked. A Pose release
   ~1.1 s → ~0.9 s (E).
 - Cost: a day. Risk: low (the answer cache holds 48 per query).
+- Built: what a Fold state's pictures build here (its skins mesh, 4 MB on
+  the model; its spatial captures) is kept only while the state is one of the
+  four the Diagram drew from last (`borrowFolded3dModel`), not for as long as
+  the session keeps its scene, which would be up to 48 states (~190 MB here).
+  Fold's own per-state caches (`folded3dSpread.ts`) are unchanged.
 - On screen: nothing. Proof: stored scenes byte-identical; `npm run
   diagram-corpus` unchanged.
 
@@ -338,6 +348,13 @@ call, recorded for the owner)
 - Gain (M, Node): 220–250 ms of worker and ~70 ms of main thread per capture
   that asks for a spread after the first refusal; 135–174 ms per Pose open
   with a spread; one Sentry event per state instead of one per capture.
+- Built: only a refusal the solver makes before its QP is kept (invalid
+  geometry, a resource limit, an input it cannot read: `isSolverRefusal`).
+  Both QPs run under a wall-clock `time_limit` that Clarabel keeps in wasm, so
+  a failed or stopped solve (`Spread solve failed: …`), and a flat solution
+  that fails the check, can turn on a busy machine; they are asked again, as
+  before. The Diagram reports its own error with the kept one as its cause,
+  since Sentry drops an error object another surface reported first.
 - Cost: hours. Risk: low. On screen: nothing.
 
 **7. One draw per mask** (Wave 2)
@@ -662,11 +679,11 @@ Wave 1
 - [ ] No 3D frame at an unchanged camera (runtime test; sim-perf readout at 0
   messages a second while hovering)
 - [ ] One mesh load in flight, the newest waiting
-- [ ] Pose captures after the view rests with no pointer down, cancellable;
+- [x] Pose captures after the view rests with no pointer down, cancellable;
   one undo entry per drag (test)
-- [ ] The Diagram reads through `FOLD_SCENE_QUERY`; the parent's scene only
+- [x] The Diagram reads through `FOLD_SCENE_QUERY`; the parent's scene only
   when used
-- [ ] Spread refusals kept per content key, reported once; Pose builds the
+- [x] Spread refusals kept per content key, reported once; Pose builds the
   skins mesh only when it draws it
 - [ ] Wave 1 bench table: first pick after an orbit, hover frames, Pose rest,
   import

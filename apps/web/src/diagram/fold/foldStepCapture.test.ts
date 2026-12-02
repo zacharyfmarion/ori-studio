@@ -59,6 +59,7 @@ import {
 import { selectFoldNode } from '../../fold/session/foldSessionState';
 import { foldStepSentence, type FoldSentenceStep } from '../../fold/stepSentence';
 import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
+import { borrowFolded3dModel, folded3dSceneMesh } from '../../cp-workspace/folded/folded3dStoredScene';
 import { foldDiagramSentence } from './foldDiagramSentence';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { capturedSpreadFailed } from '../capture/captureFolded';
@@ -475,6 +476,28 @@ describe('a Fold step whose paper stands out of flat, captured for the Diagram',
     expect(view?.view.model).toBe(shown.spatial.render);
     expect(view?.view.aux).toBe(shown.spatial.aux_lines);
     expect(asked.scenes).toEqual([node.state.id]);
+  });
+
+  it('keeps a state’s mesh while it is among the few drawn from last, not for as long as the session keeps its scene', async () => {
+    const session = await standingSessionOf([step('fstep-1', null, RAISE)]);
+    const first = await read(session, { step: 'fstep-1', moment: 'after' });
+    if (first.status !== 'ready' || !isPlacedFoldScene(first.input.picture.shown)) throw new Error('not 3D');
+    const { render, aux_lines: aux } = first.input.picture.shown.spatial;
+    const mesh = folded3dSceneMesh(render, aux);
+    expect(folded3dSceneMesh(render, aux)).toBe(mesh);
+    // Four other states drawn from since, as the Diagram draws them: this one lets its mesh go.
+    for (let drawn = 0; drawn < 4; drawn += 1) {
+      const other = structuredClone(render);
+      borrowFolded3dModel(other);
+      folded3dSceneMesh(other, aux);
+    }
+    const again = await read(session, { step: 'fstep-1', moment: 'after' });
+    if (again.status !== 'ready' || !isPlacedFoldScene(again.input.picture.shown)) throw new Error('not 3D');
+    // The session still keeps the state's scene, the same model; its mesh is built again, the same mesh.
+    expect(again.input.picture.shown.spatial.render).toBe(render);
+    const rebuilt = folded3dSceneMesh(render, aux);
+    expect(rebuilt).not.toBe(mesh);
+    expect(rebuilt).toEqual(mesh);
   });
 
   it('reads the state before a step, and its line and arrow, for a picture of that state', async () => {

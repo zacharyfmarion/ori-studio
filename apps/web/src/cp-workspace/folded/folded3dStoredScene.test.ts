@@ -25,7 +25,12 @@ import {
   type OristudioCpFolded3dRenderModel,
   type OristudioCpFoldedFigureEntry,
 } from '../../engine/oristudioCpTypes';
-import { folded3dFigureBoxCssPx, folded3dFigureScene } from './folded3dStoredScene';
+import {
+  borrowFolded3dModel,
+  folded3dFigureBoxCssPx,
+  folded3dFigureScene,
+  folded3dSceneMesh,
+} from './folded3dStoredScene';
 import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
 import { folded3dFrameHalfSide } from '../../paper3d/folded3dFrame';
 
@@ -174,5 +179,34 @@ describe('a 3D figure’s box in CSS px', () => {
     // primitives are in — so the export at zoom 1 is the figure's on-screen size.
     expect(box.width).toBeGreaterThan(2 * folded3dFrameHalfSide(folded3dFrameRadius(model)) * 0.99);
     expect(folded3dFigureBoxCssPx({ ...entry, frameRadius: null, scene: null })).toBeNull();
+  });
+});
+
+describe('a render model’s mesh, kept', () => {
+  /** A model of its own: equal content, another object, as another read of a state is. */
+  const another = () => structuredClone(MODEL);
+  const borrowedOne = () => {
+    const model = another();
+    borrowFolded3dModel(model);
+    return model;
+  };
+
+  it('is built once for a borrowed model while it is among the four drawn from last, and let go after', () => {
+    const [first, ...rest] = Array.from({ length: 5 }, borrowedOne);
+    const built = folded3dSceneMesh(first!, null);
+    expect(folded3dSceneMesh(first!, null)).toBe(built);
+    const others = rest.map((model) => folded3dSceneMesh(model, null));
+    // The four drawn from since keep theirs; the first, past them, is built again, the same mesh.
+    rest.forEach((model, index) => expect(folded3dSceneMesh(model, null)).toBe(others[index]));
+    const again = folded3dSceneMesh(first!, null);
+    expect(again).not.toBe(built);
+    expect(again).toEqual(built);
+  });
+
+  it('keeps an Edit figure’s model’s as long as the model, however many borrowed ones are drawn', () => {
+    const own = another();
+    const built = folded3dSceneMesh(own, null);
+    for (let drawn = 0; drawn < 6; drawn += 1) folded3dSceneMesh(borrowedOne(), null);
+    expect(folded3dSceneMesh(own, null)).toBe(built);
   });
 });

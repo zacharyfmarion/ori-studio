@@ -319,9 +319,13 @@ export function folded3dSceneMesh(
   aux: OristudioCpFolded3dAuxLines | null
 ): Folded3dMeshResult {
   const cached = meshes.get(model);
-  if (cached && cached.aux === aux) return cached.built;
+  if (cached && cached.aux === aux) {
+    drewFrom(model);
+    return cached.built;
+  }
   const built = folded3dMesh(model, aux);
   meshes.set(model, { aux, built });
+  drewFrom(model);
   return built;
 }
 
@@ -332,7 +336,51 @@ function captureKey(figure: Folded3dSceneFigure, options: Folded3dFigureSceneOpt
   return JSON.stringify([figure.camera, figure.spread, figure.frameRadius, figure.placement, options.space, options.style]);
 }
 function capturedScene(model: OristudioCpFolded3dRenderModel, key: string, aux: OristudioCpFolded3dAuxLines | null): PaperScene | null {
-  return captures.get(model)?.find(c => c.key === key && c.aux === aux)?.scene ?? null;
+  const scene = captures.get(model)?.find(c => c.key === key && c.aux === aux)?.scene ?? null;
+  if (scene) drewFrom(model);
+  return scene;
+}
+
+/**
+ * How many borrowed models ({@link borrowFolded3dModel}) keep their meshes and
+ * captures here: Pose's step and the captures beside it, with room to spare.
+ */
+const BORROWED_KEPT = 4;
+const borrowed = new WeakSet<OristudioCpFolded3dRenderModel>();
+/** The borrowed models drawn from last, oldest first; held weakly, so none outlives its keeper for being here. */
+let drawnLast: WeakRef<OristudioCpFolded3dRenderModel>[] = [];
+
+/**
+ * Keep what is built here from `model` — its mesh, its captures — only while
+ * it is one of the {@link BORROWED_KEPT} borrowed models drawn from last.
+ *
+ * For a model something else keeps alive, beyond any one picture of it: a Fold
+ * state's, which the Fold session keeps for as long as it keeps the state's
+ * scene (`FOLD_SCENE_QUERY`, up to 48 a query), where a deep state's mesh is
+ * megabytes (4 MB on the owner's model, measured). Kept by the model alone,
+ * every state the Diagram ever drew would keep its mesh with it. An Edit
+ * figure's model lives as long as its figure, and keeps what is built from it
+ * that long, as before.
+ */
+export function borrowFolded3dModel(model: OristudioCpFolded3dRenderModel): void {
+  borrowed.add(model);
+}
+
+/** `model` was drawn from: a borrowed one is the newest, and those past the bound let go of what was built from them. */
+function drewFrom(model: OristudioCpFolded3dRenderModel): void {
+  if (!borrowed.has(model)) return;
+  const kept = drawnLast.filter((ref) => {
+    const other = ref.deref();
+    return other !== undefined && other !== model;
+  });
+  kept.push(new WeakRef(model));
+  for (const ref of kept.splice(0, Math.max(0, kept.length - BORROWED_KEPT))) {
+    const old = ref.deref();
+    if (!old) continue;
+    meshes.delete(old);
+    captures.delete(old);
+  }
+  drawnLast = kept;
 }
 
 /** Save/export wait for this boundary; live windows only move an amount uniform.
@@ -350,5 +398,6 @@ export async function settledFolded3dFigureScene(figure: Folded3dSceneFigure, mo
   const scene = await captureSpatialScene(mesh, camera, surfacePaperStyle(options.style, PAPER_STYLE_POLICIES['folded-3d']), signal);
   const placed = box.shift ? shiftScene(scene, box.shift) : scene;
   captures.set(model, [{ key, aux, scene: placed }, ...(captures.get(model) ?? []).slice(0, 3)]);
+  drewFrom(model);
   return placed;
 }

@@ -38,6 +38,7 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let onSnap: Mock<Snap>;
 let onRoll: Mock<(delta: number) => void>;
+let onRollGesture: Mock<(active: boolean) => void>;
 let orbit: { [K in keyof SimulatorOrbitGesture]: Mock<SimulatorOrbitGesture[K]> };
 let handle: SimulatorViewCubeHandle | null = null;
 let litCell: HTMLElement | null = null;
@@ -53,7 +54,7 @@ function render(interactive = true, rolls = true) {
         placement="bottom-left"
         interactive={interactive}
         onSnap={onSnap}
-        {...(rolls ? { onRoll } : {})}
+        {...(rolls ? { onRoll, onRollGesture } : {})}
         orbit={orbit}
       />
     );
@@ -129,6 +130,7 @@ beforeEach(() => {
   root = createRoot(host);
   onSnap = vi.fn<Snap>();
   onRoll = vi.fn<(delta: number) => void>();
+  onRollGesture = vi.fn<(active: boolean) => void>();
   orbit = { begin: vi.fn(), move: vi.fn(), end: vi.fn() };
   handle = null;
   litCell = null;
@@ -363,6 +365,26 @@ describe('SimulatorViewCube', () => {
     expect(orbit.begin).not.toHaveBeenCalled();
   });
 
+  it('ends a drag whose capture is lost with no release to come, and swallows no press for it', () => {
+    // A native menu can take the release: the face's capture goes, and no click follows.
+    render();
+    const target = faceButton('Front');
+    const send = (type: string, x: number) =>
+      act(() => {
+        target.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: x, clientY: 100, bubbles: true }));
+      });
+    send('pointerdown', 100);
+    send('pointermove', 140);
+    send('lostpointercapture', 140);
+    expect(orbit.end).toHaveBeenCalledTimes(1);
+    // The next press is a press; a capture lost after a release ends nothing more.
+    act(() => target.click());
+    expect(onSnap).toHaveBeenCalledTimes(1);
+    drag('Front', [40, 0]);
+    send('lostpointercapture', 140);
+    expect(orbit.end).toHaveBeenCalledTimes(2);
+  });
+
   /** The roll ring: the circle through the corners of the square face. */
   function ring(): SVGSVGElement {
     const svg = host?.querySelector<SVGSVGElement>('[data-view-cube-ring]');
@@ -474,6 +496,27 @@ describe('SimulatorViewCube', () => {
     grabRing([10, 0], [0, 10]);
 
     expect(orbit.begin).not.toHaveBeenCalled();
+  });
+
+  it('says when the ring is grabbed and let go, and lets go of a grab whose capture is lost', () => {
+    // A drag, as a turn of the cube is: Pose captures the view only once it is let go.
+    render();
+    act(() => handle?.setView(simulatorViewLookingFrom(OPENING, [0, 0, -1])));
+
+    grabRing([10, 0], [0, 10]);
+    expect(onRollGesture.mock.calls).toEqual([[true], [false]]);
+
+    const hit = ringHit();
+    const send = (type: string) =>
+      act(() => {
+        hit.dispatchEvent(new PointerEvent(type, { pointerId: 6, clientX: 10, clientY: 0, bubbles: true }));
+      });
+    send('pointerdown');
+    send('lostpointercapture');
+    // Lost again, after it ended: nothing more.
+    send('lostpointercapture');
+    expect(onRollGesture.mock.calls).toEqual([[true], [false], [true], [false]]);
+    expect(orbit.end).not.toHaveBeenCalled();
   });
 
   it('nudges the roll from the keyboard', () => {

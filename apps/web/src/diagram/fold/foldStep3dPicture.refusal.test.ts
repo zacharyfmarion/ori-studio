@@ -82,6 +82,14 @@ describe('a Fold step’s 3D picture whose spread is refused, captured again', (
     expect(posted).toHaveLength(1);
     expect(monitoring.reportError).toHaveBeenCalledTimes(1);
     expect(monitoring.reportError.mock.calls[0]![1]).toEqual({ surface: 'diagram:fold-3d-spread' });
+    // The Diagram's own error, the kept refusal its cause: another surface that reported the kept one first
+    // has not made Sentry drop this.
+    const [reported] = monitoring.reportError.mock.calls[0]! as [Error & { cause?: unknown }];
+    expect(reported).toBeInstanceOf(Error);
+    expect(reported.message).toBe('Invalid spread geometry: non-convex spatial cell piece');
+    expect(reported.cause).toBeInstanceOf(Error);
+    expect(reported.cause).not.toBe(reported);
+    expect((reported.cause as Error).message).toBe(reported.message);
   });
 
   it('asks again, and reports again, a spread that got no answer', async () => {

@@ -124,6 +124,8 @@ interface PoseOptions {
   tracked?: boolean;
   label?: string;
   landed?: (source: DiagramCpSource) => void;
+  /** Stops a 3D picture between its stages, as `discarded` with nothing said: an orbit a press let go of. */
+  signal?: AbortSignal;
 }
 
 /** Who asked Pose for the Layer order dialog: its own Edit order…, or the Step pane beside it. */
@@ -370,8 +372,10 @@ export interface PoseController {
   /**
    * A drag of the 3D view began (`true`) or let go (`false`). While one is
    * held no orbit is captured, however long the view rests, so a drag that
-   * pauses is one undo step; letting go starts the rest. A capture already
-   * running is left to land, unless the drag moves the view.
+   * pauses is one undo step; letting go starts the rest. A press stops a
+   * capture running, between its stages (`capture3dPicture`'s signal), and
+   * commits nothing of it: its camera, which the view still shows, waits for
+   * the release, unless the drag moves the view.
    */
   pressOrbit: (active: boolean) => void;
   /**
@@ -447,6 +451,8 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
   let orbitGeneration = 0;
   /** A drag of the 3D view is held: no orbit is captured until it lets go (`pressOrbit`). */
   let orbitHeld = false;
+  /** The orbit being captured, and its stop: a press, a newer camera or a cancel stops it. */
+  let orbitRun: { orbit: { camera: FoldedFigureCamera; loadId: number }; stop: AbortController } | null = null;
   /** The simulator's saves: the one being committed, and the newest waiting for it. */
   let simulating: Promise<void> | null = null;
   let nextSave: SimulatedSave | null = null;
@@ -567,6 +573,7 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
           simulateFlat: storeSimulateFlat({ get: useWorkspaceStore.getState, set: useWorkspaceStore.setState }),
           spreadStart: spreadStartsOf(stepId),
           layerOrder: heldLayerOrderOf(linked),
+          ...(options.signal ? { signal: options.signal } : {}),
         },
         request
       )
@@ -623,7 +630,15 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
       if (options.opened && !stillOpenedOn(stepId, options.opened)) return { status: 'discarded' };
       const { document, choice } = await creasesFor(begun, linked);
       if (choice.status !== 'found') return choice;
-      return posed(begun, linked, document, choice.creases, request, options);
+      try {
+        return await posed(begun, linked, document, choice.creases, request, options);
+      } catch (error) {
+        // Stopped by its signal (a press on the view), not failed: nothing to say, nothing committed.
+        if (options.signal?.aborted && error instanceof DOMException && error.name === 'AbortError') {
+          return { status: 'discarded' };
+        }
+        throw error;
+      }
     }, poseCaptureBlocksViewport(request.verb));
     // A drag begun while this verb captured was drawn over the spread before
     // it: drawn again over the one it left, or taken down if that has none.
@@ -867,6 +882,7 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
     if (orbitTimer) clearTimeout(orbitTimer);
     orbitTimer = null;
     nextOrbit = null;
+    orbitRun?.stop.abort();
   };
 
   /** Capture the orbit waiting once the view has rested from now, unless a drag is held. */
@@ -966,7 +982,16 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
           if(!next||disposed)break;
           if(next.loadId!==useWorkspaceStore.getState().diagramLoadId)continue;
           const generation = orbitGeneration;
-          await run({verb:'orbit',camera:next.camera}, { current: () => generation === orbitGeneration && !disposed });
+          const stop = new AbortController();
+          orbitRun = { orbit: next, stop };
+          try {
+            await run(
+              { verb: 'orbit', camera: next.camera },
+              { current: () => generation === orbitGeneration && !disposed, signal: stop.signal }
+            );
+          } finally {
+            orbitRun = null;
+          }
         }
       } finally {orbiting=null;}
     })();
@@ -993,10 +1018,18 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
 
     pressOrbit(active) {
       orbitHeld = active;
-      if (active) {
-        if (orbitTimer) clearTimeout(orbitTimer);
-        orbitTimer = null;
-      } else restOrbit();
+      if (!active) {
+        restOrbit();
+        return;
+      }
+      if (orbitTimer) clearTimeout(orbitTimer);
+      orbitTimer = null;
+      if (!orbitRun) return;
+      // The capture running is stopped, and nothing it finishes is committed; its camera, which the
+      // view still shows, waits for the release, unless a newer one came.
+      orbitGeneration++;
+      nextOrbit ??= orbitRun.orbit;
+      orbitRun.stop.abort();
     },
 
     wantsSave,
