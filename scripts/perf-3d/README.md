@@ -87,11 +87,14 @@ npm --workspace @treemaker/web run build --ignore-scripts      # after the build
 npm --workspace @treemaker/web run preview -- --port 5310 --strictPort   # in the background; kill it after
 ```
 
-Then, three runs per engine, interleaved and with `uptime` before each:
+Then, three runs per engine, interleaved and with `uptime` before each.
+`--max-load 4` holds each phase until the 1-minute load is at or under 4
+(idle, up to 20 minutes; the wait is recorded), since one phase of a run can
+otherwise start in another job's spike:
 
 ```sh
-$NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --engine chromium --run 1
-$NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --engine webkit --run 1
+$NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --engine chromium --run 1 --max-load 4
+$NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --engine webkit --run 1 --max-load 4
 # ... --run 2, --run 3
 ```
 

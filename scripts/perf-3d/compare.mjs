@@ -100,7 +100,7 @@ for (const engine of engines) {
       `${k ? 'after' : 'base'} ${label}: ${list.length} runs` +
         (list.length
           ? ` (${list[0].browserVersion}${list[0].headless ? ', headless' : ', headed'}, ${list[0].viewport.width}x${list[0].viewport.height}@${list[0].viewport.dpr}); ` +
-            `1-minute load at each run's start ${list.map((r) => r.load.start[0]).join(', ')}, each phase ${fmt(Math.min(...list.flatMap((r) => Object.values(r.phases).map((p) => p.load?.[0] ?? Infinity))))}-${fmt(Math.max(...list.flatMap((r) => Object.values(r.phases).map((p) => p.load?.[0] ?? 0))))}`
+            `1-minute load at each run's open ${list.map((r) => (r.load.atOpen ?? r.load.start)[0]).join(', ')}, at each phase's start ${fmt(Math.min(...list.flatMap((r) => Object.values(r.phases).map((p) => p.load?.[0] ?? Infinity))))}-${fmt(Math.max(...list.flatMap((r) => Object.values(r.phases).map((p) => p.load?.[0] ?? 0))))}`
           : '')
     );
   }

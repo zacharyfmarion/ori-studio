@@ -5,7 +5,7 @@
 //
 //   node scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf <model.osf> --engine chromium|webkit
 //     [--run 1] [--label <label>] [--dist apps/web/dist] [--only <phases>] [--control <group>]
-//     [--step <card>] [--viewport 1440x900] [--dpr 2] [--headed] [--no-shim]
+//     [--step <card>] [--viewport 1440x900] [--dpr 2] [--headed] [--no-shim] [--max-load 4]
 //
 // The label defaults to the commit stamped into the build in --dist (the one
 // `vite preview` serves). The model is opened through the app's own drop path
@@ -142,11 +142,23 @@ const STEP_CARD = '[role="option"][data-step-id]';
 const CARD = (index) => `[data-fold-strip] [role="listitem"][data-index="${index}"] > button`;
 const measure = (name, run, opts) => page.evaluate(([n, r, o]) => window.__perf3d.measure(n, () => window.__perf3d[r.fn](r.args), o), [name, run, opts]);
 const sleep = (ms) => page.waitForTimeout(ms);
+/**
+ * With --max-load, a phase starts only once the 1-minute load is at or under
+ * it (waiting up to 20 minutes, idle), so every phase of a run starts at a
+ * comparable load; the wait is recorded.
+ */
+const maxLoad = opt.has('max-load') ? Number(opt.get('max-load')) : null;
+const loadWait = async () => {
+  const started = Date.now();
+  while (maxLoad !== null && load()[0] > maxLoad && Date.now() - started < 20 * 60_000) await sleep(5000);
+  return Math.round((Date.now() - started) / 1000);
+};
 /** A phase writes into `entry` as it goes, so a failure keeps what it measured before it. */
 const phase = async (name, body) => {
   if (!runs(name)) return;
-  const entry = { load: load() };
-  log(`${name}: load ${entry.load.join(' ')}`);
+  const waitedS = await loadWait();
+  const entry = { load: load(), ...(maxLoad !== null ? { waitedForLoadS: waitedS } : {}) };
+  log(`${name}: load ${entry.load.join(' ')}${waitedS ? ` (waited ${waitedS} s for it)` : ''}`);
   try {
     Object.assign(entry, await body(entry));
   } catch (error) {
@@ -218,6 +230,9 @@ await page.goto(new URL('edit', opt.get('url')).href, { waitUntil: 'load' });
 await page.waitForSelector('.file-drop-region', { timeout: 60_000 });
 await page.evaluate((selectors) => window.__perf3d.watch.push(...selectors), [FOLD_3D, POSE, PREVIEW]);
 await sleep(1500);
+// The open is timed retroactively by the `open` phase: hold the drop itself for the load.
+results.load.waitedBeforeOpenS = await loadWait();
+results.load.atOpen = load();
 const titleBefore = await page.title();
 const openStarted = Date.now();
 const dropped = await page.evaluate(
