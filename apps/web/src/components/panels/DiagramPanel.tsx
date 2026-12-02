@@ -45,7 +45,6 @@ import { DiagramPageOverflowNotice } from '../diagram/DiagramPageOverflowNotice'
 import { DiagramPagesView } from '../diagram/DiagramPagesView';
 import { useReferencesStepWays } from '../../diagram/references/useReferencesStepWays';
 import { usePublishPrintedFrames } from '../../diagram/pages/printedFrames';
-import { useZoomSplitNotice } from '../../diagram/pages/useZoomSplitNotice';
 import { DiagramStepDetail } from '../diagram/DiagramStepDetail';
 import { DiagramStepsGrid } from '../diagram/DiagramStepsGrid';
 import { ContextMenu } from '../ui/ContextMenu';
@@ -142,8 +141,6 @@ export function DiagramPanel() {
   // And the size each step prints at, for the Layers pane's warnings (Revision 2).
   usePublishPrintedFrames(pages.pages, pages.of);
   usePlacementReflowNotice();
-  // An enlarged step on the page after its area, said over the pages (Revision 2).
-  const zoomSplitNotice = useZoomSplitNotice(view === 'pages' ? pages.pages : null, pages.of);
 
   const detailIndex =
     detail !== null && selectedStepId !== null
@@ -239,11 +236,6 @@ export function DiagramPanel() {
               'This diagram was made with a newer Ori Studio, so it opens read-only here. Saving keeps it exactly as it came.'
             )}
           </Notice>
-        </div>
-      )}
-      {zoomSplitNotice && steps.length > 0 && (
-        <div className={styles.notice}>
-          <Notice>{zoomSplitNotice}</Notice>
         </div>
       )}
       {view === 'pages' && steps.length > 0 && (
