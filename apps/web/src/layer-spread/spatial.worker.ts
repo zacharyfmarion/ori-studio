@@ -5,7 +5,7 @@ import init, {
 import type {
   SpatialSpreadInput,
   SpatialSpreadSolution,
-} from '../cp-workspace/folded/folded3dMaterial';
+} from '../paper3d/folded3dMaterial';
 import { validSpatialSolution } from './spatialProtocol';
 const ready = init();
 self.onmessage = async ({

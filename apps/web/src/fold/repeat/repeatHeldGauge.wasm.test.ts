@@ -5,6 +5,7 @@ import type { FoldModelLine, FoldOp, SheetPoint } from '../document/foldSequence
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import type { FoldIsometry, FoldScene } from '../engine/foldEngineWire';
+import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import { prepareRepeat, type RepeatPrepared, type RepeatSourceStep } from './repeatPreparation';
 import { compose, modelMap, reflection, RepeatFailure, verifiedSymmetry } from './repeatGeometry';
 import { verifyMaterial, type RepeatMeasure } from './repeatVerification';
@@ -24,7 +25,7 @@ async function engine() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const raw = new wasm.FoldEngine();
-  return { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
+  return withFlatScenes({ ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) });
 }
 type Engine = Awaited<ReturnType<typeof engine>>;
 

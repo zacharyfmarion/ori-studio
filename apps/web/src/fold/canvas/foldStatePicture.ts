@@ -34,15 +34,17 @@ function paneStyle(style: PaperStyle): { style: PaperStyle; key: string } {
   let read = surfaced.get(style);
   if (!read) {
     const seen = surfacePaperStyle(style, PAPER_STYLE_POLICIES.fold);
-    read = { style: seen, key: JSON.stringify(seen) };
+    // A 3D state's card is lit by the style's light (`foldPlacedPicture`, D14), which a flat card ignores.
+    const { enabled, azimuth, elevation } = style.light;
+    read = { style: seen, key: `${JSON.stringify(seen)}|light:${enabled ? `${azimuth},${elevation}` : 'off'}` };
     surfaced.set(style, read);
   }
   return read;
 }
 
 /**
- * The look every picture shares: the style as the pane reads it, and the
- * display switches the pane's scene reads. Two pictures of one state, with
+ * The look every picture shares: the style as the pane reads it — a 3D
+ * state's light with it — and the display switches the pane's scene reads. Two pictures of one state, with
  * one spread ({@link foldSpreadPictureKey}), under the same look are the same
  * picture, so a cache keys by the state, the spread and this; a change of
  * look repaints every card, a change of spread only the cards it reaches.

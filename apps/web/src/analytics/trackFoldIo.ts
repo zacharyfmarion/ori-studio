@@ -40,10 +40,16 @@ function capBucket(cap: FoldCap): Record<string, string> {
  * own closed enum — a format, `sample`, `edit_folded_figure` or `project_cp`
  * (a Collapse from the project's Edit pattern) — never a file name. `action`
  * is `insert` for a new step and `update` for a Collapse updated in place
- * from its source pattern.
+ * from its source pattern. `foldState` is what the step landed: flat, or 3D
+ * for a pattern with creases folded short of flat
+ * (`implementation-plans/fold-3d-folds.md`).
  */
-export function trackFoldCpImported(origin: FoldCpOrigin, action: 'insert' | 'update' = 'insert'): void {
-  track(ANALYTICS_EVENTS.foldCpImported, { origin, action });
+export function trackFoldCpImported(
+  origin: FoldCpOrigin,
+  action: 'insert' | 'update' = 'insert',
+  foldState: 'flat' | '3d' = 'flat'
+): void {
+  track(ANALYTICS_EVENTS.foldCpImported, { origin, action, fold_state: foldState });
 }
 
 /**
@@ -84,11 +90,16 @@ export interface FoldSentToDiagramMerge {
 /** What the Fold browser's Split or Join did, to which kind of run: a mirror image, a turned copy, precreases and their Repeat. */
 export type FoldMergeChange = { action: 'split' | 'join'; kind: 'mirror' | 'turn' | 'repeat' };
 
-/** Fold steps became Diagram steps (plan D17), from where, one or many, and what merged: enums only. */
+/**
+ * Fold steps became Diagram steps (plan D17), from where, one or many, what
+ * merged, and whether any is pictured in 3D (`implementation-plans/fold-3d-folds.md`,
+ * Phase 4): enums only.
+ */
 export function trackFoldStepSentToDiagram(
   via: FoldSentToDiagramVia,
   scope: 'one' | 'many',
-  merge: FoldSentToDiagramMerge
+  merge: FoldSentToDiagramMerge,
+  spatial: 'none' | 'some' = 'none'
 ): void {
   track(ANALYTICS_EVENTS.foldStepSentToDiagram, {
     via,
@@ -96,6 +107,7 @@ export function trackFoldStepSentToDiagram(
     merge_precreases: merge.option,
     merged: merge.merged,
     merged_folds: merge.mergedFolds,
+    spatial,
   });
 }
 

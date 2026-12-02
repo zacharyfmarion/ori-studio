@@ -1,5 +1,5 @@
 import { designKindRegistry } from '../designKinds';
-import { readFoldedFigureCamera } from '../cp-workspace/folded/folded3dCamera';
+import { readFoldedFigureCamera } from '../paper3d/folded3dCamera';
 import { withFoldedFigureLayerOrders } from '../cp-workspace/folded/foldedFigureLayerOrders';
 import { withFoldedFigureSpreads } from '../cp-workspace/folded/foldedFigureSpreads';
 import { withHeldSpots } from '../cp-workspace/held/heldFacesFile';

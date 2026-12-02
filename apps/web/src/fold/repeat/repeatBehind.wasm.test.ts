@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import {
   isLockedStep,
   type FoldChoices,
@@ -30,7 +31,7 @@ async function engine() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const raw = new wasm.FoldEngine();
-  return { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
+  return withFlatScenes({ ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) });
 }
 
 function opened(path: string): FoldSequenceDocument {

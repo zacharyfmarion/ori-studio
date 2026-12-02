@@ -61,6 +61,10 @@ export interface ProjectedSpread {
 export interface Visibility {
   /** Spatial stacks resolve cycles independently, then share physical depth. */
   planeOf?: number[];
+  /** Per plane of `planeOf`, whether its direct blockers close a cycle. A
+   * plane without one has no point that every face covering it masks, so the
+   * vector capture's all-masked fallback has nothing to find there. */
+  planeCyclic?: boolean[];
   /** Global topological depth bands for acyclic stacks; null for cycles.
    * Faces in the same band use physical depth and triangle order. */
   ranks: number[] | null;

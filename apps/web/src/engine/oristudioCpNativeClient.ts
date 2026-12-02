@@ -15,6 +15,7 @@ import type {
   OristudioCpDocumentSummary,
   OristudioCpEstimationOrder,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dStepResult,
   OristudioCpFolded3dAuxLines,
   OristudioCpFoldedFigureBatchResult,
@@ -537,6 +538,23 @@ async function exportWithTexts(
         documentHandle: handle,
         selectedLineIds,
         startingFaceId,
+        model: model ?? null,
+        runId,
+      });
+    },
+    async fold3dWithOrder(
+      handle: number,
+      selectedLineIds: number[],
+      startingFaceId: number,
+      order: OristudioCpFold3dGivenOrder,
+      model?: OristudioCpFoldedFigureModel,
+      runId = 0
+    ): Promise<OristudioCpFold3dFoldResult> {
+      return callSession('cp_folded_figure_fold_3d_with_order', {
+        documentHandle: handle,
+        selectedLineIds,
+        startingFaceId,
+        order,
         model: model ?? null,
         runId,
       });

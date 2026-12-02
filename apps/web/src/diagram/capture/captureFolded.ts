@@ -19,6 +19,7 @@ import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type {
   OristudioCpDocumentSnapshot,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dRefusal,
   OristudioCpFold3dStepResult,
   OristudioCpFolded3dAuxLines,
@@ -30,9 +31,9 @@ import {
   defaultFolded3dCamera,
   folded3dFrameRadius,
   type FoldedFigureCamera,
-} from '../../cp-workspace/folded/folded3dCamera';
-import { folded3dSceneStyleKey } from '../../cp-workspace/folded/folded3dScene';
-import { settledFolded3dFigureScene } from '../../cp-workspace/folded/folded3dStoredScene';
+} from '../../paper3d/folded3dCamera';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
+import { settledFolded3dFigureScene, type Folded3dSceneFold } from '../../cp-workspace/folded/folded3dStoredScene';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import { foldedFigureExportDocument } from '../../cp-workspace/folded/foldedFigureExport';
 import { foldedFlatPaperScene } from '../../cp-workspace/folded/foldedFlatScene';
@@ -112,6 +113,21 @@ export interface CpCaptureRuntime extends CpFoldRuntime {
   /** The 3D fold of `lineIds`, holding face `startingFace` (from 1) still, as `openFold` holds a flat one. */
   fold3d: (
     lineIds: number[],
+    model: OristudioCpFoldedFigureModel | undefined,
+    startingFace: number
+  ) => Promise<OristudioCpFold3dFoldResult>;
+  /**
+   * {@link fold3d} with a layer order given with the creases (a 3D Send to
+   * Edit from Fold), drawn rather than searched for, holding face
+   * `startingFace` (from 1) still as {@link fold3d} does: the order names
+   * the side of the paper each face lies on, not a frame, so it reads the
+   * same whichever face holds still (`oristudio-cp`'s `folding3d/given.rs`).
+   * Rejects with `fold_3d_given_order` when it does not fit them. Absent
+   * where the kernel has no such call: a capture then searches.
+   */
+  fold3dWithOrder?: (
+    lineIds: number[],
+    order: OristudioCpFold3dGivenOrder,
     model: OristudioCpFoldedFigureModel | undefined,
     startingFace: number
   ) => Promise<OristudioCpFold3dFoldResult>;
@@ -333,9 +349,13 @@ export function fixedPicture(svg: string, env?: SanitizeEnv): DiagramFixedPictur
  * Its scale is approximate — the camera has perspective — so it carries no
  * paper scale, and is fitted to its cell (D10). It records the light it was
  * built under, so a change of style can say it needs refreshing (D5).
+ *
+ * The fold is an Edit figure's, or a Fold state's spatial payload — Edit's
+ * render model with Fold's order as its stacks — which passed Edit's gate
+ * (`foldStep3dPicture.ts`): one path for both.
  */
 export async function capture3dPicture(
-  fold: { snapshot: OristudioCpFold3dStepResult['snapshot']; render: OristudioCpFold3dStepResult['render'] },
+  fold: { snapshot: Folded3dSceneFold; render: OristudioCpFold3dStepResult['render'] },
   camera: FoldedFigureCamera,
   style: DiagramStyle,
   aux: OristudioCpFolded3dAuxLines | null,
@@ -377,6 +397,41 @@ function renderForRoute(
   }
   if (render.mode === 'folded-3d') return render;
   return { mode: 'folded-3d', side: render.side, camera: defaultCaptureCamera(render.side) };
+}
+
+/**
+ * The layer order Fold sent with a pattern's creases (a 3D Send to Edit), as
+ * the Edit figure of the send keeps it, for the creases a capture folds by
+ * their line ids; null when no figure holds one for exactly those creases.
+ */
+export type CaptureGivenOrder = (lineIds: readonly number[]) => OristudioCpFold3dGivenOrder | null;
+
+/**
+ * A capture's 3D fold of `lineIds`, holding face `startingFace` (from 1)
+ * still (`heldStartingFace`): in the layer order Fold sent with them, drawn
+ * as Edit's figure of the send draws it (`folded_figure_fold_3d_with_order`,
+ * `implementation-plans/fold-3d-folds.md`, "Send to Edit"), where one was
+ * sent; Edit's own search otherwise, or where the order no longer fits the
+ * creases (an edit since: `fold_3d_given_order`). Either way from the same
+ * face, so a step's 3D picture holds what its flat one would. Any other
+ * failure is the capture's.
+ */
+export async function capture3dFold(
+  runtime: CpCaptureRuntime,
+  lineIds: number[],
+  model: OristudioCpFoldedFigureModel,
+  startingFace: number,
+  order: OristudioCpFold3dGivenOrder | null
+): Promise<OristudioCpFold3dFoldResult> {
+  if (order && runtime.fold3dWithOrder) {
+    try {
+      return await runtime.fold3dWithOrder(lineIds, order, model, startingFace);
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? (error as { code: unknown }).code : null;
+      if (code !== 'fold_3d_given_order') throw error;
+    }
+  }
+  return runtime.fold3d(lineIds, model, startingFace);
 }
 
 /** The camera a new 3D picture is taken from: Edit's, from the side asked for. */
@@ -478,6 +533,13 @@ export interface CaptureStepRequest {
    * show another order is refused (`order-not-kept`).
    */
   reheld?: ReheldOrderEngine;
+  /**
+   * The layer order Fold sent with the creases, when an Edit figure of a 3D
+   * Send to Edit holds one: a 3D fold of them is drawn in it rather than
+   * searched for (`capture3dFold`), from the face `hold` names. Absent,
+   * every 3D capture searches.
+   */
+  givenOrder?: CaptureGivenOrder;
 }
 
 export type CaptureStepResult =
@@ -630,9 +692,12 @@ export async function captureStep(
 
   if (render.mode === 'folded-3d') {
     // Folded front up: a 3D figure's side is where the camera stands, and the
-    // camera is the render's (`antipodalCamera`), as in Edit.
+    // camera is the render's (`antipodalCamera`), as in Edit. From the face the
+    // step holds, in the order Fold sent with the creases, where it sent one,
+    // as Edit's figure of the send is.
     const face = await heldStartingFace(runtime, route.lineIds, plan.now);
-    const result = await runtime.fold3d(route.lineIds, captureModel(document, 'front'), face);
+    const order = request.givenOrder?.(route.lineIds) ?? null;
+    const result = await capture3dFold(runtime, route.lineIds, captureModel(document, 'front'), face, order);
     if (result.status === 'refused') return { status: 'refused', refusal: result.refusal };
     try {
       const aux = await runtime.aux3d(result.handle);

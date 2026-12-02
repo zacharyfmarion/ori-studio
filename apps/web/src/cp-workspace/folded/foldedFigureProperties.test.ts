@@ -15,7 +15,7 @@ import type {
 import type { HeldFaceRow } from '../held/heldFaceRow';
 import type { LayerSpreadOptions } from './foldedLayerSpread';
 import { FIGURE } from '../canvasObjects/canvasObjectKinds.fixtures';
-import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from './folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { buildFoldedFigureProperties, type FoldedFigurePropertyDeps } from './foldedFigureProperties';
 import { noteSolutionFrontier, resetSolutionFrontiers } from './foldedSolutionFrontiers';
 import { foldedFigureLayerOrder } from '../../lib/layerOrder/foldedFigureLayerOrder';

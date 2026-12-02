@@ -2,25 +2,91 @@
 //! the face graph; overlapping portions instead update its remembered
 //! letters. A bounded reversal inserts collinear vertices in both incident
 //! rings, retaining face identities, isometries, order and crease provenance.
+//!
+//! [`reuse`] rewrites the crease pattern of a state of either kind, so a
+//! flat state ([`land`]) and one plane of a 3D state
+//! (`crate::spatial`, "partial precrease": scoped to a plane) land marks
+//! the same way.
 
 use crate::crease_marks::{self, CreaseMark};
 use crate::numerics::{MIN_FEATURE, TOL};
-use crate::pattern::{Crease, CreaseKind, EdgeId, VertexId};
+use crate::pattern::{Crease, CreaseKind, EdgeId, Face, VertexId};
 use crate::refusal::FoldRefusal;
 use crate::state::State;
 
+type Point = [f64; 2];
+
 pub(super) fn land(state: &State, marks: Vec<CreaseMark>, step: u32) -> Result<State, FoldRefusal> {
     let mut parts = state.parts().clone();
-    let mut next_edge = state.next_ids().1;
+    let reused = reuse(
+        PatternMut {
+            vertices: &mut parts.vertices,
+            creases: &mut parts.creases,
+            faces: &mut parts.faces,
+            face_creases: &state.topology().face_creases,
+            next_edge: state.next_ids().1,
+        },
+        state.crease_marks(),
+        marks,
+    )?;
+    if !reused.changed {
+        return state.with_marks(reused.marks, step);
+    }
+    parts.marks = reused.marks;
+    parts.step = step;
+    State::make(parts)
+}
+
+/// A state's crease pattern, for [`reuse`] to rewrite in place.
+pub(crate) struct PatternMut<'a> {
+    /// Sheet coordinates; a vertex's id is its index.
+    pub(crate) vertices: &'a mut Vec<Point>,
+    pub(crate) creases: &'a mut Vec<Crease>,
+    pub(crate) faces: &'a mut [Face],
+    /// Per face position, the positions of the creases around it, aligned
+    /// with its ring (the state's topology).
+    pub(crate) face_creases: &'a [Vec<usize>],
+    /// The next free crease id.
+    pub(crate) next_edge: u32,
+}
+
+/// What [`reuse`] did.
+pub(crate) struct Reused {
+    /// The state's crease marks with the new ones: each carried off the
+    /// flat creases it now lies along, then added.
+    pub(crate) marks: Vec<CreaseMark>,
+    /// Whether a flat crease took a new remembered letter somewhere. Only
+    /// then were the vertices, creases and rings rewritten.
+    pub(crate) changed: bool,
+}
+
+/// Land `marks` on a crease pattern whose crease marks are `existing`: where
+/// a mark runs along a flat crease with another remembered letter, that
+/// crease is cut at the mark's ends and the part it covers remembers the
+/// mark's letter; the rest of every mark is added to the crease marks.
+/// Refused when a cut leaves a piece shorter than the minimum feature, with
+/// the pattern part way rewritten: the caller drops it.
+pub(crate) fn reuse(
+    pattern: PatternMut<'_>,
+    existing: &[CreaseMark],
+    marks: Vec<CreaseMark>,
+) -> Result<Reused, FoldRefusal> {
+    let PatternMut {
+        vertices,
+        creases: old,
+        faces,
+        face_creases,
+        mut next_edge,
+    } = pattern;
     let mut creases = Vec::new();
-    let mut cuts = vec![Vec::new(); parts.creases.len()];
+    let mut cuts = vec![Vec::new(); old.len()];
     let mut changed = false;
-    for (k, crease) in parts.creases.iter().enumerate() {
+    for (k, crease) in old.iter().enumerate() {
         let CreaseKind::Flat(letter) = crease.kind else {
             creases.push(crease.clone());
             continue;
         };
-        let [a, b] = crease.vertices.map(|v| parts.vertices[v.index()]);
+        let [a, b] = crease.vertices.map(|v| vertices[v.index()]);
         let material = CreaseMark {
             a,
             b,
@@ -50,10 +116,8 @@ pub(super) fn land(state: &State, marks: Vec<CreaseMark>, step: u32) -> Result<S
         ts.dedup_by(|a, b| (*a - *b).abs() * length <= TOL);
         let mut chain = vec![crease.vertices[0]];
         for &t in &ts[1..ts.len() - 1] {
-            let v = VertexId(parts.vertices.len() as u32);
-            parts
-                .vertices
-                .push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+            let v = VertexId(vertices.len() as u32);
+            vertices.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
             chain.push(v);
             cuts[k].push(v);
         }
@@ -87,17 +151,17 @@ pub(super) fn land(state: &State, marks: Vec<CreaseMark>, step: u32) -> Result<S
             });
         }
     }
-    let marks = crease_marks::carry(&marks, &parts.vertices, &creases);
-    let marks = crease_marks::add(state.crease_marks(), marks);
+    let marks = crease_marks::carry(&marks, vertices, &creases);
+    let marks = crease_marks::add(existing, marks);
     if !changed {
-        return state.with_marks(marks, step);
+        return Ok(Reused { marks, changed });
     }
-    for (f, face) in parts.faces.iter_mut().enumerate() {
+    for (f, face) in faces.iter_mut().enumerate() {
         let mut ring = Vec::new();
         for (i, &v) in face.ring.iter().enumerate() {
             ring.push(v);
-            let k = state.topology().face_creases[f][i];
-            if parts.creases[k].vertices[0] == v {
+            let k = face_creases[f][i];
+            if old[k].vertices[0] == v {
                 ring.extend(cuts[k].iter().copied());
             } else {
                 ring.extend(cuts[k].iter().rev().copied());
@@ -105,8 +169,6 @@ pub(super) fn land(state: &State, marks: Vec<CreaseMark>, step: u32) -> Result<S
         }
         face.ring = ring;
     }
-    parts.creases = creases;
-    parts.marks = marks;
-    parts.step = step;
-    State::make(parts)
+    *old = creases;
+    Ok(Reused { marks, changed })
 }

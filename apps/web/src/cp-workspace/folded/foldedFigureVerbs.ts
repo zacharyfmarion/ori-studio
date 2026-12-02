@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type {
   FoldedFigurePlacement,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFoldedFigureDisplayStyle,
   OristudioCpFoldedFigureModel,
 } from '../../engine/oristudioCpTypes';
@@ -10,7 +11,7 @@ import { layerOrderOffline, layerOrderReloadAction } from '../../layer-order/eng
 import type { Point } from '../../lib/geometry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { OristudioCpFigureSolutionStep, OristudioCpHoldOutcome } from '../../store/workspaceStore/types';
-import type { FoldedFigureCamera } from './folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { foldedFigureCapabilities } from './foldedFigureCapabilities';
 import { foldedFigureGesture } from './foldedFigureGesture';
 import { foldedFigureLayerOrderHold } from './foldedFigureLayerOrderState';
@@ -20,7 +21,7 @@ import { noteFoldedFigureSpreadSet } from './foldedFigureSpreadStarts';
 import { foldedFigureCurrentCase, foldedFigureFrontier } from './foldedFigureState';
 import { withSpreadField, type LayerSpreadEdit } from './layerSpreadSettings';
 import { openFoldedFigureExport } from './openFoldedFigureExport';
-import { clampSpatialSpreadAmount } from './spatialSpreadSettings';
+import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
 
 /**
  * The folded-figure layer's one-entry setters as React-free functions over the
@@ -84,6 +85,25 @@ export function releaseFoldedFigureFaceAsEntry(id: string, t: TFunction): Promis
     'verb',
     t('panels:creasePattern.holdMiddleAction', 'Hold the middle of the paper'),
     () => useWorkspaceStore.getState().releaseOristudioCpSheetFace(id, { via: 'edit_reset' })
+  );
+}
+
+/**
+ * Fold these creases into a new 3D figure with the layer order they came
+ * with (a 3D Send to Edit from Fold, `openSentFoldedFigure.ts`), as one
+ * entry, the same "Fold model" a press makes. It holds still the face a
+ * press would (`foldCreases`): the order names its faces by points on the
+ * paper, so it folds from any.
+ */
+export function foldCreasesWithGivenOrder(
+  lineIds: readonly number[],
+  givenOrder: OristudioCpFold3dGivenOrder,
+  t: TFunction
+): Promise<boolean | undefined> {
+  return foldedFigureGesture.run(
+    'verb',
+    t('panels:creasePattern.foldModelAction', 'Fold model'),
+    () => useWorkspaceStore.getState().foldOristudioCpDocument({ lineIds: [...lineIds], givenOrder })
   );
 }
 

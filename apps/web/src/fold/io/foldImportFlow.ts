@@ -23,6 +23,12 @@
  *   The dialog never outlives the import: a reset, a dispose (the dialog's
  *   Import CP leaving the screen), a newer request or a move of the step it
  *   goes after withdraws it, and it closes.
+ * - **A pattern with creases folded short of flat lands in 3D**
+ *   (`implementation-plans/fold-3d-folds.md`, Import CP of a pattern with fold
+ *   angles): the engine finds its one order as it opens — the one the source
+ *   carries, the only one, or the first Edit's search finds — so it commits at
+ *   once, as a pattern with one order does, and the pane turns 3D on it. When
+ *   Edit's search had others, `onImported` says so.
  * - **The step lands once.** The pick that is committed is the state the
  *   session's replay then takes (`commitLanded`); nothing is folded twice.
  * - **The engine is held while the flow lives**, so a menu or a drop can
@@ -66,10 +72,11 @@ import type {
   FoldImportLayerOpening,
   FoldImportLimits,
   FoldImportOpened,
+  FoldImportOpenedSpatial,
   FoldImportSource,
   FoldImportTarget,
 } from '../engine/foldEngineIoWire';
-import type { FoldEngineOutcome, FoldScene } from '../engine/foldEngineWire';
+import { flatSceneOf, type FoldEngineOutcome, type FoldScene } from '../engine/foldEngineWire';
 import type { FoldSession, FoldSessionWorker } from '../session/foldSession';
 import { foldImportFaceCapRefusal, foldOverFaceCap } from '../foldFaceCap';
 import { foldSample, foldSampleSource } from './foldImportFiles';
@@ -198,13 +205,25 @@ export type FoldImportFlowState =
     }
   | { readonly phase: 'done'; readonly request: FoldImportRequest; readonly stepId: string; readonly origin: FoldCpOrigin };
 
+/**
+ * What an imported step landed: a flat state, or a 3D one for a pattern with
+ * creases folded short of flat (`implementation-plans/fold-3d-folds.md`,
+ * Import CP of a pattern with fold angles), which takes one layer order —
+ * `firstOfSeveral` when Edit's search found it first among others, which the
+ * app says.
+ */
+export interface FoldImportLandedAs {
+  readonly state: 'flat' | '3d';
+  readonly firstOfSeveral?: true;
+}
+
 export interface FoldImportFlowOptions {
   session: FoldSession;
   /** Edit's chosen flat folded figure as the CP kernel's paper scene, with its held spot, or null when Edit has none. */
   editFoldedFigure: () => Promise<FoldEditFigureImport | null>;
-  /** A step was imported: the analytics event, by the step's closed origin. */
   projectCp?: (stepId?: string, region?: RegionReference) => Promise<FoldProjectCpImport | null>;
-  onImported?: (origin: FoldCpOrigin, action?: 'insert' | 'update') => void;
+  /** A step was imported: the analytics event, by the step's closed origin, and what it landed. */
+  onImported?: (origin: FoldCpOrigin, action: 'insert' | 'update', landed: FoldImportLandedAs) => void;
   /** The chooser asks about a part with `orders` layer orders: once per such part, as the import opens. */
   onChoiceOffered?: (orders: number) => void;
   onOrderResolved?: (result: 'accepted' | 'canceled', count: number) => void;
@@ -421,8 +440,12 @@ export function createFoldImportFlow({
     adopt: FoldPaperShape | null,
     mine: number,
     project?: FoldProjectCpImport,
-    batch?: number
+    batch?: number,
+    spatial?: FoldImportOpenedSpatial
   ): Promise<boolean> => {
+    const landedAs: FoldImportLandedAs = landed.op.spatial
+      ? { state: '3d', ...(spatial?.order === 'searched' && spatial.others ? { firstOfSeveral: true } : {}) }
+      : { state: 'flat' };
     const over = where.empty ? sidesOverCap(adopt) : null;
     if (over !== null) {
       // A sheet the document cannot keep: nothing lands.
@@ -442,7 +465,7 @@ export function createFoldImportFlow({
         }
         letGo();
         store.setState({ phase: 'done', request, stepId: request.kind === 'project-cp' ? request.stepId! : '', origin: 'project_cp' }, true);
-        onImported?.('project_cp', 'update');
+        onImported?.('project_cp', 'update', landedAs);
         return true;
       }
     }
@@ -453,6 +476,7 @@ export function createFoldImportFlow({
       op: landed.op,
       fingerprint: landed.fingerprint,
       summary: landed.summary,
+      ...(landed.rebase ? { rebase: landed.rebase } : {}),
       ...(where.empty && adopt ? { adopt } : {}),
       ...(batch === undefined ? {} : { batch }),
     });
@@ -461,7 +485,7 @@ export function createFoldImportFlow({
       case 'committed':
         letGo();
         store.setState({ phase: 'done', request, stepId: outcome.stepId, origin: landed.op.origin }, true);
-        onImported?.(landed.op.origin);
+        onImported?.(landed.op.origin, 'insert', landedAs);
         return true;
       case 'refused':
         store.setState({ phase: 'refused', request, refusal: { kind: 'engine', refused: outcome.refused } }, true);
@@ -506,7 +530,16 @@ export function createFoldImportFlow({
       store.setState({ phase: 'refused', request, refusal }, true);
       return false;
     }
-    return commitLandedStep(request, import_.where, picked, import_.opened.paper, mine, import_.project, import_.batch);
+    return commitLandedStep(
+      request,
+      import_.where,
+      picked,
+      import_.opened.paper,
+      mine,
+      import_.project,
+      import_.batch,
+      import_.opened.spatial
+    );
   };
 
   /**
@@ -609,7 +642,8 @@ export function createFoldImportFlow({
           const picked = await engine.importPick(import_.handle, next);
           if (picked.status !== 'ok') return null;
           try {
-            return await engine.scene(picked.state);
+            // An import lands flat paper, after a 3D state too (plan D5, D6).
+            return flatSceneOf(await engine.scene(picked.state));
           } finally {
             await engine.release([picked.state]);
           }

@@ -9,9 +9,9 @@
  */
 import type { PaperScene } from '@treemaker/origami-simulator';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
-import { folded3dMesh } from '../../cp-workspace/folded/folded3dMesh';
-import { folded3dPaperScene, folded3dSceneCamera } from '../../cp-workspace/folded/folded3dScene';
-import { WINDOW_PARITY_BOX, compareWithWindow } from '../../cp-workspace/folded/folded3dWindowParity.testSupport';
+import { folded3dMesh } from '../../paper3d/folded3dMesh';
+import { folded3dPaperScene, folded3dSceneCamera } from '../../paper3d/folded3dScene';
+import { WINDOW_PARITY_BOX, compareWithWindow } from '../../paper3d/folded3dWindowParity.testSupport';
 import { captureModel, captureStep, type CaptureStepResult } from '../capture/captureFolded';
 import { chooseStepCreases, knownCreasesOf } from '../capture/captureCreases';
 import { spreadStartsFor, type DiagramCpSource, type DiagramDocument, type DiagramStep } from '../document/diagramDocument';

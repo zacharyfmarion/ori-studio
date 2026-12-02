@@ -11,7 +11,7 @@
  *
  * Pure.
  */
-import { folded3dSceneStyleKey } from '../../cp-workspace/folded/folded3dScene';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
 import { isLockedStep, posedRenderOf, type DiagramStep, type DiagramStyle } from '../document/diagramDocument';
 import { diagramPaperStyle, diagramStyleKey } from './diagramPaperStyle';

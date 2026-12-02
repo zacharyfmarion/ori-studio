@@ -150,7 +150,7 @@ fn refused(bridge: &mut Bridge, state: u32, step: &Value, chosen: Value) -> Valu
 }
 
 fn state(bridge: &Bridge, handle: u32) -> &State {
-    bridge.state(handle).unwrap_or_else(|e| panic!("{e}"))
+    bridge.flat_state(handle).unwrap_or_else(|e| panic!("{e}"))
 }
 
 fn ok(outcome: Outcome<impl Serialize>) -> Value {

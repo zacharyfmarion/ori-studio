@@ -20,6 +20,7 @@ import {
   type SimulateFlat,
 } from '../../diagram/capture/captureFolded';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
+import { figuresGivenOrder } from '../../diagram/capture/captureGivenOrder';
 import { layerOrderSummaryOf, type CaptureLayerOrderResolve } from '../../diagram/capture/captureLayerOrder';
 import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
 import type { StepHoldRequest } from '../../diagram/capture/stepHold';
@@ -500,6 +501,8 @@ export async function runDiagramCapture(
         // A flat fold moved to another face keeps its order with a record the engine makes of it.
         reheld: { resolve: layerOrderResolver(request.layerOrders), ...(stop ? { stop } : {}) },
         ...captureLayerOrderOf(request, stop),
+        // Creases a 3D Send to Edit landed fold in the order Fold sent, as Edit's figure of them does.
+        givenOrder: figuresGivenOrder(document, store.get().oristudioCpFoldedFigures),
       });
     const result =
       request.render.mode === 'crease-pattern' || request.render.mode === 'simulated'

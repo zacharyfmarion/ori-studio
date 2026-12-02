@@ -1,7 +1,7 @@
 import { wrap } from 'comlink';
 import type { SimulatorWorkerApi } from '../../../apps/web/src/simulator/simulatorSession';
-import type { Folded3dMesh } from '../../../apps/web/src/cp-workspace/folded/folded3dMesh';
-import { folded3dMeshPayload, folded3dWindowRenderSettings } from '../../../apps/web/src/cp-workspace/folded/folded3dWindow';
+import type { Folded3dMesh } from '../../../apps/web/src/paper3d/folded3dMesh';
+import { folded3dMeshPayload, folded3dWindowRenderSettings } from '../../../apps/web/src/paper3d/folded3dWindow';
 import { DEFAULT_PAPER_STYLE } from '../../../apps/web/src/lib/paper/paperStyle';
 
 /** Exercise ordinary and spatial meshes on the real worker's shared context,

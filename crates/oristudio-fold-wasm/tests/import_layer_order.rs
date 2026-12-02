@@ -192,7 +192,7 @@ impl Imported {
     }
 
     fn state(&self, landed: &Landed) -> &State {
-        self.bridge.state(landed.state).expect("held")
+        self.bridge.flat_state(landed.state).expect("held")
     }
 
     /// The `cpJson` the import stores, from a landed step.
@@ -779,7 +779,11 @@ fn the_pin_is_offered_only_where_the_import_lands_on_the_flat_sheet() {
     // model.
     let sheet = imported.sheet(StartSide::Front);
     for (state, offered) in [(sheet, true), (first.state, false)] {
-        let target = Target::After { state, held: None };
+        let target = Target::After {
+            state,
+            up: None,
+            held: None,
+        };
         let limits = Limits::default();
         let opened = match imported
             .imports
@@ -880,7 +884,7 @@ fn a_face_the_pin_holds_across_the_paper_lands_held_in_the_dialogs_order_and_rep
             let sheet = imported.sheet(start);
             let replayed = imported.replay(sheet, &landed);
             assert_eq!(
-                keys(imported.bridge.state(replayed).expect("held")),
+                keys(imported.bridge.flat_state(replayed).expect("held")),
                 keys(&state),
                 "{what}"
             );

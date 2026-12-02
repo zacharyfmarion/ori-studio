@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpDocumentState,
+  OristudioCpFold3dGivenOrder,
+  OristudioCpFoldedFigureEntry,
+} from '../../engine/oristudioCpTypes';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import { projectCpImport } from './projectCpImport';
@@ -142,5 +146,36 @@ describe('one linked Edit pattern', () => {
       return '{}';
     });
     expect(await projectCpImport(undefined, region)).toBeNull();
+  });
+});
+
+describe('the layer orders Edit’s 3D figures carry', () => {
+  // What a 3D Send to Edit gives Edit's figure, and the figure keeps: Fold's order, so a pattern
+  // with creases folded part way comes back as the state Fold sent, not as Edit's search finds it.
+  const order: OristudioCpFold3dGivenOrder = { faces: [[-100, 0], [100, 0]], orders: [[0, 1, 1]] };
+  const figures = [
+    { id: 'flat', folded3d: null },
+    { id: 'sent', folded3d: { given_order: JSON.stringify(order) } },
+  ] as unknown as OristudioCpFoldedFigureEntry[];
+
+  it('go with the whole pattern, with a region of it, and with an update of a saved step', async () => {
+    useWorkspaceStore.setState({ oristudioCpDocument: source(), oristudioCpFoldedFigures: figures,
+      oristudioCpActiveFoldedFigureId: 'flat' });
+    expect((await projectCpImport())?.source).toEqual({ format: 'fold', text: '{}', orders: [order] });
+
+    const { region } = regionSource();
+    useWorkspaceStore.setState({ oristudioCpFoldedFigures: figures });
+    const capture = await projectCpImport(undefined, region);
+    expect(capture?.source).toEqual({ format: 'fold', text: '{"region":true}', orders: [order] });
+
+    const op: FoldCpJumpOp = { kind: 'cp-jump', origin: 'project_cp', cpJson: '{}', orderJson: '[]', source: capture!.link };
+    useWorkspaceStore.setState({ foldSequences: [{ document: sequenceOf([step('collapse', null, op)]), readOnlyRaw: null }] });
+    expect((await projectCpImport('collapse'))?.source.orders).toEqual([order]);
+  });
+
+  it('are left out when no figure was given one', async () => {
+    useWorkspaceStore.setState({ oristudioCpDocument: source(),
+      oristudioCpFoldedFigures: [figures[0]!], oristudioCpActiveFoldedFigureId: null });
+    expect((await projectCpImport())?.source).toEqual({ format: 'fold', text: '{}' });
   });
 });

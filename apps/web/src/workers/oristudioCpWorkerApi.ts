@@ -29,6 +29,7 @@ import init, {
   folded_figure_duplicate,
   folded_figure_fold,
   folded_figure_fold_3d,
+  folded_figure_fold_3d_with_order,
   folded_figure_fold_selected,
   folded_figure_fold_another,
   folded_figure_fold_to_case,
@@ -74,6 +75,7 @@ import type {
   OristudioCpDocumentSummary,
   OristudioCpEstimationOrder,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dStepResult,
   OristudioCpFolded3dAuxLines,
   OristudioCpFoldedFigureBatchResult,
@@ -491,6 +493,32 @@ export const oristudioCpWorkerApi = {
           handle,
           selectedLineIds,
           startingFaceId,
+          model ?? null,
+          runId
+        ) as OristudioCpFold3dFoldResult
+    );
+  },
+  /**
+   * {@link fold3d} with the layer order the creases came with, drawn rather
+   * than searched for (a 3D Send to Edit from Fold). Same result; an order
+   * that does not fit the creases rejects with `fold_3d_given_order`, and one
+   * too large for the figure to keep with `fold_3d_given_order_too_large`.
+   */
+  async fold3dWithOrder(
+    handle: number,
+    selectedLineIds: number[],
+    startingFaceId: number,
+    order: OristudioCpFold3dGivenOrder,
+    model?: OristudioCpFoldedFigureModel,
+    runId = 0
+  ): Promise<OristudioCpFold3dFoldResult> {
+    return call(
+      () =>
+        folded_figure_fold_3d_with_order(
+          handle,
+          selectedLineIds,
+          startingFaceId,
+          order,
           model ?? null,
           runId
         ) as OristudioCpFold3dFoldResult

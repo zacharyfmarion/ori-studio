@@ -72,7 +72,6 @@ import type { FoldLayerPick } from './precrease/precreaseLayers';
 import {
   extentCommitLabel,
   extentControl,
-  extentKeyNote,
   extentLocateSteps,
   extentNotes,
   extentPreviewItems,
@@ -109,6 +108,13 @@ import {
   type FoldVertexWindowVerbs,
   type FoldVertexWindowView,
 } from './vertex/vertexToolWindow';
+import {
+  blockedEverywhere,
+  blockerWords,
+  foldAngleControl,
+  type FoldAngleControl,
+  type FoldAngleWindowView,
+} from './foldAngleWindow';
 import {
   foldRefusalNotice,
   neededFlaps,
@@ -163,6 +169,8 @@ export interface FoldPreview {
   searching?: boolean;
   /** A precrease of part of its line whose points along it are still to be clicked: nothing to commit yet. */
   incomplete?: boolean;
+  /** A valley's or mountain's fold angle and what its reach offers (`FoldAngleWindowView`). */
+  angle?: FoldAngleWindowView;
   /**
    * A precrease's rows pick layers, not flaps (`precrease/precreaseLayers`):
    * which the line crosses, and the rows chosen and creased with them, by row
@@ -170,6 +178,13 @@ export interface FoldPreview {
    * every other fold.
    */
   layers?: FoldPreviewLayers;
+  /**
+   * A precrease on a 3D state: its rows, chips and depth pick flaps, creased
+   * with every layer the fold carries, since only flat paper creases chosen
+   * layers alone (`precrease/precreaseLayers`'s `picksLayers`). The Layers
+   * section says so.
+   */
+  layersFlatOnly?: boolean;
 }
 
 /** A precrease's rows as its Layers section reads them (`FoldPreview.layers`). */
@@ -273,6 +288,10 @@ export interface FoldToolWindowVerbs
   stepPocket?: (delta: number) => void;
   /** How much of its line a precrease creases (`tools/precrease`). */
   setExtent?: (mode: FoldExtentMode) => void;
+  /** A valley's or mountain's fold angle, set by the row: dragged and let go, stepped, or typed. */
+  setFoldAngle?: (angle: number, input: 'slider' | 'typed') => void;
+  /** The row's value under a drag, for the folded pane's picture; null once it is let go. */
+  dragFoldAngle?: (angle: number | null) => void;
   /** How far and which way Rotate turns the model (`tools/rotate`). */
   setRotation?: (rotation: TurnRotation) => void;
   // The sequence tools'.
@@ -329,7 +348,8 @@ export interface FoldKindControl {
   label: string;
   /** Null while the tool in hand is no plain fold. */
   value: FoldKind | null;
-  options: readonly { value: FoldKind; label: string }[];
+  /** A kind that cannot fold what is located is disabled, with why (`reason`) said in its tooltip. */
+  options: readonly { value: FoldKind; label: string; disabled?: boolean; reason?: string }[];
   disabled: boolean;
   set: (kind: FoldKind) => void;
 }
@@ -357,6 +377,12 @@ export interface FoldLayersSection {
    * several; null otherwise.
    */
   joined: string | null;
+  /**
+   * A precrease's on a 3D state: why its picks crease whole flaps, not the
+   * layers picked alone, which only flat paper does (`FoldPreview.layersFlatOnly`);
+   * null otherwise.
+   */
+  flatOnly: string | null;
   chips: readonly FoldFlapChip[];
   disabled: boolean;
   toggle: (flap: number) => void;
@@ -382,7 +408,8 @@ export interface FoldWindowButton {
 export interface FoldStepChoice {
   label: string;
   value: string | null;
-  options: readonly { id: string; label: string }[];
+  /** `disabled` with its `description`, why: a step Repeat's range cannot take (`fold/repeat`). */
+  options: readonly { id: string; label: string; disabled?: boolean; description?: string }[];
   disabled: boolean;
   set: (id: string) => void;
 }
@@ -423,6 +450,8 @@ export interface FoldToolWindowModel {
   sink?: FoldSinkControls;
   /** How much of its line a precrease creases (`tools/precrease`); absent for every other tool. */
   extent?: FoldKindChoice<FoldExtentMode> | null;
+  /** A valley's or mountain's fold angle, in Extent's slot once the line is located; absent for every other tool and while locating. */
+  foldAngle?: FoldAngleControl | null;
   /** Rotate's amount, exact angle and direction (`tools/rotate`); absent for every other tool. */
   rotate?: FoldRotateControls;
   /** The step a sequence tool acts toward: Unfold to step's target, Repeat's first step (its last is Repeat's own, `repeat.end`). */
@@ -577,7 +606,8 @@ export function locateInstructions(
     heading: t('tools:fold.window.instructions', 'Instructions'),
     items,
     current: Math.min(Math.max(0, view.picks), items.length - 1),
-    notes: [...lineModeNotes(t, view.lineMode, host, view.freeLineSnap), ...(extent ? extentKeyNote(t, host) : [])],
+    // The key that steps through the extents is said under the Extent control (`extentControl`).
+    notes: lineModeNotes(t, view.lineMode, host, view.freeLineSnap),
   };
 }
 
@@ -606,7 +636,6 @@ function previewInstructions(
     notes: [
       // What a click along the line snaps to, while one is in hand.
       ...(extent && along && along.current !== null ? extentNotes(t, extent, host) : []),
-      ...(extent ? extentKeyNote(t, host) : []),
       ...(preview.acrossLayers
         ? [
             t(
@@ -617,6 +646,25 @@ function previewInstructions(
         : []),
       ...queuedNote(t, preview),
     ],
+  };
+}
+
+/**
+ * What a fold along a crease folded already asks first
+ * (`FoldAngleWindowView.hinge`): its angle, then the commit. Its side and
+ * layers are there to change, as along a line.
+ */
+function hingeInstructions(t: TFunction, kind: FoldKind, host: FoldToolHost, preview: FoldPreview): FoldToolInstructions {
+  return {
+    heading: t('tools:fold.window.instructions', 'Instructions'),
+    items: [
+      t('tools:fold.steps.setAngle', 'Set the fold angle.'),
+      host.coarse
+        ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', { action: foldToolLabel(t, kind) })
+        : t('tools:fold.steps.commit', 'Press Enter to fold.'),
+    ],
+    current: 0,
+    notes: queuedNote(t, preview),
   };
 }
 
@@ -690,6 +738,13 @@ export function layersSection(
     finding: picker ? null : t('tools:fold.window.finding', 'Finding the layers at the line…'),
     help,
     joined: picker && preview.layers ? joinedLayersNote(t, picker, preview.layers) : null,
+    flatOnly:
+      picker && preview.layersFlatOnly
+        ? t(
+            'tools:fold.window.precreaseLayersFlatOnly',
+            'Creasing only the layers you pick needs flat paper. On a 3D model, each pick creases its whole flap.'
+          )
+        : null,
     chips: section ? foldFlapChips(t, section, seed) : [],
     disabled,
     toggle: (flap) => verbs.toggleFlap(flap),
@@ -849,7 +904,7 @@ function toolWindow(
   // A precrease's extent: the control in both phases, so a pinch can be
   // chosen before its line is located, and its points along the line after.
   const extentView = kind === 'precrease' ? view.extent : undefined;
-  const extent = extentView ? extentControl(t, extentView, verbs.setExtent, readOnly, host.coarse) : null;
+  const extent = extentView ? extentControl(t, extentView, verbs.setExtent, readOnly, host) : null;
   const action = extentCommitLabel(t, extentView, title);
 
   if (!preview) {
@@ -869,18 +924,33 @@ function toolWindow(
     };
   }
 
+  const foldAngle = kind !== 'precrease' && preview.angle ? foldAngleControl(t, preview.angle, verbs, readOnly) : null;
+  // A fold blocked at every angle: its refusal names what is in the way.
+  const inTheWay = kind !== 'precrease' ? blockedEverywhere(preview.angle) : null;
+  // A fold along a crease of a 3D state: its side and layers are chosen as
+  // along a line's. One folded already, flat or standing, asks for its angle
+  // first, and has nothing for Precrease to make.
+  const hinge = kind !== 'precrease' ? preview.angle?.hinge : undefined;
+  const madeAlready = hinge?.made === true;
+  const made = t('tools:fold.window.creaseMade', 'The crease is made already');
   return {
     phase: 'preview',
     title,
-    meta: settingsMeta(t, extent ? 4 : 3),
-    instructions: previewInstructions(t, kind, host, preview, extentView, action),
+    meta: settingsMeta(t, extent || foldAngle ? 4 : 3),
+    instructions: madeAlready ? hingeInstructions(t, kind, host, preview) : previewInstructions(t, kind, host, preview, extentView, action),
     lineMode: null,
     kind: {
       label: t('tools:fold.window.kind', 'Fold'),
       value: kind,
-      options: FOLD_KINDS.map((value) => ({ value, label: foldToolLabel(t, value) })),
+      options: FOLD_KINDS.map((value) => ({
+        value,
+        label: foldToolLabel(t, value),
+        ...(madeAlready && value === 'precrease' ? { disabled: true, reason: made } : {}),
+      })),
       disabled: readOnly,
-      set: (next) => verbs.selectTool(next),
+      set: (next) => {
+        if (!(madeAlready && next === 'precrease')) verbs.selectTool(next);
+      },
     },
     movingSide: {
       label: t('tools:fold.window.movingSide', 'Moving side'),
@@ -902,12 +972,14 @@ function toolWindow(
             ...sectionFlapNames(preview.section),
             ...(extentView ? { extent: { mode: extentView.mode, allLayers: preview.seed === 'all' } } : {}),
             ...(preview.movingPoint ? { movingPoint: true } : {}),
+            ...(inTheWay ? { inTheWay: blockerWords(t, inTheWay) } : {}),
           },
           verbs
         )
       : null,
     divide: null,
     ...(extent ? { extent } : {}),
+    ...(foldAngle ? { foldAngle } : {}),
     footer: {
       cancel: {
         label: t('tools:fold.window.cancel', 'Cancel'),
@@ -918,7 +990,7 @@ function toolWindow(
       commit: {
         label: action,
         shortcut: 'fold.commit',
-        disabled: readOnly || preview.landing || preview.refused !== null || preview.incomplete === true,
+        disabled: readOnly || preview.landing || preview.refused !== null || preview.incomplete === true || hinge?.unchanged === true,
         run: verbs.commit,
       },
     },

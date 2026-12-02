@@ -22,6 +22,7 @@ import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngin
 import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
+import { withFlatScenes, type FlatScenes } from '../engine/foldFlatScenes.fixtures';
 import { foldStateFrame, sheetToScene } from '../sequence/foldStateFrame';
 import { createNativeProjectFile, serializeNativeProjectFile } from '../../lib/nativeProjectFile';
 import {
@@ -51,13 +52,13 @@ const available = existsSync(WASM);
 const STAMP = { appVersion: '0.10.0', now: new Date('2026-11-27T00:00:00.000Z') };
 
 type Point = readonly [number, number];
-type Engine = { calls: FoldEngineCalls; compound: FoldEngineCompoundCalls; io: FoldEngineIoCalls };
+type Engine = { calls: FlatScenes<FoldEngineCalls>; compound: FoldEngineCompoundCalls; io: FoldEngineIoCalls };
 
 async function engine(): Promise<Engine> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const raw = new wasm.FoldEngine();
-  return { calls: createFoldEngineCalls(raw), compound: createFoldEngineCompoundCalls(raw), io: createFoldEngineIoCalls(raw) };
+  return { calls: withFlatScenes(createFoldEngineCalls(raw)), compound: createFoldEngineCompoundCalls(raw), io: createFoldEngineIoCalls(raw) };
 }
 
 function landed<T>(outcome: FoldEngineOutcome<T>, what: string): T {
@@ -401,6 +402,44 @@ const FIXTURES_BUILT: readonly Fixture[] = [
       seq.add('Mountain fold the fish base in half along the diagonal, the half below it going behind.', plain('mountain', [0, 0], [1, 1], [0.9, 0.3]));
       const r = reverse(seq, 'outside-reverse', [0.21, 0.23], [0.16, 0.36], [0.025, 0.03]);
       seq.add('Outside reverse fold the bottom left point at the even opening.', r.op, { choices: r.choices });
+    },
+  },
+  {
+    folder: 'fold-examples',
+    slug: 'raise-flap-3d',
+    title: 'In 3D: the right half raised to 90°, a corner raised beside it, and two ways back to flat',
+    build(seq) {
+      // The book fold's right half, standing: the pane turns 3D.
+      const half = seq.add('Valley fold the right half up along x = 0.5, to stand at 90°.', {
+        ...plain('valley', [0.5, 0], [0.5, 1], [0.75, 0.5]),
+        angle: 90,
+        on: [0.75, 0.5],
+      });
+      // The book's crease set again, turning the flap at `on` (a fold that stands).
+      const crease = (on: SheetPoint, extra: Partial<FoldPlainOp> = {}): FoldPlainOp => ({
+        kind: 'valley',
+        line: { via: 'crease', at: [0.5, 0.5] },
+        moving: on,
+        seed: ALL,
+        landing: { kind: 'outer' },
+        angle: 180,
+        on,
+        ...extra,
+      });
+      // Back to flat with the paper that stayed off the table: re-based (D5).
+      seq.add(
+        'Fold the left half up flat against the standing right half: the model lies flat where the right half stood.',
+        crease([0.25, 0.5], { up: 'front' }),
+        { parent: half }
+      );
+      // Back to flat on the table: the book folded.
+      seq.add('Fold the standing right half down flat onto the left half: the book, folded.', crease([0.75, 0.5]), { parent: half });
+      // Last, so the file opens on it: a second fold standing, on the half that lies on the table.
+      seq.add(
+        'Valley fold the bottom left corner up along the line from (0, 0.25) to (0.25, 0), to stand at 90°.',
+        { ...plain('valley', [0, 0.25], [0.25, 0], [0.05, 0.05]), angle: 90, on: [0.05, 0.05] },
+        { parent: half }
+      );
     },
   },
   {

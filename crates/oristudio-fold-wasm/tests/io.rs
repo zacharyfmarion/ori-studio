@@ -78,6 +78,8 @@ fn round_trip(state: &State) -> State {
         origin: CpOrigin::Fold,
         turn_deg: 0.0,
         held_at: None,
+        up: None,
+        spatial: false,
     };
     land(state, &jump).unwrap_or_else(|e| panic!("{}: {e}", e.code()))
 }
@@ -405,9 +407,11 @@ fn an_import_reads_the_same_pattern_from_cp_and_fold_with_its_letters_and_sides(
         assert_eq!((opened.count.orders, opened.count.exact), (1, true));
         assert_eq!((opened.summary.faces, opened.summary.valleys), (3, 2));
 
-        let state = cp_bridge.state(cp.state).unwrap_or_else(|e| panic!("{e}"));
+        let state = cp_bridge
+            .flat_state(cp.state)
+            .unwrap_or_else(|e| panic!("{e}"));
         let from_fold = fold_bridge
-            .state(fold.state)
+            .flat_state(fold.state)
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(keys(state), keys(from_fold), "{start:?}");
         assert_eq!(state.view().flipped, start == StartSide::Back);
@@ -493,7 +497,9 @@ fn every_sample_imports_to_its_one_order() {
             json!({ "kind": "square" }),
             "{name}"
         );
-        let state = bridge.state(landed.state).unwrap_or_else(|e| panic!("{e}"));
+        let state = bridge
+            .flat_state(landed.state)
+            .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(state.faces().len(), 8, "{name}");
         let flats = state
             .creases()
@@ -516,7 +522,7 @@ fn an_import_summarises_as_its_pattern_without_its_parent() {
             Ok(Outcome::Ok(summarised)) => json_of(&summarised),
             other => panic!("{name}: {other:?}"),
         };
-        let held = bridge.state(state).unwrap_or_else(|e| panic!("{e}"));
+        let held = bridge.flat_state(state).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(
             summarised["summary"],
             json!({
@@ -557,6 +563,7 @@ fn an_import_summarises_as_its_pattern_without_its_parent() {
         kite_fold().as_bytes(),
         Target::After {
             state: flat,
+            up: None,
             held: None,
         },
         &Limits::default(),
@@ -612,7 +619,7 @@ fn refusal(outcome: Outcome<u32>) -> Value {
 }
 
 fn held_keys(bridge: &Bridge, state: u32) -> BTreeSet<String> {
-    keys(bridge.state(state).unwrap_or_else(|e| panic!("{e}")))
+    keys(bridge.flat_state(state).unwrap_or_else(|e| panic!("{e}")))
 }
 
 /// The book fold, then the half folded again: four layers.
@@ -665,12 +672,18 @@ fn assert_offers_itself(
     imports: &mut Imports,
     state: u32,
 ) -> (u32, Vec<usize>) {
-    let text = send_to_edit(bridge, state, None).unwrap_or_default();
+    let text = send_to_edit(bridge, state, None)
+        .map(|sent| sent.text)
+        .unwrap_or_default();
     let opened = match imports.open(
         bridge,
         CpFile::of(CpFormat::Fold),
         text.as_bytes(),
-        Target::After { state, held: None },
+        Target::After {
+            state,
+            up: None,
+            held: None,
+        },
         &Limits::default(),
     ) {
         Ok(Outcome::Ok(opened)) => opened,
@@ -715,7 +728,9 @@ fn opening_after_a_state_offers_its_order_and_a_pick_lands_it() {
     let mut bridge = Bridge::new();
     let mut imports = Imports::new();
     let state = four_layers(&mut bridge);
-    let text = send_to_edit(&bridge, state, Some("Four layers")).unwrap_or_default();
+    let sent = send_to_edit(&bridge, state, Some("Four layers")).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(sent.folded, None, "a flat state sends its pattern alone");
+    let text = sent.text;
     assert!(text.contains("\"Four layers\""), "the title: {text}");
     // The four layers' letters decide their order.
     let (import, sizes) = assert_offers_itself(&mut bridge, &mut imports, state);
@@ -751,6 +766,7 @@ fn opening_after_a_state_offers_its_order_and_a_pick_lands_it() {
         text.as_bytes(),
         Target::After {
             state: 999,
+            up: None,
             held: None,
         },
         &Limits::default(),
@@ -860,6 +876,7 @@ fn an_empty_sequence_adopts_a_polygon_and_a_polygon_sequence_takes_it_turned() {
         fold.as_bytes(),
         Target::After {
             state: hexagon,
+            up: None,
             held: None,
         },
         &Limits::default(),
@@ -874,7 +891,9 @@ fn an_empty_sequence_adopts_a_polygon_and_a_polygon_sequence_takes_it_turned() {
         Ok(Outcome::Ok(landed)) => landed,
         other => panic!("{other:?}"),
     };
-    let state = bridge.state(landed.state).unwrap_or_else(|e| panic!("{e}"));
+    let state = bridge
+        .flat_state(landed.state)
+        .unwrap_or_else(|e| panic!("{e}"));
     let valley: Vec<[Point; 2]> = state
         .creases()
         .iter()
@@ -909,6 +928,7 @@ fn imports_that_cannot_land_are_refusals_with_import_codes() {
     let flat = square(&mut bridge);
     let after = Target::After {
         state: flat,
+        up: None,
         held: None,
     };
     let limits = Limits::default();
@@ -970,6 +990,7 @@ fn imports_that_cannot_land_are_refusals_with_import_codes() {
         rectangle,
         Target::After {
             state: hexagon,
+            up: None,
             held: None,
         },
         &limits,
@@ -984,6 +1005,7 @@ fn imports_that_cannot_land_are_refusals_with_import_codes() {
         ell,
         Target::After {
             state: hexagon,
+            up: None,
             held: None,
         },
         &limits,
@@ -1025,6 +1047,7 @@ fn a_stored_import_whose_witnesses_no_longer_resolve_is_broken() {
         plus_unknown().as_bytes(),
         Target::After {
             state: flat,
+            up: None,
             held: None,
         },
         &Limits::default(),
@@ -1162,6 +1185,7 @@ fn edits_folded_figure_imports_as_the_state_it_was_folded_from() {
                 edit_figure(&state, pass).unwrap_or_else(|| panic!("{name}: Edit finds no figure"));
             let target = Target::After {
                 state: parent,
+                up: None,
                 held: None,
             };
             let landed = match import_figure(&mut bridge, &scene, target, &Limits::default()) {
@@ -1209,7 +1233,7 @@ fn a_path_exports_as_one_fold_file_with_a_frame_per_state() {
     let root = load(CpFormat::Fold, exported.text.as_bytes()).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
         root.line_segments.len(),
-        fold_cp_to_model(bridge.state(state).unwrap_or_else(|e| panic!("{e}")))
+        fold_cp_to_model(bridge.flat_state(state).unwrap_or_else(|e| panic!("{e}")))
             .line_segments
             .len()
     );
@@ -1325,17 +1349,11 @@ fn crossing(s: &LineSegment, t: &LineSegment) -> Option<(f64, f64)> {
     (within(u) && within(v)).then_some((u, v))
 }
 
-/// Send to Edit of a state whose crease marks cross a crease and each other:
-/// once Edit has read the file and merged it into a blank document (the
-/// kernel's FOLD reader, then its import (add)), every auxiliary line is
-/// divided wherever it meets another line, and no two lines cross inside
-/// both. A crease an auxiliary line crosses keeps its own vertices, as in
-/// Oriedita.
-#[test]
-fn send_to_edit_divides_crease_marks_where_they_cross() {
-    use oristudio_cp::geometry::LineColor;
-    use oristudio_cp::model::CreasePatternModel;
-    use oristudio_cp::operations::arrangement::import_add;
+/// The square folded in half along x = 0.5 with three crease marks: y = 0.25
+/// across the whole sheet, crossing the valley and the next mark; x = 0.25
+/// from edge to edge, crossing both horizontal marks; and y = 0.75 from
+/// x = 0.1 to 0.4, dangling, across the vertical mark.
+fn state_with_crossing_marks() -> State {
     use oristudio_fold::{CreasePatternInput, ImportKind, ImportSegment, ImportSpace};
 
     let line = |from: Point, to: Point, kind| ImportSegment { from, to, kind };
@@ -1368,21 +1386,28 @@ fn send_to_edit_divides_crease_marks_where_they_cross() {
         .unwrap_or_default();
     let state = pattern.state(order).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(state.crease_marks().len(), 3);
+    state
+}
 
-    let text = send_to_edit_text(&state, None).unwrap_or_else(|e| panic!("{e}"));
+/// Send to Edit's FOLD text as Edit holds it once read and merged into a
+/// blank document: the kernel's FOLD reader, then its import (add).
+fn in_edit(text: &str) -> Vec<LineSegment> {
+    use oristudio_cp::model::CreasePatternModel;
+    use oristudio_cp::operations::arrangement::import_add;
+
     let imported = load(CpFormat::Fold, text.as_bytes()).unwrap_or_else(|e| panic!("{e}"));
     let mut edit = CreasePatternModel::default();
     import_add(&mut edit, &imported);
-    let lines = &edit.line_segments;
+    edit.line_segments
+}
 
-    let aux = |s: &LineSegment| s.color == LineColor::Cyan3;
-    let creases = lines.iter().filter(|s| !aux(s)).count();
-    // The four border edges and the valley, each still one line.
-    assert_eq!(creases, state.creases().len());
-    // y = 0.25 cut at x = 0.25 and 0.5; x = 0.25 cut at y = 0.25 and 0.75;
-    // y = 0.75 cut at x = 0.25.
-    assert_eq!(lines.iter().filter(|s| aux(s)).count(), 3 + 3 + 2);
+fn auxiliary(s: &LineSegment) -> bool {
+    s.color == oristudio_cp::geometry::LineColor::Cyan3
+}
 
+/// No two of `lines` cross inside both, and no auxiliary line runs on
+/// through a point where another line meets it.
+fn assert_divided(lines: &[LineSegment]) {
     let interior = |f: f64| f > 1e-9 && f < 1.0 - 1e-9;
     for (i, s) in lines.iter().enumerate() {
         for t in &lines[i + 1..] {
@@ -1394,9 +1419,115 @@ fn send_to_edit_divides_crease_marks_where_they_cross() {
                 "{s:?} and {t:?} cross with no vertex"
             );
             assert!(
-                !(interior(u) && aux(s) || interior(v) && aux(t)),
+                !(interior(u) && auxiliary(s) || interior(v) && auxiliary(t)),
                 "an auxiliary line runs through a vertex: {s:?} / {t:?}"
             );
         }
     }
+}
+
+/// Send to Edit of a state whose crease marks cross a crease and each other:
+/// once Edit has read the file and merged it into a blank document (the
+/// kernel's FOLD reader, then its import (add)), every auxiliary line is
+/// divided wherever it meets another line, and no two lines cross inside
+/// both. A crease an auxiliary line crosses keeps its own vertices, as in
+/// Oriedita.
+#[test]
+fn send_to_edit_divides_crease_marks_where_they_cross() {
+    let state = state_with_crossing_marks();
+    let text = send_to_edit_text(&state, None).unwrap_or_else(|e| panic!("{e}"));
+    let lines = in_edit(&text);
+
+    let creases = lines.iter().filter(|s| !auxiliary(s)).count();
+    // The four border edges and the valley, each still one line.
+    assert_eq!(creases, state.creases().len());
+    // y = 0.25 cut at x = 0.25 and 0.5; x = 0.25 cut at y = 0.25 and 0.75;
+    // y = 0.75 cut at x = 0.25.
+    assert_eq!(lines.iter().filter(|s| auxiliary(s)).count(), 3 + 3 + 2);
+    assert_divided(&lines);
+}
+
+/// Send to Edit of a 3D state divides its crease marks exactly as a flat
+/// send does (`spatial_cp_to_edit_model`): the state above, raised to 90°
+/// about y = 0.5 through both layers, so the vertical mark also crosses the
+/// raise's creases. Read and merged as Edit does, no two lines cross inside
+/// both; every crease is still one line, the raise's two at 90°; and the
+/// auxiliary lines are cut where the flat send of the same fold made flat
+/// (a full turn, which lands the flat kernel's state) cuts them.
+#[test]
+fn a_3d_send_divides_crease_marks_as_a_flat_send_does() {
+    use oristudio_fold::{
+        Direction, FoldParent, Normalised, Side, SpatialFold, Turn, spatial_cp_to_model,
+    };
+    use oristudio_fold_wasm::io::send_spatial_to_edit;
+    use oristudio_geometry::Line;
+
+    let book = state_with_crossing_marks();
+    let across = Line::new([0.0, 1.0], 0.5).unwrap_or_else(|| unreachable!());
+    let side = Side::of_point(&across, [0.25, 0.75]).unwrap_or_else(|| unreachable!());
+    let op = PlainFold::new(across, side, Direction::Valley);
+    let fold_by = |degrees: f64| {
+        let turn = Turn::from_degrees(degrees).unwrap_or_else(|| panic!("{degrees}° is no turn"));
+        let raise = SpatialFold::from_plain(&book, &op, turn).unwrap_or_else(|| panic!("a 3D op"));
+        FoldParent::Flat(&book)
+            .fold(&raise)
+            .unwrap_or_else(|refused| panic!("{degrees}°: refused as {}", refused.code()))
+            .state
+    };
+    let Normalised::Spatial(raised) = fold_by(90.0) else {
+        panic!("the raise landed flat");
+    };
+    let Normalised::Flat { state: flat, .. } = fold_by(180.0) else {
+        panic!("a full turn lands flat");
+    };
+    let parts = raised.parts();
+    assert_eq!(parts.open.len(), 2, "y = 0.5 through both layers");
+
+    // The model sent: the creases as `spatial_cp_to_model` spells them, in
+    // id order, then the marks divided.
+    let whole = spatial_cp_to_model(parts);
+    assert!(
+        whole.line_segments[parts.creases.len()..]
+            .iter()
+            .all(auxiliary),
+        "the marks go over as auxiliary lines"
+    );
+    let sent = send_spatial_to_edit(&raised, None).unwrap_or_else(|e| panic!("{e}"));
+    assert!(sent.folded.is_some(), "the 3D send carries its order");
+    let lines = in_edit(&sent.text);
+    assert_divided(&lines);
+
+    let creases: Vec<&LineSegment> = lines.iter().filter(|s| !auxiliary(s)).collect();
+    assert_eq!(creases.len(), parts.creases.len(), "every crease one line");
+    let open: Vec<f64> = creases
+        .iter()
+        .filter_map(|s| s.fold_magnitude.map(|m| m.degrees()))
+        .collect();
+    assert_eq!(open.len(), 2, "{open:?}");
+    assert!(open.iter().all(|m| (m - 90.0).abs() < 1e-6), "{open:?}");
+
+    // The marks are cut as the flat send of the same fold made flat cuts
+    // them: the same pieces, end for end, in Edit's model units.
+    let pieces = |lines: &[LineSegment]| -> Vec<[i64; 4]> {
+        let at = |c: f64| (c * 1e6).round() as i64;
+        let mut pieces: Vec<[i64; 4]> = lines
+            .iter()
+            .filter(|s| auxiliary(s))
+            .map(|s| {
+                let (a, b) = ([at(s.a.x), at(s.a.y)], [at(s.b.x), at(s.b.y)]);
+                let [a, b] = if a <= b { [a, b] } else { [b, a] };
+                [a[0], a[1], b[0], b[1]]
+            })
+            .collect();
+        pieces.sort_unstable();
+        pieces
+    };
+    let flat_text = send_to_edit_text(&flat, None).unwrap_or_else(|e| panic!("{e}"));
+    let flat_lines = in_edit(&flat_text);
+    assert_divided(&flat_lines);
+    let ours = pieces(&lines);
+    // y = 0.25 cut at x = 0.25 and 0.5; x = 0.25 cut at y = 0.25, 0.5 (the
+    // raise's crease) and 0.75; y = 0.75 cut at x = 0.25.
+    assert_eq!(ours.len(), 3 + 4 + 2, "{ours:?}");
+    assert_eq!(ours, pieces(&flat_lines));
 }

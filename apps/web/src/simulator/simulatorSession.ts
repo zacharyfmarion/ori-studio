@@ -11,7 +11,8 @@ import {
   FOLDED_3D_REQUIRED_DEPTH_BITS,
   FoldedMeshSource,
   type Folded3dMeshPayload,
-} from './foldedMeshSource';
+} from '../paper3d/foldedMeshSource';
+import type { SpatialFaceFills } from '../paper3d/spatialFaceFills';
 import {
   createFramingFollow,
   followFraming,
@@ -427,6 +428,11 @@ interface SessionView {
    * what a pick has to project through to answer for the picture on screen.
    */
   drawn?: CameraUniforms;
+  /**
+   * A folded figure's principal point, in the {@link width} × {@link height}
+   * request's pixels (`Folded3dMeshCamera`). Absent for every solver session.
+   */
+  principal?: readonly [number, number];
 }
 
 const DEFAULT_RENDER_SETTINGS: RenderSettings = {
@@ -673,9 +679,26 @@ export interface Folded3dMeshInfo {
   shallowDepthBuffer: boolean;
 }
 
+/**
+ * A folded figure's camera request: the orbit and frame every window sends,
+ * and where the eye's axis meets that frame (`CameraUniforms.principal`), for
+ * a pane that pans the picture without moving the eye. In the request's own
+ * device pixels; a frame drawn smaller than asked scales it with the frame.
+ */
+export interface Folded3dMeshCamera extends SimulatorCamera {
+  principal?: readonly [number, number];
+}
+
 /** One drawn frame. `null` from a call means the token is no longer known. */
 export interface Folded3dMeshFrame {
   bitmap: ImageBitmap | null;
+  /**
+   * The camera this frame was drawn with, in the pixels it was drawn in — the
+   * one a pick or an overlay on this picture has to project through. Its size
+   * is the bitmap's, which can be smaller than the request when the shared
+   * buffer cannot hold it (`fitRenderWithin`).
+   */
+  camera: CameraUniforms;
 }
 
 /**
@@ -2042,11 +2065,17 @@ const api = {
     };
   },
 
-  /** Move a folded figure's camera and redraw it. Null once its mesh is gone. */
+  /**
+   * Move a folded figure's camera and redraw it. Null once its mesh is gone.
+   *
+   * `fills` changes the faces it tints (`FoldedMeshSource.setFaceFills`):
+   * absent keeps the ones it has, null clears them.
+   */
   async setFolded3dMeshCamera(
     token: Folded3dMeshToken,
-    camera: SimulatorCamera,
-    settings?: RenderSettings
+    camera: Folded3dMeshCamera,
+    settings?: RenderSettings,
+    fills?: SpatialFaceFills | null
   ): Promise<Folded3dMeshFrame | null> {
     const mesh = meshFor(token);
     if (!mesh) return null;
@@ -2054,23 +2083,25 @@ const api = {
     mesh.view.view = camera.view;
     mesh.view.width = camera.width;
     mesh.view.height = camera.height;
+    mesh.view.principal = camera.principal;
     // Apply a coalesced camera/style update in one render, not two competing
     // bitmap requests. Existing camera-only callers retain the stored style.
     if (settings) mesh.view.settings = settings;
-    const bitmap = await renderGpu(mesh.source, mesh.view);
-    return bitmap ? transfer({ bitmap }, [bitmap]) : { bitmap: null };
+    if (fills !== undefined) mesh.source.setFaceFills(fills);
+    return drawFolded3dMesh(mesh);
   },
 
-  /** Change a folded figure's colours or style and redraw it. */
+  /** Change a folded figure's colours or style, and `fills` as above, and redraw it. */
   async setFolded3dMeshRenderSettings(
     token: Folded3dMeshToken,
-    settings: RenderSettings
+    settings: RenderSettings,
+    fills?: SpatialFaceFills | null
   ): Promise<Folded3dMeshFrame | null> {
     const mesh = meshFor(token);
     if (!mesh) return null;
     mesh.view.settings = settings;
-    const bitmap = await renderGpu(mesh.source, mesh.view);
-    return bitmap ? transfer({ bitmap }, [bitmap]) : { bitmap: null };
+    if (fills !== undefined) mesh.source.setFaceFills(fills);
+    return drawFolded3dMesh(mesh);
   },
 
   /** Drop one mesh, when its window unmounts or its figure is deleted. */
@@ -2443,6 +2474,47 @@ async function renderGpu(
   source: MeshRenderSource,
   state: SessionView
 ): Promise<ImageBitmap | null> {
+  return (await renderGpuFrame(source, state)).bitmap;
+}
+
+/**
+ * The camera a frame of `state` is drawn with in a `width` × `height` render:
+ * the view's own, with a folded figure's principal point scaled from the
+ * request's pixels to the render's, per axis, as the bitmap is stretched back
+ * to the window's box. Pure, so the scaling is testable without a GL context.
+ */
+export function drawnCamera(
+  state: Pick<SessionView, 'view' | 'center' | 'radius' | 'width' | 'height' | 'principal'>,
+  width: number,
+  height: number
+): CameraUniforms {
+  const principal = state.principal;
+  // A degenerate request draws 1 px (`fitRenderWithin`); its shift is moot.
+  const along = (offset: number, drawn: number, requested: number) =>
+    requested > 0 ? (offset * drawn) / requested : 0;
+  return principal
+    ? cameraUniforms(state.view, state.center, state.radius, width, height, [
+        along(principal[0], width, state.width),
+        along(principal[1], height, state.height),
+      ])
+    : cameraUniforms(state.view, state.center, state.radius, width, height);
+}
+
+/** A folded figure's frame and the camera it was drawn with, ready to transfer. */
+async function drawFolded3dMesh(mesh: MeshSession): Promise<Folded3dMeshFrame> {
+  const frame = await renderGpuFrame(mesh.source, mesh.view);
+  return frame.bitmap ? transfer(frame, [frame.bitmap]) : frame;
+}
+
+/**
+ * Draw one frame and snapshot it, with the camera it was drawn with — read
+ * here rather than off `state.drawn` afterwards, which a frame requested while
+ * this one awaited its snapshot would already have replaced.
+ */
+async function renderGpuFrame(
+  source: MeshRenderSource,
+  state: SessionView
+): Promise<{ bitmap: ImageBitmap | null; camera: CameraUniforms }> {
   // Timed as a whole. It used to start after the resize, which is exactly the
   // work that turned out to dominate — the instrumentation meant to catch this
   // could not see it.
@@ -2462,7 +2534,7 @@ async function renderGpu(
   // reads nothing back and shows an empty window with no error anywhere.
   const buffer = source.drawingBufferSize;
   const { width, height } = fitRenderWithin(state, buffer);
-  const camera = cameraUniforms(state.view, state.center, state.radius, width, height);
+  const camera = drawnCamera(state, width, height);
   // Interactive frames carry the pinned highlight; an export never comes
   // through here, so it never does.
   source.render(camera, state.settings, null, { highlight: true });
@@ -2497,7 +2569,7 @@ async function renderGpu(
     : { width: 0, height: 0 };
   perf.lastBuffer = buffer;
   perf.lastCrop = { width, height };
-  return bitmap;
+  return { bitmap, camera };
 }
 
 /**

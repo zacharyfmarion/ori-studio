@@ -77,12 +77,13 @@ pub mod kernel;
 pub mod reorder;
 pub mod wire;
 
-pub use export::{export_fold, send_to_edit, send_to_edit_text};
+pub use export::{export_fold, send_spatial_to_edit, send_to_edit, send_to_edit_text};
 pub use figure::{EditFigure, import_figure, read_figure};
-pub use imports::{Imports, starting_sheet};
+pub use imports::{Imports, SEARCH_3D_BUDGET_MS, starting_sheet};
 pub use jump::land;
 pub use wire::{
-    AdjustOrder, AdoptedPaper, Collapse, ComponentCount, CpFile, CpFormat, CpJump, CpOrigin,
-    Exported, FigureGap, HeldMove, IoCallError, IoRefusal, JumpOp, Landed, LayerHold, LayerOpening,
-    Limits, Opened, ReorderOp, Reordered, SheetFound, StoredField, Target,
+    AdjustOrder, AdoptedPaper, CarriedOrders, Collapse, ComponentCount, CpFile, CpFormat, CpJump,
+    CpOrigin, Exported, FigureGap, HeldMove, IoCallError, IoRefusal, JumpOp, Landed, LayerHold,
+    LayerOpening, Limits, Opened, OpenedSpatial, ReorderOp, Reordered, SentFolded, SentToEdit,
+    SheetFound, StoredField, Target,
 };

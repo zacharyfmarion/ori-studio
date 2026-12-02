@@ -1,21 +1,21 @@
 import React, { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ensureSpatialSpread } from '../../../apps/web/src/cp-workspace/folded/folded3dSpread';
-import { folded3dSceneCamera } from '../../../apps/web/src/cp-workspace/folded/folded3dScene';
+import { folded3dSceneCamera } from '../../../apps/web/src/paper3d/folded3dScene';
 import {
   folded3dMeshPayload,
   folded3dWindowRenderSettings,
-} from '../../../apps/web/src/cp-workspace/folded/folded3dWindow';
-import { FoldedMeshSource } from '../../../apps/web/src/simulator/foldedMeshSource';
-import { useFolded3dMeshRuntime } from '../../../apps/web/src/cp-workspace/folded/useFolded3dMeshRuntime';
+} from '../../../apps/web/src/paper3d/folded3dWindow';
+import { FoldedMeshSource } from '../../../apps/web/src/paper3d/foldedMeshSource';
+import { useFolded3dMeshRuntime } from '../../../apps/web/src/paper3d/useFolded3dMeshRuntime';
 import { peekSimulatorClient } from '../../../apps/web/src/store/workspaceStore/simulatorRuntime';
 import {
   surfacePaperStyle,
   PAPER_STYLE_POLICIES,
 } from '../../../apps/web/src/lib/paper/paperStyleResolve';
 import { DEFAULT_PAPER_STYLE } from '../../../apps/web/src/lib/paper/paperStyle';
-import { DEFAULT_FOLDED_3D_CAMERA } from '../../../apps/web/src/cp-workspace/folded/folded3dCamera';
-import type { Folded3dMesh } from '../../../apps/web/src/cp-workspace/folded/folded3dMesh';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../../apps/web/src/paper3d/folded3dCamera';
+import type { Folded3dMesh } from '../../../apps/web/src/paper3d/folded3dMesh';
 
 const params = new URLSearchParams(location.search);
 const name = params.get('model') ?? 'penguin';

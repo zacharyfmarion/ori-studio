@@ -771,6 +771,22 @@ mod tests {
         assert!(!determinate);
     }
 
+    /// An order given rather than searched for stacks a cell as a search's
+    /// would, and a pair it leaves out still reads as a hole.
+    #[test]
+    fn a_given_order_stacks_as_a_searched_one() {
+        let relation = |upper_face, lower_face| HierarchyRelation {
+            upper_face,
+            lower_face,
+        };
+        let given = Fold3dOrdering::given(vec![relation(5, 3), relation(5, 9), relation(3, 9)]);
+        assert_eq!(given, ordering_with(vec![(5, 3), (5, 9), (3, 9)]));
+        let above = relation_map(Some(&given));
+        assert_eq!(stack_of(&[3, 5, 9], &above), (vec![5, 3, 9], true));
+        let partial = Fold3dOrdering::given(vec![relation(5, 3)]);
+        assert!(!stack_of(&[3, 5, 9], &relation_map(Some(&partial))).1);
+    }
+
     /// No ordering at all still draws, with every multi-face cell annotated.
     #[test]
     fn no_ordering_leaves_a_single_face_cell_determined() {

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TFunction } from 'i18next';
 import type {
   OristudioCpDocumentState,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFoldedFigureEntry,
   OristudioCpFoldedFigureSnapshot,
   OristudioCpFoldedPaperScene,
@@ -122,6 +123,11 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
         return { status: 'folded', handle, snapshot: snapshot({ shown_order: 'given', model }) };
       }
     ),
+    // The 3D fold in the order Fold sent, stood in by a failure: the fold
+    // stops at the door, which is all a test of the face it names needs.
+    fold3dWithOrderOristudioCpDocument: logged('fold3dWithOrder', (..._args: unknown[]) =>
+      Promise.reject({ code: 'fold_3d_failed', message: 'stood in' })
+    ),
     setOristudioCpFoldedFigureModel: logged('setModel', async (_handle: number, model: OristudioCpFoldedFigureSnapshot['model']) => ({
       ...snapshot(),
       model,
@@ -160,10 +166,12 @@ import { foldedFigureGesture } from '../../cp-workspace/folded/foldedFigureGestu
 import { cpLinesByIds, foldedSourceBounds } from '../../cp-workspace/folded/foldedFigureStaleness';
 import {
   foldCreases,
+  foldCreasesWithGivenOrder,
   holdFoldedFigureFaceAsEntry,
   refoldFoldedFigure,
   releaseFoldedFigureFaceAsEntry,
 } from '../../cp-workspace/folded/foldedFigureVerbs';
+import { FOLD_MAGNITUDE_UNITS_PER_DEGREE } from '../../lib/foldAngle';
 import { markFoldPress } from '../../cp-workspace/folded/foldPress';
 import { resetFoldedFiguresAtRestForTests } from '../../cp-workspace/folded/foldedFiguresAtRest';
 import { endOpenCanvasSessions } from '../../cp-workspace/canvasObjects/canvasSessions';
@@ -402,6 +410,24 @@ describe('a new fold', () => {
     expect(named('startingFaceAt')).toEqual([[ALL, spot]]);
     const made = state().oristudioCpFoldedFigures.at(-1)!;
     expect(made).toMatchObject({ startingFaceId: 2, heldAt: spot });
+  });
+
+  it('holds the same for a 3D fold in the order Fold sent (a Send to Edit), which names no face', async () => {
+    // The X's mountain at 90°: the creases fold in 3D, through the given order's door.
+    const lines = LINES.map((segment, index) =>
+      index === 4 ? { ...segment, fold_magnitude: 90 * FOLD_MAGNITUDE_UNITS_PER_DEGREE } : segment
+    );
+    const flat = cpState();
+    useWorkspaceStore.setState({
+      oristudioCpDocument: {
+        ...flat,
+        document: { ...flat.document, crease_pattern: { ...flat.document.crease_pattern, line_segments: lines } },
+      },
+    });
+    const order: OristudioCpFold3dGivenOrder = { faces: [[1, 0.5], [3, 0.5]], orders: [[0, 1, 1]] };
+    await foldCreasesWithGivenOrder(ALL, order, t);
+    expect(named('startingFaceAt')).toEqual([[ALL, null]]);
+    expect(named('fold3dWithOrder')[0]!.slice(0, 3)).toEqual([ALL, 3, order]);
   });
 });
 

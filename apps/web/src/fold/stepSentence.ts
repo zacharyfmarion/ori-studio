@@ -11,6 +11,11 @@
  * shared vocabulary: the sheet's own edges, corners and diagonals by
  * description, anything else by its letter.
  *
+ * A fold short of flat is said the same way: its sentence and "Stop at 90°.",
+ * or its partial variant where its sentence says where paper lands; a fold
+ * that stands, set to another angle, has words of its own
+ * (`stepSentenceAngle`).
+ *
  * A precrease of part of its line is its precrease's sentence followed by a
  * second whole sentence saying how much of it is creased ("Crease only a
  * short pinch at point R."): one key that takes the first sentence whole, so
@@ -45,6 +50,7 @@ import {
 import type { TurnKind } from '../lib/steps/turn';
 import { turnName } from '../lib/steps/turnWords';
 import type { FoldVertexOpKind } from './document/foldSequenceDocument';
+import { partialFoldSentence, partialSentenceFamily, standingFoldSentence, stopAtSentence } from './stepSentenceAngle';
 import { vertexSentence } from './stepSentenceVertex';
 import {
   chosenLayersPrecreaseSentence,
@@ -151,6 +157,24 @@ export type FoldSentenceExtent =
   | { kind: 'pinch'; at: FoldSentenceReference }
   | { kind: 'segment'; from: FoldSentenceReference; to: FoldSentenceReference };
 
+/**
+ * How far a valley or mountain fold of a 3D step goes
+ * (`implementation-plans/fold-3d-folds.md` §1 "Words", §4), in degrees: the
+ * angle its crease ends at, 180 folded flat, 0 open.
+ *
+ * - `partial`: a new fold that stops short of flat: today's sentence and
+ *   "Stop at 90°.", or, where today's sentence says where paper lands, its
+ *   partial variant ("towards", not "onto").
+ * - `further`, `open`, `over`, `flat`: a fold that stands, set to another
+ *   angle — folded further, opened, swung over to the other side through
+ *   open, or folded flat ("Fold the flap to 135°.").
+ * - `none`: a 3D step that folds flat with no change to say: today's
+ *   sentence, and its angle in the Step pane.
+ */
+export type FoldSentenceAngle =
+  | { change: 'partial' | 'further' | 'open' | 'over'; degrees: number }
+  | { change: 'flat' | 'none'; degrees: number };
+
 /** Where a Repeat's range lies when it ends before the step the repeat is added after: its ends' step numbers. */
 export interface RepeatEarlierRange {
   first: number | null;
@@ -167,7 +191,8 @@ export type FoldSentenceStep =
    */
   | { op: 'repeat'; count: number; behind?: true; earlier?: RepeatEarlierRange }
   | { op: 'unfold-to'; sheet: boolean; number?: number }
-  | { op: 'fold'; direction: FoldDirection; line: FoldSentenceLine; scope: FoldLayerScope; inserted?: boolean }
+  /** `angle`: a 3D step's, how far it goes ({@link FoldSentenceAngle}); absent for a fold folded flat as every fold before 3D folds was. */
+  | { op: 'fold'; direction: FoldDirection; line: FoldSentenceLine; scope: FoldLayerScope; inserted?: boolean; angle?: FoldSentenceAngle }
   /**
    * Fold and unfold: the creases stay, flat, remembering their letters — or,
    * with an extent, only part of the line is creased.
@@ -357,9 +382,18 @@ function plainOp(op: 'fold' | 'precrease', direction: FoldDirection): PlainFoldS
 /** The sentence for one step, in the reader's language. */
 export function foldStepSentence(t: TFunction, step: FoldSentenceStep): string {
   switch (step.op) {
-    case 'fold':
+    case 'fold': {
       if (step.inserted) return foldStepSentence(t, { op: 'tuck', direction: step.direction, line: step.line });
-      return plainFoldSentence(t, plainOp(step.op, step.direction), lineClause(t, step.line), step.scope);
+      const clause = lineClause(t, step.line);
+      const angle = step.angle;
+      if (!angle || angle.change === 'none') return plainFoldSentence(t, plainOp(step.op, step.direction), clause, step.scope);
+      if (angle.change !== 'partial') return standingFoldSentence(t, angle.change, angle.degrees);
+      // Short of flat: today's words and where it stops, or, where they say where paper lands, the partial variant.
+      const family = partialSentenceFamily(clause.line);
+      return family
+        ? partialFoldSentence(t, step.direction, family, clause.names, step.scope, angle.degrees)
+        : stopAtSentence(t, plainFoldSentence(t, plainOp(step.op, step.direction), clause, step.scope), angle.degrees);
+    }
     case 'precrease': {
       const clause = lineClause(t, step.line);
       // Layers chosen one by one are named as layers, never as flaps.

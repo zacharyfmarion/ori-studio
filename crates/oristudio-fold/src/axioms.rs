@@ -82,12 +82,14 @@ use oristudio_geometry::construct::line_residual;
 use oristudio_geometry::{Construction, Line};
 use serde::{Deserialize, Serialize};
 
-use crate::anchor::SheetSegment;
+use crate::anchor::{SheetSegment, resolve_segment_in};
 use crate::anchored::LineRefusal;
+use crate::fold::layers::Layers;
 use crate::landmarks::distance_to_segment;
 use crate::numerics::{EXACT, MIN_FEATURE, TOL};
 use crate::refusal::Side;
 use crate::remedy::Pin;
+use crate::silhouette::Silhouette;
 use crate::state::State;
 
 type Point = [f64; 2];
@@ -154,6 +156,24 @@ impl Axiom {
             Axiom::O5 { .. } => 5,
             Axiom::O6 { .. } => 6,
             Axiom::O7 { .. } => 7,
+        }
+    }
+
+    /// Every sheet point its inputs name, in slot order: each point, and
+    /// each segment's two ends. Read only by the 3D fold, which asks that
+    /// they lie on the plane it is made in (`crate::spatial`).
+    #[cfg_attr(not(feature = "kernel"), allow(dead_code))]
+    pub(crate) fn sheet_points(&self) -> Vec<Point> {
+        let ends = |s: &SheetSegment| [s.a, s.b];
+        match self {
+            Axiom::O1 { p, q } | Axiom::O2 { p, q } => vec![*p, *q],
+            Axiom::O3 { m1, m2 } => [ends(m1), ends(m2)].concat(),
+            Axiom::O4 { p, m } => [vec![*p], ends(m).to_vec()].concat(),
+            Axiom::O5 { pivot, p, m1 } => [vec![*pivot, *p], ends(m1).to_vec()].concat(),
+            Axiom::O6 { p1, m1, p2, m2 } => {
+                [vec![*p1], ends(m1).to_vec(), vec![*p2], ends(m2).to_vec()].concat()
+            }
+            Axiom::O7 { p, m1, m2 } => [vec![*p], ends(m1).to_vec(), ends(m2).to_vec()].concat(),
         }
     }
 
@@ -231,33 +251,7 @@ enum Image {
 impl State {
     /// The construction an axiom names here: its inputs in the model frame.
     pub fn axiom_construction(&self, axiom: &Axiom) -> Result<Construction, LineRefusal> {
-        let p = |q: &Point| self.anchor_point(*q);
-        let m = |s: &SheetSegment| self.anchor_segment(s);
-        Ok(match axiom {
-            Axiom::O1 { p: a, q } => Construction::O1 { p: p(a)?, q: p(q)? },
-            Axiom::O2 { p: a, q } => Construction::O2 { p: p(a)?, q: p(q)? },
-            Axiom::O3 { m1, m2 } => Construction::O3 {
-                m1: m(m1)?,
-                m2: m(m2)?,
-            },
-            Axiom::O4 { p: a, m: l } => Construction::O4 { p: p(a)?, m: m(l)? },
-            Axiom::O5 { pivot, p: a, m1 } => Construction::O5 {
-                pivot: p(pivot)?,
-                p: p(a)?,
-                m1: m(m1)?,
-            },
-            Axiom::O6 { p1, m1, p2, m2 } => Construction::O6 {
-                p1: p(p1)?,
-                m1: m(m1)?,
-                p2: p(p2)?,
-                m2: m(m2)?,
-            },
-            Axiom::O7 { p: a, m1, m2 } => Construction::O7 {
-                p: p(a)?,
-                m1: m(m1)?,
-                m2: m(m2)?,
-            },
-        })
+        construction_in(self, axiom)
     }
 
     /// The folds a step is offered: every root the axiom yields on this
@@ -265,100 +259,14 @@ impl State {
     /// what was picked first, each with the side it moves (see the module
     /// docs); empty when there is none.
     pub fn axiom_candidates(&self, axiom: &Axiom) -> Result<Vec<AxiomCandidate>, LineRefusal> {
-        let runs = match axiom {
-            Axiom::O3 { m1, m2 } => Some([self.run_of(m1)?, self.run_of(m2)?]),
-            _ => None,
-        };
-        let mut ranked: Vec<(i64, AxiomCandidate)> = self
-            .axiom_roots(axiom)?
-            .into_iter()
-            .filter(|c| runs.is_none_or(|[from, onto]| lays_on(&c.line, from, onto)))
-            .map(|c| (self.landing_miss(axiom, &c.line), c))
-            .collect();
-        // Stable: roots that land alike keep the construction's order.
-        ranked.sort_by_key(|(miss, _)| *miss);
-        Ok(ranked.into_iter().map(|(_, candidate)| candidate).collect())
+        candidates_in(self, axiom)
     }
 
     /// Every root the construction yields on this state's folded form, with
     /// the side each moves, before an O3's run check and unordered: what
     /// replay chooses among (see the module docs).
     pub fn axiom_roots(&self, axiom: &Axiom) -> Result<Vec<AxiomCandidate>, LineRefusal> {
-        let construction = self.axiom_construction(axiom)?;
-        let images: Vec<Image> = self
-            .mover_images(axiom)?
-            .into_iter()
-            .map(|(_, image)| image)
-            .collect();
-        Ok(construction
-            .lines(&self.silhouette())
-            .into_iter()
-            .filter_map(|root| {
-                let side = moving_side(&root.line, &images)?;
-                Some(AxiomCandidate {
-                    root: root.root,
-                    line: root.line,
-                    side,
-                })
-            })
-            .collect())
-    }
-
-    /// The run a picked segment stands for (see the module docs), by its two
-    /// ends in the model frame.
-    fn run_of(&self, segment: &SheetSegment) -> Result<[Point; 2], LineRefusal> {
-        let line = self.anchor_segment(segment)?;
-        let span = |a: Point, b: Point| {
-            let (s, t) = (line.parameter(a), line.parameter(b));
-            [s.min(t), s.max(t)]
-        };
-        let on_line = |a: Point, b: Point| {
-            (line.distance_to_point(a) <= TOL && line.distance_to_point(b) <= TOL)
-                .then(|| span(a, b))
-        };
-        let picked = span(self.anchor_point(segment.a)?, self.anchor_point(segment.b)?);
-        let geometry = self.geometry();
-        let creases = self
-            .creases()
-            .iter()
-            .zip(&self.topology().crease_faces)
-            .filter_map(|(crease, faces)| {
-                let t = geometry.isometries[*faces.first()?];
-                let [a, b] = crease.vertices.map(|v| t.apply(self.vertices()[v.index()]));
-                on_line(a, b)
-            });
-        let marks = self.mark_pieces().into_iter().filter_map(|piece| {
-            let mark = &self.crease_marks()[piece.mark];
-            let t = geometry.isometries[piece.face];
-            on_line(
-                t.apply(mark.at(piece.span[0])),
-                t.apply(mark.at(piece.span[1])),
-            )
-        });
-        let [lo, hi] = run_through(picked, creases.chain(marks).collect());
-        Ok([line.point_at(lo), line.point_at(hi)])
-    }
-
-    /// How far what a fold along `line` carries lands from the stretches it
-    /// was picked to land on, summed over the movers, in steps of [`EXACT`]
-    /// so that roots landing alike tie: a point's distance from its stretch,
-    /// and a segment's gap to its stretch along the line they share — less
-    /// than zero by the length they overlap. A stretch whose ends do not
-    /// resolve counts nothing.
-    fn landing_miss(&self, axiom: &Axiom, line: &Line) -> i64 {
-        let image = |p: Point| self.resolve_point(p).map(|q| line.reflect_point(q));
-        let miss: f64 = axiom
-            .landings()
-            .into_iter()
-            .filter_map(|(mover, onto)| {
-                let onto = [self.resolve_point(onto.a)?, self.resolve_point(onto.b)?];
-                Some(match mover {
-                    Mover::Point(p) => distance_to_segment(image(p)?, onto[0], onto[1]),
-                    Mover::Segment(s) => separation([image(s.a)?, image(s.b)?], onto),
-                })
-            })
-            .sum();
-        (miss / EXACT).round() as i64
+        roots_in(self, axiom)
     }
 
     /// What the axiom carries when `side` of its root `line` moves: its
@@ -369,59 +277,235 @@ impl State {
         line: &Line,
         side: Side,
     ) -> Result<Vec<Mover>, LineRefusal> {
-        Ok(self
-            .mover_images(axiom)?
-            .into_iter()
-            .filter(|(_, image)| image_side(line, image) == Some(Some(side)))
-            .map(|(mover, _)| mover)
-            .collect())
-    }
-
-    /// Each mover with its image in the model frame.
-    fn mover_images(&self, axiom: &Axiom) -> Result<Vec<(Mover, Image)>, LineRefusal> {
-        axiom
-            .movers()
-            .into_iter()
-            .map(|mover| {
-                let image = match mover {
-                    Mover::Point(p) => Image::Point(self.anchor_point(p)?),
-                    Mover::Segment(s) => {
-                        Image::Segment([self.anchor_point(s.a)?, self.anchor_point(s.b)?])
-                    }
-                };
-                Ok((mover, image))
-            })
-            .collect()
+        movers_on_in(self, axiom, line, side)
     }
 
     /// Replay: the root nearest a stored line (see the module docs).
     pub fn axiom_root(&self, axiom: &Axiom, stored: &Line) -> Result<AxiomReplay, LineRefusal> {
-        self.axiom_roots(axiom)?
-            .into_iter()
-            .map(|candidate| AxiomReplay {
-                err: line_residual(&candidate.line, stored),
-                candidate,
-            })
-            .min_by(|a, b| a.err.total_cmp(&b.err))
-            .ok_or(LineRefusal::NoRoot {
-                axiom: axiom.number(),
-            })
+        root_in(self, axiom, stored)
     }
 
     /// A sheet point's image, or why it has none.
     pub(crate) fn anchor_point(&self, p: Point) -> Result<Point, LineRefusal> {
-        self.resolve_point(p)
-            .ok_or(LineRefusal::PointOffPaper { point: p })
+        anchor_point_in(self, p)
     }
 
     /// A sheet segment's line, or why it has none.
     pub(crate) fn anchor_segment(&self, segment: &SheetSegment) -> Result<Line, LineRefusal> {
-        if segment.length() < MIN_FEATURE {
-            return Err(LineRefusal::SegmentTooShort { segment: *segment });
-        }
-        self.resolve_segment(segment)
-            .ok_or(LineRefusal::SegmentNotOnAFace { segment: *segment })
+        anchor_segment_in(self, segment)
     }
+}
+
+// The axioms on any `Layers`: a flat state's, in its model frame, or one
+// plane's of a 3D state, in the plane's frame, its own paper alone
+// (`crate::spatial`, the fold table's "Resolve anchors, lines, axioms": Π
+// from the reference face). Every input resolves on that paper, the
+// construction runs on its silhouette, and the runs an O3 lays together are
+// its creases and marks.
+
+/// [`State::axiom_construction`] on `layers`' paper, in their frame.
+pub(crate) fn construction_in<L: Layers>(
+    layers: &L,
+    axiom: &Axiom,
+) -> Result<Construction, LineRefusal> {
+    let p = |q: &Point| anchor_point_in(layers, *q);
+    let m = |s: &SheetSegment| anchor_segment_in(layers, s);
+    Ok(match axiom {
+        Axiom::O1 { p: a, q } => Construction::O1 { p: p(a)?, q: p(q)? },
+        Axiom::O2 { p: a, q } => Construction::O2 { p: p(a)?, q: p(q)? },
+        Axiom::O3 { m1, m2 } => Construction::O3 {
+            m1: m(m1)?,
+            m2: m(m2)?,
+        },
+        Axiom::O4 { p: a, m: l } => Construction::O4 { p: p(a)?, m: m(l)? },
+        Axiom::O5 { pivot, p: a, m1 } => Construction::O5 {
+            pivot: p(pivot)?,
+            p: p(a)?,
+            m1: m(m1)?,
+        },
+        Axiom::O6 { p1, m1, p2, m2 } => Construction::O6 {
+            p1: p(p1)?,
+            m1: m(m1)?,
+            p2: p(p2)?,
+            m2: m(m2)?,
+        },
+        Axiom::O7 { p: a, m1, m2 } => Construction::O7 {
+            p: p(a)?,
+            m1: m(m1)?,
+            m2: m(m2)?,
+        },
+    })
+}
+
+/// [`State::axiom_candidates`] on `layers`' paper, in their frame.
+pub(crate) fn candidates_in<L: Layers>(
+    layers: &L,
+    axiom: &Axiom,
+) -> Result<Vec<AxiomCandidate>, LineRefusal> {
+    let runs = match axiom {
+        Axiom::O3 { m1, m2 } => Some([run_of(layers, m1)?, run_of(layers, m2)?]),
+        _ => None,
+    };
+    let mut ranked: Vec<(i64, AxiomCandidate)> = roots_in(layers, axiom)?
+        .into_iter()
+        .filter(|c| runs.is_none_or(|[from, onto]| lays_on(&c.line, from, onto)))
+        .map(|c| (landing_miss(layers, axiom, &c.line), c))
+        .collect();
+    // Stable: roots that land alike keep the construction's order.
+    ranked.sort_by_key(|(miss, _)| *miss);
+    Ok(ranked.into_iter().map(|(_, candidate)| candidate).collect())
+}
+
+/// [`State::axiom_roots`] on `layers`' paper, in their frame.
+pub(crate) fn roots_in<L: Layers>(
+    layers: &L,
+    axiom: &Axiom,
+) -> Result<Vec<AxiomCandidate>, LineRefusal> {
+    let construction = construction_in(layers, axiom)?;
+    let images: Vec<Image> = mover_images(layers, axiom)?
+        .into_iter()
+        .map(|(_, image)| image)
+        .collect();
+    Ok(construction
+        .lines(&Silhouette::of(layers.images(), layers.boxes()))
+        .into_iter()
+        .filter_map(|root| {
+            let side = moving_side(&root.line, &images)?;
+            Some(AxiomCandidate {
+                root: root.root,
+                line: root.line,
+                side,
+            })
+        })
+        .collect())
+}
+
+/// The run a picked segment stands for (see the module docs), by its two
+/// ends in `layers`' frame.
+fn run_of<L: Layers>(layers: &L, segment: &SheetSegment) -> Result<[Point; 2], LineRefusal> {
+    let line = anchor_segment_in(layers, segment)?;
+    let span = |a: Point, b: Point| {
+        let (s, t) = (line.parameter(a), line.parameter(b));
+        [s.min(t), s.max(t)]
+    };
+    let on_line = |a: Point, b: Point| {
+        (line.distance_to_point(a) <= TOL && line.distance_to_point(b) <= TOL).then(|| span(a, b))
+    };
+    let picked = span(
+        anchor_point_in(layers, segment.a)?,
+        anchor_point_in(layers, segment.b)?,
+    );
+    let isometries = layers.isometries();
+    let vertices = layers.vertices();
+    let creases = layers
+        .creases()
+        .iter()
+        .enumerate()
+        .filter_map(|(k, crease)| {
+            let t = isometries[*layers.crease_faces(k).first()?];
+            let [a, b] = crease.vertices.map(|v| t.apply(vertices[v.index()]));
+            on_line(a, b)
+        });
+    let marks = layers.mark_pieces().into_iter().filter_map(|piece| {
+        let mark = &layers.crease_marks()[piece.mark];
+        let t = isometries[piece.face];
+        on_line(
+            t.apply(mark.at(piece.span[0])),
+            t.apply(mark.at(piece.span[1])),
+        )
+    });
+    let [lo, hi] = run_through(picked, creases.chain(marks).collect());
+    Ok([line.point_at(lo), line.point_at(hi)])
+}
+
+/// How far what a fold along `line` carries lands from the stretches it was
+/// picked to land on, summed over the movers, in steps of [`EXACT`] so that
+/// roots landing alike tie: a point's distance from its stretch, and a
+/// segment's gap to its stretch along the line they share — less than zero
+/// by the length they overlap. A stretch whose ends do not resolve counts
+/// nothing.
+fn landing_miss<L: Layers>(layers: &L, axiom: &Axiom, line: &Line) -> i64 {
+    let image = |p: Point| layers.resolve(p).map(|q| line.reflect_point(q));
+    let miss: f64 = axiom
+        .landings()
+        .into_iter()
+        .filter_map(|(mover, onto)| {
+            let onto = [layers.resolve(onto.a)?, layers.resolve(onto.b)?];
+            Some(match mover {
+                Mover::Point(p) => distance_to_segment(image(p)?, onto[0], onto[1]),
+                Mover::Segment(s) => separation([image(s.a)?, image(s.b)?], onto),
+            })
+        })
+        .sum();
+    (miss / EXACT).round() as i64
+}
+
+/// [`State::movers_on`] on `layers`' paper, in their frame.
+pub(crate) fn movers_on_in<L: Layers>(
+    layers: &L,
+    axiom: &Axiom,
+    line: &Line,
+    side: Side,
+) -> Result<Vec<Mover>, LineRefusal> {
+    Ok(mover_images(layers, axiom)?
+        .into_iter()
+        .filter(|(_, image)| image_side(line, image) == Some(Some(side)))
+        .map(|(mover, _)| mover)
+        .collect())
+}
+
+/// Each mover with its image in `layers`' frame.
+fn mover_images<L: Layers>(layers: &L, axiom: &Axiom) -> Result<Vec<(Mover, Image)>, LineRefusal> {
+    axiom
+        .movers()
+        .into_iter()
+        .map(|mover| {
+            let image = match mover {
+                Mover::Point(p) => Image::Point(anchor_point_in(layers, p)?),
+                Mover::Segment(s) => {
+                    Image::Segment([anchor_point_in(layers, s.a)?, anchor_point_in(layers, s.b)?])
+                }
+            };
+            Ok((mover, image))
+        })
+        .collect()
+}
+
+/// [`State::axiom_root`] on `layers`' paper, the stored line in their
+/// frame.
+pub(crate) fn root_in<L: Layers>(
+    layers: &L,
+    axiom: &Axiom,
+    stored: &Line,
+) -> Result<AxiomReplay, LineRefusal> {
+    roots_in(layers, axiom)?
+        .into_iter()
+        .map(|candidate| AxiomReplay {
+            err: line_residual(&candidate.line, stored),
+            candidate,
+        })
+        .min_by(|a, b| a.err.total_cmp(&b.err))
+        .ok_or(LineRefusal::NoRoot {
+            axiom: axiom.number(),
+        })
+}
+
+/// A sheet point's image on `layers`' paper, or why it has none.
+pub(crate) fn anchor_point_in<L: Layers>(layers: &L, p: Point) -> Result<Point, LineRefusal> {
+    layers
+        .resolve(p)
+        .ok_or(LineRefusal::PointOffPaper { point: p })
+}
+
+/// A sheet segment's line on `layers`' paper, or why it has none.
+pub(crate) fn anchor_segment_in<L: Layers>(
+    layers: &L,
+    segment: &SheetSegment,
+) -> Result<Line, LineRefusal> {
+    if segment.length() < MIN_FEATURE {
+        return Err(LineRefusal::SegmentTooShort { segment: *segment });
+    }
+    resolve_segment_in(layers, segment).ok_or(LineRefusal::SegmentNotOnAFace { segment: *segment })
 }
 
 /// The side a root moves, from its movers' images: `None` drops the root

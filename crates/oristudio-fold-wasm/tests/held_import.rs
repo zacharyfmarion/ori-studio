@@ -15,10 +15,14 @@
 //! - the Layer order dialog's Hold still pin (P8–P10) is offered on the spot
 //!   the import holds, in the dialog's coordinates, from either start side,
 //!   and a face it picks across the paper lands held, the op keeping its
-//!   point, and replays so.
+//!   point, and replays so;
+//! - a pattern that lands in 3D (`implementation-plans/fold-3d-folds.md`,
+//!   Import CP of a pattern with fold angles) holds the spot the same way,
+//!   its `spatial` op keeping the point.
 //!
 //! On the synthetic pleated strip (`tests/fixtures/oristudio-cp/pleated-strip.cp`):
-//! ten faces, some across the paper from the face under its middle.
+//! ten faces, some across the paper from the face under its middle; and, in
+//! 3D, a square whose one crease is folded to 90°.
 
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -32,15 +36,20 @@ use oristudio_cp::geometry::{LineColor, LineSegment, Point};
 use oristudio_cp::io::cp::import_cp_str;
 use oristudio_cp::io::fold::export_fold_document;
 use oristudio_cp::model::CreasePatternModel;
+use oristudio_fold::reversal::StateRef;
+use oristudio_fold::spatial::Pose;
 use oristudio_fold::steer::{LayerSource, ViewSide, scene_relations};
-use oristudio_fold::{FaceId, ImportTarget, ImportedPattern, Isometry, Sheet, StartSide, State};
+use oristudio_fold::{
+    FaceId, ImportTarget, ImportedPattern, Isometry, Sheet, SpatialState, StartSide, State,
+};
 use oristudio_fold_wasm::bridge::Bridge;
-use oristudio_fold_wasm::canonical::canonical_keys;
+use oristudio_fold_wasm::canonical::{canonical_keys, spatial_canonical_keys};
 use oristudio_fold_wasm::io::kernel::input_of_model;
 use oristudio_fold_wasm::io::{
     CpFile, CpFormat, CpJump, HeldMove, Imports, JumpOp, Landed, Limits, Opened, Target,
     import_figure,
 };
+use oristudio_fold_wasm::keys::op_from_json;
 use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
 use oristudio_geometry::convex;
 use serde_json::{Value, json};
@@ -125,7 +134,7 @@ fn near(a: Xy, b: Xy) -> bool {
 }
 
 fn keys(bridge: &Bridge, state: u32) -> BTreeSet<String> {
-    let state = bridge.state(state).unwrap_or_else(|e| panic!("{e}"));
+    let state = bridge.flat_state(state).unwrap_or_else(|e| panic!("{e}"));
     canonical_keys(state).into_iter().collect()
 }
 
@@ -176,9 +185,10 @@ fn sheet_from(bridge: &mut Bridge, paper: Value, start: StartSide) -> u32 {
     }
 }
 
-/// `op` landed after `state`, as a replay lands a stored step.
+/// `op` landed after `state`, as a replay lands a stored step: its keys
+/// checked as the bridge checks an op from JavaScript, then read.
 fn apply(bridge: &mut Bridge, state: u32, op: Value) -> u32 {
-    let op: Op = serde_json::from_value(op).unwrap_or_else(|e| panic!("op: {e}"));
+    let op: Op = op_from_json(op).unwrap_or_else(|e| panic!("op: {e}"));
     match bridge.apply(state, &op, &Choices::default()) {
         Ok(Outcome::Ok(applied)) => applied.state,
         Ok(Outcome::Refused(r)) => panic!("refused: {}", json_of(&r.refusal)),
@@ -238,7 +248,9 @@ fn a_spot_picked_on_a_sheet_drawn_anywhere_holds_its_face_and_its_op_replays() {
             held: Some(fraction(bounds, spot)),
         };
         let (opened, landed) = import(&mut bridge, &text, target);
-        let state = bridge.state(landed.state).unwrap_or_else(|e| panic!("{e}"));
+        let state = bridge
+            .flat_state(landed.state)
+            .unwrap_or_else(|e| panic!("{e}"));
         assert_holds(state, witness, &format!("{spot:?}"));
         let kept = jump(&landed)
             .held_at
@@ -260,7 +272,9 @@ fn a_spot_picked_on_a_sheet_drawn_anywhere_holds_its_face_and_its_op_replays() {
             "{spot:?}"
         );
         assert_holds(
-            bridge.state(replayed).unwrap_or_else(|e| panic!("{e}")),
+            bridge
+                .flat_state(replayed)
+                .unwrap_or_else(|e| panic!("{e}")),
             witness,
             &format!("{spot:?} replayed"),
         );
@@ -292,14 +306,22 @@ fn an_update_of_the_first_step_holds_its_spot_and_a_later_import_does_not() {
         },
     );
     let first_state = bridge
-        .state(first.state)
+        .flat_state(first.state)
         .unwrap_or_else(|e| panic!("{e}"))
         .clone();
     let flat = sheet(&mut bridge, paper_of(&first_state));
-    let (_, updated) = import(&mut bridge, &text, Target::After { state: flat, held });
+    let (_, updated) = import(
+        &mut bridge,
+        &text,
+        Target::After {
+            state: flat,
+            up: None,
+            held,
+        },
+    );
     assert_holds(
         bridge
-            .state(updated.state)
+            .flat_state(updated.state)
             .unwrap_or_else(|e| panic!("{e}")),
         witness,
         "after the sheet",
@@ -313,6 +335,7 @@ fn an_update_of_the_first_step_holds_its_spot_and_a_later_import_does_not() {
         &text,
         Target::After {
             state: first.state,
+            up: None,
             held: None,
         },
     );
@@ -321,6 +344,7 @@ fn an_update_of_the_first_step_holds_its_spot_and_a_later_import_does_not() {
         &text,
         Target::After {
             state: first.state,
+            up: None,
             held,
         },
     );
@@ -359,7 +383,7 @@ fn edits_folded_figure_imports_holding_its_spot() {
             other => panic!("{spot:?}: {other:?}"),
         };
         let state = bridge
-            .state(landed.state)
+            .flat_state(landed.state)
             .unwrap_or_else(|e| panic!("{e}"))
             .clone();
         assert_holds(&state, witness, &format!("figure {spot:?}"));
@@ -454,7 +478,7 @@ fn the_layer_order_pin_holds_edits_spot_and_lands_a_face_it_picks_across_the_pap
             other => panic!("{start:?}: {other:?}"),
         };
         let state = bridge
-            .state(landed.state)
+            .flat_state(landed.state)
             .unwrap_or_else(|e| panic!("{e}"))
             .clone();
         let kept = jump(&landed)
@@ -477,4 +501,96 @@ fn the_layer_order_pin_holds_edits_spot_and_lands_a_face_it_picks_across_the_pap
             "{start:?}"
         );
     }
+}
+
+/// A square whose one valley, down the middle, is folded to 90°, as a FOLD
+/// file says it: it lands in 3D (`implementation-plans/fold-3d-folds.md`,
+/// Import CP of a pattern with fold angles), a face either side of the
+/// crease, no paper stacked.
+fn raised_half() -> String {
+    json!({
+        "file_spec": 1.1,
+        "vertices_coords": [[0, 0], [0.5, 0], [1, 0], [1, 1], [0.5, 1], [0, 1]],
+        "edges_vertices": [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [1, 4]],
+        "edges_assignment": ["B", "B", "B", "B", "B", "B", "V"],
+        "edges_foldAngle": [0, 0, 0, 0, 0, 0, 90]
+    })
+    .to_string()
+}
+
+/// The 3D state held at `state`.
+fn spatial(bridge: &Bridge, state: u32) -> &SpatialState {
+    match bridge.state(state).unwrap_or_else(|e| panic!("{e}")) {
+        StateRef::Spatial(state) => state,
+        StateRef::Flat(_) => panic!("state {state} is flat"),
+    }
+}
+
+fn spatial_keys(bridge: &Bridge, state: u32) -> BTreeSet<String> {
+    spatial_canonical_keys(spatial(bridge, state))
+        .into_iter()
+        .collect()
+}
+
+/// A pattern that lands in 3D holds a spot picked in Edit as a flat one
+/// does: the face under it is the root, kept where the sheet has it, the
+/// `spatial` op keeps the point in the sheet frame, and a replay from the
+/// sheet the document stores lands the same state. One half held is the
+/// middle's own face; the other stands the first half up instead.
+#[test]
+fn a_pattern_that_lands_in_3d_holds_a_spot_picked_in_edit_and_its_op_replays() {
+    let text = raised_half();
+    let mut bridge = Bridge::new();
+    let (opened, middle) = import(
+        &mut bridge,
+        &text,
+        Target::Empty {
+            start_side: StartSide::Front,
+            held: None,
+        },
+    );
+    assert!(opened.spatial.is_some(), "it lands in 3D");
+    assert!(jump(&middle).spatial);
+    assert_eq!(jump(&middle).held_at, None, "no spot, none kept");
+    let middle_keys = spatial_keys(&bridge, middle.state);
+
+    let mut roots = BTreeSet::new();
+    let mut turned = 0;
+    // Either half, as fractions of the border's box.
+    for spot in [[0.25, 0.5], [0.75, 0.5]] {
+        let mut bridge = Bridge::new();
+        let target = Target::Empty {
+            start_side: StartSide::Front,
+            held: Some(spot),
+        };
+        let (opened, landed) = import(&mut bridge, &text, target);
+        assert!(opened.spatial.is_some(), "{spot:?}: it lands in 3D");
+        let op = jump(&landed);
+        assert!(op.spatial, "{spot:?}");
+        let kept = op
+            .held_at
+            .unwrap_or_else(|| panic!("{spot:?}: the op keeps the spot"));
+        assert_eq!(json_of(&landed.op)["heldAt"], json!(kept));
+        let state = spatial(&bridge, landed.state);
+        let root = state.parts().root;
+        assert_eq!(
+            state.face_at(kept),
+            Some(root),
+            "{spot:?}: the face picked is the root"
+        );
+        assert_eq!(
+            state.pose(root),
+            Some(Pose::IDENTITY),
+            "{spot:?}: the root stays where the sheet has it"
+        );
+        roots.insert(root);
+
+        let flat = sheet(&mut bridge, json_of(&opened.paper));
+        let replayed = apply(&mut bridge, flat, json_of(&landed.op));
+        let landed_keys = spatial_keys(&bridge, landed.state);
+        assert_eq!(spatial_keys(&bridge, replayed), landed_keys, "{spot:?}");
+        turned += usize::from(landed_keys != middle_keys);
+    }
+    assert_eq!(roots.len(), 2, "each half held is the root");
+    assert_eq!(turned, 1, "one half is the middle's own face");
 }

@@ -103,6 +103,21 @@ pub struct Face {
     pub born: u32,
 }
 
+/// A crease pattern and its faces, borrowed from whatever state holds them:
+/// what the topology and the scoring read (`fold-3d-folds.md`, "The 3D
+/// fold": "on slices instead of `&StateParts`"), so a flat state's parts and
+/// a 3D state's parts are split and traced by the same code.
+///
+/// Creases and faces are named by their positions here, as the topology
+/// built from it names them.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pattern<'a> {
+    /// In sheet coordinates; a vertex's id is its index.
+    pub(crate) vertices: &'a [[f64; 2]],
+    pub(crate) creases: &'a [Crease],
+    pub(crate) faces: &'a [Face],
+}
+
 /// The other letter.
 pub fn opposite(letter: Letter) -> Letter {
     match letter {

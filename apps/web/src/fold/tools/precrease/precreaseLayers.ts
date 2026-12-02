@@ -27,15 +27,38 @@
 import type { Point } from '../../../lib/geometry';
 import type { FoldCrossSection, FoldCrossSectionRow, FoldLayerGroup, FoldLayerJoin } from '../../engine/foldEngineWire';
 import type { FoldToolId } from '../foldToolCatalog';
+import type { FoldPick } from '../../canvas/foldPicking';
 import { FOLD_TOP_FLAP, type FoldLayer, type FoldToolSeed } from '../foldToolState';
+
+/** A tool and its picks, as the tools hold them or as a step's intent names them. */
+export interface FoldPrecreasePicks {
+  tool: FoldToolId | 'precrease';
+  picks: readonly FoldPick[];
+}
+
+/**
+ * Whether the tools' Layers section picks layers rather than flaps: a
+ * precrease's on flat paper. On a 3D state — its first pick placed on a
+ * plane, the plane the step names (`on`) — a precrease's rows, chips and
+ * depth pick flaps as every other fold's do, carried with what the fold
+ * carries, and the window says why (`FoldPreview.layersFlatOnly`): only flat
+ * paper chooses layers, and the engine refuses it there (`placed_parent`).
+ * The one test of flat paper for a precrease: `choosesLayers` and the
+ * groups the section offers (`usePrecreaseLayerGroups`) ask it too.
+ */
+export function picksLayers(tools: FoldPrecreasePicks): boolean {
+  return tools.tool === 'precrease' && tools.picks[0]?.placed === undefined;
+}
 
 /**
  * Whether a precrease built with `seed` creases only the layers it chooses:
- * the tool's own picks of layers or of a depth. The default top flap, and a
- * seed of flaps or every layer a fix or another tool left, carry as before.
+ * the tool's own picks of layers or of a depth, where its Layers section
+ * picks layers (`picksLayers`). The default top flap, and a seed of flaps or
+ * every layer a fix or another tool left, carry as before; so does every
+ * pick on a 3D state.
  */
-export function choosesLayers(tool: FoldToolId | 'precrease', seed: Pick<FoldToolSeed, 'scope'>): boolean {
-  return tool === 'precrease' && (seed.scope === 'layers' || seed.scope === 'depth');
+export function choosesLayers(tools: FoldPrecreasePicks, seed: Pick<FoldToolSeed, 'scope'>): boolean {
+  return picksLayers(tools) && (seed.scope === 'layers' || seed.scope === 'depth');
 }
 
 /** A section row as a layer the seed names. */

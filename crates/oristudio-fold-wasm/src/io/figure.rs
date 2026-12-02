@@ -156,6 +156,8 @@ pub fn import_figure(
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: 0.0,
             held_at: pattern.held(),
+            up: placed.up(),
+            spatial: false,
         };
         Ok((placed, jump))
     })();

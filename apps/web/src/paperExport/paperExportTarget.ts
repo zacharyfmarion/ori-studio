@@ -21,7 +21,7 @@ import type { PaperSurface } from '../lib/paper/paperStyleResolve';
 import type { PaperExportMark, PaperExportMarks } from '../lib/paperExportSettings';
 import type { FoldedObjUnavailableReason } from '../lib/foldedExport';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
-import type { FoldedFigureCamera } from '../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../paper3d/folded3dCamera';
 import type { ConnectedSpreadView } from '../layer-spread/view';
 
 /**

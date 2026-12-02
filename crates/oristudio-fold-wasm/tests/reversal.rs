@@ -95,10 +95,10 @@ fn every_compound_fixture_can_return_each_step_and_the_whole_range() {
                     step["op"]["kind"].as_str().unwrap().to_string()
                 });
                 let r = returned(&mut b, a.state, parent, &states);
-                pose(b.state(r).unwrap(), b.state(parent).unwrap());
+                pose(b.flat_state(r).unwrap(), b.flat_state(parent).unwrap());
                 // Every current crease remains physically represented, including its interior.
-                let actual = b.state(r).unwrap();
-                let before = b.state(a.state).unwrap();
+                let actual = b.flat_state(r).unwrap();
+                let before = b.flat_state(a.state).unwrap();
                 for c in before
                     .creases()
                     .iter()
@@ -115,9 +115,9 @@ fn every_compound_fixture_can_return_each_step_and_the_whole_range() {
                     }
                 }
                 let flat = returned(&mut b, a.state, s.state, &states);
-                pose(b.state(flat).unwrap(), b.state(s.state).unwrap());
+                pose(b.flat_state(flat).unwrap(), b.flat_state(s.state).unwrap());
                 assert!(
-                    b.state(flat)
+                    b.flat_state(flat)
                         .unwrap()
                         .creases()
                         .iter()

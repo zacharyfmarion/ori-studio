@@ -11,7 +11,11 @@
  * newest that qualifies.
  */
 
-import type { OristudioCpFoldedFigureEntry, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFold3dGivenOrder,
+  OristudioCpFoldedFigureEntry,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import type { FoldEditFigureImport } from './foldImportFlow';
 import { foldHeldOnPaper, foldScenePaperBounds } from './foldHeldSpot';
 
@@ -57,4 +61,44 @@ export async function foldStartingFigureImport(
   const bounds = figure.heldAt ? foldScenePaperBounds(scene) : null;
   const held = figure.heldAt && bounds ? foldHeldOnPaper(figure.heldAt, bounds) : null;
   return { scene, ...(held ? { held } : {}) };
+}
+
+/** How many of Edit's figures' orders an import of Edit's pattern carries at most. */
+export const FOLD_CARRIED_ORDERS_MAX = 8;
+
+/**
+ * The layer orders Edit's 3D figures were given with their creases — a 3D
+ * Send to Edit from Fold — which an Import CP of Edit's pattern carries
+ * beside the creases (`implementation-plans/fold-3d-folds.md`, Import CP of
+ * a pattern with fold angles): the figure the user last worked on first,
+ * then the newest, at most {@link FOLD_CARRIED_ORDERS_MAX}. Their witnesses
+ * are in Edit's document coordinates, the coordinates Edit's FOLD export of
+ * its lines writes. The engine takes the first whose witnesses name the
+ * imported faces and whose order its gate accepts, so a figure of other
+ * creases costs nothing. A figure searched rather than given keeps none,
+ * and one that does not read is left out.
+ */
+export function foldEditGivenOrders(state: FoldStartingFigureSource): OristudioCpFold3dGivenOrder[] {
+  const figures = state.oristudioCpFoldedFigures;
+  const active = figures.filter((figure) => figure.id === state.oristudioCpActiveFoldedFigureId);
+  const rest = figures.filter((figure) => figure.id !== state.oristudioCpActiveFoldedFigureId).reverse();
+  const orders: OristudioCpFold3dGivenOrder[] = [];
+  for (const figure of [...active, ...rest]) {
+    const text = figure.folded3d?.given_order;
+    if (!text) continue;
+    try {
+      const order = JSON.parse(text) as unknown;
+      if (isGivenOrder(order)) orders.push(order);
+    } catch {
+      // Not an order this build reads: the import goes on without it.
+    }
+    if (orders.length >= FOLD_CARRIED_ORDERS_MAX) break;
+  }
+  return orders;
+}
+
+function isGivenOrder(value: unknown): value is OristudioCpFold3dGivenOrder {
+  if (!value || typeof value !== 'object') return false;
+  const { faces, orders } = value as Record<string, unknown>;
+  return Array.isArray(faces) && Array.isArray(orders);
 }

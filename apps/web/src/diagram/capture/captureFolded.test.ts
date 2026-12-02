@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import type { OristudioCpFold3dFoldResult, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
-import { DEFAULT_FOLDED_3D_CAMERA, antipodalCamera } from '../../cp-workspace/folded/folded3dCamera';
-import { folded3dSceneStyleKey } from '../../cp-workspace/folded/folded3dScene';
+import { DEFAULT_FOLDED_3D_CAMERA, antipodalCamera } from '../../paper3d/folded3dCamera';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { line, sceneOf, sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
@@ -560,6 +564,32 @@ describe('captureStep, 3D', () => {
     });
     expect(runtime.free).not.toHaveBeenCalled();
   });
+
+  // Creases a 3D Send to Edit landed (fold-3d-folds plan, Phase 3: "the Diagram's capture of a 3D pattern folds
+  // with a given order"): drawn in the order Fold sent, as Edit's figure of the send draws them.
+  it('folds creases Fold sent an order with in that order, and never searches them', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const order: OristudioCpFold3dGivenOrder = { faces: [[25, 75], [75, 25]], orders: [[0, 1, 1]] };
+    const givenOrder = vi.fn(() => order);
+    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed), fold3dWithOrder: vi.fn(async () => placed) });
+    const result = await captureStep(runtime, request(FLAT, { document: partial(), givenOrder }));
+    expect(result.status).toBe('captured');
+    // Asked for the creases it folds, and folded them in the order it was given.
+    expect(givenOrder).toHaveBeenCalledWith(LEFT_FOLD_LINE_IDS);
+    expect(runtime.fold3dWithOrder).toHaveBeenCalledOnce();
+    expect(vi.mocked(runtime.fold3dWithOrder!).mock.calls[0]!.slice(0, 2)).toEqual([LEFT_FOLD_LINE_IDS, order]);
+    expect(runtime.fold3d).not.toHaveBeenCalled();
+    expect(runtime.free).toHaveBeenCalledWith(11);
+  });
+
+  it('searches creases no figure was given an order for, as every 3D capture did before', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed), fold3dWithOrder: vi.fn(async () => placed) });
+    const result = await captureStep(runtime, request(FLAT, { document: partial(), givenOrder: () => null }));
+    expect(result.status).toBe('captured');
+    expect(runtime.fold3d).toHaveBeenCalledOnce();
+    expect(runtime.fold3dWithOrder).not.toHaveBeenCalled();
+  });
 });
 
 // Bug 2 (since 2026-10-03): a folded picture draws its sheet's aux lines on its
@@ -913,6 +943,39 @@ describe('captureStep, the face its fold holds still', () => {
     const linked = await captureStep(now, request(FLAT, { document: partial(), hold: NEW_LINK_HOLD, heldSpots: picked }));
     expect(vi.mocked(now.fold3d).mock.calls[0]![2]).toBe(4);
     expect(linked.status === 'captured' && linked.source.held).toEqual(PICKED_AT);
+  });
+
+  // Creases a 3D Send to Edit landed fold in the order Fold sent (fold-3d-folds plan, "Send to Edit"): from the
+  // face the step holds, as every other fold of its paper is, and searched from it where the order no longer fits.
+  it('holds a 3D fold drawn in the order Fold sent the same way, and a search where that order no longer fits', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const placed: OristudioCpFold3dFoldResult = {
+      status: 'placed',
+      handle: 11,
+      snapshot: {} as never,
+      render: { cell_points: [0, 0, 0, 1, 0, 0, 0, 1, 0], span: 1 } as never,
+    };
+    const order: OristudioCpFold3dGivenOrder = { faces: [[25, 75], [75, 25]], orders: [[0, 1, 1]] };
+    const sent = { document: partial(), hold: NEW_LINK_HOLD, heldSpots: picked, givenOrder: () => order };
+    const given = fakeCaptureRuntime({
+      fold3d: vi.fn(async () => placed),
+      fold3dWithOrder: vi.fn(async () => placed),
+      startingFaceAt: vi.fn(async () => heldFace(4)),
+    });
+    const drawn = await captureStep(given, request(FLAT, sent));
+    expect(vi.mocked(given.fold3dWithOrder!).mock.calls[0]!.slice(1)).toEqual([order, expect.anything(), 4]);
+    expect(given.fold3d).not.toHaveBeenCalled();
+    expect(drawn.status === 'captured' && drawn.source.held).toEqual(PICKED_AT);
+    const moved = fakeCaptureRuntime({
+      fold3d: vi.fn(async () => placed),
+      fold3dWithOrder: vi.fn(async () => {
+        throw Object.assign(new Error('the order does not fit these creases'), { code: 'fold_3d_given_order' });
+      }),
+      startingFaceAt: vi.fn(async () => heldFace(4)),
+    });
+    const searched = await captureStep(moved, request(FLAT, sent));
+    expect(searched.status).toBe('captured');
+    expect(vi.mocked(moved.fold3d).mock.calls[0]![2]).toBe(4);
   });
 
   it('keeps the hold a picture of no fold has: its folded pose is relative to it', async () => {

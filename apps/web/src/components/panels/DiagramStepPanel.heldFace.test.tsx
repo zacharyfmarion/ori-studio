@@ -13,7 +13,7 @@ import { buildDiagramLinkedPoseActions } from '../../diagram/actions/diagramLink
 import { buildDiagramStepHeldFaceRow } from '../../diagram/actions/diagramStepHeldFaceActions';
 import { publishOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
 import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
-import { DEFAULT_FOLDED_3D_CAMERA } from '../../cp-workspace/folded/folded3dCamera';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import {
   createDiagram,
   DEFAULT_LAYER_SPREAD,

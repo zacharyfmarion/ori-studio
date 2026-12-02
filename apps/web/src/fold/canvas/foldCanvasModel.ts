@@ -19,6 +19,7 @@ import {
   hoveredLayerPick,
   layerPicks,
   offeredRows,
+  picksLayers,
   uniqueJoins,
 } from '../tools/precrease/precreaseLayers';
 import type { FoldPendingCreases } from './foldPaneScenes';
@@ -68,7 +69,8 @@ export function foldWindowPreview(
 ): FoldPreview | null {
   if (!isLocated(tools)) return null;
   const section = preview.section;
-  const layers = tools.tool === 'precrease' && section ? precreaseLayersPreview(tools, preview, section, sheetScale) : null;
+  // A precrease's rows pick layers on flat paper only (`picksLayers`); on a 3D state they pick flaps.
+  const layers = picksLayers(tools) && section ? precreaseLayersPreview(tools, preview, section, sheetScale) : null;
   const flaps = section?.flaps ?? [];
   // What the step asks for, which is the seed it was built with — the
   // tools', the default top flap resolved — or, along a fold being
@@ -112,7 +114,10 @@ export function foldWindowPreview(
     ...(queued ? { queued } : {}),
     ...(preview.orderResolution?.waiting && !preview.orderResolution.active ? { searching: true } : {}),
     ...(preview.extent?.state.status === 'incomplete' ? { incomplete: true } : {}),
+    ...(preview.angle ? { angle: preview.angle } : {}),
     ...(layers ? { layers } : {}),
+    // A precrease on a 3D state: why its picks crease whole flaps rather than chosen layers.
+    ...(tools.tool === 'precrease' && !picksLayers(tools) ? { layersFlatOnly: true } : {}),
   };
 }
 
@@ -140,7 +145,7 @@ export function precreaseLayersPreview(
         ? extentStretch(section, { kind: 'pinch', at: first, length: extent.length * sheetScale })
         : null;
   const picks = layerPicks(section, preview.layerGroups ?? null, offeredRows(section, stretch));
-  const chosen = choosesLayers(tools.tool, tools.seed);
+  const chosen = choosesLayers(tools, tools.seed);
   const rows = chosen ? chosenRows(section, tools.seed, preview.analysis?.moving ?? null) : { chosen: [], creased: [] };
   return { offered: picks.map((pick) => pick.rows.length > 0), picks, ...rows, hovered: tools.hoveredLayer };
 }
@@ -169,7 +174,7 @@ export function foldCanvasHover(
 ): FoldCanvasHover {
   const section = preview.section;
   if (!section) return NO_HOVER;
-  if (tools.tool !== 'precrease') {
+  if (!picksLayers(tools)) {
     const flap = tools.hoveredFlap === null ? null : section.flaps[tools.hoveredFlap];
     return flap ? { faces: flap.faces, joins: [] } : NO_HOVER;
   }

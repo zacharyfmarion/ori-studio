@@ -10,6 +10,7 @@ import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../../fold/engine/foldEngineCompoundCalls';
 import { createFoldEngineIoCalls } from '../../fold/engine/foldEngineIoCalls';
 import type { FoldActionGeometry, FoldScene } from '../../fold/engine/foldEngineWire';
+import { withFlatScenes } from '../../fold/engine/foldFlatScenes.fixtures';
 import { foldStepCreaseDiagram } from '../../fold/io/foldStepPages';
 import { prepareRepeat, type RepeatSourceStep } from '../../fold/repeat/repeatPreparation';
 import { foldStateFrame, sheetToScene } from '../../fold/sequence/foldStateFrame';
@@ -38,7 +39,7 @@ async function engine() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const raw = new wasm.FoldEngine();
-  return { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw), ...createFoldEngineIoCalls(raw) };
+  return withFlatScenes({ ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw), ...createFoldEngineIoCalls(raw) });
 }
 type Engine = Awaited<ReturnType<typeof engine>>;
 

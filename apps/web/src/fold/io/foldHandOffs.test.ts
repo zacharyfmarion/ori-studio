@@ -12,6 +12,7 @@ import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderSt
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldSequenceDocument } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
+import type { FoldSentFolded } from '../engine/foldEngineIoWire';
 import type { FoldScene } from '../engine/foldEngineWire';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
 import { fakeFoldEngine, inProcessFoldRuntime, memoryFoldDocument } from '../session/foldSession.fixtures';
@@ -40,17 +41,33 @@ function sequence(): FoldSequenceDocument {
   ]);
 }
 
-function setup(document: FoldSequenceDocument = sequence(), cursor: string | null = 'c', exportRefusal?: string) {
+/** A 3D state's send, as the bridge answers one: its order and its text's line box. */
+const FOLDED: FoldSentFolded = {
+  order: { faces: [[-100, 0], [100, 0]], orders: [[0, 1, 1]] },
+  bounds: [-200, -200, 200, 200],
+};
+
+function setup(
+  document: FoldSequenceDocument = sequence(),
+  cursor: string | null = 'c',
+  exportRefusal?: string,
+  /** What the engine throws for Send to Edit and the FOLD export: a 3D state's `placed_parent` for the export, as the bridge does. */
+  thrown?: { code: string; message: string },
+  /** What the engine sends with the text: a 3D state's figure. */
+  folded?: FoldSentFolded
+) {
   const asked: string[] = [];
   const runtime = inProcessFoldRuntime(() => {
     const base = fakeFoldEngine();
     return Object.assign(base, {
       sendToEdit(state: number, title?: string) {
         asked.push(`sendToEdit:${base.trail(state)?.join('>')}:${title}`);
-        return `{"fold":"${state}"}`;
+        if (thrown) throw thrown;
+        return { text: `{"fold":"${state}"}`, ...(folded ? { folded } : {}) };
       },
       exportFold(states: readonly number[], title?: string) {
         asked.push(`exportFold:${states.length}:${title}`);
+        if (thrown) throw thrown;
         return exportRefusal
           ? { status: 'refused', refusal: { code: exportRefusal }, fixes: [], faces: [], vertices: [] }
           : { status: 'ok', text: `{"frames":${states.length}}` };
@@ -74,6 +91,7 @@ function setup(document: FoldSequenceDocument = sequence(), cursor: string | nul
     title: () => 'Crane',
     blocked: vi.fn(),
     sendToEdit: vi.fn(async () => true),
+    openSentFigure: vi.fn(async () => true),
     sentToEdit: vi.fn(),
     fileService: () =>
       ({
@@ -106,7 +124,47 @@ describe('Fold’s hand-offs', () => {
       unassignedAsAuxiliary: true,
     });
     expect(deps.sentToEdit).toHaveBeenCalledExactlyOnceWith();
+    // A flat state's send opens no 3D figure.
+    expect(deps.openSentFigure).not.toHaveBeenCalled();
     expect(runtime.holders()).toBe(0);
+  });
+
+  it('sends a 3D state with its angles, and has Edit open the merged creases in its 3D figure with the order sent', async () => {
+    const { deps, asked, runtime } = setup(sequence(), 'c', undefined, undefined, FOLDED);
+    const calls: string[] = [];
+    deps.sendToEdit = vi.fn(async () => {
+      calls.push('merge');
+      return true;
+    });
+    deps.sentToEdit = vi.fn(() => calls.push('sent'));
+    deps.openSentFigure = vi.fn(async () => {
+      calls.push('figure');
+      return true;
+    });
+    await expect(sendFoldSequenceToEdit(deps)).resolves.toBe(true);
+    expect(asked).toHaveLength(1);
+    // The text goes as every send's does; the figure after the merge, with what the engine sent.
+    expect(deps.sendToEdit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ format: 'fold', unassignedAsAuxiliary: true })
+    );
+    expect(deps.openSentFigure).toHaveBeenCalledExactlyOnceWith(FOLDED);
+    expect(calls).toEqual(['merge', 'sent', 'figure']);
+    expect(deps.blocked).not.toHaveBeenCalled();
+    expect(runtime.holders()).toBe(0);
+  });
+
+  it('opens no figure when Edit did not take the creases, and still sends when the figure is not made', async () => {
+    const declined = setup(sequence(), 'c', undefined, undefined, FOLDED);
+    declined.deps.sendToEdit = vi.fn(async () => false);
+    await expect(sendFoldSequenceToEdit(declined.deps)).resolves.toBe(false);
+    expect(declined.deps.openSentFigure).not.toHaveBeenCalled();
+    expect(declined.deps.sentToEdit).not.toHaveBeenCalled();
+    // The creases landed; the figure that did not has said why itself.
+    const unmade = setup(sequence(), 'c', undefined, undefined, FOLDED);
+    unmade.deps.openSentFigure = vi.fn(async () => false);
+    await expect(sendFoldSequenceToEdit(unmade.deps)).resolves.toBe(true);
+    expect(unmade.deps.sentToEdit).toHaveBeenCalledOnce();
+    expect(unmade.deps.blocked).not.toHaveBeenCalled();
   });
 
   it('keeps the step selected when Send to Edit was invoked if the reader moves during replay', async () => {
@@ -212,5 +270,18 @@ describe('Fold’s hand-offs', () => {
     await expect(exportFoldSequence(deps)).resolves.toBe(false);
     expect(deps.blocked).toHaveBeenCalledWith('path-broken');
     expect(asked).toEqual([]);
+  });
+
+  it('throws whatever the engine throws, for the crash reporter, and lets the engine go', async () => {
+    // The FOLD export takes a 3D state (fold-3d-folds, "Downstream"): a placed_parent from it is a defect too.
+    const placed = { code: 'placed_parent', message: 'state 3 is 3D, and export_fold needs flat paper' };
+    for (const thrown of [{ code: 'internal', message: 'a defect' }, placed]) {
+      const { deps, saved, runtime } = setup(sequence(), 'c', undefined, thrown);
+      await expect(sendFoldSequenceToEdit(deps)).rejects.toMatchObject({ code: thrown.code });
+      await expect(exportFoldSequence(deps)).rejects.toMatchObject({ code: thrown.code });
+      expect(deps.blocked).not.toHaveBeenCalled();
+      expect(saved).toEqual([]);
+      expect(runtime.holders()).toBe(0);
+    }
   });
 });

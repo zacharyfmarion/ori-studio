@@ -8,6 +8,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { exportOristudioCpDocumentAsFold, exportOristudioCpCreasesAsFold } from '../../store/workspaceStore/oristudioCpRuntime';
 import type { FoldProjectCpImport } from '../io/foldImportFlow';
 import { foldHeldOnPaper } from '../io/foldHeldSpot';
+import { foldEditGivenOrders } from '../io/foldEditFigure';
 import { canonicalJson } from '../document/foldDigest';
 import { projectCpRevision } from './projectCpRevision';
 
@@ -47,8 +48,11 @@ export async function projectCpImport(stepId?: string, region?: RegionReference)
     return now.projectLoadId === before.projectLoadId && now.foldLoadId === before.foldLoadId &&
       now.foldSequences === before.foldSequences && now.foldReader === before.foldReader;
   };
+  // The orders Edit's 3D figures were given by a Send to Edit: a pattern with creases folded short
+  // of flat comes back as the 3D state Fold sent, with Fold's order rather than a search's.
+  const orders = foldEditGivenOrders(before);
   return {
-    source: { format: 'fold', text },
+    source: { format: 'fold', text, ...(orders.length > 0 ? { orders } : {}) },
     link: { documentId: CREASE_PATTERN_DOCUMENT_ID,
       revision: creases?.drawnFingerprint ?? revision,
       ...(creases ? { region: regionReferenceFor(creases.sheet) } : {}),

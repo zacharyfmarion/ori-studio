@@ -8,6 +8,7 @@ import { isLockedStep, type FoldModelLine, type FoldSequenceDocument, type FoldS
 import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import { withFlatScenes } from '../engine/foldFlatScenes.fixtures';
 import { foldPathEntries } from '../sequence/foldSequencePath';
 import { FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
 import { repeatSymmetries } from './repeatGeometry';
@@ -33,7 +34,7 @@ async function engine() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const raw = new wasm.FoldEngine();
-  return { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
+  return withFlatScenes({ ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) });
 }
 
 function opened(): FoldSequenceDocument {

@@ -10,6 +10,7 @@ import {
   layerOfRow,
   layerPicks,
   offeredRows,
+  picksLayers,
   toggledRows,
 } from './precreaseLayers';
 
@@ -34,14 +35,27 @@ const section: Pick<FoldCrossSection, 'rows' | 'from' | 'to'> = {
 
 const layers = (...rows: number[]): FoldToolSeed => ({ scope: 'layers', layers: rows.map((r) => layerOfRow(section.rows[r]!)) });
 
+const first = { kind: 'free', pane: 'folded', scene: { x: 0, y: 0 }, sheet: [0.5, 0.5] } as const;
+const placed = { ...first, placed: { plane: 1, on: [0.75, 0.5] as [number, number], seen: 'front' as const } };
+const flat = { tool: 'precrease', picks: [first] } as const;
+
 describe('a precrease through chosen layers', () => {
   it('chooses layers once the folder picks layers or a depth; the default carries', () => {
-    expect(choosesLayers('precrease', layers(0))).toBe(true);
-    expect(choosesLayers('precrease', { scope: 'depth' })).toBe(true);
-    expect(choosesLayers('precrease', FOLD_TOP_FLAP)).toBe(false);
-    expect(choosesLayers('precrease', { scope: 'flaps' })).toBe(false);
-    expect(choosesLayers('precrease', { scope: 'all' })).toBe(false);
-    expect(choosesLayers('valley', layers(0))).toBe(false);
+    expect(choosesLayers(flat, layers(0))).toBe(true);
+    expect(choosesLayers(flat, { scope: 'depth' })).toBe(true);
+    expect(choosesLayers(flat, FOLD_TOP_FLAP)).toBe(false);
+    expect(choosesLayers(flat, { scope: 'flaps' })).toBe(false);
+    expect(choosesLayers(flat, { scope: 'all' })).toBe(false);
+    expect(choosesLayers({ tool: 'valley', picks: [first] }, layers(0))).toBe(false);
+  });
+
+  it('is flat paper’s alone: on a 3D state a pick is carried, and the Layers section picks flaps', () => {
+    expect(choosesLayers({ tool: 'precrease', picks: [placed] }, layers(0))).toBe(false);
+    expect(choosesLayers({ tool: 'precrease', picks: [placed] }, { scope: 'depth' })).toBe(false);
+    expect(picksLayers({ tool: 'precrease', picks: [first] })).toBe(true);
+    expect(picksLayers({ tool: 'precrease', picks: [] })).toBe(true);
+    expect(picksLayers({ tool: 'precrease', picks: [placed] })).toBe(false);
+    expect(picksLayers({ tool: 'valley', picks: [first] })).toBe(false);
   });
 
   it('offers only the rows the line crosses, within the extent when there is one', () => {

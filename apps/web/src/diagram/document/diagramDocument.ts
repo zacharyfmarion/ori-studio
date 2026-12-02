@@ -15,7 +15,7 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
  * React-free, store-free and DOM-free.
  */
 
-import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type {
   AffineSpreadOptions,
   DepthSpreadOptions,
@@ -595,7 +595,11 @@ export interface DiagramFoldStepSource {
   engine: number;
   /** The step's crease pattern as it was linked, for the card and a step whose sequence is gone. */
   thumbnail: SheetThumbnail;
-  /** A crease pattern or a flat fold (`foldCase` 1), never 3D or simulated. */
+  /**
+   * A crease pattern, a flat fold (`foldCase` 1) of a flat state, or a 3D
+   * state in 3D (`folded-3d`: its camera, side and spatial spread, as a
+   * linked pattern's); never simulated.
+   */
   render: DiagramCpRender;
   /** The pose the other way of showing it last had, as a linked pattern's (D19); absent when empty. */
   remembered?: Partial<Record<DiagramShowAs, DiagramCpRender>>;

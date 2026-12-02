@@ -63,7 +63,7 @@ import { readSpreadPresentation } from '../../layer-spread/presentation';
  */
 
 import { ANGLE_RADIUS_MM } from '../annotate/angleMarkStyle';
-import { FOLDED_FIGURE_CAMERA_KEYS, readFoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import { FOLDED_FIGURE_CAMERA_KEYS, readFoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { readLayerSpread } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { DiagramWhiteArrowWidth } from '../../lib/stepDiagram/diagramInk';
 import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
@@ -854,8 +854,14 @@ const SOURCE_KEYS: Readonly<Record<DiagramStepSource['kind'], ReadonlySet<string
     'remembered',
   ]),
 };
-/** The render modes a Fold step is shown in (`DIAGRAM_FOLD_SHOW_AS`): any other is a newer build's. */
-const FOLD_RENDER_MODES: ReadonlySet<string> = new Set(['crease-pattern', 'folded-flat']);
+/**
+ * The render modes a Fold step is shown in (`DIAGRAM_FOLD_SHOW_AS`): its crease
+ * pattern, a flat state folded flat, a 3D state in 3D
+ * (`implementation-plans/fold-3d-folds.md`, "Downstream"). Any other is a
+ * newer build's. A build before 3D read `folded-3d` as one, so it carries such
+ * a step whole and locked, its stored picture shown.
+ */
+const FOLD_RENDER_MODES: ReadonlySet<string> = new Set(['crease-pattern', 'folded-flat', 'folded-3d']);
 /** Within a crease-pattern source: the scopes this build reads, and their fields. */
 const CP_SCOPE_KEYS: Readonly<Record<DiagramCpScope['kind'], ReadonlySet<string>>> = {
   segment: new Set(['kind', 'region']),
@@ -1443,7 +1449,7 @@ export function storedFoldStepSource(source: DiagramFoldStepSource): DiagramFold
 
 /**
  * A Fold step's source, every field checked, in the order it is written;
- * null when any does not read. A render a Fold step is not shown in — 3D,
+ * null when any does not read. A render a Fold step is not shown in —
  * simulated, a flat fold at another layer order than the sequence's — is
  * damage here: a newer build's mode made the step a newer build's before
  * this was reached. A remembered pose that does not read is dropped alone,
@@ -1486,7 +1492,7 @@ function readFoldStepSource(value: Record<string, unknown>): DiagramFoldStepSour
   };
 }
 
-/** A render a Fold step is shown in: a crease pattern, or a flat fold at the sequence's one layer order. */
+/** A render a Fold step is shown in: a crease pattern, a flat fold at the sequence's one layer order, or a 3D state. */
 function readFoldStepRender(value: unknown): DiagramCpRender | null {
   const render = readCpRender(value);
   if (!render || !FOLD_RENDER_MODES.has(render.mode)) return null;
