@@ -41,7 +41,6 @@ export const PatternThumbnail = memo(function PatternThumbnail({
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    const inks = readSheetThumbnailInks(canvas, { auxInk, display });
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
       const { width, height } = entry.contentRect;
@@ -52,7 +51,10 @@ export const PatternThumbnail = memo(function PatternThumbnail({
       canvas.width = Math.ceil(width * dpr);
       canvas.height = Math.ceil(height * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paintSheetThumbnail(context, thumbnail, width, height, inks);
+      // Read as it paints, never as it mounts: a tab behind another is
+      // rendered detached (the dock's `onlyWhenVisible`), where no token
+      // resolves and every line would take the canvas's default black.
+      paintSheetThumbnail(context, thumbnail, width, height, readSheetThumbnailInks(canvas, { auxInk, display }));
     });
     observer.observe(canvas);
     return () => observer.disconnect();
