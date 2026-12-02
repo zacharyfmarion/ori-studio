@@ -1,0 +1,167 @@
+# 3D view performance bench
+
+The before/after bench for `implementation-plans/3d-view-performance.md`: what
+a 3D Fold state costs, in Node (counts and CPU) and in a browser (frames, the
+main thread, pixels), on any checkout and any model. Local and on demand,
+never in CI (CI runs only `png.test.mjs`, through `npm run test:scripts`), no
+goldens: each side's results are saved under `artifacts/perf/<label>/`
+(ignored by git) and `compare.mjs` prints two labels side by side.
+
+Node 22 throughout (`~/.nvm/versions/node/v22.14.0/bin/node`; vitest and these
+scripts are not run on 26 here). Paths below are from the repository root.
+
+```sh
+NODE=~/.nvm/versions/node/v22.14.0/bin/node
+MODEL="/path/to/model.osf"   # read-only; never copied into tracked paths
+```
+
+**The model stays read-only.** Every script reads it and removes each Fold
+step's `heldAt` in memory (`lib.mjs`, `readModel`): a key written by the
+unmerged hold-still-face build, which main's reader locks (with every step
+after it). The held face picks which paper stays still, a rigid motion: faces,
+cells and stacks are the same. Outputs derived from a private model (scenes,
+pictures) stay under `artifacts/`.
+
+**Load.** Other work on the machine moves every number: a run at a 1-minute
+load above 3 was ~35% slower here, and background jobs were starved
+200-4,000x. Run in the foreground, read `uptime` before each run, re-run when
+the 1-minute load is above 4, compare medians only at a similar load, and
+interleave base and after runs. Every result file records the load at its
+start and at each phase.
+
+## Each side
+
+The label names the app code measured; by convention the commit it is built
+from (`git rev-parse --short HEAD`). Base is the merge-base with main in its
+own worktree (`scripts/setup-worktree.sh`); after is the working copy. In each,
+build what the app imports, since a renderer change in a package is invisible
+until its `dist` is rebuilt:
+
+```sh
+npm --workspace @treemaker/web run build:wasm             # when crates changed
+npm --workspace @oristudio/layer-spread run build
+npm --workspace @treemaker/origami-simulator run build
+```
+
+## Node: counts and CPU
+
+```sh
+$NODE scripts/perf-3d/setup.mjs --repo <checkout> --label <label>
+$NODE scripts/perf-3d/engine.mjs --label <label> --osf "$MODEL" --reps 5 --landmarks
+$NODE scripts/perf-3d/client.mjs --label <label> --model <model name> --reps 5
+```
+
+- `setup.mjs` bundles the checkout's app modules unchanged (its own esbuild)
+  and copies its fold and layer-spread wasm to
+  `artifacts/perf/<label>/node-build/`; `build.json` records the checkout's
+  HEAD, its app, packages and crates trees, and every wasm's hash.
+- `engine.mjs` replays every Fold sequence 5 times on a fresh engine through
+  the app's reader, replayer and engine calls: each step, `summary`,
+  `fingerprint`, `scene` cold and warm, the scene's clone, and with
+  `--landmarks` every plane's `planeLandmarks`, front and back. It saves each
+  3D state (`seq<S>-step<I>.{scene,report,op,landmarks}.json`) for client.mjs.
+- `client.mjs` runs the app's TypeScript on each saved 3D state: the material
+  (`prepareSpatialMaterial`, its budgets), the rest and skins meshes, the
+  worker's four plans, one frame at the 12 fixed cameras (`CAMERA_ORBITS` in
+  `lib.mjs`) counted by kind (fill masks, paints, ink masks, strokes, clears)
+  and by WebGL call on a counting GL, the frame's JavaScript on a free GL, the
+  settle's map, 1,000 picks (with a digest of the answers), each plane's pick
+  index, a fold-angle slider frame, and the Diagram's capture (with a digest of
+  the stored scene). `--from <label>` runs this build's TypeScript on another
+  label's saved scenes, which separates a TypeScript change from an engine
+  change. `--cpu-fallback` adds the no-GPU picture.
+
+The counts are exact and machine-independent: they are the first check of a
+change to the renderer's plans. The digests are the check that a faster path
+answers the same.
+
+## Browser: frames, the main thread, pixels
+
+A production build served by `vite preview`, never the dev server: what
+ships is minified with React in production mode, and the plan records that
+WebKit's module workers fail under the dev server. One build per side, each on
+its own port:
+
+```sh
+npm --workspace @treemaker/web run build --ignore-scripts      # after the builds above
+npm --workspace @treemaker/web run preview -- --port 5310 --strictPort   # in the background; kill it after
+```
+
+Then, three runs per engine, interleaved and with `uptime` before each:
+
+```sh
+$NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --engine chromium --run 1
+$NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --engine webkit --run 1
+# ... --run 2, --run 3
+```
+
+- **Chromium**: Playwright's, headless, with hardware WebGL (`--enable-gpu
+  --ignore-gpu-blocklist --use-angle=metal`, as `scripts/large-osf-perf.mjs`
+  launches it). **WebKit**: Playwright's, headless (WebGL2 and workers work
+  headless on macOS; `--headed` shows the window). WebKit is the desktop
+  app's engine; the shell itself is not driven.
+- The label defaults to the commit `vite.config.ts` stamps into the build
+  (`--dist`, default `apps/web/dist`): pass `--label` when the app code is
+  the same as another commit's (say, a branch that only adds scripts).
+- The viewport is 1440x900 at DPR 2 (`--viewport`, `--dpr`), the same on
+  both sides. Service workers are blocked, so a build cannot be served from
+  another build's cache.
+- Phases (`--only a,b`): `open`, `orbit`, `zoom`, `pan`, `gl`, `settle`,
+  `pick`, `hover`, `switch`, `pixels`, `diagram`. The header of
+  `browser.mjs` says what each measures; input is synthetic pointer and wheel
+  events dispatched on the pane at 120 Hz from a worker timer.
+- Instruments (`browser/inject.js`, `browser/gl-shim.js`): frames presented to
+  each canvas; the simulator's own `getPerfStats()` (asked over comlink's wire
+  protocol: keep the `oristudio:sim-perf` flag off, since it reads and
+  resets); a WebGL wrapper in the simulator worker (its script is served with
+  the wrapper prepended) for draws, clears, triangles and the issue time per
+  frame, and on request every call, the GPU timer (Chromium only: WebKit has
+  no `EXT_disjoint_timer_query_webgl2`), draws as no-ops, or a readback;
+  main-thread blocks from the gaps of a 4 ms worker ticker (WebKit has no Long
+  Tasks API; Chromium's `longtask` entries are kept beside them); and the rAF
+  cadence.
+- Output: `artifacts/perf/<label>/<engine>/<model>/run-<n>/results.json`,
+  `pixels/*.png` and a screenshot per phase.
+
+### Pixels
+
+Every run saves the 3D layer's bitmap at the 12 fixed cameras (Top view,
+then a drag of `-yaw/0.01` by `pitch/0.01` CSS px, the orbit's sensitivity) and
+the Diagram's stored Pose picture after a fixed drag from the view cube's
+Front, as the Steps view paints it. Diff two runs of one engine:
+
+```sh
+$NODE scripts/perf-3d/pixels.mjs artifacts/perf/<base>/chromium/<model>/run-1 artifacts/perf/<after>/chromium/<model>/run-1 --expect same --out artifacts/perf/<after>/diff-chromium
+```
+
+Exact by default (any channel). The control shows the diff can see a change:
+a run with `--control 400` skips the blocker mask of one group in every 3D
+frame (the group after the 400th stencil-1 clear) and ends the Pose drag a
+pixel further:
+
+```sh
+$NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --engine chromium --only pixels,diagram --control 400
+$NODE scripts/perf-3d/pixels.mjs artifacts/perf/<label>/chromium/<model>/run-1 artifacts/perf/<label>/chromium/<model>-control400/run-1 --expect different
+```
+
+## Compare
+
+```sh
+$NODE scripts/perf-3d/compare.mjs --base <base label> --after <after label> --model <model name>
+```
+
+Browser rows: each run's value is the median of its repetitions; a side shows
+the median of its runs and [min-max] across them, with each run's load. Node
+rows: the medians each script saved, the exact counts, and the digests. With
+`--base` alone it prints one side.
+
+## Files
+
+| File | What |
+|---|---|
+| `lib.mjs` | Arguments, statistics, load, the checkout's identity, the model (read-only, `heldAt` removed), the 12 cameras |
+| `setup.mjs`, `engine.mjs`, `client.mjs` | The Node bench |
+| `browser.mjs`, `browser/inject.js`, `browser/gl-shim.js` | The browser driver and its page and worker instruments |
+| `png.mjs`, `pixels.mjs` | A dependency-free PNG codec and the pixel diff |
+| `compare.mjs` | Two labels side by side |
+| `png.test.mjs` | Unit tests for the codec, the diff and the statistics |
