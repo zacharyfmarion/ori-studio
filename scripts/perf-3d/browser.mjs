@@ -15,7 +15,8 @@
 // workspace and the 3D step (the strip's last card unless --step), fits the
 // pane and resets the view, and measures, each interaction 3 times unless noted:
 //
-//   open      Fold workspace click -> the 3D step's first frame (once, fresh load)
+//   open      Fold workspace click -> the 3D step's first frame (once, fresh load;
+//             from the drop when the document was saved in Fold and opens there)
 //   orbit     3 s drags at 120 Hz: presented frames, the worker's frame
 //             (getPerfStats, and per frame from the WebGL wrapper), draws and
 //             clears per frame, the GPU timer, main-thread blocks, rAF cadence
@@ -128,6 +129,9 @@ page.on('console', (message) => {
 
 const FOLD_3D = 'canvas[data-fold-paper-bitmap]';
 const FOLD_INPUT = 'canvas[data-testid="fold-folded-canvas"]';
+const POSE = 'canvas[aria-label="Folded model in 3D: drag to turn it"]';
+const PREVIEW = 'canvas[data-picture-preview]';
+const STEP_CARD = '[role="option"][data-step-id]';
 const CARD = (index) => `[data-fold-strip] [role="listitem"][data-index="${index}"] > button`;
 const measure = (name, run, opts) => page.evaluate(([n, r, o]) => window.__perf3d.measure(n, () => window.__perf3d[r.fn](r.args), o), [name, run, opts]);
 const sleep = (ms) => page.waitForTimeout(ms);
@@ -147,23 +151,22 @@ const phase = async (name, body) => {
   save();
   await page.screenshot({ path: join(out, `${name}.png`) }).catch(() => undefined);
 };
-/** Main thread and the 3D canvas both quiet for `quietMs`, at least `minMs` after now. */
-const settle = (quietMs = 700, minMs = 1200, canvas = FOLD_3D) =>
+/** The main thread and every watched canvas quiet for `quietMs`, at least `minMs` after now. */
+const settle = (quietMs = 700, minMs = 1200) =>
   page.evaluate(
-    async ([q, m, sel]) => {
+    async ([q, m]) => {
       const P = window.__perf3d;
       const t0 = performance.now();
-      const c = P.canvasId(document.querySelector(sel));
       for (;;) {
         await P.sleep(100);
         const t = performance.now();
-        const lastPresent = P.presents.filter((p) => p.c === c).at(-1)?.t ?? 0;
+        const lastPresent = P.presents.filter((p) => p.k !== null).at(-1)?.t ?? 0;
         const lastBlock = P.blocks(t - q, t).length;
         if (t - t0 >= m && t - lastPresent >= q && lastBlock === 0) return Math.round(t - t0);
         if (t - t0 > 60_000) return -1;
       }
     },
-    [quietMs, minMs, canvas]
+    [quietMs, minMs]
   );
 const repeat = async (n, name, makeRun, opts) => {
   const rows = [];
@@ -207,15 +210,18 @@ const pressKey = async (key) => {
 log(`${engine} ${results.browserVersion}${headed ? ' headed' : ' headless'}, ${label}, ${modelName}, viewport ${vw}x${vh}@${dpr}, out ${out}`);
 await page.goto(new URL('edit', opt.get('url')).href, { waitUntil: 'load' });
 await page.waitForSelector('.file-drop-region', { timeout: 60_000 });
+await page.evaluate((selectors) => window.__perf3d.watch.push(...selectors), [FOLD_3D, POSE, PREVIEW]);
 await sleep(1500);
 const titleBefore = await page.title();
 const openStarted = Date.now();
-await page.evaluate(
+const dropped = await page.evaluate(
   ({ text, name }) => {
     const region = document.querySelector('.file-drop-region');
     const transfer = new DataTransfer();
     transfer.items.add(new File([text], name, { type: 'application/json' }));
+    const t = performance.now();
     for (const type of ['dragenter', 'dragover', 'drop']) region.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    return t;
   },
   { text: JSON.stringify(model.doc), name: `${modelName}.osf` }
 );
@@ -224,11 +230,15 @@ results.openDocumentMs = Date.now() - openStarted;
 log(`document open in ${results.openDocumentMs} ms`);
 await sleep(1000);
 
-const foldEntered = await page.evaluate(() => {
-  const t = performance.now();
-  document.querySelector('button[aria-label^="Fold workspace"]').click();
-  return t;
-});
+// A document saved in Fold opens in Fold: then its first 3D frame is timed from the drop.
+results.workspaceAfterOpen = new URL(page.url()).pathname;
+const foldEntered = results.workspaceAfterOpen.startsWith('/fold')
+  ? null
+  : await page.evaluate(() => {
+      const t = performance.now();
+      document.querySelector('button[aria-label^="Fold workspace"]').click();
+      return t;
+    });
 await page.waitForSelector(CARD(0), { timeout: 120_000 });
 const cards = await page.$$eval('[data-fold-strip] [role="listitem"][data-index] > button', (buttons) =>
   buttons.map((b) => ({ index: Number(b.parentElement.dataset.index), state: b.dataset.state ?? null, current: b.getAttribute('aria-current') === 'step', text: b.textContent.trim().slice(0, 40) }))
@@ -241,17 +251,16 @@ results.cards = cards;
 await phase('open', async () => {
   const first = await page.evaluate(async ([t0, sel]) => {
     const P = window.__perf3d;
-    const c = () => P.canvasId(document.querySelector(sel));
-    for (let i = 0; i < 1200 && !P.presents.some((p) => p.c === c() && p.t > t0); i++) await P.sleep(50);
-    const present = P.presents.find((p) => p.c === c() && p.t > t0);
+    for (let i = 0; i < 1200 && !P.presentsOn(sel, t0).length; i++) await P.sleep(50);
+    const present = P.presentsOn(sel, t0)[0];
     await P.sleep(3000);
     return {
       firstFrameMs: present ? Math.round(present.t - t0) : null,
       blocks: P.blocks(t0, performance.now(), 50).map(([s, d]) => [Math.round(s - t0), Math.round(d)]),
       longtasks: P.hasLongtask ? P.longtasks.filter((e) => e.s > t0).map((e) => [Math.round(e.s - t0), Math.round(e.d)]) : null,
     };
-  }, [foldEntered, FOLD_3D]);
-  return first;
+  }, [foldEntered ?? dropped, FOLD_3D]);
+  return { from: foldEntered === null ? 'drop (the document opens in Fold)' : 'Fold workspace click', ...first };
 });
 results.gl = await page.evaluate(() => window.__perf3d.winfo);
 results.shimmedWorkers = shimmed.count;
@@ -340,11 +349,10 @@ await phase('switch', async () => {
       const row = await page.evaluate(
         async ([sel, card, ms]) => {
           const P = window.__perf3d;
-          const c = () => P.canvasId(document.querySelector(sel));
           const t0 = performance.now();
           document.querySelector(card).click();
           await P.sleep(ms);
-          const present = P.presents.find((p) => p.c === c() && p.t > t0);
+          const present = P.presentsOn(sel, t0)[0];
           return {
             firstPresentMs: present ? Math.round(present.t - t0) : null,
             blocksOver50: P.blocks(t0, performance.now(), 50).map(([s, d]) => [Math.round(s - t0), Math.round(d)]),
@@ -395,15 +403,13 @@ await phase('pixels', async (entry) => {
 });
 
 // ---- Diagram: import the 3D step, Pose it, the stored picture, Pages --------------
-const POSE = 'canvas[aria-label="Folded model in 3D: drag to turn it"]';
-const STEP_CARD = '[role="option"][data-step-id]';
 await phase('diagram', async (entry) => {
   // Fold's view as every run leaves it, in case the import reads it: the state's default view.
   await pressKey('Shift+Home');
   await settle(800, 1500);
   await page.click('button[aria-label="Diagram workspace"]');
   await page.waitForSelector('[role="tab"]', { timeout: 60_000 });
-  await settle(1000, 3000, STEP_CARD);
+  await settle(1000, 3000);
   // From Fold... -> Finished -> Add step: until the new step's picture is stored.
   entry.imports = [];
   for (let k = 1; k <= 3; k++) {
@@ -441,7 +447,7 @@ await phase('diagram', async (entry) => {
     );
     entry.imports.push(row);
     log(`import ${k}: stored in ${row.storedMs} ms`);
-    await settle(1000, 1500, STEP_CARD);
+    await settle(1000, 1500);
   }
   const posed = entry.imports.at(-1).step;
   // Pose: open, three orbits (the rest after release re-captures), one drag that rests with the button down.
@@ -450,24 +456,23 @@ await phase('diagram', async (entry) => {
       const P = window.__perf3d;
       const t0 = performance.now();
       document.querySelector(card).querySelector('button[title="Adjust Pose"]').click();
-      for (let i = 0; i < 600 && !document.querySelector(pose); i++) await P.sleep(25);
-      const c = () => P.canvasId(document.querySelector(pose));
-      for (let i = 0; i < 600 && !P.presents.some((p) => p.c === c() && p.t > t0); i++) await P.sleep(25);
-      const present = P.presents.find((p) => p.c === c() && p.t > t0);
+      for (let i = 0; i < 1200 && !P.presentsOn(pose, t0).length; i++) await P.sleep(25);
+      const present = P.presentsOn(pose, t0)[0];
       await P.sleep(3000);
       return { firstFrameMs: present ? Math.round(present.t - t0) : null, blocksOver50: P.blocks(t0, performance.now(), 50).map(([s, d]) => [Math.round(s - t0), Math.round(d)]) };
     },
     [`${STEP_CARD}[data-step-id="${posed}"]`, POSE]
   );
-  await settle(1000, 2000, POSE);
+  await settle(1000, 2000);
   const pose = { selector: POSE };
   entry.poseOrbit = await repeat(3, 'pose orbit', () => ({ fn: 'drag', args: { ...pose, ms: 3000, ampX: 150, ampY: 60 } }), { canvas: POSE, tailMs: 3500 });
   entry.poseRest = await repeat(1, 'pose drag resting 800 ms with the button down', () => ({ fn: 'drag', args: { ...pose, ms: 2500, ampX: 150, ampY: 60, pauseAt: 1000, pauseMs: 800 } }), { canvas: POSE, tailMs: 3500 });
   // The stored picture after a fixed drag from the view cube's Front, as the
   // Steps view paints it. The control ends the drag a pixel further (0.01 rad),
   // to show the diff sees a change in the stored picture too.
-  await page.getByRole('group', { name: 'View cube' }).getByRole('button', { name: 'Front', exact: true }).click();
-  await settle(1500, 3000, POSE);
+  // A click on the face itself: the cube is turned, so another face's corner may cover its middle.
+  await page.getByRole('group', { name: 'View cube' }).getByRole('button', { name: 'Front', exact: true }).dispatchEvent('click');
+  await settle(1500, 3000);
   const box = await page.$eval(POSE, (el) => {
     const r = el.getBoundingClientRect();
     return [r.left + r.width / 2, r.top + r.height / 2];
@@ -475,11 +480,11 @@ await phase('diagram', async (entry) => {
   const points = Array.from({ length: 17 }, (_, k) => [box[0] + 5 * k, box[1] - 2 * k]);
   if (control >= 0) points.push([points.at(-1)[0] + 1, points.at(-1)[1]]);
   await page.evaluate((args) => window.__perf3d.dragPath(args), { selector: POSE, points, stepMs: 16 });
-  await settle(1500, 3000, POSE);
+  await settle(1500, 3000);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  const picture = `${STEP_CARD}[data-step-id="${posed}"] canvas[data-picture-preview]`;
+  const picture = `${STEP_CARD}[data-step-id="${posed}"] ${PREVIEW}`;
   await page.waitForSelector(picture, { timeout: 60_000 });
-  await settle(1000, 2000, picture);
+  await settle(1000, 2000);
   const png = await page.$eval(picture, (c) => ({ data: c.toDataURL('image/png').split(',')[1], width: c.width, height: c.height }));
   writeFileSync(join(out, 'pixels', 'diagram-pose-picture.png'), Buffer.from(png.data, 'base64'));
   entry.posePicture = { size: [png.width, png.height] };

@@ -30,7 +30,7 @@ const glRow = (r, k) => rows(r, 'gl')[k];
 
 /** [section, metric, unit, value of one run] */
 const BROWSER = [
-  ['Fold', 'Open the 3D step: Fold click to first frame', 'ms', (r) => r.phases?.open?.firstFrameMs],
+  ['Fold', 'Open the 3D step: Fold click (or drop) to first frame', 'ms', (r) => r.phases?.open?.firstFrameMs],
   ['Fold', 'Open: longest main-thread block', 'ms', (r) => max((r.phases?.open?.blocks ?? []).map((b) => b[1]))],
   ['Fold', 'Orbit: presented frames a second', 'fps', (r) => median(rows(r, 'orbit').map((x) => x.present.fps))],
   ['Fold', 'Orbit: worker frame (getPerfStats mean)', 'ms', (r) => median(rows(r, 'orbit').map((x) => x.worker?.renderAvgMs))],
@@ -50,7 +50,7 @@ const BROWSER = [
   ['Fold', 'Release off the paper: longest block after', 'ms', (r) => median(rows(r, 'settle').map((x) => x.main.blocksAfter.longestMs))],
   ['Fold', 'First hover on the paper after an orbit: longest block', 'ms', (r) => median(rows(r, 'pick').map((x) => x.longestMs))],
   ['Fold', 'Hover over the paper: 3D frames a second', '/s', (r) => median(rows(r, 'hover').map(perSecond))],
-  ['Fold', 'Hover over the paper: main thread busy', 'ms/s', (r) => median(rows(r, 'hover').map((x) => (x.main.blocksDuring.busyMs / x.activeMs) * 1000))],
+  ['Fold', 'Hover over the paper: main thread in blocks over 12 ms', 'ms/s', (r) => median(rows(r, 'hover').map((x) => (x.main.blocksDuring.busyMs / x.activeMs) * 1000))],
   ['Fold', 'Back to the 3D step: first frame', 'ms', (r) => median(rows(r, 'switch').filter((x) => x.to === '3D step').map((x) => x.firstPresentMs))],
   ['Fold', 'Back to the 3D step: longest block', 'ms', (r) => median(rows(r, 'switch').filter((x) => x.to === '3D step').map((x) => max(x.blocksOver50.map((b) => b[1])) ?? 0))],
   ['Diagram', 'Import (Add step to picture stored)', 'ms', (r) => median((diagram(r).imports ?? []).map((x) => x.storedMs))],

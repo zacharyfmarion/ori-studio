@@ -28,20 +28,13 @@
     winfo: [],
     gpuBySeq: new Map(),
     workers: [],
+    // Selectors the driver watches: a present is tagged with the first its
+    // canvas matches at that moment, so a canvas the app replaces still counts.
+    watch: [],
   });
 
   // ---- presents
-  const ids = new WeakMap();
-  let nextId = 1;
-  P.canvasId = (canvas) => {
-    if (!canvas) return 0;
-    let id = ids.get(canvas);
-    if (!id) {
-      id = nextId++;
-      ids.set(canvas, id);
-    }
-    return id;
-  };
+  const kindOf = (canvas) => (canvas ? (P.watch.find((selector) => canvas.matches(selector)) ?? null) : null);
   const drawImage0 = CanvasRenderingContext2D.prototype.drawImage;
   CanvasRenderingContext2D.prototype.drawImage = function (image) {
     if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) {
@@ -49,7 +42,7 @@
       const w = image.width;
       const h = image.height;
       const result = drawImage0.apply(this, arguments);
-      P.presents.push({ t, d: now() - t, w, h, c: P.canvasId(this.canvas) });
+      P.presents.push({ t, d: now() - t, w, h, k: kindOf(this.canvas) });
       return result;
     }
     return drawImage0.apply(this, arguments);
@@ -61,10 +54,12 @@
       const w = bitmap?.width;
       const h = bitmap?.height;
       const result = transfer0.call(this, bitmap);
-      P.presents.push({ t, d: now() - t, w, h, c: P.canvasId(this.canvas) });
+      P.presents.push({ t, d: now() - t, w, h, k: kindOf(this.canvas) });
       return result;
     };
   }
+  /** Presents on canvases matching `selector` (one of `P.watch`), after `since`. */
+  P.presentsOn = (selector, since = 0) => P.presents.filter((p) => p.k === selector && p.t > since);
 
   // ---- timers a busy main thread cannot hold up: a dedicated worker's
   const Worker0 = window.Worker;
@@ -291,8 +286,7 @@
     recording = false;
     await P.sleep(300); // late GPU timer answers and frame records
     const stats = await P.workerStats();
-    const target = canvas ? P.canvasId(document.querySelector(canvas)) : null;
-    const presents = P.presents.slice(i0.presents).filter((p) => target === null || p.c === target);
+    const presents = P.presents.slice(i0.presents).filter((p) => canvas === null || p.k === canvas);
     const during = presents.filter((p) => p.t >= t0 && p.t <= tUp);
     const after = presents.filter((p) => p.t > tUp && p.t <= tStop);
     const frames = P.wframes.slice(i0.wframes).filter((f) => f.t >= t0 - 50 && f.t <= tStop);
