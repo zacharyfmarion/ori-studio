@@ -26,6 +26,7 @@
 use std::collections::HashMap;
 
 use oristudio_fold::reversal::{StateRef, restore, restore_pose};
+use oristudio_fold::spatial::{StatePoses, poses};
 use oristudio_fold::{
     ActionKind, AnchoredRefused, CreaseDiff, CreaseKind, FoldAnalysis, FoldParent, Folded, Letter,
     Normalised, Sheet, Side, SpatialFolded, SpatialState, State, StepSummary,
@@ -587,6 +588,15 @@ impl Bridge {
             StateRef::Flat(state) => Ok(state.scene()),
             StateRef::Spatial(state) => state.scene().map_err(BridgeError::from),
         }
+    }
+
+    /// The state's poses (`oristudio_fold::spatial::poses`): every face's
+    /// pose in Fold's model frame, its plane and its isometry there, the
+    /// planes' frames, the order as sides and every crease's signed angle,
+    /// what a comparison of states reads (Repeat). Flat and 3D states alike,
+    /// read from what each holds, so only a handle not held fails.
+    pub fn poses(&self, state: u32) -> Result<StatePoses, BridgeError> {
+        self.state(state).map(poses)
     }
 
     /// The state's landmarks with their provenance and visibility, with
