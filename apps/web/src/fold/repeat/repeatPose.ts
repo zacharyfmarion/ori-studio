@@ -1,0 +1,128 @@
+/**
+ * The isometries Repeat composes (`implementation-plans/fold-3d-repeat.md`,
+ * §2, "Pose helpers in today's operation order"): the plane's — the sheet's,
+ * and flat paper's model maps (`FoldIsometry`) — and space's (`RepeatPose`),
+ * which a 3D state's faces need.
+ *
+ * A pose is `x ↦ r x + t`, written as three rows of `[linear | translation]`:
+ * the plane isometry's two rows with z added. A face's pose takes its sheet
+ * points, at z = 0, into the model frame, and is a rotation; the frame Repeat
+ * reads between two states for a sheet reflection is a reflection of space.
+ *
+ * Flat paper's poses embed its plane isometries (`embedPose`), and every
+ * helper here does to them what the plane helpers do, in their order, so a
+ * flat state read as poses gives the plane helpers' numbers to the last bit,
+ * zero signs included (`repeatPose.test.ts` holds them to it with `Object.is`):
+ *
+ * - each sum is the plane helper's, grouped as it groups it, and the z term
+ *   comes last;
+ * - a z term that is zero is not added at all: `−0 + 0` is `+0`, so adding
+ *   one would turn a flat pose's `−0` into `+0`;
+ * - the inverse is the transpose, its translation grouped as
+ *   `invertIsometry` groups it;
+ * - a distance is `Math.hypot(Math.hypot(dx, dy), dz)`: a zero third argument
+ *   to one `Math.hypot` changes the last bit of a few percent of its answers,
+ *   while a second call on a zero changes none.
+ *
+ * Pure: no engine, no store.
+ */
+import type { Point } from '../../lib/geometry';
+import type { FoldVec3 } from '../engine/foldEngineSpatialWire';
+import type { FoldIsometry } from '../engine/foldEngineWire';
+
+/** `a ∘ b` in the plane: `b` first. */
+export function compose(a: FoldIsometry, b: FoldIsometry): FoldIsometry {
+  return [
+    a[0] * b[0] + a[1] * b[3],
+    a[0] * b[1] + a[1] * b[4],
+    a[0] * b[2] + a[1] * b[5] + a[2],
+    a[3] * b[0] + a[4] * b[3],
+    a[3] * b[1] + a[4] * b[4],
+    a[3] * b[2] + a[4] * b[5] + a[5],
+  ];
+}
+
+/** Whether a plane isometry turns the paper over: a reflection in the plane, not a turn or a slide. */
+export const turnsOver = (m: FoldIsometry): boolean => m[0] * m[4] - m[1] * m[3] < 0;
+
+/** `x ↦ r x + t` in the model frame, row by row: `[r00, r01, r02, t0, r10, r11, r12, t1, r20, r21, r22, t2]`. */
+export type RepeatPose = readonly [
+  number, number, number, number,
+  number, number, number, number,
+  number, number, number, number,
+];
+
+export const IDENTITY_POSE: RepeatPose = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+
+/** `sum + term`, where a zero term adds nothing — not even its sign. */
+const plus = (sum: number, term: number): number => (term === 0 ? sum : sum + term);
+
+/**
+ * A face's pose from its model map, as the engine embeds one (`Pose::embed`):
+ * a face that shows its back is turned over about a line on the table, so its
+ * z row is −1. Every entry is copied, none computed.
+ */
+export function embedPose(m: FoldIsometry): RepeatPose {
+  return [m[0], m[1], 0, m[2], m[3], m[4], 0, m[5], 0, 0, turnsOver(m) ? -1 : 1, 0];
+}
+
+/** A map of the sheet as a map of space that keeps z: a sheet reflection's is a reflection of space. */
+export function liftSheetMap(m: FoldIsometry): RepeatPose {
+  return [m[0], m[1], 0, m[2], m[3], m[4], 0, m[5], 0, 0, 1, 0];
+}
+
+/** `a ∘ b`: `b` first. */
+export function composePose(a: RepeatPose, b: RepeatPose): RepeatPose {
+  return [
+    plus(a[0] * b[0] + a[1] * b[4], a[2] * b[8]),
+    plus(a[0] * b[1] + a[1] * b[5], a[2] * b[9]),
+    plus(a[0] * b[2] + a[1] * b[6], a[2] * b[10]),
+    plus(a[0] * b[3] + a[1] * b[7] + a[3], a[2] * b[11]),
+    plus(a[4] * b[0] + a[5] * b[4], a[6] * b[8]),
+    plus(a[4] * b[1] + a[5] * b[5], a[6] * b[9]),
+    plus(a[4] * b[2] + a[5] * b[6], a[6] * b[10]),
+    plus(a[4] * b[3] + a[5] * b[7] + a[7], a[6] * b[11]),
+    plus(a[8] * b[0] + a[9] * b[4], a[10] * b[8]),
+    plus(a[8] * b[1] + a[9] * b[5], a[10] * b[9]),
+    plus(a[8] * b[2] + a[9] * b[6], a[10] * b[10]),
+    plus(a[8] * b[3] + a[9] * b[7] + a[11], a[10] * b[11]),
+  ];
+}
+
+/** The inverse: the linear part's transpose, the translation grouped as `invertIsometry` groups it. */
+export function invertPose(a: RepeatPose): RepeatPose {
+  return [
+    a[0], a[4], a[8], -plus(a[0] * a[3] + a[4] * a[7], a[8] * a[11]),
+    a[1], a[5], a[9], -plus(a[1] * a[3] + a[5] * a[7], a[9] * a[11]),
+    a[2], a[6], a[10], -plus(a[2] * a[3] + a[6] * a[7], a[10] * a[11]),
+  ];
+}
+
+/** Where a pose puts a sheet point (at z = 0). */
+export function placePoint(p: RepeatPose, { x, y }: Point): FoldVec3 {
+  return [p[0] * x + p[1] * y + p[3], p[4] * x + p[5] * y + p[7], p[8] * x + p[9] * y + p[11]];
+}
+
+/** How far apart two poses put a sheet point. */
+export function placedApart(a: RepeatPose, b: RepeatPose, point: Point): number {
+  const [ax, ay, az] = placePoint(a, point);
+  const [bx, by, bz] = placePoint(b, point);
+  return Math.hypot(Math.hypot(ax - bx, ay - by), az - bz);
+}
+
+/**
+ * Whether a motion turns the table over: takes its up, +z, below it. For a
+ * motion of flat paper — a reflection's frame, or paper turned about a line
+ * on the table — whether it turns the paper over.
+ */
+export const turnsTableOver = (m: RepeatPose): boolean => m[10] < 0;
+
+/**
+ * The plane isometry of a pose that keeps the table — the table onto itself,
+ * z neither tilted nor moved — or null for one that does not. For a flat
+ * pose, its plane entries as they are.
+ */
+export function poseOnTable(p: RepeatPose): FoldIsometry | null {
+  const keeps = p[2] === 0 && p[6] === 0 && p[8] === 0 && p[9] === 0 && p[11] === 0 && Math.abs(p[10]) === 1;
+  return keeps ? [p[0], p[1], p[3], p[4], p[5], p[7]] : null;
+}
