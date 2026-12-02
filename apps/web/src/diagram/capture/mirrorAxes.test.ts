@@ -64,6 +64,26 @@ describe('mirrorAxes', () => {
     expect(mirrorAxes([{ x: 1, y: 1 }, { x: 1, y: 1 }])).toEqual([]);
   });
 
+  it('finds the axis of points kept to a fixed step once told the step, as a capture keeps its faces', () => {
+    // A kite symmetric about the vertical, turned 10° clockwise and kept to a 400th of a unit.
+    const step = 0.0025;
+    const turn = (10 * Math.PI) / 180;
+    const kite: Point[] = [
+      { x: 0, y: -60 },
+      { x: 25, y: 0 },
+      { x: 0, y: 40 },
+      { x: -25, y: 0 },
+    ].map(({ x, y }) => ({
+      x: Math.round((x * Math.cos(turn) - y * Math.sin(turn)) / step) * step,
+      y: Math.round((x * Math.sin(turn) + y * Math.cos(turn)) / step) * step,
+    }));
+    // Off by more than a millionth of its extent: no axis, as the kernel's points would have to be.
+    expect(mirrorAxes(kite)).toEqual([]);
+    const [axis, ...others] = mirrorAxes(kite, step);
+    expect(others).toEqual([]);
+    expect(axis).toBeCloseTo(100, 2);
+  });
+
   it('finds the one axis of more points than a call can take as arguments', () => {
     // A row of 500,000 and one point farther along its line, which alone is
     // farthest from their centroid: the row's line is its only axis.

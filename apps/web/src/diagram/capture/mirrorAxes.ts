@@ -33,8 +33,13 @@ const apart = (a: number, b: number) => Math.abs(norm360(a - b + 180) - 180);
  * candidates are the lines that take the first of them onto each of the
  * others (or through it), each then checked against every point. None for
  * fewer than two distinct points.
+ *
+ * Points are one within a millionth of their extent, as the kernel places
+ * them; `least` is the least that may be, for points kept to a fixed step —
+ * a capture's faces on the paper (`storedSceneStep`), which land a step or
+ * so from where they mirror.
  */
-export function mirrorAxes(points: readonly Point[]): number[] {
+export function mirrorAxes(points: readonly Point[], least = 0): number[] {
   if (points.length < 2) return [];
   let minX = Infinity;
   let minY = Infinity;
@@ -48,7 +53,7 @@ export function mirrorAxes(points: readonly Point[]): number[] {
   }
   const extent = Math.max(maxX - minX, maxY - minY);
   if (!(extent > 0)) return [];
-  const tolerance = extent * SAME_POINT;
+  const tolerance = Math.max(extent * SAME_POINT, least);
   const grid = pointGrid(points, tolerance);
   const distinct = grid.points;
   if (distinct.length < 2) return [];

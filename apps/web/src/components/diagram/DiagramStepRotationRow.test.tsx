@@ -91,6 +91,13 @@ describe('DiagramStepRotationRow', () => {
     expect(readout()?.getAttribute('title')).toBe('Type an exact angle');
   });
 
+  it('takes a straight stop a few thousandths from an upright one as it, as kept faces measure them', () => {
+    const { view } = render({ stops: { straight: [45.001, 135.001], upright: [45.004] } });
+    const ticks = [...view.querySelectorAll<HTMLElement>('[data-slider-detent]')];
+    expect(ticks.map((tick) => tick.getAttribute('data-slider-detent'))).toEqual(['45.004', '135.001']);
+    expect(ticks[0]!.hasAttribute('data-strong')).toBe(true);
+  });
+
   it('marks each stop with a tick on the track, an upright one strong, each named on hover', () => {
     const { view } = render();
     const ticks = [...view.querySelectorAll<HTMLElement>('[data-slider-detent]')];

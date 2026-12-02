@@ -22,6 +22,7 @@ import type { PaperScene } from '../../lib/paper/paperScene';
 import { isLockedStep, type DiagramStep } from '../document/diagramDocument';
 import { NEWER_PAPER_FACES, readPaperFaces } from '../document/paperFacesFile';
 import { storedScene } from '../pictures/storedScene';
+import { storedSceneStep } from './captureGeometry';
 import { foldedMirrorAxes, mirrorAxes } from './mirrorAxes';
 import { storedTurnOf } from './stepTurn';
 
@@ -50,8 +51,11 @@ const SAME_DIRECTION_DEG = 1;
 const LEAST_SHARE = 0.2;
 /** At most this many directions, each straight four ways round. */
 const MOST_DIRECTIONS = 3;
-/** Stops this close are one stop. */
-const SAME_STOP_DEG = 0.05;
+/**
+ * Stops this close are one stop: a stop read on a capture's kept faces is
+ * a few thousandths of a degree from where the fold has it.
+ */
+export const SAME_STOP_DEG = 0.05;
 
 
 /** How far apart two directions are on the quarter circle they repeat on. */
@@ -130,11 +134,45 @@ function addRing(ring: readonly Point[], segments: Segment[], points: Point[] | 
   });
 }
 
-function measure(segments: Segment[], points: Point[] | null): Measured {
-  return { directions: strongestDirections(segments), axes: points ? mirrorAxes(points) : [] };
+function measure(segments: Segment[], points: Point[] | null, kept = 0): Measured {
+  return { directions: strongestDirections(segments), axes: points ? mirrorAxes(points, kept) : [] };
 }
 
-/** A flat fold's faces on its unspread posed picture, from the faces its capture keeps on the paper. */
+/**
+ * The step a capture kept its faces' unspread places to (`flatPaperFaces`:
+ * `storedSceneStep` of the paper's longest extent as drawn), read back from
+ * them: that extent on the paper, times the scale the longest edge is drawn
+ * at. 0 where no edge says.
+ */
+function keptStep(points: readonly (readonly number[])[], rings: readonly (readonly number[])[]): number {
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x = 0, y = 0] of points) {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  let longest = 0;
+  let scale = 0;
+  for (const ring of rings) {
+    ring.forEach((index, corner) => {
+      const [ax = 0, ay = 0, au = 0, av = 0] = points[index] ?? [];
+      const [bx = 0, by = 0, bu = 0, bv = 0] = points[ring[(corner + 1) % ring.length]!] ?? [];
+      const onPaper = Math.hypot(bx - ax, by - ay);
+      if (onPaper > longest) {
+        longest = onPaper;
+        scale = Math.hypot(bu - au, bv - av) / onPaper;
+      }
+    });
+  }
+  return longest > 0 && scale > 0 ? storedSceneStep(Math.max(maxX - minX, maxY - minY) * scale) : 0;
+}
+
+/**
+ * A flat fold's faces on its unspread posed picture, from the faces its
+ * capture keeps on the paper: to a fixed step, so a symmetric fold's points
+ * mirror onto each other to within it (`keptStep`), not to a millionth.
+ */
 function measureFaces(paperFaces: string): Measured | null {
   const read = readPaperFaces(paperFaces);
   if (!read || read === NEWER_PAPER_FACES) return null;
@@ -149,7 +187,7 @@ function measureFaces(paperFaces: string): Measured | null {
       mirrorPoints
     );
   }
-  return segments.length > 0 ? measure(segments, mirrorPoints) : null;
+  return segments.length > 0 ? measure(segments, mirrorPoints, keptStep(points, rings)) : null;
 }
 
 /** A drawing that is the fold itself: an unspread flat fold's faces, or a crease pattern's lines and paper. */
@@ -224,16 +262,21 @@ function measuredOf(step: DiagramStep): TurnMeasure | null {
   };
 }
 
-/** Turns as a step stores them, ascending, those within a twentieth of a degree of one before them dropped. */
+/**
+ * Turns as a step stores them, ascending, those within a twentieth of a
+ * degree of one before them dropped; one that near a whole turn, either side
+ * of it, is 0° — the slider's two ends, which carry no stop of their own.
+ */
 function distinctTurns(turns: Iterable<number>): number[] {
-  const sorted = [...turns].map(storedTurnOf).sort((a, b) => a - b);
+  const sorted = [...turns]
+    .map(storedTurnOf)
+    .map((turn) => (turn < SAME_STOP_DEG || 360 - turn < SAME_STOP_DEG ? 0 : turn))
+    .sort((a, b) => a - b);
   const kept: number[] = [];
   for (const turn of sorted) {
     const last = kept[kept.length - 1];
     if (last === undefined || turn - last >= SAME_STOP_DEG) kept.push(turn);
   }
-  // 359.99° and 0° are one stop, 0°.
-  if (kept.length > 1 && kept[0]! + 360 - kept[kept.length - 1]! < SAME_STOP_DEG) kept.pop();
   return kept;
 }
 

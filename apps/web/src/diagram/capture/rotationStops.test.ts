@@ -5,6 +5,7 @@ import { createStep, type DiagramCpRender, type DiagramScenePicture } from '../d
 import { storedSceneJson } from '../document/diagramFile';
 import { cpStep, scenePicture } from '../document/diagramSteps.fixtures';
 import { storedPaperFaces } from '../document/paperFacesFile';
+import { storedSceneStep } from './captureGeometry';
 import { foldTurnMeasure, rotationStops, stopsNeedHeldFold, strongestDirections } from './rotationStops';
 
 /** A point turned clockwise on screen (y down) by `degrees` about the origin, as a pose turns its picture. */
@@ -39,6 +40,24 @@ function flatStep(ring: ScenePoint[], rotationDeg: number) {
   return cpStep('flat', flat(rotationDeg), { ...scenePicture(), paperFaces });
 }
 
+/**
+ * A flat fold's step as a capture keeps it: its posed places to the stored
+ * scene's step (`storedSceneStep` of the sheet, drawn at a scale of 1), as
+ * `flatPaperFaces` rounds them — a symmetric fold's points no longer mirror
+ * onto each other to a millionth.
+ */
+function keptFlatStep(ring: ScenePoint[], rotationDeg: number) {
+  const step = storedSceneStep(100);
+  const kept = (value: number) => Number((Math.round(value / step) * step).toPrecision(12)) + 0;
+  const posed = ring.map((point) => turned(point, rotationDeg));
+  const paperFaces = storedPaperFaces({
+    points: ring.map(([x, y], index) => [x, y, kept(posed[index]![0]), kept(posed[index]![1])]),
+    rings: [ring.map((_, index) => index)],
+    levels: [0],
+  })!;
+  return cpStep('flat', flat(rotationDeg), { ...scenePicture(), paperFaces });
+}
+
 /** A step whose stored scene is `items`, posed as `render` says. */
 function sceneStep(render: DiagramCpRender, items: Parameters<typeof sceneOf>[0]) {
   const picture: DiagramScenePicture = { ...scenePicture(), sceneJson: storedSceneJson(sceneOf(items))! };
@@ -61,6 +80,33 @@ describe('rotationStops', () => {
       [30, 60],
     ];
     expect(rotationStops(flatStep(lopsided, 0)).upright).toEqual([]);
+  });
+
+  it('reads a fold whose faces were kept turned as the fold it is: upright where it was, a whole turn at 0°', () => {
+    // A kite, symmetric about its long diagonal: kept at 160°, its points are a step off where they
+    // mirror, and its axis — vertical unturned — still stands it upright at 0° and 180°.
+    const kite: ScenePoint[] = [
+      [0, -60],
+      [25, 0],
+      [0, 40],
+      [-25, 0],
+    ];
+    // At 10° its points miss by more than the kernel's millionth; at 160° the axis comes out a thousandth off.
+    for (const turn of [10, 160]) {
+      const stops = rotationStops(keptFlatStep(kite, turn));
+      expect(stops.upright).toHaveLength(2);
+      // A whole turn is 0°, never a few thousandths either side of it.
+      expect(stops.upright[0]).toBe(0);
+      expect(stops.upright[1]).toBeCloseTo(180, 2);
+      expect(stops.straight.every((stop) => stop === 0 || (stop > 0.05 && stop < 359.95))).toBe(true);
+    }
+    // A fold with no symmetry still stands nowhere upright.
+    const lopsided: ScenePoint[] = [
+      [0, 0],
+      [100, 0],
+      [30, 60],
+    ];
+    expect(rotationStops(keptFlatStep(lopsided, 160)).upright).toEqual([]);
   });
 
   it('reads an unspread flat fold with no faces on the paper from its drawing', () => {

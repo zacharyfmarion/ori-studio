@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { DiagramTurnedBy } from '../../analytics';
-import type { RotationStops } from '../../diagram/capture/rotationStops';
+import { SAME_STOP_DEG, type RotationStops } from '../../diagram/capture/rotationStops';
 import { storedTurnOf } from '../../diagram/capture/stepTurn';
 import { SliderRow, type SliderRowDetent } from '../ui/fieldRows/SliderRow';
 import styles from './DiagramStepRotationRow.module.css';
@@ -16,13 +16,13 @@ const degrees = (turn: number) => `${tenths(turn)}°`;
 /** The turn whose text is the widest the row shows, "359.9°": the readout's box is sized for it. */
 const WIDEST_TURN = 359.9;
 
-/** Turns this close are the same stop. */
-const SAME_STOP_DEG = 0.0005;
+/** A turn this close to a stop is on it: a drag that snaps takes the stop's own value. */
+const ON_STOP_DEG = 0.0005;
 
 /**
  * The stops as the slider's detents, an upright one strong where it is also
- * straight, each named on hover; 0° at both ends of the track, which are the
- * same turn.
+ * straight (a straight one within `SAME_STOP_DEG` of it is it), each named
+ * on hover; 0° at both ends of the track, which are the same turn.
  */
 function detentsOf(stops: RotationStops, t: TFunction): SliderRowDetent[] {
   const detents: SliderRowDetent[] = stops.upright.map((value) => ({
@@ -134,7 +134,7 @@ export function DiagramStepRotationRow({
             commit(Math.round(value * 10) / 10, 'typed');
             return;
           }
-          commit(value, detents.some((detent) => Math.abs(detent.value - value) < SAME_STOP_DEG) ? 'stop' : 'slider');
+          commit(value, detents.some((detent) => Math.abs(detent.value - value) < ON_STOP_DEG) ? 'stop' : 'slider');
         }}
       />
     </div>

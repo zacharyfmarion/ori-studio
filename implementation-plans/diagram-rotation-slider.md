@@ -58,6 +58,13 @@ detents and an exact readout.
   is about to be used (the pointer over it, or the focus in it), never as
   Pose opens, where it would keep the step's first verb waiting on a
   capture. A Fold step holds no fold: such a step has no stops.
+  A capture keeps its faces to a fixed step (`storedSceneStep`, a 40,000th
+  of the sheet as drawn), so a symmetric fold's kept points mirror onto
+  each other to within that step, not to the kernel's millionth: the mirror
+  test allows the step, read back from the faces (`keptStep`), or a turned
+  capture would lose its Upright stops (a kite kept at 10°; 312 of 359
+  turns). A stop that near a whole turn is 0°, the track's ends, and a
+  straight stop within a twentieth of a degree of an upright one is it.
 - **Preview**, as a spread's slider does (Phase 13): each move draws the
   step's picture at that turn from what the pose already holds, with no
   call to the kernel; the commit is the existing `rotate-to` verb, queued
@@ -103,6 +110,8 @@ detents and an exact readout.
 - [x] Strings in all 8 locales; lint, typecheck, tests, i18n.
 - [x] Look (2026-12-02): dots for ticks, the box sized to its row (`exact.widest`), the field to a
   tenth; the Rotation and Fold angle rows shot before and after, dark and light.
+- [x] Stops on a turned capture's kept faces (2026-12-02): the mirror test allows the kept step, a
+  whole turn is 0°; unit tests at 10° and 160°, and the crane's step 6 turned to 160° in the app.
 - [x] In the app, on the example crane: a drag previewed and committed once, snapping, keys (Shift
   coming round past 360°), a typed 307°, undo with the slider focused; an old affine step's stops from the held fold; a Default
   spread's live view; a crease pattern; the Pages view's inspector. Not in the app: a Fold step (the
