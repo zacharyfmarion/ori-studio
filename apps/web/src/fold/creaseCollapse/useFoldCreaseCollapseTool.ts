@@ -19,6 +19,9 @@ import type { FoldCreaseCollapseProblem, FoldCreaseCollapseWindowView, FoldCreas
 /** How long the tool waits after a click before it asks the engine: a run of clicks asks once, for the last. */
 export const CREASE_COLLAPSE_DELAY_MS = 120;
 
+/** No refusal, no marks: one array, so the marks drawn from it stay the same between renders. */
+const NO_POINTS: readonly SheetPoint[] = [];
+
 /** Collapse while it is in hand: its window, what the canvas previews and draws, and its clicks. */
 export interface FoldCreaseCollapseTool {
   view: FoldCreaseCollapseWindowView;
@@ -171,6 +174,8 @@ export function useFoldCreaseCollapseTool(
   // Let the last one go when the tool is put down, or the canvas goes.
   useEffect(() => () => release(held.current), [release]);
   const answer = opened && opened.key === key ? opened : null;
+  // Read once per answer: the canvas's marks are memoised on its points, and the folded pane's picture on those.
+  const refused = useMemo(() => (answer?.status === 'refused' ? collapseProblem(answer.refused) : null), [answer]);
 
   // A refusal shown is counted once, by its code.
   const counted = useRef<string | null>(null);
@@ -267,7 +272,6 @@ export function useFoldCreaseCollapseTool(
   );
 
   if (!active) return null;
-  const refused = answer?.status === 'refused' ? collapseProblem(answer.refused) : null;
   const status: FoldCreaseCollapseWindowView['status'] =
     picks.length === 0
       ? 'empty'
@@ -288,7 +292,7 @@ export function useFoldCreaseCollapseTool(
     orders: Math.max(1, count),
     picks,
     index,
-    marked: refused?.points ?? [],
+    marked: refused?.points ?? NO_POINTS,
     hitTest,
     pick,
   };
