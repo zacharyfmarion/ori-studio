@@ -7,11 +7,14 @@ import {
   resolveFoldEdgePoint,
   resolveFoldPick,
   sameFoldHit,
+  sheetFaceAt,
   sheetPointsTogether,
   sheetToScene,
   topSheetPointAt,
 } from './foldPicking';
-import type { FoldLandmarks } from '../engine/foldEngineWire';
+import { sheetFaceByScan, sheetProbes } from './sheetFaceAt.fixtures';
+import type { SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldLandmarks, FoldScene } from '../engine/foldEngineWire';
 
 const RADII = { point: 0.03, line: 0.03 };
 const point = { snap: 'point', edges: true, free: false } as const;
@@ -247,5 +250,53 @@ describe('a located hinge using another layer’s reference', () => {
     const near={...reference,scene:{x:0.5005,y:0.4}};
     expect(resolveFoldEdgePoint(index,'folded',near.scene,RADII,near,true)).toEqual(near);
     expect(resolveFoldEdgePoint(index,'crease-pattern',reference.scene,RADII,reference,true)).toEqual(reference);
+  });
+});
+
+describe('sheetFaceAt', () => {
+  /**
+   * A 6 × 6 grid of square faces over the unit sheet, then `extra` faces
+   * after them, each a list of sheet points; every face with a transform but
+   * `untransformed`. Enough faces that the lookup builds its grid.
+   */
+  function gridScene(extra: (readonly [number, number])[][], untransformed: readonly number[] = []): FoldScene {
+    const sheetPoints: { x: number; y: number }[] = [];
+    const vertex = (x: number, y: number) => sheetPoints.push({ x, y }) - 1;
+    const faces: number[][] = [];
+    for (let j = 0; j < 6; j += 1) {
+      for (let i = 0; i < 6; i += 1) {
+        const [x0, y0, x1, y1] = [i / 6, j / 6, (i + 1) / 6, (j + 1) / 6];
+        faces.push([vertex(x0, y0), vertex(x1, y0), vertex(x1, y1), vertex(x0, y1)]);
+      }
+    }
+    for (const corners of extra) faces.push(corners.map(([x, y]) => vertex(x, y)));
+    return {
+      faces: faces.map((points) => ({ points })),
+      sheet_points: sheetPoints,
+      face_transforms: faces.map((_, face) => (untransformed.includes(face) ? undefined : [1, 0, 0, 0, 1, 0])),
+      creases: [],
+    } as unknown as FoldScene;
+  }
+  const askedAt = (scene: FoldScene): SheetPoint[] =>
+    sheetProbes(scene, 4000, [[0.5, 0.5], [100, 0.5], [-100, 0.5 + 4e-8], [3, -2], [Number.NaN, 0.5], [1e200, 0.5], [0.5, -Infinity]]);
+
+  it('finds the face the scan of every face finds, at every point: shared corners, overlaps and untransformed faces', () => {
+    // A face over two of the grid's, after them: the scan takes the earlier; and one the scan never takes.
+    const scene = gridScene([[[0, 0], [2 / 6, 0], [2 / 6, 1 / 6], [0, 1 / 6]], [[0.9, 0.9], [1.1, 0.9], [1.1, 1.1]]], [7, 37]);
+    for (const at of askedAt(scene)) expect(sheetFaceAt(scene, at), `${at}`).toBe(sheetFaceByScan(scene, at));
+    expect(sheetFaceAt(scene, [1 / 12 + 1 / 6, 1 / 12 + 1 / 6])).toBeNull();
+    expect(sheetFaceAt(scene, [1.05, 0.95])).toBeNull();
+  });
+
+  it('tests everywhere the faces no box bounds: one with no outline, a sliver taken far along its line', () => {
+    // A sliver thinner than epsilon along y = ½: the scan takes it a hundred sheets away along that line.
+    const sliver: (readonly [number, number])[] = [[0, 0.5], [1, 0.5], [2, 0.5 + 1e-9]];
+    const thin = gridScene([sliver]);
+    expect(sheetFaceByScan(thin, [100, 0.5])).toBe(36);
+    for (const at of askedAt(thin)) expect(sheetFaceAt(thin, at), `${at}`).toBe(sheetFaceByScan(thin, at));
+    // A face with no corners holds every point: it answers wherever no face before it does, off the sheet too.
+    const everything = gridScene([sliver, [], [[0.2, 0.2], [0.3, 0.2], [0.3, 0.3]]]);
+    expect(sheetFaceByScan(everything, [3, -2])).toBe(37);
+    for (const at of askedAt(everything)) expect(sheetFaceAt(everything, at), `${at}`).toBe(sheetFaceByScan(everything, at));
   });
 });
