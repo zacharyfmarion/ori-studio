@@ -201,7 +201,11 @@ export interface FoldSpatialFoldReport {
   axis: FoldVec3;
 }
 
-/** A rigid motion of the model frame, `x ↦ r x + t`, its rotation row by row: how a step re-based the frame (D5). */
+/**
+ * A rigid motion of the model frame, `x ↦ r x + t`, its rotation row by row:
+ * the engine's `Pose` (`oristudio-fold/src/spatial/pose.rs`). How a step
+ * re-based the frame (D5), or a face's pose in a state's poses.
+ */
 export interface FoldRigidMotion {
   r: [FoldVec3, FoldVec3, FoldVec3];
   t: FoldVec3;
