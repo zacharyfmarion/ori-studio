@@ -659,3 +659,23 @@ Not yet: Fold-linked steps, spatial spreads, Simulated steps above 0% (they
 need Pose) and layer-order records. They are listed as skipped, never passed.
 The workers' time limits are not run either; a capture over 10 s is marked
 timing-sensitive and not compared exactly.
+
+## Repeat before and after
+
+`scripts/repeat-before-after.mjs` prepares every range and axis of every Fold
+sequence on two checkouts and compares the answers row for row
+(`implementation-plans/fold-3d-repeat.md`, Validation 1): each Repeat's status,
+code, refusal and whole recipe, and the Diagram's relation of each pair of
+consecutive steps. Each checkout runs its own TypeScript and its own Fold wasm,
+copied aside, with no time budget. Run it on the fixtures and the external
+Fold corpus, read in place:
+
+```sh
+export PATH="$HOME/.nvm/versions/node/v22.14.0/bin:$PATH"   # Node 22, as CI
+node scripts/repeat-before-after.mjs --base <checkout> --after <checkout> \
+  tests/fixtures <corpus>/models/completed <corpus>/models/in-progress <corpus>/models/regressions
+```
+
+Output goes to `artifacts/repeat-before-after/` (gitignored); the script's
+header lists the columns and the options. Nothing from the corpus or the rows
+goes into the repository or a PR beyond the counts.
