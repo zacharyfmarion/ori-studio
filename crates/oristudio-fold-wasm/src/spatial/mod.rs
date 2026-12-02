@@ -42,7 +42,8 @@
 //!
 //! Results are always normalised by the engine: a 3D result that lies flat
 //! is a flat `State`, re-based by `up` when the paper that stayed still lay
-//! off the table, and the re-base crosses with the step ([`RigidMotion`]).
+//! off the table, and the re-base crosses with the step as the engine's own
+//! [`Pose`](oristudio_fold::spatial::Pose), `{ r, t }`.
 //!
 //! # Fixes
 //!
@@ -71,13 +72,12 @@ pub(crate) use precrease::placed_precrease;
 use std::collections::BTreeMap;
 
 use oristudio_fold::reversal::StateRef;
-use oristudio_fold::spatial::{Pose, sign_of, signed_units};
+use oristudio_fold::spatial::{sign_of, signed_units};
 use oristudio_fold::{
     ActionKind, CreaseMotion, Direction, FoldAngle, FoldLanding, FoldParent, FoldRefusal, Letter,
     LineRefusal, Seed, Side, SpatialFold, SpatialFolded, SpatialRefusal, SpatialState, State, Turn,
 };
 use oristudio_geometry::Line;
-use serde::Serialize;
 
 use crate::resolve::{
     Rejection, Resolved, along_line, axiom_of, finite_point, model_line, placement_of,
@@ -87,23 +87,6 @@ use crate::wire::{
     BridgeError, BridgeRefusal, Choices, CreaseTarget, Fix, LineInput, Op, PlainKind, PlainOp,
     Point, Refusal,
 };
-
-/// A rigid motion of the model frame, `x ↦ r x + t`, its rotation row by
-/// row: how a step re-based the frame (D5).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct RigidMotion {
-    pub r: [[f64; 3]; 3],
-    pub t: [f64; 3],
-}
-
-impl From<Pose> for RigidMotion {
-    fn from(pose: Pose) -> RigidMotion {
-        RigidMotion {
-            r: pose.r,
-            t: pose.t,
-        }
-    }
-}
 
 /// The letter a valley or mountain op names.
 pub(crate) fn letter_of(op: &Op) -> Option<Letter> {

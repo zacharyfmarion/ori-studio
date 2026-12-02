@@ -97,21 +97,24 @@ New: `poses(state)`, a serialisation of what every state already holds.
 
 - **Per face:** its id; its ring of vertex ids; its pose (sheet z = 0 to the
   model frame); its plane index; its isometry into that plane's 2D frame.
-- **Per plane:** Fold's own frame. The table's frame is exactly
-  `PlaneFrame::TABLE`.
+- **Per plane:** its frame in the model frame. The table's frame is exactly
+  `PlaneFrame::TABLE`; any other plane's is Edit's frame for it, chosen per
+  state (see "Why a query" below).
 - **The order as sides.** Each pair of coplanar overlapping faces, packed as
   `lo, hi, lo lies on hi's front side`.
 - **Every crease:** its ends, kind, front-relative letter, `made_at` and
   signed angle in integer 1e-7° (`units`).
 - **The rest:** crease marks, root, view, `view_transform`, sheet points and
   outline.
+- **Faces are named by id** in `sides` and `root`, as the engine's reports
+  name them; `faces` is in id order (as built, `poses.rs`).
 
 **How each kind of state fills it (V for the accessors):**
 
 | | Flat state | 3D state |
 |---|---|---|
 | pose | `Pose::embed(isometry)`, every entry copied (`crates/oristudio-fold/src/spatial/pose.rs:132-156`) | `SpatialState::poses()` (`spatial/mod.rs:636`): the root's pose is exact; every other pose is Edit's placement, anchored at the root (`spatial/edit.rs:144-146`) |
-| planes, in-plane | one plane, the table; the isometry itself | `planes()[p].frame()` and `.isometry(f)` (`spatial/plane.rs:72, 91`); the table plane's isometries are exact |
+| planes, in-plane | one plane, the table; the isometry itself | `planes()[p].frame()` and `.isometry(f)` (`spatial/plane.rs:72, 91`); on the table, the isometries of the paper joined to the root through 0° or 180° creases are exact (Fold's walk from the root); a patch reached only through standing paper starts from Edit's placement (`spatial/plane.rs:6-17`, V). On every plane but the table the query has the scene's per-state up, axes and index; what it removes is reading the order through them (V, below) |
 | sides | `SideOrder::from_above` (`spatial/sides.rs:101`) | the stored `order` (`spatial/mod.rs:165`) |
 | units | 0 or ±1,800,000,000 | `signed_units(c, open)` (`spatial/angle.rs:169`) |
 
@@ -129,6 +132,38 @@ scene's failures apply.
 - Its plane indices reorder between states.
 - Its poses would have to be fitted from the drawing, and it can fail with
   `scene_*` errors.
+
+The query has the same up and index behaviour on every plane but the table,
+and its axes too; what it removes is reading the order through them (V):
+
+- **A plane off the table** is Edit's frame for it, chosen per state: its up
+  is the placed normal of its lowest-indexed member face in Edit's numbering,
+  its origin is that face's centroid, and its axes are Edit's tangent frame
+  for that up in Edit's placement of the state (`spatial/edit.rs:148-162`,
+  `spatial/mod.rs:404-409`,
+  `crates/oristudio-cp/src/folding3d/planes.rs:78-94, 424-426`).
+- **Plane indices** follow Edit's partition, numbered in the order of Edit's
+  faces (`planes.rs:355, 618-627`), in every state, the table's included.
+  The table is found by its frame, exactly `PlaneFrame::TABLE`, never by its
+  index.
+- **So states are compared by `pose` and `sides` only** (and the creases).
+  `planes` and `in_plane` are for reading one state's own planes, such as an
+  analysis's line or an axiom root.
+- **Seen over the wasm built from the query's branch:**
+  - T7's L carried on to five states (then the wall's bottom corner folded
+    onto the wall, the table's top corner and the wall's top corner): from
+    the 4th state to the 5th the wall's plane index went from 0 to 1 and the
+    table's from 1 to 0. A wall face that did not move (pose within 3.1e-16)
+    had its `in_plane` change by 1.27, since the wall's origin moved from
+    (0.5, 0.44, 0.26) to (0.5, 0.5, 0.267).
+  - Walls of two layers (the square folded in half, then half the stack
+    raised to 90°), then up to three small folds, each as a valley and as a
+    mountain: 9,600 steps landed. A face off the table kept its pose from
+    one state to the next 16,256 times. After a fold on the table, which
+    moved no paper off it, 3,840 of 14,976 were re-indexed and 5,504 had
+    their `in_plane` change: the wall's axes turned about the same up, its
+    origin and up unchanged. After a fold on the wall, all 1,280 saw the
+    origin move and 960 the up flip.
 
 **Cost (R).** The query is O(faces + pairs + creases). At the owner's sizes a
 3D scene already costs under 0.3 ms, and 8.3 ms at 256 faces, against 70 ms
@@ -701,8 +736,8 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - [x] Feature branch `claude/fold-3d-repeat` cut from `main`, this plan its first commit
 
 ### Wave 1
-- [ ] `poses(state)`: Rust module, `Serialize` for `Pose`, wasm and bridge, `FoldStatePoses`, `FoldEngineCalls.poses`
-- [ ] Rust tests: flat poses bit-equal to `embed`; sides equal `from_above`; 3D root and table plane exact; units
+- [x] `poses(state)`: Rust module, `Serialize` for `Pose`, wasm and bridge, `FoldStatePoses`, `FoldEngineCalls.poses`
+- [x] Rust tests: flat poses bit-equal to `embed`; sides equal `from_above`; 3D root and table plane exact; units
 - [ ] Pose helpers in today's operation order; differential test, `Object.is` on every number
 - [ ] `RepeatState`, the flat reader, and Repeat's functions over it; the 2D helpers that Diagram and Pleat import kept
 - [ ] `scripts/repeat-before-after.mjs` with the `stepRelation` column, and the compare script

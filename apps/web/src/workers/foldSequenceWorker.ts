@@ -74,6 +74,7 @@ import {
   type FoldPlaneSectioned,
 } from '../fold/engine/foldEnginePlaneCalls';
 import type { FoldReached } from '../fold/engine/foldEngineReachWire';
+import type { FoldStatePoses } from '../fold/engine/foldEngineSpatialWire';
 import { createFoldEngineSinkCalls, type FoldEngineSinkCalls } from '../fold/engine/foldEngineSinkCalls';
 import type {
   FoldEngineSinkOp,
@@ -414,6 +415,11 @@ const api = {
   /** A flat state's scene, or a 3D state's with its `spatial` block. */
   async scene(state: number): Promise<FoldStateScene> {
     return call((calls) => calls.scene(state));
+  },
+
+  /** The state's poses, flat or 3D: each face's pose, plane and isometry there, the order as sides, each crease's angle. */
+  async poses(state: number): Promise<FoldStatePoses> {
+    return call((calls) => calls.poses(state));
   },
 
   /** Landmarks with provenance and visibility; Divide-line marks as sheet points. */

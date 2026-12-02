@@ -45,6 +45,7 @@ import type {
   FoldStepSummarised,
   FoldTopVisible,
 } from './foldEngineWire';
+import type { FoldStatePoses } from './foldEngineSpatialWire';
 
 /** The wasm class's surface, as the generated `FoldEngine` has it. */
 export interface FoldWasmEngine {
@@ -65,6 +66,7 @@ export interface FoldWasmEngine {
   step_summary(state: number): unknown;
   step_action(state: number): unknown;
   scene(state: number): unknown;
+  poses(state: number): unknown;
   landmarks(state: number, marks: unknown): unknown;
   top_visible_at(state: number, at: unknown): unknown;
   default_pinch_length(state: number): number;
@@ -157,6 +159,12 @@ export interface FoldEngineCalls {
   stepAction(state: number): FoldEngineOutcome<FoldStepActed>;
   /** A flat state's scene, or a 3D state's with its `spatial` block: narrow it before a flat painter reads it. */
   scene(state: number): FoldStateScene;
+  /**
+   * The state's poses, flat or 3D alike: every face's pose in Fold's model
+   * frame, its plane and its isometry there, the planes' frames, the order as
+   * sides and every crease's signed angle. What Repeat compares states by.
+   */
+  poses(state: number): FoldStatePoses;
   /** Landmarks with provenance and visibility; Divide-line marks are passed in as sheet points. */
   landmarks(state: number, marks: readonly SheetPoint[]): FoldLandmarks;
   /** The face the viewer sees at a model-frame point, and the sheet point there; null off the paper or on a crease. */
@@ -292,6 +300,10 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
 
     scene(state) {
       return engine.scene(requireHandle('state', state)) as FoldStateScene;
+    },
+
+    poses(state) {
+      return engine.poses(requireHandle('state', state)) as FoldStatePoses;
     },
 
     landmarks(state, marks) {
