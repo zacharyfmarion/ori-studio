@@ -91,6 +91,41 @@
   gap: var(--space-2);
 }
 
+/* An action row (`ActionField`): the reset and the readout it puts back, then
+   the button, at the row's end. The reset comes first, so the button keeps
+   its place as the reset comes and goes; the readout is what gives way in a
+   narrow pane, cut short rather than push the button off the row. */
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The reset kept beside what it resets, as the Diagram's Layers inspector
+   keeps its reset beside the first field (DiagramStepPlacement.module.css). */
+.lead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Where the value stands, in the quieter ink the Diagram's Anchor row reads
+   Picked or Auto in (DiagramAnchorRow.module.css). */
+.readout {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Dimmed with the row, as a row's own readout is (FieldRow.module.css). */
+.action[data-disabled] .readout {
+  opacity: 0.5;
+}
+
 /* A section's rows a little apart, as the Step pane's Pose section has them
    (DiagramStepPose.module.css). */
 .spaced {

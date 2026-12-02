@@ -40,6 +40,8 @@ import {
   foldedFigureRefoldKey,
   linkFoldedFigureLayerOrders,
 } from '../cp-workspace/folded/foldedFigureLayerOrders';
+import { HELD_FACES_KEY, linkHeldSpots } from '../cp-workspace/held/heldFacesFile';
+import type { HeldSpotEntry } from '../cp-workspace/held/heldSpots';
 import { foldedFigureLayerOrder } from './layerOrder/foldedFigureLayerOrder';
 import { LAYER_ORDER_RECORD_MAX_BYTES, type LayerOrderRecord } from './layerOrder/layerOrderRecord';
 import { layerOrderRecordOfSize } from './layerOrder/layerOrderRecord.fixtures';
@@ -2744,5 +2746,107 @@ describe('a crease pattern’s layer orders', () => {
         expect(bagOf(resaved(reused))[FOLDED_FIGURE_SPREADS_KEY]).toEqual(bagOf(text())[FOLDED_FIGURE_SPREADS_KEY]);
       });
     });
+  });
+});
+
+describe('a crease pattern’s held faces', () => {
+  const SPOT: HeldSpotEntry = {
+    kind: 'spot',
+    spot: {
+      region: {
+        boundary: [
+          [
+            { x: 0, y: 0 },
+            { x: 1, y: 0 },
+            { x: 1, y: 1 },
+            { x: 0, y: 1 },
+          ],
+        ],
+        bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+        segmentIdHint: 0,
+      },
+      fingerprint: 'rc1:0123456789abcdef',
+      at: { x: 0.25, y: 0.375 },
+    },
+  };
+
+  function input(
+    foldedFigures: OristudioCpFoldedFigureEntry[],
+    heldSpots: readonly HeldSpotEntry[] | undefined,
+    extensions: Record<string, unknown> = { futureDocFeature: { a: 1 }, 'zeta.other': [1, 2] }
+  ) {
+    return {
+      title: 'Layer orders',
+      filename: 'layers.osf',
+      path: null,
+      document: cpDocument(),
+      source: null,
+      foldProjection: null,
+      foldArtifacts: null,
+      creaseColorMode: 'mvf' as const,
+      selection: emptyOristudioCpSelection(),
+      viewport: DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+      foldedFigures,
+      activeFoldedFigureId: null,
+      lineage: importedCpLineage(),
+      extensions,
+      ...(heldSpots ? { heldSpots } : {}),
+      fileExtensions: { futureFileFeature: 'keep-me' },
+      appVersion: '0.1.1',
+      now,
+    };
+  }
+
+  const save = (...args: Parameters<typeof input>) =>
+    serializeNativeProjectFile(createNativeCreasePatternProjectFile(input(...args)));
+
+  /** What a build installs: the figures, and the spots taken out of the bag (`nativeCpEditorState`). */
+  function opened(text: string) {
+    const document = parseNativeProjectFile(text).workspace.creasePattern;
+    if (!document) throw new Error('expected CP document');
+    return { figures: document.viewState.foldedFigures, ...linkHeldSpots(document.extensions) };
+  }
+
+  it('writes a project with no spot exactly as before held faces', async () => {
+    const figures = [foldedFigure(), folded3dFigure()];
+    const text = save(figures, []);
+    expect(text).toBe(save(figures, undefined));
+    // The layer orders' fixture: this writer's bytes from before either existed.
+    await expect(text).toMatchFileSnapshot('./__fixtures__/layerOrderZeroBytes.osf');
+  });
+
+  it('saves the spots in the bag, and takes them back out on open, the bag as it was', () => {
+    const text = save([foldedFigure()], [SPOT]);
+    const bag = JSON.parse(text).workspace.creasePattern.extensions;
+    expect(bag[HELD_FACES_KEY]).toEqual({ sheets: [SPOT.spot] });
+    expect(bag.futureDocFeature).toEqual({ a: 1 });
+    const { heldSpots, extensions, figures } = opened(text);
+    expect(heldSpots).toEqual([SPOT]);
+    // Saved again from what was installed: the same bag, and then the same
+    // bytes (the first save only settles the figure's field order).
+    const again = save(figures, heldSpots, extensions);
+    expect(JSON.parse(again).workspace.creasePattern.extensions).toEqual(bag);
+    const reopened = opened(again);
+    expect(save(reopened.figures, reopened.heldSpots, reopened.extensions)).toBe(again);
+  });
+
+  it('round-trips how a figure’s face was chosen, and writes nothing for one saved before', () => {
+    const picked = { ...foldedFigure(), id: 'generated-2', startingFaceId: 4, heldAt: { x: 0.25, y: 0.375 } };
+    const middle = { ...foldedFigure(), id: 'generated-3', startingFaceId: 2, heldAt: null };
+    const before = foldedFigure();
+    const text = save([picked, middle, before], []);
+    const written = JSON.parse(text).workspace.creasePattern.viewState.foldedFigures as Record<string, unknown>[];
+    expect(written[0]).toMatchObject({ startingFaceId: 4, heldAt: { x: 0.25, y: 0.375 } });
+    expect(written[1]).toMatchObject({ startingFaceId: 2, heldAt: null });
+    expect('heldAt' in written[2]!).toBe(false);
+    const { figures } = opened(text);
+    expect(figures[0]!.heldAt).toEqual({ x: 0.25, y: 0.375 });
+    expect(figures[1]!.heldAt).toBeNull();
+    expect('heldAt' in figures[2]!).toBe(false);
+  });
+
+  it('reads a value that is neither a spot nor null as a figure saved before held faces', () => {
+    const text = save([{ ...foldedFigure(), heldAt: null }], []).replace('"heldAt": null', '"heldAt": "middle"');
+    expect('heldAt' in opened(text).figures[0]!).toBe(false);
   });
 });

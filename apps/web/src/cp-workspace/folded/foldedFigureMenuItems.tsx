@@ -144,9 +144,23 @@ export function foldedFigureMenuItems(
           disabled: action.disabled,
           items: styleMenuItems(action),
         };
-      // A verb with no glyph (Layer order…) leaves the icon column empty, so
-      // its label lines up with the rest; a disabled one says why on hover.
+      // A verb that turns something on and off (Hold still's pick) is a check
+      // row: its icon keeps the leading slot, and the check says it is on.
       case 'command':
+        if (action.pressed !== undefined) {
+          return {
+            kind: 'checkbox',
+            id: action.id,
+            label: action.label,
+            icon: foldedFigureActionIconNode(action.icon),
+            checked: action.pressed,
+            disabled: action.disabled,
+            ...(action.disabled && action.hint ? { hint: action.hint } : {}),
+            onToggle: action.run,
+          };
+        }
+        // A verb with no glyph (Layer order…) leaves the icon column empty, so
+        // its label lines up with the rest; a disabled one says why on hover.
         return {
           kind: 'action',
           id: action.id,

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
+import { NEW_LINK_HOLD } from './stepHold';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { createFakeLayerOrderBackend, FakeLayerOrderWorker } from '../../layer-order/engine/layerOrderEngine.fixtures';
 import { registerWorkerFailureSink } from '../../lib/workerDiagnostics';
@@ -70,6 +71,7 @@ async function link(segment: typeof left, render: DiagramCpRender = { mode: 'cre
     render,
     kind: 'diagram-capture',
     label: 'Link pattern',
+    hold: NEW_LINK_HOLD,
   });
   return stepId;
 }

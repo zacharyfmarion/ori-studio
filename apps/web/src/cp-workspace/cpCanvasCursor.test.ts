@@ -79,3 +79,18 @@ describe('the Pin Vertex tool', () => {
     expect(cpCanvasCursor(state({ vertexPickable: true, creaseHovered: true }))).toBe('pointer');
   });
 });
+
+describe('the Hold still pick', () => {
+  it('points at a face a click would hold still', () => {
+    expect(cpCanvasCursor(state({ facePickable: true }))).toBe('pointer');
+  });
+
+  it('loses to pan, which a Cmd-drag still is with the pick armed', () => {
+    expect(cpCanvasCursor(state({ facePickable: true, panModifierHeld: true }))).toBe('grab');
+    expect(cpCanvasCursor(state({ facePickable: true, panDragging: true }))).toBe('grabbing');
+  });
+
+  it('outranks a tool’s hover, since the pick takes the click from every tool', () => {
+    expect(cpCanvasCursor(state({ facePickable: true, vertexGrabbable: true }))).toBe('pointer');
+  });
+});

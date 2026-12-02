@@ -45,6 +45,10 @@
 //! - The state keeps the current view. Its root is the face containing the
 //!   previous root's witness, at the previous root's isometry, so the model
 //!   does not jump.
+//! - On the flat sheet a sequence starts from, a held spot may choose the
+//!   root instead ([`ImportTarget::Holding`]): the face under it stays where
+//!   the sheet has it, which is the face that holds still
+//!   (`implementation-plans/hold-still-face.md`, build decision 12).
 //! - With the `kernel` feature, after a 3D state
 //!   (`implementation-plans/fold-3d-folds.md`, D6) the previous root keeps
 //!   its place too, and its plane becomes the table, as the return to flat
@@ -286,6 +290,16 @@ pub enum ImportTarget<'a> {
     /// A sequence whose current state is this one: the pattern must fit its
     /// sheet; the view is kept and the root continues (plan D16).
     After(&'a State),
+    /// As [`ImportTarget::After`], holding still the face under `held`
+    /// (`implementation-plans/hold-still-face.md`, build decision 12). When
+    /// `after` is the flat sheet a sequence starts from ([`State::flat`],
+    /// step 0), every point of the paper lies on its one face, so the root
+    /// is the pattern's face under `held` — found by the rule that finds the
+    /// face under the sheet's witness otherwise — kept where the sheet has
+    /// it. A point off the sheet holds the face under the witness, as `After`
+    /// does. After any other state `held` is not used: the model continues
+    /// from the state's root, as every import after a step does.
+    Holding { after: &'a State, held: HeldPoint },
     /// A sequence whose current state is this 3D one (plan D6): the pattern
     /// must fit its sheet, and the view is kept. The root keeps its place
     /// and its plane becomes the table (D5): laid on the table when it lies
@@ -300,11 +314,24 @@ pub enum ImportTarget<'a> {
     },
 }
 
+/// A point of the paper an import holds still ([`ImportTarget::Holding`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HeldPoint {
+    /// In the input's coordinates: a spot picked on the crease pattern, as
+    /// the import is opened.
+    Input(Point),
+    /// In the sheet frame: what a step keeps ([`ImportedPattern::held`]),
+    /// which its replays hold.
+    Sheet(Point),
+}
+
 impl ImportTarget<'_> {
     fn sheet(&self) -> Option<&Sheet> {
         match self {
             ImportTarget::Empty { .. } => None,
-            ImportTarget::After(state) => Some(state.sheet()),
+            ImportTarget::After(state) | ImportTarget::Holding { after: state, .. } => {
+                Some(state.sheet())
+            }
             #[cfg(feature = "kernel")]
             ImportTarget::AfterSpatial { state, .. } => Some(&state.parts().sheet),
         }
@@ -313,7 +340,7 @@ impl ImportTarget<'_> {
     fn view(&self) -> View {
         match self {
             ImportTarget::Empty { start } => View::starting(*start),
-            ImportTarget::After(state) => state.view(),
+            ImportTarget::After(state) | ImportTarget::Holding { after: state, .. } => state.view(),
             #[cfg(feature = "kernel")]
             ImportTarget::AfterSpatial { state, .. } => state.parts().view,
         }
@@ -322,23 +349,45 @@ impl ImportTarget<'_> {
     fn step(&self) -> u32 {
         match self {
             ImportTarget::Empty { .. } => 1,
-            ImportTarget::After(state) => state.step() + 1,
+            ImportTarget::After(state) | ImportTarget::Holding { after: state, .. } => {
+                state.step() + 1
+            }
             #[cfg(feature = "kernel")]
             ImportTarget::AfterSpatial { state, .. } => state.parts().step + 1,
         }
     }
 
     /// A sheet point on the root and the isometry it keeps; after a 3D
-    /// state, with the re-base that brought it to the table.
-    fn anchor(&self, sheet: &Sheet) -> Result<Anchor, ImportRefusal> {
+    /// state, with the re-base that brought it to the table; and the held
+    /// point that chose it, when one did (see [`ImportTarget::Holding`]).
+    fn anchor(&self, sheet: &Sheet, placement: &Placement) -> Result<Anchor, ImportRefusal> {
         let [x0, y0, x1, y1] = convex::bounding_box(sheet.outline());
         let centre = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
-        Ok(match self {
-            ImportTarget::Empty { .. } => Anchor::kept(centre, Isometry::IDENTITY),
-            ImportTarget::After(state) => Anchor::kept(
+        let continued = |state: &State| {
+            Anchor::kept(
                 state.face_witness(state.root()).unwrap_or(centre),
                 state.isometry(state.root()).unwrap_or_default(),
-            ),
+            )
+        };
+        Ok(match self {
+            ImportTarget::Empty { .. } => Anchor::kept(centre, Isometry::IDENTITY),
+            ImportTarget::After(state) => continued(state),
+            ImportTarget::Holding { after, held } => {
+                let p = match *held {
+                    HeldPoint::Input(p) => placement.to_sheet(p),
+                    HeldPoint::Sheet(p) => p,
+                };
+                let on_sheet = p.iter().all(|c| c.is_finite())
+                    && convex::contains_point(sheet.outline(), p, -TOL);
+                if after.step() == 0 && on_sheet {
+                    Anchor {
+                        held: Some(p),
+                        ..Anchor::kept(p, after.isometry(after.root()).unwrap_or_default())
+                    }
+                } else {
+                    continued(after)
+                }
+            }
             #[cfg(feature = "kernel")]
             ImportTarget::AfterSpatial { state, up } => {
                 let parts = state.parts();
@@ -350,9 +399,8 @@ impl ImportTarget<'_> {
                     .unwrap_or(centre);
                 let (isometry, rebase) = state.root_laid(*up).map_err(landing_refused)?;
                 Anchor {
-                    point,
-                    isometry,
                     rebase,
+                    ..Anchor::kept(point, isometry)
                 }
             }
         })
@@ -360,13 +408,15 @@ impl ImportTarget<'_> {
 }
 
 /// Where an import's root lands: a sheet point on the previous root, the
-/// isometry the root there keeps, and, after a 3D state, the re-base that
-/// brought the previous root's plane to the table.
+/// isometry the root there keeps, after a 3D state the re-base that brought
+/// the previous root's plane to the table, and the held point that chose
+/// the root instead, when one did ([`ImportTarget::Holding`]).
 struct Anchor {
     point: Point,
     isometry: Isometry,
     #[cfg(feature = "kernel")]
     rebase: Option<Pose>,
+    held: Option<Point>,
 }
 
 impl Anchor {
@@ -377,6 +427,7 @@ impl Anchor {
             isometry,
             #[cfg(feature = "kernel")]
             rebase: None,
+            held: None,
         }
     }
 }
@@ -672,6 +723,9 @@ pub struct ImportedPattern {
     unordered: Unordered,
     placement: Placement,
     summary: ImportSummary,
+    /// The sheet point whose face it holds still, when a held point chose
+    /// its root ([`ImportTarget::Holding`]).
+    held: Option<Point>,
     /// After a 3D state, the re-base that brought its root to the table.
     #[cfg(feature = "kernel")]
     rebase: Option<Pose>,
@@ -758,6 +812,9 @@ struct Read {
     open: BTreeMap<EdgeId, u32>,
     #[cfg(feature = "kernel")]
     rebase: Option<Pose>,
+    /// The sheet point whose face the root is, when a held point chose it
+    /// ([`ImportTarget::Holding`]).
+    held: Option<Point>,
 }
 
 impl ImportedPattern {
@@ -781,6 +838,7 @@ impl ImportedPattern {
             open,
             #[cfg(feature = "kernel")]
             rebase,
+            held,
         } = read;
         if !open.is_empty() {
             return Err(ImportRefusal::FoldsIn3d);
@@ -791,6 +849,7 @@ impl ImportedPattern {
             unordered,
             placement,
             summary,
+            held,
             #[cfg(feature = "kernel")]
             rebase,
         })
@@ -942,7 +1001,7 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
             born: step,
         })
         .collect();
-    let anchor = target.anchor(&sheet)?;
+    let anchor = target.anchor(&sheet, &placement)?;
     let root = root_face(&arrangement, anchor.point);
     let parts = StateParts {
         sheet,
@@ -964,6 +1023,7 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
         open,
         #[cfg(feature = "kernel")]
         rebase: anchor.rebase,
+        held: anchor.held,
     })
 }
 
@@ -1018,6 +1078,16 @@ fn arranged(
 impl ImportedPattern {
     pub fn summary(&self) -> &ImportSummary {
         &self.summary
+    }
+
+    /// The sheet point, in the sheet frame, whose face the import holds
+    /// still in place of the face under the sheet's witness: what a step
+    /// keeps (`cp-jump`'s `heldAt`), so that its replays hold that face too
+    /// ([`HeldPoint::Sheet`]). None when no held point chose the root: none
+    /// was given, it lay off the sheet, or the import is not on the flat
+    /// sheet ([`ImportTarget::Holding`]).
+    pub fn held(&self) -> Option<Point> {
+        self.held
     }
 
     /// The re-base that brought the previous root's plane to the table

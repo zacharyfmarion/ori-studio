@@ -99,6 +99,7 @@ import type {
   FoldCollapseStep,
   FoldExported,
   FoldImportFingerprinted,
+  FoldImportHeldMove,
   FoldImportLayerOpening,
   FoldImportLimits,
   FoldImportOpened,
@@ -483,13 +484,17 @@ const api = {
     return changing((calls) => calls.importLayerOpening(importHandle, choice));
   },
 
-  /** Land the order the Layer order dialog's Apply chose, with its fingerprint and op. */
+  /**
+   * Land the order the Layer order dialog's Apply chose, with its fingerprint and op; with `held`,
+   * holding the face its Hold still pin moved to, turned as it left it, in the same call.
+   */
   async importPickLayerOrder(
     importHandle: number,
     digest: string,
-    relations: Uint32Array
+    relations: Uint32Array,
+    held?: FoldImportHeldMove
   ): Promise<FoldEngineOutcome<FoldImportFingerprinted>> {
-    return changing((calls) => calls.importPickLayerOrder(importHandle, digest, relations));
+    return changing((calls) => calls.importPickLayerOrder(importHandle, digest, relations, held));
   },
 
   /** Turn an import opened onto the Layer order dialog (its Rotate): every step it lands stores the turn. */

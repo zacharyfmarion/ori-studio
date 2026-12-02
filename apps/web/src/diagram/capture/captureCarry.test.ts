@@ -18,7 +18,15 @@ import {
 } from '../document/diagramDocument';
 import { readDiagram, writeDiagram } from '../document/diagramFile';
 import { storedScene } from '../pictures/storedScene';
-import { cpDocument, fakeCaptureRuntime, movedLines, TWO_SQUARES, twoSquaresIndex } from './capture.fixtures';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
+import {
+  BEFORE_HELD_FACES,
+  cpDocument,
+  fakeCaptureRuntime,
+  movedLines,
+  TWO_SQUARES,
+  twoSquaresIndex,
+} from './capture.fixtures';
 import { knownCreasesOf } from './captureCreases';
 import { captureStep } from './captureFolded';
 import { stepsIn } from '../document/diagramSteps.fixtures';
@@ -41,6 +49,8 @@ async function capture(render: DiagramCpRender) {
     scope,
     render,
     style: DEFAULT_DIAGRAM_STYLE,
+    hold: BEFORE_HELD_FACES,
+    heldSpots: NO_HELD_SPOTS,
   });
   if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('no picture');
   const picture = result.captured.picture as DiagramScenePicture;
@@ -200,6 +210,8 @@ describe('annotations on a linked crease pattern, after its pattern moved', () =
       known: knownCreasesOf(source),
       render: { mode: 'crease-pattern', rotationDeg: 30 },
       style: DEFAULT_DIAGRAM_STYLE,
+      hold: BEFORE_HELD_FACES,
+      heldSpots: NO_HELD_SPOTS,
     });
     if (result.status !== 'captured' || result.captured.kind !== 'picture') throw new Error('no picture');
     expect(result.source.scope).not.toEqual(source.scope);

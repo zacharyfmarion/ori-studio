@@ -486,8 +486,8 @@ pub struct WorkerOverlapEnumerator {
     /// search reaches first, which the Oriedita folding oracle pins.
     ///
     /// The 3D path turns it on because its conditions are not upstream's. It
-    /// adds one quadruple condition per cross-plane coupling, over four faces
-    /// that live in a *synthetic* subface it also invents — and
+    /// adds one condition per coupling (across planes, or across an unfolded
+    /// crease), over faces that live in a *synthetic* subface it also invents — and
     /// `prioritize_subfaces` leaves that subface outside the valid prefix,
     /// because its pairs are already covered. So the condition is binding, no
     /// guide map encodes it, and every candidate the search produces dies on it

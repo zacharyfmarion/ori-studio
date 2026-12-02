@@ -103,7 +103,7 @@ describe('a record read at rest and keyed', () => {
 describe('stepFoldSource', () => {
   it('folds the creases as a capture does, reads what the fold was made from and frees it', async () => {
     const runtime = fakeCaptureRuntime();
-    const folded = await stepFoldSource(runtime, [1, 3, 5, 7, 8], model);
+    const folded = await stepFoldSource(runtime, [1, 3, 5, 7, 8], model, { startingFace: 1 });
     expect(runtime.fold).toHaveBeenCalledWith(1, 'Order5', model, [1, 3, 5, 7, 8]);
     expect(runtime.source).toHaveBeenCalledWith(7);
     expect(runtime.free).toHaveBeenCalledWith(7);
@@ -120,18 +120,18 @@ describe('stepFoldSource', () => {
 
   it('steps to the case the step shows before it reads the paper, and never at the first', async () => {
     const runtime = fakeCaptureRuntime();
-    await stepFoldSource(runtime, [1], model, 2);
+    await stepFoldSource(runtime, [1], model, { startingFace: 1, foldCase: 2 });
     expect(runtime.foldToCase).toHaveBeenCalledWith(7, 2);
     const order = (spy: unknown) => (spy as { mock: { invocationCallOrder: number[] } }).mock.invocationCallOrder[0]!;
     expect(order(runtime.foldToCase)).toBeLessThan(order(runtime.paperScene));
     const first = fakeCaptureRuntime();
-    await stepFoldSource(first, [1], model, 1);
+    await stepFoldSource(first, [1], model, { startingFace: 1, foldCase: 1 });
     expect(first.foldToCase).not.toHaveBeenCalled();
   });
 
   it('frees the fold when reading its source fails', async () => {
     const runtime = fakeCaptureRuntime({ source: vi.fn(async () => Promise.reject(new Error('gone'))) });
-    await expect(stepFoldSource(runtime, [1], model)).rejects.toThrow('gone');
+    await expect(stepFoldSource(runtime, [1], model, { startingFace: 1 })).rejects.toThrow('gone');
     expect(runtime.free).toHaveBeenCalledWith(7);
   });
 });
@@ -144,7 +144,7 @@ describe('foldWithLayerOrder', () => {
     const runtime = fakeCaptureRuntime();
     const resolve = resolving((source) => Promise.resolve(fakeLayerOrderResolutions.applied(inSource, source)));
     const stop = new AbortController().signal;
-    const shown = await foldWithLayerOrder(runtime, [1, 3, 5, 7, 8], model, layerOrder, resolve, stop);
+    const shown = await foldWithLayerOrder(runtime, [1, 3, 5, 7, 8], model, 1, layerOrder, resolve, stop);
     expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ digest: 'fixture-digest' }), inSource, stop);
     expect(runtime.foldWithOrder).toHaveBeenCalledWith(fakeFoldSource(), new Uint32Array([1, 0]), model);
     expect(shown.kind).toBe('shown');
@@ -167,6 +167,7 @@ describe('foldWithLayerOrder', () => {
       fakeCaptureRuntime(),
       [1],
       model,
+      1,
       layerOrder,
       resolving((source) => Promise.resolve(fakeLayerOrderResolutions.applied(inSource, source, attention)))
     );
@@ -182,6 +183,7 @@ describe('foldWithLayerOrder', () => {
         runtime,
         [1],
         model,
+        1,
         layerOrder,
         resolving(() => Promise.resolve(fakeLayerOrderResolutions.kept(outcome, inSource)))
       );
@@ -202,6 +204,7 @@ describe('foldWithLayerOrder', () => {
         runtime,
         [1],
         model,
+        1,
         layerOrder,
         resolving(() => Promise.resolve(fakeLayerOrderResolutions.lost(inSource, cause)))
       );
@@ -212,7 +215,7 @@ describe('foldWithLayerOrder', () => {
 
   it('answers a Stop with nothing to keep', async () => {
     const runtime = fakeCaptureRuntime();
-    const shown = await foldWithLayerOrder(runtime, [1], model, layerOrder, resolving(() => Promise.resolve({ outcome: 'cancelled' })));
+    const shown = await foldWithLayerOrder(runtime, [1], model, 1, layerOrder, resolving(() => Promise.resolve({ outcome: 'cancelled' })));
     expect(shown).toEqual({ kind: 'cancelled' });
     expect(runtime.foldWithOrder).not.toHaveBeenCalled();
   });
@@ -225,6 +228,7 @@ describe('foldWithLayerOrder', () => {
       runtime,
       [1],
       model,
+      1,
       layerOrder,
       resolving((source) => Promise.resolve(fakeLayerOrderResolutions.applied(inSource, source)))
     );

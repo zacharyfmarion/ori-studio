@@ -27,11 +27,14 @@ import type {
   OristudioCpFoldedRenderSnapshot,
   OristudioCpFoldSource,
   OristudioCpFoldWithOrderResult,
+  OristudioCpHeldFace,
+  OristudioCpHeldSource,
   OristudioCpLineSegment,
   OristudioCpOperationDescriptor,
   OristudioCpSelectedLines,
   OristudioCpSelectionCommandResult,
 } from './oristudioCpTypes';
+import type { Point } from '../lib/geometry';
 import type { CpGeometryTransport } from './oristudioCpGeometry';
 import { decodeSheetIndexBytes, type CpSheetIndexTransport } from './oristudioCpSheetIndex';
 import type { WasmErrorEnvelope } from './types';
@@ -489,6 +492,23 @@ async function exportWithTexts(
         selectedLineIds,
         startingFaceId,
       });
+    },
+    async startingFaceAt(
+      handle: number,
+      selectedLineIds: number[],
+      spot?: Point | null
+    ): Promise<OristudioCpHeldFace | null> {
+      return callSession('cp_starting_face_at', {
+        documentHandle: handle,
+        selectedLineIds,
+        spot: spot ?? null,
+      });
+    },
+    async foldSourceHeldAt(
+      source: OristudioCpFoldSource,
+      spot?: Point | null
+    ): Promise<OristudioCpHeldSource | null> {
+      return callSession('cp_fold_source_held_at', { source, spot: spot ?? null });
     },
     /** `relations` crosses as a number array: the command takes `Vec<u32>`. */
     async foldFigureWithOrder(

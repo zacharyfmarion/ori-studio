@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useCreasePatternSide } from '../../diagram/capture/useCreasePatternSide';
+import { useDiagramStepHeldFace } from '../../diagram/capture/useDiagramStepHeldFace';
 import { useDiagramStepLayerOrder } from '../../diagram/capture/useDiagramStepLayerOrder';
 import { useDiagramStepLink } from '../../diagram/capture/useStepLink';
 import { stepCanBeAnnotated } from '../../diagram/pictures/pictureFrame';
@@ -88,6 +89,8 @@ export function DiagramStepPanel() {
   const side = useCreasePatternSide(step);
   // Its way into the Layer order dialog, and its flag, from its saved record (H7).
   const layerOrder = useDiagramStepLayerOrder(step);
+  // The face its fold holds still: Edit's, or one picked for this step alone.
+  const heldFace = useDiagramStepHeldFace(step);
 
   if (turn) {
     return (
@@ -155,7 +158,9 @@ export function DiagramStepPanel() {
           </CollapsibleSection>
         )}
         {!locked && <DiagramStepShowAs actions={actions} side={side} />}
-        {detailOpen && !annotating && <DiagramStepPose step={step} actions={poseActions} layerOrder={layerOrder.row} />}
+        {detailOpen && !annotating && (
+          <DiagramStepPose step={step} actions={poseActions} layerOrder={layerOrder.row} heldFace={heldFace} />
+        )}
         {!locked && annotating && <DiagramStepEnlarged step={step} actions={actions} />}
         {!locked && !annotating && (!detailOpen || !annotatable) && <DiagramStepZoomStatus step={step} actions={actions} />}
         {!locked && (

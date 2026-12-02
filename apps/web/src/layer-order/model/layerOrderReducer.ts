@@ -20,6 +20,10 @@
  * the click completes the sentence, and the sentence is added the moment its
  * check fits, exactly as Add would add it.
  *
+ * While the Hold still pin is pressed (`hold_armed`), a pick on a pane holds
+ * its face still instead, and never touches the sentence: one undo step, the
+ * pose started over, the pin let go. Its rules are `layerOrderHold.ts`'s.
+ *
  * **Every action is one undo step** (plan, "The inspector's behaviour";
  * `LayerUndoEntry`): each edit to the sentence, Add, a row's trash, Clear all
  * and a solution step. Undo of a sentence edit brings the sentence back with
@@ -75,6 +79,17 @@ import {
   undoTarget,
   type LayerHistoryMove,
 } from './layerOrderHistory';
+import {
+  armedAsOpened,
+  armedHold,
+  heldMoveOf,
+  heldPutBack,
+  heldViewOf,
+  holdPoseOf,
+  previewedHold,
+  sameHeld,
+  sameTurn,
+} from './layerOrderHold';
 import { rowGroupByKey, rowGroupsOf, rowParts, withoutRow, type LayerRowKey } from './layerOrderRowGroups';
 import {
   EMPTY_SENTENCE,
@@ -98,11 +113,14 @@ import {
 } from './layerOrderSentence';
 import {
   LAYER_TURN_STEP_DEG,
+  wrapTurn,
   type LayerCarriedRow,
   type LayerClash,
   type LayerExplainState,
   type LayerCommitAsk,
   type LayerCommittedRow,
+  type LayerHeld,
+  type LayerHoldState,
   type LayerOrderAction,
   type LayerOrderDialogInit,
   type LayerOrderDialogState,
@@ -173,10 +191,31 @@ export function initLayerOrderDialog(init: LayerOrderDialogInit): LayerOrderStep
     hover: { face: null, slot: null, row: null, reason: false },
     view: { side: init.side ?? 'front', xray: init.xray, openSpots: false, turnDeg: wrapTurn(init.turnDeg ?? 0) },
     hostTurn: { side: init.side ?? 'front', deg: wrapTurn(init.turnDeg ?? 0) },
+    hold: initialHold(init),
     flash: null,
     baseline: null,
   };
   return { state, effects: [{ type: 'open', request: 1, how, limits }] };
+}
+
+/**
+ * The pin as the dialog opens, holding the host's face by its spot: null
+ * when the host offers none. It is let go, even for a host that asks for it
+ * pressed: nothing can be picked before the session opens (`armedAsOpened`).
+ */
+function initialHold(init: LayerOrderDialogInit): LayerHoldState | null {
+  if (!init.hold) return null;
+  const { face, spot, restTurnDeg, restSide, armed } = init.hold;
+  const held: LayerHeld = { face, spot };
+  return {
+    armed: false,
+    armOnOpen: armed,
+    preview: null,
+    held,
+    opened: held,
+    restTurnDeg: wrapTurn(restTurnDeg),
+    restSide,
+  };
 }
 
 /** One action: the next state, and the effects to run. */
@@ -341,12 +380,20 @@ function reduce(state: LayerOrderDialogState, action: LayerOrderAction, effects:
     case 'engine_lost': {
       // Try again opens as the session last did (Keep trying's limits included), not the defaults.
       const limits = state.phase.kind === 'opening' ? state.phase.limits : (state.openedLimits ?? openLimits(state.how));
-      return { ...state, phase: { kind: 'failed', limits, unavailable: action.unavailable === true }, clickAdd: null };
+      const lost = armedHold(state, false);
+      return { ...lost, phase: { kind: 'failed', limits, unavailable: action.unavailable === true }, clickAdd: null };
     }
 
-    case 'face_hovered':
-      return state.hover.face === action.face ? state : { ...state, hover: { ...state.hover, face: action.face } };
+    case 'face_hovered': {
+      const hovered = state.hover.face === action.face ? state : { ...state, hover: { ...state.hover, face: action.face } };
+      // Only the crease pattern previews a hold: the folded pane's would move the face under the pointer.
+      return action.origin === 'pattern' ? previewedHold(hovered, action.face) : hovered;
+    }
     case 'face_picked': {
+      // The pin pressed: a pick on a pane holds its face, and never touches the sentence (D3).
+      if (state.hold?.armed && (action.origin === 'pattern' || action.origin === 'folded')) {
+        return heldPicked(state, action.face, effects);
+      }
       // A plain click's add in flight takes no picks: its sentence is about to clear.
       if (!builderLive(state) || state.clickAdd !== null) return state;
       const { face, origin } = action;
@@ -357,7 +404,8 @@ function reduce(state: LayerOrderDialogState, action: LayerOrderAction, effects:
       return click.adds ? { ...next, clickAdd: 'checking' } : next;
     }
     case 'ground_clicked':
-      if (!builderLive(state) || state.clickAdd !== null) return state;
+      // The pin pressed: no paper holds nothing, and the sentence stays.
+      if (state.hold?.armed || !builderLive(state) || state.clickAdd !== null) return state;
       return edited(state, withSentence(state, groundClick(state.sentence)));
     case 'slot_activated':
       // Which slot the next pick fills is no edit: it changes no word of the sentence.
@@ -404,19 +452,9 @@ function reduce(state: LayerOrderDialogState, action: LayerOrderAction, effects:
     case 'clear_all':
       return clearAll(state, effects);
 
-    case 'side_set': {
+    case 'side_set':
       if (state.view.side === action.side) return state;
-      // Round3 `setSide`: the flash and the hovered spot go; the sentence stays, and reads from the new side.
-      // So it says something else now, which a plain click waiting on its check did not ask to add.
-      const next: LayerOrderDialogState = letGoOfClick({
-        ...state,
-        view: { ...state.view, side: action.side },
-        flash: null,
-        pointedVerb: null,
-        hover: { ...state.hover, face: null },
-      });
-      return repositioned(state, next, effects);
-    }
+      return repositioned(state, onSide(state, action.side), effects);
     case 'xray_set':
       if (state.view.xray === action.on) return state;
       return repositioned(state, { ...state, view: { ...state.view, xray: action.on } }, effects);
@@ -425,6 +463,8 @@ function reduce(state: LayerOrderDialogState, action: LayerOrderAction, effects:
     case 'turned':
       // A lens, as Side and X-ray are: nothing the engine answers changes, and nothing goes on the history.
       return { ...state, view: { ...state.view, turnDeg: turnedBy(state, action.direction) } };
+    case 'hold_armed':
+      return armedHold(state, action.on);
     case 'step':
       return step(state, action.direction, effects);
     case 'flash_ended':
@@ -468,6 +508,22 @@ function withSentence(state: LayerOrderDialogState, sentence: LayerSentence): La
  */
 function letGoOfClick(state: LayerOrderDialogState): LayerOrderDialogState {
   return state.clickAdd === 'checking' ? { ...state, clickAdd: null } : state;
+}
+
+/**
+ * The view turned to `side`, Round3 `setSide`: the flash and the hovered spot
+ * go; the sentence stays, and reads from the new side. So it says something
+ * else now, which a plain click waiting on its check did not ask to add.
+ */
+function onSide(state: LayerOrderDialogState, side: LayerOrderDialogState['view']['side']): LayerOrderDialogState {
+  if (state.view.side === side) return state;
+  return letGoOfClick({
+    ...state,
+    view: { ...state.view, side },
+    flash: null,
+    pointedVerb: null,
+    hover: { ...state.hover, face: null },
+  });
 }
 
 /** The solutions of a new generation: nothing counted, read or proved yet. */
@@ -585,7 +641,7 @@ function repositioned(
 // Opening
 
 function reopen(state: LayerOrderDialogState, limits: LayerOrderLimits, effects: LayerOrderEffect[]): LayerOrderDialogState {
-  const [id, next] = request(state);
+  const [id, next] = request(armedHold(state, false));
   effects.push({ type: 'open', request: id, how: state.how, limits });
   return { ...next, phase: { kind: 'opening', request: id, limits }, lastPreview: null, clickAdd: null };
 }
@@ -633,7 +689,8 @@ function opened(
   const generation = state.solutions.generation + 1;
 
   const next: LayerOrderDialogState = {
-    ...state,
+    // The history goes, so a hold the pin moved goes back with it, at the host's look.
+    ...heldPutBack(state),
     nextRowId,
     phase: { kind: 'open' },
     figure: {
@@ -641,6 +698,7 @@ function opened(
       frontUp: facts.frontUp,
       overlapping: overlappingFaces(facts.faces, facts.stacks.front),
       letterRank: letterRanksOf(facts.faces, facts.letterOrder),
+      holds: facts.holds,
     },
     openedOn: facts.openedOn,
     openedLimits: limits,
@@ -669,7 +727,8 @@ function opened(
       fact: dialogOpenedFact(state.surface, facts.faces, solutionsBucket(null, runs)),
     });
   }
-  return next;
+  // The session can offer the pin now: a host that asked for it pressed gets it pressed, once.
+  return armedAsOpened(next);
 }
 
 // ---------------------------------------------------------------------------
@@ -1181,6 +1240,14 @@ function travel(state: LayerOrderDialogState, way: 'undo' | 'redo', effects: Lay
     const move = { kind: way, present: { kind: 'sentence', ...sentenceEntryOf(state) } } as const;
     return restoredSentence({ ...movedOn(state), history: landed(state.history, at, move) }, target);
   }
+  if (target.kind === 'held') {
+    // The held face and its pose come back at once: a hold asks nothing of the engine.
+    const { hold } = state;
+    if (!hold) return state;
+    const move = { kind: way, present: heldEntryOf(state, hold.held) } as const;
+    const next = { ...movedOn(state), hold: { ...hold, held: target.held }, history: landed(state.history, at, move) };
+    return posed(state, next, target.side, target.turnDeg, effects);
+  }
   const present: LayerUndoEntry = target.kind === 'list' ? listEntryOf(state) : { kind: 'step', order: state.shownOrder };
   const move = { kind: way, present } as const;
   const rows = target.kind === 'list' ? target.rows : state.rows;
@@ -1352,6 +1419,56 @@ function stepped(
 }
 
 // ---------------------------------------------------------------------------
+// The Hold still pin (D2–D5; its rules in `layerOrderHold.ts`)
+
+/** The held face and the pose on screen, as an undo entry holds them. */
+function heldEntryOf(state: LayerOrderDialogState, held: LayerHeld): Extract<LayerUndoEntry, { kind: 'held' }> {
+  return { kind: 'held', held, side: state.view.side, turnDeg: state.view.turnDeg };
+}
+
+/**
+ * `next` posed at `side` and `turnDeg`, from `before`: turned to that side
+ * as Side turns the view (`onSide`), and the stepper's position read again
+ * when what it steps by changed.
+ */
+function posed(
+  before: LayerOrderDialogState,
+  next: LayerOrderDialogState,
+  side: LayerOrderDialogState['view']['side'],
+  turnDeg: number,
+  effects: LayerOrderEffect[]
+): LayerOrderDialogState {
+  return repositioned(before, onSide({ ...next, view: { ...next.view, turnDeg } }, side), effects);
+}
+
+/**
+ * A pick on a pane while the pin is pressed (D3): its face held still by the
+ * spot inside it, as one undo step, with the pose started over (D5): from
+ * the host's rest side of a fold from the face (its front, unless the host
+ * says otherwise), at the host's rest turn. The pin lets go. A face with no
+ * pose, or a pick while a change is in flight or a restore runs, holds
+ * nothing and the pin stays pressed; the face held already, at that pose,
+ * only lets the pin go.
+ */
+function heldPicked(state: LayerOrderDialogState, face: LayerFace, effects: LayerOrderEffect[]): LayerOrderDialogState {
+  const { hold } = state;
+  const pose = holdPoseOf(state, face);
+  if (!hold || !pose || !canTravel(state)) return state;
+  const view = heldViewOf(pose, state.hostTurn.side, hold);
+  const held: LayerHeld = { face, spot: pose.spot };
+  const letGo: LayerHoldState = { ...hold, armed: false, preview: null };
+  if (sameHeld(held, hold.held) && view.side === state.view.side && sameTurn(view.turnDeg, state.view.turnDeg)) {
+    return { ...state, hold: letGo };
+  }
+  const next: LayerOrderDialogState = movedOn({
+    ...state,
+    hold: { ...letGo, held },
+    history: recorded(state.history, heldEntryOf(state, hold.held)),
+  });
+  return posed(state, next, view.side, view.turnDeg, effects);
+}
+
+// ---------------------------------------------------------------------------
 // Apply and Cancel (spec §6.8; D10, D16)
 
 /** Why Apply waits, or null when it can apply. */
@@ -1373,12 +1490,16 @@ function apply(state: LayerOrderDialogState, at: number, effects: LayerOrderEffe
   if (applyBlocker(state) !== null || !state.shown || !state.baseline) return state;
   const constraints = committedConstraints(state.rows);
   const keepCarried = state.rows.carried.map((row) => row.facts.index);
-  const unchanged = applyChangedNothing(state.baseline, { constraints, carried: keepCarried, stacks: state.shown });
+  // A hold the pin moved always writes (the plan's build decision 8): the host folds again from its
+  // face, seeded with the order on screen, and its turn is in that fold's terms.
+  const held = heldMoveOf(state);
+  const unchanged =
+    held === null && applyChangedNothing(state.baseline, { constraints, carried: keepCarried, stacks: state.shown });
   // A turn alone writes no record (D16): the host turns its picture, and that is all.
   effects.push({
     type: 'apply',
-    result: unchanged ? { kind: 'no_change' } : { kind: 'changed', constraints, keepCarried },
-    turnDeg: appliedTurn(state),
+    result: unchanged ? { kind: 'no_change' } : { kind: 'changed', constraints, keepCarried, held },
+    turnDeg: held ? held.turnDeg : appliedTurn(state),
   });
   effects.push({ type: 'track', fact: closedFact(state, unchanged ? 'unchanged' : 'applied', at) });
   return { ...state, phase: { kind: 'closed', outcome: 'applied' } };
@@ -1398,18 +1519,23 @@ function closedFact(
     solutionsBucket(count, solutions.runs),
     at - state.openedAt,
     refusal,
-    appliedTurn(state) !== null
+    rotatedAtClose(state)
   );
 }
 
 // ---------------------------------------------------------------------------
 // The turn
 
-/** An angle in degrees, in [0, 360). */
-function wrapTurn(degrees: number): number {
-  const wrapped = ((degrees % 360) + 360) % 360;
-  // A hair under a whole turn, from float drift, is no turn.
-  return wrapped > 360 - 1e-9 ? 0 : wrapped;
+/**
+ * Whether Rotate left the folded pane turned as the dialog closes: from the
+ * host's turn; or, with a hold the pin moved, from the rest turn a pick
+ * starts that hold's pose at (D5).
+ */
+function rotatedAtClose(state: LayerOrderDialogState): boolean {
+  const { hold } = state;
+  const held = heldMoveOf(state);
+  if (hold && held) return !sameTurn(held.turnDeg, hold.restTurnDeg);
+  return appliedTurn(state) !== null;
 }
 
 /**

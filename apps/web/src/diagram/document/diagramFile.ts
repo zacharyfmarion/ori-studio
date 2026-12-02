@@ -165,6 +165,7 @@ import {
   type DiagramCpRender,
   type DiagramCpScope,
   type DiagramCpSource,
+  type DiagramHeldFace,
   type DiagramDocument,
   type DiagramEntry,
   type DiagramFoldMoment,
@@ -821,7 +822,7 @@ function writeAsset(asset: DiagramAsset): Record<string, unknown> {
  */
 const SOURCE_KEYS: Readonly<Record<DiagramStepSource['kind'], ReadonlySet<string>>> = {
   upload: new Set(['kind', 'assetId', 'rotationQuarterTurns', 'mirrored']),
-  cp: new Set(['kind', 'scope', 'fingerprint', 'drawnFingerprint', 'thumbnail', 'render', 'remembered', 'layerOrder']),
+  cp: new Set(['kind', 'scope', 'fingerprint', 'drawnFingerprint', 'thumbnail', 'render', 'remembered', 'layerOrder', 'held']),
   'references-step': new Set([
     'kind',
     'region',
@@ -865,6 +866,9 @@ const FOLD_RENDER_MODES: ReadonlySet<string> = new Set(['crease-pattern', 'folde
 const CP_SCOPE_KEYS: Readonly<Record<DiagramCpScope['kind'], ReadonlySet<string>>> = {
   segment: new Set(['kind', 'region']),
 };
+/** A crease-pattern source's held face (`DiagramHeldFace`): its one word, and a picked spot's fields. */
+const HELD_WORDS: readonly string[] = ['middle'];
+const HELD_SPOT_KEYS: ReadonlySet<string> = new Set(['at', 'own']);
 /** The fields a region is written with (`readRegionReference`), its box's, and a point's of its rim. */
 const REGION_KEYS: ReadonlySet<string> = new Set(['boundary', 'bounds', 'segmentIdHint']);
 const REGION_BOUNDS_KEYS: ReadonlySet<string> = new Set(['minX', 'minY', 'maxX', 'maxY']);
@@ -1139,9 +1143,9 @@ function isNewerFoldSource(value: Record<string, unknown>): boolean {
 /**
  * A crease-pattern source a newer build wrote: a field, a scope, a render —
  * the one shown, or one remembered for another way of showing (D19) — a
- * thumbnail or a layer order this build has no name for. Read here, such a
- * source would be written back without what this build cannot name, so the
- * step is carried whole instead.
+ * thumbnail, a layer order or a held face this build has no name for. Read
+ * here, such a source would be written back without what this build cannot
+ * name, so the step is carried whole instead.
  */
 function isNewerCpSource(value: Record<string, unknown>): boolean {
   return (
@@ -1150,7 +1154,9 @@ function isNewerCpSource(value: Record<string, unknown>): boolean {
     isNewerRender(value.render) ||
     isNewerRemembered(value.remembered) ||
     isNewerSheetThumbnail(value.thumbnail) ||
-    (value.layerOrder !== undefined && readLayerOrderRecord(value.layerOrder) === NEWER)
+    (value.layerOrder !== undefined && readLayerOrderRecord(value.layerOrder) === NEWER) ||
+    isNewerWord(value.held, HELD_WORDS) ||
+    isNewerRecord(value.held, HELD_SPOT_KEYS)
   );
 }
 
@@ -1371,7 +1377,9 @@ export function storedCpSource(source: DiagramCpSource): DiagramCpSource | null 
  * A layer order that does not read is dropped alone, and the step keeps its
  * picture; a newer build's locks the step ({@link isNewerCpSource}). So is a
  * drawn-lines fingerprint that is not one: the link is compared by its folds
- * alone, as one saved before the field is.
+ * alone, as one saved before the field is. So is a held face that does not
+ * read: the step reads as one captured before held faces, which folds from
+ * face 1 until its sheet's spot is picked.
  */
 function readCpSource(value: Record<string, unknown>): DiagramCpSource | null {
   const scope = readCpScope(value.scope);
@@ -1384,6 +1392,7 @@ function readCpSource(value: Record<string, unknown>): DiagramCpSource | null {
     typeof value.drawnFingerprint === 'string' && value.drawnFingerprint.length > 0 ? value.drawnFingerprint : null;
   const remembered = readRememberedPoses(value.remembered, render);
   const layerOrder = value.layerOrder === undefined ? null : readLayerOrderRecord(value.layerOrder);
+  const held = readHeldFace(value.held);
   return {
     kind: 'cp',
     scope,
@@ -1393,7 +1402,22 @@ function readCpSource(value: Record<string, unknown>): DiagramCpSource | null {
     render,
     ...(remembered ? { remembered } : {}),
     ...(layerOrder && layerOrder !== NEWER && layerOrder.ok ? { layerOrder: layerOrder.json } : {}),
+    ...(held ? { held } : {}),
   };
+}
+
+/**
+ * A step's held face (`DiagramHeldFace`): the middle, or a spot of two finite
+ * numbers, the step's own only when `own` is exactly `true` — any other
+ * `own` reads as a spot that follows its sheet, as one written without it;
+ * null for anything else.
+ */
+function readHeldFace(value: unknown): DiagramHeldFace | null {
+  if (value === 'middle') return 'middle';
+  if (!isRecord(value) || !Array.isArray(value.at) || value.at.length !== 2) return null;
+  const [x, y] = value.at as unknown[];
+  if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y)) return null;
+  return value.own === true ? { at: [x, y], own: true } : { at: [x, y] };
 }
 
 /**
