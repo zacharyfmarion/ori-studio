@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LayerSide } from '../../layer-order/engine/layerOrderEngine';
-import type { LayerPanesView } from '../../layer-order/panes/layerPaneMarks';
+import { engineSideOf, sideSeen, type LayerPanesView } from '../../layer-order/panes/layerPaneMarks';
 import { Button } from '../ui/Button';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import styles from './LayerOrderViewTools.module.css';
@@ -20,6 +20,12 @@ export interface LayerOrderViewToolsProps {
  * changes what is saved (spec §5). The frame places them (`ModalFrame`'s
  * tools, on a row of their own on a phone). Memoised: a pane hover changes
  * none of its props.
+ *
+ * Side reads from the front of the face held still (`sideSeen`): after the
+ * Hold still pin holds a face, the side toward you is the one its host shows
+ * a fold held anew from (`LayerOrderHeld.restSide`), whichever side of the
+ * session's fold that is: Front for Edit and the Diagram (D5), and Back for a
+ * Fold sequence that starts from the back.
  */
 export const LayerOrderViewTools = memo(function LayerOrderViewTools({ view, onChange, disabled }: LayerOrderViewToolsProps) {
   const { t } = useTranslation();
@@ -33,9 +39,9 @@ export const LayerOrderViewTools = memo(function LayerOrderViewTools({ view, onC
         <SegmentedControl<LayerSide>
           size="sm"
           aria-label={sideLabel}
-          value={view.side}
+          value={sideSeen(view)}
           disabled={disabled}
-          onChange={(side) => onChange({ ...view, side })}
+          onChange={(seen) => onChange({ ...view, side: engineSideOf(view, seen) })}
           options={[
             { value: 'front', label: t('dialogs:layerOrder.view.front', 'Front') },
             { value: 'back', label: t('dialogs:layerOrder.view.back', 'Back') },

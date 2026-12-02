@@ -183,4 +183,38 @@ describe.skipIf(!available)('Import CP of a 3D pattern from Edit, over both buil
       }
     }
   });
+
+  it('holds still the face under a spot picked in Edit when a 3D pattern starts a sequence, and its step replays so', async () => {
+    // `implementation-plans/hold-still-face.md`, build decision 12: a first
+    // import holds the spot whether it lands flat or in 3D.
+    const { raw, calls } = await engine();
+    const fs1 = (state: number) => foldStateFingerprint({ keys: raw.canonical_keys(state) });
+    // A square whose one valley, down the middle, is folded to 90°: two faces, nothing stacked.
+    const text = JSON.stringify({
+      file_spec: 1.1,
+      vertices_coords: [[0, 0], [0.5, 0], [1, 0], [1, 1], [0.5, 1], [0, 1]],
+      edges_vertices: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [1, 4]],
+      edges_assignment: ['B', 'B', 'B', 'B', 'B', 'B', 'V'],
+      edges_foldAngle: [0, 0, 0, 0, 0, 0, 90],
+    });
+    const middle = landed(calls.importPick(landed(calls.importCp({ format: 'fold', text }, { kind: 'empty' })).import, []));
+    expect(middle.op).toMatchObject({ kind: 'cp-jump', spatial: true });
+    expect(middle.op).not.toHaveProperty('heldAt');
+    const prints = new Set<string>();
+    // Either half, as fractions of the border's box.
+    for (const held of [[0.25, 0.5], [0.75, 0.5]] as const) {
+      const opened = landed(calls.importCp({ format: 'fold', text }, { kind: 'empty', held }));
+      expect(opened.spatial, `${held}`).toEqual({ order: 'unstacked', others: false });
+      const picked = landed(calls.importPick(opened.import, []));
+      expect(picked.op, `${held}`).toMatchObject({ kind: 'cp-jump', spatial: true, heldAt: expect.any(Array) });
+      prints.add(picked.fingerprint);
+      // Replayed from the sheet the document stores, the op as it stores it: the same state.
+      const sheet = landed(calls.sheet(SQUARE)).state;
+      const replayed = landed(calls.step(sheet, picked.op));
+      expect(fs1(replayed.state), `${held}`).toBe(picked.fingerprint);
+    }
+    // Each half held lands a state of its own, one of them the middle's.
+    expect(prints.size).toBe(2);
+    expect(prints.has(middle.fingerprint)).toBe(true);
+  });
 });

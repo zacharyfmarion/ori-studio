@@ -14,9 +14,12 @@
  * - **A chosen order** is folded again with its relations, into a new figure
  *   (`fold_with_order`), never a change to a fold the host already holds; a
  *   kernel that cannot draw it refuses with no figure (approach 4).
+ * - **A chosen order held anew**, after the dialog's Hold still pin moved the
+ *   face it holds, is folded from that face (`foldAppliedOrderHeldAt`).
  *
  * Store-free and React-free: the kernel is injected.
  */
+import { relationsHeldBy } from '../../cp-workspace/held/heldOrder';
 import type {
   OristudioCpFoldedFigureModel,
   OristudioCpFoldedPaperScene,
@@ -25,6 +28,7 @@ import type {
 import type { LayerOrderLossCause } from '../../layer-order/host/hostEngineGateway';
 import { withLayerOrderAttention } from '../../layer-order/host/layerOrderResolution';
 import { openFold, type CpFoldRuntime, type FoldedFigureState } from '../cpFoldRuntime';
+import type { Point } from '../geometry';
 import { encodeLayerOrderRecord, type LayerOrderAttention, type LayerOrderRecord } from './layerOrderRecord';
 import type { LayerOrderApplied, LayerOrderSource } from './layerOrderRequest';
 import { kernelFoldSourceOf, layerOrderSourceOf } from './layerOrderSource';
@@ -64,21 +68,30 @@ export interface FoldSource {
   readonly scene: OristudioCpFoldedPaperScene | null;
 }
 
+/** Which fold of some creases a host reads: the face it holds still, and the kernel's layer order it shows. */
+export interface FoldAt {
+  /** The face held still, from 1, as the host resolved it (`heldStartingFace`). */
+  readonly startingFace: number;
+  /** The kernel's layer order the host shows, 1-based; the first when left out. */
+  readonly foldCase?: number;
+}
+
 /**
- * Fold creases as a capture does — stepped to `foldCase`, the kernel's layer
- * order the host shows, when that is past the first — read what the fold
- * was made from and the paper it lies on ({@link heldFoldSource}), and free
- * it. A fold's source is the same at every case; its scene is the case's.
+ * Fold creases as a capture does — from the face `at` holds still, stepped
+ * to its `foldCase`, the kernel's layer order the host shows, when that is
+ * past the first — read what the fold was made from and the paper it lies on
+ * ({@link heldFoldSource}), and free it. A fold's source is the same at every
+ * case; its scene is the case's.
  */
 export async function stepFoldSource(
   runtime: CpFoldRuntime,
   lineIds: readonly number[],
   model: OristudioCpFoldedFigureModel,
   frameOf: PaperFrameOf,
-  foldCase = 1
+  { startingFace, foldCase = 1 }: FoldAt
 ): Promise<FoldSource> {
   if (!runtime.source) throw new Error('This crease kernel cannot say what a fold was made from');
-  const folded = await openFold(runtime, [...lineIds], model);
+  const folded = await openFold(runtime, [...lineIds], model, startingFace);
   try {
     if (foldCase > 1) await runtime.foldToCase(folded.handle, foldCase);
     return await heldFoldSource(runtime, folded.handle, model, frameOf);
@@ -139,6 +152,9 @@ export type LayerOrderShown =
   /** A Stop: nothing to keep. */
   | { readonly kind: 'cancelled' };
 
+/** An applied order, folded or not: what a fold with no host engine to ask comes to. */
+export type AppliedOrderShown = Exclude<LayerOrderShown, { kind: 'lost' | 'cancelled' }>;
+
 /**
  * Fold an order the dialog applied, or the host engine restored, into a new
  * figure: `applied.relations` on `applied.source`, exactly what was analysed.
@@ -153,7 +169,7 @@ export async function foldAppliedOrder(
   applied: LayerOrderApplied,
   model: OristudioCpFoldedFigureModel,
   frame: PaperFrame
-): Promise<Exclude<LayerOrderShown, { kind: 'lost' | 'cancelled' }>> {
+): Promise<AppliedOrderShown> {
   if (!runtime.foldWithOrder) throw new Error('This crease kernel cannot fold a given layer order');
   const layerOrder = keptLayerOrder(layerOrderRecordFromSource(applied.record, frame));
   const folded = await runtime.foldWithOrder(kernelFoldSourceOf(applied.source), applied.relations, model);
@@ -163,4 +179,56 @@ export async function foldAppliedOrder(
   }
   const { status: _folded, ...state } = folded;
   return { kind: 'shown', state, layerOrder, attention: applied.record.attention ?? null };
+}
+
+/** Where the dialog's Hold still pin moved a fold's hold: a spot inside the face picked, in the crease pattern's coordinates. */
+export interface AppliedHold {
+  readonly spot: Point;
+  /** The face picked, as the kernel numbers the applied source's faces (from 1): the face the spot must hold. */
+  readonly startingFaceId: number;
+}
+
+/** An applied order whose creases the kernel could not hold by the spot picked: nothing was folded. */
+export interface AppliedOrderUnheld {
+  readonly kind: 'unheld';
+}
+
+const UNHELD: AppliedOrderUnheld = Object.freeze({ kind: 'unheld' });
+
+/**
+ * Fold an order the dialog applied after its Hold still pin moved the face
+ * the fold holds (`implementation-plans/hold-still-face.md`, P5):
+ * `applied.source` held by the face under `held.spot` through the kernel
+ * (`fold_source_held_at`, which recomputes the digest), its relations each
+ * swapped when that face lies across the paper from the source's own — the
+ * kernel's `other_side`, as Edit lands a pin, never the dialog's guess —
+ * then folded and kept as {@link foldAppliedOrder} folds any applied order.
+ * The order on screen is kept (D6). Its record goes through `frame` as it
+ * came: a record names faces by points on the paper and pairs by FOLD's
+ * paper-relative signs, so it reads the same from any face. `unheld` when
+ * the runtime cannot hold a source anew, the kernel traces no faces under
+ * the spot, or it holds the spot by another face than `held.startingFaceId`
+ * (a sliver whose middle lies within the kernel's tolerance of an edge
+ * resolves to a neighbour): nothing was folded.
+ */
+export async function foldAppliedOrderHeldAt(
+  runtime: CpFoldRuntime,
+  applied: LayerOrderApplied,
+  model: OristudioCpFoldedFigureModel,
+  frame: PaperFrame,
+  held: AppliedHold
+): Promise<AppliedOrderShown | AppliedOrderUnheld> {
+  const pinned = await runtime.holdSourceAt?.(kernelFoldSourceOf(applied.source), held.spot);
+  // Only the face the dialog held and showed, never one beside it.
+  if (!pinned || pinned.source.starting_face_id !== held.startingFaceId) return UNHELD;
+  return foldAppliedOrder(
+    runtime,
+    {
+      record: applied.record,
+      relations: relationsHeldBy(applied.relations, pinned.other_side),
+      source: layerOrderSourceOf(pinned.source, applied.source.model),
+    },
+    model,
+    frame
+  );
 }

@@ -12,6 +12,8 @@ import { captureStep, type CaptureStepResult, type CpCaptureRuntime } from './ca
 import { createCaptureSession, type CaptureSessionDeps } from './captureSession';
 import { poseLinkedStep } from './linkedPose';
 import { pageOfPaperFaces, type PoseCarrySource } from './poseCarry';
+import { NEW_LINK_HOLD } from './stepHold';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
 
 const sheets = twoSquaresIndex();
 const [left] = sheetRegions(sheets);
@@ -67,6 +69,9 @@ async function capture(runtime: CpCaptureRuntime, render: DiagramCpRender, carry
     scope,
     render,
     style: DEFAULT_DIAGRAM_STYLE,
+    // A new link holds the middle of its paper, as an import's does.
+    hold: NEW_LINK_HOLD,
+    heldSpots: NO_HELD_SPOTS,
     ...(carry ? { carry } : {}),
   });
   if (result.status !== 'captured') throw new Error(`not captured: ${result.status}`);
@@ -131,7 +136,7 @@ describe('Pose’s Show as Folded with a carry', () => {
     const carry = vi.fn(() => ({ status: 'source' as const, source: before }));
     const result = await poseLinkedStep(
       sessionOver(kernel()),
-      { document: cpDocument(), creases: creases(), render: { mode: 'crease-pattern', rotationDeg: 0 }, style: DEFAULT_DIAGRAM_STYLE, carry },
+      { document: cpDocument(), creases: creases(), startingFace: 1, render: { mode: 'crease-pattern', rotationDeg: 0 }, style: DEFAULT_DIAGRAM_STYLE, carry },
       { verb: 'show-folded' }
     );
     expect(result.status).toBe('posed');
@@ -148,6 +153,7 @@ describe('Pose’s Show as Folded with a carry', () => {
       {
         document: cpDocument(),
         creases: creases(),
+        startingFace: 1,
         render: { mode: 'crease-pattern', rotationDeg: 0 },
         remembered: { folded: FLAT('front', 45) },
         style: DEFAULT_DIAGRAM_STYLE,

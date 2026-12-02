@@ -57,6 +57,39 @@ function makeDeps(overrides: Partial<FoldedFigureActionDeps> = {}): FoldedFigure
 }
 
 describe('foldedFigureMenuItems', () => {
+  it('lists Hold still after Flip as a check row with the pin, checked while the pick waits', () => {
+    const holdStill = vi.fn();
+    const figure = makeFigure();
+    const rowOf = (armed: boolean, canPick = true) => {
+      const items = foldedFigureMenuItems(
+        figure,
+        makeDeps({
+          holdStill,
+          heldFace: () =>
+            canPick
+              ? { held: 'middle', canPick: true, spot: null }
+              : { held: 'middle', canPick: false, reason: 'no-sheet', spot: null },
+          holdingStill: () => armed,
+        })
+      );
+      const ids = items.flatMap((item) => (item.kind === 'action' || item.kind === 'checkbox' ? [item.id] : []));
+      expect(ids.slice(0, 2)).toEqual(['flip', 'hold-still']);
+      const row = items.find((item) => item.kind === 'checkbox' && item.id === 'hold-still');
+      if (row?.kind !== 'checkbox') throw new Error('no Hold still row');
+      return row;
+    };
+    const idle = rowOf(false);
+    expect(idle).toMatchObject({ label: 'Hold still', checked: false, disabled: false });
+    expect(idle.icon).not.toBeNull();
+    idle.onToggle();
+    expect(holdStill).toHaveBeenCalledWith(figure);
+    expect(rowOf(true).checked).toBe(true);
+    expect(rowOf(false, false)).toMatchObject({
+      disabled: true,
+      hint: 'Fold one sheet to pick the face that holds still',
+    });
+  });
+
   it('lists Layer order… after Another solution as a row with no icon, saying why when it is held', () => {
     const solved = makeFigure({
       snapshot: {

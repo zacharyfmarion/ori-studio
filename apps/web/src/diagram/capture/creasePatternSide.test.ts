@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
+import { NEW_LINK_HOLD } from './stepHold';
 import { resetFoldedFigureHandles, setFoldedFigureHandleFree } from '../../cp-workspace/folded/foldedFigureHandles';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -57,6 +58,7 @@ async function markedPattern(): Promise<string> {
     render: { mode: 'crease-pattern', rotationDeg: 30 },
     kind: 'diagram-capture',
     label: 'Link pattern',
+    hold: NEW_LINK_HOLD,
   });
   state().editDiagramAnnotations(stepId, 'Add annotation', () => [ARROW]);
   return stepId;
@@ -159,6 +161,7 @@ describe('showCreasePatternSide', () => {
       render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
       kind: 'diagram-capture',
       label: 'Link pattern',
+      hold: NEW_LINK_HOLD,
     });
     const linked = state().diagramHistory.past.length;
     // A flat fold's side is Pose's Turn Over, not this field's.
@@ -338,6 +341,7 @@ describe('flipCreasePatternCreases', () => {
       render: { mode: 'folded-flat', side: 'back', rotationDeg: 0, foldCase: 1 },
       kind: 'diagram-capture',
       label: 'Link pattern',
+      hold: NEW_LINK_HOLD,
     });
     const linked = state().diagramHistory.past.length;
     expect(await flipCreasePatternCreases(flat, true)).toBe(false);

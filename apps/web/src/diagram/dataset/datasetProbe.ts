@@ -26,6 +26,7 @@ import type { DiagramCpSource, DiagramDocument, DiagramStep } from '../document/
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import { captureForRefresh, captureSkipReason } from './datasetCapture';
 import { sha256 } from './datasetCorpus';
+import { CORPUS_HELD_SPOTS } from './datasetHold';
 import { cpKernel, freePattern, loadPattern, reread } from './datasetKernel';
 import type { ProbeRecord } from './datasetResults';
 import { probeSegment } from './probeSegment';
@@ -109,7 +110,7 @@ export async function auxProbe(
           continue;
         }
         const captureChanged = drawn(result) !== before.drawn;
-        const statusAfter = linkStatus(before.source, edited.document, edited.sheets);
+        const statusAfter = linkStatus(before.source, edited.document, edited.sheets, CORPUS_HELD_SPOTS);
         const problem =
           captureChanged && statusAfter === 'current'
             ? 'an aux line added inside its sheet changes its picture, but the step still reads current'

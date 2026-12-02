@@ -159,6 +159,11 @@ export interface FlatSolutions {
 export interface LinkedPoseInput {
   document: OristudioCpDocumentSnapshot;
   creases: StepCreases;
+  /**
+   * The face its folds hold still, from 1: the step's own, as its picture
+   * shows it (`stepOwnHold`), so Pose never moves it to another (Refresh does).
+   */
+  startingFace: number;
   render: DiagramCpRender;
   /** The poses the step remembers for its other ways of showing (D19). */
   remembered?: DiagramCpSource['remembered'];
@@ -202,6 +207,7 @@ export async function poseLinkedStep(
   {
     document,
     creases,
+    startingFace,
     render,
     remembered,
     style,
@@ -242,7 +248,7 @@ export async function poseLinkedStep(
     // Another layer order is a search of the held fold; one already found, a jump to it.
     const posed = applied
       ? await session.flatWithOrder(document, creases.foldLineIds, side, applied)
-      : await session.flat(document, creases.foldLineIds, side, foldCase, knownCases, layerOrder);
+      : await session.flat(document, creases.foldLineIds, startingFace, side, foldCase, knownCases, layerOrder);
     // The dialog's order, which the kernel cannot draw: nothing changes (D3).
     if (!posed) return { status: 'order-refused' };
     let state = posed;
@@ -256,7 +262,7 @@ export async function poseLinkedStep(
         const other =
           carried.side === state.side
             ? state
-            : await session.flat(document, creases.foldLineIds, carried.side, foldCase, knownCases, layerOrder);
+            : await session.flat(document, creases.foldLineIds, startingFace, carried.side, foldCase, knownCases, layerOrder);
         if (other) {
           state = other;
           turnDeg = carried.rotationDeg;
@@ -292,7 +298,7 @@ export async function poseLinkedStep(
   };
 
   const spatial = async (camera: FoldedFigureCamera, side: 'front' | 'back', spread: SpatialSpread | null | undefined = render.mode === 'folded-3d' ? render.spread : undefined): Promise<LinkedPoseResult> => {
-    const held = await session.spatial(document, creases.foldLineIds);
+    const held = await session.spatial(document, creases.foldLineIds, startingFace);
     if (held.kind === 'refused') return { status: 'refused', refusal: held.refusal };
     if (spread && held.fold.snapshot.verdict.verdict !== 'folded') return { status: 'unavailable' };
     return {

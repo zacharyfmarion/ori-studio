@@ -4,7 +4,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
 import { twoSquaresIndex } from './capture.fixtures';
 import { cpStep, stepsIn } from '../document/diagramSteps.fixtures';
-import { insertSteps, createDiagram } from '../document/diagramDocument';
+import { insertSteps, createDiagram, type DiagramHeldFace } from '../document/diagramDocument';
 import { takeCpRegionFocus } from '../../cp-workspace/regions/regionFocusRequest';
 import { useLayoutStore } from '../../store/layoutStore';
 import {
@@ -15,6 +15,7 @@ import {
   showLinkedStepAs,
 } from './stepCaptureActions';
 import { publishOpenLinkedPose } from './openLinkedPose';
+import { NEW_LINK_HOLD } from './stepHold';
 import type { DiagramLinkedPose } from './useDiagramLinkedPose';
 
 const analytics = vi.hoisted(() => ({
@@ -28,10 +29,13 @@ vi.mock('../../analytics', async (importOriginal) => ({
 }));
 const toasts = vi.hoisted(() => ({ error: vi.fn(), message: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toasts }));
+/** Where a linked step's sheet is now: none, as with no pattern open, unless a test says. */
+const sheetNow = vi.hoisted(() => ({ of: null as null | ((source: unknown) => unknown) }));
+vi.mock('./stepSheetNow', () => ({ stepSheetNow: (source: unknown) => sheetNow.of?.(source) ?? null }));
 
 const initialState = useWorkspaceStore.getInitialState();
 const state = () => useWorkspaceStore.getState();
-const [left] = sheetRegions(twoSquaresIndex());
+const [left, right] = sheetRegions(twoSquaresIndex());
 
 function withSteps() {
   const diagram = insertSteps(createDiagram({ title: 'Linked' }), [
@@ -49,6 +53,7 @@ function answer(outcome: DiagramCaptureOutcome) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  sheetNow.of = null;
   useWorkspaceStore.setState(initialState, true);
   withSteps();
 });
@@ -187,6 +192,38 @@ describe('linkDiagramStep', () => {
       const capture = answer(CAPTURED);
       await linkDiagramStep('step-seeded', left!);
       expect(asked(capture)).toEqual({ mode: 'crease-pattern', rotationDeg: 45 });
+    });
+
+    // A face held for one step (hold-still-face P3–P5): the turn a first link copies is relative to it.
+    it('holds the face its run’s source holds for itself on the same sheet, with its turn; else its sheet’s', async () => {
+      const heldBy = (capture: ReturnType<typeof answer>) =>
+        (capture.mock.calls.at(-1) as unknown as [string, { hold: unknown }])[1].hold;
+      /** The run's source holding `held`. */
+      const sourceHolds = (held: DiagramHeldFace) => {
+        const diagram = state().diagram!;
+        const steps = stepsIn(diagram).map((entry) =>
+          entry.id === 'step-turned' && entry.source?.kind === 'cp' ? { ...entry, source: { ...entry.source, held } } : entry
+        );
+        useWorkspaceStore.setState({ diagram: { ...diagram, steps } });
+      };
+      const own: DiagramHeldFace = { at: [0.25, 0.75], own: true };
+      afterTurned({ mode: 'folded-flat', side: 'front', rotationDeg: 158, foldCase: 2 });
+      // Every linked step's sheet is the left square now.
+      sheetNow.of = () => left;
+      const capture = answer(CAPTURED);
+
+      sourceHolds(own);
+      await linkDiagramStep('step-seeded', left!, 'folded');
+      expect(asked(capture)).toMatchObject({ mode: 'folded-flat', side: 'front', rotationDeg: 158 });
+      expect(heldBy(capture)).toEqual({ follow: 'step', held: own });
+      // A source that follows its sheet holds the face a link made now holds.
+      sourceHolds({ at: [0.25, 0.75] });
+      await linkDiagramStep('step-seeded', left!, 'folded');
+      expect(heldBy(capture)).toEqual(NEW_LINK_HOLD);
+      // Linked to another sheet, the face picked is the old sheet's.
+      sourceHolds(own);
+      await linkDiagramStep('step-seeded', right!, 'folded');
+      expect(heldBy(capture)).toEqual(NEW_LINK_HOLD);
     });
   });
 

@@ -838,9 +838,9 @@
       "disabledReason": "Pas encore implémenté dans l'éditeur de CP"
     },
     "cp_action_change_standard_face": {
-      "label": "Changer la face standard",
-      "tooltip": "Changer la face standard",
-      "disabledReason": "Pas encore implémenté dans l'éditeur de CP"
+      "label": "Immobiliser une face",
+      "tooltip": "Choisir la face que le modèle plié sélectionné garde immobile",
+      "disabledReason": "Prêt"
     },
     "cp_action_add_folding_constraint": {
       "label": "Ajouter une contrainte de pliage",

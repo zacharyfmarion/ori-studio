@@ -193,8 +193,8 @@ pub use fold::{
     RowOrder, SectionInterval, SectionRow, Seed, Snap,
 };
 pub use import::{
-    CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportSpace, ImportSummary,
-    ImportTarget, Imported, ImportedPattern, NoOrder3dWhy, starting_sheet,
+    CreasePatternInput, HeldPoint, ImportKind, ImportRefusal, ImportSegment, ImportSpace,
+    ImportSummary, ImportTarget, Imported, ImportedPattern, NoOrder3dWhy, starting_sheet,
 };
 #[cfg(feature = "kernel")]
 pub use import::{ImportedSpatial, OrderSource, Ordered3d, spatial_order_witnesses};

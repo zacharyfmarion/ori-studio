@@ -613,6 +613,10 @@
       "timedOut": "Couldn’t check {{sentence}} in time.",
       "undoTimedOut": "Couldn’t undo in time. Nothing was changed."
     },
+    "hold": {
+      "pin": "Hold still",
+      "tip": "Pick the face that stays put"
+    },
     "keepTrying": "Keep trying",
     "list": {
       "clearAll": "Clear all",

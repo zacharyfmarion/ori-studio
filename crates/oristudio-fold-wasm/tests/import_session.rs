@@ -20,6 +20,7 @@ fn kabuto(imports: &mut Imports, bridge: &Bridge) -> u32 {
         &bytes,
         Target::Empty {
             start_side: StartSide::Front,
+            held: None,
         },
         &Limits::default(),
     );

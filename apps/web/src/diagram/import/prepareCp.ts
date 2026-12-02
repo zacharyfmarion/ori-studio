@@ -9,6 +9,8 @@ import { createBoundCpCaptureRuntime } from '../../store/workspaceStore/cpFoldRu
 import { captureStep, fixedPicture } from '../capture/captureFolded';
 import { chooseStepCreases } from '../capture/captureCreases';
 import { poseCarryAfter, type PoseCarryLookup } from '../capture/poseCarry';
+import { NEW_LINK_HOLD } from '../capture/stepHold';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
 import {
   createStep,
   type DiagramStep,
@@ -101,6 +103,9 @@ export class CpImportPreparer {
                   render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
                   style,
                   ...(from ? { carry: from } : {}),
+                  // A new step holds the middle of its paper: a file of its own has no picked spot.
+                  hold: NEW_LINK_HOLD,
+                  heldSpots: NO_HELD_SPOTS,
                 }),
               stopFolding,
               timeoutMs,
@@ -145,6 +150,8 @@ export class CpImportPreparer {
           scope,
           render: { mode: 'crease-pattern', rotationDeg: 0 },
           style,
+          hold: NEW_LINK_HOLD,
+          heldSpots: NO_HELD_SPOTS,
         });
         if (preview.status !== 'captured') continue;
         if (defox) {

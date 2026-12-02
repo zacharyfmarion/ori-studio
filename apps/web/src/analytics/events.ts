@@ -2303,7 +2303,34 @@ export const ANALYTICS_EVENTS = {
   layerConstraintAdded: 'layer constraint added',
   layerConstraintBlocked: 'layer constraint blocked',
   layerOrderDialogClosed: 'layer order dialog closed',
+  /**
+   * The face a fold holds still changed
+   * (`implementation-plans/hold-still-face.md`, build decision 13): a sheet's,
+   * picked with the Layer order dialog's pin from an Edit figure or selection,
+   * picked in Edit, or put back to the middle of the paper; a Diagram step's
+   * own, picked with its dialog's pin or put back to its sheet's; or a Fold
+   * import's, picked with its dialog's pin. `via` says which
+   * ({@link HeldFaceVia}), `side_changed` whether the new face lies across
+   * the paper from the one held before (left out where the change folds
+   * nothing to compare: a Diagram step put back to its sheet's). Sent by
+   * `trackHeldFaceChanged`; never a face, a point or a sheet.
+   */
+  heldFaceChanged: 'held face changed',
 } as const;
+
+/**
+ * Where a held face changed: the dialog's pin on an Edit figure or selection,
+ * Edit's Pick, Edit's reset; the dialog's pin on a Diagram step, that step's
+ * reset to its sheet's face; the dialog's pin on a Fold import.
+ */
+export type HeldFaceVia =
+  | 'dialog_edit_figure'
+  | 'dialog_edit_pattern'
+  | 'edit_pick'
+  | 'edit_reset'
+  | 'dialog_diagram_step'
+  | 'diagram_step_reset'
+  | 'dialog_fold_import';
 
 export type AnalyticsEventName = (typeof ANALYTICS_EVENTS)[keyof typeof ANALYTICS_EVENTS];
 
