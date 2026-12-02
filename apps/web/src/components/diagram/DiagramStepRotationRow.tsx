@@ -1,76 +1,48 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import type { DiagramTurnedBy } from '../../analytics';
-import { nearestStop, signedTurn, type RotationStops } from '../../diagram/capture/rotationStops';
+import type { RotationStops } from '../../diagram/capture/rotationStops';
 import { storedTurnOf } from '../../diagram/capture/stepTurn';
-import { altModifierLabel } from '../../lib/platform';
-import { FieldRow } from '../ui/fieldRows';
-import { GestureSlider } from '../ui/GestureSlider';
-import { NumberField } from '../ui/NumberField';
+import { SliderRow, type SliderRowDetent } from '../ui/fieldRows/SliderRow';
 import styles from './DiagramStepRotationRow.module.css';
 
-/** A dragged thumb settles on a stop this many degrees away. */
-const SNAP_DEG = 3;
-/** An arrow key's turn, and with Shift, or Page Up and Down, the large one: the old field's step. */
-const KEY_STEP_DEG = 1;
-const LARGE_KEY_STEP_DEG = 15;
-/** Turns this close are the same turn. */
-const SAME_TURN_DEG = 0.0005;
+/** A turn as the readout says it: to a tenth of a degree. */
+const degrees = (turn: number) => `${Number(turn.toFixed(1))}°`;
 
-/** A turn the thumb is dragged to away from any stop, or typed: to a tenth of a degree. */
-const tenth = (degrees: number) => Math.round(degrees * 10) / 10;
-
-/** Where a turn sits along the track, from −180° at its start to 180° at its end. */
-const along = (position: number) => `${((position + 180) / 360) * 100}%`;
-
-/** The keys that turn the slider, and by how much (Shift for the large turn on an arrow). */
-function keyTurn(event: KeyboardEvent): number | undefined {
-  const step = event.shiftKey ? LARGE_KEY_STEP_DEG : KEY_STEP_DEG;
-  switch (event.key) {
-    case 'ArrowRight':
-    case 'ArrowUp':
-      return step;
-    case 'ArrowLeft':
-    case 'ArrowDown':
-      return -step;
-    case 'PageUp':
-      return LARGE_KEY_STEP_DEG;
-    case 'PageDown':
-      return -LARGE_KEY_STEP_DEG;
-    default:
-      return undefined;
-  }
-}
-
-/** One tick under the track: a stop, at its place along it. */
-interface Tick {
-  position: number;
-  upright: boolean;
-}
+/** Turns this close are the same stop. */
+const SAME_STOP_DEG = 0.0005;
 
 /**
- * The stops as ticks along the track, an upright one taller where it is also
- * straight; a stop at 180° at both ends, which are the same turn.
+ * The stops as the slider's detents, an upright one strong where it is also
+ * straight, each named on hover; 0° at both ends of the track, which are the
+ * same turn.
  */
-function ticksOf(stops: RotationStops): Tick[] {
-  const ticks: Tick[] = stops.upright.map((position) => ({ position, upright: true }));
-  for (const position of stops.straight) {
-    if (!ticks.some((tick) => Math.abs(tick.position - position) < 0.05)) ticks.push({ position, upright: false });
+function detentsOf(stops: RotationStops, t: TFunction): SliderRowDetent[] {
+  const detents: SliderRowDetent[] = stops.upright.map((value) => ({
+    value,
+    strong: true,
+    title: t('panels:diagram.pose.stopUpright', 'Upright: {{angle}}', { angle: degrees(value) }),
+  }));
+  for (const value of stops.straight) {
+    if (detents.some((detent) => Math.abs(detent.value - value) < SAME_STOP_DEG)) continue;
+    detents.push({ value, title: t('panels:diagram.pose.stopStraight', 'Straight: {{angle}}', { angle: degrees(value) }) });
   }
-  for (const tick of [...ticks]) if (tick.position === 180) ticks.push({ ...tick, position: -180 });
-  return ticks.sort((a, b) => a.position - b.position);
+  const zero = detents.find((detent) => detent.value === 0);
+  if (zero) detents.push({ ...zero, value: 360 });
+  return detents;
 }
 
 /**
  * A crease pattern's or a flat fold's turn as a slider (Zach, 2026-11-30;
  * `implementation-plans/diagram-rotation-slider.md`), a linked pattern's and
- * a Fold step's alike: −180° to 180°, 0° in the middle. Dragged, the picture
- * turns with the thumb (`onPreview`), which settles on a stop as it passes —
- * a turn that stands one of the fold's long edges straight, or, taller, one
- * that stands it upright on a mirror axis — unless Option is held; let go,
- * the turn is committed once. Beside it, the number takes any angle typed, to
- * a tenth of a degree; a typed 307° is −53°. The arrow keys turn a degree,
- * with Shift 15°. The step stores its turn in [0°, 360°), as it always has.
+ * a Fold step's alike: the shared slider row (`SliderRow`), as the Fold
+ * angle's, from 0° to 360°. Dragged, the picture turns with the thumb
+ * (`onPreview`), which snaps to a stop near it — a turn that stands one of
+ * the fold's long edges straight, or, strong, one that stands it upright on
+ * a mirror axis; let go, the turn is committed once. The arrow keys turn a
+ * degree, with Shift 15°, and the readout opens a field for an exact angle
+ * (a typed −90° is 270°).
  *
  * Until a committed turn lands the thumb stays where it was let go, so it
  * never jumps back to the turn being replaced.
@@ -91,140 +63,72 @@ export function DiagramStepRotationRow({
   /** Show the picture at a turn before it is committed; absent where no picture shows one (the Pages view). */
   onPreview?: (degrees: number) => void;
   /** Commit a turn, degrees clockwise in [0°, 360°), as one undo step: settled once it has landed. */
-  onCommit: (degrees: number, input: DiagramTurnedBy) => Promise<unknown> | void;
+  onCommit: (degrees: number, turnedBy: DiagramTurnedBy) => Promise<unknown> | void;
   /** A drag let go where it began: nothing to commit, and the preview comes down. */
   onCancel?: () => void;
   /** The slider is about to be used — the pointer over it, or the focus in it: get the stops ready. */
   onPrepare?: () => void;
 }) {
   const { t } = useTranslation();
-  // Where the thumb is while it is held, or let go and not landed yet: null shows the step's own turn.
-  const [held, setHeld] = useState<number | null>(null);
-  const position = held ?? signedTurn(turn);
-  const shown = signedTurn(position);
-  const drag = useRef({ from: 0, to: 0, input: 'drag' as DiagramTurnedBy, free: false });
-  // Each turn asked for: a commit that lands after a newer one began leaves the thumb to it.
+  // A turn committed and not landed yet: the slider shows it, never the turn being replaced.
+  const [pending, setPending] = useState<number | null>(null);
+  // Each turn asked for: a commit that lands after a newer one leaves the slider to it.
   const asked = useRef(0);
-  const allStops = useMemo(() => [...stops.straight, ...stops.upright], [stops]);
-  const ticks = useMemo(() => ticksOf(stops), [stops]);
+  // Where a drag is, until it is let go.
+  const dragged = useRef<number | null>(null);
+  const shown = pending ?? turn;
+  const detents = useMemo(() => detentsOf(stops, t), [stops, t]);
 
-  const commit = (to: number, input: DiagramTurnedBy) => {
+  const commit = (to: number, turnedBy: DiagramTurnedBy) => {
     const ours = ++asked.current;
-    setHeld(to);
+    setPending(to);
     const release = () => {
-      if (asked.current === ours) setHeld(null);
+      if (asked.current === ours) setPending(null);
     };
-    const landed = onCommit(storedTurnOf(to), input);
+    const landed = onCommit(storedTurnOf(to), turnedBy);
     if (landed) void landed.then(release, release);
     else release();
   };
 
-  // Option frees the thumb from the stops: read off the drag's own events, which carry it whatever has focus.
-  const notePointer = (event: PointerEvent) => {
-    drag.current.free = event.altKey;
-  };
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (disabled || !(event.target instanceof HTMLInputElement) || event.target.type !== 'range') return;
-    const by = keyTurn(event);
-    if (by === undefined) return;
-    event.preventDefault();
-    const to = signedTurn(shown + by);
-    onPreview?.(to);
-    commit(to, 'key');
-  };
-
-  const valueText =
-    shown >= 0
-      ? t('panels:diagram.pose.degrees', '{{degrees}}° clockwise', { degrees: tenth(shown) })
-      : t('panels:diagram.pose.degreesCounterclockwise', '{{degrees}}° counterclockwise', { degrees: tenth(-shown) });
-
   return (
-    <FieldRow
-      label={t('panels:diagram.pose.rotation', 'Rotation')}
-      kind="slider"
-      disabled={disabled}
-      readout={
-        <NumberField
-          className={styles.readout}
-          label={t('panels:diagram.pose.rotationDegrees', 'Rotation in degrees')}
-          value={tenth(shown)}
-          step={KEY_STEP_DEG}
-          suffix="°"
-          steppers={false}
-          minChars={6}
-          disabled={disabled}
-          normalize={(degrees) => signedTurn(tenth(degrees))}
-          onCommit={(degrees) => {
-            if (Math.abs(signedTurn(degrees - shown)) >= SAME_TURN_DEG) commit(signedTurn(degrees), 'typed');
-          }}
-        />
-      }
-    >
-      <div
-        className={styles.slider}
-        title={
-          allStops.length > 0
-            ? t('panels:diagram.pose.rotationFree', '{{modifier}}-drag to turn freely', { modifier: altModifierLabel() })
-            : undefined
-        }
-        onPointerEnter={onPrepare}
-        onFocus={onPrepare}
-        onPointerDown={notePointer}
-        onPointerMove={notePointer}
-        onKeyDown={onKeyDown}
-      >
-        <GestureSlider
-          className={styles.input}
-          min={-180}
-          max={180}
-          step={0.001}
-          value={position}
-          fillFrom={0}
-          disabled={disabled}
-          aria-label={t('panels:diagram.pose.rotation', 'Rotation')}
-          aria-valuetext={valueText}
-          commitLabel=""
-          onGestureStart={() => {
-            if (disabled) return false;
-            // A turn still landing leaves the thumb to this drag.
-            asked.current += 1;
-            drag.current = { ...drag.current, from: position, to: position, input: 'drag' };
-            return true;
-          }}
-          onChange={(raw) => {
-            const stop = drag.current.free ? null : nearestStop(allStops, raw, SNAP_DEG);
-            // 180° is both ends of the track: the thumb stays at the end it was dragged toward.
-            const to = stop === null ? tenth(raw) : stop === 180 && raw < 0 ? -180 : stop;
-            drag.current.to = to;
-            drag.current.input = stop === null ? 'drag' : 'stop';
-            setHeld(to);
-            onPreview?.(signedTurn(to));
-          }}
-          onGestureCommit={() => {
-            const { from, to, input } = drag.current;
-            if (Math.abs(signedTurn(to - from)) < SAME_TURN_DEG) {
-              setHeld(null);
-              onCancel?.();
-              return;
-            }
-            commit(to, input);
-          }}
-        />
-        {ticks.length > 0 && (
-          <span className={styles.ticks} aria-hidden="true">
-            {ticks.map((tick) => (
-              <span
-                key={`${tick.upright ? 'upright' : 'straight'}:${tick.position}`}
-                className={styles.tick}
-                style={{ left: along(tick.position) }}
-                data-upright={tick.upright || undefined}
-                data-on={Math.abs(tick.position - position) < 0.05 || undefined}
-              />
-            ))}
-          </span>
-        )}
-      </div>
-    </FieldRow>
+    // Lays out nothing of its own: the row is the section's.
+    <div className={styles.row} onPointerEnter={onPrepare} onFocus={onPrepare}>
+      <SliderRow
+        label={t('panels:diagram.pose.rotation', 'Rotation')}
+        value={shown}
+        min={0}
+        max={360}
+        step={1}
+        bigStep={15}
+        wrap
+        detents={detents}
+        format={degrees}
+        valueText={(value) => t('panels:diagram.pose.degrees', '{{degrees}}° clockwise', { degrees: Number(value.toFixed(1)) })}
+        exact={{
+          label: t('panels:diagram.pose.rotationExact', 'Exact rotation, in degrees'),
+          title: t('panels:diagram.pose.rotationExactHint', 'Type an exact angle'),
+          text: (value) => String(Number(value.toFixed(3))),
+        }}
+        disabled={disabled}
+        onDrag={(value) => {
+          if (value !== null) {
+            dragged.current = value;
+            onPreview?.(value);
+            return;
+          }
+          // Let go where it began: nothing follows to commit.
+          if (dragged.current === shown) onCancel?.();
+          dragged.current = null;
+        }}
+        onCommit={(value, input) => {
+          if (input === 'typed') {
+            // Any angle typed, to a tenth of a degree (Zach, 2026-10-05): a 22.5° design stands at 157.5°.
+            commit(Math.round(value * 10) / 10, 'typed');
+            return;
+          }
+          commit(value, detents.some((detent) => Math.abs(detent.value - value) < SAME_STOP_DEG) ? 'stop' : 'slider');
+        }}
+      />
+    </div>
   );
 }

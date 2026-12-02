@@ -12,18 +12,28 @@ The Step pane's Rotation row becomes a slider:
 
 - Drag the thumb and the picture turns with it, drawn as it will be
   committed; letting go commits the turn as one undo step.
-- Ticks under the track mark the turns that stand one of the fold's long
-  edges vertical or horizontal, and the thumb settles on them as it passes
-  (within 3°). Taller ticks mark where Upright stands a symmetric fold.
-  Hold Option to turn freely.
-- The number beside it takes a typed angle; the arrow keys move a degree,
+- Ticks on the track mark the turns that stand one of the fold's long edges
+  vertical or horizontal, and a drag snaps to one near it. Strong ticks mark
+  where Upright stands a symmetric fold.
+- The readout opens a field for a typed angle; the arrow keys move a degree,
   with Shift 15°.
+
+Zach, 2026-12-02: the row is styled as the Fold angle's in Fold's hint
+window — the first build's slider was too narrow and its number too wide —
+and runs from 0° to 360°. So it is that row: the shared `SliderRow` with
+detents and an exact readout.
 
 ## Approach
 
-- **Range.** −180° to 180°, 0 in the middle, so a small turn either way
-  stays near the middle of the track. The stored turn stays in [0°, 360°);
-  the row shows it in (−180°, 180°], and a typed 307° is −53°.
+- **The row** is `SliderRow`, as the Fold angle's: ticks drawn on the
+  track (`detents`), a snap within a sixtieth of the track (6° of a turn, as
+  the Fold angle's 3° of its 180°), the readout a button that opens a field
+  for an exact value (`exact`), Shift for 15° (`bigStep`). No Option to turn
+  freely: the Fold angle has none, and a typed angle is any angle.
+- **Range.** 0° to 360°, as the step stores its turn. A typed or
+  Shift-stepped turn past either end comes round from the other (`wrap`, a
+  `SliderRow` option for a turn): a typed −90° is 270°. A drag stops at the
+  ends, and one let go at 360° is 0°.
 - **Stops** (`diagram/capture/rotationStops.ts`, pure). Measured on the
   fold, not its drawing: a flat fold's faces on the unspread posed picture
   (`paperFaces`), whose edge directions, weighted by length, give the
@@ -53,7 +63,8 @@ The Step pane's Rotation row becomes a slider:
   step alike. The Pages view's inspector shows the same row, but its page
   has no preview to show: the picture turns when the thumb is let go.
 - **Analytics.** `diagram picture posed` for `rotate_to` says how the turn
-  was set: `turned_by` = `stop`, `drag`, `key` or `typed`.
+  was set: `turned_by` = `stop` (on a tick), `slider` (elsewhere, dragged or
+  stepped) or `typed`.
 - **Stored turns** keep a thousandth of a degree through one wrap every turn
   verb shares (`storedTurnOf`): a free drag's 15.2° was saved
   15.199999999999989.
@@ -63,7 +74,7 @@ The Step pane's Rotation row becomes a slider:
 - `apps/web/src/diagram/capture/rotationStops.ts`, `stepTurn.ts` (new) and their tests.
 - `apps/web/src/components/diagram/DiagramStepRotationRow.tsx` and its module (new);
   `DiagramStepPose.tsx`.
-- `apps/web/src/components/ui/Slider.tsx`, `GestureSlider.tsx`: a fill from 0.
+- `apps/web/src/components/ui/fieldRows/SliderRow.tsx`: `wrap`, for a turn.
 - `apps/web/src/diagram/capture/poseController.ts`, `captureSession.ts`, `linkedPose.ts`,
   `useDiagramLinkedPose.ts`.
 - `apps/web/src/diagram/fold/useDiagramFoldStepPose.ts`, `foldStepActions.ts`.
@@ -73,13 +84,13 @@ The Step pane's Rotation row becomes a slider:
 ## Checklist
 
 - [x] `rotationStops.ts`: straight and upright stops, a held fold's measure; unit tests.
-- [x] Slider fill from 0; `DiagramStepRotationRow`: ticks, snap, Option, keys, typed angle; tests.
+- [x] `DiagramStepRotationRow` on `SliderRow` (2026-12-02): ticks, snap, keys, typed angle, 0°–360°; `wrap`; tests.
 - [x] Linked step: preview and commit a turn, the held fold for old spread captures; tests.
 - [x] Fold step: preview and commit a turn (queued); the Step pane test.
 - [x] Stage: the live view and the picture show the previewed turn.
 - [x] `turned_by` on `diagram picture posed`; `docs/analytics.md`.
 - [x] Strings in all 8 locales; lint, typecheck, tests, i18n.
-- [x] In the app, on the example crane: a drag previewed and committed once, snapping, Option, keys,
-  a typed 307°, undo with the slider focused; an old affine step's stops from the held fold; a Default
+- [x] In the app, on the example crane: a drag previewed and committed once, snapping, keys (Shift
+  coming round past 360°), a typed 307°, undo with the slider focused; an old affine step's stops from the held fold; a Default
   spread's live view; a crease pattern; the Pages view's inspector. Not in the app: a Fold step (the
   crane has none).

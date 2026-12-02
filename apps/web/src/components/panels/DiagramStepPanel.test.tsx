@@ -95,6 +95,14 @@ function setField(field: HTMLInputElement | HTMLTextAreaElement, value: string) 
   });
 }
 
+/** Type an exact angle into the Rotation row: its readout opens a field, and Enter sets what it holds. */
+function typeRotation(text: string) {
+  act(() => host!.querySelector<HTMLButtonElement>('[aria-label^="Exact rotation, in degrees"]')!.click());
+  const field = host!.querySelector<HTMLInputElement>('input[aria-label="Exact rotation, in degrees"]')!;
+  setField(field, text);
+  act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+}
+
 function threeSteps() {
   act(() => {
     state().addDiagramStep();
@@ -543,10 +551,9 @@ describe('DiagramStepPanel', () => {
       const slider = host!.querySelector<HTMLInputElement>('input[type="range"][aria-label="Rotation"]')!;
       expect(showAs.compareDocumentPosition(slider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(Number(slider.value)).toBe(30);
-      // The number beside it takes any angle, to a tenth (Zach, 2026-10-05): a 22.5° design stands at 157.5°,
-      // 359.5 is not 359, and the step stores the turn from 0° to 360° as it always has.
-      const rotation = host!.querySelector<HTMLInputElement>('input[aria-label="Rotation in degrees"]')!;
-      expect(rotation.value).toBe('30');
+      // Its readout, the Fold angle's, takes any angle typed, to a tenth (Zach, 2026-10-05): a 22.5° design stands
+      // at 157.5°, 359.5 is not 359, and a turn past either end comes round, as the step stores it from 0° to 360°.
+      expect(host!.querySelector('[data-slider-exact]')?.textContent).toBe('30°');
       for (const [typed, turned] of [
         ['100', 100],
         ['157.5', 157.5],
@@ -554,9 +561,7 @@ describe('DiagramStepPanel', () => {
         ['359.5', 359.5],
         ['-22.5', 337.5],
       ] as const) {
-        act(() => rotation.focus());
-        setField(rotation, typed);
-        act(() => rotation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+        typeRotation(typed);
         expect(turn.commit).toHaveBeenLastCalledWith(turned, 'typed');
       }
       // Under the fields, the verbs no field sets, which the bar under the picture had (Zach, 2026-11-30).
@@ -749,13 +754,9 @@ describe('DiagramStepPanel', () => {
       act(() => toggle.click());
       expect(foldPose.spread).toHaveBeenLastCalledWith('step-k', { verb: 'spread-layers' });
 
-      // Its turn, as a linked pattern's: the slider, and any angle typed beside it to a tenth.
+      // Its turn, as a linked pattern's: the slider, and any angle typed into its readout to a tenth.
       expect(Number(host!.querySelector<HTMLInputElement>('input[type="range"][aria-label="Rotation"]')!.value)).toBe(30);
-      const rotation = host!.querySelector<HTMLInputElement>('input[aria-label="Rotation in degrees"]')!;
-      expect(rotation.value).toBe('30');
-      act(() => rotation.focus());
-      setField(rotation, '157.54');
-      act(() => rotation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      typeRotation('157.54');
       expect(foldPose.rotate).toHaveBeenCalledWith('step-k', 157.5, 'typed');
 
       // Shown as its crease pattern: nothing to spread.

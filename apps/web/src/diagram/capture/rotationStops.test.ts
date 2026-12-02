@@ -5,14 +5,7 @@ import { createStep, type DiagramCpRender, type DiagramScenePicture } from '../d
 import { storedSceneJson } from '../document/diagramFile';
 import { cpStep, scenePicture } from '../document/diagramSteps.fixtures';
 import { storedPaperFaces } from '../document/paperFacesFile';
-import {
-  foldTurnMeasure,
-  nearestStop,
-  rotationStops,
-  signedTurn,
-  stopsNeedHeldFold,
-  strongestDirections,
-} from './rotationStops';
+import { foldTurnMeasure, rotationStops, stopsNeedHeldFold, strongestDirections } from './rotationStops';
 
 /** A point turned clockwise on screen (y down) by `degrees` about the origin, as a pose turns its picture. */
 function turned([x, y]: ScenePoint, degrees: number): ScenePoint {
@@ -55,12 +48,12 @@ function sceneStep(render: DiagramCpRender, items: Parameters<typeof sceneOf>[0]
 describe('rotationStops', () => {
   it('stands each of a flat fold’s edge directions straight, measured on its faces as posed', () => {
     // Posed at 30°: the legs stand straight at 0° and every quarter turn on, the long side 45° from them.
-    expect(rotationStops(flatStep(TRIANGLE, 30)).straight).toEqual([-135, -90, -45, 0, 45, 90, 135, 180]);
+    expect(rotationStops(flatStep(TRIANGLE, 30)).straight).toEqual([0, 45, 90, 135, 180, 225, 270, 315]);
   });
 
   it('stands a symmetric fold upright on its mirror axis, either way up, as Upright does', () => {
-    // The axis runs through the right angle at 45° unturned: vertical at 45° and at −135°.
-    expect(rotationStops(flatStep(TRIANGLE, 30)).upright).toEqual([-135, 45]);
+    // The axis runs through the right angle at 45° unturned: vertical at 45° and at 225°.
+    expect(rotationStops(flatStep(TRIANGLE, 30)).upright).toEqual([45, 225]);
     // A fold with no symmetry stands nowhere upright.
     const lopsided: ScenePoint[] = [
       [0, 0],
@@ -72,22 +65,22 @@ describe('rotationStops', () => {
 
   it('reads an unspread flat fold with no faces on the paper from its drawing', () => {
     const step = sceneStep(flat(0), [face([TRIANGLE])]);
-    expect(rotationStops(step).straight).toEqual([-135, -90, -45, 0, 45, 90, 135, 180]);
-    expect(rotationStops(step).upright).toEqual([-135, 45]);
+    expect(rotationStops(step).straight).toEqual([0, 45, 90, 135, 180, 225, 270, 315]);
+    expect(rotationStops(step).upright).toEqual([45, 225]);
   });
 
   it('reads a spread drawing with no faces on the paper on the fold Pose holds, never on the drawing', () => {
     const step = sceneStep(flat(0, true), [face([TRIANGLE])]);
     expect(stopsNeedHeldFold(step)).toBe(true);
     expect(rotationStops(step)).toEqual({ straight: [], upright: [] });
-    // Measured before any turn: a direction at 30° stands straight at −30°, an axis at 75° upright at 15°.
+    // Measured before any turn: a direction at 30° stands straight at 330°, an axis at 75° upright at 15°.
     expect(rotationStops(step, { directions: [30], axes: [75] })).toEqual({
-      straight: [-120, -30, 60, 150],
-      upright: [-165, 15],
+      straight: [60, 150, 240, 330],
+      upright: [15, 195],
     });
     // A picture that is the fold says for itself.
     expect(stopsNeedHeldFold(flatStep(TRIANGLE, 30))).toBe(false);
-    expect(rotationStops(flatStep(TRIANGLE, 30), { directions: [7], axes: [] }).upright).toEqual([-135, 45]);
+    expect(rotationStops(flatStep(TRIANGLE, 30), { directions: [7], axes: [] }).upright).toEqual([45, 225]);
   });
 
   it('measures a held fold on its faces as the kernel read them, before any turn', () => {
@@ -109,7 +102,7 @@ describe('rotationStops', () => {
       line('valley', [0, 0], [100, 41.421356]),
     ]);
     expect(rotationStops(step)).toEqual({
-      straight: [-112.5, -90, -22.5, 0, 67.5, 90, 157.5, 180],
+      straight: [0, 67.5, 90, 157.5, 180, 247.5, 270, 337.5],
       upright: [],
     });
   });
@@ -119,7 +112,7 @@ describe('rotationStops', () => {
       face([SQUARE]),
       line('valley', [0, 0], [40, 23.094]),
     ]);
-    expect(rotationStops(shortCrease).straight).toEqual([-90, 0, 90, 180]);
+    expect(rotationStops(shortCrease).straight).toEqual([0, 90, 180, 270]);
     const angles = [10, 20, 30, 40];
     expect(
       strongestDirections(
@@ -150,30 +143,5 @@ describe('rotationStops', () => {
 
   it('has no stops for a step with no fold to measure', () => {
     expect(rotationStops(createStep(() => 'empty'))).toEqual({ straight: [], upright: [] });
-  });
-});
-
-describe('signedTurn', () => {
-  it('keeps a turn in (−180°, 180°]', () => {
-    expect(signedTurn(180)).toBe(180);
-    expect(signedTurn(-180)).toBe(180);
-    expect(signedTurn(190)).toBe(-170);
-    expect(signedTurn(307)).toBe(-53);
-    expect(Object.is(signedTurn(-0), 0)).toBe(true);
-    expect(signedTurn(37.14749)).toBe(37.147);
-  });
-});
-
-describe('nearestStop', () => {
-  const stops = [-90, 0, 90, 180];
-  it('settles on the nearest stop within reach, the short way round', () => {
-    expect(nearestStop(stops, 2.5, 3)).toBe(0);
-    expect(nearestStop(stops, -178, 3)).toBe(180);
-    expect(nearestStop(stops, 178.5, 3)).toBe(180);
-  });
-
-  it('leaves a turn out of reach of every stop as it is', () => {
-    expect(nearestStop(stops, 5, 3)).toBeNull();
-    expect(nearestStop([], 0, 3)).toBeNull();
   });
 });

@@ -16,7 +16,7 @@ afterEach(() => {
   container = null;
 });
 
-const STOPS: RotationStops = { straight: [-90, 0, 90, 180], upright: [45] };
+const STOPS: RotationStops = { straight: [0, 90, 180, 270], upright: [45] };
 
 type Props = Parameters<typeof DiagramStepRotationRow>[0];
 
@@ -30,12 +30,11 @@ function render(props: Partial<Props> = {}) {
   const all: Props = { turn: 30, stops: STOPS, disabled: false, onPreview, onCommit, onCancel, ...props };
   act(() => root?.render(<DiagramStepRotationRow {...all} />));
   const slider = container.querySelector<HTMLInputElement>('input[type="range"]');
-  const number = container.querySelector<HTMLInputElement>('input:not([type="range"])');
-  if (!slider || !number) throw new Error('no slider or number');
+  if (!slider) throw new Error('no slider');
   return {
     view: container,
     slider,
-    number,
+    readout: () => container!.querySelector<HTMLElement>('[data-slider-exact]'),
     onPreview,
     onCommit,
     onCancel,
@@ -45,12 +44,17 @@ function render(props: Partial<Props> = {}) {
 
 const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
 
-/** A move of the thumb to `value`, as the browser reports it. */
-function move(slider: HTMLInputElement, value: number) {
+/** A press on the slider, then a move of the thumb to each value, as the browser reports a drag. */
+function drag(slider: HTMLInputElement, ...values: number[]) {
   act(() => {
-    setValue?.call(slider, String(value));
-    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    slider.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
   });
+  for (const value of values) {
+    act(() => {
+      setValue?.call(slider, String(value));
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
 }
 
 /** The thumb let go: the browser's one `change`. */
@@ -60,80 +64,65 @@ function letGo(slider: HTMLInputElement) {
   });
 }
 
-/** A pointer event over the slider, as React hears one, Option held or not. */
-function pointer(slider: HTMLInputElement, type: string, altKey: boolean) {
+/** Open the readout into its field, type `text` and press Enter. */
+function type(readout: HTMLElement, text: string, view: HTMLElement) {
+  act(() => readout.click());
+  const field = view.querySelector<HTMLInputElement>('[data-slider-exact="field"]');
+  if (!field) throw new Error('no field');
   act(() => {
-    slider.dispatchEvent(new MouseEvent(type, { bubbles: true, altKey }));
+    setValue?.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
   });
-}
-
-function press(target: HTMLInputElement, key: string, shiftKey = false) {
   act(() => {
-    target.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   });
 }
 
 describe('DiagramStepRotationRow', () => {
-  it('shows the stored turn from −180° to 180°, and says which way it turns', () => {
-    const { slider, number } = render({ turn: 315 });
-    expect(slider.min).toBe('-180');
-    expect(slider.max).toBe('180');
-    expect(Number(slider.value)).toBe(-45);
-    expect(number.value).toBe('-45');
-    expect(slider.getAttribute('aria-valuetext')).toBe('45° counterclockwise');
+  it('shows the turn on the shared slider, as the Fold angle does, from 0° to 360°', () => {
+    const { slider, readout } = render({ turn: 315 });
+    expect([slider.min, slider.max]).toEqual(['0', '360']);
+    expect(Number(slider.value)).toBe(315);
     expect(slider.getAttribute('aria-label')).toBe('Rotation');
+    expect(slider.getAttribute('aria-valuetext')).toBe('315° clockwise');
+    // The readout is the Fold angle's: a button that opens a field for an exact angle.
+    expect(readout()?.tagName).toBe('BUTTON');
+    expect(readout()?.textContent).toBe('315°');
+    expect(readout()?.getAttribute('title')).toBe('Type an exact angle');
   });
 
-  it('marks each stop under the track, an upright one taller, and the one the thumb rests on', () => {
-    const { view } = render({ turn: 0 });
-    const ticks = [...view.querySelectorAll<HTMLElement>('[aria-hidden="true"] > span')];
-    // Four straight turns and an upright one, and 180° again at the start of the track.
-    expect(ticks.map((tick) => tick.style.left)).toEqual(['0%', '25%', '50%', '62.5%', '75%', '100%']);
-    expect(ticks.filter((tick) => tick.hasAttribute('data-upright')).map((tick) => tick.style.left)).toEqual(['62.5%']);
-    expect(ticks.filter((tick) => tick.hasAttribute('data-on')).map((tick) => tick.style.left)).toEqual(['50%']);
+  it('marks each stop with a tick on the track, an upright one strong, each named on hover', () => {
+    const { view } = render();
+    const ticks = [...view.querySelectorAll<HTMLElement>('[data-slider-detent]')];
+    // 0° is both ends of the track, where no tick is drawn.
+    expect(ticks.map((tick) => tick.getAttribute('data-slider-detent'))).toEqual(['45', '90', '180', '270']);
+    expect(ticks.filter((tick) => tick.hasAttribute('data-strong')).map((tick) => tick.title)).toEqual(['Upright: 45°']);
+    expect(ticks[1]!.title).toBe('Straight: 90°');
   });
 
-  it('previews each move of a drag, settles on a stop it passes near, and commits once where it is let go', () => {
+  it('previews each move of a drag, snaps to a stop near it, and commits once where it is let go', () => {
     const { slider, onPreview, onCommit } = render();
-    move(slider, 50);
-    move(slider, 88);
-    expect(onPreview.mock.calls.map(([degrees]) => degrees)).toEqual([50, 90]);
+    // Within a sixtieth of the track, as the Fold angle's: 6° of a turn.
+    drag(slider, 60, 85);
+    expect(onPreview.mock.calls.map(([degrees]) => degrees)).toEqual([60, 90]);
     expect(Number(slider.value)).toBe(90);
     expect(onCommit).not.toHaveBeenCalled();
     letGo(slider);
     expect(onCommit).toHaveBeenCalledExactlyOnceWith(90, 'stop');
   });
 
-  it('turns freely with Option held, to a tenth of a degree', () => {
-    const { slider, onPreview, onCommit } = render();
-    pointer(slider, 'pointerdown', true);
-    move(slider, 88.04);
+  it('commits a turn away from every stop as the slider’s', () => {
+    const { slider, onCommit } = render();
+    drag(slider, 120);
     letGo(slider);
-    expect(onPreview).toHaveBeenLastCalledWith(88);
-    expect(onCommit).toHaveBeenCalledExactlyOnceWith(88, 'drag');
-  });
-
-  it('keeps the thumb at the end it was dragged to, where 180° is both ends', () => {
-    const { slider, onPreview, onCommit } = render();
-    move(slider, -178.5);
-    expect(Number(slider.value)).toBe(-180);
-    expect(onPreview).toHaveBeenLastCalledWith(180);
-    letGo(slider);
-    expect(onCommit).toHaveBeenCalledExactlyOnceWith(180, 'stop');
-  });
-
-  it('commits a turn the other way round as the step stores it, from 0° to 360°', () => {
-    const { slider, onCommit } = render({ turn: 0 });
-    move(slider, -60);
-    letGo(slider);
-    expect(onCommit).toHaveBeenCalledExactlyOnceWith(300, 'drag');
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(120, 'slider');
   });
 
   it('holds the thumb where it was let go until the turn lands', async () => {
     let land!: () => void;
     const landed = new Promise<void>((resolve) => (land = resolve));
     const { slider, rerender } = render({ onCommit: () => landed });
-    move(slider, 88);
+    drag(slider, 87);
     letGo(slider);
     // The step still has its old turn: the thumb stays at the new one.
     expect(Number(slider.value)).toBe(90);
@@ -147,39 +136,31 @@ describe('DiagramStepRotationRow', () => {
 
   it('commits nothing for a drag let go where it began, and takes the preview down', () => {
     const { slider, onCommit, onCancel } = render();
-    move(slider, 50);
-    move(slider, 30);
+    drag(slider, 50, 30);
     letGo(slider);
     expect(onCommit).not.toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it('turns a degree for an arrow key and 15° with Shift, each a commit of its own', () => {
-    const { slider, onPreview, onCommit, rerender } = render({ turn: 0 });
-    press(slider, 'ArrowRight');
-    // Landed: the step has the new turn.
-    rerender({ turn: 1 });
-    press(slider, 'ArrowLeft', true);
-    expect(onPreview.mock.calls.map(([degrees]) => degrees)).toEqual([1, -14]);
-    expect(onCommit.mock.calls).toEqual([
-      [1, 'key'],
-      [346, 'key'],
-    ]);
+  it('takes an exact angle typed into its readout, to a tenth, coming round past either end', () => {
+    const { view, readout, onCommit } = render();
+    type(readout()!, '-90', view);
+    expect(onCommit).toHaveBeenLastCalledWith(270, 'typed');
+    type(readout()!, '157.54', view);
+    expect(onCommit).toHaveBeenLastCalledWith(157.5, 'typed');
+    type(readout()!, '370', view);
+    expect(onCommit).toHaveBeenLastCalledWith(10, 'typed');
   });
 
-  it('takes a typed angle, wrapped from −180° to 180°', () => {
-    const { number, onCommit } = render();
+  it('turns 15° with Shift and an arrow, coming round past 360°', () => {
+    const { slider, onCommit } = render({ turn: 350 });
     act(() => {
-      number.focus();
-      setValue?.call(number, '307');
-      number.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true, cancelable: true }));
     });
-    act(() => number.blur());
-    expect(onCommit).toHaveBeenCalledExactlyOnceWith(307, 'typed');
-    expect(number.value).toBe('-53');
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(5, 'slider');
   });
 
-  it('gets the stops ready as the pointer comes over the slider, or the focus goes into it', () => {
+  it('gets the stops ready as the pointer comes over the row, or the focus goes into it', () => {
     const onPrepare = vi.fn();
     const { slider } = render({ onPrepare });
     act(() => {
@@ -190,11 +171,9 @@ describe('DiagramStepRotationRow', () => {
     expect(onPrepare).toHaveBeenCalledTimes(2);
   });
 
-  it('does nothing while held', () => {
-    const { slider, number, onCommit } = render({ disabled: true });
+  it('is held, slider and readout alike, on a diagram that cannot change', () => {
+    const { slider, readout } = render({ disabled: true });
     expect(slider.disabled).toBe(true);
-    expect(number.disabled).toBe(true);
-    press(slider, 'ArrowRight');
-    expect(onCommit).not.toHaveBeenCalled();
+    expect((readout() as HTMLButtonElement).disabled).toBe(true);
   });
 });

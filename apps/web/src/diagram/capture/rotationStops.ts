@@ -12,11 +12,10 @@
  * Upright reads its mirror axes there: its drawing is not the fold.
  *
  * Turns are degrees clockwise, as `turnClockwise` turns them, in
- * (−180°, 180°] as the slider shows them.
+ * [0°, 360°) as a step stores them and the slider shows them.
  *
  * Pure: no DOM, no store.
  */
-import { wrapDegrees } from '../../lib/angleUnits';
 import type { FoldedPicture } from '../../lib/creaseExportFold';
 import type { Point } from '../../lib/geometry';
 import type { PaperScene } from '../../lib/paper/paperScene';
@@ -24,6 +23,7 @@ import { isLockedStep, type DiagramStep } from '../document/diagramDocument';
 import { NEWER_PAPER_FACES, readPaperFaces } from '../document/paperFacesFile';
 import { storedScene } from '../pictures/storedScene';
 import { foldedMirrorAxes, mirrorAxes } from './mirrorAxes';
+import { storedTurnOf } from './stepTurn';
 
 export interface RotationStops {
   /** Turns that stand one of the fold's strongest edge directions straight, ascending. */
@@ -53,13 +53,6 @@ const MOST_DIRECTIONS = 3;
 /** Stops this close are one stop. */
 const SAME_STOP_DEG = 0.05;
 
-/** A turn in (−180°, 180°], as a rotation field reads it (`wrapDegrees`), to a thousandth of a degree. */
-export function signedTurn(degrees: number): number {
-  // Rounded last, so no wrap brings float noise back; the rounding may land on −180°, which is 180°, and
-  // `|| 0` keeps −0 from reading "−0°".
-  const turn = Math.round(wrapDegrees(degrees) * 1000) / 1000;
-  return turn === -180 ? 180 : turn || 0;
-}
 
 /** How far apart two directions are on the quarter circle they repeat on. */
 function apartOnQuarter(a: number, b: number): number {
@@ -231,16 +224,16 @@ function measuredOf(step: DiagramStep): TurnMeasure | null {
   };
 }
 
-/** Turns, each in (−180°, 180°], ascending, those within a twentieth of a degree of one before them dropped. */
+/** Turns as a step stores them, ascending, those within a twentieth of a degree of one before them dropped. */
 function distinctTurns(turns: Iterable<number>): number[] {
-  const sorted = [...turns].map(signedTurn).sort((a, b) => a - b);
+  const sorted = [...turns].map(storedTurnOf).sort((a, b) => a - b);
   const kept: number[] = [];
   for (const turn of sorted) {
     const last = kept[kept.length - 1];
     if (last === undefined || turn - last >= SAME_STOP_DEG) kept.push(turn);
   }
-  // −179.99° and 180° are one stop, at either end of the track.
-  if (kept.length > 1 && kept[0]! + 360 - kept[kept.length - 1]! < SAME_STOP_DEG) kept.shift();
+  // 359.99° and 0° are one stop, 0°.
+  if (kept.length > 1 && kept[0]! + 360 - kept[kept.length - 1]! < SAME_STOP_DEG) kept.pop();
   return kept;
 }
 
@@ -265,21 +258,4 @@ export function stopsNeedHeldFold(step: DiagramStep): boolean {
   if (source?.kind !== 'cp' || source.render.mode !== 'folded-flat') return false;
   if (source.render.presentation?.kind === 'perspective' || !source.render.spread) return false;
   return step.picture?.kind === 'scene' && !step.picture.paperFaces;
-}
-
-/**
- * The stop nearest `turn` within `within` degrees, the short way round, or
- * null: where a dragged thumb settles.
- */
-export function nearestStop(stops: readonly number[], turn: number, within: number): number | null {
-  let best: number | null = null;
-  let bestGap = Infinity;
-  for (const stop of stops) {
-    const gap = Math.abs(signedTurn(stop - turn));
-    if (gap <= within && gap < bestGap) {
-      best = stop;
-      bestGap = gap;
-    }
-  }
-  return best;
 }

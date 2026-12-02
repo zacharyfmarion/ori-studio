@@ -17,12 +17,6 @@ interface SliderProps {
   'aria-valuetext'?: string;
   className?: string;
   /**
-   * Where the fill starts: the low end by default; a value in the middle — a
-   * turn's 0° on a slider from −180° to 180° — fills from there to the thumb,
-   * either way.
-   */
-  fillFrom?: number;
-  /**
    * The track's paint in place of the accent fill up to the value: `transparent`
    * for a caller that draws its own track under the input (`SliderRow`'s range).
    */
@@ -33,13 +27,6 @@ interface SliderProps {
    * without it.
    */
   ref?: Ref<HTMLInputElement>;
-}
-
-/** The track's background: the accent from `from` to `to`, as percentages of its length. */
-function fillBetween(from: number, to: number): string {
-  const low = Math.min(from, to);
-  const high = Math.max(from, to);
-  return `linear-gradient(to right, var(--border-subtle) 0% ${low}%, var(--accent-primary) ${low}% ${high}%, var(--border-subtle) ${high}% 100%)`;
 }
 
 /**
@@ -58,12 +45,10 @@ export function Slider({
   'aria-label': ariaLabel,
   'aria-valuetext': ariaValueText,
   className = '',
-  fillFrom,
   background,
   ref,
 }: SliderProps) {
-  const percentOf = (at: number) => (max > min ? ((at - min) / (max - min)) * 100 : 0);
-  const fillPercent = percentOf(value);
+  const fillPercent = max > min ? ((value - min) / (max - min)) * 100 : 0;
   return (
     <input
       ref={ref}
@@ -81,9 +66,7 @@ export function Slider({
       style={{
         background:
           background ??
-          (fillFrom === undefined
-            ? `linear-gradient(to right, var(--accent-primary) 0% ${fillPercent}%, var(--border-subtle) ${fillPercent}% 100%)`
-            : fillBetween(percentOf(fillFrom), fillPercent)),
+          `linear-gradient(to right, var(--accent-primary) 0% ${fillPercent}%, var(--border-subtle) ${fillPercent}% 100%)`,
       }}
     />
   );

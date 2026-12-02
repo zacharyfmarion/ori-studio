@@ -66,7 +66,9 @@ export interface SliderRowDetent {
  *
  * Shift with an arrow steps by `bigStep`, and `onEnter` is Enter on the
  * slider itself — a tool's commit, since a slider keeps its keys from the
- * workspace's shortcuts.
+ * workspace's shortcuts. `wrap` is for a turn (the Diagram's Rotation), whose
+ * ends are one value: a value typed or stepped past one end comes round from
+ * the other, as 370° is 10°, where any other row stops it at the end.
  */
 export function SliderRow({
   label,
@@ -95,6 +97,7 @@ export function SliderRow({
   bigStep,
   exact,
   onEnter,
+  wrap = false,
 }: {
   label: string;
   /** What the setting does, behind a help mark beside its label (`FieldRow.help`). */
@@ -127,10 +130,15 @@ export function SliderRow({
   exact?: { label: string; title?: string; text?: (value: number) => string };
   /** Enter on the slider. */
   onEnter?: () => void;
+  /** A turn: typed and Shift-stepped values past an end come round from the other; a drag still stops there. */
+  wrap?: boolean;
 } & SliderRowValue) {
   const lower = Math.max(min, range?.from ?? min);
   const upper = Math.min(max, range?.to ?? max);
   const clamp = (next: number) => Math.min(upper, Math.max(lower, next));
+  const turn = upper - lower;
+  // A value set at once comes round on a turn's slider: 370° is 10°, −90° is 270°.
+  const comeRound = (next: number) => (wrap && turn > 0 ? lower + ((((next - lower) % turn) + turn) % turn) : clamp(next));
   // A drag snaps to a detent near it; a key steps past one.
   const dragging = useRef(false);
   const snap = (next: number) => {
@@ -151,7 +159,7 @@ export function SliderRow({
 
   /** A value set at once, not dragged: a Shift+arrow step, or one typed. */
   const handOver = (next: number, input: SliderRowInput) => {
-    const at = clamp(next);
+    const at = comeRound(next);
     if (onCommit) {
       if (at !== value) onCommit(at, input);
       return;

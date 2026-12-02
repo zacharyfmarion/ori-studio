@@ -567,7 +567,7 @@ describe('turning a step on the Rotation slider', () => {
     controller.previewTurn(30);
     // Nothing held: the turn now, the picture once the fold is.
     expect(listening.turn).toHaveBeenNthCalledWith(1, { turn: 30, picture: null }, keyOf(stepId));
-    await controller.commitTurn(30, 'drag');
+    await controller.commitTurn(30, 'slider');
     expect(listening.turn).toHaveBeenCalledWith({ turn: 30, picture: expect.objectContaining({ kind: 'scene' }) }, expect.any(String));
     expect(turnOf(stepId)).toBe(30);
     expect(bindings.runtime!.fold).toHaveBeenCalledOnce();
@@ -584,7 +584,7 @@ describe('turning a step on the Rotation slider', () => {
     expect(source?.kind === 'cp' && source.render.mode === 'folded-flat' && source.render.spread).toEqual(DEFAULT_CONNECTED_SPREAD);
     controller.previewTurn(-45);
     expect(listening.turn).toHaveBeenLastCalledWith({ turn: -45, picture: null }, keyOf(stepId));
-    await controller.commitTurn(315, 'key');
+    await controller.commitTurn(315, 'slider');
     expect(turnOf(stepId)).toBe(315);
     controller.dispose();
   });
@@ -610,7 +610,7 @@ describe('turning a step on the Rotation slider', () => {
     await Promise.all(
       [10, 20, 30].map((turn) => {
         controller.previewTurn(turn);
-        return controller.commitTurn(turn, 'key');
+        return controller.commitTurn(turn, 'slider');
       })
     );
     expect(turnOf(stepId)).toBe(30);

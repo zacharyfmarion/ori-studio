@@ -598,6 +598,54 @@ describe('SliderRow', () => {
       expect(view.querySelector('[data-slider-exact]')).toBeNull();
       expect(view.querySelector('[data-field-readout] [data-min]')?.getAttribute('data-max')).toBe('100');
     });
+
+    it('brings a turn typed or Shift-stepped past either end round from the other, where any other row stops it', () => {
+      const turnRow = (onCommit: (value: number, input: 'slider' | 'typed') => void, extra: { wrap?: boolean } = {}) => (
+        <SliderRow
+          label="Rotation"
+          min={0}
+          max={360}
+          value={350}
+          bigStep={15}
+          detents={[{ value: 90 }]}
+          exact={{ label: 'Exact rotation' }}
+          onCommit={onCommit}
+          {...extra}
+        />
+      );
+      const typeInto = (view: HTMLElement, text: string) => {
+        act(() => view.querySelector<HTMLElement>('[data-slider-exact]')?.click());
+        const field = view.querySelector<HTMLInputElement>('[data-slider-exact="field"]');
+        if (!field) throw new Error('no field');
+        act(() => {
+          setter?.call(field, text);
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        act(() => {
+          field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        });
+      };
+      const shiftRight = (view: HTMLElement) =>
+        act(() => {
+          slider(view).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
+        });
+      const wraps = vi.fn();
+      const turning = render(turnRow(wraps, { wrap: true }));
+      shiftRight(turning);
+      expect(wraps).toHaveBeenLastCalledWith(5, 'slider');
+      typeInto(turning, '-90');
+      expect(wraps).toHaveBeenLastCalledWith(270, 'typed');
+      act(() => root?.unmount());
+      root = null;
+      container?.remove();
+      container = null;
+      const stops = vi.fn();
+      const plain = render(turnRow(stops));
+      shiftRight(plain);
+      expect(stops).toHaveBeenLastCalledWith(360, 'slider');
+      typeInto(plain, '-90');
+      expect(stops).toHaveBeenLastCalledWith(0, 'typed');
+    });
   });
 
   it('sizes its readout by both ends, in the row\'s format, and reads only the value', () => {

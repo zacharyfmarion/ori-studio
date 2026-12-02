@@ -7024,10 +7024,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
-    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
-    "panels:diagram.pose.rotationDegrees": "76242baa0433",
-    "panels:diagram.pose.rotationFree": "b633a41cef46",
-    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0"
+    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
+    "panels:diagram.pose.rotationExact": "484decca733e",
+    "panels:diagram.pose.rotationExactHint": "4e8444dd8f66",
+    "panels:diagram.pose.stopStraight": "66f20ccaf8bb",
+    "panels:diagram.pose.stopUpright": "cc0c46b3008a"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14054,10 +14055,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
-    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
-    "panels:diagram.pose.rotationDegrees": "76242baa0433",
-    "panels:diagram.pose.rotationFree": "b633a41cef46",
-    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0"
+    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
+    "panels:diagram.pose.rotationExact": "484decca733e",
+    "panels:diagram.pose.rotationExactHint": "4e8444dd8f66",
+    "panels:diagram.pose.stopStraight": "66f20ccaf8bb",
+    "panels:diagram.pose.stopUpright": "cc0c46b3008a"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21086,10 +21088,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
-    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
-    "panels:diagram.pose.rotationDegrees": "76242baa0433",
-    "panels:diagram.pose.rotationFree": "b633a41cef46",
-    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0"
+    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
+    "panels:diagram.pose.rotationExact": "484decca733e",
+    "panels:diagram.pose.rotationExactHint": "4e8444dd8f66",
+    "panels:diagram.pose.stopStraight": "66f20ccaf8bb",
+    "panels:diagram.pose.stopUpright": "cc0c46b3008a"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27685,10 +27688,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
-    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
-    "panels:diagram.pose.rotationDegrees": "76242baa0433",
-    "panels:diagram.pose.rotationFree": "b633a41cef46",
-    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0"
+    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
+    "panels:diagram.pose.rotationExact": "484decca733e",
+    "panels:diagram.pose.rotationExactHint": "4e8444dd8f66",
+    "panels:diagram.pose.stopStraight": "66f20ccaf8bb",
+    "panels:diagram.pose.stopUpright": "cc0c46b3008a"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -34284,10 +34288,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
-    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
-    "panels:diagram.pose.rotationDegrees": "76242baa0433",
-    "panels:diagram.pose.rotationFree": "b633a41cef46",
-    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0"
+    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
+    "panels:diagram.pose.rotationExact": "484decca733e",
+    "panels:diagram.pose.rotationExactHint": "4e8444dd8f66",
+    "panels:diagram.pose.stopStraight": "66f20ccaf8bb",
+    "panels:diagram.pose.stopUpright": "cc0c46b3008a"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -41314,10 +41319,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
-    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
-    "panels:diagram.pose.rotationDegrees": "76242baa0433",
-    "panels:diagram.pose.rotationFree": "b633a41cef46",
-    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0"
+    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
+    "panels:diagram.pose.rotationExact": "484decca733e",
+    "panels:diagram.pose.rotationExactHint": "4e8444dd8f66",
+    "panels:diagram.pose.stopStraight": "66f20ccaf8bb",
+    "panels:diagram.pose.stopUpright": "cc0c46b3008a"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -48344,10 +48350,11 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
-    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
-    "panels:diagram.pose.rotationDegrees": "76242baa0433",
-    "panels:diagram.pose.rotationFree": "b633a41cef46",
-    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0"
+    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
+    "panels:diagram.pose.rotationExact": "484decca733e",
+    "panels:diagram.pose.rotationExactHint": "4e8444dd8f66",
+    "panels:diagram.pose.stopStraight": "66f20ccaf8bb",
+    "panels:diagram.pose.stopUpright": "cc0c46b3008a"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -54943,9 +54950,10 @@
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.disabledReason": "5fa7aac5375c",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.0": "bf048b5de203",
     "cpVocab:action.cp_action_vertex_add_crease_adjust_fold.steps.1": "7c257de6f39d",
-    "panels:diagram.pose.degreesCounterclockwise": "368657fe19d5",
-    "panels:diagram.pose.rotationDegrees": "76242baa0433",
-    "panels:diagram.pose.rotationFree": "b633a41cef46",
-    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0"
+    "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
+    "panels:diagram.pose.rotationExact": "484decca733e",
+    "panels:diagram.pose.rotationExactHint": "4e8444dd8f66",
+    "panels:diagram.pose.stopStraight": "66f20ccaf8bb",
+    "panels:diagram.pose.stopUpright": "cc0c46b3008a"
   }
 }
