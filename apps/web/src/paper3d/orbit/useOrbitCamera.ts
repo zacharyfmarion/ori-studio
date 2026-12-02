@@ -104,6 +104,13 @@ export interface OrbitCameraOptions {
   /** Which surface this is, in the `sim-perf` orbit log. Debug-only, not localized. */
   perfSurface: string;
   /**
+   * A drag began (`true`) or let go (`false`), on the surface or on the view
+   * cube: whether a pointer is turning the camera now. A surface that captures
+   * the view once it rests waits for the press to let go (Pose). A drag the
+   * surface is unmounted under lets go. Read live.
+   */
+  onGesture?: (active: boolean) => void;
+  /**
    * Turn as a turntable (`OrbitTurntable`): a drag's pitch stops at these
    * bounds instead of carrying over a pole, a turn's pitch takes the direct
    * way between two views inside them, and nothing rolls — a press the
@@ -373,6 +380,7 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
           pitch: viewRef.current.pitch,
           roll: viewRef.current.roll ?? 0,
         };
+        optionsRef.current.onGesture?.(true);
       },
       move: (point) => {
         const origin = originRef.current;
@@ -395,10 +403,20 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
         // The line lands once the backlog drains, which is the measurement: how
         // long the fold keeps moving after the pointer stopped.
         endOrbitGesture();
+        optionsRef.current.onGesture?.(false);
       },
     }),
     [apply, cancelTurn, turntable]
   );
+
+  // A drag the surface goes away under never hears its release: say it let go,
+  // or whoever waits for it (`onGesture`) would wait for ever.
+  const abandonGesture = useCallback(() => {
+    if (!originRef.current) return;
+    originRef.current = null;
+    optionsRef.current.onGesture?.(false);
+  }, []);
+  useEffect(() => abandonGesture, [abandonGesture]);
 
   const pointer = useMemo<OrbitPointerInput>(
     () => ({

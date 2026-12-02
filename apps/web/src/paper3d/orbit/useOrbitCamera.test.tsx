@@ -284,6 +284,37 @@ describe('useOrbitCamera orbit', () => {
 
     expect(lastView().yaw).toBeCloseTo(OPENING.yaw - 40 * S, 12);
   });
+
+  it('says when a drag begins and lets go, on the surface, on the cube, on a cancel, and when the surface goes away under one', () => {
+    const onGesture = vi.fn<(active: boolean) => void>();
+    const { camera } = renderCamera({ onGesture });
+
+    act(() => {
+      camera().pointer.down(pointer());
+      camera().pointer.move(pointer({ clientX: 150 }));
+    });
+    expect(onGesture.mock.calls).toEqual([[true]]);
+    act(() => {
+      camera().pointer.up(pointer({ clientX: 150 }));
+    });
+    expect(onGesture.mock.calls).toEqual([[true], [false]]);
+    // The cube's drag is the same drag; a cancel lets it go too; a stray end says nothing.
+    act(() => {
+      camera().gesture.begin({ x: 0, y: 0 });
+      camera().gesture.end();
+      camera().pointer.down(pointer({ pointerId: 3 }));
+      camera().pointer.cancel();
+      camera().gesture.end();
+    });
+    expect(onGesture.mock.calls.map(([active]) => active)).toEqual([true, false, true, false, true, false]);
+    // Unmounted mid-drag: no release will come, so it lets go then.
+    act(() => {
+      camera().pointer.down(pointer({ pointerId: 4 }));
+    });
+    act(() => root?.unmount());
+    root = null;
+    expect(onGesture.mock.calls.map(([active]) => active).slice(-2)).toEqual([true, false]);
+  });
 });
 
 describe('useOrbitCamera input policy', () => {

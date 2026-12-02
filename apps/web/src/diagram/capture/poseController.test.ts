@@ -261,6 +261,44 @@ describe('the Pose controller', () => {
     }
   });
 
+  it('captures nothing while a drag of the view is held, however long it rests, and the drag once it lets go', async () => {
+    vi.useFakeTimers();
+    try {
+      const stepId = await linkedStep();
+      const commit = state().commitDiagramCapture;
+      const commits = vi.fn(commit);
+      useWorkspaceStore.setState({ commitDiagramCapture: commits });
+      const controller = createPoseController(stepId, listener());
+      const stored = { yaw: 0, pitch: 0, zoom: 1 };
+      // A drag that pauses twice, longer than the rest, with the button down.
+      controller.pressOrbit(true);
+      controller.orbit({ yaw: 0.2, pitch: 0, zoom: 1 }, stored);
+      await vi.advanceTimersByTimeAsync(1000);
+      controller.orbit({ yaw: 0.4, pitch: 0, zoom: 1 }, stored);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).not.toHaveBeenCalled();
+      // Let go: the rest starts now, and the drag is one capture.
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(449);
+      expect(commits).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledOnce();
+      // A press and a release with no move: nothing more.
+      controller.pressOrbit(true);
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledOnce();
+      // Pose left with a drag held: the orbit waiting still lands.
+      controller.pressOrbit(true);
+      controller.orbit({ yaw: 0.6, pitch: 0, zoom: 1 }, stored);
+      controller.dispose({ flushOrbit: true });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not commit a slow orbit after a newer gesture, including a return to the saved view', async () => {
     vi.useFakeTimers();
     try {

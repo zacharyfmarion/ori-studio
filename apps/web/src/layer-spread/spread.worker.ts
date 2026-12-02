@@ -2,19 +2,28 @@
 import init, { solve_layer_spread } from '../generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm';
 import type { SpreadRequest, SpreadResponse } from './protocol';
 import type { SpreadSolution } from '@oristudio/layer-spread';
-import { validSolution } from './protocol';
+import { isSolverRefusal, validSolution } from './protocol';
 
 const ready = init();
-self.onmessage = async ({ data }: MessageEvent<SpreadRequest>) => {
-  const { generation, input } = data;
-  let response: SpreadResponse;
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The solve's answer: its solution, the solver's refusal, or none (`SpreadResponse`). */
+async function answer({ generation, input }: SpreadRequest): Promise<SpreadResponse> {
   try {
     await ready;
-    const solution = solve_layer_spread(input) as SpreadSolution;
-    if (!validSolution(solution, input)) throw new Error('Invalid layer spread result');
-    response = { generation, kind: 'ready', solution };
   } catch (error) {
-    response = { generation, kind: 'unavailable', message: error instanceof Error ? error.message : String(error) };
+    return { generation, kind: 'unavailable', message: messageOf(error) };
   }
-  self.postMessage(response);
+  let solution: SpreadSolution;
+  try {
+    solution = solve_layer_spread(input) as SpreadSolution;
+  } catch (error) {
+    return { generation, kind: isSolverRefusal(error) ? 'refused' : 'unavailable', message: messageOf(error) };
+  }
+  if (!validSolution(solution, input)) return { generation, kind: 'refused', message: 'Invalid layer spread result' };
+  return { generation, kind: 'ready', solution };
+}
+
+self.onmessage = async ({ data }: MessageEvent<SpreadRequest>) => {
+  self.postMessage(await answer(data));
 };

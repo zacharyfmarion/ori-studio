@@ -118,7 +118,7 @@ export function folded3dFigureScene(
   const folded3d = figure.folded3d;
   if (!folded3d) return null;
   if ((spatialAmount(figure) ?? 0) > 0) return capturedScene(model, captureKey(figure, { style, space, markHidden, aux }), aux);
-  const built = meshOf(model, aux);
+  const built = folded3dSceneMesh(model, aux);
   if (built.kind !== 'mesh') return null;
   const box = sceneBox(figure, model, space);
   if (box === null) return null;
@@ -305,8 +305,16 @@ const meshes = new WeakMap<
   { aux: OristudioCpFolded3dAuxLines | null; built: Folded3dMeshResult }
 >();
 
-/** The same, for the aux lines it was built with: new ones are a new mesh. */
-function meshOf(
+/**
+ * The same, for the aux lines it was built with: new ones are a new mesh.
+ *
+ * Also what Pose's live view of a Diagram step draws while its layers are not
+ * spread, so the view and the captures of one model build its mesh once: a
+ * Fold state's model is one object for as long as the Fold session keeps its
+ * scene (`readFoldStepCapture`). Nothing that reads it may write to it: the
+ * view sends copies to its worker (`folded3dMeshPayload`).
+ */
+export function folded3dSceneMesh(
   model: OristudioCpFolded3dRenderModel,
   aux: OristudioCpFolded3dAuxLines | null
 ): Folded3dMeshResult {

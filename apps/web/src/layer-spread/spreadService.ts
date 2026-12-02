@@ -1,6 +1,9 @@
 import type { SpreadInput, SpreadSolution } from '@oristudio/layer-spread';
 type Request<I> = { generation: number; input: I };
-type Response<S> = { generation: number; kind: 'ready'; solution: S } | { generation: number; kind: 'unavailable'; message: string };
+/** `refused` and `unavailable` as `SpreadResponse` says: only a refusal is kept. */
+type Response<S> =
+  | { generation: number; kind: 'ready'; solution: S }
+  | { generation: number; kind: 'refused' | 'unavailable'; message: string };
 import { validSolution } from './protocol';
 
 export interface SpreadWorker<I = SpreadInput, S = SpreadSolution> {
@@ -22,14 +25,19 @@ interface Pending<I, S> {
   resolve: (value: S) => void;
   reject: (reason: Error) => void;
 }
-interface Cached<S> {
-  solution: S;
-  bytes: number;
-}
+/** An input's answer, kept: its solution, or the solver's refusal of it. */
+type Cached<S> = { solution: S; bytes: number } | { refusal: Error; bytes: number };
 
 /** One cancellable worker and a byte-bounded cache shared by Fold and Diagram.
  * Releasing a lease never cancels another consumer. Termination interrupts
  * synchronous WASM, rather than merely ignoring its eventual answer.
+ *
+ * The cache keeps the solver's refusals too, by the same content key and in the
+ * same budget: asking again answers the same, so a refused input is answered at
+ * once — every lease rejects with the one error kept, so a caller can tell a
+ * refusal it has seen (`foldStep3dPicture` reports one once). Only a refusal is
+ * kept (`SpreadResponse`): a solver that never loaded, a trap, a timeout or a
+ * worker that failed may answer on another try, and keeps nothing.
  */
 export class SpreadService<I = SpreadInput, S = SpreadSolution> {
   private worker: SpreadWorker<I, S> | null = null;
@@ -60,6 +68,12 @@ export class SpreadService<I = SpreadInput, S = SpreadSolution> {
     if (cached) {
       this.cache.delete(key);
       this.cache.set(key, cached);
+      if ('refusal' in cached) {
+        const refused = Promise.reject(cached.refusal);
+        // As a pending lease's: a caller that no longer awaits it is no unhandled rejection.
+        void refused.catch(() => {});
+        return { promise: refused, release: () => {} };
+      }
       return { promise: Promise.resolve(cached.solution), release: () => {} };
     }
     let request = this.pending.get(key);
@@ -103,7 +117,8 @@ export class SpreadService<I = SpreadInput, S = SpreadSolution> {
   }
 
   peek(input: I): S | null {
-    return this.cache.get(JSON.stringify(input))?.solution ?? null;
+    const cached = this.cache.get(JSON.stringify(input));
+    return cached && 'solution' in cached ? cached.solution : null;
   }
   get retainedBytes(): number {
     return this.bytes;
@@ -134,7 +149,7 @@ export class SpreadService<I = SpreadInput, S = SpreadSolution> {
       this.worker ??= this.factory();
       this.worker.onmessage = ({ data }) => {
         if (data.generation !== generation || this.active !== next) return;
-        if (data.kind === 'unavailable') this.finish(next, new Error(data.message));
+        if (data.kind !== 'ready') this.finish(next, new Error(data.message), undefined, data.kind === 'refused');
         else if (!this.validate(data.solution, next.input)) this.finish(next, new Error('Invalid layer spread result'));
         else this.finish(next, null, data.solution);
       };
@@ -149,32 +164,36 @@ export class SpreadService<I = SpreadInput, S = SpreadSolution> {
       this.finish(next, error instanceof Error ? error : new Error(String(error)));
     }
   }
-  private finish(request: Pending<I, S>, error: Error | null, solution?: S): void {
+  private finish(request: Pending<I, S>, error: Error | null, solution?: S, refused = false): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.active = null;
     this.pending.delete(request.key);
     if (error || !solution) {
       this.stopWorker();
-      request.reject(error ?? new Error('Missing layer spread result'));
+      const failure = error ?? new Error('Missing layer spread result');
+      if (refused) this.keep(request.key, { refusal: failure, bytes: 2 * (request.key.length + failure.message.length) + 2048 });
+      request.reject(failure);
     } else {
-      const bytes = 2 * request.key.length + this.solutionBytes(solution) + 2048;
-      if (bytes <= this.budget) {
-        while (this.bytes + bytes > this.budget) {
-          const oldest = this.cache.entries().next().value;
-          if (!oldest) break;
-          this.cache.delete(oldest[0]);
-          this.bytes -= oldest[1].bytes;
-        }
-        this.cache.set(request.key, { solution, bytes });
-        this.bytes += bytes;
-      }
+      this.keep(request.key, { solution, bytes: 2 * request.key.length + this.solutionBytes(solution) + 2048 });
       // Free the worker's WASM high-water memory, retaining only the small
       // solution cache. Pump starts a fresh worker if another lease is queued.
       if (this.workerLifetime === 'recycle') this.stopWorker();
       request.resolve(solution);
     }
     this.pump();
+  }
+  /** Keep an answer under its key, the least recently used going first to fit the budget; one over it is not kept. */
+  private keep(key: string, entry: Cached<S>): void {
+    if (entry.bytes > this.budget) return;
+    while (this.bytes + entry.bytes > this.budget) {
+      const oldest = this.cache.entries().next().value;
+      if (!oldest) break;
+      this.cache.delete(oldest[0]);
+      this.bytes -= oldest[1].bytes;
+    }
+    this.cache.set(key, entry);
+    this.bytes += entry.bytes;
   }
 }
 

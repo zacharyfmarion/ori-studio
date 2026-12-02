@@ -397,6 +397,7 @@ export function DiagramStepDetail({
                 spread={linked.render.spread && linkedPose?.spatialAmount ? { ...linked.render.spread, amount: linkedPose.spatialAmount.amount } : linked.render.spread}
                 style={style}
                 onCamera={linkedPose.onCamera}
+                onGesture={linkedPose.onGesture}
                 registerLiveView={linkedPose.registerLiveView}
                 ghost={ghost}
                 fallback={url && picture}
@@ -409,6 +410,7 @@ export function DiagramStepDetail({
                 spread={fold3d.spread && foldPose.spatialAmount ? { ...fold3d.spread, amount: foldPose.spatialAmount.amount } : fold3d.spread}
                 style={style}
                 onCamera={foldPose.onCamera}
+                onGesture={foldPose.onGesture}
                 registerLiveView={foldPose.registerLiveView}
                 ghost={ghost}
                 fallback={url && picture}

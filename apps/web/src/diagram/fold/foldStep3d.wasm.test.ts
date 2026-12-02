@@ -30,9 +30,12 @@ import {
 } from '../document/diagramDocument';
 import { readDiagram, writeDiagram } from '../document/diagramFile';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
+import { folded3dSceneMesh } from '../../cp-workspace/folded/folded3dStoredScene';
 import { foldDiagramSentence } from './foldDiagramSentence';
 import { pullFoldTargets, type FoldPullTarget } from './foldPull';
 import { foldStateDiagramCamera } from './foldStep3dCamera';
+import { captureFoldStep } from './foldStepCapture';
+import { readFoldStep3dView } from './foldStep3dView';
 
 /**
  * A Fold sequence's 3D steps in the Diagram, over the real bridge
@@ -67,10 +70,23 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   },
 }));
 
-async function bridge() {
+/** Every object under `value` frozen, so a write to one throws (modules run strict). Typed arrays cannot be, and are left. */
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !ArrayBuffer.isView(value) && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
+/** The real bridge, in-process; with `frozen`, each scene it answers is frozen, as a check that no reader writes to one. */
+async function bridge({ frozen = false }: { frozen?: boolean } = {}) {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return inProcessFoldRuntime(() => createFoldEngineCalls(new wasm.FoldEngine()), wasm.fold_engine_version());
+  return inProcessFoldRuntime(() => {
+    const calls = createFoldEngineCalls(new wasm.FoldEngine());
+    return frozen ? { ...calls, scene: (state: number) => deepFreeze(calls.scene(state)) } : calls;
+  }, wasm.fold_engine_version());
 }
 
 function fixture(): FoldSequenceDocument {
@@ -87,12 +103,12 @@ afterEach(() => {
 });
 
 /** A session showing `document`, its path through `cursor`: only the path is replayed. */
-async function sessionAt(document: FoldSequenceDocument, cursor: string): Promise<FoldSession> {
+async function sessionAt(document: FoldSequenceDocument, cursor: string, frozen = false): Promise<FoldSession> {
   const source = memoryFoldDocument({
     held: { document, readOnlyRaw: null },
     reader: withFoldCursor(initialFoldReaderState(document.id), document, cursor),
   });
-  const session = createFoldSession({ document: source, runtime: await bridge() });
+  const session = createFoldSession({ document: source, runtime: await bridge({ frozen }) });
   sessions.push(session);
   session.retain();
   await settle();
@@ -182,6 +198,39 @@ describe.skipIf(!available)('a Fold sequence’s 3D steps pulled into the Diagra
     expect(steps[1]!.picture.styleKey).toBeNull();
   }, 60_000);
 
+  it.each([
+    ['the corner raised beside the standing half', CORNER_ID],
+    ['the left half folded up flat against it', LAY_LEFT_ID],
+    ['the standing half folded down flat', BOOK_ID],
+  ])('draws every step of the path to %s, and Pose’s view of each 3D state, without writing to a scene Fold shares', async (_label, cursor) => {
+    // Every scene the engine answers is frozen: the captures read the session's own answers, which Fold's
+    // surfaces read too, and a capture that wrote to one would throw here.
+    const document = fixture();
+    const session = await sessionAt(document, cursor, true);
+    const path = [RAISE_ID, cursor].filter((id, index, ids) => ids.indexOf(id) === index);
+    const targets = path.flatMap((id) => [
+      { kind: 'step' as const, step: id, moment: 'before' as const },
+      { kind: 'step' as const, step: id, moment: 'after' as const },
+    ]);
+    const { pulled, sources } = await pull(session, document, targets);
+    expect(pulled).toMatchObject({ failed: 0, placed: [] });
+    expect(sources.some((source) => source.render.mode === 'folded-3d')).toBe(true);
+    for (const source of sources) {
+      if (source.render.mode !== 'folded-3d') continue;
+      const view = await readFoldStep3dView(session, source, t);
+      if (!view) throw new Error('no live view of a 3D state');
+      expect(Object.isFrozen(view.view.model)).toBe(true);
+      // Pose's skins mesh of it, and a capture at another camera: an orbit's.
+      expect(folded3dSceneMesh(view.view.model, view.view.aux).kind).toBe('mesh');
+      const orbited = await captureFoldStep(
+        session,
+        { ...source, render: { ...source.render, camera: { yaw: 0.4, pitch: -0.5, zoom: 1.2 } } },
+        { t, style: DEFAULT_DIAGRAM_STYLE }
+      );
+      expect(orbited.status).toBe('captured');
+    }
+  }, 60_000);
+
   it('reads a 3D step’s letter as its picture shows the paper: a Mountain stored on a turned-over sheet reads Valley', async () => {
     const raise = (on: [number, number], through: [[number, number], [number, number]]): FoldPlainOp => ({
       kind: 'mountain',
@@ -218,6 +267,9 @@ const { pullFromFold } = await import('./foldBrowserActions');
 const { orbitDiagramFoldStep, poseDiagramFoldStep, poseDiagramFoldStep3d, refreshDiagramFoldStep, spreadDiagramFoldStep3d } = await import(
   './foldStepActions'
 );
+const { useFoldStep3dPose } = await import('./useFoldStep3dPose');
+const { act, createElement } = await import('react');
+const { createRoot } = await import('react-dom/client');
 
 const state = () => useWorkspaceStore.getState();
 
@@ -300,5 +352,64 @@ describe.skipIf(!available)('a pulled 3D step posed in the Diagram (Pose), over 
     expect(relit).not.toBe(LIGHT);
     expect((await refreshDiagramFoldStep(id))?.status).toBe('captured');
     expect(onlyStep().picture).toMatchObject({ styleKey: relit });
+  }, 60_000);
+
+  it('keeps one undo step for a drag of the live view that pauses, and none for a capture a press stopped', async () => {
+    const raise = state().foldSequences[0]!.document.steps[0]!;
+    expect(await pullFromFold([{ kind: 'step', step: raise.id, moment: 'after' }], { kind: 'end' }, { via: 'fold' })).toBe(1);
+    const id = onlyStep().id;
+    const pulled = state().diagramHistory.past.length;
+    const source = onlyStep().source as DiagramFoldStepSource;
+
+    // A capture stopped by its signal (a press on the view): nothing lands, and nothing is said.
+    const stopped = new AbortController();
+    stopped.abort();
+    const posed = { ...renderOf(), camera: { yaw: 0.3, pitch: -0.4, zoom: 1.2 } } as DiagramFoldStepSource['render'];
+    const outcome = await state().captureDiagramFoldStep(id, {
+      sequence: source.sequence,
+      step: source.step,
+      moment: source.moment,
+      render: posed,
+      label: 'Adjust pose',
+      signal: stopped.signal,
+    });
+    expect(outcome).toEqual({ status: 'discarded' });
+    expect(state().diagramHistory.past.length).toBe(pulled);
+    expect(state().diagramCaptures).toEqual({});
+
+    // A drag of the live view, through Pose's own hook: it pauses longer than the rest twice with the button down.
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    let pose: ReturnType<typeof useFoldStep3dPose> = null;
+    function Harness() {
+      pose = useFoldStep3dPose(onlyStep(), true);
+      return null;
+    }
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(Harness)));
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const last = { yaw: 0.9, pitch: -0.5, zoom: 1.1 };
+    try {
+      await act(async () => {
+        pose!.onGesture(true);
+        pose!.onCamera({ yaw: 0.2, pitch: -0.3, zoom: 1 });
+        await wait(600);
+        pose!.onCamera({ yaw: 0.5, pitch: -0.4, zoom: 1 });
+        await wait(600);
+        pose!.onCamera(last);
+      });
+      expect(state().diagramHistory.past.length).toBe(pulled);
+      await act(async () => {
+        pose!.onGesture(false);
+        await wait(450);
+        for (let tries = 0; tries < 200 && state().diagramHistory.past.length === pulled; tries += 1) await wait(25);
+        // Anything else the drag would have queued has had its chance to land.
+        await wait(600);
+      });
+      expect(state().diagramHistory.past.length).toBe(pulled + 1);
+      expect(renderOf()).toMatchObject({ mode: 'folded-3d', camera: last });
+    } finally {
+      await act(async () => root.unmount());
+    }
   }, 60_000);
 });

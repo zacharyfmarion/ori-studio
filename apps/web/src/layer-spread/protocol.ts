@@ -1,9 +1,24 @@
 import type { SpreadInput, SpreadSolution } from '@oristudio/layer-spread';
 
 export type SpreadRequest = { generation: number; input: SpreadInput };
+/**
+ * A worker's answer. `refused`: the solver itself refused the input, or gave
+ * a result that fails its check — asking again answers the same, so the
+ * service keeps it (`SpreadService`). `unavailable`: no answer, which another
+ * try may give (the solver never loaded, or trapped).
+ */
 export type SpreadResponse =
   | { generation: number; kind: 'ready'; solution: SpreadSolution }
-  | { generation: number; kind: 'unavailable'; message: string };
+  | { generation: number; kind: 'refused' | 'unavailable'; message: string };
+
+/**
+ * Whether a solve threw its solver's own refusal: the wasm bridge answers one
+ * as its `Err`, a string (`crates/oristudio-layer-spread-wasm`). Anything else
+ * thrown — a trap, an allocation that failed — may not happen on another try.
+ */
+export function isSolverRefusal(error: unknown): boolean {
+  return typeof error === 'string';
+}
 
 /** Reject corrupt/stale bridge output before any renderer can consume it. */
 export function validSolution(value: SpreadSolution, input: SpreadInput): boolean {

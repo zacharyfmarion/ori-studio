@@ -365,6 +365,11 @@ export interface SimulatorViewportProps {
    * GPU mode and only remembers it in CPU mode.
    */
   pushCamera: (view: SimulatorView, width: number, height: number) => void;
+  /**
+   * An orbit drag began (`true`) or let go (`false`): see the orbit camera's
+   * `onGesture`. For a surface that captures the view once it rests.
+   */
+  onOrbitGesture?: (active: boolean) => void;
   /** Hand render settings to the runtime, on the same terms as {@link pushCamera}. */
   pushRenderSettings: (settings: RenderSettings) => void;
   className?: string;
@@ -404,6 +409,7 @@ export function SimulatorViewport({
   highlights = EMPTY_HIGHLIGHTS,
   toolInput,
   pushCamera,
+  onOrbitGesture,
   pushRenderSettings,
   className,
   ariaLabel,
@@ -558,6 +564,7 @@ export function SimulatorViewport({
     interactive,
     input: orbitInput,
     perfSurface,
+    onGesture: onOrbitGesture,
   });
   const {
     view: orbitView,

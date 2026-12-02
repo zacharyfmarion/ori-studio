@@ -118,6 +118,94 @@ describe('spread worker lifecycle', () => {
   });
 });
 
+describe('a solver’s refusal, kept', () => {
+  const answer = (worker: WorkerMock, kind: 'refused' | 'unavailable', message: string) =>
+    worker.onmessage?.({ data: { kind, generation: worker.requests.at(-1)!.generation, message } } as never);
+  const other = { ...input, xy: [[0, 0], [2, 0], [0, 1]] as [number, number][] };
+
+  it('answers an input its solver refused at once, with the one refusal it kept, and solves nothing again', async () => {
+    const workers: WorkerMock[] = [];
+    const service = new SpreadService(() => {
+      const worker = new WorkerMock();
+      workers.push(worker);
+      return worker;
+    });
+    try {
+      const first = service.acquire(input);
+      answer(workers[0]!, 'refused', 'Invalid spread geometry: non-convex spatial cell piece');
+      const refusal = await first.promise.catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(Error);
+      expect((refusal as Error).message).toBe('Invalid spread geometry: non-convex spatial cell piece');
+      // Asked again, of the same content: the kept refusal, the same error, and no worker asked.
+      const again = service.acquire(structuredClone(input));
+      await expect(again.promise).rejects.toBe(refusal);
+      again.release();
+      expect(workers.flatMap((worker) => worker.requests)).toHaveLength(1);
+      // Nothing to draw from it, and it counts against the cache's budget as an answer does.
+      expect(service.peek(input)).toBeNull();
+      expect(service.retainedBytes).toBeGreaterThan(2 * JSON.stringify(input).length);
+      // Another input is solved as ever.
+      const next = service.acquire(other);
+      workers.at(-1)!.reply();
+      expect(await next.promise).toBe(solution);
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it('keeps nothing of a failure another try may get past: no answer, a timeout, a worker that failed', async () => {
+    vi.useFakeTimers();
+    const workers: WorkerMock[] = [];
+    const service = new SpreadService(() => {
+      const worker = new WorkerMock();
+      workers.push(worker);
+      return worker;
+    });
+    try {
+      const unavailable = service.acquire(input);
+      answer(workers.at(-1)!, 'unavailable', 'the solver did not load');
+      await expect(unavailable.promise).rejects.toThrow('did not load');
+      const timedOut = service.acquire(input);
+      const late = expect(timedOut.promise).rejects.toThrow('time budget');
+      await vi.advanceTimersByTimeAsync(15_000);
+      await late;
+      const failed = service.acquire(input);
+      workers.at(-1)!.onerror?.({ message: 'worker failed' } as ErrorEvent);
+      await expect(failed.promise).rejects.toThrow('worker failed');
+      expect(service.retainedBytes).toBe(0);
+      // Each was asked of the solver again; the next is too, and lands.
+      const solved = service.acquire(input);
+      workers.at(-1)!.reply();
+      expect(await solved.promise).toBe(solution);
+      expect(workers.flatMap((worker) => worker.requests)).toHaveLength(4);
+    } finally {
+      service.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('lets a kept refusal go first when the budget needs the room, as an answer is', async () => {
+    const worker = new WorkerMock();
+    const refusalBytes = 2 * (JSON.stringify(input).length + 'refused'.length) + 2048;
+    const service = new SpreadService(() => worker, refusalBytes + 10);
+    try {
+      const first = service.acquire(input);
+      answer(worker, 'refused', 'refused');
+      await first.promise.catch(() => undefined);
+      expect(service.retainedBytes).toBe(refusalBytes);
+      // A solution that needs the room: the refusal goes, and the input is asked of the solver again.
+      const second = service.acquire(other);
+      worker.onmessage?.({ data: { kind: 'ready', generation: worker.requests.at(-1)!.generation, solution } } as never);
+      await second.promise.catch(() => undefined);
+      const third = service.acquire(input);
+      expect(worker.requests).toHaveLength(3);
+      third.release();
+    } finally {
+      service.dispose();
+    }
+  });
+});
+
 it('preempts a thumbnail for the active pose and resumes its still-retained lease', async () => {
   const workers: WorkerMock[] = [];
   const service = new SpreadService(() => {

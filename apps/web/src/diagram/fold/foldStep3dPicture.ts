@@ -18,7 +18,10 @@
  *   paper only (`step_action`: none for a 3D parent), so a step shown in 3D
  *   brings none; its words say the fold.
  * - **Spread that fails is dropped.** Layers the spatial spread cannot be
- *   solved for are drawn at rest and the render says so, by having none.
+ *   solved for are drawn at rest and the render says so, by having none. A
+ *   failure is reported once: the spread service answers every later ask of a
+ *   state its solver refused with the one refusal it kept (`spreadService.ts`),
+ *   which is not reported again. A capture stopped (`signal`) is no failure.
  *
  * Pure but for the spread's solve, which is the shared spread service's.
  */
@@ -74,27 +77,44 @@ export function foldStepRenderFor(
   };
 }
 
+/** The spread failures already reported: a refusal the spread service keeps comes back as the same error. */
+const reported = new WeakSet<object>();
+
+/** Report a spread failure, unless this very error was reported already. */
+function reportSpreadFailure(error: unknown): void {
+  if (error !== null && typeof error === 'object') {
+    if (reported.has(error)) return;
+    reported.add(error);
+  }
+  reportError(error, { surface: 'diagram:fold-3d-spread' });
+}
+
 /**
  * The step's picture of its 3D state in `render`'s pose, in the diagram's
  * light (`style`), with its thumbnail and no marks; and the render it was
  * drawn in, which has no spread when the spread could not be solved.
+ * `signal` stops it, rejecting with an `AbortError`.
  */
 export async function foldStep3dPicture(
   input: FoldStepPictureInput,
   render: FoldStep3dRender,
-  style: DiagramStyle
+  style: DiagramStyle,
+  signal?: AbortSignal
 ): Promise<{ picture: FoldStepPicture; render: FoldStep3dRender }> {
   if (!isPlacedFoldScene(input.shown)) throw new Error('A flat Fold state is not shown in 3D');
   const { spatial } = input.shown;
   const thumbnail = foldStepThumbnail(input.own);
   const fold = { snapshot: FOLD_STATE_FOLD, render: spatial.render };
-  const draw = (spread: FoldStep3dRender['spread']) => capture3dPicture(fold, render.camera, style, spatial.aux_lines, spread);
+  const draw = (spread: FoldStep3dRender['spread']) =>
+    capture3dPicture(fold, render.camera, style, spatial.aux_lines, spread, signal);
   if (!render.spread) return { picture: { captured: await draw(undefined), marks: [], thumbnail }, render };
   try {
     return { picture: { captured: await draw(render.spread), marks: [], thumbnail }, render };
   } catch (error) {
+    // Stopped, not failed: nothing to report, and nothing to draw.
+    if (error instanceof DOMException && error.name === 'AbortError' && signal?.aborted) throw error;
     // Not the author's to act on: the step shows its layers at rest, and says so by keeping no spread.
-    reportError(error, { surface: 'diagram:fold-3d-spread' });
+    reportSpreadFailure(error);
     const { spread: _spread, ...atRest } = render;
     return { picture: { captured: await draw(undefined), marks: [], thumbnail }, render: atRest };
   }

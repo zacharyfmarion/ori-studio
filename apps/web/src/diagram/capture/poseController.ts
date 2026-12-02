@@ -368,6 +368,13 @@ export interface PoseController {
   /** The 3D view moved: capture it once it rests, if it is not where the step already is. */
   orbit: (camera: FoldedFigureCamera, stored: FoldedFigureCamera | null) => void;
   /**
+   * A drag of the 3D view began (`true`) or let go (`false`). While one is
+   * held no orbit is captured, however long the view rests, so a drag that
+   * pauses is one undo step; letting go starts the rest. A capture already
+   * running is left to land, unless the drag moves the view.
+   */
+  pressOrbit: (active: boolean) => void;
+  /**
    * Pose's simulator saved (D19) — Done, Pose left another way, or Refresh on
    * the step open in Pose: commit the model as it was then, its picture and
    * its positions, as one undo step, unless it is the very picture and
@@ -438,6 +445,8 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
   let nextOrbit: {camera:FoldedFigureCamera;loadId:number} | null = null;
   let orbiting: Promise<void> | null = null;
   let orbitGeneration = 0;
+  /** A drag of the 3D view is held: no orbit is captured until it lets go (`pressOrbit`). */
+  let orbitHeld = false;
   /** The simulator's saves: the one being committed, and the newest waiting for it. */
   let simulating: Promise<void> | null = null;
   let nextSave: SimulatedSave | null = null;
@@ -860,6 +869,17 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
     nextOrbit = null;
   };
 
+  /** Capture the orbit waiting once the view has rested from now, unless a drag is held. */
+  const restOrbit = () => {
+    if (orbitTimer) clearTimeout(orbitTimer);
+    orbitTimer = null;
+    if (!nextOrbit || orbitHeld || disposed) return;
+    orbitTimer = setTimeout(() => {
+      orbitTimer = null;
+      void drainOrbit();
+    }, ORBIT_SETTLE_MS);
+  };
+
   /**
    * The step's flat fold with a spread, from the fold the session holds: the
    * picture, or null when it cannot be drawn cheaply (past the budget, or a
@@ -939,9 +959,9 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
     orbiting??=(async()=>{
       await null;
       try {
-        while(nextOrbit && !orbitTimer) {
+        while(nextOrbit && !orbitTimer && !orbitHeld) {
           while(own)await own;
-          if (orbitTimer) break;
+          if (orbitTimer || orbitHeld) break;
           const next=nextOrbit;nextOrbit=null;
           if(!next||disposed)break;
           if(next.loadId!==useWorkspaceStore.getState().diagramLoadId)continue;
@@ -968,7 +988,15 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
       cancelOrbit();
       if (!stored || sameCamera(camera, stored) || disposed) return;
       nextOrbit={camera,loadId:useWorkspaceStore.getState().diagramLoadId};
-      orbitTimer=setTimeout(()=>{orbitTimer=null;void drainOrbit();},ORBIT_SETTLE_MS);
+      restOrbit();
+    },
+
+    pressOrbit(active) {
+      orbitHeld = active;
+      if (active) {
+        if (orbitTimer) clearTimeout(orbitTimer);
+        orbitTimer = null;
+      } else restOrbit();
     },
 
     wantsSave,
@@ -1127,6 +1155,8 @@ export function createPoseController(stepId: string, listener: PoseControllerLis
     },
 
     dispose(options) {
+      // Its view is going: a drag held on it lets go, so an orbit waiting can land.
+      orbitHeld = false;
       const orbitWaits = options?.flushOrbit === true && (nextOrbit !== null || orbiting !== null);
       if (orbitWaits) {
         if (orbitTimer) clearTimeout(orbitTimer);
