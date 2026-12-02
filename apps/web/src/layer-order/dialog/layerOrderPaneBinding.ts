@@ -61,10 +61,10 @@ export function layerOrderPanesView(state: LayerHoldReads): LayerPanesView {
   return panesViewOf(view, view.turnedOver);
 }
 
-/** The face the crease pattern dots, held still, and its spot; null when the host offers no pin. */
+/** The face the crease pattern dots, held still; null when the host offers no pin. */
 export function layerOrderHeldMark(state: LayerOrderDialogState): LayerPaneHeld | null {
   const held = state.hold?.held;
-  return held ? { face: held.face, spot: held.spot ? { x: held.spot.x, y: held.spot.y } : null } : null;
+  return held ? { face: held.face } : null;
 }
 
 /** The pin's pick, alone: every face it can hold on offer, the one pointed at lit. */

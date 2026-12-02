@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { heldTurnedOver } from '../model/layerOrderHold';
-import { BACK_PIN, HOLDS, PIN, dispatch, fits, holdSpot, openFactsOf, opened, picked } from '../model/layerOrderModel.fixtures';
+import { BACK_PIN, HOLDS, PIN, dispatch, fits, openFactsOf, opened, picked } from '../model/layerOrderModel.fixtures';
 import { NO_FACE_MARKS, sideSeen } from '../panes/layerPaneMarks';
 import {
   layerOrderFaceMarks,
@@ -99,14 +99,14 @@ describe('the Hold still pin on the panes', () => {
     expect(layerOrderView(held.view, heldTurnedOver(held))).toEqual(fromBack);
   });
 
-  it('dots the face held, by its spot; nothing for a host that offers no pin', () => {
-    expect(layerOrderHeldMark(pinned())).toEqual({ face: 0, spot: null });
+  it('dots the face held; nothing for a host that offers no pin', () => {
+    expect(layerOrderHeldMark(pinned())).toEqual({ face: 0 });
     const held = dispatch(dispatch(pinned(), { type: 'hold_armed', on: true }).state, {
       type: 'face_picked',
       face: 4,
       origin: 'pattern',
     }).state;
-    expect(layerOrderHeldMark(held)).toEqual({ face: 4, spot: holdSpot(4) });
+    expect(layerOrderHeldMark(held)).toEqual({ face: 4 });
     expect(layerOrderHeldMark(opened().state)).toBeNull();
   });
 });

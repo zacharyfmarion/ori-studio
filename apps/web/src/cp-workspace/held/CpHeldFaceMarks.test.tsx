@@ -132,11 +132,24 @@ const dot = () => {
   return found ? { x: Number(found.getAttribute('cx')), y: Number(found.getAttribute('cy')) } : null;
 };
 
+/** The X's faces in crease-pattern coordinates: along x = 4 (face 2 from 1), and along y = 4 (face 3). */
+const RIGHT_FACE: Point[] = [
+  { x: 4, y: 0 },
+  { x: 4, y: 4 },
+  { x: 2, y: 2 },
+];
+const TOP_FACE: Point[] = [
+  { x: 4, y: 4 },
+  { x: 0, y: 4 },
+  { x: 2, y: 2 },
+];
+
 beforeEach(() => {
   useWorkspaceStore.setState(initial, true);
   kernel.index = at.index;
   kernel.middle.mockReset();
-  kernel.middle.mockResolvedValue({ starting_face_id: 3, point: { x: 2, y: 3.2 }, found: 'middle', ring: [] });
+  // The middle of the paper lies on the X's crossing: the kernel holds the face beside it, along y = 4.
+  kernel.middle.mockResolvedValue({ starting_face_id: 3, point: { x: 2, y: 3.2 }, found: 'middle', ring: TOP_FACE });
   cpOverlayViewStore.set({ model: MODEL_VIEW, user: USER_VIEW });
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -154,16 +167,32 @@ afterEach(() => {
 });
 
 describe('the dot', () => {
-  it('sits inside the face under the middle of the paper, as the kernel finds it for the lines folded', async () => {
+  it('sits in the middle of the face under the middle of the paper, as the kernel finds it for the lines folded', async () => {
     await mount(figure());
     expect(kernel.middle).toHaveBeenCalledWith(at.left, null);
-    expect(dot()).toEqual(css({ x: 2, y: 3.2 }));
+    expect(dot()).toEqual(css(ringInterior(TOP_FACE)!));
   });
 
-  it('sits on the sheet’s picked spot', async () => {
+  it('sits in the middle of the face the sheet’s picked spot holds, as the kernel finds it for the lines folded', async () => {
+    kernel.middle.mockResolvedValue({ starting_face_id: 2, point: { x: 3, y: 1.5 }, found: 'spot', ring: RIGHT_FACE });
     await mount(figure(), { oristudioCpHeldSpots: [keyedHeldSpot(at, at.left, { x: 3, y: 1.5 })] });
-    expect(dot()).toEqual(css({ x: 3, y: 1.5 }));
-    expect(kernel.middle).not.toHaveBeenCalled();
+    expect(kernel.middle).toHaveBeenCalledWith(at.left, { x: 3, y: 1.5 });
+    expect(dot()).toEqual(css(ringInterior(RIGHT_FACE)!));
+  });
+
+  it('sits in the face the fold holds, not on a crease drawn through the picked spot since', async () => {
+    // (3, 3) is on the X's diagonal: the kernel holds the face beside it, along x = 4.
+    kernel.middle.mockResolvedValue({ starting_face_id: 2, point: ringInterior(RIGHT_FACE)!, found: 'spot', ring: RIGHT_FACE });
+    await mount(figure(), { oristudioCpHeldSpots: [keyedHeldSpot(at, at.left, { x: 3, y: 3 })] });
+    expect(kernel.middle).toHaveBeenCalledWith(at.left, { x: 3, y: 3 });
+    expect(dot()).not.toEqual(css({ x: 3, y: 3 }));
+    expect(dot()).toEqual(css(ringInterior(RIGHT_FACE)!));
+  });
+
+  it('falls back to the point the kernel found the face by when its ring names too few corners', async () => {
+    kernel.middle.mockResolvedValue({ starting_face_id: 3, point: { x: 2, y: 3.2 }, found: 'middle', ring: [] });
+    await mount(figure());
+    expect(dot()).toEqual(css({ x: 2, y: 3.2 }));
   });
 
   it('sits inside the face a figure saved before held faces was folded from', async () => {

@@ -463,6 +463,16 @@ drawn (checked on all 10 faces of the strip and 7 of the kabuto).
   files, 19,874 tests), tsc, lint, i18n, Rust (2,360 tests on the CP and
   Fold crates), `check:desktop`; in the browser both pins and a 90° valley
   fold.
+- [x] The dot marks the middle of the face the fold holds, never the saved
+  spot (Zach, 2026-12-02, after a crease drawn through a picked spot left
+  the dot on it: the middle of a half-square triangle lies on the square's
+  other diagonal). Edit asks the kernel which face the sheet's spot holds for
+  the creases as they are and dots its middle; the Layer order dialog dots
+  the held face's middle. The saved spot is not moved: rewriting it on each
+  crease edit would need the kernel inside every edit and its undo, and
+  would drift. Moving it into the held face at the next Fold or Refold stays
+  open if a later edit is seen to flip the hold to the face across the
+  crease.
 - [x] One review (three readers by area; Fold had no findings) and one fix:
   the pin is let go wherever no pane bar draws it (full screen); an open or
   restore answered after a pick puts the hold back with the rest of the

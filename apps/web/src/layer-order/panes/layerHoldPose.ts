@@ -18,7 +18,6 @@
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { faceSheetTurn } from '../../lib/layerOrder/heldFace';
-import { insideEvenOdd } from '../../cp-workspace/picking/polygonContains';
 import type { LayerFace } from '../engine/faceIndex';
 import type { LayerHoldPose, LayerHoldPoses } from '../model/layerOrderEngineFacts';
 import { paneFacesOf, ringInterior } from './layerPaneFigure';
@@ -69,13 +68,14 @@ export function layerHoldPoses(scenes: LayerHoldScenes, startingFace: LayerFace)
 }
 
 /**
- * Where the crease pattern pane dots the held face (D4): at its spot when
- * that lies inside the face's ring, else inside the face. A spot a host saved
- * may lie on a crease or a vertex (the middle of the paper, say), and still
- * the dot marks the face the fold holds. Null for a face with no ring.
+ * Where the crease pattern pane dots the held face (D4): in its middle
+ * (`ringInterior`), never at the spot that holds it. A pick saves a face's
+ * middle, but a spot a host saved may since lie on a crease or a vertex (a
+ * crease drawn through it later, or the middle of the paper), and still the
+ * dot marks the face the fold holds, as Edit's does. Null for a face with no
+ * ring.
  */
-export function heldDotAt(ring: readonly Point[] | undefined, spot: Point | null): Point | null {
+export function heldDotAt(ring: readonly Point[] | undefined): Point | null {
   if (!ring || ring.length < 3) return null;
-  if (spot && insideEvenOdd(ring, spot)) return { x: spot.x, y: spot.y };
   return ringInterior(ring);
 }

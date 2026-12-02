@@ -112,18 +112,12 @@ describe('layerHoldPoses refuses to guess', () => {
 describe('heldDotAt', () => {
   const ring = STRIP_RINGS[0]!;
 
-  it('dots the spot when it lies inside the face', () => {
-    expect(heldDotAt(ring, { x: -90, y: -150 })).toEqual({ x: -90, y: -150 });
-  });
-
-  it('dots inside the face when the spot lies on its edge or off it, or there is none', () => {
-    const inside = ringInterior(ring);
-    expect(heldDotAt(ring, { x: 0, y: 0 })).toEqual(inside);
-    expect(heldDotAt(ring, null)).toEqual(inside);
+  it('dots the middle of the face, wherever the spot that holds it lies', () => {
+    expect(heldDotAt(ring)).toEqual(ringInterior(ring));
   });
 
   it('dots nothing for a face with no ring', () => {
-    expect(heldDotAt(undefined, { x: 0, y: 0 })).toBeNull();
-    expect(heldDotAt([], null)).toBeNull();
+    expect(heldDotAt(undefined)).toBeNull();
+    expect(heldDotAt([])).toBeNull();
   });
 });

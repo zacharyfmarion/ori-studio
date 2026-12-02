@@ -289,20 +289,11 @@ describe('the Layer order panes', () => {
     const dotOn = (pane: 'pattern' | 'folded') =>
       host.querySelector<SVGCircleElement>(`[data-layer-order-marks="${pane}"] [data-layer-order-held]`);
 
-    it('dots the face held on the crease pattern alone: at its spot inside it, else inside it', () => {
-      render({ held: { face: A, spot: null } });
+    it('dots the face held on the crease pattern alone, in its middle', () => {
+      render({ held: { face: A } });
       const middle = dotOn('pattern');
       expect(middle?.dataset.layerOrderHeld).toBe(String(A));
       expect(dotOn('folded')).toBeNull();
-      const [cx, cy] = [Number(middle!.getAttribute('cx')), Number(middle!.getAttribute('cy'))];
-      // A spot in face A's corner: the dot moves to it.
-      render({ held: { face: A, spot: { x: 2, y: 2 } } });
-      const corner = dotOn('pattern')!;
-      expect(Number(corner.getAttribute('cx'))).toBeLessThan(cx);
-      expect(Number(corner.getAttribute('cy'))).toBeLessThan(cy);
-      // A spot off the face (a saved one the creases have since moved, say): back inside it.
-      render({ held: { face: A, spot: { x: 35, y: 5 } } });
-      expect(Number(dotOn('pattern')!.getAttribute('cx'))).toBeCloseTo(cx, 6);
       render({ held: null });
       expect(dotOn('pattern')).toBeNull();
     });

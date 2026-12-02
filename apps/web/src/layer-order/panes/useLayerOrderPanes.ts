@@ -32,9 +32,9 @@
  *   paper on the folded figure. The letters take it on last
  *   (`withPointerLetters`): a hover changes those and nothing else. The marks' lists are held by value, so a caller that builds
  *   them afresh for each hover rebuilds nothing.
- * - **The face held still** (the Hold still pin, D4) is one dot inside it,
- *   on the crease pattern alone, at the spot that holds it when that lies
- *   inside it (`heldDotAt`).
+ * - **The face held still** (the Hold still pin, D4) is one dot in its
+ *   middle, on the crease pattern alone, wherever the spot that holds it
+ *   lies (`heldDotAt`).
  *
  * The inks are the theme's, read off the dialog's element, and read again
  * when the theme changes.
@@ -392,15 +392,13 @@ export function useLayerPatternPane({
     [baseRings, pointerPaint, ringOf]
   );
   const litCrease = useLitCrease(facesScene, base.crease, 'pattern');
-  // The held face's dot: at its spot, or inside it when the spot is on a crease or saved from before.
+  // The held face's dot: in the middle of the face, wherever the spot that holds it lies.
   const heldFace = held?.face ?? null;
-  const heldX = held?.spot?.x ?? null;
-  const heldY = held?.spot?.y ?? null;
   const heldDot = useMemo(() => {
     if (heldFace === null || !faces) return null;
-    const at = heldDotAt(faces.pattern[heldFace], heldX === null || heldY === null ? null : { x: heldX, y: heldY });
+    const at = heldDotAt(faces.pattern[heldFace]);
     return at ? { face: heldFace, at } : null;
-  }, [heldFace, heldX, heldY, faces]);
+  }, [heldFace, faces]);
   return {
     id: 'pattern',
     scene: null,

@@ -100,11 +100,13 @@ function otherSide(side: LayerSide): LayerSide {
   return side === 'front' ? 'back' : 'front';
 }
 
-/** The face the fold holds still and the spot that holds it, for the crease pattern pane's dot (D4). */
+/**
+ * The face the fold holds still, for the crease pattern pane's dot (D4),
+ * which sits in its middle (`heldDotAt`), wherever the spot that holds it
+ * lies.
+ */
 export interface LayerPaneHeld {
   readonly face: LayerFace;
-  /** In the crease pattern's coordinates; null when the host saved none. */
-  readonly spot: Point | null;
 }
 
 /**

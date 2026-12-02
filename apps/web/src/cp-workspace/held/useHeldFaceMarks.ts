@@ -1,5 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { OristudioCpFoldedFigureEntry, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedFigureEntry,
+  OristudioCpFoldedPaperScene,
+  OristudioCpHeldFace,
+} from '../../engine/oristudioCpTypes';
 import { creaseFingerprint } from '../../lib/creaseFingerprint';
 import type { Point } from '../../lib/geometry';
 import { ringInterior } from '../../layer-order/panes/layerPaneFigure';
@@ -54,13 +58,15 @@ export function ownFaceDotAt(scene: OristudioCpFoldedPaperScene, figure: Oristud
 /**
  * Where the crease pattern dots the face figure `figure` holds still
  * (`implementation-plans/hold-still-face.md`, D4), in crease-pattern
- * coordinates; null while it is not known:
+ * coordinates; null while it is not known. The middle of that face, never the
+ * spot it is found by: a pick saves the middle of the face picked, but a
+ * crease drawn later can run through it (the middle of a half-square triangle
+ * lies on the square's other diagonal), and the fold then holds the face
+ * beside it, which the dot must mark.
  *
- * - **Picked**: the sheet's spot, which is inside the face picked (a pick
- *   keeps the face's inside, never the click);
- * - **Middle of the paper**: inside the face under the middle of the paper
- *   the figure folds, as the kernel finds it (`starting_face_at` with no
- *   spot): the face a fold of those creases holds;
+ * - **Picked** and **Middle of the paper**: the middle of the face the kernel
+ *   finds for the lines the figure folds as they are now (`starting_face_at`,
+ *   with the sheet's spot or with none): the face a fold of them holds;
  * - **As saved**: inside the face it was folded from, from its `scene`.
  */
 export function useHeldFaceDot(
@@ -68,12 +74,11 @@ export function useHeldFaceDot(
   row: HeldFaceRow | null,
   scene: OristudioCpFoldedPaperScene | null
 ): Point | null {
-  const middle = useMiddleOfThePaper(figure, row?.held === 'middle');
+  const found = useSheetHeldFace(figure, row?.held === 'picked' || row?.held === 'middle', row?.spot ?? null);
   switch (row?.held) {
     case 'picked':
-      return row.spot;
     case 'middle':
-      return middle;
+      return found;
     case 'own-face':
       return scene ? ownFaceDotAt(scene, figure) : null;
     case undefined:
@@ -82,25 +87,38 @@ export function useHeldFaceDot(
 }
 
 /**
- * Inside the face under the middle of the paper figure `figure` folds, while
- * `wanted`: asked of the kernel once per crease geometry, not per document
- * snapshot, which a selection replaces; the last answer stands while the
- * next is asked, so the dot does not blink.
+ * The middle of a face the kernel found: inside its ring (`ringInterior`), or
+ * the point it was found by when the ring names too few corners to have one.
  */
-function useMiddleOfThePaper(figure: OristudioCpFoldedFigureEntry, wanted: boolean): Point | null {
+export function heldFaceMiddle(face: Pick<OristudioCpHeldFace, 'point' | 'ring'>): Point {
+  const inside = face.ring.length >= 3 ? ringInterior(face.ring) : null;
+  return inside ?? { x: face.point.x, y: face.point.y };
+}
+
+/**
+ * The middle of the face a fold of figure `figure`'s lines holds by `spot`
+ * (null: by the middle of the paper), while `wanted`: asked of the kernel
+ * once per crease geometry and spot, not per document snapshot, which a
+ * selection replaces; the last answer stands while the next is asked, so the
+ * dot does not blink.
+ */
+function useSheetHeldFace(figure: OristudioCpFoldedFigureEntry, wanted: boolean, spot: Point | null): Point | null {
   const fingerprint = useWorkspaceStore((state) => {
     const document = state.oristudioCpDocument?.document;
     return document ? creaseFingerprint(document) : null;
   });
   const { sourceBounds, sourceLineIds } = figure;
+  const spotX = spot?.x ?? null;
+  const spotY = spot?.y ?? null;
   const [middle, setMiddle] = useState<Point | null>(null);
   useEffect(() => {
     const document = useWorkspaceStore.getState().oristudioCpDocument?.document;
     if (!wanted || !document) return;
     let live = true;
-    getOristudioCpStartingFaceAt(heldFaceLinesOf(document, { sourceBounds, sourceLineIds }), null)
+    const asked = spotX === null || spotY === null ? null : { x: spotX, y: spotY };
+    getOristudioCpStartingFaceAt(heldFaceLinesOf(document, { sourceBounds, sourceLineIds }), asked)
       .then((face) => {
-        if (live) setMiddle(face ? { x: face.point.x, y: face.point.y } : null);
+        if (live) setMiddle(face ? heldFaceMiddle(face) : null);
       })
       .catch(() => {
         // No kernel to ask (a document being replaced): no dot until one answers.
@@ -109,6 +127,6 @@ function useMiddleOfThePaper(figure: OristudioCpFoldedFigureEntry, wanted: boole
     return () => {
       live = false;
     };
-  }, [wanted, fingerprint, sourceBounds, sourceLineIds]);
+  }, [wanted, fingerprint, sourceBounds, sourceLineIds, spotX, spotY]);
   return wanted ? middle : null;
 }

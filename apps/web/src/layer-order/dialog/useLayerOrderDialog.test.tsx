@@ -199,7 +199,7 @@ describe('useLayerOrderDialog', () => {
     it('is offered to a host that asks: pressed, a face pointed at previews, a pick holds it, and Apply answers applied with it', async () => {
       const h = await mount(pinned, () => createFakeLayerOrderBackend());
       await vi.waitFor(() => expect(h.out.current?.hold).toEqual({ armed: false, enabled: true }));
-      expect(h.out.current!.held).toEqual({ face: 0, spot: null });
+      expect(h.out.current!.held).toEqual({ face: 0 });
       await act(async () => h.out.current!.events.onHoldToggle?.());
       expect(h.out.current!.hold?.armed).toBe(true);
       // While pressed, the panes show the pick alone: every face on offer.
@@ -208,8 +208,9 @@ describe('useLayerOrderDialog', () => {
       expect(h.out.current!.state.hold?.preview).toBe(2);
       await act(async () => h.out.current!.events.onFacePicked?.({ face: 2, origin: 'pattern', input: 'pointer', shift: false }));
       expect(h.out.current!.hold?.armed).toBe(false);
-      // The face's middle on the crease pattern holds it.
-      expect(h.out.current!.held).toEqual({ face: 2, spot: { x: 10, y: 30 } });
+      // The face's middle on the crease pattern holds it, and the pane dots that face.
+      expect(h.out.current!.state.hold?.held.spot).toEqual({ x: 10, y: 30 });
+      expect(h.out.current!.held).toEqual({ face: 2 });
       expect(h.out.current!.state.sentence.subject).toBeNull();
       analytics.track.mockClear();
       await act(async () => h.out.current!.apply());
@@ -249,7 +250,7 @@ describe('useLayerOrderDialog', () => {
       await vi.waitFor(() => expect(h.out.current?.hold?.enabled).toBe(true));
       await act(async () => h.out.current!.events.onHoldToggle?.());
       await act(async () => h.out.current!.events.onFacePicked?.({ face: 2, origin: 'pattern', input: 'pointer', shift: false }));
-      expect(h.out.current!.held).toEqual({ face: 2, spot: { x: 10, y: 30 } });
+      expect(h.out.current!.held).toEqual({ face: 2 });
       // The held face's back toward you, at the rest turn: Side reads Back.
       expect(sideSeen(h.out.current!.view)).toBe('back');
       expect(h.out.current!.view.turnDeg).toBe(30);
@@ -271,7 +272,7 @@ describe('useLayerOrderDialog', () => {
       // A pick holds the face, as after a press of the pin.
       await act(async () => h.out.current!.events.onFacePicked?.({ face: 2, origin: 'pattern', input: 'pointer', shift: false }));
       expect(h.out.current!.hold?.armed).toBe(false);
-      expect(h.out.current!.held).toEqual({ face: 2, spot: { x: 10, y: 30 } });
+      expect(h.out.current!.held).toEqual({ face: 2 });
       expect(h.out.current!.history.canUndo()).toBe(true);
       await act(async () => h.out.current!.cancel());
       await h.outcome;
