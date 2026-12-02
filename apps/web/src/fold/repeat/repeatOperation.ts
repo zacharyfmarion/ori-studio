@@ -12,6 +12,10 @@
  * both (`flipsView`). That is the prediction `mirrorOperation` makes; the
  * preparation also tries the other way (`otherDirection`) and keeps the one
  * whose result passes Repeat's test of a mirrored step (`verifyMaterial`).
+ *
+ * The states are as Repeat reads them (`repeatState.ts`). An op's directions
+ * and its lines' roots are read in the plane of the table
+ * (`correspondingFrame`), which every state Repeat mirrors onto lies in.
  */
 import { invertIsometry, polygonCentroid, toPair, transformLine } from '../canvas/foldCanvasGeometry';
 import type {
@@ -24,18 +28,18 @@ import type {
   FoldSeed,
   SheetPoint,
 } from '../document/foldSequenceDocument';
-import type { FoldIsometry, FoldScene } from '../engine/foldEngineWire';
+import type { FoldIsometry } from '../engine/foldEngineWire';
 import {
   compose,
   correspondingFrame,
   mappedPoint,
   mirroredWitness,
   RepeatFailure,
-  sheetRing,
   sideSign,
   type RepeatMaterial,
   type RepeatSide,
 } from './repeatGeometry';
+import type { RepeatState } from './repeatState';
 
 /** A mirrored step: its op and choices, as the engine is asked to fold them. */
 export interface RepeatMirrored {
@@ -48,7 +52,7 @@ export interface RepeatMirrored {
  * source's: behind, or across a turn-over between the two states, but not
  * both.
  */
-export function flipsView(source: FoldScene, target: FoldScene, side: RepeatSide): boolean {
+export function flipsView(source: RepeatState, target: RepeatState, side: RepeatSide): boolean {
   return (side === 'behind') !== (source.view.flipped !== target.view.flipped);
 }
 
@@ -70,8 +74,8 @@ export function otherDirection(mirrored: RepeatMirrored): RepeatMirrored | null 
 export function mirrorOperation(
   op: FoldOp,
   choices: FoldChoices | undefined,
-  source: FoldScene,
-  target: FoldScene,
+  source: RepeatState,
+  target: RepeatState,
   map: FoldIsometry,
   side: RepeatSide,
   material?: readonly RepeatMaterial[],
@@ -119,9 +123,9 @@ export function mirrorOperation(
                   ? op.vertex
                   : op.kind === 'swivel' && op.via === 'valley-mountain'
                     ? linePoint(op.valley.line)
-                    : toPair(polygonCentroid(sheetRing(source, 0)));
+                    : toPair(polygonCentroid(source.faces[0]!.ring));
   const frame = correspondingFrame(source, target, map, anchor);
-  const seen = compose(target.view_transform, compose(frame, invertIsometry(source.view_transform)));
+  const seen = compose(target.viewTransform, compose(frame, invertIsometry(source.viewTransform)));
   const vector = (v: SheetPoint): SheetPoint => [
     frame[0] * v[0] + frame[1] * v[1],
     frame[3] * v[0] + frame[4] * v[1],
