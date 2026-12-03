@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
  * Two runs of `scripts/repeat-before-after.mjs`, compared row for row
- * (`implementation-plans/fold-3d-repeat.md`, Validation 1).
+ * (`implementation-plans/fold-3d-repeat.md`, Validation 1 and 2).
  *
  * A row is one question: a Repeat prepared (its file, sequence, range and
- * axis), the relation of a step and the step it folds from, a sequence the
- * reader skipped, a file that threw. Steps are named by their ids, so a step
- * on a branch is the same question in both runs. Two rows are identical when
+ * axis), the relation of a step and the step it folds from, a step's replay,
+ * a sequence the reader skipped, a file that threw. Steps are named by their
+ * ids, so a step on a branch is the same question in both runs. Two rows are identical when
  * everything but the time taken, an error's stack and a run's own checks
  * (`extra`) is the same JSON text: status, code, step, refusal, every
  * entry's op, choices and expect, `matched`. Key order is part of that text,
@@ -14,15 +14,16 @@
  *
  *   node scripts/repeat-before-after-compare.mjs <base.jsonl> <after.jsonl>
  *
- * A question touches 3D when either run's row says so (`placed`): those are
+ * A Repeat touches 3D when either run's row says so (`placed`): those are
  * what Repeat on 3D changes, so they are listed by status on each side, not
- * compared. Prints, per kind of row, how many of the rest are identical,
- * changed, only in the base run and only in the after run, then the first of
- * each; the 3D rows by status; and, where the after run checked its own
- * answers, how many ready 3D recipes landed their last `expect` when replayed
- * and how the flat ranges' shadow preparations through the poses compared.
- * Exits 1 unless every flat row is identical and every replayed 3D recipe
- * lands.
+ * compared. Every other row is compared, the replays of 3D steps included.
+ * Prints, per kind of row, how many of the rest are identical, changed, only
+ * in the base run and only in the after run, then the first of each; the 3D
+ * Repeats by status; and, where the after run checked its own answers, how
+ * many ready 3D recipes landed their last `expect` when replayed and how the
+ * flat ranges' shadow preparations through the poses compared. Exits 1
+ * unless every row but the 3D Repeats is identical and every replayed 3D
+ * recipe lands.
  */
 
 import { readFileSync } from 'node:fs';
@@ -36,6 +37,8 @@ function keyOf(row) {
       return `repeat ${row.file} #${row.sequence} steps ${row.first}..${row.last} axis ${row.axis.n.join(',')};${row.axis.d}`;
     case 'relation':
       return `relation ${row.file} #${row.sequence} steps ${row.first},${row.second}`;
+    case 'replay':
+      return `replay ${row.file} #${row.sequence} step ${row.step ?? '(sheet)'}`;
     case 'sequence':
       return `sequence ${row.file} #${row.sequence}`;
     default:
@@ -89,9 +92,11 @@ export function compareRuns(baseRows, afterRows) {
   const changed = [];
   const onlyBase = [];
   const onlyAfter = [];
+  // A Repeat is 3D when either run's row touches 3D.
+  const touches3d = (key, row) => row.kind === 'repeat' && (row.placed || base.get(key)?.placed || after.get(key)?.placed);
   for (const [key, row] of base) {
     const other = after.get(key);
-    if (row.placed || other?.placed) continue;
+    if (touches3d(key, row)) continue;
     if (!other) {
       tally(row).onlyBase++;
       onlyBase.push(key);
@@ -104,7 +109,7 @@ export function compareRuns(baseRows, afterRows) {
     }
   }
   for (const [key, row] of after)
-    if (!base.has(key) && !row.placed) {
+    if (!base.has(key) && !touches3d(key, row)) {
       tally(row).onlyAfter++;
       onlyAfter.push(key);
     }
@@ -116,8 +121,6 @@ export function compareRuns(baseRows, afterRows) {
     }
     return counts;
   };
-  // A question is 3D when either run's row touches 3D.
-  const touches3d = (key, row) => row.kind === 'repeat' && (row.placed || base.get(key)?.placed || after.get(key)?.placed);
   const placed = (rows) => {
     const statuses = new Map();
     for (const [key, row] of rows)
@@ -178,12 +181,14 @@ export function printComparison(comparison, shown = 20) {
   list('FLAT RANGES THE POSES READ OTHERWISE', comparison.shadowDiffers);
   console.log(`\nrows: ${comparison.rows.base} base, ${comparison.rows.after} after`);
   for (const [kind, t] of comparison.kinds)
-    console.log(`  ${kind}, flat: ${t.identical} identical, ${t.changed} changed, ${t.onlyBase} only in base, ${t.onlyAfter} only after`);
+    console.log(
+      `  ${kind}${kind === 'repeat' ? ', flat' : ''}: ${t.identical} identical, ${t.changed} changed, ${t.onlyBase} only in base, ${t.onlyAfter} only after`,
+    );
   const counted = (counts) => [...counts].map(([what, n]) => `${n} ${what}`).join(', ') || 'none';
   for (const side of ['base', 'after']) console.log(`  touching 3D, ${side}: ${counted(comparison.placed[side])}`);
   console.log(`  ready 3D recipes replayed as one step (after): ${counted(comparison.replays)}`);
   console.log(`  flat ranges read again through the poses (after): ${counted(comparison.shadows)}`);
-  console.log(comparison.identical ? '\nEVERY FLAT ROW IDENTICAL' : '\nFLAT ROWS DIFFER');
+  console.log(comparison.identical ? '\nEVERY ROW BUT THE 3D REPEATS IDENTICAL' : '\nROWS DIFFER');
   if (!comparison.replaysLand) console.log('3D RECIPES DO NOT ALL REPLAY');
 }
 

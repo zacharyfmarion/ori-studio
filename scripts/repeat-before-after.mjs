@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Repeat, before and after (`implementation-plans/fold-3d-repeat.md`,
- * Validation 1): every range and axis of every Fold sequence prepared on two
- * checkouts, and the answers compared row for row
+ * Validation 1 and 2): every range and axis of every Fold sequence prepared
+ * on two checkouts, and every step's replay, the answers compared row for row
  * (`scripts/repeat-before-after-compare.mjs`). By hand, locally, never in CI,
  * and it keeps no goldens: the "before" is whichever checkout you name.
  *
@@ -36,6 +36,9 @@
  * - `relation`: the Diagram's merge question (`stepRelation`) of each step
  *   (`second`) and the step it folds from (`first`), where their states are
  *   flat;
+ * - `replay`: each step's replay as the app replays the document, the sheet
+ *   first (`step` null): its status, its state's fingerprint, and a broken
+ *   one's code (Validation 2, the replay check);
  * - `sequence`: a sequence the reader skipped, and `error`: a file that threw.
  *
  * Inputs are `.osf` files or folders searched for them; `file` is written
@@ -53,7 +56,8 @@
  *
  *   node scripts/repeat-before-after-compare.mjs <out>/base.jsonl <out>/after.jsonl
  *
- * The exit code is the comparison's: 0 when every row is identical. Corpus
+ * The exit code is the comparison's: 0 when every row but the 3D Repeats is
+ * identical and every ready 3D recipe replayed lands its last `expect`. Corpus
  * files are read in place, never copied, and no case is named in a committed
  * file (`tests/corpus/README.md`).
  */
@@ -222,6 +226,15 @@ async function questions(app, wasm, stored) {
   try {
     const result = await replayer.run({ sequence: document, loadId: 1 });
     if (!result?.sheet.state) return [{ kind: 'sequence', skipped: 'sheet' }];
+    // The replay itself, step by step (Validation 2): flat and 3D alike, it must not change.
+    for (const [step, replayed] of [[null, result.sheet], ...document.steps.map((node) => [node.id, result.steps.get(node.id)])])
+      rows.push({
+        kind: 'replay',
+        step,
+        status: replayed?.status ?? null,
+        fingerprint: replayed?.fingerprint ?? null,
+        ...(replayed?.refusal ? { code: replayed.refusal.code } : {}),
+      });
     const landed = landedTree(document.steps, result, rebases);
     const spatial = new Map();
     const placed = (state) => {
