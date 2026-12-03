@@ -481,6 +481,11 @@ function creaseHolding(creases: readonly RepeatCrease[], at: SheetPoint): Repeat
  * folded flat is refused as the engine refuses one (`folds_past_flat`).
  * Any other fold along a crease keeps its angle: its crease's mirror is
  * another crease, which the target holds as the source held its own.
+ *
+ * Every op with an angle names its reference face (`on`). A source folded on
+ * flat paper as its viewer saw it names none, and its mirror then reads on
+ * the face beside the crease that turns (`besideTheCrease`): the engine
+ * refuses an angle with no face to read it in as bad input, not as a fold.
  */
 function alongTheAxis(
   next: FoldOp,
@@ -503,5 +508,32 @@ function alongTheAxis(
   if (turned === null || turned === undefined || from === null || from === undefined) return next;
   const end = from + (turned - crease.units);
   if (Math.abs(end) > FOLD_MAGNITUDE_FULL) throw RepeatFailure.refused({ code: 'folds_past_flat', from, to: end });
-  return { ...next, kind: end < 0 ? 'mountain' : end > 0 ? 'valley' : next.kind, angle: foldMagnitudeToDegrees(Math.abs(end)) + 0 };
+  const seed = next.seed.scope === 'flaps' ? next.seed.at[0] : next.seed.scope === 'depth' ? next.seed.at : undefined;
+  return {
+    ...next,
+    kind: end < 0 ? 'mountain' : end > 0 ? 'valley' : next.kind,
+    angle: foldMagnitudeToDegrees(Math.abs(end)) + 0,
+    on: next.on ?? besideTheCrease(target, crease, mappedPoint(map, at), next.moving ?? seed),
+  };
+}
+
+/** How far off a crease `besideTheCrease` looks for the face beside it: well inside any face a fold makes. */
+const BESIDE = 1e-4;
+
+/**
+ * A point inside the face of `state` beside `crease` at sheet point `at`, on
+ * the side of `toward` (the side the fold turns: its `moving`, else its
+ * seed's point; either side without one). It is the face of the flap that
+ * turns, as the engine reads a fold that stands
+ * (`oristudio-fold/src/spatial/fold/mod.rs`, `crease_fold`). Its centroid:
+ * faces are convex.
+ */
+function besideTheCrease(state: RepeatState, crease: RepeatCrease, at: SheetPoint, toward: SheetPoint | undefined): SheetPoint {
+  const x = crease.b.x - crease.a.x,
+    y = crease.b.y - crease.a.y,
+    length = Math.hypot(x, y);
+  const n: SheetPoint = [-y / length, x / length];
+  const side = toward && n[0] * (toward[0] - at[0]) + n[1] * (toward[1] - at[1]) < 0 ? -1 : 1;
+  const off: SheetPoint = [at[0] + side * BESIDE * n[0], at[1] + side * BESIDE * n[1]];
+  return toPair(polygonCentroid(state.faces[faceHolding(state, off)]!.ring));
 }

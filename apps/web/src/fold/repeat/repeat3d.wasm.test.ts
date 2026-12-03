@@ -559,6 +559,27 @@ describe('Repeat on 3D folded figures (fold-3d-repeat Cases)', () => {
     expect(poses.steps.map(({ expect: landed }) => landed)).toEqual(scene.steps.map(({ expect: landed }) => landed));
   });
 
+  it('names a face to read a fold along a crease on the axis in, where it gains an angle its source had none of', async () => {
+    // Folded along the diagonal crease and opened again, as its viewer saw it: no `on`; then a corner. Read
+    // through the poses, the first step's mirror ends at the crease's angle in the parent plus the source's turn
+    // (R9), and an angle is read in the plane of a face: the one beside the crease that turns. With none, the
+    // engine takes the op as bad input, which answers no preparation.
+    const e = await engine();
+    const creased = fold(e, sheet(e), [
+      { kind: 'precrease', direction: 'valley', line: { via: 'free', through: [[0, 0], [1, 1]] }, moving: [0.9, 0.1], seed: { scope: 'all' } },
+    ]);
+    const run = fold(e, creased.end, [
+      { kind: 'valley', line: { via: 'crease', at: [0.3, 0.3] }, moving: [0.9, 0.1], seed: { scope: 'all' } },
+      { kind: 'unfold', crease: [0.3, 0.3], direction: 'valley', seed: { scope: 'flaps', at: [[0.9, 0.1]] } },
+      valley([0.5, 0], [1, 0.5], [0.95, 0.05]),
+    ]);
+    const scene = ready(prepareRepeat(e, repeatOf(run, DIAG)));
+    const poses = ready(prepareRepeat(e, repeatOf(run, DIAG), { reader: 'poses' }));
+    expect(poses.steps[0]!.op).toMatchObject({ kind: 'valley', angle: 180, on: [expect.closeTo(1 / 3), expect.closeTo(2 / 3)] });
+    expect(poses.steps.map(({ expect: landed }) => landed)).toEqual(scene.steps.map(({ expect: landed }) => landed));
+    lands(e, run.end, poses);
+  });
+
   it('X6: a Repeat inside the range is unsupported', async () => {
     const e = await engine();
     const run = fold(e, sheet(e), [raise(0.75, [0.9, 0.5], 90)]);
