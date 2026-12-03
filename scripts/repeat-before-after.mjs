@@ -24,7 +24,15 @@
  *   the steps prepared before it; a ready one's whole recipe — every entry's
  *   op, choices and expect — and which way of each mirror passed (`matched`);
  *   a choice's candidates. Also `placed`, whether the range touches a 3D
- *   state, and the time taken;
+ *   state, and the time taken. Each source step carries the re-base its
+ *   answer reported, as its session node holds it (Wave 2, R11). Under
+ *   `extra`, which the comparison leaves out, a checkout that reads 3D
+ *   ranges (one with `repeatReader`) adds two checks of its own answer:
+ *   `replay`, for a ready recipe that touches 3D, whether the Repeat folded
+ *   as one step lands its last `expect` (`lands`, or the reason it did not);
+ *   and `shadow`, for an all-flat range, the same range prepared again
+ *   through the poses and their sides — `same`, or what that answer said
+ *   (R4's shadow count);
  * - `relation`: the Diagram's merge question (`stepRelation`) of each step
  *   (`second`) and the step it folds from (`first`), where their states are
  *   flat;
@@ -99,9 +107,10 @@ function inventory(input) {
  * folds from and lands at, its op and choices), the landed step it folds from
  * (null for the sheet) and `size`, the steps of its subtree. They come depth
  * first in document order, so a step's subtree is the run of `size` steps it
- * starts. A step that did not land, or has no op, ends its branch.
+ * starts. A step that did not land, or has no op, ends its branch. A source
+ * step holds the re-base its fold reported (`rebases`, by landed state).
  */
-function landedTree(nodes, result) {
+function landedTree(nodes, result, rebases) {
   const children = new Map();
   for (const node of nodes) {
     const parent = node.parent ?? null;
@@ -120,7 +129,15 @@ function landedTree(nodes, result) {
     if (!replayed?.state || !node.op || (replayed.status !== 'ok' && replayed.status !== 'changed')) continue;
     // The port's handles are `{ generation, id }`; the calls take the id.
     const before = parent ? parent.step.after : result.sheet.state.id;
-    const step = { id: node.id, before, after: replayed.state.id, op: node.op, ...(node.choices ? { choices: node.choices } : {}) };
+    const rebase = rebases.get(replayed.state.id);
+    const step = {
+      id: node.id,
+      before,
+      after: replayed.state.id,
+      op: node.op,
+      ...(node.choices ? { choices: node.choices } : {}),
+      ...(rebase ? { rebase } : {}),
+    };
     const here = { step, parent, size: 1 };
     landed.push(here);
     for (const child of [...(children.get(node.id) ?? [])].reverse()) stack.push({ node: child, parent: here });
@@ -186,10 +203,16 @@ async function questions(app, wasm, stored) {
   const document = held.document;
   const raw = new wasm.FoldEngine();
   const calls = { ...app.createFoldEngineCalls(raw), ...app.createFoldEngineCompoundCalls(raw) };
+  // Each landed state's re-base, which the replayer does not keep and a session node does.
+  const rebases = new Map();
   const source = {
     generation: () => 1,
     sheet: async (paper) => calls.sheet(paper),
-    step: async (state, op, choices) => calls.step(state, op, choices),
+    step: async (state, op, choices) => {
+      const answer = calls.step(state, op, choices);
+      if (answer.status === 'ok' && answer.rebase) rebases.set(answer.state, answer.rebase);
+      return answer;
+    },
     returnTo: async (current, target, history) => calls.returnTo(current, target, history),
     release: async () => {},
   };
@@ -199,7 +222,7 @@ async function questions(app, wasm, stored) {
   try {
     const result = await replayer.run({ sequence: document, loadId: 1 });
     if (!result?.sheet.state) return [{ kind: 'sequence', skipped: 'sheet' }];
-    const landed = landedTree(document.steps, result);
+    const landed = landedTree(document.steps, result, rebases);
     const spatial = new Map();
     const placed = (state) => {
       if (!spatial.has(state)) spatial.set(state, calls.summary(state).spatial === true);
@@ -239,13 +262,15 @@ async function questions(app, wasm, stored) {
           const started = performance.now();
           const prepared = app.runFoldSearch(app.preparation.prepareRepeatSearch(calls, request), Infinity);
           const ms = performance.now() - started;
+          const touches3d = [first.step.before, ...steps.map((step) => step.after)].some(placed);
+          const extra = app.preparation.repeatReader ? checks(app, calls, request, prepared, touches3d) : null;
           rows.push({
             kind: 'repeat',
             first: first.step.id,
             last: last.step.id,
             axis: axis.sheet,
             side: axis.side,
-            placed: [first.step.before, ...steps.map((step) => step.after)].some(placed),
+            placed: touches3d,
             status: prepared.status,
             ...(prepared.status === 'blocked'
               ? {
@@ -258,6 +283,7 @@ async function questions(app, wasm, stored) {
               : {}),
             ...(prepared.status === 'ready' ? { op: prepared.op, matched: prepared.matched } : {}),
             ...(prepared.status === 'choice' ? { step: prepared.step, prefix: prepared.prefix, candidates: prepared.candidates } : {}),
+            ...(extra ? { extra } : {}),
             ms: Number(ms.toFixed(2)),
           });
         }
@@ -269,6 +295,33 @@ async function questions(app, wasm, stored) {
     await Promise.resolve();
     raw.free();
   }
+}
+
+/**
+ * A checkout that reads 3D ranges, checking its own answer (the row's
+ * `extra`): a ready recipe that touches 3D folded as one step, as a replay
+ * folds it, landing its last `expect`; an all-flat range prepared again
+ * through the poses, whose answer must not differ in status, code, step or
+ * `matched` before one reader can read everything (R4). `same` where the
+ * recipe is the same text too; else what it said.
+ */
+function checks(app, calls, request, prepared, touches3d) {
+  if (touches3d) {
+    if (prepared.status !== 'ready') return null;
+    const landed = calls.step(request.parent, prepared.op);
+    if (landed.status !== 'ok') return { replay: landed.refusal.reason ?? landed.refusal.code };
+    calls.release([landed.state]);
+    return { replay: landed.fingerprint === prepared.op.steps.at(-1).expect ? 'lands' : 'another state' };
+  }
+  let shadow;
+  try {
+    shadow = app.runFoldSearch(app.preparation.prepareRepeatSearch(calls, request, { reader: 'poses' }), Infinity);
+  } catch (error) {
+    return { shadow: failure(error).error };
+  }
+  const answer = (p) => ({ status: p.status, code: p.code ?? null, step: p.step ?? null, matched: p.matched ?? null });
+  if (JSON.stringify(answer(shadow)) !== JSON.stringify(answer(prepared))) return { shadow: answer(shadow) };
+  return { shadow: JSON.stringify(shadow) === JSON.stringify(prepared) ? 'same' : 'same answer, another recipe' };
 }
 
 /** What threw: its message, compared, and its stack, which names the run's own bundle and is not. */

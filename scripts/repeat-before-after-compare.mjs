@@ -7,17 +7,22 @@
  * axis), the relation of a step and the step it folds from, a sequence the
  * reader skipped, a file that threw. Steps are named by their ids, so a step
  * on a branch is the same question in both runs. Two rows are identical when
- * everything but the time taken and an error's stack is the same JSON text:
- * status, code, step, refusal, every entry's op, choices and expect,
- * `matched`. Key order is part of that text, as it is of a saved file; a
- * change of key order alone is reported as such.
+ * everything but the time taken, an error's stack and a run's own checks
+ * (`extra`) is the same JSON text: status, code, step, refusal, every
+ * entry's op, choices and expect, `matched`. Key order is part of that text,
+ * as it is of a saved file; a change of key order alone is reported as such.
  *
  *   node scripts/repeat-before-after-compare.mjs <base.jsonl> <after.jsonl>
  *
- * Prints, per kind of row, how many are identical, changed, only in the base
- * run and only in the after run, then the first of each; and the rows that
- * touch a 3D state (`placed`), by status, on each side. Exits 1 unless every
- * row is identical.
+ * A question touches 3D when either run's row says so (`placed`): those are
+ * what Repeat on 3D changes, so they are listed by status on each side, not
+ * compared. Prints, per kind of row, how many of the rest are identical,
+ * changed, only in the base run and only in the after run, then the first of
+ * each; the 3D rows by status; and, where the after run checked its own
+ * answers, how many ready 3D recipes landed their last `expect` when replayed
+ * and how the flat ranges' shadow preparations through the poses compared.
+ * Exits 1 unless every flat row is identical and every replayed 3D recipe
+ * lands.
  */
 
 import { readFileSync } from 'node:fs';
@@ -38,9 +43,9 @@ function keyOf(row) {
   }
 }
 
-/** Everything a row says but the time it took and an error's stack, which names the run's own bundle. */
+/** Everything a row says but the time it took, an error's stack, which names the run's own bundle, and the run's own checks. */
 function verdict(row) {
-  const { ms: _ms, stack: _stack, ...said } = row;
+  const { ms: _ms, stack: _stack, extra: _extra, ...said } = row;
   return JSON.stringify(said);
 }
 
@@ -86,6 +91,7 @@ export function compareRuns(baseRows, afterRows) {
   const onlyAfter = [];
   for (const [key, row] of base) {
     const other = after.get(key);
+    if (row.placed || other?.placed) continue;
     if (!other) {
       tally(row).onlyBase++;
       onlyBase.push(key);
@@ -98,22 +104,39 @@ export function compareRuns(baseRows, afterRows) {
     }
   }
   for (const [key, row] of after)
-    if (!base.has(key)) {
+    if (!base.has(key) && !row.placed) {
       tally(row).onlyAfter++;
       onlyAfter.push(key);
     }
+  const count = (rows, of) => {
+    const counts = new Map();
+    for (const row of rows.values()) {
+      const what = of(row);
+      if (what !== null) counts.set(what, (counts.get(what) ?? 0) + 1);
+    }
+    return counts;
+  };
+  // A question is 3D when either run's row touches 3D.
+  const touches3d = (key, row) => row.kind === 'repeat' && (row.placed || base.get(key)?.placed || after.get(key)?.placed);
   const placed = (rows) => {
     const statuses = new Map();
-    for (const row of rows.values())
-      if (row.kind === 'repeat' && row.placed) {
+    for (const [key, row] of rows)
+      if (touches3d(key, row)) {
         const status = row.status === 'blocked' ? `blocked ${row.code}` : row.status;
         statuses.set(status, (statuses.get(status) ?? 0) + 1);
       }
     return statuses;
   };
+  const replays = count(after, (row) => row.extra?.replay ?? null);
+  const replayFailures = [...after].filter(([, row]) => row.extra?.replay && row.extra.replay !== 'lands').map(([key, row]) => `${key}: ${row.extra.replay}`);
+  const shadows = count(after, (row) => (row.extra?.shadow === undefined ? null : typeof row.extra.shadow === 'string' ? row.extra.shadow : 'another answer'));
+  const shadowDiffers = [...after]
+    .filter(([, row]) => row.extra?.shadow !== undefined && row.extra.shadow !== 'same')
+    .map(([key, row]) => `${key}: ${row.status}${row.code ? ` ${row.code}` : ''} → ${JSON.stringify(row.extra.shadow)}`);
   const errors = [...base.values(), ...after.values()].filter((row) => row.kind === 'error' || row.error);
   return {
     identical: changed.length === 0 && onlyBase.length === 0 && onlyAfter.length === 0,
+    replaysLand: replayFailures.length === 0,
     rows: { base: base.size, after: after.size },
     kinds,
     changed,
@@ -121,6 +144,10 @@ export function compareRuns(baseRows, afterRows) {
     onlyAfter,
     errors,
     placed: { base: placed(base), after: placed(after) },
+    replays,
+    replayFailures,
+    shadows,
+    shadowDiffers,
   };
 }
 
@@ -147,14 +174,17 @@ export function printComparison(comparison, shown = 20) {
     'ERRORS (either run)',
     comparison.errors.map((row) => `${keyOf(row)}: ${String(row.error).split('\n')[0]}`),
   );
+  list('3D RECIPES THAT DID NOT REPLAY', comparison.replayFailures);
+  list('FLAT RANGES THE POSES READ OTHERWISE', comparison.shadowDiffers);
   console.log(`\nrows: ${comparison.rows.base} base, ${comparison.rows.after} after`);
   for (const [kind, t] of comparison.kinds)
-    console.log(`  ${kind}: ${t.identical} identical, ${t.changed} changed, ${t.onlyBase} only in base, ${t.onlyAfter} only after`);
-  for (const side of ['base', 'after']) {
-    const statuses = [...comparison.placed[side]].map(([status, n]) => `${n} ${status}`).join(', ');
-    console.log(`  touching 3D, ${side}: ${statuses || 'none'}`);
-  }
-  console.log(comparison.identical ? '\nEVERY ROW IDENTICAL' : '\nROWS DIFFER');
+    console.log(`  ${kind}, flat: ${t.identical} identical, ${t.changed} changed, ${t.onlyBase} only in base, ${t.onlyAfter} only after`);
+  const counted = (counts) => [...counts].map(([what, n]) => `${n} ${what}`).join(', ') || 'none';
+  for (const side of ['base', 'after']) console.log(`  touching 3D, ${side}: ${counted(comparison.placed[side])}`);
+  console.log(`  ready 3D recipes replayed as one step (after): ${counted(comparison.replays)}`);
+  console.log(`  flat ranges read again through the poses (after): ${counted(comparison.shadows)}`);
+  console.log(comparison.identical ? '\nEVERY FLAT ROW IDENTICAL' : '\nFLAT ROWS DIFFER');
+  if (!comparison.replaysLand) console.log('3D RECIPES DO NOT ALL REPLAY');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -162,5 +192,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (!baseFile || !afterFile) throw new Error('usage: repeat-before-after-compare.mjs <base.jsonl> <after.jsonl>');
   const comparison = compareRunFiles(baseFile, afterFile);
   printComparison(comparison);
-  process.exitCode = comparison.identical ? 0 : 1;
+  process.exitCode = comparison.identical && comparison.replaysLand ? 0 : 1;
 }
