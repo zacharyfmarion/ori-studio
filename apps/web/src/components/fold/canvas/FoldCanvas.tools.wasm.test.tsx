@@ -36,11 +36,13 @@ import { TooltipProvider } from '../../ui/Tooltip';
  * the folded pane the same picture and view it did. On a tool with a side
  * to swap, Swap is pressed and the same must hold of what it shows then.
  *
- * The canvas's hooks keep their last value by setting state while rendering
- * (`hooks/useRenderLoopGuard`), which settles only if what they are handed
- * keeps its identity. A value rebuilt on every render looped the canvas
- * ("Too many re-renders") the moment Collapse set a crease (#734); nothing
- * caught it, as no test mounted the canvas with a state and a tool in hand.
+ * The canvas's hooks kept their last value by setting state while rendering,
+ * which settles only if what they are handed keeps its identity. A value
+ * rebuilt on every render looped the canvas ("Too many re-renders") the
+ * moment Collapse set a crease (#734); nothing caught it, as no test mounted
+ * the canvas with a state and a tool in hand. They keep it at commit now
+ * (`hooks/useKeptAtCommit`), where such a value costs work rather than a
+ * loop; the sets left while rendering are guarded (`hooks/useRenderLoopGuard`).
  *
  * What is real: the canvas and every hook under it, the Fold session, the
  * worker's own module (`foldSequenceWorker`, run in process with its
