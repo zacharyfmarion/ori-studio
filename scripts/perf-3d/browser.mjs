@@ -455,12 +455,19 @@ await phase('pixels', async (entry) => {
     const points = Array.from({ length: 17 }, (_, k) => [from[0] + (dx * k) / 16, from[1] + (dy * k) / 16]);
     await page.evaluate((args) => window.__perf3d.dragPath(args), { selector: FOLD_INPUT, points, stepMs: 16 });
     const quietMs = await settle(900, 1500);
+    // The worker's last frame as the WebGL wrapper counted it: its draws and
+    // clears, and the draws a control skipped (one per run of the group's
+    // mask, or one for a mask drawn from the mesh's mask copy).
+    const frame = await page.evaluate(() => {
+      const f = window.__perf3d.wframes.at(-1);
+      return f ? { draws: f.draws, clears: f.clears, skipped: f.skipped } : null;
+    });
     const png = await page.evaluate((sel) => {
       const c = document.querySelector(sel);
       return { data: c.toDataURL('image/png').split(',')[1], width: c.width, height: c.height };
     }, FOLD_3D);
     writeFileSync(join(out, 'pixels', `fold-camera-${String(i).padStart(2, '0')}.png`), Buffer.from(png.data, 'base64'));
-    rows.push({ camera: i, angles, drag: [Math.round(dx), Math.round(dy)], size: [png.width, png.height], quietMs });
+    rows.push({ camera: i, angles, drag: [Math.round(dx), Math.round(dy)], size: [png.width, png.height], quietMs, frame });
   }
   if (controlled) await page.evaluate(() => window.__perf3d.setShim({ controlGroup: -1, skipDraw: -1 }));
   return {};
