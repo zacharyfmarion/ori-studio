@@ -809,10 +809,13 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
   - The callout's targets on a landing that is 3D come from the creases whose value changed, read through `poses` (`foldRepeatCalloutOnCreases`); a Repeat from a 3D parent still gets none (R17).
   - G1–G3 in `diagram/fold/foldRepeat3d.wasm.test.ts`. G1 pins what already worked; G2 and G3 were each seen to fail without their change.
   - The diagram corpus against the feature branch (f5e4de54f): 0 of 420 steps changed.
+  - Review fixes. A crease the Repeat changes on its own axis is its own mirror image and says no side: it pulls the callout from the paper the Repeat's steps move (each step's `moving`, else its seed's points), so it reads "Repeat on the left" at the middle of the half that moves, as a flat Repeat of the same fold does, where it read "Repeat here" on the centre line ("G2 on the axis"). A step whose poses go unanswered is pictured without its callout instead of being left out of the pull (`foldStepCapture.test.ts`).
 - [x] `repeat_paper` on `fold step added` and `fold refused`; `docs/analytics.md`
   - Read from the states the preparation reads: the parent and the range's steps with the state before them (`fold/repeat/repeatPaper.ts`). A refused range whose only 3D state is the one before its first step reports `3d`.
+  - Tested on a 3D step it does not read and a state still landing among those it does; the Repeat tool's test checks the `repeat_paper` it sends for a flat range, T1 and a refused drawn axis.
 - [ ] Browser screenshots: the pane, a drawn line, T6 with no camera jump, a Diagram pull
   - The Diagram pull, on `claude/fold-3d-repeat-diagram`'s own dev server in headless Chromium, each Repeat made through the window and sent from Fold's menu: T2's second Repeat and T1's Repeat pictured in 3D with their words and no marks; G2 on flat paper with its callout, "Repeat on the left", at the left precrease; G3 sent as four steps, none merged or left out.
+  - After the review fixes, the same way: the right half raised about x = ½ to 60°, opened flat, and Step 1 Repeated across x = ½ read "Repeat here" on the centre line without the fix and "Repeat on the left" at (¼, ½) with it; G2's picture came out byte-identical to the one before.
 
 ### Final
 - [ ] `main` merged in; harness and replay check on the final tree
