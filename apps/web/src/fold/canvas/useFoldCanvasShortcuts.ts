@@ -63,7 +63,7 @@ export function runFoldCanvasShortcut(id: FoldShortcutId, focus: Element | null)
       verbs.turn(FOLD_MODEL_TURNS['turn-over']);
       return true;
     case 'fold.swapSide':
-      // Nothing located, no side to swap: S falls through.
+      // Nothing located, no side to swap: X falls through.
       return verbs.swapSide();
     case 'fold.cycleExtent':
       // No Precrease tool in hand, no extent to change: E falls through.

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useKeptAtCommit } from '../../../hooks/useKeptAtCommit';
 import type { FoldPaperSide } from '../../document/foldSequenceDocument';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import type { FoldPickIndex } from '../foldPicking';
@@ -54,12 +55,10 @@ export function useFoldPlacedArrow(input: {
   }, [placed, posed.posed, action, index, seen, settled, posedScene]);
 
   const answer = posedScene ? posed.anchor ?? posedScene : null;
-  const [kept, setKept] = useState<KeptArrow | null>(null);
-  if (answer && action && index && arrow) {
-    if (kept?.arrow !== arrow) setKept({ answer, action, index, seen, arrow });
-  } else if (!answer && kept) {
-    setKept(null);
-  }
+  const kept = useKeptAtCommit<KeptArrow>((last) => {
+    if (answer && action && index && arrow) return last?.arrow !== arrow ? { answer, action, index, seen, arrow } : last;
+    return answer ? last : null;
+  });
   if (arrow !== null || !kept) return arrow;
   const same = kept.answer === answer && kept.action === action && kept.index === index && kept.seen === seen;
   return same ? kept.arrow : null;

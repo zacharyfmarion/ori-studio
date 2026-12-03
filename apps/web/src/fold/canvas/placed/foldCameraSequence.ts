@@ -12,6 +12,7 @@
  * new load (`foldLoadId`), and its camera starts afresh.
  */
 import { useState } from 'react';
+import { useRenderLoopGuard } from '../../../hooks/useRenderLoopGuard';
 import { shownFoldSequence } from '../../../store/workspaceStore/foldState';
 import { useWorkspaceStore } from '../../../store/workspaceStore/store';
 
@@ -31,8 +32,9 @@ export function foldCameraSequence(last: FoldCameraSequence | null, loadId: numb
 export function useFoldCameraSequence(): string {
   const loadId = useWorkspaceStore((state) => state.foldLoadId);
   const sequenceId = useWorkspaceStore((state) => shownFoldSequence(state)?.document.id ?? null);
+  const guard = useRenderLoopGuard('useFoldCameraSequence');
   const [held, setHeld] = useState<FoldCameraSequence | null>(null);
   const next = foldCameraSequence(held, loadId, sequenceId);
-  if (next !== held) setHeld(next);
+  if (next !== held) setHeld(guard(next));
   return next.key;
 }

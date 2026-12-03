@@ -21,6 +21,7 @@ import type {
   OristudioCpDocumentSnapshot,
   OristudioCpFold3dRefusal,
   OristudioCpFolded3dAuxLines,
+  OristudioCpFoldedPaperScene,
 } from '../../engine/oristudioCpTypes';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { hasFoldedLayerOrder, openFold, readFoldedPicture, type FoldedFigureState, type FoldedPicture } from '../../lib/creaseExportFold';
@@ -46,6 +47,7 @@ import {
   type StepLayerOrder,
 } from './captureLayerOrder';
 import { foldedMirrorAxes } from './mirrorAxes';
+import { foldTurnMeasure, type TurnMeasure } from './rotationStops';
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import {
@@ -254,6 +256,18 @@ export interface CaptureSession {
    */
   flatMirrorAxes: () => Promise<number[]>;
   /**
+   * The held flat fold's measure for the Rotation slider's stops, before any
+   * turn (`foldTurnMeasure`), when the session holds a flat fold it has read;
+   * null otherwise. No call to the kernel.
+   */
+  heldTurnMeasure: () => TurnMeasure | null;
+  /**
+   * The held flat fold's paper scene before any turn, as the kernel read it
+   * for its picture: what a fresh pose is carried onto (`poseCarry.ts`).
+   * Null for a fold that reached no paper scene.
+   */
+  flatPaperScene: () => Promise<OristudioCpFoldedPaperScene | null>;
+  /**
    * The same picture now, with no call to the kernel, when the session holds
    * this flat fold of `document` on `side` at `foldCase` and has read it;
    * null otherwise. For a preview, never a commit: the caller says which
@@ -283,8 +297,16 @@ export interface CaptureSession {
     lineIds: readonly number[],
     startingFace: number
   ) => Promise<SpatialHold | { kind: 'refused'; refusal: OristudioCpFold3dRefusal }>;
-  /** The held 3D fold's picture at a camera, in the diagram's light. */
-  spatialPicture: (camera: FoldedFigureCamera, style: DiagramStyle, spread?: import('../../cp-workspace/folded/foldedFigureSpread').SpatialSpread) => Promise<CapturedPicture>;
+  /**
+   * The held 3D fold's picture at a camera, in the diagram's light. `signal`
+   * stops it between its stages, rejecting with an `AbortError` (`capture3dPicture`).
+   */
+  spatialPicture: (
+    camera: FoldedFigureCamera,
+    style: DiagramStyle,
+    spread?: import('../../cp-workspace/folded/foldedFigureSpread').SpatialSpread,
+    signal?: AbortSignal
+  ) => Promise<CapturedPicture>;
   /**
    * Let the held fold go, and any fold still searching: it is freed as it
    * lands. Idempotent; the session can fold again afterwards.
@@ -578,6 +600,17 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
       return foldedMirrorAxes(hold.read);
     },
 
+    heldTurnMeasure() {
+      if (held?.kind !== 'flat' || held.epoch !== deps.epoch() || !held.read) return null;
+      return foldTurnMeasure(held.read);
+    },
+
+    async flatPaperScene() {
+      const hold = flatHold();
+      hold.read ??= await readFoldedPicture(deps.runtime(), hold.handle, hold.state.displayStyle);
+      return hold.read.scene;
+    },
+
     heldFlatPicture({ document, startingFace, side, foldCase, layerOrder = null }, rotationDeg, spread) {
       if (held?.kind !== 'flat' || held.epoch !== deps.epoch() || held.document !== document) return null;
       if (held.face !== startingFace) return null;
@@ -607,10 +640,10 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
       return hold;
     },
 
-    spatialPicture(camera, style, spread) {
+    spatialPicture(camera, style, spread, signal) {
       if (!held) throw new CaptureSessionClosedError();
       if (held.kind !== 'spatial' || held.epoch !== deps.epoch()) throw new Error('No 3D fold is held');
-      return capture3dPicture(held.fold, camera, style, held.aux, spread);
+      return capture3dPicture(held.fold, camera, style, held.aux, spread, signal);
     },
 
     dispose: letGo,

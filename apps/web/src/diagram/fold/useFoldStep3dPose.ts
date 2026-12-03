@@ -18,8 +18,9 @@ import { orbitDiagramFoldStep, poseDiagramFoldStep3d, spreadDiagramFoldStep3d } 
  * Pose for a Diagram step showing a Fold step's 3D state (plan "Downstream",
  * D8, D17), as a linked pattern's 3D picture has it: its live view
  * (`DiagramPose3dView`) draws the state Fold's session holds, an orbit
- * captures the camera once the view rests (one undo step, as a drag of a
- * linked pattern's does), and the toolbar's verbs — the other side, from
+ * captures the camera once the view rests with no drag held (one undo step
+ * per drag, however often it pauses: `settledTask`), a new press stops a
+ * capture still running, and the toolbar's verbs — the other side, from
  * above, Set Upright, Spread Layers and Reset Pose — each capture it again
  * from the state. Its spread's Amount is the Step pane's slider, captured
  * when it is let go. None changes the link's status: a pose is not an edit
@@ -37,6 +38,8 @@ export interface FoldStep3dPose {
   /** The toolbar's verbs, Show as left out: it is at the top of the pane. */
   actions: DiagramLinkedPoseAction[];
   onCamera: (camera: FoldedFigureCamera) => void;
+  /** A drag of the live view began or let go: no capture starts while one is held. */
+  onOrbitGesture: (active: boolean) => void;
   registerLiveView: (view: SimulatorViewHandle) => () => void;
   /** Its spread's Amount while its layers are spread; null otherwise. */
   spatialAmount: SpatialSpreadAmount | null;
@@ -96,16 +99,17 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
     return () => setView((was) => (was === next ? null : was));
   }, []);
 
-  // An orbit, captured once the view rests: the newest wins, and a verb or an undo drops one waiting.
+  // An orbit, captured once the view rests with no drag held: the newest wins, a press stops a capture running,
+  // and a verb or an undo drops one waiting.
   const queue = useMemo(() => {
     const loadId = useWorkspaceStore.getState().diagramLoadId;
-    return settledTask<FoldedFigureCamera>(async (camera, current) => {
+    return settledTask<FoldedFigureCamera>(async (camera, current, signal) => {
       if (!id) return;
       await queueStepPoseEdit(id, 'orbit', async (queued) => {
         const state = useWorkspaceStore.getState();
         const stored = state.diagram ? stepById(state.diagram, id)?.source : null;
         if (current() && queued() && state.diagramLoadId === loadId && stored?.kind === 'fold-step' && stored.render.mode === 'folded-3d') {
-          await orbitDiagramFoldStep(id, camera, () => current() && queued());
+          await orbitDiagramFoldStep(id, camera, () => current() && queued(), signal);
         }
       });
     });
@@ -131,6 +135,7 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
     },
     [live, blocked, stored, queue]
   );
+  const onOrbitGesture = useCallback((active: boolean) => (active ? queue.hold() : queue.release()), [queue]);
 
   const render = source?.render ?? null;
   const actions = useMemo((): DiagramLinkedPoseAction[] => {
@@ -182,8 +187,8 @@ export function useFoldStep3dPose(step: DiagramStep | null, live: boolean): Fold
   return useMemo(
     () =>
       source
-        ? { spatial: held?.view ?? null, actions, onCamera, registerLiveView, spatialAmount }
+        ? { spatial: held?.view ?? null, actions, onCamera, onOrbitGesture, registerLiveView, spatialAmount }
         : null,
-    [source, held, actions, onCamera, registerLiveView, spatialAmount]
+    [source, held, actions, onCamera, onOrbitGesture, registerLiveView, spatialAmount]
   );
 }

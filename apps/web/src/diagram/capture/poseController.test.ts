@@ -72,13 +72,22 @@ vi.mock('../../engines/engineHost', async (importOriginal) => ({
 }));
 const toasts = vi.hoisted(() => ({ error: vi.fn(), message: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toasts }));
-// A 3D figure's picture, with no window to build it in.
+// A 3D figure's picture, with no window to build it in. A test may hold its settling, as a spread's solve
+// holds it, and sees the signal each was given.
+const scene3d = vi.hoisted(() => ({
+  hold: null as null | ((signal?: AbortSignal) => Promise<void>),
+  signals: [] as (AbortSignal | undefined)[],
+}));
 vi.mock('../../cp-workspace/folded/folded3dStoredScene', async (importOriginal) => {
   const { sheetWithCrease: drawn } = await import('../../lib/paper/paperScene.fixtures');
   return {
     ...(await importOriginal<typeof import('../../cp-workspace/folded/folded3dStoredScene')>()),
     folded3dFigureScene: () => drawn(),
-    settledFolded3dFigureScene: async () => drawn(),
+    settledFolded3dFigureScene: async (_figure: unknown, _model: unknown, _options: unknown, signal?: AbortSignal) => {
+      scene3d.signals.push(signal);
+      await scene3d.hold?.(signal);
+      return drawn();
+    },
   };
 });
 // The host engine, for a step with a layer order: the record's order applies, unless a test says otherwise.
@@ -260,6 +269,44 @@ describe('the Pose controller', () => {
       await vi.advanceTimersByTimeAsync(1000);
       expect(commits).toHaveBeenCalledOnce();
       controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('captures nothing while a drag of the view is held, however long it rests, and the drag once it lets go', async () => {
+    vi.useFakeTimers();
+    try {
+      const stepId = await linkedStep();
+      const commit = state().commitDiagramCapture;
+      const commits = vi.fn(commit);
+      useWorkspaceStore.setState({ commitDiagramCapture: commits });
+      const controller = createPoseController(stepId, listener());
+      const stored = { yaw: 0, pitch: 0, zoom: 1 };
+      // A drag that pauses twice, longer than the rest, with the button down.
+      controller.pressOrbit(true);
+      controller.orbit({ yaw: 0.2, pitch: 0, zoom: 1 }, stored);
+      await vi.advanceTimersByTimeAsync(1000);
+      controller.orbit({ yaw: 0.4, pitch: 0, zoom: 1 }, stored);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).not.toHaveBeenCalled();
+      // Let go: the rest starts now, and the drag is one capture.
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(449);
+      expect(commits).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledOnce();
+      // A press and a release with no move: nothing more.
+      controller.pressOrbit(true);
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledOnce();
+      // Pose left with a drag held: the orbit waiting still lands.
+      controller.pressOrbit(true);
+      controller.orbit({ yaw: 0.6, pitch: 0, zoom: 1 }, stored);
+      controller.dispose({ flushOrbit: true });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
@@ -499,6 +546,163 @@ describe('the Pose controller', () => {
   });
 });
 
+/** A linked step shown flat, spread or not, as a file would hold it, and no fold held yet. */
+function flatInTheFile(stepId: string, spread?: DiagramLayerSpread) {
+  useWorkspaceStore.setState({
+    diagram: {
+      ...state().diagram!,
+      steps: stepsIn(state().diagram!).map((step) =>
+        step.id === stepId && step.source?.kind === 'cp'
+          ? {
+              ...step,
+              source: {
+                ...step.source,
+                render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1, ...(spread ? { spread } : {}) },
+              },
+            }
+          : step
+      ),
+    },
+  });
+}
+
+describe('turning a step on the Rotation slider', () => {
+  const turnOf = (stepId: string) => {
+    const source = render(stepId);
+    return source?.kind === 'cp' && (source.render.mode === 'folded-flat' || source.render.mode === 'crease-pattern')
+      ? source.render.rotationDeg
+      : undefined;
+  };
+  const heard = () => ({ ...listener(), turn: vi.fn() });
+  const keyOf = (stepId: string) => {
+    const source = render(stepId);
+    if (source?.kind !== 'cp') throw new Error('linked');
+    return linkedFoldKey(stepId, source);
+  };
+
+  it('previews a flat fold’s turn from the held fold with no call to the kernel, and commits it once, counted with how', async () => {
+    const stepId = await linkedStep();
+    const listening = heard();
+    const controller = createPoseController(stepId, listening);
+    await controller.run({ verb: 'show-folded' });
+    // Unspread: the picture is the held fold's, drawn again at each turn.
+    await controller.run({ verb: 'spread-layers' });
+    const reads = vi.mocked(bindings.runtime!.paperScene).mock.calls.length;
+    const folds = vi.mocked(bindings.runtime!.fold).mock.calls.length;
+    const past = state().diagramHistory.past.length;
+    const posed = analytics.trackDiagramPicturePosed.mock.calls.length;
+
+    for (const turn of [10, 45, 90]) controller.previewTurn(turn);
+    expect(listening.turn).toHaveBeenCalledTimes(3);
+    expect(listening.turn).toHaveBeenLastCalledWith({ turn: 90, picture: expect.objectContaining({ kind: 'scene' }) }, keyOf(stepId));
+    // Each move a picture of its own, and nothing committed or asked of the kernel.
+    const pictures = listening.turn.mock.calls.map(([preview]) => preview.picture.sceneJson);
+    expect(new Set(pictures).size).toBe(3);
+    expect(state().diagramHistory.past.length).toBe(past);
+    expect(bindings.runtime!.paperScene).toHaveBeenCalledTimes(reads);
+
+    await controller.commitTurn(90, 'stop');
+    expect(turnOf(stepId)).toBe(90);
+    expect(state().diagramHistory.past.length).toBe(past + 1);
+    expect(bindings.runtime!.fold).toHaveBeenCalledTimes(folds);
+    expect(listening.turn).toHaveBeenLastCalledWith(null, null);
+    expect(analytics.trackDiagramPicturePosed.mock.calls.slice(posed)).toEqual([['rotate_to', 'flat', { turnedBy: 'stop' }]]);
+    controller.dispose();
+  });
+
+  it('folds for a preview when it holds nothing yet, and commits after that fold rather than refused as busy', async () => {
+    const stepId = await linkedStep();
+    flatInTheFile(stepId);
+    const listening = heard();
+    const controller = createPoseController(stepId, listening);
+    controller.previewTurn(30);
+    // Nothing held: the turn now, the picture once the fold is.
+    expect(listening.turn).toHaveBeenNthCalledWith(1, { turn: 30, picture: null }, keyOf(stepId));
+    await controller.commitTurn(30, 'slider');
+    expect(listening.turn).toHaveBeenCalledWith({ turn: 30, picture: expect.objectContaining({ kind: 'scene' }) }, expect.any(String));
+    expect(turnOf(stepId)).toBe(30);
+    expect(bindings.runtime!.fold).toHaveBeenCalledOnce();
+    expect(listening.turn).toHaveBeenLastCalledWith(null, null);
+    controller.dispose();
+  });
+
+  it('draws no picture for a Default spread, whose live view turns itself', async () => {
+    const stepId = await linkedStep();
+    const listening = heard();
+    const controller = createPoseController(stepId, listening);
+    await controller.run({ verb: 'show-folded' });
+    const source = render(stepId);
+    expect(source?.kind === 'cp' && source.render.mode === 'folded-flat' && source.render.spread).toEqual(DEFAULT_CONNECTED_SPREAD);
+    controller.previewTurn(-45);
+    expect(listening.turn).toHaveBeenLastCalledWith({ turn: -45, picture: null }, keyOf(stepId));
+    await controller.commitTurn(315, 'slider');
+    expect(turnOf(stepId)).toBe(315);
+    controller.dispose();
+  });
+
+  it('previews a crease pattern’s turn from its creases, read once, with no fold', async () => {
+    const stepId = await linkedStep();
+    const listening = heard();
+    const controller = createPoseController(stepId, listening);
+    controller.previewTurn(45);
+    expect(listening.turn).toHaveBeenNthCalledWith(1, { turn: 45, picture: null }, keyOf(stepId));
+    await controller.commitTurn(45, 'typed');
+    expect(listening.turn).toHaveBeenCalledWith({ turn: 45, picture: expect.objectContaining({ kind: 'scene' }) }, expect.any(String));
+    expect(turnOf(stepId)).toBe(45);
+    expect(bindings.runtime!.fold).not.toHaveBeenCalled();
+    expect(analytics.trackDiagramPicturePosed).toHaveBeenLastCalledWith('rotate_to', 'crease_pattern', { turnedBy: 'typed' });
+    controller.dispose();
+  });
+
+  it('commits the newest turn when commits race, as one undo step', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, heard());
+    const past = state().diagramHistory.past.length;
+    await Promise.all(
+      [10, 20, 30].map((turn) => {
+        controller.previewTurn(turn);
+        return controller.commitTurn(turn, 'slider');
+      })
+    );
+    expect(turnOf(stepId)).toBe(30);
+    expect(state().diagramHistory.past.length).toBe(past + 1);
+    controller.dispose();
+  });
+
+  it('holds a spread capture’s fold, with no faces on the paper, to read its stops on, and says what they are read from', async () => {
+    const stepId = await linkedStep();
+    flatInTheFile(stepId, { kind: 'depth', amount: 0.05, toward: 'down' });
+    const listening = { ...heard(), turnMeasure: vi.fn() };
+    const controller = createPoseController(stepId, listening);
+    const past = state().diagramHistory.past.length;
+    await controller.prepareTurnStops();
+    expect(bindings.runtime!.fold).toHaveBeenCalledOnce();
+    expect(listening.turnMeasure).toHaveBeenLastCalledWith(
+      { directions: expect.any(Array), axes: expect.any(Array) },
+      keyOf(stepId)
+    );
+    // Nothing committed; held already, it says so again with no fold.
+    expect(state().diagramHistory.past.length).toBe(past);
+    await controller.prepareTurnStops();
+    expect(bindings.runtime!.fold).toHaveBeenCalledOnce();
+    expect(listening.turnMeasure).toHaveBeenCalledTimes(2);
+    controller.dispose();
+  });
+
+  it('takes a drag let go where it began down with nothing committed', async () => {
+    const stepId = await linkedStep();
+    const listening = heard();
+    const controller = createPoseController(stepId, listening);
+    const past = state().diagramHistory.past.length;
+    controller.previewTurn(20);
+    controller.cancelTurn();
+    expect(listening.turn).toHaveBeenLastCalledWith(null, null);
+    expect(state().diagramHistory.past.length).toBe(past);
+    expect(turnOf(stepId)).toBe(0);
+    controller.dispose();
+  });
+});
+
 describe('spreading a flat fold’s layers (Phase 13)', () => {
   const spreadOf = (stepId: string) => {
     const source = render(stepId);
@@ -512,26 +716,6 @@ describe('spreading a flat fold’s layers (Phase 13)', () => {
    * before has a spread (Zach, 2026-10-05), and Affine when none has an affine one.
    */
   const AFFINE = { kind: 'affine' as const, amount: 0.03, keep: 'top' as const, skew: 1, axisDeg: 81 };
-
-  /** A linked step shown flat, spread or not, as a file would hold it, and no fold held yet. */
-  function flatInTheFile(stepId: string, spread?: DiagramLayerSpread) {
-    useWorkspaceStore.setState({
-      diagram: {
-        ...state().diagram!,
-        steps: stepsIn(state().diagram!).map((step) =>
-          step.id === stepId && step.source?.kind === 'cp'
-            ? {
-                ...step,
-                source: {
-                  ...step.source,
-                  render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1, ...(spread ? { spread } : {}) },
-                },
-              }
-            : step
-        ),
-      },
-    });
-  }
 
   it('previews both reveal coordinates and commits one capture and undo per gesture', async () => {
     const stepId = await linkedStep();
@@ -1149,6 +1333,57 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
     expect(runtime.fold3d).toHaveBeenCalledTimes(2);
     expect(runtime.fold3dWithOrder).not.toHaveBeenCalled();
     controller.dispose();
+  });
+
+  it('stops an orbit’s picture a press of the view comes during, and captures that view once the drag lets go', async () => {
+    const stepId = await sentStep(JSON.stringify(order));
+    await state().captureDiagramStep(stepId, {
+      scope: { kind: 'segment', region: regionReferenceFor(left!) },
+      render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+      kind: 'diagram-capture',
+      label: 'Show folded',
+      hold: followSheetHold(render(stepId) as DiagramCpSource),
+    });
+    const source = render(stepId);
+    if (source?.kind !== 'cp' || source.render.mode !== 'folded-3d') throw new Error('expected a 3D step');
+    // Held by the middle of its paper, as its sheet is: the drag's capture keeps it.
+    expect(source.held).toBe('middle');
+    const stored = source.render.camera;
+    const turned = { ...stored, yaw: stored.yaw + 0.4 };
+    vi.useFakeTimers();
+    try {
+      const commits = vi.fn(state().commitDiagramCapture);
+      useWorkspaceStore.setState({ commitDiagramCapture: commits });
+      const controller = createPoseController(stepId, listener());
+      // The picture waits here until it is stopped, as a spread's solve does.
+      scene3d.signals.length = 0;
+      scene3d.hold = (signal) =>
+        new Promise((_, reject) =>
+          signal?.addEventListener('abort', () => reject(new DOMException('Capture cancelled', 'AbortError')), { once: true })
+        );
+      controller.orbit(turned, stored);
+      await vi.advanceTimersByTimeAsync(450);
+      expect(scene3d.signals).toHaveLength(1);
+      expect(scene3d.signals[0]?.aborted).toBe(false);
+      // A press: stopped, with nothing committed and nothing said.
+      controller.pressOrbit(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(scene3d.signals[0]?.aborted).toBe(true);
+      expect(commits).not.toHaveBeenCalled();
+      expect(toasts.error).not.toHaveBeenCalled();
+      expect(toasts.message).not.toHaveBeenCalled();
+      // Let go with no move: the view still shows that camera, captured once it rests, once.
+      scene3d.hold = null;
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(scene3d.signals).toHaveLength(2);
+      expect(commits).toHaveBeenCalledOnce();
+      expect(render(stepId)).toMatchObject({ held: 'middle', render: { mode: 'folded-3d', camera: turned } });
+      controller.dispose();
+    } finally {
+      scene3d.hold = null;
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -65,7 +65,8 @@ export interface FoldAngleControl {
   blocked: { below?: string; above?: string };
   detents: readonly FoldAngleDetent[];
   format: (value: number) => string;
-  exact: { label: string; title: string; text: (value: number) => string };
+  /** The readout's field for an exact angle; `widest` is the angle whose text the row's widest is, which its box is sized for. */
+  exact: { label: string; title: string; text: (value: number) => string; widest: number };
   disabled: boolean;
   /** The row's value, set where a drag was let go, a key stepped it or an angle was typed. */
   set: (value: number, input: 'slider' | 'typed') => void;
@@ -162,6 +163,8 @@ export function foldAngleControl(t: TFunction, view: FoldAngleWindowView, verbs:
       label: t('tools:fold.angle.exact', 'Exact fold angle, in degrees'),
       title: t('tools:fold.angle.exactHint', 'Type an exact angle'),
       text: foldAngleText,
+      // Two places short of flat: "179.99°", the widest the row shows.
+      widest: FOLD_ANGLE_MAX - 0.01,
     },
     disabled: readOnly || !reach || !reach.range || !setFoldAngle,
     set: (value, input) => {

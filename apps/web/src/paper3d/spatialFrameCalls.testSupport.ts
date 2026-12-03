@@ -8,6 +8,7 @@ import type { CameraUniforms, MeshRenderer, RenderSettings } from '@treemaker/or
 import type { Folded3dMesh } from './folded3dMesh';
 import type { prepareSpatialDrawPlan } from './spatialDrawPlan';
 import type { prepareSpatialInkPlan } from './spatialInkPlan';
+import type { SpatialMaskCopy } from './spatialMaskCopy';
 import { renderSpatialMesh } from './spatialMeshRenderer';
 
 export const FRAME_SETTINGS = {
@@ -30,17 +31,25 @@ export const FRAME_SETTINGS = {
 export interface FrameRecord {
   /** Draw calls (each half of a `MeshRenderer.render` call that has something in its range) and stencil clears. */
   calls: number;
-  /** Triangles the face draws cover (`faceRange` is in indices), and creases the edge draws cover (`edgeRange` is in edges). */
+  /** Triangles the face draws cover (`maskRange` or `faceRange`, in indices), and creases the edge draws cover (`edgeRange` is in edges). */
   triangles: number;
   segments: number;
 }
 
-/** What one frame of these plans hands the GPU at `camera`. */
+type Range = { start: number; count: number };
+
+/**
+ * What one frame of these plans hands the GPU at `camera`, from a mesh built
+ * with the mask copy whose runs are `maskRuns` (`spatialMaskCopy`, as
+ * `FoldedMeshSource.create` makes it): a copied mask is one draw of its run.
+ * Null records a mesh with no copy, every mask a draw per run.
+ */
 export function recordSpatialFrame(
   plan: ReturnType<typeof prepareSpatialDrawPlan>,
   ink: ReturnType<typeof prepareSpatialInkPlan>,
   order: NonNullable<Folded3dMesh['spatial']>,
-  camera: CameraUniforms
+  camera: CameraUniforms,
+  maskRuns: SpatialMaskCopy['runs'] | null
 ): FrameRecord {
   let draws = 0,
     clears = 0,
@@ -50,16 +59,18 @@ export function recordSpatialFrame(
     get: (target, key) => target[key as string] ?? (() => undefined),
   }) as unknown as WebGL2RenderingContext;
   const mesh = {
-    withDrawBatch: (draw: () => void) => draw(),
+    withDrawBatch: (draw: (state: WebGL2RenderingContext) => void) => draw(gl),
     render: (
       _c: unknown,
       used: RenderSettings,
       _t: unknown,
-      options: { faceRange?: { count: number }; edgeRange?: { count: number } } = {}
+      options: { faceRange?: Range; maskRange?: Range; edgeRange?: Range } = {}
     ) => {
-      if (used.showFaces && (options.faceRange?.count ?? 1) > 0) {
+      // A run of the copy draws in place of `faceRange` (`MeshDrawOptions.maskRange`).
+      const faces = options.maskRange ?? options.faceRange;
+      if (used.showFaces && (faces?.count ?? 1) > 0) {
         draws++;
-        triangles += (options.faceRange?.count ?? 0) / 3;
+        triangles += (faces?.count ?? 0) / 3;
       }
       if (used.showEdges && (options.edgeRange?.count ?? 1) > 0) {
         draws++;
@@ -67,6 +78,6 @@ export function recordSpatialFrame(
       }
     },
   } as unknown as MeshRenderer;
-  renderSpatialMesh(gl, mesh, order, plan, ink, camera, FRAME_SETTINGS, null);
+  renderSpatialMesh(mesh, order, plan, ink, camera, FRAME_SETTINGS, null, null, null, maskRuns);
   return { calls: draws + clears, triangles, segments };
 }

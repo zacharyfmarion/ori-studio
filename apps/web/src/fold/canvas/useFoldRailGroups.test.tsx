@@ -84,10 +84,11 @@ afterEach(() => {
 describe('useFoldRailGroups on a 3D state', () => {
   it('greys out the tools that need flat paper while the step on screen is 3D, and brings them back once it is flat', () => {
     act(() => root.render(<Probe />));
-    for (const id of ['squash', 'inside-reverse', 'adjust-order', 'repeat']) {
+    for (const id of ['squash', 'inside-reverse', 'adjust-order']) {
       expect(item(id)).toMatchObject({ available: false, reason: NEEDS_FLAT });
     }
-    expect(item('mountain')).toMatchObject({ available: true, reason: null });
+    // Repeat works there, as Mountain does (fold-3d-repeat R1).
+    for (const id of ['mountain', 'repeat']) expect(item(id)).toMatchObject({ available: true, reason: null });
     // Picking a greyed tool on the rail does nothing, and says why.
     act(() => item('squash').select());
     expect(foldTools().store.getState().tool).toBe('valley');

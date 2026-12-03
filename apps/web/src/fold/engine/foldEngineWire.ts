@@ -522,7 +522,8 @@ export interface FoldStepLanded {
   /**
    * How the step moved the model frame when the paper that stayed lay off the
    * table and its plane became the table (D5): a 3D fold that lands flat, or
-   * an import after a 3D state. Absent for every other step.
+   * an import after a 3D state; a Repeat, its entries' composed
+   * (`fold/repeat/repeatExecution.ts`). Absent for every other step.
    */
   rebase?: FoldRigidMotion;
   summary: FoldStateSummary;

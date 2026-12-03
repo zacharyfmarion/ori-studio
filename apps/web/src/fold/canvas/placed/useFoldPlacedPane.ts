@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useKeptAtCommit } from '../../../hooks/useKeptAtCommit';
+import { useRenderLoopGuard } from '../../../hooks/useRenderLoopGuard';
 import { viewRotationFor, type CameraUniforms } from '@treemaker/origami-simulator';
 import { trackFoldViewOrbited } from '../../../analytics/trackFold';
 import type { CpSurfaceOrbit } from '../../../cp-workspace/surface/cpSurfaceInput';
@@ -77,8 +79,12 @@ export const FOLD_VIEW_TWEEN_MS = 250;
 /** A frame at 60 Hz: the main-thread picture is built at most once in this long, the rest at the next frame. */
 const FOLD_CPU_FRAME_MS = 16;
 
-/** What the pane asks of the 3D paper core's runtime: the camera of each frame. */
-export type FoldPlacedRuntime = Pick<Folded3dMeshRuntime, 'setCamera'>;
+/**
+ * What the pane asks of the 3D paper core's runtime: the camera of each
+ * frame, and a redraw at the same camera once the frame it painted is gone
+ * (a flat state a preview keeps 3D clears it, and drops frames).
+ */
+export type FoldPlacedRuntime = Pick<Folded3dMeshRuntime, 'setCamera' | 'invalidate'>;
 
 /**
  * How a 3D state is drawn: `gpu` by the core's runtime in the simulator's
@@ -205,11 +211,9 @@ function paneDevice(frame: FoldPaneFrame, point: Vec3): [number, number] {
 const pivotDevice = (frame: FoldPaneFrame, end: PivotEnd): readonly [number, number] =>
   'device' in end ? end.device : paneDevice(frame, end.display);
 
-/** The newest value that was not null, kept across renders where it is. */
+/** The newest value that was not null, kept across renders where it is, as of the last commit. */
 function useLastPresent<T>(value: T | null): T | null {
-  const [kept, setKept] = useState<T | null>(value);
-  if (value !== null && value !== kept) setKept(value);
-  return value ?? kept;
+  return useKeptAtCommit<T>((last) => value ?? last);
 }
 
 /**
@@ -266,9 +270,10 @@ export function useFoldPlacedPane(options: {
   // 3D until the flat state's own picture is in: the last 3D picture stays up meanwhile.
   // Not for a step that can have no picture: none is coming, and the pane shows none.
   const scene3d = useLastPresent(view.placedScene ?? null);
+  const guardHeld = useRenderLoopGuard('useFoldPlacedPane held');
   const [held, setHeld] = useState(placed);
-  if (placed && !held) setHeld(true);
-  else if (!placed && held && (flatShown || pictureless || scene3d === null)) setHeld(false);
+  if (placed && !held) setHeld(guardHeld(true));
+  else if (!placed && held && (flatShown || pictureless || scene3d === null)) setHeld(guardHeld(false));
   const on = placed || held;
 
   const flipped = view.summary?.view.flipped ?? false;
@@ -486,20 +491,24 @@ export function useFoldPlacedPane(options: {
   // --- The 3D layer: the core's runtime, on the mesh while a 3D state is drawn.
   const shows3d = on && !flatShown && built !== null;
   const drawn3d = shows3d && (phase === 'entering' || phase === 'placed');
+  // The core's runtime, held by the 3D view while it is mounted (`FoldPlacedPaper`):
+  // the simulator's worker is started only for a 3D state, never for flat folding.
+  const runtimeRef = useRef<FoldPlacedRuntime | null>(null);
   const paint = useCallback((bitmap: ImageBitmap, camera: CameraUniforms) => {
     const canvas = bitmapRef.current;
-    // A flat state a preview keeps 3D is the flat picture's, turned: a 3D frame still on its way is dropped.
-    if (!canvas || live.current.flatShown) {
+    const context = canvas && !live.current.flatShown ? canvas.getContext('2d') : null;
+    // A flat state a preview keeps 3D is the flat picture's, turned: a 3D frame still on its way is
+    // dropped. So is one with no canvas to draw it on. Either way it is not on screen: the runtime is
+    // told, so the same camera draws it again, and nothing settles on it.
+    if (!canvas || !context) {
       bitmap.close();
+      runtimeRef.current?.invalidate();
       return;
     }
     if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
     if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
-    const context = canvas.getContext('2d');
-    if (context) {
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(bitmap, 0, 0);
-    }
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0);
     bitmap.close();
     drawnRef.current = camera;
     checkSettled();
@@ -513,9 +522,6 @@ export function useFoldPlacedPane(options: {
     }),
     [style, spread.amount]
   );
-  // The core's runtime, held by the 3D view while it is mounted (`FoldPlacedPaper`):
-  // the simulator's worker is started only for a 3D state, never for flat folding.
-  const runtimeRef = useRef<FoldPlacedRuntime | null>(null);
 
   /** When the last main-thread picture was built, and the one deferred to the next animation frame. */
   const cpuBuiltAtRef = useRef(-Infinity);
@@ -1002,6 +1008,8 @@ export function useFoldPlacedPane(options: {
     const canvas = bitmapRef.current;
     if (!showsFlatWhile3d || !canvas) return;
     canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    // The frame it showed is gone: back on the 3D state, the camera it was drawn at draws again.
+    runtimeRef.current?.invalidate();
   }, [showsFlatWhile3d]);
   const mesh = drawn3d ? drawnMesh : keptMesh;
   const failed = useCallback(() => setGpuFailed(true), []);

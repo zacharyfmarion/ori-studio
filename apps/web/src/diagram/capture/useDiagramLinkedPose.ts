@@ -52,7 +52,10 @@ import {
   type SimulatedSave,
   type SpreadPreview,
   type SpreadSlider,
+  type TurnPreview,
 } from './poseController';
+import { storedTurnOf, type DiagramStepTurn } from './stepTurn';
+import { stopsNeedHeldFold, type TurnMeasure } from './rotationStops';
 
 export type { DiagramPoseSpatialView };
 
@@ -110,13 +113,19 @@ export interface DiagramLinkedPose {
   spatial: DiagramPoseSpatialView | null;
   /** The 3D view moved: captured once it rests. */
   onCamera: (camera: FoldedFigureCamera) => void;
+  /** A drag of the 3D view began or let go: no orbit is captured while one is held. */
+  onOrbitGesture?: (active: boolean) => void;
   /**
    * A live view — the 3D one, or the simulator — showing the step, for Set
    * Upright: registered while its viewport is up, and the unregister.
    */
   registerLiveView: (view: SimulatorViewHandle) => () => void;
-  /** Turn a crease pattern or a flat fold to an angle, in degrees clockwise (D5). */
-  rotateTo: (degrees: number) => void;
+  /**
+   * A crease pattern's or a flat fold's turn, for the Rotation slider: a
+   * drag previewed from the fold held, committed once (D5); null for a step
+   * drawn any other way.
+   */
+  turn: DiagramStepTurn | null;
   /**
    * Show the pattern another way, in the pose that way last had (D19), for a
    * surface beside Pose (the Step pane, a card), which counts it itself.
@@ -179,6 +188,8 @@ export function useDiagramLinkedPose(
   const [found, setFound] = useState<{ key: string; value: DiagramLinkedPoseState['solutions'] } | null>(null);
   const [measured, setMeasured] = useState<{ key: string; value: readonly number[] | null } | null>(null);
   const [previewed, setPreviewed] = useState<{ key: string; value: SpreadPreview } | null>(null);
+  const [turned, setTurned] = useState<{ key: string; value: TurnPreview } | null>(null);
+  const [turnMeasured, setTurnMeasured] = useState<{ key: string; value: TurnMeasure } | null>(null);
   const foldKey = useMemo(() => (source && stepId ? linkedFoldKey(stepId, source) : null), [source, stepId]);
 
   const controller = useMemo(
@@ -191,6 +202,8 @@ export function useDiagramLinkedPose(
             solutions: (value, key) => setFound({ key, value }),
             mirrorAxes: (value, key) => setMeasured({ key, value }),
             preview: (value, key) => setPreviewed(value && key ? { key, value } : null),
+            turn: (value, key) => setTurned(value && key ? { key, value } : null),
+            turnMeasure: (value, key) => setTurnMeasured(value && key ? { key, value } : null),
           }),
     [stepId]
   );
@@ -208,6 +221,7 @@ export function useDiagramLinkedPose(
       controller.dispose({flushOrbit:true});
       // Its preview goes with it, even one it could not take back itself.
       setPreviewed(null);
+      setTurned(null);
     };
   }, [controller]);
 
@@ -255,6 +269,7 @@ export function useDiagramLinkedPose(
     (camera: FoldedFigureCamera) => controller?.orbit(camera, storedCamera),
     [controller, storedCamera]
   );
+  const onOrbitGesture = useCallback((active: boolean) => controller?.pressOrbit(active), [controller]);
 
   // The live view Set Upright turns, while one shows: the latest registered, until it goes.
   const [liveView, setLiveView] = useState<SimulatorViewHandle | null>(null);
@@ -374,13 +389,21 @@ export function useDiagramLinkedPose(
     };
   }, [poseState, shownPreview, t, controller]);
   const assets = useWorkspaceStore((state) => state.diagram?.assets);
+  // A drag of the Rotation slider, previewed: shown only while the step links to the creases it was drawn from.
+  const shownTurn = turned !== null && turned.key === foldKey ? turned.value : null;
   const preview = useMemo((): DiagramStep | null => {
+    if (step && source && shownTurn?.picture && (source.render.mode === 'folded-flat' || source.render.mode === 'crease-pattern')) {
+      const render = { ...source.render, rotationDeg: storedTurnOf(shownTurn.turn) };
+      const shown: DiagramStep = { ...step, source: { ...source, render }, picture: shownTurn.picture };
+      // Its marks on the paper they lie on, as they will be once the turn is committed.
+      return withCarriedAnnotations(step, shown, assets ?? {});
+    }
     if (!step || source?.render.mode !== 'folded-flat' || !shownPreview?.picture) return null;
     const render = { ...source.render, spread: shownPreview.spread };
     const shown: DiagramStep = { ...step, source: { ...source, render }, picture: shownPreview.picture };
     // A mark on the top layer stays on it, as it will when the spread is committed.
     return withCarriedAnnotations(step, shown, assets ?? {});
-  }, [step, source, shownPreview, assets]);
+  }, [step, source, shownPreview, shownTurn, assets]);
   // A record's order has no place in the kernel's enumeration: a constrained step reads out where its
   // solutions cursor stands, once a press has asked (H9), and nothing before (D11).
   const layerOrder = render
@@ -389,11 +412,26 @@ export function useDiagramLinkedPose(
       : layerOrderLabel(render, solutions, t)
     : null;
 
-  const rotateTo = useCallback(
-    (degrees: number) => {
-      if (controller && !busy && !readOnly) void controller.run({ verb: 'rotate-to', degrees });
-    },
-    [controller, busy, readOnly]
+  const turnable = render?.mode === 'crease-pattern' || render?.mode === 'folded-flat';
+  // What the Rotation stops are read from when the step's picture cannot say: the fold Pose holds, held for them
+  // once the slider is about to be used — never as the detail opens, where it would keep the step's first verb
+  // waiting on a capture nobody asked for.
+  const heldMeasure = turnMeasured !== null && turnMeasured.key === foldKey ? turnMeasured.value : null;
+  const needsHeldFold = step !== null && stopsNeedHeldFold(step) && !heldMeasure && !readOnly;
+  const turn = useMemo(
+    (): DiagramStepTurn | null =>
+      controller && turnable
+        ? {
+            held: readOnly,
+            preview: (degrees) => controller.previewTurn(degrees),
+            commit: (degrees, turnedBy) => controller.commitTurn(degrees, turnedBy),
+            cancel: () => controller.cancelTurn(),
+            previewed: shownTurn?.turn ?? null,
+            measured: heldMeasure,
+            ...(needsHeldFold ? { prepare: () => void controller.prepareTurnStops() } : {}),
+          }
+        : null,
+    [controller, turnable, readOnly, shownTurn, heldMeasure, needsHeldFold]
   );
 
   const showAs = useCallback(
@@ -451,8 +489,9 @@ export function useDiagramLinkedPose(
             setPresentation,
             onReveal,
             onCamera,
+            onOrbitGesture,
             registerLiveView,
-            rotateTo,
+            turn,
             showAs,
             setSide,
             setFlipCreases,
@@ -478,8 +517,9 @@ export function useDiagramLinkedPose(
       setPresentation,
       onReveal,
       onCamera,
+      onOrbitGesture,
       registerLiveView,
-      rotateTo,
+      turn,
       showAs,
       setSide,
       setFlipCreases,
