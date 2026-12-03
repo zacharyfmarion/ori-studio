@@ -85,6 +85,14 @@
 //! frame, with Fold's order as every cell's stack and Fold's ids
 //! (`scene.rs`).
 //!
+//! # The poses
+//!
+//! [`poses`] is what a comparison of states reads (Repeat): every face's
+//! pose in Fold's model frame, its plane and its isometry there, the planes'
+//! frames, the order as sides and every crease's signed angle. It answers a
+//! flat state and a 3D state alike, from what each already holds
+//! (`poses.rs`).
+//!
 //! # The view
 //!
 //! A 3D state keeps a [`View`] as a flat state does: its home camera, which
@@ -98,6 +106,7 @@ mod fold;
 mod layers;
 mod plane;
 mod pose;
+mod poses;
 mod refusal;
 mod scene;
 mod search;
@@ -133,6 +142,7 @@ pub use fold::{
 };
 pub use plane::PlaneView;
 pub use pose::{PlaneFrame, Pose, Vec3};
+pub use poses::{CreasePose, FacePose, MarkPose, StatePoses, poses};
 pub use refusal::{SpatialRefusal, SpatialRefused};
 pub use search::{EditSearchEnd, EditSearched};
 pub use sides::SideOrder;

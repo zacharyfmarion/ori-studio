@@ -31,6 +31,9 @@ shapes are `apps/web/src/fold/engine/foldEngineWire.ts`.
   line, side)`, the engine's section plus the `joins` where a bend meets the
   line between two rows (`src/joins.rs`); `axiom_candidates(state, line)`,
   each root's number, line and who moves, for the candidate chooser; `scene`;
+  `poses(state)`, what Repeat compares: every face's pose in the model
+  frame, its plane and its isometry there, the planes' frames, the order as
+  sides and every crease's signed angle, for a flat or a 3D state alike;
   `landmarks(state, marks)`, Divide-line marks passed in as sheet points;
   `top_visible_at(state, at)`. A held state remembers the step that landed
   it, so `step_summary(state)` (counts, the crease-pattern diff, "Layers")

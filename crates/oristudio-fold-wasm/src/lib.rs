@@ -55,6 +55,9 @@
 //!   step_summary(state: number): Outcome<{ summary: StepSummary | null }>;
 //!   step_action(state: number): Outcome<{ action: FoldActionGeometry | null }>;
 //!   scene(state: number): FoldScene;
+//!   /** Each face's pose, plane and isometry there, the planes, the order as
+//!    *  sides and each crease's angle, flat or 3D: what Repeat compares. */
+//!   poses(state: number): FoldStatePoses;
 //!   /** Landmarks with provenance and visibility; marks are sheet points. */
 //!   landmarks(state: number, marks: Point[]): Landmarks;
 //!   /** The face seen at a model-frame point, and the sheet point there. */
@@ -332,6 +335,12 @@ impl FoldEngine {
 
     pub fn scene(&self, state: u32) -> Result<JsValue, JsValue> {
         to_js_value(&self.inner.scene(state).map_err(bridge_error)?)
+    }
+
+    /// Every face's pose, plane and isometry there, the planes' frames, the
+    /// order as sides and every crease's signed angle, flat or 3D.
+    pub fn poses(&self, state: u32) -> Result<JsValue, JsValue> {
+        to_js_value(&self.inner.poses(state).map_err(bridge_error)?)
     }
 
     /// Landmarks with provenance and visibility; `marks` are sheet points.

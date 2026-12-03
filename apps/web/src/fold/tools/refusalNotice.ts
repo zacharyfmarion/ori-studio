@@ -158,16 +158,6 @@ function words(t: TFunction, refused: FoldRefused, context: FoldRefusalContext):
             ? t('tools:fold.pleat.limit', 'There are too many layer arrangements to resolve this pleat. Select a smaller flap.')
             : t('tools:fold.pleat.blocked', 'Both folds must fit within the selected flap without moving other paper. Check the lines and selected layers.') };
     case 'repeat_failed':
-      // A saved repeat through a 3D state: Repeat runs on flat paper only (D6), in Repeat's words for it.
-      if ('reason' in refusal && refusal.reason === 'repeat_placed') {
-        return {
-          title: t('panels:fold.repeat.failureTitle', 'Cannot repeat'),
-          text: t(
-            'panels:fold.repeat.placed',
-            'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.'
-          ),
-        };
-      }
       return { title: t('panels:fold.repeat.failureTitle', 'Cannot repeat'), text: t('panels:fold.repeat.rebuildRequired', 'The saved repeat no longer matches this state. Update it from its source steps.') };
     case 'return_target_invalid': case 'return_state_unavailable': case 'return_source_changed':
     case 'return_unavailable': case 'return_sheet_mismatch': case 'return_limit': case 'return_material':

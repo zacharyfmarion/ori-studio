@@ -1060,7 +1060,7 @@ pub struct Applied {
     /// lands flat, or an import after a 3D state. A camera follows it, so
     /// the picture does not jump. Absent for every other step.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub rebase: Option<crate::spatial::RigidMotion>,
+    pub rebase: Option<oristudio_fold::spatial::Pose>,
     pub summary: Summary,
 }
 

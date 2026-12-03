@@ -896,6 +896,40 @@ describe('Rotate’s turn', () => {
   });
 });
 
+describe('a fold that lands on 3D paper', () => {
+  /** A 3D state's scene, as the engine answers it: the book's, with planes. */
+  const PLACED = { ...bookScene(), spatial: { render: { edge_fold_degrees: [] }, edge_ids: [] } } as unknown;
+
+  /** The session's answer for the step the hook last asked to preview: landed, as the state `id`. */
+  function land(id: number): void {
+    const step = seen?.step;
+    if (!step) throw new Error('no step');
+    const request = step.choices ? { op: step.op, choices: step.choices } : { op: step.op };
+    pending = { status: 'landed', request, parent: PARENT, state: { generation: 1, id }, summary: { step: 20 } };
+  }
+
+  it('gives the crease pattern no landed state of any tool but Repeat: its 3D preview is its own (fold-3d-repeat §6)', async () => {
+    await render(FREE_LINE);
+    answer('analysed');
+    // Landed flat: the crease pattern draws what it adds.
+    land(9);
+    await render(FREE_LINE);
+    expect(seen?.landed).not.toBeNull();
+    expect(seen?.landedPlaced ?? null).toBeNull();
+    // Landed 3D: its scene asked as a flat landing's is, and nothing kept of it, flat or 3D.
+    engine.scene.mockImplementation(async () => PLACED);
+    try {
+      land(10);
+      await render(FREE_LINE);
+      expect(engine.scene).toHaveBeenLastCalledWith({ generation: 1, id: 10 });
+      expect(seen?.landed).toBeNull();
+      expect(seen?.landedPlaced ?? null).toBeNull();
+    } finally {
+      engine.scene.mockImplementation(async () => TURNED);
+    }
+  });
+});
+
 describe('a flap picked or unpicked on a fold already answered (owner report, 2026-10-21)', () => {
   /** The session's answer for the step the hook last asked to preview: landed, or refused as too close to a point. */
   function settle(outcome: 'landed' | 'refused'): void {

@@ -100,7 +100,10 @@ function refusalKindOf(op: FoldOpKind | undefined): Pick<FoldRefusalContext, 'ki
  * which a repeat has no control for, so Repeat says their reason in a
  * headline (the window's title) or, for the refusals of a plain fold's own
  * picks and line, in a sentence of its own about the mirrored fold
- * (`mirrorReason`).
+ * (`mirrorReason`). So do the refusals, met on 3D paper above all, whose
+ * headline names a pick or a thing the tool marks on screen, wherever their
+ * codes arise. A mirror that needs flat paper has a sentence of its own too,
+ * said by its code (`repeatFailure`).
  */
 const REASON_ONLY: ReadonlySet<FoldRefusalCode> = new Set<FoldRefusalCode>([
   'near_miss',
@@ -115,7 +118,11 @@ const REASON_ONLY: ReadonlySet<FoldRefusalCode> = new Set<FoldRefusalCode>([
 /**
  * A mirrored fold's refusal of its own picks and line, said of the mirror:
  * the tool's words speak of a spot, a line or references the user picked,
- * and in a repeat the user picked none of them. Null for the rest.
+ * and in a repeat the user picked none of them. Also what the tool's
+ * headline says of a pick ("Pick again") or of the part and the flap it
+ * marks on screen, which Repeat's window does not mark: refusals met on 3D
+ * paper above all, said so wherever their codes arise, flat paper included
+ * (`implementation-plans/fold-3d-repeat.md`, §5). Null for the rest.
  */
 function mirrorReason(t: TFunction, code: FoldRefusalCode): string | null {
   switch (code) {
@@ -124,6 +131,24 @@ function mirrorReason(t: TFunction, code: FoldRefusalCode): string | null {
       return t(
         'panels:fold.repeat.mirror.pickAgain',
         'The spot the mirrored fold picks is not inside a layer on the moving side.',
+      );
+    // A 3D fold is made in the plane of the paper it reads its letter on, and every point it is located
+    // from — its line's, its moving side's, its layers' — must lie in that plane: the mirror of a line
+    // across a raised wing, or a precrease across standing walls, runs onto paper standing out of it.
+    case 'not_in_plane':
+      return t(
+        'panels:fold.repeat.mirror.notInPlane',
+        'A point the mirrored fold is located from is not on the paper being folded.',
+      );
+    case 'fold_paper_held':
+      return t(
+        'panels:fold.repeat.mirror.paperHeld',
+        'Paper the mirrored fold would move is still joined to paper that stays, along a crease off the mirrored line.',
+      );
+    case 'crease_not_hinge':
+      return t(
+        'panels:fold.repeat.mirror.notHinge',
+        'The crease the mirrored fold turns about does not join the paper it would move to paper that stays.',
       );
     case 'no_moving_side':
       return t('panels:fold.repeat.mirror.noMovingSide', 'No paper lies on the side of the mirrored line that would move.');
@@ -249,11 +274,6 @@ export function repeatFailure(t: TFunction, stop: RepeatStop, remedies: RepeatRe
         'panels:fold.repeat.unsupported',
         'This range includes a Collapse or another Repeat that cannot yet be mirrored. Choose a range of fold operations.',
       );
-    case 'repeat_placed':
-      return t(
-        'panels:fold.repeat.placed',
-        'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.',
-      );
     case 'repeat_limit':
     case 'repeat_order_limit':
       return t('panels:fold.repeat.limit', 'This repeat exceeds the search limit. Try a shorter range.');
@@ -277,6 +297,19 @@ export function repeatFailure(t: TFunction, stop: RepeatStop, remedies: RepeatRe
         t(
           'panels:fold.repeat.materialConflict',
           'Repeating would change additional paper or creases. The two sides cannot be folded independently in this range.',
+        ),
+        remedies,
+      );
+    case 'placed_parent':
+      // A mirror that needs flat paper where the paper it would fold stands up out of flat: a compound fold, an
+      // Unfold or Refold, or a chosen-layers precrease (`implementation-plans/fold-3d-repeat.md`, R12). Said by
+      // its code, since it is refused before folding with the engine's refusal or without it. The tool's words,
+      // "Needs flat paper" and to lay the model flat, say nothing of the mirror and offer no remedy a repeat has.
+      return withAdvice(
+        t,
+        t(
+          'panels:fold.repeat.mirror.placedParent',
+          'The mirrored operation needs flat paper, and the paper it would fold stands up out of flat.',
         ),
         remedies,
       );
