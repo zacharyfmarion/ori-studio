@@ -304,10 +304,10 @@ Distances use a nested `Math.hypot`.
 | op without `on`, onto a 3D parent | — | gains `on` (its first flap's mirrored witness) and the letter on that face's front, or the engine refuses it as `placed_parent` (R7, R) |
 | op without `on`, onto a flat parent | `flipsView` | unchanged on all-flat ranges; on ranges touching 3D, "turned" is cf's handedness against the views |
 | `angle` | spread | kept (the turn, D3). For a fold along a crease that lies on the axis, the end angle is the crease's angle in the parent plus the source's turn. Kept as stored, it would be a zero turn (R9, R) |
-| `up` | spread | kept. When the source had none and the mirror answers `needs_up`, retry once with the side of the face at `on` that the parent's default view sees (R8) |
+| `up` | spread | kept. When the source had none and the mirror answers `needs_up`, retry once with the side of the face at `on` that the parent's default view sees once the fold lands (R8) |
 | `moving`, seed, line points, `landing`, `extent`, completion | mapped | mapped, as today. A seed on a fold along a crease (D19) names the layers that turn |
 | `choices.root` | `transformLine(cf, root)` | through the source plane's frame and the target plane's frame. When both are the table, today's path (bit for bit) |
-| `turn`, `rotate` | view-relative cf | only when the mirror keeps the view axis; otherwise `repeat_view_axis`, in today's words (`repeatWords.ts:213-217`) (R13) |
+| `turn`, `rotate` | view-relative cf | read through the whole model's frame, never one face's: the range's mirror carried by the re-bases where paper confirms it, else the one frame every face reads. Only when that keeps the view axis; otherwise `repeat_view_axis`, in today's words (`repeatWords.ts:213-217`) (R13) |
 | compound op, Unfold/Refold, chosen-layers precrease onto a 3D parent | — | refused before folding: the engine's `placed_parent`, with Repeat's new reason (R12) |
 
 **A step that is its own mirror (R10).** Example: the box's wall across the
@@ -538,6 +538,7 @@ Notation:
 | T11 | Stopped at contact (D2, R) | Symmetric walls and edges; the right wall folded on until it stops (161.565051°); x = ½ | The left wall stops at the same angle and passes; symmetric. No stop fix is offered |
 | T12 | A flat op onto a 3D parent (I) | A corner valley at the top right (no `on`), then `raise(½,(0.25,½),90)` (the left half); Repeat the corner across y = ½ | The mirrored op gains `on` and its paper letter, and lands on the 3D parent |
 | T13 | Replay and staleness (I) | Save T2; change the first wall's angle upstream | Before the edit, replays land every `expect`. After it, `repeat_parent_changed` or `repeat_step_changed`; Update from source steps rebuilds from the 3D parent |
+| T14 | T1 on a sheet held by another face (I) | The cupboard (valleys at x = ¼ and ¾ folded flat), imported into an empty sequence with a spot on the left half held: the left flap holds still and the paper shows its other side. Then `wall((¾,½),(0.9,½))`; x = ½. (On uncreased paper a held spot holds the one face there is, so the sheet needs creases for the held face to differ.) | Ready with the same entry as the same range on the cupboard held at its middle, `matched [0]`; its fs1 equals the op folded by hand, and the end is symmetric, `same` |
 | X1 | A compound fold onto a 3D parent (R) | An inside reverse, then `raise(¾,…,90)`; x = ½ | Blocked at step 0 with `placed_parent` (inside-reverse) and Repeat's new reason, before folding |
 | X2 | The mirror sweeps through paper (R) | `raise(0.6,(0.9,½),135)`; x = ½ | `fold_sweeps_through_paper`; no stop fix |
 | X3 | Letters that would flip (R) | Right flap raised up, left flap folded down | The axis is not offered |
@@ -586,7 +587,7 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
    - Rust tests for `poses`: flat poses bit-equal to `embed`; sides equal
      `from_above`; the 3D root and table plane exact; units.
    - The pose helpers against the 2D ones, `Object.is` on every number.
-   - wasm tests for T1–T13, X1–X6 and G1–G3.
+   - wasm tests for T1–T14, X1–X6 and G1–G3.
    - Unit tests for P1–P3 and for the range, window, rail, menu, words and
      analytics.
 4. **Checks.**
@@ -697,7 +698,7 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
   - the symmetry test, sides, units, re-bases and the held gauge;
   - `flapMaterial` and the mirrored ops (R6–R10, R12, R13);
   - the worker, preparation and execution gates, and the composed re-base;
-  - T1–T13 and X1–X6.
+  - T1–T14 and X1–X6.
 - `claude/fold-3d-repeat-gates`: the rail, menu, range, window and words,
   with their tests. The codes it words are fixed in this plan, so it runs in
   parallel.
@@ -761,20 +762,36 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 
 ### Wave 2
 - [x] main merged in before Wave 2 (#671, #723 Hold still); harness against main d4c8970df: every row identical (118,197 rows: 114,995 Repeats, 3,202 relations)
-- [ ] Reader chosen per range from the summaries; states cached per handle within a preparation
-- [ ] 3D symmetry test and its classification (R5's same, behind and tilted, in place of `mirrorSide`'s `repeat_placed` fence on a frame off the table); the worker offers axes on 3D states
-- [ ] Sides on ranges touching 3D (in place of `seenOrder`'s fence); the shadow count on flat ranges
-- [ ] Crease values with units; the on-axis rule with real angles
-- [ ] Re-bases undone: the source's from `RepeatSourceStep.rebase`, the mirror's from its answer, returns composed; root cross-check in tests
-- [ ] 3D held gauge (tilt parity `n·(R n)`, in place of `heldGauge`'s fence on any face off the table)
-- [ ] `flapMaterial` through in-plane isometries; carried faces
-- [ ] Mirrored ops: `on` face-aware; letter kept; only the predicted way for ops with `on`; gained `on` and letter; the on-axis end angle; the `up` retry; roots through plane frames; the view-axis rule; refusals before folding
-- [ ] Own-mirror steps left out; `repeat_nothing`
-- [ ] Execution: `repeat_placed` gone; the composed re-base reported
+- [x] Reader chosen per range from the summaries; states cached per handle within a preparation
+- [x] 3D symmetry test and its classification (R5's same, behind and tilted, in place of `mirrorSide`'s `repeat_placed` fence on a frame off the table); the worker offers axes on 3D states
+- [x] Sides on ranges touching 3D (in place of `seenOrder`'s fence); the shadow count on flat ranges
+  - A side reads reversed where the paper under the mirror lies the other way up from where the frame that placed the moved paper takes it, each part of a moved face read in its own frame (`orderKept`, `verifyMirrored`): a kite flap repeated over the other one, folded first.
+  - The shadow count, every flat range of the fixtures and the external corpus prepared again through the poses (the harness's `extra.shadow`): of 114,979, 105,389 answer the same, 5,089 give the same answer with another recipe (another witness point inside the same flap), 4,501 another answer. Of those, 86 are ready on both with another `matched` (the poses' letter rule predicts the other way first; the three looked at hold the same recipe), 3 refused by today's formula are ready through the poses (one file: the paper the mirror folds faces the other way from the source's while the range reads as the same side, and both readers need the turned letter at its first step), and the rest are refusals at another check or step, `repeat_creases` against `repeat_order` most often. One reader for everything stays Later.
+  - Since view operations on poses read the whole model's frame (below): 102,222 the same, 5,516 the same answer with another recipe, 7,241 another answer. The scene reader still reads a turn over or a rotation at the face it lists first, which is today's flat answer, so the two part wherever that face's paper moved; see the harness item.
+- [x] Crease values with units; the on-axis rule with real angles
+- [x] Re-bases undone: the source's from `RepeatSourceStep.rebase`, the mirror's from its answer, returns composed; root cross-check in tests (T6, T10)
+- [x] 3D held gauge (tilt parity `n·(R n)`, in place of `heldGauge`'s fence on any face off the table)
+  - The held face is the engine's root, wherever #723's Hold still put it (T14).
+- [x] `flapMaterial` through in-plane isometries; carried faces
+- [x] Mirrored ops: `on` face-aware; letter kept; only the predicted way for ops with `on`; gained `on` and letter; the on-axis end angle; the `up` retry; roots through plane frames; the view-axis rule; refusals before folding
+  - The `up` retry is D5's rule read where the fold lands: folded with its front up, the side of the face at `on` that the parent's card camera sees there (`RepeatRequest.eye`, carried by the Repeat's re-bases) is sent, and the fold made again where that is the back. The engine reads `up` on that face after landing, so no hinge rule (`foldUpSide`) is needed. The tool sends the eye from the scene the canvas holds (`foldDefaultEye`); with none (a flat parent, or a checkout before it), the eye looks straight down the parent's view. T10's 90° Repeat sends `back`, which keeps the card camera above the table after the re-base; read before folding, from straight above, it sent `front` and the camera ended below it.
+  - Turn over and Rotate on poses read no face alone: the range's mirror carried to the two states by the re-bases, where some face's paper confirms it; else the one frame every face reads (after a fold that lays the model flat off the table, the re-bases carry no paper's frame); else `repeat_view_axis`. Read at the face a reader lists first, the answer changed with the face order.
+  - One reading of a side, `seenSide` (edge on reads the front), for a letter read as the viewer saw it and for `up`; one segment test, `segmentHolds`, for crease values and the crease a fold runs along.
+  - Roots through plane frames have no 3D case of their own: no case folds an axiom on a 3D range.
+  - The on-axis end angle names a reference face where its source named none: the face beside the crease that turns. Without it the engine took the op as bad input and the preparation threw; the harness's shadow run met it on 97 flat ranges of the external corpus.
+- [x] Own-mirror steps left out; `repeat_nothing`
+  - Compared to within the tolerance, a seed by its count of flaps: the mirror picks its own point inside each.
+- [x] Execution: `repeat_placed` gone; the composed re-base reported
 - [ ] Rail, Fold menu, range and window gates lifted; `context.placed` and `foldPathPlaced` deleted once unused
 - [ ] Words: four keys removed, the `placed_parent` reason added, 8 locales, `i18n:check`
-- [ ] T1–T13 and X1–X6
-- [ ] Harness: flat rows identical, ready 3D recipes replay; replay check unchanged
+- [x] T1–T14 and X1–X6 (`fold/repeat/repeat3d.wasm.test.ts`)
+  - The deep-stack synthetic (opt-in, `REPEAT_3D_TIMING=1`): a grid folded in half, its end raised, 128 faces ready in 77 ms and 256 faces in 126 ms.
+- [x] Harness: flat rows identical, ready 3D recipes replay; replay check unchanged
+  - The harness now also compares every step's replay (status, fingerprint, a broken step's code), so one run answers Validation 2 too, and checks the after run's own answers (`extra`, left out of the comparison).
+  - Against main d4c8970df, the fixtures and the external corpus: 121,683 rows on main, 121,689 on the branch (base 11 min; after 19 min, with the shadow). Every flat Repeat (114,979), relation (3,202) and replay (3,486) row identical. The 22 Repeats touching 3D, all in `fold-examples/raise-flap-3d.osf` (16 were `repeat_placed`; the other 6 start on a 3D state, where main's worker offered no axis): 4 ready, 4 `nothing_stays`, 4 `not_in_plane`, 4 `free_line_too_short`, 2 `fold_sweeps_through_paper`, 2 `folds_past_flat`, 2 `invalid_turn`. The 4 ready ones, folded as one step, land their last `expect`. The external corpus holds no 3D state.
+  - The owner's 3D files, read in place: four of five give 956 rows on main and 957 on the branch, every flat row and replay identical. 73 Repeats touch 3D (72 were `repeat_placed`; main offered no axis for the other): 1 ready, which lands as one step; 30 `not_in_plane` (precreases across standing walls), 21 `repeat_unsupported`, 7 `fold_paper_held`, 3 `repeat_view_axis`, 3 `repeat_material`, 3 `invalid_turn`, 2 `segment_not_on_a_face`, 2 `repeat_creases`, 1 `no_root`. On the fifth, over 512 faces, the axis query refuses as too long (`repeat_limit`) on both checkouts, so the file is one identical error row.
+  - After the review fixes (the whole model's frame for view operations, `up` read where the fold lands), the branch's side again over the same inputs, against the same main rows. Every flat Repeat, relation and replay row still identical, in both runs. Of the 22 Repeats touching 3D in the fixtures, one changed: the on-axis Repeat of `raise-flap-3d.osf`'s 90° raise now sends `up: back`, so it ends on another state than it did with `front` (the model laid down the other way up), and folded as one step it lands its last `expect`; the other 21 are unchanged. Of the owner's 73, the 3 `repeat_view_axis` (a Rotate at the range's start, read at a raised face) now mirror the Rotate and stop at the next step's precrease (`not_in_plane`); the rest, and the large file's error row, are unchanged.
+  - The shadow count moved (above): 3,620 flat ranges of the external corpus, none of the fixtures, answer otherwise through the poses. 34 are ready through both readers, with another recipe. 1,693 are refused (`repeat_view_axis`) at a view operation the first face read as keeping its axis, and 847 mirror one the first face refused. Probed: a turn over across a 60° axis of a hexagon, whose frame 30 of its 36 faces confirm, turns the line of sight 30° off (refused, where the first face read another frame); a turn over before the range ends rotated by 45° (refused); a range whose folds moved every face's mirror, which no face confirms and whose faces read two frames (refused). The other way: a squash and a Turn over about the vertical, across a vertical axis, mirrors as a Turn over about the vertical through the poses and about the horizontal through the scene, whose first face is paper the squash turned. The scene reader's view operations are left as they are: flat rows stay identical.
 - [ ] Browser: T1 and T2 through the window's axis list
 
 ### Wave 3

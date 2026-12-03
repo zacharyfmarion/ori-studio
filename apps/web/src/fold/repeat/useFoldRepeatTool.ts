@@ -10,6 +10,8 @@ import { canonicalJson } from '../document/foldDigest';
 import type { FoldModelLine, FoldRepeatOp } from '../document/foldSequenceDocument';
 import { foldSearchTicket, type FoldSearchTicket } from '../engine/foldSearch';
 import { foldStepInputKey } from '../session/foldSessionEngine';
+import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
+import { foldDefaultEye } from '../sequence/foldSeenSides';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { useFoldSessionState } from '../session/useFoldSession';
 import { useFoldPath } from '../sequence/useFoldPath';
@@ -346,7 +348,15 @@ export function useFoldRepeatTool(
       const before = entries[at - 1]?.session.state;
       const after = entry.session.state;
       if (!entry.id || !entry.node?.op || !after || !before || before.generation !== generation || after.generation !== generation) return null;
-      steps.push({ id: entry.id, op: entry.node.op, choices: entry.node.choices, before: before.id, after: after.id });
+      steps.push({
+        id: entry.id,
+        op: entry.node.op,
+        choices: entry.node.choices,
+        before: before.id,
+        after: after.id,
+        // A step that laid the model flat off the table moved its frame: the preparation undoes it (R11).
+        ...(entry.session.rebase ? { rebase: entry.session.rebase } : {}),
+      });
     }
     return steps;
   };
@@ -360,6 +370,10 @@ export function useFoldRepeatTool(
     const steps = sourceSteps();
     const revision = range?.last.session.path;
     if (!steps || !range || !parent?.state || !parent.path || !cursorId || !revision) return null;
+    // The parent's card camera, which a mirrored fold that lays the model flat reads its `up` by (R8): from the
+    // scene the canvas asked for. A flat parent has none to send; the worker looks straight down its view.
+    const shown = session.peek(parent.state, FOLD_SCENE_QUERY);
+    const eye = shown ? foldDefaultEye(shown.value) : null;
     const request: RepeatRequest = {
       parent: parent.state.id,
       // The source is the range, first through last; its revision, the last step's path, says when it changed.
@@ -368,6 +382,7 @@ export function useFoldRepeatTool(
       axis: line,
       selections: accepted,
       baseline: range.baseline.id,
+      ...(eye ? { eye } : {}),
     };
     const state = parent.state;
     const ask = (ticket: FoldSearchTicket) =>

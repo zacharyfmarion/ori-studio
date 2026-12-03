@@ -5,7 +5,7 @@ import { flatSceneOf } from '../engine/foldEngineWire';
 import { available, engine, landed, raised, SQUARE, STANDING_POINT, TABLE_POINT } from '../canvas/placed/foldPlacedPicks.fixtures';
 import { foldStepSentence } from '../stepSentence';
 import { operationBadge } from '../stepWords';
-import { flatSeenSide, foldPlacedSides, placedSeenSide } from './foldSeenSides';
+import { flatSeenSide, foldDefaultEye, foldPlacedSides, placedSeenSide } from './foldSeenSides';
 import { foldSentenceStepOf } from './foldSentenceStep';
 import { foldStateFrame } from './foldStateFrame';
 
@@ -21,6 +21,17 @@ describe.skipIf(!available)('the side of the paper a step’s picture shows (pla
     expect(placedSeenSide(sides, STANDING_POINT)).toBe('front');
     // Off the paper, nothing.
     expect(placedSeenSide(sides, [2, 2])).toBeNull();
+  });
+
+  it('gives where a 3D state’s default view looks from in the model frame, seeing what its sides say; a flat state, nothing', async () => {
+    const { scene } = await raised();
+    const eye = foldDefaultEye(scene)!;
+    expect(Math.hypot(...eye)).toBeCloseTo(1, 12);
+    // Above the table, and on the −x side of the standing half, whose front faces −x: both fronts in view.
+    expect(eye[2]).toBeGreaterThan(0);
+    expect(eye[0]).toBeLessThan(0);
+    const e = await engine();
+    expect(foldDefaultEye(e.calls.scene(landed(e.calls.sheet(SQUARE)).state))).toBeNull();
   });
 
   it('says a Valley raised from a turned-over sheet as the Valley the folder saw, though it is stored as a Mountain from the front', async () => {

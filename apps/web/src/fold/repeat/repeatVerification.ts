@@ -3,6 +3,7 @@
  * order: over states as Repeat reads them (`repeatState.ts`), or flat scenes,
  * read so.
  */
+import { FOLD_MAGNITUDE_FULL } from '../../lib/foldAngle';
 import type { Point } from '../../lib/geometry';
 import { applyIsometry, invertIsometry, polygonArea, polygonCentroid, toPair } from '../canvas/foldCanvasGeometry';
 import type { FoldModelLine } from '../document/foldSequenceDocument';
@@ -11,13 +12,15 @@ import {
   faceHolding,
   frameBetween,
   mappedPoint,
+  orderKept,
   overlap,
   reflection,
   REPEAT_TOL,
   RepeatFailure,
   samePlaces,
   samePose,
-  seenOrder,
+  segmentHolds,
+  segmentParameter,
   sideSign,
   turnsOver,
   verifiedSymmetry,
@@ -25,8 +28,8 @@ import {
   type RepeatSide,
   type RepeatSymmetry,
 } from './repeatGeometry';
-import { composePose, embedPose, invertPose, liftSheetMap, poseOnTable, turnsTableOver, type RepeatPose } from './repeatPose';
-import { creasesOf, repeatStateOf, type RepeatCrease, type RepeatState, type RepeatStateOrScene } from './repeatState';
+import { composePose, dot, frontOf, invertPose, liftSheetMap, paperTilt, type RepeatPose } from './repeatPose';
+import { creasesOf, movedState, repeatStateOf, type RepeatCrease, type RepeatState, type RepeatStateOrScene } from './repeatState';
 
 const AREA = 1e-12;
 
@@ -60,8 +63,9 @@ export function changedFaces(before: RepeatStateOrScene, after: RepeatStateOrSce
  * - **Pose**: the paper the source moved lands where its mirror says, and no
  *   other paper moves.
  * - **Layer order**: every pair the source's moved paper takes part in is
- *   ordered among the mirrored faces as the source's, kept on the same side
- *   and reversed behind (`side`), as the viewer sees each state.
+ *   ordered among the mirrored faces as the source's: on flat states as the
+ *   viewer sees each, kept on the same side and reversed behind (`side`);
+ *   on states read with sides, each pair keeping its side (`orderKept`).
  * - **Creases**: the step's new creases are the source's reflected through
  *   the axis, each with the same assignment on the paper, and it changes no
  *   other crease.
@@ -125,9 +129,10 @@ const MISPLACED = new Set(['repeat_material', 'repeat_extra_material']);
 /**
  * Two steps measured against paper each moved alike, put back where it lay
  * before its step (`heldGauge`): `after` and `ta` so placed, and how the
- * target's pairs of layers read against the source's — reversed where both
- * turned that paper over: the target then folds paper the source left seen
- * from its back. Of the two states, only where each face lies is read.
+ * target's pairs of layers read against the source's as the viewer sees
+ * them — reversed where both turned that paper over: the target then folds
+ * paper the source left seen from its back. Sides need no such sign. Of the
+ * two states, only where each face lies is read.
  */
 interface HeldGauge {
   after: RepeatState;
@@ -151,6 +156,8 @@ function verifyMirrored(
   const back = invertIsometry(map);
   const lifted = liftSheetMap(back);
   const changed = new Set(changedFaces(before, moved));
+  // The frame that placed each part of a moved face's mirror, by the face and the target face the part lies in.
+  const frames = new Map<string, RepeatPose>();
   for (const i of changed) {
     const ring = after.faces[i]!.ring;
     for (const old of before.faces) {
@@ -161,11 +168,13 @@ function verifyMirrored(
         const targetPart = overlap(mapped, target.ring);
         if (polygonArea(targetPart) < AREA) continue;
         const at = mappedPoint(back, toPair(polygonCentroid(targetPart)));
-        const expected = composePose(frameBetween(before, tb, map, at), composePose(moved.faces[i]!.pose, lifted));
+        const frame = frameBetween(before, tb, map, at);
+        const expected = composePose(frame, composePose(moved.faces[i]!.pose, lifted));
         for (let j = 0; j < ta.faces.length; j++) {
           const part = overlap(targetPart, ta.faces[j]!.ring);
-          if (polygonArea(part) > AREA && !samePlaces(expected, landed.faces[j]!.pose, part))
-            throw new RepeatFailure('repeat_material');
+          if (polygonArea(part) <= AREA) continue;
+          if (!samePlaces(expected, landed.faces[j]!.pose, part)) throw new RepeatFailure('repeat_material');
+          frames.set(`${i}:${j}`, frame);
         }
       }
     }
@@ -178,22 +187,19 @@ function verifyMirrored(
     }
   }
   // Compare ordered material patches, not face numbers or silhouette.
-  const pairs = seenOrder(ta);
   const owners = after.faces.map((face) => {
     const polygon = face.ring.map((p) => applyIsometry(map, p));
     return ta.faces.flatMap((other, j) => (polygonArea(overlap(polygon, other.ring)) > AREA ? [j] : []));
   });
-  const flip = (after.view.flipped === ta.view.flipped ? 1 : -1) * sideSign(side) * (gauge?.order ?? 1);
-  for (const [key, sign] of seenOrder(after)) {
-    const [a, b] = key.split(':').map(Number) as [number, number];
-    if (!changed.has(a) && !changed.has(b)) continue;
-    for (const x of owners[a]!)
-      for (const y of owners[b]!) {
-        const actual = pairs.get(`${Math.min(x, y)}:${Math.max(x, y)}`);
-        if (actual !== undefined && actual !== sign * flip * (x < y ? 1 : -1))
-          throw new RepeatFailure('repeat_order');
-      }
-  }
+  // As the viewer sees each state, its view, the side and the gauge turn it; sides read no sign (`orderKept`).
+  const flip = ((after.view.flipped === ta.view.flipped ? 1 : -1) * sideSign(side) * (gauge?.order ?? 1)) as 1 | -1;
+  // Sides: paper `y` under `b`'s mirror lying the other way up from where the frame that placed `a`'s mirror in `x`
+  // takes `b`'s front. Where only `b` moved, `y` lies where its own frame takes it, the way it faces.
+  const turned = (a: number, b: number, x: number, y: number): boolean => {
+    const frame = frames.get(`${a}:${x}`);
+    return frame !== undefined && dot(frontOf(landed.faces[y]!.pose), frontOf(composePose(frame, moved.faces[b]!.pose))) < 0;
+  };
+  if (!orderKept(after, ta, owners, flip, (a, b) => changed.has(a) || changed.has(b), turned)) throw new RepeatFailure('repeat_order');
   verifyCreases(before, after, tb, ta, map, creases);
 }
 
@@ -210,78 +216,65 @@ function verifyMirrored(
  * turn-overs; null when none qualifies, or the source's moved paper lies
  * clear of its own mirror.
  *
- * It is flat paper's gauge. What turns the paper over is read as what turns
- * the table over (`turnsTableOver`), which holds only while every face lies
- * on the table. A wall standing off it, turned over about a vertical line,
- * turns the paper over but not the table. Its motion keeps the table too,
- * so a test of the motions alone would let it through. The test is of the
- * faces instead: when any face of the four states is off the table, the
- * gauge refuses as `repeat_placed`.
+ * What turns the paper over is read on the paper: the tilt `n·(R n)` of the
+ * moved paper's front `n` under its motion `R` (`paperTilt`), 1 kept facing
+ * its way, −1 turned over, between for paper stood up. Not what turns the
+ * table over: a wall standing on the table, turned over about a vertical
+ * line, turns its paper over and keeps the table. On flat paper the tilt is
+ * exactly ±1, its sign whether the motion turns the table over, so the
+ * gauge reads flat paper as it always has
+ * (`implementation-plans/fold-3d-repeat.md`, §2, the held gauge).
  */
 function heldGauge(before: RepeatState, after: RepeatState, tb: RepeatState, ta: RepeatState, map: FoldIsometry): HeldGauge | null {
-  if (![before, after, tb, ta].every(liesFlat)) throw new RepeatFailure('repeat_placed');
   const changed = changedFaces(before, after);
   if (onOneSide(after, changed, map) || !overliesItsMirror(after, changed, map)) return null;
-  for (const { motion, paper } of motions(before, after, changed)) {
-    const held = regauged(after, invertPose(motion));
+  for (const { motion, paper, tilt } of motions(before, after, changed)) {
+    const held = movedState(after, invertPose(motion));
     const moving = changedFaces(before, held);
     // All the moved paper held still leaves nothing to measure: any rigid motion would pass.
     if (!moving.length || !onOneSide(held, moving, map)) continue;
     const back = putBack(tb, ta, paper.map((p) => applyIsometry(map, p)));
-    // A mirror turns that paper over as the source did; one that holds it
-    // still instead is the same shape turned over, and no mirror of the step.
-    if (!back || turnsTableOver(back) !== turnsTableOver(motion)) return null;
-    return { after: held, ta: regauged(ta, back), order: turnsTableOver(back) ? -1 : 1 };
+    // A mirror turns that paper over as the source did, stands it up as far;
+    // one that holds it still instead is the same shape turned over, and no
+    // mirror of the step.
+    if (!back || Math.abs(back.tilt - tilt) > REPEAT_TOL) return null;
+    return { after: held, ta: movedState(ta, back.motion), order: back.tilt < 0 ? -1 : 1 };
   }
   return null;
 }
 
-/** Whether every face of a state lies on the table (`poseOnTable`): flat paper. */
-function liesFlat(state: RepeatState): boolean {
-  return state.faces.every((face) => poseOnTable(face.pose) !== null);
-}
-
-/** The distinct motions of the paper a step moved, each with a piece it moved so: turns and slides first. */
+/**
+ * The distinct motions of the paper a step moved, each with a piece it moved
+ * so and how far it tilted that piece (`paperTilt`): turns and slides first,
+ * the paper still facing its way or stood up, then turn-overs.
+ */
 function motions(before: RepeatState, after: RepeatState, changed: readonly number[]) {
-  const found: { motion: RepeatPose; paper: Point[] }[] = [];
+  const found: { motion: RepeatPose; paper: Point[]; tilt: number }[] = [];
   for (const i of changed) {
     const face = after.faces[i]!;
     for (const old of before.faces) {
       const paper = overlap(face.ring, old.ring);
       if (polygonArea(paper) < AREA || samePlaces(face.pose, old.pose, paper)) continue;
       const motion = composePose(face.pose, invertPose(old.pose));
-      if (!found.some((each) => samePose(each.motion, motion))) found.push({ motion, paper });
+      if (!found.some((each) => samePose(each.motion, motion))) found.push({ motion, paper, tilt: paperTilt(motion, frontOf(old.pose)) });
     }
   }
-  return [
-    ...found.filter((each) => !turnsTableOver(each.motion)),
-    ...found.filter((each) => turnsTableOver(each.motion)),
-  ];
+  return [...found.filter((each) => each.tilt >= 0), ...found.filter((each) => each.tilt < 0)];
 }
 
 /**
- * `state` with every face moved by `g` in the model frame: the same state,
- * other paper held still. A flat scene holds each face's map into the view
- * and reads its model map back through the view (`modelMap`), so each pose
- * is moved there and back as the scene's would be: the plane's numbers, to
- * the bit. Only the poses move; a gauge reads nothing else (`HeldGauge`).
+ * The motion putting `ta`'s paper over the sheet polygon `paper` back where
+ * `tb` had it, read through one face of each, and how far it tilts that
+ * paper (`paperTilt`).
  */
-function regauged(state: RepeatState, g: RepeatPose): RepeatState {
-  const view = embedPose(state.viewTransform);
-  const unview = invertPose(view);
-  return {
-    ...state,
-    faces: state.faces.map((face) => ({ ...face, pose: composePose(unview, composePose(view, composePose(g, face.pose))) })),
-  };
-}
-
-/** The motion putting `ta`'s paper over the sheet polygon `paper` back where `tb` had it, read through one face of each. */
-function putBack(tb: RepeatState, ta: RepeatState, paper: readonly Point[]): RepeatPose | null {
+function putBack(tb: RepeatState, ta: RepeatState, paper: readonly Point[]): { motion: RepeatPose; tilt: number } | null {
   for (const face of ta.faces) {
     const part = overlap(paper, face.ring);
     if (polygonArea(part) < AREA) continue;
     const held = tb.faces.find((other) => polygonArea(overlap(part, other.ring)) > AREA);
-    if (held) return composePose(held.pose, invertPose(face.pose));
+    if (!held) continue;
+    const motion = composePose(held.pose, invertPose(face.pose));
+    return { motion, tilt: paperTilt(motion, frontOf(face.pose)) };
   }
   return null;
 }
@@ -315,37 +308,23 @@ export interface CreaseSegment {
   b: Point;
   value: string;
 }
-function parameter(s: CreaseSegment, p: Point): number | null {
-  const x = s.b.x - s.a.x,
-    y = s.b.y - s.a.y,
-    length = Math.hypot(x, y);
-  if (length < 1e-10 || Math.abs(x * (p.y - s.a.y) - y * (p.x - s.a.x)) > 1e-7 * length) return null;
-  return ((p.x - s.a.x) * x + (p.y - s.a.y) * y) / (length * length);
-}
 function valueAt(all: readonly CreaseSegment[], p: Point): string {
-  return [
-    ...new Set(
-      all
-        .filter((s) => {
-          const t = parameter(s, p);
-          return t !== null && t > -1e-7 && t < 1 + 1e-7;
-        })
-        .map((s) => s.value),
-    ),
-  ]
-    .sort()
-    .join('|');
+  return [...new Set(all.filter((s) => segmentHolds(s, p)).map((s) => s.value))].sort().join('|');
 }
 /**
  * A crease's fold angle on the paper, front-relative, from its value at a
- * point (`valueAt`): +180 folded valley, −180 folded mountain, 0 flat or no
- * crease; null for anything else (an edge, or several creases at once).
+ * point (`valueAt`), in the engine's unit of 1e-7° so it compares exactly:
+ * folded flat as a valley `FOLD_MAGNITUDE_FULL`, as a mountain its negative,
+ * 0 flat or no crease, and a crease standing open its own signed angle
+ * (`kind:letter@units`, `creaseValue`); null for anything else (an edge, or
+ * several creases at once).
  */
-function foldAngle(value: string): number | null {
+function foldUnits(value: string): number | null {
   if (value === '' || value === 'flat:valley' || value === 'flat:mountain') return 0;
-  if (value === 'fold:valley') return 180;
-  if (value === 'fold:mountain') return -180;
-  return null;
+  if (value === 'fold:valley') return FOLD_MAGNITUDE_FULL;
+  if (value === 'fold:mountain') return -FOLD_MAGNITUDE_FULL;
+  const open = /^fold:(?:valley|mountain)@(-?\d+)$/.exec(value);
+  return open ? Number(open[1]) : null;
 }
 
 function verifyCreases(
@@ -358,7 +337,7 @@ function verifyCreases(
 ) {
   // What a crease the step changes held before it, alike on both sides: the same value, or with `angles` as far folded.
   const heldAlike = (was: string, old: string) =>
-    was === old || (creases === 'angles' && foldAngle(was) !== null && foldAngle(was) === foldAngle(old));
+    was === old || (creases === 'angles' && foldUnits(was) !== null && foldUnits(was) === foldUnits(old));
   const mapped = (state: RepeatState) =>
     state.creases.map((s) => ({ ...s, a: applyIsometry(map, s.a), b: applyIsometry(map, s.b) }));
   const sb = mapped(before),
@@ -373,7 +352,7 @@ function verifyCreases(
   for (const [setIndex, set] of [sb, sa, b, a].entries())
     for (const segment of set) {
       let group = groups.find(
-        (g) => parameter(g.basis, segment.a) !== null && parameter(g.basis, segment.b) !== null,
+        (g) => segmentParameter(g.basis, segment.a) !== null && segmentParameter(g.basis, segment.b) !== null,
       );
       if (!group) {
         group = { basis: segment, sets: [[], [], [], []] };
@@ -386,18 +365,20 @@ function verifyCreases(
   // step the paper on the other, so where the source changed it, the
   // repeated step changes it again — a squash beside the axis lays it flat,
   // its mirror folds it the other way. What carries over is the change of
-  // its fold angle (`foldAngle`): the repeated step must turn it as far, and
+  // its fold angle (`foldUnits`): the repeated step must turn it as far, and
   // the same way, as the source did (a valley folded flat, then folded on to
-  // a mountain). A fold the source made along the axis cannot be turned as
-  // far again, so its mirror — its own paper folded back over — is refused;
-  // a precrease the source made along it is its own mirror, left as it is.
+  // a mountain; a half raised 60° about the axis, then the other half, the
+  // crease going from 60° to 120°). A fold the source made flat along the
+  // axis cannot be turned as far again, so its mirror — its own paper folded
+  // back over — is refused; a precrease the source made along it is its own
+  // mirror, left as it is.
   const onAxis = (p: Point) => {
     const q = applyIsometry(map, p);
     return Math.hypot(q.x - p.x, q.y - p.y) < 1e-7;
   };
   for (const { basis, sets } of groups) {
     const ts = sets
-      .flatMap((set) => set.flatMap((s) => [parameter(basis, s.a)!, parameter(basis, s.b)!]))
+      .flatMap((set) => set.flatMap((s) => [segmentParameter(basis, s.a)!, segmentParameter(basis, s.b)!]))
       .sort((x, y) => x - y);
     for (let i = 1; i < ts.length; i++) {
       if (ts[i]! - ts[i - 1]! < 1e-7) continue;
@@ -405,7 +386,7 @@ function verifyCreases(
       const p = { x: basis.a.x + t * (basis.b.x - basis.a.x), y: basis.a.y + t * (basis.b.y - basis.a.y) };
       const [old, next, was, now] = sets.map((set) => valueAt(set, p)) as [string, string, string, string];
       if (old !== next && onAxis(p)) {
-        const turned = [old, next, was, now].map(foldAngle);
+        const turned = [old, next, was, now].map(foldUnits);
         if (turned.some((angle) => angle === null)) throw new RepeatFailure('repeat_creases');
         const [o, n, w, a] = turned as [number, number, number, number];
         // Not turned, only made or relettered flat: its own mirror, left as it is.
@@ -468,10 +449,7 @@ function axesBetween(a: CreaseSegment, b: CreaseSegment): FoldModelLine[] {
 function liesAlong(from: readonly CreaseSegment[], onto: readonly CreaseSegment[], map: FoldIsometry): boolean {
   return from.every((segment) => {
     const middle = applyIsometry(map, { x: (segment.a.x + segment.b.x) / 2, y: (segment.a.y + segment.b.y) / 2 });
-    return onto.some((target) => {
-      const t = parameter(target, middle);
-      return t !== null && t > -1e-7 && t < 1 + 1e-7;
-    });
+    return onto.some((target) => segmentHolds(target, middle));
   });
 }
 
@@ -486,10 +464,10 @@ function joined(pieces: readonly CreaseSegment[]): CreaseSegment[] {
     const along = [basis];
     for (let k = left.length - 1; k >= 0; k -= 1) {
       const piece = left[k]!;
-      if (parameter(basis, piece.a) !== null && parameter(basis, piece.b) !== null) along.push(...left.splice(k, 1));
+      if (segmentParameter(basis, piece.a) !== null && segmentParameter(basis, piece.b) !== null) along.push(...left.splice(k, 1));
     }
     const spans = along
-      .map((piece) => [parameter(basis, piece.a)!, parameter(basis, piece.b)!].sort((x, y) => x - y) as [number, number])
+      .map((piece) => [segmentParameter(basis, piece.a)!, segmentParameter(basis, piece.b)!].sort((x, y) => x - y) as [number, number])
       .sort((x, y) => x[0] - y[0]);
     const at = (t: number): Point => ({ x: basis.a.x + t * (basis.b.x - basis.a.x), y: basis.a.y + t * (basis.b.y - basis.a.y) });
     let [start, end] = spans[0]!;
