@@ -15,7 +15,7 @@
 // TypeScript change from an engine change. Writes
 // artifacts/perf/<label>/node/<model>/<state>.client[.on-<from>].json.
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CAMERA_ORBITS, fmt, load, machine, options, perfDir, timed } from './lib.mjs';
@@ -389,9 +389,11 @@ function benchState(state) {
       const l = app.spatialDrawLayout(b.mesh.spatial, b.mesh.topology.faceIndices);
       const s = app.spatialDrawSchedule(l.order.ranges.length, l.order.planes);
       const p = app.prepareSpatialDrawPlan(l.order, s);
-      return app.prepareSpatialInkPlan(l.order, p, b.mesh.topology.edgeIndices, s);
+      const i = app.prepareSpatialInkPlan(l.order, p, b.mesh.topology.edgeIndices, s);
+      // The worker makes the mask copy at every load too, on a build with one.
+      return app.spatialMaskCopy ? app.spatialMaskCopy(l.faceIndices, p, i) : i;
     });
-    log('slider frame, simulator worker (the four plans for the new mesh)', workerFrame);
+    log(`slider frame, simulator worker (the four plans${app.spatialMaskCopy ? ' and the mask copy' : ''} for the new mesh)`, workerFrame);
     out.sections.slider = { dragged, reposeMs: strip(repose), mainThreadFrameMs: strip(mainFrame), workerPlansMs: strip(workerFrame) };
   } else {
     console.log('  skipped: no 3D fold report, or not an angled valley or mountain fold');
@@ -453,6 +455,8 @@ function benchState(state) {
   };
   out.loadEnd = load();
   const file = join(outDir, `${state}.client${from === label ? '' : `.on-${from}`}.json`);
+  // A build run on another label's scenes has no folder of its own yet.
+  mkdirSync(outDir, { recursive: true });
   writeFileSync(file, JSON.stringify(out, null, 1) + '\n');
   console.log(`load ${out.loadStart.join(' ')} -> ${out.loadEnd.join(' ')}; wrote ${file}`);
 }
