@@ -1624,7 +1624,7 @@ thick-layer oracle tests it). FOLD frames never claim `nonSelfIntersecting`.
   2026-11-27: "Repeat later"): its symmetry test and its check of each
   mirrored result in 3D placements and per-plane orders. Mirroring a 3D op is
   already simple (see Document and compatibility). The everyday case is
-  "raise the other wing to 90°".
+  "raise the other wing to 90°". Planned and built in `fold-3d-repeat.md`.
 - Pushing paper that stands on the fold line along with the fold ("close the
   book" with pages standing): a motion of several groups.
 - Tucking paper between the layers of another plane, with an order choice.

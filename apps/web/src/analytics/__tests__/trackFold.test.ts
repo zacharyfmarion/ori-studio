@@ -42,6 +42,13 @@ describe('trackFoldRefused', () => {
     trackFoldRefused('repeat_axis', 'repeat');
     expect(runtime.track).toHaveBeenCalledWith('fold refused', { code: 'repeat_axis', op_kind: 'repeat' });
   });
+
+  it('says the paper a Repeat’s refusal would have folded, as its step added says it', () => {
+    trackFoldRefused('repeat_material', 'repeat', '3d');
+    expect(runtime.track).toHaveBeenLastCalledWith('fold refused', { code: 'repeat_material', op_kind: 'repeat', repeat_paper: '3d' });
+    trackFoldRefused('fold_sweeps_through_paper', 'repeat', 'flat');
+    expect(runtime.track).toHaveBeenLastCalledWith('fold refused', { code: 'fold_sweeps_through_paper', op_kind: 'repeat', repeat_paper: 'flat' });
+  });
 });
 
 it('spells a cancelled order review as every other event does', () => {

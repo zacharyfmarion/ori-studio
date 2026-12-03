@@ -408,8 +408,7 @@ export interface FoldWindowButton {
 export interface FoldStepChoice {
   label: string;
   value: string | null;
-  /** `disabled` with its `description`, why: a step Repeat's range cannot take (`fold/repeat`). */
-  options: readonly { id: string; label: string; disabled?: boolean; description?: string }[];
+  options: readonly { id: string; label: string }[];
   disabled: boolean;
   set: (id: string) => void;
 }

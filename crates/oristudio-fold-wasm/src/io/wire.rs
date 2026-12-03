@@ -492,7 +492,7 @@ pub struct Landed {
     /// brought to the table (plan D5), as `Applied` carries it. Absent for
     /// every other import.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub rebase: Option<crate::spatial::RigidMotion>,
+    pub rebase: Option<oristudio_fold::spatial::Pose>,
 }
 
 /// A FOLD file.

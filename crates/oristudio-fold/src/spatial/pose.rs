@@ -60,8 +60,11 @@ pub(crate) fn lift(p: Point) -> Vec3 {
     [p[0], p[1], 0.0]
 }
 
-/// A rigid motion `x ↦ r x + t` of the model frame.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// A rigid motion `x ↦ r x + t` of the model frame. It serializes as
+/// `{ r, t }`, its rotation row by row, and the bridge sends it as it is
+/// wherever one crosses the wire: a step's re-base and a state's face poses
+/// alike (`FoldRigidMotion` in TS).
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct Pose {
     /// The rotation, row by row.
     pub r: [[f64; 3]; 3],

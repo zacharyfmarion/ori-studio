@@ -183,6 +183,90 @@ pub(crate) fn build(
     frame: PlaneFrame,
     anchor: Option<(usize, Isometry)>,
 ) -> Result<PlaneView, SpatialRefusal> {
+    let (isometries, visit) = walk(parts, topology, poses, plane, members, frame, anchor)?;
+
+    let mut firsts: BTreeMap<VertexId, Point> = BTreeMap::new();
+    let mut worst: Option<(f64, VertexId, usize)> = None;
+    for &m in &visit {
+        let t = isometries[m];
+        let f = members[m];
+        for &v in &parts.faces[f].ring {
+            let p = t.apply(parts.vertices[v.index()]);
+            match firsts.get(&v) {
+                None => {
+                    firsts.insert(v, p);
+                }
+                Some(q) => {
+                    let d = (p[0] - q[0]).hypot(p[1] - q[1]);
+                    if worst.is_none_or(|(w, _, _)| d > w) {
+                        worst = Some((d, v, f));
+                    }
+                }
+            }
+        }
+    }
+    let residual = worst.map_or(0.0, |(w, _, _)| w);
+    if let Some((w, vertex, f)) = worst
+        && (w > TOL || w.is_nan())
+    {
+        return Err(SpatialRefusal::Plane {
+            plane,
+            refusal: FoldRefusal::Residual {
+                vertex,
+                face: parts.faces[f].id,
+                residual: w,
+            },
+        });
+    }
+
+    let mut images: Vec<Vec<Point>> = Vec::with_capacity(members.len());
+    for (m, &f) in members.iter().enumerate() {
+        let t = isometries[m];
+        // Checked against Edit's placement, point by point.
+        for v in &parts.faces[f].ring {
+            let s = parts.vertices[v.index()];
+            let d = distance(frame.to_3d(t.apply(s)), poses[f].apply2(s));
+            if d > TOL || d.is_nan() {
+                return Err(SpatialRefusal::PlaneOffPlacement {
+                    plane,
+                    face: parts.faces[f].id,
+                    residual: d,
+                });
+            }
+        }
+        images.push(image(parts, f, &t));
+    }
+
+    let (view, edge_creases, problem) =
+        flat_problem(parts, topology, plane, members, &isometries, &images)?;
+    Ok(PlaneView {
+        frame,
+        members: members.to_vec(),
+        isometries,
+        images,
+        vertex_images: firsts.into_iter().collect(),
+        residual,
+        order: LayerOrder::new(),
+        view,
+        edge_creases,
+        problem: Arc::new(problem),
+    })
+}
+
+/// Fold's walk over plane `plane`'s `members` (see the module docs): per
+/// member, its isometry, sheet to plane coordinates in `frame`, and the
+/// members in the order the walk reached them. The walk starts from
+/// `anchor` when there is one, and each patch it has not reached from its
+/// first face, placed by `poses`.
+fn walk(
+    parts: &SpatialParts,
+    topology: &Topology,
+    poses: &[Pose],
+    plane: usize,
+    members: &[usize],
+    frame: PlaneFrame,
+    anchor: Option<(usize, Isometry)>,
+) -> Result<(Vec<Isometry>, Vec<usize>), SpatialRefusal> {
     let member = |f: usize| members.binary_search(&f).ok();
     let mut isometries: Vec<Option<Isometry>> = vec![None; members.len()];
     let mut visit = Vec::with_capacity(members.len());
@@ -243,81 +327,52 @@ pub(crate) fn build(
             })
         })
         .collect::<Result<_, _>>()?;
+    Ok((isometries, visit))
+}
 
-    let mut firsts: BTreeMap<VertexId, Point> = BTreeMap::new();
-    let mut worst: Option<(f64, VertexId, usize)> = None;
-    for &m in &visit {
-        let t = isometries[m];
-        let f = members[m];
-        for &v in &parts.faces[f].ring {
-            let p = t.apply(parts.vertices[v.index()]);
-            match firsts.get(&v) {
-                None => {
-                    firsts.insert(v, p);
-                }
-                Some(q) => {
-                    let d = (p[0] - q[0]).hypot(p[1] - q[1]);
-                    if worst.is_none_or(|(w, _, _)| d > w) {
-                        worst = Some((d, v, f));
-                    }
-                }
-            }
-        }
+/// Face `f`'s image through `t`, counter-clockwise: its ring, reversed
+/// where `t` shows its back.
+fn image(parts: &SpatialParts, f: usize, t: &Isometry) -> Vec<Point> {
+    let mut image: Vec<Point> = parts.faces[f]
+        .ring
+        .iter()
+        .map(|v| t.apply(parts.vertices[v.index()]))
+        .collect();
+    if !t.front_up() {
+        image.reverse();
     }
-    let residual = worst.map_or(0.0, |(w, _, _)| w);
-    if let Some((w, vertex, f)) = worst
-        && (w > TOL || w.is_nan())
-    {
-        return Err(SpatialRefusal::Plane {
-            plane,
-            refusal: FoldRefusal::Residual {
-                vertex,
-                face: parts.faces[f].id,
-                residual: w,
-            },
-        });
-    }
+    image
+}
 
-    let mut images: Vec<Vec<Point>> = Vec::with_capacity(members.len());
-    for (m, &f) in members.iter().enumerate() {
-        let t = isometries[m];
-        // Checked against Edit's placement, point by point.
-        for v in &parts.faces[f].ring {
-            let s = parts.vertices[v.index()];
-            let d = distance(frame.to_3d(t.apply(s)), poses[f].apply2(s));
-            if d > TOL || d.is_nan() {
-                return Err(SpatialRefusal::PlaneOffPlacement {
-                    plane,
-                    face: parts.faces[f].id,
-                    residual: d,
-                });
-            }
-        }
-        let mut image: Vec<Point> = parts.faces[f]
-            .ring
-            .iter()
-            .map(|v| t.apply(parts.vertices[v.index()]))
-            .collect();
-        if !t.front_up() {
-            image.reverse();
-        }
-        images.push(image);
-    }
-
-    let (view, edge_creases, problem) =
-        flat_problem(parts, topology, plane, members, &isometries, &images)?;
-    Ok(PlaneView {
-        frame,
-        members: members.to_vec(),
-        isometries,
-        images,
-        vertex_images: firsts.into_iter().collect(),
-        residual,
-        order: LayerOrder::new(),
-        view,
-        edge_creases,
-        problem: Arc::new(problem),
-    })
+/// Plane `plane`'s `members` read before the root's anchor: the walk with no
+/// anchor, from `poses` and `frame`, Edit's own placement and frame for the
+/// plane (`Judgement::unanchored_poses`, `unanchored_frames`). Per member,
+/// its isometry and its face as the layer order sees it.
+///
+/// Nothing read here depends on the root or its pose, so a state gets the
+/// same numbers however it is held. Its view does not: the view reads the
+/// table in the model frame, from the root, so holding the paper by a face
+/// that turns it over mirrors every image there and runs every ring the
+/// other way round.
+pub(crate) fn unanchored(
+    parts: &SpatialParts,
+    topology: &Topology,
+    poses: &[Pose],
+    plane: usize,
+    members: &[usize],
+    frame: PlaneFrame,
+) -> Result<(Vec<Isometry>, Vec<ViewFace>), SpatialRefusal> {
+    let (isometries, _) = walk(parts, topology, poses, plane, members, frame, None)?;
+    let faces = members
+        .iter()
+        .zip(&isometries)
+        .map(|(&f, t)| ViewFace {
+            id: parts.faces[f].id,
+            polygon: image(parts, f, t),
+            front_up: t.front_up(),
+        })
+        .collect();
+    Ok((isometries, faces))
 }
 
 /// The members' folded view, as the flat gate builds a state's

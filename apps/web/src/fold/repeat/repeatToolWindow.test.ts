@@ -3,6 +3,7 @@ import i18n from '../../i18n';
 import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import type { FoldPathEntry } from '../sequence/foldSequencePath';
 import { foldToolWindow, type FoldToolHost, type FoldToolWindowVerbs, type FoldToolWindowView } from '../tools/foldToolWindow';
+import { repeatRange } from './repeatRange';
 import type { FoldRepeatPhase, FoldRepeatWindowView } from './repeatToolWindow';
 
 const t = i18n.t.bind(i18n);
@@ -269,50 +270,41 @@ describe("Repeat's window", () => {
     expect(model.footer?.commit.disabled).toBe(true);
   });
 
-  it('offers the steps a 3D state keeps out of the range as no choice, in path order, saying why (fold-3d-folds D6)', () => {
-    // s1 flat, s2 raised, s3 folded flat from it, s4 on screen.
-    const path = [entry(null, 0), entry('s1', 1), entry('s2', 2), entry('s3', 3), entry('s4', 4)];
-    const [, s1, s2, s3, s4] = path as [FoldPathEntry, FoldPathEntry, FoldPathEntry, FoldPathEntry, FoldPathEntry];
-    const range = {
-      entries: path,
-      starts: [s1, s4],
-      first: 's1',
-      ends: [s1],
-      last: 's1',
-      count: 1,
-      placedStarts: [
-        { entry: s2, why: 'placed' as const },
-        { entry: s3, why: 'placed-parent' as const },
-      ],
-      placedEnd: s2,
-    };
-    const model = windowOf(repeat({ kind: 'ready', busy: false }, { range }));
-    const here = 'The paper stands up out of flat here. Repeat works on flat steps for now.';
-    expect(model.steps?.options).toEqual([
-      { id: 's1', label: 'Step 1' },
-      { id: 's2', label: 'Step 2', disabled: true, description: here },
-      {
-        id: 's3',
-        label: 'Step 3',
-        disabled: true,
-        description: 'Folds from a step where the paper stands up out of flat.',
-      },
-      { id: 's4', label: 'Step 4' },
-    ]);
-    expect(model.repeat?.end?.options).toEqual([
-      { id: 's1', label: 'Step 1' },
-      { id: 's2', label: 'Step 2', disabled: true, description: here },
-    ]);
+  it('waits for the steps to finish folding, with no range to offer yet', () => {
+    const model = windowOf(repeat({ kind: 'unavailable', why: 'waiting' }, { range: null, axes: null, axis: -1, drawing: false }));
+    expect(model.steps).toBeNull();
+    expect(model.repeat?.end).toBeNull();
+    expect(model.instructions.notes).toEqual(['Waiting for the steps to finish folding…']);
+    expect(model.instructions.current).toBe(1);
+    expect(model.footer?.commit.disabled).toBe(true);
   });
 
-  it('says so when a 3D state leaves no range at all', () => {
-    const model = windowOf(repeat({ kind: 'unavailable', why: 'placed' }, { range: null, axes: null, axis: -1, drawing: false }));
-    expect(model.steps).toBeNull();
-    expect(model.instructions.notes).toEqual([
-      'Repeat works on flat steps for now, and no range here lies flat from its first step to the step on screen.',
-    ]);
-    // The range is the step it waits on, not the axis after it.
-    expect(model.instructions.current).toBe(0);
-    expect(model.footer?.commit.disabled).toBe(true);
+  it('offers every landed step as a start and an end, 3D ones among them, none disabled (fold-3d-repeat R1)', () => {
+    // s1 flat, s2 raised to stand, s3 folded flat from it, s4 on screen: the range from s1, as `repeatRange` gives it.
+    const raised = (id: string, number: number): FoldPathEntry => {
+      const flat = entry(id, number);
+      return { ...flat, session: { ...flat.session, summary: { spatial: true } } as unknown as FoldPathEntry['session'] };
+    };
+    const path = [entry(null, 0), entry('s1', 1), raised('s2', 2), entry('s3', 3), entry('s4', 4)];
+    const range = repeatRange(path, 4, 's1', null);
+    if (!range) throw new Error('no range');
+    const model = windowOf(
+      repeat({ kind: 'ready', busy: false }, {
+        range: { entries: path, starts: range.starts, first: range.first.id!, ends: range.ends, last: range.last.id!, count: range.count },
+      })
+    );
+    const steps = [
+      { id: 's1', label: 'Step 1' },
+      { id: 's2', label: 'Step 2' },
+      { id: 's3', label: 'Step 3' },
+      { id: 's4', label: 'Step 4' },
+    ];
+    // Exactly so: no option carries `disabled`.
+    expect(model.steps?.value).toBe('s1');
+    expect(model.steps?.options).toEqual(steps);
+    expect(model.repeat?.end?.value).toBe('s4');
+    expect(model.repeat?.end?.options).toEqual(steps);
+    expect(model.repeat?.summary).toBe('Repeat 4 operations on the other side, as one numbered step.');
+    expect(model.instructions.current).toBe(2);
   });
 });

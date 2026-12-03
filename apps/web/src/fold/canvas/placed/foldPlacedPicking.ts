@@ -51,6 +51,7 @@ import {
 } from '../foldPicking';
 import type { FoldPaperAt, FoldPlacedMap } from './foldPlacedMap';
 import { foldPlaneScene } from './foldPlaneScene';
+import { foldSeenRuns } from './foldSeenRuns';
 
 /** What a 3D state's picks read: the map of the frame on screen, and each plane's index once its landmarks are in. */
 export interface FoldPlacedPicking {
@@ -97,18 +98,13 @@ export function foldPlacedPlaneMap(map: FoldPlacedMap, plane: number, frame: Fol
   };
 }
 
-/** Samples along each seen stretch of a line, before the changes between them are narrowed down. */
-const LINE_SAMPLES = 8;
-/** How many halvings narrow down where a line passes behind other paper. */
-const LINE_HALVINGS = 4;
-
 /** A point of the sheet segment `a → b` at `t`. */
 const along = ([a, b]: readonly [SheetPoint, SheetPoint], t: number): SheetPoint => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
 /**
  * The stretches of a line the eye sees, as fractions along it as the pane
  * draws it (the pick index reads them along its drawn ends): the engine's
- * stretches, less what nearer paper of other planes covers.
+ * stretches, less what nearer paper of other planes covers (`foldSeenRuns`).
  */
 function seenStretches(
   map: FoldPaneSpreadMap,
@@ -116,34 +112,7 @@ function seenStretches(
   visible: readonly (readonly [number, number])[]
 ): [number, number][] {
   const seen = (t: number) => map.visible(along(ends, t));
-  const runs: [number, number][] = [];
-  for (const [from, to] of visible) {
-    if (!(to - from > 1e-9)) continue;
-    const ts = Array.from({ length: LINE_SAMPLES + 1 }, (_, k) => from + ((to - from) * k) / LINE_SAMPLES);
-    const shown = ts.map(seen);
-    // Where it changes between two samples, halve the gap toward the change.
-    const edge = (a: number, b: number, aShown: boolean): number => {
-      let lo = a;
-      let hi = b;
-      for (let k = 0; k < LINE_HALVINGS; k += 1) {
-        const mid = (lo + hi) / 2;
-        if (seen(mid) === aShown) lo = mid;
-        else hi = mid;
-      }
-      return (lo + hi) / 2;
-    };
-    let start: number | null = shown[0] ? from : null;
-    for (let k = 1; k < ts.length; k += 1) {
-      if (shown[k] === shown[k - 1]) continue;
-      const at = edge(ts[k - 1]!, ts[k]!, shown[k - 1]!);
-      if (shown[k]) start = at;
-      else if (start !== null) {
-        runs.push([start, at]);
-        start = null;
-      }
-    }
-    if (start !== null) runs.push([start, to]);
-  }
+  const runs = visible.flatMap(([from, to]) => (to - from > 1e-9 ? foldSeenRuns(seen, from, to) : []));
   // Fractions along the line become fractions along its drawn image: perspective does not keep them.
   const [p, q] = [map.sheet(ends[0]), map.sheet(ends[1])];
   if (!p || !q) return runs;

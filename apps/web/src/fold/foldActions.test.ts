@@ -248,34 +248,25 @@ describe('buildFoldActions', () => {
     expect(bound.importCp).toHaveBeenCalledOnce();
   });
 
-  it('on a 3D step, greys out Repeat with why, and keeps Send to Edit, the FOLD export, Unfold, Import CP and the turns (fold-3d-folds D6, "Downstream")', () => {
+  it('takes Repeat in hand wherever a step can be added, a 3D step among them, and says why where one cannot (fold-3d-repeat R1)', () => {
     const bound = { ...deps(), repeat: vi.fn() };
-    const actions = buildFoldActions(at({ placed: true }), bound);
-    expect(command(actions, 'repeat')).toMatchObject({
-      disabled: true,
-      hint: 'Needs flat paper. Fold or unfold every flap until the model lies flat.',
-    });
-    // A 3D step goes to Edit with its angles, and into the FOLD file as a 3D frame: no hint, as a flat step.
-    expect(command(actions, 'send-to-edit')).toMatchObject({ disabled: false, hint: undefined });
-    expect(command(actions, 'export-fold')).toMatchObject({ disabled: false, hint: undefined });
-    for (const id of ['unfold-last', 'unfold-to', 'import-cp', 'turn-over', 'rotate', 'export-steps'] as const) {
-      expect(command(actions, id).disabled).toBe(false);
+    const repeat = command(buildFoldActions(CONTEXT, bound), 'repeat');
+    expect(repeat).toMatchObject({ label: 'Repeat…', icon: 'repeat', disabled: false, hint: undefined });
+    repeat.run();
+    expect(bound.repeat).toHaveBeenCalledOnce();
+    // Gated as every verb that adds a step, in the same words: the catalog knows nothing of 3D.
+    const cases = [
+      [at({ state: 'replaying' }), 'Still folding the steps before this one.'],
+      [at({ state: 'broken' }), 'This step no longer folds.'],
+      [at({ state: 'locked' }), 'This step was made with a newer Ori Studio.'],
+      [at({ readOnly: true }), 'Made with a newer Ori Studio: this sequence opens read-only.'],
+    ] as const;
+    for (const [context, hint] of cases) {
+      expect(command(buildFoldActions(context, bound), 'repeat')).toMatchObject({ disabled: true, hint });
     }
-    // A state still folding says so first.
-    expect(command(buildFoldActions(at({ placed: true, state: 'replaying' }), bound), 'send-to-edit').hint).toBe(
-      'Still folding the steps before this one.'
-    );
-    expect(command(buildFoldActions(at({ placed: true, path: 'replaying' }), bound), 'export-fold').hint).toBe(
-      'Still folding the steps.'
-    );
-  });
-
-  it('leaves every verb of a flat path as it was', () => {
-    const before = buildFoldActions(CONTEXT, deps());
-    const after = buildFoldActions(at({ placed: false }), deps());
-    const shape = (actions: readonly FoldAction[]) =>
-      actions.map((action) => (action.kind === 'command' ? [action.id, action.disabled, action.hint] : action.id));
-    expect(shape(after)).toEqual(shape(before));
+    // The flat sheet has no step to repeat; away from the tip, a repeat starts a branch.
+    expect(command(buildFoldActions(at({ step: null }), bound), 'repeat').disabled).toBe(true);
+    expect(command(buildFoldActions(at({ atTip: false }), bound), 'repeat').note).toBe('Starts a new branch');
   });
 });
 

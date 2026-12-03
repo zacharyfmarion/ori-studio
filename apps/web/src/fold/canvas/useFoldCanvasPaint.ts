@@ -222,7 +222,8 @@ export function useFoldCanvasPaint(
     return { foldedBounds: framed ? boundsToUser(framed) : null, formBounds: form ? boundsToUser(form) : null };
   }, [scene, offset, sheetBounds]);
 
-  const landed = preview.landed;
+  // A Repeat that lands 3D draws its crease pattern as a flat landing does, the creases it adds its instruction.
+  const landed = preview.landed ?? preview.landedPlaced ?? null;
   // A 3D state's crease pattern is its sheet's, as a flat one's is: the pane draws it, and its picks find it.
   const cpSource = resolvedScene ?? landed?.scene ?? view.scene ?? view.placedScene ?? null;
   const cpSummary = landed?.summary ?? summary;
