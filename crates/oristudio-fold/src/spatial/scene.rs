@@ -24,14 +24,28 @@
 //!
 //! # The cells
 //!
-//! Each plane's cells are its plane view's overlay cells — the cells its
-//! order was checked on (validity 6) — sealed into one arrangement as the
-//! flat scene seals its subfaces, and read in Edit's frame for the plane.
-//! Their stacks are Fold's order as relations over Edit's faces, relative to
-//! Edit's up for the plane, as validity 7 and 8b read it
-//! (`Judgement::above_edit`). Every two faces of one such cell are a pair the
-//! order holds a side for, so every cell is determined; one that is not is a
-//! [`SceneError`].
+//! Each plane's cells are the layer order's overlay of its faces read in
+//! Edit's frame for the plane, before the root's anchor
+//! ([`plane::unanchored`]), sealed into one arrangement as the flat scene
+//! seals its subfaces. Their stacks are Fold's order as relations over
+//! Edit's faces, relative to Edit's up for the plane, as validity 7 and 8b
+//! read it (`Judgement::above_edit`).
+//!
+//! Nothing in that reading depends on the root or its pose, so a state has
+//! the same cells however it is held. The plane views cannot give them: a
+//! view reads the table in the model frame, from the root, and the overlay
+//! cuts each face along its partners' edges in their rings' order, which
+//! runs the other way round where the held face shows the paper's back.
+//! Read there, the same regions come out as other cells, so the cell count,
+//! the layer spread's pieces and the cells sent to Edit would change with
+//! the face held.
+//!
+//! The two readings differ by a rigid motion and rounding, so their faces
+//! overlap in the same pairs, the pairs the order holds a side for (validity
+//! 6), and every cell is determined; one that is not is a [`SceneError`].
+//! Where rounding at a bar makes them overlap in other pairs, or the layer
+//! order refuses the faces, a plane's cells are its view's own overlay
+//! cells, the cells its order was checked on.
 //!
 //! They are not Edit's own cells (`cell_index`, over Edit's census). The
 //! census counts touching strips that Fold's order holds no side for
@@ -39,7 +53,8 @@
 //! or loses the census's pairs (`tests/spatial_scene.rs`). Where it did
 //! trace, a cell holding the strip would have no stack, and the 3D paper core
 //! draws no model with an undetermined cell. So a flat state read in 3D has
-//! exactly its flat scene's cells, stacked as the flat scene stacks them.
+//! its flat scene's regions, stacked as the flat scene stacks them, and,
+//! where Edit's up for the table is +z, exactly its flat scene's cells.
 //! For the same reason Send to Edit hands these cells to Edit's figure, each
 //! on the unfolded sheet ([`SpatialState::sheet_cells`]).
 
@@ -52,18 +67,19 @@ use oristudio_cp::folding3d::{
     Folded3dRenderModel, RenderModelError, Rigid,
 };
 use oristudio_cp::geometry::{LineSegment, Point as KernelPoint};
-use oristudio_layer_order::FacePair;
+use oristudio_layer_order::{FacePair, FoldedView, Overlay};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::conforming::conforming;
+use crate::isometry::Isometry;
 use crate::kernel::{AUXILIARY, KernelFrame};
 use crate::pattern::{EdgeId, FaceId};
 use crate::scene::FoldScene;
 
 use super::edit::Judgement;
-use super::plane::PlaneView;
-use super::pose::{Pose, Vec3, dot, sub};
+use super::plane::{self, PlaneView};
+use super::pose::{PlaneFrame, Pose, Vec3, dot, sub};
 use super::{Derived, SpatialParts, SpatialState};
 
 type Point = [f64; 2];
@@ -176,7 +192,7 @@ fn spatial_scene(parts: &SpatialParts, derived: &Derived) -> Result<SpatialScene
         })?;
     let motion = anchor(parts.root_pose, root, &kernel);
 
-    let cells = cells(derived, &kernel, &motion, &edit_face)?;
+    let cells = cells(parts, derived, &kernel, &motion, &edit_face)?;
     let mut relations = Vec::with_capacity(parts.order.len());
     for (pair, _) in parts.order.pairs() {
         let (lo, hi) = (edit_face(pair.lo())?, edit_face(pair.hi())?);
@@ -340,6 +356,7 @@ fn anchor(pose: Pose, edit_root: &Rigid, kernel: &Similarity) -> Pose {
 /// before the anchoring motion: what `render_model` lifts and the motion then
 /// carries with the rest.
 fn cells(
+    parts: &SpatialParts,
     derived: &Derived,
     kernel: &Similarity,
     motion: &Pose,
@@ -353,28 +370,34 @@ fn cells(
     }
     let back = motion.inverse();
     let mut out = Vec::new();
-    for (p, view, faces, ring) in sealed_cells(derived) {
-        let plane = &index.planes[p];
-        let frame = view.frame();
-        let ring: Vec<KernelPoint> = ring
-            .iter()
-            .map(|&q| {
-                let raw = back.apply(kernel.apply(frame.to_3d(q)));
-                let d = sub(raw, plane.origin);
-                KernelPoint::new(dot(d, plane.u), dot(d, plane.v))
-            })
-            .collect();
-        let mut faces = faces
-            .iter()
-            .map(|&id| edit_face(id))
-            .collect::<Result<Vec<usize>, SceneError>>()?;
-        faces.sort_unstable();
-        out.push(Cell {
-            plane: p,
-            area: signed_area(&ring).abs(),
-            ring,
-            faces,
-        });
+    for read in sealed_cells(parts, derived) {
+        let plane = &index.planes[read.plane];
+        // Edit's placement in the kernel's frame: what the unanchored frame
+        // reads already, and the view's frame through the anchor's inverse.
+        let placed = |q: Point| {
+            let x = kernel.apply(read.frame.to_3d(q));
+            if read.anchored { back.apply(x) } else { x }
+        };
+        for (faces, ring) in &read.cells {
+            let ring: Vec<KernelPoint> = ring
+                .iter()
+                .map(|&q| {
+                    let d = sub(placed(q), plane.origin);
+                    KernelPoint::new(dot(d, plane.u), dot(d, plane.v))
+                })
+                .collect();
+            let mut faces = faces
+                .iter()
+                .map(|&id| edit_face(id))
+                .collect::<Result<Vec<usize>, SceneError>>()?;
+            faces.sort_unstable();
+            out.push(Cell {
+                plane: read.plane,
+                area: signed_area(&ring).abs(),
+                ring,
+                faces,
+            });
+        }
     }
     // `render_model` reads the cells alone; the subfaces are the ordering
     // search's, and no search runs here.
@@ -388,28 +411,108 @@ fn cells(
     })
 }
 
-/// Each plane view's overlay cells, sealed into one arrangement as the flat
-/// scene seals its subfaces (see the module docs): per cell, its plane's
-/// index, the view, the faces covering it (ascending, its owner first) and
-/// its sealed ring in the plane's frame.
-fn sealed_cells(derived: &Derived) -> Vec<(usize, &PlaneView, &[FaceId], Vec<Point>)> {
-    let mut out = Vec::new();
-    for (p, view) in derived.planes.iter().enumerate() {
-        let overlay = view.problem().overlay();
-        let corners = view
-            .folded_view()
-            .faces()
-            .iter()
-            .flat_map(|face| face.polygon.iter().copied());
-        let sealed = conforming(
-            corners,
-            overlay.cells().iter().map(|cell| cell.polygon.as_slice()),
-        );
-        for (cell, ring) in overlay.cells().iter().zip(sealed) {
-            out.push((p, view, cell.faces.as_slice(), ring));
-        }
+/// One plane's cells (see the module docs), read in `frame`.
+struct PlaneCells<'a> {
+    plane: usize,
+    /// The plane's face positions, ascending.
+    members: &'a [usize],
+    frame: PlaneFrame,
+    /// Whether `frame` is the plane view's, anchored at the root, rather
+    /// than Edit's before the anchor.
+    anchored: bool,
+    /// Per member: sheet to `frame` coordinates.
+    isometries: Vec<Isometry>,
+    /// Per cell: the faces covering it (ascending, its owner first) and its
+    /// ring, sealed into one arrangement with the plane's other cells.
+    cells: Vec<(Vec<FaceId>, Vec<Point>)>,
+}
+
+/// Every plane's cells (see the module docs): read before the root's
+/// anchor, or, on a plane where that reading does not serve the plane
+/// view's order, as the view's overlay has them.
+fn sealed_cells<'a>(parts: &SpatialParts, derived: &'a Derived) -> Vec<PlaneCells<'a>> {
+    derived
+        .planes
+        .iter()
+        .enumerate()
+        .map(|(p, view)| {
+            unanchored_cells(parts, derived, p, view).unwrap_or_else(|| view_cells(p, view))
+        })
+        .collect()
+}
+
+/// Plane `p`'s cells over its faces read before the root's anchor
+/// ([`plane::unanchored`]), the same however the state is held. None where
+/// that reading does not serve the view's order: the layer order refuses
+/// its faces, or they overlap in other pairs than the view's, the pairs the
+/// order holds sides for. The two readings differ by a rigid motion and
+/// rounding, so only rounding at a bar can bring that about.
+fn unanchored_cells<'a>(
+    parts: &SpatialParts,
+    derived: &Derived,
+    p: usize,
+    view: &'a PlaneView,
+) -> Option<PlaneCells<'a>> {
+    let judgement = &derived.judgement;
+    let frame = *judgement.unanchored_frames.get(p)?;
+    let (isometries, faces) = plane::unanchored(
+        parts,
+        &derived.topology,
+        &judgement.unanchored_poses,
+        p,
+        view.members(),
+        frame,
+    )
+    .ok()?;
+    let folded = FoldedView::new(faces, Vec::new()).ok()?;
+    let overlay = Overlay::build(&folded);
+    if overlay.pairs() != view.problem().overlay().pairs() {
+        return None;
     }
-    out
+    Some(PlaneCells {
+        plane: p,
+        members: view.members(),
+        frame,
+        anchored: false,
+        isometries,
+        cells: sealed(&folded, &overlay),
+    })
+}
+
+/// Plane `p`'s cells as its view's overlay has them, in the view's frame:
+/// the cells its order was checked on (validity 6).
+fn view_cells(p: usize, view: &PlaneView) -> PlaneCells<'_> {
+    PlaneCells {
+        plane: p,
+        members: view.members(),
+        frame: view.frame(),
+        anchored: true,
+        isometries: view
+            .members()
+            .iter()
+            .filter_map(|&f| view.isometry(f))
+            .collect(),
+        cells: sealed(view.folded_view(), view.problem().overlay()),
+    }
+}
+
+/// An overlay's cells sealed into one arrangement, as the flat scene seals
+/// its subfaces: per cell, the faces covering it and its sealed ring.
+fn sealed(view: &FoldedView, overlay: &Overlay) -> Vec<(Vec<FaceId>, Vec<Point>)> {
+    let corners = view
+        .faces()
+        .iter()
+        .flat_map(|face| face.polygon.iter().copied());
+    let rings = conforming(
+        corners,
+        overlay.cells().iter().map(|cell| cell.polygon.as_slice()),
+    );
+    overlay
+        .cells()
+        .iter()
+        .zip(rings)
+        .map(|(cell, ring)| (cell.faces.clone(), ring))
+        .collect()
 }
 
 /// One of a 3D state's cells on the unfolded sheet ([`SpatialState::sheet_cells`]).
@@ -431,9 +534,9 @@ impl SpatialState {
     /// outline is the cell as its first face's paper holds it, so it reads
     /// the same however Edit places the send.
     pub fn sheet_cells(&self) -> Result<Vec<SheetCell>, SceneError> {
-        sealed_cells(&self.derived)
-            .into_iter()
-            .map(|(_, view, faces, ring)| {
+        let mut out = Vec::new();
+        for read in sealed_cells(&self.parts, &self.derived) {
+            for (faces, ring) in read.cells {
                 let &first = faces.first().ok_or(SceneError::Mismatch {
                     detail: "a cell is covered by no face",
                 })?;
@@ -441,18 +544,22 @@ impl SpatialState {
                     .parts
                     .face_position(first)
                     .ok_or(SceneError::UnknownFace { face: first })?;
-                let to_sheet = view
-                    .isometry(position)
+                let to_sheet = read
+                    .members
+                    .binary_search(&position)
+                    .ok()
+                    .and_then(|m| read.isometries.get(m))
                     .ok_or(SceneError::Mismatch {
                         detail: "a cell's face is not its plane's",
                     })?
                     .inverse();
-                Ok(SheetCell {
-                    faces: faces.to_vec(),
+                out.push(SheetCell {
+                    faces,
                     ring: ring.iter().map(|&q| to_sheet.apply(q)).collect(),
-                })
-            })
-            .collect()
+                });
+            }
+        }
+        Ok(out)
     }
 }
 
