@@ -77,7 +77,7 @@ export function sitePageDescription(t: TFunction, id: SitePageId): string {
     case 'diagrams':
       return t(
         'site:diagrams.description',
-        'Create origami diagrams in your browser. Turn folding steps into illustrated instructions, show folds in 3D, and export a printable PDF. Explore five example diagrams.'
+        'Create origami diagrams in your browser. Spread layers, annotate folds and capture 3D steps. Explore printable boat, box and crane examples.'
       );
     case 'oriedita':
       return t(

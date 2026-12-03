@@ -8,7 +8,7 @@ Help a folder searching for origami diagram software see what Ori Studio can pro
 
 Use `/origami-diagrams/` for the public page. The existing `/diagram` route opens the workspace. Give the page its own search title, description, heading and crawlable PDF links through the existing localized site registry. Link it from the landing page's Diagram section and the site footer.
 
-Lead with artwork from the crane export. Show the boat, box and crane alongside Star Garland’s pentagonal crease pattern and the Kawasaki Rose draft’s 3D collapse. Label the draft and give each PDF its step and page counts. Use the box demo to explain how a Fold sequence, a posed 3D view, annotations and page layout fit together. Keep the layout and copy in a site component so both the live route and the prerender pick up revisions.
+Lead with artwork from the crane export. Offer the boat, box and crane as printable examples with verified step and page counts. Follow the gallery with five illustrated editor features. Compare the same crane step with its layers together and spread in Pose. Use real editor captures for importing, annotating and simulating steps, and show the Kawasaki Rose collapse as a 3D excerpt. Keep the layout and copy in a site component so both the live route and the prerender pick up revisions.
 
 ## Affected Areas
 

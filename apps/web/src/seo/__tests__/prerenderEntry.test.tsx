@@ -152,16 +152,28 @@ describe('each content page says what it is for', () => {
     expect(markup).toContain('not affiliated with Oriedita');
   });
 
-  it('links the diagram editor and five readable PDF examples from the static copy', () => {
+  it('links the diagram editor and the three printable examples from the static copy', () => {
     const markup = renderPageMarkup(DIAGRAMS_PAGE);
     expect(markup).toContain('href="/diagram"');
-    expect(markup).toContain('Work in progress');
     const samples = Array.from(markup.matchAll(/href="(\/diagram-samples\/[^"]+\.pdf)"/g), ([, url]) => url);
-    expect(samples).toHaveLength(5);
-    expect(new Set(samples).size).toBe(5);
+    expect(samples).toEqual(['boat', 'box', 'crane'].map((name) => '/diagram-samples/' + name + '.pdf'));
     const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public');
     for (const url of samples) {
       expect(readFileSync(join(publicDir, url)).subarray(0, 5).toString(), url).toBe('%PDF-');
+    }
+  });
+
+  it('shows the five illustrated editor features in the static copy', () => {
+    const markup = renderPageMarkup(DIAGRAMS_PAGE);
+    expect(markup).toContain('Diagram editor features');
+    for (const heading of ['Pose the folded figure', 'Import folding steps', 'Annotate a step', 'Capture a simulated fold', 'Show a fold in 3D']) {
+      expect(markup).toContain('>' + heading + '</h3>');
+    }
+    const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public');
+    for (const name of ['folded', 'spread', 'import', 'annotate', 'simulate', 'rose']) {
+      const url = '/diagram-samples/features/' + name + '.webp';
+      expect(markup).toContain('src="' + url + '"');
+      expect(readFileSync(join(publicDir, url)).subarray(8, 12).toString(), name).toBe('WEBP');
     }
   });
 
