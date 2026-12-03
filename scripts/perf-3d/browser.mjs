@@ -296,11 +296,14 @@ if (!routed.count) log('no simulator worker script matched the route: no per-fra
 results.drawer = await page.$eval('[data-fold-3d-drawer]', (el) => el.getAttribute('data-fold-3d-drawer'));
 if (results.drawer !== 'gpu') log(`the 3D state is drawn by "${results.drawer}", not the worker's GPU`);
 await settle(1000, 2000);
-// The model fitted to the pane, in the state's default view.
-await page.getByRole('button', { name: 'Fit', exact: true }).click();
-await pressKey('Shift+Home');
-await settle(1000, 2000);
-const paper = await paperBox();
+/** The model fitted to the pane, in the state's default view. */
+const fitView = async () => {
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  await pressKey('Shift+Home');
+  await settle(1000, 2000);
+};
+await fitView();
+let paper = await paperBox();
 results.paper = paper;
 log(`paper ${JSON.stringify(paper)}`);
 const fold = { selector: FOLD_INPUT };
@@ -328,6 +331,18 @@ await phase('gl', async (entry) => {
   await page.evaluate(() => window.__perf3d.setShim({ all: false, byName: false, timer: false, skip: false, sync: false }));
   return {};
 });
+// Zoom and pan leave the view moved, and not the same way every run: each pan
+// ends about (-52, +25) px from where it began, and the wheel turns in and out
+// by time, not by count, so the zoom it ends at varies. One run ended at 114%
+// with the paper clear of the point the pick and hover phases aim at, and
+// neither picked anything. So the settle, pick and hover start from the fitted
+// default view, with the paper found again.
+if (runs('settle') || runs('pick') || runs('hover')) {
+  await fitView();
+  paper = await paperBox();
+  results.paperBeforePicks = paper;
+  log(`paper before the picks ${JSON.stringify(paper)}`);
+}
 // A drag released away from the paper: the settle alone. One released on it,
 // then a hover there: the first pick after the settle, which builds the
 // plane's pick index.

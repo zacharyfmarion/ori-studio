@@ -112,7 +112,10 @@ $NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --
 - Phases (`--only a,b`): `open`, `orbit`, `zoom`, `pan`, `gl`, `settle`,
   `pick`, `hover`, `switch`, `pixels`, `diagram`. The header of
   `browser.mjs` says what each measures; input is synthetic pointer and wheel
-  events dispatched on the pane at 120 Hz from a worker timer.
+  events dispatched on the pane at 120 Hz from a worker timer. `settle`,
+  `pick` and `hover` aim at the paper, so they start from the fitted default
+  view with the paper found again (`paperBeforePicks`): zoom and pan leave the
+  view moved, by a zoom that varies from run to run.
 - Instruments (`browser/inject.js`, `browser/gl-shim.js`): frames presented to
   each canvas; the simulator's own `getPerfStats()` (asked over comlink's wire
   protocol: keep the `oristudio:sim-perf` flag off, since it reads and
