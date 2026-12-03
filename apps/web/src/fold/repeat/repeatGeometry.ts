@@ -376,13 +376,16 @@ export function sideOf(state: RepeatState, pairs: ReadonlyMap<string, boolean>, 
  *   the viewer between the two.
  * - **As sides** (the engine's): each pair keeps its side, with no sign. A
  *   side belongs to the paper, and the mirror takes fronts to fronts.
- *   Where `b`'s mirror is held by paper of `to` that lies the other way up
- *   (`turned`), its front faces away from where `b`'s front maps, and `a`'s
- *   mirror lies as `a` did on the far side of it: the side reads reversed.
- *   It is the mirror of paper the parent holds otherwise than the mirror of
- *   the source's, as a kite fold repeated onto paper with the other kite
- *   flap already folded across where its mirror lands: the seen order is
- *   kept, flap over flap, while the flap it lands on shows its back.
+ *   Where `b`'s mirror is held by paper `y` of `to` that lies the other way
+ *   up from where the frame that placed `a`'s mirror in `x` takes `b`
+ *   (`turned`), `y`'s front faces away from where `b`'s front maps, and `x`
+ *   lies as `a` did on the far side of it: the side reads reversed. It is
+ *   the mirror of paper the parent holds otherwise than the mirror of the
+ *   source's, as a kite fold repeated onto paper with the other kite flap
+ *   already folded across where its mirror lands: the seen order is kept,
+ *   flap over flap, while the flap it lands on shows its back. Each part of
+ *   `a`'s mirror is read in its own frame: one face of the source can land
+ *   across layers of the parent that face both ways.
  *
  * Two states read by two readers are never compared: a preparation reads a
  * range with one (`repeatPreparation.ts`).
@@ -393,7 +396,7 @@ export function orderKept(
   owners: readonly (readonly number[])[],
   sign: 1 | -1,
   asked: (a: number, b: number) => boolean = () => true,
-  turned: (a: number, b: number, y: number) => boolean = () => false,
+  turned: (a: number, b: number, x: number, y: number) => boolean = () => false,
 ): boolean {
   const source = from.order(),
     target = to.order();
@@ -417,7 +420,7 @@ export function orderKept(
         for (const y of owners[b]!) {
           if (x === y) continue;
           const actual = sideOf(to, target.pairs, x, y);
-          if (actual !== undefined && actual !== (turned(a, b, y) ? !held : held)) return false;
+          if (actual !== undefined && actual !== (turned(a, b, x, y) ? !held : held)) return false;
         }
     }
     return true;

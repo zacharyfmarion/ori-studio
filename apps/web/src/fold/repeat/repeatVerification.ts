@@ -154,8 +154,8 @@ function verifyMirrored(
   const back = invertIsometry(map);
   const lifted = liftSheetMap(back);
   const changed = new Set(changedFaces(before, moved));
-  // The frame each moved face was measured in, the first of its parts': where its mirror must land.
-  const frames = new Map<number, RepeatPose>();
+  // The frame that placed each part of a moved face's mirror, by the face and the target face the part lies in.
+  const frames = new Map<string, RepeatPose>();
   for (const i of changed) {
     const ring = after.faces[i]!.ring;
     for (const old of before.faces) {
@@ -167,12 +167,12 @@ function verifyMirrored(
         if (polygonArea(targetPart) < AREA) continue;
         const at = mappedPoint(back, toPair(polygonCentroid(targetPart)));
         const frame = frameBetween(before, tb, map, at);
-        if (!frames.has(i)) frames.set(i, frame);
         const expected = composePose(frame, composePose(moved.faces[i]!.pose, lifted));
         for (let j = 0; j < ta.faces.length; j++) {
           const part = overlap(targetPart, ta.faces[j]!.ring);
-          if (polygonArea(part) > AREA && !samePlaces(expected, landed.faces[j]!.pose, part))
-            throw new RepeatFailure('repeat_material');
+          if (polygonArea(part) <= AREA) continue;
+          if (!samePlaces(expected, landed.faces[j]!.pose, part)) throw new RepeatFailure('repeat_material');
+          frames.set(`${i}:${j}`, frame);
         }
       }
     }
@@ -191,9 +191,10 @@ function verifyMirrored(
   });
   // As the viewer sees each state, its view, the side and the gauge turn it; sides read no sign (`orderKept`).
   const flip = ((after.view.flipped === ta.view.flipped ? 1 : -1) * sideSign(side) * (gauge?.order ?? 1)) as 1 | -1;
-  // Sides: target paper under `b`'s mirror lying the other way up from where the moved paper's frame takes `b`'s front.
-  const turned = (a: number, b: number, y: number): boolean => {
-    const frame = frames.get(a) ?? frames.get(b);
+  // Sides: paper `y` under `b`'s mirror lying the other way up from where the frame that placed `a`'s mirror in `x`
+  // takes `b`'s front. Where only `b` moved, `y` lies where its own frame takes it, the way it faces.
+  const turned = (a: number, b: number, x: number, y: number): boolean => {
+    const frame = frames.get(`${a}:${x}`);
     return frame !== undefined && dot(frontOf(landed.faces[y]!.pose), frontOf(composePose(frame, moved.faces[b]!.pose))) < 0;
   };
   if (!orderKept(after, ta, owners, flip, (a, b) => changed.has(a) || changed.has(b), turned)) throw new RepeatFailure('repeat_order');
