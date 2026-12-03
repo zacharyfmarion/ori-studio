@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { cpus, loadavg, release, totalmem } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -156,6 +157,25 @@ export const CAMERA_ORBITS = [
   ...Array.from({ length: 8 }, (_, i) => ({ yaw: (i * Math.PI) / 4, pitch: i % 2 === 0 ? -0.65 : -1.1, roll: 0 })),
   ...Array.from({ length: 4 }, (_, i) => ({ yaw: (i * Math.PI) / 2, pitch: -2.4, roll: 0 })),
 ];
+
+/**
+ * Playwright's Chromium or WebKit as every browser run of the bench launches
+ * it: Chromium headless with hardware WebGL (`--enable-gpu
+ * --ignore-gpu-blocklist --use-angle=metal`, as `scripts/large-osf-perf.mjs`
+ * launches it; without them the canvas draws through SwiftShader and the
+ * numbers stop resembling a user's), WebKit headless (WebGL2 and workers work
+ * headless on macOS). `headed` shows the window.
+ */
+export async function launchBrowser(engine, { headed = false } = {}) {
+  const { chromium, webkit } = createRequire(join(REPO_ROOT, 'package.json'))('playwright');
+  if (engine === 'webkit') return webkit.launch({ headless: !headed });
+  if (engine !== 'chromium') throw new Error('--engine is chromium or webkit');
+  return chromium.launch({
+    headless: !headed,
+    ignoreDefaultArgs: ['--hide-scrollbars'],
+    args: process.platform === 'darwin' ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] : ['--enable-gpu', '--ignore-gpu-blocklist'],
+  });
+}
 
 /** Where a label's results go: `<repo>/artifacts/perf/<label>/...` (ignored by git). */
 export function perfDir(label, ...parts) {

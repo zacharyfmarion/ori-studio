@@ -3,7 +3,8 @@
 The before/after bench for `implementation-plans/3d-view-performance.md`: what
 a 3D Fold state costs, in Node (counts and CPU) and in a browser (frames, the
 main thread, pixels), on any checkout and any model. Local and on demand,
-never in CI (CI runs only `png.test.mjs`, through `npm run test:scripts`), no
+never in CI (CI runs only `png.test.mjs` and `trace.test.mjs`, through `npm
+run test:scripts`), no
 goldens: each side's results are saved under `artifacts/perf/<label>/`
 (ignored by git) and `compare.mjs` prints two labels side by side.
 
@@ -109,8 +110,8 @@ $NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --
 - The viewport is 1440x900 at DPR 2 (`--viewport`, `--dpr`), the same on
   both sides. Service workers are blocked, so a build cannot be served from
   another build's cache.
-- Phases (`--only a,b`): `open`, `orbit`, `zoom`, `pan`, `gl`, `settle`,
-  `pick`, `hover`, `switch`, `pixels`, `diagram`. The header of
+- Phases (`--only a,b`): `open`, `orbit`, `zoom`, `pan`, `gl`, `trace`,
+  `settle`, `pick`, `hover`, `switch`, `pixels`, `diagram`. The header of
   `browser.mjs` says what each measures; input is synthetic pointer and wheel
   events dispatched on the pane at 120 Hz from a worker timer. `settle`,
   `pick` and `hover` aim at the paper, so they start from the fitted default
@@ -133,6 +134,13 @@ $NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --
 - The worker's frames are placed on the page's clock by their arrival
   (`skewMs` in each row): in one Chromium run the worker's clock was seconds
   off the page's, and the frames all fell outside their windows.
+- `trace` (Chromium only) records one 3 s orbit under a Chrome trace of every
+  process (`trace.json` beside the results, tens of MB) and keeps each
+  thread's busy time from it (`trace.mjs`: the union of its top-level tasks).
+  In Chromium the GPU process's main thread (`CrGpuMain`) runs again every
+  WebGL call the simulator worker issues, so the two busy times say which of
+  them a frame waits on. `node scripts/perf-3d/trace.mjs <trace.json>` prints
+  the busiest threads of any trace.
 - Output: `artifacts/perf/<label>/<engine>/<model>/run-<n>/results.json`,
   `pixels/*.png` and a screenshot per phase.
 
@@ -184,6 +192,43 @@ The 3D layer at the 12 cameras came out the same in Chromium and WebKit here;
 the stored Pose picture did not (5.7% of its pixels), so diff within one
 engine.
 
+## Campaign records: the face-cap states
+
+States no document opens, such as the 3D plan's face-cap states (4,096 faces,
+`implementation-plans/fold-3d-folds.md`), come as campaign records:
+`crates/oristudio-fold/tests/spatial_measurements.rs` output, the input of
+`foldPlacedFrame.measure.test.ts`. `records.mjs` draws them in a browser with
+one checkout's renderer, so a renderer change is measured on them too:
+
+```sh
+$NODE scripts/perf-3d/records.mjs --repo <checkout> --label <label> --records <records.jsonl> --engine chromium --run 1 --max-load 4
+$NODE scripts/perf-3d/records.mjs --repo <checkout> --label <label> --records <records.jsonl> --engine chromium --control-draw 14
+$NODE scripts/perf-3d/pixels.mjs artifacts/perf/<base>/chromium/facecap/run-1 artifacts/perf/<after>/chromium/facecap/run-1 --expect same
+```
+
+- The checkout's modules are bundled for the browser with its own esbuild
+  (they import its packages' `dist`: build them first) and served from a
+  routed origin with `browser/records-page.js` and `browser/gl-shim.js`: no
+  server. Each record is laid out as the folded pane does it and loaded as the
+  simulator worker loads a mesh (`FoldedMeshSource.create`, plans and mask
+  copy included) on a WebGL2 OffscreenCanvas, 1600x1000 device px, at the
+  face-cap measurement's camera with the pane fitted to the model (that
+  measurement's own pane suits a unit sheet; a record's 400-unit sheet lands
+  off it).
+- Per record: the 12 cameras saved as PNGs with the frame's draws and clears
+  and the pixels painted (a frame that drew nothing is reported); every WebGL
+  call of one frame a camera; in Chromium the GPU timer; then `--frames`
+  frames a camera, each waiting for the GPU before its snapshot (a 1 px
+  readback, as the 3D plan timed the face-cap frames), timed from the render
+  to its pixels, with the render call alone beside it.
+- `--control <group>` and `--control-draw <k>` change the picture on purpose,
+  as in `browser.mjs`. On the face-cap states a skipped fill mask changes
+  nothing (`--control 3` and `--control 10` came out the same: the layers
+  above paint over what it let through); `--control-draw 14` skips each
+  frame's 15th draw (at camera 0 the first plane's top layer, which is drawn
+  without a mask) and changed 40 of the 60 captures in Chromium.
+  Results: `artifacts/perf/<label>/<engine>/facecap[-control...]/run-<n>/`.
+
 ## Compare
 
 ```sh
@@ -206,9 +251,11 @@ $NODE scripts/perf-3d/compare.mjs --base <label> --after <label> --model <model 
 
 | File | What |
 |---|---|
-| `lib.mjs` | Arguments, statistics, load, the checkout's identity, the model (read-only, as it is on disk), the 12 cameras |
+| `lib.mjs` | Arguments, statistics, load, the checkout's identity, the model (read-only, as it is on disk), the 12 cameras, the browser launch |
 | `setup.mjs`, `engine.mjs`, `client.mjs` | The Node bench |
 | `browser.mjs`, `browser/inject.js`, `browser/gl-shim.js` | The browser driver and its page and worker instruments |
+| `trace.mjs` | Busy time per thread of a Chrome trace (`browser.mjs`'s `trace` phase) |
+| `records.mjs`, `browser/records-page.js` | Campaign records (the face-cap states) drawn in a browser |
 | `png.mjs`, `pixels.mjs` | A dependency-free PNG codec and the pixel diff |
 | `compare.mjs` | Two labels side by side |
-| `png.test.mjs` | Unit tests for the codec, the diff and the statistics |
+| `png.test.mjs`, `trace.test.mjs` | Unit tests for the codec, the diff, the statistics and the trace's busy time |

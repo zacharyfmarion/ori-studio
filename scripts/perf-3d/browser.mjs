@@ -29,6 +29,10 @@
 //   zoom      3 s of ctrl+wheel at 120 Hz; pan: 3 s of middle-drag
 //   gl        one orbit with every WebGL call counted; then the frame with the
 //             draws made no-ops, and with a readback before the snapshot
+//   trace     Chromium only: one 3 s orbit under a Chrome trace (trace.json),
+//             and each thread's busy time from it (trace.mjs): the GPU
+//             process's main thread, which runs every WebGL call again,
+//             against the simulator worker that issues them
 //   settle    a drag released off the paper: the main thread after release
 //   pick      a drag released on the paper, then a hover there: the first pick
 //   hover     3 s of hover over the paper with the tool in hand and no picks
@@ -46,16 +50,15 @@
 // WebGL wrapper, to show what the wrapper costs. Results go to
 // artifacts/perf/<label>/<engine>/<model>[-control<group>][-controldraw<k>][-noshim]/run-<n>/:
 // results.json, pixels/*.png, and a screenshot per phase.
-import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CAMERA_ORBITS, load, machine, options, perfDir, readModel, REPO_ROOT } from './lib.mjs';
+import { CAMERA_ORBITS, launchBrowser, load, machine, options, perfDir, readModel, REPO_ROOT } from './lib.mjs';
+import { traceBusy, traceSummary } from './trace.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { chromium, webkit } = createRequire(join(REPO_ROOT, 'package.json'))('playwright');
 
-const PHASES = ['open', 'orbit', 'zoom', 'pan', 'gl', 'settle', 'pick', 'hover', 'switch', 'pixels', 'diagram'];
+const PHASES = ['open', 'orbit', 'zoom', 'pan', 'gl', 'trace', 'settle', 'pick', 'hover', 'switch', 'pixels', 'diagram'];
 const opt = options();
 if (!opt.get('url') || !opt.get('osf')) throw new Error('usage: node scripts/perf-3d/browser.mjs --url <preview url> --osf <model.osf> --engine chromium|webkit [--run 1] [--label <label>]');
 const engine = opt.get('engine', 'chromium');
@@ -109,16 +112,7 @@ const results = {
 const save = () => writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 1) + '\n');
 
 const headed = opt.has('headed');
-const browser =
-  engine === 'webkit'
-    ? await webkit.launch({ headless: !headed })
-    : await chromium.launch({
-        headless: !headed,
-        ignoreDefaultArgs: ['--hide-scrollbars'],
-        // Hardware WebGL in headless Chromium on macOS; without it the canvas
-        // draws through SwiftShader and the numbers stop resembling a user's.
-        args: process.platform === 'darwin' ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] : ['--enable-gpu', '--ignore-gpu-blocklist'],
-      });
+const browser = await launchBrowser(engine, { headed });
 results.browserVersion = browser.version();
 results.headless = !headed;
 // No service worker: one could serve a previous build's files on the same port.
@@ -351,6 +345,18 @@ await phase('gl', async (entry) => {
   }
   await page.evaluate(() => window.__perf3d.setShim({ all: false, byName: false, timer: false, skip: false, sync: false }));
   return {};
+});
+// One orbit under a Chrome trace of every process: whether a frame waits on
+// the worker issuing its WebGL calls or on the GPU process running them.
+await phase('trace', async () => {
+  if (engine !== 'chromium') return { skipped: 'a Chrome trace is Chromium only' };
+  const path = join(out, 'trace.json');
+  await browser.startTracing(page, { path, categories: ['toplevel', 'gpu', 'disabled-by-default-devtools.timeline', '__metadata'] });
+  const row = await measure('orbit, traced', { fn: 'drag', args: { ...fold, ms: 3000 } }, { canvas: FOLD_3D, tailMs: 300 });
+  await browser.stopTracing();
+  const busy = traceBusy(JSON.parse(readFileSync(path, 'utf8')));
+  await settle();
+  return { row, busy: traceSummary(busy), busiest: busy.rows.slice(0, 12) };
 });
 // Zoom and pan leave the view moved, and not the same way every run: each pan
 // ends about (-52, +25) px from where it began, and the wheel turns in and out
