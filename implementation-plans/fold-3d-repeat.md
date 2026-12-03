@@ -547,7 +547,7 @@ Notation:
 | X5 | Unfold onto a 3D parent | An Unfold in the range, repeated onto a 3D parent | `placed_parent`, before folding |
 | X6 | A Repeat inside the range | — | `repeat_unsupported`, unchanged |
 | G1 | Diagram: a 3D-parent Repeat (T2's second Repeat) | Pulled | `folded-3d`, its words, no marks |
-| G2 | Diagram: a flat-parent Repeat landing 3D (T1) | Pulled | Its callout on the flat "before" picture |
+| G2 | Diagram: a flat-parent Repeat landing 3D. Not T1, whose Repeat folds from the raised wing, a 3D parent, as G1's does: precreases at x = ¾ and x = ¼, `wall((¾,½),(0.9,½))`, that wing laid flat; the wall Repeated across x = ½ | Pulled | Its callout on the flat "before" picture |
 | G3 | Diagram: precreases on a 3D model plus their Repeat | Sent | Separate steps, none left out |
 | P1–P3 | Pane, over a stub map | — | P1: an axis across two faces, one hidden, draws one stroke. P2: hover distance in pane units under perspective. P3: a drawn line that is no axis is shown refused, face by face |
 
@@ -805,9 +805,17 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - [ ] Axes face by face, where seen; hover in pane units; Locate line on the 3D pane; landmarks of the shown preview
 - [ ] Crease-pattern pane instruction for a Repeat landing 3D; parent-side letters on a flat landing from 3D
 - [ ] P1–P3
-- [ ] Diagram callout for a flat-parent Repeat landing 3D; precrease runs through 3D sent as steps; G1–G3
-- [ ] `repeat_paper` on `fold step added` and `fold refused`; `docs/analytics.md`
+- [x] Diagram callout for a flat-parent Repeat landing 3D; precrease runs through 3D sent as steps; G1–G3
+  - The callout's targets on a landing that is 3D come from the creases whose value changed, read through `poses` (`foldRepeatCalloutOnCreases`); a Repeat from a 3D parent still gets none (R17).
+  - G1–G3 in `diagram/fold/foldRepeat3d.wasm.test.ts`. G1 pins what already worked; G2 and G3 were each seen to fail without their change.
+  - The diagram corpus against the feature branch (f5e4de54f): 0 of 420 steps changed.
+  - Review fixes. A crease the Repeat changes on its own axis is its own mirror image and says no side: it pulls the callout from the paper the Repeat's steps move (each step's `moving`, else its seed's points), so it reads "Repeat on the left" at the middle of the half that moves, as a flat Repeat of the same fold does, where it read "Repeat here" on the centre line ("G2 on the axis"). A step whose poses go unanswered is pictured without its callout instead of being left out of the pull (`foldStepCapture.test.ts`).
+- [x] `repeat_paper` on `fold step added` and `fold refused`; `docs/analytics.md`
+  - Read from the states the preparation reads: the parent and the range's steps with the state before them (`fold/repeat/repeatPaper.ts`). A refused range whose only 3D state is the one before its first step reports `3d`.
+  - Tested on a 3D step it does not read and a state still landing among those it does; the Repeat tool's test checks the `repeat_paper` it sends for a flat range, T1 and a refused drawn axis.
 - [ ] Browser screenshots: the pane, a drawn line, T6 with no camera jump, a Diagram pull
+  - The Diagram pull, on `claude/fold-3d-repeat-diagram`'s own dev server in headless Chromium, each Repeat made through the window and sent from Fold's menu: T2's second Repeat and T1's Repeat pictured in 3D with their words and no marks; G2 on flat paper with its callout, "Repeat on the left", at the left precrease; G3 sent as four steps, none merged or left out.
+  - After the review fixes, the same way: the right half raised about x = ½ to 60°, opened flat, and Step 1 Repeated across x = ½ read "Repeat here" on the centre line without the fix and "Repeat on the left" at (¼, ½) with it; G2's picture came out byte-identical to the one before.
 
 ### Final
 - [ ] `main` merged in; harness and replay check on the final tree
