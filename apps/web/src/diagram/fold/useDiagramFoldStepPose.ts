@@ -33,7 +33,8 @@ import {
   type DiagramStep,
 } from '../document/diagramDocument';
 import type { FoldStepCaptureInput } from './foldStepCapture';
-import { rotateDiagramFoldStepTo, spreadDiagramFoldStep } from './foldStepActions';
+import { spreadDiagramFoldStep, turnDiagramFoldStepTo } from './foldStepActions';
+import { storedTurnOf, type DiagramStepTurn } from '../capture/stepTurn';
 import { useFoldStep3dPose } from './useFoldStep3dPose';
 import type { DiagramPoseSpatialView } from '../capture/poseController';
 import type { SpatialSpreadAmount } from '../capture/useSpatialSpreadAmount';
@@ -81,16 +82,19 @@ export interface DiagramFoldStepPose {
   spreadToggle: DiagramLinkedPoseAction | undefined;
   /** The spread's kind and values while the layers are spread; null while they are not. */
   spread: LayerSpreadDrag | null;
-  /** Turn its crease pattern or flat fold to an angle, in degrees clockwise. */
-  rotateTo: (degrees: number) => void;
-  /** Whether the angle cannot be changed now: a read-only diagram, marks a newer build made, or a capture running. */
-  turnHeld: boolean;
+  /**
+   * Its crease pattern's or flat fold's turn, for the Rotation slider: a drag
+   * drawn from the states read for it, committed once; null for a step drawn
+   * any other way.
+   */
+  turn: DiagramStepTurn | null;
   /** The step as a slider's drag shows it, for the detail to show in its place; null when nothing is previewed. */
   preview: DiagramStep | null;
 }
 
-/** The drag in progress, if any: one at a time, wherever its slider is. */
+/** A spread slider's drag in progress. */
 interface FoldSpreadDrag {
+  kind: 'spread';
   stepId: string;
   /** Which picture the drag is of: a new capture of the step ends it. */
   key: string;
@@ -102,7 +106,22 @@ interface FoldSpreadDrag {
   picture: DiagramScenePicture | null;
 }
 
-let drag: FoldSpreadDrag | null = null;
+/** A drag of the Rotation slider in progress. */
+interface FoldTurnDrag {
+  kind: 'turn';
+  stepId: string;
+  /** Which picture the drag is of: a new capture of the step ends it. */
+  key: string;
+  /** The turn shown, as the slider shows it: (−180°, 180°]. */
+  turn: number;
+  /** The picture drawn at it; null until what it is drawn from is read, or for a Default spread's live view. */
+  picture: DiagramScenePicture | null;
+}
+
+/** The drag in progress, if any: one at a time, wherever its slider is. */
+type FoldDrag = FoldSpreadDrag | FoldTurnDrag;
+
+let drag: FoldDrag | null = null;
 const listeners = new Set<() => void>();
 /** A flat fold's perspective captures as it always did: its view's drags are not followed. */
 const noGesture = () => {};
@@ -110,7 +129,7 @@ let endSession: (() => void) | null = null;
 /** What each step's picture is drawn from, by {@link pictureKey}: read once a drag starts. */
 const inputs = new Map<string, FoldStepCaptureInput | 'reading'>();
 
-function publish(next: FoldSpreadDrag | null): void {
+function publish(next: FoldDrag | null): void {
   drag = next;
   for (const listener of listeners) listener();
 }
@@ -154,12 +173,28 @@ function drawWith(key: string, source: DiagramFoldStepSource, spread: LayerSprea
 }
 
 /**
+ * The picture `source` would show turned to `turn`, from what it is drawn
+ * from: null when that is not read yet, or for a Default spread, whose live
+ * view turns itself.
+ */
+function drawTurned(key: string, source: DiagramFoldStepSource, turn: number): DiagramScenePicture | null {
+  const { render } = source;
+  if (render.mode !== 'crease-pattern' && render.mode !== 'folded-flat') return null;
+  if (render.mode === 'folded-flat' && render.spread?.kind === 'connected') return null;
+  const input = inputs.get(key);
+  const fold = loadedFold();
+  if (!fold || !input || input === 'reading') return null;
+  const { captured } = fold.foldStepPicture(input.picture, { ...render, rotationDeg: storedTurnOf(turn) });
+  return captured.kind === 'picture' && captured.picture.kind === 'scene' ? captured.picture : null;
+}
+
+/**
  * Commit the drag of `key`'s picture: each slider's newest value, captured
  * once the captures before it land, so none is refused as busy. The preview
  * comes down once it has landed, unless a newer drag began meanwhile.
  */
 function commitDrag(key: string, stepId: string): void {
-  const ended = drag?.key === key ? drag : null;
+  const ended = drag?.key === key && drag.kind === 'spread' ? drag : null;
   if (!ended) return;
   const edits = [...ended.slides.values()];
   // Enqueue now, so document/history guards refer to the gesture's document.
@@ -189,7 +224,13 @@ function readInput(key: string, source: DiagramFoldStepSource, t: TFunction): vo
         return;
       }
       inputs.set(key, read.input);
-      if (drag?.key === key) publish({ ...drag, picture: drawWith(key, source, drag.spread) });
+      if (drag?.key === key) {
+        publish(
+          drag.kind === 'spread'
+            ? { ...drag, picture: drawWith(key, source, drag.spread) }
+            : { ...drag, picture: drawTurned(key, source, drag.turn) }
+        );
+      }
     })
     .catch(() => inputs.delete(key));
 }
@@ -252,7 +293,7 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
 
   const spread = useMemo((): LayerSpreadDrag | null => {
     if (!poseState || !source || stepId === null || key === null) return null;
-    const controls = buildDiagramSpreadControls(poseState, ours?.spread ?? null, {
+    const controls = buildDiagramSpreadControls(poseState, ours?.kind === 'spread' ? ours.spread : null, {
       t,
       kind: (kind) => void spreadDiagramFoldStep(stepId, { verb: 'spread-kind', kind }),
       direction: (toward) => void spreadDiagramFoldStep(stepId, { verb: 'spread-direction', toward }),
@@ -273,27 +314,34 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
         const stored = source.render.mode === 'folded-flat' ? source.render.spread : undefined;
         if (held || !stored) return;
         if (stored.kind !== 'connected') readInput(key, source, t);
-        const slides = new Map(drag?.key === key ? drag.slides : []);
+        const slides = new Map(drag?.key === key && drag.kind === 'spread' ? drag.slides : []);
         slides.delete(slider);
         slides.set(slider, spreadSliderEdit(slider, stored.kind, value));
         const shown = [...slides.values()].reduce(withSpreadField, stored);
-        publish({ stepId, key, slides, spread: shown, picture: drawWith(key, source, shown) });
+        publish({ kind: 'spread', stepId, key, slides, spread: shown, picture: drawWith(key, source, shown) });
       },
       previewReveal: (reveal) => {
         const stored = source.render.mode === 'folded-flat' ? source.render.spread : undefined;
         if (held || stored?.kind !== 'connected') return;
-        const slides = new Map(drag?.key === key ? drag.slides : []);
+        const slides = new Map(drag?.key === key && drag.kind === 'spread' ? drag.slides : []);
         slides.delete('reveal');
         slides.set('reveal', { verb: 'spread-reveal', reveal });
         const shown = [...slides.values()].reduce(withSpreadField, stored);
-        publish({ stepId, key, slides, spread: shown, picture: null });
+        publish({ kind: 'spread', stepId, key, slides, spread: shown, picture: null });
       },
       commit: () => commitDrag(key, stepId),
     };
   }, [poseState, source, stepId, key, ours, t, unknownMarks, annotationsHint]);
 
   const preview = useMemo((): DiagramStep | null => {
-    if (!step || !source || !ours?.picture || source.render.mode !== 'folded-flat') return null;
+    if (!step || !source || !ours?.picture) return null;
+    if (ours.kind === 'turn') {
+      if (source.render.mode !== 'crease-pattern' && source.render.mode !== 'folded-flat') return null;
+      const render = { ...source.render, rotationDeg: storedTurnOf(ours.turn) };
+      // Its marks on the paper they lie on, as they will be once the turn is committed.
+      return withCarriedAnnotations(step, { ...step, source: { ...source, render }, picture: ours.picture }, assets ?? {});
+    }
+    if (source.render.mode !== 'folded-flat') return null;
     const shown: DiagramStep = {
       ...step,
       source: { ...source, render: { ...source.render, spread: ours.spread } },
@@ -329,14 +377,41 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
     [spread],
   );
   const connectedSpread =
-    ours?.spread.kind === 'connected' ? ours.spread : flat?.spread?.kind === 'connected' ? flat.spread : null;
+    ours?.kind === 'spread' && ours.spread.kind === 'connected'
+      ? ours.spread
+      : flat?.spread?.kind === 'connected'
+        ? flat.spread
+        : null;
 
-  const rotateTo = useCallback(
-    (degrees: number) => {
-      if (stepId !== null && !busy && !readOnly && !unknownMarks) void rotateDiagramFoldStepTo(stepId, degrees);
-    },
-    [stepId, busy, readOnly, unknownMarks],
-  );
+  const turn = useMemo((): DiagramStepTurn | null => {
+    if (!source || stepId === null || key === null) return null;
+    if (source.render.mode !== 'crease-pattern' && source.render.mode !== 'folded-flat') return null;
+    const held = readOnly || unknownMarks;
+    const connectedFlat = source.render.mode === 'folded-flat' && source.render.spread?.kind === 'connected';
+    const ended = () => {
+      if (drag?.key === key && drag.kind === 'turn') publish(null);
+    };
+    return {
+      held,
+      preview: (degrees) => {
+        if (held) return;
+        // A Default spread has its prepared live renderer; anything else is drawn from the states read once.
+        if (!connectedFlat) readInput(key, source, t);
+        publish({ kind: 'turn', stepId, key, turn: degrees, picture: drawTurned(key, source, degrees) });
+      },
+      commit: async (degrees, turnedBy) => {
+        if (held) return;
+        const asked = drag;
+        await turnDiagramFoldStepTo(stepId, degrees, turnedBy);
+        // Down once it has landed, unless a newer drag began meanwhile.
+        if (drag === asked) ended();
+      },
+      cancel: ended,
+      previewed: ours?.kind === 'turn' ? ours.turn : null,
+      // A Fold step holds no fold to read: its stops are its picture's.
+      measured: null,
+    };
+  }, [source, stepId, key, readOnly, unknownMarks, t, ours]);
 
   return useMemo(
     () =>
@@ -356,8 +431,7 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
             onReveal,
             spreadToggle,
             spread,
-            rotateTo,
-            turnHeld: readOnly || busy || unknownMarks,
+            turn,
             preview,
           }
         : null,
@@ -376,9 +450,8 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
       source,
       spreadToggle,
       spread,
-      rotateTo,
+      turn,
       readOnly,
-      busy,
       unknownMarks,
       spreadFailed,
       preview,

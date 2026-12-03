@@ -67,6 +67,14 @@ import type {
   SpatialHold,
 } from './captureSession';
 import { uprightTurn } from './mirrorAxes';
+import { storedTurnOf } from './stepTurn';
+import {
+  carriedFlatPose,
+  foldOfScene,
+  startsFoldedAfresh,
+  type CarriedFlatPose,
+  type PoseCarryLookup,
+} from './poseCarry';
 
 /**
  * A verb, an orbit of the 3D view ending at a camera, a turn typed in degrees
@@ -123,6 +131,11 @@ export type LinkedPoseResult =
        * the order it shows, its summary, and whether this pose restored it.
        */
       layerOrder?: FlatFoldState['layerOrder'];
+      /**
+       * For a flat pose the step started afresh: what it was offered to carry
+       * from, and how the carry went (`poseCarry.ts`).
+       */
+      carry?: { lookup: PoseCarryLookup; carried?: CarriedFlatPose };
     }
   | { status: 'refused'; refusal: OristudioCpFold3dRefusal }
   /** Shown as Simulated, and the region has no model the simulator can fold. */
@@ -169,6 +182,13 @@ export interface LinkedPoseInput {
    */
   layerOrder?: HeldLayerOrder | null;
   /**
+   * The step before's page (`poseCarryFor`), asked only when the step starts
+   * its flat pose afresh — shown Folded with no folded pose of its own or
+   * remembered: it takes the pose that keeps the paper where that step
+   * showed it.
+   */
+  carry?: () => PoseCarryLookup;
+  /**
    * Stops a 3D picture between its stages, rejecting with an `AbortError`
    * (`capture3dPicture`): an orbit a press of the view let go of (`pressOrbit`).
    */
@@ -199,6 +219,7 @@ export async function poseLinkedStep(
     simulateFlat,
     spreadStart = DEFAULT_SPREAD_STARTS,
     layerOrder = null,
+    carry,
     signal,
   }: LinkedPoseInput,
   request: LinkedPoseRequest
@@ -221,12 +242,14 @@ export async function poseLinkedStep(
    * pose reports the axes, so the toolbar can say whether Upright can act.
    * `applied`, the order the Layer order dialog applied, folded into a new
    * held fold (H8): the pose stays, its layer order is the dialog's.
+   * `carry`, a fresh pose's step before: the pose is the one that keeps the
+   * paper where that step showed it, folded on the other side when it must be.
    */
   const flat = async (
     { side, rotationDeg, foldCase, spread, presentation }: FlatPose,
     move?: 'turn-over' | 'next-solution',
     knownCases?: number,
-    { upright = false, applied }: { upright?: boolean; applied?: AppliedLayerOrder } = {}
+    { upright = false, applied, carry: offered }: { upright?: boolean; applied?: AppliedLayerOrder; carry?: PoseCarryLookup } = {}
   ): Promise<LinkedPoseResult> => {
     // Another layer order is a search of the held fold; one already found, a jump to it.
     const posed = applied
@@ -235,12 +258,29 @@ export async function poseLinkedStep(
     // The dialog's order, which the kernel cannot draw: nothing changes (D3).
     if (!posed) return { status: 'order-refused' };
     let state = posed;
+    let turnDeg = rotationDeg;
+    let carried: CarriedFlatPose | undefined;
+    if (offered?.status === 'source') {
+      const scene = await session.flatPaperScene();
+      const fold = scene ? foldOfScene(scene) : null;
+      carried = fold ? carriedFlatPose(offered.source, fold, state.side) : undefined;
+      if (carried?.status === 'carried') {
+        const other =
+          carried.side === state.side
+            ? state
+            : await session.flat(document, creases.foldLineIds, startingFace, carried.side, foldCase, knownCases, layerOrder);
+        if (other) {
+          state = other;
+          turnDeg = carried.rotationDeg;
+        } else carried = undefined;
+      }
+    }
     // Restored by this pose or not, whatever the turn-over reports after it.
     const shownOrder = state.layerOrder;
     if (move === 'turn-over') state = await session.turnOver();
     if (move === 'next-solution') state = await session.nextSolution();
     const mirrorAxes = await session.flatMirrorAxes();
-    const turn = upright ? (uprightTurn(mirrorAxes, rotationDeg) ?? rotationDeg) : rotationDeg;
+    const turn = upright ? (uprightTurn(mirrorAxes, turnDeg) ?? turnDeg) : turnDeg;
     const picture = await session.flatPicture(turn, spread, presentation);
     const drawn: DiagramFlatRender = {
       mode: 'folded-flat',
@@ -259,6 +299,7 @@ export async function poseLinkedStep(
       solutions: { discovered: state.discovered, hasNext: state.hasNext, none: state.noLayerOrder },
       mirrorAxes,
       ...(shownOrder ? { layerOrder: shownOrder } : {}),
+      ...(offered ? { carry: { lookup: offered, ...(carried ? { carried } : {}) } } : {}),
     };
   };
 
@@ -292,7 +333,11 @@ export async function poseLinkedStep(
    */
   const foldedAsRemembered = (): Promise<LinkedPoseResult> => {
     const target = renderToShowAs({ render, remembered }, 'folded', spreadStart.any);
-    if (target.mode === 'folded-flat' && !spatialRoute) return flat(target);
+    if (target.mode === 'folded-flat' && !spatialRoute) {
+      // With no folded pose of its own, it starts where the step before left the paper.
+      const offered = carry && startsFoldedAfresh({ render, remembered }, 'folded') ? carry() : undefined;
+      return flat(target, undefined, undefined, offered ? { carry: offered } : {});
+    }
     if (target.mode === 'folded-3d' && spatialRoute) return spatial(target.camera, target.side);
     return folded(target.mode === 'folded-flat' ? target.rotationDeg : 0);
   };
@@ -485,7 +530,7 @@ export function turnedOverFrom(render: DiagramCreasePatternRender, posed: Diagra
   return { ...posed, rotationDeg: turned(-posed.rotationDeg, 0) };
 }
 
-/** A rotation turned by `delta` degrees, within one turn. */
+/** A rotation turned by `delta` degrees, within one turn, as a step stores it (`storedTurnOf`). */
 function turned(rotationDeg: number, delta: number): number {
-  return (((rotationDeg + delta) % 360) + 360) % 360;
+  return storedTurnOf(rotationDeg + delta);
 }

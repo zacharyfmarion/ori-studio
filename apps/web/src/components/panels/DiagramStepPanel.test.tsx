@@ -33,7 +33,7 @@ const foldPose = vi.hoisted(() => ({ spread: vi.fn(async () => true), rotate: vi
 vi.mock('../../diagram/fold/foldStepActions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../diagram/fold/foldStepActions')>()),
   spreadDiagramFoldStep: foldPose.spread,
-  rotateDiagramFoldStepTo: foldPose.rotate,
+  turnDiagramFoldStepTo: foldPose.rotate,
 }));
 // And its link is told against no replay: the session's worker is not this test's.
 vi.mock('../../diagram/fold/useFoldLinkContext', async (importOriginal) => ({
@@ -93,6 +93,14 @@ function setField(field: HTMLInputElement | HTMLTextAreaElement, value: string) 
     Object.getOwnPropertyDescriptor(prototype.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+}
+
+/** Type an exact angle into the Rotation row: its readout opens a field, and Enter sets what it holds. */
+function typeRotation(text: string) {
+  act(() => host!.querySelector<HTMLButtonElement>('[aria-label^="Exact rotation, in degrees"]')!.click());
+  const field = host!.querySelector<HTMLInputElement>('input[aria-label="Exact rotation, in degrees"]')!;
+  setField(field, text);
+  act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
 }
 
 function threeSteps() {
@@ -492,9 +500,9 @@ describe('DiagramStepPanel', () => {
       expect(side.flipCreasePatternCreases).toHaveBeenCalledTimes(2);
     });
 
-    it('poses a linked flat fold from the pane with the open step’s own verbs, and its turn as a field', () => {
+    it('poses a linked flat fold from the pane with the open step’s own verbs, and its turn as a slider', () => {
       const pose = vi.fn();
-      const rotateTo = vi.fn();
+      const turn = { held: false, preview: vi.fn(), commit: vi.fn(async () => {}), cancel: vi.fn(), previewed: null, measured: null };
       const render = { mode: 'folded-flat' as const, side: 'back' as const, rotationDeg: 30, foldCase: 2 };
       act(() => {
         useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [cpStep('step-f', render)] } });
@@ -512,7 +520,7 @@ describe('DiagramStepPanel', () => {
           spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
           onCamera: () => {},
           registerLiveView: () => () => {},
-          rotateTo,
+          turn,
           showAs: async () => true,
           setSide: async () => true,
           setFlipCreases: async () => true,
@@ -528,25 +536,21 @@ describe('DiagramStepPanel', () => {
       expect(pose).toHaveBeenCalledWith('turn-over');
       // Show as leads the pane, above the pose.
       const showAs = host!.querySelector('[role="group"][aria-label="Show as"]')!;
-      const rotationField = host!.querySelector('input[aria-label="Rotation"]')!;
-      expect(showAs.compareDocumentPosition(rotationField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      const rotation = host!.querySelector<HTMLInputElement>('input[aria-label="Rotation"]')!;
-      expect(rotation.value).toBe('30');
-      act(() => rotation.focus());
-      setField(rotation, '100');
-      act(() => rotation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-      expect(rotateTo).toHaveBeenCalledWith(100);
-      // Any angle, to a tenth (Zach, 2026-10-05): a 22.5° design stands at 157.5°, and 359.5 is not 359.
+      const slider = host!.querySelector<HTMLInputElement>('input[type="range"][aria-label="Rotation"]')!;
+      expect(showAs.compareDocumentPosition(slider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(Number(slider.value)).toBe(30);
+      // Its readout, the Fold angle's, takes any angle typed, to a tenth (Zach, 2026-10-05): a 22.5° design stands
+      // at 157.5°, 359.5 is not 359, and a turn past either end comes round, as the step stores it from 0° to 360°.
+      expect(host!.querySelector('[data-slider-exact]')?.textContent).toBe('30°');
       for (const [typed, turned] of [
+        ['100', 100],
         ['157.5', 157.5],
         ['157.54', 157.5],
         ['359.5', 359.5],
         ['-22.5', 337.5],
       ] as const) {
-        act(() => rotation.focus());
-        setField(rotation, typed);
-        act(() => rotation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-        expect(rotateTo).toHaveBeenLastCalledWith(turned);
+        typeRotation(typed);
+        expect(turn.commit).toHaveBeenLastCalledWith(turned, 'typed');
       }
       act(() => publishOpenLinkedPose(null, null));
     });
@@ -568,7 +572,7 @@ describe('DiagramStepPanel', () => {
           spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
           onCamera: () => {},
           registerLiveView: () => () => {},
-          rotateTo: () => {},
+          turn: null,
           showAs: async () => true,
           setSide: async () => true,
           setFlipCreases: async () => true,
@@ -733,12 +737,10 @@ describe('DiagramStepPanel', () => {
       act(() => toggle.click());
       expect(foldPose.spread).toHaveBeenLastCalledWith('step-k', { verb: 'spread-layers' });
 
-      const rotation = host!.querySelector<HTMLInputElement>('input[aria-label="Rotation"]')!;
-      expect(rotation.value).toBe('30');
-      act(() => rotation.focus());
-      setField(rotation, '157.54');
-      act(() => rotation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-      expect(foldPose.rotate).toHaveBeenCalledWith('step-k', 157.5);
+      // Its turn, as a linked pattern's: the slider, and any angle typed into its readout to a tenth.
+      expect(Number(host!.querySelector<HTMLInputElement>('input[type="range"][aria-label="Rotation"]')!.value)).toBe(30);
+      typeRotation('157.54');
+      expect(foldPose.rotate).toHaveBeenCalledWith('step-k', 157.5, 'typed');
 
       // Shown as its crease pattern: nothing to spread.
       act(() =>
