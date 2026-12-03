@@ -807,7 +807,7 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - [ ] P1–P3
 - [x] Diagram callout for a flat-parent Repeat landing 3D; precrease runs through 3D sent as steps; G1–G3
   - The callout's targets on a landing that is 3D come from the creases whose value changed, read through `poses` (`foldRepeatCalloutOnCreases`); a Repeat from a 3D parent still gets none (R17).
-  - G1–G3 in `diagram/fold/foldRepeat3d.wasm.test.ts`, each seen to fail without its change.
+  - G1–G3 in `diagram/fold/foldRepeat3d.wasm.test.ts`. G1 pins what already worked; G2 and G3 were each seen to fail without their change.
   - The diagram corpus against the feature branch (f5e4de54f): 0 of 420 steps changed.
 - [x] `repeat_paper` on `fold step added` and `fold refused`; `docs/analytics.md`
   - Read from the states the preparation reads: the parent and the range's steps with the state before them (`fold/repeat/repeatPaper.ts`). A refused range whose only 3D state is the one before its first step reports `3d`.
