@@ -39,7 +39,9 @@
  * - `replay`: each step's replay as the app replays the document, the sheet
  *   first (`step` null): its status, its state's fingerprint, and a broken
  *   one's code (Validation 2, the replay check);
- * - `sequence`: a sequence the reader skipped, and `error`: a file that threw.
+ * - `sequence`: a sequence the reader skipped, and `error`: a file that threw,
+ *   or a sequence's question that threw after its replay, whose rows before
+ *   it are kept.
  *
  * Inputs are `.osf` files or folders searched for them; `file` is written
  * from the folder named, so two machines' rows compare. The checkout's own
@@ -312,6 +314,12 @@ async function questions(app, wasm, stored) {
         }
       }
     }
+    return rows;
+  } catch (error) {
+    // A question that throws (an axis query past Repeat's limit, say) ends the sequence's questions, not
+    // its replay: the rows so far are kept, so every step's replay is still compared (Validation 2).
+    if (rows.length === 0) throw error;
+    rows.push({ kind: 'error', ...failure(error) });
     return rows;
   } finally {
     replayer.clear();
