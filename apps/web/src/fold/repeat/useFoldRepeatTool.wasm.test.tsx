@@ -47,6 +47,14 @@ vi.mock('../../store/workspaceStore/foldSession', async (original) => ({
   foldSession: () => session,
 }));
 
+/** What the tool tells analytics, as it calls it: each step it adds, each refusal it shows. */
+const analytics = vi.hoisted(() => ({ added: [] as unknown[][], refused: [] as unknown[][] }));
+vi.mock('../../analytics', async (original) => ({
+  ...(await original<typeof import('../../analytics')>()),
+  trackFoldStepAdded: (...args: unknown[]) => analytics.added.push(args),
+  trackFoldRefused: (...args: unknown[]) => analytics.refused.push(args),
+}));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
@@ -138,6 +146,8 @@ let root: Root;
 let engine: Awaited<ReturnType<typeof bridge>>;
 
 beforeEach(async () => {
+  analytics.added.length = 0;
+  analytics.refused.length = 0;
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
   engine = await bridge();
   session = createFoldSession({ document: foldSessionDocumentSource(useWorkspaceStore), runtime: engine.runtime });
@@ -257,6 +267,37 @@ describe('the Repeat tool', () => {
     const added = useWorkspaceStore.getState().foldSequences[0]!.document.steps[2]!;
     expect(added.op?.kind).toBe('repeat');
     expect(foldTools().store.getState().tool).toBe('valley');
+    // The step added says the paper it folds (R19): every state it reads lies flat.
+    expect(analytics.added).toEqual([['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: 'flat' }) }]]);
+  });
+
+  it('says the step it adds folds 3D paper where its range raises the paper (R19, T1)', async () => {
+    // T1: the right flap raised along x = ¾ to 90°, and that raise repeated across the middle.
+    const raise: FoldOp = {
+      kind: 'valley',
+      line: { via: 'free', through: [[0.75, 0], [0.75, 1]] },
+      moving: [0.9, 0.5],
+      seed: { scope: 'all' },
+      angle: 90,
+      on: [0.9, 0.5],
+    };
+    const raised: FoldSequenceDocument = { ...document, id: 'repeat-raised', steps: [{ id: 'r0', parent: null, op: raise }] };
+    act(() => {
+      useWorkspaceStore.getState().installFoldSequences([{ document: raised, readOnlyRaw: null }], withFoldCursor(initialFoldReaderState(raised.id), raised, 'r0'));
+    });
+    await until(() => session.store.getState().cursor === 'r0' && selectFoldCursorNode(session.store.getState()).status === 'ok', 'the raise');
+    act(() => {
+      foldTools().setRepeatAxis(MIDDLE);
+      foldTools().selectTool('repeat');
+    });
+    await act(async () => root.render(<Probe />));
+    // The range is the raise on screen.
+    await until(() => seen?.view.range?.first === 'r0' && seen.view.phase.kind === 'ready' && previewed(), 'the repeat of the raise');
+    act(() => {
+      expect(seen!.primary()).toBe(true);
+    });
+    await until(() => analytics.added.length > 0, 'the added repeat');
+    expect(analytics.added).toEqual([['repeat', { repeat: expect.objectContaining({ mode: 'grouped', paper: '3d' }) }]]);
   });
 
   it('prepares anew when the axis changes, letting the last preview go', async () => {
@@ -328,6 +369,8 @@ describe('the Repeat tool', () => {
     // The canvas draws the refused line where it was drawn; the axis taken stays.
     expect(seen!.marks?.drawn?.pane).toBe('folded');
     expect(seen!.view.axis).toBe(middle);
+    // Counted as refused, with the paper the repeat would fold (R19).
+    expect(analytics.refused).toContainEqual(['repeat_axis_drawn', 'repeat', 'flat']);
   });
 
   it('previews an axis under the pointer in the taken one’s place, and takes it back when the pointer leaves', async () => {

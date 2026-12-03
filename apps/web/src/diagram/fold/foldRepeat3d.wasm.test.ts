@@ -210,6 +210,28 @@ describe.skipIf(!available)('Repeat on 3D folded figures in the Diagram (fold-3d
     expect(after!.annotations).toEqual([]);
   }, 60_000);
 
+  it('G2 on the axis: points a Repeat that raises the crease on its axis at the paper it moves, on that side', async () => {
+    // The right half raised about x = ½ to 60° and opened flat again; that raise Repeated across x = ½ onto the
+    // flat paper raises the left half about the same crease, which is its own mirror image and says no side.
+    const path = await fold([
+      raise(0.5, [0.75, 0.5], 60),
+      { kind: 'valley', line: { via: 'crease', at: [0.5, 0.5] }, moving: [0.75, 0.5], seed: { scope: 'all' }, angle: 0, on: [0.75, 0.5] },
+      { repeat: { first: 0, last: 0, axis: X_HALF } },
+    ]);
+    const repeat = path.at(-1)!;
+    expect(held.session!.store.getState().nodes.get(repeat.id)?.summary?.spatial).toBe(true);
+    expect(held.session!.store.getState().nodes.get(path.at(-2)!.id)?.summary?.spatial).toBeFalsy();
+    expect(await pullFromFold([{ kind: 'step', step: repeat.id, moment: 'before' }], { kind: 'end' }, { via: 'diagram_browser' })).toBe(1);
+    const [before] = diagramSteps();
+    expect(sourceOf(before!).render).toMatchObject({ mode: 'folded-flat', side: 'front' });
+    const marks = before!.annotations.filter(isKnownAnnotation);
+    expect(marks.map((mark) => mark.kind)).toEqual(['callout']);
+    // As a flat Repeat of a fold along x = ½, unfolded, says it: on the left, at the middle of the half that moves.
+    expect(marks[0]).toMatchObject({ text: 'Repeat on the left', imported: 'untouched' });
+    expect(marks[0]!.from[0]).toBeCloseTo(0.25, 1);
+    expect(marks[0]!.from[1]).toBeCloseTo(0.5, 1);
+  }, 60_000);
+
   it('G3: sends a precrease on a 3D model and its Repeat as separate steps, each pictured in 3D, none left out', async () => {
     // T7's L: the right half stood at 90°; a corner of the half on the table precreased, Repeated across x = ½ onto
     // the standing half, the mirror tilted. The document alone cannot tell this run from one on flat paper.

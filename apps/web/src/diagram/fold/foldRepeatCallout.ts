@@ -2,11 +2,11 @@
 import type { TFunction } from 'i18next';
 import {
   alongLine, applyIsometry, chordOfConvex, insideConvex, lineThrough,
-  pointOnLine, polygonArea, polygonCentroid, toPair,
+  pointOnLine, polygonArea, polygonCentroid, sideOf, toPair, toPoint,
 } from '../../fold/canvas/foldCanvasGeometry';
-import type { FoldModelLine } from '../../fold/document/foldSequenceDocument';
+import type { FoldModelLine, FoldRepeatOp, SheetPoint } from '../../fold/document/foldSequenceDocument';
 import type { FoldScene } from '../../fold/engine/foldEngineWire';
-import { faceAt, modelMap, overlap, reflection, sameImages, sheetRing } from '../../fold/repeat/repeatGeometry';
+import { faceAt, modelMap, overlap, reflection, REPEAT_TOL, sameImages, sheetRing } from '../../fold/repeat/repeatGeometry';
 import type { Point } from '../../lib/geometry';
 import { CALLOUT_GAP, calloutHalfBox, createAnnotation, type PictureFrame, type PicturePoint } from '../annotate/annotationModel';
 import type { DiagramIdFactory, KnownDiagramAnnotation } from '../document/diagramDocument';
@@ -98,17 +98,51 @@ export function foldRepeatCallout(
 }
 
 /**
+ * Sheet points on the paper a Repeat's steps move, as each step names it: its
+ * `moving`, else the points its seed takes flaps or layers at. The steps are
+ * stored mirrored, so these lie where the repeat folds; and they are the
+ * paper's own, whichever face the engine holds still as it folds.
+ */
+function movedPaper(steps: FoldRepeatOp['steps']): SheetPoint[] {
+  return steps.flatMap(({ op }): SheetPoint[] => {
+    if ('moving' in op && op.moving) return [op.moving];
+    if (!('seed' in op)) return [];
+    return op.seed.scope === 'flaps' ? [...op.seed.at] : op.seed.scope === 'depth' ? [op.seed.at] : [];
+  });
+}
+
+/**
  * A Repeat from flat paper that lands 3D (`implementation-plans/fold-3d-repeat.md`,
  * §7): its callout on the flat picture it folds from, pointed at the creases
  * it changed — made, raised or laid down (`changedCreases`). The state it
  * lands has no flat picture to compare paper with, and the creases it made
  * would miss a flap raised along a precrease, which makes none.
+ *
+ * A crease on the axis is its own mirror image, so it says no side: it pulls
+ * by its length from the paper the steps move instead (`movedPaper`), as a
+ * flat repeat's callout is pulled by the paper that moved. Only where the
+ * steps name none is it pointed at where it lies, "here".
  */
 export function foldRepeatCalloutOnCreases(
-  before: FoldScene, changed: readonly { a: Point; b: Point }[], axis: FoldModelLine, t: TFunction,
+  before: FoldScene, changed: readonly { a: Point; b: Point }[], repeat: Pick<FoldRepeatOp, 'axis' | 'steps'>, t: TFunction,
 ): FoldRepeatCallout {
-  const { targets, add } = targetsOn(before, axis);
-  addSpans(before.faces.map((_, i) => sheetRing(before, i)), changed.map(({ a, b }) => ({ from: a, to: b })), add);
+  const { targets, add } = targetsOn(before, repeat.axis);
+  const rings = before.faces.map((_, i) => sheetRing(before, i));
+  const reach = REPEAT_TOL * Math.hypot(...repeat.axis.n);
+  const onAxis = ({ from, to }: { from: Point; to: Point }) =>
+    Math.abs(sideOf(repeat.axis, from)) <= reach && Math.abs(sideOf(repeat.axis, to)) <= reach;
+  const spans = changed.map(({ a, b }) => ({ from: a, to: b }));
+  addSpans(rings, spans.filter((span) => !onAxis(span)), add);
+  const along = spans.filter(onAxis);
+  // By length, not by its stretch across each face: one along a fold between two faces may clip to neither.
+  const weight = along.reduce((sum, { from, to }) => sum + Math.hypot(to.x - from.x, to.y - from.y), 0);
+  const moved = movedPaper(repeat.steps).flatMap((at) => {
+    const point = toPoint(at);
+    const face = rings.findIndex((ring) => insideConvex(ring, point, REPEAT_TOL));
+    return face < 0 ? [] : [{ point, face }];
+  });
+  if (weight > 0 && moved.length) for (const { point, face } of moved) add(point, face, weight / moved.length);
+  else addSpans(rings, along, add);
   return { targets, words: repeatWords(t) };
 }
 

@@ -223,13 +223,14 @@ export async function readFoldStepCapture(
   }
   const op = node.op ?? null;
   let repeat: FoldStepPictureInput['repeat'];
-  // A Repeat's callout on the flat paper it folds from; one from a 3D parent gets none (R17).
+  // A Repeat's callout on the flat paper it folds from; one from a 3D parent gets none (R17). One that lands 3D
+  // is pointed at the creases it changed, read through the engine's poses; unread, the step is pictured all the
+  // same, without its callout, as a mark the engine cannot give is left off: no step is left out of a pull.
   if (request.moment === 'before' && op?.kind === 'repeat' && parentFlat) {
     if (flat) repeat = foldRepeatCallout(parentFlat, flat, parent.value.step, op.axis, t);
     else {
       const changed = await changedCreasesOf(session, ready);
-      if (!changed) return { status: 'unknown', why: 'unavailable' };
-      repeat = foldRepeatCalloutOnCreases(parentFlat, changed, op.axis, t);
+      if (changed) repeat = foldRepeatCalloutOnCreases(parentFlat, changed, op, t);
     }
   }
   return {
