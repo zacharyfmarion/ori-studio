@@ -100,9 +100,10 @@ function refusalKindOf(op: FoldOpKind | undefined): Pick<FoldRefusalContext, 'ki
  * which a repeat has no control for, so Repeat says their reason in a
  * headline (the window's title) or, for the refusals of a plain fold's own
  * picks and line, in a sentence of its own about the mirrored fold
- * (`mirrorReason`). So do the 3D fold's refusals whose headline names a pick
- * or a thing the tool marks on screen. A mirror that needs flat paper has a
- * sentence of its own too, said by its code (`repeatFailure`).
+ * (`mirrorReason`). So do the refusals, met on 3D paper above all, whose
+ * headline names a pick or a thing the tool marks on screen, wherever their
+ * codes arise. A mirror that needs flat paper has a sentence of its own too,
+ * said by its code (`repeatFailure`).
  */
 const REASON_ONLY: ReadonlySet<FoldRefusalCode> = new Set<FoldRefusalCode>([
   'near_miss',
@@ -117,9 +118,10 @@ const REASON_ONLY: ReadonlySet<FoldRefusalCode> = new Set<FoldRefusalCode>([
 /**
  * A mirrored fold's refusal of its own picks and line, said of the mirror:
  * the tool's words speak of a spot, a line or references the user picked,
- * and in a repeat the user picked none of them. On 3D paper, also what the
- * tool's headline says of a pick ("Pick again") or of the part and the flap
- * it marks on screen, which Repeat's window does not mark
+ * and in a repeat the user picked none of them. Also what the tool's
+ * headline says of a pick ("Pick again") or of the part and the flap it
+ * marks on screen, which Repeat's window does not mark: refusals met on 3D
+ * paper above all, said so wherever their codes arise, flat paper included
  * (`implementation-plans/fold-3d-repeat.md`, §5). Null for the rest.
  */
 function mirrorReason(t: TFunction, code: FoldRefusalCode): string | null {
