@@ -245,7 +245,7 @@ export class FoldedMeshSource {
   ): void {
     if (this.spatial) {
       renderSpatialMesh(
-        this.core.gl, this.mesh, this.spatial, this.spatialPlan!, this.spatialInk!,
+        this.mesh, this.spatial, this.spatialPlan!, this.spatialInk!,
         camera, settings, target, this.faceTints, this.faceClips, this.maskRuns ?? null
       );
       return;

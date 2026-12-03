@@ -377,7 +377,7 @@ export function emulateSpatialFrame(
   });
   let calls = 0;
   const renderer = {
-    withDrawBatch: (draw: () => void) => draw(),
+    withDrawBatch: (draw: (state: WebGL2RenderingContext) => void) => draw(gl),
     render: (
       _camera: CameraUniforms,
       used: RenderSettings,
@@ -423,6 +423,6 @@ export function emulateSpatialFrame(
       Object.assign(st, { depthWrite: true, color: true, stencilTest: false, write: 0xff });
     },
   } as unknown as MeshRenderer;
-  renderSpatialMesh(gl, renderer, order, plan, ink, camera, settings, null, tints, null, mesh.maskCopy?.runs ?? null);
+  renderSpatialMesh(renderer, order, plan, ink, camera, settings, null, tints, null, mesh.maskCopy?.runs ?? null);
   return { color, depth, calls };
 }

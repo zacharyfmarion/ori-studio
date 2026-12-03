@@ -59,7 +59,7 @@ export function recordSpatialFrame(
     get: (target, key) => target[key as string] ?? (() => undefined),
   }) as unknown as WebGL2RenderingContext;
   const mesh = {
-    withDrawBatch: (draw: () => void) => draw(),
+    withDrawBatch: (draw: (state: WebGL2RenderingContext) => void) => draw(gl),
     render: (
       _c: unknown,
       used: RenderSettings,
@@ -78,6 +78,6 @@ export function recordSpatialFrame(
       }
     },
   } as unknown as MeshRenderer;
-  renderSpatialMesh(gl, mesh, order, plan, ink, camera, FRAME_SETTINGS, null, null, null, maskRuns);
+  renderSpatialMesh(mesh, order, plan, ink, camera, FRAME_SETTINGS, null, null, null, maskRuns);
   return { calls: draws + clears, triangles, segments };
 }

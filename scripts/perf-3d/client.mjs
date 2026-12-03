@@ -46,6 +46,19 @@ const build = JSON.parse(readFileSync(join(buildDir, 'build.json'), 'utf8'));
 
 const ORBITS = CAMERA_ORBITS;
 
+// renderSpatialMesh took the GL first until the draw batch sent only the state
+// that changes (item 8); since then it reaches the GL through the batch. A
+// build from before it declares 8 parameters before its first default, one
+// from after 7.
+const renderSpatialTakesGl = app.renderSpatialMesh.length > 7;
+const renderSpatial = (gl, mesh, ...rest) =>
+  renderSpatialTakesGl ? app.renderSpatialMesh(gl, mesh, ...rest) : app.renderSpatialMesh(mesh, ...rest);
+
+// WebGL's own values for a clear's buffer bits, which code may test one by one
+// (the draw batch's state copy does, since item 8); every other constant gets
+// a made-up value of its own, clear of those bits.
+const BUFFER_BITS = { DEPTH_BUFFER_BIT: 0x0100, STENCIL_BUFFER_BIT: 0x0400, COLOR_BUFFER_BIT: 0x4000 };
+
 /** A GL whose every call and constant read is counted, with the answers MeshRenderer's constructor needs. */
 function countingGl(width, height) {
   const calls = new Map();
@@ -73,7 +86,7 @@ function countingGl(width, height) {
         if (key === 'drawingBufferWidth') return width;
         if (key === 'drawingBufferHeight') return height;
         if (/^[A-Z0-9_]+$/.test(key)) {
-          if (!constants.has(key)) constants.set(key, 0x1000 + constants.size);
+          if (!constants.has(key)) constants.set(key, BUFFER_BITS[key] ?? 0x10000 + constants.size);
           return constants.get(key);
         }
         return (...a) => {
@@ -235,7 +248,7 @@ function benchState(state) {
       }
     );
     const recording = {
-      withDrawBatch: (draw) => draw(),
+      withDrawBatch: (draw) => draw(gl),
       render: (_camera, used, _target, o = {}) => {
         // A run of the face buffer, or of the mask copy.
         const range = o.maskRange ?? o.faceRange;
@@ -253,7 +266,7 @@ function benchState(state) {
         if (used.showEdges && o.edgeRange && o.edgeRange.count > 0) draws.stroke++;
       },
     };
-    app.renderSpatialMesh(gl, recording, laid.order, plan, ink, camera, settings, null, null, null, maskRuns);
+    renderSpatial(gl, recording, laid.order, plan, ink, camera, settings, null, null, null, maskRuns);
     return {
       draws,
       totalDraws: Object.values(draws).reduce((a, b) => a + b, 0),
@@ -277,7 +290,7 @@ function benchState(state) {
     const camera = cameraAt(angles);
     const recorded = recordFrame(camera);
     counting.calls.clear();
-    app.renderSpatialMesh(counting.gl, renderer, laid.order, plan, ink, camera, settings, null, null, null, maskRuns);
+    renderSpatial(counting.gl, renderer, laid.order, plan, ink, camera, settings, null, null, null, maskRuns);
     const webgl = [...counting.calls.values()].reduce((a, b) => a + b, 0);
     const top = Object.fromEntries([...counting.calls].sort((a, b) => b[1] - a[1]).slice(0, 12));
     return { angles, recorded, webglCalls: webgl, gpuCommands: recorded.totalDraws + recorded.totalClears, topCalls: top };
@@ -296,7 +309,7 @@ function benchState(state) {
   const freeRenderer = rendererBuild.value;
   const frameJs = [0, 8].map((k) => {
     const camera = cameraAt(ORBITS[k]);
-    const t = T(() => app.renderSpatialMesh(plain, freeRenderer, laid.order, plan, ink, camera, settings, null, null, null, maskRuns), { warm: 1 });
+    const t = T(() => renderSpatial(plain, freeRenderer, laid.order, plan, ink, camera, settings, null, null, null, maskRuns), { warm: 1 });
     log(`one frame's JavaScript on a free GL, camera ${k}`, t);
     return { camera: k, ...strip(t) };
   });

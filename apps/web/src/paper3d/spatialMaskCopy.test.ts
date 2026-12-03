@@ -6,6 +6,7 @@ import {
   type MeshTopology,
   type RenderSettings,
 } from '@treemaker/origami-simulator';
+import { GL_ENUMS } from '@treemaker/origami-simulator/testing';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import { prepareSpatialMaterial, spatialRestMesh, type SpatialMeshOrder } from './folded3dMaterial';
 import { modelRadius } from './folded3dModelReader';
@@ -215,7 +216,12 @@ function countingGl() {
         if (typeof key !== 'string') return undefined;
         if (key === 'drawingBufferWidth' || key === 'drawingBufferHeight') return 512;
         if (/^[A-Z0-9_]+$/.test(key)) {
-          if (!constants.has(key)) constants.set(key, 0x1000 + constants.size);
+          // WebGL's own values where the state machine knows them: the draw
+          // batch's state copy tests `clear`'s buffer bits, which made-up
+          // values would all share.
+          const known = (GL_ENUMS as Record<string, number>)[key];
+          if (known !== undefined) return known;
+          if (!constants.has(key)) constants.set(key, 0x10000 + constants.size);
           return constants.get(key);
         }
         return () => {
@@ -240,7 +246,7 @@ function frameCalls(fixture: Fixture, view: { yaw: number; pitch: number; zoom: 
   );
   const camera = cameraUniforms(view, [0, 0, 0], fixture.radius, 512, 512);
   calls.clear();
-  renderSpatialMesh(gl, mesh, fixture.order, fixture.plan, fixture.ink, camera, SETTINGS, null, null, null, copy?.runs ?? null);
+  renderSpatialMesh(mesh, fixture.order, fixture.plan, fixture.ink, camera, SETTINGS, null, null, null, copy?.runs ?? null);
   const n = (name: string) => calls.get(name) ?? 0;
   return {
     draws: n('drawElements') + n('drawArrays'),
@@ -250,7 +256,7 @@ function frameCalls(fixture: Fixture, view: { yaw: number; pitch: number; zoom: 
 }
 
 describe('a frame’s calls with the mask copy, today’s beside them', () => {
-  it('draws a mask in one call, with the clears it had and fewer WebGL calls', async () => {
+  it('draws a mask in one call, with the clears it had', async () => {
     const fixtures = [
       ...(await Promise.all(
         ['box_90', 'hinge_90', 'pinwheel', 'pinwheel_cyclic', 'spikes_small', 'strip_coupled'].map(material)
@@ -273,44 +279,47 @@ describe('a frame’s calls with the mask copy, today’s beside them', () => {
         const copied = frameCalls(fixture, view, true);
         expect(copied.clears).toBe(today.clears);
         expect(copied.draws).toBeLessThanOrEqual(today.draws);
-        expect(copied.webgl).toBeLessThanOrEqual(today.webgl);
         rows.push(
           `${fixture.name}, ${side}: draws ${today.draws} → ${copied.draws}, clears ${today.clears} → ${copied.clears}, WebGL calls ${today.webgl} → ${copied.webgl}`
         );
       }
     // Today's numbers, then the copy's: the meshes with masks of more than
-    // one run draw fewer, the rest exactly what they drew.
+    // one run draw fewer, the rest exactly what they drew. The WebGL calls are
+    // not held to fewer: since the batch sends only the state that changes
+    // (item 8), a draw costs a handful of calls, and switching to the copy's
+    // vertex array and back can cost more than the draws it saved (pinwheel_cyclic
+    // from 2.2, the partial cycle from 0.6 and 2.2).
     expect(rows).toEqual([
-      'box_90, pitch -0.6: draws 49 → 46, clears 20 → 20, WebGL calls 1416 → 1349',
-      'box_90, pitch 0.6: draws 44 → 42, clears 20 → 20, WebGL calls 1293 → 1249',
-      'box_90, pitch 2.2: draws 44 → 42, clears 20 → 20, WebGL calls 1293 → 1249',
-      'hinge_90, pitch -0.6: draws 6 → 6, clears 5 → 5, WebGL calls 308 → 308',
-      'hinge_90, pitch 0.6: draws 6 → 6, clears 5 → 5, WebGL calls 308 → 308',
-      'hinge_90, pitch 2.2: draws 6 → 6, clears 5 → 5, WebGL calls 308 → 308',
-      'pinwheel, pitch -0.6: draws 20 → 18, clears 10 → 10, WebGL calls 680 → 636',
-      'pinwheel, pitch 0.6: draws 20 → 18, clears 10 → 10, WebGL calls 680 → 636',
-      'pinwheel, pitch 2.2: draws 22 → 18, clears 10 → 10, WebGL calls 726 → 638',
-      'pinwheel_cyclic, pitch -0.6: draws 33 → 33, clears 18 → 18, WebGL calls 1033 → 1033',
-      'pinwheel_cyclic, pitch 0.6: draws 33 → 33, clears 18 → 18, WebGL calls 1033 → 1033',
-      'pinwheel_cyclic, pitch 2.2: draws 39 → 30, clears 18 → 18, WebGL calls 1167 → 972',
-      'spikes_small, pitch -0.6: draws 129 → 129, clears 59 → 59, WebGL calls 3609 → 3609',
-      'spikes_small, pitch 0.6: draws 151 → 139, clears 58 → 58, WebGL calls 4133 → 3867',
-      'spikes_small, pitch 2.2: draws 150 → 138, clears 60 → 60, WebGL calls 4128 → 3861',
-      'strip_coupled, pitch -0.6: draws 14 → 14, clears 9 → 9, WebGL calls 524 → 524',
-      'strip_coupled, pitch 0.6: draws 14 → 14, clears 9 → 9, WebGL calls 524 → 524',
-      'strip_coupled, pitch 2.2: draws 15 → 15, clears 9 → 9, WebGL calls 551 → 551',
-      '8 layers, pitch -0.6: draws 311 → 311, clears 45 → 45, WebGL calls 7610 → 7610',
-      '8 layers, pitch 0.6: draws 311 → 311, clears 45 → 45, WebGL calls 7606 → 7606',
-      '8 layers, pitch 2.2: draws 311 → 311, clears 45 → 45, WebGL calls 7606 → 7606',
-      '40 layers, pitch -0.6: draws 403 → 403, clears 52 → 52, WebGL calls 9803 → 9803',
-      '40 layers, pitch 0.6: draws 403 → 403, clears 52 → 52, WebGL calls 9799 → 9799',
-      '40 layers, pitch 2.2: draws 403 → 403, clears 52 → 52, WebGL calls 9799 → 9799',
-      'partial order, pitch -0.6: draws 138 → 114, clears 52 → 52, WebGL calls 3731 → 3201',
-      'partial order, pitch 0.6: draws 138 → 114, clears 52 → 52, WebGL calls 3727 → 3197',
-      'partial order, pitch 2.2: draws 138 → 114, clears 52 → 52, WebGL calls 3727 → 3197',
-      'partial cycle, pitch -0.6: draws 274 → 214, clears 99 → 99, WebGL calls 7144 → 5824',
-      'partial cycle, pitch 0.6: draws 263 → 216, clears 99 → 99, WebGL calls 6899 → 5878',
-      'partial cycle, pitch 2.2: draws 263 → 216, clears 99 → 99, WebGL calls 6899 → 5878',
+      'box_90, pitch -0.6: draws 49 → 46, clears 20 → 20, WebGL calls 446 → 445',
+      'box_90, pitch 0.6: draws 44 → 42, clears 20 → 20, WebGL calls 408 → 408',
+      'box_90, pitch 2.2: draws 44 → 42, clears 20 → 20, WebGL calls 408 → 408',
+      'hinge_90, pitch -0.6: draws 6 → 6, clears 5 → 5, WebGL calls 187 → 187',
+      'hinge_90, pitch 0.6: draws 6 → 6, clears 5 → 5, WebGL calls 187 → 187',
+      'hinge_90, pitch 2.2: draws 6 → 6, clears 5 → 5, WebGL calls 187 → 187',
+      'pinwheel, pitch -0.6: draws 20 → 18, clears 10 → 10, WebGL calls 306 → 306',
+      'pinwheel, pitch 0.6: draws 20 → 18, clears 10 → 10, WebGL calls 306 → 306',
+      'pinwheel, pitch 2.2: draws 22 → 18, clears 10 → 10, WebGL calls 308 → 308',
+      'pinwheel_cyclic, pitch -0.6: draws 33 → 33, clears 18 → 18, WebGL calls 404 → 404',
+      'pinwheel_cyclic, pitch 0.6: draws 33 → 33, clears 18 → 18, WebGL calls 404 → 404',
+      'pinwheel_cyclic, pitch 2.2: draws 39 → 30, clears 18 → 18, WebGL calls 382 → 385',
+      'spikes_small, pitch -0.6: draws 129 → 129, clears 59 → 59, WebGL calls 1108 → 1108',
+      'spikes_small, pitch 0.6: draws 151 → 139, clears 58 → 58, WebGL calls 1176 → 1174',
+      'spikes_small, pitch 2.2: draws 150 → 138, clears 60 → 60, WebGL calls 1196 → 1193',
+      'strip_coupled, pitch -0.6: draws 14 → 14, clears 9 → 9, WebGL calls 251 → 251',
+      'strip_coupled, pitch 0.6: draws 14 → 14, clears 9 → 9, WebGL calls 251 → 251',
+      'strip_coupled, pitch 2.2: draws 15 → 15, clears 9 → 9, WebGL calls 267 → 267',
+      '8 layers, pitch -0.6: draws 311 → 311, clears 45 → 45, WebGL calls 1067 → 1067',
+      '8 layers, pitch 0.6: draws 311 → 311, clears 45 → 45, WebGL calls 1060 → 1060',
+      '8 layers, pitch 2.2: draws 311 → 311, clears 45 → 45, WebGL calls 1060 → 1060',
+      '40 layers, pitch -0.6: draws 403 → 403, clears 52 → 52, WebGL calls 1612 → 1612',
+      '40 layers, pitch 0.6: draws 403 → 403, clears 52 → 52, WebGL calls 1605 → 1605',
+      '40 layers, pitch 2.2: draws 403 → 403, clears 52 → 52, WebGL calls 1605 → 1605',
+      'partial order, pitch -0.6: draws 138 → 114, clears 52 → 52, WebGL calls 1037 → 1035',
+      'partial order, pitch 0.6: draws 138 → 114, clears 52 → 52, WebGL calls 1035 → 1033',
+      'partial order, pitch 2.2: draws 138 → 114, clears 52 → 52, WebGL calls 1035 → 1033',
+      'partial cycle, pitch -0.6: draws 274 → 214, clears 99 → 99, WebGL calls 1686 → 1686',
+      'partial cycle, pitch 0.6: draws 263 → 216, clears 99 → 99, WebGL calls 1699 → 1712',
+      'partial cycle, pitch 2.2: draws 263 → 216, clears 99 → 99, WebGL calls 1699 → 1712',
     ]);
   });
 

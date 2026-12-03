@@ -88,6 +88,10 @@ function recorder(): Recorder {
     COLOR_BUFFER_BIT: 0x4000,
     DEPTH_BUFFER_BIT: 0x0100,
     SCISSOR_TEST: 19,
+    STENCIL_TEST: 20,
+    ALWAYS: 21,
+    KEEP: 22,
+    ZERO: 23,
 
     createShader: object,
     shaderSource: () => {},
@@ -127,6 +131,9 @@ function recorder(): Recorder {
     depthFunc: () => {},
     colorMask: () => {},
     stencilMask: () => {},
+    stencilFunc: () => {},
+    stencilOp: () => {},
+    clearStencil: () => {},
     depthMask: () => {},
     blendFunc: () => {},
     blendFuncSeparate: () => {
