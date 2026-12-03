@@ -188,16 +188,28 @@ function seenFromAbove(state: RepeatState, on: SheetPoint): FoldPaperSide {
  * turn it is (R10): a fold along a crease that is its own mirror — the
  * box's wall across the diagonal through it — which the paper it folds
  * already holds where the source left it. It changes nothing.
+ *
+ * Its points are the source's reflected, so they match to within the
+ * tolerance, not to the bit: the wall's (0.9, 0.9) comes back from y = x a
+ * bit off. A seed names its flaps by a point inside each, which the mirror
+ * picks afresh inside the mirrored flaps (`flapMaterial`'s witnesses), so
+ * only how many flaps it names is compared.
  */
 function ownMirror(item: RepeatSourceStep, mirrored: RepeatMirrored, refusal: FoldRefusalBody): boolean {
   const { op } = mirrored;
+  const flapsCounted = (each: FoldOp): unknown =>
+    'seed' in each && each.seed.scope === 'flaps' ? { ...each, seed: { scope: 'flaps', flaps: each.seed.at.length } } : each;
   return (
     (op.kind === 'valley' || op.kind === 'mountain') &&
     op.line.via === 'crease' &&
     refusal.code === 'invalid_turn' &&
     'units' in refusal &&
     refusal.units === 0 &&
-    sameJson(mirrored, { op: item.op, ...(item.choices ? { choices: item.choices } : {}) })
+    sameJson(
+      { op: flapsCounted(op), ...(mirrored.choices ? { choices: mirrored.choices } : {}) },
+      { op: flapsCounted(item.op), ...(item.choices ? { choices: item.choices } : {}) },
+      REPEAT_TOL,
+    )
   );
 }
 

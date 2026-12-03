@@ -538,6 +538,7 @@ Notation:
 | T11 | Stopped at contact (D2, R) | Symmetric walls and edges; the right wall folded on until it stops (161.565051°); x = ½ | The left wall stops at the same angle and passes; symmetric. No stop fix is offered |
 | T12 | A flat op onto a 3D parent (I) | A corner valley at the top right (no `on`), then `raise(½,(0.25,½),90)` (the left half); Repeat the corner across y = ½ | The mirrored op gains `on` and its paper letter, and lands on the 3D parent |
 | T13 | Replay and staleness (I) | Save T2; change the first wall's angle upstream | Before the edit, replays land every `expect`. After it, `repeat_parent_changed` or `repeat_step_changed`; Update from source steps rebuilds from the 3D parent |
+| T14 | T1 on a sheet held by another face (I) | The cupboard (valleys at x = ¼ and ¾ folded flat), imported into an empty sequence with a spot on the left half held: the left flap holds still and the paper shows its other side. Then `wall((¾,½),(0.9,½))`; x = ½. (On uncreased paper a held spot holds the one face there is, so the sheet needs creases for the held face to differ.) | Ready with the same entry as the same range on the cupboard held at its middle, `matched [0]`; its fs1 equals the op folded by hand, and the end is symmetric, `same` |
 | X1 | A compound fold onto a 3D parent (R) | An inside reverse, then `raise(¾,…,90)`; x = ½ | Blocked at step 0 with `placed_parent` (inside-reverse) and Repeat's new reason, before folding |
 | X2 | The mirror sweeps through paper (R) | `raise(0.6,(0.9,½),135)`; x = ½ | `fold_sweeps_through_paper`; no stop fix |
 | X3 | Letters that would flip (R) | Right flap raised up, left flap folded down | The axis is not offered |
@@ -586,7 +587,7 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
    - Rust tests for `poses`: flat poses bit-equal to `embed`; sides equal
      `from_above`; the 3D root and table plane exact; units.
    - The pose helpers against the 2D ones, `Object.is` on every number.
-   - wasm tests for T1–T13, X1–X6 and G1–G3.
+   - wasm tests for T1–T14, X1–X6 and G1–G3.
    - Unit tests for P1–P3 and for the range, window, rail, menu, words and
      analytics.
 4. **Checks.**
@@ -697,7 +698,7 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
   - the symmetry test, sides, units, re-bases and the held gauge;
   - `flapMaterial` and the mirrored ops (R6–R10, R12, R13);
   - the worker, preparation and execution gates, and the composed re-base;
-  - T1–T13 and X1–X6.
+  - T1–T14 and X1–X6.
 - `claude/fold-3d-repeat-gates`: the rail, menu, range, window and words,
   with their tests. The codes it words are fixed in this plan, so it runs in
   parallel.
@@ -761,19 +762,25 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 
 ### Wave 2
 - [x] main merged in before Wave 2 (#671, #723 Hold still); harness against main d4c8970df: every row identical (118,197 rows: 114,995 Repeats, 3,202 relations)
-- [ ] Reader chosen per range from the summaries; states cached per handle within a preparation
-- [ ] 3D symmetry test and its classification (R5's same, behind and tilted, in place of `mirrorSide`'s `repeat_placed` fence on a frame off the table); the worker offers axes on 3D states
+- [x] Reader chosen per range from the summaries; states cached per handle within a preparation
+- [x] 3D symmetry test and its classification (R5's same, behind and tilted, in place of `mirrorSide`'s `repeat_placed` fence on a frame off the table); the worker offers axes on 3D states
 - [ ] Sides on ranges touching 3D (in place of `seenOrder`'s fence); the shadow count on flat ranges
-- [ ] Crease values with units; the on-axis rule with real angles
-- [ ] Re-bases undone: the source's from `RepeatSourceStep.rebase`, the mirror's from its answer, returns composed; root cross-check in tests
-- [ ] 3D held gauge (tilt parity `n·(R n)`, in place of `heldGauge`'s fence on any face off the table)
-- [ ] `flapMaterial` through in-plane isometries; carried faces
-- [ ] Mirrored ops: `on` face-aware; letter kept; only the predicted way for ops with `on`; gained `on` and letter; the on-axis end angle; the `up` retry; roots through plane frames; the view-axis rule; refusals before folding
-- [ ] Own-mirror steps left out; `repeat_nothing`
-- [ ] Execution: `repeat_placed` gone; the composed re-base reported
+  - Sides done; the shadow count is the harness's, reported with its run.
+- [x] Crease values with units; the on-axis rule with real angles
+- [x] Re-bases undone: the source's from `RepeatSourceStep.rebase`, the mirror's from its answer, returns composed; root cross-check in tests (T6, T10)
+- [x] 3D held gauge (tilt parity `n·(R n)`, in place of `heldGauge`'s fence on any face off the table)
+  - The held face is the engine's root, wherever #723's Hold still put it (T14).
+- [x] `flapMaterial` through in-plane isometries; carried faces
+- [x] Mirrored ops: `on` face-aware; letter kept; only the predicted way for ops with `on`; gained `on` and letter; the on-axis end angle; the `up` retry; roots through plane frames; the view-axis rule; refusals before folding
+  - The `up` retry answers with the side of the face at `on` that the parent's view sees from straight above, not the card camera's angle (D5's fallback).
+  - Roots through plane frames have no 3D case of their own: no case folds an axiom on a 3D range.
+- [x] Own-mirror steps left out; `repeat_nothing`
+  - Compared to within the tolerance, a seed by its count of flaps: the mirror picks its own point inside each.
+- [x] Execution: `repeat_placed` gone; the composed re-base reported
 - [ ] Rail, Fold menu, range and window gates lifted; `context.placed` and `foldPathPlaced` deleted once unused
 - [ ] Words: four keys removed, the `placed_parent` reason added, 8 locales, `i18n:check`
-- [ ] T1–T13 and X1–X6
+- [x] T1–T14 and X1–X6 (`fold/repeat/repeat3d.wasm.test.ts`)
+  - The deep-stack synthetic (opt-in, `REPEAT_3D_TIMING=1`): a grid folded in half, its end raised, 128 faces ready in 77 ms and 256 faces in 126 ms.
 - [ ] Harness: flat rows identical, ready 3D recipes replay; replay check unchanged
 - [ ] Browser: T1 and T2 through the window's axis list
 

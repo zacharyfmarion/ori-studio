@@ -1,0 +1,597 @@
+/**
+ * Repeat on 3D folded figures, case by case (`implementation-plans/fold-3d-repeat.md`,
+ * "Cases": T1–T14 and X1–X6), each on synthetic paper through the public
+ * engine, as the sequence worker prepares and replays a Repeat.
+ *
+ * Every ready case is held to what folding its entries by hand gives: each
+ * entry's `expect` is the fingerprint of the same op folded on the same
+ * state, and the Repeat folded as one step lands the last of them with its
+ * entries' re-bases composed. A symmetric end is one the worker offers the
+ * axis at again. Where a re-base moves the model frame, the motion of the
+ * landed state's root between the two states is that re-base (§2, "The
+ * cross-check"); the code never reads it, so the tests do.
+ *
+ * The opt-in block at the end times 3D ranges on deep stacks at 128 and 256
+ * faces (Validation 6): `REPEAT_3D_TIMING=1`.
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { polygonCentroid, toPair } from '../canvas/foldCanvasGeometry';
+import type { FoldModelLine, FoldOp, FoldRepeatOp, SheetPoint } from '../document/foldSequenceDocument';
+import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
+import { createFoldEngineCalls } from '../engine/foldEngineCalls';
+import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import { createFoldEngineIoCalls } from '../engine/foldEngineIoCalls';
+import type { FoldRigidMotion } from '../engine/foldEngineSpatialWire';
+import { faceHolding, samePose, type RepeatSide } from './repeatGeometry';
+import { composePose, frameAfter, IDENTITY_POSE, invertPose, motionOfPose, poseOfMotion, type RepeatPose } from './repeatPose';
+import { prepareRepeat, repeatAxesAt, type RepeatPrepared, type RepeatRequest, type RepeatSourceStep } from './repeatPreparation';
+import { posesRepeatState } from './repeatState';
+import { changedFaces } from './repeatVerification';
+
+async function engine() {
+  const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
+  wasm.initSync({
+    module: readFileSync(resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm')),
+  });
+  const raw = new wasm.FoldEngine();
+  return { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw), io: createFoldEngineIoCalls(raw) };
+}
+type Engine = Awaited<ReturnType<typeof engine>>;
+type PlainFold = Extract<FoldOp, { kind: 'valley' | 'mountain' }>;
+
+const S = Math.SQRT1_2;
+/** The unit square's four mirror lines, as the worker offers them. */
+const X_HALF: FoldModelLine = { n: [1, 0], d: 0.5 };
+const Y_HALF: FoldModelLine = { n: [0, 1], d: 0.5 };
+/** x + y = 1. */
+const ANTI: FoldModelLine = { n: [S, S], d: S };
+/** y = x. */
+const DIAG: FoldModelLine = { n: [-S, S], d: 0 };
+
+/**
+ * The plan's `raise(c, p, θ)`: a fold along the free line x = c, `moving = on = p`, seed all. The line is
+ * given by two sheet points, read where the paper lies: on paper folded in half along y = ½, both from the
+ * half that stayed (`span`).
+ */
+const raise = (c: number, p: SheetPoint, angle: number, kind: 'valley' | 'mountain' = 'valley', span: readonly [number, number] = [0, 1]): PlainFold => ({
+  kind,
+  line: { via: 'free', through: [[c, span[0]], [c, span[1]]] },
+  moving: p,
+  seed: { scope: 'all' },
+  angle,
+  on: p,
+});
+/** The plan's `wall(at, p)`: a valley along the crease at `at`, `moving = on = p`, seed the flap at `p`, to 90° (D19). */
+const wall = (at: SheetPoint, p: SheetPoint): PlainFold => ({
+  kind: 'valley',
+  line: { via: 'crease', at },
+  moving: p,
+  seed: { scope: 'flaps', at: [p] },
+  angle: 90,
+  on: p,
+});
+/** A flat valley along the free line through `a` and `b`. */
+const valley = (a: SheetPoint, b: SheetPoint, moving: SheetPoint, extra: Partial<PlainFold> = {}): PlainFold => ({
+  kind: 'valley',
+  line: { via: 'free', through: [a, b] },
+  moving,
+  seed: { scope: 'all' },
+  ...extra,
+});
+/** The blintz: each corner folded to the middle. */
+const BLINTZ: readonly PlainFold[] = [
+  valley([0.5, 1], [1, 0.5], [0.95, 0.95]),
+  valley([0, 0.5], [0.5, 1], [0.05, 0.95]),
+  valley([0, 0.5], [0.5, 0], [0.05, 0.05]),
+  valley([0.5, 0], [1, 0.5], [0.95, 0.05]),
+];
+
+function sheet(e: Engine): number {
+  const made = e.sheet({ shape: { kind: 'square' }, startSide: 'front' });
+  if (made.status !== 'ok') throw new Error(JSON.stringify(made));
+  return made.state;
+}
+
+interface Run {
+  steps: RepeatSourceStep[];
+  end: number;
+}
+/** `ops` folded from `start`, each a source step holding the re-base its answer reported, as its session node does. */
+function fold(e: Engine, start: number, ops: readonly FoldOp[], name = 's'): Run {
+  const steps: RepeatSourceStep[] = [];
+  let current = start;
+  for (const [i, op] of ops.entries()) {
+    const landed = e.step(current, op);
+    if (landed.status !== 'ok') throw new Error(`${name}${i}: ${JSON.stringify(landed.refusal)}`);
+    steps.push({ id: `${name}${i}`, before: current, after: landed.state, op, ...(landed.rebase ? { rebase: landed.rebase } : {}) });
+    current = landed.state;
+  }
+  return { steps, end: current };
+}
+/** A Repeat of `run`'s steps `from`..`to` across `axis`, onto `parent` (the run's end unless given). */
+function repeatOf(run: Run, axis: FoldModelLine, parent = run.end, from = 0, to = run.steps.length - 1): RepeatRequest {
+  const steps = run.steps.slice(from, to + 1);
+  return { parent, axis, steps, source: { first: steps[0]!.id, last: steps.at(-1)!.id, revision: 'test' } };
+}
+function ready(prepared: RepeatPrepared): FoldRepeatOp {
+  if (prepared.status !== 'ready') throw new Error(JSON.stringify(prepared));
+  return prepared.op;
+}
+const plain = (op: FoldOp): PlainFold => {
+  if (op.kind !== 'valley' && op.kind !== 'mountain') throw new Error(JSON.stringify(op));
+  return op;
+};
+
+/** The Repeat folded as one step: it lands its last `expect`. */
+function lands(e: Engine, parent: number, op: FoldRepeatOp) {
+  const landed = e.step(parent, op);
+  if (landed.status !== 'ok') throw new Error(JSON.stringify(landed));
+  expect(landed.fingerprint).toBe(op.steps.at(-1)!.expect);
+  return landed;
+}
+/** Its entries folded one by one on the same parent: each lands its `expect`; the frame their re-bases compose to. */
+function byHand(e: Engine, parent: number, op: FoldRepeatOp): { state: number; frame: RepeatPose; rebases: (FoldRigidMotion | undefined)[] } {
+  let current = parent;
+  let frame = IDENTITY_POSE;
+  const rebases: (FoldRigidMotion | undefined)[] = [];
+  for (const entry of op.steps) {
+    const landed = e.step(current, entry.op, entry.choices);
+    if (landed.status !== 'ok') throw new Error(JSON.stringify(landed));
+    expect(landed.fingerprint).toBe(entry.expect);
+    frame = frameAfter(frame, landed.rebase);
+    rebases.push(landed.rebase);
+    current = landed.state;
+  }
+  return { state: current, frame, rebases };
+}
+
+const sameLine = (a: FoldModelLine, b: FoldModelLine): boolean => {
+  const along = a.n[0] * b.n[0] + a.n[1] * b.n[1];
+  return Math.abs(Math.abs(along) - 1) < 1e-9 && Math.abs(a.d - Math.sign(along) * b.d) < 1e-9;
+};
+/** The side the worker offers `axis` on at `state`, or null where it offers no such axis. */
+function offered(e: Engine, state: number, axis: FoldModelLine): RepeatSide | null {
+  return repeatAxesAt(e, state).find(({ sheet: line }) => sameLine(line, axis))?.side ?? null;
+}
+
+/**
+ * How the root of `after` moved from `before`: the face the engine holds
+ * after the step, held still by it, so moved only by the step's re-base
+ * (§2, "The cross-check").
+ */
+function rootMotion(e: Engine, before: number, after: number): RepeatPose {
+  const [was, now] = [posesRepeatState(e.poses(before)), posesRepeatState(e.poses(after))];
+  const root = now.faces[now.root!]!;
+  const inside = toPair(polygonCentroid(root.ring));
+  return composePose(root.pose, invertPose(was.faces[faceHolding(was, inside)]!.pose));
+}
+
+/** The engine, every fold a preparation tries changed by `change`: what a wrong mirror would land. */
+function folding(e: Engine, change: (op: PlainFold) => FoldOp): Engine {
+  // Repeat asks for ops on the sheet, never a tool's model line.
+  return { ...e, step: (state, op, choices) => e.step(state, op.kind === 'valley' || op.kind === 'mountain' ? change(op as PlainFold) : op, choices) };
+}
+const otherLetter = (op: PlainFold): PlainFold => ({ ...op, kind: op.kind === 'valley' ? 'mountain' : 'valley' });
+
+/** The units of the crease along x = `x` at `state`, 1e-7° each. */
+function creaseUnitsAt(e: Engine, state: number, x: number): number | null {
+  const crease = posesRepeatState(e.poses(state)).creases.find(
+    (c) => Math.abs(c.a.x - x) < 1e-9 && Math.abs(c.b.x - x) < 1e-9 && !c.border,
+  );
+  return crease?.units ?? null;
+}
+
+describe('Repeat on 3D folded figures (fold-3d-repeat Cases)', () => {
+  it('T1: raises the other wing on its own paper, as folded by hand; a wing at 80°, as a mountain or at 180° is not its mirror', async () => {
+    const e = await engine();
+    const run = fold(e, sheet(e), [raise(0.75, [0.9, 0.5], 90)]);
+    const prepared = prepareRepeat(e, repeatOf(run, X_HALF));
+    const op = ready(prepared);
+    expect(prepared).toMatchObject({ matched: [0] });
+    expect(op.side).toBeUndefined();
+    expect(op.steps).toHaveLength(1);
+    const entry = plain(op.steps[0]!.op);
+    expect(entry).toMatchObject({ kind: 'valley', angle: 90, line: { via: 'free', through: [[0.25, 0], [0.25, 1]] } });
+    expect(entry.moving![0]).toBeCloseTo(0.1, 12);
+    expect(entry.on![0]).toBeCloseTo(0.1, 12);
+    const landed = lands(e, run.end, op);
+    expect(landed.summary.spatial).toBe(true);
+    expect(landed.rebase).toBeUndefined();
+    byHand(e, run.end, op);
+    expect(offered(e, landed.state, X_HALF)).toBe('same');
+    for (const wrong of [(o: PlainFold) => ({ ...o, angle: 80 }), otherLetter, (o: PlainFold) => ({ ...o, angle: 180 })])
+      expect(prepareRepeat(folding(e, wrong), repeatOf(run, X_HALF))).toMatchObject({ status: 'blocked', step: 0, code: 'repeat_material' });
+  });
+
+  it('T2, T3: stands a box\'s four walls from one wall and three Repeats; the wall is its own mirror across its diagonal', async () => {
+    const e = await engine();
+    const blintz = fold(e, sheet(e), BLINTZ, 'b');
+    const first = fold(e, blintz.end, [wall([0.75, 0.75], [0.9, 0.9])], 'w');
+    expect(e.summary(first.end).spatial).toBe(true);
+    // T3: across y = x the wall maps onto itself. Offered, and refused as changing nothing, with no engine
+    // refusal: at the range's end, where a range of precreases along the axis is refused.
+    expect(offered(e, first.end, DIAG)).toBe('same');
+    const own = prepareRepeat(e, repeatOf(first, DIAG));
+    expect(own).toEqual({ status: 'blocked', step: 1, code: 'repeat_nothing' });
+    // T2: across x + y = 1, then the same range across x = ½ and y = ½, each onto the walls the last one stood.
+    let parent = first.end;
+    for (const axis of [ANTI, X_HALF, Y_HALF]) {
+      expect(offered(e, blintz.end, axis)).toBe('same');
+      const op = ready(prepareRepeat(e, repeatOf(first, axis, parent)));
+      expect(op.steps).toHaveLength(1);
+      parent = lands(e, parent, op).state;
+    }
+    for (const axis of [X_HALF, Y_HALF, ANTI, DIAG]) expect(offered(e, parent, axis)).toBe('same');
+  });
+
+  it('T4: folds the opposite wall\'s tip on its wall; the tip folded the other way is out of order', async () => {
+    const e = await engine();
+    const blintz = fold(e, sheet(e), BLINTZ, 'b');
+    const first = fold(e, blintz.end, [wall([0.75, 0.75], [0.9, 0.9])], 'w');
+    const walls = lands(e, first.end, ready(prepareRepeat(e, repeatOf(first, ANTI)))).state;
+    const tip = fold(e, walls, [valley([0.85, 1], [1, 0.85], [0.97, 0.97], { on: [0.97, 0.97], angle: 180 })], 't');
+    const op = ready(prepareRepeat(e, repeatOf(tip, ANTI)));
+    expect(op.steps).toHaveLength(1);
+    const entry = plain(op.steps[0]!.op);
+    expect(entry.on![0]).toBeCloseTo(0.03, 12);
+    expect(entry.on![1]).toBeCloseTo(0.03, 12);
+    const end = lands(e, tip.end, op).state;
+    expect(offered(e, end, ANTI)).toBe('same');
+    expect(prepareRepeat(folding(e, otherLetter), repeatOf(tip, ANTI))).toMatchObject({ status: 'blocked', step: 0, code: 'repeat_order' });
+  });
+
+  it('T5: through 3D and back flat, two entries, ending where two flat valleys do', async () => {
+    const e = await engine();
+    const run = fold(e, sheet(e), [
+      raise(0.75, [0.9, 0.5], 90),
+      { kind: 'valley', line: { via: 'crease', at: [0.75, 0.5] }, moving: [0.9, 0.5], seed: { scope: 'all' }, angle: 180, on: [0.9, 0.5] },
+    ]);
+    expect(e.summary(run.end).spatial).toBeFalsy();
+    const op = ready(prepareRepeat(e, repeatOf(run, X_HALF)));
+    expect(op.steps).toHaveLength(2);
+    const end = lands(e, run.end, op);
+    byHand(e, run.end, op);
+    const direct = fold(e, sheet(e), [valley([0.75, 0], [0.75, 1], [0.9, 0.5]), valley([0.25, 0], [0.25, 1], [0.1, 0.5])]);
+    expect(end.fingerprint).toBe(e.fingerprint(direct.end));
+  });
+
+  it.each(['front', 'back'] as const)(
+    'T6: back flat through a re-base, up %s kept, its re-bases undone, the composed one reported',
+    async (up) => {
+      const e = await engine();
+      const run = fold(e, sheet(e), [
+        raise(0.75, [0.9, 0.5], 90),
+        { kind: 'valley', line: { via: 'crease', at: [0.75, 0.5] }, moving: [0.3, 0.5], seed: { scope: 'all' }, angle: 180, on: [0.3, 0.5], up },
+      ]);
+      const folded = run.steps[1]!;
+      expect(folded.rebase).toBeDefined();
+      expect(samePose(rootMotion(e, folded.before, folded.after), poseOfMotion(folded.rebase!))).toBe(true);
+      const op = ready(prepareRepeat(e, repeatOf(run, X_HALF)));
+      expect(op.steps).toHaveLength(2);
+      expect(plain(op.steps[1]!.op).up).toBe(up);
+      const landed = lands(e, run.end, op);
+      const hand = byHand(e, run.end, op);
+      // The Repeat reports its entries' re-bases composed, as the pane composes a run of steps'.
+      if (hand.frame === IDENTITY_POSE) expect(landed.rebase).toBeUndefined();
+      else expect(landed.rebase).toEqual(motionOfPose(hand.frame));
+      // Each entry that moved the frame moved it as its root moved.
+      let current = run.end;
+      for (const [i, entry] of op.steps.entries()) {
+        const step = e.step(current, entry.op, entry.choices);
+        if (step.status !== 'ok') throw new Error(JSON.stringify(step));
+        if (hand.rebases[i]) expect(samePose(rootMotion(e, current, step.state), poseOfMotion(hand.rebases[i]!))).toBe(true);
+        current = step.state;
+      }
+      if (up === 'front') {
+        const cupboard = fold(e, sheet(e), [valley([0.75, 0], [0.75, 1], [0.9, 0.5]), valley([0.25, 0], [0.25, 1], [0.1, 0.5])]);
+        expect(landed.fingerprint).toBe(e.fingerprint(cupboard.end));
+      }
+    },
+  );
+
+  it('T7: the 45° L repeats a corner across a tilted mirror, stored with no side; the other letter and a turn over are refused', async () => {
+    const e = await engine();
+    const l = fold(e, sheet(e), [raise(0.5, [0.75, 0.5], 90)], 'l');
+    // The half on the table and the half standing are one mirror's: a tilted one, offered as the same side.
+    expect(offered(e, l.end, X_HALF)).toBe('same');
+    const corner = fold(e, l.end, [valley([0, 0.2], [0.2, 0], [0.05, 0.05], { on: [0.05, 0.05] })], 'c');
+    const op = ready(prepareRepeat(e, repeatOf(corner, X_HALF)));
+    expect(op.side).toBeUndefined();
+    const entry = plain(op.steps[0]!.op);
+    expect(entry.on![0]).toBeCloseTo(0.95, 12);
+    const end = lands(e, corner.end, op).state;
+    expect(offered(e, end, X_HALF)).toBe('same');
+    expect(prepareRepeat(folding(e, otherLetter), repeatOf(corner, X_HALF))).toMatchObject({ status: 'blocked', step: 0, code: 'repeat_order' });
+    const turned = fold(e, l.end, [{ kind: 'turn', axis: 'vertical' }], 'v');
+    expect(prepareRepeat(e, repeatOf(turned, X_HALF))).toMatchObject({ status: 'blocked', step: 0, code: 'repeat_view_axis' });
+  });
+
+  it('T8: behind in 3D, the bottom layer\'s corner folds down, its letter kept on its paper', async () => {
+    const e = await engine();
+    const book = fold(e, sheet(e), [valley([0.5, 0], [0.5, 1], [0.75, 0.5])], 'b');
+    const corner = fold(e, book.end, [{
+      kind: 'mountain',
+      line: { via: 'free', through: [[0.8, 0], [1, 0.2]] },
+      moving: [0.95, 0.05],
+      seed: { scope: 'flaps', at: [[0.95, 0.05]] },
+      angle: 90,
+      on: [0.95, 0.05],
+    }], 'c');
+    expect(e.summary(corner.end).spatial).toBe(true);
+    const op = ready(prepareRepeat(e, repeatOf(corner, X_HALF)));
+    expect(op.side).toBe('behind');
+    const entry = plain(op.steps[0]!.op);
+    expect(entry.kind).toBe('mountain');
+    expect(entry.on![0]).toBeCloseTo(0.05, 12);
+    const end = lands(e, corner.end, op).state;
+    expect(offered(e, end, X_HALF)).toBe('behind');
+  });
+
+  it('T9: carries the raised corner with the wing that raises it', async () => {
+    const e = await engine();
+    const run = fold(e, sheet(e), [
+      valley([0.9, 1], [1, 0.9], [0.97, 0.97], { on: [0.97, 0.97], angle: 90 }),
+      raise(0.75, [0.8, 0.5], 90),
+    ]);
+    const op = ready(prepareRepeat(e, repeatOf(run, X_HALF)));
+    expect(op.steps).toHaveLength(2);
+    const once = e.step(run.end, op.steps[0]!.op, op.steps[0]!.choices);
+    if (once.status !== 'ok') throw new Error(JSON.stringify(once));
+    const twice = e.step(once.state, op.steps[1]!.op, op.steps[1]!.choices);
+    if (twice.status !== 'ok') throw new Error(JSON.stringify(twice));
+    const [before, after] = [posesRepeatState(e.poses(once.state)), posesRepeatState(e.poses(twice.state))];
+    expect(changedFaces(before, after)).toContain(faceHolding(after, [0.03, 0.97]));
+    expect(offered(e, lands(e, run.end, op).state, X_HALF)).toBe('same');
+  });
+
+  it('T10: a fold along the axis turns the other half as far: 60° to 120°; at 90° it lands flat, re-based; along a crease it ends at 120°', async () => {
+    const e = await engine();
+    const sixty = fold(e, sheet(e), [raise(0.5, [0.75, 0.5], 60)]);
+    expect(creaseUnitsAt(e, sixty.end, 0.5)).toBe(600_000_000);
+    const op = ready(prepareRepeat(e, repeatOf(sixty, X_HALF)));
+    expect(plain(op.steps[0]!.op)).toMatchObject({ kind: 'valley', angle: 60 });
+    const end = lands(e, sixty.end, op).state;
+    expect(creaseUnitsAt(e, end, 0.5)).toBe(1_200_000_000);
+    expect(offered(e, end, X_HALF)).toBe('same');
+
+    const ninety = fold(e, sheet(e), [raise(0.5, [0.75, 0.5], 90)]);
+    const flat = ready(prepareRepeat(e, repeatOf(ninety, X_HALF)));
+    const entry = plain(flat.steps[0]!.op);
+    // The engine asks which side lies up; Repeat answers as the parent's view sees the face it folds.
+    expect(entry.up).toBeDefined();
+    const landed = lands(e, ninety.end, flat);
+    expect(landed.summary.spatial).toBeFalsy();
+    expect(landed.rebase).toBeDefined();
+    expect(samePose(rootMotion(e, ninety.end, landed.state), poseOfMotion(landed.rebase!))).toBe(true);
+
+    const creased = fold(e, sheet(e), [
+      { kind: 'precrease', direction: 'valley', line: { via: 'free', through: [[0.5, 0], [0.5, 1]] }, moving: [0.75, 0.5], seed: { scope: 'all' } },
+      { kind: 'valley', line: { via: 'crease', at: [0.5, 0.5] }, moving: [0.75, 0.5], seed: { scope: 'all' }, angle: 60, on: [0.75, 0.5] },
+    ]);
+    const along = ready(prepareRepeat(e, repeatOf(creased, X_HALF, creased.end, 1, 1)));
+    const crease = plain(along.steps[0]!.op);
+    expect(crease).toMatchObject({ line: { via: 'crease' }, angle: 120 });
+    expect(creaseUnitsAt(e, lands(e, creased.end, along).state, 0.5)).toBe(1_200_000_000);
+    expect(e.step(creased.end, { ...crease, angle: 60 })).toMatchObject({ status: 'refused', refusal: { code: 'invalid_turn' } });
+  });
+
+  it('T11: a wall stopped where its edge meets the base repeats to the same stop, with no stop fix', async () => {
+    const e = await engine();
+    // Walls a quarter wide, each with its outer sixteenth folded in: the edge meets the base at 180° − atan(1/3).
+    const walls = fold(e, sheet(e), [
+      raise(0.9375, [0.97, 0.5], 90),
+      raise(0.0625, [0.03, 0.5], 90),
+      raise(0.75, [0.85, 0.5], 90),
+      raise(0.25, [0.15, 0.5], 90),
+    ], 'w');
+    const on: PlainFold = { kind: 'valley', line: { via: 'crease', at: [0.75, 0.5] }, moving: [0.85, 0.5], seed: { scope: 'flaps', at: [[0.85, 0.5]] }, angle: 180, on: [0.85, 0.5] };
+    const refused = e.step(walls.end, on);
+    if (refused.status !== 'refused') throw new Error(JSON.stringify(refused));
+    expect(refused.refusal.code).toBe('fold_sweeps_through_paper');
+    const fix = refused.fixes.find((f) => f.fix === 'stop_at');
+    if (!fix || fix.fix !== 'stop_at' || !fix.to) throw new Error(JSON.stringify(refused.fixes));
+    expect(fix.to.angle).toBeCloseTo(180 - (Math.atan(1 / 3) * 180) / Math.PI, 5);
+    const stopped = fold(e, walls.end, [{ ...on, kind: fix.to.kind, angle: fix.to.angle }], 'x');
+    const prepared = prepareRepeat(e, repeatOf(stopped, X_HALF));
+    const op = ready(prepared);
+    expect(plain(op.steps[0]!.op).angle).toBe(fix.to.angle);
+    const end = lands(e, stopped.end, op).state;
+    expect(offered(e, end, X_HALF)).toBe('same');
+  });
+
+  it('T12: a flat op repeated onto a 3D parent gains its face and its paper letter', async () => {
+    const e = await engine();
+    const run = fold(e, sheet(e), [valley([0.6, 1], [1, 0.6], [0.95, 0.95]), raise(0.5, [0.25, 0.5], 90)]);
+    const op = ready(prepareRepeat(e, repeatOf(run, Y_HALF, run.end, 0, 0)));
+    const entry = plain(op.steps[0]!.op);
+    expect(entry.kind).toBe('valley');
+    expect(entry.on).toBeDefined();
+    expect(entry.on![0] - entry.on![1]).toBeGreaterThan(0.6);
+    expect(lands(e, run.end, op).summary.spatial).toBe(true);
+  });
+
+  it('T13: a saved 3D Repeat replays every expect; changed upstream it is stale, and its source steps rebuild it', async () => {
+    const e = await engine();
+    const blintz = fold(e, sheet(e), BLINTZ, 'b');
+    const first = fold(e, blintz.end, [wall([0.75, 0.75], [0.9, 0.9])], 'w');
+    const op = ready(prepareRepeat(e, repeatOf(first, ANTI)));
+    const ops: FoldOp[] = [...BLINTZ, first.steps[0]!.op, op];
+    const document = {
+      formatVersion: 1 as const,
+      id: 'repeat-3d',
+      title: '',
+      paper: { shape: { kind: 'square' as const }, startSide: 'front' as const },
+      steps: ops.map((each, i) => ({ id: `n${i}`, parent: i ? `n${i - 1}` : null, op: each })),
+    };
+    const read = readFoldSequence(JSON.parse(JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }))));
+    if (!read) throw new Error('read');
+    const replay = (fresh: Engine, change: (op: FoldOp, i: number) => FoldOp) => {
+      let current = sheet(fresh);
+      const states = [current];
+      for (const [i, node] of read.document.steps.entries()) {
+        if (!node.op) throw new Error('locked step');
+        const landed = fresh.step(current, change(node.op, i), node.choices);
+        if (landed.status !== 'ok') return { refused: landed, states };
+        current = landed.state;
+        states.push(current);
+      }
+      return { refused: null, states };
+    };
+    const fresh = await engine();
+    const same = replay(fresh, (each) => each);
+    expect(same.refused).toBeNull();
+    expect(fresh.fingerprint(same.states.at(-1)!)).toBe(op.steps.at(-1)!.expect);
+    // The first wall at 80° upstream: the Repeat's parent is another state.
+    const lower = (each: FoldOp, i: number): FoldOp => (i === BLINTZ.length ? { ...plain(each), angle: 80 } : each);
+    const changed = replay(fresh, lower);
+    expect(changed.refused).toMatchObject({ status: 'refused', refusal: { code: 'repeat_failed', reason: 'repeat_parent_changed' } });
+    // Update from source steps: the range re-read from the changed wall, the Repeat prepared again from its 3D parent.
+    const wallAt80 = changed.states.at(-1)!;
+    const rebuilt = ready(prepareRepeat(fresh, {
+      parent: wallAt80,
+      axis: ANTI,
+      steps: [{ id: 'w0', before: changed.states.at(-2)!, after: wallAt80, op: lower(first.steps[0]!.op, BLINTZ.length) }],
+      source: { first: 'w0', last: 'w0', revision: 'test' },
+    }));
+    expect(plain(rebuilt.steps[0]!.op).angle).toBe(80);
+    lands(fresh, wallAt80, rebuilt);
+  });
+
+  it('T14: T1 on a sheet held by another face — the cupboard held at its left flap — repeats as it does held at its middle', async () => {
+    const e = await engine();
+    // Valleys at x = ¼ and x = ¾, both folded flat, imported into an empty sequence.
+    const text = JSON.stringify({
+      file_spec: 1.1,
+      frame_classes: ['creasePattern'],
+      vertices_coords: [[0, 0], [0.25, 0], [0.75, 0], [1, 0], [1, 1], [0.75, 1], [0.25, 1], [0, 1]],
+      edges_vertices: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 0], [1, 6], [2, 5]],
+      edges_assignment: ['B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'V', 'V'],
+    });
+    const imported = (held?: readonly [number, number]) => {
+      const opened = e.io.importCp({ format: 'fold', text }, { kind: 'empty', ...(held ? { held } : {}) });
+      if (opened.status !== 'ok') throw new Error(JSON.stringify(opened));
+      const picked = e.io.importPick(opened.import, opened.components.map(() => 0));
+      if (picked.status !== 'ok') throw new Error(JSON.stringify(picked));
+      return picked.state;
+    };
+    const middle = imported();
+    // A spot on the left half, in the pattern's box (y down): the left flap holds still, the paper shows its other side.
+    const left = imported([0.1, 0.5]);
+    expect(e.fingerprint(left)).not.toBe(e.fingerprint(middle));
+    const rootAt = (state: number) => {
+      const read = posesRepeatState(e.poses(state));
+      return toPair(polygonCentroid(read.faces[read.root!]!.ring));
+    };
+    expect(rootAt(middle)[0]).toBeCloseTo(0.5, 12);
+    expect(rootAt(left)[0]).toBeCloseTo(0.125, 12);
+    const entries = [middle, left].map((start) => {
+      const run = fold(e, start, [wall([0.75, 0.5], [0.9, 0.5])]);
+      const prepared = prepareRepeat(e, repeatOf(run, X_HALF));
+      const op = ready(prepared);
+      expect(prepared).toMatchObject({ matched: [0] });
+      const end = lands(e, run.end, op).state;
+      byHand(e, run.end, op);
+      expect(offered(e, end, X_HALF)).toBe('same');
+      return op.steps.map(({ op: each }) => each);
+    });
+    expect(entries[1]).toEqual(entries[0]);
+    expect(plain(entries[0]![0]!)).toMatchObject({ kind: 'valley', angle: 90, line: { via: 'crease' } });
+  });
+
+  it('X1, X5: a compound fold or an Unfold repeated onto a 3D parent is refused before folding', async () => {
+    const e = await engine();
+    const book = fold(e, sheet(e), [valley([0, 0.5], [1, 0.5], [0.5, 0.75])], 'b');
+    const run = fold(e, book.end, [
+      { kind: 'inside-reverse', line: { via: 'free', through: [[0, 0.2], [0.3, 0.5]] }, moving: [0.05, 0.45], seed: { scope: 'all' } },
+      raise(0.75, [0.9, 0.25], 90, 'valley', [0, 0.5]),
+    ]);
+    const live = e.live();
+    expect(prepareRepeat(e, repeatOf(run, X_HALF))).toMatchObject({
+      status: 'blocked',
+      step: 0,
+      refusal: { code: 'placed_parent', op: 'inside-reverse' },
+    });
+    expect(e.live()).toBe(live);
+
+    const corners = fold(e, sheet(e), [valley([0.6, 1], [1, 0.6], [0.95, 0.95]), valley([0, 0.6], [0.4, 1], [0.05, 0.95])], 'c');
+    const unfolded = fold(e, corners.end, [
+      { kind: 'unfold', crease: [0.8, 0.8], direction: 'valley', seed: { scope: 'flaps', at: [[0.95, 0.95]] } },
+      valley([0, 0.2], [1, 0.2], [0.5, 0.1], { on: [0.5, 0.1], angle: 90 }),
+    ], 'u');
+    expect(prepareRepeat(e, repeatOf(unfolded, X_HALF, unfolded.end, 0, 0))).toMatchObject({
+      status: 'blocked',
+      step: 0,
+      refusal: { code: 'placed_parent', op: 'unfold' },
+    });
+  });
+
+  it.each([
+    ['X2: the mirror sweeps through the wing it mirrors', 0.6, [0.9, 0.5] as const, null],
+    ['X4: past flat on the axis, stopped at a 45° turn', 0.5, [0.75, 0.5] as const, 450_000_000],
+  ] as const)('%s', async (_, c, p, turn) => {
+    const e = await engine();
+    const run = fold(e, sheet(e), [raise(c, p, 135)]);
+    const prepared = prepareRepeat(e, repeatOf(run, X_HALF));
+    expect(prepared).toMatchObject({ status: 'blocked', step: 0, refusal: { code: 'fold_sweeps_through_paper' } });
+    expect(prepared).not.toHaveProperty('fixes');
+    if (turn !== null && prepared.status === 'blocked') {
+      const at = (prepared.refusal as { turn?: number } | undefined)?.turn;
+      expect(Math.abs(at! - turn)).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('X3: no axis is offered where the letters would flip', async () => {
+    const e = await engine();
+    const run = fold(e, sheet(e), [raise(0.75, [0.9, 0.5], 90), raise(0.25, [0.1, 0.5], 90, 'mountain')]);
+    expect(offered(e, run.end, X_HALF)).toBeNull();
+  });
+
+  it('X6: a Repeat inside the range is unsupported', async () => {
+    const e = await engine();
+    const run = fold(e, sheet(e), [raise(0.75, [0.9, 0.5], 90)]);
+    const op = ready(prepareRepeat(e, repeatOf(run, X_HALF)));
+    const repeated = lands(e, run.end, op);
+    const steps: RepeatSourceStep[] = [...run.steps, { id: 'r', before: run.end, after: repeated.state, op }];
+    expect(prepareRepeat(e, { parent: repeated.state, axis: Y_HALF, steps, source: { first: 's0', last: 'r', revision: 'test' } })).toMatchObject({
+      status: 'blocked',
+      code: 'repeat_unsupported',
+    });
+  });
+});
+
+// Deep stacks (Validation 6): a grid of precreases folded in half, so every
+// face lies on another, then its right end raised to stand. Not a check of
+// the answers, which the cases above hold; of the 5 s budget on a 3D range.
+const TIMING = process.env.REPEAT_3D_TIMING === '1';
+describe.skipIf(!TIMING)('Repeat on deep 3D stacks (opt-in: REPEAT_3D_TIMING=1)', () => {
+  it.each([
+    [7, 15],
+    [15, 15],
+  ] as const)('a %i × %i grid of precreases, folded in half and raised: prepared within 5 s or too long', { timeout: 120_000 }, async (h, v) => {
+    const e = await engine();
+    const lines: FoldOp[] = [
+      ...Array.from({ length: h }, (_, k): FoldOp => {
+        const y = (k + 1) / (h + 1);
+        return { kind: 'precrease', direction: 'valley', line: { via: 'free', through: [[0, y], [1, y]] }, moving: [0.5, y / 2], seed: { scope: 'all' } };
+      }),
+      ...Array.from({ length: v }, (_, k): FoldOp => {
+        const x = (k + 1) / (v + 1);
+        return { kind: 'precrease', direction: 'valley', line: { via: 'free', through: [[x, 0], [x, 1]] }, moving: [x / 2, 0.5], seed: { scope: 'all' } };
+      }),
+      valley([0, 0.5], [1, 0.5], [0.5, 0.9]),
+    ];
+    const base = fold(e, sheet(e), lines, 'g');
+    const faces = e.summary(base.end).faces;
+    // Its face read off every precrease: x = 0.9 and y = 0.22 lie on none of them.
+    const run = fold(e, base.end, [raise(0.75, [0.9, 0.22], 90, 'valley', [0, 0.5])]);
+    const t = performance.now();
+    const prepared = prepareRepeat(e, repeatOf(run, X_HALF));
+    const ms = performance.now() - t;
+    console.log(`REPEAT 3D DEEP ${h}x${v} (${faces} faces): ${ms.toFixed(0)} ms → ${prepared.status}${prepared.status === 'blocked' ? ` ${prepared.code}` : ''}`);
+    if (prepared.status === 'blocked' && prepared.code === 'repeat_limit') return;
+    expect(prepared.status).toBe('ready');
+    expect(ms).toBeLessThan(5000);
+  });
+});
