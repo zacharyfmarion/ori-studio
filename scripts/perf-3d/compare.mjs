@@ -51,7 +51,9 @@ const BROWSER = [
   ['Fold', 'Pan: presented frames a second', 'fps', (r) => median(rows(r, 'pan').map((x) => x.present.fps))],
   ['Fold', 'Pan: worker frame', 'ms', (r) => median(rows(r, 'pan').map((x) => x.worker?.renderAvgMs))],
   ['Fold', 'Release off the paper: longest block after', 'ms', (r) => median(rows(r, 'settle').map((x) => x.main.blocksAfter.longestMs))],
-  ['Fold', 'First hover on the paper after an orbit: longest block', 'ms', (r) => median(rows(r, 'pick').map((x) => x.longestMs))],
+  // The release or the hover, whichever picks first, builds the index; some repetitions do not block at all.
+  ['Fold', 'First pick after an orbit: longest block, worst of 3', 'ms', (r) => max(rows(r, 'pick').map((x) => x.longestMs))],
+  ['Fold', 'First pick after an orbit: repetitions over 50 ms, of 3', '', (r) => (rows(r, 'pick').length ? rows(r, 'pick').filter((x) => x.longestMs > 50).length : null)],
   ['Fold', 'Hover over the paper: 3D frames a second', '/s', (r) => median(rows(r, 'hover').map(perSecond))],
   ['Fold', 'Hover over the paper: main thread in blocks over 12 ms', 'ms/s', (r) => median(rows(r, 'hover').map((x) => (x.main.blocksDuring.busyMs / x.activeMs) * 1000))],
   ['Fold', 'Back to the 3D step: first frame', 'ms', (r) => median(rows(r, 'switch').filter((x) => x.to === '3D step').map((x) => x.firstPresentMs))],
@@ -92,6 +94,7 @@ const change = (a, b) => {
   return `${pct >= 0 ? '+' : ''}${pct.toFixed(0)}%`;
 };
 const pad = (text, width) => String(text).padEnd(width);
+const LABEL = 72;
 
 for (const engine of engines) {
   const runs = sides.map((label, k) => browserRuns(label, engine, models[k]));
@@ -112,7 +115,7 @@ for (const engine of engines) {
   for (const [group, name, unit, value] of BROWSER) {
     if (group !== section) {
       section = group;
-      console.log(`\n${pad(`${group}`, 66)}${header.slice(1).map((h) => pad(h, 26)).join('')}`);
+      console.log(`\n${pad(`${group}`, LABEL)}${header.slice(1).map((h) => pad(h, 26)).join('')}`);
     }
     const values = runs.map((list) =>
       list.map((r) => {
@@ -123,7 +126,7 @@ for (const engine of engines) {
         }
       })
     );
-    console.log(`${pad(`  ${name}${unit ? ` (${unit})` : ''}`, 66)}${values.map((v) => pad(cell(v), 26)).join('')}${sides.length > 1 ? change(values[0], values[1]) : ''}`);
+    console.log(`${pad(`  ${name}${unit ? ` (${unit})` : ''}`, LABEL)}${values.map((v) => pad(cell(v), 26)).join('')}${sides.length > 1 ? change(values[0], values[1]) : ''}`);
   }
 }
 
@@ -137,7 +140,7 @@ if (engineJson.some(Boolean) && models[0] === models[1]) {
     const e = engineJson[k];
     if (e) console.log(`${k ? 'after' : 'base'} ${label}: engine.json ${e.reps} runs, load ${e.loadStart.join(' ')} -> ${e.loadEnd.join(' ')}`);
   }
-  const line = (name, values) => console.log(`${pad(`  ${name}`, 66)}${values.map((v) => pad(v ?? '-', 26)).join('')}`);
+  const line = (name, values) => console.log(`${pad(`  ${name}`, LABEL)}${values.map((v) => pad(v ?? '-', 26)).join('')}`);
   const seq = (e) => e?.sequences?.find((s) => s.rows) ?? null;
   line('whole replay (ms)', engineJson.map((e) => fmt(seq(e)?.replayMs.median)));
   const placedRows = engineJson.map((e) => seq(e)?.rows.filter((r) => r.placed) ?? []);
