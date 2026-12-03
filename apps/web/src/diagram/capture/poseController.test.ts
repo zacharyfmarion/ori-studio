@@ -1205,9 +1205,12 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
       render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
       kind: 'diagram-capture',
       label: 'Show folded',
+      hold: followSheetHold(render(stepId) as DiagramCpSource),
     });
     const source = render(stepId);
     if (source?.kind !== 'cp' || source.render.mode !== 'folded-3d') throw new Error('expected a 3D step');
+    // Held by the middle of its paper, as its sheet is: the drag's capture keeps it.
+    expect(source.held).toBe('middle');
     const stored = source.render.camera;
     const turned = { ...stored, yaw: stored.yaw + 0.4 };
     vi.useFakeTimers();
@@ -1238,7 +1241,7 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
       await vi.advanceTimersByTimeAsync(1000);
       expect(scene3d.signals).toHaveLength(2);
       expect(commits).toHaveBeenCalledOnce();
-      expect(render(stepId)).toMatchObject({ render: { mode: 'folded-3d', camera: turned } });
+      expect(render(stepId)).toMatchObject({ held: 'middle', render: { mode: 'folded-3d', camera: turned } });
       controller.dispose();
     } finally {
       scene3d.hold = null;
