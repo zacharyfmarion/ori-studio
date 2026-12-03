@@ -1,487 +1,1008 @@
-# Hold still on 3D models
+# Hold still on 3D models: Facing you, the Rotate rings and Set upright
 
 ## Goal
 
-Let people stand a 3D model the way they want it in Fold, both when a 3D
-crease pattern is imported and at any later 3D step.
+Let a 3D model in Fold be repositioned, right after Import CP and at any 3D step. Turns are free on every axis. Each turn is recorded as a step that replays without a camera, so the pane, the Diagram and the exports all show the same turned model.
 
-Before merging #723, the owner asked: "extend it to work for 3d models as
-well - that's basically the machinery we want by "stand on face" right?" The
-answer is partly.
+Frame the held face upright and facing you, the 3D equivalent of the flat sheet, instead of lying on a table. Add Set upright, as Edit has it. Then, in Wave 2, let a 3D model change which face holds still.
 
-- **Yes, for models that rest on a face.** #723's pick, Pin and words carry
-  over. The model turns so the face you pick lies on the table. That is a
-  rigid motion. Edit's gate re-admits it exactly, and the layer order does not
-  change (investigation §5, ran).
-- **No, for his penguin.** Set upright in Edit, the penguin rests on no face.
-  The hull facets nearest its "down" are 51° to 64° off, and no face lies in
-  any of them. Standing it on a face gets one of two results:
-  - at best 10.7° off, on a face in plane 6, with the table through the
-    model (14.1° on the middle face, the picture Turn over gives today);
-  - 64.5° off, on the only face that has all its paper on one side
-    (investigation §4, ran).
+Two bars hold throughout:
 
-  Edit already records the up he chose: "Set folded model upright" writes it
-  into the 3D figure's camera. The import should carry that direction, not a
-  face.
+- **The preview is the landing.** A pending turn is drawn by turning the camera, which matches turning the model pixel for pixel. The landed step is drawn with that same camera.
+- **Nothing that exists today changes.** These stay identical before and after:
+  - flat states;
+  - every stored Diagram picture;
+  - every flat Repeat row;
+  - every old file's replay.
 
-So there are two pieces, matching his two cases ("either when imported or
-just in general"):
+  This is shown by before/after runs on demand, never by goldens.
 
-1. **Import CP keeps Edit's upright.** It is automatic and exact, with no new
-   UI (Wave 1).
-2. **Hold still on 3D states.** It is a stored step: pick a face, and the
-   model stands on it (Wave 2).
+This plan replaces the one committed as 2a5d71909:
 
-Evidence and every number below come from the 2026-12-02 investigation, kept
-outside the repository with the probe that produced them, as the other 3D
-plans' investigations are. Each claim there is marked read, ran or inferred.
-A browser check agrees with its frame result: on main before #723, the
-penguin imports upside down, and Turn over shows it head up, as Edit does.
+- Its Wave 1, where Import keeps Edit's upright, was dropped by the owner.
+- Its "no free tilt" was overruled.
+- Its "the diagram corpus is not needed" no longer holds.
 
 ## Approach
 
-### What a 3D import holds today
+### 0. Before any code
 
-- **The root is the face under the sheet's middle.** The import uses
-  `root_face` (`crates/oristudio-fold/src/import/mod.rs:1299`). The root lies
-  on the table, front up, with its pose `Pose::embed` of its isometry.
-- **#723's held spot can replace the middle, in two cases only.**
-  - The spot must come from Edit's sheet.
-  - The import must land on the start sheet (`import/mod.rs:374-390`,
-    `crates/oristudio-fold-wasm/src/io/wire.rs:110-121`).
-  - Edit's 3D figures are never an import source
-    (`apps/web/src/fold/io/foldEditFigure.ts:27-32`).
-- **Nothing else of Edit's 3D view carries over.** That includes its held face
-  and its upright.
-- **There is no dialog and no pin.** A 3D import has one order and commits at
-  once (D18; `foldImportFlow.ts:11-12, 446-447`).
+- **Line numbers.** Line numbers below are main at 57ee89c5c. The snap branch shifts some of them, so re-find a line by its symbol.
+- **The snap branch is merged in at the start.** `origin/claude/fold-3d-snap-every-face` (draft PR #751, d7a8e270f) touches many of the files this wave touches:
+  - `FoldCanvas.tsx`, `foldPicking.ts`, `foldPlacedMap.ts`, `foldPlacedOverlays.ts`, `foldPlacedPicking.ts`;
+  - `useFoldPlacedOverlays.ts`, `useFoldPlacedPicking.ts`, `useFoldPlacedTools.ts`, `useFoldCanvasVerbs.ts`, `useFoldToolPreview.ts`, `foldToolState.ts`;
+  - the four analytics files, `docs/analytics.md`, `fold-3d-folds.md` and the `tools` locales.
 
-On the owner's penguin, the import holds face 44, the middle, front up. The
-table cuts the model: 55% of its height lies below. Edit's up lands 165.9°
-from Fold's up, so the penguin is upside down and 14° off.
+  So the feature branch merges it before any agent starts, rather than waiting for #751 to land. Fixes made on #751 after the owner's QA are merged in again. Whichever of #751 and the final PR lands second merges main first.
+- **The feature branch.** `claude/fold-3d-hold-still` already exists on the remote, with one commit, 2a5d71909, which holds only the superseded plan. It is reused and never force-pushed: main and the snap branch are merged into it, and this plan replaces the old one in the same file.
+- **#747 is on main** (0834f17de). It makes cells and spread the same whichever face is held, which Wave 2 needs.
+- **Owner models are read in place.** This covers the penguin (`artifacts/hold3d/penguin.osf` in the lead's worktree) and the 956-face bench model. Neither ever enters the repo or becomes a fixture. Tests use synthetic sequences.
+- **Mockup v3 (`fold-upright.html`) is the interaction reference.** The lead hands it to branch C. The function names below (`facingDefault`, `gimbalOf`, `ringFrames`, `ringAt`, `setUpright`) are the mockup's. Its record format (`recordOf`, 0.01° precision, kind `rotate`) must not ship. Two of the owner's notes on v3 change it: Set upright moves into the Rotate window and leaves its turn to Apply, and Reset view after it goes to the new upright (section 6).
 
-### How Edit's upright maps to Fold's table
+### 1. Decisions: the owner's words
 
-1. **Edit's up.** Edit draws a 3D figure as `Pitch·Yaw·orient·p`. Its
-   turntable turns about `orientᵀ·(0, 1, 0)`, the orient's second row
-   (`apps/web/src/paper3d/orbit/simulatorOrbit.ts:217-250`). With no orient,
-   that axis is the paper's normal. A stored figure camera also folds any roll
-   into its orient (`:235-250`), so the orient always names the axis Edit's
-   turntable spins the figure about, whether "Set folded model upright" set
-   it or a roll did.
-2. **Edit's world to its kernel.** A folded figure maps kernel `(x, y, z)` to
-   world `(x, z, −y)`. So the kernel up is `(o₃, −o₅, o₄)`, where `o` is the
-   row-major orient.
-3. **The kernel to Fold's face frame.** Edit's kernel keeps its starting face
-   where the crease pattern draws it, with y down. Fold's face frame has y up
-   and z on the face's front. So the map from kernel to face is `(x, −y, z)`.
-   - It was checked on the penguin: this map lands all 21 of Edit's planes on
-     Fold's to 8.7e-15. The rotation alternative misses by 5e-2 (ran).
-4. **The result.** In the starting face's own frame, Edit's up is
-   `(o₃, o₅, o₄)`. Fold places that face by its pose, so the up lands in
-   Fold's model frame whatever the root is.
+Only these are decisions.
 
-Fold also needs to know which face is Edit's starting face. A figure records
-`startingFaceId` and `heldAt` (`apps/web/src/engine/oristudioCpTypes.ts:1286-1301`).
-The face's point is found from these:
+| When | His words | What it decides |
+| --- | --- | --- |
+| 2026-12-02 | "I want to be able to reposition 3d models, either when imported or just in general." | A 3D model can be turned right after Import CP and at any 3D step. |
+| 2026-12-02 | "i think i want free tilts regardless." | Turns are free on every axis. D9's no-tilt rule goes. |
+| 2026-12-02 | "How would it do that? I assummed that info was tied to a folded figure, not the crease pattern right? If thats the case it doesn't really make sense to me to do that" | Import CP does not copy Edit's upright. |
+| 2026-12-03 | "for the tild / and spin stuff, yeah that looks fine" | The ring gizmo: two tilts and a spin. |
+| 2026-12-03 | "I actually think the held face should probably be upright and facing us instead of on the table. I think thats the equivalent of the 2d case." Then, after trying mockup v2: "facing you." | Facing you. This reverses his 2026-11-30 note in `fold-3d-folds.md` (the D9 amendment): "treat the part not moving as staying fixed on the bottom ... looking down so the not-moving face still looks like its on the table". |
+| 2026-12-03 | "i also want a "set current view as upright" like edit has." | Set upright in Fold. |
+| 2026-12-03 | "i don't like incrments of 15 degrees for rotation and +/- though can you just amke it smooth by degrees? Then shift + dragging on on of the handles should be 15 degree increments." | Ring drags and the − / + buttons move by whole degrees. Shift with a ring drag snaps to 15°. |
+| 2026-12-03 | "Also reduce the hitslop, right now if im way off to the side of one of the handles it snaps to it but im really just trying to rotate the view" | A much smaller grab distance. A drag that grabs no ring orbits the view. |
+| 2026-12-03 | "if i press set upgright then reset view, it doesn't reset to the new upright." | After Set upright, Reset view goes to the new upright. |
+| 2026-12-03 | "also set upright should still kind of like be part of the tool - settting it should reset all the tild numbers but the button should still say "apply" or somethign and allow for applying the rotation if that makes sense." | Set upright lives in the Rotate window. A press resets the three fields to 0, and the turn waits for Apply, which adds it as one step. |
+| 2026-12-03 | "Lets keep the turn separate for now to keep things simpler." | A turn right after Import CP is a step of its own (Q1). |
+| 2026-12-03 | "Please build" | Wave 1 is to be built. |
+| standing | "I never want to show a simpler / incorrect picture, worse performance is better than wrong"; "Yes desktop performance is important as well" | An exact preview. Performance is measured on desktop (WebKit) too. |
 
-| The figure's `heldAt` | The starting face's point |
-|---|---|
-| A spot | The spot itself |
-| `null` (the middle) | The middle face's interior point, from `starting_face_at` (`crates/oristudio-cp-wasm/src/lib.rs:513`) |
-| Absent (saved before held faces) | The interior point of face `startingFaceId`. No CP kernel call returns this yet; it is new and small. |
+Context, not new decisions: with #723 (per-sheet held face, Hold still) and #747, both a change of held face and a turn of the model are purely rigid.
 
-**The penguin, step by step (ran).**
+### 2. The lead's calls (he may overrule any of them)
 
-- **Edit's figure.** It holds face 1, the old default corner triangle, with no
-  `heldAt`. Its up in face 1's frame is `(0.4076, −0.9131, 0.0058)`. In Fold's
-  model frame that is `(0.176, 0.168, −0.970)`.
-- **Turning that up to +z.** Turn it to +z, then lift the lowest paper to
-  z = 0. The result:
-  - it passes the gate in 5.2 ms;
-  - the order is unchanged;
-  - every pose is within 6e-16 of the rigid image;
-  - no plane lies on the table.
-- **Hold still alone, for comparison.**
+- **L1 — Gimbal order.** Front/back, then left/right, then spin, about the room's fixed axes.
+  - In display axes (x right, y up, z toward the eye at straight on): G = Ry(spin)·Rz(−leftRight)·Rx(frontBack).
+  - +frontBack tips the top toward you.
+  - +leftRight tips the top to the right, which is clockwise on screen (`TurnRotation` 'cw').
+  - +spin turns the model counterclockwise, seen from above.
+- **L2 — Shift and typed values.**
+  - Shift also steps the − / + buttons and the arrow keys by 15°. His words named only Shift with a ring drag.
+  - A typed value keeps its decimals to 1e-6°, so 22.5 stays 22.5.
+- **L3 — What Shift snaps.** Shift snaps the ring's absolute angle to a multiple of 15°, not the amount swept (mockup: `round(v/15)*15`).
+- **L4 — Grab distance.** 6 px for mouse and pen, 22 px for touch, decided per pointer event (`pointerType`).
+- **L5 — Which part of a ring grabs.**
+  - A ring's far half does not grab where the paper covers it. The test is the CPU `frontmostFaceAt` on the shown mesh, so it never waits for the pick map.
+  - A near half wins a tie: far halves score +3 px.
+  - A ring seen nearly edge-on (|eye·axis| < 0.22) drags along its screen tangent.
+- **L6 — Ring names.**
+  - Spin: about the vertical, the paper's up.
+  - Tilt front/back: about the screen's horizontal.
+  - Tilt left/right: about the line of sight. On a flat sheet this is today's Rotate.
+- **L7 — Cancel, apply, undo.**
+  - Esc, or the window's Cancel, cancels the pending turn. During a drag, Esc cancels only that drag.
+  - Enter, or the window's Apply button, applies the turn. The button says Apply on a 3D state (owner, 2026-12-03).
+  - Undo removes a step. An undone turn animates back, as Turn over's undo does, except right after a Set upright (L10).
+- **L8 — When a pending turn is dropped.** When the step the pane is on changes (Undo, Redo, a timeline click) or the tool changes.
+- **L9 — Facing you's default view.**
+  - Straight on when nothing is raised.
+  - Otherwise yaw 30° toward the side that the newest raised flap's lifted face looks. Pitch is 20° above level, or 20° below when that face looks down.
+  - The old 50° elevation, the 38° raised elevation, and the 30° yaw rule (`leanYaw`) all go.
+  - A `rotate-3d` state's default view is the front view, straight on (L28).
+- **L10 — Set upright, in the Rotate window (from the owner's 2026-12-03 note).**
+  - The picture does not move at the press. The press folds the eye's turn, and any pending ring turn, into the pending turn, resets the three fields to 0, and brings the eye level at yaw 0.
+  - It records nothing by itself. Apply records the whole pending turn as one `rotate-3d` step, so Set upright followed by a ring tweak is one step.
+  - It announces on every press, as Edit's surfaces do.
+  - Until the user next moves the eye, Cancel, or Undo right after the Apply, puts the eye back where it was before the press, so the picture returns exactly (Q5, built as mockup v3 did it).
+- **L11 — Answered (Q1): a turn right after a spatial Import CP is a step of its own** (owner, 2026-12-03). Joining it into the import step is deferred.
+- **L12 — The stored form.**
+  - A new op `rotate-3d` holds three angles in degrees, kept to 1e-6°.
+  - In the engine it is a view-only tilt of the home camera.
+  - Pure ring turns are not saved as `turn` or `rotate` ops.
+  - There is no format or engine version bump.
+- **L13 — Landing flat after a tilt.** A tilted model that lands flat, or has a pattern imported on it, first lays back to the nearest face-on view.
+- **L14 — The camera frame across a turn.**
+  - The pane keeps its camera frame across a 3D turn.
+  - A tilted state's pivot is placed by the untilted home.
 
-  | Pick | Edit's up ends this far from +z |
-  |---|---|
-  | Face 12, on plane 3, seen from outside. Plane 3 is the only plane with all the paper on one side, and holds 3.9% of the paper. | 64.5°, with all paper above the table |
-  | Face 44, front down (the side seen in today's view) | 14.1° |
-  | A face in plane 6, the plane whose normal is nearest Edit's up line | 10.7°, the closest any face gets |
-  | #723's held spot inside face 12 | Equals standing on face 12 |
+  So a turn happens in place, and Set upright holds the picture.
+- **L15 — Front view.**
+  - "Top view" (Home) is renamed "Front view". Its shortcut id and action id are unchanged.
+  - Reset view goes to the new default view.
+- **L16 — Analytics.**
+  - A new event, `fold model turned`, with the enum properties `input` and `axes`.
+  - `fold step added` gains `rotate_3d`.
+  - Set upright reuses `announceUprightSet`.
+- **L17 — Names (provisional).** The op kind is `rotate-3d` and its payload `turn`.
+- **L18 — The flat Rotate window steps like the 3D one (Q6).** Its degrees field steps by 1°, and by 15° with Shift, so one tool has one set of keys. The Diagram's Rotation slider keeps its steps.
+- **L19 — Diagram cards for turns.**
+  - A pure 3D turn draws its existing 2D symbol.
+  - Any other turn gets a card with its picture and words, and no symbol.
+- **L20 — Letters on straight-on cards.** A Diagram card drawn straight on reads its Valley/Mountain letters at that camera, not at the default view.
+- **L21 — Repeat.** Repeat refuses a range that holds a `rotate-3d` step until mirroring a 3D turn is designed.
+- **L22 — Ring colours.** Ring colours are module-local custom properties built from existing theme tokens. New global tokens are added only if none fit.
+- **L23 — `NumberField`.** `NumberField` gains a `bigStep` prop, rather than a 3D-only field being written.
+- **L24 — Wave 1 shape.**
+  - Four agent branches in two stages.
+  - The snap branch is merged into the feature branch at its start.
+  - The feature branch is the existing remote branch, with main merged in.
+- **L25 — The Pose fix rides along.** The Pose Set Upright announce fix (`useFoldStep3dPose.ts:147`) goes in with branch D.
+- **L26 — Removed.** It worded the join into an import step, which is not built (L11).
+- **L27 — Wave 2.** Picking a face re-holds it, and the face comes upright and facing you through a `{on, up}` op. This waits on Q4.
+- **L28 — A turn is seen straight on (from the owner's 2026-12-03 note).**
+  - Reset view on a `rotate-3d` state goes to the front view: the turn chose the model's front. So does Reset view while a turn is pending, so after Set upright it comes back to the new upright.
+  - Every other state keeps L9's default view, read from the home after earlier turns.
 
-### 1. One levelling rule, shared with D5 (engine)
+### 3. Facing you (Wave 1, branch B)
 
-- **Extract D5's rotation into one helper.** D5's `re_base`
-  (`crates/oristudio-fold/src/spatial/flat.rs:170-214`) brings a chosen
-  direction to +z (−z under a turned-over view):
-  - by the least rotation;
-  - or, for paper that is level by Edit's bar, by the identity or a half turn
-    about x.
+**The frame today.** The 3D pane's orbit is relative to `FACE_ON = viewRotation(0, 0)` (`apps/web/src/fold/canvas/placed/foldPlacedCamera.ts:56`):
 
-  The helper is that rotation part, taken out of `re_base`, so D5 and the two
-  new motions use one rule. Every D5 landing stays identical, and a
-  before/after replay proves it (Validation).
-- **`SpatialState::upright(on, direction)`** (Wave 1):
-  1. Find the face at `on`, and take `direction` through that face's pose.
-  2. Level it (the helper).
-  3. Lift the lowest paper to z = 0 (under a turned-over view, the highest).
-  4. Keep the root, and set `root_pose = M ∘ root_pose`.
-  5. Rebuild through `SpatialState::make` (D0).
+- the top view `{0, 0, 0}` (:168) looks down the table's normal;
+- yaw spins the model like a turntable on the table (:1-29).
 
-  It returns None when the rotation is the identity, so nothing is stored. It
-  refuses when `on` lies in no face.
-- **`SpatialState::stood(on, down)`** and **`stand_motion(on, down)`** (Wave 2):
-  1. Take the face F at `on`. The side opposite `down` is brought to face the
-     viewer: +z, or −z under a turned-over view (the helper).
-  2. Lay F's pose exactly at z = 0, and make F the root (H3).
-  3. Rebuild with `make`.
+**The frame under Facing you.**
 
-  `stand_motion` is the same motion without the gate. Hover previews call it.
-  Both refuse when `on` lies in no face. `stood` also refuses with `Unchanged`
-  when the rotation is the identity. Both report the motion M for the camera.
+- Swap that one constant for `FACING = viewRotation(0, −π/2)`, which is diag(1, 1, −1).
+- Replace the top view with `FOLD_FRONT_VIEW = {yaw 0, pitch −π/2, roll 0}`.
+- `foldOrbitRotation = Roll·VR(yaw, pitch)·FACINGᵀ` (:214-216) is the identity at `FOLD_FRONT_VIEW`. So straight on is today's top-view camera, to about 6e-17.
+- Because of that, these see the camera they see today:
+  - the 2D⇄3D hand-off (`foldPaneSwitch.ts`);
+  - D15's table shrink (:284-287);
+  - D16;
+  - the flat homography (:412-459) and `isIdentityHomography` (:468).
 
-### 2. Import CP keeps Edit's upright (Wave 1, H9, H12, H13)
+**What the angles mean now.**
 
-- **Which figure.** `foldEditUpright` picks Edit's figure the way
-  `foldEditGivenOrders` ranks figures (`foldEditFigure.ts:69-97`):
-  - the active 3D figure folded from the imported lines, if it is current;
-  - else the newest such figure.
+- The orbit-frame direction for a display direction (x, y, z) is (x, y, −z) (`displayToOrbitDirection`, :157-159).
+- Yaw turns the eye about display y, the paper's up on screen. Positive yaw moves the eye to display +x.
+- Pitch 0 is above the paper's top edge, −π/2 is straight on, and −π is below.
+- `FOLD_TURNTABLE` (:181) keeps its limits. Its poles become the view cube's Top and Bottom, and straight on becomes its Front.
+- The orbit is never saved (`foldOrbitStore.ts:3-8`), so nothing stored needs converting. A reload starts at the front view.
 
-  It reads the figure's orient (absent means identity) and its starting face's
-  point (the table above). It sends `{ on, direction }`:
-  - `on` is measured as the held spot is (`apps/web/src/fold/io/foldHeldSpot.ts`).
-  - `direction` is `(o₃, o₅, o₄)`.
-- **When the engine applies it.** The import applies it after landing, and
-  only when the import lands on the start sheet (`lands_on_the_sheet`,
-  `crates/oristudio-fold-wasm/src/io/imports.rs:1063`). That is the held
-  spot's rule, for the held spot's reason: after any other step, the model
-  continues from that step (D5).
-- **Reporting and storing.** The engine reports whether it applied the
-  upright. The cp-jump stores
-  `upright: { on: SheetPoint, direction: [x, y, z] }` only then. Every other
-  import keeps today's bytes.
-- **Replay.** Replay lands as today, then applies the stored upright. Nothing
-  reads Edit's live figure.
-- **When Edit's held spot and upright differ.** A spot picked on Edit's sheet
-  still chooses the root (`heldAt`). The upright then turns the whole model,
-  so the spot changes nothing on screen. In the normal case the two name the
-  same face anyway: a figure follows its sheet's spot.
+**Hard-coded top views.** These are convention-free and need no change:
 
-### 3. Hold still on 3D states (Wave 2, H2 to H7, H14)
+- `foldOrbitRotation`;
+- `foldOrbitAnglesOf`, which is exact and keeps roll (:219-238);
+- `foldFollowingOrbit`;
+- `foldPictureKeptOrbit` (`foldPlacedViews.ts:452-454`).
 
-- **The step.** The step is `{ kind: 'stand', on, down }`, D4's form:
-  - `on` is the picked face's interior point. Like #723, it is never the raw
-    click.
-  - `down` is the side that goes on the table: the side you see.
+These hard-code the top view and move to `FOLD_FRONT_VIEW`:
 
-  Replay needs no camera, as D5's `up` does not.
-- **The tool.** It is a one-step rail tool beside Turn over and Rotate. It uses
-  #723's Pin icon and the word "Hold still", with the tip "Pick the face the
-  model stands on. The side you see goes down." On flat paper it is greyed,
-  with the reason "Only on a 3D model." Its window holds that line and Cancel.
-  There is no Apply button: a click adds the step, as the pin's click does.
-- **The pick, on both panes** (H7). Fold's canvas has a folded pane and a
-  crease-pattern pane (`FoldPaneId`, `apps/web/src/fold/canvas/foldPicking.ts`).
-  - **Crease-pattern pane.** Pointing at a face previews, in the 3D pane, the
-    model standing on it, as the dialog's pin previews. The side that goes
-    down is the side of that face facing the 3D camera.
-  - **3D pane.** Pointing highlights the face, using Fold's pick tint. A live
-    preview there would move the face out from under the pointer.
-  - **A click adds one step.** Undo removes it, and the tool puts itself
-    down.
-  - **A pick that changes nothing** (the face is already on the table with
-    that side down) shows "Already standing on this face" and adds nothing.
-- **The preview is exact.** A stand moves the whole model rigidly, so its
-  picture is the current mesh drawn with the camera composed with M. If
-  Fold's light turns with the camera, that is the whole picture. If the light
-  is fixed to the model frame, the light also turns by M⁻¹, which is exact for
-  a directional light. Which of the two the renderer does is unverified, and
-  it is the first check of Wave 2. A test compares the preview's frame with
-  the committed state's.
-  - The owner's rule applies here: "worse performance is better than wrong".
-- **The camera.** A stand is shown the way Turn over and Rotate are on 3D
-  (`apps/web/src/fold/canvas/placed/foldPaneSwitch.ts:1-30`, `turnFrom`). The
-  model turns from the picture on screen to the kept orbit (`foldFollowingOrbit`,
-  then `foldOrbitTurnAt`, `foldPlacedViews.ts:434, 500`).
-  - The engine reports it as `FoldStepLanded.stand`, separate from `rebase`
-    (`apps/web/src/fold/engine/foldEngineWire.ts:510-529`).
-  - It is never composed by `foldFrameMotionBetween` (`foldPlacedViews.ts:407`),
-    which holds a re-base's picture still. Holding the picture would hide the
-    step.
-- **The words.**
-  - Fold's step sentence is "Stand the model on the picked face."
-    (`apps/web/src/fold/stepSentence.ts:409`).
-  - The Diagram uses Fold's words, as it does for a turn
-    (`apps/web/src/diagram/fold/foldDiagramSentence.ts:224`).
+- `isTop` (`foldPaneSwitch.ts:142`);
+- the enter cases (:167, :179);
+- `orbitViewRef` (`useFoldPlacedPane.ts:373`);
+- `useOrbitCamera`'s initial view (:646-653);
+- `topView`'s `lookFrom([0,1,0])` (:987-994), which becomes the orbit direction of display +z;
+- the Diagram's `'top'` (`apps/web/src/diagram/fold/foldStep3dCamera.ts:35-54`), which keeps the same absolute camera;
+- the bench (section 9).
 
-### 4. Downstream
+**Default view (L9).** `foldDefaultView` (`foldPlacedViews.ts:272-276`) becomes mockup v3's `facingDefault`:
 
-- **FOLD export.** It writes the home camera composed with each pose,
-  `oristudio:faces_matrix3d` included
-  (`crates/oristudio-fold/src/fold_file.rs:339-403`). So it follows a stand or
-  an upright with no code (C14).
-- **fs1 and Diagram links.**
-  - `v:` is the home camera after the pose of the face with the smallest
-    witness (`crates/oristudio-fold-wasm/src/canonical.rs:42-43, 152-168`). A
-    stand changes it for its own state and every later one. So Diagram links
-    to later steps go out of date, which is right: their pictures changed.
-  - Two faces in one plane give one fs1 (C3).
-  - Only new imports carry an upright, so no existing link changes.
-- **Diagram.**
-  - A Fold 3D step is pictured from its state (`foldStateDiagramCamera`,
-    `apps/web/src/diagram/fold/foldStep3dCamera.ts:42`), so pictures follow
-    the state.
-  - A stand ends a merge group like a turn
-    (`apps/web/src/diagram/fold/foldStepMerge.ts:36`).
-  - Pose gains nothing (H8).
-- **Send to Edit.** It is unchanged: it sends the crease pattern, Fold's order
-  and the bounds, with no pose (`crates/oristudio-fold-wasm/src/io/export.rs:36-60`;
-  C15). Carrying the stand to Edit is Later.
-- **Unfold to step.** It lands in the target's frame
-  (`crates/oristudio-fold/src/reversal.rs:1-15`), so returning before a stand
-  undoes it (C13).
-- **Repeat.** A stand in a range is `repeat_unsupported`
-  (`apps/web/src/fold/repeat/repeatOperation.ts:287-291`) (H15).
-- **Older builds.** A node with an unknown op or key stays as written and is
-  locked, with its subtree (`apps/web/src/fold/document/foldSequenceFile.ts:12-17`).
-  So `stand` and `upright` need no file version. `FOLD_ENGINE_VERSION` stays
-  8: no existing input lands differently (`crates/oristudio-fold/src/lib.rs:220-223`).
-- **Analytics.** See H16. Every value is an enum.
+- No raised hinge: `FOLD_FRONT_VIEW`.
+- Otherwise:
+  - yaw = sign(`hinge.seen[0]`) · 30°, or 0 when |seen x| < 1e-6;
+  - pitch = −90° + 20° (that is, −70°), or −90° − 20° (−110°) when `seen[1] < −0.2`.
 
-### 5. Work in flight
+These go:
 
-- **Repeat on 3D** (`claude/fold-3d-repeat`; Wave 1 merged there as #732).
-  - R11 undoes each step's `rebase` from the engine's reports
-    (`implementation-plans/fold-3d-repeat.md:222-242` on that branch).
-  - A stand reports `stand`, not `rebase`, and is refused inside a range, so
-    R11 needs nothing now.
-  - Whichever lands second adds `'stand'` to the refused ops. Wave 2 touches
-    no other Repeat file.
-- **3D view performance** (`claude/3d-view-perf`, decisions `fe2c7b95c`).
-  - Its Wave 1 changes `sheetFaceAt` (`foldPicking.ts`) and the mesh runtime's
-    camera and load pumps (`implementation-plans/3d-view-performance.md:256-300`
-    on that branch).
-  - Wave 2 picks through `sheetFaceAt` and `pickSpatialMesh` as that wave
-    leaves them, and starts once it is in main.
-  - The stand's preview is a camera change, which that wave still draws.
-  - Wave 1 here touches none of its files.
-- **3D Layer order dialog** (assessment only;
-  `research/2026-12-02-3d-layer-order-dialog/assessment.md` in the
-  `3d-layer-order-modal-c6bf87` worktree).
-  - It lists "hit tests that return the face, the cell, the plane and the side
-    seen" as new work.
-  - Wave 2's face-and-side pick is that hit test for Fold's pane. It is
-    written as a pure function beside `pickSpatialMesh`, so the dialog can
-    take it.
-  - Nothing else of the dialog is built here.
+- `leanYaw` (:285-290);
+- the constants at :41, :48 and :56;
+- `FoldRaisedHinge.lean` and `.raised` (:64-80), which are read only at :274-275.
 
-### 6. The binding decisions this keeps
+Both paths that reach the rule change together:
 
-- **D0.** Every stood or upright state goes through `SpatialState::make`, with
-  no shortcut for "only a rigid motion".
-- **D4.** The stand stores `on` and a side letter read on that face's front.
-- **D5.** D5 is unchanged, and its rotation is shared without changing a
-  landing.
-  - A stand is not a re-base: it is reported separately, and the camera shows
-    it.
-  - After a stand the root lies on the table. So Import CP after it needs no
-    `up` (`flat.rs:229-238`), and neither does a fold that lands flat while
-    the root stays still (C10).
-- **D6.** Turn over and Rotate keep working on 3D. Repeat stays greyed out on
-  3D on main.
-- **D9.** The camera stays a turntable with no roll. A free tilt is H10.
-- **D18.** A 3D import still has one order and commits at once, with no
-  dialog and no pin. The upright comes from Edit with no UI.
-- **D19.** "each face can still do stuff that 2D mode can do": Hold still is
-  #723's verb, given to 3D faces. Existing crease mode, Swap and Layers are
-  untouched.
-- **#723.** These carry over:
-  - the same Pin and the same word;
-  - the same pick contract: preview from the crease pattern, a click keeps,
-    undo undoes;
-  - the held spot's rule (the start sheet only), reused for the upright.
+- the pane (`useFoldPlacedPane.ts:320`, through `foldRaisedHinge`);
+- `foldStateDefaultView` (:326-328), which feeds the words, Repeat's eye and the Diagram.
 
-  #723's D5 resets Edit's Rotation and Side on a pick. It has no counterpart
-  here: Fold's view belongs to the Turn over and Rotate steps, and a stand
-  leaves it alone.
+The fixtures at `foldPlacedPicks.fixtures.ts:124` follow.
 
-## Decisions
+**Verbs (L15).**
 
-Statuses: "Owner's words" quotes him; "My call" gives the reason; "Open" needs
-his answer. H9 and H10 are open.
+- Home is "Front view": look straight at the held face as the step shows it.
+- Shift+Home, "Reset view", turns to the new default view: the front view on a 3D turn's state or while a turn is pending (L28).
+- P, "Face paper" (:959-982), keeps its behaviour.
+- The shortcut ids (`shortcuts.ts:248-250`, :935-937) and the action ids (`foldViewVerbs.ts`) keep their names, so no binding and no test id breaks.
+- The i18n keys move with their meaning: `view3d.front*` replaces `view3d.top*`.
+- The view cube's mapping (`foldSnapAt` :465, `foldOrbitTurnAt` :500-507) is checked: Front must give straight on, and Top must give pitch 0.
 
-| # | Question | Status | Recommendation |
-|---|---|---|---|
-| H1 | What repositions a 3D model? | Owner's words: "land this first: … #723. The extend it to work for 3d models as well - that's basically the machinery we want by "stand on face" right?" | #723's Hold still, as a step on 3D states: pick a face, and the model stands on it. H9 as well, because a model like the penguin rests on no face. |
-| H2 | Which side of the picked face goes down? | My call: it is the gesture "put it down on the face I'm looking at". It also reaches poses that rest on edges, such as a tray turned upside down, because no table is drawn. Replay has no camera, so the step stores the side, as D5 stores `up`. | The side you see. From the crease-pattern pane, the side facing the 3D camera. Considered and rejected: "the side with no paper beyond it", which never lets a tray turn over. |
-| H3 | Which face holds the model afterwards? | My call: Import CP after a 3D state keeps the root's place and lays the root's plane on the table (`flat.rs:216-246`). A kept old root would undo the stand at the next import. | The picked face becomes the root, laid exactly on the table. |
-| H4 | Where is the table after standing on a face with paper on both sides? | My call: imports already leave paper below the table (penguin: 55%). No table is drawn, and the camera pivots on the mesh, so it never shows. With the root on the table, Import CP after it needs no `up`, nor does a flat landing that keeps the root still. | The picked face's plane, at z = 0. Paper below it is allowed. |
-| H5 | Which picks are offered? | My call: tool UX, "only valid choices". | Every face of a 3D state, except one the model already stands on with that side down. Not offered on flat states, where Turn over and #723's import pin cover it. |
-| H6 | Where it lives in Fold | My call: the catalog's own rule, "A rotation has its amount and direction to choose, so it is a tool" (`apps/web/src/fold/tools/foldToolCatalog.ts:230-235`). Same concept, same icon. | A one-step rail tool beside Turn over and Rotate, with the Pin icon and "Hold still". Greyed on flat paper, with its reason. No shortcut. |
-| H7 | How a pick works | Owner's words (#723 D2, D3): "generally you will be selecting a face on the crease pattern not the folded figure"; "i don't think esc should be involved, but undo should undo it". | Both panes pick. Pointing at the crease pattern previews the stood model. Pointing at the 3D pane highlights the face. A click adds one step, and undo removes it. |
-| H8 | Where it lives in the Diagram's Pose | My call: a Fold step's 3D picture follows its state, so a stand reaches the Diagram with no code. Pose's Set Upright already re-poses a picture. | Nothing new in Pose. A Pose Hold still is Later. |
-| H9 | Should Import CP keep Edit's upright? | **Open** | Yes, automatically, on the import that lands on the start sheet. The model stands as Edit's 3D figure of those lines shows it, with the lowest paper on the table. The penguin comes out exact: 0°, against 10.7° at best by a face. If no: Wave 1 shrinks to the shared rule, and the penguin needs Hold still, which leaves it leaning 11° or more. |
-| H10 | A free tilt in Fold: his three-axis Rotate, or a by-eye Set upright like Edit's? | **Open** | Later. H9 covers models set upright in Edit, exactly, and Hold still covers models that rest on a face. Fold's turntable has no roll (D9, his QA), so a by-eye upright needs a second gesture. Three angle fields would add rows for a rare need. |
-| H11 | The stored step | My call: D4's form ("Every 3D step"). A build that does not know the op locks it. | `{ kind: 'stand', on, down: 'front' \| 'back' }`. No file version bump, and no `FOLD_ENGINE_VERSION` bump. |
-| H12 | The import's stored upright | My call: the held spot's rule and shape (`io/wire.rs:110-121`). Every other import keeps today's bytes. | cp-jump `upright: { on, direction }`. `direction` is in that face's frame: x and y are the sheet's, z is its front. Written only when it moves the model, and read only on the start sheet. |
-| H13 | Which of Edit's figures | My call: the way imports already rank Edit's figures (`foldEditFigure.ts:69-97`). | The active 3D figure folded from the imported lines, if it is current; else the newest such figure. If there is none, there is no upright, as today. |
-| H14 | What the camera does on a stand | My call: the step exists to move the model, so the picture must not be held still the way a re-base holds it. | Shown as Turn over is on 3D: from the picture on screen to the kept orbit. Reported as `stand`, separate from `rebase`. |
-| H15 | Repeat | My call: Repeat is not offered on 3D on main (`foldToolCatalog.ts:312-330`), and R11 undoes only `rebase`. | A stand inside a range is refused. A range after one works as without it. Mapping a stand by a mirror is Later. |
-| H16 | Analytics | My call: one event per action (AGENTS.md). | `fold step added` gets `op_kind: 'stand'` and `stand_face: 'outside' \| 'inside'` (whether all the paper lies on one side of the face). `fold cp imported` gets `upright: 'edit' \| 'none'`. No `held face changed` event for a step. |
+**Picking and overlays.** Picks and overlays map through the drawn camera (`foldPointerInDrawnFrame` :365-375, `foldPlacedBounds` :385-397). At a given absolute camera they are therefore what they are today. A unit test pins `foldPlacedCamera` at `FOLD_FRONT_VIEW` against main's camera at `{0, 0, 0}`. In the test, main's `FACE_ON` is copied in as a constant, the comparison is to 1e-12, and it runs over several frames, pivots, zooms and 2D turns.
 
-## Cases
+### 4. The stored form of a 3D turn (Wave 1, branch A)
 
-All cases are synthetic, built in tests. Faces are unit-square based. "Seen
-from" names the camera side at the pick.
+**The op.**
 
-| # | Model | Do | Expected |
-|---|---|---|---|
-| C1 | Flap: a valley at x = 0.75 folded to 90°. L (x < 0.75) lies on the table; R stands, its front toward L. | Hold still on R, seen from outside (+x) | R at z = 0, back down, is the root. L stands, with z in [0, 0.75]. The order is unchanged, and poses are within 1e-12 of the rigid image. |
-| C1b | C1 | Hold still on R, seen from inside | R lies front down and L hangs below, with z in [−0.75, 0]: C1's picture turned over. |
-| C2 | Tray: a base with walls at 90°, in a form Edit's gate admits | Hold still on a wall from outside; on the base from inside; on the base from below | Wall: the tray lies on its side, all paper z ≥ 0. Base from inside: the tray is upside down, base at z = 0, walls below. Base from below: not offered ("Already standing on this face"). |
-| C3 | C2 with one wall split by a 0° precrease | Hold still on either half, same side | The same vertices (≤ 1e-12) and the same fs1. Only the root differs. |
-| C4 | Z: a strip of three faces, creases at +90° and −90° | Hold still on the middle face | The middle face is at z = 0, one end above it and one below. The table is that face's plane. |
-| C5 | Tent: a square folded to 120° on a crease | Import with an Edit figure set upright, crease at the bottom; then Hold still on either face | Import: the crease lies on z = 0 and both faces are above; no plane is on the table. Hold still offers both faces, and each lays one face down. Only the direction reaches the tent. |
-| C6 | C1's pattern as an Edit 3D figure, its orient set by `setUprightView` | Import into an empty sequence | Edit's up goes to +z (≤ 1e-12). The cp-jump stores `upright`, and replay gives the same fs1. Edit's planes land on Fold's through the starting face (the investigation's anchor check, as a test). |
-| C6b | The same figure with no orient, held by the middle | Import | No `upright` is stored. The bytes and fs1 equal today's. |
-| C7 | A figure saved before held faces (`startingFaceId` 1, no `heldAt`, with orient); and one with `heldAt: null` | Import | `on` is face 1's interior point (the new kernel call) or the middle face's (`starting_face_at`). Fold's up matches Edit's. |
-| C7b | A figure saved before held faces with no orient (`startingFaceId` 1, no `heldAt`) | Import | Edit's up is face 1's normal, the axis Edit's turntable spins it about. Fold stands the model that way and stores `upright`, so the import differs from today's, which lays the middle face down. This follows H9's rule ("as Edit's 3D figure shows it"); it is not special-cased away. |
-| C8 | A `stand` step, and a cp-jump with `upright` | Write and read in this build; read with each key unknown | Both round-trip. A reader that lacks them locks the step and its subtree. |
-| C9 | A sequence with a stand | Repeat over a range holding it (on the Repeat branch) | `repeat_unsupported`. A range after the stand repeats as without it. |
-| C10 | C1 after Hold still on R | Fold L down onto R, moving L; then Import CP | It lands flat on R's plane with no re-base and no `needs_up`. Import CP has the root on the table, so it needs no `up`. |
-| C10b | C6 (an upright import, root off the table) | Import CP after it | `needs_up`, retried with the camera's side as today (`apps/web/src/fold/tools/needsUpRetry.ts`). |
-| C11 | C1 standing on R's back | Point at R's back from below | Not offered. The engine refuses with `Unchanged` if asked anyway. |
-| C12 | C1 on a sheet started Back (view turned over) | Hold still on R; and C6's import | The seen side goes to +z, away from a viewer at −z, and the picture is C1's through the turned-over camera. The upright goes to −z. Replay is equal. |
-| C13 | C1 after Hold still | Unfold to the step before the stand | It lands in that step's frame, with the stand undone, and the camera turns back. |
-| C14 | C1 after Hold still | FOLD export | The coordinates and `oristudio:faces_matrix3d` are the stood poses: the pre-stand export moved by M. |
-| C15 | C1 after Hold still | Send to Edit | The same crease pattern, order and bounds as before the stand. |
-| — | The penguin (owner's file, read in place, never committed) | Import from Edit; Hold still on face 12 seen from outside, and on face 44 | Before: Edit's up is 165.9° from Fold's. After Wave 1: within 1e-9 of +z. Hold still gives 64.5° (all paper above), 14.1° (face 44) and at best 10.7° (plane 6). Browser check only. |
+```
+{ kind: 'rotate-3d', turn: { frontBack, leftRight, spin } }
+```
 
-## Validation
+- Values are degrees, each in (−180, 180], kept to 1e-6° (`DEGREES_PRECISION`, `apps/web/src/lib/steps/turn.ts:68`).
+- The turn is G from L1, in the display axes of the parent state. So it means the same with any orbit, and replays without a camera.
+- Pure turns, for reference:
+  - Turn over about the vertical axis = spin 180.
+  - Turn over about the horizontal axis = frontBack 180.
+  - A clockwise Rotate by θ = leftRight θ.
 
-- **Rust, each wave.**
-  - `cargo fmt --check`.
-  - `CARGO_INCREMENTAL=0 cargo clippy -p oristudio-fold -p oristudio-fold-wasm -p oristudio-cp -p oristudio-cp-wasm --all-targets -- -D warnings`.
-  - `CARGO_INCREMENTAL=0 cargo test -p oristudio-fold -p oristudio-fold-wasm -p oristudio-cp`. These hold the engine half of every case.
-- **D5 untouched.** Run a before/after replay of every Fold fixture in the
-  repository, the external corpus and the owner's five files, read in place. It compares the
-  base with the working copy, locally, with no goldens. Every step must have
-  an identical fs1.
-- **Wasm.** Run `npm --workspace @treemaker/web run build:oristudio-fold-wasm`,
-  plus `build:oristudio-cp-wasm` in Wave 1. Then run the `*.wasm.test.ts`
-  suites for imports, the placed pane and the tool.
-- **Web.**
-  - `npm run lint:web`, `npm run typecheck:web` and `npm run i18n:check`.
-  - Vitest on the touched suites, under Node 22, from the web workspace.
-- **Browser (the author's own check, Chrome and WebKit).** Take before/after
-  shots of:
-  - the penguin import at the default view;
-  - Hold still on C1 and C2 from both panes: the preview, the turn and undo;
-  - phone width;
-  - a Fold sequence with a stand, brought into the Diagram.
-- **Timings.** Time `stood` and the preview on the 3D view performance plan's
-  956-face model, read in place, and report them. A slow result is reported,
-  never made simpler.
-- **Diagram corpus.** `npm run diagram-corpus` is not needed. No existing
-  step's picture, layout or staleness changes; only new ops and keys do.
+**In the engine: a view-only tilt of the home camera.**
+
+- `SpatialParts` (`crates/oristudio-fold/src/spatial/mod.rs:160-181`) gains `tilt: Option<Pose>`, a rotation in the model frame with zero translation.
+- The home camera is H = E·tilt, where E = `Pose::embed(view.transform())` (`crates/oristudio-fold/src/view.rs:67-76`).
+- A `rotate-3d` step sets tilt' = E⁻¹·G·E·tilt, so H' = G·H.
+- Turn over and Rotate still change only E. `turned_over` and `rotated` (`view.rs:88-105`) compose in the display frame, so after a tilt they still turn the model as it is seen: H' = F·H.
+- Folds carry the view and the tilt to their result.
+- A tilt within 1e-12 of the identity is stored as None.
+- The step shares every derived fact with its parent through `Arc`, as `with_view` does (`spatial/view.rs:23-31`). So a turn runs no gate and raises no new prompt.
+- On a flat parent the step is refused with a typed refusal. The UI never offers it there.
+
+**Why this form.**
+
+1. **It replays without a camera.** The Diagram, the exports and Repeat all read the same turn.
+2. **It is view-only.** No pose moves, so:
+   - the root stays on the table (z = 0);
+   - every plane, cell, contact and order is the parent's;
+   - no later landing asks for `up` because of a turn.
+3. **fs1 spells the turn.** The `v:` part of the canonical key (`crates/oristudio-fold-wasm/src/canonical.rs:152-168`) becomes (E·tilt)·pose(ref). It is byte-identical when the tilt is None.
+4. **Old files cannot tell the difference.** A tilt of None:
+   - prints nothing in `SpatialParts`' Debug, as `marks` does (:185-205);
+   - changes no key, no export and no picture.
+
+**Rejected alternatives.**
+
+- **Saving pure ring turns as `turn` or `rotate`.**
+  - Those ops turn the model about the sheet's middle c: the display offset c − V(c) (`apps/web/src/fold/canvas/foldPaneScenes.ts:71-93`).
+  - They also re-take the camera frame (`foldCameraFrame.ts:144-145`).
+  - The rings turn the model about the pane's pivot, so the landing would slide away from the preview.
+  - The Diagram still maps pure turns to their symbols (section 8).
+- **A model motion (poses turned by G).**
+  - It takes the root off the table, so later landings need `up`.
+  - Every derived fact re-derives in a new frame.
+  - Every later fs1 key changes.
+- **A quaternion or matrix in the file.**
+  - It composes exactly, but the window shows three angles, and so should a file.
+  - Angles at 1e-6° land within 2e-8 rad of the preview, which is invisible.
+- **Keeping the orbit as view state.** It does not replay, so the Diagram and the exports would never see it.
+
+**Landing flat after a tilt (L13, Q3).** A flat state has no tilt. The lay-back runs:
+
+- when a tilted state lands flat, through `to_flat` (`crates/oristudio-fold/src/spatial/flat.rs:67`);
+- when a 3D fold lands flat, through `landed_root` (:116, which reads the view at :140);
+- when Import CP follows a tilted state, through `root_laid` (:229, which reads the view at :244).
+
+It replaces (view, tilt) with the nearest face-on view:
+
+1. Let n = H·ẑ.
+2. Choose the target:
+   - +ẑ when n_z > TOL;
+   - −ẑ when n_z < −TOL;
+   - the current `flipped` side when |n_z| ≤ TOL.
+3. Q is the least rotation that takes n to the target.
+4. The result's view is read from Q·H, with tilt None.
+
+`re_base` (:170) then reads that view's `flipped`, as it does today. With a tilt of None the lay-back is skipped entirely, so every existing landing stays bit-identical: there is no atan2 round trip.
+
+**Unfold to** takes the goal's tilt by the same rule it uses for the goal's view today. Check that rule first.
+
+**Exports.**
+
+- The FOLD export's 3D frame takes the tilted camera (`crates/oristudio-fold/src/fold_file.rs:343`).
+- The step marker (:441-446, written at :400) gains `"tilt"` only when one is present.
+- So the export is byte-identical for every old file.
+- The writer is reached through `crates/oristudio-fold-wasm/src/io/export.rs:103-118`.
+
+**Versions and old files.**
+
+- `FOLD_SEQUENCE_FORMAT_VERSION` stays 2 (`apps/web/src/fold/document/foldSequenceDocument.ts:47`), and `FOLD_ENGINE_VERSION` stays 8.
+- No migration: no old file has a tilt, and replay runs the same code.
+- Older builds lock a `rotate-3d` step and its subtree, as they lock every unknown op (`foldSequenceFile.ts:12`, `readOp` :447-451).
+
+**Wire.**
+
+- The scene's view gains `tilt` only when one is present. It is a row-major 3×3 in the web's model frame, converted at the bridge with the kernel-to-model conversion that `foldPlacedCamera` uses.
+- `foldHomeRotation(view)` (`foldPlacedCamera.ts:99-104`) composes the tilt. So every reader of the home sees the turn with no code of its own:
+  - the pane;
+  - `foldPlacedSides` and `foldDefaultEye` (`apps/web/src/fold/sequence/foldSeenSides.ts:50-84`);
+  - the Diagram camera.
+- A new `foldUntiltedHomeRotation(view)` returns E, for the pane's frame (section 5).
+
+### 5. The Rotate tool on a 3D state (Wave 1, branch C)
+
+**Where it appears.**
+
+- On a 3D state, Rotate (`r`, `FOLD_TOOL_SHORTCUTS.rotate`) shows the rings and the 3D window. Rotate is already in `FOLD_PLACED_TOOLS` (`apps/web/src/fold/tools/foldToolCatalog.ts:312-322`).
+- On a flat state it is today's Rotate, unchanged. Rings on flat sheets are deferred.
+
+**Rings.**
+
+- Three rings sit about the frame centre, which is the pane's pivot.
+- Radius: 1.12 × the frame's radius. Each ring has 144 samples.
+- They are nested as G is composed (mockup `ringFrames`):
+  - Spin is about display y, and is fixed.
+  - Tilt left/right is about Ry(spin)·ẑ.
+  - Tilt front/back is about Ry(spin)·Rz(−leftRight)·x̂.
+- **Near halves** are drawn on an over canvas at 2.5 px:
+  - the hovered ring at 4 px, with a core line;
+  - the dragged ring at 5 px, with a glow and a core.
+- **Far halves** are drawn on an under canvas beneath the paper:
+  - alpha 0.38 at 2 px;
+  - alpha 0.6 at 3 px when hovered or dragged.
+  - They are never dashed, because dashes mean valley folds.
+- A DOM pill near the pointer names the ring and shows its angle while it is hovered or dragged.
+
+**Grab (his "reduce the hitslop", L4 and L5).**
+
+- A press grabs a ring only within 6 px of it, or 22 px for touch.
+- A far half is not grabbable where the paper covers it. The test is `frontmostFaceAt` (`packages/origami-simulator/src/picking.ts:101-110`) on the shown mesh, at that pixel, with the drawn camera.
+- A press that grabs nothing orbits, as it does today.
+
+**Drag.**
+
+- The angle is the sweep about the ring's axis, measured on the ring's plane. When that plane is nearly edge-on, it is measured along the ring's screen tangent instead.
+- Value = the start value plus the sweep, rounded to whole degrees. With Shift held (read from the pointer event), it is rounded to a multiple of 15 instead.
+- The value wraps into (−180, 180].
+
+**Fields.**
+
+- Three `NumberField`s (`apps/web/src/components/ui/NumberField.tsx`): Tilt front/back, Tilt left/right and Spin.
+- Step 1, plus a new `bigStep` prop of 15. `bigStep` is what Shift uses with the arrow keys and the − / + steppers.
+- `normalize` wraps values into (−180, 180]. A typed value is kept to 1e-6°.
+- Enter in a field settles the field. It does not apply the turn.
+
+**Window.**
+
+- `rotateToolWindow.ts` (:129-183) gains a 3D descriptor.
+- `FoldToolWindow.tsx` (:411-460) renders it through a `FoldRotate3dFields` child component.
+- Lines, from mockup v3:
+  - "Drag a ring, or type an angle, to turn the model."
+  - "Drag empty space to look around it."
+  - "Press Enter to add the turn." On touch: "Tap Apply to add the turn."
+  - "Rings, − / + and the arrow keys turn by whole degrees. Hold Shift to step by 15°."
+  - "Esc puts the model back without adding the turn."
+- Buttons: Set upright (section 6), Cancel and Apply. Apply is disabled while no turn is pending, and Set upright during a ring drag. They are there whenever the 3D window is, so nothing shifts.
+
+**Preview, exactly.**
+
+- The pending turn T is composed into the camera: the orient becomes `foldHomeOrient(T·H, kernel)`. The orbit stays the user's.
+- Shading is in view space (`meshRenderer.ts:719, 729`; `folded3dSpatialScene.ts:288-312`), so turning the camera matches turning the model pixel for pixel.
+- Nothing is done per change: no mesh rebuild and no engine call.
+- The CPU paint path (`useFoldPlacedPane.ts:545-577`) composes the same orient (check).
+
+**Apply.**
+
+1. Enter (`fold.commit`, `shortcuts.ts:929`) or Apply builds the engine step once.
+2. T stays composed until the new state's scene is in.
+3. In that same frame, T clears and the pane passes `shownOrbit = foldOrbitAnglesOf(foldOrbitRotation(O)·T)`. The switch's `turnFrom` (`foldPaneSwitch.ts:237-238`) is then O, and nothing moves.
+4. The switch drops a `turnFrom` within 1e-9 of its target, rather than running an empty tween.
+
+**Why the landing equals the preview.** The frame is kept:
+
+- `foldNextFrame` (`foldCameraFrame.ts:144-150`) compares a frame key — E's key, built from flipped and rotation — instead of the full home key.
+  - A 3D turn is one step from its parent (`foldOneFoldApart`, :105-110).
+  - Its motion is the identity, and its paper is the parent's.
+  - So the frame is kept.
+- A tilted state's pivot is placed by E: `foldFramePivot(frame, foldUntiltedHomeRotation(view))` (:42-44). So:
+  - the turn happens about the frame centre, in place;
+  - D15's shrink reads the same height (`foldTableShrink`, `foldPlacedCamera.ts:284-287`).
+- The pane's `homeKey` (`useFoldPlacedPane.ts:279-282`) includes the tilt, so the home memo and the switch see the turn.
+
+All of this is bit-identical when the tilt is None, because then E = H.
+
+**Cancel and undo (L7, L8).**
+
+- Esc goes through the Rotate executor's `viewport.cancel`:
+  - during a ring drag, it puts that ring back where the drag began;
+  - otherwise, it clears the pending turn, as Cancel does, and after a Set upright press it puts the eye back (section 6).
+- Undo removes the last step.
+- A pending turn is dropped when the step the pane is on, or the tool, changes.
+
+### 6. Set upright, in the Rotate window (Wave 1, branch C)
+
+His notes on mockup v3 (2026-12-03) put Set upright inside the tool: a press resets the tilt numbers, and Apply adds the turn. Reset view after it goes to the new upright.
+
+- **Where it lives.**
+  - A button in the 3D Rotate window, beside Cancel and Apply, with Edit's icon (Axis3d) and label ("Set upright"), titled "Take the direction pointing up on screen as the model's up".
+  - A registry shortcut, `fold.setUpright`, with no default key, as `simulator.setUpright` has (`shortcuts.ts:110, 594`). It acts only while the 3D Rotate window is open.
+  - Not in the view bar.
+- **The pending turn has two parts.** P is what Set upright presses made, and T is the fields' turn on top of it. The model is shown turned by T·P, and everything in section 5 that says T means T·P.
+- **A press.**
+  - P becomes `foldOrbitRotation(O)`·T·P, where O is the user's orbit (mockup `setUpright`). It is never the pane's 2D turn. Check whether Fold's pane can turn its 2D camera (roll in `foldPlacedCamera` :324-342); if it can, that roll stays on the camera.
+  - The fields go to 0, so they and the rings measure from the new upright.
+  - In the same frame the orbit becomes `FOLD_FRONT_VIEW`, so the picture does not move.
+  - A second press composes again in the same way.
+  - Every press calls `announceUprightSet(t)` (`apps/web/src/lib/uprightFeedback.ts:23`). That shows the toast `toasts:upright.set` ("Up direction set — drag to turn around it") and sends `model upright set`, as Edit's surfaces do (`useInlineSimulations.ts:222`, `useFoldedFigures.ts:929`, `SimulatorPanel.tsx:417`, `useDiagramLinkedPose.ts:335`). It happens even when nothing turns.
+  - Example: the penguin seen from about 80° above gives P with frontBack 80.18°, leftRight −10.13° and spin 1.74°.
+- **Apply.**
+  - It records one `rotate-3d` step with `foldTurnOf(T·P)`, only when T·P is more than 1e-7 rad from the identity. Otherwise Apply is disabled.
+  - The eye stays: the landing hand-off of section 5 keeps the picture.
+- **Reset view (L28).** While a turn is pending, and on the landed `rotate-3d` state, Reset view goes to the front view. After a press, that is the new upright, straight on.
+- **Putting the eye back (L10, Q5).**
+  - A press keeps the eye from before it in `foldOrbitStore.ts`, as `{sequence, node, orbit}`. It is view state and is never saved. A second press keeps the first press's eye.
+  - Cancel or Esc drops T and P and puts that eye back, so the picture is as it was before the press.
+  - Undo right after the Apply removes the step and puts that eye back too: the pane uses it when the shown state goes from the new node to its parent.
+  - Any later move of the eye by the user (an orbit drag, the view cube, or a view verb that moves it) clears it. Then Cancel and Undo leave the eye where it is, and the model turns back.
+
+### 7. Import CP: a turn after it is a step of its own
+
+- The owner's answer to Q1 (2026-12-03): "Lets keep the turn separate for now to keep things simpler."
+- A turn right after a spatial Import CP adds a `rotate-3d` step of its own, as at any other 3D step. There is no cp-jump key, no join in the sequence edits, and no engine path in `jump.rs`.
+- Import CP never copies Edit's upright (owner, 2026-12-02).
+- Joining the turn into the import step is deferred (section 13).
+
+### 8. Downstream: words, Repeat, Diagram, Pose, exports (Wave 1, branch D; exports in A)
+
+**Words.**
+
+- `foldSentenceStep.ts` gains the `rotate-3d` sentence, naming only the parts that are not zero. Example: "Rotate: tilt 20° toward the front, 10° toward the right, spin 30° counterclockwise." Negative values read toward the back, toward the left, or clockwise.
+- A pure turn reads as its 2D kin: "Turn over", or "Rotate 90° clockwise".
+- 3D steps keep their letter rule: the letter is read as the default view shows the paper (`foldPlacedSides`, `foldSeenSides.ts:50-72`).
+- The default view is now Facing you's (Q2). So letters of existing 3D steps can change, and the PR lists every one that does.
+
+**Repeat.**
+
+- Its R8 eye (`foldDefaultEye`, `foldSeenSides.ts:80-84`) follows the new default view and the tilt, with no code of its own (Q2).
+- A range that holds a `rotate-3d` step is refused for now (L21). Mirroring a 3D turn, an R13 extension, is deferred.
+- Every predicate that compares two states' cameras by flipped and rotation must compare the full home instead. Check by `rg -n "flipped|rotation|homeKey" apps/web/src/fold/repeat crates/oristudio-fold/src` and classify each hit.
+
+**Diagram cards.**
+
+- In the pull (`apps/web/src/diagram/fold/foldPull.ts`, `foldBrowserCards`), a `rotate-3d` step makes a card as `turn` and `rotate` do:
+  - at moment `'after'`;
+  - in the place #641's grouping gives turns (check that first).
+- A pure turn maps to the existing `TurnKind` and draws its symbol (`lib/steps/turn.ts`):
+  - spin 180 maps to turn over about the vertical;
+  - frontBack 180 maps to turn over about the horizontal;
+  - leftRight θ maps through `turnRotationOfDegrees` (:88-104).
+- Any other turn is a card with its picture and words and no symbol (L19, Q8).
+- Either card is drawn at the turn state's default view, straight on (L28).
+- A Diagram turn still never goes back to Fold.
+
+**Diagram pictures.**
+
+- Captures read the home through `foldHomeRotation`, so later steps' cards show the turned model.
+- Stored cards keep their stored cameras (`apps/web/src/diagram/fold/foldStep3dPicture.ts:57-78`).
+- A card drawn straight on reads its letters at that camera, not at the default view (L20). To do that, `foldPlacedSides` takes the card's eye (`foldStepCapture.ts:225-251`).
+
+**Pose.**
+
+- The Fold-step Pose's home (`foldStep3dView.ts:39`) becomes the new default view, with the tilt.
+- Its "from above" verb (`'view-top'`, `useFoldStep3dPose.ts:150`) shows straight on, which is the same absolute camera as today. Its label follows Q7.
+- Its Set Upright now announces as every other surface does. Today `useFoldStep3dPose.ts:147` calls `view?.setUpright()` without `announceUprightSet`; first check that `setUpright` does not already announce.
+- It stays a Diagram camera verb and records nothing in Fold.
+
+**Exports.**
+
+- The FOLD export is covered in section 4.
+- Figure exports draw stored cameras.
+- Send to Edit does not carry the tilt (deferred).
+
+### 9. What stays identical, and how each is proven
+
+All proof is before/after, run locally on demand against a main checkout. There are no goldens and nothing runs in CI. No lane runs while another measured bench is running on the machine.
+
+| Stays identical | Why | Proof |
+| --- | --- | --- |
+| Flat states: pictures, replay, words | No flat path changes, and the flat Rotate window is unchanged (L18) | Lane 3: flat rows and replay rows identical. Lane 6: every flat step pixel-identical. |
+| Every stored Diagram picture | Stored cards keep their stored cameras, and a tilt of None leaves every home as it is | Lane 1: 0 changed. Lane 2: Fold-linked cards, which the corpus skips. |
+| Every flat Repeat row | Repeat's flat path is unchanged | Lane 3: the harness exits 0. |
+| Every old file's replay | A tilt of None prints nothing in Debug and adds nothing to fs1 or to the export | Lane 3: replay and sequence rows identical. Lane 5: FOLD export text byte-identical. |
+| 3D pictures at the same absolute camera | Straight on is today's top camera, and a tilt of None leaves H | Lane 6: identical. |
+| Performance with no tool in hand | The rings exist only while Rotate is in hand on a 3D state | Lane 7: within noise, in Chrome and WebKit. |
+
+**What changes on purpose.** These are listed in the PR, not failed:
+
+- the default view, and through it the 3D letters and Repeat's 3D rows (Q2);
+- Reset view;
+- the 3D Rotate window;
+- the flat Rotate window's degrees step (L18);
+- the Front view label.
+
+**Lanes.**
+
+1. **Diagram corpus.** Run `npm run diagram-corpus` (Node 22) on main and on the branch. Its one-line summary goes in the PR.
+2. **Fold-linked Diagram cards.**
+   - Check whether `scripts/diagram-dataset/run.mjs` can include them.
+   - If not, write a scratchpad script, not committed. It opens Diagram files with Fold-linked cards in both checkouts and compares each card's shown picture and outdated flag. The files are the owner's, read in place.
+3. **Repeat harness.** Run `node scripts/repeat-before-after.mjs --base <main checkout> --after <feature checkout>` over the external corpus and the local sequences.
+   - It must exit 0.
+   - Its 3D rows are listed. Its eyes come from `foldDefaultEye` (`:250-251`).
+4. **Words.**
+   - Diff every 3D step's words between the two checkouts.
+   - If the harness rows do not carry words, add a words lane to the harness. That is a script change, not a golden.
+   - The changed letters go in the PR.
+5. **FOLD export.** Export every sequence's full path in both checkouts. The text must be byte-identical.
+6. **Pixels.**
+   - The bench's pixels phase at the 12 fixed cameras, converted to the same absolute rotations, must match exactly.
+   - Also capture the folded pane at every step of three sequences: flat-only, mixed, and the penguin (in place). Flat steps, and 3D steps at the front view, must be identical.
+7. **Performance.** Use the 956-face model, read in place, in Chrome and WebKit, base against branch.
+   - The bench's phases with no tool in hand: open, orbit, zoom, pan, pick, hover and switch.
+   - A new `rings` phase:
+     - orbit frames per second with Rotate in hand: the rings on the branch, the 2D window on main;
+     - 3D frames per second while hovering the rings, which must stay 0;
+     - ring-drag frame time against an orbit drag of the same length;
+     - the far-half test's cost per pointer move.
+   - One manual pass in the desktop app (`npm run dev:desktop`).
+   - Today's figures for reference: orbit at 48.6 fps in Chrome and 28.6 fps in WebKit; first pick after an orbit at 215 ms and 209 ms. The goal is not met today, and the rings must not move these numbers beyond noise.
+8. **QA.**
+   - Test in Chrome, Safari and a phone (touch grab, far halves), after `npm --workspace @treemaker/web run build:wasm`.
+   - Take before/after screenshots of the changed items only, with a confidence level for each:
+     - the rings, straight on and orbited;
+     - Shift snapping;
+     - a covered far half not grabbing;
+     - Set upright on the penguin, then a ring tweak, then Apply: one step;
+     - Reset view after Set upright: straight on at the new upright;
+     - Cancel after a press, and Undo after the Apply: the eye back;
+     - a tilted model landing flat;
+     - both Diagram card kinds.
+
+**Bench camera conversion (branch B).** The bench reaches its 12 cameras (`scripts/perf-3d/lib.mjs:151-159`) by dragging from Top view (`browser.mjs:442-462`). Under Facing you, a drag cannot reach a camera with roll.
+
+- Define `CAMERA_ORBITS` once as absolute rotations in the table convention.
+- Give each checkout the angles that make those rotations in its own convention. Detect the convention by whether `FACING` exists in the checkout.
+- Reach the cameras by rotation rather than by drag:
+  - for the records page, through its `capture` (`records.mjs:168-169`);
+  - for the live pane, through a set-orbit route.
+
+### 10. Supporting work
+
+**Analytics.** Everything goes through `apps/web/src/analytics/`, never `posthog.capture`.
+
+- **`fold model turned` (new).** Fired once per applied turn. Properties:
+  - `input`: what made the turn: 'rings', 'fields', 'set_upright', or 'mixed' for more than one of them;
+  - `axes`: 'front_back', 'left_right', 'spin' or 'several', read from the recorded turn.
+
+  It carries no angles: an orientation is a measured value about someone's design (`uprightFeedback.ts:20-21`).
+- **`fold step added`** (`trackFoldStepAdded`, `trackFold.ts:94`). `FoldStepAddedOpKind` (`events.ts:36-65`) gains `rotate_3d`. `foldTurnCommit.ts` fires it when it adds a step, as `foldCommands.ts:162-163` and `useFoldCanvasVerbs.ts:420` do.
+- **`model upright set`** (`events.ts:1751`) is sent through `announceUprightSet(t)` on every press. It gets no new property.
+- **`fold view orbited`** is unchanged.
+- **`docs/analytics.md`** lists the new event and the new op kind.
+
+**i18n.** Every locale gets the new strings: de, en, es, fr, ja, ko, pt-BR, ru and zh-CN.
+
+- The 3D window: the field labels, the five lines, Apply, and the pill. Set upright reuses Edit's strings where they fit.
+- The `rotate-3d` sentence and its step label.
+- Front view and its title, replacing `view3d.top*`, and the updated Reset view title.
+- Set upright and its title.
+- The shortcut labels.
+- The Repeat refusal.
+- The Pose label, per Q7.
+
+The toast reuses `toasts:upright.set`. `npm run i18n:check` must pass.
+
+**Keyboard.** Everything goes through the registry.
+
+- `fold.setUpright` (no default key) sits beside `fold.facePaper` (`shortcuts.ts:937`; ids at :248-250), and acts only while the 3D Rotate window is open.
+- Enter applies through `fold.commit` (:929), and Esc cancels through `viewport.cancel`. Both are in the Rotate executor.
+- The arrow keys and the − / + steppers belong to the fields (`isShortcutEditingTarget`).
+- Shift during a drag is read from the pointer event.
+- No container gets a `keydown` listener.
+
+**Tauri.**
+
+- No shell change.
+- If Fold's view verbs are in the menu bar (check `rg -n "topView|top-view" apps/web/src/commands apps/tauri`), Front view's label follows there, and `npm run check:desktop` runs.
+- Make one manual pass in WKWebView: Shift-drag on a trackpad, the far halves, and performance.
+
+**CSS modules.**
+
+- `FoldRotateRings.module.css` and `FoldRotate3dFields.module.css` sit beside their components.
+- Ring colours are module-local custom properties built from existing theme tokens (L22). The canvas reads them with `getComputedStyle` at draw time and when the theme changes.
+- If no existing token fits, add light and dark tokens to `theme.css`, and raise the ceiling in `globalStylesheets.test.ts` (4769 code lines) with the reason in the PR.
+- If `FoldPlacedPaper.tsx`'s global CSS, or the view bar's, needs a rule changed, move that block first, as its own commit with no visual change.
+- Tests find elements by role, name or data attribute.
+
+**Where code lives.**
+
+- Pure modules with unit tests sit beside their concern (`apps/web/src/fold/tools/rotate/`, `apps/web/src/fold/canvas/placed/`).
+- Store and gesture bindings go in `use*` hooks.
+- Presentation goes in `apps/web/src/components/fold/`.
+- Nothing lands in `components/panels/`.
+- `FoldCanvas.tsx` gets nothing new:
+  - the rings mount in `FoldPlacedPaper.tsx`;
+  - Set upright lives in the 3D Rotate window's descriptor;
+  - the keys go in the registry.
+
+### 11. Branches, order, sizes, workflow
+
+| Branch | What | Main files | Size (agent-days) |
+| --- | --- | --- | --- |
+| A | Engine, wire, file | `crates/oristudio-fold`, `crates/oristudio-fold-wasm`; `foldSequenceDocument.ts`, `foldSequenceFile.ts`; `foldPlacedCamera.ts:99-104` only | 2.5 |
+| B | Facing you | `foldPlacedCamera.ts` (constants, docs), `foldPlacedViews.ts`, `foldPaneSwitch.ts` (top-view cases), `useFoldPlacedPane.ts` (initial view, `topView`), `foldViewVerbs.ts` copy, `foldStep3dCamera.ts`, the Pose label, `scripts/perf-3d/`, locales | 2.5 |
+| C | Rotate on 3D with Set upright, the pane's turn handling | `fold/tools/rotate/*`, `foldUpright.ts`, `FoldRotateRings.tsx`, `FoldRotate3dFields.tsx`, `FoldPlacedPaper.tsx`, `FoldToolWindow.tsx`, `NumberField.tsx`, `useFoldPlacedPane.ts`, `foldCameraFrame.ts`, `foldPaneSwitch.ts` (`turnFrom`), `foldOrbitStore.ts`, `foldPlacedViews.ts` (L28 only), `shortcuts.ts`, analytics, locales | 4.5 |
+| D | Downstream | `foldSentenceStep.ts`, `foldPull.ts`, `lib/steps/turn.ts`, `foldSeenSides.ts` (eye parameter), `foldStepCapture.ts`, Repeat files, `useFoldStep3dPose.ts`, locales | 2.5 |
+| Integration | Lanes 1–8, fixes, the final PR | — | 2 |
+
+**Order.**
+
+1. A and B run in parallel. They share `foldPlacedCamera.ts`, but in different functions; merge B first.
+2. C and D run in parallel on the merged feature branch.
+3. Integration.
+
+The critical path is about 9 days. Wave 1 totals about 14 agent-days, within a range of 12.5–14.5.
+
+**Workflow.**
+
+- Each agent works in its own worktree and pushes a branch.
+- Each branch gets one review and one fix, with no loops.
+- The lead merges each stage into the feature branch through an integration PR, on local green. CI does not block; whatever it finds is fixed by the final PR.
+- The final PR, `claude/fold-3d-hold-still` into main, is a draft for the owner's QA. Wave 1 merges to main once.
+
+**Agent briefs.**
+
+- Worktree setup:
+  - work in a worktree and switch to the agent's branch;
+  - run `scripts/setup-worktree.sh`;
+  - clone `apps/web/node_modules` too.
+- Commands to avoid: rm, shell file edits, `cd ... &&`, and `npx -y`.
+- Rust agents:
+  - check `df -h` first;
+  - use `CARGO_INCREMENTAL=0`;
+  - run `cargo clean` at the end.
+- Run vitest under Node 22 from `apps/web`.
+- Run `build:wasm` before handing over any URL.
+- Owner models are read in place.
+
+### 12. Wave 2: Hold still on a 3D model, re-scoped for Facing you
+
+Wave 2 starts after Wave 1 is on main and Q4 is answered. #747 is already on main.
+
+**What it is.**
+
+- Pick a face of a 3D model, either in the crease pattern pane or in the 3D pane, as #723's flat Hold still picks (its D2 and D3).
+- That face becomes the face that holds still in later folds, upright and facing you.
+- The old plan's `stand` op (`{on, down}`, a face on the table) does not fit Facing you, and goes.
+- Hold still alone cannot stand the penguin: the best case is 10.7° off Edit's up (old plan). That is why free turns come first.
+
+**The op (route B, provisional): `{ kind: 'hold-still', on: SheetPoint, up: FoldPaperSide }` on a 3D parent.**
+
+- The face at `on` becomes the root.
+- The state is re-derived through `SpatialState::make`.
+- Its frame is re-based by `re_base`'s rule (`flat.rs:170`), so the side `up` names faces you.
+- The tilt becomes None.
+- With #747 this is a rigid re-base, and the gate, the order and the cells carry over. The old probe measured this on the penguin: 5.2 ms, order unchanged, poses within 6e-16. Re-run it.
+
+**Preview and pane.**
+
+- The preview is exact: the rigid re-base composes into the orient, as a pending turn does.
+- The pane eases along the switch's re-base path (`foldPaneSwitch.ts:218-239`), from the picture kept to straight on.
+
+**Downstream.**
+
+- Words.
+- A Diagram picture card.
+- Repeat refuses ranges that hold it.
+- The FOLD export.
+- fs1, which already keys the root.
+
+**First step.** Re-read #723's held-face mechanism: `apps/web/src/fold/io/foldHeldSpot.ts`, the per-sheet held face, and Edit's row. Confirm that a per-step op, not the per-sheet field, is right on 3D.
+
+**Branches.**
+
+| Branch | What | Size (agent-days) |
+| --- | --- | --- |
+| E | Engine, op and file | 2.5 |
+| F | Picks on both panes, preview, the verb, downstream | 3.5 |
+| Integration | The same lanes, the final PR | 1–1.5 |
+
+Wave 2 totals about 7 agent-days, within a range of 6–7.5.
+
+### 13. Deferred
+
+- Repeat mirroring a 3D turn inside a range (an R13 extension).
+- A Diagram symbol for a general 3D turn.
+- Send to Edit carrying the tilt.
+- Hold still in Pose.
+- Diagram Refresh following upstream turns. This gap already exists in main.
+- Rings on flat sheets.
+- Item 14, and Waves 3 and 4, of the 3D view performance plan.
+- Reusing the mesh across view-only steps (measure first).
+- A drawn table.
+- Import keeping Edit's upright. The owner dropped it.
+- A turn right after Import CP joining that import step. The owner kept it separate for now.
+
+### 14. Questions
+
+**Answered by the owner.**
+
+- Q1. A turn right after a spatial Import CP is a step of its own ("Lets keep the turn separate for now to keep things simpler.").
+
+**Decided by the lead and built that way. He may overrule any of them.**
+
+- Q3. A tilted model that lands flat, or has a pattern imported on it, settles at the nearest face-on view (L13).
+- Q5. Undo right after a Set upright Apply puts the eye back, so nothing moves, as mockup v3 did when he tried it (L10).
+- Q6. The flat Rotate window's degrees field steps by 1°, and 15° with Shift, like the 3D one. The Diagram's Rotation slider is unchanged (L18).
+- Q7. "Front view" for Home, Edit's "Set upright", and "Front view" for the Fold-step Pose's "from above" (L15).
+- Q8. A general 3D turn's Diagram card has its picture and words and no symbol (L19).
+
+**Open, for the owner.**
+
+- Q2. Should the letters of 3D steps, and Repeat's eye on 3D, follow the new default view? Built: they follow. The final PR lists every changed letter with its picture, so he answers with the cases in front of him.
+- Q4. Wave 2: does picking a face to face you also make it the face that holds still in later folds? Asked before Wave 2 starts.
 
 ## Affected Areas
 
-- **Engine.**
-  - `crates/oristudio-fold/src/spatial/flat.rs`: the shared levelling rule.
-  - A new `spatial/stand.rs`: `upright`, `stood` and `stand_motion`.
-  - `spatial/mod.rs`: refusals.
-- **Fold wasm.**
-  - `crates/oristudio-fold-wasm/src/io/wire.rs`: `CpJump.upright`.
-  - `io/jump.rs` and `io/imports.rs`: apply the upright and report it.
-  - `keys.rs`.
-  - `wire.rs`: `StandOp`.
-  - The step dispatch, and `FoldStepLanded.stand`.
-- **CP kernel.** `crates/oristudio-cp` and `crates/oristudio-cp-wasm/src/lib.rs`
-  get `starting_face_point`. `apps/web/src/engine/oristudioCpTypes.ts` and the
-  CP engine client get its type.
-- **Import.** `apps/web/src/fold/io/foldEditFigure.ts` (`foldEditUpright`),
-  `foldHeldSpot.ts` (reused) and `foldImportFlow.ts`.
-- **Document.** `apps/web/src/fold/document/foldSequenceDocument.ts` and
-  `foldSequenceFile.ts`; `apps/web/src/fold/engine/foldEngineWire.ts` and
-  `foldEngineIoWire.ts`.
-- **Tool.**
-  - `apps/web/src/fold/tools/foldToolCatalog.ts`.
-  - A new `fold/tools/holdStill/`: the tool and its window descriptor.
-  - `apps/web/src/components/fold/FoldToolGlyph.tsx`: the Pin.
-- **Pane.** In `apps/web/src/fold/canvas/placed/`:
-  - `foldPlacedPicking.ts`: the face-and-side pick;
-  - `useFoldPlacedPane.ts`: the preview camera;
-  - `foldPaneSwitch.ts` and `foldPlacedViews.ts`: a stand as a turn.
-- **Words.** `apps/web/src/fold/stepSentence.ts`,
-  `apps/web/src/diagram/fold/foldDiagramSentence.ts`, `foldStepMerge.ts`, and
-  `apps/web/public/locales/en/` (tools, panels).
-- **Repeat.** `apps/web/src/fold/repeat/repeatOperation.ts`: one list.
-- **Analytics.** `apps/web/src/analytics/events.ts` and `trackFold.ts`.
-- **Plans.** This plan, plus a follow-up line in
-  `implementation-plans/fold-3d-folds.md` and in `hold-still-face.md`.
+**Rust engine** (`crates/oristudio-fold/src`):
 
-## Waves
+- `spatial/mod.rs:160-223`: tilt, Debug, `from_state`.
+- `spatial/view.rs:23-49`: turned with `Arc` sharing.
+- `spatial/flat.rs:67, 116, 229`: lay-back.
+- `view.rs`: read only.
+- `fold_file.rs:343, 400, 441-446`: export camera and marker.
+- The op dispatcher that applies `turn` and `rotate` (found in A's first step).
 
-Each wave is one PR into main, for his QA. Wave 1 alone fixes his penguin.
+**Rust bridge** (`crates/oristudio-fold-wasm/src`):
 
-| Wave | Contents | Size | Starts |
-|---|---|---|---|
-| 1. Import keeps Edit's upright | The shared rule, `upright`, the cp-jump key, `starting_face_point`, `foldEditUpright`, the import flow and file, analytics, C5 (import), C6, C6b, C7, C7b, C8 (upright), C10b, C12 (import), the penguin check | 5 to 6 agent-days. Engine 1.5, wasm 1, CP call 0.5, web 1.5, checks 1. | Now: no file shared with the Repeat or performance work. Waits on H9. |
-| 2. Hold still | `stood` and `stand_motion`, the op and its replay, words, the Diagram and Repeat lists, the pick on both panes, the tool, the exact preview, the camera turn, analytics, the other cases, timings | 6 to 8 agent-days. Engine and op 1.5, words and lists 1, pick 1 to 1.5, tool 0.5 to 1, preview and camera 1 to 1.5, checks 1 to 1.5. | After the performance plan's Wave 1 is in main. |
+- `canonical.rs:152-168`: the fs1 `v:` key.
+- `io/export.rs`.
+- The scene wire for `view.tilt`.
 
-The total is 11 to 14 agent-days, about 12 likely. Confidence is medium. The
-engine part is proven by the probe; the pane and camera work in Wave 2 carries
-the uncertainty.
+**Fold document and file** (`apps/web/src/fold/document/`):
+
+- `foldSequenceDocument.ts:369-438`: `FoldTurn3d`, `FoldRotate3dOp`.
+- `foldSequenceFile.ts:371-404, 447-451`, and the writer near :1265.
+- The engine wire types in `apps/web/src/fold/engine/`.
+
+**Fold 3D pane** (`apps/web/src/fold/canvas/placed/`):
+
+- `foldPlacedCamera.ts`;
+- `foldPlacedViews.ts`;
+- `foldPaneSwitch.ts`;
+- `useFoldPlacedPane.ts`;
+- `foldCameraFrame.ts`;
+- `foldOrbitStore.ts`;
+- `foldViewVerbs.ts`;
+- new: `foldUpright.ts`.
+
+**Rotate tool** (`apps/web/src/fold/tools/rotate/`):
+
+- `rotateToolWindow.ts`;
+- new: `foldTurnGimbal.ts`, `foldRotateRings.ts`, `useFoldRotateRings.ts`, `rotate3dToolWindow.ts`, `foldTurnCommit.ts`.
+
+**Components:**
+
+- `apps/web/src/components/fold/canvas/FoldPlacedPaper.tsx`;
+- new: `FoldRotateRings.tsx` and its `.module.css`;
+- `apps/web/src/components/fold/FoldToolWindow.tsx`;
+- new: `FoldRotate3dFields.tsx` and its `.module.css`;
+- `apps/web/src/components/ui/NumberField.tsx` (`bigStep`).
+
+**Fold sequence, Repeat and words:**
+
+- `apps/web/src/fold/sequence/foldSentenceStep.ts`;
+- `foldSeenSides.ts`;
+- `apps/web/src/fold/repeat/`: range refusal and camera predicates;
+- the Rust Repeat range check.
+
+**Diagram:**
+
+- `apps/web/src/diagram/fold/foldPull.ts`;
+- `foldStep3dCamera.ts`;
+- `foldStepCapture.ts`;
+- `useFoldStep3dPose.ts`;
+- the Pose action labels;
+- `apps/web/src/lib/steps/turn.ts`.
+
+**Keyboard, analytics and i18n:**
+
+- `apps/web/src/keyboard/shortcuts.ts`;
+- `apps/web/src/analytics/events.ts` and `trackFold.ts`;
+- `docs/analytics.md`;
+- `apps/web/src/i18n/locales/*` (9 locales).
+
+**Tooling and plans:**
+
+- `scripts/perf-3d/`: `lib.mjs`, `browser.mjs`, the records page, and a new `rings` phase;
+- `scripts/repeat-before-after.mjs`, only if it needs a words lane;
+- possibly `scripts/diagram-dataset/run.mjs`, for Fold-linked cards;
+- `implementation-plans/fold-3d-folds.md`: a pointer saying D9's table look is superseded, added after the snap branch merges.
+
+**Not touched:**
+
+- flat Fold tools;
+- `apps/tauri`, unless the menu check says so;
+- `components/panels/`.
 
 ## Checklist
 
-Wave 1:
+### Step 0 (lead)
 
-- [ ] Extract the levelling rule from `re_base`, keeping every D5 landing (tests, plus a before/after replay)
-- [ ] `SpatialState::upright(on, direction)`: level, lift, `make`; None for the identity; a refusal off the paper
-- [ ] cp-jump `upright`: wire, key check, `land_after` applying it on the start sheet only, and the import reporting whether it applied
-- [ ] CP kernel `starting_face_point(document, lines, face)` for figures saved before held faces
-- [ ] `foldEditUpright`: the figure (H13), its starting face's point, Edit's up in that face's frame
-- [ ] Import flow, document type, file reader and writer; the op stores `upright` only when applied
-- [ ] `fold cp imported` with `upright`
-- [ ] Cases C5 (import), C6, C6b, C7, C7b, C8 (upright), C10b, C12 (import)
-- [ ] The penguin in Chrome and WebKit, before/after shots
-- [ ] PR into main
+- [x] Snap branch pushed with its review fixed (d7a8e270f), as draft PR #751 into main.
+- [x] `claude/fold-3d-hold-still`: main and the snap branch merged in; this plan replaces the old one in `implementation-plans/fold-3d-hold-still.md`; pushed without force.
+- [ ] Agent briefs follow section 11: worktree, setup, forbidden commands, Rust disk rules, Node 22 vitest, owner models in place.
 
-Wave 2:
+### Wave 1, stage 1
 
-- [ ] Check which frame Fold's light is in. That sets how the preview is exact.
-- [ ] `stand_motion` and `stood`, with refusals for "not in a face" and `Unchanged`
-- [ ] `stand` op: wire, key check, replay, `FoldStepLanded.stand`
-- [ ] Op type, file reader and writer, Fold and Diagram words, `ENDS_A_GROUP`, the Repeat refusal
-- [ ] The face-and-side pick, pure, beside `pickSpatialMesh`; on the crease-pattern pane, the side facing the camera
-- [ ] Hold still tool: catalog (3D only, greyed on flat with its reason), Pin glyph, window words, i18n
-- [ ] The crease-pattern hover preview, exact, with a test comparing it with the committed frame
-- [ ] The camera turn from the picture on screen to the kept orbit, never composed as a re-base
-- [ ] `op_kind: 'stand'` and `stand_face`
-- [ ] Cases C1 to C4, C5 (Hold still), C8 (stand), C9 to C11, C12 (Hold still), C13 to C15; both panes, both browsers, phone width; timings on the 956-face model
-- [ ] PR into main
-- [ ] Follow-up lines in `fold-3d-folds.md` and `hold-still-face.md`
+#### Branch A — engine, wire, file (≈2.5 agent-days)
 
-## Later
+- [ ] Check: find where `turn` and `rotate` ops are applied for flat and 3D states (`rg -n "Rotate" crates/oristudio-fold/src crates/oristudio-fold-wasm/src`); `rotate-3d` goes beside them.
+- [ ] Check: whether `SpatialParts` is serialized anywhere; if it is, `tilt` gets `serde(default, skip_serializing_if = "Option::is_none")`.
+- [ ] Check: how `unfold-to` chooses the result's view; the tilt follows the same rule.
+- [ ] Check: who reads `FOLD_STEP_MARKER` (`fold_file.rs:115-116`).
+- [ ] `SpatialParts.tilt: Option<Pose>`.
+  - [ ] Debug prints it only when present.
+  - [ ] `from_state` sets None.
+  - [ ] PartialEq and Clone include it.
+- [ ] `SpatialState::turned_3d(turn)`.
+  - [ ] Derived facts are shared through `Arc`.
+  - [ ] An identity tilt is stored as None.
+  - [ ] It is refused on a flat parent with a typed refusal.
+- [ ] The `rotate-3d` op parses, applies and round-trips. Degrees become G = Ry(spin)·Rz(−leftRight)·Rx(frontBack), and tilt' = E⁻¹·G·E·tilt.
+- [ ] The lay-back helper is called in `to_flat`, in the 3D fold's flat landing before `landed_root`, and in `root_laid`. It is skipped when the tilt is None.
+- [ ] The fs1 `v:` key composes the tilt (`canonical.rs:152-168`).
+- [ ] The FOLD export camera composes the tilt (`fold_file.rs:343`), and the marker gains `tilt` only when present (:441-446).
+- [ ] The scene wire carries `view.tilt` only when present, in the web's model frame.
+- [ ] TS document types: `FoldTurn3d`, `FoldRotate3dOp`.
+- [ ] `OP_KEYS`, the reader and the writer. Each angle is a finite number in (−180, 180].
+- [ ] `foldHomeRotation(view)` composes the tilt; `foldUntiltedHomeRotation(view)` is added.
+- [ ] Rust tests.
+  - [ ] H' = G·H for a step.
+  - [ ] Turn over after a tilt gives F·H.
+  - [ ] Two turns compose.
+  - [ ] An identity tilt is stored as None.
+  - [ ] The step is refused on a flat parent.
+  - [ ] With a tilt of None, Debug, fs1 and the export match the same state built without the field.
+  - [ ] Lay-back near +z, near −z, edge-on (keeps `flipped`), and None (skipped).
+  - [ ] Unfold to restores the goal's tilt.
+- [ ] TS tests.
+  - [ ] File round trip.
+  - [ ] The strict reader locks bad values.
+  - [ ] A wasm test: a `rotate-3d` sequence replays and its scene view carries the tilt.
+  - [ ] `foldHomeRotation` matches the engine's `v:` rotation.
+- [ ] Validation.
+  - [ ] `cargo fmt --check`.
+  - [ ] `cargo clippy -p oristudio-fold -p oristudio-fold-wasm --all-targets -- -D warnings`.
+  - [ ] `cargo test -p oristudio-fold -p oristudio-fold-wasm`.
+  - [ ] `npm --workspace @treemaker/web run build:wasm`.
+  - [ ] Web lint and typecheck, and vitest for the touched files.
+- [ ] One review, one fix; branch pushed.
 
-- **A free tilt in Fold** (H10), if he wants one.
-- **Edit's upright on later imports.** In a sequence of 3D imports, only the
-  first is upright today. Carrying it on later imports needs its own design
-  with D5.
-- **Send to Edit carries the stand.** The root would become the figure's
-  `heldAt` and the up its orient, so Edit shows what Fold shows.
-- **Import CP of a FOLD file that Fold exported** keeps its pose
-  (`oristudio:faces_matrix3d`).
-- **"Update available" on an Edit-linked import** when Edit's upright changes,
-  with #723's own follow-up for the held face.
-- **A Hold still in the Diagram's Pose.**
-- **A stand inside a Repeat range,** mapped by the mirror (R11, R13).
-- **A drawn table,** which then has to settle where a model rests.
-- **The 3D Layer order dialog** reuses the face-and-side pick.
-- **A Held face pick on Edit's 3D figure,** which has none (#723's build
-  decision 9).
+#### Branch B — Facing you (≈2.5 agent-days)
+
+- [ ] Check: `rg -n "yaw|pitch|FOLD_TOP_VIEW|lookFrom|FACE_ON" apps/web/src/fold apps/web/src/diagram/fold scripts/perf-3d`. Classify each hit as either convention-free or hard-coded, and list them in the PR.
+- [ ] Check: the view cube's mapping. Front must give straight on; Top must give pitch 0.
+- [ ] Check: whether Fold's view verbs are in the menu bar (web or Tauri).
+- [ ] `FACING`, `FOLD_FRONT_VIEW`, `displayToOrbitDirection`, and the module docs.
+- [ ] `isTop` and the enter cases in `foldPaneSwitch.ts`.
+- [ ] The pane's initial view, `useOrbitCamera`'s initial view, and `topView`'s `lookFrom`.
+- [ ] The default-view rule (L9), on both paths.
+- [ ] Remove `lean`, `raised`, `leanYaw` and the old constants.
+- [ ] Front view and Reset view copy, in 9 locales; shortcut labels.
+- [ ] The Diagram's `'top'` uses `FOLD_FRONT_VIEW`; the Fold-step Pose label follows Q7, built as "Front view".
+- [ ] `fold-3d-folds.md` points here for D9's table look.
+- [ ] Bench.
+  - [ ] Absolute `CAMERA_ORBITS`.
+  - [ ] Angles per checkout.
+  - [ ] A camera-by-rotation path for the pixels phase.
+- [ ] Tests.
+  - [ ] `foldPlacedCamera` at `FOLD_FRONT_VIEW` equals main's top camera to 1e-12.
+  - [ ] Default-view cases: none raised; seen +x and up; seen −x and down; |seen x| < 1e-6.
+  - [ ] The switch enters from and leaves to the front view.
+  - [ ] A re-base keeps the eye with display y up.
+  - [ ] Re-pinned tests are listed in the PR, with the reason for each.
+- [ ] Validation: lint, typecheck, vitest (Node 22, `apps/web`), and `npm run i18n:check`.
+- [ ] One review, one fix; branch pushed.
+
+#### Stage 1 integration
+
+- [ ] B merged, then A, into the feature branch on local green: lint, typecheck, vitest, the two crates' tests, and `build:wasm`.
+- [ ] Integration PR into the feature branch, merged.
+
+### Wave 1, stage 2
+
+#### Branch C — Rotate on 3D and Set upright (≈4.5 agent-days)
+
+- [ ] Check: the paper layers under `FoldPlacedPaper.tsx` clear transparent.
+- [ ] Check: the mesh positions and topology, with the drawn camera, are on the main thread for `frontmostFaceAt`. One call on the 956-face model must cost under 0.5 ms in Chrome and under 1 ms in WebKit; if not, cache a coarse coverage grid per settled camera.
+- [ ] Check: how the placed overlays stay in step with the worker's frames; the rings use the same route.
+- [ ] Check: whether Fold's pane turns its 2D camera.
+- [ ] Check: what `viewport.cancel` does for Rotate today.
+- [ ] `foldTurnGimbal.ts`.
+  - [ ] `foldTurnMatrix`.
+  - [ ] `foldTurnOf`: at gimbal lock, frontBack is 0.
+  - [ ] Ring frames.
+  - [ ] Snap: whole degrees, or 15° with Shift.
+  - [ ] Wrap into (−180, 180].
+- [ ] `foldRotateRings.ts`.
+  - [ ] Screen polylines.
+  - [ ] Hit test at 6 px and 22 px.
+  - [ ] Far halves score +3 px.
+  - [ ] The coverage callback.
+  - [ ] Tangent mode.
+- [ ] `useFoldRotateRings.ts`: gestures, `pointerType`, Shift, the pending turn T, drag start and drag cancel.
+- [ ] `FoldRotateRings.tsx` and its module: the under and over canvases and a DOM pill, mounted in `FoldPlacedPaper.tsx`. Far halves are never dashed.
+- [ ] 3D window.
+  - [ ] `rotate3dToolWindow.ts`: the fields, the five lines, and Set upright, Cancel and Apply.
+  - [ ] `FoldRotate3dFields.tsx` and its module.
+  - [ ] `FoldToolWindow.tsx` renders it on a 3D state.
+  - [ ] `NumberField` gets `bigStep`; the flat Rotate window's degrees field steps by 1°, and 15° with Shift (L18).
+- [ ] Pane.
+  - [ ] `homeKey` includes the tilt.
+  - [ ] Frame key in `foldNextFrame`.
+  - [ ] Pivot from E.
+  - [ ] T composed on both the GPU path and the CPU path.
+  - [ ] The landing hand-off (`shownOrbit`).
+  - [ ] The switch drops a `turnFrom` within 1e-9 of its target.
+- [ ] `foldTurnCommit.ts`: one `rotate-3d` step for T·P, as one undo entry, with analytics.
+- [ ] Set upright (section 6).
+  - [ ] `foldUpright.ts`: P from the orbit, T and P.
+  - [ ] The window's button with the Axis3d icon, and `fold.setUpright`.
+  - [ ] A press resets the fields and brings the orbit to the front view in the same frame.
+  - [ ] `announceUprightSet` on every press.
+  - [ ] The eye memo in `foldOrbitStore.ts`, used by Cancel, Esc and Undo, and cleared by the user's next eye move.
+- [ ] Reset view goes to the front view on a `rotate-3d` state and while a turn is pending (L28).
+- [ ] Analytics: `fold model turned`; `rotate_3d` added to the op kind; `docs/analytics.md`.
+- [ ] i18n in 9 locales.
+- [ ] Tests.
+  - [ ] Gimbal round trips, and the gimbal-lock case.
+  - [ ] Signs: top toward the eye, top to the right, counterclockwise from above.
+  - [ ] Snap and wrap.
+  - [ ] Hit-test boundaries.
+  - [ ] A covered far half does not grab.
+  - [ ] A tie goes to the near half.
+  - [ ] Tangent mode.
+  - [ ] Preview equals landing: for random T, P and orbits, the composed camera equals the landed state's camera to 1e-12.
+  - [ ] A press holds the picture to 1e-12, resets the fields, and composes again on a second press.
+  - [ ] Apply after a press and a ring tweak adds one step; nothing is recorded below 1e-7.
+  - [ ] Cancel, Esc, and Undo after the Apply put the eye back; an eye move after the press clears the memo.
+  - [ ] Reset view: the front view on a `rotate-3d` state and while a turn is pending; L9's view elsewhere.
+  - [ ] Esc and Enter route through the registry with focus in a field, on a button, and in a portalled menu.
+- [ ] Validation: lint, typecheck, vitest, `npm run i18n:check`, `build:wasm`, and one screenshot per behaviour.
+- [ ] One review, one fix; branch pushed.
+
+#### Branch D — downstream (≈2.5 agent-days)
+
+- [ ] Check: where `turn` and `rotate` sit in the pull's grouping (#641).
+- [ ] Check: Repeat predicates that compare cameras.
+- [ ] Check: `view.setUpright` in the Fold-step Pose does not already announce.
+- [ ] The `rotate-3d` sentence and step label; pure turns read as their 2D kin; 9 locales.
+- [ ] The Diagram card for `rotate-3d`: a pure turn maps to its `TurnKind`; any other turn gets a picture-and-words card.
+- [ ] Repeat refuses ranges that hold `rotate-3d`, with a typed refusal and copy; camera predicates use the full home.
+- [ ] `foldPlacedSides` takes the card's eye; cards drawn straight on read their letters there.
+- [ ] Pose Set Upright announces (`useFoldStep3dPose.ts:147`).
+- [ ] Tests.
+  - [ ] Sentence cases.
+  - [ ] Card kinds.
+  - [ ] The Repeat refusal.
+  - [ ] A face whose letter differs between straight on and the default view.
+  - [ ] Pose announce.
+- [ ] Validation: lint, typecheck, vitest, and `npm run i18n:check`.
+- [ ] One review, one fix; branch pushed.
+
+#### Stage 2 integration
+
+- [ ] C and D merged into the feature branch on local green.
+- [ ] Integration PR into the feature branch, merged.
+
+### Wave 1, stage 3 — proof and the final PR (≈2 agent-days)
+
+- [ ] Lane 1: diagram corpus, 0 changed; its one-line summary is ready for the PR.
+- [ ] Lane 2: Fold-linked cards, 0 changed.
+- [ ] Lane 3: the Repeat harness exits 0; 3D rows listed.
+- [ ] Lane 4: changed 3D letters listed.
+- [ ] Lane 5: FOLD export text byte-identical.
+- [ ] Lane 6: pixels identical at the converted cameras and at the front view; flat steps identical.
+- [ ] Lane 7: performance table, Chrome and WebKit, with the `rings` phase; the desktop pass is done.
+- [ ] Lane 8: QA in Chrome, Safari and a phone; before/after screenshots with a confidence level for each item.
+- [ ] Final draft PR from `claude/fold-3d-hold-still` into main, with:
+  - [ ] the corpus line;
+  - [ ] the harness result;
+  - [ ] the letters list;
+  - [ ] the performance table;
+  - [ ] the screenshots;
+  - [ ] the open questions.
+- [ ] The owner QAs it; `build:wasm` runs before any URL is shared.
+
+### Wave 2
+
+- [ ] Q4 answered; Wave 1 on main (#747 already is).
+- [ ] Branch E: the `hold-still` op on a 3D parent.
+  - [ ] Re-derived through `SpatialState::make` with the levelling rule from `re_base`.
+  - [ ] The file reader and writer.
+  - [ ] fs1.
+  - [ ] Export.
+  - [ ] Probe re-run on the penguin, in place.
+- [ ] Branch F.
+  - [ ] Picks on both panes, as #723 has them.
+  - [ ] An exact preview by camera composition.
+  - [ ] The verb, through the registry and the analytics layer.
+  - [ ] Words, the Diagram card, and Repeat's refusal.
+- [ ] Integration: the same lanes, then a final PR into main for the owner's QA.
