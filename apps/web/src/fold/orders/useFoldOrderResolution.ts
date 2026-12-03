@@ -1,5 +1,6 @@
 import { trackFoldChoiceOffered, trackFoldOrderResolved, trackFoldOrdersSearched } from '../../analytics/trackFold';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRenderLoopGuard } from '../../hooks/useRenderLoopGuard';
 import { reportError } from '../../monitoring';
 import { canonicalJson } from '../document/foldDigest';
 import { isFoldCompoundOp } from '../engine/foldEngineCompoundWire';
@@ -62,9 +63,10 @@ export function useFoldOrderResolution(session: FoldSessionSurface, base: FoldTo
   const compound = base && (placing || base.op.kind === 'pleat' || isFoldCompoundOp(base.op)) ? base.op : null;
   const { completion: _order, ...choices } = base?.choices ?? {};
   const key = compound && parent ? `${parent.generation}:${parent.id}|${canonicalJson({ op: compound, choices })}|${inputKey}` : null;
+  const guard = useRenderLoopGuard('useFoldOrderResolution');
   const [navigation, setNavigation] = useState<Navigation>({ key: '', index: 0, budget: 1, batch: 0, reviewing: false });
   const nav: Navigation = navigation.key === key ? navigation : { key: key ?? '', index: 0, budget: 1, batch: 0, reviewing: false };
-  if (navigation.key !== (key ?? '')) setNavigation(nav);
+  if (navigation.key !== (key ?? '')) setNavigation(guard(nav));
   // A plain fold's placements search for a press's time, in slices; a stopped press reads what it found.
   const searchMs = placing ? (nav.stopped ? 0 : FOLD_PLACEMENT_SEARCH_MS * nav.budget) : undefined;
   const queryKey = key ? `${key}|${nav.index}|${nav.budget}|${nav.batch}|${canonicalJson(nav.prefer ?? null)}|${searchMs ?? ''}` : null;
