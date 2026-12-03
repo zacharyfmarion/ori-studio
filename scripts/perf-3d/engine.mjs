@@ -13,7 +13,7 @@
 // Writes artifacts/perf/<label>/node/<model>/engine.json, and per 3D state
 // seq<S>-step<I>.{scene,report,op}.json (and .landmarks.json), which client.mjs
 // reads. Counts come from the first run; timings are medians of every run.
-// The model is read-only: `heldAt` is removed from an in-memory copy (lib.mjs).
+// The model is read-only, and read as it is on disk (lib.mjs, `readModel`).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -237,7 +237,7 @@ const report = {
   machine: machine(),
   loadStart,
   build,
-  model: { name: modelName, bytes: model.bytes, heldAtRemoved: model.heldAtRemoved },
+  model: { name: modelName, bytes: model.bytes },
   engineVersion: wasm.fold_engine_version(),
   reps,
   sequences: [],
@@ -297,7 +297,7 @@ for (const { index, held } of sequences) {
 report.loadEnd = load();
 writeFileSync(join(outDir, 'engine.json'), JSON.stringify(report, null, 1) + '\n');
 
-console.log(`engine ${report.engineVersion}, ${reps} runs, load ${loadStart.join(' ')} -> ${report.loadEnd.join(' ')}, heldAt removed ${model.heldAtRemoved}`);
+console.log(`engine ${report.engineVersion}, ${reps} runs, load ${loadStart.join(' ')} -> ${report.loadEnd.join(' ')}`);
 for (const s of report.sequences) {
   if (!s.rows) {
     console.log(`sequence ${s.index}: ${s.status}`);

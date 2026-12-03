@@ -8,9 +8,9 @@
 //     [--control-draw <k>] [--step <card>] [--viewport 1440x900] [--dpr 2] [--headed] [--no-shim] [--max-load 4]
 //
 // The label defaults to the commit stamped into the build in --dist (the one
-// `vite preview` serves). The model is opened through the app's own drop path
-// with `heldAt` removed in memory (lib.mjs, `readModel`); nothing on disk
-// changes. Input is synthetic pointer and wheel events dispatched on the
+// `vite preview` serves). The model is opened through the app's own drop path,
+// its text as it is on disk (lib.mjs, `readModel`); nothing on disk changes.
+// Input is synthetic pointer and wheel events dispatched on the
 // pane, paced by a worker timer at 120 Hz. The driver opens the Fold
 // workspace and the 3D step (the strip's last card unless --step), fits the
 // pane and resets the view, and measures, each interaction 3 times unless noted:
@@ -91,7 +91,7 @@ const results = {
   buildStamp: stamp,
   url: opt.get('url'),
   machine: machine(),
-  model: { name: modelName, bytes: model.bytes, heldAtRemoved: model.heldAtRemoved },
+  model: { name: modelName, bytes: model.bytes },
   viewport: { width: vw, height: vh, dpr },
   control,
   controlDraw,
@@ -251,7 +251,7 @@ const dropped = await page.evaluate(
     for (const type of ['dragenter', 'dragover', 'drop']) region.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
     return t;
   },
-  { text: JSON.stringify(model.doc), name: `${modelName}.osf` }
+  { text: model.text, name: `${modelName}.osf` }
 );
 await page.waitForFunction((before) => document.title !== before, titleBefore, { timeout: 120_000 });
 results.openDocumentMs = Date.now() - openStarted;

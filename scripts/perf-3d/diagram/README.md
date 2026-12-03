@@ -64,5 +64,5 @@ as the tree's own workers do (its `answerSolve`, or every failure `unavailable`
 for a tree that has none), and a spread's vector picture is drawn as the spatial
 capture worker draws it. Its raster picture needs a GPU canvas, so it fails as
 a spread that could not be drawn, on both sides alike. The times are V8's on
-the main thread: no browser, no reply cloning, no WebKit. The model's Fold
-steps lose their `heldAt` in memory (`lib.mjs`, `readModel`).
+the main thread: no browser, no reply cloning, no WebKit. The model is read as
+it is on disk (`lib.mjs`, `readModel`).

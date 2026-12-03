@@ -60,24 +60,8 @@ export const load = () => loadavg().map((x) => Math.round(x * 100) / 100);
 /** A model's name in output paths: its file name without the extension. */
 export const modelName = (path) => basename(path).replace(/\.osf$/, '');
 
-/**
- * The model, read-only: parsed, with every Fold step's `heldAt` removed in
- * memory. `heldAt` was written by a build main had not merged then
- * (hold-still-face); a reader that does not know the key locks the step and
- * everything after it. The held face picks which paper stays still, a rigid
- * motion: faces, cells and stacks are the same. Nothing is written back.
- */
+/** The model, read-only: parsed as it is on disk. Nothing is written back. */
 export function readModel(path) {
   const file = resolve(path);
-  const doc = JSON.parse(readFileSync(file, 'utf8'));
-  let heldAtRemoved = 0;
-  for (const sequence of doc.workspace?.foldSequences ?? []) {
-    for (const step of sequence.steps ?? []) {
-      if (step?.op && typeof step.op === 'object' && 'heldAt' in step.op) {
-        delete step.op.heldAt;
-        heldAtRemoved += 1;
-      }
-    }
-  }
-  return { file, bytes: statSync(file).size, doc, heldAtRemoved };
+  return { file, bytes: statSync(file).size, doc: JSON.parse(readFileSync(file, 'utf8')) };
 }

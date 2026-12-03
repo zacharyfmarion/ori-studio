@@ -25,7 +25,7 @@
 // `unavailable`. A spread's vector picture is drawn here too
 // (`spatialCaptureMs`); its raster picture, which needs a GPU canvas, fails as
 // a spread that could not be drawn, on both sides alike. The model is
-// read-only: a step's `heldAt` is dropped from an in-memory copy (`readModel`).
+// read-only, and read as it is on disk (`readModel`).
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -346,7 +346,7 @@ const out = {
   loadStart,
   loadEnd: load(),
   build,
-  model: { name, bytes: model.bytes, heldAtRemoved: model.heldAtRemoved },
+  model: { name, bytes: model.bytes },
   steps: ids.length,
   replayMs: Math.round(replayMs),
   phases,

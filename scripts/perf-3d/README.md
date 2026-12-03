@@ -15,12 +15,9 @@ NODE=~/.nvm/versions/node/v22.14.0/bin/node
 MODEL="/path/to/model.osf"   # read-only; never copied into tracked paths
 ```
 
-**The model stays read-only.** Every script reads it and removes each Fold
-step's `heldAt` in memory (`lib.mjs`, `readModel`): a key written by the
-unmerged hold-still-face build, which main's reader locks (with every step
-after it). The held face picks which paper stays still, a rigid motion: faces,
-cells and stacks are the same. Outputs derived from a private model (scenes,
-pictures) stay under `artifacts/`.
+**The model stays read-only.** Every script reads it as it is on disk
+(`lib.mjs`, `readModel`) and writes nothing back. Outputs derived from a
+private model (scenes, pictures) stay under `artifacts/`.
 
 **Load.** Other work on the machine moves every number: a run at a 1-minute
 load above 3 was ~35% slower here, and background jobs were starved
@@ -188,7 +185,7 @@ $NODE scripts/perf-3d/compare.mjs --base <label> --after <label> --model <model 
 
 | File | What |
 |---|---|
-| `lib.mjs` | Arguments, statistics, load, the checkout's identity, the model (read-only, `heldAt` removed), the 12 cameras |
+| `lib.mjs` | Arguments, statistics, load, the checkout's identity, the model (read-only, as it is on disk), the 12 cameras |
 | `setup.mjs`, `engine.mjs`, `client.mjs` | The Node bench |
 | `browser.mjs`, `browser/inject.js`, `browser/gl-shim.js` | The browser driver and its page and worker instruments |
 | `png.mjs`, `pixels.mjs` | A dependency-free PNG codec and the pixel diff |

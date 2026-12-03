@@ -163,25 +163,11 @@ export function perfDir(label, ...parts) {
 }
 
 /**
- * The model, read-only, as the bench uses it: parsed, with every Fold step's
- * `heldAt` removed in memory. `heldAt` was written by an unmerged build
- * (hold-still-face, #723); main's reader locks a step that carries a key it
- * does not know (`apps/web/src/fold/document/foldSequenceFile.ts`, `OP_KEYS`),
- * and everything after it. The held face picks which paper stays still, a
- * rigid motion: faces, cells and stacks are the same. Nothing is written back.
+ * The model, read-only, as it is on disk: its text, which the browser driver
+ * drops into the app, and the text parsed. Nothing is written back.
  */
 export function readModel(path) {
   const file = resolve(path);
   const text = readFileSync(file, 'utf8');
-  const doc = JSON.parse(text);
-  let heldAtRemoved = 0;
-  for (const sequence of doc.workspace?.foldSequences ?? []) {
-    for (const step of sequence.steps ?? []) {
-      if (step?.op && typeof step.op === 'object' && 'heldAt' in step.op) {
-        delete step.op.heldAt;
-        heldAtRemoved++;
-      }
-    }
-  }
-  return { file, bytes: statSync(file).size, doc, heldAtRemoved };
+  return { file, bytes: statSync(file).size, text, doc: JSON.parse(text) };
 }
