@@ -31,8 +31,9 @@ describe('Fold picking', () => {
         const at = { x: target.at.x + 0.001, y: target.at.y + 0.001 };
         const reference = resolveFoldPick(index, pane, at, RADII, point);
         if (reference?.kind !== 'point') throw new Error('missing point target');
+        // A snapped end says so: a refused line's end may be taken again only at a point it snaps to.
         expect(resolveFoldPick(index, pane, at, RADII, snapping))
-          .toEqual({ kind: 'free', pane, sheet: reference.sheet, scene: reference.scene });
+          .toEqual({ kind: 'free', pane, sheet: reference.sheet, scene: reference.scene, snapped: true });
       }
       const at = { x: 0.37, y: 0.42 };
       expect(resolveFoldPick(index, pane, at, RADII, snapping))
@@ -52,7 +53,7 @@ describe('Fold picking', () => {
     const index = foldPickIndex(bookScene(), null, []);
     const pick = resolveFoldPick(index, 'crease-pattern', { x: 0.99, y: 0.99 }, RADII,
       { snap: 'free', edges: false, free: false, snapFree: true });
-    expect(pick).toEqual({ kind: 'free', pane: 'crease-pattern', sheet: [1, 1], scene: { x: 0, y: 1 } });
+    expect(pick).toEqual({ kind: 'free', pane: 'crease-pattern', sheet: [1, 1], scene: { x: 0, y: 1 }, snapped: true });
   });
 
   it('snaps a point step to the landmark nearest, named by its sheet point', () => {

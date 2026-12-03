@@ -45,7 +45,7 @@ import { useFoldSquashMarks } from '../../../fold/canvas/vertex/useFoldSquashMar
 import { useFoldSwivelMarks } from '../../../fold/canvas/vertex/useFoldSwivelMarks';
 import { useFoldVertexMarks } from '../../../fold/canvas/vertex/useFoldVertexMarks';
 import { swivelMeetingMarks } from '../../../fold/canvas/vertex/swivelMeeting';
-import { foldHoverEcho, foldPaneOverlay, joinFills } from '../../../fold/canvas/foldPaneOverlays';
+import { foldHoverEcho, foldHoverRetaken, foldPaneOverlay, joinFills } from '../../../fold/canvas/foldPaneOverlays';
 import { setFoldPaneDisplay, useFoldPaneDisplay } from '../../../fold/canvas/foldPaneDisplay';
 import type { FoldHit, FoldPaneId, FoldPick } from '../../../fold/canvas/foldPicking';
 import { useFoldPhonePane } from '../../../fold/canvas/foldPhonePane';
@@ -59,7 +59,7 @@ import { useFoldReadOnly } from '../../../fold/canvas/useFoldRailGroups';
 import { useFoldPaneSpread } from '../../../fold/canvas/useFoldPaneSpread';
 import { useFoldStateView } from '../../../fold/canvas/useFoldStateView';
 import { useFoldToolPreview } from '../../../fold/canvas/useFoldToolPreview';
-import { foldShownPreview } from '../../../fold/canvas/foldHeldPreview';
+import { foldShownPreview, foldWindowShown } from '../../../fold/canvas/foldHeldPreview';
 import { useFoldStepLetters } from '../../../fold/canvas/useFoldStepLetters';
 import { useFoldWindowInset } from '../../../fold/canvas/useFoldWindowInset';
 import { useFoldWovenInterval } from '../../../fold/canvas/useFoldWovenInterval';
@@ -219,7 +219,6 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     placed: view.placed === true,
     scene: view.placedScene ?? null,
     picks: placedPicks,
-    plane: toolState.picks[0]?.placed?.plane ?? null,
     preview,
     hoveredFlap: toolState.hoveredFlap,
     inks,
@@ -299,13 +298,15 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   );
   // A swivel's pivot once its vertex is drawn in its place.
   const shownPicks = foldShownPicks(toolState, preview, swivelMarks.hovered !== null);
-  // The point a click on the folded pane would take, marked on the crease pattern before the click.
+  // The point a click on the folded pane would take, marked on the crease pattern before the click,
+  // and on a 3D state, the picks before it as that click would leave them.
   const [foldedEcho, setFoldedEcho] = useState<FoldPick | null>(null);
+  const [foldedRetaken, setFoldedRetaken] = useState<readonly FoldPick[] | null>(null);
   // On a 3D state the picks, the hover and the echo are placed through the picture's map, and the located line drawn over it.
   const foldedMap = view.placed ? placedPicks.map : paneSpread.map;
   const foldedLocated = view.placed ? placedOverlays.located ?? undefined : located;
   const overlayFor = useCallback(
-    (pane: FoldPaneId, echo: FoldPick | null = null) => (hovered: FoldHit | null) =>
+    (pane: FoldPaneId, echo: FoldPick | null = null, retaken: readonly FoldPick[] | null = null) => (hovered: FoldHit | null) =>
       inks
         ? foldPaneOverlay({
             pane,
@@ -313,6 +314,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
             picks: shownPicks,
             hovered: hovered?.pane === pane ? hovered : null,
             echo,
+            retaken,
             freeFrom,
             located: foldedLocated,
             locatedInk: placedOverlays.locatedInk,
@@ -336,10 +338,10 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const shownTint = posed.posed ? null : foldedTint;
   // Over a posed result the picks' marks, drawn on the state they were made on, would be out of place.
   const foldedOverlay = useMemo(
-    () => (turning3d || posed.posed ? () => NO_PANE_OVERLAY : overlayFor('folded', placedOverlays.echo)),
-    [overlayFor, turning3d, posed.posed, placedOverlays.echo]
+    () => (turning3d || posed.posed ? () => NO_PANE_OVERLAY : overlayFor('folded', placedOverlays.echo, placedOverlays.retaken)),
+    [overlayFor, turning3d, posed.posed, placedOverlays.echo, placedOverlays.retaken]
   );
-  const creaseOverlay = useMemo(() => overlayFor('crease-pattern', foldedEcho), [overlayFor, foldedEcho]);
+  const creaseOverlay = useMemo(() => overlayFor('crease-pattern', foldedEcho, foldedRetaken), [overlayFor, foldedEcho, foldedRetaken]);
 
   // --- The letters the step's sentence names its references by, on the folded pane.
   const letters = useFoldStepLetters(session, toolView, preview, picking, foldedMap);
@@ -363,6 +365,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       onSwivelHover(hit);
       onSquashHover(hit);
       setFoldedEcho((was) => foldHoverEcho(hit, was));
+      setFoldedRetaken((was) => foldHoverRetaken(hit, was));
       onRepeatFoldedHover(hit);
     },
     [onWovenHover, onPetalHover, onSwivelHover, onSquashHover, onRepeatFoldedHover]
@@ -376,11 +379,13 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     },
     [onPetalHover, onSwivelHover, onRepeatCreaseHover, onPlacedCreaseHover]
   );
-  const reverseView = foldReverseWindowView(toolState, preview);
-  const crimpView = foldCrimpWindowView(toolState, preview);
-  const tuckView = foldTuckWindowView(toolState, preview);
-  const vertexView = foldVertexWindowView(toolState, preview);
-  const sinkView = foldSinkWindowView(toolState, preview, view.scene?.view.flipped ?? false);
+  // While a refused line's retake is answered, the window holds the refused line's answer, dimmed: it keeps its height.
+  const windowPreview = foldWindowShown(preview);
+  const reverseView = foldReverseWindowView(toolState, windowPreview);
+  const crimpView = foldCrimpWindowView(toolState, windowPreview);
+  const tuckView = foldTuckWindowView(toolState, windowPreview);
+  const vertexView = foldVertexWindowView(toolState, windowPreview);
+  const sinkView = foldSinkWindowView(toolState, windowPreview, view.scene?.view.flipped ?? false);
   const windowModel = foldToolWindow(
     t,
     {
@@ -389,7 +394,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       freeLineSnap: toolState.freeLineSnap,
       readOnly,
       picks: toolState.picks.length,
-      preview: foldWindowPreview(toolState, preview, woven.interval, queued, sheetScale),
+      preview: foldWindowPreview(toolState, windowPreview, woven.interval, queued, sheetScale),
       divide: { settings: toolState.divide, marks: marksHere },
       ...(reverseView ? { reverse: reverseView } : {}),
       secondLineMode: toolState.secondLineMode,

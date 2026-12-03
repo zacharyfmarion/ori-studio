@@ -875,6 +875,15 @@
         "title": "Nicht diese Art von Faltlinie"
       }
     },
+    "retry": {
+      "crease": "Klicke auf eine andere Faltlinie oder gefaltete Kante, um stattdessen dort entlang zu falten. {{clear}}",
+      "creaseTouch": "Tippe auf eine andere Faltlinie oder gefaltete Kante, um stattdessen dort entlang zu falten, oder tippe auf {{cancel}}, um neu zu beginnen.",
+      "freeTouch": "Tippe auf {{cancel}}, um neu zu beginnen.",
+      "line": "Klicke auf eine andere Kante oder Faltlinie, um sie statt der letzten zu verwenden. {{clear}}",
+      "lineTouch": "Tippe auf eine andere Kante oder Faltlinie, um sie statt der letzten zu verwenden, oder tippe auf {{cancel}}, um neu zu beginnen.",
+      "point": "Klicke auf einen anderen Punkt, um ihn statt des letzten zu verwenden. {{clear}}",
+      "pointTouch": "Tippe auf einen anderen Punkt, um ihn statt des letzten zu verwenden, oder tippe auf {{cancel}}, um neu zu beginnen."
+    },
     "reverse": {
       "auto": "Automatisch",
       "bothFit": "Hier passen beide Arten: Wähle, wohin die Spitze geht.",

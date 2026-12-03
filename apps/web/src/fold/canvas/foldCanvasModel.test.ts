@@ -21,6 +21,7 @@ import {
   foldVertexWindowView,
   foldWindowPreview,
   refusedFaceInks,
+  retryStep,
   takenLinesPending,
 } from './foldCanvasModel';
 import { foldMovingTint, foldTargetsTint, joinFills } from './foldPaneOverlays';
@@ -482,6 +483,30 @@ describe('the Fold canvas model', () => {
     // Not while the line is being located, nor for another tool.
     expect(foldSinkWindowView({ ...tools, picks: [] }, preview({ sink }), false)).toBeUndefined();
     expect(foldSinkWindowView(located, preview({ sink }), false)).toBeUndefined();
+  });
+});
+
+describe('how a refused line is tried again', () => {
+  const point = (x: number, y: number): FoldPick => ({ kind: 'point', pane: 'crease-pattern', provenance: 'vertex', sheet: [x, y], mark: null, scene: { x, y } });
+  const edge: FoldPick = { kind: 'segment', edge: 0, segment: 'raw_edge', sheet: [[0, 0], [1, 0]], scene: [{ x: 0, y: 0 }, { x: 1, y: 0 }] };
+  const tools = (extra: Partial<FoldToolState>): FoldToolState => ({ ...FOLD_TOOL_INITIAL, tool: 'valley', ...extra });
+
+  it('says what the line’s last click picked: a point, an edge or crease, a crease to fold along, or an end that snaps to nothing', () => {
+    expect(retryStep(tools({ lineMode: 'axiom-1', picks: [point(0, 0), point(1, 0)] }))).toBe('point');
+    // Axiom 5's last click is its line; Axiom 4's, a point.
+    expect(retryStep(tools({ lineMode: 'axiom-5', picks: [point(0, 0), point(1, 0), edge] }))).toBe('line');
+    expect(retryStep(tools({ lineMode: 'axiom-4', picks: [edge, point(1, 0)] }))).toBe('point');
+    expect(retryStep(tools({ lineMode: 'crease', picks: [edge] }))).toBe('crease');
+    expect(retryStep(tools({ lineMode: 'free', picks: [free(0, 0), free(1, 1)], freeLineSnap: true }))).toBe('point');
+    expect(retryStep(tools({ lineMode: 'free', picks: [free(0, 0), free(1, 1)], freeLineSnap: false }))).toBe('free');
+    // A crimp's last click is its second line's.
+    expect(retryStep(tools({ tool: 'crimp', lineMode: 'free', secondLineMode: 'crease', picks: [free(0, 0), free(1, 1), edge] }))).toBe('crease');
+  });
+
+  it('says nothing while the line is still being located, nor along a precrease’s line', () => {
+    expect(retryStep(tools({ lineMode: 'axiom-1', picks: [point(0, 0)] }))).toBeNull();
+    expect(retryStep(tools({ tool: 'precrease', extent: 'segment', lineMode: 'axiom-1', picks: [point(0, 0), point(1, 0)] }))).toBeNull();
+    expect(foldWindowPreview(tools({ lineMode: 'axiom-1', picks: [point(0, 0), point(1, 0)] }), preview({}))?.retry).toBe('point');
   });
 });
 

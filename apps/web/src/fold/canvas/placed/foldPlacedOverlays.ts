@@ -211,17 +211,19 @@ function channels(hex: string): [number, number, number] {
 }
 
 /**
- * Every face of `scene` off `plane`, mixed a little toward the pane's ground
- * (`ground`, `#rrggbb`): once a pick has fixed the plane a fold happens in,
- * the paper it cannot reach steps back. Null with no plane fixed, or none
- * other.
+ * Every face of `scene` off `planes`, mixed a little toward the pane's ground
+ * (`ground`, `#rrggbb`): once a pick is in, the paper of every plane the fold
+ * cannot happen in steps back — with the first pick's plane, those a line
+ * still being located from points may yet take (`foldPlacedOpenPlanes`).
+ * Null with no pick, or no paper off them.
  */
-export function foldPlacedDimFills(scene: FoldPlacedScene | null, plane: number | null, ground: string | null): SpatialFaceFills | null {
-  if (!scene || plane === null || ground === null) return null;
+export function foldPlacedDimFills(scene: FoldPlacedScene | null, planes: readonly number[] | null, ground: string | null): SpatialFaceFills | null {
+  if (!scene || planes === null || ground === null) return null;
   const render = scene.spatial.render;
   const faces: number[] = [];
   for (let face = 0; face < render.face_count; face += 1) {
-    if ((render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE] ?? plane) !== plane) faces.push(face);
+    const plane = render.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE];
+    if (plane !== undefined && !planes.includes(plane)) faces.push(face);
   }
   return faces.length > 0 ? [{ faces, color: channels(ground), mix: FOLD_OTHER_PLANES_DIM }] : null;
 }

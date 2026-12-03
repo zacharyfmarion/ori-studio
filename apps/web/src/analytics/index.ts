@@ -191,7 +191,7 @@ export {
 export { trackDiagramEnlargementChanged, trackDiagramStepEnlarged } from './trackDiagramZoom';
 export { trackDesktopDownload } from './trackDesktopDownload';
 export { trackSpatialSpreadChanged } from './trackSpatialSpread';
-export { trackFoldChoiceOffered, trackFoldRefused, trackFoldSpreadChanged, trackFoldStepAdded } from './trackFold';
+export { trackFoldChoiceOffered, trackFoldLineRetried, trackFoldRefused, trackFoldSpreadChanged, trackFoldStepAdded } from './trackFold';
 export { trackLayerConstraintsDismissed, trackLayerConstraintsNeedAttention } from './trackLayerOrder';
 export { trackHeldFaceChanged } from './trackHeldFace';
 export {

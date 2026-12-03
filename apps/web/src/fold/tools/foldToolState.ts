@@ -286,6 +286,12 @@ export interface FoldToolState {
    * its valley is located.
    */
   otherEnd?: FoldSwivelOtherEndTaken;
+  /**
+   * The refused line whose last click this line's took the place of
+   * (`FoldTools.retake`), by its key (`foldToolLineKey`): its refusal stays
+   * on screen until this line's own answer replaces it. Not part of the key.
+   */
+  retakeOf?: string;
   override: FoldToolOverride | null;
   /**
    * A valley's or mountain's fold angle in degrees, as the Fold angle row set
@@ -420,6 +426,7 @@ function located({ chosenLetter, ...state }: FoldToolState): FoldToolState {
     picks: [],
     takenLine: undefined,
     otherEnd: undefined,
+    retakeOf: undefined,
     extentPicks: [],
     root: 0,
     secondRoot: 0,
@@ -510,13 +517,15 @@ export function swivelMeetingLine(state: Pick<FoldToolState, 'tool' | 'takenLine
  */
 export function foldToolInputKey(state: FoldToolState): string {
   // A rebuild by its step alone: the op it held is the store's to check, and may be long.
-  // The letter a fold that stands gives back asks for nothing until it is in hand.
+  // The letter a fold that stands gives back asks for nothing until it is in hand, and
+  // the line a retake replaced asks for nothing at all.
   const {
     hoveredFlap: _hovered,
     hoveredLayer: _hoveredLayer,
     freeLineSnap: _snap,
     angleInput: _input,
     chosenLetter: _chosen,
+    retakeOf: _retakeOf,
     rebuild,
     ...input
   } = state;
@@ -553,6 +562,15 @@ export function activeFoldLineMode(state: Pick<FoldToolState, 'tool' | 'lineMode
 export function isLocated(state: FoldToolState): boolean {
   const model = foldToolInput(state);
   return model !== null && state.picks.length >= model.steps.length;
+}
+
+/**
+ * A fold's line is being located, its first click in and another of its line
+ * mode's to come: on a 3D state, the next click may be made on any plane the
+ * points so far all touch (`canvas/placed/foldPlacedPicking.ts`, open planes).
+ */
+export function locatesLineAfterFirst(state: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks'>): boolean {
+  return isLineTool(state.tool) && state.picks.length > 0 && state.picks.length < lineModeInput(state.lineMode).steps.length;
 }
 
 /**
@@ -596,6 +614,17 @@ export function picksAlongLine(state: FoldToolState): boolean {
   return state.tool === 'precrease' && state.extent !== 'whole' && isLocated(state) && state.override === null;
 }
 
+/**
+ * A fold along a line, its line located: once the engine refuses it, the
+ * next click on a target takes the last click's place (`FoldTools.retake`),
+ * as that click would have taken it — the clicks before it kept, so a
+ * refusal is tried again without starting over. Not while a precrease's
+ * points along its line are clicked: a click near the line is one of those.
+ */
+export function retakesLastPick(state: FoldToolState): boolean {
+  return isLineTool(state.tool) && isLocated(state) && !picksAlongLine(state);
+}
+
 export interface FoldTools {
   readonly store: StoreApi<FoldToolState>;
   selectTool(tool: FoldToolId): void;
@@ -605,15 +634,28 @@ export interface FoldTools {
    * A click: the pick it made. Whether it was taken (a click past the last is
    * not). `letter`, with the first pick of a fold that stands (Existing
    * crease mode on a 3D state): the crease's own letter, taken up with the
-   * pick, the one in hand kept to give back (`chosenLetter`).
+   * pick, the one in hand kept to give back (`chosenLetter`). `retaken`,
+   * with a pick on a 3D state made on another plane than the first pick's
+   * (`FoldHit.retaken`): the picks before it as they are on that plane,
+   * which it takes in their place.
    */
-  pick(pick: FoldPick, letter?: 'valley' | 'mountain'): boolean;
+  pick(pick: FoldPick, letter?: 'valley' | 'mountain', retaken?: readonly FoldPick[]): boolean;
   /**
    * Another answer for the last click, every choice made of what it led to
    * let go: a fan's paper that stays, picked again while its fold is
    * previewed — its fourth creases are listed anew.
    */
   repick(pick: FoldPick): void;
+  /**
+   * A refused fold's last click made again (`retakesLastPick`): `pick` in its
+   * place, the clicks before it kept, and every choice made for the line
+   * they located let go, as a new locate lets them go — as if `pick` had
+   * been clicked instead. `letter` and `retaken` as with the pick. `held`,
+   * while the line it replaces has no answer of its own yet and the window
+   * shows the line it replaced in turn (`retakeOf`): that line stays the one
+   * on show. Whether it was taken.
+   */
+  retake(pick: FoldPick, letter?: 'valley' | 'mountain', retaken?: readonly FoldPick[], held?: boolean): boolean;
   /**
    * The point picked at sheet point `from` named by `to` instead, the same
    * spot on another layer, every other choice kept: a fold refused as its
@@ -841,6 +883,29 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     return { ...restart(state), tool, rebuild: null };
   };
 
+  /** `before` with the click `pick` taken (`FoldTools.pick`); null when it is not, a click past the last. */
+  const picked = (
+    before: FoldToolState,
+    pick: FoldPick,
+    letter?: 'valley' | 'mountain',
+    retaken?: readonly FoldPick[]
+  ): FoldToolState | null => {
+    // The crease's own letter goes into hand with the pick that takes it,
+    // and only then: the folder's is kept to give back.
+    const own = before.tool;
+    const state =
+      letter !== undefined && letter !== own && takesFoldAngle(own)
+        ? { ...withTool(before, letter), chosenLetter: before.chosenLetter ?? own }
+        : before;
+    const model = foldToolInput(state);
+    if (!model || state.picks.length >= model.steps.length) return null;
+    const out = counter(model).feed({ kind: 'down', point: pickPoint(pick) });
+    if (out.ignored) return null;
+    // Made on another plane: the picks before it, those same places on its paper, in one change.
+    const earlier = retaken && retaken.length === state.picks.length ? retaken : state.picks;
+    return { ...state, picks: [...earlier, pick], override: null };
+  };
+
   const api: FoldTools = {
     store,
 
@@ -879,21 +944,26 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       });
     },
 
-    pick(pick, letter) {
+    pick(pick, letter, retaken) {
+      const next = picked(store.getState(), pick, letter, retaken);
+      if (next) store.setState(next, true);
+      return next !== null;
+    },
+
+    retake(pick, letter, retaken, held) {
       const before = store.getState();
-      // The crease's own letter goes into hand with the pick that takes it,
-      // and only then: the folder's is kept to give back.
-      const own = before.tool;
-      const state =
-        letter !== undefined && letter !== own && takesFoldAngle(own)
-          ? { ...withTool(before, letter), chosenLetter: before.chosenLetter ?? own }
-          : before;
-      const model = foldToolInput(state);
-      if (!model || state.picks.length >= model.steps.length) return false;
-      const out = counter(model).feed({ kind: 'down', point: pickPoint(pick) });
-      if (out.ignored) return false;
-      store.setState({ ...state, picks: [...state.picks, pick], override: null }, true);
-      return true;
+      if (!retakesLastPick(before)) return false;
+      // As the line stood before its last click: what was chosen for it goes
+      // with it. A fold along two lines (a crimp, a pleat) keeps its first
+      // whole, the root chosen for it too: the last click is its second's.
+      const kept = before.picks.slice(0, -1);
+      const firstWhole = kept.length >= lineModeInput(before.lineMode).steps.length;
+      const next = picked({ ...restart(before), picks: kept, ...(firstWhole ? { root: before.root } : {}) }, pick, letter, retaken);
+      // The refused line stays on screen until this one is answered: the one
+      // on show, when the line replaced had no answer of its own yet.
+      const retakeOf = held && before.retakeOf !== undefined ? before.retakeOf : foldToolLineKey(before);
+      if (next) store.setState({ ...next, retakeOf }, true);
+      return next !== null;
     },
 
     repick(pick) {
