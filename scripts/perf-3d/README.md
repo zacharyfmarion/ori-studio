@@ -66,7 +66,10 @@ $NODE scripts/perf-3d/client.mjs --label <label> --model <model name> --reps 5
   index, a fold-angle slider frame, and the Diagram's capture (with a digest of
   the stored scene). `--from <label>` runs this build's TypeScript on another
   label's saved scenes, which separates a TypeScript change from an engine
-  change. `--cpu-fallback` adds the no-GPU picture.
+  change. `--cpu-fallback` adds the no-GPU picture. On a build with the
+  mask copy (`spatialMaskCopy`, which `setup.mjs` exports only where the
+  checkout has it) the mesh load makes it and every frame draws from it, as
+  the worker does.
 
 The counts are exact and machine-independent: they are the first check of a
 change to the renderer's plans. The digests are the check that a faster path

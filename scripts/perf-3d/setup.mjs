@@ -11,7 +11,7 @@
 // HEAD. The checkout's wasm must be built (`npm --workspace @treemaker/web run
 // build:wasm`) and its packages' `dist` current (`@treemaker/origami-simulator`,
 // `@oristudio/layer-spread`): the bundle imports their `dist`, as the app does.
-import { copyFileSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { checkoutInfo, options, perfDir } from './lib.mjs';
@@ -83,7 +83,16 @@ export { DEFAULT_PAPER_STYLE } from './apps/web/src/lib/paper/paperStyle';
 export { surfacePaperStyle, PAPER_STYLE_POLICIES } from './apps/web/src/lib/paper/paperStyleResolve';
 
 export { cameraUniforms, MeshRenderer } from '@treemaker/origami-simulator';
-`;
+${optionalExports(repo)}`;
+
+/** Modules only some checkouts have, exported where the checkout has them,
+ * so one bench runs on a base without them and on a branch with them. */
+function optionalExports(checkout) {
+  return [['spatialMaskCopy', 'apps/web/src/paper3d/spatialMaskCopy']]
+    .filter(([, path]) => existsSync(join(checkout, `${path}.ts`)))
+    .map(([name, path]) => `export { ${name} } from './${path}';\n`)
+    .join('');
+}
 
 // The checkout's own esbuild, so the bundle is what that checkout's toolchain makes.
 const { build } = createRequire(join(repo, 'package.json'))('esbuild');
