@@ -31,6 +31,7 @@ import {
 } from './repeatDrawn';
 import type { RepeatSide, RepeatSymmetry } from './repeatGeometry';
 import { flatSceneOf } from '../engine/foldEngineWire';
+import { repeatPaper } from './repeatPaper';
 import type { RepeatPrepared, RepeatRequest, RepeatSourceStep } from './repeatPreparation';
 import { repeatRange, sameRepeatLine } from './repeatRange';
 import { axisState, axisStateView, createRepeatPreparedStore, type RepeatAxisState, type RepeatPreparedStore } from './repeatPrepared';
@@ -140,6 +141,12 @@ export function useFoldRepeatTool(
     [active, entries, cursor, tools.repeatFirst, tools.repeatLast]
   );
   const parent = active ? (entries[cursor]?.session ?? null) : null;
+  // The paper it folds, as its step added and its refusals say it (R19): read by the effects through the ref.
+  const paper = range ? repeatPaper(entries, range, cursor) : 'flat';
+  const paperNow = useRef(paper);
+  useEffect(() => {
+    paperNow.current = paper;
+  });
   const base = range?.baseline.session.state ?? null;
   const baseKey = base ? `${base.generation}:${base.id}` : null;
   // A rebuild runs from the saved repeat's parent: elsewhere it is let go, and the tool adds a step.
@@ -161,7 +168,7 @@ export function useFoldRepeatTool(
         const axes = answer.status === 'answered' ? answer.value : null;
         setFound({ key: baseKey, axes });
         // No matching pair of sides: Repeat refused, for this range.
-        if (axes?.length === 0) trackFoldRefused('repeat_axis', 'repeat');
+        if (axes?.length === 0) trackFoldRefused('repeat_axis', 'repeat', paperNow.current);
       },
       () => {
         if (current) setFound({ key: baseKey, axes: null });
@@ -246,7 +253,7 @@ export function useFoldRepeatTool(
       foldTools().setRepeatAxis(axes[drawnAxis]!.sheet, drawnAxisSource(drawn[0]!));
       foldTools().clear();
     } else {
-      trackFoldRefused('repeat_axis_drawn', 'repeat');
+      trackFoldRefused('repeat_axis_drawn', 'repeat', paperNow.current);
     }
   }, [drawn, axes, drawnAxis, drawnRefused]);
   const refused = drawn && axes && (drawnAxis < 0 || drawnRefused) ? drawn : null;
@@ -316,7 +323,7 @@ export function useFoldRepeatTool(
     if (ticket.current !== run) return;
     if (preview.status === 'refused') {
       setError({ code: preview.refused.refusal.code, refusal: preview.refused.refusal });
-      trackFoldRefused(preview.refused.refusal.code, 'repeat');
+      trackFoldRefused(preview.refused.refusal.code, 'repeat', paper);
     } else if (preview.status !== 'landed' && preview.status !== 'superseded') {
       setError(UNAVAILABLE);
     }
@@ -403,7 +410,7 @@ export function useFoldRepeatTool(
   /** What a repeat prepared shows: the repeat, its first layer order, or the operations before the one it stopped at. */
   const present = async (prepared: RepeatPrepared, run: number) => {
     // Refusals are counted by their closed code as they are shown; `repeat_unavailable` is not one.
-    if (prepared.status === 'blocked') trackFoldRefused(prepared.code, 'repeat');
+    if (prepared.status === 'blocked') trackFoldRefused(prepared.code, 'repeat', paper);
     if (prepared.status === 'ready') await show(prepared.op, run);
     else if (prepared.status === 'choice') await showCandidate(prepared, 0);
     else if (prepared.prefix?.steps.length) await show(prepared.prefix, run);
@@ -544,6 +551,7 @@ export function useFoldRepeatTool(
           axisSource: source,
           side,
           rangeEnd: range.last.id === cursorId ? 'current' : 'earlier',
+          paper,
         },
       });
     putDown();

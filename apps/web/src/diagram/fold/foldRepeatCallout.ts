@@ -28,20 +28,18 @@ function repeatWords(t: TFunction): FoldRepeatCallout['words'] {
   };
 }
 
+/** Adds a target: a sheet point on a face of the picture's state, with the weight it pulls the callout by. */
+type AddTarget = (sheet: Point, face: number, weight: number) => void;
+
 /**
- * Intersect material polygons, not face IDs: folds split faces. Ignore view
- * changes and project the affected pieces back onto the parent. If the range
- * only precreases (or folds and unfolds), use its new physical crease spans.
- * The reflected source points distinguish right/left from top/bottom even
- * when the target is in a corner of the model.
+ * Targets on `before`'s flat picture: each sheet point carried onto it by its
+ * face, with the point the axis mirrors it from — which says which way the
+ * repeat lies — and whether that face is the top or the bottom layer there.
  */
-export function foldRepeatCallout(
-  before: FoldScene, after: FoldScene, parentStep: number, axis: FoldModelLine, t: TFunction,
-): FoldRepeatCallout {
+function targetsOn(before: FoldScene, axis: FoldModelLine): { targets: FoldRepeatCallout['targets']; add: AddTarget } {
   const targets: FoldRepeatCallout['targets'] = [];
   const mirror = reflection(axis);
-  const rings = before.faces.map((_, i) => sheetRing(before, i));
-  const add = (sheet: Point, face: number, weight: number) => {
+  const add: AddTarget = (sheet, face, weight) => {
     const at = applyIsometry(before.face_transforms[face]!, sheet);
     const reflected = applyIsometry(mirror, sheet);
     const sourceFace = faceAt(before, toPair(reflected));
@@ -53,6 +51,36 @@ export function foldRepeatCallout(
       back: cells.some((cell) => cell.faces_top_to_bottom.at(-1) === face),
     });
   };
+  return { targets, add };
+}
+
+/** Each crease span's stretch across each face ring, added at its middle, weighted by its length. */
+function addSpans(rings: readonly Point[][], spans: readonly { from: Point; to: Point }[], add: AddTarget): void {
+  for (const crease of spans) {
+    const line = lineThrough(crease.from, crease.to);
+    if (!line) continue;
+    const ends = [alongLine(line, crease.from), alongLine(line, crease.to)].sort((a, b) => a - b);
+    for (let j = 0; j < rings.length; j++) {
+      const chord = chordOfConvex(rings[j]!, line);
+      if (!chord) continue;
+      const lo = Math.max(ends[0]!, chord[0]), hi = Math.min(ends[1]!, chord[1]);
+      if (hi - lo > 1e-8) add(pointOnLine(line, (lo + hi) / 2), j, hi - lo);
+    }
+  }
+}
+
+/**
+ * Intersect material polygons, not face IDs: folds split faces. Ignore view
+ * changes and project the affected pieces back onto the parent. If the range
+ * only precreases (or folds and unfolds), use its new physical crease spans.
+ * The reflected source points distinguish right/left from top/bottom even
+ * when the target is in a corner of the model.
+ */
+export function foldRepeatCallout(
+  before: FoldScene, after: FoldScene, parentStep: number, axis: FoldModelLine, t: TFunction,
+): FoldRepeatCallout {
+  const { targets, add } = targetsOn(before, axis);
+  const rings = before.faces.map((_, i) => sheetRing(before, i));
   for (let i = 0; i < after.faces.length; i++) {
     const ring = sheetRing(after, i);
     for (let j = 0; j < rings.length; j++) {
@@ -64,19 +92,23 @@ export function foldRepeatCallout(
     }
   }
   if (targets.length === 0) {
-    const creases = [...after.creases, ...(after.crease_marks ?? [])].filter((crease) => crease.made_at > parentStep);
-    for (const crease of creases) {
-      const line = lineThrough(crease.from, crease.to);
-      if (!line) continue;
-      const ends = [alongLine(line, crease.from), alongLine(line, crease.to)].sort((a, b) => a - b);
-      for (let j = 0; j < rings.length; j++) {
-        const chord = chordOfConvex(rings[j]!, line);
-        if (!chord) continue;
-        const lo = Math.max(ends[0]!, chord[0]), hi = Math.min(ends[1]!, chord[1]);
-        if (hi - lo > 1e-8) add(pointOnLine(line, (lo + hi) / 2), j, hi - lo);
-      }
-    }
+    addSpans(rings, [...after.creases, ...(after.crease_marks ?? [])].filter((crease) => crease.made_at > parentStep), add);
   }
+  return { targets, words: repeatWords(t) };
+}
+
+/**
+ * A Repeat from flat paper that lands 3D (`implementation-plans/fold-3d-repeat.md`,
+ * §7): its callout on the flat picture it folds from, pointed at the creases
+ * it changed — made, raised or laid down (`changedCreases`). The state it
+ * lands has no flat picture to compare paper with, and the creases it made
+ * would miss a flap raised along a precrease, which makes none.
+ */
+export function foldRepeatCalloutOnCreases(
+  before: FoldScene, changed: readonly { a: Point; b: Point }[], axis: FoldModelLine, t: TFunction,
+): FoldRepeatCallout {
+  const { targets, add } = targetsOn(before, axis);
+  addSpans(before.faces.map((_, i) => sheetRing(before, i)), changed.map(({ a, b }) => ({ from: a, to: b })), add);
   return { targets, words: repeatWords(t) };
 }
 
