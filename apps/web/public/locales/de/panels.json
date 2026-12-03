@@ -2050,6 +2050,7 @@
         "nothingStays": "Jede Lage liegt auf der bewegten Seite der gespiegelten Linie, also bliebe nichts liegen.",
         "offPaper": "Ein Punkt oder eine Kante, von der aus die gespiegelte Linie bestimmt wird, liegt nicht auf dem Papier, wie es jetzt gefaltet ist.",
         "pickAgain": "Die Stelle, die die gespiegelte Faltung wählt, liegt in keiner Lage auf der bewegten Seite.",
+        "placedParent": "Die gespiegelte Operation braucht flaches Papier, und das Papier, das sie falten würde, steht aus der Fläche auf.",
         "pointsTooClose": "Die beiden Punkte der gespiegelten Linie liegen auf dem gefalteten Papier an derselben Stelle und ergeben keine Linie.",
         "wrongCrease": "Die gespiegelte Linie verläuft weder entlang einer gefalteten Kante zum Aufklappen noch entlang einer flachen Faltlinie zum Wiederfalten."
       },
@@ -2059,10 +2060,6 @@
       "nothing": "Jede Operation im Bereich ist ihr eigenes Spiegelbild an dieser Achse, daher ändert das Wiederholen nichts. Wähle eine andere Achse oder einen anderen Bereich.",
       "open": "Wiederholen…",
       "orderConflict": "Die ursprünglichen Lagenbeziehungen lassen sich auf der anderen Seite nicht erhalten.",
-      "placed": "Dieser Bereich führt durch einen Schritt, in dem das Papier aus der Fläche aufsteht. Wiederholen funktioniert mit flachem Papier: Wähle einen Bereich, dessen Schritte alle flach liegen.",
-      "placedNone": "Wiederholen funktioniert vorerst nur mit flachen Schritten, und hier liegt kein Bereich von seinem ersten Schritt bis zum angezeigten Schritt flach.",
-      "placedParent": "Gefaltet aus einem Schritt, in dem das Papier aus der Fläche aufsteht.",
-      "placedStep": "Hier steht das Papier aus der Fläche auf. Wiederholen funktioniert vorerst nur mit flachen Schritten.",
       "pleatBehind": "Von der anderen Seite gesehen tauschen Berg und Tal dieser Zickzackfalte die Plätze, was ein Zickzackfalten-Schritt nicht festhalten kann. Dreh das Modell um und mache die Zickzackfalte dort.",
       "preparing": "Wiederholte Faltungen werden vorbereitet…",
       "previewShown": "Die Arbeitsfläche zeigt die wiederholten Faltungen und die Falten, die sie hinzufügen.",

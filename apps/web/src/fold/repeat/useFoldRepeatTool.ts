@@ -32,7 +32,7 @@ import {
 import type { RepeatSide, RepeatSymmetry } from './repeatGeometry';
 import { flatSceneOf } from '../engine/foldEngineWire';
 import type { RepeatPrepared, RepeatRequest, RepeatSourceStep } from './repeatPreparation';
-import { repeatRange, repeatRangePlaced, sameRepeatLine } from './repeatRange';
+import { repeatRange, sameRepeatLine } from './repeatRange';
 import { axisState, axisStateView, createRepeatPreparedStore, type RepeatAxisState, type RepeatPreparedStore } from './repeatPrepared';
 import type { FoldRepeatPhase, FoldRepeatWindowVerbs, FoldRepeatWindowView } from './repeatToolWindow';
 import type { RepeatStop } from './repeatWords';
@@ -572,7 +572,7 @@ export function useFoldRepeatTool(
 
   const choosing = result?.status === 'choice' && choice !== null;
   let phase: FoldRepeatPhase;
-  if (!range) phase = { kind: 'unavailable', why: cursor < 1 ? 'sheet' : repeatRangePlaced(entries, cursor) ? 'placed' : 'waiting' };
+  if (!range) phase = { kind: 'unavailable', why: cursor < 1 ? 'sheet' : 'waiting' };
   else if (axes === undefined) phase = { kind: 'loading' };
   else if (axes === null) phase = { kind: 'failed', stop: UNAVAILABLE };
   else if (axes.length === 0) phase = { kind: 'failed', stop: NO_AXIS };
@@ -619,16 +619,7 @@ export function useFoldRepeatTool(
   return {
     view: {
       range: range
-        ? {
-            entries,
-            starts: range.starts,
-            first: range.first.id!,
-            ends: range.ends,
-            last: range.last.id!,
-            count: range.count,
-            placedStarts: range.placedStarts,
-            placedEnd: range.placedEnd,
-          }
+        ? { entries, starts: range.starts, first: range.first.id!, ends: range.ends, last: range.last.id!, count: range.count }
         : null,
       axes: axes === undefined ? null : (axes ?? []),
       // The axes are named as the folded pane shows them: the step on screen, in its view.

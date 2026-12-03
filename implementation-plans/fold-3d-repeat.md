@@ -407,9 +407,10 @@ as today.
   - `placedNone`;
   - `placedStep`;
   - `placedParent`.
-- **Added**, one key: a `mirrorReason` for `placed_parent`. "The mirrored
-  operation needs flat paper, and the paper it would fold stands up out of
-  flat."
+- **Added**, one key: Repeat's reason for `placed_parent`, said by its code
+  whether or not the stop carries the engine's refusal (`repeatFailure`).
+  "The mirrored operation needs flat paper, and the paper it would fold
+  stands up out of flat."
 - Without it, Repeat shows the tool's headline "Needs flat paper.", with
   advice that does not fit.
 
@@ -782,8 +783,8 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - [x] Own-mirror steps left out; `repeat_nothing`
   - Compared to within the tolerance, a seed by its count of flaps: the mirror picks its own point inside each.
 - [x] Execution: `repeat_placed` gone; the composed re-base reported
-- [ ] Rail, Fold menu, range and window gates lifted; `context.placed` and `foldPathPlaced` deleted once unused
-- [ ] Words: four keys removed, the `placed_parent` reason added, 8 locales, `i18n:check`
+- [x] Rail, Fold menu, range and window gates lifted; `context.placed` and `foldPathPlaced` deleted once unused
+- [x] Words: four keys removed, the `placed_parent` reason added, 8 locales, `i18n:check`
 - [x] T1–T14 and X1–X6 (`fold/repeat/repeat3d.wasm.test.ts`)
   - The deep-stack synthetic (opt-in, `REPEAT_3D_TIMING=1`): a grid folded in half, its end raised, 128 faces ready in 77 ms and 256 faces in 126 ms.
 - [x] Harness: flat rows identical, ready 3D recipes replay; replay check unchanged

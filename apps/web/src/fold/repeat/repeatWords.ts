@@ -100,7 +100,8 @@ function refusalKindOf(op: FoldOpKind | undefined): Pick<FoldRefusalContext, 'ki
  * which a repeat has no control for, so Repeat says their reason in a
  * headline (the window's title) or, for the refusals of a plain fold's own
  * picks and line, in a sentence of its own about the mirrored fold
- * (`mirrorReason`).
+ * (`mirrorReason`). A mirror that needs flat paper has a sentence of its own
+ * too, said by its code (`repeatFailure`).
  */
 const REASON_ONLY: ReadonlySet<FoldRefusalCode> = new Set<FoldRefusalCode>([
   'near_miss',
@@ -249,11 +250,6 @@ export function repeatFailure(t: TFunction, stop: RepeatStop, remedies: RepeatRe
         'panels:fold.repeat.unsupported',
         'This range includes a Collapse or another Repeat that cannot yet be mirrored. Choose a range of fold operations.',
       );
-    case 'repeat_placed':
-      return t(
-        'panels:fold.repeat.placed',
-        'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.',
-      );
     case 'repeat_limit':
     case 'repeat_order_limit':
       return t('panels:fold.repeat.limit', 'This repeat exceeds the search limit. Try a shorter range.');
@@ -277,6 +273,19 @@ export function repeatFailure(t: TFunction, stop: RepeatStop, remedies: RepeatRe
         t(
           'panels:fold.repeat.materialConflict',
           'Repeating would change additional paper or creases. The two sides cannot be folded independently in this range.',
+        ),
+        remedies,
+      );
+    case 'placed_parent':
+      // A mirror that needs flat paper where the paper it would fold stands up out of flat: a compound fold, an
+      // Unfold or Refold, or a chosen-layers precrease (`implementation-plans/fold-3d-repeat.md`, R12). Said by
+      // its code, since it is refused before folding with the engine's refusal or without it. The tool's words,
+      // "Needs flat paper" and to lay the model flat, say nothing of the mirror and offer no remedy a repeat has.
+      return withAdvice(
+        t,
+        t(
+          'panels:fold.repeat.mirror.placedParent',
+          'The mirrored operation needs flat paper, and the paper it would fold stands up out of flat.',
         ),
         remedies,
       );
