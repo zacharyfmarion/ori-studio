@@ -310,18 +310,32 @@ Distances use a nested `Math.hypot`.
 | `turn`, `rotate` | view-relative cf | read through the whole model's frame, never one face's: the range's mirror carried by the re-bases where paper confirms it, else the one frame every face reads. Only when that keeps the view axis; otherwise `repeat_view_axis`, in today's words (`repeatWords.ts:213-217`) (R13) |
 | compound op, Unfold/Refold, chosen-layers precrease onto a 3D parent | — | refused before folding: the engine's `placed_parent`, with Repeat's new reason (R12) |
 
-**A step that is its own mirror (R10).** Example: the box's wall across the
-diagonal through it.
+**A step that is its own mirror (R10).** Examples: the box's wall across the
+diagonal through it (T3), and T1's raise across y = ½, an axis that crosses
+its line at a right angle (T3b).
 
-- **What happens today.** The mirrored op equals its source op, and the
-  engine refuses it as `invalid_turn`, a zero turn (R: run on his box). Today
-  `repeat_nothing` is only caught after folding
-  (`repeatPreparation.ts:289-290`).
-- **The new rule.** A mirrored fold along a crease that equals its source op
-  and is answered `invalid_turn` changes nothing.
+- **What happened before.** The mirrored op equals its source op. Along a
+  crease the engine refuses it as `invalid_turn`, a zero turn (R: run on his
+  box), and Wave 2 left out a fold along a crease answered so. Along a free
+  line the angle is a turn, so the engine folds it again: T1's raise across
+  y = ½ was offered, and its preview folded the wing on to 180°.
+- **The rule (fixes after Wave 2).** A step whose mirrored op is the op
+  itself is left out, read from the geometry before folding, whatever the
+  engine would answer for folding it again (`repeatPreparation.ts`,
+  `ownMirror`):
+  - the same line: the source's line on the sheet is its own mirror — a free
+    line's two points, the crease it names, or the line an axiom gave on the
+    face it is read on;
+  - the same moving paper: the paper the source's analysis moves covers its
+    own mirror, to the area, as the symmetry test covers a face;
+  - the same letter, read alike (on faces in one plane that face one way, or
+    as the viewer sees it where neither op names a face), and the same angle,
+    `up`, landing and choices, to within Repeat's tolerance.
   - It is left out of the entries, and `returnTo` indices count the entries
-    kept.
-  - A range with nothing else in it is `repeat_nothing`.
+    kept. A range with nothing else in it is `repeat_nothing`.
+- **On ranges touching 3D.** All-flat ranges keep the zero-turn rule, so
+  flat rows stay identical; the harness's shadow count shows where the
+  geometric rule would answer a flat range otherwise (One reader, Later).
 - **Precreases stay as they are.** A precrease along the axis already lands
   as a no-op entry today, and that is unchanged.
 
@@ -413,6 +427,33 @@ as today.
   stands up out of flat."
 - Without it, Repeat shows the tool's headline "Needs flat paper.", with
   advice that does not fit.
+- **Added after Wave 2** (My call), three keys: Repeat's own sentence for
+  three 3D refusals whose tool headline speaks of a pick or of what the tool
+  marks on screen, which Repeat's window neither asks for nor marks
+  (`mirrorReason`):
+  - `not_in_plane` ("Pick again"): "A point the mirrored fold is located
+    from is not on the paper being folded." The diagonals across T1's raised
+    wing, and precreases across standing walls, meet it;
+  - `fold_paper_held` ("This part is still joined", along "the marked
+    crease"): "Paper the mirrored fold would move is still joined to paper
+    that stays, along a crease off the mirrored line.";
+  - `crease_not_hinge` ("Not this flap’s crease"): "The crease the mirrored
+    fold turns about does not join the paper it would move to paper that
+    stays."
+- **Checked and kept** (the other codes a mirror can meet on 3D):
+  - Repeat's sentences already: `nothing_stays`, `free_line_too_short`,
+    `segment_not_on_a_face`, `point_off_paper`, `segment_too_short` and
+    `crease_not_found`, `no_root`, `no_side`, `mover_stays`, the picks'
+    (`witness_not_in_face`, `seed_not_on_moving_side`, `no_moving_side`,
+    `empty_seed`), `closure_adds_flaps`, `budget_exceeded`; `placed_parent`
+    by its code;
+  - the tool's headline, a reason as it stands: `invalid_turn` ("Nothing to
+    fold", the mirrored wall already standing), `folds_past_flat`,
+    `fold_sweeps_through_paper`, `standing_paper_pierces` and
+    `edge_on_contact` ("Paper is in the way"), the tuck's two ("A tuck folds
+    flat"), paper through paper, creases that cannot meet, too close to
+    flat, `needs_up` after R8's retry, `up_not_in_face`, the engine's
+    defects, and a partial precrease's extent refusals.
 
 ### 6. The 3D pane (R14)
 
@@ -500,7 +541,7 @@ Status is the owner's words, "my call" (pending his answer), or "open" (asked).
 | R7 | A flat op mirrored onto a 3D parent | My call | It gains `on` and the letter on that face's front |
 | R8 | `up` when the source has none | My call | Keep the source's. On `needs_up`, retry once with the side the parent's default view sees (D5's rule, with the card's camera) |
 | R9 | A fold along a crease on the axis | My call | The end angle moves on by the source's turn |
-| R10 | A step that is its own mirror (zero turn) | My call | Left out. A range with nothing else in it is `repeat_nothing`, in today's words |
+| R10 | A step that is its own mirror (the same line, moving paper, letter and angle) | My call | Left out, read from the geometry before folding, whatever the engine would answer; all-flat ranges keep the zero-turn rule. Why: T1's raise along a free line is its own mirror across y = ½, and folded again it turns the wing on to 180°, where a fold along a crease is refused as a zero turn. A range with nothing else in it is `repeat_nothing`, in today's words |
 | R11 | Re-bases (D5) | My call | Undone per step from the engine's reports. A Repeat's answer reports them composed, for the camera |
 | R12 | Ops still refused onto a 3D parent | My call | Compound folds, Unfold/Refold and chosen-layers precreases are refused before folding, in Repeat's words. They come later, with those tools on 3D |
 | R13 | Turn over and Rotate in a range touching 3D | My call | Only when the mirror keeps the view axis; otherwise `repeat_view_axis` |
@@ -529,6 +570,7 @@ Notation:
 | T1 | Raise the other wing (R) | `raise(¾, (0.9,½), 90)`; x = ½ | Ready, one entry: line x = ¼, `moving (0.1,½)`, `on` mirrored, letter kept, `matched [0]`. Its fs1 equals the same op folded by hand, and the end is symmetric, `same`. The wing at 80°, as a mountain, or at 180° → `repeat_material` |
 | T2 | Box walls: one wall, three Repeats (R) | Blintz (one valley, three Repeats), then `wall((¾,¾),(0.9,0.9))`. Repeat the wall across x + y = 1, then with the default range across x = ½ and across y = ½ | Each is ready. Four walls standing, symmetric across both center lines and both diagonals |
 | T3 | Its own mirror | T2's first wall; y = x | Offered disabled as `repeat_nothing`, before folding; no `invalid_turn` |
+| T3b | Its own mirror along a free line | T1's raise; y = ½. Then T1's raise and a corner after it, line (0,0.2)–(0.2,0), `on = moving = (0.05,0.05)`; y = ½ | The raise alone: offered disabled as `repeat_nothing`, before folding. With the corner: ready with one entry, the corner's mirror (`on` at (0.05,0.95)), the raise left out, `matched [0, 0]`; it lands, and the end is symmetric, `same` |
 | T4 | A fold on a standing wall, onto the opposite wall (3D start, R) | T2's two walls on x + y = 1; the first wall's tip folded flat on it, line (0.85,1)–(1,0.85), `on = moving = (0.97,0.97)`; x + y = 1 | Ready; the opposite tip folds on its wall; symmetric. The tip folded the other way → `repeat_order` |
 | T5 | Through 3D and back flat (R) | `raise(¾,(0.9,½),90)`, then the crease at (¾,½) to 180; x = ½ | Ready, two entries; the end fs1 equals two direct valleys at x = ¾ and x = ¼ |
 | T6 | Back flat through a re-base (R) | `raise(¾,(0.9,½),90)`, then the rest folded up flat against it (crease (¾,½), 180, `on = moving = (0.3,½)`, `up: front`); x = ½ | Ready; `up` kept. Step 2 passes only with re-bases undone plus the held gauge. With `front`, the end fs1 equals the cupboard folded directly; `back` passes in the other frame. The Repeat's answer carries the composed re-base |

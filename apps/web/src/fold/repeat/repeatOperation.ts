@@ -474,7 +474,7 @@ function readingFace(
 }
 
 /** The first crease of `creases` (not the border) holding sheet point `at`, or null. */
-function creaseHolding(creases: readonly RepeatCrease[], at: SheetPoint): RepeatCrease | null {
+export function creaseHolding(creases: readonly RepeatCrease[], at: SheetPoint): RepeatCrease | null {
   const p = toPoint(at);
   return creases.find((crease) => !crease.border && segmentHolds(crease, p)) ?? null;
 }

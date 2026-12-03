@@ -228,6 +228,39 @@ describe('Repeat on 3D folded figures (fold-3d-repeat Cases)', () => {
     for (const axis of [X_HALF, Y_HALF, ANTI, DIAG]) expect(offered(e, parent, axis)).toBe('same');
   });
 
+  it('T3b: T1\'s raise is its own mirror across y = ½, left out before folding; after it, a corner repeats alone', async () => {
+    // The axis crosses the raise's free line at a right angle: the line, the wing it moves, the letter on the wing
+    // and the angle are all their own mirror. Folded again, a free line turns its paper on by its angle — the wing
+    // to 180° — so no engine answer stands for "changes nothing": the preparation never folds it.
+    const e = await engine();
+    const run = fold(e, sheet(e), [raise(0.75, [0.9, 0.5], 90)]);
+    expect(offered(e, run.end, Y_HALF)).toBe('same');
+    let folds = 0;
+    const counting: Engine = {
+      ...e,
+      step: (state, op, choices) => {
+        folds++;
+        return e.step(state, op, choices);
+      },
+    };
+    expect(prepareRepeat(counting, repeatOf(run, Y_HALF))).toEqual({ status: 'blocked', step: 1, code: 'repeat_nothing' });
+    expect(folds).toBe(0);
+    // With a corner folded after it, the corner is the one step that repeats; the raise is left out.
+    const corner = fold(e, run.end, [valley([0, 0.2], [0.2, 0], [0.05, 0.05], { on: [0.05, 0.05] })], 'c');
+    const both: Run = { steps: [...run.steps, ...corner.steps], end: corner.end };
+    const prepared = prepareRepeat(e, repeatOf(both, Y_HALF));
+    const op = ready(prepared);
+    expect(prepared).toMatchObject({ matched: [0, 0] });
+    expect(op.steps.map(({ sourceStep }) => sourceStep)).toEqual(['c0']);
+    const entry = plain(op.steps[0]!.op);
+    expect(entry.line).toMatchObject({ via: 'free' });
+    expect(entry.on![0]).toBeCloseTo(0.05, 12);
+    expect(entry.on![1]).toBeCloseTo(0.95, 12);
+    const end = lands(e, both.end, op).state;
+    byHand(e, both.end, op);
+    expect(offered(e, end, Y_HALF)).toBe('same');
+  });
+
   it('T4: folds the opposite wall\'s tip on its wall; the tip folded the other way is out of order', async () => {
     const e = await engine();
     const blintz = fold(e, sheet(e), BLINTZ, 'b');

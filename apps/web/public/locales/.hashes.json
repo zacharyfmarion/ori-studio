@@ -7059,7 +7059,10 @@
     "panels:diagram.pose.heldFaceResetHint": "6a21f8236dda",
     "toasts:diagram.layerOrder.holdRefused": "2aca2506a8c5",
     "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
-    "panels:fold.repeat.mirror.placedParent": "28739c41ce53"
+    "panels:fold.repeat.mirror.placedParent": "28739c41ce53",
+    "panels:fold.repeat.mirror.notHinge": "ddd80a59e372",
+    "panels:fold.repeat.mirror.notInPlane": "78e99af60de5",
+    "panels:fold.repeat.mirror.paperHeld": "e8d52d9a7d38"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14121,7 +14124,10 @@
     "panels:diagram.pose.heldFaceResetHint": "6a21f8236dda",
     "toasts:diagram.layerOrder.holdRefused": "2aca2506a8c5",
     "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
-    "panels:fold.repeat.mirror.placedParent": "28739c41ce53"
+    "panels:fold.repeat.mirror.placedParent": "28739c41ce53",
+    "panels:fold.repeat.mirror.notHinge": "ddd80a59e372",
+    "panels:fold.repeat.mirror.notInPlane": "78e99af60de5",
+    "panels:fold.repeat.mirror.paperHeld": "e8d52d9a7d38"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21185,7 +21191,10 @@
     "panels:diagram.pose.heldFaceResetHint": "6a21f8236dda",
     "toasts:diagram.layerOrder.holdRefused": "2aca2506a8c5",
     "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
-    "panels:fold.repeat.mirror.placedParent": "28739c41ce53"
+    "panels:fold.repeat.mirror.placedParent": "28739c41ce53",
+    "panels:fold.repeat.mirror.notHinge": "ddd80a59e372",
+    "panels:fold.repeat.mirror.notInPlane": "78e99af60de5",
+    "panels:fold.repeat.mirror.paperHeld": "e8d52d9a7d38"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27814,7 +27823,10 @@
     "panels:diagram.pose.heldFaceResetHint": "6a21f8236dda",
     "toasts:diagram.layerOrder.holdRefused": "2aca2506a8c5",
     "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
-    "panels:fold.repeat.mirror.placedParent": "28739c41ce53"
+    "panels:fold.repeat.mirror.placedParent": "28739c41ce53",
+    "panels:fold.repeat.mirror.notHinge": "ddd80a59e372",
+    "panels:fold.repeat.mirror.notInPlane": "78e99af60de5",
+    "panels:fold.repeat.mirror.paperHeld": "e8d52d9a7d38"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -34443,7 +34455,10 @@
     "panels:diagram.pose.heldFaceResetHint": "6a21f8236dda",
     "toasts:diagram.layerOrder.holdRefused": "2aca2506a8c5",
     "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
-    "panels:fold.repeat.mirror.placedParent": "28739c41ce53"
+    "panels:fold.repeat.mirror.placedParent": "28739c41ce53",
+    "panels:fold.repeat.mirror.notHinge": "ddd80a59e372",
+    "panels:fold.repeat.mirror.notInPlane": "78e99af60de5",
+    "panels:fold.repeat.mirror.paperHeld": "e8d52d9a7d38"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -41505,7 +41520,10 @@
     "panels:diagram.pose.heldFaceResetHint": "6a21f8236dda",
     "toasts:diagram.layerOrder.holdRefused": "2aca2506a8c5",
     "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
-    "panels:fold.repeat.mirror.placedParent": "28739c41ce53"
+    "panels:fold.repeat.mirror.placedParent": "28739c41ce53",
+    "panels:fold.repeat.mirror.notHinge": "ddd80a59e372",
+    "panels:fold.repeat.mirror.notInPlane": "78e99af60de5",
+    "panels:fold.repeat.mirror.paperHeld": "e8d52d9a7d38"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -48567,7 +48585,10 @@
     "panels:diagram.pose.heldFaceResetHint": "6a21f8236dda",
     "toasts:diagram.layerOrder.holdRefused": "2aca2506a8c5",
     "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
-    "panels:fold.repeat.mirror.placedParent": "28739c41ce53"
+    "panels:fold.repeat.mirror.placedParent": "28739c41ce53",
+    "panels:fold.repeat.mirror.notHinge": "ddd80a59e372",
+    "panels:fold.repeat.mirror.notInPlane": "78e99af60de5",
+    "panels:fold.repeat.mirror.paperHeld": "e8d52d9a7d38"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -55196,6 +55217,9 @@
     "panels:diagram.pose.heldFaceResetHint": "6a21f8236dda",
     "toasts:diagram.layerOrder.holdRefused": "2aca2506a8c5",
     "tools:fold.window.precreaseLayersFlatOnly": "23d6efcd90c0",
-    "panels:fold.repeat.mirror.placedParent": "28739c41ce53"
+    "panels:fold.repeat.mirror.placedParent": "28739c41ce53",
+    "panels:fold.repeat.mirror.notHinge": "ddd80a59e372",
+    "panels:fold.repeat.mirror.notInPlane": "78e99af60de5",
+    "panels:fold.repeat.mirror.paperHeld": "e8d52d9a7d38"
   }
 }
