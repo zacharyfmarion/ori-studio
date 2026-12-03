@@ -26,10 +26,13 @@
  *   admits (`spatialVisibility` on its planes, as `prepareSpatialMaterial`
  *   calls it), the GPU's draw and ink plans on its mesh (`spatialDrawLayout`,
  *   `prepareSpatialDrawPlan`, `prepareSpatialInkPlan`, as
- *   `FoldedMeshSource.create` builds them), and the skins mesh
+ *   `FoldedMeshSource.create` builds them) and the mask copy it makes of
+ *   them (`spatialMaskCopy`: its masks, its indices, and the masks of more
+ *   than one run its cap leaves to draw run by run), and the skins mesh
  *   (`folded3dMesh`), the fastest of three each; and counts the draw calls
- *   one frame of those plans issues, at the eye on each side of the first
- *   plane (`renderSpatialMesh` against a recording mesh renderer).
+ *   one frame of those plans issues from a mesh with that copy, at the eye on
+ *   each side of the first plane (`renderSpatialMesh` against a recording
+ *   mesh renderer).
  * - With SPATIAL_BUDGETS_TIMING set, also times the vector scene
  *   (`spatialPaperScene`, which cards, the Diagram, export and the no-GPU
  *   path draw) at one camera, and the spatial spread solve (D17, the wasm
@@ -61,6 +64,7 @@ import { prepareSpatialDrawPlan, spatialDrawSchedule } from './spatialDrawPlan';
 import { spatialDrawWork } from './spatialDrawWork';
 import { recordSpatialFrame } from './spatialFrameCalls.testSupport';
 import { prepareSpatialInkPlan } from './spatialInkPlan';
+import { spatialMaskCopy, type SpatialMaskCopy } from './spatialMaskCopy';
 
 const RECORDS = process.env.SPATIAL_BUDGETS_RECORDS;
 const NATIVE = process.env.SPATIAL_BUDGETS_NATIVE;
@@ -157,14 +161,15 @@ function observed(model: OristudioCpFolded3dRenderModel, material: SpatialMateri
 }
 
 /** The draw calls one frame of the GPU plans issues (`MeshRenderer.render`
- * calls), at `camera`. */
+ * calls) from a mesh with the mask copy whose runs are `maskRuns`, at `camera`. */
 function frameCalls(
   plan: ReturnType<typeof prepareSpatialDrawPlan>,
   ink: ReturnType<typeof prepareSpatialInkPlan>,
   order: NonNullable<Folded3dMesh['spatial']>,
-  camera: CameraUniforms
+  camera: CameraUniforms,
+  maskRuns: SpatialMaskCopy['runs']
 ): number {
-  return recordSpatialFrame(plan, ink, order, camera).calls;
+  return recordSpatialFrame(plan, ink, order, camera, maskRuns).calls;
 }
 
 /** Two cameras on either side of the first plane, for `frameCalls`. */
@@ -240,7 +245,8 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
       [
         'campaign', 'label', 'faces', 'pairs', 'pair_visits', 'mask_work', 'relations', 'draws',
         'face_relations', 'face_draws', 'skin_vertices', 'verdict', 'material_ms', 'mask_ms', 'mesh_ms',
-        'draw_plan_ms', 'ink_plan_ms', 'frame_calls', 'scene_ms', 'spread_ms', 'spread', 'skins', 'skins_ms',
+        'draw_plan_ms', 'ink_plan_ms', 'mask_copy_ms', 'mask_copy (masks/indices/past cap)', 'frame_calls',
+        'scene_ms', 'spread_ms', 'spread', 'skins', 'skins_ms',
       ].join('\t'),
     ];
     let checked = 0;
@@ -252,8 +258,10 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
         maskMs = NaN,
         drawMs = NaN,
         inkMs = NaN,
+        copyMs = NaN,
         sceneMs = NaN,
         spreadMs = NaN,
+        copied = '-',
         calls = '-',
         spread = '-';
       if (material.value.material) {
@@ -300,9 +308,15 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
           prepareSpatialInkPlan(laid.order, plan, mesh.topology.edgeIndices, schedule)
         );
         inkMs = ink.ms;
+        // The mask copy `FoldedMeshSource.create` makes of the plans, and the
+        // masks its cap leaves to draw run by run (an uncapped copy's less its).
+        const copy = fastest(() => spatialMaskCopy(laid.faceIndices, plan, ink.value));
+        copyMs = copy.ms;
+        const pastCap = spatialMaskCopy(laid.faceIndices, plan, ink.value, Infinity).runs.size - copy.value.runs.size;
+        copied = `${copy.value.runs.size}/${copy.value.indices.length}/${pastCap}`;
         const radius = modelRadius(render);
         const cameras = sideCameras(mesh, radius);
-        calls = cameras.map((camera) => frameCalls(plan, ink.value, laid.order, camera)).join('/');
+        calls = cameras.map((camera) => frameCalls(plan, ink.value, laid.order, camera, copy.value.runs)).join('/');
         if (TIMING) {
           sceneMs = fastest(() => spatialPaperScene(mesh, cameras[0]!, DEFAULT_PAPER_STYLE)).ms;
           const solve = await spreadSolver();
@@ -339,6 +353,8 @@ describe.skipIf(!RECORDS)('the 3D paper core on the Fold campaigns’ scenes', (
           ms(meshMs),
           ms(drawMs),
           ms(inkMs),
+          ms(copyMs),
+          copied,
           calls,
           ms(sceneMs),
           ms(spreadMs),

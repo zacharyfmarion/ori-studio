@@ -103,7 +103,8 @@ export function useFoldLineSection(
     [key, heldValue, answer]
   );
   const asked = seedForTool(tool, tools.seed);
-  const material = reverseMaterialPoint(tools) ?? (index ? pleatMaterialPoint(tools, index) : null);
+  // Read once per pick: a pleat's point is found afresh each time, and the seed (and the folded pane's picture) is memoised on it.
+  const material = useMemo(() => reverseMaterialPoint(tools) ?? (index ? pleatMaterialPoint(tools, index) : null), [tools, index]);
   const drawn = useMemo(() => reverseDrawnSegment({ tool, lineMode, picks, override }), [tool, lineMode, picks, override]);
   const seed = useMemo<FoldResolvedSeed | null>(() => {
     if (tools.seed.scope === 'top' && material && index && probe) {

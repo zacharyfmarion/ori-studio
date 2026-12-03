@@ -1528,9 +1528,7 @@
         "noPattern": "Aucune étape n’est liée à un patron de plis",
         "stepNoPattern": "L’étape {{number}} n’a pas de patron de plis",
         "stepNoPicture": "L’étape {{number}} n’a pas encore d’image"
-      },
-      "zoomSplitStep": "L’étape {{step}} est sur la page qui suit la zone qu’elle agrandit, à l’étape {{area}}. « Commencer une nouvelle page ici » sur l’étape {{area}} les garde ensemble.",
-      "zoomSplitSteps": "Les étapes {{steps}} sont chacune sur la page qui suit la zone qu’elles agrandissent. « Commencer une nouvelle page ici » sur les étapes {{areas}} les garde ensemble."
+      }
     },
     "picker": {
       "cancel": "Annuler",

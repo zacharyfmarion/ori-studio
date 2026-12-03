@@ -16,12 +16,10 @@ import { PT_PER_MM } from '../../lib/paper/paperSvg';
 import {
   isKnownAnnotation,
   type DiagramAsset,
-  type DiagramPageLayout,
   type DiagramStep,
   type DiagramStyle,
 } from '../document/diagramDocument';
-import type { DiagramPagesLayout, LayoutPage, LayoutZoomArrow } from './diagramPageLayout';
-import { asksForPage } from './pagePlan';
+import type { LayoutPage, LayoutZoomArrow } from './diagramPageLayout';
 import { partBox } from './pagePlacement';
 import { cellPicture, type CellPicture, type PictureText } from './pagePictures';
 
@@ -102,41 +100,4 @@ export function liftedZoomArrows(
     }
     return pictures.get(index)!;
   });
-}
-
-/** An enlarged step on the page after the area it enlarges: its number, and the number of the step the area is on. */
-export interface ZoomSplit {
-  step: number;
-  area: number;
-}
-
-/**
- * The enlarged steps whose arrow prints on another page than their area
- * (Z3, "No keep-together rule"), where Start a New Page Here on the area's
- * step would bring the two together: the arrow then stands at the enlarged
- * step's leading edge, and the Pages view and the export say so. `steps`
- * are the steps laid out, for which start a new page because they ask to —
- * their own Start a New Page Here, or in the flow a page's own count
- * (`asksForPage`) — under the page setup's `pageLayout`. Left out: an
- * enlarged step that starts its page so — the break asked for — and one
- * whose area's step starts its page already, where no break brings them
- * together.
- */
-export function zoomSplits(
-  layout: DiagramPagesLayout,
-  steps: readonly (Pick<DiagramStep, 'breakBefore' | 'pageSteps'> & { id: string })[],
-  pageLayout: DiagramPageLayout
-): ZoomSplit[] {
-  const breaks = new Set(steps.filter((step) => asksForPage(step, pageLayout)).map((step) => step.id));
-  const numbers = new Map(layout.pages.flatMap((page) => page.cells.map((cell) => [cell.stepId, cell.number] as const)));
-  /** The step each page starts with. */
-  const firsts = new Set(layout.pages.map((page) => page.cells[0]?.stepId));
-  return layout.pages.flatMap((page) =>
-    page.zoomArrows.flatMap((arrow) => {
-      if (page.cells.some((cell) => cell.stepId === arrow.areaStepId)) return [];
-      if (breaks.has(arrow.beforeStepId) || firsts.has(arrow.areaStepId)) return [];
-      const [step, area] = [numbers.get(arrow.beforeStepId), numbers.get(arrow.areaStepId)];
-      return step !== undefined && area !== undefined ? [{ step, area }] : [];
-    })
-  );
 }

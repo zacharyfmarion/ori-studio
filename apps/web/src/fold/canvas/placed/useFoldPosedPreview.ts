@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useRenderLoopGuard } from '../../../hooks/useRenderLoopGuard';
 import type { FoldOp, FoldPlainOp } from '../../document/foldSequenceDocument';
 import type { FoldSpatialFoldReport } from '../../engine/foldEngineSpatialWire';
 import { isPlacedFoldScene, isPlacedFoldState, type FoldPlacedScene } from '../../engine/foldEngineWire';
@@ -87,8 +88,9 @@ export function useFoldPosedPreview(input: {
     [landed?.state, landed?.op, landed?.report, line, scene]
   );
   // The last posed answer, for its line: what stays on screen while the next is asked, and what a drag re-poses.
+  const guard = useRenderLoopGuard('useFoldPosedPreview');
   const [last, setLast] = useState<PosedAnswer | null>(fresh);
-  if (fresh && fresh !== last) setLast(fresh);
+  if (fresh && fresh !== last) setLast(guard(fresh));
   const held = last && last.line === line && (pending.status === 'working' || drag !== null) ? last : null;
   const answer = fresh ?? held;
   // The angle the answer on screen is posed at: the row's under a drag, and once

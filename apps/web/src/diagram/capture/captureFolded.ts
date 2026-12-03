@@ -352,15 +352,19 @@ export function fixedPicture(svg: string, env?: SanitizeEnv): DiagramFixedPictur
  *
  * The fold is an Edit figure's, or a Fold state's spatial payload — Edit's
  * render model with Fold's order as its stacks — which passed Edit's gate
- * (`foldStep3dPicture.ts`): one path for both.
+ * (`foldStep3dPicture.ts`): one path for both. `signal` stops it, rejecting
+ * with an `AbortError`: before a picture at rest is built, which then runs to
+ * its end, and while a spread is solved or drawn (`settledFolded3dFigureScene`).
  */
 export async function capture3dPicture(
   fold: { snapshot: Folded3dSceneFold; render: OristudioCpFold3dStepResult['render'] },
   camera: FoldedFigureCamera,
   style: DiagramStyle,
   aux: OristudioCpFolded3dAuxLines | null,
-  spread?: SpatialSpread
+  spread?: SpatialSpread,
+  signal?: AbortSignal
 ): Promise<CapturedPicture> {
+  if (signal?.aborted) throw new DOMException('Capture cancelled', 'AbortError');
   const drawn = diagramPaperStyle(style);
   const scene = await settledFolded3dFigureScene(
     {
@@ -371,7 +375,8 @@ export async function capture3dPicture(
       frameRadius: folded3dFrameRadius(fold.render),
     },
     fold.render,
-    { style: drawn, space: 'document', markHidden: true, aux }
+    { style: drawn, space: 'document', markHidden: true, aux },
+    signal
   );
   if (!scene) throw new Error('The folded figure produced nothing to draw');
   // A raster fallback is a transient scene, never raw SVG stored in a file.

@@ -33,14 +33,16 @@
  * Pure: no React, no store, no engine.
  */
 import { LineHitIndex, type IndexedSegment } from '../../cp-workspace/picking/lineHitIndex';
+import { INSIDE_CONVEX_BOUNDED, insideConvexBounds } from '../../cp-workspace/picking/polygonContains';
 import { StackHitIndex, type StackHitCell } from '../../cp-workspace/picking/stackHitIndex';
 import type { Point } from '../../lib/geometry';
 import type { FoldPaperSide, FoldRef, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldIsometry, FoldLandmarks, FoldPointSource, FoldScene, FoldSegmentLandmark } from '../engine/foldEngineWire';
 import type { FoldPlaneFrame } from '../engine/foldEngineSpatialWire';
-import { applyIsometry, insideConvex, invertIsometry, toPair, toPoint } from './foldCanvasGeometry';
+import { applyIsometry, boundsOf, insideConvex, invertIsometry, toPair, toPoint } from './foldCanvasGeometry';
 import type { FoldStepSnap } from '../tools/foldToolRegistry';
 import type { FoldPaneSpreadMap } from './foldPaneSpreadMap';
+import { sheetGrid, type SheetBox } from './sheetGrid';
 
 /** Which pane a pick was made on. */
 export type FoldPaneId = 'folded' | 'crease-pattern';
@@ -328,22 +330,75 @@ export function sheetToScene(scene: FoldScene, sheet: SheetPoint, epsilon = 1e-7
   return transform ? applyIsometry(transform, toPoint(sheet)) : null;
 }
 
-/** The first face whose paper holds a sheet point, with a transform to place it by; null off the sheet. */
-const sheetOutlines = new WeakMap<FoldScene, (Point[] | null)[]>();
+/**
+ * A scene's faces as {@link sheetFaceAt} reads them at one epsilon: each
+ * face's sheet outline; a grid of the boxes outside which its test is false
+ * (`insideConvexBounds`), for the faces that can be the answer; and those no
+ * box bounds (a face with no corners, a sliver), which every point tests.
+ */
+interface SheetFaces {
+  outlines: readonly (Point[] | null)[];
+  near: (sheet: SheetPoint) => readonly number[];
+  everywhere: readonly number[];
+}
+
+/** How far past the sheet a face's box may reach before it is tested everywhere instead, as a share of the sheet. */
+const SHEET_REACH = 0.25;
+
+const sheetFaces = new WeakMap<FoldScene, Map<number, SheetFaces>>();
+
+function sheetFacesOf(scene: FoldScene, epsilon: number): SheetFaces {
+  let byEpsilon = sheetFaces.get(scene);
+  if (!byEpsilon) sheetFaces.set(scene, (byEpsilon = new Map()));
+  const known = byEpsilon.get(epsilon);
+  if (known) return known;
+  const outlines = scene.faces.map(({ points }) => {
+    const outline = points.map((vertex) => scene.sheet_points[vertex]);
+    return outline.some((corner) => corner === undefined) ? null : (outline as Point[]);
+  });
+  // Only a face with an outline and a transform is ever the answer.
+  const answers = outlines.map((outline, face) => (outline && scene.face_transforms[face] ? outline : null));
+  const sheet = boundsOf(answers.flatMap((outline) => outline ?? []));
+  const reach = sheet ? SHEET_REACH * Math.max(sheet.maxX - sheet.minX, sheet.maxY - sheet.minY, epsilon) : 0;
+  const boxes: (SheetBox | null)[] = [];
+  const everywhere: number[] = [];
+  answers.forEach((outline, face) => {
+    const box = outline ? insideConvexBounds(outline, epsilon) : null;
+    // A box far past the sheet (a near-sliver's) would stretch the grid over nothing: tested everywhere.
+    const fits =
+      box && sheet && box.minX >= sheet.minX - reach && box.minY >= sheet.minY - reach && box.maxX <= sheet.maxX + reach && box.maxY <= sheet.maxY + reach;
+    boxes.push(fits ? [box.minX, box.minY, box.maxX, box.maxY] : null);
+    if (outline && !fits) everywhere.push(face);
+  });
+  const faces = { outlines, near: sheetGrid(boxes, 0), everywhere };
+  byEpsilon.set(epsilon, faces);
+  return faces;
+}
+
+/**
+ * The first face whose paper holds a sheet point, with a transform to place
+ * it by; null off the sheet. The first in face order, as a scan of every
+ * face finds it: the faces near the point, and those tested everywhere,
+ * are the only ones whose test can take it, and they are tested in order.
+ */
 export function sheetFaceAt(scene: FoldScene, sheet: SheetPoint, epsilon = 1e-7): number | null {
   const p = toPoint(sheet);
-  let outlines = sheetOutlines.get(scene);
-  if (!outlines) {
-    outlines = scene.faces.map(({ points }) => {
-      const outline = points.map(vertex => scene.sheet_points[vertex]);
-      return outline.some(corner => corner === undefined) ? null : outline as Point[];
-    });
-    sheetOutlines.set(scene, outlines);
+  const { outlines, near, everywhere } = sheetFacesOf(scene, epsilon);
+  const holds = (face: number) => {
+    const outline = outlines[face];
+    return !!outline && insideConvex(outline, p, epsilon) && !!scene.face_transforms[face];
+  };
+  // A point past where the boxes speak (or not a number) is tested on every face, as it always was.
+  if (!(Math.abs(p.x) < INSIDE_CONVEX_BOUNDED && Math.abs(p.y) < INSIDE_CONVEX_BOUNDED)) {
+    for (let face = 0; face < outlines.length; face += 1) if (holds(face)) return face;
+    return null;
   }
-  for (const [face, outline] of outlines.entries()) {
-    if (!outline) continue;
-    if (!insideConvex(outline as Point[], p, epsilon)) continue;
-    if (scene.face_transforms[face]) return face;
+  const close = near(sheet);
+  let i = 0;
+  let j = 0;
+  while (i < close.length || j < everywhere.length) {
+    const face = j === everywhere.length || (i < close.length && close[i]! < everywhere[j]!) ? close[i++]! : everywhere[j++]!;
+    if (holds(face)) return face;
   }
   return null;
 }

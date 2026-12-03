@@ -1472,9 +1472,7 @@
         "noPattern": "No step is linked to a crease pattern",
         "stepNoPattern": "Step {{number}} has no crease pattern",
         "stepNoPicture": "Step {{number}} has no picture yet"
-      },
-      "zoomSplitStep": "Step {{step}} is on the page after the area it enlarges, on step {{area}}. Start a New Page Here on step {{area}} keeps them together.",
-      "zoomSplitSteps": "Steps {{steps}} are each on the page after the area they enlarge. Start a New Page Here on steps {{areas}} keeps them together."
+      }
     },
     "picker": {
       "cancel": "Cancel",
