@@ -740,8 +740,13 @@ Wave 1
 
 Wave 2
 - [ ] One draw per mask; the emulator holds the frame equal; counts test
-- [ ] Lean state in draw batches; emulator fixtures with tints, clips,
-  translucency, highlight and a cyclic plane
+- [x] Lean state in draw batches; emulator fixtures with tints, clips,
+  translucency, highlight and a cyclic plane. Tints, clips, synthetic cycles
+  and partial orders, with opaque, faded and aux pens and as a wireframe:
+  `apps/web/src/paper3d/spatialDrawState.test.ts`. Translucent faces and the
+  highlight (the spatial path forces face alpha to 1 and passes no highlight),
+  faded and aux ink, the solver refused while a batch is open:
+  `packages/origami-simulator/tests/drawBatchState.test.ts`
 - [ ] Simulator `dist` rebuilt on both sides before browser runs
 - [ ] Pixel diff at 12 cameras on the model and the 3D fixtures: 0 pixels; the
   control differs

@@ -1,7 +1,10 @@
 /**
  * WebGL2 as a state machine, for tests: the fixed-function state, bindings,
  * buffers, uniforms and textures `MeshRenderer` and its callers set, and every
- * draw and clear with the state it ran on.
+ * draw and clear with the state it ran on. Enough of the rest for a `GlCore`
+ * to be created over it and to make its programs and textures (a framebuffer
+ * is an id, always complete), so a test can hold the solver's calls to a draw
+ * batch's rules.
  *
  * WebGL2 does not exist in Node, and a recorder of calls cannot say whether two
  * call streams are the same frame. This can: it keeps the context's state the
@@ -178,6 +181,8 @@ export const GL_ENUMS = {
   BLEND: 0x0be2,
   SCISSOR_TEST: 0x0c11,
   FRAMEBUFFER: 0x8d40,
+  FRAMEBUFFER_COMPLETE: 0x8cd5,
+  COLOR_ATTACHMENT0: 0x8ce0,
   ARRAY_BUFFER: 0x8892,
   ELEMENT_ARRAY_BUFFER: 0x8893,
   STATIC_DRAW: 0x88e4,
@@ -341,6 +346,9 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
     attachShader: (target: GlProgram, shader: GlShader) => {
       target.shaders.push(shader);
     },
+    bindAttribLocation: (target: GlProgram, index: number, name: string) => {
+      target.attributes.set(name, index);
+    },
     linkProgram: () => undefined,
     getProgramParameter: () => true,
     getProgramInfoLog: () => '',
@@ -409,13 +417,18 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
     texParameteri: () => undefined,
     texImage2D: () => undefined,
     pixelStorei: () => undefined,
+    createFramebuffer: () => ({ id: nextId++ }),
+    deleteFramebuffer: () => undefined,
+    framebufferTexture2D: () => undefined,
+    checkFramebufferStatus: () => GL_ENUMS.FRAMEBUFFER_COMPLETE,
     getParameter: (name: number) => {
       if (name === GL_ENUMS.MAX_TEXTURE_SIZE) return 4096;
       if (name === GL_ENUMS.STENCIL_BITS) return 8;
       if (name === GL_ENUMS.DEPTH_BITS) return 24;
       return fail(`getParameter(${name})`);
     },
-    getExtension: () => null,
+    // The float render targets GlCore requires; no other extension.
+    getExtension: (name: string) => (name === 'EXT_color_buffer_float' ? {} : null),
     getError: () => 0,
     isContextLost: () => false,
 

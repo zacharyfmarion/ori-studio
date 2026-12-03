@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cameraUniforms, type RenderSettings } from '@treemaker/origami-simulator';
+import { cameraUniforms, EDGE_CODE, type RenderSettings } from '@treemaker/origami-simulator';
 import type { GlState } from '@treemaker/origami-simulator/testing';
 import { resolveSpatialFaceClips, resolveSpatialFaceTints, type SpatialFaceFills } from './spatialFaceFills';
 import { emulateSpatialFrame, scatteredLayers } from './spatialFrameEmulator.testSupport';
@@ -11,8 +11,10 @@ import { spatialMaskCopy } from './spatialMaskCopy';
 // (`spatialGlFrame.testSupport.ts`), and hold the frame's draw batch, which
 // sends only the state that changes (`drawBatchState.ts` in the simulator),
 // to the frame of every render drawn on its own with its full state set and
-// put back: draw by draw and pixel by pixel. And to the frame the draws mean
-// (`emulateSpatialFrame`), and its end to the state it found.
+// put back: draw by draw and pixel by pixel, with opaque, faded and aux pens
+// and as a wireframe. And to the frame the draws mean (`emulateSpatialFrame`,
+// which blends nothing and draws every crease), and its end to the state it
+// found.
 
 const SETTINGS = {
   frontColor: [1, 1, 1],
@@ -32,6 +34,36 @@ const SETTINGS = {
 } satisfies RenderSettings;
 /** What `MeshRenderer` clears the frame to under {@link SETTINGS}: the emulator's ''. */
 const CLEARED = 'clear(0,0,0,1)';
+/**
+ * Sub-pixel pens, as a Diagram Pose frame or a small window draws them: every
+ * crease faded (`rasterCreaseInk`), so every stroke blends, with mask and rank
+ * draws that do not between them.
+ */
+const FADED = { ...SETTINGS, edgeWidthPx: 0.5, mountainWidthPx: 0.4, valleyWidthPx: 0.6 } satisfies RenderSettings;
+/** And aux ink shown, faded too, with crease depth writes off. */
+const FADED_AUX = { ...FADED, showAux: true, auxWidthPx: 0.7, creaseWritesDepth: false } satisfies RenderSettings;
+/** No paper painted by the survivors: creases over coverage. */
+const WIREFRAME = { ...SETTINGS, showFaces: false } satisfies RenderSettings;
+
+/** The pens every fixture is drawn with, and whether their strokes blend. */
+const PENS = [
+  { name: 'shipped', settings: SETTINGS, blends: false },
+  { name: 'faded', settings: FADED, blends: true },
+  { name: 'faded, with aux ink', settings: FADED_AUX, blends: true },
+  { name: 'wireframe', settings: WIREFRAME, blends: false },
+] as const;
+
+/** The creases that reached a pixel, by its label: on their own, or blended over what was there. */
+const creasesIn = (label: string) => Array.from(label.matchAll(/(?:^|\[)e(\d+)/g), (m) => Number(m[1]));
+/** A mask-copy triangle painted the pixel, which no right frame shows. */
+const MASK_PAINT = /(?:^|[[|])m\d/;
+
+/** `fixture` with its creases dealt border, mountain, valley and aux in turn, so every pen draws. */
+function everyPen(fixture: SpatialFixture): SpatialFixture {
+  const codes = [EDGE_CODE.border, EDGE_CODE.mountain, EDGE_CODE.valley, EDGE_CODE.aux];
+  const edgeAssignments = fixture.topology.edgeAssignments.map((_, e) => codes[e % codes.length]!);
+  return { ...fixture, name: `${fixture.name}, every pen`, topology: { ...fixture.topology, edgeAssignments } };
+}
 
 /** Both sides of the plane z = 0, one view at a slant, and one from under the plane y = 0. */
 const VIEWS = [
@@ -86,54 +118,94 @@ function expectSameFrame(got: SpatialGlFrame, want: SpatialGlFrame) {
   expect(Array.from(got.frame!.stencil)).toEqual(Array.from(want.frame!.stencil));
 }
 
+/** The WebGL calls a frame made, every kind of call counted. */
+const total = (frame: SpatialGlFrame) => [...frame.calls.values()].reduce((a, b) => a + b, 0);
+const count = (frame: SpatialGlFrame, ...names: string[]) => names.reduce((n, name) => n + (frame.calls.get(name) ?? 0), 0);
+
 /**
- * Every view and paint of `fixture`, drawn as shipped (one batch a frame, on
- * one context frame after frame) and with every render on its own, against
- * each other and against the emulator's frame of the same plans.
+ * Every pen, view and paint of `fixture`, drawn as shipped (one batch a frame,
+ * on one context frame after frame) and with every render on its own, against
+ * each other and, where the emulator draws them, against its frame of the same
+ * plans. The frames drawn, and whether aux ink reached any.
  */
 function checkFixture(fixture: SpatialFixture, size: number) {
   const lean = spatialGlSession(fixture, { width: size, height: size });
   const full = spatialGlSession(fixture, { width: size, height: size }, { batched: false });
   const copy = spatialMaskCopy(fixture.topology.faceIndices, fixture.plan, fixture.ink);
+  const aux = new Set(Array.from(fixture.topology.edgeAssignments).flatMap((code, e) => (code === EDGE_CODE.aux ? [e] : [])));
   let frames = 0;
-  for (const view of VIEWS)
-    for (const { tints, clips } of paints(fixture)) {
-      const camera = cameraUniforms(view, [0, 0, 0], fixture.radius, size, size);
-      const got = lean.draw(camera, SETTINGS, tints, clips);
-      const want = full.draw(camera, SETTINGS, tints, clips);
-      expectSameFrame(got, want);
-      // The batch's end left every piece it holds as the batch found it.
-      expect(tracked(got.after!)).toEqual(tracked(got.before!));
-      // Paper and creases reached the frame, and no copied mask triangle painted.
-      expect(got.frame!.color.some((c) => c.startsWith('f'))).toBe(true);
-      expect(got.frame!.color.some((c) => c.startsWith('e'))).toBe(true);
-      expect(got.frame!.color.some((c) => c.startsWith('m'))).toBe(false);
-      frames += 1;
-      if (clips) continue;
-      // And the frame the draws mean, where the emulator draws it (it has no clip).
-      const meant = emulateSpatialFrame(
-        { positions: fixture.positions, faceIndices: fixture.topology.faceIndices, edgeIndices: fixture.topology.edgeIndices, maskCopy: copy },
-        fixture.order,
-        fixture.plan,
-        fixture.ink,
-        camera,
-        SETTINGS,
-        tints
-      );
-      expect(got.frame!.color).toEqual(meant.color.map((c) => c || CLEARED));
-      expect(Array.from(got.frame!.depth)).toEqual(Array.from(meant.depth));
-    }
-  return frames;
+  let auxInk = false;
+  for (const pens of PENS)
+    for (const view of VIEWS)
+      for (const { tints, clips } of paints(fixture)) {
+        const camera = cameraUniforms(view, [0, 0, 0], fixture.radius, size, size);
+        const got = lean.draw(camera, pens.settings, tints, clips);
+        const want = full.draw(camera, pens.settings, tints, clips);
+        expectSameFrame(got, want);
+        // The batch's end left every piece it holds as the batch found it.
+        expect(tracked(got.after!)).toEqual(tracked(got.before!));
+        // Creases reached the frame, paper too where the pens paint it, and no
+        // copied mask triangle painted.
+        const color = got.frame!.color;
+        expect(color.some((c) => creasesIn(c).length > 0)).toBe(true);
+        if (pens.settings.showFaces) expect(color.some((c) => c.startsWith('f'))).toBe(true);
+        expect(color.some((c) => MASK_PAINT.test(c))).toBe(false);
+        // Faded strokes blend, and between them run mask and rank draws that do
+        // not: the blend function goes out once for the first stroke and once
+        // as the batch's end puts it back. Without blending, only the put back.
+        expect(got.events.some((e) => e.includes('"blend":true')), `${pens.name} pens`).toBe(pens.blends);
+        expect(count(got, 'blendFunc', 'blendFuncSeparate'), `${pens.name} pens`).toBe(pens.blends ? 2 : 1);
+        auxInk ||= color.some((c) => creasesIn(c).some((e) => aux.has(e)));
+        frames += 1;
+        // And the frame the draws mean, where the emulator draws it: it has no
+        // clip and no blending, and draws aux creases as any other.
+        if (clips || pens.blends || aux.size > 0) continue;
+        const meant = emulateSpatialFrame(
+          { positions: fixture.positions, faceIndices: fixture.topology.faceIndices, edgeIndices: fixture.topology.edgeIndices, maskCopy: copy },
+          fixture.order,
+          fixture.plan,
+          fixture.ink,
+          camera,
+          pens.settings,
+          tints
+        );
+        expect(color).toEqual(meant.color.map((c) => c || CLEARED));
+        expect(Array.from(got.frame!.depth)).toEqual(Array.from(meant.depth));
+      }
+  return { frames, auxInk };
 }
 
-describe('a spatial frame’s draw batch, sending only the state that changes', () => {
-  it.each(MATERIALS)('draws the frame every render draws on its own, and the emulator’s: the %s material', async (name) => {
-    expect(checkFixture(await materialFixture(name), 48)).toBe(VIEWS.length * 3);
-  });
+/** What {@link checkFixture} draws of a fixture: every pen, view and paint. */
+const ALL_FRAMES = PENS.length * VIEWS.length * 3;
+/** Up to 2 s a fixture here, alone; several times that beside the rest of the suite. */
+const FIXTURE_TIMEOUT_MS = 30_000;
 
-  it('draws the frame every render draws on its own, and the emulator’s: precreased stacks, cycles and partial orders', () => {
-    for (const fixture of STACKS()) expect(checkFixture(fixture, 40)).toBe(VIEWS.length * 3);
-  });
+describe('a spatial frame’s draw batch, sending only the state that changes', () => {
+  it.each(MATERIALS)(
+    'draws the frame every render draws on its own, and the emulator’s: the %s material',
+    async (name) => {
+      expect(checkFixture(await materialFixture(name), 48)).toEqual({ frames: ALL_FRAMES, auxInk: false });
+    },
+    FIXTURE_TIMEOUT_MS
+  );
+
+  // Precreased stacks, synthetic cycles and partial orders, a test each.
+  it.each(STACKS().map((fixture) => [fixture.name, fixture] as const))(
+    'draws the frame every render draws on its own, and the emulator’s: %s',
+    (_, fixture) => {
+      expect(checkFixture(fixture, 40)).toEqual({ frames: ALL_FRAMES, auxInk: false });
+    },
+    FIXTURE_TIMEOUT_MS
+  );
+
+  // No fixture above has an aux crease, so their aux pens drew none.
+  it.each([STACKS()[0]!, STACKS()[4]!].map((fixture) => [fixture.name, everyPen(fixture)] as const))(
+    'draws the frame every render draws on its own with aux ink shown: %s, every pen',
+    (_, fixture) => {
+      expect(checkFixture(fixture, 40)).toEqual({ frames: ALL_FRAMES, auxInk: true });
+    },
+    FIXTURE_TIMEOUT_MS
+  );
 
   it('exercises the synthetic cycles’ fallback pass and the partial orders’ copied masks', () => {
     const fixtures = STACKS();
@@ -167,10 +239,6 @@ describe('a spatial frame’s draw batch, sending only the state that changes', 
     expect(differing).toBeGreaterThan(0);
   });
 });
-
-/** The WebGL calls a frame made, every kind of call counted. */
-const total = (frame: SpatialGlFrame) => [...frame.calls.values()].reduce((a, b) => a + b, 0);
-const count = (frame: SpatialGlFrame, ...names: string[]) => names.reduce((n, name) => n + (frame.calls.get(name) ?? 0), 0);
 
 describe('a spatial frame’s WebGL calls, before the state copy and after', () => {
   it('draws and clears as it did, in fewer calls: three fifths of them on the smallest mesh, a seventh on a deep stack', async () => {

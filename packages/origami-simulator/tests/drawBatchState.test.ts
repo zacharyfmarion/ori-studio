@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { drawBatchState, restoreRestState, type DrawStateGl } from '../src/webgl/drawBatchState.js';
 import { MeshRenderer, type MeshDrawOptions, type MeshTopology, type RenderSettings } from '../src/webgl/meshRenderer.js';
-import type { GlCore } from '../src/webgl/glCore.js';
+import { GlCore } from '../src/webgl/glCore.js';
 import { cameraUniforms } from '../src/webgl/camera.js';
 import { createGlStateMachine, describeGlEvent, GL_ENUMS, type GlState, type GlStateMachine } from '../src/testingGl.js';
 import { createGlRaster, type GlRaster } from '../src/testingGlRaster.js';
@@ -102,6 +102,10 @@ const stroke = (g: DrawStateGl) => {
   g.stencilFunc(g.EQUAL, 0, 2);
   g.stencilOp(g.KEEP, g.KEEP, g.KEEP);
 };
+/** A mask from the mask copy (its first six indices: the upper square), into bit 1: no blending. */
+const MASK = render(OPAQUE, { clear: false, maskRange: { start: 0, count: 6 }, configureDrawState: mark });
+/** Faded creases where bit 2 is clear: blended. */
+const FADED_STROKE = render(FADED_INK, { clear: false, configureDrawState: stroke });
 
 /**
  * Every kind of draw a batch can hold: a clearing render, stencil clears
@@ -112,7 +116,7 @@ const stroke = (g: DrawStateGl) => {
 const STEPS: Step[] = [
   render(OPAQUE, { clear: true, faceRange: { start: 12, count: 3 } }),
   stencilClear(3),
-  render(OPAQUE, { clear: false, maskRange: { start: 0, count: 6 }, configureDrawState: mark }),
+  MASK,
   render(OPAQUE, { clear: false, faceRange: { start: 0, count: 6 }, configureDrawState: survivor, tint: [1, 0, 0, 0.3] }),
   render(OPAQUE, { clear: false, faceRange: { start: 6, count: 6 }, highlight: true }),
   render(TRANSLUCENT, {
@@ -122,7 +126,7 @@ const STEPS: Step[] = [
     tintClip: { plane: [1, 0, 0, -0.1], tint: [0, 0, 1, 0.4] },
   }),
   render(OPAQUE, { clear: false, faceRange: { start: 0, count: 0 }, configureDrawState: mark }),
-  render(FADED_INK, { clear: false, configureDrawState: stroke }),
+  FADED_STROKE,
   stencilClear(2),
   render(AUX_INK, { clear: false, edgeRange: { start: 9, count: 3 } }),
 ];
@@ -260,6 +264,23 @@ describe('a draw batch’s state copy', () => {
     expect(tracked(run.raster.state())).toEqual(tracked(before));
   });
 
+  it('sends the blend function once for faded creases between unblended draws, and puts it back once', () => {
+    // A mask draw asks for no blend function, so between two faded strokes it
+    // sends none, and the second stroke has its function already.
+    const steps = [FADED_STROKE, MASK, FADED_STROKE, MASK, FADED_STROKE];
+    const got = batched(steps);
+    const want = unbatched(steps);
+    expectSameFrame(got, want);
+    expect(got.raster.frame().color.some((c) => c.startsWith('blend('))).toBe(true);
+    const blendCalls = (run: Run) =>
+      (run.raster.calls.get('blendFunc') ?? 0) + (run.raster.calls.get('blendFuncSeparate') ?? 0);
+    // The first stroke's function, and the end's put back.
+    expect(blendCalls(got)).toBe(2);
+    // On its own, each stroke sets its function and puts it back.
+    expect(blendCalls(want)).toBe(6);
+    expect(tracked(got.after!)).toEqual(tracked(got.before!));
+  });
+
   it('opens on the rest state after a blended render outside a batch, and leaves it', () => {
     const run = open();
     run.mesh.render(CAMERA, TRANSLUCENT, null, { clear: false });
@@ -296,13 +317,61 @@ describe('a draw batch’s state copy', () => {
     const core = { gl: run.raster.gl, getTexture: () => null } as unknown as GlCore;
     const other = new MeshRenderer(core, topology);
     run.mesh.withDrawBatch(() => {
-      expect(() => other.render(CAMERA, OPAQUE, null)).toThrow('Another mesh’s draw batch is open on this context');
-      expect(() => other.withDrawBatch(() => undefined)).toThrow('Another mesh’s draw batch is open on this context');
-      expect(() => new MeshRenderer(core, topology)).toThrow('Another mesh’s draw batch is open on this context');
+      expect(() => other.render(CAMERA, OPAQUE, null)).toThrow('A mesh’s draw batch is open on this context');
+      expect(() => other.withDrawBatch(() => undefined)).toThrow('A mesh’s draw batch is open on this context');
+      expect(() => new MeshRenderer(core, topology)).toThrow('A mesh’s draw batch is open on this context');
       expect(() => run.mesh.withDrawBatch(() => undefined)).toThrow('Nested mesh draw batch');
     });
     // Closed, the context is anyone's again.
     expect(() => other.render(CAMERA, OPAQUE, null)).not.toThrow();
+  });
+
+  it('refuses the solver’s GL calls while a batch is open, before any reaches the context', () => {
+    const machine = createGlStateMachine({ width: SIZE, height: SIZE });
+    const canvas = { getContext: () => machine.gl, addEventListener: () => undefined } as unknown as OffscreenCanvas;
+    const core = GlCore.create(canvas);
+    if (!core) throw new Error('GlCore refused the state machine');
+    const texture = { width: 2, height: 2, data: null };
+    for (const name of ['u_lastPosition', 'u_originalPosition', 'u_lastVelocity', 'u_position']) {
+      core.createTexture(name, texture);
+    }
+    core.createProgram('pass', 'void main() {}');
+    const renderer = new MeshRenderer(core, mesh().topology);
+    // Every GlCore entry point that touches GL.
+    const solver = [
+      () => core.createProgram('another', 'void main() {}'),
+      () => core.createTexture('another', texture),
+      () => core.updateTexture('u_position', new Float32Array(16)),
+      () => core.setUniform('pass', 'u_dt', 1, '1f'),
+      () => core.step('pass', ['u_lastPosition'], 'u_position'),
+      () => core.readTexture('u_position'),
+    ];
+    const total = () => [...machine.calls.values()].reduce((a, b) => a + b, 0);
+    renderer.withDrawBatch(() => {
+      const before = total();
+      for (const call of solver) expect(call).toThrow('A mesh’s draw batch is open on this context');
+      expect(total()).toBe(before);
+    });
+    // Closed, the solver has the context again.
+    expect(() => core.setUniform('pass', 'u_dt', 1, '1f')).not.toThrow();
+    expect(() => core.updateTexture('u_position', new Float32Array(16))).not.toThrow();
+  });
+
+  it('refuses an async callback at the batch’s end, and what it does late reaches nothing', async () => {
+    const run = open();
+    let late: Promise<void> | undefined;
+    expect(() =>
+      run.mesh.withDrawBatch((g) => {
+        late = (async () => {
+          await Promise.resolve();
+          g.clear(g.STENCIL_BUFFER_BIT);
+        })();
+        return late;
+      })
+    ).toThrow('A mesh draw batch’s callback must not be async');
+    const events = run.raster.events.length;
+    await expect(late).rejects.toThrow('This draw batch has ended');
+    expect(run.raster.events.length).toBe(events);
   });
 
   it('binds the face VAO again after the highlight changes inside a batch', () => {
@@ -386,6 +455,25 @@ describe('the copy on its own', () => {
     state.flush();
     expect(sent()).toEqual(['blendFunc 1', 'blendFuncSeparate 1']);
     expect(machine.state().blendFunc).toEqual([gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA]);
+  });
+
+  it('opens only on a context with no copy open, and reaches the context no more once ended', () => {
+    const machine = createGlStateMachine();
+    const gl = machine.gl;
+    const state = drawBatchState(gl);
+    expect(() => drawBatchState(gl)).toThrow('A mesh’s draw batch is open on this context');
+    state.colorMask(false, false, false, false);
+    state.end();
+    const sent = counted(machine);
+    expect(() => state.clear(gl.STENCIL_BUFFER_BIT)).toThrow('This draw batch has ended');
+    expect(() => state.flush()).toThrow('This draw batch has ended');
+    expect(() => state.end()).toThrow('This draw batch has ended');
+    // An ask sends nothing on its own, and nothing can send it now.
+    state.stencilMask(4);
+    expect(sent()).toEqual([]);
+    expect(machine.state().colorMask).toEqual([true, true, true, true]);
+    // Ended, the context takes a new copy.
+    expect(() => drawBatchState(gl).end()).not.toThrow();
   });
 
   it('refuses state it does not hold', () => {

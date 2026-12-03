@@ -21,19 +21,13 @@ import {
   edgeBoundaryFlags,
 } from '../edgeBoundary.js';
 import type { AuxOverlay, VirtualVertices } from '../auxOverlay.js';
-import { drawBatchState, restoreRestState, type DrawBatchState, type DrawStateGl } from './drawBatchState.js';
-
-/**
- * The renderer with a draw batch open on each context. While one is, its copy
- * of the context's state (`drawBatchState`) is the truth about the context only
- * if nothing else draws there, so another renderer's draw, batch or
- * construction on that context throws rather than leave the copy stale.
- */
-const openBatches = new WeakMap<WebGL2RenderingContext, MeshRenderer>();
-
-function assertNoOpenBatch(gl: WebGL2RenderingContext): void {
-  if (openBatches.has(gl)) throw new Error('Another mesh’s draw batch is open on this context');
-}
+import {
+  assertNoOpenDrawBatch,
+  drawBatchState,
+  restoreRestState,
+  type DrawBatchState,
+  type DrawStateGl,
+} from './drawBatchState.js';
 
 export interface MeshTopology {
   /** Triangle vertex indices, 3 per face. */
@@ -1144,23 +1138,29 @@ export class MeshRenderer {
    * through the copy it is handed, never on the context itself: the copy would
    * not see it. It must not change programs, VAOs or textures. Camera/settings
    * objects must stay immutable within this scope. Ordinary renders never cache.
+   * While it runs, another mesh's draw, batch or construction on the context
+   * and every `GlCore` call that touches GL throw (`assertNoOpenDrawBatch`).
    * The end puts the context back in its rest state (`restoreRestState`), the
    * state the batch found.
    */
   withDrawBatch(draw: (gl: DrawStateGl) => void): void {
     if (this.drawBatch) throw new Error('Nested mesh draw batch');
     const gl = this.gl;
-    assertNoOpenBatch(gl);
     const state = drawBatchState(gl);
     this.drawBatch = { state };
-    openBatches.set(gl, this);
+    let returned: unknown;
     try {
-      draw(state);
+      returned = draw(state);
     } finally {
       this.drawBatch = null;
-      openBatches.delete(gl);
       state.end();
       restoreRestState(gl);
+    }
+    // An async callback type-checks as `(gl) => void`, but whatever it does
+    // after its first await runs after this end, on a closed copy and outside
+    // the batch: refuse it here, where its author will see it.
+    if (typeof (returned as { then?: unknown } | undefined)?.then === 'function') {
+      throw new Error('A mesh draw batch’s callback must not be async');
     }
   }
 
@@ -1170,7 +1170,7 @@ export class MeshRenderer {
     options: MeshRendererOptions = {}
   ) {
     const gl = core.gl;
-    assertNoOpenBatch(gl);
+    assertNoOpenDrawBatch(gl);
     this.gl = gl;
     this.textureDim = topology.textureDim;
     this.sheet = Math.max(0, options.sheet ?? 0);
@@ -1262,7 +1262,7 @@ export class MeshRenderer {
   ): void {
     const gl = this.gl;
     const batch = this.drawBatch;
-    if (!batch) assertNoOpenBatch(gl);
+    if (!batch) assertNoOpenDrawBatch(gl);
     // Fixed-function state goes to the batch's copy inside a batch, which sends
     // only what changes just before each draw or clear (`drawBatchState`), and
     // straight to the context outside one. Either way it is asked for in full,
@@ -1495,8 +1495,9 @@ export class MeshRenderer {
       }
     }
 
-    // Inside a batch these are asks the next draw's own replace, and so cost
-    // nothing; the batch's end puts the context back (`restoreRestState`).
+    // Inside a batch these are asks that the next draw's own replace, since
+    // every render asks each of them before it draws, and so cost nothing; the
+    // batch's end puts the context back (`restoreRestState`).
     s.depthMask(true);
     s.colorMask(true, true, true, true);
     s.disable(gl.STENCIL_TEST);
@@ -1508,9 +1509,13 @@ export class MeshRenderer {
     s.disable(gl.BLEND);
     // And the blend function back to GL's own, which no other user of this
     // context sets: a draw batch puts back the state it found, and can know the
-    // blend function it found only if every blended render puts it back too.
-    // No draw reads it with blending off, so no picture changes.
-    if (blended) s.blendFunc(gl.ONE, gl.ZERO);
+    // blend function it found only if every blended render outside a batch puts
+    // it back too. No draw reads it with blending off, so no picture changes.
+    // Not inside a batch, where it would be no free ask: an unblended draw asks
+    // for no blend function, so the next one would send this, and the next
+    // blended draw its own function again. The batch's end puts it back instead
+    // (`restoreRestState`).
+    if (blended && !batch) s.blendFunc(gl.ONE, gl.ZERO);
     if (!batch) gl.bindVertexArray(null);
   }
 

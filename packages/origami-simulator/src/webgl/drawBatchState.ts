@@ -28,15 +28,16 @@
  * nothing, so the batch's first draw sends every piece asked for; a piece never
  * asked for is never sent, and still holds what it held before the batch,
  * which is what a render outside a batch would leave it too. It lives for one
- * synchronous batch, during which nothing but the batch's own calls runs on the
- * context (the solver, other meshes and every other user run in other tasks of
- * the worker, and `MeshRenderer` refuses another mesh's draw on a context with
- * a batch open), and it is dropped when the batch ends. A context lost during a
- * batch drops calls, so the copy may think it sent what never arrived; the
+ * synchronous batch, during which nothing but the batch's own calls may run on
+ * the context: the solver, other meshes and every other user run in other
+ * tasks of the worker, and while a copy is open the users that could reach the
+ * context from inside one throw instead ({@link assertNoOpenDrawBatch}). At
+ * the end, `end` sends what was asked of the pieces with no rest value and
+ * closes the copy, and {@link restoreRestState} puts every other piece back as
+ * the batch found it. A closed copy sends nothing again. A context lost during
+ * a batch drops calls, so the copy may think it sent what never arrived; the
  * copy goes with the batch, and a restored context starts from GL's initial
- * state with a new session. At the end, `end` sends what was asked of the
- * pieces with no rest value, and {@link restoreRestState} puts every other
- * piece back as the batch found it.
+ * state with a new session.
  */
 
 /** The state calls a draw batch's copy takes in place of the context's. */
@@ -102,10 +103,31 @@ export interface DrawBatchState extends DrawStateGl {
   /**
    * Send what was asked of the pieces {@link restoreRestState} does not put
    * back (framebuffer, viewport, scissor box, depth function), so the batch
-   * leaves them as the same calls made on the context would have. Called at
-   * the batch's end, before that.
+   * leaves them as the same calls made on the context would have, then close
+   * the copy: the context is free for its other users again, and a clear,
+   * flush or end on the copy throws. Called at the batch's end, before
+   * {@link restoreRestState}.
    */
   end(): void;
+}
+
+/**
+ * The contexts a draw batch's copy is open on. The copy is the truth about its
+ * context only while nothing else changes the context, so a copy opens only on
+ * a context with none open, and every user that could otherwise run while one
+ * is open asks this first and throws: another mesh's draw, batch or
+ * construction (`MeshRenderer`), and every `GlCore` entry point that touches
+ * GL (the solver's passes, uploads and readbacks). Left to run, any of them
+ * could bind another framebuffer, viewport or mask behind the copy, which
+ * would go on believing the one it sent and skip sending it again, so the
+ * batch's next draw would land wherever that user left them: a wrong picture,
+ * not an error.
+ */
+const openBatches = new WeakSet<WebGL2RenderingContext>();
+
+/** Throw if a draw batch's copy is open on `gl`: see {@link openBatches}. */
+export function assertNoOpenDrawBatch(gl: WebGL2RenderingContext): void {
+  if (openBatches.has(gl)) throw new Error('A mesh’s draw batch is open on this context');
 }
 
 /**
@@ -148,8 +170,20 @@ class Piece {
   }
 }
 
-/** A new batch's copy over `gl`, knowing nothing yet. */
+/**
+ * A new batch's copy over `gl`, knowing nothing yet, open until its `end`.
+ * Throws if another is open on `gl` ({@link assertNoOpenDrawBatch}).
+ */
 export function drawBatchState(gl: WebGL2RenderingContext): DrawBatchState {
+  assertNoOpenDrawBatch(gl);
+  // Closed by `end`. Only a clear, a flush and the end reach the context, so
+  // those are what a closed copy refuses. An ask on its own sends nothing, so
+  // a late one is lost rather than drawn wrong, and checking the tens of
+  // thousands a frame makes would cost every batch.
+  let open = true;
+  const assertOpen = () => {
+    if (!open) throw new Error('This draw batch has ended');
+  };
   const capability = (cap: GLenum) =>
     new Piece((v) => {
       if (v[0]) gl.enable(cap);
@@ -210,7 +244,7 @@ export function drawBatchState(gl: WebGL2RenderingContext): DrawBatchState {
     WebGL2RenderingContext,
     (typeof DRAW_STATE_ENUMS)[number]
   >;
-  return {
+  const copy: DrawBatchState = {
     ...enums,
     bindFramebuffer(target, value) {
       if (target !== gl.FRAMEBUFFER) throw new Error('A draw batch binds only FRAMEBUFFER');
@@ -230,6 +264,7 @@ export function drawBatchState(gl: WebGL2RenderingContext): DrawBatchState {
     blendFunc: (sfactor, dfactor) => blendFunc.ask(sfactor, dfactor, sfactor, dfactor),
     blendFuncSeparate: (srcRGB, dstRGB, srcAlpha, dstAlpha) => blendFunc.ask(srcRGB, dstRGB, srcAlpha, dstAlpha),
     clear(mask) {
+      assertOpen();
       framebuffer.flush();
       scissorTest.flush();
       scissor.flush();
@@ -242,15 +277,24 @@ export function drawBatchState(gl: WebGL2RenderingContext): DrawBatchState {
       gl.clear(mask);
     },
     flush() {
+      assertOpen();
       for (const piece of drawn) piece.flush();
     },
     end() {
-      framebuffer.flush();
-      viewport.flush();
-      scissor.flush();
-      depthFunc.flush();
+      assertOpen();
+      try {
+        framebuffer.flush();
+        viewport.flush();
+        scissor.flush();
+        depthFunc.flush();
+      } finally {
+        open = false;
+        openBatches.delete(gl);
+      }
     },
   };
+  openBatches.add(gl);
+  return copy;
 }
 
 /**
