@@ -79,6 +79,11 @@ export interface LayerPanesEvents {
    * seen. Left out, the folded pane's bar offers no Rotate.
    */
   readonly onTurn?: (direction: 'left' | 'right') => void;
+  /**
+   * The crease pattern pane's Hold still pin, pressed (it arms or lets go of a
+   * pick of the face that stays put). Left out, the bar offers no pin.
+   */
+  readonly onHoldToggle?: () => void;
 }
 
 /** A pointer type as the events name it: a finger taps; a mouse and a pen point. */

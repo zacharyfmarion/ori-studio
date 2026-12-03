@@ -10,7 +10,7 @@
 use oristudio_cp::folding::FoldedPaperScene;
 use oristudio_cp::session::FoldSource;
 use oristudio_fold::complete::{BudgetLimit, CheckLimits, CompletionLimits, ConstraintFamily};
-use oristudio_fold::steer::ImportedLook;
+use oristudio_fold::steer::{ImportedLook, ViewSide};
 use oristudio_fold::{
     Broken, CheckStage, ChoiceCount, CollapseError, CollapseRefusal, FaceId, ImportRefusal,
     ImportSummary, SheetShape, StartSide,
@@ -107,6 +107,18 @@ pub struct CpJump {
     /// before it was.
     #[serde(default, skip_serializing_if = "is_unturned")]
     pub turn_deg: f64,
+    /// The face the step holds still, by a point of it in the sheet frame
+    /// (y up, as the order's witnesses are): when the pattern lands on the
+    /// flat sheet a sequence starts from, the face under it stays where the
+    /// sheet has it, in place of the face under the sheet's middle
+    /// (`implementation-plans/hold-still-face.md`, build decision 12). A
+    /// spot picked in Edit, kept by the import that held it
+    /// (`ImportedPattern::held`, or `ImportedSpatial::held` for a pattern
+    /// that lands in 3D). None, and left out of the op, for the middle, as
+    /// every step from before it. After any other step it is not used: the
+    /// model continues from that step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_at: Option<[f64; 2]>,
     /// After a 3D state whose root lies off the table: which side of the
     /// root face faces the viewer once its plane becomes the table
     /// (`implementation-plans/fold-3d-folds.md`, D5 and D6). Left out after
@@ -172,8 +184,20 @@ pub struct Collapse {
     pub order_json: String,
 }
 
-/// Where an import lands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+/// Where an import lands, and the spot it holds still.
+///
+/// `held` is a spot picked on the crease pattern in Edit
+/// (`implementation-plans/hold-still-face.md`, build decision 12): where it
+/// lies on the pattern's paper, as fractions of the bounding box of the
+/// pattern's border — x from its least x, y from its least y, in the
+/// pattern's own coordinates (`held_in_input`). Fractions, not coordinates:
+/// the kernel's FOLD reader moves and scales a pattern into its own frame as
+/// it reads it, which the caller never sees, and the box moves and scales
+/// with it. When the pattern lands on the flat sheet — an empty sequence, or
+/// after its sheet's state — the face under the spot holds still, and the op
+/// keeps it (`CpJump::held_at`); after a step it is not used. Left out for
+/// the middle of the sheet.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Target {
     /// A sequence with no steps. It adopts the pattern's sheet
@@ -182,6 +206,8 @@ pub enum Target {
     Empty {
         #[serde(default, rename = "startSide")]
         start_side: StartSide,
+        #[serde(default)]
+        held: Option<[f64; 2]>,
     },
     /// After the state this handle names, which must fit the pattern's sheet
     /// and must still be held when an order is picked. The view is kept and
@@ -189,11 +215,14 @@ pub enum Target {
     /// place and its plane becomes the table (`fold-3d-folds.md`, D5 and
     /// D6): when it lies off the table, `up` names the side of the root face
     /// that faces the viewer, which the step stores (refused as
-    /// `import_needs_up` without one). Not read after a flat state.
+    /// `import_needs_up` without one). Not read after a flat state. `held`
+    /// is read only after the flat sheet's state (see above).
     After {
         state: u32,
         #[serde(default)]
         up: Option<crate::wire::PaperSide>,
+        #[serde(default)]
+        held: Option<[f64; 2]>,
     },
 }
 
@@ -222,6 +251,27 @@ impl Limits {
             deadline: None,
         }
     }
+}
+
+/// The Layer order dialog's Hold still pin, moved, as its Apply hands it
+/// back for an import it offered the pin on ([`LayerHold`],
+/// `implementation-plans/hold-still-face.md`, P10): `{ spot, turnDeg,
+/// startingFaceId }`.
+///
+/// - `spot`: the point picked, inside the face the dialog held, in the
+///   coordinates of the opening's source (the crease pattern's, y down);
+/// - `turnDeg`: how far Fold shows the import turned, clockwise on screen,
+///   from the picture of the side it shows, read in the new face's terms
+///   (`ImportedLook`'s, through `ImportedFaces::held_by`);
+/// - `startingFaceId`: the face the dialog held, as the opening's source
+///   numbers its faces (from 1), which must be the face Fold holds under the
+///   spot.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldMove {
+    pub spot: [f64; 2],
+    pub turn_deg: f64,
+    pub starting_face_id: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -482,7 +532,8 @@ pub struct SentFolded {
 pub struct LayerOpening {
     /// The fold the dialog analyses: the import's stored crease pattern as
     /// Edit folds it whole, the CP bridge's `FoldSource` shape. Its digest is
-    /// what `import_pick_layer_order` takes back.
+    /// what `import_pick_layer_order` takes back. When [`LayerOpening::held`]
+    /// is there, it is folded from the face the import holds still.
     pub source: FoldSource,
     /// The order the choice picks, drawn over the source's faces by the CP
     /// kernel (its front pass): the dialog opens on it, so an Apply that
@@ -490,6 +541,30 @@ pub struct LayerOpening {
     pub shown: FoldedPaperScene,
     /// The side Fold shows the state from, and how far it turns it.
     pub look: ImportedLook,
+    /// The Hold still pin, offered only where a pick can hold another face:
+    /// an import from a file landing on the flat sheet (an empty sequence, a
+    /// branch from its sheet, an update of a step that folds from it). Left
+    /// out after a step, whose model continues from it, and for Adjust order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<LayerHold>,
+}
+
+/// The Hold still pin's offer on an import's opening
+/// (`implementation-plans/hold-still-face.md`, P8): where the import holds
+/// still now, and the look Fold gives the paper when a pick holds it anew.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct LayerHold {
+    /// The spot the import holds, in the source's coordinates, inside the
+    /// source's starting face; None for the middle of the sheet.
+    pub spot: Option<[f64; 2]>,
+    /// How far Fold turns the paper held by any face of the flat sheet,
+    /// clockwise on screen from the picture of the side it shows, in [0,
+    /// 360): the opening's look without the dialog's Rotate. The same for
+    /// every face, since each lands where the sheet has it.
+    pub rest_turn_deg: f64,
+    /// The side Fold shows it from: the side its sequence starts from, which
+    /// no import turns over.
+    pub rest_side: ViewSide,
 }
 
 // ---------------------------------------------------------------------------
@@ -730,6 +805,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: 0.0,
+            held_at: None,
             up: None,
             spatial: false,
         });
@@ -746,6 +822,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: -15.0,
+            held_at: None,
             up: None,
             spatial: false,
         });
@@ -753,9 +830,29 @@ mod tests {
             serde_json::to_value(&turned).unwrap_or_default()["turnDeg"],
             json!(-15.0)
         );
+        // A held one says where, in the sheet frame; one from before reads as the middle.
+        let held = JumpOp::CpJump(CpJump {
+            cp_json: "{}".to_string(),
+            order_json: "[]".to_string(),
+            origin: CpOrigin::ProjectCp,
+            turn_deg: 0.0,
+            held_at: Some([0.25, 0.75]),
+            up: None,
+            spatial: false,
+        });
+        assert_eq!(
+            serde_json::to_value(&held).unwrap_or_default()["heldAt"],
+            json!([0.25, 0.75])
+        );
         let before: Result<CpJump, _> =
             serde_json::from_value(json!({ "cpJson": "{}", "orderJson": "[]", "origin": "fold" }));
-        assert_eq!(before.as_ref().map(|jump| jump.turn_deg).ok(), Some(0.0));
+        assert_eq!(
+            before
+                .as_ref()
+                .map(|jump| (jump.turn_deg, jump.held_at))
+                .ok(),
+            Some((0.0, None))
+        );
         assert_eq!(before.as_ref().map(|jump| jump.up).ok(), Some(None));
         // A step from before 3D imports lands flat.
         assert_eq!(before.map(|jump| jump.spatial).ok(), Some(false));
@@ -765,6 +862,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::Cp,
             turn_deg: 0.0,
+            held_at: None,
             up: Some(crate::wire::PaperSide::Back),
             spatial: false,
         });
@@ -778,6 +876,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::ProjectCp,
             turn_deg: 0.0,
+            held_at: None,
             up: None,
             spatial: true,
         });
@@ -789,12 +888,32 @@ mod tests {
             serde_json::to_value(&op).unwrap_or_default().get("spatial"),
             None
         );
-        let target: Target = serde_json::from_value(json!({ "kind": "empty" }))
-            .unwrap_or(Target::After { state: 0, up: None });
+        let target: Target =
+            serde_json::from_value(json!({ "kind": "empty" })).unwrap_or(Target::After {
+                state: 0,
+                up: None,
+                held: None,
+            });
         assert_eq!(
             target,
             Target::Empty {
-                start_side: StartSide::Front
+                start_side: StartSide::Front,
+                held: None
+            }
+        );
+        let held: Target =
+            serde_json::from_value(json!({ "kind": "after", "state": 3, "held": [0.5, 0.25] }))
+                .unwrap_or(Target::After {
+                    state: 0,
+                    up: None,
+                    held: None,
+                });
+        assert_eq!(
+            held,
+            Target::After {
+                state: 3,
+                up: None,
+                held: Some([0.5, 0.25])
             }
         );
         let after: Result<Target, _> =
@@ -803,7 +922,42 @@ mod tests {
             after.ok(),
             Some(Target::After {
                 state: 3,
-                up: Some(crate::wire::PaperSide::Front)
+                up: Some(crate::wire::PaperSide::Front),
+                held: None
+            })
+        );
+    }
+
+    #[test]
+    fn the_hold_still_pin_is_spelled_as_the_rest_of_the_wire() {
+        // Offered on an opening, as outputs are: snake_case, null for the middle.
+        let middle = LayerHold {
+            spot: None,
+            rest_turn_deg: 90.0,
+            rest_side: ViewSide::Back,
+        };
+        assert_eq!(
+            serde_json::to_value(middle).unwrap_or_default(),
+            json!({ "spot": null, "rest_turn_deg": 90.0, "rest_side": "back" })
+        );
+        let picked = LayerHold {
+            spot: Some([12.5, -40.0]),
+            ..middle
+        };
+        assert_eq!(
+            serde_json::to_value(picked).unwrap_or_default()["spot"],
+            json!([12.5, -40.0])
+        );
+        // Handed back by Apply, as inputs are: camelCase.
+        let moved: Result<HeldMove, _> = serde_json::from_value(
+            json!({ "spot": [12.5, -40.0], "turnDeg": 270.0, "startingFaceId": 4 }),
+        );
+        assert_eq!(
+            moved.ok(),
+            Some(HeldMove {
+                spot: [12.5, -40.0],
+                turn_deg: 270.0,
+                starting_face_id: 4
             })
         );
     }

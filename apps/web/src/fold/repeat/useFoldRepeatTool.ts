@@ -10,6 +10,8 @@ import { canonicalJson } from '../document/foldDigest';
 import type { FoldModelLine, FoldRepeatOp } from '../document/foldSequenceDocument';
 import { foldSearchTicket, type FoldSearchTicket } from '../engine/foldSearch';
 import { foldStepInputKey } from '../session/foldSessionEngine';
+import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
+import { foldDefaultEye } from '../sequence/foldSeenSides';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { useFoldSessionState } from '../session/useFoldSession';
 import { useFoldPath } from '../sequence/useFoldPath';
@@ -30,7 +32,7 @@ import {
 import type { RepeatSide, RepeatSymmetry } from './repeatGeometry';
 import { flatSceneOf } from '../engine/foldEngineWire';
 import type { RepeatPrepared, RepeatRequest, RepeatSourceStep } from './repeatPreparation';
-import { repeatRange, repeatRangePlaced, sameRepeatLine } from './repeatRange';
+import { repeatRange, sameRepeatLine } from './repeatRange';
 import { axisState, axisStateView, createRepeatPreparedStore, type RepeatAxisState, type RepeatPreparedStore } from './repeatPrepared';
 import type { FoldRepeatPhase, FoldRepeatWindowVerbs, FoldRepeatWindowView } from './repeatToolWindow';
 import type { RepeatStop } from './repeatWords';
@@ -346,7 +348,15 @@ export function useFoldRepeatTool(
       const before = entries[at - 1]?.session.state;
       const after = entry.session.state;
       if (!entry.id || !entry.node?.op || !after || !before || before.generation !== generation || after.generation !== generation) return null;
-      steps.push({ id: entry.id, op: entry.node.op, choices: entry.node.choices, before: before.id, after: after.id });
+      steps.push({
+        id: entry.id,
+        op: entry.node.op,
+        choices: entry.node.choices,
+        before: before.id,
+        after: after.id,
+        // A step that laid the model flat off the table moved its frame: the preparation undoes it (R11).
+        ...(entry.session.rebase ? { rebase: entry.session.rebase } : {}),
+      });
     }
     return steps;
   };
@@ -360,6 +370,10 @@ export function useFoldRepeatTool(
     const steps = sourceSteps();
     const revision = range?.last.session.path;
     if (!steps || !range || !parent?.state || !parent.path || !cursorId || !revision) return null;
+    // The parent's card camera, which a mirrored fold that lays the model flat reads its `up` by (R8): from the
+    // scene the canvas asked for. A flat parent has none to send; the worker looks straight down its view.
+    const shown = session.peek(parent.state, FOLD_SCENE_QUERY);
+    const eye = shown ? foldDefaultEye(shown.value) : null;
     const request: RepeatRequest = {
       parent: parent.state.id,
       // The source is the range, first through last; its revision, the last step's path, says when it changed.
@@ -368,6 +382,7 @@ export function useFoldRepeatTool(
       axis: line,
       selections: accepted,
       baseline: range.baseline.id,
+      ...(eye ? { eye } : {}),
     };
     const state = parent.state;
     const ask = (ticket: FoldSearchTicket) =>
@@ -557,7 +572,7 @@ export function useFoldRepeatTool(
 
   const choosing = result?.status === 'choice' && choice !== null;
   let phase: FoldRepeatPhase;
-  if (!range) phase = { kind: 'unavailable', why: cursor < 1 ? 'sheet' : repeatRangePlaced(entries, cursor) ? 'placed' : 'waiting' };
+  if (!range) phase = { kind: 'unavailable', why: cursor < 1 ? 'sheet' : 'waiting' };
   else if (axes === undefined) phase = { kind: 'loading' };
   else if (axes === null) phase = { kind: 'failed', stop: UNAVAILABLE };
   else if (axes.length === 0) phase = { kind: 'failed', stop: NO_AXIS };
@@ -604,16 +619,7 @@ export function useFoldRepeatTool(
   return {
     view: {
       range: range
-        ? {
-            entries,
-            starts: range.starts,
-            first: range.first.id!,
-            ends: range.ends,
-            last: range.last.id!,
-            count: range.count,
-            placedStarts: range.placedStarts,
-            placedEnd: range.placedEnd,
-          }
+        ? { entries, starts: range.starts, first: range.first.id!, ends: range.ends, last: range.last.id!, count: range.count }
         : null,
       axes: axes === undefined ? null : (axes ?? []),
       // The axes are named as the folded pane shows them: the step on screen, in its view.

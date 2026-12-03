@@ -36,6 +36,9 @@ function besideSegment(from: Point, to: Point, offsetPx: number): [Point, Point]
 /** A lit crease's stroke, CSS px: the subject ring's. */
 const CREASE_LIT_PX = 2;
 
+/** The held face's dot's radius, CSS px: one size on screen at every zoom. */
+const HELD_DOT_PX = 4;
+
 /** Two views at one scale, turn and line boost: one only pans from the other. */
 function samePlacing(a: CpSurfaceView, b: CpSurfaceView): boolean {
   return (
@@ -53,7 +56,8 @@ const PAN_SETTLE_MS = 120;
 /**
  * What a Layer order pane draws over its canvas, through its camera
  * (`implementation-plans/layer-order-dialog.md`, row U8; D20): the
- * changed spots' one fade, each marked face's ring inside it, a crease a
+ * changed spots' one fade, each marked face's ring inside it, the dot on the
+ * face held still (the Hold still pin's, on the crease pattern), a crease a
  * notice names (a line each side of it, D19), and the faces' letters on top.
  *
  * In CSS px rather than on a channel of the canvas, because each of these
@@ -129,6 +133,10 @@ export function LayerOrderPaneMarks({
     () => (pane.flash ? { n: pane.flash.n, polygons: pane.flash.spots.map((spot) => pointsOf(spot.map(project))) } : null),
     [pane.flash, project]
   );
+  const held = useMemo(
+    () => (pane.heldDot ? { face: pane.heldDot.face, at: project(pane.heldDot.at) } : null),
+    [pane.heldDot, project]
+  );
   const anchorLinePx = pane.lineWidthCss(anchor.widthBoost);
   const anchorLinesPx = pane.labelLinesWidthCss(anchor.widthBoost);
   const labels: LayerPlacedLabel[] = useMemo(
@@ -175,6 +183,9 @@ export function LayerOrderPaneMarks({
             strokeWidth={widthPx}
           />
         ))}
+        {held && (
+          <circle className={styles.held} data-layer-order-held={held.face} cx={held.at.x} cy={held.at.y} r={HELD_DOT_PX} />
+        )}
         {litCrease.length > 0 && (
           <g className={styles.crease} data-layer-order-crease={litCrease.length / 2} strokeWidth={CREASE_LIT_PX}>
             {litCrease.map(([from, to], k) => (

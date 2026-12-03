@@ -613,6 +613,7 @@ describe('restored records: rows by status', () => {
       kind: 'changed',
       constraints: [[2, 0, 1]],
       keepCarried: [3],
+      held: null,
     });
   });
 
@@ -1161,7 +1162,12 @@ describe('Apply and Cancel (spec §6.8)', () => {
   it('Apply hands the host the constraints and the order on screen, and closes', () => {
     const one = withOneConstraint();
     const applied = play(one.state, { type: 'apply', at: 5_000 });
-    expect(lastOf(applied.effects, 'apply').result).toEqual({ kind: 'changed', constraints: [[2, 0, 1]], keepCarried: [] });
+    expect(lastOf(applied.effects, 'apply').result).toEqual({
+      kind: 'changed',
+      constraints: [[2, 0, 1]],
+      keepCarried: [],
+      held: null,
+    });
     expect(lastOf(applied.effects, 'track').fact).toEqual(dialogClosedFact('applied', 1, 'pending', 4_000));
     expect(applied.state.phase).toEqual({ kind: 'closed', outcome: 'applied' });
   });

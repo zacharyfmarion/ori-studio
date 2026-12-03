@@ -646,6 +646,8 @@ async function applyConstraintToStep(page) {
     const { peekCpSheetIndex } = await import('/src/cp-workspace/sheets/cpSheetIndex.ts');
     const { captureModel } = await import('/src/diagram/capture/captureFolded.ts');
     const { stepFoldSource } = await import('/src/diagram/capture/captureLayerOrder.ts');
+    const { keepStepHold, sheetOrigin, stepOwnHold } = await import('/src/diagram/capture/stepHold.ts');
+    const { heldStartingFace } = await import('/src/lib/cpFoldRuntime.ts');
     const { createCpCaptureRuntime } = await import('/src/store/workspaceStore/cpFoldRuntimeBindings.ts');
     const { createLayerOrderRuntime } = await import('/src/layer-order/engine/layerOrderRuntime.ts');
     const { LAYER_ORDER_LIMITS } = await import('/src/layer-order/engine/layerOrderEngine.ts');
@@ -655,7 +657,10 @@ async function applyConstraintToStep(page) {
     const document = state.oristudioCpDocument.document;
     const choice = chooseStepCreases(document, source.scope, peekCpSheetIndex(document), knownCreasesOf(source));
     const route = resolveFoldRoute(document, choice.creases.foldLineIds);
-    const folded = await stepFoldSource(createCpCaptureRuntime(0, null), route.lineIds, captureModel(document, source.render.side));
+    // From the face the step's picture holds, as the step's dialog folds it (`stepLayerOrderActions.ts`).
+    const kernel = createCpCaptureRuntime(0, null);
+    const startingFace = await heldStartingFace(kernel, route.lineIds, stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) }));
+    const folded = await stepFoldSource(kernel, route.lineIds, captureModel(document, source.render.side), { startingFace });
     const runtime = createLayerOrderRuntime({ role: 'host' });
     try {
       const { engine } = runtime;
@@ -685,6 +690,8 @@ async function applyConstraintToStep(page) {
         render: source.render,
         kind: 'diagram-capture',
         label: 'Change layer order',
+        // Held by the face the dialog's source was folded from: the step's own.
+        hold: keepStepHold(source),
         layerOrderApplied: { applied, frame: folded.frame },
       });
       return {
@@ -1212,6 +1219,8 @@ async function dialogRequestAgainstKernel(page) {
     const { peekCpSheetIndex } = await import('/src/cp-workspace/sheets/cpSheetIndex.ts');
     const { captureModel } = await import('/src/diagram/capture/captureFolded.ts');
     const { stepFoldSource } = await import('/src/diagram/capture/captureLayerOrder.ts');
+    const { sheetOrigin, stepOwnHold } = await import('/src/diagram/capture/stepHold.ts');
+    const { heldStartingFace } = await import('/src/lib/cpFoldRuntime.ts');
     const { createCpCaptureRuntime } = await import('/src/store/workspaceStore/cpFoldRuntimeBindings.ts');
     const request = useLayerOrderDialogStore.getState().opening?.request;
     if (!request) throw new Error('no dialog is open');
@@ -1222,8 +1231,10 @@ async function dialogRequestAgainstKernel(page) {
     const route = resolveFoldRoute(document, choice.creases.foldLineIds);
     const runtime = createCpCaptureRuntime(0, null);
     const model = captureModel(document, source.render.side);
-    const atCase = await stepFoldSource(runtime, route.lineIds, model, source.render.foldCase);
-    const atFirst = await stepFoldSource(runtime, route.lineIds, model, 1);
+    // From the face the step's picture holds, as the dialog's host folds it: the digest hashes it.
+    const startingFace = await heldStartingFace(runtime, route.lineIds, stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) }));
+    const atCase = await stepFoldSource(runtime, route.lineIds, model, { startingFace, foldCase: source.render.foldCase });
+    const atFirst = await stepFoldSource(runtime, route.lineIds, model, { startingFace, foldCase: 1 });
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     return {
       foldCase: source.render.foldCase,
@@ -1562,6 +1573,8 @@ async function severalSolutionsStepOrder(page) {
     const { peekCpSheetIndex } = await import('/src/cp-workspace/sheets/cpSheetIndex.ts');
     const { captureModel } = await import('/src/diagram/capture/captureFolded.ts');
     const { stepFoldSource } = await import('/src/diagram/capture/captureLayerOrder.ts');
+    const { keepStepHold, sheetOrigin, stepOwnHold } = await import('/src/diagram/capture/stepHold.ts');
+    const { heldStartingFace } = await import('/src/lib/cpFoldRuntime.ts');
     const { createCpCaptureRuntime } = await import('/src/store/workspaceStore/cpFoldRuntimeBindings.ts');
     const { createLayerOrderRuntime } = await import('/src/layer-order/engine/layerOrderRuntime.ts');
     const { LAYER_ORDER_LIMITS, constraintSeen } = await import('/src/layer-order/engine/layerOrderEngine.ts');
@@ -1572,7 +1585,10 @@ async function severalSolutionsStepOrder(page) {
     const side = source.render.side;
     const choice = chooseStepCreases(document, source.scope, peekCpSheetIndex(document), knownCreasesOf(source));
     const route = resolveFoldRoute(document, choice.creases.foldLineIds);
-    const folded = await stepFoldSource(createCpCaptureRuntime(0, null), route.lineIds, captureModel(document, side));
+    // From the face the step's picture holds, as the step's dialog folds it (`stepLayerOrderActions.ts`).
+    const kernel = createCpCaptureRuntime(0, null);
+    const startingFace = await heldStartingFace(kernel, route.lineIds, stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) }));
+    const folded = await stepFoldSource(kernel, route.lineIds, captureModel(document, side), { startingFace });
     const runtime = createLayerOrderRuntime({ role: 'host' });
     try {
       const { engine } = runtime;
@@ -1604,6 +1620,8 @@ async function severalSolutionsStepOrder(page) {
         render: source.render,
         kind: 'diagram-capture',
         label: 'Change layer order',
+        // Held by the face the dialog's source was folded from: the step's own.
+        hold: keepStepHold(source),
         layerOrderApplied: { applied, frame: folded.frame },
       });
       return { outcome: outcome.status, pictures: best.pictures };

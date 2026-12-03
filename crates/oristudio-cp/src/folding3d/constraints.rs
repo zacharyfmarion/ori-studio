@@ -23,14 +23,28 @@
 //! | a flat fold and a crease leaving its slot | 2 | the shipped **triple** again |
 //! | two creases leaving one slot for two different slots | 1 | a **unary** determination |
 //! | a crease and a face it crosses, sharing a plane | 1 | a **unary** determination — the wall rule |
-//! | two creases spanning the *same* two slots | 2, in two planes | a **cross-plane coupling** |
+//! | two creases spanning the *same* two slots | 2 | a **coupling** |
+//! | an unfolded crease and a face its line crosses, one plane | 2 | a **coupling** over three faces |
 //! | anything whose slots are all distinct | 0 | settled by geometry: interleaved means **crossing** |
 //!
-//! Only the second-to-last row is new, and it is the row §5.1 of the research is
-//! about: the two variables live in different planes, so no per-plane solve can
-//! see the constraint. It is not exotic — measured, every admitted corpus model
-//! above six faces has at least one coincident folded line whose faces span two
-//! planes.
+//! The coupling rows are the ones the shipped vocabulary has no reading for.
+//! Across two planes it is the row §5.1 of the research is about: the two
+//! variables live in different planes, so no per-plane solve can see the
+//! constraint. It is not exotic — measured, every admitted corpus model above six
+//! faces has at least one coincident folded line whose faces span two planes.
+//!
+//! The rest are what an **unfolded crease** (`FoldMagnitude::FLAT`) adds. Its two
+//! faces lie in one plane on opposite sides of the line, so it is a chord between
+//! two antipodal slots exactly as a face the line crosses is, and two chords on
+//! one diameter nest only when the order agrees on both sides of the line: a face
+//! lying over the crease lies above both of its faces or under both, and two
+//! unfolded creases on one line keep their sheets on one side of each other.
+//! Flat-Folder calls both of these tortilla-tortilla
+//! (`third_party/flat-folder/src/conversion.js`, `ExF_fill_BT` and
+//! `ExE_fill_BT`). They used to be read as two diameters that nest whatever the
+//! order, which holds for one sheet and not for two faces: the order is a
+//! variable per face pair, nothing made the two variables agree, and the search
+//! returned orders that put the sheet through the paper along the crease.
 //!
 //! # Why the coupling still needs no new constraint kind
 //!
@@ -38,26 +52,32 @@
 //! `(c, d)` do not interleave" off the layer table. Feed it four faces with
 //! `a, c` known to be above `b, d` and its eight rules collapse to exactly
 //! `[a above c] != [b above d]` — a signed relation between two order variables,
-//! which is what the coupling is. Two things make that usable:
+//! which is what the coupling is. Over three faces — an unfolded crease's two
+//! faces and the face its line crosses — `check_triple` already says it: the
+//! crossed face does not lie between the crease's two. Two things make either
+//! usable:
 //!
-//! - **The "known to be above" has to be supplied.** Cross-plane pairs carry no
-//!   layer meaning of their own, so [`Fold3dConstraints::cut_seeds`] supply one:
-//!   around the line, the slots are put in a fixed order, which is a *cut* of
-//!   their cyclic order and is chosen from the line's own canonical frame so two
-//!   coincident groups on one supporting line choose alike. They are scaffolding
-//!   and never reported as ordering relations.
+//! - **The "known to be above" has to be supplied.** A cross-slot pair carries
+//!   no layer meaning of its own — faces in two planes never share paper, and
+//!   neither do the two faces of an unfolded crease — so [`Coupling::cut`]
+//!   supplies one: around the line, the slots are put in a fixed order, which is
+//!   a *cut* of their cyclic order. Across two planes the lower-numbered plane
+//!   goes above, which every coupling agrees on; within one plane, the side the
+//!   plane's stack winds forward from ([`above_in_plane`]), which every coupling
+//!   on that line agrees on. The cut is scaffolding and never reported as an
+//!   ordering relation.
 //! - **The sign has to be encoded in the roles, not hoped for.** Whether the
 //!   coupling reads `!=` or `==` depends on how each plane's `up` runs around the
 //!   line, and swapping `b` with `d` flips the condition. That is what
 //!   [`Coupling::same`] carries.
 //!
-//! The four faces also get a merged [`SubFace`]. Without it the condition is
+//! The faces also get a merged [`SubFace`]. Without it the condition is
 //! invisible to the per-subface pruning — `fast_contains` keeps only conditions
 //! all of whose faces are local — and the search reaches it solely through the
 //! final estimation, whose blame path then resets the guilty generator instead of
 //! advancing it and reports "no valid order" on a satisfiable instance. With it
-//! the four permutations the cut leaves are enumerated locally and the condition
-//! prunes them to two.
+//! the permutations the cut leaves — four, or three over three faces — are
+//! enumerated locally and the condition prunes them to two.
 //!
 //! # The antecedent is the placed geometry, never M/V
 //!
@@ -156,11 +176,13 @@ impl Interleaving {
     }
 }
 
-/// A coupling between two ordering variables in two different planes.
+/// A coupling between two ordering variables that no cell holds together.
 ///
-/// Carried alongside the [`EquivalenceCondition`] that encodes it so a caller
-/// can read the coupling as a relation rather than having to re-derive it from
-/// the roles, and so the constraint graph can be built without decoding.
+/// Two chords spanning the same two slots make one: two creases across two
+/// planes, two unfolded creases in one, or an unfolded crease and a face its line
+/// crosses. Carried alongside the condition that encodes it so a caller can read
+/// the coupling as a relation rather than having to re-derive it from the roles,
+/// and so the constraint graph can be built without decoding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Coupling {
     pub first: (usize, usize),
@@ -168,10 +190,59 @@ pub struct Coupling {
     /// `true` when the two variables must agree — `first.0` above `first.1` iff
     /// `second.0` above `second.1` — and `false` when they must differ.
     pub same: bool,
+    /// The two creases read; the same crease twice when the second chord is a
+    /// face the line crosses.
     pub lines: (usize, usize),
-    /// The condition that encodes it, with `a, c` from `first` and `b, d` from
-    /// `second`, and `b`/`d` swapped when the sign calls for it.
-    pub condition: EquivalenceCondition,
+    pub condition: CouplingCondition,
+}
+
+/// The shipped condition a [`Coupling`] is put to the search as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CouplingCondition {
+    /// Four faces, two per slot: `check_quad`, with `a, c` from `first` cut above
+    /// `b, d` from `second`, and `b`/`d` swapped when the sign calls for it.
+    Quadruple(EquivalenceCondition),
+    /// An unfolded crease's two faces as `b` and `d`, `b` cut above `d`, and the
+    /// face its line crosses as `a` and `c`: `check_triple`, which keeps `a` from
+    /// lying between the other two. `first` is `(b, a)` and `second` is `(d, a)`.
+    Triple(EquivalenceCondition),
+}
+
+impl Coupling {
+    /// Every face the condition names, once each and ascending: the merged
+    /// subface the search needs to see the condition at all.
+    pub fn faces(&self) -> Vec<usize> {
+        let mut faces = match self.condition {
+            CouplingCondition::Quadruple(c) => vec![c.a, c.b, c.c, c.d],
+            CouplingCondition::Triple(c) => vec![c.a, c.b, c.d],
+        };
+        faces.sort_unstable();
+        faces.dedup();
+        faces
+    }
+
+    /// The cut the condition is read against: relations between faces that
+    /// share no paper, which the search takes as given and never reports.
+    pub fn cut(&self) -> Vec<HierarchyRelation> {
+        match self.condition {
+            CouplingCondition::Quadruple(_) => {
+                let mut cut = Vec::with_capacity(4);
+                for upper in [self.first.0, self.first.1] {
+                    for lower in [self.second.0, self.second.1] {
+                        cut.push(HierarchyRelation {
+                            upper_face: upper,
+                            lower_face: lower,
+                        });
+                    }
+                }
+                cut
+            }
+            CouplingCondition::Triple(c) => vec![HierarchyRelation {
+                upper_face: c.b,
+                lower_face: c.d,
+            }],
+        }
+    }
 }
 
 /// Everything the geometry says about the layer order, before any search.
@@ -181,11 +252,11 @@ pub struct Fold3dConstraints {
     /// case. Every pair here is a real ordering variable.
     pub seeds: Vec<Fold3dSeed>,
     pub conditions: EquivalenceConditionSet,
-    /// Cross-plane couplings, each carrying its own condition. They are kept out
-    /// of `conditions` because a coupling is only usable once its two sides are
-    /// known to be ordering variables and its four faces have been given a merged
-    /// subface and a cut, and the consumer that knows those things is the one that
-    /// assembles them.
+    /// Couplings, each carrying its own condition: across two planes, or across
+    /// an unfolded crease. They are kept out of `conditions` because a coupling
+    /// is only usable once its two sides are known to be ordering variables and
+    /// its faces have been given a merged subface and a cut, and the consumer
+    /// that knows those things is the one that assembles them.
     pub couplings: Vec<Coupling>,
     /// Self-intersections, capped at [`MAX_REPORTED_CROSSINGS`]; the count below
     /// is exact. One line running through two stacks of eight faces reports 64
@@ -510,6 +581,28 @@ fn slot_winding(frame: &Frame, plane: &crate::folding3d::planes::Plane3d, into: 
     }
 }
 
+/// Whether a cut within one plane puts the slot at `into` above the slot
+/// opposite it.
+///
+/// A cross-plane cut keys on plane ids, which every coupling reading a pair
+/// agrees on. Within one plane there is no second plane to key on, and the two
+/// slots of a plane at a line are opposite rays: exactly one of them is where the
+/// plane's stack winds forward around the line, and that one goes above. It reads
+/// the line's canonical direction, the plane's `up` and the side — never which
+/// crease or face is being read — so the two-crease coupling and the
+/// crease-through-a-face one cut a pair they share the same way. And it is
+/// robust where an angle test is not: `cross(direction, into)` is the plane's
+/// normal to within rounding, so the sign never sits near zero.
+///
+/// What it does not promise is agreement between two lines. A pair is cut at
+/// two lines only when two faces meet across two of them — the two faces of a
+/// crease bent at a vertex of degree two, which a fold never makes, or a face
+/// that is not convex. If those two cuts disagree, the planner reports the
+/// scaffolding as contradictory: no layer order, never a wrong one.
+fn above_in_plane(frame: &Frame, plane: &crate::folding3d::planes::Plane3d, into: Vec3) -> bool {
+    slot_winding(frame, plane, into) > 0.0
+}
+
 #[allow(clippy::too_many_arguments)]
 fn chord_pair(
     first: &Crease,
@@ -611,7 +704,15 @@ fn hinge_pair(
     }
 }
 
-/// Two creases spanning the same two slots: the cross-plane coupling.
+/// Two creases spanning the same two slots: a coupling.
+///
+/// Across two planes it is the coupling §5.1 is about. Within one plane both
+/// creases are unfolded — each lays its two faces on opposite sides of the line
+/// — and it is Flat-Folder's tortilla-tortilla between two flat edges: the two
+/// sheets keep to one side of each other only if the order agrees on both sides
+/// of the line. That case used to return here unconstrained, on the reading that
+/// a shipped quadruple already reaches it; none does, because the shipped
+/// quadruple is two flat folds in one slot.
 fn coupled(
     first: &Crease,
     second: &Crease,
@@ -623,11 +724,6 @@ fn coupled(
     let (beta_first, beta_second) = shared[1];
     let alpha = first.slot_of(alpha_first);
     let beta = first.slot_of(beta_first);
-    if alpha.0 == beta.0 {
-        // Both slots in one plane: the two variables are in the same stack and
-        // the shipped quadruple already reaches them, with no cut to invent.
-        return;
-    }
     let winding_alpha = slot_winding(&first.frame, &index.planes[alpha.0], alpha.1);
     let winding_beta = slot_winding(&first.frame, &index.planes[beta.0], beta.1);
     let differ = winding_alpha == winding_beta;
@@ -643,7 +739,15 @@ fn coupled(
     // its slot angle differs by pi between them, and the two cuts come out
     // opposed. Measured on `spikes_large`, where faces 100 and 115 are cut both
     // ways by two couplings on one supporting line.
-    let (above, below) = if alpha.0 < beta.0 {
+    //
+    // Two slots in one plane have no plane to tell them apart, so the side does:
+    // see `above_in_plane`, which `unfolded_through` cuts by too.
+    let alpha_above = if alpha.0 == beta.0 {
+        above_in_plane(&first.frame, &index.planes[alpha.0], alpha.1)
+    } else {
+        alpha.0 < beta.0
+    };
+    let (above, below) = if alpha_above {
         ((alpha_first, alpha_second), (beta_first, beta_second))
     } else {
         ((beta_first, beta_second), (alpha_first, alpha_second))
@@ -661,7 +765,7 @@ fn coupled(
         second: (high, low),
         same: !differ,
         lines: (first.line, second.line),
-        condition: EquivalenceCondition { a, b, c, d },
+        condition: CouplingCondition::Quadruple(EquivalenceCondition { a, b, c, d }),
     });
 }
 
@@ -847,10 +951,9 @@ fn pierce_constraint(
                     c: face,
                     d,
                 });
+            } else {
+                unfolded_through(crease, face, plane, out);
             }
-            // An unfolded crease leaves both faces in the plane on opposite
-            // sides, which is a second diameter through the same line; two
-            // diameters in one plane nest rather than interleave.
         }
         (true, false) | (false, true) => {
             let (anchor, wall) = if in_plane.0 {
@@ -891,6 +994,46 @@ fn pierce_constraint(
             }
         }
     }
+}
+
+/// An unfolded crease whose line runs through the interior of a face in its own
+/// plane.
+///
+/// Both of the crease's faces lie in the plane, on opposite sides of the line,
+/// so the crease is a chord between the same two opposite slots the crossed face
+/// is. The two faces are one flat sheet across the line, and the crossed face
+/// lies above it or under it — never above one face and under the other, which is
+/// the sheet passing through it along the crease. Flat-Folder's tortilla-tortilla
+/// over a face (`ExF_fill_BT`'s `[f1, f2, f3, f3]`).
+///
+/// It is `check_triple` with the crossed face as `a`, and it needs a cut for the
+/// reason every coupling does: the per-subface pruning only recognises `a`
+/// between `b` and `d` with `b` above, and the crease's two faces share no paper,
+/// so nothing else orders them. They lie on opposite sides of the line, which is
+/// what [`above_in_plane`] decides between.
+fn unfolded_through(
+    crease: &Crease,
+    face: usize,
+    plane: &crate::folding3d::planes::Plane3d,
+    out: &mut Fold3dConstraints,
+) {
+    let (upper, lower) = if above_in_plane(&crease.frame, plane, crease.into.0) {
+        crease.faces
+    } else {
+        (crease.faces.1, crease.faces.0)
+    };
+    out.couplings.push(Coupling {
+        first: (upper, face),
+        second: (lower, face),
+        same: true,
+        lines: (crease.line, crease.line),
+        condition: CouplingCondition::Triple(EquivalenceCondition {
+            a: face,
+            b: upper,
+            c: face,
+            d: lower,
+        }),
+    });
 }
 
 /// The spans of a segment that run through the polygon's interior.

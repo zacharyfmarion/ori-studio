@@ -380,9 +380,9 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
   ['refold', new Set(['kind', 'crease', 'direction', 'moving', 'seed'])],
   ['turn', new Set(['kind', 'axis'])],
   ['rotate', new Set(['kind', 'rotate'])],
-  // `up`, which no build before it knew: an import after a 3D state; `spatial`,
-  // one that lands a 3D state.
-  ['cp-jump', new Set(['kind', 'cpJson', 'orderJson', 'origin', 'source', 'turnDeg', 'up', 'spatial'])],
+  // `heldAt`, which no build before it knew: the face a first import holds still;
+  // `up`, an import after a 3D state; `spatial`, one that lands a 3D state.
+  ['cp-jump', new Set(['kind', 'cpJson', 'orderJson', 'origin', 'source', 'turnDeg', 'heldAt', 'up', 'spatial'])],
   ['adjust-order', new Set(['kind', 'orderJson'])],
   ['collapse', new Set(['kind', 'creases', 'orderJson'])],
   // Compound folds (plan D4), one block per family.
@@ -541,6 +541,10 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       if (turnDeg !== undefined && (typeof turnDeg !== 'number' || !Number.isFinite(turnDeg) || Math.abs(turnDeg) > 180)) {
         return null;
       }
+      // The face it holds still: a sheet point, two finite numbers. One that does not read
+      // would land the step from another face than its author's, so the step locks instead.
+      const heldAt = value.heldAt === undefined ? undefined : readPoint(value.heldAt);
+      if (heldAt === null) return null;
       // After a 3D state, the side of the root face that faces the viewer.
       const up = value.up === undefined ? undefined : readPaperSide(value.up);
       if (up === null) return null;
@@ -550,7 +554,8 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       return origin && typeof cpJson === 'string' && typeof orderJson === 'string'
         ? { kind, cpJson, orderJson, origin, ...(source ? { source: {
           documentId: source.documentId as string, revision: source.revision as string, ...(region ? { region } : {}),
-        } } : {}), ...(turnDeg ? { turnDeg } : {}), ...(up ? { up } : {}), ...(spatial ? { spatial } : {}) }
+        } } : {}), ...(turnDeg ? { turnDeg } : {}), ...(heldAt ? { heldAt } : {}), ...(up ? { up } : {}),
+        ...(spatial ? { spatial } : {}) }
         : null;
     }
     case 'adjust-order': {
@@ -1265,6 +1270,7 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
         origin: op.origin,
         ...(op.source ? { source: { ...op.source } } : {}),
         ...(op.turnDeg ? { turnDeg: op.turnDeg } : {}),
+        ...(op.heldAt ? { heldAt: writePoint(op.heldAt) } : {}),
         ...(op.up ? { up: op.up } : {}),
         ...(op.spatial ? { spatial: true } : {}),
       };

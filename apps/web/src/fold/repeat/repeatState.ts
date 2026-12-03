@@ -5,20 +5,29 @@
  * creases' values. Repeat's checks — the axis's symmetry, each mirrored step,
  * an op's mirror — are written once, over this.
  *
- * Here it is read from a flat state's scene, as Repeat has always read one
- * (`flatRepeatState`): a face's pose is its model map (`modelMap`) embedded,
- * so every check's numbers are the plane's to the last bit
- * (`repeatPose.ts`). A 3D state is to be read from the engine's poses — the
- * same fields, with the engine's sides for the order; until then a range
- * through one is refused as `repeat_placed` (`repeatPreparation.ts`).
+ * Two readers fill it, and a preparation reads every state of a range with
+ * one of them (`repeatPreparation.ts`):
+ *
+ * - **A flat state's scene** (`flatRepeatState`), as Repeat has always read
+ *   one, for a range whose every state is flat: a face's pose is its model
+ *   map (`modelMap`) embedded, so every check's numbers are the plane's to
+ *   the last bit (`repeatPose.ts`), and the order is as the viewer sees it.
+ * - **The engine's poses** (`posesRepeatState`), for a range that touches a
+ *   3D state, its flat states included: each face's pose, plane and place in
+ *   it as the engine holds them, the order as sides, which need no up, and
+ *   each crease's angle. A flat state's poses are its isometries embedded,
+ *   but the engine's exact ones, which differ from the scene's model maps in
+ *   the last bit under a turned view: so a flat range keeps the scene, whose
+ *   numbers Repeat writes into files.
  *
  * Pure: no engine, no store.
  */
+import { FOLD_MAGNITUDE_FULL } from '../../lib/foldAngle';
 import type { Point } from '../../lib/geometry';
 import { invertIsometry } from '../canvas/foldCanvasGeometry';
-import type { FoldPlaneFrame } from '../engine/foldEngineSpatialWire';
+import type { FoldPlaneFrame, FoldStatePoses } from '../engine/foldEngineSpatialWire';
 import type { FoldIsometry, FoldScene, FoldView } from '../engine/foldEngineWire';
-import { compose, embedPose, type RepeatPose } from './repeatPose';
+import { compose, composePose, embedPose, invertPose, poseOfMotion, type RepeatPose } from './repeatPose';
 
 /** A face's paper, as a flat scene gives it: a convex ring on the sheet. */
 export function sheetRing(scene: FoldScene, face: number): Point[] {
@@ -74,18 +83,44 @@ export type RepeatOrder =
 export interface RepeatCrease {
   readonly a: Point;
   readonly b: Point;
-  /** What Repeat compares: `kind:letter`, a crease mark's `flat:letter`. */
+  /**
+   * What Repeat compares: `kind:letter`, a crease mark's `flat:letter`; a
+   * crease that stands open, neither flat nor folded flat, `kind:letter@units`
+   * with its angle ({@link creaseValue}).
+   */
   readonly value: string;
+  /**
+   * Its signed angle in the engine's unit of 1e-7°, valley positive:
+   * `FOLD_MAGNITUDE_FULL` folded flat, 0 flat; null for the border. A crease
+   * mark lies flat.
+   */
+  readonly units: number | null;
   /** The step that made it; 0 for the sheet's border. */
   readonly madeAt: number;
   readonly border: boolean;
 }
 
 /**
+ * A crease's value, as Repeat compares it: `kind:letter` at 0° and ±180°,
+ * as a flat state's always were, and `kind:letter@units` for one standing
+ * open, so a crease turned as far on both sides reads alike to the unit and
+ * one turned otherwise does not.
+ */
+export function creaseValue(kind: string, letter: string | null, units: number | null): string {
+  const open = units !== null && units !== 0 && Math.abs(units) !== FOLD_MAGNITUDE_FULL;
+  return open ? `${kind}:${letter}@${units}` : `${kind}:${letter}`;
+}
+
+/** Which reader read a state: a flat state's scene, or the engine's poses (see the module notes). */
+export type RepeatReader = 'scene' | 'poses';
+
+/**
  * A state as Repeat reads it. Faces are named by index into `faces`, in the
- * reader's order: a flat scene's, by its own index.
+ * reader's order: a flat scene's, by its own index; the poses', by id.
  */
 export interface RepeatState {
+  /** Which reader read it: every state a check compares is read by one. */
+  readonly reader: RepeatReader;
   readonly faces: readonly RepeatFace[];
   /** Each plane's frame in the model frame: flat paper's one plane is the table. */
   readonly planes: readonly FoldPlaneFrame[];
@@ -107,6 +142,7 @@ const TABLE_ONLY: readonly FoldPlaneFrame[] = [{ origin: [0, 0, 0], u: [1, 0, 0]
 export function flatRepeatState(scene: FoldScene): RepeatState {
   let order: RepeatOrder | undefined;
   return {
+    reader: 'scene',
     faces: scene.faces.map((_, i) => {
       const inPlane = modelMap(scene, i);
       return { id: scene.lineage[i]!.id, ring: sheetRing(scene, i), pose: embedPose(inPlane), plane: 0, inPlane };
@@ -127,11 +163,81 @@ function flatCreases(scene: FoldScene): RepeatCrease[] {
       a: c.from,
       b: c.to,
       value: `${c.kind}:${c.letter}`,
+      units: c.kind === 'border' ? null : c.kind === 'flat' ? 0 : c.letter === 'mountain' ? -FOLD_MAGNITUDE_FULL : FOLD_MAGNITUDE_FULL,
       madeAt: c.made_at,
       border: c.kind === 'border',
     })),
-    ...(scene.crease_marks ?? []).map((c) => ({ a: c.from, b: c.to, value: `flat:${c.letter}`, madeAt: c.made_at, border: false })),
+    ...(scene.crease_marks ?? []).map((c) => ({ a: c.from, b: c.to, value: `flat:${c.letter}`, units: 0, madeAt: c.made_at, border: false })),
   ];
+}
+
+/**
+ * A state read from the engine's poses (`FoldEngineCalls.poses`), flat or 3D
+ * alike: each face's pose, plane and place in it as the engine holds them,
+ * its ring through the sheet's points; the order as the engine's sides,
+ * re-keyed from face ids to indices; each crease's value with its angle
+ * ({@link creaseValue}), then the crease marks; the root by index.
+ */
+export function posesRepeatState(poses: FoldStatePoses): RepeatState {
+  const index = new Map(poses.faces.map((face, i) => [face.id, i]));
+  let order: RepeatOrder | undefined;
+  const sides = (): RepeatOrder => {
+    const pairs = new Map<string, boolean>();
+    for (let k = 0; k + 2 < poses.sides.length; k += 3) {
+      const lo = index.get(poses.sides[k]!),
+        hi = index.get(poses.sides[k + 1]!);
+      if (lo === undefined || hi === undefined) continue;
+      // `faces` is in id order, so the lower id is the lower index.
+      pairs.set(`${lo}:${hi}`, poses.sides[k + 2] === 1);
+    }
+    return { by: 'sides', pairs };
+  };
+  return {
+    reader: 'poses',
+    faces: poses.faces.map((face) => ({
+      id: face.id,
+      ring: face.ring.map((v) => poses.sheet_points[v]!),
+      pose: poseOfMotion(face.pose),
+      plane: face.plane,
+      inPlane: face.in_plane,
+    })),
+    planes: poses.planes,
+    order: () => (order ??= sides()),
+    creases: [
+      ...poses.creases.map((c) => ({
+        a: c.from,
+        b: c.to,
+        value: creaseValue(c.kind, c.letter, c.units),
+        units: c.units,
+        madeAt: c.made_at,
+        border: c.kind === 'border',
+      })),
+      ...poses.marks.map((c) => ({ a: c.from, b: c.to, value: `flat:${c.letter}`, units: 0, madeAt: c.made_at, border: false })),
+    ],
+    root: index.get(poses.root) ?? null,
+    view: poses.view,
+    viewTransform: poses.view_transform,
+  };
+}
+
+/**
+ * `state` with every face moved by `g` in the model frame: the same paper,
+ * placed another way — held still at other paper (the held gauge), or with
+ * a step's re-base undone. Only the poses move; what reads a moved state
+ * reads nothing else. A flat scene holds each face's map into the view and
+ * reads its model map back through the view (`modelMap`), so there each
+ * pose is moved there and back as the scene's would be: the plane's
+ * numbers, to the bit. The poses are the engine's own, moved directly.
+ */
+export function movedState(state: RepeatState, g: RepeatPose): RepeatState {
+  if (state.reader === 'poses')
+    return { ...state, faces: state.faces.map((face) => ({ ...face, pose: composePose(g, face.pose) })) };
+  const view = embedPose(state.viewTransform);
+  const unview = invertPose(view);
+  return {
+    ...state,
+    faces: state.faces.map((face) => ({ ...face, pose: composePose(unview, composePose(view, composePose(g, face.pose))) })),
+  };
 }
 
 /** What Repeat's checks take: a state read already, or a flat state's scene, as the Diagram and the tests hand one over. */

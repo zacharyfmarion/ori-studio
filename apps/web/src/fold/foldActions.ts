@@ -18,7 +18,6 @@ import type { TFunction } from 'i18next';
 import { sendToEditPrimary, type SendToEditSurfaceSource } from '../designKinds/sendToEditActions';
 import type { TurnKind } from '../lib/steps/turn';
 import { turnName } from '../lib/steps/turnWords';
-import { foldPlacedToolReason } from './tools/foldToolCatalog';
 
 /** The plain fold tools: valley, mountain, and fold-and-unfold precrease. */
 export type FoldKind = 'valley' | 'mountain' | 'precrease';
@@ -124,11 +123,6 @@ export interface FoldActionContext {
   atTip: boolean;
   /** Written by a newer build: the sequence opens read-only (plan D7). */
   readOnly: boolean;
-  /**
-   * The state at the context's step is 3D (`implementation-plans/fold-3d-folds.md`,
-   * D6): Repeat needs flat paper.
-   */
-  placed?: boolean;
   /** The plain fold the tools hold, checked in the kind's choice; null while another tool is in hand, or none. */
   foldKind: FoldKind | null;
   /** How many steps the sequence has. */
@@ -281,8 +275,6 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
   // A 3D step goes with its angles and its order, to Edit's 3D figure
   // (`implementation-plans/fold-3d-folds.md`, "Send to Edit").
   const sendBlock = context.stepCount === 0 ? outBlock : stateBlock(t, context.state);
-  // Repeat's checks are flat: it runs from a flat state only (D6).
-  const repeatBlock = addBlock ?? (context.placed ? foldPlacedToolReason(t) : null);
   const importHint = importBlock(t, context);
   const sendToEdit = sendToEditPrimary(t, foldSendToEditSource(t));
   const toDiagram = diagramBlock(t, context);
@@ -354,7 +346,7 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       run: () => deps.unfold(id === 'unfold-last'),
     })),
     { kind: 'command', id: 'repeat', icon: 'repeat', label: t('panels:fold.repeat.open', 'Repeat…'),
-      disabled: repeatBlock !== null || step === null || !deps.repeat, hint: repeatBlock ?? undefined, note: branchNote, run: () => deps.repeat?.() },
+      disabled: addBlock !== null || step === null || !deps.repeat, hint: addBlock ?? undefined, note: branchNote, run: () => deps.repeat?.() },
     { kind: 'separator', id: 'after-turns' },
     {
       kind: 'command',

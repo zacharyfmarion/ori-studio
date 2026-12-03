@@ -15,13 +15,20 @@
 //! - those orders are exactly the orders the import's own chooser lists;
 //! - a pick that is not the dialog's is a caller's mistake, and relations
 //!   that clash with the creases are a refusal that lands nothing;
-//! - an import whose faces are not Edit's says so, and keeps its chooser.
+//! - an import whose faces are not Edit's says so, and keeps its chooser;
+//! - the Hold still pin (`implementation-plans/hold-still-face.md`, P8–P10):
+//!   an import landing on the flat sheet opens from the face it holds and
+//!   offers the pin, after a step it offers none; a face the pin picks across
+//!   the paper lands held, keeping its point, in the order the dialog chose,
+//!   and replays so; a pin the import cannot hold leaves it as it was.
 //!
 //! With `H10_IMPORT_CORPUS_DIR` set, every `<case>/truth.fold` under it (the
 //! cpoogle layout) that imports with more than one order is opened onto the
 //! dialog, the dialog's session opened on it, and its untouched Apply landed:
 //! one row per case (the opening's time, whether the dialog held the default
-//! order whole, whether the Apply landed the default pick), then a summary.
+//! order whole, whether the Apply landed the default pick, whether the
+//! opening offered the Hold still pin, as every import into an empty
+//! sequence should), then a summary.
 //! Run it in release:
 //!
 //! ```sh
@@ -33,20 +40,24 @@
 use std::collections::BTreeSet;
 use std::time::Instant;
 
-use oristudio_cp::folding::HierarchyRelation;
+use oristudio_cp::folding::{HierarchyRelation, held_face_from_segments};
+use oristudio_cp::geometry::Point;
 use oristudio_fold::complete::CompletionLimits;
 use oristudio_fold::steer::{ImportedFaces, LayerSource, StepBy, StepDirection, ViewSide};
-use oristudio_fold::{ImportTarget, ImportedPattern, Sheet, StartSide, State};
+use oristudio_fold::{
+    FaceId, HeldPoint, ImportTarget, ImportedPattern, Isometry, Sheet, StartSide, State,
+};
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::canonical::canonical_keys;
 use oristudio_fold_wasm::io::kernel::input_of_cp_json;
 use oristudio_fold_wasm::io::{
-    CpFile, CpFormat, Imports, IoCallError, JumpOp, Landed, LayerOpening, Limits, Opened, Target,
+    CpFile, CpFormat, HeldMove, Imports, IoCallError, JumpOp, Landed, LayerHold, LayerOpening,
+    Limits, Opened, Target,
 };
 use oristudio_fold_wasm::steer::{
     LayerLimits, LayerSessions, LayerSolutionCaps, OpenedOnWire, Opening, Stepping,
 };
-use oristudio_fold_wasm::wire::Outcome;
+use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
 use serde_json::json;
 
 fn repo(relative: &str) -> std::path::PathBuf {
@@ -80,6 +91,11 @@ struct Imported {
 }
 
 fn import(relative: &str, start: StartSide) -> Imported {
+    import_holding(relative, start, None)
+}
+
+/// [`import`] holding `held`, a spot picked in Edit as the target names it.
+fn import_holding(relative: &str, start: StartSide, held: Option<[f64; 2]>) -> Imported {
     let (file, bytes) = file_of(relative);
     let bridge = Bridge::new();
     let mut imports = Imports::new();
@@ -87,7 +103,10 @@ fn import(relative: &str, start: StartSide) -> Imported {
         &bridge,
         file,
         &bytes,
-        Target::Empty { start_side: start },
+        Target::Empty {
+            start_side: start,
+            held,
+        },
         &Limits::default(),
     ) {
         Ok(Outcome::Ok(opened)) => opened,
@@ -124,9 +143,52 @@ impl Imported {
     }
 
     fn pick_layer_order(&mut self, digest: &str, relations: &[u32]) -> Outcome<Landed> {
-        self.imports
-            .pick_layer_order(&mut self.bridge, self.opened.import, digest, relations)
+        self.pick_holding(digest, relations, None)
             .unwrap_or_else(|e| panic!("{}: {e}", e.code()))
+    }
+
+    /// [`Imported::pick_layer_order`] with the Hold still pin moved to
+    /// `held`: the engine's answer, a mistake included.
+    fn pick_holding(
+        &mut self,
+        digest: &str,
+        relations: &[u32],
+        held: Option<HeldMove>,
+    ) -> Result<Outcome<Landed>, IoCallError> {
+        self.imports.pick_layer_order(
+            &mut self.bridge,
+            self.opened.import,
+            digest,
+            relations,
+            held,
+        )
+    }
+
+    /// The flat sheet the import adopted, as the document stores it and every
+    /// replay of its first step starts from.
+    fn sheet(&mut self, start: StartSide) -> u32 {
+        let paper = self
+            .opened
+            .paper
+            .as_ref()
+            .expect("an empty sequence adopts a sheet");
+        let paper = Paper {
+            shape: paper.paper_shape(),
+            start_side: start,
+        };
+        match self.bridge.sheet(&paper) {
+            Outcome::Ok(made) => made.state,
+            Outcome::Refused(refusal) => panic!("{:?}", refusal.refusal),
+        }
+    }
+
+    /// `landed`'s op landed after `parent`, as a replay lands a stored step.
+    fn replay(&mut self, parent: u32, landed: &Landed) -> u32 {
+        let op: Op = serde_json::from_value(json!(landed.op)).expect("an op");
+        match self.bridge.apply(parent, &op, &Choices::default()) {
+            Ok(Outcome::Ok(applied)) => applied.state,
+            other => panic!("{other:?}"),
+        }
     }
 
     fn state(&self, landed: &Landed) -> &State {
@@ -145,12 +207,64 @@ impl Imported {
 /// The import's pattern as the bridge made it for an empty sequence: after
 /// the flat sheet it adopts (`imports.rs`'s `import`).
 fn pattern_of(cp_json: &str, start: StartSide) -> ImportedPattern {
+    pattern_holding(cp_json, start, None)
+}
+
+/// [`pattern_of`] holding the face under `spot`, in the input's coordinates.
+fn pattern_holding(cp_json: &str, start: StartSide, spot: Option<[f64; 2]>) -> ImportedPattern {
     let input = input_of_cp_json(cp_json).expect("cpJson");
     let found = ImportedPattern::new(&input, ImportTarget::Empty { start }).expect("import");
     let flat = Sheet::new(&found.summary().shape)
         .and_then(|sheet| State::flat(sheet, start))
         .expect("flat sheet");
-    ImportedPattern::new(&input, ImportTarget::After(&flat)).expect("import after the sheet")
+    let target = match spot {
+        Some(spot) => ImportTarget::Holding {
+            after: &flat,
+            held: HeldPoint::Input(spot),
+        },
+        None => ImportTarget::After(&flat),
+    };
+    ImportedPattern::new(&input, target).expect("import after the sheet")
+}
+
+fn near(a: [f64; 2], b: [f64; 2]) -> bool {
+    (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-9 * (1.0 + a[0].abs().max(a[1].abs()))
+}
+
+/// A face of the opening's fold across the paper from the face it starts
+/// from (it shows its back in the front pass), and a spot inside it, in the
+/// source's coordinates: a pick of the Hold still pin there.
+fn face_across(opening: &LayerOpening, layer: &LayerSource) -> (u32, [f64; 2]) {
+    let face = opening
+        .shown
+        .faces
+        .iter()
+        .position(|face| !face.front_up)
+        .expect("a face across the paper") as u32;
+    let spot = layer
+        .interior_point(FaceId(face))
+        .expect("an interior point");
+    (face, spot)
+}
+
+/// That `state` holds the face of `pattern` (the same import) under `spot`
+/// still: that face is its root, where the sheet has it.
+fn assert_holds(state: &State, pattern: &ImportedPattern, spot: [f64; 2], what: &str) {
+    let unordered = pattern.unordered();
+    let face = unordered
+        .face_at(pattern.to_sheet(spot))
+        .expect("a face under the spot");
+    let witness = unordered.face_witness(face).expect("a witness");
+    assert_eq!(
+        state.face_at(witness),
+        Some(state.root()),
+        "{what}: the face picked is the root"
+    );
+    assert_eq!(
+        state.isometry(state.root()),
+        Some(Isometry::IDENTITY),
+        "{what}: the face held stays where the sheet has it"
+    );
 }
 
 fn flat(relations: &[HierarchyRelation]) -> Vec<u32> {
@@ -244,8 +358,24 @@ fn the_dialog_opens_on_the_imports_default_order_and_an_untouched_apply_is_that_
                 "{relative}: several orders to choose from"
             );
             let opening = imported.opening();
-            assert_eq!(opening.source.starting_face_id, 1, "Edit's first face");
             assert!(!opening.shown.flipped, "the front pass");
+            // On the flat sheet: the Hold still pin is offered, holding the
+            // middle of the sheet, a face held anew seen as this one is, from
+            // the side the sequence starts from.
+            let side = match start {
+                StartSide::Front => ViewSide::Front,
+                StartSide::Back => ViewSide::Back,
+            };
+            assert_eq!(opening.look.side, side, "{relative} {start:?}");
+            assert_eq!(
+                opening.held,
+                Some(LayerHold {
+                    spot: None,
+                    rest_turn_deg: opening.look.turn_deg,
+                    rest_side: side,
+                }),
+                "{relative} {start:?}"
+            );
 
             let mut layers = LayerSessions::new();
             let shown = flat(&oristudio_fold::steer::scene_relations(&opening.shown));
@@ -279,7 +409,121 @@ fn the_dialog_opens_on_the_imports_default_order_and_an_untouched_apply_is_that_
                 applied.op, default.op,
                 "{relative}: the same step, op for op"
             );
+
+            // The dialog's fold starts from the face the import holds, its
+            // root, rather than from Edit's first face: the pin's face.
+            let pattern = pattern_of(&Imported::cp_json(&default), start);
+            let layer = LayerSource::from_oriedita(&opening.source).expect("source");
+            let faces = ImportedFaces::of(&layer, &pattern).expect("faces match");
+            assert_eq!(
+                faces.start(),
+                pattern.unordered().parts().root,
+                "{relative} {start:?}"
+            );
         }
+    }
+}
+
+/// A spot inside a face across the paper from the one the middle holds, as
+/// an import's target names it (fractions of the border's box), and that
+/// face's witness on the sheet.
+fn spot_across_the_paper(relative: &str) -> ([f64; 2], [f64; 2]) {
+    let mut plain = import(relative, StartSide::Front);
+    let landed = plain.pick(&plain.first_choice());
+    let cp_json = Imported::cp_json(&landed);
+    let pattern = pattern_of(&cp_json, StartSide::Front);
+    let unordered = pattern.unordered();
+    let face = unordered
+        .parts()
+        .faces
+        .iter()
+        .map(|face| face.id)
+        .find(|&face| !unordered.isometry(face).is_some_and(|t| t.front_up()))
+        .unwrap_or_else(|| panic!("{relative}: a face across the paper"));
+    let witness = unordered.face_witness(face).expect("a witness");
+    let [x, y] = pattern.to_input(witness);
+    // The stored pattern reads in the frame the file was imported in.
+    let input = input_of_cp_json(&cp_json).expect("cpJson");
+    let border: Vec<[f64; 2]> = input
+        .segments
+        .iter()
+        .filter(|segment| segment.kind == oristudio_fold::ImportKind::Border)
+        .flat_map(|segment| [segment.from, segment.to])
+        .collect();
+    let [x0, y0, x1, y1] = oristudio_geometry::convex::bounding_box(&border);
+    ([(x - x0) / (x1 - x0), (y - y0) / (y1 - y0)], witness)
+}
+
+#[test]
+fn a_held_import_opens_onto_the_dialog_as_fold_shows_it_and_its_apply_keeps_the_face_held() {
+    for relative in [KABUTO, SAMPLE_1] {
+        let (held, witness) = spot_across_the_paper(relative);
+        let plain = import(relative, StartSide::Front).opening();
+        let mut imported = import_holding(relative, StartSide::Front, Some(held));
+        let opening = imported.opening();
+        // The dialog's fold starts from the face held, across the paper from
+        // the middle's: the same creases, its faces named from another face
+        // (the digest hashes it). Fold shows the sheet alike whichever face
+        // it holds, each landing where the sheet has it.
+        assert_eq!(opening.source.segments, plain.source.segments, "{relative}");
+        assert_ne!(
+            opening.source.starting_face_id, plain.source.starting_face_id,
+            "{relative}"
+        );
+        assert_ne!(opening.source.digest, plain.source.digest, "{relative}");
+        assert_eq!(opening.look, plain.look, "{relative}");
+        // The pin holds the spot the import holds, in the source's
+        // coordinates, inside the face the source starts from.
+        let hold = opening
+            .held
+            .unwrap_or_else(|| panic!("{relative}: the pin is offered"));
+        let [x, y] = hold
+            .spot
+            .unwrap_or_else(|| panic!("{relative}: the spot the import holds"));
+        let under = held_face_from_segments(&opening.source.segments, Some(Point::new(x, y)))
+            .expect("the creases trace faces");
+        assert_eq!(
+            under.starting_face_id, opening.source.starting_face_id,
+            "{relative}"
+        );
+        assert_eq!(
+            (hold.rest_side, hold.rest_turn_deg),
+            (plain.look.side, plain.look.turn_deg),
+            "{relative}"
+        );
+
+        let mut layers = LayerSessions::new();
+        let shown = flat(&oristudio_fold::steer::scene_relations(&opening.shown));
+        let opened = match layers.open_showing(&opening.source, &shown, &generous()) {
+            Ok(Opening::Opened(opened)) => opened,
+            other => panic!("{relative}: {other:?}"),
+        };
+        let relations = layers
+            .oriedita_relations(opened.session)
+            .expect("relations");
+        let default = imported.pick(&imported.first_choice());
+        let applied = match imported.pick_layer_order(&opening.source.digest, &relations) {
+            Outcome::Ok(landed) => landed,
+            Outcome::Refused(refusal) => panic!("{relative}: {refusal:?}"),
+        };
+        assert_eq!(
+            applied.op, default.op,
+            "{relative}: the same step, op for op"
+        );
+        let JumpOp::CpJump(jump) = &applied.op else {
+            panic!("an import lands a cp-jump")
+        };
+        assert!(
+            jump.held_at.is_some(),
+            "{relative}: the step keeps the spot"
+        );
+        let state = imported.state(&applied);
+        assert_eq!(state.face_at(witness), Some(state.root()), "{relative}");
+        assert_eq!(
+            state.isometry(state.root()),
+            Some(oristudio_fold::Isometry::IDENTITY),
+            "{relative}: the face held stays where the sheet has it"
+        );
     }
 }
 
@@ -372,7 +616,8 @@ fn the_look_is_the_side_fold_shows_and_turns_over_with_the_start_side() {
             );
         }
     }
-    // Kabuto from the front: Edit's first face is one Fold shows front up.
+    // From the front, the dialog's fold starts from the face the import
+    // holds, which Fold shows front up.
     assert_eq!(
         import(KABUTO, StartSide::Front).opening().look.side,
         ViewSide::Front
@@ -406,6 +651,13 @@ fn a_turned_import_lands_turned_and_its_look_reads_the_turn_back() {
                 "{relative} {start:?}: {look:?}"
             );
             assert_eq!(imported.opening().look, look, "a new opening reads it too");
+            // Its pin's rest is the look without the Rotate: where a pick
+            // starts the pose over.
+            let rest = imported.opening().held.map(|hold| hold.rest_turn_deg);
+            assert!(
+                rest.is_some_and(|rest| (rest - opening.look.turn_deg).abs() < 1e-9),
+                "{relative} {start:?}: {rest:?}"
+            );
 
             // An untouched Apply's pick and the dialog's own Apply both store the turn.
             let shown = flat(&oristudio_fold::steer::scene_relations(
@@ -474,42 +726,23 @@ fn a_pick_that_is_not_the_dialogs_is_a_mistake_and_a_clash_lands_nothing() {
     };
     // Before any opening.
     assert_eq!(
-        invalid(
-            imported
-                .imports
-                .pick_layer_order(&mut imported.bridge, import_handle, "x", &[])
-        ),
+        invalid(imported.pick_holding("x", &[], None)),
         "invalid_input"
     );
     let opening = imported.opening();
     let digest = opening.source.digest.clone();
     assert_eq!(
-        invalid(imported.imports.pick_layer_order(
-            &mut imported.bridge,
-            import_handle,
-            "0000000000000000",
-            &[]
-        )),
+        invalid(imported.pick_holding("0000000000000000", &[], None)),
         "invalid_input",
         "another fold's faces"
     );
     assert_eq!(
-        invalid(imported.imports.pick_layer_order(
-            &mut imported.bridge,
-            import_handle,
-            &digest,
-            &[1]
-        )),
+        invalid(imported.pick_holding(&digest, &[1], None)),
         "invalid_input",
         "half a pair"
     );
     assert_eq!(
-        invalid(imported.imports.pick_layer_order(
-            &mut imported.bridge,
-            import_handle,
-            &digest,
-            &[0, 999]
-        )),
+        invalid(imported.pick_holding(&digest, &[0, 999], None)),
         "invalid_input",
         "a face the fold lacks"
     );
@@ -517,7 +750,7 @@ fn a_pick_that_is_not_the_dialogs_is_a_mistake_and_a_clash_lands_nothing() {
         invalid(
             imported
                 .imports
-                .pick_layer_order(&mut imported.bridge, 99, &digest, &[])
+                .pick_layer_order(&mut imported.bridge, 99, &digest, &[], None)
         ),
         "unknown_import"
     );
@@ -534,6 +767,219 @@ fn a_pick_that_is_not_the_dialogs_is_a_mistake_and_a_clash_lands_nothing() {
 
     // The opening is let go with the import.
     assert!(imported.imports.release(import_handle));
+}
+
+#[test]
+fn the_pin_is_offered_only_where_the_import_lands_on_the_flat_sheet() {
+    let (file, bytes) = file_of(KABUTO);
+    let mut imported = import(KABUTO, StartSide::Front);
+    let first = imported.pick(&imported.first_choice());
+    // A branch from the sequence's sheet, or an update of its first step,
+    // lands on the flat sheet; an import after the first step continues its
+    // model.
+    let sheet = imported.sheet(StartSide::Front);
+    for (state, offered) in [(sheet, true), (first.state, false)] {
+        let target = Target::After {
+            state,
+            up: None,
+            held: None,
+        };
+        let limits = Limits::default();
+        let opened = match imported
+            .imports
+            .open(&imported.bridge, file, &bytes, target, &limits)
+        {
+            Ok(Outcome::Ok(opened)) => opened,
+            other => panic!("{other:?}"),
+        };
+        let choice = vec![0; opened.components.len()];
+        let opening = match imported.imports.layer_opening(opened.import, &choice) {
+            Ok(Outcome::Ok(opening)) => opening,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(opening.held.is_some(), offered, "after state {state}");
+        if offered {
+            continue;
+        }
+        // A face held for it anyway is the caller's mistake, and leaves it
+        // to land as it would.
+        let shown = flat(&oristudio_fold::steer::scene_relations(&opening.shown));
+        let moved = HeldMove {
+            spot: [0.0, 0.0],
+            turn_deg: opening.look.turn_deg,
+            starting_face_id: opening.source.starting_face_id as u32,
+        };
+        let digest = &opening.source.digest;
+        let mut pick = |held| {
+            imported.imports.pick_layer_order(
+                &mut imported.bridge,
+                opened.import,
+                digest,
+                &shown,
+                held,
+            )
+        };
+        assert_eq!(
+            pick(Some(moved)).map_err(|error| error.code()).err(),
+            Some("invalid_input")
+        );
+        assert!(matches!(pick(None), Ok(Outcome::Ok(_))));
+    }
+}
+
+#[test]
+fn a_face_the_pin_holds_across_the_paper_lands_held_in_the_dialogs_order_and_replays() {
+    for relative in [KABUTO, SAMPLE_1] {
+        for start in [StartSide::Front, StartSide::Back] {
+            let what = format!("{relative} {start:?}");
+            let mut imported = import(relative, start);
+            let opening = imported.opening();
+            let hold = opening
+                .held
+                .unwrap_or_else(|| panic!("{what}: the pin is offered"));
+            let layer = LayerSource::from_oriedita(&opening.source).expect("source");
+            // An order the dialog steps to, off the import's default.
+            let mut layers = LayerSessions::new();
+            let shown = flat(&oristudio_fold::steer::scene_relations(&opening.shown));
+            let session = match layers.open_showing(&opening.source, &shown, &generous()) {
+                Ok(Opening::Opened(opened)) => opened.session,
+                other => panic!("{what}: {other:?}"),
+            };
+            let chosen = every_dialog_order(&mut layers, session)
+                .pop()
+                .expect("an order");
+            assert_ne!(
+                pair_set(&chosen),
+                pair_set(&shown),
+                "{what}: not the default"
+            );
+
+            // The pin picks a face across the paper; Apply hands back its
+            // spot, the turn the pick started the pose over at, and the face.
+            let (face, spot) = face_across(&opening, &layer);
+            let moved = HeldMove {
+                spot,
+                turn_deg: hold.rest_turn_deg,
+                starting_face_id: face + 1,
+            };
+            let landed = match imported.pick_holding(&opening.source.digest, &chosen, Some(moved)) {
+                Ok(Outcome::Ok(landed)) => landed,
+                other => panic!("{what}: {other:?}"),
+            };
+            let state = imported.state(&landed).clone();
+            let JumpOp::CpJump(jump) = &landed.op else {
+                panic!("an import lands a cp-jump")
+            };
+            let middle = pattern_of(&jump.cp_json, start);
+            assert_holds(&state, &middle, spot, &what);
+            // The step keeps the point it holds, in the sheet frame, and no
+            // turn: the pose started over, as Fold shows any face held there.
+            let at = jump
+                .held_at
+                .unwrap_or_else(|| panic!("{what}: the step keeps the spot"));
+            assert!(near(at, middle.to_sheet(spot)), "{what}: {at:?}");
+            assert_eq!(jump.turn_deg, 0.0, "{what}");
+
+            // Replayed from the sheet the document stores, it lands again.
+            let sheet = imported.sheet(start);
+            let replayed = imported.replay(sheet, &landed);
+            assert_eq!(
+                keys(imported.bridge.flat_state(replayed).expect("held")),
+                keys(&state),
+                "{what}"
+            );
+
+            // In the order the dialog chose: read from the face its fold
+            // starts from, pair for pair; from the face held, across the
+            // paper, every pair the other way up.
+            let held = pattern_holding(&jump.cp_json, start, Some(spot));
+            let faces = ImportedFaces::of(&layer, &held).expect("faces match");
+            let back = flat(&faces.oriedita_relations(&layer, &held, state.order()));
+            assert_eq!(pair_set(&back), pair_set(&chosen), "{what}");
+            let from_held = faces
+                .held_by(held.unordered().parts().root)
+                .expect("the face held");
+            let turned: Vec<u32> = chosen.chunks_exact(2).flat_map(|p| [p[1], p[0]]).collect();
+            let back = flat(&from_held.oriedita_relations(&layer, &held, state.order()));
+            assert_eq!(pair_set(&back), pair_set(&turned), "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_pin_the_import_cannot_hold_is_refused_and_leaves_the_import_as_it_was() {
+    let mut imported = import(KABUTO, StartSide::Front);
+    let opening = imported.opening();
+    let hold = opening.held.expect("the pin is offered");
+    let digest = opening.source.digest.clone();
+    let shown = flat(&oristudio_fold::steer::scene_relations(&opening.shown));
+    let layer = LayerSource::from_oriedita(&opening.source).expect("source");
+    let (face, spot) = face_across(&opening, &layer);
+    let moved = HeldMove {
+        spot,
+        turn_deg: hold.rest_turn_deg,
+        starting_face_id: face + 1,
+    };
+    let another = (0..opening.shown.faces.len() as u32)
+        .find(|&k| k != face)
+        .expect("another face");
+    let before = imported.bridge.len();
+
+    // The face under the spot is not the face the dialog held, the one it
+    // previewed: refused, the two folds' faces differing there.
+    let elsewhere = HeldMove {
+        starting_face_id: another + 1,
+        ..moved
+    };
+    match imported.pick_holding(&digest, &shown, Some(elsewhere)) {
+        Ok(Outcome::Refused(refusal)) => assert_eq!(
+            json!(refusal)["refusal"],
+            json!({ "code": "import_layer_unavailable", "reason": "faces_differ" })
+        ),
+        other => panic!("{other:?}"),
+    }
+    // The caller's mistakes: a spot off the paper, a spot or a turn that is
+    // no number, a face numbered from 0 or past the fold's.
+    for wrong in [
+        HeldMove {
+            spot: [1e6, 1e6],
+            ..moved
+        },
+        HeldMove {
+            spot: [f64::NAN, spot[1]],
+            ..moved
+        },
+        HeldMove {
+            turn_deg: f64::INFINITY,
+            ..moved
+        },
+        HeldMove {
+            starting_face_id: 0,
+            ..moved
+        },
+        HeldMove {
+            starting_face_id: opening.shown.faces.len() as u32 + 1,
+            ..moved
+        },
+    ] {
+        match imported.pick_holding(&digest, &shown, Some(wrong)) {
+            Err(error) => assert_eq!(error.code(), "invalid_input", "{wrong:?}"),
+            Ok(other) => panic!("{wrong:?}: {other:?}"),
+        }
+    }
+    assert_eq!(imported.bridge.len(), before, "a refusal holds no state");
+
+    // As it was: an Apply with no pin lands the import's own pick, op for
+    // op, and the pin still lands.
+    let default = imported.pick(&imported.first_choice());
+    match imported.pick_layer_order(&digest, &shown) {
+        Outcome::Ok(applied) => assert_eq!(applied.op, default.op),
+        Outcome::Refused(refusal) => panic!("{refusal:?}"),
+    }
+    assert!(matches!(
+        imported.pick_holding(&digest, &shown, Some(moved)),
+        Ok(Outcome::Ok(_))
+    ));
 }
 
 #[test]
@@ -568,6 +1014,7 @@ fn an_import_whose_faces_are_not_edits_keeps_its_chooser() {
             &bytes,
             Target::Empty {
                 start_side: StartSide::Front,
+                held: None,
             },
             &Limits::default(),
         ) {
@@ -604,9 +1051,10 @@ enum CorpusRow {
     Fallback(String),
     /// The dialog's own open refused (the user would see why, and Cancel).
     DialogRefused(String),
-    /// Opened; whether the dialog held the default whole, and whether its
-    /// untouched Apply landed the default pick.
-    Opened { held: bool, exact: bool },
+    /// Opened; whether the dialog held the default whole, whether its
+    /// untouched Apply landed the default pick, and whether the opening
+    /// offered the Hold still pin.
+    Opened { held: bool, exact: bool, pin: bool },
 }
 
 #[test]
@@ -638,6 +1086,7 @@ fn corpus() {
                 &bytes,
                 Target::Empty {
                     start_side: StartSide::Front,
+                    held: None,
                 },
                 &Limits::default(),
             ) {
@@ -662,6 +1111,8 @@ fn corpus() {
                 Err(error) => return CorpusRow::Fallback(error.code().to_string()),
             };
             openings_ms.push(started.elapsed().as_secs_f64() * 1000.0);
+            // Into an empty sequence, every import lands on the flat sheet.
+            let pin = opening.held.is_some();
             let mut layers = LayerSessions::new();
             let shown = flat(&oristudio_fold::steer::scene_relations(&opening.shown));
             let opened_dialog = match layers.open_showing(&opening.source, &shown, &generous()) {
@@ -684,16 +1135,23 @@ fn corpus() {
                 .expect("relations");
             let default = match imports.pick(&mut bridge, opened.import, &choice) {
                 Ok(Outcome::Ok(landed)) => landed,
-                _ => return CorpusRow::Opened { held, exact: false },
+                _ => {
+                    return CorpusRow::Opened {
+                        held,
+                        exact: false,
+                        pin,
+                    };
+                }
             };
             let applied = imports.pick_layer_order(
                 &mut bridge,
                 opened.import,
                 &opening.source.digest,
                 &relations,
+                None,
             );
             let exact = matches!(applied, Ok(Outcome::Ok(ref landed)) if landed.op == default.op);
-            CorpusRow::Opened { held, exact }
+            CorpusRow::Opened { held, exact, pin }
         })();
         println!("{name}\t{row:?}");
         rows.push(row);
@@ -725,8 +1183,10 @@ fn corpus() {
     assert!(
         rows.iter().all(|row| !matches!(
             row,
-            CorpusRow::Opened { held: false, .. } | CorpusRow::Opened { exact: false, .. }
+            CorpusRow::Opened { held: false, .. }
+                | CorpusRow::Opened { exact: false, .. }
+                | CorpusRow::Opened { pin: false, .. }
         )),
-        "every opening holds the default whole and its untouched Apply lands it"
+        "every opening holds the default whole, its untouched Apply lands it, and it offers the pin"
     );
 }

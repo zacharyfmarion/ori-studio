@@ -3,36 +3,45 @@
  * with a choice in hand — the Layer order dialog's or the chooser's, as the
  * browser's Back unmounts Import CP — it closes Import CP too, so Forward
  * finds it closed rather than importing the file again (row H10's review).
- * The flow is stood in for: this is the hook's part.
+ * And the app's flow sends the held face event for a face the Layer order
+ * dialog's pin picked. The flow is stood in for: this is the hook's part.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoreApi } from 'zustand/vanilla';
-import type { FoldImportFlow, FoldImportFlowState, FoldImportRequest } from './foldImportFlow';
+import type { FoldImportFlow, FoldImportFlowOptions, FoldImportFlowState, FoldImportRequest } from './foldImportFlow';
 
-const made = vi.hoisted(() => ({ flows: [] as { store: StoreApi<FoldImportFlowState>; dispose: () => void }[] }));
+const made = vi.hoisted(() => ({
+  flows: [] as { store: StoreApi<FoldImportFlowState>; dispose: () => void }[],
+  options: [] as FoldImportFlowOptions[],
+}));
+const tracked = vi.hoisted(() => ({ held: [] as unknown[] }));
 
 vi.mock('./foldImportFlow', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./foldImportFlow')>();
   const { createStore: create } = await import('zustand/vanilla');
   return {
     ...actual,
-    createFoldImportFlow: () => {
+    createFoldImportFlow: (options: FoldImportFlowOptions) => {
       const flow = {
         store: create<FoldImportFlowState>(() => ({ phase: 'idle' })),
         open: vi.fn(async () => {}),
         dispose: vi.fn(),
       };
       made.flows.push(flow);
+      made.options.push(options);
       return flow as unknown as FoldImportFlow;
     },
   };
 });
 vi.mock('../../store/workspaceStore/foldSession', () => ({ foldSession: () => ({}) }));
+vi.mock('../../analytics/trackHeldFace', () => ({
+  trackHeldFaceChanged: (properties: unknown) => tracked.held.push(properties),
+}));
 
 import { useFoldImportUiStore } from './foldImportUiStore';
-import { useFoldImportFlow } from './useFoldImport';
+import { createAppFoldImportFlow, useFoldImportFlow } from './useFoldImport';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,6 +57,8 @@ let root: Root;
 
 beforeEach(() => {
   made.flows = [];
+  made.options = [];
+  tracked.held = [];
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -85,5 +96,18 @@ describe('useFoldImportFlow', () => {
     act(() => root.unmount());
     expect(lastFlow().dispose).toHaveBeenCalledOnce();
     expect(useFoldImportUiStore.getState().opening).not.toBeNull();
+  });
+});
+
+describe('createAppFoldImportFlow', () => {
+  it('counts a face the Layer order dialog’s pin held as a held face changed from Fold’s import', () => {
+    createAppFoldImportFlow();
+    const options = made.options.at(-1);
+    options?.onHeldFaceChanged?.(true);
+    options?.onHeldFaceChanged?.(false);
+    expect(tracked.held).toEqual([
+      { via: 'dialog_fold_import', side_changed: true },
+      { via: 'dialog_fold_import', side_changed: false },
+    ]);
   });
 });

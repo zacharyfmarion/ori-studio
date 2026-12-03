@@ -7,7 +7,10 @@
 //! imported after the parent — its sheet must fit the parent's, the view is
 //! kept and the root continues — and the stored `orderJson`'s witnesses,
 //! with the imported letters, must decide one order. Anything else refuses,
-//! and the replay marks the step broken.
+//! and the replay marks the step broken. A stored `heldAt` holds the face
+//! under it still in place of the root that would continue, when the parent
+//! is the flat sheet a sequence starts from (`ImportTarget::Holding`), for a
+//! jump that lands flat or in 3D alike.
 //!
 //! A `spatial` jump (`implementation-plans/fold-3d-folds.md`, Import CP of a
 //! pattern with fold angles) lands a 3D state: its `cpJson` keeps the fold
@@ -25,8 +28,8 @@ use oristudio_fold::complete::CompletionLimits;
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold::spatial::Pose;
 use oristudio_fold::{
-    ImportRefusal, ImportTarget, Imported, Normalised, SpatialState, State, WitnessOrder,
-    spatial_order_witnesses,
+    HeldPoint, ImportRefusal, ImportTarget, Imported, Normalised, SpatialState, State,
+    WitnessOrder, spatial_order_witnesses,
 };
 
 use super::kernel::input_of_cp_json;
@@ -62,7 +65,15 @@ pub fn land_after(
             field: StoredField::OrderJson,
         })?;
     let target = match parent {
-        StateRef::Flat(state) => ImportTarget::After(state),
+        // A held spot is the engine's to use or not: only after the flat
+        // sheet a sequence starts from (`ImportTarget::Holding`).
+        StateRef::Flat(state) => match jump.held_at {
+            Some(at) => ImportTarget::Holding {
+                after: state,
+                held: HeldPoint::Sheet(at),
+            },
+            None => ImportTarget::After(state),
+        },
         StateRef::Spatial(state) => ImportTarget::AfterSpatial {
             state,
             up: jump.up.map(Into::into),

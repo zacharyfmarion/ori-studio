@@ -79,10 +79,46 @@ export type FoldImportSource = {
  *   when it lies off the table, `up` names the side of the root face that
  *   faces the viewer, which the step stores (`FoldCpJumpOp.up`), refused as
  *   `import_needs_up` without one. Not read after a flat state.
+ *
+ * Either may carry `held`, a spot picked in Edit ({@link FoldHeldOnPaper}).
+ * Where the pattern lands on the flat sheet — an empty sequence, or after
+ * the state of its sheet — the face under it holds still, whether the
+ * pattern lands flat or in 3D, and the step keeps it (`FoldCpJumpOp.heldAt`);
+ * after a step the engine does not use it.
  */
 export type FoldImportTarget =
-  | { kind: 'empty'; startSide?: 'front' | 'back' }
-  | { kind: 'after'; state: number; up?: FoldPaperSide };
+  | { kind: 'empty'; startSide?: 'front' | 'back'; held?: FoldHeldOnPaper }
+  | { kind: 'after'; state: number; up?: FoldPaperSide; held?: FoldHeldOnPaper };
+
+/**
+ * A spot picked on a crease pattern, as an import names it
+ * (`implementation-plans/hold-still-face.md`, build decision 12): where it
+ * lies on the pattern's paper as fractions of the bounding box of its border
+ * — x from its least x, y from its least y, in the pattern's own coordinates
+ * (y down, as Edit draws it). Fractions, not coordinates: the CP kernel's
+ * FOLD reader moves and scales a pattern into its own frame as the engine
+ * reads it, and the box moves and scales with it.
+ */
+export type FoldHeldOnPaper = readonly [number, number];
+
+/**
+ * The Layer order dialog's Hold still pin, moved, as `importPickLayerOrder`
+ * takes it (`implementation-plans/hold-still-face.md`, P10): the import then
+ * lands holding the face under `spot`, in this one call.
+ *
+ * - `spot`: the point picked, in the coordinates of the opening's `source`
+ *   (no fractions: the dialog's crease pattern is the source's own);
+ * - `turnDeg`: how far Fold shows the import turned, clockwise on screen from
+ *   the picture of the side it shows, in the new face's terms: the dialog's
+ *   Apply turn;
+ * - `startingFaceId`: the face the dialog held, as `source` numbers its faces
+ *   (from 1). It must be the face under `spot`, or the engine refuses.
+ */
+export interface FoldImportHeldMove {
+  readonly spot: readonly [number, number];
+  readonly turnDeg: number;
+  readonly startingFaceId: number;
+}
 
 /**
  * What the completion may spend: orders listed per independent component (at
@@ -243,7 +279,12 @@ export interface FoldSentFolded {
  *   the CP kernel (its front pass), which the dialog opens on, so an Apply
  *   that changed nothing is that choice;
  * - `look`: the side of the folded paper Fold shows the state from, and how
- *   far it turns it, clockwise on screen, from that side's picture.
+ *   far it turns it, clockwise on screen, from that side's picture;
+ * - `held`: the Hold still pin ({@link FoldImportLayerHold}), only where the
+ *   import from a file lands on the flat sheet (an empty sequence, a branch
+ *   from its sheet, an update of a step that folds from it). `source` then
+ *   starts from the face the import holds. Left out after a step, whose
+ *   model continues from it, and for Adjust order.
  *
  * The engine remembers the match of the import's faces with the dialog's
  * until the import is opened again or let go.
@@ -252,6 +293,25 @@ export interface FoldImportLayerOpening {
   source: OristudioCpFoldSource;
   shown: OristudioCpFoldedPaperScene;
   look: { side: 'front' | 'back'; turn_deg: number };
+  held?: FoldImportLayerHold;
+}
+
+/**
+ * The Hold still pin an import's opening offers
+ * (`implementation-plans/hold-still-face.md`, P8): where the import holds
+ * still now, and how Fold shows the paper when a pick holds another face.
+ */
+export interface FoldImportLayerHold {
+  /** The spot the import holds, in the source's coordinates, in its starting face; null for the middle of the sheet. */
+  spot: [number, number] | null;
+  /**
+   * How far Fold turns the paper held by any face of the flat sheet,
+   * clockwise on screen from the picture of `rest_side`, in [0, 360): the
+   * opening's `look` without the dialog's Rotate. The same for every face.
+   */
+  rest_turn_deg: number;
+  /** The side Fold shows it from: the side the sequence starts from, which no import turns over. */
+  rest_side: 'front' | 'back';
 }
 
 /**

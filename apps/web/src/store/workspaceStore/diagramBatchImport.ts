@@ -112,6 +112,7 @@ function cpEntryOf(
     foldedFigures: foldedFiguresAtRest(s.oristudioCpFoldedFigures),
     activeFoldedFigureId: foldedSelectionAtRest(s.oristudioCpActiveFoldedFigureId, s.oristudioCpFoldedFigures),
     inlineSimulations: s.oristudioCpInlineSimulations,
+    heldSpots: s.oristudioCpHeldSpots,
     label,
     timestamp: new Date().toISOString(),
     compoundId,
@@ -417,6 +418,8 @@ export function compoundImportTravel(
         oristudioCpFoldedFigures: cp.foldedFigures,
         oristudioCpActiveFoldedFigureId: cp.activeFoldedFigureId,
         oristudioCpInlineSimulations: cp.inlineSimulations ?? [],
+        // An entry from before held spots leaves them alone, as `historySlice` does.
+        ...(cp.heldSpots ? { oristudioCpHeldSpots: cp.heldSpots } : {}),
         oristudioCpHistoryPast:
           direction === "undo"
             ? s.oristudioCpHistoryPast.slice(0, -1)

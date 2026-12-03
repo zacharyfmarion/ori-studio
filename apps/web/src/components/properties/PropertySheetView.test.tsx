@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  ActionField,
   ColorField,
   DirectionField,
   PropertyField,
@@ -787,6 +788,194 @@ describe('PropertySheetView', () => {
     expect(note?.textContent).toBe('Only a flat folded picture has layers to spread');
     const toggle = container?.querySelector('[aria-label="Spread layers"]');
     expect(toggle?.getAttribute('aria-describedby')).toBe(note?.id);
+  });
+
+  describe('an action row', () => {
+    const HOLD_MIDDLE = 'Hold the middle of the paper again';
+
+    function heldFace(overrides: Partial<ActionField> = {}): ActionField {
+      return {
+        id: 'heldFace',
+        kind: 'action',
+        label: 'Held face',
+        support: 'supported',
+        protocol: 'action',
+        readout: 'Middle of the paper',
+        action: { label: 'Pick', disabled: false, run: vi.fn() },
+        ...overrides,
+      };
+    }
+
+    /** The row's reset, readout and button: a group named by the row's label. */
+    function group(): HTMLElement {
+      const found = [...container!.querySelectorAll<HTMLElement>('[role="group"]')].find(
+        (candidate) =>
+          document.getElementById(candidate.getAttribute('aria-labelledby') ?? '')?.textContent === 'Held face'
+      );
+      expect(found).toBeDefined();
+      return found!;
+    }
+
+    /** A button by its accessible name: its aria-label, or else its words. */
+    const button = (name: string) =>
+      [...group().querySelectorAll<HTMLButtonElement>('button')].find(
+        (candidate) => (candidate.getAttribute('aria-label') ?? candidate.textContent) === name
+      );
+
+    /** Where the value stands: what the button is described by. */
+    const readoutOf = (pick: HTMLButtonElement) =>
+      document.getElementById(pick.getAttribute('aria-describedby') ?? '');
+
+    it('reads out where the value stands, and runs its button without counting a commit', () => {
+      const field = heldFace();
+      const onCommit = render(sheetOf(field));
+      const pick = button('Pick')!;
+      // Described by the readout, so "Pick" is heard with where the value stands.
+      expect(readoutOf(pick)?.textContent).toBe('Middle of the paper');
+      expect(group().contains(readoutOf(pick))).toBe(true);
+      // A plain button rather than a toggle, and alone: nothing to go back to.
+      expect(pick.hasAttribute('aria-pressed')).toBe(false);
+      expect(group().querySelectorAll('button')).toHaveLength(1);
+      act(() => pick.click());
+      expect(field.action.run).toHaveBeenCalledTimes(1);
+      // It starts what records its own entry; the row counts nothing.
+      expect(onCommit).not.toHaveBeenCalled();
+    });
+
+    it('refuses a disabled button without taking it out of the tab order, and says why', () => {
+      const field = heldFace({
+        action: { label: 'Pick', disabled: true, hint: 'Fold one sheet to pick the face that holds still', run: vi.fn() },
+      });
+      const onCommit = render(sheetOf(field));
+      const pick = button('Pick')!;
+      expect(pick.getAttribute('aria-disabled')).toBe('true');
+      expect(pick.disabled).toBe(false);
+      expect(pick.title).toBe('Fold one sheet to pick the face that holds still');
+      act(() => pick.click());
+      expect(field.action.run).not.toHaveBeenCalled();
+      expect(onCommit).not.toHaveBeenCalled();
+      // The button refuses; the row is still there to be read.
+      expect(container?.querySelector('[data-field-row]')?.hasAttribute('data-disabled')).toBe(false);
+    });
+
+    it('draws a toggle pressed while what it started waits', () => {
+      render(sheetOf(heldFace({ action: { label: 'Pick', disabled: false, pressed: false, run: vi.fn() } })));
+      expect(button('Pick')?.getAttribute('aria-pressed')).toBe('false');
+      expect(button('Pick')?.hasAttribute('data-active')).toBe(false);
+      render(sheetOf(heldFace({ action: { label: 'Pick', disabled: false, pressed: true, run: vi.fn() } })));
+      expect(button('Pick')?.getAttribute('aria-pressed')).toBe('true');
+      // The pressed look, the theme's own (`Button`'s `isActive`).
+      expect(button('Pick')?.hasAttribute('data-active')).toBe(true);
+    });
+
+    it('offers a reset only when given, before the readout, and counts it as a commit', () => {
+      const field = heldFace({
+        readout: 'Picked',
+        resetVerb: { label: HOLD_MIDDLE, disabled: false, run: vi.fn() },
+      });
+      const onCommit = render(sheetOf(field));
+      const reset = button(HOLD_MIDDLE)!;
+      const pick = button('Pick')!;
+      const readout = readoutOf(pick)!;
+      expect(readout.textContent).toBe('Picked');
+      // The reset, then where the value stands, then the button.
+      expect(reset.compareDocumentPosition(readout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(readout.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Not the row's trailing reset, named "Reset … to default".
+      expect(container?.querySelector('[data-field-reset]')).toBeNull();
+      act(() => reset.click());
+      expect(field.resetVerb?.run).toHaveBeenCalledTimes(1);
+      expect(field.action.run).not.toHaveBeenCalled();
+      expect(onCommit.mock.calls).toEqual([['heldFace']]);
+
+      render(sheetOf(heldFace()));
+      expect(button(HOLD_MIDDLE)).toBeUndefined();
+    });
+
+    it('keeps the button where it is, and its focus, as the reset comes and goes', () => {
+      render(sheetOf(heldFace()));
+      const pick = button('Pick')!;
+      act(() => pick.focus());
+      const unmoved = () => {
+        // The same element, still the row's last, with nothing between it and the readout.
+        expect(button('Pick')).toBe(pick);
+        expect(group().lastElementChild).toBe(pick);
+        const readout = readoutOf(pick)!;
+        for (const other of group().querySelectorAll('button')) {
+          if (other === pick) continue;
+          expect(other.compareDocumentPosition(readout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        }
+        expect(document.activeElement).toBe(pick);
+      };
+      unmoved();
+      render(sheetOf(heldFace({ readout: 'Picked', resetVerb: { label: HOLD_MIDDLE, disabled: false, run: vi.fn() } })));
+      expect(button(HOLD_MIDDLE)).toBeDefined();
+      unmoved();
+      render(sheetOf(heldFace()));
+      expect(button(HOLD_MIDDLE)).toBeUndefined();
+      unmoved();
+    });
+
+    it('refuses a reset that cannot act now, saying why in its tooltip', () => {
+      const field = heldFace({
+        readout: 'Picked',
+        resetVerb: { label: HOLD_MIDDLE, disabled: true, hint: 'Its layer order is being found', run: vi.fn() },
+      });
+      const onCommit = render(sheetOf(field));
+      const reset = button(HOLD_MIDDLE)!;
+      expect(reset.getAttribute('aria-disabled')).toBe('true');
+      expect(reset.disabled).toBe(false);
+      act(() => reset.click());
+      expect(field.resetVerb?.run).not.toHaveBeenCalled();
+      expect(onCommit).not.toHaveBeenCalled();
+      act(() => reset.focus());
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Its layer order is being found');
+    });
+
+    it('refuses both verbs of an unsupported row, with its reason', () => {
+      const field = heldFace({
+        support: 'unsupported',
+        reason: 'Refold to change how this figure looks',
+        readout: 'Picked',
+        resetVerb: { label: HOLD_MIDDLE, disabled: false, run: vi.fn() },
+      });
+      const onCommit = render(sheetOf(field));
+      const row = container?.querySelector('[data-field-row]');
+      expect(row?.getAttribute('data-disabled')).toBe('true');
+      expect(row?.getAttribute('title')).toBe('Refold to change how this figure looks');
+      const pick = button('Pick')!;
+      const reset = button(HOLD_MIDDLE)!;
+      expect([pick, reset].map((verb) => verb.getAttribute('aria-disabled'))).toEqual(['true', 'true']);
+      expect(pick.title).toBe('Refold to change how this figure looks');
+      act(() => {
+        pick.click();
+        reset.click();
+      });
+      expect(field.action.run).not.toHaveBeenCalled();
+      expect(field.resetVerb?.run).not.toHaveBeenCalled();
+      expect(onCommit).not.toHaveBeenCalled();
+    });
+
+    it('draws the button’s icon before its word, none for a name it does not know, and the row’s note', () => {
+      render(
+        sheetOf(
+          heldFace({
+            action: { label: 'Pick', icon: 'hold-still', disabled: false, run: vi.fn() },
+            note: { kind: 'reason', text: 'Fold one sheet to pick the face that holds still' },
+          })
+        )
+      );
+      const pick = button('Pick')!;
+      expect(pick.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+      expect(pick.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+      expect(pick.textContent).toBe('Pick');
+      expect(container?.querySelector('[data-field-note="reason"]')?.textContent).toBe(
+        'Fold one sheet to pick the face that holds still'
+      );
+
+      render(sheetOf(heldFace({ action: { label: 'Pick', icon: 'no-such-icon', disabled: false, run: vi.fn() } })));
+      expect(button('Pick')?.querySelector('svg')).toBeNull();
+    });
   });
 
   describe('a reveal', () => {

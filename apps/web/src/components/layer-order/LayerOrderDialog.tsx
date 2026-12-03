@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { LayerOrderDialogOpening } from '../../layer-order/dialog/layerOrderDialogStore';
 import { requestFaceLetters } from '../../layer-order/dialog/layerOrderSession';
 import { lettersHidden, useLayerOrderDialog } from '../../layer-order/dialog/useLayerOrderDialog';
+import { useLayerOrderPinDrawn } from '../../layer-order/dialog/useLayerOrderPinDrawn';
 import { useLayerOrderSession } from '../../layer-order/dialog/useLayerOrderSession';
 import { useLayerOrderSettle } from '../../layer-order/dialog/useLayerOrderSettle';
 import { applyState, openNotice } from '../../layer-order/model/layerOrderSelectors';
@@ -37,6 +38,8 @@ export function LayerOrderDialog({ opening }: { opening: LayerOrderDialogOpening
   const coarse = useIsCoarsePointerSurface();
   const [pane, setPane] = useState<LayerOrderPhonePane>('folded');
   const phonePane = fullScreen ? pane : null;
+  // The panes draw the Hold still pin on a bar, which one pane at a time has none of: never pressed there.
+  useLayerOrderPinDrawn(dialog, phonePane === null);
   const { status, state } = dialog;
   const shownLetters = useMemo(() => requestFaceLetters(request), [request]);
   const letters = session.status.kind === 'ready' ? session.status.open.letters : shownLetters;
@@ -65,9 +68,11 @@ export function LayerOrderDialog({ opening }: { opening: LayerOrderDialogOpening
           phonePane={phonePane}
           request={request}
           letters={letters}
-          view={dialog.view}
+          view={dialog.panesView}
           marks={dialog.marks}
           stacks={dialog.stacks}
+          hold={dialog.hold}
+          held={dialog.held}
           {...dialog.events}
           onUnlettered={dialog.onUnlettered}
         />
