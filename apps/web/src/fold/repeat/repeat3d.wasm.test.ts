@@ -24,8 +24,10 @@ import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { createFoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import type { FoldRigidMotion } from '../engine/foldEngineSpatialWire';
-import { faceHolding, samePose, type RepeatSide } from './repeatGeometry';
-import { composePose, frameAfter, IDENTITY_POSE, invertPose, motionOfPose, poseOfMotion, type RepeatPose } from './repeatPose';
+import { foldDefaultEye } from '../sequence/foldSeenSides';
+import { faceHolding, reflection, samePose, verifiedSymmetryFrame, type RepeatSide } from './repeatGeometry';
+import { mirrorOperation } from './repeatOperation';
+import { composePose, frameAfter, IDENTITY_POSE, invertPose, motionOfPose, poseOfMotion, turnVector, type RepeatPose } from './repeatPose';
 import { prepareRepeat, repeatAxesAt, type RepeatPrepared, type RepeatRequest, type RepeatSourceStep } from './repeatPreparation';
 import { posesRepeatState } from './repeatState';
 import { changedFaces } from './repeatVerification';
@@ -308,6 +310,74 @@ describe('Repeat on 3D folded figures (fold-3d-repeat Cases)', () => {
     expect(prepareRepeat(e, repeatOf(turned, X_HALF))).toMatchObject({ status: 'blocked', step: 0, code: 'repeat_view_axis' });
   });
 
+  it.each([
+    ['the right wall', 0.6, [0.9, 0.5], 90],
+    ['the left wall', 0.4, [0.1, 0.5], 90],
+    ['the right half, to 60°,', 0.5, [0.75, 0.5], 60],
+  ] as const)('a Turn over after %s is raised repeats as the same turn, read through the range\'s mirror', async (_, c, p, angle) => {
+    // The turn turns the whole model, so its mirror is the range's own, carried to the two states. Beside a
+    // wall, paper on the table has a mirror the range stood up; every face of the half raised to 60° has one
+    // the range folded on one side only: no face's frame stands for the model's.
+    const e = await engine();
+    const run = fold(e, sheet(e), [raise(c, [...p], angle), { kind: 'turn', axis: 'vertical' }]);
+    const op = ready(prepareRepeat(e, repeatOf(run, X_HALF)));
+    expect(op.steps).toHaveLength(2);
+    expect(plain(op.steps[0]!.op).line).toMatchObject({ via: 'free', through: [[1 - c, 0], [1 - c, 1]] });
+    expect(op.steps[1]!.op).toEqual({ kind: 'turn', axis: 'vertical' });
+    const end = lands(e, run.end, op).state;
+    byHand(e, run.end, op);
+    expect(offered(e, end, X_HALF)).toBe('same');
+  });
+
+  it('a view operation on 3D paper is read through the frame the preparation carries, whatever face a state lists first', async () => {
+    // Read at the face listed first, a turn's mirror took the frame of whatever paper that face held. Listed the
+    // other way round, that is the table beside the raised wall, whose mirror the range itself stood up: a
+    // tilted frame, and the turn refused as having no mirror.
+    const e = await engine();
+    const run = fold(e, sheet(e), [raise(0.6, [0.9, 0.5], 90), { kind: 'turn', axis: 'vertical' }]);
+    const first = ready(prepareRepeat(e, repeatOf(run, X_HALF))).steps[0]!;
+    const once = e.step(run.end, first.op, first.choices);
+    if (once.status !== 'ok') throw new Error(JSON.stringify(once));
+    const source = posesRepeatState(e.poses(run.steps[1]!.before));
+    const target = posesRepeatState(e.poses(once.state));
+    // No step of either run re-bases: the frame carried is the range's mirror at its start.
+    const view = verifiedSymmetryFrame(posesRepeatState(e.poses(run.steps[0]!.before)), X_HALF)!.frame;
+    const turn: FoldOp = { kind: 'turn', axis: 'vertical' };
+    const map = reflection(X_HALF);
+    const listed = mirrorOperation(turn, undefined, source, target, map, 'same', undefined, { view });
+    const reversed = { ...source, faces: [...source.faces].reverse() };
+    expect(listed).toEqual({ op: turn });
+    expect(mirrorOperation(turn, undefined, reversed, target, map, 'same', undefined, { view })).toEqual(listed);
+    // With none carried, the faces' frames disagree, so none is the model's: it has no mirror.
+    expect(() => mirrorOperation(turn, undefined, source, target, map, 'same')).toThrow('repeat_view_axis');
+    expect(() => mirrorOperation(turn, undefined, reversed, target, map, 'same')).toThrow('repeat_view_axis');
+  });
+
+  it('a Turn over repeated onto a state after its range is read through the frame carried, which its paper confirms', async () => {
+    const e = await engine();
+    const run = fold(e, sheet(e), [raise(0.6, [0.9, 0.5], 90), { kind: 'turn', axis: 'vertical' }, { kind: 'turn', axis: 'vertical' }]);
+    const op = ready(prepareRepeat(e, repeatOf(run, X_HALF, run.end, 0, 1)));
+    expect(op.steps[1]!.op).toEqual({ kind: 'turn', axis: 'vertical' });
+    byHand(e, run.end, op);
+  });
+
+  it('a Turn over after a fold that lays the model flat off the table is read through the frame all its paper agrees on', async () => {
+    // The re-base laid the model on paper the range had raised, so the range's mirror carried by the re-bases
+    // places no paper; every face of the flat model reads one frame, which keeps the line of sight.
+    const e = await engine();
+    const run = fold(e, sheet(e), [
+      raise(0.75, [0.9, 0.5], 90),
+      { kind: 'valley', line: { via: 'crease', at: [0.75, 0.5] }, moving: [0.3, 0.5], seed: { scope: 'all' }, angle: 180, on: [0.3, 0.5], up: 'front' },
+      { kind: 'turn', axis: 'vertical' },
+    ]);
+    expect(run.steps[1]!.rebase).toBeDefined();
+    const op = ready(prepareRepeat(e, repeatOf(run, X_HALF)));
+    expect(op.steps).toHaveLength(3);
+    expect(op.steps[2]!.op).toEqual({ kind: 'turn', axis: 'vertical' });
+    lands(e, run.end, op);
+    byHand(e, run.end, op);
+  });
+
   it('T8: behind in 3D, the bottom layer\'s corner folds down, its letter kept on its paper', async () => {
     const e = await engine();
     const book = fold(e, sheet(e), [valley([0.5, 0], [0.5, 1], [0.75, 0.5])], 'b');
@@ -357,14 +427,20 @@ describe('Repeat on 3D folded figures (fold-3d-repeat Cases)', () => {
     expect(offered(e, end, X_HALF)).toBe('same');
 
     const ninety = fold(e, sheet(e), [raise(0.5, [0.75, 0.5], 90)]);
-    const flat = ready(prepareRepeat(e, repeatOf(ninety, X_HALF)));
+    // The engine asks which side lies up. Repeat answers with the side of the face it folds that the parent's
+    // card camera sees once it lands (D5): the camera leans toward −x, where the half stands with its back out.
+    const eye = foldDefaultEye(e.scene(ninety.end))!;
+    const flat = ready(prepareRepeat(e, { ...repeatOf(ninety, X_HALF), eye }));
     const entry = plain(flat.steps[0]!.op);
-    // The engine asks which side lies up; Repeat answers as the parent's view sees the face it folds.
-    expect(entry.up).toBeDefined();
+    expect(entry.up).toBe('back');
     const landed = lands(e, ninety.end, flat);
     expect(landed.summary.spatial).toBeFalsy();
     expect(landed.rebase).toBeDefined();
     expect(samePose(rootMotion(e, ninety.end, landed.state), poseOfMotion(landed.rebase!))).toBe(true);
+    // The camera, following the re-base, stays above the table, looking at the side sent up.
+    expect(turnVector(poseOfMotion(landed.rebase!), eye)[2]).toBeGreaterThan(0.3);
+    // Sent no camera, the eye straight down the view meets the folded half edge on, and reads its front.
+    expect(plain(ready(prepareRepeat(e, repeatOf(ninety, X_HALF))).steps[0]!.op).up).toBe('front');
 
     const creased = fold(e, sheet(e), [
       { kind: 'precrease', direction: 'valley', line: { via: 'free', through: [[0.5, 0], [0.5, 1]] }, moving: [0.75, 0.5], seed: { scope: 'all' } },

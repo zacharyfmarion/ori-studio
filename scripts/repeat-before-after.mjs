@@ -87,6 +87,7 @@ export { runFoldSearch } from './apps/web/src/fold/engine/foldSearch';
 export * as geometry from './apps/web/src/fold/repeat/repeatGeometry';
 export * as preparation from './apps/web/src/fold/repeat/repeatPreparation';
 export * as verification from './apps/web/src/fold/repeat/repeatVerification';
+export * as seen from './apps/web/src/fold/sequence/foldSeenSides';
 `;
 
 /** Every `.osf` under `input`, sorted, each with the name a row gives it: from the folder named. */
@@ -241,6 +242,13 @@ async function questions(app, wasm, stored) {
       if (!spatial.has(state)) spatial.set(state, calls.summary(state).spatial === true);
       return spatial.get(state);
     };
+    // A 3D parent's card camera, as the Repeat tool sends it (R8); a checkout that reads none is sent none.
+    const eyes = new Map();
+    const eyeOf = (state) => {
+      if (!app.seen.foldDefaultEye || !placed(state)) return null;
+      if (!eyes.has(state)) eyes.set(state, app.seen.foldDefaultEye(calls.scene(state)));
+      return eyes.get(state);
+    };
     for (const { step, parent } of landed) {
       if (!parent) continue;
       const pair = { kind: 'relation', first: parent.step.id, second: step.id };
@@ -265,12 +273,14 @@ async function questions(app, wasm, stored) {
             steps.unshift(node.step);
             if (node === first) break;
           }
+          const eye = eyeOf(last.step.after);
           const request = {
             parent: last.step.after,
             source: { first: first.step.id, last: last.step.id, revision: 'harness' },
             steps,
             axis: axis.sheet,
             baseline: first.parent ? first.parent.step.id : null,
+            ...(eye ? { eye } : {}),
           };
           const started = performance.now();
           const prepared = app.runFoldSearch(app.preparation.prepareRepeatSearch(calls, request), Infinity);

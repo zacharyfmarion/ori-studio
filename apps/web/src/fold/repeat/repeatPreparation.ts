@@ -11,7 +11,9 @@
  * - **Re-bases undone** (R11): a step that lays the model flat off the
  *   table moves the model frame (D5). Each step is compared in its parent's
  *   frame, the source's re-bases as its session holds them, the mirror's
- *   from its own answer, a return's composed along the run.
+ *   from its own answer, a return's composed along the run. The same frames
+ *   carry the range's mirror from its start to a view operation (R13) and
+ *   the parent's card camera to a fold that needs `up` (R8).
  * - **Steps that change nothing** (R10): a fold along a crease that is its
  *   own mirror, which the paper it folds already holds, is left out.
  */
@@ -28,7 +30,7 @@ import type {
 } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
-import type { FoldRigidMotion } from '../engine/foldEngineSpatialWire';
+import type { FoldRigidMotion, FoldVec3 } from '../engine/foldEngineSpatialWire';
 import { flatSceneOf, isPlacedFoldState, type FoldRefusalBody } from '../engine/foldEngineWire';
 import { foldReturnHistory } from '../document/foldReturn';
 import { FoldSearchStopped, runFoldSearch, type FoldSearch } from '../engine/foldSearch';
@@ -41,13 +43,15 @@ import {
   REPEAT_TOL,
   RepeatFailure,
   repeatSymmetries,
-  verifiedSymmetry,
+  seenSide,
+  verifiedSymmetryFrame,
+  viewEye,
   type RepeatMaterial,
   type RepeatSide,
   type RepeatSymmetry,
 } from './repeatGeometry';
 import { mirrorOperation, otherDirection, readOnItsPaper, type RepeatMirrored } from './repeatOperation';
-import { composePose, frameAfter, frontOf, IDENTITY_POSE, invertPose, type RepeatPose } from './repeatPose';
+import { composePose, frameAfter, IDENTITY_POSE, invertPose, turnVector, type RepeatPose } from './repeatPose';
 import { flatRepeatState, movedState, posesRepeatState, type RepeatReader, type RepeatState } from './repeatState';
 import { movingMaterial, verifyMaterial } from './repeatVerification';
 
@@ -74,6 +78,15 @@ export interface RepeatRequest {
   baseline?: string | null;
   /** Fingerprints explicitly accepted at a previous ambiguity in this preparation. */
   selections?: Readonly<Record<number, string>>;
+  /**
+   * Where the parent's card camera looks from, in its model frame: a 3D
+   * parent's default view's eye (`foldDefaultEye`). A mirrored fold that
+   * lays the model flat off the table, where its source said no `up`, sends
+   * the side of the face at `on` this eye sees once it lands (R8). Absent,
+   * the eye straight down the parent's line of sight, a flat parent's card
+   * camera.
+   */
+  eye?: FoldVec3;
 }
 /**
  * How a preparation reads its range: by the reader its states call for
@@ -167,20 +180,48 @@ function inFrame(after: RepeatState, parent: RepeatPose, own: RepeatPose): Repea
 }
 
 /**
+ * The source's states' frames, by position — the range's start, then after
+ * each step — each a motion out of the start's frame (R11): a step moves it
+ * on by its re-base (`frameAfter`, the very object where it reports none), a
+ * return lands in its target's. Null from a return the range holds no target
+ * for, which the preparation refuses when it reaches it.
+ */
+function sourceFramesOf(request: RepeatRequest): (RepeatPose | null)[] {
+  const frames: (RepeatPose | null)[] = [IDENTITY_POSE];
+  for (const [index, step] of request.steps.entries()) {
+    if (step.op.kind !== 'unfold-to') {
+      const from = frames[index] ?? null;
+      frames.push(from && frameAfter(from, step.rebase));
+      continue;
+    }
+    const target = returnIndex(request, index);
+    frames.push(target === null ? null : (frames[target] ?? null));
+  }
+  return frames;
+}
+
+/** Where the return at `index` lands in the range: 0 its start, else after the step it names; null where none is. */
+function returnIndex(request: RepeatRequest, index: number): number | null {
+  const op = request.steps[index]!.op;
+  if (op.kind !== 'unfold-to') return null;
+  if (op.target === request.baseline) return 0;
+  const found = request.steps.slice(0, index).findIndex((step) => step.id === op.target);
+  return found < 0 ? null : found + 1;
+}
+
+/**
  * The side of the face at `on` to send as `up` when a mirrored fold lays
  * the model flat off the table and its source, which did not, said none
- * (R8): the side of that face the parent's view sees from above the table,
- * where a default view's eye always lies; its front where the view sees the
- * face edge on.
- *
- * This is D5's rule as the tools read it at the face picked on
- * (`tools/needsUpRetry.ts`, `foldUpSide`, its first pick's side), with the
- * card's camera taken as looking straight down on the parent's table: the
- * preparation runs in the sequence worker, which has no camera.
+ * (R8). D5's rule (`tools/needsUpRetry.ts`): the side of that face which,
+ * once the fold has landed, faces the camera — here the parent's card
+ * camera, `eye`, carried by the Repeat's re-bases so far and the fold's own
+ * (`frame`, out of the parent's frame). The engine reads `up` on that face
+ * after landing, so the fold is made with its front up and the side read
+ * where it lands, `landed`: whichever side is sent, the fold is the same,
+ * laid on the table another way up.
  */
-function seenFromAbove(state: RepeatState, on: SheetPoint): FoldPaperSide {
-  const up = frontOf(state.faces[faceHolding(state, on)]!.pose)[2];
-  return (state.view.flipped ? -up : up) < -REPEAT_TOL ? 'back' : 'front';
+function upSeen(landed: RepeatState, on: SheetPoint, frame: RepeatPose, eye: FoldVec3): FoldPaperSide {
+  return seenSide(landed.faces[faceHolding(landed, on)]!.pose, turnVector(frame, eye));
 }
 
 /**
@@ -240,9 +281,9 @@ export function* prepareRepeatSearch(
       if (!found) read.set(state, (found = readState(engine, state, reader)));
       return found;
     };
-    const symmetry = verifiedSymmetry(readOnce(request.steps[0]!.before), request.axis);
-    if (!symmetry) throw new RepeatFailure('repeat_axis');
-    const { side } = symmetry;
+    const verified = verifiedSymmetryFrame(readOnce(request.steps[0]!.before), request.axis);
+    if (!verified) throw new RepeatFailure('repeat_axis');
+    const { side } = verified.symmetry;
     const map = reflection(request.axis);
     recipe = {
       kind: 'repeat',
@@ -253,8 +294,14 @@ export function* prepareRepeatSearch(
       parentState: engine.fingerprint(request.parent),
       steps: [],
     };
-    // The source's states' frames, by position: the range's start, then after each step.
-    const sourceFrames: RepeatPose[] = [IDENTITY_POSE];
+    const sourceFrames = sourceFramesOf(request);
+    // The parent's frame out of the range's start, as far as the range says:
+    // the range end's. Onto a later state, steps between that moved the frame
+    // are not sent; what this carries there, no paper confirms (`viewFrameBetween`).
+    const parentFrame = sourceFrames.at(-1) ?? null;
+    // The parent's card camera (R8), read when a mirrored fold first needs it.
+    let eye: FoldVec3 | undefined;
+    const parentEye = (): FoldVec3 => (eye ??= request.eye ?? viewEye(readOnce(request.parent).view));
     // The states the entries kept land, the parent first, and each one's frame.
     const states: number[] = [request.parent];
     const frames: RepeatPose[] = [IDENTITY_POSE];
@@ -268,14 +315,8 @@ export function* prepareRepeatSearch(
       const before = readOnce(item.before),
         target = readOnce(current);
       if (item.op.kind === 'unfold-to') {
-        const returnTarget = item.op.target;
-        const targetIndex =
-          item.op.target === request.baseline
-            ? 0
-            : request.steps.slice(0, index).findIndex((step) => step.id === returnTarget) + 1;
-        if (targetIndex === 0 && item.op.target !== request.baseline)
-          throw new RepeatFailure('repeat_return_target');
-        sourceFrames.push(sourceFrames[targetIndex]!);
+        const targetIndex = returnIndex(request, index);
+        if (targetIndex === null) throw new RepeatFailure('repeat_return_target');
         const kept = keptAt[targetIndex]!;
         const targetState = states[kept]!;
         const returned = engine.returnTo(current, targetState, foldReturnHistory(states, kept));
@@ -303,7 +344,6 @@ export function* prepareRepeatSearch(
         keptAt.push(states.length - 1);
         continue;
       }
-      sourceFrames.push(frameAfter(sourceFrames[index]!, item.rebase));
       const after = inFrame(readOnce(item.after), sourceFrames[index]!, sourceFrames[index + 1]!);
       let material: RepeatMaterial[] = movingMaterial(before, after);
       if (
@@ -319,7 +359,18 @@ export function* prepareRepeatSearch(
       }
       // Onto a 3D parent, an op that needs flat paper is refused before folding (R12).
       const placed = reader === 'poses' && isPlacedFoldState(engine.summary(current));
-      const predicted = mirrorOperation(item.op, item.choices, before, target, map, side, material, { after, placed });
+      // A view operation turns the whole model: the range's mirror, carried
+      // from its start to these two states, is the frame it is read through
+      // where the paper confirms it (R13).
+      const view =
+        reader === 'poses' && (item.op.kind === 'turn' || item.op.kind === 'rotate') && parentFrame
+          ? composePose(frame, composePose(parentFrame, composePose(verified.frame, invertPose(sourceFrames[index]!))))
+          : undefined;
+      const predicted = mirrorOperation(item.op, item.choices, before, target, map, side, material, {
+        after,
+        placed,
+        ...(view ? { view } : {}),
+      });
       // The mirror as predicted, then the ways it could turn as the viewer
       // sees it: each is folded and tested (`verifyMaterial`), and only one
       // way may pass.
@@ -343,8 +394,24 @@ export function* prepareRepeatSearch(
             op.on !== undefined &&
             op.up === undefined
           ) {
-            op = { ...op, up: seenFromAbove(target, op.on) };
+            const on = op.on;
+            op = { ...op, up: 'front' };
             result = engine.step(current, op, choices);
+            if (result.status === 'ok') {
+              const trial = result;
+              let up: FoldPaperSide;
+              try {
+                up = upSeen(readOnce(trial.state), on, frameAfter(frame, trial.rebase), parentEye());
+              } catch (error) {
+                engine.release([trial.state]);
+                throw error;
+              }
+              if (up === 'back') {
+                engine.release([trial.state]);
+                op = { ...op, up };
+                result = engine.step(current, op, choices);
+              }
+            }
           }
           if (result.status !== 'ok') {
             if (variant === 0 && ownMirror(item, { op: asked, ...(choices ? { choices } : {}) }, result.refusal)) unchanged = true;

@@ -17,8 +17,10 @@
  *
  * Pure: no React, no store, no engine.
  */
+import { transposeMat3 } from '@treemaker/origami-simulator';
 import type { FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
-import type { FoldPlacedScene } from '../engine/foldEngineWire';
+import type { FoldVec3 } from '../engine/foldEngineSpatialWire';
+import { isPlacedFoldScene, type FoldPlacedScene, type FoldStateScene } from '../engine/foldEngineWire';
 import { applyMat3, dot, foldHomeRotation, foldKernelFrame, kernelDirectionToModel, kernelToModel } from '../canvas/placed/foldPlacedCamera';
 import { foldEyeDirection, foldStateDefaultView } from '../canvas/placed/foldPlacedViews';
 import { ringContains, type FoldStateFrame } from './foldStateFrame';
@@ -67,6 +69,18 @@ export function foldPlacedSides(scene: FoldPlacedScene): FoldPlacedSides | null 
     return { sheet, seen };
   });
   return { faces };
+}
+
+/**
+ * Where a 3D state's default view — its card's camera — looks from, in the
+ * model frame the engine places its faces in; null for a flat state, whose
+ * card looks straight down its view. What a Repeat onto the state reads the
+ * side a fold laying the model flat lies up by (`RepeatRequest.eye`, R8).
+ */
+export function foldDefaultEye(scene: FoldStateScene): FoldVec3 | null {
+  if (!isPlacedFoldScene(scene)) return null;
+  const home = foldHomeRotation(scene.view);
+  return applyMat3(transposeMat3(home), foldEyeDirection(foldStateDefaultView(scene, home)));
 }
 
 /** The side of the face at `on` a 3D state's default view shows; null off its paper or edge on. */

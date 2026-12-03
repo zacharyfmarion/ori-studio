@@ -30,8 +30,10 @@
  * the table (`correspondingFrame`), as they always were. In a range that
  * touches 3D, an axiom's root, which a step on a 3D parent stores in the
  * plane of its reference face, maps from the source's plane to the
- * target's (`planeFrameBetween`), and a view operation has a mirror only
- * where the mirror keeps the line of sight (R13).
+ * target's (`planeFrameBetween`), and a view operation, which turns the
+ * whole model, is read through the whole model's frame, never the first
+ * face's (`viewFrameBetween`): it has a mirror only where that keeps the
+ * line of sight (R13).
  */
 import { FOLD_MAGNITUDE_FULL, foldMagnitudeToDegrees } from '../../lib/foldAngle';
 import { invertIsometry, polygonCentroid, toPair, toPoint, transformLine } from '../canvas/foldCanvasGeometry';
@@ -58,10 +60,14 @@ import {
   planeOfFrame,
   REPEAT_TOL,
   RepeatFailure,
+  seenSide,
+  segmentHolds,
+  viewEye,
+  viewFrameBetween,
   type RepeatMaterial,
   type RepeatSide,
 } from './repeatGeometry';
-import { frontOf } from './repeatPose';
+import type { RepeatPose } from './repeatPose';
 import type { RepeatCrease, RepeatState } from './repeatState';
 
 /** A mirrored step: its op and choices, as the engine is asked to fold them. */
@@ -76,6 +82,14 @@ export interface RepeatMirrorContext {
   after?: RepeatState;
   /** Whether the paper the mirror folds is 3D: an op that needs flat paper is refused there, before folding (R12). */
   placed?: boolean;
+  /**
+   * In a range read through the engine's poses, the range's own mirror
+   * carried from its start to the two states by their re-bases
+   * (`repeatPreparation.ts`): the frame a view operation (a turn over, a
+   * rotation) is read through where the paper confirms it
+   * (`viewFrameBetween`, R13).
+   */
+  view?: RepeatPose;
 }
 
 /**
@@ -194,8 +208,13 @@ export function mirrorOperation(
                     : toPair(polygonCentroid(source.faces[0]!.ring));
   // The frame the mirror's paper is placed in at the anchor. Between flat
   // states, the plane isometry it always was; in a range through 3D, a frame
-  // of space, read down the line of sight only where an op needs it (R13).
-  const space = spatial ? frameBetween(source, target, map, anchor) : null;
+  // of space, read down the line of sight only where an op needs it (R13),
+  // and for a view operation the whole model's, which no one face gives.
+  const space = spatial
+    ? op.kind === 'turn' || op.kind === 'rotate'
+      ? viewFrameBetween(source, target, map, context.view)
+      : frameBetween(source, target, map, anchor)
+    : null;
   const flat = space ? null : correspondingFrame(source, target, map, anchor);
   const frame = (): FoldIsometry => flat ?? planeOfFrame(space!);
   // Whether the viewer sees the mirrored paper from behind: the side, or in a
@@ -450,24 +469,14 @@ function readingFace(
   }
   const first = material?.[0];
   if (!placed || !first) return null;
-  const face = source.faces[faceHolding(source, first.witness)]!;
-  const seesFront = frontOf(face.pose)[2] > 0 !== source.view.flipped;
-  return { at: first.witness, on: mirroredWitness(first, target, map), letter: seesFront ? letter : other(letter) };
+  const seen = seenSide(source.faces[faceHolding(source, first.witness)]!.pose, viewEye(source.view));
+  return { at: first.witness, on: mirroredWitness(first, target, map), letter: seen === 'front' ? letter : other(letter) };
 }
 
-/** The crease of `creases` (not the border) holding sheet point `at`, or null. */
+/** The first crease of `creases` (not the border) holding sheet point `at`, or null. */
 function creaseHolding(creases: readonly RepeatCrease[], at: SheetPoint): RepeatCrease | null {
   const p = toPoint(at);
-  for (const crease of creases) {
-    if (crease.border) continue;
-    const x = crease.b.x - crease.a.x,
-      y = crease.b.y - crease.a.y,
-      length = Math.hypot(x, y);
-    if (length < 1e-10 || Math.abs(x * (p.y - crease.a.y) - y * (p.x - crease.a.x)) > 1e-7 * length) continue;
-    const t = ((p.x - crease.a.x) * x + (p.y - crease.a.y) * y) / (length * length);
-    if (t > -1e-7 && t < 1 + 1e-7) return crease;
-  }
-  return null;
+  return creases.find((crease) => !crease.border && segmentHolds(crease, p)) ?? null;
 }
 
 /**

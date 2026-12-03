@@ -19,6 +19,8 @@ import {
   RepeatFailure,
   samePlaces,
   samePose,
+  segmentHolds,
+  segmentParameter,
   sideSign,
   turnsOver,
   verifiedSymmetry,
@@ -306,26 +308,8 @@ export interface CreaseSegment {
   b: Point;
   value: string;
 }
-function parameter(s: CreaseSegment, p: Point): number | null {
-  const x = s.b.x - s.a.x,
-    y = s.b.y - s.a.y,
-    length = Math.hypot(x, y);
-  if (length < 1e-10 || Math.abs(x * (p.y - s.a.y) - y * (p.x - s.a.x)) > 1e-7 * length) return null;
-  return ((p.x - s.a.x) * x + (p.y - s.a.y) * y) / (length * length);
-}
 function valueAt(all: readonly CreaseSegment[], p: Point): string {
-  return [
-    ...new Set(
-      all
-        .filter((s) => {
-          const t = parameter(s, p);
-          return t !== null && t > -1e-7 && t < 1 + 1e-7;
-        })
-        .map((s) => s.value),
-    ),
-  ]
-    .sort()
-    .join('|');
+  return [...new Set(all.filter((s) => segmentHolds(s, p)).map((s) => s.value))].sort().join('|');
 }
 /**
  * A crease's fold angle on the paper, front-relative, from its value at a
@@ -368,7 +352,7 @@ function verifyCreases(
   for (const [setIndex, set] of [sb, sa, b, a].entries())
     for (const segment of set) {
       let group = groups.find(
-        (g) => parameter(g.basis, segment.a) !== null && parameter(g.basis, segment.b) !== null,
+        (g) => segmentParameter(g.basis, segment.a) !== null && segmentParameter(g.basis, segment.b) !== null,
       );
       if (!group) {
         group = { basis: segment, sets: [[], [], [], []] };
@@ -394,7 +378,7 @@ function verifyCreases(
   };
   for (const { basis, sets } of groups) {
     const ts = sets
-      .flatMap((set) => set.flatMap((s) => [parameter(basis, s.a)!, parameter(basis, s.b)!]))
+      .flatMap((set) => set.flatMap((s) => [segmentParameter(basis, s.a)!, segmentParameter(basis, s.b)!]))
       .sort((x, y) => x - y);
     for (let i = 1; i < ts.length; i++) {
       if (ts[i]! - ts[i - 1]! < 1e-7) continue;
@@ -465,10 +449,7 @@ function axesBetween(a: CreaseSegment, b: CreaseSegment): FoldModelLine[] {
 function liesAlong(from: readonly CreaseSegment[], onto: readonly CreaseSegment[], map: FoldIsometry): boolean {
   return from.every((segment) => {
     const middle = applyIsometry(map, { x: (segment.a.x + segment.b.x) / 2, y: (segment.a.y + segment.b.y) / 2 });
-    return onto.some((target) => {
-      const t = parameter(target, middle);
-      return t !== null && t > -1e-7 && t < 1 + 1e-7;
-    });
+    return onto.some((target) => segmentHolds(target, middle));
   });
 }
 
@@ -483,10 +464,10 @@ function joined(pieces: readonly CreaseSegment[]): CreaseSegment[] {
     const along = [basis];
     for (let k = left.length - 1; k >= 0; k -= 1) {
       const piece = left[k]!;
-      if (parameter(basis, piece.a) !== null && parameter(basis, piece.b) !== null) along.push(...left.splice(k, 1));
+      if (segmentParameter(basis, piece.a) !== null && segmentParameter(basis, piece.b) !== null) along.push(...left.splice(k, 1));
     }
     const spans = along
-      .map((piece) => [parameter(basis, piece.a)!, parameter(basis, piece.b)!].sort((x, y) => x - y) as [number, number])
+      .map((piece) => [segmentParameter(basis, piece.a)!, segmentParameter(basis, piece.b)!].sort((x, y) => x - y) as [number, number])
       .sort((x, y) => x[0] - y[0]);
     const at = (t: number): Point => ({ x: basis.a.x + t * (basis.b.x - basis.a.x), y: basis.a.y + t * (basis.b.y - basis.a.y) });
     let [start, end] = spans[0]!;

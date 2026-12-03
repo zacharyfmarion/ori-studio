@@ -304,10 +304,10 @@ Distances use a nested `Math.hypot`.
 | op without `on`, onto a 3D parent | — | gains `on` (its first flap's mirrored witness) and the letter on that face's front, or the engine refuses it as `placed_parent` (R7, R) |
 | op without `on`, onto a flat parent | `flipsView` | unchanged on all-flat ranges; on ranges touching 3D, "turned" is cf's handedness against the views |
 | `angle` | spread | kept (the turn, D3). For a fold along a crease that lies on the axis, the end angle is the crease's angle in the parent plus the source's turn. Kept as stored, it would be a zero turn (R9, R) |
-| `up` | spread | kept. When the source had none and the mirror answers `needs_up`, retry once with the side of the face at `on` that the parent's default view sees (R8) |
+| `up` | spread | kept. When the source had none and the mirror answers `needs_up`, retry once with the side of the face at `on` that the parent's default view sees once the fold lands (R8) |
 | `moving`, seed, line points, `landing`, `extent`, completion | mapped | mapped, as today. A seed on a fold along a crease (D19) names the layers that turn |
 | `choices.root` | `transformLine(cf, root)` | through the source plane's frame and the target plane's frame. When both are the table, today's path (bit for bit) |
-| `turn`, `rotate` | view-relative cf | only when the mirror keeps the view axis; otherwise `repeat_view_axis`, in today's words (`repeatWords.ts:213-217`) (R13) |
+| `turn`, `rotate` | view-relative cf | read through the whole model's frame, never one face's: the range's mirror carried by the re-bases where paper confirms it, else the one frame every face reads. Only when that keeps the view axis; otherwise `repeat_view_axis`, in today's words (`repeatWords.ts:213-217`) (R13) |
 | compound op, Unfold/Refold, chosen-layers precrease onto a 3D parent | — | refused before folding: the engine's `placed_parent`, with Repeat's new reason (R12) |
 
 **A step that is its own mirror (R10).** Example: the box's wall across the
@@ -773,7 +773,9 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
   - The held face is the engine's root, wherever #723's Hold still put it (T14).
 - [x] `flapMaterial` through in-plane isometries; carried faces
 - [x] Mirrored ops: `on` face-aware; letter kept; only the predicted way for ops with `on`; gained `on` and letter; the on-axis end angle; the `up` retry; roots through plane frames; the view-axis rule; refusals before folding
-  - The `up` retry answers with the side of the face at `on` that the parent's view sees from straight above, not the card camera's angle (D5's fallback).
+  - The `up` retry is D5's rule read where the fold lands: folded with its front up, the side of the face at `on` that the parent's card camera sees there (`RepeatRequest.eye`, carried by the Repeat's re-bases) is sent, and the fold made again where that is the back. The engine reads `up` on that face after landing, so no hinge rule (`foldUpSide`) is needed. The tool sends the eye from the scene the canvas holds (`foldDefaultEye`); with none (a flat parent, or a checkout before it), the eye looks straight down the parent's view. T10's 90° Repeat sends `back`, which keeps the card camera above the table after the re-base; read before folding, from straight above, it sent `front` and the camera ended below it.
+  - Turn over and Rotate on poses read no face alone: the range's mirror carried to the two states by the re-bases, where some face's paper confirms it; else the one frame every face reads (after a fold that lays the model flat off the table, the re-bases carry no paper's frame); else `repeat_view_axis`. Read at the face a reader lists first, the answer changed with the face order.
+  - One reading of a side, `seenSide` (edge on reads the front), for a letter read as the viewer saw it and for `up`; one segment test, `segmentHolds`, for crease values and the crease a fold runs along.
   - Roots through plane frames have no 3D case of their own: no case folds an axiom on a 3D range.
   - The on-axis end angle names a reference face where its source named none: the face beside the crease that turns. Without it the engine took the op as bad input and the preparation threw; the harness's shadow run met it on 97 flat ranges of the external corpus.
 - [x] Own-mirror steps left out; `repeat_nothing`

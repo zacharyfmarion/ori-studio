@@ -29,8 +29,9 @@ import {
   toPoint,
   transformLine,
 } from '../canvas/foldCanvasGeometry';
-import type { FoldModelLine, SheetPoint } from '../document/foldSequenceDocument';
-import type { FoldAnalysis, FoldIsometry, FoldRefusalBody, FoldScene } from '../engine/foldEngineWire';
+import type { FoldModelLine, FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldVec3 } from '../engine/foldEngineSpatialWire';
+import type { FoldAnalysis, FoldIsometry, FoldRefusalBody, FoldScene, FoldView } from '../engine/foldEngineWire';
 import {
   compose,
   composePose,
@@ -122,6 +123,42 @@ export function faceHolding(state: RepeatState, p: SheetPoint): number {
   if (f < 0) throw new RepeatFailure('repeat_reference');
   return f;
 }
+
+/** A segment of the sheet: a crease, or a piece of one. */
+export interface RepeatSegment {
+  a: Point;
+  b: Point;
+}
+/**
+ * How far along segment `s` sheet point `p` lies, from `a` (0) to `b` (1);
+ * null where `p` is off its line by more than 1e-7 of its length, or the
+ * segment has none.
+ */
+export function segmentParameter(s: RepeatSegment, p: Point): number | null {
+  const x = s.b.x - s.a.x,
+    y = s.b.y - s.a.y,
+    length = Math.hypot(x, y);
+  if (length < 1e-10 || Math.abs(x * (p.y - s.a.y) - y * (p.x - s.a.x)) > 1e-7 * length) return null;
+  return ((p.x - s.a.x) * x + (p.y - s.a.y) * y) / (length * length);
+}
+/** Whether segment `s` holds sheet point `p`: on its line, between its ends or within 1e-7 of one. */
+export function segmentHolds(s: RepeatSegment, p: Point): boolean {
+  const t = segmentParameter(s, p);
+  return t !== null && t > -1e-7 && t < 1 + 1e-7;
+}
+
+/**
+ * The side of paper placed by `pose` that an eye looking from direction
+ * `eye` sees: its front where the front looks toward the eye, its back where
+ * it looks away, and its front where the eye looks along it, edge on. The
+ * one reading of a side Repeat makes, whatever the eye: a flat view's
+ * ({@link viewEye}), or a card's camera (`repeatPreparation.ts`, R8).
+ */
+export function seenSide(pose: RepeatPose, eye: FoldVec3): FoldPaperSide {
+  return dot(frontOf(pose), eye) < -REPEAT_TOL ? 'back' : 'front';
+}
+/** The eye of a state's view, straight down its line of sight: from above the table, or from below where the view is turned over. */
+export const viewEye = (view: Pick<FoldView, 'flipped'>): FoldVec3 => [0, 0, view.flipped ? -1 : 1];
 /**
  * The isometry taking the source state's model frame to the target's for the
  * paper at sheet point `at`: read through a source face holding `at`, and the
@@ -163,6 +200,49 @@ export function planeOfFrame(frame: RepeatPose): FoldIsometry {
   const plane = poseOnTable(frame) ?? poseAlongSight(frame, REPEAT_TOL);
   if (!plane) throw new RepeatFailure('repeat_view_axis');
   return plane;
+}
+
+/** Whether two motions turn space alike: their linear parts, to within {@link REPEAT_TOL}. A view operation reads nothing else. */
+const sameTurn = (a: RepeatPose, b: RepeatPose): boolean =>
+  [0, 1, 2, 4, 5, 6, 8, 9, 10].every((i) => Math.abs(a[i]! - b[i]!) < REPEAT_TOL);
+
+/**
+ * The frame a view operation — a turn over, a rotation — is read through
+ * between two states of a range read with poses (R13). A view turns the
+ * whole model, while `frameBetween` is read at a face, and differs from face
+ * to face wherever the range folded paper and not its mirror: beside a raised
+ * wall, paper on the table has a mirror the range stood up. So no face, and
+ * no order of faces, stands for the model:
+ *
+ * - `carried`, the range's own mirror carried from its start to these states
+ *   by their re-bases, where paper confirms it: some face of `source`, and
+ *   the mirror of its paper in `target`, are placed by it;
+ * - else the one frame every face's paper agrees on: a fold that lays the
+ *   model flat off the table re-bases it onto paper that moved, so the
+ *   re-bases carry no paper's frame, while every face reads one;
+ * - else none: the view operation has no mirror (`repeat_view_axis`).
+ */
+export function viewFrameBetween(
+  source: RepeatState,
+  target: RepeatState,
+  map: FoldIsometry,
+  carried: RepeatPose | undefined,
+): RepeatPose {
+  const read: RepeatPose[] = [];
+  for (const face of source.faces) {
+    let frame: RepeatPose;
+    try {
+      frame = frameBetween(source, target, map, toPair(polygonCentroid(face.ring)));
+    } catch (error) {
+      // A face whose mirror no face of the target holds reads no frame.
+      if (error instanceof RepeatFailure) continue;
+      throw error;
+    }
+    if (carried && sameTurn(frame, carried)) return carried;
+    read.push(frame);
+  }
+  if (read.length && read.every((frame) => sameTurn(frame, read[0]!))) return read[0]!;
+  throw new RepeatFailure('repeat_view_axis');
 }
 
 /**
@@ -438,6 +518,19 @@ export function orderKept(
  * same side does.
  */
 export function verifiedSymmetry(state: RepeatStateOrScene, sheet: FoldModelLine): RepeatSymmetry | null {
+  return verifiedSymmetryFrame(state, sheet)?.symmetry ?? null;
+}
+
+/**
+ * {@link verifiedSymmetry} with the model map it verified: the motion of
+ * space taking every face's pose to its mirror's, one for the whole state.
+ * What a range's view operations are read through (`repeatPreparation.ts`,
+ * R13): no face's alone.
+ */
+export function verifiedSymmetryFrame(
+  state: RepeatStateOrScene,
+  sheet: FoldModelLine,
+): { symmetry: RepeatSymmetry; frame: RepeatPose } | null {
   const read = repeatStateOf(state);
   if (read.faces.length > 512) throw new RepeatFailure('repeat_limit');
   const map = reflection(sheet),
@@ -471,7 +564,7 @@ export function verifiedSymmetry(state: RepeatStateOrScene, sheet: FoldModelLine
     owners.push(matches);
   }
   if (!orderKept(read, read, owners, order)) return null;
-  return { sheet, side };
+  return { symmetry: { sheet, side }, frame: h };
 }
 /** Every reflection of a convex polygon permutes its vertices. */
 export function repeatSymmetries(state: RepeatStateOrScene, outline: readonly SheetPoint[]): RepeatSymmetry[] {

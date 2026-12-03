@@ -136,6 +136,11 @@ export const frontOf = (p: RepeatPose): FoldVec3 => [p[2], p[6], p[10]];
 /** `a·b`. */
 export const dot = (a: FoldVec3, b: FoldVec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
+/** Where a motion's linear part takes direction `v`: a direction, such as an eye's, carried with the model frame. */
+export function turnVector(motion: RepeatPose, [x, y, z]: FoldVec3): FoldVec3 {
+  return [motion[0] * x + motion[1] * y + motion[2] * z, motion[4] * x + motion[5] * y + motion[6] * z, motion[8] * x + motion[9] * y + motion[10] * z];
+}
+
 /**
  * How far a motion tilts paper whose front looks along `normal`: `n·(R n)`,
  * 1 for paper the motion keeps facing the way it faced, −1 for paper it
@@ -144,8 +149,7 @@ export const dot = (a: FoldVec3, b: FoldVec3): number => a[0] * b[0] + a[1] * b[
  * whether the motion turns the table over ({@link turnsTableOver}).
  */
 export function paperTilt(motion: RepeatPose, normal: FoldVec3): number {
-  const [x, y, z] = normal;
-  return dot(normal, [motion[0] * x + motion[1] * y + motion[2] * z, motion[4] * x + motion[5] * y + motion[6] * z, motion[8] * x + motion[9] * y + motion[10] * z]);
+  return dot(normal, turnVector(motion, normal));
 }
 
 /** A rigid motion as the engine sends one (a re-base, a face's pose), as a pose: its rows, each with its translation. */
