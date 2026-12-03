@@ -59,7 +59,10 @@ function foldSourceOf(stepId: string): DiagramFoldStepSource | null {
   return step.source;
 }
 
-/** Capture the step again from its Fold step in `render`, and say what came of it. Whether it was captured. */
+/**
+ * Capture the step again from its Fold step in `render`, and say what came of it. Whether it was captured.
+ * `signal` stops it, with nothing to say: a press on the view it was captured from (`orbitDiagramFoldStep`).
+ */
 async function captureAs(
   stepId: string,
   source: DiagramFoldStepSource,
@@ -68,7 +71,8 @@ async function captureAs(
   joinEntry?: object,
   current?: () => boolean,
   blocksPose = true,
-  view?: FoldStateView
+  view?: FoldStateView,
+  signal?: AbortSignal
 ): Promise<DiagramFoldCaptureOutcome> {
   const { sequence, step, through, moment } = source;
   const outcome = await useWorkspaceStore.getState().captureDiagramFoldStep(stepId, {
@@ -84,6 +88,7 @@ async function captureAs(
     current,
     blocksPose,
     ...(joinEntry ? { joinEntry } : {}),
+    ...(signal ? { signal } : {}),
   });
   sayFoldCaptureOutcome(outcome);
   return outcome;
@@ -224,11 +229,12 @@ async function poseAs(
   verb: TrackedPoseVerb,
   current?: () => boolean,
   blocksPose = poseCaptureBlocksViewport(verb),
-  view?: FoldStateView
+  view?: FoldStateView,
+  signal?: AbortSignal
 ): Promise<boolean> {
   // A view the state names is its camera's to say: the capture alone knows whether it moves.
   if (!view && JSON.stringify(render) === JSON.stringify(source.render)) return true;
-  const outcome = await captureAs(stepId, source, render, 'Adjust pose', undefined, current, blocksPose, view);
+  const outcome = await captureAs(stepId, source, render, 'Adjust pose', undefined, current, blocksPose, view, signal);
   if (outcome.status === 'captured' && outcome.changed) trackPose(verb, outcome.render);
   return outcome.status === 'captured';
 }
@@ -278,12 +284,18 @@ export async function poseDiagramFoldStep3d(stepId: string, verb: FoldStep3dPose
 
 /**
  * A Fold step's 3D picture at the camera Pose's view rested at (an orbit, or
- * Set Upright), as one undo step, unless a newer one came (`current`). The
- * view already shows it, so nothing waits on the capture.
+ * Set Upright), as one undo step, unless a newer one came (`current`) or a
+ * press stopped it (`signal`). The view already shows it, so nothing waits on
+ * the capture.
  */
-export async function orbitDiagramFoldStep(stepId: string, camera: FoldedFigureCamera, current?: () => boolean): Promise<boolean> {
+export async function orbitDiagramFoldStep(
+  stepId: string,
+  camera: FoldedFigureCamera,
+  current?: () => boolean,
+  signal?: AbortSignal
+): Promise<boolean> {
   const source = fold3dSourceOf(stepId);
-  return source ? poseAs(stepId, source, { ...source.render, camera }, 'orbit', current, false) : false;
+  return source ? poseAs(stepId, source, { ...source.render, camera }, 'orbit', current, false, undefined, signal) : false;
 }
 
 /** A Fold step's 3D layers spread by `amount` (Pose's Amount slider, let go), as one undo step. */

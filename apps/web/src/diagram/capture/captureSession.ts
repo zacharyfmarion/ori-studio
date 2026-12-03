@@ -283,8 +283,16 @@ export interface CaptureSession {
     lineIds: readonly number[],
     startingFace: number
   ) => Promise<SpatialHold | { kind: 'refused'; refusal: OristudioCpFold3dRefusal }>;
-  /** The held 3D fold's picture at a camera, in the diagram's light. */
-  spatialPicture: (camera: FoldedFigureCamera, style: DiagramStyle, spread?: import('../../cp-workspace/folded/foldedFigureSpread').SpatialSpread) => Promise<CapturedPicture>;
+  /**
+   * The held 3D fold's picture at a camera, in the diagram's light. `signal`
+   * stops it between its stages, rejecting with an `AbortError` (`capture3dPicture`).
+   */
+  spatialPicture: (
+    camera: FoldedFigureCamera,
+    style: DiagramStyle,
+    spread?: import('../../cp-workspace/folded/foldedFigureSpread').SpatialSpread,
+    signal?: AbortSignal
+  ) => Promise<CapturedPicture>;
   /**
    * Let the held fold go, and any fold still searching: it is freed as it
    * lands. Idempotent; the session can fold again afterwards.
@@ -607,10 +615,10 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
       return hold;
     },
 
-    spatialPicture(camera, style, spread) {
+    spatialPicture(camera, style, spread, signal) {
       if (!held) throw new CaptureSessionClosedError();
       if (held.kind !== 'spatial' || held.epoch !== deps.epoch()) throw new Error('No 3D fold is held');
-      return capture3dPicture(held.fold, camera, style, held.aux, spread);
+      return capture3dPicture(held.fold, camera, style, held.aux, spread, signal);
     },
 
     dispose: letGo,

@@ -284,6 +284,65 @@ describe('useOrbitCamera orbit', () => {
 
     expect(lastView().yaw).toBeCloseTo(OPENING.yaw - 40 * S, 12);
   });
+
+  it('says when a drag begins and lets go, on the surface, on the cube, on a cancel, and when the surface goes away under one', () => {
+    const onGesture = vi.fn<(active: boolean) => void>();
+    const { camera } = renderCamera({ onGesture });
+
+    act(() => {
+      camera().pointer.down(pointer());
+      camera().pointer.move(pointer({ clientX: 150 }));
+    });
+    expect(onGesture.mock.calls).toEqual([[true]]);
+    act(() => {
+      camera().pointer.up(pointer({ clientX: 150 }));
+    });
+    expect(onGesture.mock.calls).toEqual([[true], [false]]);
+    // The cube's drag is the same drag; a cancel lets it go too; a stray end says nothing.
+    act(() => {
+      camera().gesture.begin({ x: 0, y: 0 });
+      camera().gesture.end();
+      camera().pointer.down(pointer({ pointerId: 3 }));
+      camera().pointer.cancel();
+      camera().gesture.end();
+    });
+    expect(onGesture.mock.calls.map(([active]) => active)).toEqual([true, false, true, false, true, false]);
+    // Unmounted mid-drag: no release will come, so it lets go then.
+    act(() => {
+      camera().pointer.down(pointer({ pointerId: 4 }));
+    });
+    act(() => root?.unmount());
+    root = null;
+    expect(onGesture.mock.calls.map(([active]) => active).slice(-2)).toEqual([true, false]);
+  });
+
+  it('holds the drag while the cube’s roll ring is grabbed too, and says only when that changes', () => {
+    const onGesture = vi.fn<(active: boolean) => void>();
+    const { camera } = renderCamera({ onGesture });
+    const said = () => onGesture.mock.calls.map(([active]) => active);
+
+    act(() => camera().cube.onRollGesture?.(true));
+    expect(said()).toEqual([true]);
+    // A drag of the surface begun and let go while the ring is held: still held.
+    act(() => {
+      camera().pointer.down(pointer());
+      camera().pointer.up(pointer());
+    });
+    expect(said()).toEqual([true]);
+    act(() => camera().cube.onRollGesture?.(false));
+    expect(said()).toEqual([true, false]);
+    // Unmounted with the ring held: it lets go then.
+    act(() => camera().cube.onRollGesture?.(true));
+    act(() => root?.unmount());
+    root = null;
+    expect(said()).toEqual([true, false, true, false]);
+  });
+
+  it('gives a turntable’s cube no ring to grab', () => {
+    const { camera } = renderCamera({ turntable: { minPitch: -1, maxPitch: 0 } });
+    expect(camera().cube.onRoll).toBeUndefined();
+    expect(camera().cube.onRollGesture).toBeUndefined();
+  });
 });
 
 describe('useOrbitCamera input policy', () => {

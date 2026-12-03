@@ -365,6 +365,11 @@ export interface SimulatorViewportProps {
    * GPU mode and only remembers it in CPU mode.
    */
   pushCamera: (view: SimulatorView, width: number, height: number) => void;
+  /**
+   * An orbit drag began (`true`) or let go (`false`): see the orbit camera's
+   * `onGesture`. For a surface that captures the view once it rests.
+   */
+  onOrbitGesture?: (active: boolean) => void;
   /** Hand render settings to the runtime, on the same terms as {@link pushCamera}. */
   pushRenderSettings: (settings: RenderSettings) => void;
   className?: string;
@@ -404,6 +409,7 @@ export function SimulatorViewport({
   highlights = EMPTY_HIGHLIGHTS,
   toolInput,
   pushCamera,
+  onOrbitGesture,
   pushRenderSettings,
   className,
   ariaLabel,
@@ -558,6 +564,7 @@ export function SimulatorViewport({
     interactive,
     input: orbitInput,
     perfSurface,
+    onGesture: onOrbitGesture,
   });
   const {
     view: orbitView,
@@ -926,6 +933,14 @@ export function SimulatorViewport({
     updateCursor();
   };
 
+  // The followed press's capture lost with no release to come (a native menu
+  // can take it): the orbit ends there, or whoever waits for its release
+  // (`onOrbitGesture`) would wait for ever. After a release the browser
+  // reports the capture lost as well, and the orbit follows nothing by then.
+  const handleLostPointerCapture = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (orbitPointer.up(event)) updateCursor();
+  };
+
   // Whether a double click resets the view is the orbit policy's to say: under
   // Orbit it does, and under a tool it is two clicks the tool has answered.
   const handleDoubleClick = () => {
@@ -981,6 +996,7 @@ export function SimulatorViewport({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
+        onLostPointerCapture={handleLostPointerCapture}
         onDoubleClick={handleDoubleClick}
       />
       {toolInput && <div ref={marqueeRef} className={styles.marquee} hidden aria-hidden="true" />}

@@ -7,7 +7,9 @@
  * twice and draw order is exercised), at the reciprocal-w depth the GPU's
  * perspective depth is affine in; each crease covers the centres within
  * 0.75 px of its projected segment, a little nearer than the paper. A frame
- * is what each centre shows, by face (and tint) or crease.
+ * is what each centre shows, by face (and tint) or crease. A draw from the
+ * mesh's mask copy (`maskRange`) reads that buffer as `MeshRenderer` does,
+ * and paints `m<triangle>`, which no frame of a correct renderer shows.
  *
  * Not the GPU's pixels: what it pins is the draws' meaning, so two plans for
  * one mesh can be held to drawing the same frame.
@@ -24,6 +26,7 @@ import type { SpatialDrawPlane } from './spatialDrawPlan';
 import type { SpatialInkGroup } from './spatialInkPlan';
 import type { SpatialFaceTint } from './spatialFaceFills';
 import { spatialInkOwnership } from './spatialInkOwnership';
+import type { SpatialMaskCopy } from './spatialMaskCopy';
 import { renderSpatialMesh } from './spatialMeshRenderer';
 
 /**
@@ -87,12 +90,25 @@ export function perFacePlans(
  * order putting its bottom layer over its top one. `jitter` moves each vertex
  * off the plane by up to that much, deterministically. `run` numbers the
  * faces `run` squares of a row at a time, layer by layer within those squares
- * (1: square by square).
+ * (1: square by square). `covers` leaves a layer (by its index in its stack)
+ * out of the squares it answers false for: its blockers are then the layers
+ * over it in the squares it keeps, sets that differ from layer to layer as a
+ * partial order's do, which no layout can make every one a run of.
  */
 export function precreasedStacks(
   rows: number,
   stacks: readonly { columns: number; layers: number }[],
-  { cycle = false, jitter = 0, run = 1 }: { cycle?: boolean; jitter?: number; run?: number } = {}
+  {
+    cycle = false,
+    jitter = 0,
+    run = 1,
+    covers = () => true,
+  }: {
+    cycle?: boolean;
+    jitter?: number;
+    run?: number;
+    covers?: (layer: number, row: number, column: number) => boolean;
+  } = {}
 ): { order: SpatialMeshOrder; mesh: EmulatedMesh } {
   const positions: number[] = [];
   const width = stacks.reduce((n, s) => n + s.columns, 0);
@@ -142,7 +158,7 @@ export function precreasedStacks(
         columns.forEach((c, i) => {
           const s = stackOf(c);
           const grid = grids[s]![l];
-          if (!grid) return;
+          if (!grid || !covers(l, r, c)) return;
           const face = faces.length;
           const local = c - grid.column;
           const at = (rr: number, cc: number) => grid.first + rr * (grid.columns + 1) + cc;
@@ -166,7 +182,7 @@ export function precreasedStacks(
         // Bottom first: every face under every face after it.
         for (let a = 0; a < stack.length; a++)
           for (let b = a + 1; b < stack.length; b++) orders.push([stack[a]!, stack[b]!]);
-        if (cycle && stackOf(c) === 0 && r === 0 && c === 0)
+        if (cycle && stackOf(c) === 0 && r === 0 && c === 0 && stack.length > 1)
           orders.push([stack.at(-1)!, stack[0]!]);
       });
     }
@@ -185,12 +201,25 @@ export function precreasedStacks(
   };
 }
 
+/**
+ * A `covers` for {@link precreasedStacks}: three of every eight consecutive
+ * layers in each square, each layer in its own scatter of the squares. Its
+ * blockers differ from layer to layer, as a model's one-face layers in a
+ * partial order do, so the layout leaves masks in more than one run.
+ */
+export const scatteredLayers = (layer: number, row: number, column: number) =>
+  (layer * 3 + column * 5 + row * 7) % 8 < 3;
+
 export interface EmulatedMesh {
   /** Vertex positions, xyz. */
   positions: ArrayLike<number>;
   /** The index buffer the draw's ranges refer to. */
   faceIndices: Uint32Array;
   edgeIndices: Uint32Array;
+  /** The mask copy the mesh was built with (`spatialMaskCopy` over
+   * `faceIndices`): its indices are what a `maskRange` reads, and its runs
+   * go to the renderer. Absent: none, as a mesh built without one. */
+  maskCopy?: SpatialMaskCopy;
 }
 
 export interface EmulatedFrame {
@@ -348,7 +377,7 @@ export function emulateSpatialFrame(
   });
   let calls = 0;
   const renderer = {
-    withDrawBatch: (draw: () => void) => draw(),
+    withDrawBatch: (draw: (state: WebGL2RenderingContext) => void) => draw(gl),
     render: (
       _camera: CameraUniforms,
       used: RenderSettings,
@@ -364,16 +393,25 @@ export function emulateSpatialFrame(
       if (used.showFaces) {
         st.depthWrite = !(used.faceAlpha < 1);
         options.configureDrawState?.(gl);
-        const start = options.faceRange?.start ?? 0,
-          n = options.faceRange?.count ?? mesh.faceIndices.length - start;
         const tint = options.tint ? `:${options.tint.join(',')}` : '';
-        for (let i = start; i < start + n; i += 3)
-          triangle(
-            mesh.faceIndices[i]!,
-            mesh.faceIndices[i + 1]!,
-            mesh.faceIndices[i + 2]!,
-            `f${faceOf[i / 3]}${tint}`
-          );
+        if (options.maskRange) {
+          // The second element buffer, clamped to it: none draws nothing.
+          const copy = mesh.maskCopy?.indices ?? new Uint32Array(0);
+          const first = Math.min(Math.max(0, options.maskRange.start), copy.length);
+          const n = Math.min(Math.max(0, options.maskRange.count), copy.length - first);
+          for (let i = first; i + 3 <= first + n; i += 3)
+            triangle(copy[i]!, copy[i + 1]!, copy[i + 2]!, `m${i / 3}${tint}`);
+        } else {
+          const start = options.faceRange?.start ?? 0,
+            n = options.faceRange?.count ?? mesh.faceIndices.length - start;
+          for (let i = start; i < start + n; i += 3)
+            triangle(
+              mesh.faceIndices[i]!,
+              mesh.faceIndices[i + 1]!,
+              mesh.faceIndices[i + 2]!,
+              `f${faceOf[i / 3]}${tint}`
+            );
+        }
       }
       if (used.showEdges) {
         st.depthWrite = used.creaseWritesDepth ?? true;
@@ -385,6 +423,6 @@ export function emulateSpatialFrame(
       Object.assign(st, { depthWrite: true, color: true, stencilTest: false, write: 0xff });
     },
   } as unknown as MeshRenderer;
-  renderSpatialMesh(gl, renderer, order, plan, ink, camera, settings, null, tints);
+  renderSpatialMesh(renderer, order, plan, ink, camera, settings, null, tints, null, mesh.maskCopy?.runs ?? null);
   return { color, depth, calls };
 }
