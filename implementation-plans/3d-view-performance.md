@@ -586,8 +586,8 @@ saved scene separates a TypeScript change from an engine change.
 - WebKit: headed Playwright WebKit on the same preview build (module workers
   fail under the dev server in WebKit). The desktop app itself, when needed, by
   pointing the Tauri shell's `devUrl` at the preview.
-- The driver drops the model through the real drop path with step 0's
-  `heldAt` removed in memory (until #723 lands; nothing on disk changes), then
+- The driver drops the model through the real drop path as the file is on
+  disk, step 0's `heldAt` included (nothing on disk changes), then
   runs: orbit, zoom and pan (3 × 3 s, input at 120 Hz), settle, first pick
   after an orbit, hover, step switch; Diagram import (From Fold… → Finished →
   Add), Pose open, orbit and release, Pages zoom and scroll. It records
@@ -693,6 +693,46 @@ risk). Branches: the bench; item 1; items 2–3; items 4–6.
   calls a frame, the 1,000 picks' answers and the Diagram capture's digest
   are equal. An import still makes two captures (item 12). The first pick
   still blocks ~0.2 s, so item 14 is due in Wave 3.
+
+  After merging main (`686ecf140`): main against the merged branch
+  (`b7c76b148`), the same model, builds and engines, 2 runs a side in ABBA
+  order with the load gate at 4 (1-minute load 1.2–3.6 at each run's open,
+  1.5–4.0 at each phase's start), median [min–max] of the runs.
+
+  | | Chrome main | Chrome merged | WebKit main | WebKit merged |
+  |---|---|---|---|---|
+  | First pick after an orbit: longest block | 2,840 [2,795–2,884] ms | 215 [210–219] ms | 3,188 [3,103–3,272] ms | 209 [206–211] ms |
+  | Hover over the paper, tool in hand: 3D frames a second | 10.8 [10.7–11.0] | 0 [0–0] | 5.5 [5.3–5.7] | 0 [0–0] |
+  | Orbit: frames a second | 12.2 [12.0–12.3] | 12.2 [12.0–12.3] | 5.5 [5.3–5.7] | 5.5 [5.3–5.7] |
+  | Zoom: frames a second | 8.7 [8.7–8.7] | 8.7 [8.7–8.7] | 5.0 [5.0–5.0] | 5.2 [5.0–5.3] |
+  | Pan: frames a second | 8.2 [8.0–8.3] | 9.0 [8.0–10.0] | 5.9 [5.7–6.0] | 5.7 [5.6–5.7] |
+  | Pose drag resting 800 ms: longest block during | 83 [76–90] ms | 9 [0–18] ms | 63 [63–63] ms | 0 [0–0] |
+  | Pose release: longest block after | 102 [101–102] ms | 106 [101–112] ms | 71 [69–72] ms | 45 [44–46] ms |
+  | Pose open: first frame | 600 [595–604] ms | 256 [237–274] ms | 791 [781–801] ms | 423 [420–425] ms |
+  | Import: Add to picture stored, the first of three | 3,008 [2,999–3,016] ms | 2,568 [2,541–2,595] ms | 3,073 [3,054–3,092] ms | 2,570 [2,570–2,570] ms |
+  | Import: the next two | 2,662–2,691 ms | 61–74 ms | 2,646–2,725 ms | 47–60 ms |
+
+  Both sides now open the model as it is on disk, and its held face moved
+  the Pose and import rows away from the table above. With it the default
+  view sees the paper's other side (the 12 cameras' counts trade places
+  between the upper eight and the lower four), the state has 1,235 cells,
+  not 1,237, and its layer spread, refused above, solves; the merged build
+  with `heldAt` removed in memory is refused as before. So Pose draws and
+  stores the spread on both sides (56,910 draws a frame, not the skins
+  mesh), and its release blocks at most 0.11 s on both, not 0.7–1 s; the
+  first import solves the spread, and on the merged side the next two reuse
+  what the first built (the session's shared scene, `borrowFolded3dModel`),
+  where main builds each again. The Fold rows are within 7% of the table
+  above, except main's pan (8.2 against 10.0) and hover (10.8 against 9.3)
+  in Chrome. While hovering, the merged side's worker gets no camera
+  message, against 33–36 in 3 s on main in Chrome and 18–19 in WebKit.
+
+  The same pictures: 0 differing pixels at the 12 cameras and in the stored
+  Pose picture, on the model and on `raise-flap-3d`, both run pairs in both
+  engines (the control was not re-run). In Node, the draws, clears and WebGL
+  calls at the 12 cameras, the 1,000 picks' digest and the Diagram capture's
+  digest are equal on both models, and the first pick's plane index (940
+  faces) takes 242 ms against 4,156 on main.
 
 **Wave 2: the frame** (items 7–8; ~1 week; low to medium risk). Branches:
 item 7; item 8 on it.
