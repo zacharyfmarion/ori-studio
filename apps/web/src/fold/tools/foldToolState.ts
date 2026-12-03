@@ -556,6 +556,15 @@ export function isLocated(state: FoldToolState): boolean {
 }
 
 /**
+ * A fold's line is being located, its first click in and another of its line
+ * mode's to come: on a 3D state, the next click may be made on any plane the
+ * points so far all touch (`canvas/placed/foldPlacedPicking.ts`, open planes).
+ */
+export function locatesLineAfterFirst(state: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks'>): boolean {
+  return isLineTool(state.tool) && state.picks.length > 0 && state.picks.length < lineModeInput(state.lineMode).steps.length;
+}
+
+/**
  * Whether the tools locate a fold that stands (`implementation-plans/fold-3d-folds.md`,
  * "Changing a fold that stands"): Valley or Mountain along a crease picked on
  * a 3D state, in Existing crease mode, where that crease is folded already,
@@ -605,9 +614,12 @@ export interface FoldTools {
    * A click: the pick it made. Whether it was taken (a click past the last is
    * not). `letter`, with the first pick of a fold that stands (Existing
    * crease mode on a 3D state): the crease's own letter, taken up with the
-   * pick, the one in hand kept to give back (`chosenLetter`).
+   * pick, the one in hand kept to give back (`chosenLetter`). `retaken`,
+   * with a pick on a 3D state made on another plane than the first pick's
+   * (`FoldHit.retaken`): the picks before it as they are on that plane,
+   * which it takes in their place.
    */
-  pick(pick: FoldPick, letter?: 'valley' | 'mountain'): boolean;
+  pick(pick: FoldPick, letter?: 'valley' | 'mountain', retaken?: readonly FoldPick[]): boolean;
   /**
    * Another answer for the last click, every choice made of what it led to
    * let go: a fan's paper that stays, picked again while its fold is
@@ -879,7 +891,7 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       });
     },
 
-    pick(pick, letter) {
+    pick(pick, letter, retaken) {
       const before = store.getState();
       // The crease's own letter goes into hand with the pick that takes it,
       // and only then: the folder's is kept to give back.
@@ -892,7 +904,9 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       if (!model || state.picks.length >= model.steps.length) return false;
       const out = counter(model).feed({ kind: 'down', point: pickPoint(pick) });
       if (out.ignored) return false;
-      store.setState({ ...state, picks: [...state.picks, pick], override: null }, true);
+      // Made on another plane: the picks before it, those same places on its paper, in one change.
+      const earlier = retaken && retaken.length === state.picks.length ? retaken : state.picks;
+      store.setState({ ...state, picks: [...earlier, pick], override: null }, true);
       return true;
     },
 

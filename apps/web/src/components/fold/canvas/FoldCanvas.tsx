@@ -219,7 +219,6 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     placed: view.placed === true,
     scene: view.placedScene ?? null,
     picks: placedPicks,
-    plane: toolState.picks[0]?.placed?.plane ?? null,
     preview,
     hoveredFlap: toolState.hoveredFlap,
     inks,

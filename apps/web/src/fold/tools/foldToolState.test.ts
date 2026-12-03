@@ -11,6 +11,7 @@ import {
   foldToolInputKey,
   hasToolInput,
   isLocated,
+  locatesLineAfterFirst,
   locatesTakenLine,
   picksAlongLine,
   swivelMeetingLine,
@@ -66,6 +67,23 @@ describe('the Fold tools’ state', () => {
     expect(isLocated(tools.store.getState())).toBe(true);
     expect(tools.pick(point(0, 0))).toBe(false);
     expect(tools.store.getState().picks).toHaveLength(2);
+  });
+
+  it('takes a pick made on another plane of a 3D state with the picks before it as they are there, in one change', () => {
+    const tools = createFoldTools();
+    // Another plane is open only while the line is located, after its first click.
+    expect(locatesLineAfterFirst(tools.store.getState())).toBe(false);
+    tools.pick(point(1, 0));
+    expect(locatesLineAfterFirst(tools.store.getState())).toBe(true);
+    let changes = 0;
+    const stop = tools.store.subscribe(() => {
+      changes += 1;
+    });
+    expect(tools.pick(point(0, 1), undefined, [point(0.5, 0)])).toBe(true);
+    stop();
+    expect(changes).toBe(1);
+    expect(tools.store.getState().picks).toEqual([point(0.5, 0), point(0, 1)]);
+    expect(locatesLineAfterFirst(tools.store.getState())).toBe(false);
   });
 
   it('keeps the line through V, M and P, and locates anew for another line mode or the Divide line', () => {

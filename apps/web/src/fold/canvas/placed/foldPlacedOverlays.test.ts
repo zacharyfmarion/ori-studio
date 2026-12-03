@@ -24,17 +24,19 @@ import {
  */
 
 describe('the tool’s overlays on a 3D state', () => {
-  it('dims every face off the picked plane toward the ground, and nothing before a pick', () => {
+  it('dims every face off the planes a pick may be made on toward the ground, and nothing before a pick', () => {
     const faceAttr = [0, 1, 0, 2].flatMap((plane) => [plane, 0, 0, 0]);
     expect(FOLDED_3D_FACE_ATTR_STRIDE).toBe(4);
     const scene = { spatial: { render: { face_count: 4, face_attr: faceAttr } } } as unknown as FoldPlacedScene;
-    const fills = foldPlacedDimFills(scene, 0, '#204060')!;
+    const fills = foldPlacedDimFills(scene, [0], '#204060')!;
     expect(fills).toHaveLength(1);
     expect(fills[0]!.faces).toEqual([1, 3]);
     expect(fills[0]!.mix).toBe(FOLD_OTHER_PLANES_DIM);
     expect(fills[0]!.color.map((c) => Math.round(c * 255))).toEqual([0x20, 0x40, 0x60]);
+    // A first pick where planes 0 and 2 meet: the paper of both stays lit.
+    expect(foldPlacedDimFills(scene, [0, 2], '#204060')![0]!.faces).toEqual([1]);
     expect(foldPlacedDimFills(scene, null, '#204060')).toBeNull();
-    expect(foldPlacedDimFills(null, 0, '#204060')).toBeNull();
+    expect(foldPlacedDimFills(null, [0], '#204060')).toBeNull();
   });
 });
 

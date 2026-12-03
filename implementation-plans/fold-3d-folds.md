@@ -632,7 +632,19 @@ paper its line is picked on. Raised or flat makes no difference to the tool.
     rebuilt when an orbit settles and compared in screen pixels.
   - After the first pick the plane is fixed: only targets on it light up, and
     paper in other planes dims a little. Alt drops a point on the frontmost
-    face.
+    face. **Superseded where planes meet** (owner feedback, 2026-12-03,
+    picking a point on the corner between two faces with Axiom 1): "we should
+    allow for snapping on any face that is connected to that point, not just
+    one of them".
+  - The new rule: while a line is still being located from points, the next
+    pick snaps on every plane whose paper touches each point picked so far
+    where it lies in space — a corner where planes meet, or a corner folded
+    onto another plane's edge — and only paper off those planes dims. The
+    nearest target wins, the first pick's plane on a tie. A pick on another
+    plane decides the fold's plane: the points before it are taken again on
+    that plane's paper at the same places, so the line is one the engine can
+    fold there (`placed/foldPlacedPicking.ts`, `foldPlacedOpenPlanes`). Once a
+    line is picked, and in Free line mode, the plane is fixed as before.
   - Lines the engine would refuse are not offered as snap lines. A line
     across a standing flap that is joined along its whole edge never lights:
     both of its halves are still joined to the base. A line picked anyway
@@ -1992,6 +2004,9 @@ overrule). "Size" was how much the answer changed the plan.
   readout (a `SliderRow` prop); one-shot; defaults
 - [x] Posed preview and held answer (#715)
 - [x] Picks fixed to a plane; valley read from the side seen (#712)
+- [x] A point where planes meet snaps the next pick on every plane it touches,
+  the earlier points taken again on the plane picked (owner feedback,
+  2026-12-03)
 - [x] Changing a fold that stands (click in 3D or CP pane) (wave 2)
 - [x] Give back the tool's letter the user chose after changing a fold that
   stands (Phase 4: after the commit, Esc or another line mode, the letter

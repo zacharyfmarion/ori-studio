@@ -57,8 +57,8 @@ export interface FoldPlacedOverlays {
 /**
  * The tool's overlays on a 3D state (`foldPlacedOverlays.ts`): the tool's tint
  * as fills on the mesh — what moves cut at the fold line, carried paper whole,
- * the flap under the pointer, a tuck's targets — with the other planes dimmed
- * once a pick has fixed one and a refused fold's faces inked; the located
+ * the flap under the pointer, a tuck's targets — with the planes no pick may
+ * be made on dimmed once a pick is in, and a refused fold's faces inked; the located
  * line on the paper as drawn; a refused fold's held creases marked on both
  * panes ("Held paper"); and the crease-pattern pane's hover echoed on the 3D
  * model. On a flat state, nothing changes.
@@ -67,9 +67,8 @@ export function useFoldPlacedOverlays(input: {
   /** The pane is 3D (`FoldStateView.placed`). */
   placed: boolean;
   scene: FoldPlacedScene | null;
+  /** The picks on a 3D state: their plane's index and map, and the planes a pick may be made on, whose paper is not dimmed. */
   picks: FoldPlacedPicks;
-  /** The plane the first pick fixed; null before it. */
-  plane: number | null;
   /** The located fold: its line, what it moves and why it is refused. */
   preview: Pick<FoldToolPreview, 'analysis' | 'section' | 'tuck'> & {
     build: FoldStepBuild;
@@ -80,7 +79,8 @@ export function useFoldPlacedOverlays(input: {
   hoveredFlap: number | null;
   inks: FoldCanvasInks | null;
 }): FoldPlacedOverlays {
-  const { placed, scene, picks, plane, preview, hoveredFlap, inks } = input;
+  const { placed, scene, picks, preview, hoveredFlap, inks } = input;
+  const { planes } = picks;
   const { build, refused, analysis, section, tuck } = preview;
   const index = placed ? picks.index : null;
   const map = placed ? (picks.picking?.map ?? null) : null;
@@ -126,12 +126,12 @@ export function useFoldPlacedOverlays(input: {
   const faceFills = useMemo(() => {
     if (!placed) return null;
     const fills = [
-      ...(foldPlacedDimFills(scene, plane, ground) ?? []),
+      ...(foldPlacedDimFills(scene, planes, ground) ?? []),
       ...(scene && tint && accent ? foldPlacedToolFills(scene, tint, accent) : []),
       ...(foldPlacedRefusedFills(scene, refused?.faces, danger) ?? []),
     ];
     return fills.length > 0 ? fills : null;
-  }, [placed, scene, plane, ground, tint, accent, refused, danger]);
+  }, [placed, scene, planes, ground, tint, accent, refused, danger]);
 
   const spreadMap = picks.map;
   const held = useMemo(() => {

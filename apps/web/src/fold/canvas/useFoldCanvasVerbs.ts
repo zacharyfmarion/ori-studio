@@ -57,6 +57,7 @@ import {
   foldToolInputKey,
   isLocated,
   locatesFoldThatStands,
+  locatesLineAfterFirst,
   picksAlongLine,
   swivelMeetingLine,
   takesFoldAngle,
@@ -775,11 +776,13 @@ export function useFoldCanvasVerbs(
 
       hitTest: (pane, at, radii) => {
         // A 3D state: a plane's index, the first pick's or the paper's under
-        // the point, and every pick carries where it was made.
+        // the point — while the line is located from points, any plane they
+        // all touch — and every pick carries where it was made.
         const placed = live.current.placed;
         if (!placed) return hitIn(null, pane, at, radii);
         const tool = state();
-        const hit = foldPlacedHitTest(placed, pane, at, tool.picks, radii.point, (index) => hitIn(index, pane, at, radii));
+        const resolve = (index: FoldPickIndex) => hitIn(index, pane, at, radii);
+        const hit = foldPlacedHitTest(placed, pane, at, tool.picks, radii.point, resolve, locatesLineAfterFirst(tool));
         // A crease taken as a fold that stands's own (Existing crease mode)
         // turns the flap it hinges alone, whichever side of it was clicked.
         const scene = live.current.view.placedScene;
@@ -847,7 +850,8 @@ export function useFoldCanvasVerbs(
         // starts at its angle; the next locate gives the folder's back.
         const ownCrease = tool.picks.length === 0 && takesFoldAngle(tool.tool) && tool.lineMode === 'crease';
         const standing = ownCrease ? foldStandingLetter(live.current.view.placedScene, hit.pick) : null;
-        tools.pick(hit.pick, standing ?? undefined);
+        // On a 3D state, a point taken on another plane takes the points before it on that plane's paper.
+        tools.pick(hit.pick, standing ?? undefined, hit.retaken);
         if (tool.tool !== 'divide-line') return;
         // The Divide line takes one click: the mark is made at once.
         const segment = hit.pick;

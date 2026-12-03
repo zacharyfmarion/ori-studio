@@ -162,6 +162,12 @@ export interface FoldHit {
   interval?: number;
   /** With Repeat in hand: the symmetry axis under the pointer, by its index among the verified ones (`repeatAxisAt`). */
   repeatAxis?: number;
+  /**
+   * On a 3D state, a pick made on another plane than the first pick's
+   * (`placed/foldPlacedPicking.ts`, `foldPlacedOpenPlanes`): the picks before
+   * it as they are on its plane, which taking it puts in their place.
+   */
+  retaken?: readonly FoldPick[];
 }
 
 /**
@@ -440,7 +446,8 @@ function landmarkTargets(
   return targets;
 }
 
-function sameSheet(a: SheetPoint, b: SheetPoint): boolean {
+/** Two sheet points that name the same point of the sheet. */
+export function sameSheet(a: SheetPoint, b: SheetPoint): boolean {
   return Math.abs(a[0] - b[0]) <= SAME_SHEET && Math.abs(a[1] - b[1]) <= SAME_SHEET;
 }
 
