@@ -831,4 +831,33 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - **Emphasis on the 3D picture.** The added creases emphasised there, and the
   crease-pattern pane's instruction for other tools' 3D previews.
 - **Keeping the last 3D map while hovering axes.** Only if axes are seen to
-  blink between previews.
+  blink between previews. **That has now been seen. Open: the owner's call.**
+  - Each new 3D picture is drawn without axes until its map is built. Measured
+    on T12 in headless Chromium, by counting the axes' teal pixels on the 3D
+    pane after each pointer move:
+    - Wave 3 review: after the taken axis's preview, none at 173 and 390 ms,
+      then all of them from 784 ms. On hover, none from 312 to 764 ms, then
+      all from 1,083 ms. On leaving, none from 309 to 394 ms, then all from
+      779 ms.
+    - The fix round: on hover, the axes are still there at about 0.3 s, none
+      from 305 to 688 ms, then all from 859 ms. On leaving, none from 303 to
+      694 ms, then all from 857 ms.
+  - So the axes go blank for about 0.4–0.55 s every time a new 3D picture is
+    put on the pane.
+  - During that gap the hovered axis stays lit, but only for the hover. A click
+    takes nothing.
+  - The question for the owner: should the last settled map stay in use, both
+    drawn and hit-tested, until the new picture is painted? Not built.
+- **The "Preparing pose…" veil under a resting pointer.** **Open: the owner's
+  call.**
+  - When a hover's preview has to be prepared, the pane's shared veil goes up
+    under the pointer (`FoldCanvas.tsx:459`, `FoldPane.tsx:209`), and the
+    hover is dropped. For the rest of a 6 s rest, the taken axis's picture
+    stays and the axis under the pointer is not lit.
+  - T1, hovering y = ½ on the 3D pane, whose preview lands flat: the veil was
+    under the pointer from about 0.41 to 0.80 s in the Wave 3 review. In the
+    fix round it was 0.43–0.76 s on one run and 0.29–0.62 s on another.
+  - This is not new. On main `686ecf140`, a model that is flat throughout
+    does the same on the folded pane. The veil is up for 0.24–0.39 s, and the
+    final frame matches the branch's pixel for pixel.
+  - The shared veil is unchanged.
