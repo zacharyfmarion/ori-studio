@@ -65,4 +65,4 @@ machines (`useFoldCameraFrame`, `foldCameraSequence`).
       reported; only the `flatScene` identity checks fail
 - [x] Typecheck, lint on the changed files
 - [ ] Browser check on the branch (the lead session)
-- [ ] Draft PR stacked on #736
+- [x] Draft PR (#743), against main: #736 merged before it opened
