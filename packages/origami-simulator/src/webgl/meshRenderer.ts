@@ -53,6 +53,14 @@ export interface MeshTopology {
   edgeTriangles?: Int32Array;
   /** Square texture edge length the solver packs vertices into. */
   textureDim: number;
+  /**
+   * A second list of triangles over the same vertices, drawn a run at a time
+   * by {@link MeshDrawOptions.maskRange}: triangles of {@link faceIndices}
+   * copied so that a set of them scattered through it is one run here, and
+   * draws in one call. A spatial figure's stencil masks are such sets
+   * (`apps/web/src/paper3d/spatialMaskCopy.ts`). Absent or empty: none.
+   */
+  maskIndices?: Uint32Array;
 }
 
 /**
@@ -968,6 +976,15 @@ export interface MeshDrawOptions {
    */
   faceRange?: { start: number; count: number };
   /**
+   * A run of `topology.maskIndices` to draw in place of {@link faceRange}, in
+   * indices, clamped to that buffer as `faceRange` is to its own: on a mesh
+   * with none it draws nothing. The same program, uniforms and state as a
+   * face draw; only where its triangles are read from differs, and the face
+   * shader reads a vertex by its index alone (`gl_VertexID`), so a triangle
+   * copied there draws exactly as it does from `faceIndices`.
+   */
+  maskRange?: { start: number; count: number };
+  /**
    * A contiguous run of `topology.edgeAssignments` to draw, in **edges**.
    *
    * The crease half of `faceRange`, and it exists for the same reason: a folded
@@ -1061,6 +1078,8 @@ export class MeshRenderer {
   private readonly edgeBuffer: WebGLBuffer;
   private readonly faceVao: WebGLVertexArrayObject;
   private readonly edgeVao: WebGLVertexArrayObject;
+  /** `MeshTopology.maskIndices` on the GPU, behind a VAO of its own, or null for none. */
+  private readonly masks: { elements: WebGLBuffer; vao: WebGLVertexArrayObject; count: number } | null;
   private readonly faceCount: number;
   private readonly edgeVertexCount: number;
   /** Ribbon vertex offset per source edge — see {@link buildEdgeQuads}. */
@@ -1089,7 +1108,9 @@ export class MeshRenderer {
   private loadedClip: NonNullable<MeshDrawOptions['tintClip']> | null = null;
   /** Scoped to one synchronous frame; nothing survives another context user. */
   private drawBatch: {
-    bound?: 'face' | 'edge';
+    /** The program and the VAO bound by the batch's last draw. */
+    program?: WebGLProgram;
+    vao?: WebGLVertexArrayObject;
     face?: { camera: CameraUniforms; settings: RenderSettings };
     edge?: {
       camera: CameraUniforms;
@@ -1143,6 +1164,15 @@ export class MeshRenderer {
     this.faceElements = uploadElements(gl, topology.faceIndices);
     gl.bindVertexArray(this.faceVao);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.faceElements);
+
+    // The mask copy the same way: an element buffer and nothing else, in a
+    // VAO of its own, bound before the upload so the binding lands in it.
+    this.masks = null;
+    if (topology.maskIndices?.length) {
+      const vao = createVao(gl);
+      gl.bindVertexArray(vao);
+      this.masks = { vao, elements: uploadElements(gl, topology.maskIndices), count: topology.maskIndices.length };
+    }
 
     // Edge pass: each drawn crease becomes a 2-triangle screen-space ribbon (6
     // vertices), interleaved as [this, a, b, side, assignment, shrink]. Facet
@@ -1269,11 +1299,12 @@ export class MeshRenderer {
         gl.depthMask(true);
       }
       const batch = this.drawBatch;
-      if (batch?.bound !== 'face') {
-        gl.bindVertexArray(this.faceVao);
-        gl.useProgram(this.faceProgram);
-        if (batch) batch.bound = 'face';
-      }
+      // A run of the mask copy reads its triangles through the mask VAO, any
+      // other draw through the face VAO: one program and its uniforms either way.
+      const masked = options.maskRange !== undefined;
+      const range = masked ? options.maskRange : options.faceRange;
+      const limit = masked ? (this.masks?.count ?? 0) : this.faceCount;
+      this.bind(this.faceProgram, masked && this.masks ? this.masks.vao : this.faceVao);
       if (batch?.face?.camera !== camera || batch.face.settings !== settings) {
         this.bindCommon(this.faceProgram, this.faceUniforms, camera);
         this.setFloat(this.faceProgram, this.faceUniforms, 'u_displacementScale', settings.displacementScale ?? 1);
@@ -1303,11 +1334,8 @@ export class MeshRenderer {
       this.loadTint(options.tint && options.tint[3] > 0 ? options.tint : null);
       this.loadClip(options.tintClip ?? null);
 
-      const first = clampRange(options.faceRange?.start ?? 0, this.faceCount);
-      const count = clampRange(
-        options.faceRange?.count ?? this.faceCount - first,
-        this.faceCount - first
-      );
+      const first = clampRange(range?.start ?? 0, limit);
+      const count = clampRange(range?.count ?? limit - first, limit - first);
       // UNSIGNED_INT indices, so the byte offset is four per index.
       options.configureDrawState?.(gl);
       if (count > 0) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);
@@ -1319,7 +1347,7 @@ export class MeshRenderer {
         gl.bindVertexArray(this.highlightVao);
         // Highlight changes the bound VAO and tint uniforms.
         if (batch) {
-          batch.bound = undefined;
+          batch.vao = this.highlightVao;
           batch.face = undefined;
         }
         this.setVec3(
@@ -1370,11 +1398,7 @@ export class MeshRenderer {
         gl.disable(gl.BLEND);
         gl.depthMask(settings.creaseWritesDepth ?? true);
       }
-      if (batch?.bound !== 'edge') {
-        gl.bindVertexArray(this.edgeVao);
-        gl.useProgram(this.edgeProgram);
-        if (batch) batch.bound = 'edge';
-      }
+      this.bind(this.edgeProgram, this.edgeVao);
       if (!reuse) {
         this.bindCommon(this.edgeProgram, this.edgeUniforms, camera);
         this.bindVirtual();
@@ -1448,9 +1472,31 @@ export class MeshRenderer {
     gl.deleteBuffer(this.edgeBuffer);
     gl.deleteVertexArray(this.faceVao);
     gl.deleteVertexArray(this.edgeVao);
+    if (this.masks) {
+      gl.deleteBuffer(this.masks.elements);
+      gl.deleteVertexArray(this.masks.vao);
+    }
     if (this.virtual) gl.deleteTexture(this.virtual.texture);
     if (this.highlightElements) gl.deleteBuffer(this.highlightElements);
     if (this.highlightVao) gl.deleteVertexArray(this.highlightVao);
+  }
+
+  /**
+   * Make `program` and `vao` current. Inside a draw batch, only what the
+   * batch's last draw left different: a run of mask draws and paints switches
+   * the VAO alone, since both use the face program.
+   */
+  private bind(program: WebGLProgram, vao: WebGLVertexArrayObject): void {
+    const gl = this.gl;
+    const batch = this.drawBatch;
+    if (batch?.vao !== vao) {
+      gl.bindVertexArray(vao);
+      if (batch) batch.vao = vao;
+    }
+    if (batch?.program !== program) {
+      gl.useProgram(program);
+      if (batch) batch.program = program;
+    }
   }
 
   /**

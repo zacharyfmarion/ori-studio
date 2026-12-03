@@ -66,7 +66,10 @@ $NODE scripts/perf-3d/client.mjs --label <label> --model <model name> --reps 5
   index, a fold-angle slider frame, and the Diagram's capture (with a digest of
   the stored scene). `--from <label>` runs this build's TypeScript on another
   label's saved scenes, which separates a TypeScript change from an engine
-  change. `--cpu-fallback` adds the no-GPU picture.
+  change. `--cpu-fallback` adds the no-GPU picture. On a build with the
+  mask copy (`spatialMaskCopy`, which `setup.mjs` exports only where the
+  checkout has it) the mesh load makes it and every frame draws from it, as
+  the worker does.
 
 The counts are exact and machine-independent: they are the first check of a
 change to the renderer's plans. The digests are the check that a faster path
@@ -158,6 +161,24 @@ A model whose frames draw no fill masks has no group to skip:
 `raise-flap-3d`'s 3D layer comes out the same under `--control 0`. There
 `--control-draw 0` skips each frame's first draw instead (results under
 `<model>-controldraw0/`).
+
+A crease pattern opens through Fold's Import CP instead: `--import` drops the
+`--osf` file (a `.fold`) on the Fold workspace's empty sequence, and a pattern
+with creases folded short of flat lands as a 3D step. `box_90` is a committed
+one whose mesh draws masks from its mask copy (`spatialMaskCopy`):
+
+```sh
+$NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf tests/fixtures/fold-angle-3d/box_90.fold --import --engine chromium --run 1 --only open,orbit,pixels,diagram
+$NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf tests/fixtures/fold-angle-3d/box_90.fold --import --engine chromium --only pixels,diagram --control 3
+```
+
+Each pixels row carries its camera's last worker frame (`frame`: the draws,
+the clears, and the draws a control skipped). Group 3's mask is two runs of the
+face buffer at cameras 0-7, drawn from the copy in one draw, so `--control 3`
+skips one draw there (two on a build before the copy). Its pictures differed
+at cameras 05, 07, 10 and 11 (1-2 pixels each) in both engines, and the Pose
+picture through the longer drag; a build before the copy, under the same
+control, came out the same in Chromium.
 
 The 3D layer at the 12 cameras came out the same in Chromium and WebKit here;
 the stored Pose picture did not (5.7% of its pixels), so diff within one

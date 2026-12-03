@@ -15,7 +15,7 @@
 // TypeScript change from an engine change. Writes
 // artifacts/perf/<label>/node/<model>/<state>.client[.on-<from>].json.
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CAMERA_ORBITS, fmt, load, machine, options, perfDir, timed } from './lib.mjs';
@@ -172,6 +172,12 @@ function benchState(state) {
   const inking = T(() => app.prepareSpatialInkPlan(laid.order, plan, mesh.topology.edgeIndices, schedule));
   const ink = inking.value;
   log('prepareSpatialInkPlan', inking);
+  // The masks copied a run each into the mesh's second index buffer, on a
+  // build that has the copy; every frame below then draws from it.
+  const copying = app.spatialMaskCopy ? T(() => app.spatialMaskCopy(laid.faceIndices, plan, ink)) : null;
+  const maskCopy = copying?.value ?? null;
+  const maskRuns = maskCopy?.runs ?? null;
+  if (copying) log('spatialMaskCopy', copying, `${maskCopy.runs.size} masks, ${maskCopy.indices.length} indices (${((maskCopy.indices.length * 4) / 1e6).toFixed(2)} MB)`);
   const planSizes = plan.map((entry, p) => {
     const side = (groups) => ({
       groups: groups.length,
@@ -231,7 +237,9 @@ function benchState(state) {
     const recording = {
       withDrawBatch: (draw) => draw(),
       render: (_camera, used, _target, o = {}) => {
-        if (used.showFaces && o.faceRange && o.faceRange.count > 0) {
+        // A run of the face buffer, or of the mask copy.
+        const range = o.maskRange ?? o.faceRange;
+        if (used.showFaces && range && range.count > 0) {
           // MeshRenderer.render resets both before the caller's draw state.
           probe.state.colorMask = true;
           probe.state.stencilMask = 0xff;
@@ -240,12 +248,12 @@ function benchState(state) {
             ? 'paint'
             : ({ 1: 'fillMask', 2: 'coverage', 4: 'inkMask', 0xf8: 'rankField' }[probe.state.stencilMask] ?? 'other');
           draws[kind]++;
-          if (kind !== 'paint') maskTriangles += o.faceRange.count / 3;
+          if (kind !== 'paint') maskTriangles += range.count / 3;
         }
         if (used.showEdges && o.edgeRange && o.edgeRange.count > 0) draws.stroke++;
       },
     };
-    app.renderSpatialMesh(gl, recording, laid.order, plan, ink, camera, settings, null);
+    app.renderSpatialMesh(gl, recording, laid.order, plan, ink, camera, settings, null, null, null, maskRuns);
     return {
       draws,
       totalDraws: Object.values(draws).reduce((a, b) => a + b, 0),
@@ -262,13 +270,14 @@ function benchState(state) {
     edgeAssignments: mesh.topology.edgeAssignments,
     auxEnds: mesh.topology.auxEnds,
     textureDim: mesh.topology.textureDim,
+    ...(maskCopy ? { maskIndices: maskCopy.indices } : {}),
   };
   const renderer = new app.MeshRenderer({ gl: counting.gl, getTexture: () => ({}) }, topology, { sheet: mesh.sheet, perspectiveDepth: true });
   const frames = ORBITS.map((angles) => {
     const camera = cameraAt(angles);
     const recorded = recordFrame(camera);
     counting.calls.clear();
-    app.renderSpatialMesh(counting.gl, renderer, laid.order, plan, ink, camera, settings, null);
+    app.renderSpatialMesh(counting.gl, renderer, laid.order, plan, ink, camera, settings, null, null, null, maskRuns);
     const webgl = [...counting.calls.values()].reduce((a, b) => a + b, 0);
     const top = Object.fromEntries([...counting.calls].sort((a, b) => b[1] - a[1]).slice(0, 12));
     return { angles, recorded, webglCalls: webgl, gpuCommands: recorded.totalDraws + recorded.totalClears, topCalls: top };
@@ -287,7 +296,7 @@ function benchState(state) {
   const freeRenderer = rendererBuild.value;
   const frameJs = [0, 8].map((k) => {
     const camera = cameraAt(ORBITS[k]);
-    const t = T(() => app.renderSpatialMesh(plain, freeRenderer, laid.order, plan, ink, camera, settings, null), { warm: 1 });
+    const t = T(() => app.renderSpatialMesh(plain, freeRenderer, laid.order, plan, ink, camera, settings, null, null, null, maskRuns), { warm: 1 });
     log(`one frame's JavaScript on a free GL, camera ${k}`, t);
     return { camera: k, ...strip(t) };
   });
@@ -303,6 +312,8 @@ function benchState(state) {
     spatialDrawScheduleMs: strip(scheduling),
     prepareSpatialDrawPlanMs: strip(planning),
     prepareSpatialInkPlanMs: strip(inking),
+    spatialMaskCopyMs: copying ? strip(copying) : null,
+    maskCopy: maskCopy ? { masks: maskCopy.runs.size, indices: maskCopy.indices.length } : null,
     meshRendererJsMs: strip(rendererBuild),
     planSizes,
     inkSizes,
@@ -378,9 +389,11 @@ function benchState(state) {
       const l = app.spatialDrawLayout(b.mesh.spatial, b.mesh.topology.faceIndices);
       const s = app.spatialDrawSchedule(l.order.ranges.length, l.order.planes);
       const p = app.prepareSpatialDrawPlan(l.order, s);
-      return app.prepareSpatialInkPlan(l.order, p, b.mesh.topology.edgeIndices, s);
+      const i = app.prepareSpatialInkPlan(l.order, p, b.mesh.topology.edgeIndices, s);
+      // The worker makes the mask copy at every load too, on a build with one.
+      return app.spatialMaskCopy ? app.spatialMaskCopy(l.faceIndices, p, i) : i;
     });
-    log('slider frame, simulator worker (the four plans for the new mesh)', workerFrame);
+    log(`slider frame, simulator worker (the four plans${app.spatialMaskCopy ? ' and the mask copy' : ''} for the new mesh)`, workerFrame);
     out.sections.slider = { dragged, reposeMs: strip(repose), mainThreadFrameMs: strip(mainFrame), workerPlansMs: strip(workerFrame) };
   } else {
     console.log('  skipped: no 3D fold report, or not an angled valley or mountain fold');
@@ -442,6 +455,8 @@ function benchState(state) {
   };
   out.loadEnd = load();
   const file = join(outDir, `${state}.client${from === label ? '' : `.on-${from}`}.json`);
+  // A build run on another label's scenes has no folder of its own yet.
+  mkdirSync(outDir, { recursive: true });
   writeFileSync(file, JSON.stringify(out, null, 1) + '\n');
   console.log(`load ${out.loadStart.join(' ')} -> ${out.loadEnd.join(' ')}; wrote ${file}`);
 }

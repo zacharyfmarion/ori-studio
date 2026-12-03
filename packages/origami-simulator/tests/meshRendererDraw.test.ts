@@ -107,6 +107,8 @@ function recorder(): Recorder {
     bindVertexArray: () => {},
     deleteBuffer: () => {},
     deleteVertexArray: () => {},
+    deleteProgram: () => {},
+    deleteTexture: () => {},
     getAttribLocation: () => 0,
     enableVertexAttribArray: () => {},
     vertexAttribPointer: () => {},
@@ -324,6 +326,139 @@ describe('composing a frame from several MeshRenderer draws', () => {
       faceRange: { start: 18, count: 0 },
     });
     expect(draws).toEqual([]);
+  });
+});
+
+describe('the mask copy, a second element buffer', () => {
+  /** `topology()` with triangles 1 and 4 copied next to each other, then triangle 0. */
+  const withMasks = (): MeshTopology => {
+    const base = topology();
+    const triangle = (t: number) => Array.from(base.faceIndices.subarray(3 * t, 3 * t + 3));
+    return { ...base, maskIndices: Uint32Array.from([...triangle(1), ...triangle(4), ...triangle(0)]) };
+  };
+
+  /**
+   * Each VAO the renderer creates, in order, and the indices its element
+   * buffer holds, as GL keeps them: the element binding is the bound VAO's
+   * (null: the default one), and an upload goes to the buffer bound there.
+   */
+  const vaoRecorder = (gl: WebGL2RenderingContext) => {
+    const vaos: object[] = [];
+    const elementsOf = new Map<object | null, object | null>();
+    const data = new Map<object, number[]>();
+    let boundVao: object | null = null;
+    const create = gl.createVertexArray.bind(gl);
+    vi.spyOn(gl, 'createVertexArray').mockImplementation(() => {
+      const vao = create()!;
+      vaos.push(vao);
+      return vao;
+    });
+    const bindVao = vi.spyOn(gl, 'bindVertexArray').mockImplementation((vao) => {
+      boundVao = vao;
+    });
+    vi.spyOn(gl, 'bindBuffer').mockImplementation((target, buffer) => {
+      if (target === gl.ELEMENT_ARRAY_BUFFER) elementsOf.set(boundVao, buffer);
+    });
+    vi.spyOn(gl, 'bufferData').mockImplementation(((target: number, values: Uint32Array) => {
+      const buffer = elementsOf.get(boundVao);
+      if (target === gl.ELEMENT_ARRAY_BUFFER && buffer) data.set(buffer, Array.from(values));
+    }) as never);
+    const indicesOf = (vao: object) => {
+      const buffer = elementsOf.get(vao);
+      return buffer ? data.get(buffer) : undefined;
+    };
+    /** The VAOs bound so far, by their place in `vaos` (null: none). */
+    const bound = () => bindVao.mock.calls.map(([vao]) => (vao === null ? null : vaos.indexOf(vao)));
+    return { vaos, indicesOf, bindVao, bound };
+  };
+
+  it('uploads the copy into a VAO of its own, which holds it as its element buffer', () => {
+    const { core, gl } = recorder();
+    const { vaos, indicesOf } = vaoRecorder(gl);
+    const topology = withMasks();
+    new MeshRenderer(core, topology);
+    // The face VAO, the mask VAO, the edge VAO, each holding its own.
+    expect(vaos).toHaveLength(3);
+    expect(indicesOf(vaos[0]!)).toEqual(Array.from(topology.faceIndices));
+    expect(indicesOf(vaos[1]!)).toEqual(Array.from(topology.maskIndices!));
+    expect(indicesOf(vaos[2]!)).toBeUndefined();
+  });
+
+  it('draws exactly the requested run of the copy, through its VAO', () => {
+    const { core, gl, draws } = recorder();
+    const { bindVao, bound } = vaoRecorder(gl);
+    const renderer = new MeshRenderer(core, withMasks());
+    bindVao.mockClear();
+    renderer.render(CAMERA, SETTINGS, null, { clear: false, maskRange: { start: 3, count: 6 } });
+    // Byte offsets, four per index, as for a face range.
+    expect(draws).toEqual([{ count: 6, offset: 12 }]);
+    // The mask VAO, then, outside a batch, none, as after a face draw.
+    expect(bound()).toEqual([1, null]);
+  });
+
+  it('clamps a run past the copy’s end, and draws nothing from a mesh with no copy', () => {
+    const clamped = recorder();
+    new MeshRenderer(clamped.core, withMasks()).render(CAMERA, SETTINGS, null, {
+      clear: false,
+      maskRange: { start: 6, count: 99 },
+    });
+    expect(clamped.draws).toEqual([{ count: 3, offset: 24 }]);
+    const none = recorder();
+    new MeshRenderer(none.core, topology()).render(CAMERA, SETTINGS, null, {
+      clear: false,
+      maskRange: { start: 0, count: 3 },
+    });
+    expect(none.draws).toEqual([]);
+  });
+
+  it('switches only the VAO between mask draws and face draws in a batch', () => {
+    const { core, gl, draws } = recorder();
+    const { bindVao, bound } = vaoRecorder(gl);
+    const renderer = new MeshRenderer(core, withMasks());
+    const program = vi.spyOn(gl, 'useProgram');
+    const scalar = vi.spyOn(gl, 'uniform1f');
+    bindVao.mockClear();
+    renderer.withDrawBatch(() => {
+      for (let i = 0; i < 3; i++) {
+        renderer.render(CAMERA, SETTINGS, null, { clear: false, maskRange: { start: 0, count: 6 } });
+        renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 3, count: 3 } });
+      }
+    });
+    expect(draws).toEqual(
+      Array.from({ length: 3 }, () => [
+        { count: 6, offset: 0 },
+        { count: 3, offset: 12 },
+      ]).flat()
+    );
+    // One program for both, bound once; the VAO at each switch, then let go.
+    expect(program).toHaveBeenCalledTimes(1);
+    expect(bound()).toEqual([1, 0, 1, 0, 1, 0, null]);
+    // And the uniforms once, as for a batch of face draws alone.
+    const once = scalar.mock.calls.length;
+    scalar.mockClear();
+    renderer.withDrawBatch(() => renderer.render(CAMERA, SETTINGS, null, { clear: false, faceRange: { start: 0, count: 3 } }));
+    expect(scalar.mock.calls.length).toBe(once);
+  });
+
+  it('frees the copy and its VAO with the mesh', () => {
+    const { core, gl } = recorder();
+    const { vaos } = vaoRecorder(gl);
+    const created: object[] = [];
+    const createBuffer = gl.createBuffer.bind(gl);
+    vi.spyOn(gl, 'createBuffer').mockImplementation(() => {
+      const buffer = createBuffer()!;
+      created.push(buffer);
+      return buffer;
+    });
+    const deletedBuffers = vi.spyOn(gl, 'deleteBuffer');
+    const deletedVaos = vi.spyOn(gl, 'deleteVertexArray');
+    new MeshRenderer(core, withMasks()).dispose();
+    // Every buffer and VAO it made, each once: faces, the copy, the edges.
+    const deleted = (spy: typeof deletedBuffers | typeof deletedVaos, made: object[]) =>
+      made.map((object) => spy.mock.calls.filter(([o]) => o === object).length);
+    expect(created).toHaveLength(3);
+    expect(deleted(deletedBuffers, created)).toEqual([1, 1, 1]);
+    expect(deleted(deletedVaos, vaos)).toEqual([1, 1, 1]);
   });
 });
 

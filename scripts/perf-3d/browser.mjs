@@ -6,17 +6,23 @@
 //   node scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf <model.osf> --engine chromium|webkit
 //     [--run 1] [--label <label>] [--dist apps/web/dist] [--only <phases>] [--control <group>]
 //     [--control-draw <k>] [--step <card>] [--viewport 1440x900] [--dpr 2] [--headed] [--no-shim] [--max-load 4]
+//     [--import]
 //
 // The label defaults to the commit stamped into the build in --dist (the one
 // `vite preview` serves). The model is opened through the app's own drop path,
 // its text as it is on disk (lib.mjs, `readModel`); nothing on disk changes.
-// Input is synthetic pointer and wheel events dispatched on the
+// With --import the file is a crease pattern in FOLD (a `.fold`, given to
+// --osf) and is dropped on the Fold workspace's empty sequence instead, which
+// is Import CP: a pattern with creases folded short of flat lands as a 3D step
+// (`tests/fixtures/fold-angle-3d/box_90.fold`, say). Input is synthetic
+// pointer and wheel events dispatched on the
 // pane, paced by a worker timer at 120 Hz. The driver opens the Fold
 // workspace and the 3D step (the strip's last card unless --step), fits the
 // pane and resets the view, and measures, each interaction 3 times unless noted:
 //
 //   open      Fold workspace click -> the 3D step's first frame (once, fresh load;
-//             from the drop when the document was saved in Fold and opens there)
+//             from the drop when the document was saved in Fold and opens there,
+//             or with --import is dropped on Fold)
 //   orbit     3 s drags at 120 Hz: presented frames, the worker's frame
 //             (getPerfStats, and per frame from the WebGL wrapper), draws and
 //             clears per frame, the GPU timer, main-thread blocks, rAF cadence
@@ -62,6 +68,7 @@ const dpr = Number(opt.get('dpr', 2));
 const control = opt.has('control') ? Number(opt.get('control')) : -1;
 const controlDraw = opt.has('control-draw') ? Number(opt.get('control-draw')) : -1;
 const controlled = control >= 0 || controlDraw >= 0;
+const importing = opt.has('import');
 const model = readModel(opt.get('osf'));
 const modelName = basename(model.file, extname(model.file));
 const dist = resolve(opt.get('dist', join(REPO_ROOT, 'apps/web/dist')));
@@ -91,7 +98,7 @@ const results = {
   buildStamp: stamp,
   url: opt.get('url'),
   machine: machine(),
-  model: { name: modelName, bytes: model.bytes },
+  model: { name: modelName, bytes: model.bytes, ...(importing ? { opened: 'Import CP on Fold' } : {}) },
   viewport: { width: vw, height: vh, dpr },
   control,
   controlDraw,
@@ -143,6 +150,8 @@ page.on('console', (message) => {
 
 const FOLD_3D = 'canvas[data-fold-paper-bitmap]';
 const FOLD_INPUT = 'canvas[data-testid="fold-folded-canvas"]';
+/** The Fold panel, whose own drop target imports a crease pattern (`useFoldDrop`). */
+const FOLD_DROP = 'section.file-drop-region';
 const POSE = 'canvas[aria-label="Folded model in 3D: drag to turn it"]';
 const PREVIEW = 'canvas[data-picture-preview]';
 const STEP_CARD = '[role="option"][data-step-id]';
@@ -237,28 +246,39 @@ await page.goto(new URL('edit', opt.get('url')).href, { waitUntil: 'load' });
 await page.waitForSelector('.file-drop-region', { timeout: 60_000 });
 await page.evaluate((selectors) => window.__perf3d.watch.push(...selectors), [FOLD_3D, POSE, PREVIEW]);
 await sleep(1500);
+// With --import, Fold's empty sequence first: the drop on it is Import CP.
+if (importing) {
+  await page.click('button[aria-label^="Fold workspace"]');
+  await page.waitForSelector(CARD(0), { timeout: 120_000 });
+  await sleep(1000);
+}
 // The open is timed retroactively by the `open` phase: hold the drop itself for the load.
 results.load.waitedBeforeOpenS = await loadWait();
 results.load.atOpen = load();
 const titleBefore = await page.title();
 const openStarted = Date.now();
 const dropped = await page.evaluate(
-  ({ text, name }) => {
-    const region = document.querySelector('.file-drop-region');
+  ({ text, name, target }) => {
+    const region = document.querySelector(target);
     const transfer = new DataTransfer();
     transfer.items.add(new File([text], name, { type: 'application/json' }));
     const t = performance.now();
     for (const type of ['dragenter', 'dragover', 'drop']) region.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
     return t;
   },
-  { text: model.text, name: `${modelName}.osf` }
+  importing
+    ? { text: model.text, name: basename(model.file), target: FOLD_DROP }
+    : { text: model.text, name: `${modelName}.osf`, target: '.file-drop-region' }
 );
-await page.waitForFunction((before) => document.title !== before, titleBefore, { timeout: 120_000 });
+// A document opened names the page; an import adds its step after the sheet.
+if (importing) await page.waitForSelector(CARD(1), { timeout: 120_000 });
+else await page.waitForFunction((before) => document.title !== before, titleBefore, { timeout: 120_000 });
 results.openDocumentMs = Date.now() - openStarted;
 log(`document open in ${results.openDocumentMs} ms`);
 await sleep(1000);
 
-// A document saved in Fold opens in Fold: then its first 3D frame is timed from the drop.
+// A document saved in Fold opens in Fold, and an import is made there: then
+// its first 3D frame is timed from the drop.
 results.workspaceAfterOpen = new URL(page.url()).pathname;
 const foldEntered = results.workspaceAfterOpen.startsWith('/fold')
   ? null
@@ -288,7 +308,8 @@ await phase('open', async () => {
       longtasks: P.hasLongtask ? P.longtasks.filter((e) => e.s > t0).map((e) => [Math.round(e.s - t0), Math.round(e.d)]) : null,
     };
   }, [foldEntered ?? dropped, FOLD_3D]);
-  return { from: foldEntered === null ? 'drop (the document opens in Fold)' : 'Fold workspace click', ...first };
+  const from = importing ? 'drop on Fold (Import CP)' : foldEntered === null ? 'drop (the document opens in Fold)' : 'Fold workspace click';
+  return { from, ...first };
 });
 results.gl = await page.evaluate(() => window.__perf3d.winfo);
 results.routedWorkers = routed.count;
@@ -434,12 +455,19 @@ await phase('pixels', async (entry) => {
     const points = Array.from({ length: 17 }, (_, k) => [from[0] + (dx * k) / 16, from[1] + (dy * k) / 16]);
     await page.evaluate((args) => window.__perf3d.dragPath(args), { selector: FOLD_INPUT, points, stepMs: 16 });
     const quietMs = await settle(900, 1500);
+    // The worker's last frame as the WebGL wrapper counted it: its draws and
+    // clears, and the draws a control skipped (one per run of the group's
+    // mask, or one for a mask drawn from the mesh's mask copy).
+    const frame = await page.evaluate(() => {
+      const f = window.__perf3d.wframes.at(-1);
+      return f ? { draws: f.draws, clears: f.clears, skipped: f.skipped } : null;
+    });
     const png = await page.evaluate((sel) => {
       const c = document.querySelector(sel);
       return { data: c.toDataURL('image/png').split(',')[1], width: c.width, height: c.height };
     }, FOLD_3D);
     writeFileSync(join(out, 'pixels', `fold-camera-${String(i).padStart(2, '0')}.png`), Buffer.from(png.data, 'base64'));
-    rows.push({ camera: i, angles, drag: [Math.round(dx), Math.round(dy)], size: [png.width, png.height], quietMs });
+    rows.push({ camera: i, angles, drag: [Math.round(dx), Math.round(dy)], size: [png.width, png.height], quietMs, frame });
   }
   if (controlled) await page.evaluate(() => window.__perf3d.setShim({ controlGroup: -1, skipDraw: -1 }));
   return {};
