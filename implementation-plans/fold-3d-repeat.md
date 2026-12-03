@@ -407,9 +407,10 @@ as today.
   - `placedNone`;
   - `placedStep`;
   - `placedParent`.
-- **Added**, one key: a `mirrorReason` for `placed_parent`. "The mirrored
-  operation needs flat paper, and the paper it would fold stands up out of
-  flat."
+- **Added**, one key: Repeat's reason for `placed_parent`, said by its code
+  whether or not the stop carries the engine's refusal (`repeatFailure`).
+  "The mirrored operation needs flat paper, and the paper it would fold
+  stands up out of flat."
 - Without it, Repeat shows the tool's headline "Needs flat paper.", with
   advice that does not fit.
 
