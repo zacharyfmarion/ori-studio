@@ -605,6 +605,17 @@ export function picksAlongLine(state: FoldToolState): boolean {
   return state.tool === 'precrease' && state.extent !== 'whole' && isLocated(state) && state.override === null;
 }
 
+/**
+ * A fold along a line, its line located: once the engine refuses it, the
+ * next click on a target takes the last click's place (`FoldTools.retake`),
+ * as that click would have taken it — the clicks before it kept, so a
+ * refusal is tried again without starting over. Not while a precrease's
+ * points along its line are clicked: a click near the line is one of those.
+ */
+export function retakesLastPick(state: FoldToolState): boolean {
+  return isLineTool(state.tool) && isLocated(state) && !picksAlongLine(state);
+}
+
 export interface FoldTools {
   readonly store: StoreApi<FoldToolState>;
   selectTool(tool: FoldToolId): void;
@@ -626,6 +637,14 @@ export interface FoldTools {
    * previewed — its fourth creases are listed anew.
    */
   repick(pick: FoldPick): void;
+  /**
+   * A refused fold's last click made again (`retakesLastPick`): `pick` in its
+   * place, the clicks before it kept, and every choice made for the line
+   * they located let go, as a new locate lets them go — as if `pick` had
+   * been clicked instead. `letter` and `retaken` as with the pick. Whether
+   * it was taken.
+   */
+  retake(pick: FoldPick, letter?: 'valley' | 'mountain', retaken?: readonly FoldPick[]): boolean;
   /**
    * The point picked at sheet point `from` named by `to` instead, the same
    * spot on another layer, every other choice kept: a fold refused as its
@@ -853,6 +872,29 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     return { ...restart(state), tool, rebuild: null };
   };
 
+  /** `before` with the click `pick` taken (`FoldTools.pick`); null when it is not, a click past the last. */
+  const picked = (
+    before: FoldToolState,
+    pick: FoldPick,
+    letter?: 'valley' | 'mountain',
+    retaken?: readonly FoldPick[]
+  ): FoldToolState | null => {
+    // The crease's own letter goes into hand with the pick that takes it,
+    // and only then: the folder's is kept to give back.
+    const own = before.tool;
+    const state =
+      letter !== undefined && letter !== own && takesFoldAngle(own)
+        ? { ...withTool(before, letter), chosenLetter: before.chosenLetter ?? own }
+        : before;
+    const model = foldToolInput(state);
+    if (!model || state.picks.length >= model.steps.length) return null;
+    const out = counter(model).feed({ kind: 'down', point: pickPoint(pick) });
+    if (out.ignored) return null;
+    // Made on another plane: the picks before it, those same places on its paper, in one change.
+    const earlier = retaken && retaken.length === state.picks.length ? retaken : state.picks;
+    return { ...state, picks: [...earlier, pick], override: null };
+  };
+
   const api: FoldTools = {
     store,
 
@@ -892,22 +934,22 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
     },
 
     pick(pick, letter, retaken) {
+      const next = picked(store.getState(), pick, letter, retaken);
+      if (next) store.setState(next, true);
+      return next !== null;
+    },
+
+    retake(pick, letter, retaken) {
       const before = store.getState();
-      // The crease's own letter goes into hand with the pick that takes it,
-      // and only then: the folder's is kept to give back.
-      const own = before.tool;
-      const state =
-        letter !== undefined && letter !== own && takesFoldAngle(own)
-          ? { ...withTool(before, letter), chosenLetter: before.chosenLetter ?? own }
-          : before;
-      const model = foldToolInput(state);
-      if (!model || state.picks.length >= model.steps.length) return false;
-      const out = counter(model).feed({ kind: 'down', point: pickPoint(pick) });
-      if (out.ignored) return false;
-      // Made on another plane: the picks before it, those same places on its paper, in one change.
-      const earlier = retaken && retaken.length === state.picks.length ? retaken : state.picks;
-      store.setState({ ...state, picks: [...earlier, pick], override: null }, true);
-      return true;
+      if (!retakesLastPick(before)) return false;
+      // As the line stood before its last click: what was chosen for it goes
+      // with it. A fold along two lines (a crimp, a pleat) keeps its first
+      // whole, the root chosen for it too: the last click is its second's.
+      const kept = before.picks.slice(0, -1);
+      const firstWhole = kept.length >= lineModeInput(before.lineMode).steps.length;
+      const next = picked({ ...restart(before), picks: kept, ...(firstWhole ? { root: before.root } : {}) }, pick, letter, retaken);
+      if (next) store.setState(next, true);
+      return next !== null;
     },
 
     repick(pick) {

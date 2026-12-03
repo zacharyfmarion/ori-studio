@@ -14,6 +14,7 @@ import {
   locatesLineAfterFirst,
   locatesTakenLine,
   picksAlongLine,
+  retakesLastPick,
   swivelMeetingLine,
   takesLocatedLine,
   type FoldResolvedSeed,
@@ -434,6 +435,59 @@ describe('the vertex folds’ tool state', () => {
     const fresh = createFoldTools();
     fresh.repick(free(0.5, 0.5));
     expect(fresh.store.getState().picks).toEqual([]);
+  });
+
+  it('takes a located line’s last click again in its place, the clicks before it kept and the line’s choices let go', () => {
+    const tools = createFoldTools();
+    tools.selectTool('precrease');
+    tools.selectLineMode('axiom-1');
+    // Nothing to take again until the line is located.
+    expect(tools.retake(point(1, 1))).toBe(false);
+    tools.pick(point(0, 0));
+    expect(retakesLastPick(tools.store.getState())).toBe(false);
+    expect(tools.retake(point(1, 1))).toBe(false);
+    expect(tools.store.getState().picks).toEqual([point(0, 0)]);
+    tools.pick(point(1, 0));
+    expect(retakesLastPick(tools.store.getState())).toBe(true);
+    // Choices made for the line located: its side, its layers, its root.
+    tools.swapSide();
+    tools.setSeed({ scope: 'all' });
+    tools.stepRoot(1, 2);
+    expect(tools.retake(point(1, 1))).toBe(true);
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'precrease',
+      lineMode: 'axiom-1',
+      picks: [point(0, 0), point(1, 1)],
+      swapped: false,
+      seed: FOLD_TOOL_INITIAL.seed,
+      root: 0,
+    });
+    // Made on another plane: the clicks before it as they are on that plane's paper.
+    const there = { ...point(0, 0), sheet: [0, 0.5] as [number, number] };
+    expect(tools.retake(point(0.5, 1), undefined, [there])).toBe(true);
+    expect(tools.store.getState().picks).toEqual([there, point(0.5, 1)]);
+    // A precrease of part of its line: a click near the line is one of its points along it.
+    tools.setExtent('segment');
+    expect(retakesLastPick(tools.store.getState())).toBe(false);
+    expect(tools.retake(point(1, 1))).toBe(false);
+    // A vertex fold picks its own choices again: a fan's paper that stays.
+    tools.selectTool('rabbit-ear');
+    for (const corner of [point(0, 1), point(1, 1), point(1, 0)]) tools.pick(corner);
+    tools.pick(free(0.3, 0.3));
+    expect(retakesLastPick(tools.store.getState())).toBe(false);
+  });
+
+  it('takes an Existing crease mode line again as its first click: the folder’s letter back, the new crease’s taken up', () => {
+    const tools = createFoldTools();
+    const top: FoldPick = { ...edge, edge: 2, sheet: [[0, 1], [1, 1]], scene: [{ x: 0, y: 1 }, { x: 1, y: 1 }] };
+    tools.selectLineMode('crease');
+    tools.pick(edge, 'mountain');
+    expect(tools.store.getState()).toMatchObject({ tool: 'mountain', chosenLetter: 'valley' });
+    expect(tools.retake(top)).toBe(true);
+    expect(tools.store.getState()).toMatchObject({ tool: 'valley', picks: [top] });
+    expect(tools.store.getState().chosenLetter).toBeUndefined();
+    expect(tools.retake(edge, 'mountain')).toBe(true);
+    expect(tools.store.getState()).toMatchObject({ tool: 'mountain', chosenLetter: 'valley', picks: [edge] });
   });
 
   it('clicks a precrease’s extent along its located line, steps back on Escape, and keeps the extent from fold to fold', () => {

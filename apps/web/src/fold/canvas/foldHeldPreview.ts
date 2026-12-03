@@ -34,3 +34,12 @@ export function foldShownPreview(preview: FoldToolPreview): FoldToolPreview {
     landing: true,
   };
 }
+
+/**
+ * Why the preview's own step is refused: null when it is not, or when the
+ * refusal shown is the last answer's, held over while this one's is on its
+ * way (`foldShownPreview`).
+ */
+export function ownRefusal(preview: Pick<FoldToolPreview, 'refused'> & Partial<Pick<FoldToolPreview, 'held'>>): FoldToolPreview['refused'] {
+  return preview.held ? null : preview.refused;
+}

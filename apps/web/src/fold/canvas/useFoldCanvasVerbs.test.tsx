@@ -19,7 +19,7 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => {
 import { toast } from 'sonner';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldOp } from '../document/foldSequenceDocument';
-import type { FoldStateSummary } from '../engine/foldEngineWire';
+import type { FoldEngineRefused, FoldStateSummary } from '../engine/foldEngineWire';
 import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import {
@@ -32,7 +32,7 @@ import { buildReverseStep } from '../tools/reverse/reverseStep';
 import { seedForTool } from '../tools/topFlapSeed';
 import { flatSquareLandmarks, flatSquareScene } from './foldCanvas.fixtures';
 import { foldAlongLine } from './foldAlongLine';
-import { foldPickIndex } from './foldPicking';
+import { foldPickIndex, type FoldPaneId } from './foldPicking';
 import {
   compoundListed,
   foldCanvasChoice,
@@ -997,6 +997,55 @@ describe('a vertex fold’s choices on the canvas', () => {
     expect(tools.store.getState().seed).toEqual({ scope: 'all' });
     act(() => bound!.verbs.useWholeLine());
     expect(tools.store.getState()).toMatchObject({ extent: 'whole', extentPicks: [] });
+  });
+});
+
+describe('a refused line on the canvas', () => {
+  const refused: FoldEngineRefused = { status: 'refused', refusal: { code: 'fold_paper_held' }, fixes: [], faces: [], vertices: [] };
+
+  it('takes a point clicked in place of its last one, the first kept; picks layers off every point; Escape starts it over', () => {
+    const asked = vi.fn(() => Promise.resolve({ status: 'stale' as const }));
+    const surface = { ...session(vi.fn()), withCursor: asked } as unknown as FoldSessionSurface;
+    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'precrease', lineMode: 'axiom-1' });
+    const view = { index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []) } as unknown as FoldStateView;
+    const render = (shown: FoldToolPreview) => act(() => root.render(<Harness session={surface} tools={tools} preview={shown} view={view} />));
+    const radii = { point: 0.03, line: 0.03 };
+    const at = (pane: FoldPaneId, x: number, y: number) => bound!.verbs.hitTest(pane, { x, y }, radii);
+    render(preview({ step: null }));
+    act(() => bound!.verbs.pick(at('crease-pattern', 0.01, 0.01)));
+    act(() => bound!.verbs.pick(at('crease-pattern', 0.99, 0.01)));
+    const [first, second] = tools.store.getState().picks;
+    expect(first).toMatchObject({ kind: 'point', sheet: [0, 0] });
+    expect(second).toMatchObject({ kind: 'point', sheet: [1, 0] });
+    // Located and landing, a click is on the paper: no point is offered.
+    render(preview());
+    expect(at('crease-pattern', 0.99, 0.99)?.pick).toBeNull();
+    // Refused: a point under the pointer takes the refused one's place, as the second click would have.
+    render(preview({ refused }));
+    const corner = at('crease-pattern', 0.99, 0.99);
+    expect(corner?.pick).toMatchObject({ kind: 'point', sheet: [1, 1] });
+    act(() => tools.setSeed({ scope: 'all' }));
+    act(() => bound!.verbs.pick(corner));
+    expect(tools.store.getState().picks).toEqual([first, corner!.pick]);
+    // The layers picked were the refused line's.
+    expect(tools.store.getState().seed).toEqual(FOLD_TOOL_INITIAL.seed);
+    // Off every point, a click on the folded paper still picks the layers there.
+    const paper = at('folded', 0.3, 0.7);
+    expect(paper?.pick).toBeNull();
+    act(() => bound!.verbs.pick(paper));
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(tools.store.getState().picks).toEqual([first, corner!.pick]);
+    // A refusal held over from the last seed, while this one's answer is on its way, offers nothing.
+    render(preview({ refused, held: { refused } as unknown as FoldToolPreview['held'] }));
+    expect(at('crease-pattern', 0.01, 0.99)?.pick).toBeNull();
+    // Escape lets go of every pick: the line starts over.
+    render(preview({ refused }));
+    let claimed = false;
+    act(() => {
+      claimed = bound!.verbs.cancel();
+    });
+    expect(claimed).toBe(true);
+    expect(tools.store.getState().picks).toEqual([]);
   });
 });
 

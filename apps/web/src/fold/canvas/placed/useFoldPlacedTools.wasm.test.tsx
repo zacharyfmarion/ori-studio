@@ -34,7 +34,7 @@ import {
   type Raised,
 } from './foldPlacedPicks.fixtures';
 import { kernelToModel, type FoldOrbitAngles } from './foldPlacedCamera';
-import { foldPlacedLocatedLine, foldPlacedLocatedLines } from './foldPlacedOverlays';
+import { foldPlacedDimFills, foldPlacedLocatedLine, foldPlacedLocatedLines } from './foldPlacedOverlays';
 import { inPlaneFrame } from './foldPlaneScene';
 import type { Point } from '../../../lib/geometry';
 import { useFoldPlacedOverlays, type FoldPlacedOverlays } from './useFoldPlacedOverlays';
@@ -426,6 +426,15 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const index = out.current!.tools.toolView.index!;
     expect(index.placed?.plane).toBe(table);
     expect(out.current!.tools.picks.planes).toEqual([table]);
+    // Located, the paper of every other plane is dimmed; refused, the last point may be made again on each
+    // plane the first touches, as it might have been: their paper is not.
+    const dimmedBut = (lit: readonly number[]) => foldPlacedDimFills(r.scene, lit, INKS.ground);
+    expect(out.current!.tools.picks.retakePlanes).toEqual([table, standing]);
+    expect(out.current!.overlays.faceFills).toEqual(dimmedBut([table]));
+    const heldPaper = { status: 'refused', refusal: { code: 'fold_paper_held' }, fixes: [], faces: [], vertices: [] } as unknown as FoldEngineRefused;
+    render({ session, view: viewOf(r), toolState: axiom(picks), refused: heldPaper });
+    expect(out.current!.overlays.faceFills).toEqual(dimmedBut([table, standing]));
+    render({ session, view: viewOf(r), toolState: axiom(picks) });
     const calls = { ...r.e.calls, ...r.e.plane };
     const roots = axiomRootsWithSections(calls, r.state, axiomLineOfPicks('axiom-1', picks)!, null, picks[0]!.placed!.on);
     if (roots.candidates.status !== 'ok') throw new Error(`refused: ${JSON.stringify(roots.candidates)}`);

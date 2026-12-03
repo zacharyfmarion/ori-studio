@@ -27,9 +27,15 @@ export interface FoldPlacedPicks {
    * (`foldPlacedOpenPlanes`); else the first pick's alone. Null before it.
    */
   planes: readonly number[] | null;
+  /**
+   * The planes the last pick may be made on again once the engine refuses
+   * the line (`retakesLastPick`): as `planes` was before it — null when it
+   * was the first, which any plane takes. `planes` while it may not be.
+   */
+  retakePlanes: readonly number[] | null;
 }
 
-const NONE: FoldPlacedPicks = { picking: null, index: null, map: null, planes: null };
+const NONE: FoldPlacedPicks = { picking: null, index: null, map: null, planes: null, retakePlanes: null };
 
 /**
  * What a plane's landmarks are asked from: a point inside one of its faces,
@@ -76,8 +82,10 @@ function planeAsks(map: FoldPlacedMap): PlaneAsk[] {
  * first pick has fixed a plane, that plane's index as the eye saw it then,
  * which the tools build the step from — while the line is located from
  * points, the indices of every plane they all touch too, as the first pick
- * would have seen each. The state is the one the picture shows
- * (`FoldStateView.shownState`), as a flat state's landmarks are.
+ * would have seen each, and once it is located, those the picks before the
+ * last touch, which a refusal lets it be made on again. The state is the one
+ * the picture shows (`FoldStateView.shownState`), as a flat state's
+ * landmarks are.
  */
 export function useFoldPlacedPicking(input: {
   session: FoldSessionSurface;
@@ -86,10 +94,12 @@ export function useFoldPlacedPicking(input: {
   picks: readonly FoldPick[];
   /** A line is located from points after its first click (`locatesLineAfterFirst`): the next pick may be made on any plane they all touch. */
   opens?: boolean;
+  /** A located line whose last pick a refusal lets be made again (`retakesLastPick`): on any plane the picks before it all touch. */
+  retakes?: boolean;
   /** While a click takes its fold line as it is (Existing crease mode): the lines are judged, and those the engine refuses not offered. */
   judge?: FoldPlacedLineJudge | null;
 }): FoldPlacedPicks {
-  const { session, view, settled, picks, opens = false } = input;
+  const { session, view, settled, picks, opens = false, retakes = false } = input;
   const { query, peek } = session;
   // The state the picture shows: a sequence tool's landed preview (Repeat's axis is drawn on its own preview), or the step on screen.
   const state = view.shownState ?? session.cursor.state;
@@ -105,14 +115,20 @@ export function useFoldPlacedPicking(input: {
   const open = useMemo(() => (map && opens ? foldPlacedOpenPlanes(map, picks) : null), [map, opens, picks]);
   const planesKey = open && open.length > 1 ? open.map(({ plane }) => plane).join(',') : fixed ? `${fixed.plane}` : null;
   const planes = useMemo(() => (planesKey === null ? null : planesKey.split(',').map(Number)), [planesKey]);
+  // Once it is located, the planes its last pick could have been made on: each plane the picks before it all touch.
+  const reopen = useMemo(() => (map && retakes ? foldPlacedOpenPlanes(map, picks.slice(0, -1)) : null), [map, retakes, picks]);
+  const reopenKey = picks.length < 2 ? null : reopen && reopen.length > 1 ? reopen.map(({ plane }) => plane).join(',') : fixed ? `${fixed.plane}` : null;
+  const reopened = useMemo(() => (reopenKey === null ? null : reopenKey.split(',').map(Number)), [reopenKey]);
+  const retakePlanes = retakes ? reopened : planes;
 
   // Every plane from the side the eye sees it, and each plane a pick may be made on from the side the first pick saw it.
   const own = useMemo(() => (map ? planeAsks(map) : []), [map]);
   const fixedAsks = useMemo(() => {
     if (!map || !fixed) return [];
-    const froms = open && open.length > 1 ? open : [{ plane: fixed.plane, from: fixed }];
-    return froms.flatMap(({ plane, from }) => askFrom(map, plane, from.on, from.seen) ?? []);
-  }, [map, fixed, open]);
+    // The first pick's plane, and each other one a pick may be made on — or made on again.
+    const others = [...(open ?? []), ...(reopen ?? [])].filter(({ papers }) => papers !== null);
+    return [{ plane: fixed.plane, from: fixed }, ...others].flatMap(({ plane, from }) => askFrom(map, plane, from.on, from.seen) ?? []);
+  }, [map, fixed, open, reopen]);
   const asks = useMemo(() => [...own, ...fixedAsks], [own, fixedAsks]);
   const [answers, setAnswers] = useState<{ key: string; landmarks: ReadonlyMap<string, FoldPlaneLandmarks> } | null>(null);
   const known = answers && answers.key === answersKey ? answers.landmarks : null;
@@ -172,8 +188,8 @@ export function useFoldPlacedPicking(input: {
   const refuses = useFoldPlacedRefusedLines({ session, picking, judge: input.judge ?? null });
 
   return useMemo(() => {
-    if (!picking) return planes ? { ...NONE, planes } : NONE;
+    if (!picking) return planes || retakePlanes ? { ...NONE, planes, retakePlanes } : NONE;
     const index = fixed ? picking.index(fixed.plane, fixed) : null;
-    return { picking: refuses ? { ...picking, refuses } : picking, index, map: index?.spread ?? picking.map, planes };
-  }, [picking, fixed, refuses, planes]);
+    return { picking: refuses ? { ...picking, refuses } : picking, index, map: index?.spread ?? picking.map, planes, retakePlanes };
+  }, [picking, fixed, refuses, planes, retakePlanes]);
 }

@@ -59,6 +59,7 @@ import {
   locatesFoldThatStands,
   locatesLineAfterFirst,
   picksAlongLine,
+  retakesLastPick,
   swivelMeetingLine,
   takesFoldAngle,
   takesLocatedLine,
@@ -103,6 +104,7 @@ import {
   type FoldPointPick,
   type FoldSegmentPick,
 } from './foldPicking';
+import { ownRefusal } from './foldHeldPreview';
 import type { FoldToolPreview } from './useFoldToolPreview';
 import { precreaseLayersPreview } from './foldCanvasModel';
 import { flapLayerRows, picksLayers, toggledRows } from '../tools/precrease/precreaseLayers';
@@ -275,8 +277,7 @@ export function queuedCommit(
 ): 'idle' | 'wait' | 'review' | 'commit' | 'drop' {
   if (queued === null) return 'idle';
   const { step, landing } = preview;
-  // A refusal held over from the last seed (`foldShownPreview`) is not this step's.
-  const refused = preview.held ? null : preview.refused;
+  const refused = ownRefusal(preview);
   if (input !== queued || readOnly) return 'drop';
   // A fold that stands, its reach in, at the angle it stands at: there is nothing to commit.
   if (!step && preview.angle?.hinge?.unchanged) return 'drop';
@@ -678,11 +679,11 @@ export function useFoldCanvasVerbs(
     };
 
     /**
-     * What a click at `at` on `pane` would take, resolved against `picked`
-     * (a 3D state's plane index), or else the panes' own index.
+     * What a click at `at` on `pane` would take with the tools at `tool`,
+     * resolved against `picked` (a 3D state's plane index), or else the
+     * panes' own index.
      */
-    const hitIn = (picked: FoldPickIndex | null, pane: FoldPaneId, at: { x: number; y: number }, radii: FoldHitRadii): FoldHit | null => {
-      const tool = state();
+    const hitIn = (picked: FoldPickIndex | null, pane: FoldPaneId, at: { x: number; y: number }, radii: FoldHitRadii, tool: FoldToolState): FoldHit | null => {
       // Collapse: the crease under the pointer, on either pane, whatever the
       // line mode. Its pieces are its own, not the pick index, which is
       // prepared again for each landing it previews: a click while that
@@ -763,6 +764,31 @@ export function useFoldCanvasVerbs(
       return { pane, at, pick };
     };
 
+    /** What a click at `at` on `pane` would take with the tools at `tool`. */
+    const hitWith = (tool: FoldToolState, pane: FoldPaneId, at: { x: number; y: number }, radii: FoldHitRadii): FoldHit | null => {
+      // A 3D state: a plane's index, the first pick's or the paper's under
+      // the point — while the line is located from points, any plane they
+      // all touch — and every pick carries where it was made.
+      const placed = live.current.placed;
+      if (!placed) return hitIn(null, pane, at, radii, tool);
+      const resolve = (index: FoldPickIndex) => hitIn(index, pane, at, radii, tool);
+      const hit = foldPlacedHitTest(placed, pane, at, tool.picks, radii.point, resolve, locatesLineAfterFirst(tool));
+      // Repeat's axes need no plane's landmarks: before a line is begun, one is under the pointer where no index is.
+      if (!hit && tool.tool === 'repeat' && tool.picks.length === 0) return repeatAxisHit(live.current.preview.repeat ?? null, pane, at, radii);
+      // A crease taken as a fold that stands's own (Existing crease mode)
+      // turns the flap it hinges alone, whichever side of it was clicked.
+      const scene = live.current.view.placedScene;
+      if (hit?.pick?.kind !== 'segment' || !scene || !takesFoldAngle(tool.tool) || tool.lineMode !== 'crease' || tool.picks.length > 0) return hit;
+      return { ...hit, pick: foldCreaseFlapPick(scene, placed, pane, hit.pick) };
+    };
+
+    /** The letter a crease that stands, picked as the fold's own crease after `clicks` clicks, takes up with the pick; null for any other pick. */
+    const standingLetter = (tool: FoldToolState, pick: FoldPick, clicks: number) => {
+      // Existing crease mode's first click, never an axiom's reference.
+      const ownCrease = clicks === 0 && takesFoldAngle(tool.tool) && tool.lineMode === 'crease';
+      return ownCrease ? foldStandingLetter(live.current.view.placedScene, pick) : null;
+    };
+
     return {
       // A tool that needs flat paper, on a 3D state: a key to it says why (D6).
       // So does Precrease while a fold that stands is located, as the rail
@@ -779,21 +805,15 @@ export function useFoldCanvasVerbs(
       },
 
       hitTest: (pane, at, radii) => {
-        // A 3D state: a plane's index, the first pick's or the paper's under
-        // the point — while the line is located from points, any plane they
-        // all touch — and every pick carries where it was made.
-        const placed = live.current.placed;
-        if (!placed) return hitIn(null, pane, at, radii);
         const tool = state();
-        const resolve = (index: FoldPickIndex) => hitIn(index, pane, at, radii);
-        const hit = foldPlacedHitTest(placed, pane, at, tool.picks, radii.point, resolve, locatesLineAfterFirst(tool));
-        // Repeat's axes need no plane's landmarks: before a line is begun, one is under the pointer where no index is.
-        if (!hit && tool.tool === 'repeat' && tool.picks.length === 0) return repeatAxisHit(live.current.preview.repeat ?? null, pane, at, radii);
-        // A crease taken as a fold that stands's own (Existing crease mode)
-        // turns the flap it hinges alone, whichever side of it was clicked.
-        const scene = live.current.view.placedScene;
-        if (hit?.pick?.kind !== 'segment' || !scene || !takesFoldAngle(tool.tool) || tool.lineMode !== 'crease' || tool.picks.length > 0) return hit;
-        return { ...hit, pick: foldCreaseFlapPick(scene, placed, pane, hit.pick) };
+        // A refused line: a target under the pointer takes its last click's
+        // place, as that click would have; off every target, the paper, whose
+        // layers a click picks as on any located line.
+        if (retakesLastPick(tool) && ownRefusal(live.current.preview)) {
+          const retake = hitWith({ ...tool, picks: tool.picks.slice(0, -1) }, pane, at, radii);
+          if (retake?.pick) return retake;
+        }
+        return hitWith(tool, pane, at, radii);
       },
 
       pick: (hit) => {
@@ -821,6 +841,13 @@ export function useFoldCanvasVerbs(
           return;
         }
         if (isLocated(tool)) {
+          // A refused line's target clicked (the hit test offers them): it
+          // takes the last click's place, the clicks before it kept.
+          if (hit.pick && retakesLastPick(tool) && ownRefusal(live.current.preview)) {
+            const clicks = tool.picks.length - 1;
+            tools.retake(hit.pick, standingLetter(tool, hit.pick, clicks) ?? undefined, hit.retaken);
+            return;
+          }
           if (picksAlongLine(tool)) {
             // A point along the line, for a segment's end or a pinch's centre;
             // while one is still to come, a click beside the line picks nothing.
@@ -851,12 +878,11 @@ export function useFoldCanvasVerbs(
           tools.repick(hit.pick);
           return;
         }
-        // A crease that stands, picked first as the fold's own crease (Existing
-        // crease mode; never an axiom's reference): the letter that keeps it
-        // where it stands is taken up with the pick, so the Fold angle row
-        // starts at its angle; the next locate gives the folder's back.
-        const ownCrease = tool.picks.length === 0 && takesFoldAngle(tool.tool) && tool.lineMode === 'crease';
-        const standing = ownCrease ? foldStandingLetter(live.current.view.placedScene, hit.pick) : null;
+        // A crease that stands, picked first as the fold's own crease: the
+        // letter that keeps it where it stands is taken up with the pick, so
+        // the Fold angle row starts at its angle; the next locate gives the
+        // folder's back.
+        const standing = standingLetter(tool, hit.pick, tool.picks.length);
         // On a 3D state, a point taken on another plane takes the points before it on that plane's paper.
         tools.pick(hit.pick, standing ?? undefined, hit.retaken);
         if (tool.tool !== 'divide-line') return;
@@ -1275,9 +1301,9 @@ export function useFoldCanvasVerbs(
         }
         if (resolution?.required) { setQueued(null); resolution.resume(); return true; }
         if (resolution?.failed) return false;
-        const { step, refused, landing, extent, vertex, held } = live.current.preview;
+        const { step, landing, extent, vertex } = live.current.preview;
         // A refusal held over from the last seed is not this step's: it waits for its own answer.
-        if ((refused && !held) || live.current.session.readOnly) return false;
+        if (ownRefusal(live.current.preview) || live.current.session.readOnly) return false;
         // A fan none of whose fourth creases lands: nothing to fold, or to wait for, until another hinge region is picked.
         if (!step && fanHasNoFourth(vertex?.base ?? null)) return false;
         // A partial precrease whose points along the line are still to be clicked has nothing to commit.

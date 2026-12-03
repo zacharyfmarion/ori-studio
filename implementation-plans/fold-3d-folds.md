@@ -651,6 +651,17 @@ paper its line is picked on. Raised or flat makes no difference to the tool.
     are still not judged by the line they make: a point whose line the engine
     then refuses (held paper, most often) is offered, on any plane, as on the
     first pick's plane before.
+  - Retrying a refused line (owner decision, 2026-12-03: the refusal shows
+    once it happens, "assuming there is some way to easily clear it and try
+    again"). Once the engine refuses a located line, the next click on a
+    target takes the last click's place, as that click would have taken it —
+    on any plane the picks before it all touch, whose paper stops dimming —
+    and the picks before it stay (`retakesLastPick`, `FoldTools.retake`).
+    What was chosen for the refused line (its side, layers, root, angle)
+    goes with it, as on a new locate. A click off every target still picks
+    the layers there, and Esc or Cancel starts the line over, as before. A
+    precrease of part of its line is left out: a click near its line is one
+    of its points along it.
   - Lines the engine would refuse are not offered as snap lines. A line
     across a standing flap that is joined along its whole edge never lights:
     both of its halves are still joined to the base. A line picked anyway
@@ -2012,6 +2023,9 @@ overrule). "Size" was how much the answer changed the plan.
 - [x] Picks fixed to a plane; valley read from the side seen (#712)
 - [x] A point where planes meet snaps the next pick on every plane it touches,
   the earlier points taken again on the plane picked (owner feedback,
+  2026-12-03)
+- [x] A refused line's last click taken again by the next click on a target,
+  the picks before it kept; Esc still starts it over (owner decision,
   2026-12-03)
 - [x] Changing a fold that stands (click in 3D or CP pane) (wave 2)
 - [x] Give back the tool's letter the user chose after changing a fold that

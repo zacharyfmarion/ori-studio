@@ -5,6 +5,7 @@ import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import type { FoldEngineRefused, FoldPlacedScene } from '../../engine/foldEngineWire';
 import type { FoldStepBuild } from '../../tools/foldStepBuilder';
+import { ownRefusal } from '../foldHeldPreview';
 import { foldHoverEcho } from '../foldPaneOverlays';
 import type { FoldHit, FoldPaneId, FoldPick } from '../foldPicking';
 import type { FoldCanvasInks } from '../useFoldCanvasInks';
@@ -58,7 +59,8 @@ export interface FoldPlacedOverlays {
  * The tool's overlays on a 3D state (`foldPlacedOverlays.ts`): the tool's tint
  * as fills on the mesh — what moves cut at the fold line, carried paper whole,
  * the flap under the pointer, a tuck's targets — with the planes no pick may
- * be made on dimmed once a pick is in, and a refused fold's faces inked; the located
+ * be made on dimmed once a pick is in (a refused line's last pick may be made
+ * again: `FoldPlacedPicks.retakePlanes`), and a refused fold's faces inked; the located
  * line on the paper as drawn; a refused fold's held creases marked on both
  * panes ("Held paper"); and the crease-pattern pane's hover echoed on the 3D
  * model. On a flat state, nothing changes.
@@ -70,17 +72,19 @@ export function useFoldPlacedOverlays(input: {
   /** The picks on a 3D state: their plane's index and map, and the planes a pick may be made on, whose paper is not dimmed. */
   picks: FoldPlacedPicks;
   /** The located fold: its line, what it moves and why it is refused. */
-  preview: Pick<FoldToolPreview, 'analysis' | 'section' | 'tuck'> & {
-    build: FoldStepBuild;
-    /** Why the fold the tools locate is refused; null when it is not. */
-    refused: FoldEngineRefused | null;
-  };
+  preview: Pick<FoldToolPreview, 'analysis' | 'section' | 'tuck'> &
+    Partial<Pick<FoldToolPreview, 'held'>> & {
+      build: FoldStepBuild;
+      /** Why the fold the tools locate is refused; null when it is not. */
+      refused: FoldEngineRefused | null;
+    };
   /** The flap of the section under the pointer, lit over what moves; null for none. */
   hoveredFlap: number | null;
   inks: FoldCanvasInks | null;
 }): FoldPlacedOverlays {
   const { placed, scene, picks, preview, hoveredFlap, inks } = input;
-  const { planes } = picks;
+  // Refused, its last pick may be made again: the planes it may be made on are lit.
+  const planes = ownRefusal(preview) ? picks.retakePlanes : picks.planes;
   const { build, refused, analysis, section, tuck } = preview;
   const index = placed ? picks.index : null;
   const map = placed ? (picks.picking?.map ?? null) : null;
