@@ -173,7 +173,7 @@
 
 .sample:hover h3, .sample:focus-visible h3 { text-decoration: underline; text-underline-offset: 3px; }
 
-.page h3 {
+.sampleHeading h3 {
   margin: 0;
   font-size: 1.14rem;
   font-weight: 670;
@@ -187,71 +187,24 @@
   font-size: 0.79rem;
 }
 
-.sample p, .featureCopy p {
+.sample p {
   color: var(--text-secondary);
   line-height: 1.55;
-}
-
-.sample p {
   margin: 7px 0 0;
   font-size: 0.92rem;
 }
 
-.featureGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-
-.feature, .poseFeature {
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius);
-}
-
-.feature > img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.featureCopy { padding: clamp(18px, 2.3vw, 28px); }
-.featureCopy h3 { font-size: clamp(1.2rem, 2vw, 1.55rem); letter-spacing: -0.025em; }
-.featureCopy p { margin: 8px 0 0; }
-
-.poseFeature {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: 0.85fr 1.15fr;
-  align-items: center;
-}
-
-.comparison {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-self: stretch;
-  align-items: center;
-  gap: 8px;
-  padding: 14px;
-  background: #f7eff1;
-  color: #59464d;
-}
-
-.comparison figure { margin: 0; text-align: center; }
-.comparison img { display: block; width: 100%; height: auto; }
-.comparison figcaption { font-size: 0.82rem; font-weight: 600; }
+.intro .tutorial { margin: 18px 0 10px; font-size: 0.9rem; }
+.tutorial a { color: var(--text-primary); text-underline-offset: 3px; }
 
 @media (max-width: 760px) {
   .hero { grid-template-columns: minmax(0, 1fr); gap: 26px; }
   .intro h1 { max-width: none; font-size: clamp(2.8rem, 8.5vw, 4.1rem); }
   .drawing { aspect-ratio: 2; }
   .drawing img { width: 47%; }
-  .poseFeature { grid-template-columns: 1fr; }
-  .comparison { grid-row: 1; }
 }
 
 @media (max-width: 620px) {
-  .featureGrid, .gallery { grid-template-columns: minmax(0, 1fr); }
+  .gallery { grid-template-columns: minmax(0, 1fr); }
   .preview { aspect-ratio: 2; }
 }

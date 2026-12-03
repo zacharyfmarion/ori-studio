@@ -834,7 +834,12 @@ export type LandingFeatureId =
   | 'design-explori'
   | 'diagram-pages'
   | 'diagram-annotate'
-  | 'diagram-pose';
+  | 'diagram-pose'
+  | 'diagrams-spread'
+  | 'diagrams-import'
+  | 'diagrams-annotate'
+  | 'diagrams-simulate'
+  | 'diagrams-3d';
 
 /** Export target formats (the file's kind only — never its name or contents). */
 export type ExportFormat =
@@ -1990,7 +1995,7 @@ export const ANALYTICS_EVENTS = {
    * a finished diagram to look at is wanted, and how often it fails to arrive.
    */
   diagramExampleOpened: 'diagram example opened',
-  /** The empty Diagram's link to the video walkthrough followed. */
+  /** A link to the diagramming video walkthrough followed. */
   diagramTutorialOpened: 'diagram tutorial opened',
   /** A page setting changed in the Page pane: which ones are used, never their values. */
   diagramPageSetupChanged: 'diagram page setup changed',

@@ -163,17 +163,22 @@ describe('each content page says what it is for', () => {
     }
   });
 
-  it('shows the five illustrated editor features in the static copy', () => {
+  it('shows each feature in reading order and links the penguin attribution and tutorial', () => {
     const markup = renderPageMarkup(DIAGRAMS_PAGE);
-    expect(markup).toContain('Diagram editor features');
+    let previous = -1;
     for (const heading of ['Pose the folded figure', 'Import folding steps', 'Annotate a step', 'Capture a simulated fold', 'Show a fold in 3D']) {
-      expect(markup).toContain('>' + heading + '</h3>');
+      const index = markup.indexOf('>' + heading + '</h3>');
+      expect(index).toBeGreaterThan(previous);
+      previous = index;
     }
-    const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public');
-    for (const name of ['folded', 'spread', 'import', 'annotate', 'simulate', 'rose']) {
-      const url = '/diagram-samples/features/' + name + '.webp';
-      expect(markup).toContain('src="' + url + '"');
-      expect(readFileSync(join(publicDir, url)).subarray(8, 12).toString(), name).toBe('WEBP');
+    expect(markup).toContain('href="https://www.instagram.com/theplantpsychologist"');
+    expect(markup).toContain('Brandon Wong');
+    expect(markup).toContain('href="https://www.youtube.com/watch?v=OMLFtb368is"');
+    expect(markup).toContain('earlier version of the editor');
+    expect(markup).toContain('type="range"');
+    const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public/diagram-samples/features');
+    for (const name of ['folded', 'spread', 'penguin-front', 'import', 'fold-sequence', 'fold-arrows', 'annotate', 'simulate-0', 'simulate-25', 'simulate', 'simulate-75', 'simulate-100', 'rose', 'box-walls']) {
+      expect(readFileSync(join(publicDir, name + '.webp')).subarray(8, 12).toString(), name).toBe('WEBP');
     }
   });
 
