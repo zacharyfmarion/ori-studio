@@ -92,14 +92,21 @@ export function repeatAxisLinesPlaced(map: FoldPlacedMap, line: FoldModelLine): 
  * The axis under a point of the 3D pane (`at`, in the pane's frame), within
  * `radius` of it in the pane's frame; -1 for none. The axis drawn nearest the
  * point (`repeatAxisLinesPlaced`), among those `offered`.
+ *
+ * With no map — the picture shown not read yet — the axis `hovered`: hovering
+ * an axis puts its own preview on the pane, and the pointer, which has not
+ * moved, is asked again before that picture can be read. Answering nothing
+ * there would let go of the axis and bring the last preview back.
  */
 export function repeatAxisAtPlaced(
-  map: FoldPlacedMap,
+  map: FoldPlacedMap | null,
   axes: readonly FoldModelLine[],
   at: Point,
   radius: number,
-  offered: (k: number) => boolean = () => true
+  offered: (k: number) => boolean = () => true,
+  hovered = -1
 ): number {
+  if (!map) return hovered;
   let best = -1;
   let nearest = radius;
   for (const [k, line] of axes.entries()) {

@@ -153,6 +153,10 @@ const distanceTo = (p: Point, [a, b]: readonly [Point, Point]) => {
  * it is: the axis nearest the sheet point of the face on top, where it runs
  * through that face — several axes the folded form lays on one line are
  * told apart by the paper the viewer sees.
+ *
+ * With no index on the folded pane — the picture shown not read yet — the
+ * axis `hovered`, as on a 3D picture (`repeatAxisAtPlaced`): the hovered
+ * axis's own preview has just been put there, and the pointer has not moved.
  */
 export function repeatAxisAt(
   index: FoldPickIndex | null,
@@ -161,7 +165,8 @@ export function repeatAxisAt(
   pane: FoldPaneId,
   at: Point,
   radius: number,
-  offered: (k: number) => boolean = () => true
+  offered: (k: number) => boolean = () => true,
+  hovered = -1
 ): number {
   let best = -1;
   let nearest = radius;
@@ -174,7 +179,8 @@ export function repeatAxisAt(
     }
     return best;
   }
-  const sheet = index ? topSheetPointAt(index, at) : null;
+  if (!index) return hovered;
+  const sheet = topSheetPointAt(index, at);
   if (!sheet) return -1;
   const point = toPoint(sheet);
   for (const [k, line] of axes.entries()) {

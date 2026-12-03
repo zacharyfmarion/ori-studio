@@ -684,12 +684,14 @@ export function useFoldRepeatTool(
     step,
     marks: axes && axes.length > 0 ? { axes: axisLines, taken: axis, hovered, refused: refusedAxes, drawn: refused?.[0] ?? null } : null,
     // The refused axes are drawn, dimmer, but never under the pointer. On a 3D picture, the axis drawn nearest the
-    // pointer on its paper, in the pane's frame; on the crease pattern, the sheet's, which needs no index.
+    // pointer on its paper, in the pane's frame; on the crease pattern, the sheet's, which needs no index. While the
+    // folded pane's picture is not read yet — the hovered axis's own preview just put in its place — the axis
+    // hovered stays under the pointer, which has not left it.
     axisAt: (pane, at, radius) => {
       if (!drawing || !sheetOutline) return -1;
       const offered = (k: number) => !isRefused(k);
-      if (pane === 'folded' && placed) return placed.map ? repeatAxisAtPlaced(placed.map, axisLines, at, radius, offered) : -1;
-      return repeatAxisAt(index, sheetOutline, axisLines, pane, at, radius, offered);
+      if (pane === 'folded' && placed) return repeatAxisAtPlaced(placed.map, axisLines, at, radius, offered, hovered);
+      return repeatAxisAt(index, sheetOutline, axisLines, pane, at, radius, offered, hovered);
     },
     primary: () => {
       if (readOnly) return false;

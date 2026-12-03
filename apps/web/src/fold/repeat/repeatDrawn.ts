@@ -182,10 +182,26 @@ export function repeatAxisAlong(axes: readonly RepeatSymmetry[], pick: FoldPick 
   return line ? axes.findIndex((axis) => sameRepeatLine(axis.sheet, line)) : -1;
 }
 
-/** What the canvas asks of Repeat while it is in hand: whether an axis may be taken, the axes, and the one under a point. */
+/**
+ * What the canvas asks of Repeat while it is in hand: whether an axis may be
+ * taken, the axes, the one hovered (-1 or absent for none), and the one under
+ * a point.
+ */
 export interface RepeatHitSource {
-  view: { drawing: boolean; axes: readonly RepeatSymmetry[] | null };
+  view: { drawing: boolean; axes: readonly RepeatSymmetry[] | null; hovered?: number };
   axisAt: (pane: FoldPaneId, at: Point, radius: number) => number;
+}
+
+/**
+ * Under the pointer while no axis may be taken (`drawing` false): the axis
+ * hovered, which Repeat keeps as it is then (`hoverAxis`). The pane asks
+ * again meanwhile with the pointer still — a 3D picture asks as the hovered
+ * axis's preview replaces it — and an answer of nothing would let the axis
+ * go, bringing the last preview back, the moment one may be taken again.
+ */
+function hoveredHit(repeat: RepeatHitSource | null, pane: FoldPaneId, at: Point): FoldHit | null {
+  const hovered = repeat?.view.hovered ?? -1;
+  return hovered >= 0 ? { pane, at, pick: null, repeatAxis: hovered } : null;
 }
 
 /**
@@ -199,7 +215,8 @@ export interface RepeatHitSource {
  *   pointer is on it and taken by a click;
  * - else, a free line's first end.
  *
- * Nothing while no axis may be taken. `free` is the free-point key held.
+ * Nothing while no axis may be taken, but the axis hovered (`hoveredHit`).
+ * `free` is the free-point key held.
  */
 export function repeatHit(
   index: FoldPickIndex,
@@ -210,7 +227,7 @@ export function repeatHit(
   repeat: RepeatHitSource | null,
   free: boolean
 ): FoldHit {
-  if (!repeat?.view.drawing) return { pane, at, pick: null };
+  if (!repeat?.view.drawing) return hoveredHit(repeat, pane, at) ?? { pane, at, pick: null };
   const model = lineModeInput(tool.lineMode);
   // A line located and refused: the next click starts another.
   const drawing = tool.picks.length > 0 && tool.picks.length < model.steps.length;
@@ -240,10 +257,11 @@ export function repeatHit(
  * click against: on a 3D state, before the first pick, while the landmarks of
  * the plane under the pointer are on their way or just off its paper. The
  * axes are drawn through the picture's map and need none (`axisAt`). Null
- * while no axis may be taken, and where none is under the pointer.
+ * where none is under the pointer; while no axis may be taken, the axis
+ * hovered or null (`hoveredHit`).
  */
 export function repeatAxisHit(repeat: RepeatHitSource | null, pane: FoldPaneId, at: Point, radii: FoldHitRadii): FoldHit | null {
-  if (!repeat?.view.drawing) return null;
+  if (!repeat?.view.drawing) return hoveredHit(repeat, pane, at);
   const axis = repeat.axisAt(pane, at, radii.line);
   return axis >= 0 ? { pane, at, pick: null, repeatAxis: axis } : null;
 }

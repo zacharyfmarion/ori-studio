@@ -104,4 +104,12 @@ describe("Repeat's preview on the canvas", () => {
     expect(repeatAxisAt(index, SHEET, axes, 'folded', { x: 0.25, y: 0.51 }, 0.05)).toBe(1);
     expect(repeatAxisAt(index, SHEET, axes, 'folded', { x: 0.2, y: 0.2 }, 0.05)).toBe(-1);
   });
+
+  it('keeps the axis hovered on the folded pane while the picture there is not read yet; the crease pattern needs no index', () => {
+    const axes = [VERTICAL, HORIZONTAL];
+    expect(repeatAxisAt(null, SHEET, axes, 'folded', { x: 0.2, y: 0.2 }, 0.05, () => true, 1)).toBe(1);
+    expect(repeatAxisAt(null, SHEET, axes, 'folded', { x: 0.25, y: 0.51 }, 0.05)).toBe(-1);
+    expect(repeatAxisAt(null, SHEET, axes, 'crease-pattern', { x: 0.2, y: 0.2 }, 0.05, () => true, 1)).toBe(-1);
+    expect(repeatAxisAt(null, SHEET, axes, 'crease-pattern', { x: 0.52, y: 0.9 }, 0.05, () => true, 1)).toBe(0);
+  });
 });

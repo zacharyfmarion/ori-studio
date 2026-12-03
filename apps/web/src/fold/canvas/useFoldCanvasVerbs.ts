@@ -689,7 +689,9 @@ export function useFoldCanvasVerbs(
       if (tool.tool === 'collapse') return live.current.preview.creaseCollapse?.hitTest(pane, at, radii.line) ?? null;
       const { view: shown, picking: drawn } = live.current;
       const index = picked ?? (drawn === undefined ? shown.index : drawn);
-      if (!index) return null;
+      // Repeat's axes need no index before a line is begun: none while the
+      // picture an axis previews is prepared, nor on a 3D state.
+      if (!index) return tool.tool === 'repeat' && tool.picks.length === 0 ? repeatAxisHit(live.current.preview.repeat ?? null, pane, at, radii) : null;
       // Repeat: its axes, drawn on both panes, and an axis of the folder's
       // own located with the line modes, while one may be taken.
       if (tool.tool === 'repeat') return repeatHit(index, pane, at, radii, tool, live.current.preview.repeat ?? null, freePointHeld());

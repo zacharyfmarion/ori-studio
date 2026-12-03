@@ -132,6 +132,14 @@ describe('Repeat’s axes on a 3D state’s paper', () => {
     // Hidden paper draws no stroke: nothing there to be under the pointer.
     expect(repeatAxisAtPlaced(stubMap({ seen: (face) => face === 1 }), [ACROSS], { x: 0.5, y: 0.5 }, 0.05)).toBe(-1);
   });
+
+  it('keeps the axis hovered while the picture shown is not read yet, its preview just put on the pane', () => {
+    const low: FoldModelLine = { n: [0, 1], d: 0.48 };
+    // Far from both: with a map, none; with none, the one the pointer was on.
+    expect(repeatAxisAtPlaced(stubMap(), [low, ACROSS], { x: 0.5, y: 0.9 }, 0.05, () => true, 1)).toBe(-1);
+    expect(repeatAxisAtPlaced(null, [low, ACROSS], { x: 0.5, y: 0.9 }, 0.05, () => true, 1)).toBe(1);
+    expect(repeatAxisAtPlaced(null, [low, ACROSS], { x: 0.5, y: 0.5 }, 0.05)).toBe(-1);
+  });
 });
 
 describe('a line drawn on a 3D state that is no axis', () => {
