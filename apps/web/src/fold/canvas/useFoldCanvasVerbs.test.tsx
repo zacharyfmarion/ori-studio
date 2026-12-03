@@ -30,6 +30,8 @@ import {
   createFoldTools,
   FOLD_COMPOUND_CHOICES_INITIAL,
   FOLD_TOOL_INITIAL,
+  foldToolLineKey,
+  type FoldToolState,
   type FoldTools,
 } from '../tools/foldToolState';
 import { buildReverseStep } from '../tools/reverse/reverseStep';
@@ -1043,9 +1045,17 @@ describe('a refused line on the canvas', () => {
     expect(asked).toHaveBeenCalledTimes(1);
     expect(tools.store.getState().picks).toEqual([first, corner!.pick]);
     expect(tracked.retried).toHaveBeenCalledTimes(1);
-    // A refusal held over from the last seed, while this one's answer is on its way, offers nothing.
+    // The last click's own point again is no other: the click picks the layers there, and the layers picked stay.
+    act(() => tools.setSeed({ scope: 'all' }));
+    const again = at('folded', 0.99, 0.99);
+    expect(again?.pick).toBeNull();
+    act(() => bound!.verbs.pick(again));
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(tools.store.getState()).toMatchObject({ picks: [first, corner!.pick], seed: { scope: 'all' } });
+    expect(tracked.retried).toHaveBeenCalledTimes(1);
+    // A refusal held over from the last seed, while this one's answer is on its way, is on show too: a point takes the last one's place.
     render(preview({ refused, held: { refused } as unknown as FoldToolPreview['held'] }));
-    expect(at('crease-pattern', 0.01, 0.99)?.pick).toBeNull();
+    expect(at('crease-pattern', 0.01, 0.99)?.pick).toMatchObject({ kind: 'point', sheet: [0, 1] });
     // Escape lets go of every pick: the line starts over.
     render(preview({ refused }));
     let claimed = false;
@@ -1054,6 +1064,90 @@ describe('a refused line on the canvas', () => {
     });
     expect(claimed).toBe(true);
     expect(tools.store.getState().picks).toEqual([]);
+  });
+
+  /** A tool on the flat square, mounted with the preview a test hands it, and a click's hit test. */
+  function onSquare(tool: Partial<FoldToolState>, commitStep: FoldSessionSurface['commitStep'] = vi.fn()) {
+    const asked = vi.fn(() => Promise.resolve({ status: 'stale' as const }));
+    const surface = { ...session(commitStep), withCursor: asked } as unknown as FoldSessionSurface;
+    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, ...tool });
+    const view = { index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []) } as unknown as FoldStateView;
+    const render = (shown: FoldToolPreview) => act(() => root.render(<Harness session={surface} tools={tools} preview={shown} view={view} />));
+    const at = (pane: FoldPaneId, x: number, y: number) => bound!.verbs.hitTest(pane, { x, y }, { point: 0.03, line: 0.03 });
+    return { asked, tools, render, at };
+  }
+
+  it('picks layers under a free line’s end clicked anywhere on the paper, and takes the last end’s place only at a point it snaps to', () => {
+    const { asked, tools, render, at } = onSquare({ tool: 'valley', lineMode: 'free', freeLineSnap: true });
+    render(preview({ step: null }));
+    act(() => bound!.verbs.pick(at('folded', 0.2, 0.3)));
+    act(() => bound!.verbs.pick(at('folded', 0.7, 0.8)));
+    const [first, second] = tools.store.getState().picks;
+    expect(first).toMatchObject({ kind: 'free', sheet: [0.2, 0.3] });
+    expect(second).toMatchObject({ kind: 'free', sheet: [0.7, 0.8] });
+    render(preview({ refused }));
+    tracked.retried.mockClear();
+    // Off every point the end would lie where it is clicked: the click picks the layers there, as on any located line.
+    const paper = at('folded', 0.3, 0.6);
+    expect(paper?.pick).toBeNull();
+    act(() => bound!.verbs.pick(paper));
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(tools.store.getState().picks).toEqual([first, second]);
+    expect(tracked.retried).not.toHaveBeenCalled();
+    // At a point it snaps to, the end takes the last one's place.
+    const corner = at('folded', 0.99, 0.99);
+    expect(corner?.pick).toMatchObject({ kind: 'free', sheet: [1, 1], snapped: true });
+    act(() => bound!.verbs.pick(corner));
+    expect(tools.store.getState().picks).toEqual([first, corner!.pick]);
+    expect(tracked.retried).toHaveBeenCalledExactlyOnceWith('valley', 'fold_paper_held');
+    // The same point again is no other end: the click picks layers.
+    const again = at('folded', 0.99, 0.99);
+    expect(again?.pick).toBeNull();
+    act(() => bound!.verbs.pick(again));
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(tools.store.getState().picks).toEqual([first, corner!.pick]);
+    // Snapping off, no end snaps: only Esc starts the line over.
+    act(() => tools.setFreeLineSnap(false));
+    expect(at('folded', 0.01, 0.01)?.pick).toBeNull();
+  });
+
+  it('commits nothing under a refusal on show — its own, one held over from the last seed, or a replaced line’s — and never queues Enter there', () => {
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() => Promise.resolve({ status: 'stale' as const }));
+    const { tools, render, at } = onSquare({ tool: 'precrease', lineMode: 'axiom-1' }, commitStep);
+    render(preview({ step: null }));
+    act(() => bound!.verbs.pick(at('crease-pattern', 0.01, 0.01)));
+    act(() => bound!.verbs.pick(at('crease-pattern', 0.99, 0.01)));
+    const refusedLine = foldToolLineKey(tools.store.getState());
+    const enter = () => {
+      let claimed = true;
+      act(() => {
+        claimed = bound!.verbs.commit();
+      });
+      return claimed;
+    };
+    // Refused: Enter folds nothing.
+    render(preview({ refused }));
+    expect(enter()).toBe(false);
+    expect(bound!.queued).toBe(false);
+    // Another point in the last one's place: the refused line stays the one on show.
+    act(() => bound!.verbs.pick(at('crease-pattern', 0.99, 0.99)));
+    expect(tools.store.getState().retakeOf).toBe(refusedLine);
+    // While it is answered, the refused line's answer is held over (`retaken`): Enter neither folds nor waits to.
+    render(preview({ landing: true, retaken: { refused } as unknown as FoldToolPreview['retaken'] }));
+    expect(enter()).toBe(false);
+    expect(bound!.queued).toBe(false);
+    // A point clicked then takes the last one's place again, and the line on show is still the refused one, whose answer is on screen.
+    act(() => bound!.verbs.pick(at('crease-pattern', 0.01, 0.99)));
+    expect(tools.store.getState().picks.at(-1)).toMatchObject({ kind: 'point', sheet: [0, 1] });
+    expect(tools.store.getState().retakeOf).toBe(refusedLine);
+    // A refusal held over from the last seed: Enter folds nothing either.
+    render(preview({ refused, held: { refused } as unknown as FoldToolPreview['held'] }));
+    expect(enter()).toBe(false);
+    expect(bound!.queued).toBe(false);
+    // Answered, and landed: Enter folds.
+    render(preview());
+    expect(enter()).toBe(true);
+    expect(commitStep).toHaveBeenCalledTimes(1);
   });
 });
 

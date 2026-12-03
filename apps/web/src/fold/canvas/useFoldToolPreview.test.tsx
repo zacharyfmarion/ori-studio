@@ -12,7 +12,7 @@ import i18n from '../../i18n';
 import type { FoldAnalysis, FoldCrossSection, FoldFlap } from '../engine/foldEngineWire';
 import { foldToolWindow } from '../tools/foldToolWindow';
 import { foldTuckWindowView, foldWindowPreview } from './foldCanvasModel';
-import { foldShownPreview } from './foldHeldPreview';
+import { foldShownPreview, foldWindowShown } from './foldHeldPreview';
 import type { FoldPendingAnalysis } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import { createFoldTools, FOLD_TOOL_INITIAL, type FoldToolState } from '../tools/foldToolState';
@@ -132,11 +132,14 @@ const session = (): FoldSessionSurface =>
 const view = { index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []) } as unknown as FoldStateView;
 
 let seen: FoldToolPreview | null = null;
+/** Every preview a render put on screen, oldest first. */
+let commits: FoldToolPreview[] = [];
 /** Captured in an effect, which `act` flushes. */
 function Probe({ tools, shownView = view }: { tools: FoldToolState; shownView?: FoldStateView }) {
   const preview = useFoldToolPreview(session(), shownView, tools);
   useEffect(() => {
     seen = preview;
+    commits.push(preview);
   });
   return null;
 }
@@ -147,6 +150,7 @@ beforeEach(() => {
   analysis = { status: 'idle' };
   pending = { status: 'idle' };
   seen = null;
+  commits = [];
   vi.clearAllMocks();
   engine.orderSelection.mockImplementation(async () => ({ status: 'ok', count: { orders: 1, exact: true }, index: 0, completion: null }));
 });
@@ -963,7 +967,7 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
         lineMode: 'free',
         readOnly: null,
         picks: 2,
-        preview: foldWindowPreview(tools, foldShownPreview(seen!)),
+        preview: foldWindowPreview(tools, foldWindowShown(foldShownPreview(seen!))),
       },
       {
         selectTool: vi.fn(),
@@ -1056,6 +1060,10 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
     await render(tools.store.getState());
     expect(windowOf(FREE_LINE)?.refusal?.title).toBe('Too close to a point');
 
+    // Under the refusal, how to try again: the point clicked last, another in its place.
+    const retry = 'Click another point to use it instead of the last one. Esc clears the picks.';
+    expect(windowOf(FREE_LINE)?.refusal?.retry).toBe(retry);
+
     // Another point in the refused one's place, its line's section still being asked: no step yet.
     const asked = deferredSection();
     expect(tools.retake(free(1, 0.25))).toBe(true);
@@ -1063,9 +1071,15 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
     await render(retaken);
     expect(seen?.step).toBeNull();
     expect(seen?.refused).toBeNull();
-    // The refusal keeps its slot, dimmed, and nothing can be committed.
+    // The refused line's answer is the window's alone: the panes draw the new line, and ink no refusal but its own.
+    expect(seen?.held).toBeNull();
+    expect(seen?.retaken?.refused?.refusal.code).toBe('near_miss');
+    expect(foldShownPreview(seen!).refused).toBeNull();
+    // The refusal keeps its slot, dimmed, its fixes not this line's, the hint under it; nothing can be committed.
     const waiting = windowOf(retaken);
     expect(waiting?.refusal?.title).toBe('Too close to a point');
+    expect(waiting?.refusal?.retry).toBe(retry);
+    expect(waiting?.refusal?.actions.every((action) => action.disabled)).toBe(true);
     expect(waiting?.held).toBe(true);
     expect(waiting?.footer?.commit.disabled).toBe(true);
 
@@ -1079,7 +1093,48 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
     settle('landed');
     await render(retaken);
     expect(seen?.held).toBeNull();
+    expect(seen?.retaken).toBeNull();
     expect(windowOf(retaken)?.refusal).toBeNull();
+  });
+
+  it('lets a refused crease’s refusal go once the crease in its place stands at its own angle: nothing is coming for it', async () => {
+    // The book's fold on a 3D state, seen from its back (so the valley stores a mountain), standing at 90°; set to 45°.
+    const book = { index: foldPickIndex(bookScene(), null, []) } as unknown as FoldStateView;
+    const crease: FoldPick = {
+      kind: 'segment',
+      edge: 6,
+      segment: 'bend',
+      sheet: [[0.5, 0], [0.5, 1]],
+      scene: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }],
+      placed: { plane: 0, on: [0.75, 0.5], seen: 'back', face: 1 },
+    };
+    engine.reach.mockImplementation(async () => ({
+      status: 'ok',
+      standing: { kind: 'mountain', angle: 90 },
+      valley: { status: 'ok', extent: 0, limit: 0, stop: null, to: { extent: { kind: 'valley', angle: 180 }, limit: { kind: 'valley', angle: 180 } } },
+      mountain: { status: 'ok', extent: 0, limit: 0, stop: null, to: { extent: { kind: 'mountain', angle: 180 }, limit: { kind: 'mountain', angle: 180 } } },
+    }));
+    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'valley', lineMode: 'crease', picks: [crease], angle: 45 });
+    await render(tools.store.getState(), book);
+    expect(seen?.step).not.toBeNull();
+    answer('analysed');
+    settle('refused');
+    await render(tools.store.getState(), book);
+    expect(seen?.refused).not.toBeNull();
+
+    // A crease clicked in its place takes no angle with it: left where it stands, it has nothing to fold.
+    expect(tools.retake(crease)).toBe(true);
+    commits = [];
+    await render(tools.store.getState(), book);
+    expect(seen?.step).toBeNull();
+    expect(seen?.angle?.hinge?.unchanged).toBe(true);
+    // So the refusal is let go: nothing is coming to replace it, and the window says what this crease is.
+    expect(seen?.retaken).toBeNull();
+    expect(seen?.held).toBeNull();
+    // Not one render holds it once the crease is known to stand where it is.
+    const known = commits.findIndex((preview) => preview.angle?.hinge?.unchanged === true);
+    expect(known).toBeGreaterThanOrEqual(0);
+    expect(commits.slice(known).filter((preview) => preview.retaken !== null)).toEqual([]);
   });
 
   it('lets the last fold go when the line itself changes', async () => {

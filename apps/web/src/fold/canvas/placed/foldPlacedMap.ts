@@ -413,7 +413,7 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     }
     return out;
   };
-  const placedOn =(face: number, sheet: SheetPoint): FoldPictureDrawn | null => index.drawn(face, frames.toMaterial(sheet));
+  const placedOn = (face: number, sheet: SheetPoint): FoldPictureDrawn | null => index.drawn(face, frames.toMaterial(sheet));
   const toPane = (placed: FoldPictureDrawn | null): Point | null => (placed ? pixels.toPane(placed.point) : null);
   const drawnOn = (holders: readonly number[], sheet: SheetPoint): Point | null => {
     for (const face of holders) {
@@ -454,7 +454,7 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     paperAt,
     facesAt,
     touching,
-    planeFaces:(plane) => faces[plane] ?? [],
+    planeFaces: (plane) => faces[plane] ?? [],
     faceRing: (face) => rings[face] ?? [],
     seen,
     facesUp: (face) => face >= 0 && face < faceCount && dot(faceNormal(render, face), planeFrame(render, index.planeOf(face)).up) > 0,

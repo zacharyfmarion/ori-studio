@@ -1,15 +1,24 @@
 import { act, useLayoutEffect, type MutableRefObject } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useStore } from 'zustand';
 import type { FoldOp, FoldPlainOp, SheetPoint } from '../../document/foldSequenceDocument';
 import { axiomRootsWithSections } from '../../engine/foldEngineRoots';
 import type { FoldAnalysis, FoldEngineRefused } from '../../engine/foldEngineWire';
 import type { FoldStateCall, FoldSessionWorker } from '../../session/foldSession';
 import type { FoldSessionSurface } from '../../session/useFoldSession';
 import { axiomLineOfPicks, buildFoldStep, type FoldStepBuild } from '../../tools/foldStepBuilder';
-import { FOLD_EVERY_LAYER, FOLD_TOOL_INITIAL, locatesLineAfterFirst, type FoldToolState } from '../../tools/foldToolState';
+import {
+  createFoldTools,
+  FOLD_EVERY_LAYER,
+  FOLD_TOOL_INITIAL,
+  locatesLineAfterFirst,
+  type FoldTools,
+  type FoldToolState,
+} from '../../tools/foldToolState';
 import {
   resolveFoldPick,
+  sameSheet,
   type FoldHit,
   type FoldMarkPoint,
   type FoldPaneId,
@@ -17,9 +26,13 @@ import {
   type FoldPickIndex,
   type FoldSegmentPick,
 } from '../foldPicking';
+import { foldFlapHinge } from '../foldStandingCreases';
+import { useFoldCanvasVerbs, type FoldCanvasVerbs } from '../useFoldCanvasVerbs';
 import type { FoldCanvasInks } from '../useFoldCanvasInks';
 import type { FoldStateView } from '../useFoldStateView';
-import { foldPlacedHitTest, foldPlacedOpenPlanes, foldPlacedPickStamp } from './foldPlacedPicking';
+import type { FoldToolPreview } from '../useFoldToolPreview';
+import type { FoldPaperAt } from './foldPlacedMap';
+import { foldPlacedHitTest, foldPlacedOpenPlanes, foldPlacedPickStamp, foldPlacedStamped } from './foldPlacedPicking';
 import {
   PRECREASE_ACROSS,
   RADII,
@@ -134,7 +147,7 @@ function Harness({ input, outRef }: { input: HarnessInput; outRef: MutableRefObj
     placed: input.view.placed === true,
     scene: input.view.placedScene ?? null,
     picks: tools.picks,
-    preview:{ build: input.build ?? { status: 'unlocated' }, refused: input.refused ?? null, analysis: input.analysis ?? null, section: null, tuck: null },
+    preview: { build: input.build ?? { status: 'unlocated' }, refused: input.refused ?? null, analysis: input.analysis ?? null, section: null, tuck: null },
     hoveredFlap: null,
     inks: INKS,
   });
@@ -207,6 +220,59 @@ function hitOn(pane: FoldPaneId, at: Point, toolState: FoldToolState, rule: Para
 }
 
 const stacks = (index: FoldPickIndex) => index.scene.subfaces.map((cell) => cell.faces_top_to_bottom.join(','));
+
+/** A fold the engine refuses as holding paper, as the panes and the verbs read it. */
+const HELD_PAPER = { status: 'refused', refusal: { code: 'fold_paper_held' }, fixes: [], faces: [], vertices: [] } as unknown as FoldEngineRefused;
+
+interface VerbsMounted {
+  placed: FoldPlacedTools;
+  verbs: FoldCanvasVerbs;
+}
+
+/** The canvas's verbs over a 3D state's picks, as `FoldCanvas` mounts them, with the preview a test hands them. */
+function VerbsHarness({
+  session,
+  view,
+  tools: foldTools,
+  preview,
+  outRef,
+}: {
+  session: FoldSessionSurface;
+  view: FoldStateView;
+  tools: FoldTools;
+  preview: FoldToolPreview;
+  outRef: MutableRefObject<VerbsMounted | null>;
+}) {
+  const toolState = useStore(foldTools.store);
+  const placed = useFoldPlacedTools({ session, view, toolState });
+  const { verbs } = useFoldCanvasVerbs(session, foldTools, placed.toolView, preview, null, placed.picking);
+  useLayoutEffect(() => {
+    outRef.current = { placed, verbs };
+  });
+  return null;
+}
+
+/** A located fold's preview as the verbs read it: its step, and why it is refused. */
+const located = (refused: FoldEngineRefused | null): FoldToolPreview =>
+  ({
+    candidates: null,
+    build: { status: 'unlocated' },
+    seed: { scope: 'all' },
+    step: { op: RAISE, key: 'raise' },
+    analysis: null,
+    section: null,
+    action: null,
+    landed: null,
+    refused,
+    landing: false,
+    reverse: null,
+    crimp: null,
+    tuck: null,
+    vertex: null,
+    sink: null,
+    extent: null,
+    turned: null,
+  }) as FoldToolPreview;
 
 describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', () => {
   it('reads the planes at the frame the camera settled on, and hands the panes and the tools what they read', async () => {
@@ -466,6 +532,110 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     expect(hitOn('crease-pattern', { x: 1, y: 1 }, fromTable)?.pick ?? null).toBeNull();
     // A line, or a free line's end, is in its own plane: nothing opens.
     expect(foldPlacedOpenPlanes(map, [{ kind: 'free', pane: 'folded', scene: { x: 0, y: 0 }, sheet: [1, 0], placed: first.placed! }])).toBeNull();
+  });
+
+  it('says which paper touches a point where it lies: joined there, or only in contact, and none off the face', async () => {
+    const r = await raised([FOLD_QUARTER], RAISE_FOLDED);
+    const map = r.mapAt(r.defaultView);
+    const standing = planeOfPoint(map, [0.625, 0.5]);
+    const table = planeOfPoint(map, TABLE_POINT);
+    const faceOn = (sheet: SheetPoint, plane: number) => map.facesAt(sheet).find((face) => map.planeOf(face) === plane)!;
+    const onTable = (papers: readonly FoldPaperAt[]) => papers.filter(({ face }) => map.planeOf(face) === table);
+    // The hinge's end: the table's paper holds the same sheet point, joined to the standing half there.
+    const joined = onTable(map.touching(faceOn([0.5, 1], standing), [0.5, 1]));
+    expect(joined.length).toBeGreaterThan(0);
+    expect(joined.every(({ sheet }) => sameSheet(sheet, [0.5, 1]))).toBe(true);
+    // The folded quarter's corner stands where the table's corner is: only in contact, at the table's own point (½, 0).
+    const contact = onTable(map.touching(faceOn([1, 0], standing), [1, 0]));
+    expect(contact.length).toBeGreaterThan(0);
+    expect(contact.every(({ sheet }) => Math.hypot(sheet[0] - 0.5, sheet[1]) < 1e-9)).toBe(true);
+    // The standing half's middle, up off the table, touches none of it; a face asked of a point it does not hold, nothing.
+    expect(onTable(map.touching(faceOn([0.625, 0.5], standing), [0.625, 0.5]))).toEqual([]);
+    expect(map.touching(faceOn(TABLE_POINT, table), [0.75, 0.5])).toEqual([]);
+  });
+
+  it('keeps a target two open planes offer at one place on the first pick’s plane, and opens Axiom 5’s line on another plane the points touch', async () => {
+    const r = await raised([FOLD_QUARTER], RAISE_FOLDED);
+    const session = sessionOver(r, { marks: [], analyses: 0 });
+    const axiom5 = (picks: readonly FoldPick[] = []) => tools(picks, { tool: 'precrease', lineMode: 'axiom-5' });
+    render({ session, view: viewOf(r), toolState: axiom5() });
+    settle(r, r.defaultView);
+    const map = (await until(() => out.current!.tools.picking, 'the picking')).map;
+    const standing = planeOfPoint(map, [0.625, 0.5]);
+    const table = planeOfPoint(map, TABLE_POINT);
+    await until(() => out.current!.tools.picking?.index(standing), 'the standing plane');
+    // The point to move: the folded quarter's corner, on the standing plane, where the table's corner is.
+    const first = hitOn('crease-pattern', { x: 1, y: 0 }, axiom5())!.pick!;
+    expect(first).toMatchObject({ kind: 'point', sheet: [1, 0], placed: { plane: standing } });
+    const one = axiom5([first]);
+    render({ session, view: viewOf(r), toolState: one });
+    expect(out.current!.tools.picks.planes).toEqual([standing, table]);
+    // The hinge's end is both planes' paper, drawn at one place on the crease pattern: each plane offers it, the
+    // first pick's keeps it, and the first pick stays as it is.
+    const tableFrom = foldPlacedOpenPlanes(map, [first])!.find(({ plane }) => plane === table)!.from;
+    const tableIndex = await until(() => out.current!.tools.picking?.index(table, tableFrom), 'the table as the first pick saw it');
+    const standingIndex = out.current!.tools.picking!.index(standing, first.placed)!;
+    const hingeEnd = { x: 0.5, y: 1 };
+    expect(resolveFoldPick(tableIndex, 'crease-pattern', hingeEnd, RADII, POINTS)).toMatchObject({ sheet: [0.5, 1] });
+    expect(resolveFoldPick(standingIndex, 'crease-pattern', hingeEnd, RADII, POINTS)).toMatchObject({ sheet: [0.5, 1] });
+    const tie = hitOn('crease-pattern', hingeEnd, one)!;
+    expect(tie.pick).toMatchObject({ kind: 'point', sheet: [0.5, 1], placed: { plane: standing } });
+    expect(tie.retaken).toBeUndefined();
+    // Axiom 5's line, after the pivot: the table touches both points, so it is open; its far edge is offered there,
+    // and taken, the points are taken again on the table's paper — the corner at its own point (½, 0).
+    const two = axiom5([first, tie.pick!]);
+    render({ session, view: viewOf(r), toolState: two });
+    expect(out.current!.tools.picks.planes).toEqual([standing, table]);
+    const LINES = { snap: 'crease-required', edges: true, free: false } as const;
+    const edge = hitOn('crease-pattern', { x: 0, y: 0.5 }, two, LINES)!;
+    expect(edge.pick).toMatchObject({ kind: 'segment', placed: { plane: table } });
+    expect(edge.retaken).toHaveLength(2);
+    expect(edge.retaken![0]).toMatchObject({ kind: 'point', sheet: [0.5, 0], placed: { plane: table } });
+    expect(edge.retaken![1]).toMatchObject({ kind: 'point', sheet: [0.5, 1], placed: { plane: table } });
+  });
+
+  it('picks the layers under a click on a refused crease’s flap in Existing crease mode, never a crease in its place', async () => {
+    const r = await raised([FOLD_QUARTER], RAISE_FOLDED);
+    const depth = vi.fn(() => Promise.resolve({ status: 'stale' as const }));
+    const session = {
+      ...sessionOver(r, { marks: [], analyses: 0 }),
+      cursor: { status: 'ok', state: { generation: 1, id: r.state } },
+      cursorId: null,
+      readOnly: false,
+      withCursor: depth,
+    } as unknown as FoldSessionSurface;
+    const foldTools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'valley', lineMode: 'crease' });
+    const view = viewOf(r);
+    const shown: MutableRefObject<VerbsMounted | null> = { current: null };
+    const mount = (preview: FoldToolPreview) =>
+      act(() => root?.render(<VerbsHarness session={session} view={view} tools={foldTools} preview={preview} outRef={shown} />));
+    mount(located(null));
+    act(() => shown.current?.placed.onSettled({ ...r.drawnAt(r.defaultView), scene: r.scene, built: r.built }));
+    const picking = await until(() => shown.current?.placed.picking, 'the picking');
+    const standing = planeOfPoint(picking.map, [0.625, 0.5]);
+    const index = await until(() => shown.current?.placed.picking?.index(standing), 'the standing plane');
+    // The quarter's crease, folded flat on the standing half, picked on the crease pattern: located, and refused.
+    const at = { x: 0.75, y: 0.5 };
+    const crease = resolveFoldPick(index, 'crease-pattern', at, RADII, { snap: 'crease-required', edges: false, free: false });
+    if (crease?.kind !== 'segment') throw new Error('no crease');
+    act(() => foldTools.pick(foldPlacedStamped(picking.map, 'crease-pattern', at, crease, standing)));
+    const picks = foldTools.store.getState().picks;
+    expect(picks).toHaveLength(1);
+    mount(located(HELD_PAPER));
+    await until(() => shown.current?.placed.toolView.index, 'the fold’s plane');
+    // The quarter, the paper that crease moves, off every crease. A first click there takes the hinge the half
+    // it lies on stands on (`foldFlapHinge`), another crease than the refused one — never in the refused one's place.
+    const quarter = { x: 0.875, y: 0.5 };
+    expect(foldFlapHinge(r.scene, index, 'crease-pattern', quarter)).toMatchObject({ kind: 'segment', sheet: [[0.5, 0], [0.5, 1]] });
+    expect(shown.current!.verbs.hitTest('crease-pattern', quarter, RADII)?.pick ?? null).toBeNull();
+    // On the folded pane, a click on the quarter picks the layers there.
+    const flap = shown.current!.placed.picking!.map.sheet([0.875, 0.5])!;
+    const hit = shown.current!.verbs.hitTest('folded', flap, RADII);
+    expect(hit).not.toBeNull();
+    expect(hit?.pick ?? null).toBeNull();
+    act(() => shown.current!.verbs.pick(hit));
+    expect(depth).toHaveBeenCalledTimes(1);
+    expect(foldTools.store.getState().picks).toEqual(picks);
   });
 
   it('lays what a fold on a standing flap of two layers moves on the mesh, cut at its line, the same at every frame the camera settles on', async () => {

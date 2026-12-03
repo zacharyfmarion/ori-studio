@@ -112,22 +112,26 @@ export function useFoldPlacedPicking(input: {
   const map = useMemo(() => (scene && settled ? foldPlacedMap(scene.spatial, settled.built, settled) : null), [scene, settled]);
   const fixed: FoldPickPlaced | null = picks[0]?.placed ?? null;
   // The planes the next pick may be made on, while the line is located from points: each plane they all touch.
-  const open = useMemo(() => (map && opens ? foldPlacedOpenPlanes(map, picks) : null), [map, opens, picks]);
+  const opened = useMemo(() => (map && opens ? { picks, planes: foldPlacedOpenPlanes(map, picks) } : null), [map, opens, picks]);
+  const open = opened?.planes ?? null;
   const planesKey = open && open.length > 1 ? open.map(({ plane }) => plane).join(',') : fixed ? `${fixed.plane}` : null;
   const planes = useMemo(() => (planesKey === null ? null : planesKey.split(',').map(Number)), [planesKey]);
   // Once it is located, the planes its last pick could have been made on: each plane the picks before it all touch.
-  const reopen = useMemo(() => (map && retakes ? foldPlacedOpenPlanes(map, picks.slice(0, -1)) : null), [map, retakes, picks]);
+  const kept = useMemo(() => picks.slice(0, -1), [picks]);
+  const reopened = useMemo(() => (map && retakes ? { picks: kept, planes: foldPlacedOpenPlanes(map, kept) } : null), [map, retakes, kept]);
+  const reopen = reopened?.planes ?? null;
   const reopenKey = picks.length < 2 ? null : reopen && reopen.length > 1 ? reopen.map(({ plane }) => plane).join(',') : fixed ? `${fixed.plane}` : null;
-  const reopened = useMemo(() => (reopenKey === null ? null : reopenKey.split(',').map(Number)), [reopenKey]);
-  const retakePlanes = retakes ? reopened : planes;
+  const reopenPlanes = useMemo(() => (reopenKey === null ? null : reopenKey.split(',').map(Number)), [reopenKey]);
+  const retakePlanes = retakes ? reopenPlanes : planes;
 
   // Every plane from the side the eye sees it, and each plane a pick may be made on from the side the first pick saw it.
   const own = useMemo(() => (map ? planeAsks(map) : []), [map]);
   const fixedAsks = useMemo(() => {
     if (!map || !fixed) return [];
-    // The first pick's plane, and each other one a pick may be made on — or made on again.
+    // The first pick's plane, and each other one a pick may be made on — or made on again — each asked once.
     const others = [...(open ?? []), ...(reopen ?? [])].filter(({ papers }) => papers !== null);
-    return [{ plane: fixed.plane, from: fixed }, ...others].flatMap(({ plane, from }) => askFrom(map, plane, from.on, from.seen) ?? []);
+    const asks = [{ plane: fixed.plane, from: fixed }, ...others].flatMap(({ plane, from }) => askFrom(map, plane, from.on, from.seen) ?? []);
+    return asks.filter((ask, at) => asks.findIndex((each) => askKey(each) === askKey(ask)) === at);
   }, [map, fixed, open, reopen]);
   const asks = useMemo(() => [...own, ...fixedAsks], [own, fixedAsks]);
   const [answers, setAnswers] = useState<{ key: string; landmarks: ReadonlyMap<string, FoldPlaneLandmarks> } | null>(null);
@@ -190,6 +194,16 @@ export function useFoldPlacedPicking(input: {
   return useMemo(() => {
     if (!picking) return planes || retakePlanes ? { ...NONE, planes, retakePlanes } : NONE;
     const index = fixed ? picking.index(fixed.plane, fixed) : null;
-    return { picking: refuses ? { ...picking, refuses } : picking, index, map: index?.spread ?? picking.map, planes, retakePlanes };
-  }, [picking, fixed, refuses, planes, retakePlanes]);
+    // A hit test asks for the planes open after the picks in hand, or those before the last: worked out once above.
+    const openPlanes = (asked: readonly FoldPick[]) => {
+      const known = [opened, reopened].find((each) => each !== null && samePicks(each.picks, asked));
+      return known ? known.planes : foldPlacedOpenPlanes(picking.map, asked);
+    };
+    return { picking: { ...picking, ...(refuses ? { refuses } : {}), openPlanes }, index, map: index?.spread ?? picking.map, planes, retakePlanes };
+  }, [picking, fixed, refuses, planes, retakePlanes, opened, reopened]);
+}
+
+/** The same picks, each the very one. */
+function samePicks(a: readonly FoldPick[], b: readonly FoldPick[]): boolean {
+  return a.length === b.length && a.every((pick, k) => pick === b[k]);
 }

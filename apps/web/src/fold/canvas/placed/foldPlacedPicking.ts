@@ -69,6 +69,12 @@ export interface FoldPlacedPicking {
    * judges lines).
    */
   refuses?(plane: number, line: FoldSegmentPick): boolean;
+  /**
+   * The planes open after `picks` (`foldPlacedOpenPlanes`), kept from one
+   * pointer move to the next while the picks are the same; absent, they are
+   * worked out at each.
+   */
+  openPlanes?(picks: readonly FoldPick[]): FoldPlacedOpenPlane[] | null;
 }
 
 /**
@@ -426,7 +432,7 @@ export function foldPlacedHitTest(
   resolve: (index: FoldPickIndex) => FoldHit | null,
   opens = false
 ): FoldHit | null {
-  const open = opens ? foldPlacedOpenPlanes(picking.map, picks) : null;
+  const open = !opens ? null : picking.openPlanes ? picking.openPlanes(picks) : foldPlacedOpenPlanes(picking.map, picks);
   if (open && open.length > 1) return openPlanesHit(picking, pane, at, picks, open, resolve);
   const found = foldPlacedHitIndex(picking, pane, at, picks, reach);
   const hit = found ? resolve(found.index) : null;

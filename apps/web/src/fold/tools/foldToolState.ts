@@ -650,10 +650,12 @@ export interface FoldTools {
    * A refused fold's last click made again (`retakesLastPick`): `pick` in its
    * place, the clicks before it kept, and every choice made for the line
    * they located let go, as a new locate lets them go — as if `pick` had
-   * been clicked instead. `letter` and `retaken` as with the pick. Whether
-   * it was taken.
+   * been clicked instead. `letter` and `retaken` as with the pick. `held`,
+   * while the line it replaces has no answer of its own yet and the window
+   * shows the line it replaced in turn (`retakeOf`): that line stays the one
+   * on show. Whether it was taken.
    */
-  retake(pick: FoldPick, letter?: 'valley' | 'mountain', retaken?: readonly FoldPick[]): boolean;
+  retake(pick: FoldPick, letter?: 'valley' | 'mountain', retaken?: readonly FoldPick[], held?: boolean): boolean;
   /**
    * The point picked at sheet point `from` named by `to` instead, the same
    * spot on another layer, every other choice kept: a fold refused as its
@@ -948,7 +950,7 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       return next !== null;
     },
 
-    retake(pick, letter, retaken) {
+    retake(pick, letter, retaken, held) {
       const before = store.getState();
       if (!retakesLastPick(before)) return false;
       // As the line stood before its last click: what was chosen for it goes
@@ -957,8 +959,10 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       const kept = before.picks.slice(0, -1);
       const firstWhole = kept.length >= lineModeInput(before.lineMode).steps.length;
       const next = picked({ ...restart(before), picks: kept, ...(firstWhole ? { root: before.root } : {}) }, pick, letter, retaken);
-      // The refused line stays on screen until this one is answered.
-      if (next) store.setState({ ...next, retakeOf: foldToolLineKey(before) }, true);
+      // The refused line stays on screen until this one is answered: the one
+      // on show, when the line replaced had no answer of its own yet.
+      const retakeOf = held && before.retakeOf !== undefined ? before.retakeOf : foldToolLineKey(before);
+      if (next) store.setState({ ...next, retakeOf }, true);
       return next !== null;
     },
 

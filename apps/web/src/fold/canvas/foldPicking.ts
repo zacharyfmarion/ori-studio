@@ -142,6 +142,8 @@ export interface FoldFreePick {
    * a free line's end may lie.
    */
   sheet: SheetPoint | null;
+  /** It snapped to a point landmark (`FoldPickRule.snapFree`), rather than lying where it was clicked. */
+  snapped?: true;
   /** On a 3D state: where it was picked. */
   placed?: FoldPickPlaced;
 }
@@ -203,6 +205,33 @@ export function samePick(a: FoldPick, b: FoldPick): boolean {
     a.sheet?.[0] === b.sheet?.[0] &&
     a.sheet?.[1] === b.sheet?.[1]
   );
+}
+
+/**
+ * A target a click snapped to: a point landmark, a line, or a free line's end
+ * that snapped to a point — never a point placed where the pointer is (a free
+ * end, or a point put down with the free-point key held).
+ */
+export function snappedPick(pick: FoldPick): boolean {
+  if (pick.kind === 'segment') return true;
+  if (pick.kind === 'point') return pick.provenance !== 'free';
+  return pick.snapped === true;
+}
+
+/**
+ * Two picks that name the same target, wherever and however each was
+ * clicked: the same sheet point, or a line with the same ends either way
+ * round. A free end off the paper is the same only where it lies.
+ */
+export function sameTarget(a: FoldPick, b: FoldPick): boolean {
+  if (a.kind === 'segment' || b.kind === 'segment') {
+    if (a.kind !== 'segment' || b.kind !== 'segment') return false;
+    const [p, q] = a.sheet;
+    const [r, s] = b.sheet;
+    return (sameSheet(p, r) && sameSheet(q, s)) || (sameSheet(p, s) && sameSheet(q, r));
+  }
+  if (a.sheet && b.sheet) return sameSheet(a.sheet, b.sheet);
+  return a.kind === 'free' && b.kind === 'free' && a.sheet === null && b.sheet === null && a.scene.x === b.scene.x && a.scene.y === b.scene.y;
 }
 
 /** A pick as an axiom input (plan D6): a sheet point, a mark's resolved point, or an edge by its ends. */
@@ -867,7 +896,7 @@ export function resolveFoldPick(
         const candidate = hit > 0 ? targets.points[hit - 1] : undefined;
         if (candidate) {
           const snapped = pointPick(index, onFolded, candidate);
-          if (snapped.scene) return { kind: 'free', pane, scene: snapped.scene, sheet: snapped.sheet };
+          if (snapped.scene) return { kind: 'free', pane, scene: snapped.scene, sheet: snapped.sheet, snapped: true };
         }
       }
       if (onFolded) {

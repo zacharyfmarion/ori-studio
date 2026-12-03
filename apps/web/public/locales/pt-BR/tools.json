@@ -896,6 +896,15 @@
         "title": "Não é esse tipo de vinco"
       }
     },
+    "retry": {
+      "crease": "Clique em outro vinco ou borda dobrada para dobrar ao longo dele em vez disso. {{clear}}",
+      "creaseTouch": "Toque em outro vinco ou borda dobrada para dobrar ao longo dele em vez disso, ou toque em {{cancel}} para recomeçar.",
+      "freeTouch": "Toque em {{cancel}} para recomeçar.",
+      "line": "Clique em outra borda ou vinco para usá-lo no lugar do último. {{clear}}",
+      "lineTouch": "Toque em outra borda ou vinco para usá-lo no lugar do último, ou toque em {{cancel}} para recomeçar.",
+      "point": "Clique em outro ponto para usá-lo no lugar do último. {{clear}}",
+      "pointTouch": "Toque em outro ponto para usá-lo no lugar do último, ou toque em {{cancel}} para recomeçar."
+    },
     "reverse": {
       "auto": "Automático",
       "bothFit": "Os dois tipos cabem aqui: escolha para onde vai a ponta.",

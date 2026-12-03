@@ -5,7 +5,8 @@ import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import type { FoldEngineRefused, FoldPlacedScene } from '../../engine/foldEngineWire';
 import type { FoldStepBuild } from '../../tools/foldStepBuilder';
-import { foldHoverEcho } from '../foldPaneOverlays';
+import { foldRefusalOnShow } from '../foldHeldPreview';
+import { foldHoverEcho, foldHoverRetaken } from '../foldPaneOverlays';
 import type { FoldHit, FoldPaneId, FoldPick } from '../foldPicking';
 import type { FoldCanvasInks } from '../useFoldCanvasInks';
 import type { FoldToolPreview } from '../useFoldToolPreview';
@@ -50,6 +51,8 @@ export interface FoldPlacedOverlays {
   held: Readonly<Record<FoldPaneId, FoldPlacedHeld>> | null;
   /** The point a click on the crease-pattern pane would take, placed on the 3D picture through its face; null on a flat state. */
   echo: FoldPick | null;
+  /** The picks so far as that click would leave them (`foldHoverRetaken`); null on a flat state, and for a target on the first pick's plane. */
+  retaken: readonly FoldPick[] | null;
   /** The crease-pattern pane's hover, for the echo. */
   onCreaseHover: (hit: FoldHit | null) => void;
 }
@@ -73,8 +76,10 @@ export function useFoldPlacedOverlays(input: {
   /** The located fold as shown (`foldShownPreview`): its line, what it moves and why it is refused. */
   preview: Pick<FoldToolPreview, 'analysis' | 'section' | 'tuck'> & {
     build: FoldStepBuild;
-    /** Why the fold the window shows is refused — held over while the next answer is asked for too; null when it is not. */
+    /** Why the fold on the panes is refused — the last seed's held over while this one's answer is asked for; null when it is not. */
     refused: FoldEngineRefused | null;
+    /** A refused line whose retake is answered (`FoldToolPreview.retaken`): its refusal is the window's, inked on no pane. */
+    retaken?: { refused: FoldEngineRefused | null } | null;
   };
   /** The flap of the section under the pointer, lit over what moves; null for none. */
   hoveredFlap: number | null;
@@ -82,9 +87,9 @@ export function useFoldPlacedOverlays(input: {
 }): FoldPlacedOverlays {
   const { placed, scene, picks, preview, hoveredFlap, inks } = input;
   const { build, refused, analysis, section, tuck } = preview;
-  // Shown refused, its last pick may be made again: the planes it may be made on
-  // are lit, and stay lit while a retake's answer is asked for.
-  const planes = refused ? picks.retakePlanes : picks.planes;
+  // A refusal on show, its last pick may be made again: the planes it may be made on
+  // are lit, and stay lit while a retake's answer is asked for (`foldRefusalOnShow`).
+  const planes = foldRefusalOnShow(preview) ? picks.retakePlanes : picks.planes;
   const index = placed ? picks.index : null;
   const map = placed ? (picks.picking?.map ?? null) : null;
   const sceneLine = build.status === 'built' ? build.sceneLine : null;
@@ -144,13 +149,18 @@ export function useFoldPlacedOverlays(input: {
     return { folded: { lines: lines.folded, ink: danger }, 'crease-pattern': { lines: lines.creasePattern, ink: danger } };
   }, [danger, scene, refused, spreadMap]);
   const [echo, setEcho] = useState<FoldPick | null>(null);
-  const onCreaseHover = useCallback((hit: FoldHit | null) => setEcho((was) => foldHoverEcho(hit, was)), []);
+  const [retaken, setRetaken] = useState<readonly FoldPick[] | null>(null);
+  const onCreaseHover = useCallback((hit: FoldHit | null) => {
+    setEcho((was) => foldHoverEcho(hit, was));
+    setRetaken((was) => foldHoverRetaken(hit, was));
+  }, []);
   return {
     located,
     locatedInk: danger,
     faceFills,
     held,
     echo: placed ? echo : null,
+    retaken: placed ? retaken : null,
     onCreaseHover,
   };
 }

@@ -896,6 +896,15 @@
         "title": "Ce n’est pas le bon type de pli"
       }
     },
+    "retry": {
+      "crease": "Cliquez sur un autre pli ou bord plié pour plier plutôt le long de celui-ci. {{clear}}",
+      "creaseTouch": "Touchez un autre pli ou bord plié pour plier plutôt le long de celui-ci, ou touchez {{cancel}} pour recommencer.",
+      "freeTouch": "Touchez {{cancel}} pour recommencer.",
+      "line": "Cliquez sur un autre bord ou pli pour l’utiliser à la place du dernier. {{clear}}",
+      "lineTouch": "Touchez un autre bord ou pli pour l’utiliser à la place du dernier, ou touchez {{cancel}} pour recommencer.",
+      "point": "Cliquez sur un autre point pour l’utiliser à la place du dernier. {{clear}}",
+      "pointTouch": "Touchez un autre point pour l’utiliser à la place du dernier, ou touchez {{cancel}} pour recommencer."
+    },
     "reverse": {
       "auto": "Automatique",
       "bothFit": "Les deux types conviennent ici : choisissez de quel côté va la pointe.",

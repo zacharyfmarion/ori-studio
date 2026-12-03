@@ -320,6 +320,12 @@ export interface FoldPaneOverlayInput {
    * pane takes before the click.
    */
   echo?: FoldPick | null;
+  /**
+   * The picks so far as a click on the other pane would leave them
+   * ({@link foldHoverRetaken}): drawn in their place, so no pick moves under
+   * the click. A hover on this pane says its own (`hovered.retaken`).
+   */
+  retaken?: readonly FoldPick[] | null;
 }
 
 /**
@@ -332,6 +338,21 @@ export function foldHoverEcho(hit: FoldHit | null, was: FoldPick | null): FoldPi
   const pick = hit?.pick ?? null;
   const echo = pick && (pick.kind === 'point' || (pick.kind === 'free' && pick.sheet !== null)) ? pick : null;
   return echo && was && samePick(echo, was) ? was : echo;
+}
+
+/**
+ * The picks so far as a hit on one pane would leave them, for the other
+ * pane to draw (`FoldPaneOverlayInput.retaken`): on a 3D state, a target on
+ * another plane than the first pick's takes them as they are on its paper
+ * (`FoldHit.retaken`), and every pick is shown before the click. Null for
+ * any other hit. `was` comes back while the hit leaves the same picks, so a
+ * move across one target re-renders nothing.
+ */
+export function foldHoverRetaken(hit: FoldHit | null, was: readonly FoldPick[] | null): readonly FoldPick[] | null {
+  const retaken = hit?.retaken ?? null;
+  if (!retaken) return null;
+  const same = was !== null && was.length === retaken.length && was.every((pick, k) => samePick(pick, retaken[k]!));
+  return same ? was : retaken;
 }
 
 /** A partial precrease's located line on one pane, and its points along it (`foldAlongOverlay`). */
@@ -424,11 +445,13 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
     const color = along.faint ? withAlpha(inks.accent, ALONG_FAINT_ALPHA) : inks.accent;
     for (const [a, b] of along.pieces) strokes.push({ a, b, color, widthMul: along.faint ? 1 : LOCATED_WIDTH_MUL });
   }
-  for (const pick of input.picks) draw(pick, false);
+  const hovered = input.hovered;
+  // A target on another plane takes the picks before it as they are there: drawn so while it is under the pointer.
+  const retaken = hovered?.retaken ?? input.retaken ?? null;
+  for (const pick of retaken ? [...retaken, ...input.picks.slice(retaken.length)] : input.picks) draw(pick, false);
   for (const pick of along?.picks ?? []) draw(pick, false);
   if (input.echo) draw(input.echo, false);
 
-  const hovered = input.hovered;
   if (hovered?.pick) draw(hovered.pick, true);
   // A segment being drawn along the line, on the folded pane: from its first
   // end to where a click would put the other.
