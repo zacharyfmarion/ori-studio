@@ -382,7 +382,9 @@ call, recorded for the owner)
   texture by `gl_VertexID`, `meshRenderer.ts:1140-1145`). Fill masks
   (`spatialMeshRenderer.ts:157-164`), the ink owners' masks, which are the same
   side masks (`:223-242`), and cyclic coverage (`:139-146`) then draw a mask in
-  one call; rank-field draws merge within each value (`:199-213`).
+  one call. Rank-field values are left as they are: the layout lays each out
+  as one run already (`spatialMaskCopy.test.ts:127-142` holds that over five
+  fixtures).
 - Gain, counted from the plan sizes: draws 57,803 → ~3,900, GPU commands
   59,723 → ~5,800 (−90%), WebGL calls 1.35M → ~0.1M at today's 23 per draw.
   Time (E, each measured part scaled by its own count): draws 33 → ~2.2 ms,
@@ -740,6 +742,89 @@ item 7; item 8 on it.
   ~5 ms; the GPU under a 14 ms timer that over-reads). The desktop app measured
   for the first time, 30–60 fps (E). Hover frames that change fills, and Pose
   on models whose spread solves, at that cost.
+- Measured (2026-12-03): base `b7c76b148` (Wave 1 with main merged), after
+  `ee076de0e` (items 7 and 8 merged on it), production builds through `vite
+  preview`, Chromium 148 headless with the GPU flags and WebKit 26.4
+  headless, 3 runs a side in B A, A B, B A order with the load gate at 4
+  (1-minute load 1.2–3.2 at each run's open, 1.1–3.8 at each phase's start;
+  the face-cap states through the records page, 1.3–3.3 at each record),
+  median [min–max] of the runs (`scripts/perf-3d/`, `compare.mjs`). The
+  owner's model unless a row says otherwise; changed rows only.
+
+  | | Chrome before | Chrome after | WebKit before | WebKit after |
+  |---|---|---|---|---|
+  | Orbit: frames a second | 12.3 [12.3–12.3] | 48.6 [48.6–49.0] | 5.7 [5.6–5.7] | 28.6 [28.6–29.0] |
+  | Zoom: frames a second | 9.0 [8.7–9.0] | 47.6 [46.9–48.2] | 5.0 [5.0–5.0] | 30.3 [29.6–30.3] |
+  | Pan: frames a second | 10.0 [9.6–10.0] | 39.2 [37.2–43.6] | 5.7 [5.7–6.0] | 29.6 [25.3–30.3] |
+  | Orbit: the worker's frame | 78.6 ms | 20.1 ms | 134 ms | 8.5 ms |
+  | Orbit: draws, WebGL calls a frame | 56,910, 1,327,285 | 3,882, 38,489 | the same | the same |
+  | Orbit: GPU timer p50 (an upper bound) | 23.8 ms | 14.9 ms | – | – |
+  | Orbit: GPU wait after the last call | 33.8 ms | 22.7 ms | 39.9 ms | 21.1 ms |
+  | Orbit, one trace a side: GPU process, worker busy a frame | 86, 85 ms | 23, 22 ms | – | – |
+  | Orbit, zoom, pan: the main thread's rAF gap p95 | 9.5–9.9 ms | 25.0–26.8 ms | 18–19 ms | 18–26 ms |
+  | Zoom and pan: main-thread blocks over 12 ms in 3 s | 0 | 0 | 1 (longest 18 ms) | 23–36 (longest 32 ms) |
+  | Open the 3D step: first frame | 4,115 ms | 4,048 ms | 3,274 ms | 3,121 ms |
+  | Pose open: first frame | 272 ms | 219 ms | 428 ms | 292 ms |
+  | Pose orbit: frames a second | 10.3 | 28.0 | 4.7 | 17.0 |
+  | Pose orbit: the worker's frame | 92.6 ms | 34.8 ms | 142 ms | 11.4 ms |
+  | Face-cap states (5): a frame to its pixels | 16.3–19.8 ms | 14.9–19.4 ms | 24–31 ms | 35–47 ms |
+  | Face-cap states: WebGL calls a frame | 43,529–73,081 | 12,691–22,187 | the same | the same |
+
+  Confidence per fix:
+  - Item 7, one draw per mask: high. Draws 56,910 → 3,882 at each of the 12
+    cameras in Node (fill masks 27,118 → 952, ink masks 27,840 → 978, the same
+    mask triangles), the same pixels everywhere, and most of the gain above;
+    not split from item 8 by a build of item 7 alone. It copies no mask on
+    `raise-flap-3d` (it has none) or on the face-cap states
+    (`foldPlacedFrame.measure`: 0 masks, the same 2,276–3,845 GPU calls), and
+    takes `box_90` from 49 to 46 draws.
+  - Item 8, lean state: high for the calls (the model 1.33M → 38k a frame
+    with item 7, `raise-flap-3d` 345 → 153, the face-cap states 43–73k →
+    13–22k) and for the pixels; not proven for time. In Chrome the frame is
+    the GPU process's now (below), and the face-cap states lose nothing to
+    their pixels (the render call 0.1–0.2 ms longer). In WebKit it costs the
+    face-cap states 11–16 ms a frame (+46–52%), item 7 changing no call
+    there: in a worker with every WebGL call a no-op, their JavaScript goes 4
+    → 11 and 6 → 17–18 ms (Chromium 0.3 → 0.8–0.9 and 0.4 → 1.3 ms), while
+    the whole frame's WebGL calls cost 2–4 ms on either side. Not diagnosed:
+    this harness runs the frame's JavaScript 13–15× slower in WebKit than in
+    Chromium on both sides, where the app's orbit on the model is at most
+    ~2.3× (an 8.5 ms worker frame against 3.6 ms of JavaScript in Node), so
+    how much of the loss reaches the app is open.
+
+  Shallow models: `raise-flap-3d` stays within the runs' spread in every row
+  in both engines (orbit, zoom and pan 124 fps in Chrome on both sides;
+  WebKit 84.5, 78.6, 84.8 → 84.7, 78.3, 84.3 fps, the worker's frame 3.7 ms
+  on both), and a frame's JavaScript in Node goes 0.01 → 0.04 ms. So the deep
+  model's gain costs shallow ones nothing in Chrome; in WebKit it costs the
+  face-cap states as above.
+
+  Side effects, not attributed: in Chrome the main thread gets 160–237 rAF
+  callbacks in a 3 s gesture instead of ~360, with no task on it over 12 ms;
+  in WebKit, zoom and pan (not orbit) put 23–36 blocks over 12 ms on the main
+  thread in 3 s (longest 32 ms, none over 50 ms). Headed WebKit (2 clean runs
+  a side) matches headless within the runs' spread: orbit, zoom and pan
+  5.6–5.7, 5.0–5.3, 5.7–6.0 → 28.9–29.2, 30.2–30.6, 29.2–29.3 fps, the
+  worker's frame 130–132 → 7.6–8.6 ms.
+
+  The same pictures: 0 differing pixels at the 12 cameras and in the stored
+  Pose picture on the model and on `raise-flap-3d` (9 run pairs an engine),
+  at the 12 cameras on the 5 face-cap states (60 captures, 9 pairs an
+  engine), and on `box_90`, whose masks draw from the copy (1 pair an
+  engine); each control differs (the model 5 of 13 captures,
+  `raise-flap-3d` 13 of 13, the face-cap states 40 of 60, `box_90` 5 of 13).
+  Stored Diagram scenes byte-identical over the model and the 14 fold
+  fixtures (340 compared); `npm run diagram-corpus` 0 of 420 steps changed;
+  in Node the 1,000 picks' digest and the Diagram capture's digest are equal
+  on both models.
+
+  The Goal, from the medians: not met. Chrome's orbit, zoom and pan frames
+  are 20.6, 21.0 and 25.5 ms, WebKit's 35, 33 and 34 ms, against 16.7 ms
+  (12.7 ms with the stop rule's 4 ms to spare), so Waves 3 and 4 go on. What
+  bounds them now: in Chrome the GPU process, busy 83% of the traced orbit
+  (~23 ms a frame) running the frame's WebGL calls, the worker's tasks
+  spanning the same time; in WebKit the GPU, 21 ms of wait after the last
+  call against the worker's 8.5 ms.
 
 **Wave 3: the Diagram off the main thread, and the slider** (items 10–14;
 ~1–1.5 weeks; medium risk). Branches: item 10; item 11 on it; item 12; item
@@ -779,7 +864,7 @@ Wave 1
   import
 
 Wave 2
-- [ ] One draw per mask; the emulator holds the frame equal; counts test
+- [x] One draw per mask; the emulator holds the frame equal; counts test
 - [x] Lean state in draw batches; emulator fixtures with tints, clips,
   translucency, highlight and a cyclic plane. Tints, clips, synthetic cycles
   and partial orders, with opaque, faded and aux pens and as a wireframe:
@@ -787,10 +872,10 @@ Wave 2
   highlight (the spatial path forces face alpha to 1 and passes no highlight),
   faded and aux ink, the solver refused while a batch is open:
   `packages/origami-simulator/tests/drawBatchState.test.ts`
-- [ ] Simulator `dist` rebuilt on both sides before browser runs
-- [ ] Pixel diff at 12 cameras on the model and the 3D fixtures: 0 pixels; the
+- [x] Simulator `dist` rebuilt on both sides before browser runs
+- [x] Pixel diff at 12 cameras on the model and the 3D fixtures: 0 pixels; the
   control differs
-- [ ] Bench: orbit, zoom and pan in Chrome and WebKit; one GPU-process trace
+- [x] Bench: orbit, zoom and pan in Chrome and WebKit; one GPU-process trace
   per side; the face-cap campaign states
 
 Wave 3
