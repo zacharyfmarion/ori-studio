@@ -41,15 +41,18 @@ export type CpInputModel =
 
 /**
  * Per-step snap mode for point/axis tools. The canvas `StepKind` is this type:
- * `point` → free grid/vertex snap; `crease` → onto an existing crease when one is
- * near, else the raw point (a step the kernel is happy to resolve from free
+ * `point` → free grid/vertex snap (the raw point when nothing is near);
+ * `point-required` → the same snap, but a pick that locks onto no grid point or
+ * vertex is *ignored* rather than committed (Oriedita's restricted circle draw
+ * only takes snapped points; its "free" sibling takes the raw point); `crease` →
+ * onto an existing crease when one is near, else the raw point (a step the kernel is happy to resolve from free
  * geometry, e.g. FoldableLineDraw's "draw anywhere to free draw"); `crease-required`
  * → the same snap, but a pick with no crease inside the kernel's selection distance
  * is *ignored* rather than committed, because the kernel would reject it (Oriedita's
  * "select a destination line" steps simply stay on the step); `candidate` → onto the
  * nearest kernel-previewed candidate ray (flat-foldable middle step).
  */
-export type CpStepSnap = 'point' | 'crease' | 'crease-required' | 'candidate';
+export type CpStepSnap = 'point' | 'point-required' | 'crease' | 'crease-required' | 'candidate';
 
 export interface CpInputModelEntry {
   model: CpInputModel;
@@ -76,7 +79,14 @@ export const CP_INPUT_MODELS: Partial<Record<OristudioCpOperationId, CpInputMode
   AngleSystem: { model: 'point-sequence', pointCount: 3, snapPerStep: ['point', 'point', 'crease'] },
   Axiom5: { model: 'point-sequence', pointCount: 4, snapPerStep: ['point', 'crease', 'point', 'crease'] },
   Axiom7: { model: 'point-sequence', pointCount: 4, snapPerStep: ['point', 'crease', 'crease', 'crease'] },
-  CircleDraw: { model: 'point-sequence', pointCount: 2, snapPerStep: ['point', 'point'] },
+  // Oriedita's MouseHandlerCircleDraw (CIRCLE_DRAW_42) drops a center or radius
+  // point that is not on a grid point / vertex; MouseHandlerCircleDrawFree
+  // (CIRCLE_DRAW_FREE_47) snaps when near and otherwise keeps the raw point.
+  CircleDraw: {
+    model: 'point-sequence',
+    pointCount: 2,
+    snapPerStep: ['point-required', 'point-required'],
+  },
   CircleDrawConcentric: { model: 'point-sequence', pointCount: 2, snapPerStep: ['point', 'point'] },
   CircleDrawFree: { model: 'point-sequence', pointCount: 2, snapPerStep: ['point', 'point'] },
   CircleDrawSeparate: { model: 'point-sequence', pointCount: 3, snapPerStep: ['point', 'point', 'point'] },
