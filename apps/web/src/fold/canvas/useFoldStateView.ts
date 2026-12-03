@@ -22,7 +22,9 @@ import {
   type FoldStateScene,
   type FoldStateSummary,
 } from '../engine/foldEngineWire';
+import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldRigidMotion, FoldSpatialFoldReport } from '../engine/foldEngineSpatialWire';
+import type { FoldPlacedMap } from './placed/foldPlacedMap';
 import { foldPathHoldsAngle, foldShowsPlaced } from './placed/foldShownPlaced';
 import type { FoldStateCall } from '../session/foldSession';
 import { sameFoldState, type FoldSessionNode } from '../session/foldSessionState';
@@ -101,6 +103,18 @@ export interface FoldStateView {
    * the sheet), or a sequence tool's preview, folded from it.
    */
   shown?: FoldShownStep;
+  /**
+   * The state the panes show: a sequence tool's landed preview, or the step
+   * on screen. What a click on the 3D pane is made on, so what its planes'
+   * landmarks are asked of (`useFoldPlacedPicking`).
+   */
+  shownState?: FoldEngineStateHandle | null;
+  /**
+   * On a 3D state, the map of its picture at the frame the camera settled on
+   * (`FoldPlacedMap`), which the tools draw on its paper through; set on the
+   * view the tools read (`useFoldPlacedTools`), null until the frame settles.
+   */
+  placedMap?: FoldPlacedMap | null;
 }
 
 /** The state the panes show, as a step of the tree: the camera follows a re-base between two of them (D5). */
@@ -252,6 +266,7 @@ export function useFoldStateView(): FoldStateView {
     placedShown: fresh !== null && isPlacedFoldScene(fresh.scene),
     pictureless: returned === null && !landing,
     shown,
+    shownState,
   };
 }
 

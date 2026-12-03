@@ -235,6 +235,19 @@ export function repeatHit(
   return axis >= 0 ? { pane, at, pick: null, repeatAxis: axis } : { pane, at, pick };
 }
 
+/**
+ * The axis drawn under the pointer alone, with no pick index to resolve a
+ * click against: on a 3D state, before the first pick, while the landmarks of
+ * the plane under the pointer are on their way or just off its paper. The
+ * axes are drawn through the picture's map and need none (`axisAt`). Null
+ * while no axis may be taken, and where none is under the pointer.
+ */
+export function repeatAxisHit(repeat: RepeatHitSource | null, pane: FoldPaneId, at: Point, radii: FoldHitRadii): FoldHit | null {
+  if (!repeat?.view.drawing) return null;
+  const axis = repeat.axisAt(pane, at, radii.line);
+  return axis >= 0 ? { pane, at, pick: null, repeatAxis: axis } : null;
+}
+
 /** How far off a drawn line may be, in degrees and as a share of the paper's span, for its nearest axis to be offered. */
 const NEAR_DEGREES = 4;
 const NEAR_SHARE = 0.04;

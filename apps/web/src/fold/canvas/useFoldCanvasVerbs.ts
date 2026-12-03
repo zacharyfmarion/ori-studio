@@ -87,7 +87,7 @@ import { swivelOffered, swivelReachesNothing, type FoldSwivelReachView } from '.
 import type { FoldLineBy } from '../tools/foldToolCatalog';
 import { isFoldAltLatched } from './foldAltLatch';
 import { resolveAlongPick } from './foldAlongLine';
-import { repeatHit } from '../repeat/repeatDrawn';
+import { repeatAxisHit, repeatHit } from '../repeat/repeatDrawn';
 import { toPair, transformLine } from './foldCanvasGeometry';
 import {
   resolveFoldEdgePoint,
@@ -780,6 +780,8 @@ export function useFoldCanvasVerbs(
         if (!placed) return hitIn(null, pane, at, radii);
         const tool = state();
         const hit = foldPlacedHitTest(placed, pane, at, tool.picks, radii.point, (index) => hitIn(index, pane, at, radii));
+        // Repeat's axes need no plane's landmarks: before a line is begun, one is under the pointer where no index is.
+        if (!hit && tool.tool === 'repeat' && tool.picks.length === 0) return repeatAxisHit(live.current.preview.repeat ?? null, pane, at, radii);
         // A crease taken as a fold that stands's own (Existing crease mode)
         // turns the flap it hinges alone, whichever side of it was clicked.
         const scene = live.current.view.placedScene;

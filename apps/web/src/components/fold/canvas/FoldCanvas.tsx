@@ -280,8 +280,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     [toolState.tool, preview.action, crimpLines]
   );
   const previewMarks = useFoldVertexMarks(view.index, preview.vertex, toolState.compound.squashTarget, inks?.overlay ?? null);
-  // Repeat's axes on both panes, the one under the pointer previewed, and a line drawn that is none.
-  const repeatMarks = useFoldRepeatMarks(view.index, view.summary?.sheet ?? null, preview.repeat, inks?.overlay ?? null);
+  // Repeat's axes on both panes, the one under the pointer previewed, and a line drawn that is none. On a 3D
+  // picture, on its paper through the settled frame's map, a drawn line on the plane its first pick fixed.
+  const repeatMarks = useFoldRepeatMarks(toolView.index, view.summary?.sheet ?? null, preview.repeat, inks?.overlay ?? null, toolView.placedMap ?? null);
   const drawnMarks = repeatMarks.overlay;
   // Where a swivel's valley meets a folded edge, while its mountain is located from there.
   const meetingMarks = useMemo(

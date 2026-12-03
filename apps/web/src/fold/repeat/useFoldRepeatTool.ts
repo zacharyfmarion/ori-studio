@@ -5,9 +5,11 @@ import { trackFoldRepeatRebuilt } from '../../analytics/trackFold';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import type { FoldPaneId, FoldPickIndex } from '../canvas/foldPicking';
+import type { FoldPlacedMap } from '../canvas/placed/foldPlacedMap';
 import type { FoldToolStep } from '../canvas/useFoldToolPreview';
 import { canonicalJson } from '../document/foldDigest';
 import type { FoldModelLine, FoldRepeatOp } from '../document/foldSequenceDocument';
+import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { foldSearchTicket, type FoldSearchTicket } from '../engine/foldSearch';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
@@ -18,6 +20,7 @@ import { useFoldPath } from '../sequence/useFoldPath';
 import { axiomLineOfPicks } from '../tools/foldStepBuilder';
 import { foldTools, type FoldToolState } from '../tools/foldToolState';
 import { repeatAxisAt } from './repeatCanvas';
+import { repeatAxisAtPlaced } from './repeatCanvasPlaced';
 import {
   drawnAxisSource,
   drawnOnCreasePattern,
@@ -89,6 +92,18 @@ export interface FoldRepeatTool {
   choosing: boolean;
 }
 
+/**
+ * A 3D picture on the folded pane (`implementation-plans/fold-3d-repeat.md`
+ * §6): its map at the frame the camera settled on (null until it settles),
+ * which the axes are drawn and found through, and the state it shows —
+ * Repeat's own landed preview, or the step on screen — which a line drawn on
+ * it is made on.
+ */
+export interface FoldRepeatPlaced {
+  map: FoldPlacedMap | null;
+  state: FoldEngineStateHandle | null;
+}
+
 /** The sheet's span, for how near a drawn line must be to an axis to offer it (`nearestRepeatAxis`). */
 function spanOf(sheet: readonly (readonly [number, number])[] | undefined): number {
   if (!sheet || sheet.length === 0) return 1;
@@ -123,12 +138,16 @@ function spanOf(sheet: readonly (readonly [number, number])[] | undefined): numb
  * An axis may be drawn on either pane with the line modes (`repeatDrawn`):
  * taken when it is one of the verified axes, and refused when it is not, the
  * nearest axis offered in its place. `index` is what the folded pane picks
- * on — the step on screen. Null while another tool is in hand.
+ * on — the step on screen, or on a 3D state the plane the first pick fixed.
+ * `placed`, while the folded pane is 3D, is its picture: the axes are found
+ * on its paper as drawn, and an axiom's roots are those of the first pick's
+ * plane in the state it shows. Null while another tool is in hand.
  */
 export function useFoldRepeatTool(
   session: FoldSessionSurface,
   tools: FoldToolState,
-  index: FoldPickIndex | null
+  index: FoldPickIndex | null,
+  placed: FoldRepeatPlaced | null = null
 ): FoldRepeatTool | null {
   const active = tools.tool === 'repeat';
   const { entries, cursor, cursorId } = useFoldPath(active);
@@ -202,15 +221,27 @@ export function useFoldRepeatTool(
   const { lineMode, picks } = tools;
   const axiomLine = useMemo(() => (active ? axiomLineOfPicks(lineMode, picks) : null), [active, lineMode, picks]);
   const onCreasePattern = drawnOnCreasePattern(picks);
-  // An axiom's roots: on the crease pattern, the flat sheet's; on the folded pane, the step on screen's.
-  const rootsFrom = onCreasePattern ? (entries[0]?.session.state ?? null) : (session.cursor.state ?? null);
-  const rootsKey = axiomLine && rootsFrom ? `${rootsFrom.generation}:${rootsFrom.id}|${onCreasePattern}|${canonicalJson(axiomLine)}` : null;
+  // An axiom's roots: on the crease pattern, the flat sheet's; on the folded pane, the step on screen's. On a 3D
+  // picture, those of the plane of the first pick's face (`on`), in the state the picture shows, where the picks
+  // were made: in that plane's frame, the frame its index draws in (`repeatDrawnLines`).
+  const on = onCreasePattern ? null : (picks[0]?.placed?.on ?? null);
+  const rootsFrom = onCreasePattern
+    ? (entries[0]?.session.state ?? null)
+    : on
+      ? (placed?.state ?? session.cursor.state ?? null)
+      : (session.cursor.state ?? null);
+  const rootsKey =
+    axiomLine && rootsFrom ? `${rootsFrom.generation}:${rootsFrom.id}|${onCreasePattern}|${on ? on.join(',') : ''}|${canonicalJson(axiomLine)}` : null;
   const [asked, setAsked] = useState<{ key: string; roots: RepeatAxiomRoots } | null>(null);
   useEffect(() => {
     if (!axiomLine || !rootsFrom || rootsKey === null || asked?.key === rootsKey) return undefined;
     let current = true;
     const flat = onCreasePattern;
     void withState(rootsFrom, async (engine, state) => {
+      if (on) {
+        const { candidates } = await engine.axiomRoots(state, axiomLine, null, on);
+        return { lines: candidates.status === 'ok' ? candidates.candidates.map((candidate) => candidate.line) : [], sheetOfModel: null };
+      }
       const [candidates, scene] = await Promise.all([engine.axiomCandidates(state, axiomLine), flat ? engine.scene(state) : null]);
       // Repeat reads flat paper only (plan D6): a 3D state's scene maps no sheet.
       const flatScene = flatSceneOf(scene);
@@ -652,9 +683,14 @@ export function useFoldRepeatTool(
     },
     step,
     marks: axes && axes.length > 0 ? { axes: axisLines, taken: axis, hovered, refused: refusedAxes, drawn: refused?.[0] ?? null } : null,
-    // The refused axes are drawn, dimmer, but never under the pointer.
-    axisAt: (pane, at, radius) =>
-      drawing && index && sheetOutline ? repeatAxisAt(index, sheetOutline, axisLines, pane, at, radius, (k) => !isRefused(k)) : -1,
+    // The refused axes are drawn, dimmer, but never under the pointer. On a 3D picture, the axis drawn nearest the
+    // pointer on its paper, in the pane's frame; on the crease pattern, the sheet's, which needs no index.
+    axisAt: (pane, at, radius) => {
+      if (!drawing || !sheetOutline) return -1;
+      const offered = (k: number) => !isRefused(k);
+      if (pane === 'folded' && placed) return placed.map ? repeatAxisAtPlaced(placed.map, axisLines, at, radius, offered) : -1;
+      return repeatAxisAt(index, sheetOutline, axisLines, pane, at, radius, offered);
+    },
     primary: () => {
       if (readOnly) return false;
       if (searching) return true;
