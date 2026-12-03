@@ -49,11 +49,11 @@ describe('selectFoldTool', () => {
   it('takes no tool that needs flat paper on a 3D step, saying why, and leaves the tool in hand', () => {
     onStep(true);
     const tools = createFoldTools();
-    for (const id of ['squash', 'inside-reverse', 'crimp', 'pleat', 'tuck', 'open-sink', 'adjust-order', 'collapse', 'repeat'] as const) {
+    for (const id of ['squash', 'inside-reverse', 'crimp', 'pleat', 'tuck', 'open-sink', 'adjust-order', 'collapse'] as const) {
       expect(selectFoldTool(tools, id)).toBe(false);
       expect(tools.store.getState().tool).toBe('valley');
     }
-    expect(toasts.info).toHaveBeenCalledTimes(9);
+    expect(toasts.info).toHaveBeenCalledTimes(8);
     expect(toasts.info).toHaveBeenLastCalledWith(NEEDS_FLAT);
   });
 
@@ -69,6 +69,10 @@ describe('selectFoldTool', () => {
     expect(tools.store.getState().tool).toBe('rotate');
     tools.putDown();
     expect(selectFoldTool(tools, 'unfold-to')).toBe(true);
+    tools.putDown();
+    // Repeat mirrors a range wherever Valley and Mountain fold (fold-3d-repeat R1).
+    expect(selectFoldTool(tools, 'repeat')).toBe(true);
+    expect(tools.store.getState().tool).toBe('repeat');
     expect(toasts.info).not.toHaveBeenCalled();
   });
 

@@ -103,7 +103,8 @@ describe('useFoldPlacedToolDrop', () => {
     session.setState(snapshot(landed(true)));
     act(() => root.render(<Probe tools={tools} />));
     expect(tools.store.getState().tool).toBe('mountain');
-    for (const tool of ['precrease', 'divide-line', 'rotate'] as const) {
+    // Repeat among them (fold-3d-repeat R1).
+    for (const tool of ['precrease', 'divide-line', 'rotate', 'repeat'] as const) {
       act(() => tools.selectTool(tool));
       expect(tools.store.getState().tool).toBe(tool);
     }
@@ -116,11 +117,13 @@ describe('useFoldPlacedToolDrop', () => {
 
 describe('foldPlacedToolDrop', () => {
   it('gives back the tool a one-step tool was taken up from when it works on a 3D state, else Valley', () => {
-    expect(foldPlacedToolDrop({ tool: 'repeat', resume: 'mountain' }, true)).toBe('mountain');
+    expect(foldPlacedToolDrop({ tool: 'adjust-order', resume: 'mountain' }, true)).toBe('mountain');
     expect(foldPlacedToolDrop({ tool: 'adjust-order', resume: 'squash' }, true)).toBe('valley');
     expect(foldPlacedToolDrop({ tool: 'collapse', resume: 'rotate' }, true)).toBe('valley');
     expect(foldPlacedToolDrop({ tool: 'crimp', resume: 'mountain' }, true)).toBe('valley');
     expect(foldPlacedToolDrop({ tool: 'precrease', resume: 'valley' }, true)).toBeNull();
     expect(foldPlacedToolDrop({ tool: 'squash', resume: 'valley' }, false)).toBeNull();
+    // Repeat works on a 3D state, so it stays in hand (fold-3d-repeat R1).
+    expect(foldPlacedToolDrop({ tool: 'repeat', resume: 'squash' }, true)).toBeNull();
   });
 });

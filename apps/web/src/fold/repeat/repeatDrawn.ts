@@ -182,10 +182,30 @@ export function repeatAxisAlong(axes: readonly RepeatSymmetry[], pick: FoldPick 
   return line ? axes.findIndex((axis) => sameRepeatLine(axis.sheet, line)) : -1;
 }
 
-/** What the canvas asks of Repeat while it is in hand: whether an axis may be taken, the axes, and the one under a point. */
+/**
+ * What the canvas asks of Repeat while it is in hand: whether an axis may be
+ * taken, the axes, the one hovered (-1 or absent for none), the one under a
+ * point (`axisAt`: null where the folded pane's picture is not read yet), and
+ * whether a 3D state is on screen (`placedOnScreen`, absent for none).
+ */
 export interface RepeatHitSource {
-  view: { drawing: boolean; axes: readonly RepeatSymmetry[] | null };
-  axisAt: (pane: FoldPaneId, at: Point, radius: number) => number;
+  view: { drawing: boolean; axes: readonly RepeatSymmetry[] | null; hovered?: number };
+  axisAt: (pane: FoldPaneId, at: Point, radius: number) => number | null;
+  placedOnScreen?: boolean;
+}
+
+/**
+ * The axis hovered, held under the pointer where the pane cannot say what is
+ * there: no axis may be taken (`drawing` false), or the folded pane's picture
+ * is not read yet (`axisAt` null). The pane asks again meanwhile, the pointer
+ * still, as the hovered axis's own preview replaces its picture; an answer of
+ * nothing would let the axis go and bring the last preview back. Only while a
+ * 3D state is on screen: a model flat throughout answers as it always has.
+ * For the hover alone (`held`): a click takes no held axis.
+ */
+function heldHit(repeat: RepeatHitSource | null, pane: FoldPaneId, at: Point): FoldHit | null {
+  const hovered = repeat?.placedOnScreen ? (repeat.view.hovered ?? -1) : -1;
+  return hovered >= 0 ? { pane, at, pick: null, repeatAxis: hovered, held: true } : null;
 }
 
 /**
@@ -199,7 +219,8 @@ export interface RepeatHitSource {
  *   pointer is on it and taken by a click;
  * - else, a free line's first end.
  *
- * Nothing while no axis may be taken. `free` is the free-point key held.
+ * Nothing while no axis may be taken, but the axis hovered, held
+ * (`heldHit`). `free` is the free-point key held.
  */
 export function repeatHit(
   index: FoldPickIndex,
@@ -210,7 +231,7 @@ export function repeatHit(
   repeat: RepeatHitSource | null,
   free: boolean
 ): FoldHit {
-  if (!repeat?.view.drawing) return { pane, at, pick: null };
+  if (!repeat?.view.drawing) return heldHit(repeat, pane, at) ?? { pane, at, pick: null };
   const model = lineModeInput(tool.lineMode);
   // A line located and refused: the next click starts another.
   const drawing = tool.picks.length > 0 && tool.picks.length < model.steps.length;
@@ -232,7 +253,26 @@ export function repeatHit(
   }
   if (pick?.kind === 'point') return { pane, at, pick };
   const axis = repeat.axisAt(pane, at, radii.line);
+  if (axis === null) return heldHit(repeat, pane, at) ?? { pane, at, pick };
   return axis >= 0 ? { pane, at, pick: null, repeatAxis: axis } : { pane, at, pick };
+}
+
+/**
+ * The axis under the pointer alone, with no pick index to resolve a click
+ * against, while a 3D state is on screen: before the first pick, while the
+ * landmarks of the 3D plane under the pointer are on their way or just off
+ * its paper, and while the picture the folded pane shows is put there. The
+ * crease pattern's axes need no index, nor the 3D picture's, drawn through
+ * its map (`axisAt`). Null where none is under the pointer; the axis hovered,
+ * held, where the pane cannot say (`heldHit`). Null throughout on a model
+ * flat throughout, which reads nothing without an index, as it always has.
+ */
+export function repeatAxisHit(repeat: RepeatHitSource | null, pane: FoldPaneId, at: Point, radii: FoldHitRadii): FoldHit | null {
+  if (!repeat?.placedOnScreen) return null;
+  if (!repeat.view.drawing) return heldHit(repeat, pane, at);
+  const axis = repeat.axisAt(pane, at, radii.line);
+  if (axis === null) return heldHit(repeat, pane, at);
+  return axis >= 0 ? { pane, at, pick: null, repeatAxis: axis } : null;
 }
 
 /** How far off a drawn line may be, in degrees and as a share of the paper's span, for its nearest axis to be offered. */

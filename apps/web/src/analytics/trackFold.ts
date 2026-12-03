@@ -5,6 +5,7 @@ import type {
   DiagramStyleChoiceName,
   FoldChoiceKind,
   FoldMarkDivideMode,
+  FoldRepeatPaper,
   FoldSheetSetting,
   FoldSheetShape,
   FoldSpreadAction,
@@ -63,6 +64,8 @@ type FoldStepAddedDetails =
         side?: 'same' | 'behind';
         /** Whether the range ended at the step it was added after, or at an earlier one (repeated again, across another axis). */
         rangeEnd?: 'current' | 'earlier';
+        /** Whether it folds flat paper only, or folds from, passes through or lands a 3D state. */
+        paper?: FoldRepeatPaper;
       };
     };
 
@@ -95,13 +98,14 @@ export function trackFoldStepAdded(opKind: FoldStepAddedOpKind, details?: FoldSt
 function detailProperties(details: FoldStepAddedDetails | undefined): Record<string, string> {
   if (!details) return {};
   if ('repeat' in details) {
-    const { mode, count, axisSource, side, rangeEnd } = details.repeat;
+    const { mode, count, axisSource, side, rangeEnd, paper } = details.repeat;
     return {
       repeat_mode: mode,
       count_bucket: bucketCount(count, COUNT_BUCKETS),
       ...(axisSource ? { axis_source: axisSource } : {}),
       ...(side ? { side } : {}),
       ...(rangeEnd ? { range_end: rangeEnd } : {}),
+      ...(paper ? { repeat_paper: paper } : {}),
     };
   }
   if ('amount' in details) return { amount: details.amount };
@@ -167,10 +171,15 @@ function vertexFormProperties(form: FoldStepVertexForm): Record<string, string> 
  * A refusal shown to the folder, by the engine's stable code: never a face, a
  * vertex or a line. A Repeat's refusal names its op (`op_kind: repeat`, as
  * `fold step added` spells it), since the steps it mirrors refuse in the
- * canvas tools' own codes; a canvas tool's carries none.
+ * canvas tools' own codes, and the paper it would fold (`repeat_paper`, as
+ * its step added says it); a canvas tool's carries neither.
  */
-export function trackFoldRefused(code: string, opKind?: FoldStepAddedOpKind): void {
-  track(ANALYTICS_EVENTS.foldRefused, { code, ...(opKind ? { op_kind: opKind } : {}) });
+export function trackFoldRefused(code: string, opKind?: FoldStepAddedOpKind, repeatPaper?: FoldRepeatPaper): void {
+  track(ANALYTICS_EVENTS.foldRefused, {
+    code,
+    ...(opKind ? { op_kind: opKind } : {}),
+    ...(repeatPaper ? { repeat_paper: repeatPaper } : {}),
+  });
 }
 
 /** A saved Repeat updated from its source steps: no step, no range, no axis. */

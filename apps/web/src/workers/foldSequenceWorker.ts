@@ -1,5 +1,10 @@
-import { prepareRepeatSearch, REPEAT_PREPARATION_MS, type RepeatPrepared, type RepeatRequest } from '../fold/repeat/repeatPreparation';
-import { repeatSymmetries } from '../fold/repeat/repeatGeometry';
+import {
+  prepareRepeatSearch,
+  repeatAxesAt,
+  REPEAT_PREPARATION_MS,
+  type RepeatPrepared,
+  type RepeatRequest,
+} from '../fold/repeat/repeatPreparation';
 import type { FoldOrderQuery, FoldOrderSelection } from '../fold/engine/foldEngineCompoundCalls';
 import {
   createFoldEngineTurns,
@@ -74,6 +79,7 @@ import {
   type FoldPlaneSectioned,
 } from '../fold/engine/foldEnginePlaneCalls';
 import type { FoldReached } from '../fold/engine/foldEngineReachWire';
+import type { FoldStatePoses } from '../fold/engine/foldEngineSpatialWire';
 import { createFoldEngineSinkCalls, type FoldEngineSinkCalls } from '../fold/engine/foldEngineSinkCalls';
 import type {
   FoldEngineSinkOp,
@@ -124,7 +130,6 @@ import type {
   FoldStepSummarised,
   FoldTopVisible,
 } from '../fold/engine/foldEngineWire';
-import { flatSceneOf } from '../fold/engine/foldEngineWire';
 
 /** The step calls, the reach, a 3D state's plane calls, the io calls, the compound question and each compound family's own calls, over one engine. */
 type FoldWorkerCalls = FoldEngineCalls &
@@ -257,11 +262,7 @@ function selectOrders(
 
 const api = {
   async repeatAxes(state: number) {
-    return call((calls) => {
-      // Repeat runs on flat paper only (plan D6): a 3D state offers no axis.
-      const scene = flatSceneOf(calls.scene(state));
-      return scene ? repeatSymmetries(scene, calls.summary(state).sheet) : [];
-    });
+    return call((calls) => repeatAxesAt(calls, state));
   },
   /** A repeat's preparation, in slices; rejects with `fold_search_cancelled` once its ticket is cancelled. */
   async prepareRepeat(request: RepeatRequest, search?: FoldSearchTicket): Promise<RepeatPrepared> {
@@ -415,6 +416,11 @@ const api = {
   /** A flat state's scene, or a 3D state's with its `spatial` block. */
   async scene(state: number): Promise<FoldStateScene> {
     return call((calls) => calls.scene(state));
+  },
+
+  /** The state's poses, flat or 3D: each face's pose, plane and isometry there, the order as sides, each crease's angle. */
+  async poses(state: number): Promise<FoldStatePoses> {
+    return call((calls) => calls.poses(state));
   },
 
   /** Landmarks with provenance and visibility; Divide-line marks as sheet points. */

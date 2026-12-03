@@ -160,24 +160,21 @@ describe('foldRefusalNotice', () => {
     expect(calls.foldOtherWay).toHaveBeenCalledOnce();
   });
 
-  it('says a saved repeat through a 3D state in Repeat’s words for it', () => {
-    const notice = foldRefusalNotice(
-      t,
-      { refusal: { code: 'repeat_failed', reason: 'repeat_placed', step: 0 } as FoldRefusalBody, fixes: [] },
-      context(),
-      verbs()
-    );
-    expect(notice).toMatchObject({
-      title: 'Cannot repeat',
-      text: 'This range passes through a step where the paper stands up out of flat. Repeat works on flat paper: choose a range whose steps all lie flat.',
-    });
-    const other = foldRefusalNotice(
-      t,
-      { refusal: { code: 'repeat_failed', reason: 'repeat_step_changed', step: 0 } as FoldRefusalBody, fixes: [] },
-      context(),
-      verbs()
-    );
-    expect(other.text).toBe('The saved repeat no longer matches this state. Update it from its source steps.');
+  it('says a saved repeat that no longer lands is one to update from its source steps, whatever stopped it (fold-3d-repeat R1)', () => {
+    // A repeat folds from and through 3D states as from flat ones: none is refused for being 3D, so no reason has
+    // words of its own, an entry the engine refuses on a 3D parent among them.
+    for (const reason of ['repeat_step_changed', 'repeat_parent_changed', 'placed_parent']) {
+      const notice = foldRefusalNotice(
+        t,
+        { refusal: { code: 'repeat_failed', reason, step: 0 } as FoldRefusalBody, fixes: [] },
+        context(),
+        verbs()
+      );
+      expect(notice, reason).toMatchObject({
+        title: 'Cannot repeat',
+        text: 'The saved repeat no longer matches this state. Update it from its source steps.',
+      });
+    }
   });
 
   it('words every sink refusal in its own words, and a pocket still to choose as its chooser asks', () => {

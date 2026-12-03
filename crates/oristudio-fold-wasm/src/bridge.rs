@@ -26,6 +26,7 @@
 use std::collections::HashMap;
 
 use oristudio_fold::reversal::{StateRef, restore, restore_pose};
+use oristudio_fold::spatial::{Pose, StatePoses, poses};
 use oristudio_fold::{
     ActionKind, AnchoredRefused, CreaseDiff, CreaseKind, FoldAnalysis, FoldParent, Folded, Letter,
     Normalised, Sheet, Side, SpatialFolded, SpatialState, State, StepSummary,
@@ -40,7 +41,7 @@ use crate::resolve::{
     Rejection, Resolved, axiom_of, check_choices, finite_point, model_line, resolve,
 };
 use crate::spatial::placements::land_placed;
-use crate::spatial::{FlatPlan, RigidMotion, flat_plan, letter_of, placed_parent};
+use crate::spatial::{FlatPlan, flat_plan, letter_of, placed_parent};
 use crate::wire::{
     Acted, Analysed, Applied, BridgeError, Candidates, Choices, CreaseCounts, DepthChosen, Fix,
     LayerGroupJoined, LayerGrouped, LayerJoin, LineInput, Op, OpenCounts, Outcome, Paper, Point,
@@ -84,7 +85,7 @@ enum Held {
     /// always none, the jump's being `rebase` here.
     Jump {
         state: Normalised,
-        rebase: Option<RigidMotion>,
+        rebase: Option<Pose>,
     },
     /// A return to an earlier step's pose (Unfold to step), flat or 3D.
     Returned { state: Normalised, parent: u32 },
@@ -476,7 +477,7 @@ impl Bridge {
             Held::Compound { landed, .. } => (None, Some(landed.report()), None, None),
             Held::Spatial { folded, .. } => {
                 let rebase = match &folded.state {
-                    Normalised::Flat { rebase, .. } => rebase.map(RigidMotion::from),
+                    Normalised::Flat { rebase, .. } => *rebase,
                     Normalised::Spatial(_) => None,
                 };
                 (None, None, Some(folded.report.clone()), rebase)
@@ -587,6 +588,15 @@ impl Bridge {
             StateRef::Flat(state) => Ok(state.scene()),
             StateRef::Spatial(state) => state.scene().map_err(BridgeError::from),
         }
+    }
+
+    /// The state's poses (`oristudio_fold::spatial::poses`): every face's
+    /// pose in Fold's model frame, its plane and its isometry there, the
+    /// planes' frames, the order as sides and every crease's signed angle,
+    /// what a comparison of states reads (Repeat). Flat and 3D states alike,
+    /// read from what each holds, so only a handle not held fails.
+    pub fn poses(&self, state: u32) -> Result<StatePoses, BridgeError> {
+        self.state(state).map(poses)
     }
 
     /// The state's landmarks with their provenance and visibility, with
@@ -799,10 +809,7 @@ fn apply_flat(
 /// parent's root took to the table (`crate::io::jump`).
 fn land_jump(parent: StateRef<'_>, jump: &crate::io::CpJump) -> Result<Held, Refusal> {
     crate::io::jump::land_after(parent, jump)
-        .map(|(state, rebase)| Held::Jump {
-            state,
-            rebase: rebase.map(RigidMotion::from),
-        })
+        .map(|(state, rebase)| Held::Jump { state, rebase })
         .map_err(|refusal| crate::wire::BridgeRefusal::Io(refusal).into())
 }
 

@@ -107,6 +107,12 @@ export type FoldStepAngleInput = 'slider' | 'typed';
 export type FoldStepPlane = 'table' | 'raised';
 
 /**
+ * Which paper a Repeat folds (`repeat_paper`, since 2026-12-02): `3d` where it
+ * folds from, passes through or lands a 3D state, else `flat`.
+ */
+export type FoldRepeatPaper = 'flat' | '3d';
+
+/**
  * How a Fold vertex fold named what it takes (`fold step added`, since
  * 2026-10-12): a petal fold's hinge — a crease already there, or its two
  * ends, which the fold creases (`hinge`) — and a swivel's form, by its edge

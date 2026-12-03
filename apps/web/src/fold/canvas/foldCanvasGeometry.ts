@@ -196,9 +196,11 @@ export function clipConvex(polygon: readonly Point[], line: FoldModelLine, keep:
 
 /**
  * Where a line crosses a convex polygon, as parameters along it
- * ({@link alongLine}); null when it misses or only touches a corner.
+ * ({@link alongLine}); null when it misses or only touches a corner. A
+ * corner within `epsilon` of the line is on it: a polygon whose corners
+ * carry roundoff still holds a line along its side.
  */
-export function chordOfConvex(polygon: readonly Point[], line: FoldModelLine): [number, number] | null {
+export function chordOfConvex(polygon: readonly Point[], line: FoldModelLine, epsilon = 0): [number, number] | null {
   let lo = Infinity;
   let hi = -Infinity;
   for (let i = 0; i < polygon.length; i += 1) {
@@ -211,8 +213,8 @@ export function chordOfConvex(polygon: readonly Point[], line: FoldModelLine): [
       lo = Math.min(lo, t);
       hi = Math.max(hi, t);
     };
-    if (sa === 0) take(a);
-    if ((sa < 0 && sb > 0) || (sa > 0 && sb < 0)) {
+    if (Math.abs(sa) <= epsilon) take(a);
+    if ((sa < -epsilon && sb > epsilon) || (sa > epsilon && sb < -epsilon)) {
       const t = sa / (sa - sb);
       take({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
     }
