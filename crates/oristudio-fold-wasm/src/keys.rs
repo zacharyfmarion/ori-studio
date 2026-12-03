@@ -159,6 +159,8 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
         "turn" => &[&["kind", "axis"]],
         "rotate" => &[&["kind", "rotate"]],
         // `source` is the client's alone: replay reads the stored text.
+        // `heldAt` is the face a first import holds still
+        // (`implementation-plans/hold-still-face.md`, build decision 12).
         "cp-jump" => &[&[
             "kind",
             "cpJson",
@@ -166,6 +168,7 @@ fn known(kind: &str, via: Option<&str>) -> Option<&'static [&'static [&'static s
             "origin",
             "source",
             "turnDeg",
+            "heldAt",
             "up",
             "spatial",
         ]],
@@ -324,6 +327,7 @@ mod tests {
             json!({ "kind": "turn", "axis": "vertical" }),
             json!({ "kind": "rotate", "rotate": { "amount": "quarter", "direction": "cw" } }),
             json!({ "kind": "cp-jump", "cpJson": "{}", "orderJson": "{}", "origin": "cp", "source": { "documentId": "d", "revision": "r" }, "up": "back" }),
+            json!({ "kind": "cp-jump", "cpJson": "{}", "orderJson": "{}", "origin": "project_cp", "heldAt": [0.25, 0.75], "spatial": true }),
             json!({ "kind": "inside-reverse", "line": line, "seed": seed }),
             json!({ "kind": "rabbit-ear", "corners": [], "emergent": [0.0, 1.0], "seed": seed, "stayer": [0.1, 0.1], "direction": "valley", "ridge": [0.0, 1.0] }),
             json!({ "kind": "swivel", "via": "edge", "edge": [0.5, 0.0], "target": line, "direction": "valley", "fold": [0.5, 0.5] }),

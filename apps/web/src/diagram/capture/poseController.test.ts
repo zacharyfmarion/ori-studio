@@ -4,6 +4,7 @@ import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
+import { followSheetHold, NEW_LINK_HOLD } from './stepHold';
 import {
   foldedFigureHandleRefCount,
   resetFoldedFigureHandles,
@@ -11,6 +12,7 @@ import {
 } from '../../cp-workspace/folded/foldedFigureHandles';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { beginStepCapture, endStepCapture } from '../../store/workspaceStore/diagramCapture';
 import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import {
   cpDocument,
@@ -35,6 +37,7 @@ import type { LayerOrderDialogOutcome } from '../../layer-order/dialog/layerOrde
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderRequest, LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import { diagramStepLayerOrderLook } from './stepLayerOrderActions';
+import { refreshDiagramStep } from './stepCaptureActions';
 import { createPoseController, linkedFoldKey } from './poseController';
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { ringsBounds } from '../../layer-order/panes/layerPaneFigure';
@@ -69,13 +72,22 @@ vi.mock('../../engines/engineHost', async (importOriginal) => ({
 }));
 const toasts = vi.hoisted(() => ({ error: vi.fn(), message: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toasts }));
-// A 3D figure's picture, with no window to build it in.
+// A 3D figure's picture, with no window to build it in. A test may hold its settling, as a spread's solve
+// holds it, and sees the signal each was given.
+const scene3d = vi.hoisted(() => ({
+  hold: null as null | ((signal?: AbortSignal) => Promise<void>),
+  signals: [] as (AbortSignal | undefined)[],
+}));
 vi.mock('../../cp-workspace/folded/folded3dStoredScene', async (importOriginal) => {
   const { sheetWithCrease: drawn } = await import('../../lib/paper/paperScene.fixtures');
   return {
     ...(await importOriginal<typeof import('../../cp-workspace/folded/folded3dStoredScene')>()),
     folded3dFigureScene: () => drawn(),
-    settledFolded3dFigureScene: async () => drawn(),
+    settledFolded3dFigureScene: async (_figure: unknown, _model: unknown, _options: unknown, signal?: AbortSignal) => {
+      scene3d.signals.push(signal);
+      await scene3d.hold?.(signal);
+      return drawn();
+    },
   };
 });
 // The host engine, for a step with a layer order: the record's order applies, unless a test says otherwise.
@@ -112,6 +124,7 @@ async function linkedStep(): Promise<string> {
     render: { mode: 'crease-pattern', rotationDeg: 0 },
     kind: 'diagram-capture',
     label: 'Link pattern',
+    hold: NEW_LINK_HOLD,
   });
   return stepId;
 }
@@ -256,6 +269,44 @@ describe('the Pose controller', () => {
       await vi.advanceTimersByTimeAsync(1000);
       expect(commits).toHaveBeenCalledOnce();
       controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('captures nothing while a drag of the view is held, however long it rests, and the drag once it lets go', async () => {
+    vi.useFakeTimers();
+    try {
+      const stepId = await linkedStep();
+      const commit = state().commitDiagramCapture;
+      const commits = vi.fn(commit);
+      useWorkspaceStore.setState({ commitDiagramCapture: commits });
+      const controller = createPoseController(stepId, listener());
+      const stored = { yaw: 0, pitch: 0, zoom: 1 };
+      // A drag that pauses twice, longer than the rest, with the button down.
+      controller.pressOrbit(true);
+      controller.orbit({ yaw: 0.2, pitch: 0, zoom: 1 }, stored);
+      await vi.advanceTimersByTimeAsync(1000);
+      controller.orbit({ yaw: 0.4, pitch: 0, zoom: 1 }, stored);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).not.toHaveBeenCalled();
+      // Let go: the rest starts now, and the drag is one capture.
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(449);
+      expect(commits).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledOnce();
+      // A press and a release with no move: nothing more.
+      controller.pressOrbit(true);
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledOnce();
+      // Pose left with a drag held: the orbit waiting still lands.
+      controller.pressOrbit(true);
+      controller.orbit({ yaw: 0.6, pitch: 0, zoom: 1 }, stored);
+      controller.dispose({ flushOrbit: true });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
@@ -1108,12 +1159,13 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
   it('folds it in the order Fold sent, in a one-shot capture and in Pose’s held fold, and never searches it', async () => {
     const stepId = await sentStep(JSON.stringify(order));
     const runtime = bindings.runtime!;
-    // Show as Folded: the one-shot capture (`runDiagramCapture`).
+    // Show as Folded: the one-shot capture (`runDiagramCapture`), held as Show as holds it (`stepCaptureActions.ts`).
     const outcome = await state().captureDiagramStep(stepId, {
       scope: { kind: 'segment', region: regionReferenceFor(left!) },
       render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
       kind: 'diagram-capture',
       label: 'Show folded',
+      hold: followSheetHold(render(stepId) as DiagramCpSource),
     });
     expect(outcome.status).toBe('captured');
     expect(render(stepId)).toMatchObject({ render: { mode: 'folded-3d' } });
@@ -1137,12 +1189,64 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
       render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
       kind: 'diagram-capture',
       label: 'Show folded',
+      hold: followSheetHold(render(stepId) as DiagramCpSource),
     });
     const controller = createPoseController(stepId, listener());
     await controller.run({ verb: 'view-top' });
     expect(runtime.fold3d).toHaveBeenCalledTimes(2);
     expect(runtime.fold3dWithOrder).not.toHaveBeenCalled();
     controller.dispose();
+  });
+
+  it('stops an orbit’s picture a press of the view comes during, and captures that view once the drag lets go', async () => {
+    const stepId = await sentStep(JSON.stringify(order));
+    await state().captureDiagramStep(stepId, {
+      scope: { kind: 'segment', region: regionReferenceFor(left!) },
+      render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+      kind: 'diagram-capture',
+      label: 'Show folded',
+      hold: followSheetHold(render(stepId) as DiagramCpSource),
+    });
+    const source = render(stepId);
+    if (source?.kind !== 'cp' || source.render.mode !== 'folded-3d') throw new Error('expected a 3D step');
+    // Held by the middle of its paper, as its sheet is: the drag's capture keeps it.
+    expect(source.held).toBe('middle');
+    const stored = source.render.camera;
+    const turned = { ...stored, yaw: stored.yaw + 0.4 };
+    vi.useFakeTimers();
+    try {
+      const commits = vi.fn(state().commitDiagramCapture);
+      useWorkspaceStore.setState({ commitDiagramCapture: commits });
+      const controller = createPoseController(stepId, listener());
+      // The picture waits here until it is stopped, as a spread's solve does.
+      scene3d.signals.length = 0;
+      scene3d.hold = (signal) =>
+        new Promise((_, reject) =>
+          signal?.addEventListener('abort', () => reject(new DOMException('Capture cancelled', 'AbortError')), { once: true })
+        );
+      controller.orbit(turned, stored);
+      await vi.advanceTimersByTimeAsync(450);
+      expect(scene3d.signals).toHaveLength(1);
+      expect(scene3d.signals[0]?.aborted).toBe(false);
+      // A press: stopped, with nothing committed and nothing said.
+      controller.pressOrbit(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(scene3d.signals[0]?.aborted).toBe(true);
+      expect(commits).not.toHaveBeenCalled();
+      expect(toasts.error).not.toHaveBeenCalled();
+      expect(toasts.message).not.toHaveBeenCalled();
+      // Let go with no move: the view still shows that camera, captured once it rests, once.
+      scene3d.hold = null;
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(scene3d.signals).toHaveLength(2);
+      expect(commits).toHaveBeenCalledOnce();
+      expect(render(stepId)).toMatchObject({ held: 'middle', render: { mode: 'folded-3d', camera: turned } });
+      controller.dispose();
+    } finally {
+      scene3d.hold = null;
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -1206,6 +1310,27 @@ describe('a step with a layer order, posed (H7)', () => {
     expect(heard.connected).toHaveBeenCalledOnce();
     expect(foldedFigureHandleRefCount(ORDERED_HANDLE)).toBe(1);
     reopened.dispose();
+  });
+
+  it('prepares the live spread once a capture outside Pose is over, rather than losing it as busy', async () => {
+    const stepId = await constrainedStep();
+    const first = createPoseController(stepId, listener());
+    await first.run({ verb: 'show-folded' });
+    first.dispose();
+    vi.clearAllMocks();
+    const heard = { ...listener(), connected: vi.fn() };
+    const controller = createPoseController(stepId, heard);
+    const captures = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
+    // A Refresh, or an Apply that moved the Hold still pin, still landing its source outside Pose.
+    const outside = beginStepCapture(captures, stepId);
+    expect('status' in outside).toBe(false);
+    const preparing = controller.prepareConnected();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(heard.connected).not.toHaveBeenCalled();
+    endStepCapture(captures, stepId);
+    await preparing;
+    expect(heard.connected).toHaveBeenCalledOnce();
+    controller.dispose();
   });
 
   it('keeps the picture and flags the record when the order cannot be drawn, as one undo step (D10)', async () => {
@@ -1769,6 +1894,8 @@ describe('the Layer order dialog from Pose (H8)', () => {
     await controller.run({ verb: 'reset' });
     await controller.run({ verb: 'show-crease-pattern' });
     expect(kernelCalls(bindings.runtime!)).toEqual([
+      // The face its folds hold still (the middle of its paper, as linked): asked once, for every verb after.
+      'startingFaceAt',
       // Show Folded: one fold, read once.
       'fold',
       'renderSnapshot(7)',
@@ -1993,5 +2120,126 @@ describe('an undo that lands while Pose reads its held fold (#523 review)', () =
     expect(layerOrderOf(stepId)).toBeUndefined();
     controller.dispose();
     expect(kernel.usedAfterFree).toEqual([]);
+  });
+});
+
+// The Hold still pin from Pose (`implementation-plans/hold-still-face.md`, P5): an Apply after it moved is a
+// capture outside Pose, as Refresh is, and Pose folds from the step's new hold.
+describe('the Hold still pin from Pose', () => {
+  /** The spot picked, on the left square: face 2 lies under it, face 1 under every other spot and the middle. */
+  const SPOT = { x: 60, y: 30 };
+  const kernel = () =>
+    fakeCaptureRuntime({
+      startingFaceAt: vi.fn(async (_lines: number[], spot: { x: number; y: number } | null) =>
+        spot?.x === SPOT.x && spot.y === SPOT.y ? { starting_face_id: 2, point: spot, found: 'spot' as const, ring: [] } : null
+      ),
+      holdSourceAt: vi.fn(async (source) => ({
+        source: { ...source, starting_face_id: 2, digest: 'reheld-digest' },
+        held: { starting_face_id: 2, point: SPOT, found: 'spot' as const, ring: [] },
+        other_side: true,
+      })),
+    });
+  const heldApply = (request: LayerOrderRequest): LayerOrderDialogOutcome => ({
+    kind: 'applied',
+    applied: { record: STEP_LAYER_ORDER_IN_SOURCE, relations: Uint32Array.of(1, 0), source: request.source },
+    turnDeg: 90,
+    held: { spot: SPOT, startingFaceId: 2, sideChanged: true, relations: Uint32Array.of(1, 0) },
+  });
+  const asked = () => dialog.openLayerOrderDialog.mock.calls.at(-1)![0] as LayerOrderRequest;
+  const AFFINE = { kind: 'affine' as const, amount: 0.03, keep: 'top' as const, skew: 1, axisDeg: 81 };
+
+  beforeEach(() => {
+    // The record the Apply saves, restored as it is whenever Pose folds the step again.
+    hostEngine.resolveLayerOrder.mockImplementation(async (source: LayerOrderSource) =>
+      fakeLayerOrderResolutions.applied(STEP_LAYER_ORDER_IN_SOURCE, source)
+    );
+  });
+
+  it('offers the pin where the step is held now, pressed only from the Held face row’s Pick', async () => {
+    bindings.runtime = kernel();
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    await controller.run({ verb: 'show-folded' });
+    await controller.editLayerOrder();
+    // A link made now holds the middle: no spot, and a fold held anew rests at Rotation 0°.
+    expect(asked().held).toEqual({ spot: null, restTurnDeg: 0 });
+    await controller.editLayerOrder('edit', 'diagram_step', { armHold: true });
+    expect(asked().held).toEqual({ spot: null, restTurnDeg: 0, armed: true });
+    controller.dispose();
+  });
+
+  it('ends the preview, holds the face as a capture outside Pose, and folds from the new hold after', async () => {
+    bindings.runtime = kernel();
+    const stepId = await linkedStep();
+    const heard = listener();
+    const controller = createPoseController(stepId, heard);
+    await controller.run({ verb: 'show-folded' });
+    await controller.run({ verb: 'spread-kind', kind: 'affine' });
+    controller.previewSpread({ slider: 'amount', kind: 'affine', value: 0.1 });
+    expect(heard.preview).toHaveBeenLastCalledWith(expect.objectContaining({ picture: expect.anything() }), expect.any(String));
+    const before = render(stepId);
+    if (before?.kind !== 'cp') throw new Error('linked');
+    dialog.outcome = heldApply;
+    const entries = state().diagramHistory.past.length;
+    expect(await controller.editLayerOrder()).toBe(true);
+    // The drag's preview was of the fold before: taken down.
+    expect(heard.preview).toHaveBeenLastCalledWith(null, null);
+    // One capture, named as every Apply is: the face its own, from the front at the dialog's turn, the spread kept.
+    expect(state().diagramHistory.past.slice(entries).map((entry) => entry.label)).toEqual(['Change layer order']);
+    const after = render(stepId);
+    if (after?.kind !== 'cp') throw new Error('linked');
+    expect(after.held).toEqual({ at: [60, 30], own: true });
+    expect(after.render).toMatchObject({ mode: 'folded-flat', side: 'front', rotationDeg: 90, spread: AFFINE });
+    expect(bindings.runtime!.foldWithOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ digest: 'reheld-digest' }),
+      Uint32Array.of(0, 1),
+      expect.objectContaining({ state: 'Front0' })
+    );
+    // Another fold to Pose: what it learns of the old one is not shown for the new.
+    expect(linkedFoldKey(stepId, after)).not.toBe(linkedFoldKey(stepId, before));
+    // The next preview is not drawn from the fold Pose held for the old face: it folds from the new one.
+    vi.mocked(bindings.runtime!.fold).mockClear();
+    controller.previewSpread({ slider: 'amount', kind: 'affine', value: 0.12 });
+    expect(heard.preview).toHaveBeenLastCalledWith(expect.objectContaining({ picture: null }), linkedFoldKey(stepId, after));
+    // Drawn once the new face's fold is held.
+    await vi.waitFor(() =>
+      expect(heard.preview).toHaveBeenLastCalledWith(
+        expect.objectContaining({ picture: expect.objectContaining({ kind: 'scene' }) }),
+        linkedFoldKey(stepId, after)
+      )
+    );
+    expect(bindings.runtime!.fold).toHaveBeenCalled();
+    expect(vi.mocked(bindings.runtime!.fold).mock.calls.every(([face]) => face === 2)).toBe(true);
+    expect(state().diagramCaptures).toEqual({});
+    // And every verb after it: face 2.
+    await controller.run({ verb: 'rotate-right' });
+    expect(vi.mocked(bindings.runtime!.fold).mock.calls.every(([face]) => face === 2)).toBe(true);
+    expect(render(stepId)).toMatchObject({ held: { at: [60, 30], own: true }, render: { rotationDeg: 105 } });
+    controller.dispose();
+  });
+
+  it('answers a step already capturing as a Refresh does: nothing written, nothing said', async () => {
+    bindings.runtime = kernel();
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    await controller.run({ verb: 'show-folded' });
+    dialog.outcome = (request) => {
+      // Another capture of the step began while the dialog was up.
+      useWorkspaceStore.setState({ diagramCaptures: { [stepId]: { runId: null } } });
+      return heldApply(request);
+    };
+    const before = render(stepId);
+    const entries = state().diagramHistory.past.length;
+    expect(await controller.editLayerOrder()).toBe(false);
+    expect(render(stepId)).toBe(before);
+    expect(state().diagramHistory.past).toHaveLength(entries);
+    expect(bindings.runtime!.holdSourceAt).not.toHaveBeenCalled();
+    expect([toasts.error.mock.calls, toasts.message.mock.calls]).toEqual([[], []]);
+    // As a Refresh of the same step answers it.
+    expect(await refreshDiagramStep(stepId)).toBe(false);
+    expect(state().diagramHistory.past).toHaveLength(entries);
+    expect([toasts.error.mock.calls, toasts.message.mock.calls]).toEqual([[], []]);
+    useWorkspaceStore.setState({ diagramCaptures: {} });
+    controller.dispose();
   });
 });

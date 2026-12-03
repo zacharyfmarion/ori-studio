@@ -799,8 +799,14 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
   notImplemented('MoveCalculatedShape', 'Move calculated shape', 'folding', 'move', 'MouseHandlerMoveCalculatedShape', {
     placement: 'hidden-ui-only',
   }),
-  notImplemented('ChangeStandardFace', 'Change standard face', 'folding', 'layers', 'MouseHandlerChangeStandardFace', {
+  // Upstream's Change standard face, as Edit's Hold still: no tool and no
+  // button of its own. Its chord (none ships, as upstream binds none) arms the
+  // pick on the selected flat figure, which `handleCpShortcutAction` routes to
+  // (`held/heldFacePick.ts`), the pick the figure's Hold still and the Held face
+  // row's Pick arm; hidden, so no palette arms it as a tool.
+  ready('ChangeStandardFace', 'Hold still', 'folding', 'pin', 'MouseHandlerChangeStandardFace', {
     placement: 'hidden-ui-only',
+    tooltip: 'Pick the face the selected folded model holds still',
   }),
   notImplemented('AddFoldingConstraint', 'Add folding constraint', 'folding', 'list-plus', 'MouseHandlerAddFoldingConstraints', {
     placement: 'hidden-ui-only',

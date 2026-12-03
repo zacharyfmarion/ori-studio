@@ -68,6 +68,7 @@ fn import(format: CpFormat, bytes: &[u8]) -> Result<(f64, f64), String> {
     let mut imports = Imports::new();
     let target = Target::Empty {
         start_side: StartSide::Front,
+        held: None,
     };
     let t = Instant::now();
     let opened = imports.open(

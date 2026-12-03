@@ -81,6 +81,8 @@ export interface DiagramFoldStepPose {
    */
   equalOpening: EqualOpeningUpdate | null;
   onCamera: (camera: FoldedFigureCamera) => void;
+  /** A drag of a 3D state's live view began or let go: no orbit is captured while one is held. */
+  onOrbitGesture: (active: boolean) => void;
   onReveal: (reveal: [number, number]) => void;
   /** Spread Layers, the pose verb: absent unless the step shows a flat fold. */
   spreadToggle: DiagramLinkedPoseAction | undefined;
@@ -109,6 +111,8 @@ interface FoldSpreadDrag {
 
 let drag: FoldSpreadDrag | null = null;
 const listeners = new Set<() => void>();
+/** A flat fold's perspective captures as it always did: its view's drags are not followed. */
+const noGesture = () => {};
 let endSession: (() => void) | null = null;
 /** What each step's picture is drawn from, by {@link pictureKey}: read once a drag starts. */
 const inputs = new Map<string, FoldStepCaptureInput | 'reading'>();
@@ -318,6 +322,7 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
   );
   // A 3D state's view is its own; a flat fold's perspective the spread camera's.
   const onCamera = spatial3d ? spatial3d.onCamera : camera.onCamera;
+  const onOrbitGesture = spatial3d ? spatial3d.onOrbitGesture : noGesture;
   const registerLiveView = spatial3d ? spatial3d.registerLiveView : camera.registerLiveView;
   const viewActions = camera.actions ?? spatial3d?.actions ?? null;
   const spatialView = spatial3d?.spatial ?? null;
@@ -369,6 +374,7 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
             presentationHeld: readOnly || unknownMarks || spreadFailed,
             equalOpening,
             onCamera,
+            onOrbitGesture,
             onReveal,
             spreadToggle,
             spread,
@@ -388,6 +394,7 @@ export function useDiagramFoldStepPose(step: DiagramStep | null, live = false): 
       setPresentation,
       equalOpening,
       onCamera,
+      onOrbitGesture,
       onReveal,
       source,
       spreadToggle,

@@ -403,6 +403,19 @@ export interface FoldCpJumpOp {
    */
   turnDeg?: number;
   /**
+   * The face the step holds still, by a point of it in the sheet frame (y
+   * up, as `orderJson`'s witnesses): a spot picked in Edit, kept by the
+   * import that held it (`implementation-plans/hold-still-face.md`, build
+   * decision 12). When the pattern lands on the flat sheet the sequence
+   * starts from, the face under it stays where the sheet has it, in place
+   * of the face under the sheet's middle — whether it lands flat or in 3D
+   * (`spatial`); after any other step the engine does not use it, and the
+   * model continues from that step. Left out for the middle, as every step
+   * from before it. A build from before it reads the key as unknown and
+   * keeps the step locked, so it is never misread.
+   */
+  heldAt?: SheetPoint;
+  /**
    * Which side of the root face faces the viewer when the import lands after
    * a 3D state, whose root keeps its place while its plane becomes the table
    * (`implementation-plans/fold-3d-folds.md`, D5 and D6) — with the step's

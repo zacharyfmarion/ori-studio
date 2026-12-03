@@ -21,16 +21,16 @@ use oristudio_cp::CreasePatternDocument;
 use oristudio_cp::cancel::{CancelHandle, CancelSource, RunId};
 use oristudio_cp::folding::{
     DisplayStyle, EstimationOrder, FoldedFigureModel, FoldedFigureRenderOptions,
-    FoldedFigureRenderSnapshot, FoldedFigureSnapshot, FoldedPaperScene,
+    FoldedFigureRenderSnapshot, FoldedFigureSnapshot, FoldedPaperScene, HeldFace,
 };
 use oristudio_cp::folding3d::Fold3dGivenOrder;
 use oristudio_cp::folding3d::aux_lines::Folded3dAuxLines;
-use oristudio_cp::geometry::LineSegment;
+use oristudio_cp::geometry::{LineSegment, Point};
 use oristudio_cp::geometry_transport::CompactGeometry;
 use oristudio_cp::line_selection::SelectedLines;
 use oristudio_cp::session::{
     CpSession, DocumentSummary, EngineError, Fold3dFoldResult, Fold3dStepResult, FoldSource,
-    FoldWithOrderResult, FoldedFigureBatchResult, FoldedFigureResult, OperationInfo,
+    FoldWithOrderResult, FoldedFigureBatchResult, FoldedFigureResult, HeldSource, OperationInfo,
     SelectionCommandResult, relations_from_flat_pairs,
 };
 use oristudio_cp::{CommandPreview, CommandResult, CreasePatternCommandPayload, OperationId};
@@ -903,6 +903,37 @@ pub async fn cp_fold_source_of_selection(
     .await
 }
 
+/// Which face folding the selection holds still, under `spot` or the middle
+/// of the paper. Builds the fold graph, never folds: not cancellable.
+#[tauri::command]
+pub async fn cp_starting_face_at(
+    document_handle: u32,
+    selected_line_ids: Vec<usize>,
+    spot: Option<Point>,
+    state: State<'_, CpEngine>,
+    session_id: Option<u32>,
+) -> Result<Option<HeldFace>, EngineError> {
+    run(state, session_id, move |session| {
+        session.starting_face_at(document_handle, &selected_line_ids, spot)
+    })
+    .await
+}
+
+/// `source` held still by the face under `spot`, re-based with its digest.
+/// Builds the fold graph, never folds: not cancellable.
+#[tauri::command]
+pub async fn cp_fold_source_held_at(
+    source: FoldSource,
+    spot: Option<Point>,
+    state: State<'_, CpEngine>,
+    session_id: Option<u32>,
+) -> Result<Option<HeldSource>, EngineError> {
+    run(state, session_id, move |session| {
+        session.fold_source_held_at(&source, spot)
+    })
+    .await
+}
+
 /// `relations` is the flat `[upper, lower, …]` pair list the browser bridge
 /// takes as a `Uint32Array`.
 #[tauri::command]
@@ -1087,6 +1118,8 @@ const NATIVE_CP_COMMAND_NAMES: &[&str] = &[
     "cp_folded_figure_fold_to_case",
     "cp_folded_figure_source",
     "cp_fold_source_of_selection",
+    "cp_starting_face_at",
+    "cp_fold_source_held_at",
     "cp_folded_figure_fold_with_order",
     "cp_folded_figure_digest",
     "cp_folded_figure_fold_3d",

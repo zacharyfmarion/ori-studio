@@ -11,21 +11,25 @@
  * Nothing here knows about the crease pattern, so a later Design-side
  * inspector can reuse the field and protocol types unchanged.
  *
- * Fields hold *properties* — things with a value — in ten kinds, and a
+ * Fields hold *properties* — things with a value — in eleven kinds, and a
  * property that cannot be expressed as one of them is a sign it is not a
  * property. Verbs on the object as a whole (Export…, Duplicate, Delete) may
  * also sit in the sheet's header, as `actions`, so a pane can read like the
  * Diagram's Step pane, whose header carries its step's verbs (Zach,
  * 2026-10-25: "id like it to look the same way that the diagram sidebar
  * looks"). They are the object's catalog verbs, the same ones its toolbar and
- * menu run, never new ones; and the one field kind that is pressed rather
- * than set, the stepper, steps a value — which layer order shows — rather
- * than standing in for a verb. Two kinds were added on purpose, as the
- * stepper was, for a flat folded figure's layer spread, laid out as the
- * spread rows every other workspace uses (`components/paper/LayerSpreadRows`):
- * `reveal`, a point dragged on a pad, and `direction`, one of eight ways; and
- * one part, a segmented field's `credit`, names the note the spread rows draw
- * beside Spread by while Affine is chosen.
+ * menu run, never new ones; and the two field kinds that are pressed rather
+ * than set each hold a value rather than stand in for a verb: the stepper
+ * steps one — which layer order shows — and an `action` row's button starts
+ * what sets one somewhere else — a folded figure's held face, picked on the
+ * canvas. Two kinds were added on purpose, as the stepper was, for a flat
+ * folded figure's layer spread, laid out as the spread rows every other
+ * workspace uses (`components/paper/LayerSpreadRows`): `reveal`, a point
+ * dragged on a pad, and `direction`, one of eight ways; and one part, a
+ * segmented field's `credit`, names the note the spread rows draw beside
+ * Spread by while Affine is chosen. `action` was added on purpose too, for the
+ * held face: a value with a default to go back to, set by a pick rather than
+ * typed.
  * Every one of these parts is optional: a kind that uses none renders as it
  * always has. Every verb, wherever it sits, is a {@link ControlVerb}.
  */
@@ -73,7 +77,7 @@ interface FieldBase {
 }
 
 /**
- * Four commit protocols. Which one a field uses is data, so the renderer never
+ * Five commit protocols. Which one a field uses is data, so the renderer never
  * guesses how a control commits.
  */
 export interface DiscreteCommit<T> {
@@ -229,6 +233,59 @@ export interface SteppedCommit {
 export type StepperField = FieldBase & { kind: 'stepper'; note?: FieldNote } & SteppedCommit;
 
 /**
+ * An action row's button: a word, as the stepper's Edit… is, with an icon
+ * before it where one names the same thing elsewhere.
+ */
+export interface FieldAction extends ControlVerb {
+  /** An icon name, resolved by the renderer; an unknown name draws nothing. */
+  icon?: string;
+  /**
+   * Set on a button that turns something on and off — a pick waiting on the
+   * canvas — and true while it is on: drawn pressed, and a press turns it
+   * off. Absent on a button that is not a toggle.
+   */
+  pressed?: boolean;
+}
+
+export interface ActionCommit {
+  /**
+   * Nothing in the row sets the value: the button starts what does — a pick
+   * on the canvas — and that records its own entry, so a press commits
+   * nothing, as the stepper's Edit… opens what it opens and commits nothing.
+   * The reset is the row's one commit.
+   */
+  protocol: 'action';
+  /** Translated; where the value stands ("Middle of the paper"), read before the button. */
+  readout: string;
+  /** The row's one button, at its end. */
+  action: FieldAction;
+  /**
+   * The value back to its default, while it has one to go back to. A reset
+   * like any field's — a property edit, counted as a commit, refused with the
+   * row while it is unsupported — but a verb, since this row names it for
+   * what it does ("Hold the middle of the paper again") where "Reset <label>
+   * to default" says less, and refuses it with why while it cannot act (a
+   * fold in flight). Drawn before the readout, so the button keeps its place
+   * as the reset comes and goes.
+   */
+  resetVerb?: ControlVerb;
+}
+
+/**
+ * A value read out, with one button that does something about it — a flat
+ * folded figure's held face: "Middle of the paper" or "Picked", and Pick,
+ * which arms a pick on the canvas — and a way back to the default before the
+ * readout. On an 'unsupported' field the button and the reset are both
+ * refused, with `reason` as their hint.
+ */
+export type ActionField = Omit<FieldBase, 'reset'> & {
+  kind: 'action';
+  note?: FieldNote;
+  /** Not this kind's: its reset has a name of its own, {@link ActionCommit.resetVerb}. */
+  reset?: never;
+} & ActionCommit;
+
+/**
  * A point in two dimensions, dragged on a pad — a Default layer spread's
  * reveal: which way, and how far, the deeper layers come out. Its readout
  * is how far, as a share of the pad; arrow keys step it, each step one
@@ -262,6 +319,7 @@ export type PropertyField =
   | SliderField
   | ColorField
   | StepperField
+  | ActionField
   | RevealField
   | DirectionField;
 

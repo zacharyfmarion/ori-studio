@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useRenderLoopGuard } from '../../hooks/useRenderLoopGuard';
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
@@ -330,10 +331,11 @@ export function useFoldCardPicture(source: FoldCardPictureSource | null): string
     key === null ? null : (snapshot.byKey.get(key) ?? (previewed === null ? undefined : snapshot.byKey.get(previewed)))
   );
   const failed = useStore(pictures, (snapshot) => key !== null && snapshot.failed.has(key));
+  const guard = useRenderLoopGuard('useFoldCardPicture');
   const [shown, setShown] = useState<ShownPicture | null>(null);
   // Adjusted during render, so the frame that brings the new picture shows it.
   if (stateLook !== null && picture !== undefined && (shown?.stateLook !== stateLook || shown.url !== picture)) {
-    setShown({ stateLook, url: picture });
+    setShown(guard({ stateLook, url: picture }));
   }
   const last = shown !== null && shown.stateLook === stateLook ? shown : null;
   useEffect(() => {

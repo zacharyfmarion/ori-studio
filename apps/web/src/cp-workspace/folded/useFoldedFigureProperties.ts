@@ -45,6 +45,8 @@ import {
 } from './foldedFigureVerbs';
 import type { LayerSpreadEdit } from './layerSpreadSettings';
 import { openFoldedFigureLayerOrder } from './openFoldedFigureLayerOrder';
+import { releaseHeldFace, toggleHeldFacePick } from '../held/heldFacePick';
+import { useHeldFaceRow } from '../held/useHeldFaceRow';
 
 /**
  * The folded figure's sheet, bound to the store through the verbs module, the
@@ -178,8 +180,19 @@ export function useFoldedFigureProperties(target: TargetOf<'folded-figure'>): Pr
         void openFoldedFigureLayerOrder(target.id, t, { via: 'review' }),
       dismissDetachedLayerOrder: (target: OristudioCpFoldedFigureEntry) =>
         void dismissFoldedFigureDetachedLayerOrder(target.id, t),
+      // The Held face row's Pick arms the pick on the canvas, which records its
+      // own entry; the reset is one entry of its own.
+      holdStill: (target: OristudioCpFoldedFigureEntry) => toggleHeldFacePick(target.id),
+      releaseHeldFace: (target: OristudioCpFoldedFigureEntry) => void releaseHeldFace(target.id, t),
     }),
     [t]
+  );
+  // Which face the figure holds still, and whether the pick waits for one:
+  // both move without the figure changing (a pick, the sheet index landing).
+  const held = useHeldFaceRow(figure);
+  const heldFace = useMemo(
+    () => ({ heldFace: () => held.row, holdingStill: () => held.picking }),
+    [held]
   );
   // A constrained figure's readout and ends are where its solutions cursor
   // stands, which moves without the figure changing (an answer after a turn
@@ -218,9 +231,11 @@ export function useFoldedFigureProperties(target: TargetOf<'folded-figure'>): Pr
       setSpread,
       writeSpread,
       ...verbs,
+      ...heldFace,
     }),
     [
       verbs,
+      heldFace,
       t,
       i18n.language,
       stale,

@@ -878,3 +878,64 @@ describe('the Layer order dialog as the whole screen (D6)', () => {
     expect([shown('Folded figure'), shown('Crease pattern')]).toEqual([false, true]);
   });
 });
+
+// The pin lives on the crease pattern pane's bar, which a full-screen dialog has none of (P2).
+describe('the Hold still pin, pressed only where a bar draws it', () => {
+  /** A host that asks for the pin pressed as the dialog opens, its fold holding face 1: the Diagram's Pick. */
+  const PRESSED: LayerOrderRequest = {
+    ...REQUEST,
+    source: { ...FAKE_LAYER_ORDER_SOURCE, startingFaceId: 1 },
+    held: { spot: null, restTurnDeg: 0, armed: true },
+  };
+  /** A window that can be narrowed and widened: the full-screen query follows it, telling its listeners. */
+  const view = { narrow: false, listeners: new Set<() => void>() };
+
+  beforeEach(() => {
+    view.narrow = false;
+    view.listeners.clear();
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          get matches() {
+            return view.narrow && query === MODAL_FULL_SCREEN_QUERY;
+          },
+          media: query,
+          addEventListener: (_type: string, listener: () => void) => view.listeners.add(listener),
+          removeEventListener: (_type: string, listener: () => void) => view.listeners.delete(listener),
+        }) as unknown as MediaQueryList
+    );
+  });
+
+  const resize = (narrow: boolean) =>
+    act(() => {
+      view.narrow = narrow;
+      for (const listener of [...view.listeners]) listener();
+    });
+  const pin = () => queryByRole(openDialog(), 'button', 'Hold still');
+
+  it('opens pressed on a wide dialog; narrowed, it lets go, and widened again it stays let go', async () => {
+    mount();
+    await opened(PRESSED);
+    await until(isReady, 'the session opened');
+    expect(pin()?.getAttribute('aria-pressed')).toBe('true');
+
+    resize(true);
+    expect(pin()).toBeNull();
+    resize(false);
+    expect(pin()?.getAttribute('aria-pressed')).toBe('false');
+    expect((pin() as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('opens let go on a full-screen dialog, where no bar draws it, once the session opens', async () => {
+    view.narrow = true;
+    mount();
+    await opened(PRESSED);
+    await until(isReady, 'the session opened');
+    expect(pin()).toBeNull();
+    // Widened, the pin is drawn, on offer and let go: nothing presses it behind the user's back.
+    resize(false);
+    expect(pin()?.getAttribute('aria-pressed')).toBe('false');
+    expect((pin() as HTMLButtonElement).disabled).toBe(false);
+  });
+});

@@ -72,9 +72,11 @@ export function storePaperFacesBackfill(store: DiagramCaptureStore): PaperFacesB
         FOLD_RUN_NONE,
         cpAuxLinesKey(cp.geometry) === NO_AUX_LINES_KEY ? null : cp.handle
       );
+      // A step held by another face than its sheet's is not current: its faces are Refresh's.
+      const heldSpots = store.get().oristudioCpHeldSpots;
       for (const step of wanting) {
         const got = await abandonOnEngineLoss(
-          stepWithPaperFaces(runtime, { step, document: cp.document, sheets, style, resolveLayerOrder })
+          stepWithPaperFaces(runtime, { step, document: cp.document, sheets, heldSpots, style, resolveLayerOrder })
         );
         if (got.status === 'faces') faced.set(step.id, got.step);
       }

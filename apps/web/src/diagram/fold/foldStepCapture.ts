@@ -19,6 +19,7 @@ import { foldScenePattern } from './foldStepPicture';
  */
 
 import type { TFunction } from 'i18next';
+import { borrowFolded3dModel } from '../../cp-workspace/folded/folded3dStoredScene';
 import { foldStateSpread } from '../../fold/document/foldStepSpread';
 import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
 import { flatSceneOf, isPlacedFoldScene } from '../../fold/engine/foldEngineWire';
@@ -27,6 +28,7 @@ import { foldPlacedSides } from '../../fold/sequence/foldSeenSides';
 import { foldNodeSentenceStep } from '../../fold/sequence/foldSentenceStep';
 import { foldStateFrame } from '../../fold/sequence/foldStateFrame';
 import type { FoldSession } from '../../fold/session/foldSession';
+import { FOLD_SCENE_QUERY } from '../../fold/session/foldStateQueries';
 import { xmlText } from '../../lib/xmlEscape';
 import type { CapturedPicture } from '../capture/captureFolded';
 import {
@@ -155,7 +157,18 @@ export function foldShownSpread(
   return spread ?? DEFAULT_LAYER_SPREAD;
 }
 
-/** Read what a Fold step's picture is made from — or a run's, drawn as one — or why it cannot be. */
+/**
+ * Read what a Fold step's picture is made from — or a run's, drawn as one — or why it cannot be.
+ *
+ * The scenes are the session's shared answers (`FOLD_SCENE_QUERY`), as Fold's
+ * own surfaces read them: the engine is asked once per state, and every
+ * capture and Pose view of a state gets the one scene object, so what is
+ * built per render model — its mesh, its spread's material, its pictures — is
+ * built once while it is drawn from (`borrowFolded3dModel` bounds how many
+ * states keep their meshes and captures). Nothing that reads them may write to
+ * them. The state before the step, and the fold's line and arrow, are read
+ * only for a picture of that state ('before'), the one that draws them.
+ */
 export async function readFoldStepCapture(
   session: FoldSession,
   request: Pick<FoldStepCaptureRequest, 'sequence' | 'step' | 'through' | 'moment'>,
@@ -166,32 +179,45 @@ export async function readFoldStepCapture(
   if (request.through !== undefined) {
     return readFoldRunCapture(session, { ...request, through: request.through }, ready, t);
   }
-  const own = await session.withState(ready.state, async (engine, id) => {
-    const [scene, summary, acted, engineVersion] = await Promise.all([
-      engine.scene(id),
-      engine.summary(id),
-      engine.stepAction(id),
-      engine.engineVersion(),
-    ]);
-    return { scene, summary, action: acted.status === 'ok' ? acted.action : null, engineVersion };
-  });
-  const parent = await session.withState(ready.parentState, async (engine, id) => {
-    const [scene, summary] = await Promise.all([engine.scene(id), engine.summary(id)]);
-    return { scene, step: summary.step };
-  });
-  if (own.status !== 'answered' || parent.status !== 'answered') return { status: 'unknown', why: 'unavailable' };
+  const before = request.moment === 'before';
+  const [own, ownScene, parent, parentAsked] = await Promise.all([
+    session.withState(ready.state, async (engine, id) => {
+      const [summary, acted, engineVersion] = await Promise.all([
+        engine.summary(id),
+        before ? engine.stepAction(id) : null,
+        engine.engineVersion(),
+      ]);
+      return { summary, action: acted?.status === 'ok' ? acted.action : null, engineVersion };
+    }),
+    session.query(ready.state, FOLD_SCENE_QUERY),
+    session.withState(ready.parentState, (engine, id) => engine.summary(id)),
+    before ? session.query(ready.parentState, FOLD_SCENE_QUERY) : null,
+  ]);
+  if (
+    own.status !== 'answered' ||
+    ownScene.status !== 'answered' ||
+    parent.status !== 'answered' ||
+    (parentAsked !== null && parentAsked.status !== 'answered')
+  ) {
+    return { status: 'unknown', why: 'unavailable' };
+  }
   // Either side may be 3D: a 3D state has no flat frame, and is pictured in 3D (plan "Downstream").
-  const scene = own.value.scene;
-  const parentScene = parent.value.scene;
+  const scene = ownScene.value;
+  const parentScene = parentAsked?.value ?? null;
+  // The session keeps these as long as it keeps their scenes: what a 3D one's pictures build is kept only
+  // while it is among the few drawn from last, not as long as the session keeps it.
+  for (const each of [scene, parentScene]) if (each && isPlacedFoldScene(each)) borrowFolded3dModel(each.spatial.render);
+  const shown = before ? parentScene : scene;
+  if (shown === null) return { status: 'unknown', why: 'unavailable' };
   const flat = flatSceneOf(scene);
-  const parentFlat = flatSceneOf(parentScene);
+  const parentFlat = parentScene ? flatSceneOf(parentScene) : null;
   const { summary, action, engineVersion } = own.value;
   const steps = session.store.getState().sequence?.steps;
   const stored = steps?.find((step) => step.id === request.step);
   if (!steps || !stored) return { status: 'missing' };
   let node = stored;
   let sentence: string | undefined;
-  if (request.moment === 'before') {
+  if (before) {
     const parentFrame = parentFlat ? foldStateFrame(parentFlat) : null;
     const childFrame = flat ? foldStateFrame(flat) : null;
     node = diagramFoldConstruction(steps, stored, parentFrame, childFrame);
@@ -203,29 +229,26 @@ export async function readFoldStepCapture(
       report: ready.folded,
       pockets: ready.pockets,
       spatial: ready.spatial,
-      placedParent: isPlacedFoldScene(parentScene) ? foldPlacedSides(parentScene) : null,
+      placedParent: isPlacedFoldScene(shown) ? foldPlacedSides(shown) : null,
     });
     sentence = foldDiagramSentence(t, diagramCreaseWords(words, parentFrame, childFrame));
   }
   const op = node.op ?? null;
   let repeat: FoldStepPictureInput['repeat'];
-  if (request.moment === 'before' && op?.kind === 'repeat' && parentFlat && flat) {
+  if (before && op?.kind === 'repeat' && parentFlat && flat) {
     repeat = foldRepeatCallout(parentFlat, flat, parent.value.step, op.axis, t);
   }
   return {
     status: 'ready',
     input: {
       picture: {
-        shown: request.moment === 'after' ? scene : parentScene,
+        shown,
         // Every crease made since the state it folds from is the step's: a Repeat's every operation's.
         own: { scene, step: summary.step, sheet: summary.sheet, since: parent.value.step },
         moment: request.moment,
         // A collapse's marks are the creases it folds: the engine draws none of an import. On flat paper
         // only: a 3D fold of flat paper is drawn on it with its line and arrow, one of a 3D parent with none.
-        action:
-          request.moment === 'before' && parentFlat
-            ? foldStepMarkAction(action, { op, parent: parentFlat, child: flat })
-            : null,
+        action: before && parentFlat ? foldStepMarkAction(action, { op, parent: parentFlat, child: flat }) : null,
         ...(repeat ? { repeat } : {}),
       },
       ready,
@@ -238,17 +261,25 @@ export async function readFoldStepCapture(
 /**
  * Capture a Diagram step's picture from a Fold step, start to finish. A 3D
  * state is drawn in the diagram's light, `style` (a flat one is inked when
- * painted, and needs none).
+ * painted, and needs none). `signal` stops it between its stages, rejecting
+ * with an `AbortError`: a 3D picture once its state is read, and its spread
+ * while it is solved (`foldStep3dPicture`).
  */
 export async function captureFoldStep(
   session: FoldSession,
   request: FoldStepCaptureRequest,
-  { t, newId = randomDiagramId, style = DEFAULT_DIAGRAM_STYLE }: { t: TFunction; newId?: DiagramIdFactory; style?: DiagramStyle }
+  {
+    t,
+    newId = randomDiagramId,
+    style = DEFAULT_DIAGRAM_STYLE,
+    signal,
+  }: { t: TFunction; newId?: DiagramIdFactory; style?: DiagramStyle; signal?: AbortSignal }
 ): Promise<FoldStepCaptureResult> {
   const release = session.retain();
   try {
     const read = await readFoldStepCapture(session, request, t);
     if (read.status !== 'ready') return read;
+    if (signal?.aborted) throw new DOMException('Capture cancelled', 'AbortError');
     const { picture: input, ready, sentence, engineVersion, last } = read.input;
     // The render follows the state shown: a 3D state in 3D, a flat one flat.
     const asked = foldStepRenderFor(request.render, input.shown, {
@@ -259,7 +290,7 @@ export async function captureFoldStep(
     let picture: ReturnType<typeof foldStepPicture>;
     const shownFlat = flatSceneOf(input.shown);
     if (asked.mode === 'folded-3d') {
-      const drawn = await foldStep3dPicture(input, asked, style);
+      const drawn = await foldStep3dPicture(input, asked, style, signal);
       picture = drawn.picture;
       render = drawn.render;
     } else if (asked.mode === 'folded-flat' && asked.spread?.kind === 'connected' && shownFlat) {

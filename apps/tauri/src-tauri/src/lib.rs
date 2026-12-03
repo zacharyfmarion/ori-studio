@@ -447,6 +447,8 @@ pub fn run() {
             cp_engine::cp_folded_figure_fold_to_case,
             cp_engine::cp_folded_figure_source,
             cp_engine::cp_fold_source_of_selection,
+            cp_engine::cp_starting_face_at,
+            cp_engine::cp_fold_source_held_at,
             cp_engine::cp_folded_figure_fold_with_order,
             cp_engine::cp_folded_figure_digest,
             cp_engine::cp_folded_figure_fold_3d,

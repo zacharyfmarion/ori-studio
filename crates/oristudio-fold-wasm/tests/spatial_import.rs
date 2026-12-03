@@ -207,7 +207,11 @@ fn import_back(
     let want = keys(bridge, state);
     let mut imports = Imports::new();
     let file = CpFile::of(CpFormat::Fold);
-    let target = Target::After { state, up: None };
+    let target = Target::After {
+        state,
+        up: None,
+        held: None,
+    };
     let opened = opened(
         imports.open_carrying(
             bridge,
@@ -456,6 +460,7 @@ fn a_flat_import_is_as_it_was() {
             Target::After {
                 state: square,
                 up: None,
+                held: None,
             },
             &Limits::default(),
         ),
@@ -517,6 +522,7 @@ fn a_crease_short_of_flat_along_the_border_opens_picks_and_replays_flat() {
             Target::After {
                 state: square,
                 up: None,
+                held: None,
             },
             &Limits::default(),
         ),

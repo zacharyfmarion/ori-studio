@@ -1,0 +1,11 @@
+/*
+ * The dot on the face a fold holds still (HeldFaceDot.tsx, D4): solid in the
+ * face-pick ink (violet in every theme, set by applyTheme), ringed in the
+ * ground so it reads over any paper or tint. It takes no pointer.
+ */
+.dot {
+  fill: var(--face-pick, #a78bfa);
+  stroke: var(--bg-elevated);
+  stroke-width: 1.5px;
+  pointer-events: none;
+}

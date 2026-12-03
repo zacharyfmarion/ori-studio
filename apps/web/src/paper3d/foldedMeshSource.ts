@@ -20,6 +20,7 @@ import {
   type SpatialDrawPlane,
 } from './spatialDrawPlan';
 import { prepareSpatialInkPlan, type SpatialInkGroup } from './spatialInkPlan';
+import { spatialMaskCopy, type SpatialMaskCopy } from './spatialMaskCopy';
 import {
   resolveSpatialFaceClips,
   resolveSpatialFaceTints,
@@ -111,7 +112,9 @@ export class FoldedMeshSource {
     readonly depthBits: number,
     private readonly spatial?: SpatialMeshOrder,
     private readonly spatialPlan?: SpatialDrawPlane[],
-    private readonly spatialInk?: SpatialInkGroup[]
+    private readonly spatialInk?: SpatialInkGroup[],
+    /** Where the mesh's mask copy holds each mask it copied (`spatialMaskCopy`). */
+    private readonly maskRuns?: SpatialMaskCopy['runs']
   ) {}
 
   static create(
@@ -134,6 +137,17 @@ export class FoldedMeshSource {
         ? spatialDrawSchedule(spatial.ranges.length, spatial.planes)
         : undefined;
       const spatialPlan = spatial ? prepareSpatialDrawPlan(spatial, spatialSchedule) : undefined;
+      const spatialInk =
+        spatial && spatialPlan
+          ? prepareSpatialInkPlan(spatial, spatialPlan, new Uint32Array(payload.edgeIndices), spatialSchedule)
+          : undefined;
+      // Each mask the plans would write in more than one call, copied into one
+      // run of a second index buffer the mesh holds beside its own, and freed
+      // with it; a frame then writes it in one call.
+      const maskCopy =
+        layout && spatialPlan && spatialInk
+          ? spatialMaskCopy(layout.faceIndices, spatialPlan, spatialInk)
+          : null;
       if (payload.spatial) {
         core.gl.bindFramebuffer(core.gl.FRAMEBUFFER, null);
         // Three coverage bits and the ink's rank field in bits 3–7: the eight
@@ -165,6 +179,7 @@ export class FoldedMeshSource {
           edgeAssignments: new Uint8Array(payload.edgeAssignments),
           auxEnds: new Uint8Array(payload.auxEnds),
           textureDim: dim,
+          ...(maskCopy ? { maskIndices: maskCopy.indices } : {}),
         },
         { sheet: payload.sheet, perspectiveDepth: !!payload.spatial }
       );
@@ -178,9 +193,8 @@ export class FoldedMeshSource {
         readDepthBits(core),
         spatial,
         spatialPlan,
-        spatial && spatialPlan
-          ? prepareSpatialInkPlan(spatial, spatialPlan, new Uint32Array(payload.edgeIndices), spatialSchedule)
-          : undefined
+        spatialInk,
+        maskCopy?.runs
       );
       if (!spatial && payload.faceRuns) {
         source.faceRuns = { start: new Uint32Array(payload.faceRuns.start), face: new Int32Array(payload.faceRuns.face) };
@@ -231,8 +245,8 @@ export class FoldedMeshSource {
   ): void {
     if (this.spatial) {
       renderSpatialMesh(
-        this.core.gl, this.mesh, this.spatial, this.spatialPlan!, this.spatialInk!,
-        camera, settings, target, this.faceTints, this.faceClips
+        this.mesh, this.spatial, this.spatialPlan!, this.spatialInk!,
+        camera, settings, target, this.faceTints, this.faceClips, this.maskRuns ?? null
       );
       return;
     }

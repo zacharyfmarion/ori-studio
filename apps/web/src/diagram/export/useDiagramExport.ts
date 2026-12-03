@@ -46,7 +46,6 @@ import { unfitPages } from '../pages/pageOverflow';
 import { hasTitleBlock } from '../pages/pagePlan';
 import { outsideMarginSteps } from '../pages/pagePlacement';
 import { composedPageUrl } from '../pages/useDiagramPages';
-import { zoomSplits, type ZoomSplit } from '../pages/zoomArrows';
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { svgDataUrl } from '../pictures/stepPictureCache';
 import { browserPdfWriter, DiagramPdfError } from './browserPdfWriter';
@@ -102,8 +101,6 @@ export interface DiagramExportBinding {
   turns: number;
   /** How many enlarge arrows print between steps (Revision 2): on the pages, as turns are, never in step files. */
   enlargeArrows: number;
-  /** The enlarged steps the PDF and the SVG print on the page after the area they enlarge (Revision 2). */
-  splits: ZoomSplit[];
   /** Characters no font has: the PDF refuses them; a file draws them as boxes. */
   missing: string[];
   /**
@@ -282,10 +279,6 @@ export function useDiagramExport(
   const missing = pages?.missing ?? files?.missing ?? [];
   // Counted by the layout's own rule, so the notice says what the pages print.
   const enlargeArrows = useMemo(() => enlargeArrowCount(document), [document]);
-  const splits = useMemo(
-    () => (pages ? zoomSplits(pages.layout, stepsOf(document), document.page.layout) : []),
-    [pages, document]
-  );
 
   const png = !printed && draft.format === 'png';
   const limit = isAppleMobilePlatform() ? APPLE_MOBILE_PNG_CANVAS_LIMIT : DESKTOP_PNG_CANVAS_LIMIT;
@@ -445,7 +438,6 @@ export function useDiagramExport(
     unfitPages: pages ? unfitPages(pages.layout) : [],
     turns: document.steps.length - stepsOf(document).length,
     enlargeArrows,
-    splits,
     missing,
     unavailable: (ready?.fonts.unavailable.length ?? 0) > 0,
     retry,

@@ -32,6 +32,8 @@ import {
 } from '../engine/layerOrderEngine';
 import { layerOrderSceneRelations } from '../engine/layerOrderSceneRelations';
 import { openFacts, type LayerOpenFacts, type LayerSidesStacks } from '../model/layerOrderEngineFacts';
+import { layerHoldPoses } from '../panes/layerHoldPose';
+import { layerOrderHeldFace } from './layerOrderDialogInit';
 
 /**
  * How a session opens on a request: by restoring its record (`restore`), on
@@ -124,18 +126,22 @@ export async function openLayerOrderSession(
     engine.order(),
   ]);
   const stacks = { front, back };
+  const scenes = { front: frontScene, back: backScene };
   const scene = frontScene ?? backScene;
   const letters = scene ? faceLettersOf(scene) : null;
+  // The Hold still pin's poses, once per open, from the scenes the panes draw: only for a host that offers it.
+  const heldFace = layerOrderHeldFace(request);
+  const holds = heldFace === null ? null : layerHoldPoses(scenes, heldFace);
   return {
     kind: 'ready',
     open: {
       how,
       opened: outcome,
       stacks,
-      scenes: { front: frontScene, back: backScene },
+      scenes,
       letters,
       // With no scene to letter, every face ranks alike and sorts by its index.
-      facts: openFacts(outcome, stacks, record, letters?.inLetterOrder ?? [], order),
+      facts: openFacts(outcome, stacks, record, letters?.inLetterOrder ?? [], order, holds),
     },
   };
 }

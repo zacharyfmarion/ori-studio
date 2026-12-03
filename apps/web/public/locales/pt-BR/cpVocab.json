@@ -838,9 +838,9 @@
       "disabledReason": "Ainda não implementado no editor de CP"
     },
     "cp_action_change_standard_face": {
-      "label": "Alterar face padrão",
-      "tooltip": "Alterar face padrão",
-      "disabledReason": "Ainda não implementado no editor de CP"
+      "label": "Fixar face",
+      "tooltip": "Escolher a face que o modelo dobrado selecionado mantém parada",
+      "disabledReason": "Pronto"
     },
     "cp_action_add_folding_constraint": {
       "label": "Adicionar restrição de dobra",

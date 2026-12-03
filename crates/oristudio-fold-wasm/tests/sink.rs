@@ -53,6 +53,7 @@ fn sample(name: &str) -> (Bridge, u32) {
     };
     let target = Target::Empty {
         start_side: oristudio_fold::StartSide::Front,
+        held: None,
     };
     let opened = match imports.open(&bridge, file, text.as_bytes(), target, &Limits::default()) {
         Ok(Outcome::Ok(opened)) => opened,

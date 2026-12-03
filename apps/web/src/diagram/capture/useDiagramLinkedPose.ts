@@ -44,7 +44,7 @@ import { creasePatternPaperShows, type CreasePatternPaperRequest } from './creas
 import { publishOpenLinkedPose } from './openLinkedPose';
 import { stepSolutionCursorVersion, stepSolutionPlace, subscribeStepSolutionCursor } from './stepSolutionCursor';
 import { useDiagramLinkStatuses } from './useLinkStatus';
-import type { DiagramStepLayerOrderVia } from './stepLayerOrderActions';
+import type { DiagramStepLayerOrderVia, StepLayerOrderOptions } from './stepLayerOrderActions';
 import {
   createPoseController,
   linkedFoldKey,
@@ -102,13 +102,20 @@ export interface DiagramLinkedPose {
    * Open the Layer order dialog on the fold Pose holds, and commit an Apply
    * (`PoseController.editLayerOrder`): Edit order…'s, and the Step pane's
    * Edit… and Review… while the step is open here, each saying which it is
-   * (`surface`). Whether it applied one.
+   * (`surface`); the Held face row's Pick opens it with the Hold still pin
+   * pressed (`armHold`). Whether it applied one.
    */
-  editLayerOrder: (via?: DiagramStepLayerOrderVia, surface?: PoseLayerOrderSurface) => Promise<boolean>;
+  editLayerOrder: (
+    via?: DiagramStepLayerOrderVia,
+    surface?: PoseLayerOrderSurface,
+    options?: StepLayerOrderOptions
+  ) => Promise<boolean>;
   /** The live 3D fold, for a step shown in 3D once it is folded; null otherwise. */
   spatial: DiagramPoseSpatialView | null;
   /** The 3D view moved: captured once it rests. */
   onCamera: (camera: FoldedFigureCamera) => void;
+  /** A drag of the 3D view began or let go: no orbit is captured while one is held. */
+  onOrbitGesture?: (active: boolean) => void;
   /**
    * A live view — the 3D one, or the simulator — showing the step, for Set
    * Upright: registered while its viewport is up, and the unregister.
@@ -270,6 +277,7 @@ export function useDiagramLinkedPose(
     (camera: FoldedFigureCamera) => controller?.orbit(camera, storedCamera),
     [controller, storedCamera]
   );
+  const onOrbitGesture = useCallback((active: boolean) => controller?.pressOrbit(active), [controller]);
 
   // The live view Set Upright turns, while one shows: the latest registered, until it goes.
   const [liveView, setLiveView] = useState<SimulatorViewHandle | null>(null);
@@ -344,8 +352,8 @@ export function useDiagramLinkedPose(
 
   // The toolbar's Edit order…, from the saved source as the Step pane's Edit… is (H7, H8).
   const editLayerOrder = useCallback(
-    async (via?: DiagramStepLayerOrderVia, surface?: PoseLayerOrderSurface) =>
-      controller !== null && !readOnly ? controller.editLayerOrder(via, surface) : false,
+    async (via?: DiagramStepLayerOrderVia, surface?: PoseLayerOrderSurface, options?: StepLayerOrderOptions) =>
+      controller !== null && !readOnly ? controller.editLayerOrder(via, surface, options) : false,
     [controller, readOnly]
   );
   const layerOrderEdit = useMemo(
@@ -467,6 +475,7 @@ export function useDiagramLinkedPose(
             equalOpening,
             onReveal,
             onCamera,
+            onOrbitGesture,
             registerLiveView,
             rotateTo,
             showAs,
@@ -495,6 +504,7 @@ export function useDiagramLinkedPose(
       equalOpening,
       onReveal,
       onCamera,
+      onOrbitGesture,
       registerLiveView,
       rotateTo,
       showAs,

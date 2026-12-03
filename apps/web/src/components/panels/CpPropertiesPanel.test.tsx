@@ -168,9 +168,11 @@ describe('CpPropertiesPanel', () => {
     // for H3a: laid out as the Step pane, Render as over its control (so no
     // row label), then Pose, Appearance and Placement. Re-pinned for the
     // figure's spread: its own section after Pose, Spread layers while off.
+    // Re-pinned for the held face: its row in Pose after Side (D9).
     expect(labels()).toEqual([
       'Rotation',
       'Side',
+      'Held face',
       'Layer order',
       'Spread layers',
       'Front color',

@@ -23,6 +23,7 @@ import type { KnownCreases } from '../../diagram/capture/captureCreases';
 import { figuresGivenOrder } from '../../diagram/capture/captureGivenOrder';
 import { layerOrderSummaryOf, type CaptureLayerOrderResolve } from '../../diagram/capture/captureLayerOrder';
 import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
+import type { StepHoldRequest } from '../../diagram/capture/stepHold';
 import { dropStepSolutionCursor } from '../../diagram/capture/stepSolutionCursor';
 import {
   DEFAULT_DIAGRAM_STYLE,
@@ -64,6 +65,7 @@ import {
 } from '../../layer-order/host/hostEngineGateway';
 import { sameLayerOrderAttention } from '../../layer-order/host/layerOrderResolution';
 import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
+import type { AppliedHold } from '../../lib/layerOrder/layerOrderFold';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderApplied } from '../../lib/layerOrder/layerOrderRequest';
 import type { PaperFrame } from '../../lib/layerOrder/paperFrame';
@@ -114,9 +116,20 @@ export interface DiagramCaptureRequest {
   /**
    * An order the Layer order dialog applied to the step, folded as it is,
    * with the paper frame its record was made in; it takes `layerOrder`'s
-   * place (`stepLayerOrderActions.ts`).
+   * place (`stepLayerOrderActions.ts`). `held`: where the dialog's Hold still
+   * pin moved the step's hold, a spot in the crease pattern's coordinates,
+   * and the face the dialog held there — the order is folded from that face
+   * under the spot, kept as it was on screen, or not at all.
    */
-  layerOrderApplied?: { applied: LayerOrderApplied; frame: PaperFrame };
+  layerOrderApplied?: { applied: LayerOrderApplied; frame: PaperFrame; held?: AppliedHold };
+  /**
+   * The face its fold holds still (`diagram/capture/stepHold.ts`): a link
+   * made now records its sheet's, a Refresh brings the step to it, the
+   * dialog's Apply keeps the step's own — or, after its pin moved, records
+   * the face picked for the step alone. Told against the sheets' spots as
+   * the store holds them when it runs.
+   */
+  hold: StepHoldRequest;
 }
 
 /**
@@ -154,8 +167,18 @@ export type DiagramCaptureOutcome =
    * was flagged so already.
    */
   | { status: 'needs-attention'; attention: LayerOrderAttention; changed: boolean }
-  /** The Layer order dialog's order, which the kernel cannot draw (D3): nothing was written. */
-  | { status: 'order-refused' }
+  /**
+   * The Layer order dialog's order, which the kernel cannot draw (D3):
+   * nothing was written. `unheld`: the face its pin picked, which the kernel
+   * could not hold the step's creases by.
+   */
+  | { status: 'order-refused'; unheld?: true }
+  /**
+   * A Refresh that would move the step to the face its sheet holds now, and
+   * could keep the order it shows there only with no record of it
+   * (`captureHold.ts`): nothing was written, and the step stays out of date.
+   */
+  | { status: 'order-not-kept' }
   /**
    * The host engine was not there to restore the step's record: nothing was
    * checked and nothing written. `offline` when the browser did not load it.
@@ -473,6 +496,10 @@ export async function runDiagramCapture(
         simulateFlat: storeSimulateFlat(store),
         sheetPaper: storeSheetPaper(store),
         spreadStart: diagram ? spreadStartsFor(diagram, stepId).any : DEFAULT_LAYER_SPREAD,
+        hold: request.hold,
+        heldSpots: store.get().oristudioCpHeldSpots,
+        // A flat fold moved to another face keeps its order with a record the engine makes of it.
+        reheld: { resolve: layerOrderResolver(request.layerOrders), ...(stop ? { stop } : {}) },
         ...captureLayerOrderOf(request, stop),
         // Creases a 3D Send to Edit landed fold in the order Fold sent, as Edit's figure of them does.
         givenOrder: figuresGivenOrder(document, store.get().oristudioCpFoldedFigures),

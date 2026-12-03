@@ -6,6 +6,7 @@ import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { cpDocument, TWO_SQUARES, twoSquaresIndex, type FixtureLine } from '../capture/capture.fixtures';
 import { linkStatus } from '../capture/linkStatus';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
 import { SENT_MODEL } from '../document/diagramSteps.fixtures';
 import { stepsOf, type KnownDiagramAnnotation } from '../document/diagramDocument';
 import { MAX_STEP_ANNOTATIONS } from '../annotate/annotationModel';
@@ -302,10 +303,10 @@ describe('pulling cards from References', () => {
     await pull();
     const source = steps()[0]!.source!;
     if (source.kind !== 'references-step') throw new Error('pulled');
-    expect(linkStatus(source, cpDocument(), sheets)).toBe('current');
-    expect(linkStatus(source, flipped(8), sheets)).toBe('current');
-    expect(linkStatus(source, flipped(7), sheets)).toBe('stale');
-    expect(linkStatus(source, cpDocument(), twoSquaresIndex({ left: false }))).toBe('missing');
+    expect(linkStatus(source, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
+    expect(linkStatus(source, flipped(8), sheets, NO_HELD_SPOTS)).toBe('current');
+    expect(linkStatus(source, flipped(7), sheets, NO_HELD_SPOTS)).toBe('stale');
+    expect(linkStatus(source, cpDocument(), twoSquaresIndex({ left: false }), NO_HELD_SPOTS)).toBe('missing');
   });
 
   it('still adds a card whose sheet matches no region, which says its pattern cannot be found', async () => {
@@ -314,10 +315,10 @@ describe('pulling cards from References', () => {
     if (source.kind !== 'references-step') throw new Error('pulled');
     expect(source).toMatchObject({ fingerprint: null, region: { segmentIdHint: null } });
     expect(source.thumbnail.strokes).toHaveLength(4);
-    expect(linkStatus(source, cpDocument(), sheets)).toBe('missing');
+    expect(linkStatus(source, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('missing');
     // Nor does it say it changed if a region comes to match it: it kept no creases to compare.
     const matched = { ...source, region: { ...source.region, boundary: [LEFT_OUTLINE.map(([x, y]) => ({ x, y }))] } };
-    expect(linkStatus(matched, cpDocument(), sheets)).toBe('unknown');
+    expect(linkStatus(matched, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('unknown');
   });
 
   it('adds nothing while the pattern’s regions cannot be worked out, and says to try again', async () => {

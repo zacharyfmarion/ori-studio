@@ -123,6 +123,7 @@ import {
   withFoldedFigureLayerOrders,
 } from '../../cp-workspace/folded/foldedFigureLayerOrders';
 import { nextFoldedFigureId, resetFoldedFigureIds } from '../../cp-workspace/folded/foldedFigureIds';
+import { HELD_FACES_KEY } from '../../cp-workspace/held/heldFacesFile';
 import { foldedFigureNotice } from '../../cp-workspace/folded/foldedFigureNotice';
 import { foldedFigureLayerOrder } from '../../lib/layerOrder/foldedFigureLayerOrder';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
@@ -2748,6 +2749,70 @@ describe('workspace store slices', () => {
     );
     expect(written.workspace.creasePattern.extensions).toEqual(savedBag);
     expect(written.workspace.creasePattern.viewState.foldedFigures[0]).not.toHaveProperty('layerOrder');
+  });
+
+  it('takes the sheets’ held spots out of the bag on open, holds them where undo reaches them, and saves them back', async () => {
+    resetStores(seedSnapshot());
+    loadSnapshotIntoStore(seedSnapshot());
+    // Keyed to a sheet this pattern does not have: kept, never dropped, and written back as it came.
+    const spot = {
+      region: {
+        boundary: [
+          [
+            { x: 900, y: 900 },
+            { x: 901, y: 900 },
+            { x: 901, y: 901 },
+          ],
+        ],
+        bounds: { minX: 900, minY: 900, maxX: 901, maxY: 901 },
+        segmentIdHint: 7,
+      },
+      fingerprint: 'rc1:00000000000000aa',
+      at: { x: 0.5, y: 0.25 },
+    };
+    const newer = { ...spot, fingerprint: 'rc9:later' };
+    const nativeText = serializeNativeProjectFile(
+      createNativeCreasePatternProjectFile({
+        title: 'Native CP',
+        filename: 'held.osf',
+        path: '/tmp/held.osf',
+        document: blankCpDocumentState().document,
+        source: null,
+        foldProjection: JSON.parse(editableCpFoldText) as FoldDocument,
+        foldArtifacts: null,
+        creaseColorMode: 'mvf',
+        selection: emptyOristudioCpSelection(),
+        viewport: DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+        foldedFigures: [],
+        activeFoldedFigureId: null,
+        lineage: importedCpLineage(),
+        extensions: { futureDocFeature: { a: 1 } },
+        heldSpots: [
+          { kind: 'spot', spot },
+          { kind: 'newer', saved: newer },
+        ],
+        appVersion: '0.1.1',
+      })
+    );
+    const savedBag = JSON.parse(nativeText).workspace.creasePattern.extensions;
+    expect(savedBag[HELD_FACES_KEY]).toEqual({ sheets: [spot, newer] });
+
+    await expect(
+      useWorkspaceStore
+        .getState()
+        .openProject(createFileService({ text: nativeText, name: 'held.osf', path: '/tmp/held.osf' }))
+    ).resolves.toBe(true);
+    expect(useWorkspaceStore.getState().oristudioCpHeldSpots).toEqual([
+      { kind: 'spot', spot },
+      { kind: 'newer', saved: newer },
+    ]);
+    // Out of the session's bag: the store holds them, and history with it.
+    expect(useWorkspaceStore.getState().oristudioCpDocumentExtensions[HELD_FACES_KEY]).toEqual({});
+
+    const fileService = createFileService();
+    await expect(useWorkspaceStore.getState().saveProjectAs(fileService)).resolves.toBe(true);
+    const written = JSON.parse((fileService.saveTextFile.mock.calls.at(-1)?.[0] as SaveTextFileOptions).contents);
+    expect(written.workspace.creasePattern.extensions).toEqual(savedBag);
   });
 
   it('attaches a saved spread and its scene on open, and saves the scene a live fold has now', async () => {
@@ -11957,6 +12022,9 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
             ],
             auxSegments: [],
           },
+          // The Hold still pin: held by no saved spot (a figure from before held faces), and once
+          // held anew, at Rotation 0°, so at the canvas's own turn.
+          held: { spot: null, restTurnDeg: 45 },
         });
         expect(oristudioCpMocks.foldOristudioCpWithOrder, kind).not.toHaveBeenCalled();
         expect(figureNow(), kind).toMatchObject({ handle: 3, renderSnapshot: figure.renderSnapshot });

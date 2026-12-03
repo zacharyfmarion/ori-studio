@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_BITMAP_RENDER_EDGE, fitRenderWithin } from './simulatorLimits';
 import {
-  MAX_BITMAP_RENDER_EDGE,
   activePeakSize,
   bitmapCanvasEdge,
-  fitRenderWithin,
   nextRenderCanvasSize,
   renderCanvasResize,
 } from './simulatorSession';

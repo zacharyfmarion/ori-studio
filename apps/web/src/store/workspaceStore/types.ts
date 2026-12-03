@@ -13,6 +13,7 @@ import type { RegionReference } from '../../cp-workspace/regions/regionReference
 import type { PaperStyleField, PaperStyleValue } from '../../lib/paper/paperStyle';
 import type { DocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
 import type { CpVertexPin } from '../../cp-workspace/pins/vertexPins';
+import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { CreasePatternSpreadDrawn } from '../../analytics/trackCreasePatternExport';
 import type { PinSet } from '../../simulator/tools/pinSet';
@@ -39,7 +40,7 @@ import type {
   OristudioCpViewportOptions,
 } from '../../lib/creasePatternViewport';
 import type { SelectablePartKind } from '../../lib/selection';
-import type { ExploriSendSource } from '../../analytics/events';
+import type { ExploriSendSource, HeldFaceVia } from '../../analytics/events';
 import type { ExploriDbConfig, ExploriResult } from '../../explori/types';
 import type { TreeSelectionTarget, TreeVertexUpdate } from '../../tree-editor/model';
 import type { SimulatorSettings, SimulatorSettingKey } from '../../lib/simulatorSettings';
@@ -214,6 +215,13 @@ export interface OristudioCpHistoryEntry {
    * `restoreOristudioCpInlineSimulationSources`.
    */
   inlineSimulations?: InlineSimulation[];
+  /**
+   * The sheets' held spots at the captured moment
+   * (`cp-workspace/held/heldSpots.ts`), which an undo or a redo puts back
+   * with the figures re-held from them: a pick is one entry. Absent on an
+   * entry written before spots existed, which leaves the live list alone.
+   */
+  heldSpots?: readonly HeldSpotEntry[];
   /**
    * True when the entry captures an *overlay-layer-only* change: annotations
    * (add/move/resize/rotate/crop/edit/delete) and/or folded figures (place,
@@ -910,6 +918,14 @@ export type OristudioCpFigureLayerOrderOpening =
  */
 export interface OristudioCpFigureLayerOrderRefold {
   sourceFingerprint: string | null;
+  /**
+   * The spot the source was held still by, as a Refold resolves it
+   * (`implementation-plans/hold-still-face.md`, build decision 5): the
+   * sheet's picked spot, null for the middle of the paper, absent for a
+   * figure saved before held faces, which keeps its face. The Apply that
+   * refolds writes it on the figure with the source's face.
+   */
+  heldAt?: Point | null;
 }
 
 /**
@@ -942,6 +958,14 @@ export type OristudioCpSelectionLayerOrderOpening =
       press: FoldPress;
       /** The new figure as the press found it: its source's provenance and its pins. */
       figure: OristudioCpPressedFigure;
+      /**
+       * The spot `source` is held still by: the picked spot of the sheet the
+       * creases lie on, in crease-pattern coordinates, or null for the middle
+       * of the paper (`implementation-plans/hold-still-face.md`, build
+       * decisions 4–6). The dialog's pin starts here, and the new figure
+       * records it (`OristudioCpFoldWithChosenOrder.heldAt`).
+       */
+      heldAt: Point | null;
       /**
        * Let go of the dialog's fold, once the dialog has closed and Apply has
        * folded, and with it the press: until then a second press is refused.
@@ -1002,7 +1026,88 @@ export interface OristudioCpFoldWithChosenOrder {
   press: FoldPress;
   /** The new figure as the press found it. */
   figure: OristudioCpPressedFigure;
+  /**
+   * The spot `source` was held still by (the opening's `heldAt`), which the
+   * new figure records; left out, the middle of the paper.
+   */
+  heldAt?: Point | null;
+  /**
+   * The dialog's pin moved (`implementation-plans/hold-still-face.md`, build
+   * decision 8): the figure folds from the face picked instead, with the
+   * order on screen, and its sheet takes the spot, in the same entry.
+   */
+  held?: OristudioCpHeldLanding;
 }
+
+/**
+ * An Apply after the Layer order dialog's pin moved, as a host lands it
+ * (`implementation-plans/hold-still-face.md`, build decision 8): the dialog's
+ * held answer with its turn. The fold is held again by the face under `spot`,
+ * through the kernel (`holdOristudioCpFoldSourceAt`), whose answer wins over
+ * `startingFaceId` and `sideChanged` should they ever disagree; the order on
+ * screen is kept (D6); the pose starts over (D5): Front, at `turnDeg`.
+ */
+export interface OristudioCpHeldLanding {
+  /** The new spot, crease-pattern coordinates: a point inside the face picked. */
+  spot: Point;
+  /** The face under it, from 1, on the applied source's faces. */
+  startingFaceId: number;
+  /** It lies across the paper from the applied source's starting face. */
+  sideChanged: boolean;
+  /**
+   * The order on screen, as `LayerOrderApplied.relations`: upper nearer a
+   * viewer of the applied source's starting face's front.
+   */
+  relations: Uint32Array;
+  /**
+   * The dialog's turn in the re-held fold's terms (clockwise on screen, from
+   * its front), as `turnFoldedFigureTo` takes it; left out, Rotation 0.
+   */
+  turnDeg?: number;
+}
+
+/**
+ * Edit's armed Hold still pick (`oristudioCpHeldFacePick`): the flat figure it
+ * holds a face of, and the kernel handle that figure had when it was armed,
+ * since a figure folded again since (a Refold, an undo) is not the one it was
+ * armed on.
+ */
+export interface OristudioCpHeldFacePick {
+  figureId: string;
+  handle: number | null;
+}
+
+/**
+ * How a change to a sheet's held face ended
+ * (`holdOristudioCpSheetFace`, `releaseOristudioCpSheetFace`):
+ *
+ * - `held`: the sheet's spot changed, and the figure picked on was held by
+ *   the new face (`sideChanged`: across the paper from its old one); `left`
+ *   counts the sheet's other figures that could not be held again now (3D,
+ *   out of date, or refused), which take the spot at their next fold;
+ * - `unchanged`: the sheet already held that face (a reset with no spot, or
+ *   a pick of the face the figure holds, at Rotation 0 and Front already),
+ *   and nothing was written;
+ * - `refused`: nothing changed, and why — no such figure, a 3D one, one not
+ *   ready, one a newer build's layer order holds, lines on no one sheet, a
+ *   spot not on its paper, a fold the kernel could not draw, or an order
+ *   the figure shows with no record of it, which the layer order engine
+ *   could not make (`order-not-kept`: it showed another order, or the record
+ *   is past what a figure saves; `layer-order-lost`: it was not there,
+ *   `offline` when the browser failed to load it);
+ * - `stopped`: the user stopped the fold, or the figure moved on meanwhile,
+ *   or an undo (or another document) put back what it changed while the
+ *   sheet's other figures were held again, which then stay as they are.
+ */
+export type OristudioCpHoldOutcome =
+  | { status: 'held'; sideChanged: boolean; left: number }
+  | { status: 'unchanged' }
+  | {
+      status: 'refused';
+      reason: 'no-figure' | 'not-flat' | 'not-ready' | 'blocked' | 'no-sheet' | 'off-paper' | 'not-drawn' | 'order-not-kept';
+    }
+  | { status: 'refused'; reason: 'layer-order-lost'; offline: boolean }
+  | { status: 'stopped' };
 
 export interface CreasePatternSliceState {
   creaseColorMode: CreaseColorMode;
@@ -1017,6 +1122,24 @@ export interface CreasePatternSliceState {
   oristudioCpActiveDiagnosticId: string | null;
   oristudioCpRevision: number;
   oristudioCpFoldedFigures: OristudioCpFoldedFigureEntry[];
+  /**
+   * The face each sheet's folds hold still, where one was picked
+   * (`implementation-plans/hold-still-face.md`, D7): a spot per sheet, keyed
+   * to it as a Diagram link is (`cp-workspace/held/heldSpots.ts`); a sheet
+   * with none holds the middle of its paper. Document state: saved in the
+   * crease pattern's extensions bag (`heldFacesFile.ts`), in every CP history
+   * entry, and replaced with the document.
+   */
+  oristudioCpHeldSpots: readonly HeldSpotEntry[];
+  /**
+   * Edit's Hold still pick, while it is armed (`cp-workspace/held/heldFacePick.ts`,
+   * D3): a click on the crease pattern holds the face under it still for this
+   * flat figure, as one undo entry, and turns the pick off. Null while no pick
+   * is armed. Not document state: in no history entry and never saved; it ends
+   * when its figure is deselected, deleted, folded again or replaced
+   * (`installHeldFacePickLifetime`), and with the document.
+   */
+  oristudioCpHeldFacePick: OristudioCpHeldFacePick | null;
   /**
    * The layer-ordering searches currently running, keyed by the run id a Stop
    * names (see `lib/foldCancellation.ts`).
@@ -1244,6 +1367,14 @@ export interface CreasePatternSliceActions {
   clearOristudioCpSurfaceRequest: (id: number) => void;
   setOristudioCpActiveDiagnostic: (id: string | null) => void;
   foldOristudioCpDocument: (options?: {
+    /**
+     * The face to hold still, from 1, for a caller that knows it. Left out —
+     * every fold Edit makes — the fold holds the face under its sheet's
+     * picked spot, or under the middle of the paper it folds
+     * (`implementation-plans/hold-still-face.md`, build decisions 4–6), and
+     * the figure records how (`heldAt`). Ignored with `withOrder`, which
+     * folds its source's own.
+     */
     startingFaceId?: number;
     order?: OristudioCpEstimationOrder;
     model?: OristudioCpFoldedFigureModel;
@@ -1412,7 +1543,19 @@ export interface CreasePatternSliceActions {
     id: string,
     applied: LayerOrderApplied,
     press: FoldPress,
-    options?: { refold?: OristudioCpFigureLayerOrderRefold }
+    options?: {
+      refold?: OristudioCpFigureLayerOrderRefold;
+      /**
+       * The dialog's pin moved (build decision 8 of
+       * `implementation-plans/hold-still-face.md`): the figure is held by the
+       * face picked, with the order on screen, its pose started over (Front,
+       * at `held.turnDeg`, its box's centre where it was), and its sheet takes
+       * the spot, its other figures held again where their pictures are. All
+       * in the caller's one entry. An Apply with a moved pin always writes,
+       * whatever its record.
+       */
+      held?: OristudioCpHeldLanding;
+    }
   ) => Promise<boolean>;
   /**
    * Another solution, or back one, on a constrained flat figure (row H6, D9):
@@ -1437,6 +1580,59 @@ export interface CreasePatternSliceActions {
    * (`dismissFoldedFigureDetachedLayerOrder`).
    */
   dismissOristudioCpFigureDetachedLayerOrder: (id: string) => boolean;
+  /**
+   * Replace the sheets' held spots. A document edit with no history push of
+   * its own: the undo entry is the caller's bracket, whose snapshot holds the
+   * spots (`foldedFigureGesture.ts`).
+   */
+  setOristudioCpHeldSpots: (next: readonly HeldSpotEntry[]) => void;
+  /**
+   * Arm Edit's Hold still pick for flat figure `figureId`, in place of any
+   * other (`oristudioCpHeldFacePick`). Records nothing: the pick it waits for
+   * is the entry.
+   */
+  armOristudioCpHeldFacePick: (figureId: string) => void;
+  /** Turn Edit's Hold still pick off; nothing when none is armed. */
+  disarmOristudioCpHeldFacePick: () => void;
+  /**
+   * Hold flat figure `figureId`'s sheet still by the face under `spot`
+   * (crease-pattern coordinates: a click, or a point inside a face), as
+   * `implementation-plans/hold-still-face.md` build decision 7 has it:
+   *
+   * - the sheet's spot becomes the inside of that face (`ringInterior` of
+   *   its ring, decision 3), never the click, so it never sits on a crease;
+   * - the figure is held by that face and starts its pose over (D5: Rotation
+   *   0, Front, its box's centre where it was);
+   * - every other figure of the sheet that can be is held again too, its
+   *   placement re-based so its picture does not move; a figure saved before
+   *   held faces joins the spot; 3D and out-of-date figures take it at their
+   *   next fold;
+   * - every one of those folds keeps the order it shows (D6): it folds again
+   *   seeded with it, through `holdOristudioCpFoldSourceAt`, its pairs swapped
+   *   when the new face lies across the paper. A saved record stays; a
+   *   figure with none whose fold has more than one order gets one of no
+   *   constraints, of the order shown, when the layer order engine can make
+   *   it.
+   *
+   * Nothing is written unless the figure picked on was held; the spot is set
+   * only then. No history of its own: callers bracket it as one entry
+   * (`holdFoldedFigureFaceAsEntry`), which the snapshot's spots make one
+   * undo step with every figure it held. Sends `held face changed` with `via`
+   * once it lands.
+   */
+  holdOristudioCpSheetFace: (
+    figureId: string,
+    spot: Point,
+    options: { via: HeldFaceVia }
+  ) => Promise<OristudioCpHoldOutcome>;
+  /**
+   * Put flat figure `figureId`'s sheet back to holding the middle of its
+   * paper: its spot goes, and its figures are held by the middle, as
+   * {@link holdOristudioCpSheetFace} holds them. `unchanged` when the sheet
+   * held no spot. One entry under the caller's bracket
+   * (`releaseFoldedFigureFaceAsEntry`).
+   */
+  releaseOristudioCpSheetFace: (figureId: string, options: { via: 'edit_reset' }) => Promise<OristudioCpHoldOutcome>;
   deleteOristudioCpFoldedFigure: (id: string) => Promise<void>;
   setOristudioCpActiveFoldedFigure: (id: string | null) => void;
   /**
@@ -1535,10 +1731,16 @@ export interface CreasePatternSliceActions {
    * safe to call repeatedly, since redundant reconciles are skipped.
    */
   reconcileFoldedFigureModels: (ids: readonly string[]) => void;
+  /**
+   * `previousHeldSpots`, the sheets' held spots before the action, when it
+   * may have changed them (a pick, a fold that re-keyed one); left out, the
+   * live list, as an action that never touches them leaves it.
+   */
   recordFoldedFigureHistory: (
     previous: OristudioCpFoldedFigureEntry[],
     label: string,
-    previousActiveId?: string | null
+    previousActiveId?: string | null,
+    previousHeldSpots?: readonly HeldSpotEntry[]
   ) => void;
   /**
    * Record a simulation-window change into the CP undo history. `previous` is the

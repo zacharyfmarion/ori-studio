@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRenderLoopGuard } from '../../hooks/useRenderLoopGuard';
 import type { Point } from '../../lib/geometry';
 import { trackFoldRefused, trackFoldStepAdded } from '../../analytics';
 import { trackFoldRepeatRebuilt } from '../../analytics/trackFold';
@@ -262,10 +263,11 @@ export function useFoldRepeatTool(
   const [stopped, setStopped] = useState(false);
   /** The repeat last handed to the session to preview. */
   const [previewed, setPreviewed] = useState<FoldRepeatOp | null>(null);
+  const guard = useRenderLoopGuard('useFoldRepeatTool');
   const [preparedFor, setPreparedFor] = useState(context);
   if (preparedFor !== context) {
     // Another range, axis or step on screen: nothing prepared for it yet.
-    setPreparedFor(context);
+    setPreparedFor(guard(context));
     setResult(null);
     setBusy(false);
     setError(null);

@@ -2,6 +2,7 @@ import { useFoldPickPreparation, type FoldPickPreparation } from './useFoldPickP
 import { isSequenceTool } from '../tools/foldToolCatalog';
 import { useFoldTools } from '../tools/foldToolState';
 import { useEffect, useMemo, useState } from 'react';
+import { useRenderLoopGuard } from '../../hooks/useRenderLoopGuard';
 import { reportError } from '../../monitoring';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { foldStepTree, pathTo, visibleMarks } from '../document/foldStepTree';
@@ -143,8 +144,9 @@ const loading = (cursor: FoldSessionNode) => cursor.status !== 'broken' && curso
  * showed it, and replaced only by a newer picture.
  */
 function usePicture(fresh: FoldPicture | null, keep: boolean): FoldPicture | null {
+  const guard = useRenderLoopGuard('useFoldStateView picture');
   const [shown, setShown] = useState<FoldPicture | null>(fresh);
-  if (fresh && (fresh.scene !== shown?.scene || fresh.summary !== shown.summary)) setShown(fresh);
+  if (fresh && (fresh.scene !== shown?.scene || fresh.summary !== shown.summary)) setShown(guard(fresh));
   return fresh ?? (keep ? shown : null);
 }
 
@@ -168,9 +170,10 @@ export function useFoldStateView(): FoldStateView {
   // does not turn to the step on screen and back (3D, then flat again) between two flat targets. Only from one
   // preview to the next: once the tool lets go, or a preview is refused, nothing is kept.
   const nextReturn = showsLanding && pending.status === 'working' && pending.request.op.kind === tool ? pending : null;
+  const guardReturn = useRenderLoopGuard('useFoldStateView landed return');
   const [lastReturn, setLastReturn] = useState(landedReturn);
-  if (landedReturn && landedReturn !== lastReturn) setLastReturn(landedReturn);
-  else if (!landedReturn && !nextReturn && lastReturn) setLastReturn(null);
+  if (landedReturn && landedReturn !== lastReturn) setLastReturn(guardReturn(landedReturn));
+  else if (!landedReturn && !nextReturn && lastReturn) setLastReturn(guardReturn(null));
   const returned = landedReturn ?? (nextReturn && lastReturn && sameFoldState(lastReturn.parent, nextReturn.parent) ? lastReturn : null);
   const marks = useMemo(() => foldMarksAt(sequence, cursorId), [sequence, cursorId]);
   const candidatePoints = useMemo(() => foldMarkPoints(marks), [marks]);
@@ -257,7 +260,8 @@ export function useFoldStateView(): FoldStateView {
 
 /** A value kept while `keep` holds and a fresh one is on its way: the last 3D scene, while the next 3D state loads. */
 function useKept<T>(fresh: T | null, keep: boolean): T | null {
+  const guard = useRenderLoopGuard('useFoldStateView placed scene');
   const [kept, setKept] = useState<T | null>(fresh);
-  if (fresh !== null && fresh !== kept) setKept(fresh);
+  if (fresh !== null && fresh !== kept) setKept(guard(fresh));
   return fresh ?? (keep ? kept : null);
 }
