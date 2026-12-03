@@ -848,6 +848,10 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
     takes nothing.
   - The question for the owner: should the last settled map stay in use, both
     drawn and hit-tested, until the new picture is painted? Not built.
+  - A model that is flat throughout behaves as before. Without an index it
+    draws no axes and holds no hover (`repeatCanvas.ts:231-233`). Whether
+    flat models should also keep their axes is a separate question for the
+    owner (Wave 3 review).
 - **The "Preparing pose…" veil under a resting pointer.** **Open: the owner's
   call.**
   - When a hover's preview has to be prepared, the pane's shared veil goes up
