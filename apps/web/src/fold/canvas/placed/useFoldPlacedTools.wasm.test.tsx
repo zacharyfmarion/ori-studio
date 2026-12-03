@@ -19,7 +19,7 @@ import {
 } from '../foldPicking';
 import type { FoldCanvasInks } from '../useFoldCanvasInks';
 import type { FoldStateView } from '../useFoldStateView';
-import { foldPlacedHitTest, foldPlacedOpenPlanes } from './foldPlacedPicking';
+import { foldPlacedHitTest, foldPlacedOpenPlanes, foldPlacedPickStamp } from './foldPlacedPicking';
 import {
   PRECREASE_ACROSS,
   RADII,
@@ -418,6 +418,18 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     const open = foldPlacedOpenPlanes(map, [hingeEnd])!;
     expect(new Set(open.map(({ plane }) => plane))).toEqual(new Set([standing, table]));
     expect(open[1]!.papers?.[0]?.sheet).toEqual([0.5, 1]);
+    // Picked there on the table, the standing half's paper at that place is the hinge's end and, folded onto
+    // it, the quarter's corner (1, 1): neither is offered, as each would be the first pick again.
+    const onTable: FoldPick = { ...hingeEnd, placed: foldPlacedPickStamp(map, 'crease-pattern', { x: 0.5, y: 1 }, hingeEnd, table)! };
+    const standingPlaces = foldPlacedOpenPlanes(map, [onTable])!.find(({ plane }) => plane === standing)!.places![0]!;
+    expect(standingPlaces.some(([x, y]) => Math.hypot(x - 1, y - 1) < 1e-9)).toBe(true);
+    const fromTable = axiom([onTable]);
+    render({ session, view: viewOf(r), toolState: fromTable });
+    const foldEnd = { x: 0.75, y: 1 };
+    const along = await until(() => (hitOn('crease-pattern', foldEnd, fromTable)?.pick ? hitOn('crease-pattern', foldEnd, fromTable) : null), 'the standing half offered');
+    expect(along.pick).toMatchObject({ sheet: [0.75, 1], placed: { plane: standing } });
+    expect(along.retaken?.[0]).toMatchObject({ sheet: [0.5, 1], placed: { plane: standing } });
+    expect(hitOn('crease-pattern', { x: 1, y: 1 }, fromTable)?.pick ?? null).toBeNull();
     // A line, or a free line's end, is in its own plane: nothing opens.
     expect(foldPlacedOpenPlanes(map, [{ kind: 'free', pane: 'folded', scene: { x: 0, y: 0 }, sheet: [1, 0], placed: first.placed! }])).toBeNull();
   });

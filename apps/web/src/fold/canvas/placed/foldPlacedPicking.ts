@@ -309,6 +309,13 @@ export interface FoldPlacedOpenPlane {
    * pick's plane, where the picks stay as they are.
    */
   papers: readonly FoldPaperAt[] | null;
+  /**
+   * Each pick's place on this plane, in pick order: every sheet point the
+   * plane's paper has there — more than one where its layers are folded onto
+   * one another. A target at one is that pick again. Null on the first
+   * pick's plane, whose targets are offered as they are.
+   */
+  places: readonly (readonly SheetPoint[])[] | null;
 }
 
 /**
@@ -333,28 +340,30 @@ function stampedOn(map: FoldPlacedMap, placed: FoldPickPlaced, plane: number, pa
 export function foldPlacedOpenPlanes(map: FoldPlacedMap, picks: readonly FoldPick[]): FoldPlacedOpenPlane[] | null {
   const first = picks[0]?.placed;
   if (!first) return null;
-  const touching: Map<number, FoldPaperAt>[] = [];
+  // Each pick's paper, by plane: every face of the plane at the pick's place, with its own sheet point there.
+  const touching: { sheet: SheetPoint; planes: Map<number, FoldPaperAt[]> }[] = [];
   for (const pick of picks) {
     if (pick.kind !== 'point' || pick.placed?.plane !== first.plane) return null;
     const face = map.facesAt(pick.sheet).find((each) => map.planeOf(each) === first.plane);
     if (face === undefined) return null;
-    const planes = new Map<number, FoldPaperAt>();
+    const planes = new Map<number, FoldPaperAt[]>();
     for (const paper of map.touching(face, pick.sheet)) {
       const plane = map.planeOf(paper.face);
-      const was = planes.get(plane);
-      // On each plane, the pick's own sheet point where that plane's paper is joined there, else the first face's.
-      if (!was || (!sameSheet(was.sheet, pick.sheet) && sameSheet(paper.sheet, pick.sheet))) planes.set(plane, paper);
+      planes.set(plane, [...(planes.get(plane) ?? []), paper]);
     }
-    touching.push(planes);
+    touching.push({ sheet: pick.sheet, planes });
   }
-  const others = [...(touching[0]?.keys() ?? [])]
-    .filter((plane) => plane !== first.plane && touching.every((planes) => planes.has(plane)))
+  const others = [...(touching[0]?.planes.keys() ?? [])]
+    .filter((plane) => plane !== first.plane && touching.every(({ planes }) => planes.has(plane)))
     .sort((a, b) => a - b);
   return [
-    { plane: first.plane, from: first, papers: null },
+    { plane: first.plane, from: first, papers: null, places: null },
     ...others.map((plane) => {
-      const papers = touching.map((planes) => planes.get(plane)!);
-      return { plane, from: stampedOn(map, first, plane, papers[0]!), papers };
+      const here = touching.map(({ sheet, planes }) => ({ sheet, papers: planes.get(plane)! }));
+      // On each plane, the pick's own sheet point where that plane's paper is joined there, else the first face's.
+      const papers = here.map(({ sheet, papers: at }) => at.find((paper) => sameSheet(paper.sheet, sheet)) ?? at[0]!);
+      const places = here.map(({ papers: at }) => at.map((paper) => paper.sheet));
+      return { plane, from: stampedOn(map, first, plane, papers[0]!), papers, places };
     }),
   ];
 }
@@ -399,7 +408,8 @@ function targetDistance(index: FoldPickIndex, pane: FoldPaneId, at: Point, pick:
  * `resolve` finds in each plane's index, the target drawn nearest the
  * pointer taken — the first pick's plane's on a tie, and its hit when no
  * plane has a target there. A point of another plane at an earlier pick's
- * place would be that pick again: it is not offered.
+ * place — under any of the sheet points its paper has there — would be that
+ * pick again: it is not offered.
  */
 function openPlanesHit(
   picking: FoldPlacedPicking,
@@ -418,7 +428,7 @@ function openPlanesHit(
     if (each.papers === null) own = { hit, index, open: each };
     const pick = hit.pick;
     if (!pick || (pick.kind === 'segment' && picking.refuses?.(each.plane, pick) === true)) continue;
-    if (pick.kind === 'point' && each.papers?.some((paper) => sameSheet(paper.sheet, pick.sheet))) continue;
+    if (pick.kind === 'point' && each.places?.some((sheets) => sheets.some((sheet) => sameSheet(sheet, pick.sheet)))) continue;
     const distance = targetDistance(index, pane, at, pick);
     if (!best || distance < best.distance - SAME_DISTANCE) best = { hit, index, open: each, distance };
   }

@@ -642,9 +642,15 @@ paper its line is picked on. Raised or flat makes no difference to the tool.
     onto another plane's edge — and only paper off those planes dims. The
     nearest target wins, the first pick's plane on a tie. A pick on another
     plane decides the fold's plane: the points before it are taken again on
-    that plane's paper at the same places, so the line is one the engine can
-    fold there (`placed/foldPlacedPicking.ts`, `foldPlacedOpenPlanes`). Once a
-    line is picked, and in Free line mode, the plane is fixed as before.
+    that plane's paper at the same places, so every input of the line is a
+    point of that plane, as the engine takes it (`placed/foldPlacedPicking.ts`,
+    `foldPlacedOpenPlanes`). A point of another plane at a pick's own place —
+    under any sheet point its paper has there, where layers are folded onto
+    one another — would be that pick again, and is not offered. Once a line is
+    picked, and in Free line mode, the plane is fixed as before. Axioms' points
+    are still not judged by the line they make: a point whose line the engine
+    then refuses (held paper, most often) is offered, on any plane, as on the
+    first pick's plane before.
   - Lines the engine would refuse are not offered as snap lines. A line
     across a standing flap that is joined along its whole edge never lights:
     both of its halves are still joined to the base. A line picked anyway
