@@ -12,8 +12,16 @@ import {
 const exact = (degrees: number, direction: 'cw' | 'ccw' = 'cw'): TurnRotation => ({ amount: 'degrees', degrees, direction });
 
 describe('the Rotate tool', () => {
-  it('starts a quarter turn clockwise, and adds its rotation as a rotate step', () => {
-    expect(FOLD_ROTATION_DEFAULT).toEqual({ amount: 'quarter', direction: 'cw' });
+  it('starts with a clockwise eighth-turn step', () => {
+    const tools = createFoldTools();
+    tools.selectTool('rotate');
+    expect(rotateStepOp(tools.store.getState().rotation)).toEqual({
+      kind: 'rotate',
+      rotate: { amount: 'eighth', direction: 'cw' },
+    });
+  });
+
+  it('adds an exact angle as a rotate step', () => {
     expect(rotateStepOp(exact(30))).toEqual({ kind: 'rotate', rotate: exact(30) });
   });
 
