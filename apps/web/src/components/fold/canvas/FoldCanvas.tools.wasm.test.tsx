@@ -337,6 +337,15 @@ const RECIPES: Record<FoldToolId, Recipe> = {
   },
 };
 
+/**
+ * A tool again, on a state its recipe above does not reach: a case for each
+ * crash report whose state no recipe covered, named for what was on screen.
+ */
+const MORE: Record<string, Recipe> = {
+  // 0.12.1 (#736): Pleat taken up on the flat sheet, as it opens, snapping on.
+  'pleat on the flat sheet': { take: (tools) => tools.selectTool('pleat'), clicks: [paper(0.3, 0.4), paper(0.7, 0.4), paper(0.3, 0.6), paper(0.7, 0.6)] },
+};
+
 // ---------------------------------------------------------------------------
 // The canvas
 
@@ -468,7 +477,7 @@ describe.skipIf(!available)('every Fold tool on the canvas, over the real engine
     harness.previews.length = 0;
   });
 
-  it.each(Object.entries(RECIPES) as [FoldToolId, Recipe][])('%s: answered, and a render that changes nothing changes nothing', async (tool, recipe) => {
+  it.each([...Object.entries(RECIPES), ...Object.entries(MORE)])('%s: answered, and a render that changes nothing changes nothing', async (tool, recipe) => {
     session.retain();
     const held = await open(recipe.from);
     mount();
