@@ -32,4 +32,21 @@ describe('where along a line the eye sees it', () => {
     // Covered between two samples (0.5 and 0.625): no sample sees the change.
     expect(foldSeenRuns((t) => t < 0.52 || t > 0.6, 0, 1)).toEqual([[0, 1]]);
   });
+
+  it('meets a cover however narrow when told where what covers the line can change, its edges there exactly', () => {
+    const covered = (t: number) => t < 0.52 || t > 0.53;
+    expect(foldSeenRuns(covered, 0, 1, [0.53, 0.52])).toEqual([
+      [0, 0.52],
+      [0.53, 1],
+    ]);
+    // Places off the stretch, or one place named twice, change nothing; none named, sampled evenly as ever.
+    expect(foldSeenRuns(covered, 0, 1, [-1, 0.52, 0.52, 0.53, 2])).toEqual([
+      [0, 0.52],
+      [0.53, 1],
+    ]);
+    expect(foldSeenRuns(covered, 0, 1, [])).toEqual([[0, 1]]);
+    // A change at no place named is narrowed down as ever.
+    const [run] = foldSeenRuns((t) => t > 0.41, 0, 1, [0.7]);
+    expect(Math.abs(run![0] - 0.41)).toBeLessThan(within);
+  });
 });

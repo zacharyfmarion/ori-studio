@@ -81,6 +81,30 @@ describe('Repeat’s axes on a 3D state’s paper', () => {
     expect(repeatAxisLinesPlaced(stubMap(), { n: [0, 1], d: 3 })).toEqual([]);
   });
 
+  it('P1, a narrow flap in front: leaves out what it covers, though it is narrower than a sample’s gap, in perspective too', () => {
+    /** The axis x = ½, across face 0 alone; face 1 drawn in front of it as a band, `band` high on the pane. */
+    const AXIS: FoldModelLine = { n: [1, 0], d: 0.5 };
+    const strokesUnder = (band: readonly [number, number], face0: (at: SheetPoint) => Point) => {
+      const draw = (face: number, [x, y]: SheetPoint): Point =>
+        face === 1 ? { x: 2 * (x - 1), y: band[0] + (band[1] - band[0]) * y } : face0([x, y]);
+      const seen = (face: number, at: SheetPoint) => {
+        const { y } = face0(at);
+        return face === 1 || !(y > band[0] && y < band[1]);
+      };
+      return repeatAxisLinesPlaced(stubMap({ seen, draw }), AXIS).map((stroke) => stroke.map((end) => end.y).sort((a, b) => a - b));
+    };
+    const expectSpans = (spans: number[][], ys: readonly [number, number, number, number]) => {
+      expect(spans).toHaveLength(2);
+      const [low, high] = [...spans].sort((a, b) => a[0]! - b[0]!);
+      // Its edges where the band's are drawn.
+      [...low!, ...high!].forEach((y, k) => expect(y).toBeCloseTo(ys[k]!, 9));
+    };
+    // Face 0 as the sheet: covered from 0.40 to 0.43 on the sheet, between two even samples (0.375 and 0.5).
+    expectSpans(strokesUnder([0.4, 0.43], ([x, y]) => ({ x, y })), [0, 0.4, 0.43, 1]);
+    // In perspective, farther up the sheet drawn smaller: the band covers the sheet from 0.214 to 0.235, between 0.125 and 0.25.
+    expectSpans(strokesUnder([0.3, 0.32], ([x, y]) => ({ x: x / (0.5 + y), y: y / (0.5 + y) })), [0, 0.3, 0.32, 2 / 3]);
+  });
+
   it('leaves out what nearer paper covers of a face, to within a sixteenth of a sample’s gap', () => {
     // Face 0 covered left of x = 0.3, along a stroke of length 1: 8 samples, each change halved 4 times.
     const [stroke, ...more] = repeatAxisLinesPlaced(stubMap({ faces: 1, seen: (_, [x]) => x > 0.3 }), ACROSS);
