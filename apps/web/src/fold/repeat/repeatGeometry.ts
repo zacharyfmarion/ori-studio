@@ -6,11 +6,15 @@
  * maps, to the bit. The plane helpers the Diagram and Pleat take from here
  * read a flat scene in place, as they always have.
  *
- * Four readings hold only on flat paper. Each refuses paper off the table as
- * `repeat_placed` until Repeat reads 3D (`implementation-plans/fold-3d-repeat.md`,
- * Wave 2): a frame as a plane isometry (`correspondingFrame`), a mirror's
- * side (`mirrorSide`), the layer order as the viewer sees it (`seenOrder`),
- * and the held gauge's turn-overs (`repeatVerification.ts`).
+ * Flat and 3D states are read alike, but for two readings
+ * (`implementation-plans/fold-3d-repeat.md`, §2):
+ *
+ * - **A mirror's side** (`mirrorSide`): on the table, the same side or
+ *   behind, as ever; off it, where the mirror takes the table's up — kept,
+ *   turned over, or tilted (R5), which repeats as the same side does.
+ * - **The layer order** (`orderKept`): a flat scene's as the viewer sees
+ *   it, each pair kept or reversed as the side says; the engine's as sides,
+ *   which any mirror keeps with no sign at all (R4).
  */
 import type { Point } from '../../lib/geometry';
 import {
@@ -28,11 +32,15 @@ import {
 import type { FoldModelLine, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldAnalysis, FoldIsometry, FoldRefusalBody, FoldScene } from '../engine/foldEngineWire';
 import {
+  compose,
   composePose,
+  dot,
+  frontOf,
   IDENTITY_POSE,
   invertPose,
   liftSheetMap,
   placedApart,
+  poseAlongSight,
   poseOnTable,
   turnsTableOver,
   type RepeatPose,
@@ -134,8 +142,12 @@ export function frameBetween(source: RepeatState, target: RepeatState, map: Fold
 }
 /**
  * `frameBetween` as the plane isometry it is on flat paper, where an op's
- * directions and its lines' roots are read. A frame that tilts the table has
- * none: a 3D state's, which Repeat does not mirror onto (`repeat_placed`).
+ * directions and its lines' roots are read, as seen down the line of sight:
+ * exactly, for a frame that keeps the table, as every frame between flat
+ * states does; to within {@link REPEAT_TOL}, for one between 3D states
+ * that keeps the line of sight. A frame that tilts it has none, and an op
+ * read through the view — a turn over, a rotation — has no mirror there
+ * (`repeat_view_axis`, `implementation-plans/fold-3d-repeat.md`, R13).
  */
 export function correspondingFrame(
   source: RepeatStateOrScene,
@@ -143,9 +155,42 @@ export function correspondingFrame(
   map: FoldIsometry,
   at: SheetPoint,
 ): FoldIsometry {
-  const frame = poseOnTable(frameBetween(repeatStateOf(source), repeatStateOf(target), map, at));
-  if (!frame) throw new RepeatFailure('repeat_placed');
-  return frame;
+  return planeOfFrame(frameBetween(repeatStateOf(source), repeatStateOf(target), map, at));
+}
+
+/** A frame's plane isometry, down the line of sight (`correspondingFrame`). */
+export function planeOfFrame(frame: RepeatPose): FoldIsometry {
+  const plane = poseOnTable(frame) ?? poseAlongSight(frame, REPEAT_TOL);
+  if (!plane) throw new RepeatFailure('repeat_view_axis');
+  return plane;
+}
+
+/**
+ * The map from the source's plane at sheet point `at` to the target's plane
+ * at its mirror, each in its own 2D frame (`RepeatFace.inPlane`): what a
+ * line an op stores in its plane — an axiom's root, read on a 3D parent in
+ * the plane of the op's reference face — or a direction there maps through.
+ * It is `inPlane(f′) ∘ s ∘ inPlane(f)⁻¹`, read through the source face `f`
+ * holding `at` and the target face `f′` that holds the mirror of its paper
+ * there: two flat states' model maps, or two planes' frames, needing no
+ * frame of space at all.
+ *
+ * Where the op names its reference face by a point of its own (`on`), its
+ * mirror names `f′` by the target's point, `atTarget`: the spot the mirrored
+ * op will name, which the mirror of `at` need not be when that lies on a
+ * crease of the target (`mirroredWitness`).
+ */
+export function planeFrameBetween(
+  source: RepeatState,
+  target: RepeatState,
+  map: FoldIsometry,
+  at: SheetPoint,
+  atTarget?: SheetPoint,
+): FoldIsometry {
+  const face = faceHolding(source, at);
+  const mirrored =
+    atTarget === undefined ? mirroredFaceAt(source, face, target, map, mappedPoint(map, at)) : faceHolding(target, atTarget);
+  return compose(target.faces[mirrored]!.inPlane, compose(map, invertIsometry(source.faces[face]!.inPlane)));
 }
 /** Less shared area than this is a touch along a boundary, not shared paper. */
 const SHARED_AREA = 1e-12;
@@ -187,8 +232,14 @@ export interface RepeatMaterial {
  * The flaps a plain fold moves, from the analysis of its source step on
  * `before`: the ones its seed named and the ones its closure added, each by
  * its witness and its faces' parts on the side that moves.
+ *
+ * On a 3D parent the analysis answers in the plane of the op's reference
+ * face, `plane` (`FoldAnalysed.spatial`): its line is that plane's, so only
+ * the flap's faces lying there are cut by it. A face off that plane is
+ * carried whole and needs no witness: the engine carries it, and Repeat's
+ * test of the step checks where it lands.
  */
-export function flapMaterial(before: RepeatState, analysis: FoldAnalysis): RepeatMaterial[] {
+export function flapMaterial(before: RepeatState, analysis: FoldAnalysis, plane?: number): RepeatMaterial[] {
   const position = new Map(before.faces.map((face, index) => [face.id, index]));
   const keep = analysis.side === 'positive' ? 1 : -1;
   return [...new Set([...analysis.picked, ...analysis.added])].map((f) => {
@@ -196,6 +247,7 @@ export function flapMaterial(before: RepeatState, analysis: FoldAnalysis): Repea
     const pieces = flap.faces.flatMap((id) => {
       const face = position.get(id);
       if (face === undefined) return [];
+      if (plane !== undefined && before.faces[face]!.plane !== plane) return [];
       const { ring, inPlane } = before.faces[face]!;
       // The fold line on this face's paper: the line, in the frame of the
       // face's plane, taken back through the face's place in that plane.
@@ -263,6 +315,14 @@ export const sameIsometry = (a: FoldIsometry, b: FoldIsometry): boolean => sameI
 export const samePose = (a: RepeatPose, b: RepeatPose): boolean => samePlaces(a, b, UNIT);
 
 /**
+ * Where a mirror takes the table: R5's sides (`implementation-plans/fold-3d-repeat.md`).
+ * `same` and `behind` are flat paper's; `tilted`, a mirror across a plane
+ * that is neither upright nor the table's, repeats as the same side does,
+ * stored and worded so.
+ */
+export type RepeatMirrorSide = RepeatSide | 'tilted';
+
+/**
  * The side a state's own frame for a sheet reflection repeats on
  * (`frameBetween` the state and itself), or null when it is no mirror of
  * the reflection: it must undo itself (`m∘m` the identity). A frame that
@@ -275,36 +335,96 @@ export const samePose = (a: RepeatPose, b: RepeatPose): boolean => samePlaces(a,
  * plane — would turn every crease's letter on the paper; it is no repeat,
  * and the layer check refuses it.)
  *
- * Only a frame that keeps the table is read so. A mirror across a slanted
- * plane, between a half on the table and a half raised about the axis, is
- * neither: read by its tilt alone, a half raised 120° would be behind, and
- * one raised 90° same or behind by the sign of its rounding. It is a third
- * side, tilted (`implementation-plans/fold-3d-repeat.md`, R5), which Repeat
- * does not read yet, so it is refused as `repeat_placed`, as
- * `correspondingFrame` refuses such a frame.
+ * A frame between flat states keeps the table exactly and is read so, as
+ * it always was. A 3D state's is read by where it takes the table's up, all
+ * of it, never by its tilt alone, `r22`: a mirror across a slanted plane,
+ * between a half on the table and a half raised about the axis, takes +z
+ * aside, and read by its tilt alone a half raised 120° would be behind, one
+ * raised 90° same or behind by the sign of its rounding. It is tilted.
  */
-function mirrorSide(m: RepeatPose): RepeatSide | null {
+export function mirrorSide(m: RepeatPose): RepeatMirrorSide | null {
   if (!samePose(composePose(m, m), IDENTITY_POSE)) return null;
-  if (!poseOnTable(m)) throw new RepeatFailure('repeat_placed');
-  return turnsTableOver(m) ? 'behind' : 'same';
+  if (poseOnTable(m)) return turnsTableOver(m) ? 'behind' : 'same';
+  if (poseAlongSight(m, REPEAT_TOL)) return m[10] < 0 ? 'behind' : 'same';
+  return 'tilted';
 }
+
 /**
- * A state's layer order as the viewer sees it, which Repeat's checks
- * compare. A 3D state's is sides (`RepeatOrder`), which these checks do not
- * compare yet: Repeat runs on flat paper only (`implementation-plans/fold-3d-folds.md`,
- * D6), so a state read with sides is refused as `repeat_placed`.
+ * Whether face `f` lies on face `g`'s front side, in a state whose order is
+ * sides (`RepeatOrder`), held once per pair as whether its lower index lies
+ * on its higher's front; undefined where the pair is not held. The other
+ * reading follows from how the two fronts look (`spatial/sides.rs`): the
+ * same way, `g` on `f`'s front iff `f` is not on `g`'s; opposite ways, iff
+ * it is.
  */
-export function seenOrder(state: RepeatState): ReadonlyMap<string, number> {
-  const order = state.order();
-  if (order.by !== 'seen') throw new RepeatFailure('repeat_placed');
-  return order.pairs;
+export function sideOf(state: RepeatState, pairs: ReadonlyMap<string, boolean>, f: number, g: number): boolean | undefined {
+  if (f < g) return pairs.get(`${f}:${g}`);
+  const held = pairs.get(`${g}:${f}`);
+  if (held === undefined) return undefined;
+  const alike = dot(frontOf(state.faces[f]!.pose), frontOf(state.faces[g]!.pose)) > 0;
+  return alike ? !held : held;
 }
+
+/**
+ * Whether the layer order of `from`, mirrored, is the order of `to`: every
+ * pair of `from`'s that `asked` keeps, its faces `a` and `b` mirrored onto
+ * the faces of `to` that `owners[a]` and `owners[b]` name, holds among each
+ * such pair as it held — where `to` holds the pair at all.
+ *
+ * - **As the viewer sees it** (a flat scene's): each pair keeps its order
+ *   times `sign` — the same side's +1, behind's −1, times what else turns
+ *   the viewer between the two.
+ * - **As sides** (the engine's): each pair keeps its side, with no sign. A
+ *   side belongs to the paper, and the mirror takes fronts to fronts.
+ *
+ * Two states read by two readers are never compared: a preparation reads a
+ * range with one (`repeatPreparation.ts`).
+ */
+export function orderKept(
+  from: RepeatState,
+  to: RepeatState,
+  owners: readonly (readonly number[])[],
+  sign: 1 | -1,
+  asked: (a: number, b: number) => boolean = () => true,
+): boolean {
+  const source = from.order(),
+    target = to.order();
+  if (source.by === 'seen' && target.by === 'seen') {
+    for (const [key, held] of source.pairs) {
+      const [a, b] = key.split(':').map(Number) as [number, number];
+      if (!asked(a, b)) continue;
+      for (const x of owners[a]!)
+        for (const y of owners[b]!) {
+          const actual = target.pairs.get(`${Math.min(x, y)}:${Math.max(x, y)}`);
+          if (actual !== undefined && actual !== sign * held * (x < y ? 1 : -1)) return false;
+        }
+    }
+    return true;
+  }
+  if (source.by === 'sides' && target.by === 'sides') {
+    for (const [key, held] of source.pairs) {
+      const [a, b] = key.split(':').map(Number) as [number, number];
+      if (!asked(a, b)) continue;
+      for (const x of owners[a]!)
+        for (const y of owners[b]!) {
+          if (x === y) continue;
+          const actual = sideOf(to, target.pairs, x, y);
+          if (actual !== undefined && actual !== held) return false;
+        }
+    }
+    return true;
+  }
+  throw new Error('Repeat compared a state read from its scene with one read from its poses');
+}
+
 /**
  * Whether the sheet reflection across `sheet` is a symmetry of the folded
  * state, and on which side it repeats: one model map takes every face's pose
  * to its mirror's — whole-region coverage, allowing extra flat subdivisions —
  * and every overlapping pair of layers keeps its order (the same side) or
- * every one reverses (behind), as that map says it must (`mirrorSide`).
+ * every one reverses (behind), as that map says it must (`mirrorSide`); on
+ * a state read with sides, keeps its side. A tilted mirror repeats as the
+ * same side does.
  */
 export function verifiedSymmetry(state: RepeatStateOrScene, sheet: FoldModelLine): RepeatSymmetry | null {
   const read = repeatStateOf(state);
@@ -317,8 +437,9 @@ export function verifiedSymmetry(state: RepeatStateOrScene, sheet: FoldModelLine
   } catch {
     return null;
   }
-  const side = mirrorSide(h);
-  if (!side) return null;
+  const mirror = mirrorSide(h);
+  if (!mirror) return null;
+  const side: RepeatSide = mirror === 'behind' ? 'behind' : 'same';
   const order = sideSign(side);
   const lifted = liftSheetMap(map);
   const owners: number[][] = [];
@@ -338,15 +459,7 @@ export function verifiedSymmetry(state: RepeatStateOrScene, sheet: FoldModelLine
     if (Math.abs(area - Math.abs(polygonArea(polygon))) > 1e-9) return null;
     owners.push(matches);
   }
-  const pairs = seenOrder(read);
-  for (const [key, sign] of pairs) {
-    const [a, b] = key.split(':').map(Number) as [number, number];
-    for (const x of owners[a]!)
-      for (const y of owners[b]!) {
-        const actual = pairs.get(`${Math.min(x, y)}:${Math.max(x, y)}`);
-        if (actual !== undefined && actual !== order * sign * (x < y ? 1 : -1)) return null;
-      }
-  }
+  if (!orderKept(read, read, owners, order)) return null;
   return { sheet, side };
 }
 /** Every reflection of a convex polygon permutes its vertices. */

@@ -346,7 +346,15 @@ export function useFoldRepeatTool(
       const before = entries[at - 1]?.session.state;
       const after = entry.session.state;
       if (!entry.id || !entry.node?.op || !after || !before || before.generation !== generation || after.generation !== generation) return null;
-      steps.push({ id: entry.id, op: entry.node.op, choices: entry.node.choices, before: before.id, after: after.id });
+      steps.push({
+        id: entry.id,
+        op: entry.node.op,
+        choices: entry.node.choices,
+        before: before.id,
+        after: after.id,
+        // A step that laid the model flat off the table moved its frame: the preparation undoes it (R11).
+        ...(entry.session.rebase ? { rebase: entry.session.rebase } : {}),
+      });
     }
     return steps;
   };

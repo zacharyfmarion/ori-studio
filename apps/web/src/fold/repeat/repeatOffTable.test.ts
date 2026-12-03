@@ -2,17 +2,23 @@ import { describe, expect, it } from 'vitest';
 import type { Point } from '../../lib/geometry';
 import type { FoldModelLine } from '../document/foldSequenceDocument';
 import type { FoldPlaneFrame } from '../engine/foldEngineSpatialWire';
-import { correspondingFrame, reflection, RepeatFailure, verifiedSymmetry } from './repeatGeometry';
-import { embedPose, IDENTITY_POSE, poseOnTable, type RepeatPose } from './repeatPose';
+import {
+  correspondingFrame,
+  frameBetween,
+  mirrorSide,
+  orderKept,
+  reflection,
+  RepeatFailure,
+  verifiedSymmetry,
+} from './repeatGeometry';
+import { embedPose, IDENTITY_POSE, paperTilt, poseOnTable, type RepeatPose } from './repeatPose';
 import type { RepeatFace, RepeatOrder, RepeatState } from './repeatState';
 import { verifyMaterial } from './repeatVerification';
 
 /*
  * Repeat's checks over states built by hand, half the sheet standing off the
- * table. Each reading that holds only on flat paper refuses such a state as
- * `repeat_placed` (`repeatGeometry.ts`), where read as flat paper it would
- * answer, and wrongly. Each is set beside the same question on flat paper,
- * answered, so the refusal is the paper's and not the hand-built state's.
+ * table (`implementation-plans/fold-3d-repeat.md`, §2): each set beside the
+ * same question on flat paper, so what differs is the paper's.
  */
 
 const strip = (from: number, to: number): Point[] => [
@@ -56,11 +62,17 @@ function raised(cos: number, sin: number): Hand {
 }
 
 const seen = (pairs: [string, number][] = []): RepeatOrder => ({ by: 'seen', pairs: new Map(pairs) });
+const sides = (pairs: [string, boolean][] = []): RepeatOrder => ({ by: 'sides', pairs: new Map(pairs) });
 
-/** A state of `faces`, in order, its first lying on the table; no layers overlap unless `order` says. */
-function state(faces: readonly Hand[], order: RepeatOrder = seen()): RepeatState {
+/**
+ * A state of `faces`, in order, its first lying on the table; no layers
+ * overlap unless `order` says. Read as its order's reader would read it: a
+ * flat scene's, as seen; the engine's poses, as sides.
+ */
+function state(faces: readonly Hand[], order: RepeatOrder = sides()): RepeatState {
   const planes = [TABLE];
   return {
+    reader: order.by === 'seen' ? 'scene' : 'poses',
     faces: faces.map(({ plane, ...face }, i) => {
       if (plane) planes.push(plane);
       return { ...face, id: i + 1, plane: plane ? planes.length - 1 : 0 };
@@ -95,31 +107,74 @@ describe('Repeat’s checks on paper off the table', () => {
     expect(correspondingFrame(BOOK, BOOK, MIRROR, [0.25, 0.5]).map((v) => v + 0)).toEqual([1, 0, 0, 0, 1, 0]);
   });
 
-  it('refuse a mirror across a slanted plane, whatever its tilt alone would say', () => {
+  it('read a mirror across a slanted plane as tilted, whatever its tilt alone would say, and repeat it as the same side', () => {
     // A half raised 90°: the mirror is across x + z = ½, its tilt 0, so read
-    // as flat it would repeat on the same side.
+    // by its tilt alone it would be the same side or behind by its rounding.
     const upright = state([flat(LEFT), raised(0, 1)]);
-    expect(refusal(() => verifiedSymmetry(upright, CENTER))).toBe('repeat_placed');
-    expect(refusal(() => correspondingFrame(upright, upright, MIRROR, [0.25, 0.5]))).toBe('repeat_placed');
+    expect(mirrorSide(frameBetween(upright, upright, MIRROR, [0.25, 0.5]))).toBe('tilted');
+    expect(verifiedSymmetry(upright, CENTER)).toEqual({ sheet: CENTER, side: 'same' });
+    // It keeps no line of sight: an op read through the view has no mirror there (R13).
+    expect(refusal(() => correspondingFrame(upright, upright, MIRROR, [0.25, 0.5]))).toBe('repeat_view_axis');
     // A half raised 120°: its tilt −½ would read as behind.
     const open = state([flat(LEFT), raised(-0.5, Math.sqrt(3) / 2)]);
-    expect(refusal(() => verifiedSymmetry(open, CENTER))).toBe('repeat_placed');
+    expect(mirrorSide(frameBetween(open, open, MIRROR, [0.25, 0.5]))).toBe('tilted');
+    expect(verifiedSymmetry(open, CENTER)).toEqual({ sheet: CENTER, side: 'same' });
+    // Two halves on a hinge along the axis are each other's mirror at any
+    // angle, across the plane between them. A quarter raised on one side
+    // only is no mirror.
+    const quarter = state([
+      flat(LEFT),
+      flat(strip(0.5, 0.75)),
+      {
+        ring: strip(0.75, 1),
+        pose: [0, 0, -1, 0.75, 0, 1, 0, 0, 1, 0, 0, -0.75],
+        plane: { origin: [0.75, 0, 0], u: [0, 0, 1], v: [0, 1, 0], up: [-1, 0, 0] },
+        inPlane: [1, 0, -0.75, 0, 1, 0],
+      },
+    ]);
+    expect(verifiedSymmetry(quarter, CENTER)).toBeNull();
   });
 
-  it('refuse a layer order kept as sides, which they do not compare yet', () => {
-    const sides = state([flat(LEFT), FOLDED_OVER], { by: 'sides', pairs: new Map([['0:1', false]]) });
-    expect(refusal(() => verifiedSymmetry(sides, CENTER))).toBe('repeat_placed');
+  it('compare a layer order kept as sides with no sign, the book’s either way', () => {
+    // Face 0 on face 1's front side or not: the mirror of the pair is the pair, read from its other face.
+    for (const held of [true, false]) {
+      const book = state([flat(LEFT), FOLDED_OVER], sides([['0:1', held]]));
+      expect(verifiedSymmetry(book, CENTER)).toEqual({ sheet: CENTER, side: 'behind' });
+    }
+    // Two readers' orders are never compared.
+    const read = state([flat(LEFT), FOLDED_OVER], sides([['0:1', true]]));
+    expect(() => orderKept(BOOK, read, [[1], [0]], 1)).toThrow(/scene with one read from its poses/);
   });
 
-  it('measure no step against held paper while a face stands off the table', () => {
+  it('read the tilt of the paper a motion turns, ±1 on the table, between for paper it stands up', () => {
+    const up: [number, number, number] = [0, 0, 1];
+    expect(paperTilt(FOLDED_OVER.pose, up)).toBe(-1);
+    expect(paperTilt(IDENTITY_POSE, up)).toBe(1);
+    expect(paperTilt(raised(0, 1).pose, up)).toBe(0);
+    expect(paperTilt(raised(-0.5, Math.sqrt(3) / 2).pose, up)).toBeCloseTo(-0.5, 15);
+  });
+
+  it('measure a step standing off the table against held paper as it measures flat paper', () => {
     // The source folds the right half; its "mirror" folds the right half
     // again. On flat paper that lands where the mirror's paper should not,
     // and the held gauge, consulted, finds no paper to hold.
-    const sheet = state([flat(SHEET)]);
+    const sheet = state([flat(SHEET)], seen());
     expect(refusal(() => verifyMaterial(sheet, BOOK, sheet, BOOK, MIRROR))).toBe('repeat_material');
-    // Raised to 90° instead, the same landing reaches the gauge, which reads
-    // whether paper turned over by the table's tilt: refused, not measured.
+    // Raised to 90° instead, the same landing reaches the gauge, which holds
+    // no paper on one side of the axis still: refused the same way.
+    const table = state([flat(SHEET)]);
     const wall = state([flat(LEFT), raised(0, 1)]);
-    expect(refusal(() => verifyMaterial(sheet, wall, sheet, wall, MIRROR))).toBe('repeat_placed');
+    expect(refusal(() => verifyMaterial(table, wall, table, wall, MIRROR))).toBe('repeat_material');
+    // The left half raised to 90° is the right one's mirror: it passes, unmoved.
+    const other = state([
+      {
+        ring: LEFT,
+        pose: [0, 0, 1, 0.5, 0, 1, 0, 0, -1, 0, 0, 0.5],
+        plane: { origin: [0.5, 0, 0], u: [0, 0, -1], v: [0, 1, 0], up: [1, 0, 0] },
+        inPlane: [1, 0, -0.5, 0, 1, 0],
+      },
+      flat(RIGHT),
+    ]);
+    expect(verifyMaterial(table, wall, table, other, MIRROR)).toBe('unmoved');
   });
 });
