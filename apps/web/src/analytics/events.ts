@@ -816,7 +816,7 @@ export type DesktopDownloadSurface =
  * a `surface` this one does not need; it is not folded in here so its history stays
  * comparable. Kept in step with `SitePageId` by the `viewed` hook's parameter type.
  */
-export type SitePageViewedId = 'download' | 'oriedita' | 'faq';
+export type SitePageViewedId = 'download' | 'diagrams' | 'oriedita' | 'faq';
 
 /**
  * A feature slide in one of the landing carousels.
@@ -2095,6 +2095,7 @@ export const ANALYTICS_EVENTS = {
    * whether they are: a page nobody arrives at is a page not worth translating further.
    */
   sitePageViewed: 'site page viewed',
+  diagramSampleOpened: 'diagram sample opened',
   landingSectionViewed: 'landing section viewed',
   landingFeatureOpened: 'landing feature opened',
   landingCtaClicked: 'landing cta clicked',

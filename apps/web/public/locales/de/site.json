@@ -1,4 +1,37 @@
 {
+  "diagrams": {
+    "boat": "Papierboot",
+    "boatDetail": "Ein letzter Zug öffnet das gefaltete Rechteck zu einem Boot.",
+    "box": "Origami-Schachtel",
+    "boxDetail": "Flache Faltungen bilden den Boden. Schrägansichten zeigen, wie sich die Seitenwände aufrichten.",
+    "browse": "Beispiele ansehen",
+    "crane": "Traditioneller Kranich",
+    "craneAlt": "Der letzte Schritt zeigt einen rosa Papierkranich mit geöffneten Flügeln.",
+    "craneDetail": "Sieh dir die Gegenbrüche an, die Hals, Schwanz und Schnabel formen.",
+    "craneStep": "Schritt 28 von 28",
+    "description": "Erstelle Origami-Faltanleitungen im Browser. Zeichne Faltschritte, zeige Faltungen in 3D und exportiere ein PDF zum Ausdrucken. Entdecke fünf Beispiele.",
+    "desktop": "Auch als Desktop-App erhältlich.",
+    "examples": "Faltanleitungen zum Ausdrucken",
+    "examplesLink": "Beispiele für Origami-Faltanleitungen ansehen",
+    "fileDetails": "{{steps}} Schritte · {{pages}} Seiten · PDF",
+    "free": "Kostenlos im Browser.",
+    "lead": "Beginne mit einem Faltmuster oder einer Faltfolge. Ori Studio zeichnet jeden Schritt anhand deines Modells. Wähle die Ansicht, ergänze Pfeile und Beschriftungen und exportiere ein PDF zum Ausdrucken.",
+    "open": "Diagrammeditor öffnen",
+    "pageTitle": "Kostenlose Software für Origami-Faltanleitungen | Ori Studio",
+    "pose": "Wähle die Ansicht für jeden Schritt",
+    "poseBody": "Für eine Talfalte reicht die Draufsicht. Hebt sich das Papier aus der Ebene, drehe das Modell in 3D, um zu zeigen, wohin es gefaltet wird. Ergänze bei Bedarf eine Detailansicht, einen Faltpfeil oder eine Beschriftung.",
+    "print": "Gestalte die Druckseiten",
+    "printBody": "Ordne die Schritte im Raster an oder lass sie einem gewundenen Pfad über die Seite folgen. Ergänze Titelfeld und Papiergröße. Exportiere die Anleitung als PDF oder speichere die einzelnen Schrittbilder.",
+    "rose": "Kawasaki-Rose",
+    "roseCaption": "Zwei Ansichten der räumlichen Faltung der Kawasaki-Rose aus der Anleitung in Arbeit.",
+    "roseDetail": "Anleitung in Arbeit. Betrachte in 3D von oben und von der Seite, wie sich die Rose zusammenfaltet.",
+    "sequence": "Beginne mit der Faltfolge",
+    "sequenceBody": "Falte ein Blatt Schritt für Schritt im Arbeitsbereich Falten und übernimm die Folge in Diagramm. Faltlinien, Pfeile und Anweisungen werden mit übernommen.",
+    "star": "Sternengirlande",
+    "starDetail": "Ein fünfeckiges Faltmuster zeigt, wie du Faltschritte für nicht quadratisches Papier zeichnest.",
+    "title": "Origami-Faltanleitungen erstellen",
+    "workflow": "So zeichnest du einen Faltschritt"
+  },
   "download": {
     "builds": {
       "allReleases": "Alle Versionen mit ihren Hinweisen auf GitHub",
@@ -91,6 +124,7 @@
     "title": "Ori Studio — Arbeitsbereich für Origami-Entwurf"
   },
   "nav": {
+    "diagrams": "Origami-Faltanleitungen",
     "download": "Download",
     "faq": "FAQ",
     "home": "Startseite",

@@ -1,4 +1,37 @@
 {
+  "diagrams": {
+    "boat": "Barco de papel",
+    "boatDetail": "Um último puxão abre o retângulo e dá forma ao barco.",
+    "box": "Caixa de origami",
+    "boxDetail": "As dobras planas formam a base. As vistas em perspectiva mostram como levantar as paredes.",
+    "browse": "Ver exemplos",
+    "crane": "Tsuru tradicional",
+    "craneAlt": "A última etapa mostra um tsuru de papel rosa com as asas abertas.",
+    "craneDetail": "Acompanhe as dobras inversas que formam o pescoço, a cauda e o bico.",
+    "craneStep": "Passo 28 de 28",
+    "description": "Crie diagramas de origami no navegador. Ilustre cada passo, mostre dobras em 3D e exporte um PDF para imprimir. Explore cinco diagramas de exemplo.",
+    "desktop": "Também disponível para computador.",
+    "examples": "Exemplos de diagramas para imprimir",
+    "examplesLink": "Explorar exemplos de diagramas de origami",
+    "fileDetails": "{{steps}} passos · {{pages}} páginas · PDF",
+    "free": "Grátis no navegador.",
+    "lead": "Comece com um padrão de vincos ou uma sequência de dobras. O Ori Studio desenha cada passo a partir do modelo. Escolha a vista, adicione setas e legendas e exporte um PDF para imprimir.",
+    "open": "Abrir o editor de diagramas",
+    "pageTitle": "Software gratuito para diagramas de origami | Ori Studio",
+    "pose": "Escolha a vista de cada passo",
+    "poseBody": "Use uma vista plana para uma dobra em vale. Quando o papel sair do plano, gire o modelo em 3D para mostrar a posição da dobra. Acrescente uma ampliação, uma seta ou uma legenda onde for preciso.",
+    "print": "Organize as páginas para impressão",
+    "printBody": "Distribua os passos em uma grade ou em um caminho sinuoso pela página. Acrescente um bloco de título e o tamanho do papel, depois exporte o PDF ou salve a imagem de cada passo.",
+    "rose": "Rosa de Kawasaki",
+    "roseCaption": "Duas vistas do colapso da rosa de Kawasaki, extraídas do diagrama em andamento.",
+    "roseDetail": "Diagrama em andamento. Veja o colapso da rosa em 3D de cima e de lado.",
+    "sequence": "Comece pela sequência de dobras",
+    "sequenceBody": "Dobre uma folha passo a passo no espaço de trabalho Dobrar e importe a sequência para Diagrama. Os vincos, as setas e as instruções acompanham os passos.",
+    "star": "Guirlanda de estrelas",
+    "starDetail": "Um padrão de vincos pentagonal mostra como diagramar dobras em papel não quadrado.",
+    "title": "Crie diagramas de origami",
+    "workflow": "Como ilustrar uma dobra"
+  },
   "download": {
     "builds": {
       "allReleases": "Todas as versões, com suas notas, no GitHub",
@@ -91,6 +124,7 @@
     "title": "Ori Studio — Espaço de trabalho para projeto de origami"
   },
   "nav": {
+    "diagrams": "Diagramas de origami",
     "download": "Baixar",
     "faq": "Perguntas frequentes",
     "home": "Início",

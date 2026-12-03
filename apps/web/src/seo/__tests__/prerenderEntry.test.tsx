@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { LANDING_SECTIONS } from '../../components/landing/WelcomeLanding';
 import {
   CONTENT_PAGES,
+  DIAGRAMS_PAGE,
   LANDING_PAGE,
   PAGE_LOCALES,
   pagePath,
@@ -148,6 +150,19 @@ describe('each content page says what it is for', () => {
     expect(markup).toContain('href="https://oriedita.github.io/"');
     // A crawler-visible claim about the relationship, in so many words.
     expect(markup).toContain('not affiliated with Oriedita');
+  });
+
+  it('links the diagram editor and five readable PDF examples from the static copy', () => {
+    const markup = renderPageMarkup(DIAGRAMS_PAGE);
+    expect(markup).toContain('href="/diagram"');
+    expect(markup).toContain('Work in progress');
+    const samples = Array.from(markup.matchAll(/href="(\/diagram-samples\/[^"]+\.pdf)"/g), ([, url]) => url);
+    expect(samples).toHaveLength(5);
+    expect(new Set(samples).size).toBe(5);
+    const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public');
+    for (const url of samples) {
+      expect(readFileSync(join(publicDir, url)).subarray(0, 5).toString(), url).toBe('%PDF-');
+    }
   });
 
   it('the FAQ is a list of questions, each an h2, each a real question', () => {

@@ -1,4 +1,37 @@
 {
+  "diagrams": {
+    "boat": "Bateau en papier",
+    "boatDetail": "Il suffit de tirer une dernière fois sur les pointes pour que le rectangle s’ouvre en bateau.",
+    "box": "Boîte en origami",
+    "boxDetail": "Les plis à plat forment la base. Les vues en perspective montrent comment relever les parois.",
+    "browse": "Voir les exemples",
+    "crane": "Grue traditionnelle",
+    "craneAlt": "La dernière étape montre une grue en papier rose, les ailes déployées.",
+    "craneDetail": "Suivez les plis inversés qui dessinent le cou, la queue et le bec.",
+    "craneStep": "Étape 28 sur 28",
+    "description": "Créez des diagrammes d’origami dans votre navigateur. Illustrez les étapes, montrez les plis en 3D et exportez un PDF à imprimer. Découvrez cinq exemples.",
+    "desktop": "Aussi disponible sur ordinateur.",
+    "examples": "Exemples de diagrammes à imprimer",
+    "examplesLink": "Découvrir les exemples de diagrammes d’origami",
+    "fileDetails": "{{steps}} étapes · {{pages}} pages · PDF",
+    "free": "Gratuit dans votre navigateur.",
+    "lead": "Partez d’un canevas de plis ou d’une séquence de pliage. Ori Studio dessine chaque étape à partir du modèle. Choisissez le point de vue, ajoutez des flèches et des légendes, puis exportez un PDF à imprimer.",
+    "open": "Ouvrir l’éditeur de diagrammes",
+    "pageTitle": "Logiciel gratuit de diagrammes d’origami | Ori Studio",
+    "pose": "Choisissez la vue de chaque étape",
+    "poseBody": "Une vue à plat convient à un pli vallée. Quand le papier se soulève, faites pivoter le modèle en 3D pour montrer où il se place. Ajoutez un gros plan, une flèche de pliage ou une légende aux endroits délicats.",
+    "print": "Composez les pages à imprimer",
+    "printBody": "Disposez les étapes en grille ou en suivant un parcours sinueux sur la page. Ajoutez un cartouche et le format du papier, puis exportez le PDF ou enregistrez les images des étapes séparément.",
+    "rose": "Rose de Kawasaki",
+    "roseCaption": "Deux vues de la mise en volume de la rose de Kawasaki, extraites du diagramme en cours.",
+    "roseDetail": "Diagramme en cours. Observez la mise en volume de la rose en 3D, de dessus et de côté.",
+    "sequence": "Partez de la séquence de pliage",
+    "sequenceBody": "Pliez une feuille étape par étape dans l’espace Plier, puis importez la séquence dans Diagramme avec ses plis, ses flèches et ses instructions.",
+    "star": "Guirlande d’étoiles",
+    "starDetail": "Un canevas de plis pentagonal montre comment représenter les étapes sur du papier non carré.",
+    "title": "Créez des diagrammes d’origami",
+    "workflow": "Comment illustrer un pli"
+  },
   "download": {
     "builds": {
       "allReleases": "Toutes les versions, avec leurs notes, sur GitHub",
@@ -91,6 +124,7 @@
     "title": "Ori Studio — Espace de travail pour la conception d’origami"
   },
   "nav": {
+    "diagrams": "Diagrammes d’origami",
     "download": "Télécharger",
     "faq": "FAQ",
     "home": "Accueil",

@@ -1,4 +1,37 @@
 {
+  "diagrams": {
+    "boat": "Barco de papel",
+    "boatDetail": "Con un último tirón, el rectángulo se abre y toma forma de barco.",
+    "box": "Caja de origami",
+    "boxDetail": "Los pliegues planos forman la base. Las vistas en ángulo muestran cómo se levantan las paredes.",
+    "browse": "Ver ejemplos",
+    "crane": "Grulla tradicional",
+    "craneAlt": "El último paso muestra una grulla de papel rosa con las alas abiertas.",
+    "craneDetail": "Sigue los pliegues inversos que dan forma al cuello, la cola y el pico.",
+    "craneStep": "Paso 28 de 28",
+    "description": "Crea diagramas de origami en el navegador. Ilustra los pasos, muestra los pliegues en 3D y exporta un PDF para imprimir. Explora cinco diagramas de ejemplo.",
+    "desktop": "También disponible para escritorio.",
+    "examples": "Ejemplos de diagramas para imprimir",
+    "examplesLink": "Explorar ejemplos de diagramas de origami",
+    "fileDetails": "{{steps}} pasos · {{pages}} páginas · PDF",
+    "free": "Gratis en tu navegador.",
+    "lead": "Parte de un patrón de pliegues o de una secuencia de plegado. Ori Studio dibuja cada paso a partir del modelo. Elige la vista, añade flechas y texto y exporta un PDF para imprimir.",
+    "open": "Abrir el editor de diagramas",
+    "pageTitle": "Software gratuito para diagramas de origami | Ori Studio",
+    "pose": "Elige la vista de cada paso",
+    "poseBody": "Usa una vista plana para un pliegue en valle. Cuando el papel se levante, gira el modelo en 3D para mostrar adónde va. Añade un detalle ampliado, una flecha o una indicación donde haga falta.",
+    "print": "Maqueta las páginas para imprimir",
+    "printBody": "Organiza los pasos en una cuadrícula o en un recorrido que serpentee por la página. Añade un bloque de título y el tamaño del papel. Exporta el PDF o guarda las imágenes de cada paso.",
+    "rose": "Rosa de Kawasaki",
+    "roseCaption": "Dos vistas del colapso de la rosa de Kawasaki, tomadas del diagrama en preparación.",
+    "roseDetail": "Diagrama en preparación. Observa el colapso de la rosa en 3D desde arriba y de lado.",
+    "sequence": "Empieza con la secuencia de plegado",
+    "sequenceBody": "Pliega una hoja paso a paso en el espacio Plegar e importa la secuencia en Diagrama. Las marcas de pliegue, las flechas y las instrucciones se importan con ella.",
+    "star": "Guirnalda de estrellas",
+    "starDetail": "Un patrón de pliegues pentagonal muestra cómo diagramar un modelo con papel que no es cuadrado.",
+    "title": "Crea diagramas de origami",
+    "workflow": "Cómo ilustrar un pliegue"
+  },
   "download": {
     "builds": {
       "allReleases": "Todas las versiones, con sus notas, en GitHub",
@@ -91,6 +124,7 @@
     "title": "Ori Studio — Espacio de trabajo para diseño de origami"
   },
   "nav": {
+    "diagrams": "Diagramas de origami",
     "download": "Descargar",
     "faq": "Preguntas frecuentes",
     "home": "Inicio",

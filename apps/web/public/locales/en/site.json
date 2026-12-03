@@ -1,4 +1,37 @@
 {
+  "diagrams": {
+    "boat": "Paper boat",
+    "boatDetail": "A rectangle opens into a boat with one last pull.",
+    "box": "Origami box",
+    "boxDetail": "Flat folds establish the base. Angled views show how the walls stand up.",
+    "browse": "Browse examples",
+    "crane": "Traditional crane",
+    "craneAlt": "The final diagram step shows a pink paper crane with its wings open.",
+    "craneDetail": "Follow the reverse folds that shape the neck, tail and beak.",
+    "craneStep": "Step 28 of 28",
+    "description": "Create origami diagrams in your browser. Turn folding steps into illustrated instructions, show folds in 3D, and export a printable PDF. Explore five example diagrams.",
+    "desktop": "Also available on desktop.",
+    "examples": "Printable diagram examples",
+    "examplesLink": "Explore origami diagram examples",
+    "fileDetails": "{{steps}} steps · {{pages}} pages · PDF",
+    "free": "Free in your browser.",
+    "lead": "Start with a crease pattern or a folding sequence. Ori Studio draws each step from your model. Choose the view, add arrows and captions, then export a printable PDF.",
+    "open": "Open the diagram editor",
+    "pageTitle": "Free Origami Diagram Software | Ori Studio",
+    "pose": "Choose the view for each step",
+    "poseBody": "Use a flat view for a valley fold. When a fold lifts off the page, turn the model in 3D to show where the paper goes. Add a close-up, a fold arrow or a caption where a reader needs one.",
+    "print": "Lay out the printed pages",
+    "printBody": "Arrange steps in a grid or let them wind across the page. Add a title block and paper size, then export the PDF or save the individual step pictures.",
+    "rose": "Kawasaki Rose",
+    "roseCaption": "Two views of the Kawasaki Rose collapse, from the diagram in progress.",
+    "roseDetail": "Work in progress. See the rose collapse from above and from the side in 3D.",
+    "sequence": "Start with the folding sequence",
+    "sequenceBody": "Fold a sheet step by step in the Fold workspace and bring the sequence into Diagram. The creases, arrows and instructions come with it.",
+    "star": "Star Garland",
+    "starDetail": "A pentagonal crease pattern shows how to diagram non-square paper.",
+    "title": "Create origami diagrams",
+    "workflow": "How to diagram a fold"
+  },
   "download": {
     "builds": {
       "allReleases": "All releases, with their notes, on GitHub",
@@ -91,6 +124,7 @@
     "title": "Ori Studio — Origami Design Workspace"
   },
   "nav": {
+    "diagrams": "Origami diagrams",
     "download": "Download",
     "faq": "FAQ",
     "home": "Home",
