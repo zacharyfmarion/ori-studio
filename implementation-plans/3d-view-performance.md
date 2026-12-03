@@ -668,6 +668,31 @@ risk). Branches: the bench; item 1; items 2–3; items 4–6.
   click after an orbit ~3 s → ≤ 0.4 s. Hover with no tool: no 3D redraws.
   Pose: no freeze during a drag; the freeze after release ~1.1 → ~0.9 s.
   Import ~1.5 → ~1.2 s. The slider stops queueing loads.
+- Measured (2026-12-02): base `fe2c7b95c`, after `646ad5a5a`, production
+  builds, the owner's model, Chromium 148 and WebKit 26.4 headless, 3 runs a
+  side interleaved, medians (`scripts/perf-3d/`, `compare.mjs`).
+
+  | | Chrome before | Chrome after | WebKit before | WebKit after |
+  |---|---|---|---|---|
+  | First pick after an orbit: longest block | 2,748 ms | 217 ms | 3,113 ms | 198 ms |
+  | Hover over the paper, tool in hand: 3D frames a second | 9.3 | 0 | 5.7 | 0 |
+  | Orbit / zoom / pan: frames a second | 12.0 / 8.7 / 10.0 | 12.3 / 8.7 / 9.6 | 5.3 / 5.0 / 5.7 | 5.6 / 5.0 / 5.7 |
+  | Pose drag resting 800 ms: longest block during | 928 ms | 0 | 762 ms | 0 |
+  | Pose release: longest block after | 978 ms | 886 ms | 806 ms | 682 ms |
+  | Pose open: first frame | 407 ms | 133 ms | 444 ms | 128 ms |
+  | Import: Add to picture stored | 1,736 ms | 859 ms | 1,567 ms | 698 ms |
+
+  While hovering, the worker gets no camera message (the counter the
+  `sim-perf` readout prints) in any repetition, against 27–29 in 3 s before
+  in Chrome and 17–18 in WebKit.
+
+  The same pictures: 0 differing pixels at the 12 cameras and in the stored
+  Pose picture, on the model and on `raise-flap-3d`, every run pair in both
+  engines, where each control differs in all 13; stored scenes byte-identical
+  over the fold fixtures and the model; in Node, the draws, clears and WebGL
+  calls a frame, the 1,000 picks' answers and the Diagram capture's digest
+  are equal. An import still makes two captures (item 12). The first pick
+  still blocks ~0.2 s, so item 14 is due in Wave 3.
 
 **Wave 2: the frame** (items 7–8; ~1 week; low to medium risk). Branches:
 item 7; item 8 on it.
@@ -697,20 +722,20 @@ Chrome and WebKit with 4 ms to spare, the rest of Wave 4 and Later wait.
 Wave 1
 - [x] The owner's three calls answered (P1 no simpler picture; P2 Wave 1 to
   main on its own; P3 the desktop app held to the same bar)
-- [ ] WebKit baseline on the base commit (P3), beside Chrome's
-- [ ] Bench committed as `scripts/perf-3d/` (Node, Chrome and WebKit drivers,
+- [x] WebKit baseline on the base commit (P3), beside Chrome's
+- [x] Bench committed as `scripts/perf-3d/` (Node, Chrome and WebKit drivers,
   model path as an argument); base results saved for the base commit
-- [ ] `sheetFaceAt` by grid, same face as the scan (unit test over fixtures)
-- [ ] No 3D frame at an unchanged camera (runtime test; sim-perf readout at 0
+- [x] `sheetFaceAt` by grid, same face as the scan (unit test over fixtures)
+- [x] No 3D frame at an unchanged camera (runtime test; sim-perf readout at 0
   messages a second while hovering)
-- [ ] One mesh load in flight, the newest waiting
+- [x] One mesh load in flight, the newest waiting
 - [x] Pose captures after the view rests with no pointer down, cancellable;
   one undo entry per drag (test)
 - [x] The Diagram reads through `FOLD_SCENE_QUERY`; the parent's scene only
   when used
 - [x] Spread refusals kept per content key, reported once; Pose builds the
   skins mesh only when it draws it
-- [ ] Wave 1 bench table: first pick after an orbit, hover frames, Pose rest,
+- [x] Wave 1 bench table: first pick after an orbit, hover frames, Pose rest,
   import
 
 Wave 2
