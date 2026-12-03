@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.2] - 2026-12-03
+
+Valley and Mountain folds to any angle in Fold, a choice of the face every fold holds still, precreases through only the layers you pick, and a Solve Fold Angles mode that adds a crease.
+
+Earlier versions open these locked: Fold's 3D steps, precreases through chosen layers and Import CP steps that hold a picked face, each with the steps after it, and Diagram steps linked to a crease pattern in this version.
+
+### Added
+
+- Fold to any angle in Fold. A Valley or Mountain fold has a **Fold angle**: drag its slider or type an angle, and short of 180° the folded pane turns 3D, with the paper that stays lying flat as a floor. Drag to orbit, ⌘-drag or middle-drag to pan, and press P to face the paper under the pointer. On a 3D model, pick on the paper or the crease pattern and fold again at any angle, fold along a crease that is already there, or click a standing fold's crease to give it a new angle. Turn over, Rotate, Precrease, Divide line, Unfold to step and Import CP work on 3D steps; the compound folds, Adjust order and Repeat are greyed out there for now.
+- Send a 3D step from Fold to Edit, where it opens as a 3D figure in Fold's layer order, and bring it back as the same 3D state with **Import CP › From Edit**. **Export FOLD** writes 3D steps as 3D frames, and a `.fold` file with fold angles imports as a 3D state. In the Diagram, **Import › From Fold** adds 3D steps as 3D pictures that Pose can turn; they don't draw a fold line or arrow yet.
+- Choose the face a fold holds still. Every fold keeps one face where the crease pattern draws it, front toward you, and folds the rest around it. In Edit, click **Hold still** on a folded figure's toolbar or menu, or **Pick** in the **Held face** row of its Pose section, then click a face on the crease pattern or on the figure. The face is saved with its sheet, and every fold of the sheet holds it: Edit's figures, Export and Share, and the Diagram steps linked to it, which offer Refresh. The layer order on screen stays as it is.
+- Pick the held face in the Layer order dialog with the **Hold still** pin on its crease pattern pane: point at a face to preview the figure held by it, and click to hold it. The pin is in Edit's dialog, in a Diagram step's, where the face is held for that step alone, and in Fold's **Import CP** where the pattern lands on the flat sheet. A Diagram step's Pose section has a **Held face** row too, with **Pick** and **Reset**.
+- Precrease only the layers you pick, in Fold. The Precrease tool's **Layers** section now picks layers: a row, a flap's chip, or a click on the folded paper. Layers joined by a fold the line crosses crease together, and the section says why. The Diagram marks only the creased layers, and the step reads "…, creasing only the 2 layers shown." On a 3D model each pick still creases its whole flap.
+- Add a crease at a vertex with **Add crease and adjust one fold**, a new mode of Edit's **Solve Fold Angles**. Pick an interior vertex, then the crease whose fold may change: the tool previews the new crease and both folds, steps through the answers, and Apply makes both edits as one undo step.
+
+### Improved
+
+- Hold the face under the middle of the paper still in a new fold in Edit and the Diagram, or the face beside it where the middle lies on a crease. Folds held the pattern's face 1, wherever it happened to be, so figures came out turned or seen from the back. Figures and Diagram steps saved before keep the face they had.
+- Show the whole **Locate line** list in Fold's tool window, without a scroll.
+- Stop the Diagram's **Pages** view and its PDF and SVG export naming each enlarged step that prints on the page after the area it enlarges. Printed diagrams do that all the time, and the page break the notice suggested left a gap at the foot of the page. **Start a New Page Here** still keeps the two together.
+
+### Fixed
+
+- In Edit, fold a crease pattern in 3D without paper passing through paper where a crease is left unfolded, at 0°. The layer order could put a layer over one side of such a crease and under the other.
+- Split Fold's crease marks where they cross on **Send to Edit**: partial precreases, and the aux lines Import CP or Collapse brings in, now meet creases and each other at a vertex, as if drawn in Edit. They arrived whole, crossing other lines with no vertex there.
+- In Fold's Import CP, read a mountain or valley crease that a `.fold` file folds to 0° as a precrease, as Edit reads it. It was folded by its letter.
+- In the Diagram's Annotate, dot a line set **Behind** in **In the folds** from its end when that end is snapped to a point. It was drawn plain; only a line placed freely was dotted.
+- In the Diagram's **Pages** view, show the crease patterns in the Step pane's picker in their own colours after **Add step**. Every line was drawn in black.
+- In the Linux app, open the line type lists of **Eraser**, **Delete line type** and **Replace line type**, and the measure tools' units, without the list closing at once or running off the screen.
+
 ## [0.12.1] - 2026-12-02
 
 Valley and Mountain folds to any angle in Fold, a choice of the face every fold holds still, precreases through only the layers you pick, and a Solve Fold Angles mode that adds a crease.
