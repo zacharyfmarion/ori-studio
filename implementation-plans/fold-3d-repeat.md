@@ -764,8 +764,9 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - [x] main merged in before Wave 2 (#671, #723 Hold still); harness against main d4c8970df: every row identical (118,197 rows: 114,995 Repeats, 3,202 relations)
 - [x] Reader chosen per range from the summaries; states cached per handle within a preparation
 - [x] 3D symmetry test and its classification (R5's same, behind and tilted, in place of `mirrorSide`'s `repeat_placed` fence on a frame off the table); the worker offers axes on 3D states
-- [ ] Sides on ranges touching 3D (in place of `seenOrder`'s fence); the shadow count on flat ranges
-  - Sides done; the shadow count is the harness's, reported with its run.
+- [x] Sides on ranges touching 3D (in place of `seenOrder`'s fence); the shadow count on flat ranges
+  - A side reads reversed where the paper under the mirror lies the other way up from where the frame that placed the moved paper takes it, each part of a moved face read in its own frame (`orderKept`, `verifyMirrored`): a kite flap repeated over the other one, folded first.
+  - The shadow count, every flat range of the fixtures and the external corpus prepared again through the poses (the harness's `extra.shadow`): of 114,979, 105,389 answer the same, 5,089 give the same answer with another recipe (another witness point inside the same flap), 4,501 another answer. Of those, 86 are ready on both with another `matched` (the poses' letter rule predicts the other way first; the three looked at hold the same recipe), 3 refused by today's formula are ready through the poses (one file: the paper the mirror folds faces the other way from the source's while the range reads as the same side, and both readers need the turned letter at its first step), and the rest are refusals at another check or step, `repeat_creases` against `repeat_order` most often. One reader for everything stays Later.
 - [x] Crease values with units; the on-axis rule with real angles
 - [x] Re-bases undone: the source's from `RepeatSourceStep.rebase`, the mirror's from its answer, returns composed; root cross-check in tests (T6, T10)
 - [x] 3D held gauge (tilt parity `n·(R n)`, in place of `heldGauge`'s fence on any face off the table)
@@ -774,6 +775,7 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - [x] Mirrored ops: `on` face-aware; letter kept; only the predicted way for ops with `on`; gained `on` and letter; the on-axis end angle; the `up` retry; roots through plane frames; the view-axis rule; refusals before folding
   - The `up` retry answers with the side of the face at `on` that the parent's view sees from straight above, not the card camera's angle (D5's fallback).
   - Roots through plane frames have no 3D case of their own: no case folds an axiom on a 3D range.
+  - The on-axis end angle names a reference face where its source named none: the face beside the crease that turns. Without it the engine took the op as bad input and the preparation threw; the harness's shadow run met it on 97 flat ranges of the external corpus.
 - [x] Own-mirror steps left out; `repeat_nothing`
   - Compared to within the tolerance, a seed by its count of flaps: the mirror picks its own point inside each.
 - [x] Execution: `repeat_placed` gone; the composed re-base reported
@@ -781,7 +783,10 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
 - [ ] Words: four keys removed, the `placed_parent` reason added, 8 locales, `i18n:check`
 - [x] T1–T14 and X1–X6 (`fold/repeat/repeat3d.wasm.test.ts`)
   - The deep-stack synthetic (opt-in, `REPEAT_3D_TIMING=1`): a grid folded in half, its end raised, 128 faces ready in 77 ms and 256 faces in 126 ms.
-- [ ] Harness: flat rows identical, ready 3D recipes replay; replay check unchanged
+- [x] Harness: flat rows identical, ready 3D recipes replay; replay check unchanged
+  - The harness now also compares every step's replay (status, fingerprint, a broken step's code), so one run answers Validation 2 too, and checks the after run's own answers (`extra`, left out of the comparison).
+  - Against main d4c8970df, the fixtures and the external corpus: 121,683 rows on main, 121,689 on the branch (base 11 min; after 19 min, with the shadow). Every flat Repeat (114,979), relation (3,202) and replay (3,486) row identical. The 22 Repeats touching 3D, all in `fold-examples/raise-flap-3d.osf` (16 were `repeat_placed`; the other 6 start on a 3D state, where main's worker offered no axis): 4 ready, 4 `nothing_stays`, 4 `not_in_plane`, 4 `free_line_too_short`, 2 `fold_sweeps_through_paper`, 2 `folds_past_flat`, 2 `invalid_turn`. The 4 ready ones, folded as one step, land their last `expect`. The external corpus holds no 3D state.
+  - The owner's 3D files, read in place: four of five give 956 rows on main and 957 on the branch, every flat row and replay identical. 73 Repeats touch 3D (72 were `repeat_placed`; main offered no axis for the other): 1 ready, which lands as one step; 30 `not_in_plane` (precreases across standing walls), 21 `repeat_unsupported`, 7 `fold_paper_held`, 3 `repeat_view_axis`, 3 `repeat_material`, 3 `invalid_turn`, 2 `segment_not_on_a_face`, 2 `repeat_creases`, 1 `no_root`. On the fifth, over 512 faces, the axis query refuses as too long (`repeat_limit`) on both checkouts, so the file is one identical error row.
 - [ ] Browser: T1 and T2 through the window's axis list
 
 ### Wave 3
