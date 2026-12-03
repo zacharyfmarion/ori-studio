@@ -31,25 +31,36 @@ value. The generic keepers (`useLastPresent`, `useKept`, `usePicture`) take
 a label from their caller, so a loop names the value, not the helper.
 
 **Test.** `FoldCanvas.tools.wasm.test.tsx` mounts the real canvas over the
-real Fold session on the in-process engine bridge (`inProcessFoldRuntime`).
-For each tool in the catalog, a recipe selects it and clicks sheet points
-through the canvas's own `hitTest` and `pick`, as the crease-pattern pane
-does. Once the engine has answered, the canvas re-renders with nothing
-changed: it must not throw, and the folded pane's `view`, `flatScene`,
-`faceFills` and `style` must be the same objects. A tool with no recipe
-fails the test, so a new tool needs one.
+real Fold session, its engine the Fold worker's own module run in process
+(its `expose` caught) and the pick index's worker body run in process. For
+each tool in the catalog, a recipe opens the smallest state the tool works
+on (an example project's steps, or folds from the blank sheet), takes the
+tool up, and clicks through the panes' own `hitTest` and `onPick`. Once the
+step it previews has landed, the canvas re-renders with nothing changed: it
+must not throw or report, the folded pane's `view` must hold the same field
+values, and its `flatScene`, `faceFills` and `style` must be the same
+objects. The recipes are a `Record<FoldToolId, Recipe>`, so a tool added
+without one does not compile.
+
+**Found on the way.** The test found a second live loop: Pleat on a flat
+state. `pleatMaterialPoint` made a new point on every render, which rebuilt
+the seed, the pleat's drawing and the folded pane's flat scene, and
+`useFoldPlacedPane` looped the moment the preview landed. Fixed in
+`useFoldLineSection` by reading the point once per pick.
 
 ## Affected Areas
 
 - `apps/web/src/hooks/useRenderLoopGuard.ts` (new), with tests
 - Render-phase setters in `apps/web/src/fold/**` (about 15 sites)
 - `apps/web/src/components/fold/canvas/FoldCanvas.tools.wasm.test.tsx` (new)
+- `apps/web/src/fold/canvas/useFoldLineSection.ts` (the Pleat loop)
 
 ## Checklist
 
-- [ ] Guard hook, its error, and tests (throws named; settles; survives redaction)
-- [ ] Wrap every render-phase setter in the Fold tree
-- [ ] Every-tool canvas test over real states
-- [ ] Prove the test and the guard both name the Collapse loop with #734's fix removed
-- [ ] Lint, typecheck, nearby tests
-- [ ] Draft PR stacked on #734
+- [x] Guard hook, its error, and tests (throws named; settles; survives redaction)
+- [x] Wrap every render-phase setter in the Fold tree
+- [x] Every-tool canvas test over real states
+- [x] Fix the Pleat loop the test found
+- [x] Prove the test and the guard both name the Collapse and Pleat loops with their fixes removed
+- [x] Lint, typecheck, nearby tests
+- [x] Draft PR stacked on #734
