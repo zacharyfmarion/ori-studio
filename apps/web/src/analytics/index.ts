@@ -39,6 +39,7 @@ export type {
   DiagramCaptureVia,
   DiagramPictureKind,
   DiagramPictureSide,
+  DiagramTurnedBy,
   DiagramPictureUploadOutcome,
   DiagramPoseAction,
   DiagramPageSetting,
@@ -69,6 +70,8 @@ export type {
   DiagramSpreadDirection,
   DiagramSpreadTracking,
   DiagramShowAsVia,
+  DiagramPoseCarryResult,
+  DiagramPoseCarryVia,
   ExportFormat,
   FoldabilityCheckSource,
   FoldCycleDirection,
@@ -154,6 +157,7 @@ export { trackCommunityLink } from './trackCommunityLink';
 export { trackDesignSentToEdit } from './trackSendToEdit';
 export {
   trackDiagramPictureCaptured,
+  trackDiagramPoseCarried,
   trackDiagramStepShownAs,
   trackDiagramExported,
   trackDiagramPictureExported,

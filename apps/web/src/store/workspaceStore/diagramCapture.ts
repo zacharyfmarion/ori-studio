@@ -20,6 +20,7 @@ import {
   type SimulateFlat,
 } from '../../diagram/capture/captureFolded';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
+import type { CarriedFlatPose, PoseCarrySource } from '../../diagram/capture/poseCarry';
 import { figuresGivenOrder } from '../../diagram/capture/captureGivenOrder';
 import { layerOrderSummaryOf, type CaptureLayerOrderResolve } from '../../diagram/capture/captureLayerOrder';
 import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
@@ -123,6 +124,12 @@ export interface DiagramCaptureRequest {
    */
   layerOrderApplied?: { applied: LayerOrderApplied; frame: PaperFrame; held?: AppliedHold };
   /**
+   * For a step starting its flat pose afresh, the step before's page
+   * (`poseCarryFor`): folded flat, it takes the pose that keeps the paper
+   * where that step showed it (`captureStep`).
+   */
+  carry?: PoseCarrySource | null;
+  /**
    * The face its fold holds still (`diagram/capture/stepHold.ts`): a link
    * made now records its sheet's, a Refresh brings the step to it, the
    * dialog's Apply keeps the step's own — or, after its pin moved, records
@@ -147,6 +154,8 @@ export type DiagramCaptureOutcome =
       changed: boolean;
       /** The render as captured: the folder the creases need may not be the one asked for. */
       render: DiagramCpRender;
+      /** How the carry went, when one was asked and the step folded flat. */
+      carried?: CarriedFlatPose;
       /** The fold found no layer order; the picture is its transparent development. */
       noLayerOrder: boolean;
       /** Asked spread by Default, its layers could not be spread ({@link SpreadFailure}); absent when they were, or not asked. */
@@ -501,6 +510,7 @@ export async function runDiagramCapture(
         // A flat fold moved to another face keeps its order with a record the engine makes of it.
         reheld: { resolve: layerOrderResolver(request.layerOrders), ...(stop ? { stop } : {}) },
         ...captureLayerOrderOf(request, stop),
+        ...(request.carry ? { carry: request.carry } : {}),
         // Creases a 3D Send to Edit landed fold in the order Fold sent, as Edit's figure of them does.
         givenOrder: figuresGivenOrder(document, store.get().oristudioCpFoldedFigures),
       });
@@ -531,6 +541,7 @@ export async function runDiagramCapture(
       status: 'captured',
       changed: committed.changed,
       render: result.source.render,
+      ...(result.carried ? { carried: result.carried } : {}),
       noLayerOrder: result.noLayerOrder,
       ...(committed.spreadFailed ? { spreadFailed: committed.spreadFailed } : {}),
       tooDetailed: committed.tooDetailed,

@@ -39,6 +39,7 @@ import type { AnnotateTool } from '../../diagram/annotate/annotateTools';
 import type { DiagramDetailMode } from '../../store/workspaceStore/types';
 import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { knownCreasesOf } from '../../diagram/capture/captureCreases';
+import { storedTurnOf } from '../../diagram/capture/stepTurn';
 import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
 import { Button } from '../ui/Button';
@@ -166,7 +167,10 @@ export function DiagramStepDetail({
   const foldPose = useDiagramFoldStepPose(locked ? null : step, mode === 'pose');
   const connectedPose = linkedPose?.connected ? linkedPose : foldPose?.connected ? foldPose : null;
   const connectedRender = step.source && 'render' in step.source && step.source.render.mode === 'folded-flat' ? step.source.render : null;
-  // In Pose, a spread being dragged shows in the step's place before it is committed (Phase 13).
+  // A turn being dragged on the Rotation slider, for a Default spread's live view, which turns itself.
+  const previewedTurn = mode === 'pose' ? (linkedPose?.turn?.previewed ?? foldPose?.turn?.previewed ?? null) : null;
+  const turnPreviewed = previewedTurn === null ? null : storedTurnOf(previewedTurn);
+  // In Pose, a spread or a turn being dragged shows in the step's place before it is committed (Phase 13).
   const posed = (mode === 'pose' && (linkedPose?.preview ?? foldPose?.preview)) || step;
   const source = useMemo(() => stepPictureSource(posed, assets), [posed, assets]);
   const { annotations } = posed;
@@ -387,9 +391,12 @@ export function DiagramStepDetail({
             {connectedPose?.connected && connectedPose.connectedSpread && connectedRender?.spread?.kind === 'connected' ? (
               <DiagramSpreadView key={step.id} picture={finalSpreadPicture} capturedSpread={connectedRender.spread} view={connectedPose.connected} spread={connectedPose.connectedSpread}
                 zoom={zoom} onZoom={changeZoom}
-                presentation={connectedRender.presentation} rotationDeg={connectedRender.rotationDeg} style={style}
+                presentation={connectedRender.presentation} style={style}
+                // A turn being dragged turns the live view; the stored picture is the step's only at its own turn, and
+                // its marks, drawn for that turn, wait for it to land, as they do under a spread's drag.
+                rotationDeg={turnPreviewed ?? connectedRender.rotationDeg} capturedRotationDeg={connectedRender.rotationDeg}
                 onCamera={connectedPose.onCamera} onReveal={connectedPose.onReveal}
-                ghost={sameSpread(connectedRender.spread ?? null, connectedPose.connectedSpread) ? ghost : null} registerLiveView={connectedPose.registerLiveView} readOnly={readOnly} fallback={url && picture} />
+                ghost={sameSpread(connectedRender.spread ?? null, connectedPose.connectedSpread) && turnPreviewed === null ? ghost : null} registerLiveView={connectedPose.registerLiveView} readOnly={readOnly} fallback={url && picture} />
             ) : linked?.render.mode === 'folded-3d' && linkedPose?.spatial ? (
               <DiagramPose3dView
                 view={linkedPose.spatial}
