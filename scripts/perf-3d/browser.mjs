@@ -112,21 +112,23 @@ results.headless = !headed;
 // No service worker: one could serve a previous build's files on the same port.
 const context = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: dpr, serviceWorkers: 'block' });
 await context.addInitScript({ path: join(here, 'browser', 'inject.js') });
-// The simulator worker's script, served with the WebGL wrapper in front of it:
-// the worker starts from its own URL, as the app starts it (a blob wrapper
-// that imports it is refused by WebKit under the page's COEP).
-// --no-shim leaves the worker as it ships (getPerfStats still answers), to
-// show what the wrapper itself costs.
+// The simulator worker's script, served through a route with the WebGL wrapper
+// in front of it: the worker starts from its own URL, as the app starts it (a
+// blob wrapper that imports it is refused by WebKit under the page's COEP).
+// --no-shim serves it unchanged (getPerfStats still answers), to show what the
+// wrapper itself costs. Either way through the route: loaded straight from
+// `vite preview`, WebKit 26.4 refused the worker ("Worker load was blocked by
+// Cross-Origin-Embedder-Policy", though the response carries COEP and COOP),
+// and the 3D view drew nothing.
 const glShim = readFileSync(join(here, 'browser', 'gl-shim.js'), 'utf8');
-const shimmed = { count: 0 };
+const routed = { count: 0 };
 results.shim = !opt.has('no-shim');
-if (results.shim) {
-  await context.route(/\/assets\/simulatorWorker-[^/]*\.js(\?.*)?$/, async (route) => {
-    const response = await route.fetch();
-    shimmed.count++;
-    await route.fulfill({ response, body: `${glShim}\n${await response.text()}` });
-  });
-}
+await context.route(/\/assets\/simulatorWorker-[^/]*\.js(\?.*)?$/, async (route) => {
+  const response = await route.fetch();
+  routed.count++;
+  const body = await response.text();
+  await route.fulfill({ response, body: results.shim ? `${glShim}\n${body}` : body });
+});
 const page = await context.newPage();
 const pageErrors = [];
 page.on('pageerror', (error) => pageErrors.push(error.message.slice(0, 300)));
@@ -284,8 +286,8 @@ await phase('open', async () => {
   return { from: foldEntered === null ? 'drop (the document opens in Fold)' : 'Fold workspace click', ...first };
 });
 results.gl = await page.evaluate(() => window.__perf3d.winfo);
-results.shimmedWorkers = shimmed.count;
-if (results.shim && !shimmed.count) log('no simulator worker script matched the route: no per-frame counts (did the worker file name change?)');
+results.routedWorkers = routed.count;
+if (!routed.count) log('no simulator worker script matched the route: no per-frame counts, and no 3D view in WebKit (did the worker file name change?)');
 results.drawer = await page.$eval('[data-fold-3d-drawer]', (el) => el.getAttribute('data-fold-3d-drawer'));
 if (results.drawer !== 'gpu') log(`the 3D state is drawn by "${results.drawer}", not the worker's GPU`);
 await settle(1000, 2000);

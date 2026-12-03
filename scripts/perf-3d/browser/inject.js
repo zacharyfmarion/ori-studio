@@ -123,7 +123,8 @@
   const channel = new BroadcastChannel('perf3d-gl');
   channel.onmessage = (e) => {
     const d = e.data;
-    if (d?.kind === 'frame') P.wframes.push({ ...d, t: d.at - performance.timeOrigin });
+    // `t` is the frame's end on the worker's clock, `rt` its arrival on this one (see `measure`).
+    if (d?.kind === 'frame') P.wframes.push({ ...d, t: d.at - performance.timeOrigin, rt: now() });
     else if (d?.kind === 'gpu') P.gpuBySeq.set(d.seq, d.gpuMs);
     else if (d?.kind === 'info') P.winfo.push(d);
     else if (d?.kind === 'set-done') P.shimMode = d.value;
@@ -301,7 +302,16 @@
     const presents = P.presents.slice(i0.presents).filter((p) => canvas === null || p.k === canvas);
     const during = presents.filter((p) => p.t >= t0 && p.t <= tUp);
     const after = presents.filter((p) => p.t > tUp && p.t <= tStop);
-    const frames = P.wframes.slice(i0.wframes).filter((f) => f.t >= t0 - 50 && f.t <= tStop);
+    // The worker's frames on this page's clock. Its own clock (its time origin
+    // plus its now) was at least 4.5 s off this page's in one Chromium run (its
+    // page had waited 20 minutes before the drop): the records arrived and
+    // every one fell outside the window. A record posts as its snapshot
+    // resolves, so its arrival less its end and `snapMs` is that offset plus
+    // the channel's latency; the median over the measurement is the shift.
+    const arrived = P.wframes.slice(i0.wframes);
+    const offsets = arrived.map((f) => f.rt - f.t - (f.snapMs ?? 0)).sort((a, b) => a - b);
+    const skewMs = offsets.length ? offsets[offsets.length >> 1] : 0;
+    const frames = arrived.map((f) => ({ ...f, t: f.t + skewMs })).filter((f) => f.t >= t0 - 50 && f.t <= tStop);
     const rafDuring = rafs.filter((ts) => ts >= t0 && ts <= tUp);
     const blocksDuring = P.blocks(t0, tUp);
     const blocksAfter = P.blocks(tUp, tStop);
@@ -336,6 +346,7 @@
       frames: frames.length
         ? {
             n: frames.length,
+            skewMs: r1(skewMs),
             during: frames.filter((f) => f.t <= tUp).length,
             issueMs: P.stat(frames.map((f) => f.issueMs)),
             draws: P.stat(frames.map((f) => f.draws)),

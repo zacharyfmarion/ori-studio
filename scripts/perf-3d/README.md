@@ -122,8 +122,14 @@ $NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --
   no `EXT_disjoint_timer_query_webgl2`), draws as no-ops, or a readback;
   main-thread blocks from the gaps of a 4 ms worker ticker (WebKit has no Long
   Tasks API; Chromium's `longtask` entries are kept beside them); and the rAF
-  cadence. A timing run wraps only draws and clears; `--no-shim` runs with no
-  wrapper at all (results under `<model>-noshim/`), to show what it costs.
+  cadence. A timing run wraps only draws and clears; `--no-shim` serves the
+  worker unchanged through the same route (results under `<model>-noshim/`),
+  to show what the wrapper costs. The route stays either way: loaded straight
+  from `vite preview`, WebKit refused the simulator worker under the page's
+  COEP and the 3D view drew nothing.
+- The worker's frames are placed on the page's clock by their arrival
+  (`skewMs` in each row): in one Chromium run the worker's clock was seconds
+  off the page's, and the frames all fell outside their windows.
 - Output: `artifacts/perf/<label>/<engine>/<model>/run-<n>/results.json`,
   `pixels/*.png` and a screenshot per phase.
 
@@ -157,7 +163,12 @@ $NODE scripts/perf-3d/compare.mjs --base <base label> --after <after label> --mo
 Browser rows: each run's value is the median of its repetitions; a side shows
 the median of its runs and [min-max] across them, with each run's load. Node
 rows: the medians each script saved, the exact counts, and the digests. With
-`--base` alone it prints one side.
+`--base` alone it prints one side. `--after-model` reads the after side from
+another variant of a label, say what the WebGL wrapper costs:
+
+```sh
+$NODE scripts/perf-3d/compare.mjs --base <label> --after <label> --model <model name> --after-model <model name>-noshim --engine chromium
+```
 
 ## Files
 

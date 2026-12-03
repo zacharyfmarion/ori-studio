@@ -1,21 +1,24 @@
 // Base and after, side by side: every browser run (browser.mjs) and the Node
 // bench (engine.mjs, client.mjs) saved under artifacts/perf/<label>/.
 //
-//   node scripts/perf-3d/compare.mjs --base <label> [--after <label>] [--model bodo_slow] [--engine chromium,webkit]
+//   node scripts/perf-3d/compare.mjs --base <label> [--after <label>] [--model bodo_slow] [--after-model <name>] [--engine chromium,webkit]
 //
 // Browser: each run's value is the median of its repetitions; a side shows
 // the median of its runs, [min-max] of the runs, and the 1-minute load of
 // each run. Compare only at a similar load. Node: medians as each script
 // wrote them, and the exact counts, which do not depend on the machine.
-// With --base alone it prints the base.
+// With --base alone it prints the base. --after-model reads the after side
+// from another variant (say `bodo_slow-noshim` beside `bodo_slow`, with
+// --after the same label as --base).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fmt, options, perfDir, stats } from './lib.mjs';
 
 const opt = options();
-if (!opt.get('base')) throw new Error('usage: node scripts/perf-3d/compare.mjs --base <label> [--after <label>] [--model <name>] [--engine chromium,webkit]');
+if (!opt.get('base')) throw new Error('usage: node scripts/perf-3d/compare.mjs --base <label> [--after <label>] [--model <name>] [--after-model <name>] [--engine chromium,webkit]');
 const sides = [opt.get('base'), opt.get('after')].filter(Boolean);
 const model = opt.get('model', 'bodo_slow');
+const models = [model, opt.get('after-model', model)];
 const engines = String(opt.get('engine', 'chromium,webkit')).split(',');
 
 const median = (xs) => stats(xs).median;
@@ -67,8 +70,8 @@ const BROWSER = [
   ['Diagram', 'Pages scroll: longest block', 'ms', (r) => median((diagram(r).pagesScroll ?? []).map((x) => x.main.blocksDuring.longestMs))],
 ];
 
-function browserRuns(label, engine) {
-  const dir = perfDir(label, engine, model);
+function browserRuns(label, engine, name) {
+  const dir = perfDir(label, engine, name);
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => /^run-\d+$/.test(name) && existsSync(join(dir, name, 'results.json')))
@@ -91,13 +94,13 @@ const change = (a, b) => {
 const pad = (text, width) => String(text).padEnd(width);
 
 for (const engine of engines) {
-  const runs = sides.map((label) => browserRuns(label, engine));
+  const runs = sides.map((label, k) => browserRuns(label, engine, models[k]));
   if (runs.every((r) => !r.length)) continue;
-  console.log(`\n## ${engine}, ${model}`);
+  console.log(`\n## ${engine}, ${[...new Set(models.slice(0, sides.length))].join(' vs ')}`);
   for (const [k, label] of sides.entries()) {
     const list = runs[k];
     console.log(
-      `${k ? 'after' : 'base'} ${label}: ${list.length} runs` +
+      `${k ? 'after' : 'base'} ${label}${models[0] !== models[1] ? ` ${models[k]}` : ''}: ${list.length} runs` +
         (list.length
           ? ` (${list[0].browserVersion}${list[0].headless ? ', headless' : ', headed'}, ${list[0].viewport.width}x${list[0].viewport.height}@${list[0].viewport.dpr}); ` +
             `1-minute load at each run's open ${list.map((r) => (r.load.atOpen ?? r.load.start)[0]).join(', ')}, at each phase's start ${fmt(Math.min(...list.flatMap((r) => Object.values(r.phases).map((p) => p.load?.[0] ?? Infinity))))}-${fmt(Math.max(...list.flatMap((r) => Object.values(r.phases).map((p) => p.load?.[0] ?? 0))))}`
@@ -128,7 +131,7 @@ for (const engine of engines) {
 const nodeDir = (label) => perfDir(label, 'node', model);
 const read = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);
 const engineJson = sides.map((label) => read(join(nodeDir(label), 'engine.json')));
-if (engineJson.some(Boolean)) {
+if (engineJson.some(Boolean) && models[0] === models[1]) {
   console.log(`\n## Node, ${model}`);
   for (const [k, label] of sides.entries()) {
     const e = engineJson[k];
