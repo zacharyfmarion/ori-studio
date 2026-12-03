@@ -11,6 +11,7 @@ import { prepareSpatialMaterial, spatialRestMesh, type SpatialMeshOrder } from '
 import { modelRadius } from './folded3dModelReader';
 import { spatialDrawLayout } from './spatialDrawLayout';
 import { prepareSpatialDrawPlan, type SpatialDrawPlane } from './spatialDrawPlan';
+import { recordSpatialFrame } from './spatialFrameCalls.testSupport';
 import { precreasedStacks, scatteredLayers } from './spatialFrameEmulator.testSupport';
 import { prepareSpatialInkPlan, type SpatialInkGroup } from './spatialInkPlan';
 import { SPATIAL_MASK_COPY_INDICES, spatialMaskCopy } from './spatialMaskCopy';
@@ -58,14 +59,19 @@ async function material(name: string): Promise<Fixture> {
   return planned(name, rest.spatial!, rest.topology, modelRadius(model));
 }
 
-/** Every list of mask runs a frame of the plans may write: the groups', the owners', the rank fields' values. */
+/** Every list of mask runs a frame of the plans may write but a rank field's: the groups', the owners'. */
 function maskLists(plan: readonly SpatialDrawPlane[], ink: readonly SpatialInkGroup[]): Set<readonly Range[]> {
   return new Set([
     ...plan.flatMap((p) => [...p.front, ...p.back].map((g) => g.maskRanges)),
     ...ink.flatMap((g) => g.owners.flatMap((o) => [o.front, o.back])),
-    ...ink.flatMap((g) => [g.rank?.front, g.rank?.back].flatMap((r) => r?.field.draws.map((d) => d.ranges) ?? [])),
   ]);
 }
+
+/** Each value a rank field of the ink plan writes, as a frame draws it. */
+const rankValues = (ink: readonly SpatialInkGroup[]) =>
+  [...new Set(ink.flatMap((g) => [g.rank?.front?.field, g.rank?.back?.field]).filter((f) => f !== undefined))].flatMap(
+    (field) => field.draws
+  );
 
 /** A mask's triangles where the plans draw them from: its runs of the face buffer, end to end. */
 const fromRuns = (faceIndices: Uint32Array, ranges: readonly Range[]) =>
@@ -117,17 +123,21 @@ describe('copying a mesh’s masks a run each', () => {
     expect(owned.every((ranges) => groups.has(ranges))).toBe(true);
   });
 
-  it('copies each value of a rank field on its own, so values still overwrite in order', () => {
-    // Four triangles; the field writes triangles 0 and 2 as one value, then 1 and 3 as the next.
-    const faceIndices = Uint32Array.from({ length: 12 }, (_, i) => 100 + i);
-    const low = [{ start: 0, count: 3 }, { start: 6, count: 3 }];
-    const high = [{ start: 3, count: 3 }, { start: 9, count: 3 }];
-    const field = { draws: [{ ranges: low, value: 1 }, { ranges: high, value: 2 }] };
-    const ink = [{ owners: [], edges: { start: 0, count: 1 }, rank: { front: { field, ref: 1 }, back: { field, ref: 2 } } }];
-    const copy = spatialMaskCopy(faceIndices, [], ink);
-    expect(copy.runs.get(low)).toEqual({ start: 0, count: 6 });
-    expect(copy.runs.get(high)).toEqual({ start: 6, count: 6 });
-    expect(Array.from(copy.indices)).toEqual([100, 101, 102, 106, 107, 108, 103, 104, 105, 109, 110, 111]);
+  it('leaves a rank field’s values as they are, each one run of the layout already', async () => {
+    // A value is one display layer, or every layer over its band (31), which
+    // the layout lays out whole: each draws in one call with no copy.
+    const fixtures = [
+      stacks('40 layers', 2, [{ columns: 2, layers: 40 }]),
+      stacks('40 layers in a partial order', 2, [{ columns: 2, layers: 40 }], { covers: scatteredLayers }),
+      partial(),
+      ...(await Promise.all(['box_90', 'spikes_small'].map(material))),
+    ];
+    const values = fixtures.flatMap(({ topology, plan, ink }) => {
+      const copy = spatialMaskCopy(topology.faceIndices, plan, ink);
+      return rankValues(ink).map(({ ranges, value }) => ({ runs: ranges.length, value, copied: copy.runs.has(ranges) }));
+    });
+    expect(values.some(({ value }) => value === 31)).toBe(true);
+    expect(values.filter(({ runs, copied }) => runs > 1 || copied)).toEqual([]);
   });
 
   it('keeps the runs of a mask past the cap, and copies a later one that still fits', () => {
@@ -302,5 +312,27 @@ describe('a frame’s calls with the mask copy, today’s beside them', () => {
       'partial cycle, pitch 0.6: draws 263 → 216, clears 99 → 99, WebGL calls 6899 → 5878',
       'partial cycle, pitch 2.2: draws 263 → 216, clears 99 → 99, WebGL calls 6899 → 5878',
     ]);
+  });
+
+  it('is what the measurements’ frame recorder counts, a copied mask’s triangles included', async () => {
+    const fixtures = [
+      await material('pinwheel_cyclic'),
+      stacks('partial cycle', 3, [{ columns: 4, layers: 8 }], { cycle: true, covers: scatteredLayers }),
+    ];
+    const view = { yaw: 0.3, pitch: 2.2, zoom: 1 };
+    for (const fixture of fixtures) {
+      const { topology, plan, ink, order, radius } = fixture;
+      const copy = spatialMaskCopy(topology.faceIndices, plan, ink);
+      const camera = cameraUniforms(view, [0, 0, 0], radius, 512, 512);
+      const today = recordSpatialFrame(plan, ink, order, camera, null);
+      const copied = recordSpatialFrame(plan, ink, order, camera, copy.runs);
+      // The same triangles and creases in fewer calls: the renderer's draws
+      // and clears, less the clear that opens its frame.
+      expect(copied.triangles).toBe(today.triangles);
+      expect(copied.segments).toBe(today.segments);
+      expect(copied.calls).toBeLessThan(today.calls);
+      const real = frameCalls(fixture, view, true);
+      expect(copied.calls).toBe(real.draws + real.clears - 1);
+    }
   });
 });

@@ -4,18 +4,24 @@
  * near 4,096 faces, with the GPU calls per frame and the ink's face-order
  * cost"), as far as Node can say it: per state and per orbit camera,
  *
- * - the GPU calls one frame of the core's plans issues, and the triangles
- *   and creases they draw (`recordSpatialFrame`), with the mask triangles
- *   the core's own count puts on a frame (`spatialDrawWork`: the fill's and
- *   the ink's masks, where the ink's cost follows face order across planes);
+ * - the GPU calls one frame of the core's plans issues from a mesh with its
+ *   mask copy, and the triangles and creases they draw (`recordSpatialFrame`),
+ *   with the mask triangles the core's own count puts on a frame
+ *   (`spatialDrawWork`: the fill's and the ink's masks, where the ink's cost
+ *   follows face order across planes);
+ * - the mask copy itself (`spatialMaskCopy`): the masks it holds, its
+ *   indices, and the masks of more than one run its cap leaves to draw run
+ *   by run;
  * - the main-thread work the pane does on an orbit frame of the GPU path
  *   (the camera request, its `CameraUniforms`), and the CPU-side walk of the
  *   plans the worker does before the GPU runs (`renderSpatialMesh` against a
  *   recording renderer);
  * - an orbit frame of the no-GPU path: the core's vector scene at the
  *   camera, carried into user space (`foldPlacedCpuScene`);
- * - the one-off costs around a frame: the rest mesh, posing a spread, and
- *   Face this paper's pick on the material and the skins mesh.
+ * - the one-off costs around a frame: the rest mesh, the plans with the
+ *   mask copy (as `FoldedMeshSource.create` makes them at a mesh load),
+ *   posing a spread, and Face this paper's pick on the material and the
+ *   skins mesh.
  *
  * GPU time itself is not here: it needs a GPU (the browser measurement in
  * the PR). Opt-in: FOLD_FRAME_RECORDS names records of
@@ -38,6 +44,7 @@ import { prepareSpatialDrawPlan, spatialDrawSchedule } from '../../../paper3d/sp
 import { spatialDrawWork } from '../../../paper3d/spatialDrawWork';
 import { recordSpatialFrame } from '../../../paper3d/spatialFrameCalls.testSupport';
 import { prepareSpatialInkPlan } from '../../../paper3d/spatialInkPlan';
+import { spatialMaskCopy } from '../../../paper3d/spatialMaskCopy';
 import { FOLD_USER_PER_UNIT } from '../foldCanvasGeometry';
 import { foldHomeOrient, foldHomeRotation, foldKernelFrame, foldOrbitView, foldPlacedCamera, foldPlacedCameraUniforms, foldPlacedPivot } from './foldPlacedCamera';
 import { foldPlacedCpuScene } from './foldPlacedCpuScene';
@@ -107,7 +114,8 @@ describe.skipIf(!RECORDS)('the folded pane’s 3D frame near the face cap', () =
     const rows = [
       [
         'campaign', 'label', 'faces', 'admitted', 'rest_mesh_ms', 'plans_ms', 'mask_triangles (spatialDrawWork)',
-        'gpu_calls', 'triangles', 'creases', 'plan_walk_ms', 'camera_ms', 'cpu_scene_ms', 'pose_ms', 'pick_ms', 'skins_pick_ms',
+        'mask_copy (masks/indices/past cap)', 'gpu_calls', 'triangles', 'creases', 'plan_walk_ms', 'camera_ms',
+        'cpu_scene_ms', 'pose_ms', 'pick_ms', 'skins_pick_ms',
       ].join('\t'),
     ];
     for (const record of records) {
@@ -123,7 +131,7 @@ describe.skipIf(!RECORDS)('the folded pane’s 3D frame near the face cap', () =
       const home = foldHomeRotation({ flipped: false, rotation: 0 });
       const orient = foldHomeOrient(home, kernel);
       if (!material) {
-        rows.push([record.campaign, record.label, render.face_count, 'no', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-'].join('\t'));
+        rows.push([record.campaign, record.label, render.face_count, 'no', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-'].join('\t'));
         continue;
       }
       const prepared = material;
@@ -134,9 +142,12 @@ describe.skipIf(!RECORDS)('the folded pane’s 3D frame near the face cap', () =
         const laid = spatialDrawLayout(mesh.spatial!, mesh.topology.faceIndices);
         const schedule = spatialDrawSchedule(laid.order.ranges.length, laid.order.planes);
         const plan = prepareSpatialDrawPlan(laid.order, schedule);
-        return { laid, plan, ink: prepareSpatialInkPlan(laid.order, plan, mesh.topology.edgeIndices, schedule) };
+        const ink = prepareSpatialInkPlan(laid.order, plan, mesh.topology.edgeIndices, schedule);
+        return { laid, plan, ink, copy: spatialMaskCopy(laid.faceIndices, plan, ink) };
       });
-      const { laid, plan, ink } = plans.value;
+      const { laid, plan, ink, copy } = plans.value;
+      // The masks the cap leaves to draw run by run: those an uncapped copy would hold and this one does not.
+      const pastCap = spatialMaskCopy(laid.faceIndices, plan, ink, Infinity).runs.size - copy.runs.size;
       const work = spatialDrawWork(prepared.source.faces, prepared.planes, prepared.input.triangle_faces);
       const calls: number[] = [];
       const triangles: number[] = [];
@@ -150,7 +161,7 @@ describe.skipIf(!RECORDS)('the folded pane’s 3D frame near the face cap', () =
         const timed = fastest(() => foldPlacedCameraUniforms(foldPlacedCamera(FRAME, pivot, foldOrbitView(angles, orient)), mesh));
         cameras.push(timed.ms);
         const camera = timed.value;
-        const frame = fastest(() => recordSpatialFrame(plan, ink, laid.order, camera));
+        const frame = fastest(() => recordSpatialFrame(plan, ink, laid.order, camera, copy.runs));
         walks.push(frame.ms);
         calls.push(frame.value.calls);
         triangles.push(Math.round(frame.value.triangles));
@@ -172,6 +183,7 @@ describe.skipIf(!RECORDS)('the folded pane’s 3D frame near the face cap', () =
           fmt(rest.ms),
           fmt(plans.ms),
           work.draws,
+          `${copy.runs.size}/${copy.indices.length}/${pastCap}`,
           span(calls),
           span(triangles),
           span(creases),

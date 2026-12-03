@@ -27,9 +27,9 @@ export interface SpatialMaskCopy {
   /**
    * Each copied mask's run of {@link indices}, keyed by the plans' own list
    * of its runs of the face buffer (the list `renderSpatialMesh` draws it
-   * from): a group's `maskRanges`, an ink owner's side, a rank field draw's
-   * `ranges`. The plans hand every group and owner that shares a mask the
-   * same list, so a mask is copied once however many draw it.
+   * from): a group's `maskRanges` or an ink owner's side. The plans hand
+   * every group and owner that shares a mask the same list, so a mask is
+   * copied once however many draw it.
    */
   runs: ReadonlyMap<readonly Range[], Range>;
 }
@@ -43,21 +43,21 @@ export interface SpatialMaskCopy {
  * to the stencil with REPLACE under a constant reference, testing no bit it
  * writes, with the depth test off and colour and depth writes off
  * (`renderSpatialMesh`: a group's mask, a cycle's coverage, an owner's ink
- * mask, one value of a rank field). Each sample then ends as "covered by any
- * of them" whatever the order and however many calls carry them, and the face
- * shader places a vertex by its index alone, so a triangle copied index for
- * index covers the samples it covered where it was. Which call carries a
- * triangle changes no sample; only a triangle lost or added could, and the
- * copy takes exactly the triangles of the mask's runs, in their order.
+ * mask). Each sample then ends as "covered by any of them" whatever the order
+ * and however many calls carry them, and the face shader places a vertex by
+ * its index alone, so a triangle copied index for index covers the samples it
+ * covered where it was. Which call carries a triangle changes no sample; only
+ * a triangle lost or added could, and the copy takes exactly the triangles of
+ * the mask's runs, in their order.
  *
  * A mask of one run already draws in one call and is left as it is. The
  * masks are taken plane by plane, front then back, in the plan's order; then
- * the ink owners' (the plan's own lists, already taken); then the rank
- * fields' draws, each value its own mask, since values overwrite each other
- * and only a value's own runs may share a call. One that would take the copy
- * past `limit` keeps its runs, and a later, smaller one may still fit. So
- * does a mask with a run that is not whole triangles inside the buffer, which
- * the plans never make.
+ * the ink owners' (the plan's own lists, already taken). A rank field's values
+ * are never more than one run, so none is taken: a value is one display layer
+ * or the layers over its band, and the layout lays out each as one run
+ * (`spatialDrawLayout`). One that would take the copy past `limit` keeps its
+ * runs, and a later, smaller one may still fit. So does a mask with a run
+ * that is not whole triangles inside the buffer, which the plans never make.
  */
 export function spatialMaskCopy(
   faceIndices: Uint32Array,
@@ -79,9 +79,6 @@ export function spatialMaskCopy(
       take(owner.front);
       take(owner.back);
     }
-  for (const { rank } of ink)
-    for (const test of [rank?.front, rank?.back])
-      for (const { ranges } of test?.field.draws ?? []) take(ranges);
 
   const copied: { ranges: readonly Range[]; count: number }[] = [];
   let size = 0;
