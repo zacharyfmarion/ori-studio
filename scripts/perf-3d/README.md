@@ -169,8 +169,10 @@ engine.
 $NODE scripts/perf-3d/compare.mjs --base <base label> --after <after label> --model <model name>
 ```
 
-Browser rows: each run's value is the median of its repetitions; a side shows
-the median of its runs and [min-max] across them, with each run's load. Node
+Browser rows: each run's value is the median of its repetitions (the first
+pick after an orbit: the worst of three, beside how many blocked, since some
+repetitions do not block at all); a side shows the median of its runs and
+[min-max] across them, with each run's load. Node
 rows: the medians each script saved, the exact counts, and the digests. With
 `--base` alone it prints one side. `--after-model` reads the after side from
 another variant of a label, say what the WebGL wrapper costs:
