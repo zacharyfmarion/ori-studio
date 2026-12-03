@@ -77,6 +77,7 @@ fn round_trip(state: &State) -> State {
         order_json: jump::order_json(state).unwrap_or_else(|e| panic!("{e}")),
         origin: CpOrigin::Fold,
         turn_deg: 0.0,
+        held_at: None,
         up: None,
         spatial: false,
     };
@@ -379,7 +380,10 @@ fn import_file(file: CpFile, text: &str, start: StartSide) -> (Bridge, Landed, O
         &bridge,
         file,
         text.as_bytes(),
-        Target::Empty { start_side: start },
+        Target::Empty {
+            start_side: start,
+            held: None,
+        },
         &Limits::default(),
     ) {
         Ok(Outcome::Ok(opened)) => opened,
@@ -560,6 +564,7 @@ fn an_import_summarises_as_its_pattern_without_its_parent() {
         Target::After {
             state: flat,
             up: None,
+            held: None,
         },
         &Limits::default(),
     ) else {
@@ -674,7 +679,11 @@ fn assert_offers_itself(
         bridge,
         CpFile::of(CpFormat::Fold),
         text.as_bytes(),
-        Target::After { state, up: None },
+        Target::After {
+            state,
+            up: None,
+            held: None,
+        },
         &Limits::default(),
     ) {
         Ok(Outcome::Ok(opened)) => opened,
@@ -758,6 +767,7 @@ fn opening_after_a_state_offers_its_order_and_a_pick_lands_it() {
         Target::After {
             state: 999,
             up: None,
+            held: None,
         },
         &Limits::default(),
     );
@@ -867,6 +877,7 @@ fn an_empty_sequence_adopts_a_polygon_and_a_polygon_sequence_takes_it_turned() {
         Target::After {
             state: hexagon,
             up: None,
+            held: None,
         },
         &Limits::default(),
     ) {
@@ -918,6 +929,7 @@ fn imports_that_cannot_land_are_refusals_with_import_codes() {
     let after = Target::After {
         state: flat,
         up: None,
+        held: None,
     };
     let limits = Limits::default();
     let refused =
@@ -979,6 +991,7 @@ fn imports_that_cannot_land_are_refusals_with_import_codes() {
         Target::After {
             state: hexagon,
             up: None,
+            held: None,
         },
         &limits,
     );
@@ -993,6 +1006,7 @@ fn imports_that_cannot_land_are_refusals_with_import_codes() {
         Target::After {
             state: hexagon,
             up: None,
+            held: None,
         },
         &limits,
     );
@@ -1034,6 +1048,7 @@ fn a_stored_import_whose_witnesses_no_longer_resolve_is_broken() {
         Target::After {
             state: flat,
             up: None,
+            held: None,
         },
         &Limits::default(),
     ) else {
@@ -1171,6 +1186,7 @@ fn edits_folded_figure_imports_as_the_state_it_was_folded_from() {
             let target = Target::After {
                 state: parent,
                 up: None,
+                held: None,
             };
             let landed = match import_figure(&mut bridge, &scene, target, &Limits::default()) {
                 Ok(Outcome::Ok(landed)) => landed,

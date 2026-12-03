@@ -10,6 +10,7 @@ import {
   Layers,
   OctagonAlert,
   Paintbrush,
+  Pin,
   RefreshCw,
   RotateCcwSquare,
   Trash2,
@@ -67,6 +68,10 @@ export function foldedFigureActionIconNode(
     // toolbar draws its word instead, and the menu leaves its icon column empty.
     case 'layer-order':
       return null;
+    // The pin that holds something still: the Layer order dialog's Hold still,
+    // the simulator's pin and Pin vertex draw it too. One concept, one icon.
+    case 'hold-still':
+      return <Pin size={size} />;
     case 'export':
       return <FileDown size={size} />;
     case 'duplicate':

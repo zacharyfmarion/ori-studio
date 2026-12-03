@@ -124,6 +124,24 @@ describe('opening the dialog’s session', () => {
     expect(fakes.workers[0]!.backend.calls).not.toContain('stacks');
   });
 
+  it('works out every face’s pose held still, once, for a host that offers the pin, and none otherwise', async () => {
+    const { engine } = overFakes();
+    const pinned = {
+      ...REQUEST,
+      shown: SHOWN,
+      source: { ...FAKE_LAYER_ORDER_SOURCE, startingFaceId: 1 },
+      held: { spot: null, restTurnDeg: 0 },
+    };
+    const open = ready(await openLayerOrderSession(engine, pinned, FAKE_LIMITS));
+    // The toy figure lays every face flat on the one spot, unturned: each a pose from the front, its spot its middle.
+    expect(open.facts.holds).toEqual(
+      FAKE_LAYER_ORDER_FIGURE.facePoints.map(([x, y]) => ({ side: 'front', paneTurnDeg: 0, spot: { x, y } }))
+    );
+    expect(ready(await openLayerOrderSession(engine, { ...pinned, held: undefined }, FAKE_LIMITS)).facts.holds).toBeNull();
+    // A host with no Rotate takes no turn back, so it gets no pin.
+    expect(ready(await openLayerOrderSession(engine, { ...pinned, rotate: false }, FAKE_LIMITS)).facts.holds).toBeNull();
+  });
+
   it('letters faces from the host’s scene before the engine answers', () => {
     expect(requestFaceLetters(REQUEST)).toBeNull();
     expect(requestFaceLetters({ ...REQUEST, shown: SHOWN })?.letterOf(3)).toBe('D');

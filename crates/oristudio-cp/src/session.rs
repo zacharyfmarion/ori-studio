@@ -21,10 +21,11 @@ use crate::folding::{
     AdditionalEstimationError, DisplayStyle, EstimationOrder, EstimationStep, FoldOutcome,
     FoldSetupError, FoldedFigureModel, FoldedFigureRenderOptions, FoldedFigureRenderSnapshot,
     FoldedFigureSnapshot, FoldedPaperScene, FoldedRenderInputs, FoldingEstimateError,
-    FoldingEstimateSession, HierarchyRelation, HierarchySeedError, InitialHierarchyError,
-    WorkerOverlapSearchError, face_ring_digest_from_segments, fold_another,
+    FoldingEstimateSession, HeldFace, HierarchyRelation, HierarchySeedError, InitialHierarchyError,
+    ReholdError, WorkerOverlapSearchError, face_ring_digest_from_segments, fold_another,
     folded_figure_paper_scene_from_session, folded_figure_render_snapshot_from_session,
-    folded_figure_snapshot_with_inputs, folding_estimate_to_case,
+    folded_figure_snapshot_with_inputs, folding_estimate_to_case, held_face_from_segments,
+    rehold_from_segments,
 };
 use crate::folding3d::aux_lines::Folded3dAuxLines;
 use crate::folding3d::given::{Fold3dGivenOrder, GivenOrderError};
@@ -94,6 +95,8 @@ pub const CP_ENGINE_COMMANDS: &[&str] = &[
     "folded_figure_fold_to_case",
     "folded_figure_source",
     "fold_source_of_selection",
+    "starting_face_at",
+    "fold_source_held_at",
     "folded_figure_fold_with_order",
     "folded_figure_digest",
     "folded_figure_fold_3d",
@@ -494,6 +497,25 @@ pub struct FoldSource {
     /// Sixteen hex digits ([`FaceRingDigest`](crate::folding::FaceRingDigest)'s
     /// `Display`).
     pub digest: String,
+}
+
+/// A [`FoldSource`] held still by another face
+/// ([`CpSession::fold_source_held_at`], `implementation-plans/hold-still-face.md`,
+/// build decision 1).
+///
+/// **Ori Studio native.** The digest hashes the starting face, so a host
+/// cannot re-hold a source by changing its `starting_face_id`: the fold would
+/// refuse it as drifted. It asks for this instead, and folds `source`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeldSource {
+    /// The same creases and aux lines, from the held face, with its digest.
+    pub source: FoldSource,
+    pub held: HeldFace,
+    /// The held face lies on the other side of the paper from the face the
+    /// source held before. Relations are written from the starting face's
+    /// front, so folding the new source seeded with the order on screen swaps
+    /// every pair when this is true (D6, build decision 7).
+    pub other_side: bool,
 }
 
 /// What a fold with a given layer order produced: a new figure, or why there
@@ -1158,12 +1180,7 @@ impl CpSession {
         model: FoldedFigureModel,
     ) -> Result<FoldedFigureResult, EngineError> {
         let all_segments = &self.document(document_handle)?.crease_pattern.line_segments;
-        let selected = selected_folding_segments(all_segments, selected_line_ids);
-        let segments = if selected.is_empty() {
-            all_segments.clone()
-        } else {
-            selected
-        };
+        let segments = flat_fold_slice(all_segments, selected_line_ids);
         // Every aux line of the document, not only the selection's: the paper
         // scene clips them to the faces the fold traced, so one outside the
         // folded region contributes nothing, and a selection is by foldable
@@ -1377,12 +1394,7 @@ impl CpSession {
         starting_face_id: i32,
     ) -> Result<FoldSource, EngineError> {
         let all_segments = &self.document(document_handle)?.crease_pattern.line_segments;
-        let selected = selected_folding_segments(all_segments, selected_line_ids);
-        let segments = if selected.is_empty() {
-            all_segments.clone()
-        } else {
-            selected
-        };
+        let segments = flat_fold_slice(all_segments, selected_line_ids);
         refuse_non_classic(&segments)?;
         let digest = face_ring_digest_from_segments(&segments, starting_face_id)
             .ok_or_else(faces_unresolved)?;
@@ -1392,6 +1404,67 @@ impl CpSession {
             starting_face_id,
             digest: digest.to_string(),
         })
+    }
+
+    /// Which face folding these lines holds still
+    /// (`implementation-plans/hold-still-face.md`, build decisions 1 and 2):
+    /// the face under `spot`, in crease-pattern coordinates, or under the
+    /// middle of the paper being folded when there is no spot or it is not on
+    /// that paper. The lines are read as [`Self::folded_figure_fold_selected`]
+    /// reads them, so its `starting_face_id` names the face this found; a 3D
+    /// fold of the same non-empty selection reads the same creases. Builds
+    /// the fold graph and no more. `Ok(None)` when the lines trace no faces
+    /// (the fold that follows says why).
+    pub fn starting_face_at(
+        &self,
+        document_handle: u32,
+        selected_line_ids: &[usize],
+        spot: Option<Point>,
+    ) -> Result<Option<HeldFace>, EngineError> {
+        let all_segments = &self.document(document_handle)?.crease_pattern.line_segments;
+        let segments = flat_fold_slice(all_segments, selected_line_ids);
+        Ok(held_face_from_segments(&segments, spot))
+    }
+
+    /// `source` held still by the face under `spot` instead of its own
+    /// starting face, as [`Self::starting_face_at`] finds it on the source's
+    /// creases: the same creases and aux lines from that face, with their
+    /// digest, and whether the face lies on the other side of the paper from
+    /// the old one. A source whose creases do not trace the faces its digest
+    /// names is refused, as `fold_source_digest_mismatch`, rather than
+    /// re-based onto a numbering it was not made for. `Ok(None)` when the
+    /// creases trace no faces.
+    pub fn fold_source_held_at(
+        &self,
+        source: &FoldSource,
+        spot: Option<Point>,
+    ) -> Result<Option<HeldSource>, EngineError> {
+        let rehold = rehold_from_segments(
+            &source.segments,
+            source.starting_face_id,
+            &source.digest,
+            spot,
+        )
+        .map_err(|error| match error {
+            ReholdError::DigestMismatch { expected, actual } => EngineError::new(
+                "fold_source_digest_mismatch",
+                format!(
+                    "the source's digest is {expected}, but its creases from its starting \
+                     face trace {actual}"
+                ),
+            ),
+            ReholdError::FoldGraph(error) => EngineError::from(FoldingEstimateError::from(error)),
+        })?;
+        Ok(rehold.map(|rehold| HeldSource {
+            source: FoldSource {
+                segments: source.segments.clone(),
+                starting_face_id: rehold.held.starting_face_id,
+                aux_segments: source.aux_segments.clone(),
+                digest: rehold.digest.to_string(),
+            },
+            held: rehold.held,
+            other_side: rehold.other_side,
+        }))
     }
 
     /// Fold `source` with `relations` given, into a **new** figure handle.
@@ -1765,6 +1838,19 @@ fn aux_segments(segments: &[LineSegment]) -> Vec<LineSegment> {
         .filter(|segment| segment.color == LineColor::Cyan3)
         .cloned()
         .collect()
+}
+
+/// What a flat fold of `selected_line_ids` folds: their folding creases, or
+/// the whole document when they resolve to none (the flat fold widens an
+/// empty selection; the 3D fold refuses one). Every flat entry that reads a
+/// selection reads it through here, so the faces it numbers are the fold's.
+fn flat_fold_slice(all_segments: &[LineSegment], selected_line_ids: &[usize]) -> Vec<LineSegment> {
+    let selected = selected_folding_segments(all_segments, selected_line_ids);
+    if selected.is_empty() {
+        all_segments.to_vec()
+    } else {
+        selected
+    }
 }
 
 fn selected_folding_segments(

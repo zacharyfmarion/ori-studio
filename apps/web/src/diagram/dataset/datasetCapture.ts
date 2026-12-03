@@ -18,6 +18,7 @@ import { spreadStartsFor, type DiagramCpSource, type DiagramDocument, type Diagr
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import { sha256 } from './datasetCorpus';
+import { CORPUS_HELD_SPOTS, stepStartingFace } from './datasetHold';
 import type { LoadedPattern } from './datasetKernel';
 import type { CaptureRecord, WindowRecord } from './datasetResults';
 import { orderFreeDigest, sceneCounts } from './sceneCompare';
@@ -81,6 +82,10 @@ export async function captureForRefresh(
       style: diagram.style,
       sheetPaper: pattern.sheetPaper,
       spreadStart: spreadStartsFor(diagram, step.id).any,
+      // As Refresh holds it (`followSheetHold`, written out: `datasetHold.ts`), on a corpus file with no picked
+      // spot: a step captured before held faces keeps face 1. A capture older than held faces ignores both.
+      hold: { follow: 'sheet', held: source.held },
+      heldSpots: CORPUS_HELD_SPOTS,
       ...(options.env ? { env: options.env } : {}),
     });
     return { result, ms: Math.round(performance.now() - started) };
@@ -148,7 +153,9 @@ export async function windowCheck(pattern: LoadedPattern, diagram: DiagramDocume
   if (choice.status !== 'found') return null;
   const route = resolveFoldRoute(pattern.document, choice.creases.foldLineIds);
   if (route.kind !== 'spatial') return null;
-  const folded = await pattern.runtime.fold3d(route.lineIds, captureModel(pattern.document, 'front'));
+  // From the face the step holds, as Pose folds it; a 3D fold older than held faces ignores it, and holds face 1.
+  const face = await stepStartingFace(pattern.runtime, route.lineIds, source.held, choice.creases);
+  const folded = await pattern.runtime.fold3d(route.lineIds, captureModel(pattern.document, 'front'), face);
   if (folded.status !== 'placed') return null;
   try {
     const aux = await pattern.runtime.aux3d(folded.handle);

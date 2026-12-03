@@ -36,7 +36,9 @@ import init, {
   folded_figure_fold_with_order,
   folded_figure_paper_scene,
   folded_figure_source,
+  fold_source_held_at,
   fold_source_of_selection,
+  starting_face_at,
   folded_figure_render_snapshot,
   folded_figure_set_model,
   folded_figure_snapshot,
@@ -85,11 +87,14 @@ import type {
   OristudioCpFoldedFigureSnapshot,
   OristudioCpFoldSource,
   OristudioCpFoldWithOrderResult,
+  OristudioCpHeldFace,
+  OristudioCpHeldSource,
   OristudioCpLineSegment,
   OristudioCpOperationDescriptor,
   OristudioCpSelectedLines,
   OristudioCpSelectionCommandResult,
 } from '../engine/oristudioCpTypes';
+import type { Point } from '../lib/geometry';
 import type { OristudioCpOperationId } from '../lib/oristudioCpCommands';
 import type { WasmErrorEnvelope } from '../engine/types';
 import type { FlatText } from '../cp-workspace/annotations/annotation';
@@ -414,6 +419,33 @@ export const oristudioCpWorkerApi = {
     return call(
       () => fold_source_of_selection(handle, selectedLineIds, startingFaceId) as OristudioCpFoldSource
     );
+  },
+  /**
+   * Which face folding the selection holds still: the face under `spot`
+   * (crease-pattern coordinates), or under the middle of the paper being
+   * folded when there is none or it is not on that paper. Null when the lines
+   * trace no faces. Builds the fold graph and does not fold.
+   */
+  async startingFaceAt(
+    handle: number,
+    selectedLineIds: number[],
+    spot?: Point | null
+  ): Promise<OristudioCpHeldFace | null> {
+    return call(
+      () => starting_face_at(handle, selectedLineIds, spot ?? null) as OristudioCpHeldFace | null
+    );
+  },
+  /**
+   * `source` held still by the face under `spot` instead: the same creases
+   * from that face, with their digest, and whether it lies across the paper
+   * from the old one. Rejects with `fold_source_digest_mismatch` for a source
+   * whose digest is not its creases'.
+   */
+  async foldSourceHeldAt(
+    source: OristudioCpFoldSource,
+    spot?: Point | null
+  ): Promise<OristudioCpHeldSource | null> {
+    return call(() => fold_source_held_at(source, spot ?? null) as OristudioCpHeldSource | null);
   },
   /**
    * Fold `source` again with `relations` given — `[upper, lower]` face pairs,

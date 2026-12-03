@@ -30,6 +30,7 @@ import {
 import { foldedSolutionPlace } from './foldedSolutionCursor';
 import { solutionPlaceEnds } from '../../layer-order/host/solutionCursorTable';
 import { edgeInkEdits } from '../paper/paperStyleFields';
+import { heldFaceNoSheetReason, type HeldFaceRow } from '../held/heldFaceRow';
 
 /**
  * The verbs a folded figure offers, in the order both surfaces present them.
@@ -57,6 +58,7 @@ export type FoldedFigureActionIcon =
   | 'first-solution'
   | 'refold'
   | 'layer-order'
+  | 'hold-still'
   | 'export'
   | 'duplicate'
   | 'delete'
@@ -72,6 +74,7 @@ export interface FoldedFigureCommand extends ControlVerb {
   kind: 'command';
   id:
     | 'flip'
+    | 'hold-still'
     | 'reset-view'
     | 'set-upright'
     | 'another'
@@ -83,6 +86,13 @@ export interface FoldedFigureCommand extends ControlVerb {
     | 'delete';
   icon: FoldedFigureActionIcon;
   danger?: boolean;
+  /**
+   * Set on a verb that turns something on and off — Hold still's pick,
+   * waiting on the canvas — and true while it is on: the toolbar draws it
+   * pressed and the menu checks it, and a press turns it off. Absent on a
+   * verb that is not a toggle.
+   */
+  pressed?: boolean;
 }
 
 export interface FoldedFigureChoiceOption {
@@ -303,6 +313,20 @@ export interface FoldedFigureActionDeps {
    * Omitted drops the verb, as for a surface that only reads.
    */
   openLayerOrder?: (figure: OristudioCpFoldedFigureEntry) => void;
+  /**
+   * Arm the pick that holds a face of the figure still, on the crease pattern
+   * (`held/heldFacePick.ts`), or turn it off while it is armed for the
+   * figure. Omitted drops the verb, as for a surface that only reads.
+   */
+  holdStill?: (figure: OristudioCpFoldedFigureEntry) => void;
+  /**
+   * What the figure's Held face row says (`held/heldFaceRow.ts`): whether a
+   * face can be picked for it now, and why not. Asked as the verb is built;
+   * omitted, the verb waits only on the figure being ready.
+   */
+  heldFace?: (figure: OristudioCpFoldedFigureEntry) => HeldFaceRow | null;
+  /** Whether the pick is armed for the figure now: the verb is drawn pressed. */
+  holdingStill?: (figure: OristudioCpFoldedFigureEntry) => boolean;
   /**
    * Act on a 3D figure's verdict: reveal the CAMV issues, select the creases a
    * crossing names, or simulate a figure whose layers could not be ordered.
@@ -611,6 +635,10 @@ export function buildFoldedFigureActions(
       run: () => deps.flip(figure),
     });
   }
+  // With Flip, the other pose verb: which face stays put, and so which way up
+  // the figure comes out. A flat figure's only (a 3D figure's pose is its camera).
+  const holdStill = holdStillCommand(figure, deps);
+  if (holdStill) actions.push(holdStill);
 
   // Only a 3D figure has a viewpoint to lose. Orbit can leave the model edge-on
   // or facing away with nothing on screen to say how you got there, and
@@ -821,6 +849,64 @@ function constrainedSolutionCommand(
       ? t('panels:foldedFigureActions.onlySolution', 'This figure has one solution')
       : t('panels:foldedFigureActions.lastSolutionShown', 'This is its last solution'),
   };
+}
+
+/** What the Hold still verb calls and reads. */
+export type FoldedFigureHoldStillDeps = Pick<FoldedFigureActionDeps, 't' | 'holdStill' | 'heldFace' | 'holdingStill'>;
+
+/**
+ * "Hold still": arm the pick on the crease pattern that holds a face of the
+ * figure still (`implementation-plans/hold-still-face.md`, D3; Oriedita's
+ * Change standard face), or turn it off while it is armed — drawn pressed
+ * then. The Held face row's Pick is this verb under its own word. A flat
+ * figure's only: null for a 3D figure, whose pose is its camera, and on a
+ * surface that offers no pick. Waits, saying why, while no face can be
+ * picked ({@link heldFacePickHint}).
+ *
+ * The Pin, as the Layer order dialog's pin and the simulator's: one concept,
+ * one glyph.
+ */
+export function holdStillCommand(
+  figure: OristudioCpFoldedFigureEntry,
+  deps: FoldedFigureHoldStillDeps
+): FoldedFigureCommand | null {
+  const { t, holdStill } = deps;
+  if (!holdStill || isFolded3dFigure(figure)) return null;
+  const row = deps.heldFace ? deps.heldFace(figure) : undefined;
+  const hint = row && !row.canPick ? heldFacePickHint(row, figure, t) : null;
+  return {
+    kind: 'command',
+    id: 'hold-still',
+    label: t('panels:foldedFigureActions.holdStill', 'Hold still'),
+    icon: 'hold-still',
+    disabled: row === undefined ? !isFoldedFigureReady(figure) : !row?.canPick,
+    ...(hint ? { hint } : {}),
+    pressed: deps.holdingStill?.(figure) ?? false,
+    run: () => holdStill(figure),
+  };
+}
+
+/**
+ * Why no face of the figure can be picked now, as the Held face row's Pick,
+ * the Hold still verb and its command all say it: a fold of lines on no one
+ * sheet (build decision 6), a figure folding or not folded here yet, one a
+ * newer build's layer order holds (a pick folds it again), or its sheet not
+ * found yet.
+ */
+export function heldFacePickHint(row: HeldFaceRow, figure: OristudioCpFoldedFigureEntry, t: TFunction): string {
+  switch (row.reason) {
+    case 'no-sheet':
+      return heldFaceNoSheetReason(t);
+    case 'not-ready':
+      return figure.status === 'loading'
+        ? t('panels:creasePattern.foldedModelStatus.loading', 'Folding…')
+        : t('panels:cpProperties.folded.refoldToChange', 'Refold to change how this figure looks');
+    case 'blocked':
+      return refoldHeldByLayerOrderReason(t);
+    case 'no-index':
+    case undefined:
+      return t('panels:cpProperties.folded.heldFaceNoIndex', 'Finding its sheet…');
+  }
 }
 
 /** What the Layer order verb calls. */

@@ -150,7 +150,7 @@ try {
     const sheets = await ensureCpSheetIndex(s.oristudioCpDocument.document);
     const statuses = s.diagram.steps
       .filter((step) => step.source?.kind === 'cp')
-      .map((step) => linkStatus(step.source, s.oristudioCpDocument.document, sheets));
+      .map((step) => linkStatus(step.source, s.oristudioCpDocument.document, sheets, s.oristudioCpHeldSpots));
     return {
       ms: performance.now() - at,
       ready: !!sheets,

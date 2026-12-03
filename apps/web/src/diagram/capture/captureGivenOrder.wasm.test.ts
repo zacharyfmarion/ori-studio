@@ -69,21 +69,29 @@ function box(segments: readonly OristudioCpLineSegment[]) {
   return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
 }
 
-/** The capture's 3D calls on the real kernel, counted: which of them a capture made. */
+/** The capture's 3D calls on the real kernel, counted: which of them a capture made, from the face it held. */
 function countingRuntime(document: number) {
   const calls = { searched: 0, given: 0 };
   const runtime = {
-    fold3d: async (lineIds: number[]) => {
+    fold3d: async (lineIds: number[], _model: unknown, startingFace: number) => {
       calls.searched += 1;
-      return folded_figure_fold_3d(document, lineIds, 1, null, 0) as OristudioCpFold3dFoldResult;
+      return folded_figure_fold_3d(document, lineIds, startingFace, null, 0) as OristudioCpFold3dFoldResult;
     },
-    fold3dWithOrder: async (lineIds: number[], order: OristudioCpFold3dGivenOrder) => {
+    fold3dWithOrder: async (
+      lineIds: number[],
+      order: OristudioCpFold3dGivenOrder,
+      _model: unknown,
+      startingFace: number
+    ) => {
       calls.given += 1;
-      return folded_figure_fold_3d_with_order(document, lineIds, 1, order, null, 0) as OristudioCpFold3dFoldResult;
+      return folded_figure_fold_3d_with_order(document, lineIds, startingFace, order, null, 0) as OristudioCpFold3dFoldResult;
     },
   } as unknown as CpCaptureRuntime;
   return { runtime, calls };
 }
+
+/** The face these captures hold still (`heldStartingFace`): face 1, which every 3D fold held before held faces. */
+const HELD_FACE = 1;
 
 describe.skipIf(!available)('the Diagram’s capture of creases a 3D Send to Edit landed', () => {
   beforeAll(async () => {
@@ -121,7 +129,7 @@ describe.skipIf(!available)('the Diagram’s capture of creases a 3D Send to Edi
 
       const model = captureModel(document, 'front');
       const drawn = countingRuntime(handle);
-      const given = await capture3dFold(drawn.runtime, route.lineIds, model, lookup(route.lineIds));
+      const given = await capture3dFold(drawn.runtime, route.lineIds, model, HELD_FACE, lookup(route.lineIds));
       expect(drawn.calls).toEqual({ searched: 0, given: 1 });
       expect(given.status).toBe('placed');
       if (given.status === 'placed') {
@@ -131,7 +139,7 @@ describe.skipIf(!available)('the Diagram’s capture of creases a 3D Send to Edi
 
       // No order: Edit's search, as every capture made before.
       const searched = countingRuntime(handle);
-      const result = await capture3dFold(searched.runtime, route.lineIds, model, null);
+      const result = await capture3dFold(searched.runtime, route.lineIds, model, HELD_FACE, null);
       expect(searched.calls).toEqual({ searched: 1, given: 0 });
       if (result.status === 'placed') {
         expect(result.snapshot.given_order).toBeUndefined();
@@ -143,7 +151,7 @@ describe.skipIf(!available)('the Diagram’s capture of creases a 3D Send to Edi
       expect(moved.faces.length).toBeGreaterThan(0);
       moved.faces[0] = [bounds.maxX + 10 * (bounds.maxX - bounds.minX), bounds.maxY + 10 * (bounds.maxY - bounds.minY)];
       const stale = countingRuntime(handle);
-      const fallback = await capture3dFold(stale.runtime, route.lineIds, model, moved);
+      const fallback = await capture3dFold(stale.runtime, route.lineIds, model, HELD_FACE, moved);
       expect(stale.calls).toEqual({ searched: 1, given: 1 });
       if (fallback.status === 'placed') free_folded_figure(fallback.handle);
     } finally {

@@ -838,9 +838,9 @@
       "disabledReason": "Aún no implementado en el editor de CP"
     },
     "cp_action_change_standard_face": {
-      "label": "Cambiar cara estándar",
-      "tooltip": "Cambiar cara estándar",
-      "disabledReason": "Aún no implementado en el editor de CP"
+      "label": "Fijar cara",
+      "tooltip": "Elegir la cara que el modelo plegado seleccionado mantiene quieta",
+      "disabledReason": "Listo"
     },
     "cp_action_add_folding_constraint": {
       "label": "Añadir restricción de plegado",

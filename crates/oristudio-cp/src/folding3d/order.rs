@@ -63,7 +63,7 @@ use crate::folding3d::Fold3dTolerances;
 use crate::folding3d::cells::{CellError, CellIndex, cell_index};
 use crate::folding3d::census::{Fold3dCensus, census_placement, folded_line_index};
 use crate::folding3d::constraints::{
-    Coupling, Fold3dCrossing, Fold3dSeed, SeedKind, build_constraints,
+    Coupling, CouplingCondition, Fold3dCrossing, Fold3dSeed, SeedKind, build_constraints,
 };
 use crate::folding3d::placement::Placement3d;
 use crate::folding3d::planes::{PlaneId, PlaneIndex};
@@ -239,7 +239,8 @@ pub struct Fold3dOrdering {
     /// without re-deriving the constraint graph, which is what the odometer's
     /// first-press invariant has to be stated against.
     pub component_of: Vec<usize>,
-    /// Cross-plane couplings the constraints carried.
+    /// Couplings the constraints carried: across planes, or across unfolded
+    /// creases.
     pub couplings: usize,
     /// 1-based, and equal to `discovered_cases` on a forward step.
     pub current_case: usize,
@@ -637,8 +638,8 @@ fn build_enumerator(
         Some(&input.conditions),
     )
     // The 3D path's own conditions are what make this necessary: a coupling
-    // contributes a quadruple condition over four faces that only its synthetic
-    // subface holds, and `prioritize_subfaces` leaves that subface outside the
+    // contributes a condition over faces that only its synthetic subface
+    // holds, and `prioritize_subfaces` leaves that subface outside the
     // valid prefix. Without promotion the condition is binding, unseen by every
     // guide map, and rejects every candidate forever. Flat callers do not set
     // this — see the field's documentation.
@@ -876,31 +877,19 @@ fn plan(
         }
     }
     for coupling in &couplings {
-        let faces = [
-            coupling.first.0,
-            coupling.first.1,
-            coupling.second.0,
-            coupling.second.1,
-        ];
+        let faces = coupling.faces();
         let Some(group) = owner(&faces) else {
             continue;
         };
-        let mut merged: Vec<usize> = faces.to_vec();
-        merged.sort_unstable();
-        merged.dedup();
-        builders[group].subfaces.push(SubFace { face_ids: merged });
-        for &upper in &[coupling.first.0, coupling.first.1] {
-            for &lower in &[coupling.second.0, coupling.second.1] {
-                builders[group].cut_relations.push(HierarchyRelation {
-                    upper_face: upper,
-                    lower_face: lower,
-                });
+        builders[group].subfaces.push(SubFace { face_ids: faces });
+        builders[group].cut_relations.extend(coupling.cut());
+        let conditions = &mut builders[group].conditions;
+        match coupling.condition {
+            CouplingCondition::Quadruple(condition) => {
+                conditions.quadruple_conditions.push(condition);
             }
+            CouplingCondition::Triple(condition) => conditions.triple_conditions.push(condition),
         }
-        builders[group]
-            .conditions
-            .quadruple_conditions
-            .push(coupling.condition);
     }
 
     let mut order: Vec<usize> = (0..builders.len()).collect();
@@ -1082,9 +1071,9 @@ impl Builder {
 /// path, and hand the search the closed hierarchy instead of the raw seeds.
 ///
 /// **This is a speed change that must not become an answer change.** The pass is
-/// the flat path's, but the input is not: this component's quadruple conditions
-/// include one synthetic condition per coupling, over four faces that only the
-/// coupling's synthetic subface holds, and its initial hierarchy carries the four
+/// the flat path's, but the input is not: this component's conditions include
+/// one synthetic condition per coupling, over three or four faces that only the
+/// coupling's synthetic subface holds, and its initial hierarchy carries the
 /// cross-slot cut relations that scaffold that subface. Those cuts are a
 /// tie-break, not geometry, so an `AdditionalEstimationError::Contradiction`
 /// raised while closing over them says the scaffolding disagrees with itself —

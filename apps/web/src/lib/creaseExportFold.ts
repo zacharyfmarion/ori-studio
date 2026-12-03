@@ -22,10 +22,12 @@ import {
 } from './creasePatternSegmentation';
 import {
   hasFoldedLayerOrder,
+  heldStartingFace,
   openFold,
   readFoldedPicture,
   type CpFoldRuntime,
   type CreaseExportFoldRuntime,
+  type FoldHold,
   type FoldedFigureState,
 } from './cpFoldRuntime';
 import { foldAppliedOrder } from './layerOrder/layerOrderFold';
@@ -42,6 +44,7 @@ export {
   readFoldedPicture,
   type CpFoldRuntime,
   type CreaseExportFoldRuntime,
+  type FoldHold,
   type FoldWithOrderOutcome,
   type FoldedFigureState,
   type FoldedPicture,
@@ -300,6 +303,13 @@ function solutionsOf(state: Omit<FoldedFigureState, 'handle'>, foldCase: number)
  * this fold's (approach 2), and it is the source a chosen order folds again
  * ({@link foldSegmentInOrderForExport}).
  *
+ * `hold` is the face it holds still (`implementation-plans/hold-still-face.md`,
+ * build decision 10): its sheet's picked spot or the middle, in the crease
+ * pattern's coordinates — never through `transform`, which only says which
+ * lines are the segment's, since the fold is of the document's own lines.
+ * Its source's digest names that face, so an order kept for a fold from
+ * another face is never found for this one.
+ *
  * Deliberately ephemeral: the figure never becomes a canvas entry, so exporting
  * adds nothing to the document, the undo stack, or the dirty flag — and the
  * kernel handle is freed whether or not the render succeeds.
@@ -308,11 +318,18 @@ export async function foldSegmentForExport(
   runtime: CreaseExportFoldWith,
   document: OristudioCpDocumentSnapshot,
   segment: CpSegment | null,
+  hold: FoldHold,
   model?: OristudioCpFoldedFigureModel,
   foldCase = 1,
   transform: CpModelToFoldTransform = IDENTITY_CP_MODEL_TO_FOLD
 ): Promise<CreaseExportFoldResult> {
-  const folded = await openFold(runtime, foldableLineIdsForSegment(document, segment, transform), model);
+  const lineIds = foldableLineIdsForSegment(document, segment, transform);
+  const folded = await openFold(
+    runtime,
+    lineIds,
+    model,
+    lineIds.length > 0 ? await heldStartingFace(runtime, lineIds, hold) : 1
+  );
   const handle = folded.handle;
   try {
     // Case 1 is what the fold already produced; later cases are reached by

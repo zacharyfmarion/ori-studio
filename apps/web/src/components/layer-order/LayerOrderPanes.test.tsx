@@ -241,6 +241,72 @@ describe('the Layer order panes', () => {
     expect(queryByRole(host, 'button', 'Rotate Left')).toBeNull();
   });
 
+  describe('the Hold still pin (D2–D4)', () => {
+    const HOLD = { armed: false, enabled: true };
+    const TIP = 'Pick the face that stays put';
+
+    it('sits on the crease pattern’s bar after Fit, for a host that offers it; the folded figure’s has none', () => {
+      const onHoldToggle = vi.fn();
+      render({ onHoldToggle, hold: HOLD });
+      const crease = byRole(host, 'toolbar', 'Crease pattern view');
+      const labels = allByRole(crease, 'button').map((button) => button.getAttribute('aria-label'));
+      expect(labels.slice(labels.indexOf('Fit both views'))).toEqual(['Fit both views', 'Hold still']);
+      expect(queryByRole(byRole(host, 'toolbar', 'Folded figure view'), 'button', 'Hold still')).toBeNull();
+      const pin = byRole(crease, 'button', 'Hold still');
+      expect(pin.getAttribute('aria-pressed')).toBe('false');
+      act(() => pin.click());
+      expect(onHoldToggle).toHaveBeenCalledTimes(1);
+    });
+
+    it('pressed, it says so, with its tip above the bar; let go, the tip goes', () => {
+      const onHoldToggle = vi.fn();
+      render({ onHoldToggle, hold: HOLD });
+      expect(queryByRole(host, 'status', TIP)).toBeNull();
+      render({ onHoldToggle, hold: { ...HOLD, armed: true } });
+      expect(byRole(host, 'button', 'Hold still').getAttribute('aria-pressed')).toBe('true');
+      const tip = byRole(host, 'status', TIP);
+      // Above the crease pattern's bar, not inside it.
+      expect(byRole(host, 'region', 'Crease pattern').contains(tip)).toBe(true);
+      expect(byRole(host, 'toolbar', 'Crease pattern view').contains(tip)).toBe(false);
+      render({ onHoldToggle, hold: HOLD });
+      expect(queryByRole(host, 'status', TIP)).toBeNull();
+    });
+
+    it('waits, disabled, until there is a figure to hold', () => {
+      render({ onHoldToggle: vi.fn(), hold: { armed: false, enabled: false } });
+      expect((byRole(host, 'button', 'Hold still') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('is not offered without a listener or the host’s pin, nor on a phone, which has no bars', () => {
+      render({ hold: HOLD });
+      expect(queryByRole(host, 'button', 'Hold still')).toBeNull();
+      render({ onHoldToggle: vi.fn() });
+      expect(queryByRole(host, 'button', 'Hold still')).toBeNull();
+      render({ onHoldToggle: vi.fn(), hold: HOLD, phonePane: 'crease' });
+      expect(queryByRole(host, 'button', 'Hold still')).toBeNull();
+    });
+
+    const dotOn = (pane: 'pattern' | 'folded') =>
+      host.querySelector<SVGCircleElement>(`[data-layer-order-marks="${pane}"] [data-layer-order-held]`);
+
+    it('dots the face held on the crease pattern alone, in its middle', () => {
+      render({ held: { face: A } });
+      const middle = dotOn('pattern');
+      expect(middle?.dataset.layerOrderHeld).toBe(String(A));
+      expect(dotOn('folded')).toBeNull();
+      render({ held: null });
+      expect(dotOn('pattern')).toBeNull();
+    });
+
+    it('reads the folded figure’s side from the held face’s front', () => {
+      const label = () => canvasOf('folded')!.getAttribute('aria-label');
+      render({ view: { side: 'back', xray: false, undecided: false, turnDeg: 0, turnedOver: true } });
+      expect(label()).toMatch(/^The folded figure from the front\./);
+      render({ view: { side: 'back', xray: false, undecided: false, turnDeg: 0 } });
+      expect(label()).toMatch(/^The folded figure from the back\./);
+    });
+  });
+
   it('draws the folded figure at the view’s turn, its letters with it; the crease pattern never turns', () => {
     render({ marks: PICKED });
     runFrames();
