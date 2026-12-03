@@ -2,8 +2,12 @@ import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const tracked = vi.hoisted(() => ({ added: vi.fn(), offered: vi.fn() }));
-vi.mock('../../analytics', () => ({ trackFoldStepAdded: tracked.added, trackFoldChoiceOffered: tracked.offered }));
+const tracked = vi.hoisted(() => ({ added: vi.fn(), offered: vi.fn(), retried: vi.fn() }));
+vi.mock('../../analytics', () => ({
+  trackFoldStepAdded: tracked.added,
+  trackFoldChoiceOffered: tracked.offered,
+  trackFoldLineRetried: tracked.retried,
+}));
 
 /** The app's session as the tools' gate reads it: a snapshot a test sets, the real session otherwise. */
 const gateSession = vi.hoisted(() => ({ snapshot: null as unknown }));
@@ -1025,8 +1029,11 @@ describe('a refused line on the canvas', () => {
     const corner = at('crease-pattern', 0.99, 0.99);
     expect(corner?.pick).toMatchObject({ kind: 'point', sheet: [1, 1] });
     act(() => tools.setSeed({ scope: 'all' }));
+    tracked.retried.mockClear();
     act(() => bound!.verbs.pick(corner));
     expect(tools.store.getState().picks).toEqual([first, corner!.pick]);
+    // Counted as the tool in hand and the refusal tried past, never the points.
+    expect(tracked.retried).toHaveBeenCalledExactlyOnceWith('precrease', 'fold_paper_held');
     // The layers picked were the refused line's.
     expect(tools.store.getState().seed).toEqual(FOLD_TOOL_INITIAL.seed);
     // Off every point, a click on the folded paper still picks the layers there.
@@ -1035,6 +1042,7 @@ describe('a refused line on the canvas', () => {
     act(() => bound!.verbs.pick(paper));
     expect(asked).toHaveBeenCalledTimes(1);
     expect(tools.store.getState().picks).toEqual([first, corner!.pick]);
+    expect(tracked.retried).toHaveBeenCalledTimes(1);
     // A refusal held over from the last seed, while this one's answer is on its way, offers nothing.
     render(preview({ refused, held: { refused } as unknown as FoldToolPreview['held'] }));
     expect(at('crease-pattern', 0.01, 0.99)?.pick).toBeNull();

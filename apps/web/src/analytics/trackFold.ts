@@ -1,5 +1,6 @@
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import type { FoldCpOrigin } from '../fold/document/foldSequenceDocument';
+import type { FoldLineToolId } from '../fold/tools/foldToolCatalog';
 import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, FOLD_CHOICE_COUNT_BUCKETS } from './events';
 import type {
   DiagramStyleChoiceName,
@@ -180,6 +181,16 @@ export function trackFoldRefused(code: string, opKind?: FoldStepAddedOpKind, rep
     ...(opKind ? { op_kind: opKind } : {}),
     ...(repeatPaper ? { repeat_paper: repeatPaper } : {}),
   });
+}
+
+/**
+ * A refused line's last click made again on another target, the clicks
+ * before it kept (`FoldTools.retake`): the line tool in hand, by its id, and
+ * the refusal's code as `fold refused` sent it. Never the point clicked, or
+ * the one it took the place of.
+ */
+export function trackFoldLineRetried(tool: FoldLineToolId, code: string): void {
+  track(ANALYTICS_EVENTS.foldLineRetried, { tool, code });
 }
 
 /** A saved Repeat updated from its source steps: no step, no range, no axis. */

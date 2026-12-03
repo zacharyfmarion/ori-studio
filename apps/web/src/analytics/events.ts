@@ -1910,6 +1910,12 @@ export const ANALYTICS_EVENTS = {
   foldRepeatRebuilt: 'fold repeat rebuilt',
   /** A refusal shown to the folder, by the engine's stable `code`; a Repeat's also says `op_kind: repeat`. */
   foldRefused: 'fold refused',
+  /**
+   * A refused line's last click made again on another target, the clicks
+   * before it kept: the tool in hand, and the refusal's `code` as `fold
+   * refused` sent it. Whether folders try past a refusal rather than start over.
+   */
+  foldLineRetried: 'fold line retried',
   /** More than one answer for the folder to choose between: `choice_kind`, and how many, bucketed. */
   foldChoiceOffered: 'fold choice offered',
   /** A layer-order review ended: accepted or cancelled, from a tool or Import CP's chooser, with how many orders, bucketed. */

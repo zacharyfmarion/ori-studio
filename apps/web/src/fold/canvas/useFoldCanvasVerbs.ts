@@ -5,7 +5,7 @@ import { foldPlacedPlaneFrame } from './placed/foldTablePlane';
 import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useFoldImportUiStore } from '../io/foldImportUiStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { trackFoldChoiceOffered, trackFoldStepAdded } from '../../analytics';
+import { trackFoldChoiceOffered, trackFoldLineRetried, trackFoldStepAdded } from '../../analytics';
 import type { FoldStepAddedOpKind, FoldStepVertexForm } from '../../analytics';
 import { readHeldModifiers } from '../../keyboard/heldModifiers';
 import type { TurnKind } from '../../lib/steps/turn';
@@ -843,9 +843,11 @@ export function useFoldCanvasVerbs(
         if (isLocated(tool)) {
           // A refused line's target clicked (the hit test offers them): it
           // takes the last click's place, the clicks before it kept.
-          if (hit.pick && retakesLastPick(tool) && ownRefusal(live.current.preview)) {
+          const refused = ownRefusal(live.current.preview);
+          if (hit.pick && refused && retakesLastPick(tool)) {
             const clicks = tool.picks.length - 1;
-            tools.retake(hit.pick, standingLetter(tool, hit.pick, clicks) ?? undefined, hit.retaken);
+            const retaken = tools.retake(hit.pick, standingLetter(tool, hit.pick, clicks) ?? undefined, hit.retaken);
+            if (retaken && isLineTool(tool.tool)) trackFoldLineRetried(tool.tool, refused.refusal.code);
             return;
           }
           if (picksAlongLine(tool)) {
