@@ -202,6 +202,30 @@ describe('DiagramPagePanel', () => {
     expect(host?.textContent).not.toContain('Path width (mm)');
   });
 
+  it('changes page flow in one undo step and keeps the choice through a switch to Grid', () => {
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => undefined;
+    Element.prototype.scrollIntoView ??= () => undefined;
+    const control = () => host!.querySelector<HTMLElement>('[role="combobox"][aria-label="Page flow"]');
+    const enter = (element: HTMLElement) => act(() => {
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(control()?.textContent).toContain('Stacked pages (PDF)');
+    const past = state().diagramHistory.past.length;
+    enter(control()!);
+    enter([...document.querySelectorAll<HTMLElement>('[role="option"]')].find((node) => node.textContent === 'Facing pages (print)')!);
+    expect(state().diagram?.page.flowContinuation).toBe('spread');
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenCalledExactlyOnceWith('flow_continuation');
+    act(() => { state().undoDiagram(); });
+    expect(control()?.textContent).toContain('Stacked pages (PDF)');
+    act(() => { state().redoDiagram(); });
+    act(() => radio('Grid').click());
+    expect(control()).toBeNull();
+    act(() => radio('Flow').click());
+    expect(control()?.textContent).toContain('Facing pages (print)');
+  });
+
   it('puts the first page on the right, one undo step and one count, in either layout', () => {
     expect(state().diagram?.page.firstPageSide).toBe('left');
     const past = state().diagramHistory.past.length;
@@ -279,7 +303,7 @@ describe('DiagramPagePanel', () => {
     // Layout ends on the current page's count, which Packing follows.
     const layout = host!.querySelector('[role="group"][aria-label="Layout"]')!;
     const rows = [...layout.querySelectorAll('[data-field-label]')].map((label) => label.textContent);
-    expect(rows).toEqual(['First page', 'Steps per page', expect.stringMatching(/^Steps on page \d/)]);
+    expect(rows).toEqual(['First page', 'Page flow', 'Steps per page', expect.stringMatching(/^Steps on page \d/)]);
     // The path's rows are its section's, and the title block opens Header & footer, before the title's tab.
     const path = host!.querySelector('[role="group"][aria-label="Path"]')!;
     expect([...path.querySelectorAll('[data-field-label]')].map((label) => label.textContent)).toEqual([

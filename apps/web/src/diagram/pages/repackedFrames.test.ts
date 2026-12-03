@@ -231,6 +231,7 @@ function heldPages(): DiagramDocument {
   const base = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
     layout: 'flow',
     stepsPerPage: 6,
+    flowContinuation: 'spread',
     titleBlock: PAGE_SETTINGS.titleBlock.legacy,
   });
   const placed = { ...base, steps: base.steps.map((entry) => (isTurn(entry) ? entry : { ...entry, place: PLACE })) };

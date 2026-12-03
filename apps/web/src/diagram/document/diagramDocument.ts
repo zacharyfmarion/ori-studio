@@ -86,11 +86,14 @@ export type DiagramPageLayout = 'grid' | 'flow';
 export type DiagramPageSide = 'left' | 'right';
 export const DIAGRAM_PAGE_SIDES: readonly DiagramPageSide[] = ['left', 'right'];
 
+export const FLOW_CONTINUATIONS = ['stacked', 'spread'] as const;
+export type DiagramFlowContinuation = (typeof FLOW_CONTINUATIONS)[number];
+
 /**
  * How a diagram's pages are set up. Every setting is written to the file,
  * always; one a file does not say reads as its legacy value, and a new
  * diagram starts from each one's default: both are in one table
- * (`PAGE_SETTINGS`, `pageSettings.ts`).
+ * (`PAGE_SETTINGS`, `pageSettings.ts`). Older files retain their implicit spread flow on save.
  */
 export interface DiagramPageSetup {
   size: DiagramPaperSize;
@@ -119,6 +122,8 @@ export interface DiagramPageSetup {
   pathColor: string;
   /** The side the first page prints on ({@link DiagramPageSide}). */
   firstPageSide: DiagramPageSide;
+  /** How the flow ribbon continues between pages in a scrolling PDF or a printed spread. */
+  flowContinuation: DiagramFlowContinuation;
   /** Draws {@link DiagramDocument.title} in a tab at the top of every page. */
   showTitle: boolean;
   pageNumbers: { enabled: boolean; first: number };
@@ -1546,6 +1551,8 @@ export interface DiagramDocument {
   hanStyle: DiagramHanStyle;
   style: DiagramStyle;
   page: DiagramPageSetup;
+  /** An older file omitted the continuation setting. Preserve that spelling until its flow is changed. */
+  implicitSpreadFlow?: true;
   /** The steps and the turns between them, in order (D22): a step's number counts the steps before it. */
   steps: DiagramEntry[];
   /** Uploaded art, shared by id between steps, duplicates and undo snapshots. */
@@ -3196,7 +3203,9 @@ export function setPageSetup(
   const next = normalizePageSetup({ ...document.page, ...patch });
   const newerPage = withoutKeys(document.newer?.page, Object.keys(patch));
   if (pageSetupEquals(document.page, next) && newerPage === document.newer?.page) return document;
-  return withNewer({ ...document, page: next }, { ...document.newer, page: newerPage });
+  const updated = { ...document, page: next };
+  if (patch.flowContinuation !== undefined) delete updated.implicitSpreadFlow;
+  return withNewer(updated, { ...document.newer, page: newerPage });
 }
 
 /**
@@ -3365,6 +3374,9 @@ export function normalizePageSetup(value: unknown): DiagramPageSetup {
     firstPageSide: DIAGRAM_PAGE_SIDES.includes(source.firstPageSide as DiagramPageSide)
       ? (source.firstPageSide as DiagramPageSide)
       : legacy('firstPageSide'),
+    flowContinuation: FLOW_CONTINUATIONS.includes(source.flowContinuation as DiagramFlowContinuation)
+      ? (source.flowContinuation as DiagramFlowContinuation)
+      : legacy('flowContinuation'),
     showTitle: typeof source.showTitle === 'boolean' ? source.showTitle : legacy('showTitle'),
     pageNumbers: {
       enabled: typeof numbers.enabled === 'boolean' ? numbers.enabled : legacy('pageNumbers').enabled,
@@ -3412,6 +3424,7 @@ export function pageSetupEquals(a: DiagramPageSetup, b: DiagramPageSetup): boole
     a.pathWidthMm === b.pathWidthMm &&
     a.pathColor === b.pathColor &&
     a.firstPageSide === b.firstPageSide &&
+    a.flowContinuation === b.flowContinuation &&
     a.showTitle === b.showTitle &&
     a.pageNumbers.enabled === b.pageNumbers.enabled &&
     a.pageNumbers.first === b.pageNumbers.first &&

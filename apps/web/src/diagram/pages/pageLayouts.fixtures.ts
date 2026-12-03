@@ -44,7 +44,7 @@ const WORDS = [
 function diagram(entries: readonly DiagramEntry[], page: Partial<DiagramPageSetup>, assets: DiagramDocument['assets'] = {}): DiagramDocument {
   const document = insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-fixture' }), entries, 0);
   // No title block: the goldens hold these pages as they printed before it.
-  return setPageSetup({ ...document, assets }, { titleBlock: PAGE_SETTINGS.titleBlock.legacy, ...page });
+  return setPageSetup({ ...document, assets }, { flowContinuation: 'spread', titleBlock: PAGE_SETTINGS.titleBlock.legacy, ...page });
 }
 
 /** A run of steps: crease patterns, References cards and empty steps in turn, each with its words. */

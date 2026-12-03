@@ -8,6 +8,7 @@ import {
   PAGE_ROWS_RANGE,
   PATH_WIDTH_MM_RANGE,
   STEPS_PER_PAGE_RANGE,
+  type DiagramFlowContinuation,
   type DiagramHanStyle,
   type DiagramPageLayout,
   type DiagramPageOrientation,
@@ -116,7 +117,7 @@ export function DiagramPagePanel() {
             value={page.firstPageSide}
             disabled={readOnly}
             help={
-              flow
+              flow && page.flowContinuation === 'spread'
                 ? t(
                     'panels:diagram.pagePane.firstPageSideFlowHint',
                     'Which side of a printed spread page 1 falls on. Across each spread the path runs on over the spine, so a right-hand page starts at the bottom, where the left one ends. Page numbers print at the outer corners.'
@@ -134,6 +135,16 @@ export function DiagramPagePanel() {
           />
           {flow ? (
             <>
+              <SelectRow
+                label={t('panels:diagram.pagePane.flowContinuation', 'Page flow')}
+                value={page.flowContinuation}
+                disabled={readOnly}
+                options={[
+                  { id: 'stacked', label: t('panels:diagram.pagePane.stackedPages', 'Stacked pages (PDF)') },
+                  { id: 'spread', label: t('panels:diagram.pagePane.facingPages', 'Facing pages (print)') },
+                ]}
+                onChange={(value) => setPage({ flowContinuation: value as DiagramFlowContinuation }, 'flow_continuation')}
+              />
               {/* The flow takes a number of steps and chooses its rows to suit the paper (`flowShape`): the
                   default, and the current page's own. */}
               <NumberRow

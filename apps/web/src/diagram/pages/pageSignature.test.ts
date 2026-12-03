@@ -49,6 +49,7 @@ function diagram(page: Partial<DiagramPageSetup> = {}): DiagramDocument {
     stepsPerPage: 5,
     titleBlock: PAGE_SETTINGS.titleBlock.legacy,
     flowSteadiness: PAGE_SETTINGS.flowSteadiness.legacy,
+    flowContinuation: PAGE_SETTINGS.flowContinuation.legacy,
     ...page,
   });
 }
@@ -88,6 +89,12 @@ describe('pageSignature', () => {
     // (`implementation-plans/diagram-document-evolution.md`). A change to the packing never is one.
     expect(SIGNATURE_VERSION).toBe('pack-3');
     expect(signatures(diagram())).toEqual(FROZEN_SIGNATURES);
+  });
+
+  it('uses distinct signatures for stacked pages, independent of the first printed side', () => {
+    const stacked = diagram({ flowContinuation: 'stacked' });
+    expect(changed(diagram(), stacked)).toEqual([0, 1, 2]);
+    expect(changed(stacked, setPageSetup(stacked, { firstPageSide: 'right' }))).toEqual([]);
   });
 
   it('keeps its format with the title block on, signed by an entry the first page gains only while it is on', () => {

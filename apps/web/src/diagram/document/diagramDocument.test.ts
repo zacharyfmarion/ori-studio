@@ -354,6 +354,7 @@ describe('page setup', () => {
     expect(normalizePageSetup(null)).toEqual({
       ...DEFAULT_PAGE_SETUP,
       layout: 'grid',
+      flowContinuation: 'spread',
       titleBlock: PAGE_SETTINGS.titleBlock.legacy,
       flowSteadiness: 0.85,
     });

@@ -692,6 +692,7 @@ export type DiagramPageSetting =
   | 'path_width'
   | 'path_color'
   | 'first_page_side'
+  | 'flow_continuation'
   | 'title'
   | 'page_numbers'
   | 'first_page'
