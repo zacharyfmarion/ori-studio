@@ -1077,6 +1077,10 @@ export function CreasePatternWebglCanvas({
   const regionFocusRef = useRef<{
     bounds: { minX: number; minY: number; maxX: number; maxY: number };
     framingKey: string | number | undefined;
+    /** Fit the region (Send to Edit) rather than jump to it; see `regionFocusRequest.ts`. */
+    fit: boolean;
+    /** The turn of the camera the request replaced, kept by a fit: framing never straightens. */
+    rotation: number | null;
   } | null>(null);
   const framingKeyRef = useRef(framingKey);
   // Declared before the effects that frame, which read it.
@@ -1773,12 +1777,17 @@ export function CreasePatternWebglCanvas({
       const focus = regionFocusRef.current;
       if (focus && focus.framingKey === framingKeyRef.current && liveRef.current.contentBounds) {
         pendingInitialCameraRef.current = null;
-        const fitted = fitUserCamera(
-          liveRef.current.contentBounds,
-          viewport,
-          undefined,
-          liveRef.current.initialRotation ?? 0
-        );
+        const rotation = focus.rotation ?? liveRef.current.initialRotation ?? 0;
+        if (focus.fit) {
+          cameraRef.current = fitUserCamera(
+            modelBoundsToUserBox(focus.bounds, liveRef.current.modelToSvg),
+            viewport,
+            undefined,
+            rotation
+          );
+          return cameraRef.current;
+        }
+        const fitted = fitUserCamera(liveRef.current.contentBounds, viewport, undefined, rotation);
         cameraRef.current = frameModelBoundsIn(fitted, viewport, focus.bounds, liveRef.current);
         return cameraRef.current;
       }
@@ -1815,7 +1824,12 @@ export function CreasePatternWebglCanvas({
       if (viewport.width > 0 && viewport.height > 0) {
         const focus = takeCpRegionFocus();
         if (focus) {
-          regionFocusRef.current = { bounds: focus, framingKey: framingKeyRef.current };
+          regionFocusRef.current = {
+            bounds: focus.bounds,
+            framingKey: framingKeyRef.current,
+            fit: focus.fit,
+            rotation: cameraRef.current?.rotation ?? null,
+          };
           cameraRef.current = null;
         }
       }
@@ -4414,7 +4428,19 @@ function frameModelBoundsIn(
     contentBounds: Parameters<typeof frameUserCameraOnBounds>[3];
   }
 ): UserCamera {
-  const toUser = live.modelToSvg;
+  return frameUserCameraOnBounds(
+    modelBoundsToUserBox(bounds, live.modelToSvg),
+    viewport,
+    camera,
+    live.contentBounds
+  );
+}
+
+/** A model-space box as the user-space box around its four mapped corners. */
+function modelBoundsToUserBox(
+  bounds: { minX: number; minY: number; maxX: number; maxY: number },
+  toUser: (point: { x: number; y: number }) => { x: number; y: number }
+): { minX: number; minY: number; maxX: number; maxY: number } {
   const corners = [
     toUser({ x: bounds.minX, y: bounds.minY }),
     toUser({ x: bounds.maxX, y: bounds.maxY }),
@@ -4423,10 +4449,5 @@ function frameModelBoundsIn(
   ];
   const xs = corners.map((corner) => corner.x);
   const ys = corners.map((corner) => corner.y);
-  return frameUserCameraOnBounds(
-    { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
-    viewport,
-    camera,
-    live.contentBounds
-  );
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
 }

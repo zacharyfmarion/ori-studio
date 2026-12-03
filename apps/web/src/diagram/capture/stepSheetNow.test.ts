@@ -57,7 +57,7 @@ beforeEach(() => {
 describe('a step’s verbs, after its pattern moved', () => {
   it('Open in Edit frames the sheet where it is now', () => {
     openDiagramStepInEdit('step-cp');
-    expect(takeCpRegionFocus()).toEqual(movedLeft!.bounds);
+    expect(takeCpRegionFocus()).toEqual({ bounds: movedLeft!.bounds, fit: false });
   });
 
   it('Open in References opens on the sheet where it is now', () => {
@@ -68,7 +68,7 @@ describe('a step’s verbs, after its pattern moved', () => {
   it('go where it was when the sheets is not worked out yet', () => {
     artifacts.current = null;
     openDiagramStepInEdit('step-cp');
-    expect(takeCpRegionFocus()).toEqual(scope.region.bounds);
+    expect(takeCpRegionFocus()).toEqual({ bounds: scope.region.bounds, fit: false });
     openDiagramStepInReferences('step-r');
     expect(state().referencesSheetRequest?.boundary).toEqual(scope.region.boundary);
   });
