@@ -39,7 +39,6 @@ import {
   type LayoutZoom,
 } from './diagramPageLayout';
 import { enlargeArrowMm, enlargeArrowSizes } from '../zoom/enlargeArrow';
-import { zoomSplits } from './zoomArrows';
 import { readFontMetrics, type FontMetrics } from '../fonts/fontMetrics';
 import { curvePoint, curveStart, type Lane } from './flowLane';
 import { estimateTextSetter } from './estimateTextSetter';
@@ -2070,50 +2069,13 @@ describe('enlarged steps on the page (Revision 2)', () => {
       expect(arrow!.liftable).toBe(false);
     });
 
-    it('prints across a page at the next picture’s leading edge, and the split is said', () => {
+    it('prints across a page at the next picture’s leading edge', () => {
       const result = layout(arrowed(10, 8), { columns: 3, rows: 3 });
       expect(result.pages[0]!.zoomArrows).toEqual([]);
       const first = result.pages[1]!.cells[0]!;
       const [arrow] = result.pages[1]!.zoomArrows;
       expect(arrow).toMatchObject({ beforeStepId: 'step-9', areaStepId: 'step-8', liftable: false });
       expect(arrow!.at.x).toBeCloseTo(first.pictureMm.x - (first.cellMm.w - first.pictureMm.size) / 2, 6);
-      expect(zoomSplits(result, arrowed(10, 8), 'grid')).toEqual([{ step: 10, area: 9 }]);
-      // On one page, none.
-      expect(zoomSplits(layout(arrowed(4, 1)), arrowed(4, 1), 'grid')).toEqual([]);
-    });
-
-    it('says only the splits Start a New Page Here on the area’s step would mend', () => {
-      const grid = { columns: 3, rows: 3 } as const;
-      // The enlarged step starts its page by its own Start a New Page Here: the break asked for.
-      const asked = arrowed(5, 2, (index) => (index === 3 ? { breakBefore: true } : {}));
-      const askedLayout = layout(asked, grid);
-      expect(askedLayout.pages[1]!.zoomArrows).toHaveLength(1);
-      expect(zoomSplits(askedLayout, asked, 'grid')).toEqual([]);
-      // The area's step starts its page already, one step to a page: no break brings them together.
-      const single = arrowed(3, 1);
-      const singleLayout = layout(single, { columns: 1, rows: 1 });
-      expect(singleLayout.pages[2]!.zoomArrows).toHaveLength(1);
-      expect(zoomSplits(singleLayout, single, 'grid')).toEqual([]);
-      // Nine to a page, the area on its last cell: a break before it mends it, so it is said.
-      const full = arrowed(10, 8);
-      expect(zoomSplits(layout(full, grid), full, 'grid')).toEqual([{ step: 10, area: 9 }]);
-    });
-
-    it('says no split where the enlarged step starts a flow page of its own count: that page was asked for', () => {
-      // Step 4 starts a page of three by its count, the area on step 3 before it.
-      const counted = arrowed(6, 2, (index) => (index === 3 ? { pageSteps: 3 } : {}));
-      const flow = { layout: 'flow', stepsPerPage: 9 } as const;
-      const countedLayout = layout(counted, flow);
-      expect(countedLayout.pages.map((page) => page.cells.length)).toEqual([3, 3]);
-      expect(countedLayout.pages[1]!.zoomArrows).toHaveLength(1);
-      expect(zoomSplits(countedLayout, counted, 'flow')).toEqual([]);
-      // Three to a page by default instead, the same pages: the split is said.
-      const plain = arrowed(6, 2);
-      expect(zoomSplits(layout(plain, { ...flow, stepsPerPage: 3 }), plain, 'flow')).toEqual([{ step: 4, area: 3 }]);
-      // A grid ignores the count: one page, nothing split, and the count asks for nothing there.
-      const grid = { columns: 3, rows: 3 } as const;
-      expect(layout(counted, grid).pages).toHaveLength(1);
-      expect(zoomSplits(layout(counted, grid), counted, 'grid')).toEqual([]);
     });
 
     it('stands after the turns before its step, each clear of the next, and then is not lifted', () => {

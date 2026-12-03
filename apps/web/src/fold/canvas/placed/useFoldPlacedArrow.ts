@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useRenderLoopGuard } from '../../../hooks/useRenderLoopGuard';
 import type { FoldPaperSide } from '../../document/foldSequenceDocument';
 import type { FoldPlacedScene } from '../../engine/foldEngineWire';
 import type { FoldPickIndex } from '../foldPicking';
@@ -54,11 +55,12 @@ export function useFoldPlacedArrow(input: {
   }, [placed, posed.posed, action, index, seen, settled, posedScene]);
 
   const answer = posedScene ? posed.anchor ?? posedScene : null;
+  const guard = useRenderLoopGuard('useFoldPlacedArrow');
   const [kept, setKept] = useState<KeptArrow | null>(null);
   if (answer && action && index && arrow) {
-    if (kept?.arrow !== arrow) setKept({ answer, action, index, seen, arrow });
+    if (kept?.arrow !== arrow) setKept(guard({ answer, action, index, seen, arrow }));
   } else if (!answer && kept) {
-    setKept(null);
+    setKept(guard(null));
   }
   if (arrow !== null || !kept) return arrow;
   const same = kept.answer === answer && kept.action === action && kept.index === index && kept.seen === seen;

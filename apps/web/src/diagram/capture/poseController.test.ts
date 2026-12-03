@@ -72,13 +72,22 @@ vi.mock('../../engines/engineHost', async (importOriginal) => ({
 }));
 const toasts = vi.hoisted(() => ({ error: vi.fn(), message: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toasts }));
-// A 3D figure's picture, with no window to build it in.
+// A 3D figure's picture, with no window to build it in. A test may hold its settling, as a spread's solve
+// holds it, and sees the signal each was given.
+const scene3d = vi.hoisted(() => ({
+  hold: null as null | ((signal?: AbortSignal) => Promise<void>),
+  signals: [] as (AbortSignal | undefined)[],
+}));
 vi.mock('../../cp-workspace/folded/folded3dStoredScene', async (importOriginal) => {
   const { sheetWithCrease: drawn } = await import('../../lib/paper/paperScene.fixtures');
   return {
     ...(await importOriginal<typeof import('../../cp-workspace/folded/folded3dStoredScene')>()),
     folded3dFigureScene: () => drawn(),
-    settledFolded3dFigureScene: async () => drawn(),
+    settledFolded3dFigureScene: async (_figure: unknown, _model: unknown, _options: unknown, signal?: AbortSignal) => {
+      scene3d.signals.push(signal);
+      await scene3d.hold?.(signal);
+      return drawn();
+    },
   };
 });
 // The host engine, for a step with a layer order: the record's order applies, unless a test says otherwise.
@@ -260,6 +269,44 @@ describe('the Pose controller', () => {
       await vi.advanceTimersByTimeAsync(1000);
       expect(commits).toHaveBeenCalledOnce();
       controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('captures nothing while a drag of the view is held, however long it rests, and the drag once it lets go', async () => {
+    vi.useFakeTimers();
+    try {
+      const stepId = await linkedStep();
+      const commit = state().commitDiagramCapture;
+      const commits = vi.fn(commit);
+      useWorkspaceStore.setState({ commitDiagramCapture: commits });
+      const controller = createPoseController(stepId, listener());
+      const stored = { yaw: 0, pitch: 0, zoom: 1 };
+      // A drag that pauses twice, longer than the rest, with the button down.
+      controller.pressOrbit(true);
+      controller.orbit({ yaw: 0.2, pitch: 0, zoom: 1 }, stored);
+      await vi.advanceTimersByTimeAsync(1000);
+      controller.orbit({ yaw: 0.4, pitch: 0, zoom: 1 }, stored);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).not.toHaveBeenCalled();
+      // Let go: the rest starts now, and the drag is one capture.
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(449);
+      expect(commits).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledOnce();
+      // A press and a release with no move: nothing more.
+      controller.pressOrbit(true);
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledOnce();
+      // Pose left with a drag held: the orbit waiting still lands.
+      controller.pressOrbit(true);
+      controller.orbit({ yaw: 0.6, pitch: 0, zoom: 1 }, stored);
+      controller.dispose({ flushOrbit: true });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(commits).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
@@ -1286,6 +1333,57 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
     expect(runtime.fold3d).toHaveBeenCalledTimes(2);
     expect(runtime.fold3dWithOrder).not.toHaveBeenCalled();
     controller.dispose();
+  });
+
+  it('stops an orbit’s picture a press of the view comes during, and captures that view once the drag lets go', async () => {
+    const stepId = await sentStep(JSON.stringify(order));
+    await state().captureDiagramStep(stepId, {
+      scope: { kind: 'segment', region: regionReferenceFor(left!) },
+      render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+      kind: 'diagram-capture',
+      label: 'Show folded',
+      hold: followSheetHold(render(stepId) as DiagramCpSource),
+    });
+    const source = render(stepId);
+    if (source?.kind !== 'cp' || source.render.mode !== 'folded-3d') throw new Error('expected a 3D step');
+    // Held by the middle of its paper, as its sheet is: the drag's capture keeps it.
+    expect(source.held).toBe('middle');
+    const stored = source.render.camera;
+    const turned = { ...stored, yaw: stored.yaw + 0.4 };
+    vi.useFakeTimers();
+    try {
+      const commits = vi.fn(state().commitDiagramCapture);
+      useWorkspaceStore.setState({ commitDiagramCapture: commits });
+      const controller = createPoseController(stepId, listener());
+      // The picture waits here until it is stopped, as a spread's solve does.
+      scene3d.signals.length = 0;
+      scene3d.hold = (signal) =>
+        new Promise((_, reject) =>
+          signal?.addEventListener('abort', () => reject(new DOMException('Capture cancelled', 'AbortError')), { once: true })
+        );
+      controller.orbit(turned, stored);
+      await vi.advanceTimersByTimeAsync(450);
+      expect(scene3d.signals).toHaveLength(1);
+      expect(scene3d.signals[0]?.aborted).toBe(false);
+      // A press: stopped, with nothing committed and nothing said.
+      controller.pressOrbit(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(scene3d.signals[0]?.aborted).toBe(true);
+      expect(commits).not.toHaveBeenCalled();
+      expect(toasts.error).not.toHaveBeenCalled();
+      expect(toasts.message).not.toHaveBeenCalled();
+      // Let go with no move: the view still shows that camera, captured once it rests, once.
+      scene3d.hold = null;
+      controller.pressOrbit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(scene3d.signals).toHaveLength(2);
+      expect(commits).toHaveBeenCalledOnce();
+      expect(render(stepId)).toMatchObject({ held: 'middle', render: { mode: 'folded-3d', camera: turned } });
+      controller.dispose();
+    } finally {
+      scene3d.hold = null;
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useRenderLoopGuard } from '../../hooks/useRenderLoopGuard';
 import type { FoldPaper, FoldSequenceDocument } from '../document/foldSequenceDocument';
 import { foldedLineOf, squashPocketsOf } from '../engine/foldEngineCompoundWire';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
@@ -144,9 +145,10 @@ type AnsweredPendingStep = Extract<FoldPendingStep, { status: 'landed' | 'refuse
  * coming back under the folder's click. Let go the moment nothing is folding.
  */
 export function useAnsweredPendingStep(pending: FoldPendingStep): FoldPendingStep {
+  const guard = useRenderLoopGuard('useAnsweredPendingStep');
   const [answered, setAnswered] = useState<AnsweredPendingStep | null>(null);
   const settled = pending.status === 'landed' || pending.status === 'refused' ? pending : null;
   // Adjusted during render, so the frame that brings the new answer shows it.
-  if (settled ? answered !== settled : pending.status !== 'working' && answered !== null) setAnswered(settled);
+  if (settled ? answered !== settled : pending.status !== 'working' && answered !== null) setAnswered(guard(settled));
   return pending.status === 'working' && answered && sameFoldState(answered.parent, pending.parent) ? answered : pending;
 }

@@ -9,7 +9,6 @@ import type { DiagramPageSetup } from '../../diagram/document/diagramDocument';
 import { outsideMarginSentence } from '../../diagram/pages/marginLabels';
 import { exportUnfitSentence } from '../../diagram/pages/overflowLabels';
 import { pageSetupSummary, pageSideLabel } from '../../diagram/pages/pageSetupLabels';
-import { zoomSplitSentence } from '../../diagram/pages/zoomSplitLabels';
 import { formatStepNumbers } from '../../diagram/stepNumberList';
 import { Button } from '../ui/Button';
 import { NumberRow, SegmentedRow, ToggleRow } from '../ui/fieldRows';
@@ -204,7 +203,6 @@ export function DiagramExportOptions({
         (printed && (outsideMargin || overflowing)) || (!printed && binding.placed > 0) ||
         binding.missing.length > 0 ||
         binding.unavailable ||
-        (printed && binding.splits.length > 0) ||
         (!printed && (binding.turns > 0 || binding.enlargeArrows > 0))) && (
         <Notice tone={(pdf && binding.missing.length > 0) || binding.unavailable ? 'warning' : 'info'}>
           <ul className={styles.notes}>
@@ -255,7 +253,6 @@ export function DiagramExportOptions({
             {binding.cut.length > 0 && (
               <li>{cutSentence(t, steps(binding.cut), binding.cut.length)}</li>
             )}
-            {printed && binding.splits.length > 0 && <li>{zoomSplitSentence(binding.splits, t, i18n.language)}</li>}
             {!printed && binding.enlargeArrows > 0 && (
               <li>
                 {binding.turns > 0

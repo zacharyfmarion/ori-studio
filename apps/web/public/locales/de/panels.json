@@ -1472,9 +1472,7 @@
         "noPattern": "Kein Schritt ist mit einem Faltmuster verknüpft",
         "stepNoPattern": "Schritt {{number}} hat kein Faltmuster",
         "stepNoPicture": "Schritt {{number}} hat noch kein Bild"
-      },
-      "zoomSplitStep": "Schritt {{step}} steht auf der Seite nach dem Bereich, den er vergrößert, auf Schritt {{area}}. „Hier eine neue Seite beginnen“ auf Schritt {{area}} hält beide zusammen.",
-      "zoomSplitSteps": "Die Schritte {{steps}} stehen jeweils auf der Seite nach dem Bereich, den sie vergrößern. „Hier eine neue Seite beginnen“ auf den Schritten {{areas}} hält sie zusammen."
+      }
     },
     "picker": {
       "cancel": "Abbrechen",

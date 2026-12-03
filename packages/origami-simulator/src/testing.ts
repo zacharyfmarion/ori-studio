@@ -139,3 +139,6 @@ export function maxPositionDelta(a: Float32Array, b: Float32Array): number {
   }
   return max;
 }
+
+export * from './testingGl.js';
+export * from './testingGlRaster.js';

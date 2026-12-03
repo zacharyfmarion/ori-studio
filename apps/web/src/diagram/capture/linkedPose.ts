@@ -188,6 +188,11 @@ export interface LinkedPoseInput {
    * showed it.
    */
   carry?: () => PoseCarryLookup;
+  /**
+   * Stops a 3D picture between its stages, rejecting with an `AbortError`
+   * (`capture3dPicture`): an orbit a press of the view let go of (`pressOrbit`).
+   */
+  signal?: AbortSignal;
 }
 
 /** A flat fold's pose: which side, turned how far, which layer order, its layers spread or not. */
@@ -215,6 +220,7 @@ export async function poseLinkedStep(
     spreadStart = DEFAULT_SPREAD_STARTS,
     layerOrder = null,
     carry,
+    signal,
   }: LinkedPoseInput,
   request: LinkedPoseRequest
 ): Promise<LinkedPoseResult> {
@@ -304,7 +310,7 @@ export async function poseLinkedStep(
     return {
       status: 'posed',
       render: { mode: 'folded-3d', camera, side, ...(spread ? { spread } : {}) },
-      picture: await session.spatialPicture(camera, style, spread ?? undefined),
+      picture: await session.spatialPicture(camera, style, spread ?? undefined, signal),
       noLayerOrder: held.fold.snapshot.verdict.verdict !== 'folded',
       spatial: held,
     };

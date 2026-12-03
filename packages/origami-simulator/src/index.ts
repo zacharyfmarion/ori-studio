@@ -52,6 +52,7 @@ export {
   type MeshTopology,
   type RenderSettings,
 } from './webgl/meshRenderer.js';
+export type { DrawStateGl } from './webgl/drawBatchState.js';
 export {
   buildBsp,
   traverseBsp,

@@ -295,7 +295,7 @@ describe('DiagramExportDialog', () => {
     expect(host.textContent).toContain('Page 2 · 2 of 2');
   });
 
-  it('says which enlarged step prints on the page after its area, and that step files leave its arrow out (Revision 2)', async () => {
+  it('says nothing of an enlarged step printed on the page after its area, and that step files leave its arrow out (Revision 2)', async () => {
     // Nine steps to a page, with no title block: step 9 holds the area, step 10 is enlarged from it on page 2.
     const area: KnownDiagramAnnotation = { id: 'area-1', kind: 'zoom', from: [0.5, 0.4], to: [0.5, 0.4], radius: 0.2 };
     const steps = Array.from({ length: 10 }, (_, index): DiagramStep => {
@@ -307,9 +307,8 @@ describe('DiagramExportDialog', () => {
     const made = insertSteps(createDiagram({ title: 'Crane' }), steps, 0);
     const document = { ...made, page: { ...made.page, titleBlock: PAGE_SETTINGS.titleBlock.legacy } };
     await open(document);
-    expect(notice()).toContain(
-      'Step 10 is on the page after the area it enlarges, on step 9. Start a New Page Here on step 9 keeps them together.'
-    );
+    // Diagrams print an enlarged step on the page after its area all the time: nothing to say.
+    expect(notice()).toBe('');
     await click(exportButton());
     expect(track).toHaveBeenCalledWith('diagram exported', expect.objectContaining({ format: 'pdf', enlarged_step_bucket: '<=1' }));
     await open(document);

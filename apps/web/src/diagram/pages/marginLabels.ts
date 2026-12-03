@@ -4,7 +4,8 @@
  * past the paper's edge included, which lies past the margin too: the one
  * thing said of where a step lands (Zach, 2026-10-12). Steps are listed as every
  * Diagram notice lists them (`formatStepNumbers`); one step or several by
- * how many, as `zoomSplitLabels.ts` decides it.
+ * how many, not by the plural form of the count, which in Russian is "one"
+ * for 21 too.
  *
  * Literal `t()` calls, so the extractor sees each key.
  */

@@ -1528,9 +1528,7 @@
         "noPattern": "Nenhum passo está vinculado a um padrão de vincos",
         "stepNoPattern": "O passo {{number}} não tem padrão de vincos",
         "stepNoPicture": "O passo {{number}} ainda não tem imagem"
-      },
-      "zoomSplitStep": "O passo {{step}} está na página seguinte à da área que amplia, no passo {{area}}. “Começar uma nova página aqui” no passo {{area}} mantém os dois juntos.",
-      "zoomSplitSteps": "Os passos {{steps}} estão cada um na página seguinte à da área que ampliam. “Começar uma nova página aqui” nos passos {{areas}} os mantém juntos."
+      }
     },
     "picker": {
       "cancel": "Cancelar",

@@ -104,6 +104,14 @@ export interface OrbitCameraOptions {
   /** Which surface this is, in the `sim-perf` orbit log. Debug-only, not localized. */
   perfSurface: string;
   /**
+   * A drag began (`true`) or let go (`false`), on the surface, on the view
+   * cube or on its roll ring: whether a pointer is turning the camera now,
+   * said only when that changes. A surface that captures the view once it
+   * rests waits for the press to let go (Pose). A drag whose capture is lost,
+   * or that the surface is unmounted under, lets go. Read live.
+   */
+  onGesture?: (active: boolean) => void;
+  /**
    * Turn as a turntable (`OrbitTurntable`): a drag's pitch stops at these
    * bounds instead of carrying over a pole, a turn's pitch takes the direct
    * way between two views inside them, and nothing rolls — a press the
@@ -155,7 +163,7 @@ export interface OrbitPointerInput {
 export type OrbitViewCubeBinding = Required<
   Pick<SimulatorViewCubeProps, 'ref' | 'interactive' | 'onSnap' | 'orbit'>
 > &
-  Pick<SimulatorViewCubeProps, 'onRoll'>;
+  Pick<SimulatorViewCubeProps, 'onRoll' | 'onRollGesture'>;
 
 export interface OrbitCamera {
   /** The camera now. Read it to draw; it is not React state. */
@@ -246,6 +254,17 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
   const originRef = useRef<SimulatorOrbitDrag | null>(null);
   const modeRef = useRef<SimulatorOrbitMode>('orbit');
   const followRef = useRef<FollowedPress | null>(null);
+  // Whether the cube's roll ring is being dragged, and whether `onGesture` last said a drag is held.
+  const rollingRef = useRef(false);
+  const heldRef = useRef(false);
+
+  /** Say whether a drag is held — the orbit's or the ring's — when that changed (`onGesture`). */
+  const sayHeld = useCallback(() => {
+    const held = originRef.current !== null || rollingRef.current;
+    if (held === heldRef.current) return;
+    heldRef.current = held;
+    optionsRef.current.onGesture?.(held);
+  }, []);
 
   const view = useCallback(() => viewRef.current, []);
 
@@ -373,6 +392,7 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
           pitch: viewRef.current.pitch,
           roll: viewRef.current.roll ?? 0,
         };
+        sayHeld();
       },
       move: (point) => {
         const origin = originRef.current;
@@ -395,10 +415,29 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
         // The line lands once the backlog drains, which is the measurement: how
         // long the fold keeps moving after the pointer stopped.
         endOrbitGesture();
+        sayHeld();
       },
     }),
-    [apply, cancelTurn, turntable]
+    [apply, cancelTurn, turntable, sayHeld]
   );
+
+  /** The cube's roll ring was taken hold of (`true`) or let go (`false`): a drag, as `onGesture` says. */
+  const rollGesture = useCallback(
+    (active: boolean) => {
+      rollingRef.current = active;
+      sayHeld();
+    },
+    [sayHeld]
+  );
+
+  // A drag the surface goes away under never hears its release: say it let go,
+  // or whoever waits for it (`onGesture`) would wait for ever.
+  const abandonGesture = useCallback(() => {
+    originRef.current = null;
+    rollingRef.current = false;
+    sayHeld();
+  }, [sayHeld]);
+  useEffect(() => abandonGesture, [abandonGesture]);
 
   const pointer = useMemo<OrbitPointerInput>(
     () => ({
@@ -479,8 +518,8 @@ export function useOrbitCamera(options: OrbitCameraOptions): OrbitCamera {
     () =>
       turntable
         ? { ref: attachCube, interactive, onSnap: lookFrom, orbit: gesture }
-        : { ref: attachCube, interactive, onSnap: lookFrom, onRoll: setRoll, orbit: gesture },
-    [attachCube, interactive, lookFrom, setRoll, gesture, turntable]
+        : { ref: attachCube, interactive, onSnap: lookFrom, onRoll: setRoll, onRollGesture: rollGesture, orbit: gesture },
+    [attachCube, interactive, lookFrom, setRoll, rollGesture, gesture, turntable]
   );
 
   return useMemo(

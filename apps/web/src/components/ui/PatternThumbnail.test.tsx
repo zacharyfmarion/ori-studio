@@ -84,6 +84,62 @@ it('paints an aux line in the unassigned grey, or in Edit’s aux-line ink when 
   }
 });
 
+it('paints in the theme’s inks when it mounts in a tab behind another and is shown later', () => {
+  // The dock renders a tab behind another into a detached element
+  // (`onlyWhenVisible`), and a detached element has no computed style: every
+  // token reads empty there, as a browser reads it.
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const inks: string[] = [];
+  const context = {
+    save: vi.fn(), restore: vi.fn(), translate: vi.fn(), scale: vi.fn(), setTransform: vi.fn(),
+    beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), lineWidth: 0, strokeStyle: '#000000', globalAlpha: 1,
+    stroke: () => inks.push(context.strokeStyle),
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const tokens: Record<string, string> = {
+    '--sheet-thumb-border': '#878787',
+    '--sheet-thumb-mountain': '#ff4d5d',
+    '--sheet-thumb-valley': '#60a5fa',
+  };
+  vi.spyOn(window, 'getComputedStyle').mockImplementation(
+    (element) =>
+      ({
+        getPropertyValue: (name: string) => (element.isConnected ? (tokens[name] ?? '') : ''),
+      }) as unknown as CSSStyleDeclaration
+  );
+  // A browser reports a size only once the canvas is laid out.
+  const observers: { callback: (entries: unknown[]) => void; target: Element }[] = [];
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private callback: (entries: unknown[]) => void) {}
+    observe(target: Element) {
+      observers.push({ callback: this.callback, target });
+      if (target.isConnected) this.callback([{ contentRect: { width: 100, height: 100 } }]);
+    }
+    disconnect() {}
+  });
+  const thumbnail: SheetThumbnail = {
+    viewBox: '0 0 100 100',
+    strokes: [
+      { role: 'mountain', x1: 0, y1: 100, x2: 100, y2: 0 },
+      { role: 'edge', x1: 0, y1: 0, x2: 100, y2: 0 },
+    ],
+  };
+  try {
+    act(() => root.render(<PatternThumbnail thumbnail={thumbnail} />));
+    expect(inks).toEqual([]);
+    // The tab comes forward: its element goes into the document and the canvas gets its size.
+    document.body.append(host);
+    act(() => {
+      for (const { callback } of observers) callback([{ contentRect: { width: 100, height: 100 } }]);
+    });
+    expect(inks).toEqual(['#ff4d5d', '#878787']);
+  } finally {
+    act(() => root.unmount()); host.remove();
+    vi.restoreAllMocks(); vi.unstubAllGlobals();
+  }
+});
+
 it('shades a crease folded short of 180° as Edit’s canvas does, in the View panel’s style, in a path of its own', () => {
   const host = document.createElement('div');
   document.body.append(host);
