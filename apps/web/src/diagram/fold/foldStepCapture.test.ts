@@ -312,6 +312,15 @@ const LAY_FLAT: FoldPlainOp = {
   on: [0.1, 0.9],
 };
 
+/** A Repeat after `fstep-1`, on the flat paper it lands, that raises paper to 90°: it lands 3D. */
+const REPEAT: FoldRepeatOp = {
+  kind: 'repeat',
+  source: { first: 'fstep-1', last: 'fstep-1', revision: 'fstep-1' },
+  parentState: 'fstep-1',
+  axis: DIAGONAL,
+  steps: [{ op: RAISE, expect: 'raised', sourceStep: 'fstep-1' }],
+};
+
 /** Two faces at 90° about one hinge: the kernel's own payload (`paper3d/__fixtures__`), so a 3D picture has paper to draw. */
 const HINGE = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'paper3d', '__fixtures__', 'hinge_90.rendermodel.json'), 'utf8')
@@ -461,13 +470,6 @@ describe('a Fold step whose paper stands out of flat, captured for the Diagram',
   it('pictures a Repeat from flat paper that lands 3D without its callout when the creases it changed cannot be read', async () => {
     // The square folded on its diagonal, then a Repeat that raises paper to 90°, landing 3D. The engine loses
     // the states its poses are asked of, where the creases the Repeat changed are read (`changedCreases`).
-    const REPEAT: FoldRepeatOp = {
-      kind: 'repeat',
-      source: { first: 'fstep-1', last: 'fstep-1', revision: 'fstep-1' },
-      parentState: 'fstep-1',
-      axis: DIAGONAL,
-      steps: [{ op: RAISE, expect: 'raised', sourceStep: 'fstep-1' }],
-    };
     const lost = () => {
       throw { code: 'fold_state_lost', message: 'The state was let go.' };
     };
@@ -480,6 +482,29 @@ describe('a Fold step whose paper stands out of flat, captured for the Diagram',
     // Pictured all the same, on the flat paper it folds from, as a mark the engine cannot give is left off.
     const captured = await capture(session, { step: 'fstep-2', moment: 'before' });
     expect(captured).toMatchObject({ status: 'captured', source: { render: FOLD_PULL_RENDER }, marks: [] });
+  });
+
+  it('reads the poses a Repeat landing 3D points its callout from only for the picture before it, as the state before it is', async () => {
+    const posed: number[] = [];
+    const lost = (state: number) => {
+      posed.push(state);
+      throw { code: 'fold_state_lost', message: 'The state was let go.' };
+    };
+    const session = await standingSessionOf([step('fstep-1', null), step('fstep-2', 'fstep-1', REPEAT)], { poses: lost });
+    const parent = selectFoldNode(session.store.getState(), 'fstep-1');
+    const own = selectFoldNode(session.store.getState(), 'fstep-2');
+    if (!parent?.state || !own?.state) throw new Error('not landed');
+    asked.scenes = [];
+    // The picture after the Repeat draws no callout: it reads no scene of the state before it, and no poses.
+    const after = await read(session, { step: 'fstep-2', moment: 'after' });
+    if (after.status !== 'ready') throw new Error(`not ready: ${JSON.stringify(after)}`);
+    expect(asked.scenes).toEqual([own.state.id]);
+    expect(posed).toEqual([]);
+    // The picture before it reads the state before it, and both states' poses for its callout.
+    const before = await read(session, { step: 'fstep-2', moment: 'before' });
+    if (before.status !== 'ready') throw new Error(`not ready: ${JSON.stringify(before)}`);
+    expect(asked.scenes).toEqual([own.state.id, parent.state.id]);
+    expect([...posed].sort()).toEqual([parent.state.id, own.state.id].sort());
   });
 
   it('reads each state’s scene once, through the session’s answers: every capture and Pose view of it gets one model object', async () => {
