@@ -56,6 +56,7 @@ import {
   foldToolInputKey,
   foldToolLineKey,
   picksAlongLine,
+  retakesLastPick,
   takesFoldAngle,
   type FoldResolvedSeed,
   type FoldSeededToolState,
@@ -213,8 +214,9 @@ export interface FoldToolPreview {
    * The last answer for the same line on the same state, while a new seed's
    * step — or another kind, opening or order — is still being worked out or
    * landing: what the panes and the window show in place of the answers not
-   * in yet (`foldShownPreview`). Null once this preview has its own answer,
-   * and for another line.
+   * in yet (`foldShownPreview`). So is a refused line's, while the line a
+   * retake put in its place is asked for (`FoldToolState.retakeOf`). Null
+   * once this preview has its own answer, and for any other line.
    */
   held?: FoldHeldAnswer | null;
   /** The reverse tool's: the tip as the engine described it, and the kind, opening and order taken. */
@@ -582,8 +584,13 @@ export function useFoldToolPreview(
   // step along the same line, and until that one is answered the last stays —
   // on the panes, in the window, and with the session.
   const toolLine = stateKey !== null ? `${stateKey}|${foldToolLineKey(tools)}` : null;
+  // A refused line's last click made again (`FoldTools.retake`): the line it
+  // took the place of, whose refusal stays until this line's own answer is in.
+  const retakenLine = stateKey !== null && tools.retakeOf !== undefined ? `${stateKey}|${tools.retakeOf}` : null;
   const [answered, setAnswered] = useState<{ line: string; answer: FoldHeldAnswer } | null>(null);
   const sameLine = answered !== null && answered.line === toolLine;
+  // The refused line stands in for as long as the line in its place is asked for, whatever it waits on first.
+  const retakeHeld = answered !== null && answered.line === retakenLine && retakesLastPick(tools);
   // No step yet, but one coming for that line: its orders being resolved, a compound fold's tip described.
   const stepComing =
     step === null &&
@@ -833,19 +840,20 @@ export function useFoldToolPreview(
     sink: sinkStep.sink,
   };
   // Its own answer is in once it lands or is refused: kept for its line, and
-  // let go when the line changes before the next is.
+  // let go when the line changes before the next is — but to the line a retake
+  // put in its place.
   const settled = refused !== null || (step !== null && !landing);
   // A refusal by what it says: a tuck no layer takes is refused anew on every render.
   const refusal = refused ? JSON.stringify(refused.refusal) : null;
   useEffect(() => {
     if (settled && toolLine !== null) setAnswered({ line: toolLine, answer });
-    else setAnswered((was) => (was && was.line !== toolLine ? null : was));
+    else setAnswered((was) => (was && was.line !== toolLine && was.line !== retakenLine ? null : was));
     // An answer is kept by its step and what each surface shows of it; the
     // compound and vertex descriptions, rebuilt on every render, are final
     // once their step is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settled, toolLine, step?.key, analysis, shownSection, shownAction, landedPreview, landedPlaced, refusal, moverFix, seedFix]);
-  const held = !settled && (step !== null || stepComing) && answered !== null && answered.line === toolLine ? answered.answer : null;
+  }, [settled, toolLine, retakenLine, step?.key, analysis, shownSection, shownAction, landedPreview, landedPlaced, refusal, moverFix, seedFix]);
+  const held = !settled && answered !== null && ((sameLine && (step !== null || stepComing)) || retakeHeld) ? answered.answer : null;
 
   return {
     angle,

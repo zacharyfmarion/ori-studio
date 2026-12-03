@@ -5,7 +5,6 @@ import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import type { FoldEngineRefused, FoldPlacedScene } from '../../engine/foldEngineWire';
 import type { FoldStepBuild } from '../../tools/foldStepBuilder';
-import { ownRefusal } from '../foldHeldPreview';
 import { foldHoverEcho } from '../foldPaneOverlays';
 import type { FoldHit, FoldPaneId, FoldPick } from '../foldPicking';
 import type { FoldCanvasInks } from '../useFoldCanvasInks';
@@ -71,21 +70,21 @@ export function useFoldPlacedOverlays(input: {
   scene: FoldPlacedScene | null;
   /** The picks on a 3D state: their plane's index and map, and the planes a pick may be made on, whose paper is not dimmed. */
   picks: FoldPlacedPicks;
-  /** The located fold: its line, what it moves and why it is refused. */
-  preview: Pick<FoldToolPreview, 'analysis' | 'section' | 'tuck'> &
-    Partial<Pick<FoldToolPreview, 'held'>> & {
-      build: FoldStepBuild;
-      /** Why the fold the tools locate is refused; null when it is not. */
-      refused: FoldEngineRefused | null;
-    };
+  /** The located fold as shown (`foldShownPreview`): its line, what it moves and why it is refused. */
+  preview: Pick<FoldToolPreview, 'analysis' | 'section' | 'tuck'> & {
+    build: FoldStepBuild;
+    /** Why the fold the window shows is refused — held over while the next answer is asked for too; null when it is not. */
+    refused: FoldEngineRefused | null;
+  };
   /** The flap of the section under the pointer, lit over what moves; null for none. */
   hoveredFlap: number | null;
   inks: FoldCanvasInks | null;
 }): FoldPlacedOverlays {
   const { placed, scene, picks, preview, hoveredFlap, inks } = input;
-  // Refused, its last pick may be made again: the planes it may be made on are lit.
-  const planes = ownRefusal(preview) ? picks.retakePlanes : picks.planes;
   const { build, refused, analysis, section, tuck } = preview;
+  // Shown refused, its last pick may be made again: the planes it may be made on
+  // are lit, and stay lit while a retake's answer is asked for.
+  const planes = refused ? picks.retakePlanes : picks.planes;
   const index = placed ? picks.index : null;
   const map = placed ? (picks.picking?.map ?? null) : null;
   const sceneLine = build.status === 'built' ? build.sceneLine : null;

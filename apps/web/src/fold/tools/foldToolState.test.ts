@@ -9,6 +9,7 @@ import {
   FOLD_EVERY_LAYER,
   FOLD_TOOL_INITIAL,
   foldToolInputKey,
+  foldToolLineKey,
   hasToolInput,
   isLocated,
   locatesLineAfterFirst,
@@ -453,6 +454,7 @@ describe('the vertex folds’ tool state', () => {
     tools.swapSide();
     tools.setSeed({ scope: 'all' });
     tools.stepRoot(1, 2);
+    const refused = tools.store.getState();
     expect(tools.retake(point(1, 1))).toBe(true);
     expect(tools.store.getState()).toMatchObject({
       tool: 'precrease',
@@ -462,14 +464,22 @@ describe('the vertex folds’ tool state', () => {
       seed: FOLD_TOOL_INITIAL.seed,
       root: 0,
     });
+    // The refused line, named for the preview to keep its refusal on show until
+    // this line's answer is in; the line itself is what it would be clicked afresh.
+    const retaken = tools.store.getState();
+    expect(retaken.retakeOf).toBe(foldToolLineKey(refused));
+    expect(foldToolInputKey(retaken)).toBe(foldToolInputKey({ ...retaken, retakeOf: undefined }));
     // Made on another plane: the clicks before it as they are on that plane's paper.
-    const there = { ...point(0, 0), sheet: [0, 0.5] as [number, number] };
+    const there = point(0, 0.5);
     expect(tools.retake(point(0.5, 1), undefined, [there])).toBe(true);
     expect(tools.store.getState().picks).toEqual([there, point(0.5, 1)]);
     // A precrease of part of its line: a click near the line is one of its points along it.
     tools.setExtent('segment');
     expect(retakesLastPick(tools.store.getState())).toBe(false);
     expect(tools.retake(point(1, 1))).toBe(false);
+    // A line started over names no refused line.
+    tools.clear();
+    expect(tools.store.getState().retakeOf).toBeUndefined();
     // A vertex fold picks its own choices again: a fan's paper that stays.
     tools.selectTool('rabbit-ear');
     for (const corner of [point(0, 1), point(1, 1), point(1, 0)]) tools.pick(corner);

@@ -15,7 +15,7 @@ import { foldTuckWindowView, foldWindowPreview } from './foldCanvasModel';
 import { foldShownPreview } from './foldHeldPreview';
 import type { FoldPendingAnalysis } from '../session/foldSessionState';
 import type { FoldSessionSurface } from '../session/useFoldSession';
-import { FOLD_TOOL_INITIAL, type FoldToolState } from '../tools/foldToolState';
+import { createFoldTools, FOLD_TOOL_INITIAL, type FoldToolState } from '../tools/foldToolState';
 import { bookScene, flatSquareLandmarks, flatSquareScene } from './foldCanvas.fixtures';
 import { foldPickIndex, type FoldPick } from './foldPicking';
 import type { FoldStateView } from './useFoldStateView';
@@ -1046,6 +1046,40 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
     await render(BOTH);
     expect(windowOf(BOTH)?.refusal).toBeNull();
     expect(windowOf(BOTH)?.held).toBeUndefined();
+  });
+
+  it('keeps a refused line’s refusal in its place, dimmed, while the point clicked in its last one’s place is answered (owner decision, 2026-12-03)', async () => {
+    const tools = createFoldTools(FREE_LINE);
+    await render(tools.store.getState());
+    answer('analysed');
+    settle('refused');
+    await render(tools.store.getState());
+    expect(windowOf(FREE_LINE)?.refusal?.title).toBe('Too close to a point');
+
+    // Another point in the refused one's place, its line's section still being asked: no step yet.
+    const asked = deferredSection();
+    expect(tools.retake(free(1, 0.25))).toBe(true);
+    const retaken = tools.store.getState();
+    await render(retaken);
+    expect(seen?.step).toBeNull();
+    expect(seen?.refused).toBeNull();
+    // The refusal keeps its slot, dimmed, and nothing can be committed.
+    const waiting = windowOf(retaken);
+    expect(waiting?.refusal?.title).toBe('Too close to a point');
+    expect(waiting?.held).toBe(true);
+    expect(waiting?.footer?.commit.disabled).toBe(true);
+
+    // Its section in, its step asked of the engine: still the refusal, until the answer.
+    asked.resolve(SECTION);
+    await render(retaken);
+    expect(seen?.step).not.toBeNull();
+    expect(windowOf(retaken)?.held).toBe(true);
+
+    // Its own answer replaces it.
+    settle('landed');
+    await render(retaken);
+    expect(seen?.held).toBeNull();
+    expect(windowOf(retaken)?.refusal).toBeNull();
   });
 
   it('lets the last fold go when the line itself changes', async () => {

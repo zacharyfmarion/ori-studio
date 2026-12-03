@@ -658,10 +658,14 @@ paper its line is picked on. Raised or flat makes no difference to the tool.
     on any plane the picks before it all touch, whose paper stops dimming —
     and the picks before it stay (`retakesLastPick`, `FoldTools.retake`).
     What was chosen for the refused line (its side, layers, root, angle)
-    goes with it, as on a new locate. A click off every target still picks
-    the layers there, and Esc or Cancel starts the line over, as before. A
-    precrease of part of its line is left out: a click near its line is one
-    of its points along it.
+    goes with it, as on a new locate. The refusal keeps its place, dimmed,
+    until the new line's own answer replaces it (`FoldToolState.retakeOf`):
+    the tool window's layout never shifts under the click, and the planes it
+    may be made on stay lit. A click off every target still picks the layers
+    there, and Esc or Cancel starts the line over, as before. A precrease of
+    part of its line is left out: a click near its line is one of its points
+    along it. Each retake is counted as `fold line retried` (the tool, and
+    the refusal's code).
   - Lines the engine would refuse are not offered as snap lines. A line
     across a standing flap that is joined along its whole edge never lights:
     both of its halves are still joined to the base. A line picked anyway
@@ -2025,8 +2029,9 @@ overrule). "Size" was how much the answer changed the plan.
   the earlier points taken again on the plane picked (owner feedback,
   2026-12-03)
 - [x] A refused line's last click taken again by the next click on a target,
-  the picks before it kept; Esc still starts it over (owner decision,
-  2026-12-03)
+  the picks before it kept, its refusal on show until the new answer; Esc
+  still starts it over (owner decision, 2026-12-03; checked on the owner's
+  file in the browser)
 - [x] Changing a fold that stands (click in 3D or CP pane) (wave 2)
 - [x] Give back the tool's letter the user chose after changing a fold that
   stands (Phase 4: after the commit, Esc or another line mode, the letter

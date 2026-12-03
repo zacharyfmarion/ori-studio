@@ -286,6 +286,12 @@ export interface FoldToolState {
    * its valley is located.
    */
   otherEnd?: FoldSwivelOtherEndTaken;
+  /**
+   * The refused line whose last click this line's took the place of
+   * (`FoldTools.retake`), by its key (`foldToolLineKey`): its refusal stays
+   * on screen until this line's own answer replaces it. Not part of the key.
+   */
+  retakeOf?: string;
   override: FoldToolOverride | null;
   /**
    * A valley's or mountain's fold angle in degrees, as the Fold angle row set
@@ -420,6 +426,7 @@ function located({ chosenLetter, ...state }: FoldToolState): FoldToolState {
     picks: [],
     takenLine: undefined,
     otherEnd: undefined,
+    retakeOf: undefined,
     extentPicks: [],
     root: 0,
     secondRoot: 0,
@@ -510,13 +517,15 @@ export function swivelMeetingLine(state: Pick<FoldToolState, 'tool' | 'takenLine
  */
 export function foldToolInputKey(state: FoldToolState): string {
   // A rebuild by its step alone: the op it held is the store's to check, and may be long.
-  // The letter a fold that stands gives back asks for nothing until it is in hand.
+  // The letter a fold that stands gives back asks for nothing until it is in hand, and
+  // the line a retake replaced asks for nothing at all.
   const {
     hoveredFlap: _hovered,
     hoveredLayer: _hoveredLayer,
     freeLineSnap: _snap,
     angleInput: _input,
     chosenLetter: _chosen,
+    retakeOf: _retakeOf,
     rebuild,
     ...input
   } = state;
@@ -948,7 +957,8 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       const kept = before.picks.slice(0, -1);
       const firstWhole = kept.length >= lineModeInput(before.lineMode).steps.length;
       const next = picked({ ...restart(before), picks: kept, ...(firstWhole ? { root: before.root } : {}) }, pick, letter, retaken);
-      if (next) store.setState(next, true);
+      // The refused line stays on screen until this one is answered.
+      if (next) store.setState({ ...next, retakeOf: foldToolLineKey(before) }, true);
       return next !== null;
     },
 
