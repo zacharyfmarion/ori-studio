@@ -20,9 +20,10 @@ import {
   type FoldSessionWorker,
 } from '../../../fold/session/foldSession';
 import { settle } from '../../../fold/session/foldSession.fixtures';
+import { foldStepInputKey } from '../../../fold/session/foldSessionEngine';
 import type { FoldToolId } from '../../../fold/tools/foldToolCatalog';
 import { runFoldKey } from '../../../fold/sequence/foldKeys';
-import { foldTools, type FoldTools } from '../../../fold/tools/foldToolState';
+import { FOLD_TOOL_INITIAL, foldTools, type FoldTools } from '../../../fold/tools/foldToolState';
 import { parseNativeProjectFile } from '../../../lib/nativeProjectFile';
 import { foldSessionDocumentSource } from '../../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../../store/workspaceStore/store';
@@ -239,7 +240,15 @@ interface Recipe {
   answered?: (shown: Shown) => boolean;
 }
 
-const landed = ({ session }: Shown) => session.store.getState().pending.status === 'landed';
+/**
+ * The step the tool in hand previews has landed, matched as the canvas
+ * matches them (`useFoldToolPreview`): another tool's preview, left pending,
+ * is not its answer.
+ */
+const landed = ({ session, preview }: Shown) => {
+  const pending = session.store.getState().pending;
+  return pending.status === 'landed' && preview.step !== null && foldStepInputKey(pending.request) === preview.step.key;
+};
 
 /** The square folded in half, its top half down onto the bottom: two layers joined along y = ½. */
 const BOOK: FoldOp = {
@@ -254,6 +263,14 @@ const DIAGONAL_PRECREASE: FoldOp = {
   direction: 'valley',
   line: { via: 'free', through: [[0, 0], [1, 1]] },
   moving: [0.75, 0.25],
+  seed: { scope: 'all' },
+};
+
+/** The top right corner folded down flat: a step Repeat can mirror. */
+const CORNER: FoldOp = {
+  kind: 'valley',
+  line: { via: 'free', through: [[0.6, 1], [1, 0.6]] },
+  moving: [0.95, 0.95],
   seed: { scope: 'all' },
 };
 
@@ -344,8 +361,9 @@ const RECIPES: Record<FoldToolId, Recipe> = {
     from: [DIAGONAL_PRECREASE, BOOK],
     take: (tools, document) => (tools.selectTool('unfold-to'), tools.setUnfoldTarget(document?.steps[0]?.id ?? null)),
   },
+  // Not the book: Repeat refuses its one fold across every axis it offers, so it would preview nothing.
   repeat: {
-    from: [BOOK],
+    from: [CORNER],
     take: (tools, document) => {
       tools.selectTool('repeat');
       tools.setRepeatFirst(document!.steps[0]!.id);
@@ -492,6 +510,8 @@ describe.skipIf(!available)('every Fold tool on the canvas, over the real engine
     vi.stubGlobal('Worker', InProcessWorker);
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })));
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    // The tools are one store for every case: each starts with none in hand, not the last case's tool and its preview.
+    foldTools().store.setState(FOLD_TOOL_INITIAL, true);
     await worker.clear();
     session = createFoldSession({ document: foldSessionDocumentSource(useWorkspaceStore), runtime: workerRuntime() });
     harness.session = session;
