@@ -28,8 +28,8 @@ import { inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { selectFoldCursorNode } from '../session/foldSessionState';
 import { useFoldSession } from '../session/useFoldSession';
 import { foldTools, useFoldTools } from '../tools/foldToolState';
-import { repeatSymmetries, type RepeatSymmetry } from './repeatGeometry';
-import { prepareRepeatSearch, REPEAT_PREPARATION_MS, type RepeatRequest } from './repeatPreparation';
+import type { RepeatSymmetry } from './repeatGeometry';
+import { prepareRepeatSearch, repeatAxesAt, REPEAT_PREPARATION_MS, type RepeatRequest } from './repeatPreparation';
 import { landedPreviewOf } from '../canvas/useFoldToolPreview';
 import { FOLD_SCENE_QUERY, FOLD_STEP_SUMMARY_QUERY } from '../session/foldStateQueries';
 import { repeatPreviewCreases } from './repeatCanvas';
@@ -89,7 +89,8 @@ async function bridge() {
   });
   const calls = { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
   const worker = Object.assign(calls, {
-    repeatAxes: (state: number) => (found = repeatSymmetries(flatScene(calls.scene(state)), calls.summary(state).sheet)),
+    // The worker's own `repeatAxes` (`workers/foldSequenceWorker.ts`), which answers a 3D state too.
+    repeatAxes: (state: number) => (found = repeatAxesAt(calls, state)),
     prepareRepeat: (request: RepeatRequest, ticket?: FoldSearchTicket) =>
       runner.run(prepareRepeatSearch(calls, request), REPEAT_PREPARATION_MS, ticket),
     cancelSearch: (id: number) => runner.cancel(id),
@@ -507,6 +508,19 @@ describe('the Repeat tool', () => {
     expect(seen!.view.range).toMatchObject({ first: flat, last: flat, count: 1 });
     expect(seen!.view.range!.starts.map((entry) => entry.id)).toEqual([raise, flat]);
     expect(seen!.view.phase.kind).not.toBe('unavailable');
+    /** The phase a range ends in, once its axes are found and each is prepared; null until then. */
+    const ended = () => {
+      const view = seen?.view;
+      if (!view?.axes || view.states?.some((state) => state.kind === 'unknown')) return null;
+      const { phase } = view;
+      return phase.kind === 'blocked' || phase.kind === 'failed' || (phase.kind === 'ready' && !phase.busy) || (phase.kind === 'choosing' && !phase.waiting)
+        ? phase
+        : null;
+    };
+    // The raise's axes are asked as the app's worker asks them (`repeatAxesAt`): whether it finds any is its to
+    // say, but the range's source is read, never unavailable.
+    const byDefault = await until(ended, 'the default range prepared');
+    expect(byDefault.kind === 'failed' ? byDefault.stop.code : null).not.toBe('repeat_unavailable');
     const shown = () => {
       const view: FoldToolWindowView = { tool: 'repeat', lineMode: 'crease', readOnly: null, picks: 0, preview: null, freeLineSnap: false, repeat: seen!.view };
       return foldToolWindow(i18n.t.bind(i18n), view, { repeat: seen!.verbs } as unknown as FoldToolWindowVerbs, { coarse: false, alt: 'Option' })!;
@@ -527,12 +541,7 @@ describe('the Repeat tool', () => {
     expect(seen!.view.range!.count).toBe(2);
     expect(shown().repeat?.end).toMatchObject({ value: flat, disabled: false });
     // Whether it lands across each of the sheet's axes is the preparation's to say: whatever it says, let it say it.
-    await until(() => {
-      const view = seen?.view;
-      if (!view?.axes || view.states?.some((state) => state.kind === 'unknown')) return false;
-      const { phase } = view;
-      return phase.kind === 'blocked' || phase.kind === 'failed' || (phase.kind === 'ready' && !phase.busy) || (phase.kind === 'choosing' && !phase.waiting);
-    }, 'every axis of the range prepared');
+    await until(ended, 'every axis of the range prepared');
   });
 
   it('repeats a range that ends before the step on screen, after it: the corner fold again, across the other center line', async () => {
