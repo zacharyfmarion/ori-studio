@@ -160,6 +160,12 @@ export interface FoldHit {
   interval?: number;
   /** With Repeat in hand: the symmetry axis under the pointer, by its index among the verified ones (`repeatAxisAt`). */
   repeatAxis?: number;
+  /**
+   * With Repeat in hand, `repeatAxis` is the axis hovered, held while the
+   * pane cannot say what is under the pointer (`repeatAxisHit`): for the
+   * hover alone, so a click takes nothing.
+   */
+  held?: true;
 }
 
 /**

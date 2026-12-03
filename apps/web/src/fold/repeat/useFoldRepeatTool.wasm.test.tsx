@@ -10,22 +10,22 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, useEffect } from 'react';
+import { act, useEffect, useMemo } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { sceneLineOf } from '../canvas/foldCanvasGeometry';
-import { foldPickIndex, sheetToScene, type FoldPick, type FoldPickIndex } from '../canvas/foldPicking';
+import { foldPickIndex, sheetToScene, type FoldPick, type FoldPickIndex, type FoldPickPlaced } from '../canvas/foldPicking';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
-import type { FoldModelLine, FoldOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
+import type { FoldModelLine, FoldOp, FoldSequenceDocument, SheetPoint } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { createFoldSearchRunner, type FoldSearchTicket } from '../engine/foldSearch';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
-import { selectFoldCursorNode } from '../session/foldSessionState';
+import { selectFoldCursorNode, selectFoldNode } from '../session/foldSessionState';
 import { useFoldSession } from '../session/useFoldSession';
 import { foldTools, useFoldTools } from '../tools/foldToolState';
 import type { RepeatSymmetry } from './repeatGeometry';
@@ -34,7 +34,7 @@ import { landedPreviewOf } from '../canvas/useFoldToolPreview';
 import { FOLD_SCENE_QUERY, FOLD_STEP_SUMMARY_QUERY } from '../session/foldStateQueries';
 import { repeatPreviewCreases } from './repeatCanvas';
 import { sameRepeatLine } from './repeatRange';
-import { REPEAT_PREPARE_DELAY_MS, useFoldRepeatTool } from './useFoldRepeatTool';
+import { REPEAT_PREPARE_DELAY_MS, useFoldRepeatTool, type FoldRepeatPlaced } from './useFoldRepeatTool';
 import i18n from '../../i18n';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import { isLockedStep } from '../document/foldSequenceDocument';
@@ -134,6 +134,41 @@ function Probe() {
   return null;
 }
 
+/** On a 3D picture, what it shows (`FoldRepeatPlaced`): null for a flat one. */
+let placedFor: FoldRepeatPlaced | null = null;
+/** Each axiom's roots the tool asked of the engine, as it asked them. */
+let rootsAsked: unknown[][] = [];
+
+/** {@link Probe} on the picture `placedFor` shows, the engine's root calls recorded on their way. */
+function PlacedProbe() {
+  const surface = useFoldSession();
+  const tools = useFoldTools((state) => state);
+  const { withState } = surface;
+  const recorded = useMemo<typeof withState>(
+    () => (state, call) =>
+      withState(state, (engine, at) =>
+        call(
+          new Proxy(engine, {
+            get: (target, key, receiver) =>
+              key === 'axiomRoots'
+                ? (...args: unknown[]) => {
+                    rootsAsked.push(args);
+                    return (target.axiomRoots as (...given: unknown[]) => unknown)(...args);
+                  }
+                : Reflect.get(target, key, receiver),
+          }),
+          at
+        )
+      ),
+    [withState]
+  );
+  const repeat = useFoldRepeatTool({ ...surface, withState: recorded }, tools, picking, placedFor);
+  useEffect(() => {
+    seen = repeat;
+  });
+  return null;
+}
+
 let root: Root;
 let engine: Awaited<ReturnType<typeof bridge>>;
 
@@ -150,6 +185,8 @@ beforeEach(async () => {
   picking = onScreen ? foldPickIndex(engine.scene(onScreen.id), null, []) : null;
   root = createRoot(window.document.createElement('div'));
   seen = null;
+  placedFor = null;
+  rootsAsked = [];
   act(() => {
     foldTools().selectTool('valley');
     // No axis remembered from another test.
@@ -328,6 +365,36 @@ describe('the Repeat tool', () => {
     // The canvas draws the refused line where it was drawn; the axis taken stays.
     expect(seen!.marks?.drawn?.pane).toBe('folded');
     expect(seen!.view.axis).toBe(middle);
+  });
+
+  it('asks a line drawn on a 3D picture for its roots in the state the picture shows, by its first pick’s face (fold-3d-repeat §6)', async () => {
+    // The picture shows a state other than the step on screen (s1), as a tool's landed preview does: here s0's.
+    const shown = selectFoldNode(session.store.getState(), 's0')?.state;
+    const onScreen = selectFoldCursorNode(session.store.getState()).state;
+    if (!shown || !onScreen) throw new Error('no states');
+    expect(shown.id).not.toBe(onScreen.id);
+    placedFor = { map: null, state: shown };
+    act(() => foldTools().selectTool('repeat'));
+    await act(async () => root.render(<PlacedProbe />));
+    // Axiom 1 through two points of the 3D pane, the first made on a face of the plane at `on`.
+    const on: SheetPoint = [0.3, 0.6];
+    const point = (sheet: SheetPoint, placed?: FoldPickPlaced): FoldPick => ({
+      kind: 'point',
+      pane: 'folded',
+      provenance: 'vertex',
+      sheet,
+      mark: null,
+      scene: { x: sheet[0], y: sheet[1] },
+      ...(placed ? { placed } : {}),
+    });
+    act(() => foldTools().store.setState({ lineMode: 'axiom-1', picks: [point([0, 0], { plane: 0, on, seen: 'front' }), point([1, 1])] }));
+    const [state, line, hint, given] = await until(() => rootsAsked[0], 'the roots asked');
+    expect(state).toBe(shown.id);
+    expect(line).toEqual({ via: 'axiom', axiom: 1, inputs: [{ kind: 'point', at: [0, 0] }, { kind: 'point', at: [1, 1] }] });
+    expect(hint).toBeNull();
+    expect(given).toEqual(on);
+    // The answer read inside act, before the next test.
+    await act(async () => settle(5));
   });
 
   it('previews an axis under the pointer in the taken one’s place, and takes it back when the pointer leaves', async () => {
