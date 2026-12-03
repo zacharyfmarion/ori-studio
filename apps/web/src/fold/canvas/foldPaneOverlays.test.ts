@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Rgba } from '../../cp-workspace/renderer/types';
 import { bookScene } from './foldCanvas.fixtures';
 import type { Point } from '../../lib/geometry';
-import { foldHoverEcho, foldPaneOverlay, type FoldOverlayInks } from './foldPaneOverlays';
+import { foldHoverEcho, foldHoverRetaken, foldPaneOverlay, type FoldOverlayInks } from './foldPaneOverlays';
 import type { FoldPaneSpreadMap } from './foldPaneSpreadMap';
 import {
   foldPickIndex,
@@ -252,5 +252,27 @@ describe('a free line drawn on the crease-pattern pane', () => {
     expect(foldHoverEcho(null, echo)).toBeNull();
     const bend = index.creasePattern.segments.find((segment) => segment.segment === 'bend')!;
     expect(foldHoverEcho({ ...hit, pick: bend }, echo)).toBeNull();
+  });
+
+  it('draws the picks so far where a target on another plane would take them, on either pane, before the click', () => {
+    // A 3D state's first pick, and the same place on another plane's paper, which a target there takes it as.
+    const first: FoldPick = { kind: 'point', pane: 'crease-pattern', provenance: 'vertex', sheet: [1, 0], mark: null, scene: { x: 0, y: 0 } };
+    const again: FoldPick = { ...first, sheet: [0.5, 0] };
+    const target: FoldPick = { kind: 'point', pane: 'crease-pattern', provenance: 'vertex', sheet: [0, 1], mark: null, scene: { x: 0, y: 1 } };
+    const hit = { pane: 'crease-pattern' as const, at: { x: 0, y: 1 }, pick: target, retaken: [again] };
+    const overlay = (input: Partial<Parameters<typeof foldPaneOverlay>[0]>) =>
+      dots(foldPaneOverlay({ pane: 'crease-pattern', scene, picks: [first], hovered: null, freeFrom: null, marks: [], inks: INKS, ...input }));
+    // Hovered on this pane: the first pick drawn where the target takes it, and the target.
+    expect(overlay({ hovered: hit })).toEqual([[0.5, 0], [0, 1]]);
+    // Hovered on the other pane: told through `retaken`, the same.
+    const retaken = foldHoverRetaken(hit, null);
+    expect(retaken).toBe(hit.retaken);
+    expect(overlay({ retaken })).toEqual([[0.5, 0]]);
+    // No target on another plane: the picks where they are.
+    expect(overlay({ hovered: { ...hit, retaken: undefined } })).toEqual([[1, 0], [0, 1]]);
+    // The same picks a frame later are the ones handed out; a hit on the first pick's plane, or none, hands out none.
+    expect(foldHoverRetaken({ ...hit, retaken: [{ ...again }] }, retaken)).toBe(retaken);
+    expect(foldHoverRetaken({ ...hit, retaken: undefined }, retaken)).toBeNull();
+    expect(foldHoverRetaken(null, retaken)).toBeNull();
   });
 });

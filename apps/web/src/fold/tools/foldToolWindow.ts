@@ -161,6 +161,20 @@ export interface FoldPreview {
    * height, and says they are not yet this fold's by dimming them.
    */
   held?: boolean;
+  /**
+   * The refusal shown is the line's this one's last click took the place of
+   * (`foldWindowShown`), held while this one is answered: its fixes are not
+   * this line's, and none can be taken.
+   */
+  retaken?: boolean;
+  /**
+   * A refused line's last click can be made again (`retakesLastPick`): what
+   * the step it was is, which the refusal says how to retry by
+   * (`FoldWindowNotice.retry`) — a point, an edge or crease, a crease or
+   * folded edge to fold along, or one that does not snap, which only Esc
+   * starts over.
+   */
+  retry?: FoldRetryStep;
   /** A free line drawn on the crease pattern across layers the folded form puts apart (`FoldBuiltStep.acrossLayers`). */
   acrossLayers?: boolean;
   /** Enter was pressed while the preview was landing: the fold commits as soon as it has. */
@@ -418,7 +432,14 @@ export interface FoldStepChoice {
  * engine refusal with its fixes (`refusalNotice`), or a sequence tool's own
  * (`repeat_axis_drawn`, `return_source_changed`, …), under a code of its own.
  */
-export type FoldWindowNotice = Omit<FoldRefusalNoticeModel, 'code'> & { code: string };
+export type FoldWindowNotice = Omit<FoldRefusalNoticeModel, 'code'> & {
+  code: string;
+  /** How to try the refused line again, under the refusal's sentence (`FoldPreview.retry`). */
+  retry?: string;
+};
+
+/** The step a refused line's last click made (`FoldPreview.retry`). */
+export type FoldRetryStep = 'point' | 'line' | 'crease' | 'free';
 
 export interface FoldToolWindowModel {
   freeLineSnap?: { label: string; help: string; checked: boolean; disabled: boolean; set: (enabled: boolean) => void };
@@ -833,7 +854,7 @@ export function foldToolWindow(
   host: FoldToolHost
 ): FoldToolWindowModel | null {
   const shown = toolWindow(t, view, verbs, host);
-  const model = shown && view.preview?.held ? { ...shown, held: true } : shown;
+  const model = shown && view.preview ? retriedWindow(t, shown, view.preview, host, view.readOnly !== null) : shown;
   const construction = view.vertex
     ? { swivelInput: view.vertex.swivelInput, squashHinge: view.vertex.squashHinge, lineTaken: view.vertex.lineTaken }
     : {};
@@ -849,6 +870,66 @@ export function foldToolWindow(
     disabled: view.readOnly !== null,
     set: verbs.setFreeLineSnap,
   } };
+}
+
+/**
+ * A located line's window as its answers stand: the last seed's, or the
+ * replaced line's, dimmed while this one's are on their way (`held`), the
+ * replaced line's fixes not to be taken (`retaken`); and under a refusal's
+ * sentence, how to try the line again (`retry`), where a click can. Every
+ * tool's refusal gets the same.
+ */
+function retriedWindow(
+  t: TFunction,
+  model: FoldToolWindowModel,
+  preview: FoldPreview,
+  host: FoldToolHost,
+  readOnly: boolean
+): FoldToolWindowModel {
+  const shown = preview.held ? { ...model, held: true } : model;
+  const { refusal } = shown;
+  const retry = preview.retry && !readOnly ? retryHint(t, preview.retry, host) : null;
+  if (!refusal || (!preview.retaken && !retry)) return shown;
+  return {
+    ...shown,
+    refusal: {
+      ...refusal,
+      ...(preview.retaken ? { actions: refusal.actions.map((action) => ({ ...action, disabled: true })) } : {}),
+      ...(retry ? { retry } : {}),
+    },
+  };
+}
+
+/**
+ * How a refused line is tried again (`FoldPreview.retry`): another target
+ * for its last click, by what that click picked, or — a free line's end that
+ * does not snap, which a click picks layers beside — starting over.
+ */
+function retryHint(t: TFunction, step: FoldRetryStep, host: FoldToolHost): string {
+  if (host.coarse) {
+    const cancel = t('tools:fold.window.cancel', 'Cancel');
+    switch (step) {
+      case 'point':
+        return t('tools:fold.retry.pointTouch', 'Tap another point to use it instead of the last one, or tap {{cancel}} to start over.', { cancel });
+      case 'line':
+        return t('tools:fold.retry.lineTouch', 'Tap another edge or crease to use it instead of the last one, or tap {{cancel}} to start over.', { cancel });
+      case 'crease':
+        return t('tools:fold.retry.creaseTouch', 'Tap another crease or folded edge to fold along it instead, or tap {{cancel}} to start over.', { cancel });
+      case 'free':
+        return t('tools:fold.retry.freeTouch', 'Tap {{cancel}} to start over.', { cancel });
+    }
+  }
+  const clear = t('tools:fold.note.clear', 'Esc clears the picks.');
+  switch (step) {
+    case 'point':
+      return t('tools:fold.retry.point', 'Click another point to use it instead of the last one. {{clear}}', { clear });
+    case 'line':
+      return t('tools:fold.retry.line', 'Click another edge or crease to use it instead of the last one. {{clear}}', { clear });
+    case 'crease':
+      return t('tools:fold.retry.crease', 'Click another crease or folded edge to fold along it instead. {{clear}}', { clear });
+    case 'free':
+      return clear;
+  }
 }
 
 function toolWindow(

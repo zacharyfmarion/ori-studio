@@ -70,6 +70,12 @@ export interface FoldPlacedDrawn {
   mesh: Folded3dMesh;
 }
 
+/** A face's paper at a place in space: the face, and its own sheet point there. */
+export interface FoldPaperAt {
+  face: number;
+  sheet: SheetPoint;
+}
+
 /** The paper drawn at a point of the pane. */
 export interface FoldPlacedPaper {
   /** The render model's face. */
@@ -91,6 +97,14 @@ export interface FoldPlacedMap extends FoldPaneSpreadMap {
   paperAt(drawn: Point): FoldPlacedPaper | null;
   /** The faces whose paper holds a sheet point (two along a crease), in face order. */
   facesAt(sheet: SheetPoint): number[];
+  /**
+   * The paper at the place in space where `face` holds `sheet`: every face
+   * whose paper passes through that place — inside it, along an edge or at a
+   * corner — with its own sheet point there, in face order; `face` among
+   * them. Where faces of several planes meet, each of those planes passes
+   * through the place. Empty when `face` does not hold `sheet`.
+   */
+  touching(face: number, sheet: SheetPoint): FoldPaperAt[];
   /** The faces of one plane. */
   planeFaces(plane: number): readonly number[];
   /** A face's outline in Fold's sheet points. */
@@ -228,6 +242,75 @@ function insideConvexRing(ring: readonly SheetPoint[], [x, y]: SheetPoint, epsil
 }
 
 /**
+ * A face as the flat paper it is, in the model frame: one corner's sheet
+ * point and place, and where the sheet's x and y axes run from there. Paper
+ * does not stretch, so one isometry takes the face's sheet into space.
+ */
+interface FaceSpace {
+  corner: SheetPoint;
+  at: Vec3;
+  ex: Vec3;
+  ey: Vec3;
+}
+
+/** Off a face's plane by more than this, in the model frame's units (the sheet's), a place is not on its paper. */
+const OFF_PAPER = 1e-7;
+
+const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+/** `x · a + y · b`. */
+const combine = (a: Vec3, x: number, b: Vec3, y: number): Vec3 => [a[0] * x + b[0] * y, a[1] * x + b[1] * y, a[2] * x + b[2] * y];
+
+/** A face's {@link FaceSpace}, from its corners' sheet points and places; null for a face with no area. */
+function faceSpace(ring: readonly SheetPoint[], places: readonly Vec3[]): FaceSpace | null {
+  const corner = ring[0];
+  const at = places[0];
+  if (!corner || !at || ring.length < 3 || places.length !== ring.length) return null;
+  // The corner farthest from the first, then the one farthest off the line through both: the edges that pin the axes best.
+  const from = (k: number): SheetPoint => [ring[k]![0] - corner[0], ring[k]![1] - corner[1]];
+  let far = 0;
+  for (let k = 1; k < ring.length; k += 1) if (Math.hypot(...from(k)) > Math.hypot(...from(far))) far = k;
+  const e1 = from(far);
+  let wide = 0;
+  let area = 0;
+  for (let k = 1; k < ring.length; k += 1) {
+    const [x, y] = from(k);
+    const cross = Math.abs(e1[0] * y - e1[1] * x);
+    if (cross > area) [wide, area] = [k, cross];
+  }
+  if (!(area > 1e-12)) return null;
+  const e2 = from(wide);
+  const p1 = minus(places[far]!, at);
+  const p2 = minus(places[wide]!, at);
+  // The sheet's axes in space: the corner's two edges, `e1 → p1` and `e2 → p2`, solved for where (1, 0) and (0, 1) go.
+  const det = e1[0] * e2[1] - e1[1] * e2[0];
+  return { corner, at, ex: combine(p1, e2[1] / det, p2, -e1[1] / det), ey: combine(p1, -e2[0] / det, p2, e1[0] / det) };
+}
+
+/** Where a face's sheet point lies in space. */
+function placeOn(space: FaceSpace, [x, y]: SheetPoint): Vec3 {
+  const offset = combine(space.ex, x - space.corner[0], space.ey, y - space.corner[1]);
+  return [space.at[0] + offset[0], space.at[1] + offset[1], space.at[2] + offset[2]];
+}
+
+/** The face's sheet point at a place in space; null when the place is off the face's plane. */
+function sheetAt(space: FaceSpace, place: Vec3): SheetPoint | null {
+  const d = minus(place, space.at);
+  const [xx, xy, yy] = [dot(space.ex, space.ex), dot(space.ex, space.ey), dot(space.ey, space.ey)];
+  const det = xx * yy - xy * xy;
+  if (!(det > 0)) return null;
+  const [px, py] = [dot(space.ex, d), dot(space.ey, d)];
+  const a = (yy * px - xy * py) / det;
+  const b = (xx * py - xy * px) / det;
+  const off = Math.hypot(...minus(d, combine(space.ex, a, space.ey, b)));
+  return off <= OFF_PAPER ? [space.corner[0] + a, space.corner[1] + b] : null;
+}
+
+/** A sheet point this near one of a face's corners is that corner, exactly. */
+function atCorner(ring: readonly SheetPoint[], sheet: SheetPoint): SheetPoint {
+  return ring.find((corner) => Math.hypot(corner[0] - sheet[0], corner[1] - sheet[1]) <= ON_FACE) ?? sheet;
+}
+
+/**
  * The map of `scene`'s 3D picture as the frame `drawn` shows it: on the
  * material mesh through the core's screen index, and on the skins fallback
  * through the skins the eye sees (`foldPlacedPictureQueries`). Null for a
@@ -300,6 +383,36 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     }
     return holding.sort((a, b) => a - b);
   };
+  // Each face as flat paper in the model frame, read the first time it is asked for: the state's own places, not the layers' spread.
+  const spaces: (FaceSpace | null | undefined)[] = [];
+  const spaceOf = (face: number): FaceSpace | null => {
+    let space = spaces[face];
+    if (space === undefined) {
+      const places = (material.faces[face] ?? []).map((v) => kernelToModel(kernel, material.positions[v] ?? [0, 0, 0]));
+      space = faceSpace(rings[face] ?? [], places);
+      spaces[face] = space;
+    }
+    return space;
+  };
+  const touching = (face: number, sheet: SheetPoint): FoldPaperAt[] => {
+    const space = face >= 0 && face < faceCount ? spaceOf(face) : null;
+    if (!space || !insideConvexRing(rings[face] ?? [], sheet, ON_FACE)) return [];
+    const place = placeOn(space, sheet);
+    // The paper holding the same sheet point is joined to it there; any other paper only passes through the place.
+    const holding = new Set(facesAt(sheet));
+    const out: FoldPaperAt[] = [];
+    for (let other = 0; other < faceCount; other += 1) {
+      if (holding.has(other)) {
+        out.push({ face: other, sheet });
+        continue;
+      }
+      const each = spaceOf(other);
+      const ring = rings[other] ?? [];
+      const at = each ? sheetAt(each, place) : null;
+      if (at && insideConvexRing(ring, at, ON_FACE)) out.push({ face: other, sheet: atCorner(ring, at) });
+    }
+    return out;
+  };
   const placedOn = (face: number, sheet: SheetPoint): FoldPictureDrawn | null => index.drawn(face, frames.toMaterial(sheet));
   const toPane = (placed: FoldPictureDrawn | null): Point | null => (placed ? pixels.toPane(placed.point) : null);
   const drawnOn = (holders: readonly number[], sheet: SheetPoint): Point | null => {
@@ -340,6 +453,7 @@ export function foldPlacedMap(scene: FoldSpatialScene, built: FoldPlacedMesh, dr
     perspective: true,
     paperAt,
     facesAt,
+    touching,
     planeFaces: (plane) => faces[plane] ?? [],
     faceRing: (face) => rings[face] ?? [],
     seen,

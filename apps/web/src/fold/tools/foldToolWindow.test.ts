@@ -256,6 +256,32 @@ describe('foldToolWindow with a fold under preview', () => {
     expect(calls.includeFlaps).toHaveBeenCalledWith([0]);
   });
 
+  it('says under a refusal how to try the line again, by what its last click picked, and holds a replaced line’s fixes', () => {
+    const refused = {
+      refusal: { code: 'closure_adds_flaps' as const, added: [0] },
+      fixes: [{ fix: 'include_flaps' as const, flaps: [0] }],
+    };
+    const shown = (extra: Partial<FoldPreview>, host: FoldToolHost = mouse, readOnly: FoldToolWindowView['readOnly'] = null) =>
+      foldToolWindow(t, view({ picks: 2, readOnly, preview: preview({ seed: [1], refused, ...extra }) }), verbs(), host)?.refusal;
+    expect(shown({ retry: 'point' })?.retry).toBe('Click another point to use it instead of the last one. Esc clears the picks.');
+    expect(shown({ retry: 'line' })?.retry).toBe('Click another edge or crease to use it instead of the last one. Esc clears the picks.');
+    expect(shown({ retry: 'crease' })?.retry).toBe('Click another crease or folded edge to fold along it instead. Esc clears the picks.');
+    // A free line's end that snaps to nothing: a click there picks layers, so only Esc starts over.
+    expect(shown({ retry: 'free' })?.retry).toBe('Esc clears the picks.');
+    expect(shown({ retry: 'point' }, finger)?.retry).toBe('Tap another point to use it instead of the last one, or tap Cancel to start over.');
+    expect(shown({ retry: 'crease' }, finger)?.retry).toBe('Tap another crease or folded edge to fold along it instead, or tap Cancel to start over.');
+    expect(shown({ retry: 'free' }, finger)?.retry).toBe('Tap Cancel to start over.');
+    // Nothing can be clicked on a read-only sequence, and nothing is retried without a refusal.
+    expect(shown({ retry: 'point' }, mouse, 'newer')?.retry).toBeUndefined();
+    expect(foldToolWindow(t, view({ picks: 2, preview: preview({ retry: 'point' }) }), verbs(), mouse)?.refusal).toBeNull();
+    // Its fixes are the line's on show: a replaced line's, held while this one is answered, cannot be taken.
+    expect(shown({ retry: 'point' })?.actions.every((action) => !action.disabled)).toBe(true);
+    const held = shown({ retry: 'point', held: true, retaken: true, landing: true });
+    expect(held?.actions.length).toBeGreaterThan(0);
+    expect(held?.actions.every((action) => action.disabled)).toBe(true);
+    expect(held?.retry).toBe('Click another point to use it instead of the last one. Esc clears the picks.');
+  });
+
   it('holds the controls on a read-only sequence', () => {
     const model = foldToolWindow(t, view({ preview: preview(), readOnly: 'newer' }), verbs(), mouse);
     expect(model?.kind?.disabled).toBe(true);

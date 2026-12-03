@@ -875,6 +875,15 @@
         "title": "Not that kind of crease"
       }
     },
+    "retry": {
+      "crease": "Click another crease or folded edge to fold along it instead. {{clear}}",
+      "creaseTouch": "Tap another crease or folded edge to fold along it instead, or tap {{cancel}} to start over.",
+      "freeTouch": "Tap {{cancel}} to start over.",
+      "line": "Click another edge or crease to use it instead of the last one. {{clear}}",
+      "lineTouch": "Tap another edge or crease to use it instead of the last one, or tap {{cancel}} to start over.",
+      "point": "Click another point to use it instead of the last one. {{clear}}",
+      "pointTouch": "Tap another point to use it instead of the last one, or tap {{cancel}} to start over."
+    },
     "reverse": {
       "auto": "Automatic",
       "bothFit": "Both kinds fit here: choose which way the tip goes.",
