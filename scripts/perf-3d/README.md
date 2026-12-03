@@ -154,6 +154,15 @@ $NODE scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf "$MODEL" --
 $NODE scripts/perf-3d/pixels.mjs artifacts/perf/<label>/chromium/<model>/run-1 artifacts/perf/<label>/chromium/<model>-control400/run-1 --expect different
 ```
 
+A model whose frames draw no fill masks has no group to skip:
+`raise-flap-3d`'s 3D layer comes out the same under `--control 0`. There
+`--control-draw 0` skips each frame's first draw instead (results under
+`<model>-controldraw0/`).
+
+The 3D layer at the 12 cameras came out the same in Chromium and WebKit here;
+the stored Pose picture did not (5.7% of its pixels), so diff within one
+engine.
+
 ## Compare
 
 ```sh

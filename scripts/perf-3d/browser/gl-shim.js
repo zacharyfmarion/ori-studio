@@ -15,13 +15,15 @@
 //   the fill-mask draws of one group (colour off, stencil mask 1: `mark` in
 //   `apps/web/src/paper3d/spatialMeshRenderer.ts`) after the (N+1)th
 //   stencil-1 clear of the frame are skipped, so the group paints through its
-//   blockers.
+//   blockers;
+// - `skipDraw` K >= 0: the control for a frame with no fill masks to skip
+//   (`raise-flap-3d` has none): the frame's (K+1)th draw is skipped.
 (() => {
   if (self.__perf3dGlShim) return;
   self.__perf3dGlShim = true;
   const channel = new BroadcastChannel('perf3d-gl');
   const now = () => performance.now();
-  const S = { all: false, byName: false, timer: false, skip: false, sync: false, controlGroup: -1 };
+  const S = { all: false, byName: false, timer: false, skip: false, sync: false, controlGroup: -1, skipDraw: -1 };
   const fresh = () => ({ draws: 0, clears: 0, calls: 0, tris: 0, first: 0, byName: S.byName ? {} : null, skipped: 0 });
   let cur = fresh();
   let seq = 0;
@@ -80,6 +82,10 @@
             if (arguments[0] === 4) cur.tris += arguments[countAt] / 3;
             if (cur.byName) cur.byName[name] = (cur.byName[name] || 0) + 1;
             if (S.skip) return undefined;
+            if (S.skipDraw >= 0 && cur.draws === S.skipDraw + 1) {
+              cur.skipped++;
+              return undefined;
+            }
             if (S.controlGroup >= 0 && control.colorOff && control.stencilMask === 1 && control.clears1 === S.controlGroup + 1) {
               cur.skipped++;
               return undefined;
@@ -184,7 +190,7 @@
       syncMs,
       skipped: f.skipped,
       byName: f.byName,
-      mode: { all: S.all, skip: S.skip, control: S.controlGroup },
+      mode: { all: S.all, skip: S.skip, control: S.controlGroup, skipDraw: S.skipDraw },
     };
     const promise = snapshot0.apply(self, arguments);
     promise.then(

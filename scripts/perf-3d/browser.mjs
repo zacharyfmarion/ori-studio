@@ -5,7 +5,7 @@
 //
 //   node scripts/perf-3d/browser.mjs --url http://localhost:5310/ --osf <model.osf> --engine chromium|webkit
 //     [--run 1] [--label <label>] [--dist apps/web/dist] [--only <phases>] [--control <group>]
-//     [--step <card>] [--viewport 1440x900] [--dpr 2] [--headed] [--no-shim] [--max-load 4]
+//     [--control-draw <k>] [--step <card>] [--viewport 1440x900] [--dpr 2] [--headed] [--no-shim] [--max-load 4]
 //
 // The label defaults to the commit stamped into the build in --dist (the one
 // `vite preview` serves). The model is opened through the app's own drop path
@@ -34,9 +34,11 @@
 //
 // --control <group> skips the fill-mask draws of one group in every frame
 // (the group after that many stencil-1 clears, `gl-shim.js`), so a pixel run
-// shows the diff can see a change; --no-shim starts the simulator worker
-// without the WebGL wrapper, to show what the wrapper costs. Results go to
-// artifacts/perf/<label>/<engine>/<model>[-control<group>][-noshim]/run-<n>/:
+// shows the diff can see a change; --control-draw <k> skips each frame's
+// (k+1)th draw instead, for a model with no fill masks (both also end the Pose
+// drag a pixel further); --no-shim serves the simulator worker without the
+// WebGL wrapper, to show what the wrapper costs. Results go to
+// artifacts/perf/<label>/<engine>/<model>[-control<group>][-controldraw<k>][-noshim]/run-<n>/:
 // results.json, pixels/*.png, and a screenshot per phase.
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -58,12 +60,14 @@ const runs = (phase) => only.includes(phase);
 const [vw, vh] = String(opt.get('viewport', '1440x900')).split('x').map(Number);
 const dpr = Number(opt.get('dpr', 2));
 const control = opt.has('control') ? Number(opt.get('control')) : -1;
+const controlDraw = opt.has('control-draw') ? Number(opt.get('control-draw')) : -1;
+const controlled = control >= 0 || controlDraw >= 0;
 const model = readModel(opt.get('osf'));
 const modelName = basename(model.file, extname(model.file));
 const dist = resolve(opt.get('dist', join(REPO_ROOT, 'apps/web/dist')));
 const stamp = buildStamp(dist);
 const label = opt.get('label') ?? stamp ?? 'unlabelled';
-const variant = `${control >= 0 ? `-control${control}` : ''}${opt.has('no-shim') ? '-noshim' : ''}`;
+const variant = `${control >= 0 ? `-control${control}` : ''}${controlDraw >= 0 ? `-controldraw${controlDraw}` : ''}${opt.has('no-shim') ? '-noshim' : ''}`;
 const out = perfDir(label, engine, `${modelName}${variant}`, `run-${opt.get('run', 1)}`);
 mkdirSync(join(out, 'pixels'), { recursive: true });
 
@@ -90,6 +94,7 @@ const results = {
   model: { name: modelName, bytes: model.bytes, heldAtRemoved: model.heldAtRemoved },
   viewport: { width: vw, height: vh, dpr },
   control,
+  controlDraw,
   started: new Date().toISOString(),
   load: { start: load() },
   phases: {},
@@ -390,7 +395,7 @@ await phase('switch', async () => {
   return { rows };
 });
 await phase('pixels', async (entry) => {
-  if (control >= 0) await page.evaluate((group) => window.__perf3d.setShim({ controlGroup: group }), control);
+  if (controlled) await page.evaluate((value) => window.__perf3d.setShim(value), { controlGroup: control, skipDraw: controlDraw });
   const rows = (entry.rows = []);
   // The same 2D frame whatever ran before (zoom and pan move it): Top view, then Fit.
   await pressKey('Home');
@@ -421,7 +426,7 @@ await phase('pixels', async (entry) => {
     writeFileSync(join(out, 'pixels', `fold-camera-${String(i).padStart(2, '0')}.png`), Buffer.from(png.data, 'base64'));
     rows.push({ camera: i, angles, drag: [Math.round(dx), Math.round(dy)], size: [png.width, png.height], quietMs });
   }
-  if (control >= 0) await page.evaluate(() => window.__perf3d.setShim({ controlGroup: -1 }));
+  if (controlled) await page.evaluate(() => window.__perf3d.setShim({ controlGroup: -1, skipDraw: -1 }));
   return {};
 });
 
@@ -501,7 +506,7 @@ await phase('diagram', async (entry) => {
     return [r.left + r.width / 2, r.top + r.height / 2];
   });
   const points = Array.from({ length: 17 }, (_, k) => [box[0] + 5 * k, box[1] - 2 * k]);
-  if (control >= 0) points.push([points.at(-1)[0] + 1, points.at(-1)[1]]);
+  if (controlled) points.push([points.at(-1)[0] + 1, points.at(-1)[1]]);
   await page.evaluate((args) => window.__perf3d.dragPath(args), { selector: POSE, points, stepMs: 16 });
   await settle(1500, 3000);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
