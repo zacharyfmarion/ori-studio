@@ -204,6 +204,31 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     expect(out.current!.tools.toolView).toBe(flat);
   });
 
+  it('asks the planes’ landmarks of the state the picture shows, a tool’s landed preview, not of the step on screen', async () => {
+    const r = await raised();
+    const asked: Asked = { marks: [], analyses: 0 };
+    const over = sessionOver(r, asked);
+    // The step on screen and the preview the picture shows: two handles, which the engine answers alike here.
+    const shown = { generation: 2, id: r.state };
+    const states: unknown[] = [];
+    const ask = over.query as (state: unknown, call: unknown) => Promise<unknown>;
+    const session = {
+      ...over,
+      query: (state: unknown, call: unknown) => {
+        states.push(state);
+        return ask(state, call);
+      },
+    } as unknown as FoldSessionSurface;
+    render({ session, view: { ...viewOf(r), shownState: shown } as FoldStateView, toolState: tools() });
+    settle(r, r.defaultView);
+    const picking = await until(() => out.current!.tools.picking, 'the picking');
+    const standing = planeOfPoint(picking.map, STANDING_POINT);
+    await until(() => out.current!.tools.picking?.index(standing), 'the standing plane’s landmarks');
+    expect(asked.marks.length).toBeGreaterThan(0);
+    expect(states.length).toBeGreaterThan(0);
+    expect(states.every((state) => state === shown)).toBe(true);
+  });
+
   it('asks a plane’s landmarks again when a mark is made or cleared, and offers the mark as a target', async () => {
     const r = await raised();
     const asked: Asked = { marks: [], analyses: 0 };
