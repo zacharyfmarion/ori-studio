@@ -110,12 +110,6 @@ function across(outline: readonly Point[], line: FoldModelLine): [Point, Point] 
   return chord ? [pointOnLine(line, chord[0]), pointOnLine(line, chord[1])] : null;
 }
 
-/** An axis where each pane draws it: across the sheet on the crease pattern, through each face it crosses on the folded pane. */
-export interface RepeatAxisLines {
-  creasePattern: [Point, Point] | null;
-  folded: [Point, Point][];
-}
-
 /** A sheet line across the sheet's outline, as the crease pattern draws it; null when it misses it. */
 function acrossSheet(outline: readonly SheetPoint[], line: FoldModelLine): [Point, Point] | null {
   return outline.length > 2 ? across(outline.map(toPoint), line) : null;
@@ -132,11 +126,6 @@ function foldedAxisLines(scene: FoldScene, line: FoldModelLine): [Point, Point][
   return folded;
 }
 
-/** A sheet line on both panes: across the sheet's outline, and through every face of the scene it crosses, where the face lies. */
-export function repeatAxisLines(scene: FoldScene, outline: readonly SheetPoint[], line: FoldModelLine): RepeatAxisLines {
-  return { creasePattern: acrossSheet(outline, line), folded: foldedAxisLines(scene, line) };
-}
-
 const distanceTo = (p: Point, [a, b]: readonly [Point, Point]) => {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -148,15 +137,11 @@ const distanceTo = (p: Point, [a, b]: readonly [Point, Point]) => {
 /**
  * The axis under a point of a pane, within `radius` of it; -1 for none. On
  * the crease pattern (`at` a sheet point), the nearest axis across the sheet:
- * no index is needed there. On the folded pane (`at` in the scene of
- * `index`, a flat state's), read on the top layer there, as a line drawn on
- * it is: the axis nearest the sheet point of the face on top, where it runs
- * through that face — several axes the folded form lays on one line are
- * told apart by the paper the viewer sees.
- *
- * With no index on the folded pane — the picture shown not read yet — the
- * axis `hovered`, as on a 3D picture (`repeatAxisAtPlaced`): the hovered
- * axis's own preview has just been put there, and the pointer has not moved.
+ * no index is read there. On the folded pane (`at` in the scene of `index`, a
+ * flat state's), read on the top layer there, as a line drawn on it is: the
+ * axis nearest the sheet point of the face on top, where it runs through that
+ * face — several axes the folded form lays on one line are told apart by the
+ * paper the viewer sees. None there without an index.
  */
 export function repeatAxisAt(
   index: FoldPickIndex | null,
@@ -165,8 +150,7 @@ export function repeatAxisAt(
   pane: FoldPaneId,
   at: Point,
   radius: number,
-  offered: (k: number) => boolean = () => true,
-  hovered = -1
+  offered: (k: number) => boolean = () => true
 ): number {
   let best = -1;
   let nearest = radius;
@@ -179,7 +163,7 @@ export function repeatAxisAt(
     }
     return best;
   }
-  if (!index) return hovered;
+  if (!index) return -1;
   const sheet = topSheetPointAt(index, at);
   if (!sheet) return -1;
   const point = toPoint(sheet);
@@ -203,11 +187,15 @@ export interface FoldRepeatOverlay {
  * it was drawn on. The dimmer lines are drawn first, so the brighter ones lie
  * over them where the folded form lays several on one line.
  *
- * `index` is what the folded pane picks on: a flat state's, through which
- * the axes are drawn on its faces; on a 3D state, the plane the first pick
- * fixed (a line drawn there is in its frame). `placed`, on a 3D state, is
- * the map of its picture at the frame on screen: the axes and a drawn line
- * are drawn on its paper as the frame drew it (`repeatCanvasPlaced`).
+ * `index` is what the folded pane picks on: a flat picture's, through which
+ * the axes are drawn on its faces; on a 3D picture, the plane the first pick
+ * fixed (a line drawn there is in its frame). `placed`, while a 3D state is
+ * on screen (`FoldRepeatTool.placedOnScreen`): the crease pattern draws the
+ * axes with nothing indexed, and `placed.map`, the 3D picture's map at the
+ * frame on screen (null until it settles, and while the picture is flat),
+ * lays the axes and a drawn line on its paper as the frame drew it
+ * (`repeatCanvasPlaced`). Null on a model flat throughout, which draws no
+ * axis without an index, as it always has.
  */
 export function repeatOverlay(
   index: FoldPickIndex | null,
@@ -218,7 +206,7 @@ export function repeatOverlay(
   refused: readonly number[],
   drawn: RepeatDrawnLine | null,
   inks: FoldOverlayInks,
-  placed: FoldPlacedMap | null = null
+  placed: { map: FoldPlacedMap | null } | null = null
 ): FoldRepeatOverlay {
   const folded: FoldOverlayStroke[] = [];
   const creasePattern: FoldOverlayStroke[] = [];
@@ -240,14 +228,14 @@ export function repeatOverlay(
   for (const k of order) {
     const style = k === taken ? AXIS.taken : k === hovered ? AXIS.hovered : refused.includes(k) ? AXIS.refused : AXIS.offered;
     const line = axes[k]!;
-    const sheet = outline ? acrossSheet(outline, line) : null;
+    const sheet = outline && (index || placed) ? acrossSheet(outline, line) : null;
     if (sheet) creasePattern.push(stroke(sheet, style));
-    const onPaper = placed ? repeatAxisLinesPlaced(placed, line) : index ? foldedAxisLines(index.scene, line) : [];
+    const onPaper = placed?.map ? repeatAxisLinesPlaced(placed.map, line) : index ? foldedAxisLines(index.scene, line) : [];
     for (const each of onPaper) folded.push(stroke(each, style));
   }
   if (drawn) {
-    if (drawn.pane === 'folded' && placed) {
-      for (const piece of repeatDrawnLinePlaced(index, placed, drawn.drawn)) folded.push(stroke(piece, DRAWN, inks.accent));
+    if (drawn.pane === 'folded' && placed?.map) {
+      for (const piece of repeatDrawnLinePlaced(index, placed.map, drawn.drawn)) folded.push(stroke(piece, DRAWN, inks.accent));
     } else if (drawn.pane === 'folded' && index) {
       const ends = lineAcrossPaper(index, drawn.drawn);
       if (ends) folded.push(stroke(ends, DRAWN, inks.accent));

@@ -33,7 +33,7 @@ import {
   type RepeatDrawnLine,
 } from './repeatDrawn';
 import type { RepeatSide, RepeatSymmetry } from './repeatGeometry';
-import { flatSceneOf } from '../engine/foldEngineWire';
+import { flatSceneOf, isPlacedFoldState } from '../engine/foldEngineWire';
 import type { RepeatPrepared, RepeatRequest, RepeatSourceStep } from './repeatPreparation';
 import { repeatRange, sameRepeatLine } from './repeatRange';
 import { axisState, axisStateView, createRepeatPreparedStore, type RepeatAxisState, type RepeatPreparedStore } from './repeatPrepared';
@@ -70,10 +70,24 @@ export interface FoldRepeatTool {
    */
   marks: { axes: readonly RepeatSymmetry['sheet'][]; taken: number; hovered: number; refused: readonly number[]; drawn: RepeatDrawnLine | null } | null;
   /**
-   * The verified axis under a point of a pane, within `radius` (`repeatAxisAt`);
-   * -1 for none, and while none may be taken.
+   * The verified axis drawn under a point of a pane, within `radius`
+   * (`repeatAxisAt`, `repeatAxisAtPlaced`); -1 for none, and while none may be
+   * taken. Null where the folded pane's picture is not read yet while a 3D
+   * state is on screen — a 3D picture's frame not settled, a flat one's index
+   * on its way — which holds the axis hovered for the hover alone
+   * (`repeatAxisHit`).
    */
-  axisAt: (pane: FoldPaneId, at: Point, radius: number) => number;
+  axisAt: (pane: FoldPaneId, at: Point, radius: number) => number | null;
+  /**
+   * A 3D state is on screen: the picture the folded pane shows, or the step
+   * on screen, whose preview may land flat. Only then are the axes read where
+   * nothing is indexed — across the crease pattern, and the axis hovered held
+   * while the folded pane's picture is put there. On a model flat throughout,
+   * Repeat reads and draws nothing without an index, as it always has
+   * (`implementation-plans/fold-3d-repeat.md`: "What a flat-only user sees:
+   * nothing new").
+   */
+  placedOnScreen: boolean;
   /**
    * Enter, and the window's commit: add the repeat previewed, take the layer
    * order shown, or — once a preparation was stopped — prepare it again.
@@ -641,6 +655,8 @@ export function useFoldRepeatTool(
     if (next !== hovered) setHover(next >= 0 ? { key: baseKey, axis: next } : null);
   };
   const sheetOutline = range?.baseline.session.summary?.sheet ?? null;
+  // The picture the folded pane shows is 3D, or the step on screen is: its preview may land flat.
+  const placedOnScreen = placed !== null || (parent?.summary ? isPlacedFoldState(parent.summary) : false);
   const axisLines = (axes ?? []).map((each) => each.sheet);
   const refusedAxes = (axes ?? []).flatMap((_, k) => (isRefused(k) ? [k] : []));
   const axisViews = states.map(axisStateView);
@@ -683,16 +699,21 @@ export function useFoldRepeatTool(
     },
     step,
     marks: axes && axes.length > 0 ? { axes: axisLines, taken: axis, hovered, refused: refusedAxes, drawn: refused?.[0] ?? null } : null,
-    // The refused axes are drawn, dimmer, but never under the pointer. On a 3D picture, the axis drawn nearest the
-    // pointer on its paper, in the pane's frame; on the crease pattern, the sheet's, which needs no index. While the
-    // folded pane's picture is not read yet — the hovered axis's own preview just put in its place — the axis
-    // hovered stays under the pointer, which has not left it.
+    // The refused axes are drawn, dimmer, but never under the pointer. On the crease pattern, the sheet's: no index
+    // is needed while a 3D state is on screen. On a 3D picture, the axis drawn nearest the pointer on its paper, in
+    // the pane's frame. Where the folded pane's picture is not read yet — the hovered axis's own preview just put in
+    // its place — null while a 3D state is on screen; a model flat throughout reads nothing without an index.
     axisAt: (pane, at, radius) => {
       if (!drawing || !sheetOutline) return -1;
       const offered = (k: number) => !isRefused(k);
-      if (pane === 'folded' && placed) return repeatAxisAtPlaced(placed.map, axisLines, at, radius, offered, hovered);
-      return repeatAxisAt(index, sheetOutline, axisLines, pane, at, radius, offered, hovered);
+      if (pane === 'crease-pattern') {
+        return index || placedOnScreen ? repeatAxisAt(index, sheetOutline, axisLines, pane, at, radius, offered) : -1;
+      }
+      if (placed) return placed.map ? repeatAxisAtPlaced(placed.map, axisLines, at, radius, offered) : null;
+      if (index) return repeatAxisAt(index, sheetOutline, axisLines, pane, at, radius, offered);
+      return placedOnScreen ? null : -1;
     },
+    placedOnScreen,
     primary: () => {
       if (readOnly) return false;
       if (searching) return true;

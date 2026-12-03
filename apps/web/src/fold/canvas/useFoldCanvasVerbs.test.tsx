@@ -412,20 +412,49 @@ describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
 });
 
 describe('Repeat’s axes with no index to pick on', () => {
-  it('are Repeat’s to say before a line is begun, on either pane, and nothing is once one is', () => {
+  const radii = { point: 0.02, line: 0.03 };
+  const at = { x: 0.4, y: 0.6 };
+  /**
+   * Repeat as the canvas reads it: axis 1 hovered; the folded pane's picture
+   * not read yet (`axisAt` null there), and axis 0 drawn under the pointer on
+   * the crease pattern.
+   */
+  const repeatOf = (placedOnScreen: boolean) => {
+    const setAxis = vi.fn();
+    const axisAt = vi.fn((pane: string) => (pane === 'folded' ? null : 0));
+    const repeat = { view: { drawing: true, axes: [], hovered: 1 }, verbs: { setAxis }, axisAt, placedOnScreen } as unknown as FoldToolPreview['repeat'];
+    return { repeat, setAxis, axisAt };
+  };
+  const render = (tools: FoldTools, view: FoldStateView, repeat: FoldToolPreview['repeat']) =>
+    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} view={view} preview={preview({ repeat })} />));
+
+  it('are nothing on a model flat throughout, as they always were', () => {
     const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'repeat', lineMode: 'axiom-2' });
-    // The axis Repeat says is under the pointer: the one it keeps hovered on the folded pane while its picture is read.
-    const axisAt = vi.fn((pane: string) => (pane === 'folded' ? 1 : 0));
-    const repeat = { view: { drawing: true, axes: [] }, axisAt } as unknown as FoldToolPreview['repeat'];
-    const radii = { point: 0.02, line: 0.03 };
-    const at = { x: 0.4, y: 0.6 };
-    // A 3D state whose planes are on their way, and a flat one whose index is: the picture a hovered axis previews.
+    const { repeat, axisAt } = repeatOf(false);
+    render(tools, {} as FoldStateView, repeat);
+    expect(bound!.verbs.hitTest('folded', at, radii)).toBeNull();
+    expect(bound!.verbs.hitTest('crease-pattern', at, radii)).toBeNull();
+    expect(axisAt).not.toHaveBeenCalled();
+  });
+
+  it('while a 3D state is on screen, are Repeat’s to say before a line is begun, the one hovered held for the hover alone', () => {
+    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'repeat', lineMode: 'axiom-2' });
+    const held = { pane: 'folded', at, pick: null, repeatAxis: 1, held: true };
+    // A 3D picture whose frame has not settled, and a 3D step's flat preview whose index is on its way.
     for (const view of [{ placed: true }, {}] as FoldStateView[]) {
-      act(() => root.render(<Harness session={session(vi.fn())} tools={tools} view={view} preview={preview({ repeat })} />));
-      expect(bound!.verbs.hitTest('folded', at, radii)).toEqual({ pane: 'folded', at, pick: null, repeatAxis: 1 });
+      const { repeat, setAxis, axisAt } = repeatOf(true);
+      render(tools, view, repeat);
+      const folded = bound!.verbs.hitTest('folded', at, radii);
+      expect(folded).toEqual(held);
       expect(bound!.verbs.hitTest('crease-pattern', at, radii)).toEqual({ pane: 'crease-pattern', at, pick: null, repeatAxis: 0 });
+      expect(axisAt).toHaveBeenLastCalledWith('crease-pattern', at, 0.03);
+      // A click on the folded pane, wherever the pointer is, takes no axis there: none is drawn under it.
+      act(() => bound!.verbs.pick(folded));
+      expect(setAxis).not.toHaveBeenCalled();
+      // The crease pattern's axis under the pointer is drawn there: a click takes it.
+      act(() => bound!.verbs.pick(bound!.verbs.hitTest('crease-pattern', at, radii)));
+      expect(setAxis).toHaveBeenCalledExactlyOnceWith(0);
     }
-    expect(axisAt).toHaveBeenLastCalledWith('crease-pattern', at, 0.03);
     // A line begun: its next pick needs an index.
     act(() => tools.store.setState({ picks: [{ kind: 'free', pane: 'folded', scene: at }] as never }));
     expect(bound!.verbs.hitTest('folded', at, radii)).toBeNull();

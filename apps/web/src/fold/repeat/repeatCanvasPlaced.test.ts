@@ -97,7 +97,7 @@ describe('Repeat’s axes on a 3D state’s paper', () => {
   });
 
   it('draws the axes on both panes: across the sheet on the crease pattern, on the paper as drawn on the 3D pane', () => {
-    const overlay = repeatOverlay(null, SHEET, [ACROSS], 0, -1, [], null, INKS, stubMap({ seen: (face) => face === 0 }));
+    const overlay = repeatOverlay(null, SHEET, [ACROSS], 0, -1, [], null, INKS, { map: stubMap({ seen: (face) => face === 0 }) });
     expect(overlay.creasePattern.strokes).toHaveLength(1);
     expectXs(overlay.creasePattern.strokes[0]!, [0, 2]);
     expect(overlay.folded.strokes).toHaveLength(1);
@@ -132,14 +132,6 @@ describe('Repeat’s axes on a 3D state’s paper', () => {
     // Hidden paper draws no stroke: nothing there to be under the pointer.
     expect(repeatAxisAtPlaced(stubMap({ seen: (face) => face === 1 }), [ACROSS], { x: 0.5, y: 0.5 }, 0.05)).toBe(-1);
   });
-
-  it('keeps the axis hovered while the picture shown is not read yet, its preview just put on the pane', () => {
-    const low: FoldModelLine = { n: [0, 1], d: 0.48 };
-    // Far from both: with a map, none; with none, the one the pointer was on.
-    expect(repeatAxisAtPlaced(stubMap(), [low, ACROSS], { x: 0.5, y: 0.9 }, 0.05, () => true, 1)).toBe(-1);
-    expect(repeatAxisAtPlaced(null, [low, ACROSS], { x: 0.5, y: 0.9 }, 0.05, () => true, 1)).toBe(1);
-    expect(repeatAxisAtPlaced(null, [low, ACROSS], { x: 0.5, y: 0.5 }, 0.05)).toBe(-1);
-  });
 });
 
 describe('a line drawn on a 3D state that is no axis', () => {
@@ -162,7 +154,7 @@ describe('a line drawn on a 3D state that is no axis', () => {
   } as unknown as FoldPlacedMap;
 
   it('P3: is shown refused face by face, on the face the eye sees in each cell, in the pick’s accent and on that pane alone', () => {
-    const overlay = repeatOverlay(index, SHEET, [], -1, -1, [], { sheet: ACROSS, pane: 'folded', drawn: ACROSS }, INKS, map);
+    const overlay = repeatOverlay(index, SHEET, [], -1, -1, [], { sheet: ACROSS, pane: 'folded', drawn: ACROSS }, INKS, { map });
     expect(overlay.creasePattern.strokes).toEqual([]);
     const strokes = overlay.folded.strokes;
     expect(strokes).toHaveLength(2);
@@ -180,7 +172,7 @@ describe('a line drawn on a 3D state that is no axis', () => {
 
   it('draws nothing off the paper, nor without the plane its first pick fixed', () => {
     const off: FoldModelLine = { n: [0, 1], d: 3 };
-    expect(repeatOverlay(index, SHEET, [], -1, -1, [], { sheet: off, pane: 'folded', drawn: off }, INKS, map).folded.strokes).toEqual([]);
+    expect(repeatOverlay(index, SHEET, [], -1, -1, [], { sheet: off, pane: 'folded', drawn: off }, INKS, { map }).folded.strokes).toEqual([]);
     expect(repeatDrawnLinePlaced(null, map, ACROSS)).toEqual([]);
     const flat = { ...index, placed: undefined } as unknown as FoldPickIndex;
     expect(repeatDrawnLinePlaced(flat, map, ACROSS)).toEqual([]);

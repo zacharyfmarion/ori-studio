@@ -102,16 +102,34 @@ describe('what a click does with Repeat in hand', () => {
     expect(repeatHit(index, 'crease-pattern', { x: 0.5, y: 0.3 }, radii, tools, idle, false)).toEqual({ pane: 'crease-pattern', at: { x: 0.5, y: 0.3 }, pick: null });
   });
 
-  it('keeps the axis hovered under the pointer while its preview is worked out, with or without an index', () => {
+  it('holds the axis hovered, for the hover alone, while a 3D state is on screen and its preview is worked out, with or without an index', () => {
     const at = { x: 0.2, y: 0.3 };
-    const working = { view: { drawing: false, axes: AXES, hovered: 1 }, axisAt: () => 0 };
-    expect(repeatHit(index, 'folded', at, radii, tools, working, false)).toEqual({ pane: 'folded', at, pick: null, repeatAxis: 1 });
-    expect(repeatAxisHit(working, 'folded', at, radii)).toEqual({ pane: 'folded', at, pick: null, repeatAxis: 1 });
+    const working = { view: { drawing: false, axes: AXES, hovered: 1 }, axisAt: () => 0, placedOnScreen: true };
+    const held = { pane: 'folded', at, pick: null, repeatAxis: 1, held: true };
+    expect(repeatHit(index, 'folded', at, radii, tools, working, false)).toEqual(held);
+    expect(repeatAxisHit(working, 'folded', at, radii)).toEqual(held);
     const none = { ...working, view: { ...working.view, hovered: -1 } };
     expect(repeatHit(index, 'folded', at, radii, tools, none, false)).toEqual({ pane: 'folded', at, pick: null });
     expect(repeatAxisHit(none, 'folded', at, radii)).toBeNull();
-    // Once an axis may be taken again, the one under the pointer, as drawn.
+    // Once an axis may be taken again, the one under the pointer, as drawn: one a click takes.
     const ready = { ...working, view: { ...working.view, drawing: true } };
     expect(repeatAxisHit(ready, 'folded', at, radii)).toEqual({ pane: 'folded', at, pick: null, repeatAxis: 0 });
+    expect(repeatAxisHit({ ...ready, axisAt: () => -1 }, 'folded', at, radii)).toBeNull();
+  });
+
+  it('holds the axis hovered where the folded pane’s picture is not read yet, wherever the pointer is', () => {
+    const at = { x: 0.9, y: 0.9 };
+    const unread = { view: { drawing: true, axes: AXES, hovered: 1 }, axisAt: () => null, placedOnScreen: true };
+    expect(repeatAxisHit(unread, 'folded', at, radii)).toEqual({ pane: 'folded', at, pick: null, repeatAxis: 1, held: true });
+    // None hovered: nothing to hold.
+    expect(repeatAxisHit({ ...unread, view: { ...unread.view, hovered: -1 } }, 'folded', at, radii)).toBeNull();
+  });
+
+  it('answers as it always has on a model flat throughout: nothing held, and nothing without an index', () => {
+    const at = { x: 0.2, y: 0.3 };
+    const working = { view: { drawing: false, axes: AXES, hovered: 1 }, axisAt: () => 0 };
+    expect(repeatHit(index, 'folded', at, radii, tools, working, false)).toEqual({ pane: 'folded', at, pick: null });
+    expect(repeatAxisHit(working, 'folded', at, radii)).toBeNull();
+    expect(repeatAxisHit({ ...working, view: { ...working.view, drawing: true } }, 'crease-pattern', at, radii)).toBeNull();
   });
 });
