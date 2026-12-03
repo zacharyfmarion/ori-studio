@@ -15,11 +15,14 @@
  *   carry the range's mirror from its start to a view operation (R13) and
  *   the parent's card camera to a fold that needs `up` (R8).
  * - **Steps that are their own mirror** (R10): a step whose mirrored op is
- *   the op itself — the same line, the same moving paper, the same letter
- *   and angle — is left out: what it would fold, the paper already holds.
- *   On a range read through the poses that is read from the geometry,
- *   before folding (`ownMirror`); on an all-flat range, as it always was,
- *   from the engine refusing a fold along a crease as a zero turn.
+ *   the op itself — the same line, the same moving paper turned the same
+ *   way, the same angle — is left out where the paper it would fold still
+ *   holds what the step did. On a range read through the poses both are
+ *   read before folding, the mirror in the state the step was folded from
+ *   (`ownMirror`), the paper at the range's end (`stillHeld`); on an
+ *   all-flat range, as it always was, from the engine refusing a fold along
+ *   a crease as a zero turn, which it does only where the crease already
+ *   holds that angle.
  */
 import { sameJson } from '../../lib/documentFile/values';
 import type { Point } from '../../lib/geometry';
@@ -60,6 +63,7 @@ import {
 import type { FoldEngineCompoundOp } from '../engine/foldEngineCompoundWire';
 import {
   faceHolding,
+  faceHoldingOrNull,
   flapMaterial,
   overlap,
   reflection,
@@ -67,15 +71,25 @@ import {
   RepeatFailure,
   repeatSymmetries,
   seenSide,
+  segmentHolds,
+  segmentParameter,
   verifiedSymmetryFrame,
   viewEye,
   type RepeatMaterial,
+  type RepeatSegment,
   type RepeatSide,
   type RepeatSymmetry,
 } from './repeatGeometry';
 import { creaseHolding, mirrorOperation, otherDirection, readOnItsPaper, type RepeatMirrored } from './repeatOperation';
 import { composePose, dot, frameAfter, frontOf, IDENTITY_POSE, invertPose, turnVector, type RepeatPose } from './repeatPose';
-import { flatRepeatState, movedState, posesRepeatState, type RepeatReader, type RepeatState } from './repeatState';
+import {
+  flatRepeatState,
+  movedState,
+  posesRepeatState,
+  type RepeatFace,
+  type RepeatReader,
+  type RepeatState,
+} from './repeatState';
 import { movingMaterial, verifyMaterial } from './repeatVerification';
 
 export interface RepeatSourceStep {
@@ -247,22 +261,21 @@ function upSeen(landed: RepeatState, on: SheetPoint, frame: RepeatPose, eye: Fol
   return seenSide(landed.faces[faceHolding(landed, on)]!.pose, turnVector(frame, eye));
 }
 
-/** What `ownMirror` reads a step's mirror against: the range's states as its reader reads them. */
+/** What `ownMirror` reads a step's mirror against: the state the source step was folded from, as its range's reader reads it. */
 interface OwnMirrorReading {
-  /** The source step's state before it. */
+  /** The source step's state before it, where both the step and its mirror are read. */
   before: RepeatState;
-  /** The paper the mirror would fold. */
-  target: RepeatState;
   map: FoldIsometry;
-  /** The paper the source step moves (`flapMaterial`). */
+  /** The paper the source step moves (`flapMaterial`), each piece with its face of `before`. */
   material: readonly RepeatMaterial[];
   /** The source step's analysis on `before`: the line an axiom gave. */
   analysed: FoldAnalysed | null;
 }
 
 /**
- * Whether a plain fold's mirror is the fold itself (R10): the same line, the
- * same moving paper, the same letter and angle, to within Repeat's
+ * Whether a plain fold's mirror is the fold itself (R10), both read in the
+ * state the source step was folded from, `before`: the same line, the same
+ * moving paper turned the same way, the same angle, to within Repeat's
  * tolerance. T1's raise across y = ½, an axis that crosses its line at a
  * right angle; the box's wall across the diagonal through it
  * (`implementation-plans/fold-3d-repeat.md`, T3 and T3b).
@@ -270,17 +283,22 @@ interface OwnMirrorReading {
  * Read from the geometry, before folding: whatever the engine would answer
  * for folding it again — along a crease a zero turn, along a free line a
  * turn on by the same angle, the raised wing folded on to 180° — no answer
- * is the step's mirror. Its paper already holds what it would fold.
+ * is the step's mirror. Whether the paper the mirror would fold still holds
+ * what the step did is another question (`stillHeld`).
  *
  * - **The line**: the source's line on the sheet is its own mirror. A free
  *   line's two points, the crease the step names, or the line an axiom gave
  *   on the face its letter is read on (`on`).
- * - **The moving paper**: the paper the source's analysis moves covers its
- *   own mirror, to the area, as Repeat's symmetry test covers a face.
- * - **The letter**: the same kind, read alike — on faces in one plane that
- *   face one way, where both name the face it is read on; as the viewer
- *   sees it, where neither does. A mirror that gained a face (R7) is
- *   another op.
+ * - **The moving paper**: each piece of the paper the source's analysis
+ *   moves has its mirror covered by pieces of its plane that face the way it
+ *   faces (`ownPaper`). Across a mirror that turns the paper over — the two
+ *   layers of a book across its spine, behind — a piece's mirror faces the
+ *   other way, and the same letter turns it the other way: such a step is
+ *   never its own mirror, whatever later steps do to the paper at its `on`.
+ * - **The letter**: the step and its mirror turn their paper the same way,
+ *   read on the faces of `before` they name (`on`), or as its viewer sees
+ *   it where the source names none — a mirror that gained a face (R7)
+ *   included (`lettersAlike`).
  * - **The rest** — the angle, `up`, the landing, the choices but the root —
  *   the source's, to within the tolerance.
  */
@@ -288,12 +306,9 @@ function ownMirror(item: RepeatSourceStep, mirrored: RepeatMirrored, read: OwnMi
   const source = item.op;
   const { op } = mirrored;
   if ((source.kind !== 'valley' && source.kind !== 'mountain') || (op.kind !== 'valley' && op.kind !== 'mountain')) return false;
-  if (op.kind !== source.kind || op.up !== source.up) return false;
-  if (Math.abs((op.angle ?? 180) - (source.angle ?? 180)) > REPEAT_TOL) return false;
+  if (op.up !== source.up || Math.abs((op.angle ?? 180) - (source.angle ?? 180)) > REPEAT_TOL) return false;
   if (!sameLanding(op, source) || !sameJson(unrooted(mirrored.choices), unrooted(item.choices), REPEAT_TOL)) return false;
-  if ((op.on === undefined) !== (source.on === undefined)) return false;
-  if (op.on && source.on && !readAlike(read.target, source.on, op.on)) return false;
-  return ownLine(source, read) && ownPaper(read.material, read.map);
+  return lettersAlike(read.before, source, op) && ownLine(source, read) && ownPaper(read);
 }
 
 /** A plain fold's choices but the root, which `ownLine` reads as the line it gave. */
@@ -310,10 +325,34 @@ function sameLanding(a: FoldPlainOp, b: FoldPlainOp): boolean {
   return x.length === y.length && x.every((p) => y.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < REPEAT_TOL));
 }
 
-/** Whether a letter reads alike on the faces of `state` at `a` and `b`: in one plane, their fronts one way. */
-function readAlike(state: RepeatState, a: SheetPoint, b: SheetPoint): boolean {
-  const [x, y] = [a, b].map((p) => state.faces.find((face) => insideConvex(face.ring, toPoint(p), REPEAT_TOL)));
-  return x !== undefined && y !== undefined && x.plane === y.plane && dot(frontOf(x.pose), frontOf(y.pose)) > 0;
+/**
+ * Which way a plain fold read in `state` turns the paper it moves: toward
+ * the front of the face it is read on (`on`) for a valley, away from it for
+ * a mountain, in that face's plane; where it names none, toward the state's
+ * viewer for a valley, as they see it. Null where no face holds its `on`.
+ */
+function turning(state: RepeatState, op: FoldPlainOp): { toward: FoldVec3; plane: number | null } | null {
+  const sign = op.kind === 'valley' ? 1 : -1;
+  if (op.on === undefined) {
+    const [x, y, z] = viewEye(state.view);
+    return { toward: [sign * x, sign * y, sign * z], plane: null };
+  }
+  const face = faceHoldingOrNull(state, op.on);
+  if (face === null) return null;
+  const { pose, plane } = state.faces[face]!;
+  const [x, y, z] = frontOf(pose);
+  return { toward: [sign * x, sign * y, sign * z], plane };
+}
+
+/**
+ * Whether two plain folds read in `state` turn their paper the same way
+ * (`turning`): read on faces, in one plane; a letter read as the viewer
+ * sees it, against one read on a face lying square to their line of sight.
+ */
+function lettersAlike(state: RepeatState, a: FoldPlainOp, b: FoldPlainOp): boolean {
+  const [x, y] = [turning(state, a), turning(state, b)];
+  if (!x || !y || (x.plane !== null && y.plane !== null && x.plane !== y.plane)) return false;
+  return dot(x.toward, y.toward) > 1 - REPEAT_TOL;
 }
 
 /** Whether a plain fold's line is its own mirror on the sheet (`ownMirror`). */
@@ -328,8 +367,8 @@ function ownLine(source: FoldPlainOp, { before, map, analysed }: OwnMirrorReadin
     }
     case 'axiom': {
       // The line it gave, in the plane of the face it is read on, taken back to that face's paper.
-      const on = source.on;
-      const face = on && before.faces.find((each) => insideConvex(each.ring, toPoint(on), REPEAT_TOL));
+      const at = source.on === undefined ? null : faceHoldingOrNull(before, source.on);
+      const face = at === null ? undefined : before.faces[at];
       if (!face || !analysed || (analysed.spatial && analysed.spatial.plane !== face.plane)) return false;
       const sheet = transformLine(invertIsometry(face.inPlane), analysed.analysis.line);
       const length = Math.hypot(sheet.n[0], sheet.n[1]);
@@ -347,24 +386,95 @@ function fixedLine(map: FoldIsometry, a: Point, b: Point): boolean {
 }
 
 /**
- * Whether the paper a step moves is its own mirror: each piece's mirror is
- * covered by the pieces, to the area, with the tolerances of Repeat's
- * symmetry test (`verifiedSymmetryFrame`). Pieces are parts of distinct
+ * Whether the paper a step moves is its own mirror, as it lies in `before`:
+ * each piece's mirror is covered, to the area, by pieces of its plane whose
+ * fronts look the way its own does, so the same letter turns each the same
+ * way. To within Repeat's tolerance on the sheet, as the line is read
+ * (`fixedLine`): a sliver along a piece's rim no wider than
+ * {@link REPEAT_TOL} is no paper missing. Pieces are parts of distinct
  * faces, so none is counted twice. No paper is no mirror of any.
  */
-function ownPaper(material: readonly RepeatMaterial[], map: FoldIsometry): boolean {
-  const pieces = material.flatMap((each) => each.pieces);
+function ownPaper({ before, map, material }: OwnMirrorReading): boolean {
+  const pieces: { ring: readonly Point[]; face: RepeatFace }[] = [];
+  for (const { pieces: rings, faces } of material)
+    for (const [k, ring] of rings.entries()) {
+      const face = faces?.[k];
+      if (face === undefined) return false;
+      pieces.push({ ring, face: before.faces[face]! });
+    }
   return (
     pieces.length > 0 &&
-    pieces.every((piece) => {
-      const mirrored = piece.map((p) => applyIsometry(map, p));
-      const covered = pieces.reduce((sum, other) => {
-        const area = Math.abs(polygonArea(overlap(mirrored, other)));
-        return area < 1e-12 ? sum : sum + area;
-      }, 0);
-      return Math.abs(covered - Math.abs(polygonArea(piece))) <= 1e-9;
+    pieces.every(({ ring, face }) => {
+      const mirrored = ring.map((p) => applyIsometry(map, p));
+      let covered = 0;
+      for (const other of pieces) {
+        if (other.face.plane !== face.plane || dot(frontOf(other.face.pose), frontOf(face.pose)) <= 0) continue;
+        const area = Math.abs(polygonArea(overlap(mirrored, other.ring)));
+        if (area >= 1e-12) covered += area;
+      }
+      return Math.abs(covered - Math.abs(polygonArea(ring))) <= rimLength(ring) * REPEAT_TOL;
     })
   );
+}
+
+/** The length of a ring's rim. */
+function rimLength(ring: readonly Point[]): number {
+  return ring.reduce((sum, p, i) => {
+    const q = ring[(i + 1) % ring.length]!;
+    return sum + Math.hypot(q.x - p.x, q.y - p.y);
+  }, 0);
+}
+
+/**
+ * Whether the paper a step's mirror would fold, `current`, still holds what
+ * the step did, as its range left it (R10): along each crease the step
+ * changed — where its angles before the step and after it differ — `current`
+ * holds the angles the range's last state, `end`, holds. A Repeat is added
+ * after the step on screen, which can be later than the range: a raise its
+ * own mirror, laid flat again before that step, is not held there, and its
+ * mirror is folded like any other step's. A step undone by a later step of
+ * the range itself is read as held, and left out
+ * (`implementation-plans/fold-3d-repeat.md`, Later).
+ */
+function stillHeld(before: RepeatState, after: RepeatState, current: RepeatState, end: RepeatState): boolean {
+  const changed = [...after.creases, ...before.creases].filter((crease) => !crease.border && !sameAnglesAlong(before, after, crease));
+  return changed.every((crease) => sameAnglesAlong(current, end, crease));
+}
+
+/**
+ * Whether two states hold the same angles all along sheet segment `s`: at
+ * the middle of each piece that the ends of either state's creases on it cut
+ * it into, the angle each holds there along `s` (`angleAlong`).
+ */
+function sameAnglesAlong(a: RepeatState, b: RepeatState, s: RepeatSegment): boolean {
+  const cuts = [0, 1];
+  for (const state of [a, b])
+    for (const crease of state.creases)
+      for (const end of [crease.a, crease.b]) {
+        const t = segmentParameter(s, end);
+        if (t !== null && t > 0 && t < 1) cuts.push(t);
+      }
+  cuts.sort((x, y) => x - y);
+  for (let k = 1; k < cuts.length; k++) {
+    const [from, to] = [cuts[k - 1]!, cuts[k]!];
+    if (to - from < 1e-7) continue;
+    const t = (from + to) / 2;
+    const p = { x: s.a.x + t * (s.b.x - s.a.x), y: s.a.y + t * (s.b.y - s.a.y) };
+    if (angleAlong(a, s, p) !== angleAlong(b, s, p)) return false;
+  }
+  return true;
+}
+
+/**
+ * The angle `state` holds at sheet point `p` along segment `s`: its crease
+ * there that runs along `s`, else 0, the paper uncreased. A crease mark lies
+ * flat.
+ */
+function angleAlong(state: RepeatState, s: RepeatSegment, p: Point): number {
+  const crease = state.creases.find(
+    (c) => !c.border && segmentHolds(c, p) && segmentParameter(s, c.a) !== null && segmentParameter(s, c.b) !== null,
+  );
+  return crease?.units ?? 0;
 }
 
 /**
@@ -516,8 +626,13 @@ export function* prepareRepeatSearch(
         placed,
         ...(view ? { view } : {}),
       });
-      if (reader === 'poses' && ownMirror(item, predicted, { before, target, map, material, analysed })) {
-        // Left out before folding (R10): the paper already holds it, and its returns count the entries kept.
+      if (
+        reader === 'poses' &&
+        ownMirror(item, predicted, { before, map, material, analysed }) &&
+        stillHeld(before, after, target, readOnce(request.steps.at(-1)!.after))
+      ) {
+        // Left out before folding (R10): its mirror is the step itself, and the paper it would fold still holds
+        // what the step did, as the range left it. Its returns count the entries kept.
         matched.push(0);
         keptAt.push(states.length - 1);
         continue;
