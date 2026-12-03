@@ -64,6 +64,35 @@ describe("Repeat's refusal words", () => {
     }
   });
 
+  it("says a 3D fold's refusal of what it marks or picks about the mirror, never with the tool's headline (fold-3d-repeat §5)", () => {
+    // The tool's headline speaks of a pick ("Pick again") or of a crease and a flap it marks on screen; a repeat
+    // picks nothing and its window marks neither, so the mirror's reason is Repeat's own sentence.
+    const cases = [
+      ['not_in_plane', 'Pick again', 'A point the mirrored fold is located from is not on the paper being folded.'],
+      [
+        'fold_paper_held',
+        'This part is still joined',
+        'Paper the mirrored fold would move is still joined to paper that stays, along a crease off the mirrored line.',
+      ],
+      [
+        'crease_not_hinge',
+        'Not this flap’s crease',
+        'The crease the mirrored fold turns about does not join the paper it would move to paper that stays.',
+      ],
+    ] as const;
+    for (const [code, toolTitle, reason] of cases) {
+      const refusal = { code } as FoldRefusalBody;
+      const tool = toolWindow(refusal);
+      expect(tool.title).toBe(toolTitle);
+      const words = repeatFailure(t, { code, refusal, op: 'valley' }, BOTH);
+      expect(words).toBe(`${reason} Try another axis, or start the range after this operation.`);
+      expect(words).not.toContain(tool.title);
+      expect(words).not.toContain(tool.text);
+      // Under an axis offered disabled: the reason alone, at the operation the repeat stops at.
+      expect(repeatAxisRefusal(t, { code, refusal, op: 'precrease' }, 0)).toBe(`Stops at operation 1: ${reason}`);
+    }
+  });
+
   it("keeps the tool window's words where they are a reason alone", () => {
     const refusal = { code: 'layer_order' } as FoldRefusalBody;
     expect(repeatFailure(t, { code: 'layer_order', refusal, op: 'valley' }, BOTH)).toBe(

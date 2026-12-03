@@ -170,6 +170,27 @@ function rootMotion(e: Engine, before: number, after: number): RepeatPose {
   return composePose(root.pose, invertPose(was.faces[faceHolding(was, inside)]!.pose));
 }
 
+/** The engine, counting the folds a preparation asks of it. */
+function countingFolds(e: Engine): { engine: Engine; folds: () => number } {
+  let folds = 0;
+  const step: Engine['step'] = (state, op, choices) => {
+    folds++;
+    return e.step(state, op, choices);
+  };
+  return { engine: { ...e, step }, folds: () => folds };
+}
+
+/** `op`, a fold along an axiom's line, folded on `state` with the root it gives first, as the tool stores it: a source step. */
+function foldAlongAxiom(e: Engine, state: number, op: PlainFold, id: string): RepeatSourceStep {
+  if (op.line.via !== 'axiom') throw new Error(JSON.stringify(op.line));
+  const roots = e.axiomCandidates(state, op.line);
+  if (roots.status !== 'ok') throw new Error(JSON.stringify(roots));
+  const choices = { root: roots.candidates[0]!.line };
+  const landed = e.step(state, op, choices);
+  if (landed.status !== 'ok') throw new Error(`${id}: ${JSON.stringify(landed.refusal)}`);
+  return { id, before: state, after: landed.state, op, choices };
+}
+
 /** The engine, every fold a preparation tries changed by `change`: what a wrong mirror would land. */
 function folding(e: Engine, change: (op: PlainFold) => FoldOp): Engine {
   // Repeat asks for ops on the sheet, never a tool's model line.
@@ -212,11 +233,13 @@ describe('Repeat on 3D folded figures (fold-3d-repeat Cases)', () => {
     const blintz = fold(e, sheet(e), BLINTZ, 'b');
     const first = fold(e, blintz.end, [wall([0.75, 0.75], [0.9, 0.9])], 'w');
     expect(e.summary(first.end).spatial).toBe(true);
-    // T3: across y = x the wall maps onto itself. Offered, and refused as changing nothing, with no engine
-    // refusal: at the range's end, where a range of precreases along the axis is refused.
+    // T3: across y = x the wall maps onto itself. Offered, and refused as changing nothing before anything is
+    // folded, with no engine refusal: at the range's end, where a range of precreases along the axis is refused.
     expect(offered(e, first.end, DIAG)).toBe('same');
-    const own = prepareRepeat(e, repeatOf(first, DIAG));
+    const counted = countingFolds(e);
+    const own = prepareRepeat(counted.engine, repeatOf(first, DIAG));
     expect(own).toEqual({ status: 'blocked', step: 1, code: 'repeat_nothing' });
+    expect(counted.folds()).toBe(0);
     // T2: across x + y = 1, then the same range across x = ½ and y = ½, each onto the walls the last one stood.
     let parent = first.end;
     for (const axis of [ANTI, X_HALF, Y_HALF]) {
@@ -226,6 +249,130 @@ describe('Repeat on 3D folded figures (fold-3d-repeat Cases)', () => {
       parent = lands(e, parent, op).state;
     }
     for (const axis of [X_HALF, Y_HALF, ANTI, DIAG]) expect(offered(e, parent, axis)).toBe('same');
+  });
+
+  it('T3b: T1\'s raise is its own mirror across y = ½, left out before folding; after it, a corner repeats alone', async () => {
+    // The axis crosses the raise's free line at a right angle: the line, the wing it moves, the letter on the wing
+    // and the angle are all their own mirror. Folded again, a free line turns its paper on by its angle — the wing
+    // to 180° — so no engine answer stands for "changes nothing": the preparation never folds it.
+    const e = await engine();
+    const run = fold(e, sheet(e), [raise(0.75, [0.9, 0.5], 90)]);
+    expect(offered(e, run.end, Y_HALF)).toBe('same');
+    const counted = countingFolds(e);
+    expect(prepareRepeat(counted.engine, repeatOf(run, Y_HALF))).toEqual({ status: 'blocked', step: 1, code: 'repeat_nothing' });
+    expect(counted.folds()).toBe(0);
+    // Its line tilted within Repeat's tolerance, the wing it moves is its own mirror to the same tolerance.
+    const tilted = fold(e, sheet(e), [{ ...raise(0.75, [0.9, 0.5], 90), line: { via: 'free', through: [[0.75, 0], [0.75 + 1e-7, 1]] } }]);
+    expect(prepareRepeat(e, repeatOf(tilted, Y_HALF))).toEqual({ status: 'blocked', step: 1, code: 'repeat_nothing' });
+    // With a corner folded after it, the corner is the one step that repeats; the raise is left out.
+    const corner = fold(e, run.end, [valley([0, 0.2], [0.2, 0], [0.05, 0.05], { on: [0.05, 0.05] })], 'c');
+    const both: Run = { steps: [...run.steps, ...corner.steps], end: corner.end };
+    const prepared = prepareRepeat(e, repeatOf(both, Y_HALF));
+    const op = ready(prepared);
+    expect(prepared).toMatchObject({ matched: [0, 0] });
+    expect(op.steps.map(({ sourceStep }) => sourceStep)).toEqual(['c0']);
+    const entry = plain(op.steps[0]!.op);
+    expect(entry.line).toMatchObject({ via: 'free' });
+    expect(entry.on![0]).toBeCloseTo(0.05, 12);
+    expect(entry.on![1]).toBeCloseTo(0.95, 12);
+    const end = lands(e, both.end, op).state;
+    byHand(e, both.end, op);
+    expect(offered(e, end, Y_HALF)).toBe('same');
+  });
+
+  it('T3c: behind, a fold turning both layers of a book is never its own mirror, whatever turns the paper at its mirrored `on`', async () => {
+    // Across the spine the mirror takes each layer onto the other, which faces the other way: the same letter turns
+    // the strip down where the source turned it up. A corner turned over at the mirrored `on` after the strip makes
+    // the two `on` faces read alike where the Repeat folds, never where the strip was folded; turned over before
+    // it, they read alike there too, while the strip's two layers still face opposite ways.
+    const e = await engine();
+    const book = fold(e, sheet(e), [valley([0.5, 0], [0.5, 1], [0.75, 0.5])], 'b');
+    expect(offered(e, book.end, X_HALF)).toBe('behind');
+    const strip: PlainFold = {
+      kind: 'valley',
+      line: { via: 'free', through: [[0.1, 0.75], [0.4, 0.75]] },
+      moving: [0.05, 0.95],
+      seed: { scope: 'all' },
+      angle: 90,
+      on: [0.05, 0.95],
+    };
+    const corner: PlainFold = {
+      kind: 'mountain',
+      line: { via: 'free', through: [[0.85, 1], [1, 0.85]] },
+      moving: [0.95, 0.95],
+      seed: { scope: 'flaps', at: [[0.95, 0.95]] },
+      angle: 180,
+      on: [0.95, 0.95],
+    };
+    const stripFirst = fold(e, book.end, [strip, corner], 'r');
+    expect(prepareRepeat(e, repeatOf(stripFirst, X_HALF))).toMatchObject({ status: 'blocked', step: 0, code: 'repeat_material' });
+    expect(prepareRepeat(e, repeatOf(stripFirst, X_HALF, stripFirst.end, 0, 0))).toMatchObject({
+      status: 'blocked',
+      step: 0,
+      code: 'repeat_material',
+    });
+    const cornerFirst = fold(e, book.end, [corner, strip], 'g');
+    expect(prepareRepeat(e, repeatOf(cornerFirst, X_HALF))).toMatchObject({ status: 'blocked', step: 1, code: 'repeat_material' });
+  });
+
+  it('T3d: a raise its own mirror, laid flat again before the step the Repeat is added after, is folded again', async () => {
+    // The paper the Repeat folds no longer holds the raise, so leaving it out would land the model flat where the
+    // mirrored steps folded by hand stand the wing up again.
+    const e = await engine();
+    const run = fold(e, sheet(e), [
+      raise(0.75, [0.9, 0.5], 90),
+      valley([0, 0.2], [0.2, 0], [0.05, 0.05], { on: [0.05, 0.05] }),
+      { kind: 'valley', line: { via: 'crease', at: [0.75, 0.5] }, moving: [0.9, 0.5], seed: { scope: 'all' }, angle: 0, on: [0.9, 0.5] },
+    ]);
+    expect(e.summary(run.end).spatial).toBeFalsy();
+    const op = ready(prepareRepeat(e, repeatOf(run, Y_HALF, run.end, 0, 1)));
+    expect(op.steps.map(({ sourceStep }) => sourceStep)).toEqual(['s0', 's1']);
+    const landed = lands(e, run.end, op);
+    byHand(e, run.end, op);
+    const hand = fold(e, run.end, [raise(0.75, [0.9, 0.5], 90), valley([0, 0.8], [0.2, 1], [0.05, 0.95], { on: [0.05, 0.95] })], 'h');
+    expect(landed.summary.spatial).toBe(true);
+    expect(landed.fingerprint).toBe(e.fingerprint(hand.end));
+  });
+
+  it('a flat fold its own mirror, repeated onto a 3D parent, gains a face and is left out: its letter read as its viewer saw it', async () => {
+    // The fold along x = ¾ names no face; its mirror onto the raised strip gains one (R7), the letter on that
+    // face's front. Read on the flat sheet it was folded from, it turns the strip as the source's viewer saw it.
+    const e = await engine();
+    const run = fold(e, sheet(e), [
+      valley([0.75, 0], [0.75, 1], [0.9, 0.5]),
+      { kind: 'valley', line: { via: 'free', through: [[0, 0.2], [0.4, 0.2]] }, moving: [0.2, 0.1], seed: { scope: 'all' }, angle: 90, on: [0.2, 0.1] },
+    ]);
+    const prepared = prepareRepeat(e, repeatOf(run, Y_HALF));
+    const op = ready(prepared);
+    expect(prepared).toMatchObject({ matched: [0, 0] });
+    expect(op.steps.map(({ sourceStep }) => sourceStep)).toEqual(['s1']);
+    const end = lands(e, run.end, op).state;
+    byHand(e, run.end, op);
+    expect(offered(e, end, Y_HALF)).toBe('same');
+  });
+
+  it("a fold along an axiom's line is its own mirror where the line it gave is: left out across y = ½, folded across x = ½", async () => {
+    const e = await engine();
+    const step = foldAlongAxiom(
+      e,
+      sheet(e),
+      {
+        kind: 'valley',
+        line: { via: 'axiom', axiom: 1, inputs: [{ kind: 'point', at: [0.75, 0] }, { kind: 'point', at: [0.75, 1] }] },
+        moving: [0.9, 0.5],
+        seed: { scope: 'all' },
+        angle: 90,
+        on: [0.9, 0.5],
+      },
+      'a',
+    );
+    const run: Run = { steps: [step], end: step.after };
+    const counted = countingFolds(e);
+    expect(prepareRepeat(counted.engine, repeatOf(run, Y_HALF))).toEqual({ status: 'blocked', step: 1, code: 'repeat_nothing' });
+    expect(counted.folds()).toBe(0);
+    const other = ready(prepareRepeat(e, repeatOf(run, X_HALF)));
+    expect(other.steps).toHaveLength(1);
+    expect(offered(e, lands(e, run.end, other).state, X_HALF)).toBe('same');
   });
 
   it('T4: folds the opposite wall\'s tip on its wall; the tip folded the other way is out of order', async () => {
