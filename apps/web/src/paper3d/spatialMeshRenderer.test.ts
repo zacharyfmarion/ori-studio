@@ -107,7 +107,7 @@ function record(
     { get: (target, key) => target[key as string] ?? (() => undefined) }
   ) as unknown as WebGL2RenderingContext;
   const mesh = {
-    withDrawBatch: (draw: () => void) => draw(),
+    withDrawBatch: (draw: (state: WebGL2RenderingContext) => void) => draw(gl),
     render: (_camera: unknown, used: RenderSettings, _target: unknown, options: MeshDrawOptions = {}) => {
       if (!used.showFaces) return;
       colour = true; // `MeshRenderer.render` opens every draw with colour on.
@@ -123,7 +123,7 @@ function record(
   } as unknown as MeshRenderer;
   for (const yaw of [0.3, 2.4]) {
     const camera = cameraUniforms({ yaw, pitch: -0.6, zoom: 1 }, [0, 0, 0], 2, 64, 64);
-    renderSpatialMesh(gl, mesh, ORDER, PLAN, INK, camera, settings, null, tints, clips);
+    renderSpatialMesh(mesh, ORDER, PLAN, INK, camera, settings, null, tints, clips);
   }
   return draws;
 }

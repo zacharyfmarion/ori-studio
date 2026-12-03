@@ -14,6 +14,8 @@
 //     for rendering straight from the position texture -- is available anyway as
 //     vertex texture fetch via `texture2D`.
 
+import { assertNoOpenDrawBatch } from './drawBatchState.js';
+
 const QUAD = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
 
 /**
@@ -181,8 +183,14 @@ export class GlCore {
   /**
    * Every entry point that touches GL calls this first. Checking the driver as
    * well as the flag covers a loss that has not yet dispatched its event.
+   *
+   * None may run while a mesh's draw batch is open on the context either
+   * (`assertNoOpenDrawBatch`): they bind framebuffers, programs, textures and
+   * vertex state and set the viewport behind the batch's copy of the
+   * context's state, and the batch's next draw would land in a solver texture.
    */
   private assertLive(): void {
+    assertNoOpenDrawBatch(this.gl);
     if (this.contextLost) {
       this.markLost();
       throw new WebGlContextLostError();

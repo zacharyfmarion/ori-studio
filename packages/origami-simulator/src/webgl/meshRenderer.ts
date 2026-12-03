@@ -21,6 +21,13 @@ import {
   edgeBoundaryFlags,
 } from '../edgeBoundary.js';
 import type { AuxOverlay, VirtualVertices } from '../auxOverlay.js';
+import {
+  assertNoOpenDrawBatch,
+  drawBatchState,
+  restoreRestState,
+  type DrawBatchState,
+  type DrawStateGl,
+} from './drawBatchState.js';
 
 export interface MeshTopology {
   /** Triangle vertex indices, 3 per face. */
@@ -962,8 +969,12 @@ void main(){
  * `faceRange` the first would already have painted the faces the second wants.
  */
 export interface MeshDrawOptions {
-  /** Scoped coverage/mask pass. Applied after material state, reset after drawing. */
-  configureDrawState?: (gl: WebGL2RenderingContext) => void;
+  /**
+   * Scoped coverage/mask pass. Applied after material state, reset after
+   * drawing. Handed the context outside a batch and the batch's copy of its
+   * state inside one, so it must set state through its argument only.
+   */
+  configureDrawState?: (gl: DrawStateGl) => void;
   /**
    * Clear colour and depth before drawing. Pass `false` for every pass after the
    * first of a multi-pass frame.
@@ -1117,28 +1128,39 @@ export class MeshRenderer {
       settings: RenderSettings;
       inks: ReturnType<typeof rasterCreaseInk>[];
     };
+    /** The fixed-function state the batch has asked for and sent (`drawBatchState`). */
+    state: DrawBatchState;
   } | null = null;
 
-  /** Reuse pipeline uniforms across range draws of one immutable mesh/frame.
-   * The callback may call render and change fixed-function coverage/depth state,
-   * but must not change programs, VAOs or textures itself. Camera/settings
+  /** Reuse pipeline uniforms across range draws of one immutable mesh/frame,
+   * and send a draw's fixed-function state only where it changes.
+   * The callback may call render, and set coverage/depth state and clear
+   * through the copy it is handed, never on the context itself: the copy would
+   * not see it. It must not change programs, VAOs or textures. Camera/settings
    * objects must stay immutable within this scope. Ordinary renders never cache.
+   * While it runs, another mesh's draw, batch or construction on the context
+   * and every `GlCore` call that touches GL throw (`assertNoOpenDrawBatch`).
+   * The end puts the context back in its rest state (`restoreRestState`), the
+   * state the batch found.
    */
-  withDrawBatch(draw: () => void): void {
+  withDrawBatch(draw: (gl: DrawStateGl) => void): void {
     if (this.drawBatch) throw new Error('Nested mesh draw batch');
-    this.drawBatch = {};
+    const gl = this.gl;
+    const state = drawBatchState(gl);
+    this.drawBatch = { state };
+    let returned: unknown;
     try {
-      draw();
+      returned = draw(state);
     } finally {
       this.drawBatch = null;
-      const gl = this.gl;
-      gl.bindVertexArray(null);
-      gl.colorMask(true, true, true, true);
-      gl.depthMask(true);
-      gl.enable(gl.DEPTH_TEST);
-      gl.disable(gl.STENCIL_TEST);
-      gl.stencilMask(0xff);
-      gl.disable(gl.BLEND);
+      state.end();
+      restoreRestState(gl);
+    }
+    // An async callback type-checks as `(gl) => void`, but whatever it does
+    // after its first await runs after this end, on a closed copy and outside
+    // the batch: refuse it here, where its author will see it.
+    if (typeof (returned as { then?: unknown } | undefined)?.then === 'function') {
+      throw new Error('A mesh draw batch’s callback must not be async');
     }
   }
 
@@ -1148,6 +1170,7 @@ export class MeshRenderer {
     options: MeshRendererOptions = {}
   ) {
     const gl = core.gl;
+    assertNoOpenDrawBatch(gl);
     this.gl = gl;
     this.textureDim = topology.textureDim;
     this.sheet = Math.max(0, options.sheet ?? 0);
@@ -1204,6 +1227,8 @@ export class MeshRenderer {
    */
   setHighlightTriangles(triangles: ArrayLike<number> | null): void {
     const gl = this.gl;
+    // It binds VAOs, so a batch open now no longer knows which one is bound.
+    if (this.drawBatch) this.drawBatch.vao = undefined;
     if (this.highlightElements) gl.deleteBuffer(this.highlightElements);
     if (this.highlightVao) gl.deleteVertexArray(this.highlightVao);
     this.highlightElements = null;
@@ -1236,17 +1261,24 @@ export class MeshRenderer {
     options: MeshDrawOptions = {}
   ): void {
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    const batch = this.drawBatch;
+    if (!batch) assertNoOpenDrawBatch(gl);
+    // Fixed-function state goes to the batch's copy inside a batch, which sends
+    // only what changes just before each draw or clear (`drawBatchState`), and
+    // straight to the context outside one. Either way it is asked for in full,
+    // so a draw sees the same state in both.
+    const s: DrawStateGl = batch ? batch.state : gl;
+    s.bindFramebuffer(gl.FRAMEBUFFER, target);
     // The buffer may be larger than this render: it is shared by every inline
     // simulation window and sized to the largest of them, so each one draws into
     // the corner it needs.
-    gl.viewport(0, 0, camera.width, camera.height);
-    gl.colorMask(true, true, true, true);
-    gl.disable(gl.STENCIL_TEST);
-    gl.stencilMask(0xff);
-    gl.depthMask(true);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
+    s.viewport(0, 0, camera.width, camera.height);
+    s.colorMask(true, true, true, true);
+    s.disable(gl.STENCIL_TEST);
+    s.stencilMask(0xff);
+    s.depthMask(true);
+    s.enable(gl.DEPTH_TEST);
+    s.depthFunc(gl.LEQUAL);
     if (options.clear ?? true) {
       // Straight (non-premultiplied) alpha, matching the context GlCore requests,
       // so the colour is left alone and only the alpha decides what shows through
@@ -1266,6 +1298,8 @@ export class MeshRenderer {
       // only spelling that reads as "nothing here" under both interpretations.
       const backgroundAlpha = settings.backgroundAlpha ?? 1;
       const background = backgroundAlpha > 0 ? settings.background : TRANSPARENT;
+      // Straight to the context even in a batch: no draw reads them, and a
+      // batch's own clears (`renderSpatialMesh`'s) clear stencil alone.
       gl.clearColor(background[0], background[1], background[2], backgroundAlpha);
       gl.clearDepth(1);
       // Scissored to the viewport, because `clear` otherwise ignores it and
@@ -1282,23 +1316,25 @@ export class MeshRenderer {
       // leaves through `createImageBitmap(canvas, 0, h - height, width, height)`,
       // exactly this rect. Keeping a previous window's pixels out of this one's
       // crop is what the clear is for, and clearing the crop does that.
-      gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(0, 0, camera.width, camera.height);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.disable(gl.SCISSOR_TEST);
+      s.enable(gl.SCISSOR_TEST);
+      s.scissor(0, 0, camera.width, camera.height);
+      s.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      s.disable(gl.SCISSOR_TEST);
     }
 
     const translucent = settings.faceAlpha < 1;
+    /** Whether a pass of this render blends, and so set the blend function. */
+    let blended = false;
     if (settings.showFaces) {
       if (translucent) {
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.depthMask(false);
+        s.enable(gl.BLEND);
+        s.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        s.depthMask(false);
+        blended = true;
       } else {
-        gl.disable(gl.BLEND);
-        gl.depthMask(true);
+        s.disable(gl.BLEND);
+        s.depthMask(true);
       }
-      const batch = this.drawBatch;
       // A run of the mask copy reads its triangles through the mask VAO, any
       // other draw through the face VAO: one program and its uniforms either way.
       const masked = options.maskRange !== undefined;
@@ -1336,9 +1372,12 @@ export class MeshRenderer {
 
       const first = clampRange(range?.start ?? 0, limit);
       const count = clampRange(range?.count ?? limit - first, limit - first);
-      // UNSIGNED_INT indices, so the byte offset is four per index.
-      options.configureDrawState?.(gl);
-      if (count > 0) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);
+      options.configureDrawState?.(s);
+      if (count > 0) {
+        batch?.state.flush();
+        // UNSIGNED_INT indices, so the byte offset is four per index.
+        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);
+      }
 
       // The same triangles through the same shader, so they land at the same
       // depth and LEQUAL lets them over: a highlighted face that is hidden stays
@@ -1367,6 +1406,7 @@ export class MeshRenderer {
         // The highlight is the whole triangle's: no clip.
         this.setFloat(this.faceProgram, this.faceUniforms, 'u_clipOn', 0);
         this.loadedClip = null;
+        batch?.state.flush();
         gl.drawElements(gl.TRIANGLES, this.highlightCount, gl.UNSIGNED_INT, 0);
       }
     }
@@ -1375,7 +1415,6 @@ export class MeshRenderer {
       // Each kind at its own pen's width in device pixels, by assignment code,
       // through the same frame shrink and raster floor, so an inline window
       // thins all four alike. camera.width is device px.
-      const batch = this.drawBatch;
       const cached = batch?.edge;
       const reuse = cached?.camera === camera && cached.settings === settings;
       const inks = reuse ? cached.inks : creaseWidthsPx(settings).map((widthPx) =>
@@ -1386,17 +1425,18 @@ export class MeshRenderer {
       // alpha has nothing to blend.
       const faded = inks.some((ink, code) => ink.alpha < 1 && (showAux || code !== EDGE_CODE.aux));
       if (faded) {
-        gl.enable(gl.BLEND);
+        s.enable(gl.BLEND);
         // Colour blends against what is behind, but coverage must not: scaling
         // the frame's own alpha by a faded crease's would punch a hole through
         // the paper on a transparent-backed window.
-        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        s.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         // A crease this faint has nothing to occlude, and writing depth would
         // order the translucent ribbons against each other.
-        gl.depthMask(false);
+        s.depthMask(false);
+        blended = true;
       } else {
-        gl.disable(gl.BLEND);
-        gl.depthMask(settings.creaseWritesDepth ?? true);
+        s.disable(gl.BLEND);
+        s.depthMask(settings.creaseWritesDepth ?? true);
       }
       this.bind(this.edgeProgram, this.edgeVao);
       if (!reuse) {
@@ -1448,20 +1488,35 @@ export class MeshRenderer {
       const edgeCount = clampRange(options.edgeRange?.count ?? edges - firstEdge, edges - firstEdge);
       const firstVertex = this.edgeVertexStart[firstEdge]!;
       const vertexCount = this.edgeVertexStart[firstEdge + edgeCount]! - firstVertex;
-      options.configureDrawState?.(gl);
-      if (vertexCount > 0) gl.drawArrays(gl.TRIANGLES, firstVertex, vertexCount);
+      options.configureDrawState?.(s);
+      if (vertexCount > 0) {
+        batch?.state.flush();
+        gl.drawArrays(gl.TRIANGLES, firstVertex, vertexCount);
+      }
     }
 
-    gl.depthMask(true);
-    gl.colorMask(true, true, true, true);
-    gl.disable(gl.STENCIL_TEST);
-    gl.stencilMask(0xff);
+    // Inside a batch these are asks that the next draw's own replace, since
+    // every render asks each of them before it draws, and so cost nothing; the
+    // batch's end puts the context back (`restoreRestState`).
+    s.depthMask(true);
+    s.colorMask(true, true, true, true);
+    s.disable(gl.STENCIL_TEST);
+    s.stencilMask(0xff);
     // Back to the state GlCore established at context creation. The solver's
     // compute passes share this context and never set blending themselves, so a
     // pass left enabled here would silently blend the next solve step into the
     // last one instead of replacing it.
-    gl.disable(gl.BLEND);
-    if (!this.drawBatch) gl.bindVertexArray(null);
+    s.disable(gl.BLEND);
+    // And the blend function back to GL's own, which no other user of this
+    // context sets: a draw batch puts back the state it found, and can know the
+    // blend function it found only if every blended render outside a batch puts
+    // it back too. No draw reads it with blending off, so no picture changes.
+    // Not inside a batch, where it would be no free ask: an unblended draw asks
+    // for no blend function, so the next one would send this, and the next
+    // blended draw its own function again. The batch's end puts it back instead
+    // (`restoreRestState`).
+    if (blended && !batch) s.blendFunc(gl.ONE, gl.ZERO);
+    if (!batch) gl.bindVertexArray(null);
   }
 
   dispose(): void {

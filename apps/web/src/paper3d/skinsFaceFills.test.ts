@@ -43,8 +43,8 @@ vi.mock('@treemaker/origami-simulator', async (importOriginal) => {
     render(_camera: unknown, settings: RenderSettings, _target: unknown, options: MeshDrawOptions = {}) {
       recorded.draws.push({ settings, options });
     }
-    withDrawBatch(draw: () => void) {
-      draw();
+    withDrawBatch(draw: (state: typeof gl) => void) {
+      draw(gl);
     }
     dispose() {}
   }

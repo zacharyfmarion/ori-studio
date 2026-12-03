@@ -63,7 +63,7 @@ function maskTriangles(
     { get: (target, key) => target[key as string] ?? (() => undefined) }
   ) as unknown as WebGL2RenderingContext;
   const mesh = {
-    withDrawBatch: (draw: () => void) => draw(),
+    withDrawBatch: (draw: (state: WebGL2RenderingContext) => void) => draw(gl),
     render: (_c: unknown, used: RenderSettings, _t: unknown, options: MeshDrawOptions = {}) => {
       colour = true;
       if (!used.showFaces) return;
@@ -71,7 +71,7 @@ function maskTriangles(
       if (!colour) triangles += (options.faceRange?.count ?? faceIndices.length) / 3;
     },
   } as unknown as MeshRenderer;
-  renderSpatialMesh(gl, mesh, laid.order, plan, ink, camera, SETTINGS, null);
+  renderSpatialMesh(mesh, laid.order, plan, ink, camera, SETTINGS, null);
   return triangles;
 }
 
