@@ -46,17 +46,12 @@ import {
 } from '../tools/foldToolWindow';
 import type { RepeatSide, RepeatSymmetry } from './repeatGeometry';
 import type { RepeatAxisView } from './repeatPrepared';
-import type { RepeatPlacedEntry } from './repeatRange';
 import { repeatAxisName, repeatAxisRefusal, repeatFailure, type RepeatStop } from './repeatWords';
 
 /** Where a repeat stands, as the window says it. */
 export type FoldRepeatPhase =
-  /**
-   * No range to repeat: the flat sheet is on screen (`sheet`), the steps are
-   * still folding, or the step on screen, or every step a range could start
-   * with, is 3D or folds from a 3D state (`placed`, D6).
-   */
-  | { kind: 'unavailable'; why: 'sheet' | 'waiting' | 'placed' }
+  /** No range to repeat: the flat sheet is on screen (`sheet`), or the steps are still folding. */
+  | { kind: 'unavailable'; why: 'sheet' | 'waiting' }
   /** The starting state's symmetry axes are being found. */
   | { kind: 'loading' }
   /** The repeat is being prepared, or is about to be. */
@@ -85,9 +80,6 @@ export interface FoldRepeatWindowView {
     ends: readonly FoldPathEntry[];
     last: string;
     count: number;
-    /** The steps it cannot start with for a 3D state, and the 3D step its ends stop before (`repeatRange`); offered as no choice. */
-    placedStarts?: readonly RepeatPlacedEntry[];
-    placedEnd?: FoldPathEntry | null;
   } | null;
   /** The range's verified axes, each a line on the sheet and the side it repeats on; null while they are being found. */
   axes: readonly RepeatSymmetry[] | null;
@@ -206,12 +198,7 @@ function statusNote(t: TFunction, repeat: FoldRepeatWindowView): string | null {
     case 'unavailable':
       return phase.why === 'sheet'
         ? t('panels:fold.return.empty', 'Fold a step first.')
-        : phase.why === 'placed'
-          ? t(
-              'panels:fold.repeat.placedNone',
-              'Repeat works on flat steps for now, and no range here lies flat from its first step to the step on screen.'
-            )
-          : t('panels:fold.repeat.waiting', 'Waiting for the steps to finish folding…');
+        : t('panels:fold.repeat.waiting', 'Waiting for the steps to finish folding…');
     case 'loading':
       return t('panels:fold.repeat.findingAxes', 'Finding the symmetry axes of the model before the range…');
     case 'preparing':
@@ -314,46 +301,9 @@ function nearestAction(
     : [];
 }
 
-type RepeatRangeView = NonNullable<FoldRepeatWindowView['range']>;
-type RepeatStepOption = FoldStepChoice['options'][number];
-
-/**
- * Why a step is no choice of a range's for a 3D state (D6): it is 3D, or it
- * folds from one. A list shows two lines of a reason: the step folded from a
- * 3D one is listed after it, whose reason has said Repeat needs flat steps.
- */
-function placedDescription(t: TFunction, why: RepeatPlacedEntry['why']): string {
-  return why === 'placed'
-    ? t('panels:fold.repeat.placedStep', 'The paper stands up out of flat here. Repeat works on flat steps for now.')
-    : t('panels:fold.repeat.placedParent', 'Folds from a step where the paper stands up out of flat.');
-}
-
-function entryOption(t: TFunction, entry: FoldPathEntry, range: RepeatRangeView): RepeatStepOption {
-  return { id: entry.id ?? entry.key, label: foldReturnEntryLabel(t, entry, range.entries) };
-}
-
-/** The steps a range may start with, and in path order among them those it cannot for a 3D state, disabled with why. */
-function startOptions(t: TFunction, range: RepeatRangeView): RepeatStepOption[] {
-  const placed = range.placedStarts ?? [];
-  if (placed.length === 0) return range.starts.map((entry) => entryOption(t, entry, range));
-  const options = [
-    ...range.starts.map((entry) => ({ entry, option: entryOption(t, entry, range) })),
-    ...placed.map(({ entry, why }) => ({
-      entry,
-      option: { ...entryOption(t, entry, range), disabled: true, description: placedDescription(t, why) },
-    })),
-  ];
-  const at = (entry: FoldPathEntry) => range.entries.indexOf(entry);
-  return options.sort((a, b) => at(a.entry) - at(b.entry)).map(({ option }) => option);
-}
-
-/** The steps a range may end with, then the 3D step that stops it, disabled with why. */
-function endOptions(t: TFunction, range: RepeatRangeView): RepeatStepOption[] {
-  const options = range.ends.map((entry) => entryOption(t, entry, range));
-  const stop = range.placedEnd;
-  return stop
-    ? [...options, { ...entryOption(t, stop, range), disabled: true, description: placedDescription(t, 'placed') }]
-    : options;
+/** The steps a range may start or end with, each by its label on the path: 3D ones as flat ones (fold-3d-repeat R1). */
+function stepOptions(t: TFunction, steps: readonly FoldPathEntry[], entries: readonly FoldPathEntry[]): FoldStepChoice['options'] {
+  return steps.map((entry) => ({ id: entry.id ?? entry.key, label: foldReturnEntryLabel(t, entry, entries) }));
 }
 
 /** Repeat's window: its range, axis and how it is added, where the repeat stands, and its footer. */
@@ -405,9 +355,8 @@ export function repeatToolWindow(
           ? t('tools:fold.steps.repeatCommitTouch', 'Tap {{action}} to add the repeated folds.', { action })
           : t('tools:fold.steps.repeatCommit', 'Press Enter to add the repeated folds.'),
       ],
-      // The range and the axis are set from the start: both choices are optional. With no range
-      // for a 3D state (D6), the range is the step it waits on, the note under it saying why.
-      current: phase.kind === 'unavailable' && phase.why === 'placed' ? 0 : repeat.axis < 0 ? 1 : 2,
+      // The range and the axis are set from the start: both choices are optional.
+      current: repeat.axis < 0 ? 1 : 2,
       notes: status ? [status] : [],
     },
     // An axis of the folder's own, located as any fold's line is, while one may be drawn.
@@ -421,7 +370,7 @@ export function repeatToolWindow(
       ? {
           label: t('panels:fold.repeat.from', 'Start with'),
           value: range.first,
-          options: startOptions(t, range),
+          options: stepOptions(t, range.starts, range.entries),
           disabled: readOnly || adding || choosing !== null,
           set: (id) => own?.setFirst(id),
         }
@@ -431,7 +380,7 @@ export function repeatToolWindow(
         ? {
             label: t('panels:fold.repeat.to', 'End with'),
             value: range.last,
-            options: endOptions(t, range),
+            options: stepOptions(t, range.ends, range.entries),
             disabled: readOnly || adding || choosing !== null,
             set: (id) => own?.setLast(id),
           }

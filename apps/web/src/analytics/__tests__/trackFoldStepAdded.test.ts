@@ -37,6 +37,15 @@ it('counts Repeat mode and a bucketed range size without source content', () => 
   });
 });
 
+it('says whether a Repeat folds flat paper or 3D, beside the side it repeated on, which it leaves as it was', () => {
+  for (const paper of ['flat', '3d'] as const) {
+    trackFoldStepAdded('repeat', { repeat: { mode: 'grouped', count: 1, axisSource: 'listed', side: 'same', rangeEnd: 'current', paper } });
+    expect(runtime.track).toHaveBeenLastCalledWith('fold step added', {
+      op_kind: 'repeat', repeat_mode: 'grouped', count_bucket: '<=1', axis_source: 'listed', side: 'same', range_end: 'current', repeat_paper: paper,
+    });
+  }
+});
+
 it('says which end of a pleat moved, and nothing of the sort for another fold', () => {
   for (const pleatEnd of ['valley', 'mountain'] as const) {
     trackFoldStepAdded('pleat', { layerScope: 'top', via: 'crease', pleatEnd });

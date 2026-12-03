@@ -1,17 +1,25 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { cameraUniforms } from '@treemaker/origami-simulator';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { foldPickData, foldPickIndex, sheetToScene } from '../../../fold/canvas/foldPicking';
 import { prepareFoldSheetBindings } from '../../../fold/canvas/foldPickPreparation';
+import { foldHomeOrient, foldHomeRotation, foldOrbitView, foldPlacedCamera, type FoldPaneFrame } from '../../../fold/canvas/placed/foldPlacedCamera';
+import { foldPlacedMap } from '../../../fold/canvas/placed/foldPlacedMap';
+import { foldMeshPivot, foldPlacedMesh } from '../../../fold/canvas/placed/foldPlacedMesh';
+import { foldStateDefaultView } from '../../../fold/canvas/placed/foldPlacedViews';
+import type { FoldPlacedSettled } from '../../../fold/canvas/placed/useFoldPlacedPane';
 import type { FoldPickingRequest } from '../../../fold/canvas/useFoldPickPreparation';
 import { marksMadeAt } from '../../../fold/canvas/useFoldCanvasVerbs';
 import type { FoldToolPreview } from '../../../fold/canvas/useFoldToolPreview';
 import { initialFoldReaderState, withFoldCursor } from '../../../fold/document/foldReaderState';
-import type { FoldOp, FoldSequenceDocument, SheetPoint } from '../../../fold/document/foldSequenceDocument';
+import type { FoldModelLine, FoldOp, FoldSequenceDocument, SheetPoint } from '../../../fold/document/foldSequenceDocument';
 import { readFoldSequences } from '../../../fold/document/foldSequenceFile';
-import { flatSceneOf } from '../../../fold/engine/foldEngineWire';
+import { flatSceneOf, type FoldPlacedScene } from '../../../fold/engine/foldEngineWire';
+import { repeatAxisLinesPlaced } from '../../../fold/repeat/repeatCanvasPlaced';
+import { sameRepeatLine } from '../../../fold/repeat/repeatRange';
 import {
   createFoldSession,
   type FoldSession,
@@ -20,9 +28,10 @@ import {
   type FoldSessionWorker,
 } from '../../../fold/session/foldSession';
 import { settle } from '../../../fold/session/foldSession.fixtures';
+import { foldStepInputKey } from '../../../fold/session/foldSessionEngine';
 import type { FoldToolId } from '../../../fold/tools/foldToolCatalog';
 import { runFoldKey } from '../../../fold/sequence/foldKeys';
-import { foldTools, type FoldTools } from '../../../fold/tools/foldToolState';
+import { FOLD_TOOL_INITIAL, foldTools, type FoldTools } from '../../../fold/tools/foldToolState';
 import { parseNativeProjectFile } from '../../../lib/nativeProjectFile';
 import { foldSessionDocumentSource } from '../../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../../store/workspaceStore/store';
@@ -35,11 +44,13 @@ import { TooltipProvider } from '../../ui/Tooltip';
  * the folded pane the same picture and view it did. On a tool with a side
  * to swap, Swap is pressed and the same must hold of what it shows then.
  *
- * The canvas's hooks keep their last value by setting state while rendering
- * (`hooks/useRenderLoopGuard`), which settles only if what they are handed
- * keeps its identity. A value rebuilt on every render looped the canvas
- * ("Too many re-renders") the moment Collapse set a crease (#734); nothing
- * caught it, as no test mounted the canvas with a state and a tool in hand.
+ * The canvas's hooks kept their last value by setting state while rendering,
+ * which settles only if what they are handed keeps its identity. A value
+ * rebuilt on every render looped the canvas ("Too many re-renders") the
+ * moment Collapse set a crease (#734); nothing caught it, as no test mounted
+ * the canvas with a state and a tool in hand. They keep it at commit now
+ * (`hooks/useKeptAtCommit`), where such a value costs work rather than a
+ * loop; the sets left while rendering are guarded (`hooks/useRenderLoopGuard`).
  *
  * What is real: the canvas and every hook under it, the Fold session, the
  * worker's own module (`foldSequenceWorker`, run in process with its
@@ -237,9 +248,22 @@ interface Recipe {
   swap?: 'lands' | 'refuses';
   /** The engine has answered what the tool asked: by default, the step it previews landed (a refusal shows none of the picture this tests). */
   answered?: (shown: Shown) => boolean;
+  /**
+   * Once answered, the tool asked again — a hover, a click — until another
+   * step it previews lands; `settle` first settles the 3D pane's frame.
+   */
+  next?: { settle?: boolean; act?: (shown: Shown) => void; clicks?: readonly Click[] };
 }
 
-const landed = ({ session }: Shown) => session.store.getState().pending.status === 'landed';
+/**
+ * The step the tool in hand previews has landed, matched as the canvas
+ * matches them (`useFoldToolPreview`): another tool's preview, left pending,
+ * is not its answer.
+ */
+const landed = ({ session, preview }: Shown) => {
+  const pending = session.store.getState().pending;
+  return pending.status === 'landed' && preview.step !== null && foldStepInputKey(pending.request) === preview.step.key;
+};
 
 /** The square folded in half, its top half down onto the bottom: two layers joined along y = ½. */
 const BOOK: FoldOp = {
@@ -257,6 +281,14 @@ const DIAGONAL_PRECREASE: FoldOp = {
   seed: { scope: 'all' },
 };
 
+/** The top right corner folded down flat: a step Repeat can mirror, and T12's first step. */
+const CORNER: FoldOp = {
+  kind: 'valley',
+  line: { via: 'free', through: [[0.6, 1], [1, 0.6]] },
+  moving: [0.95, 0.95],
+  seed: { scope: 'all' },
+};
+
 /** The preliminary base's point open-sunk, as the Open sink recipe below previews it. */
 const OPEN_SINK: FoldOp = {
   kind: 'open-sink',
@@ -269,6 +301,80 @@ const freeLines = (tools: FoldTools) => {
   tools.selectLineMode('free');
   tools.setFreeLineSnap(false);
 };
+
+/** The plan's `raise(c, p, θ)` (`implementation-plans/fold-3d-repeat.md`, Cases): a valley along x = c to θ, `moving = on = p`. */
+const raise = (c: number, p: SheetPoint, angle: number): FoldOp => ({
+  kind: 'valley',
+  line: { via: 'free', through: [[c, 0], [c, 1]] },
+  moving: p,
+  seed: { scope: 'all' },
+  angle,
+  on: p,
+});
+/** T5's second step: the wing raised at x = ¾ folded on down flat. */
+const WING_DOWN: FoldOp = { kind: 'valley', line: { via: 'crease', at: [0.75, 0.5] }, moving: [0.9, 0.5], seed: { scope: 'all' }, angle: 180, on: [0.9, 0.5] };
+/** T6's second step: the rest folded up flat against the standing wing, which lays the model flat where the wing stood (re-based). */
+const REST_UP: FoldOp = { kind: 'valley', line: { via: 'crease', at: [0.75, 0.5] }, moving: [0.3, 0.5], seed: { scope: 'all' }, angle: 180, on: [0.3, 0.5], up: 'front' };
+const X_HALF: FoldModelLine = { n: [1, 0], d: 0.5 };
+const Y_HALF: FoldModelLine = { n: [0, 1], d: 0.5 };
+
+/** Repeat taken up across `axis`, its range the document's steps `first` through `last`, by their place in it. */
+const repeatAcross = (axis: FoldModelLine, first: number, last = first) => (tools: FoldTools, document: FoldSequenceDocument | null) => {
+  tools.selectTool('repeat');
+  tools.setRepeatAxis(axis);
+  tools.setRepeatFirst(document!.steps[first]!.id);
+  tools.setRepeatLast(document!.steps[last]!.id);
+};
+/** Repeat's axis `axis` hovered, as the pointer over it on either pane hovers it: one offered, and not refused. */
+const hoverAxis = (axis: FoldModelLine) => ({ preview }: Shown) => {
+  const repeat = preview.repeat!;
+  const k = (repeat.view.axes ?? []).findIndex((each) => sameRepeatLine(each.sheet, axis));
+  expect(k, `the axis hovered is offered: ${JSON.stringify(repeat.view.axes?.map((each) => each.sheet))}`).toBeGreaterThanOrEqual(0);
+  expect(repeat.view.states?.[k]?.kind, `the axis hovered is a choice: ${JSON.stringify(repeat.view.states)}`).not.toBe('refused');
+  repeat.verbs.hoverAxis(k);
+};
+/** Repeat's axis `axis` hovered on the 3D pane: the pointer on its paper where the settled frame draws it (`repeatAxisAtPlaced`). */
+const hoverAxisOnPaper = (axis: FoldModelLine) => ({ preview }: Shown) => {
+  const repeat = preview.repeat!;
+  const frame = settledFrame!;
+  const map = foldPlacedMap(frame.scene.spatial, frame.built, frame)!;
+  const strokes = repeatAxisLinesPlaced(map, axis);
+  expect(strokes.length, 'the axis is drawn on the 3D paper').toBeGreaterThan(0);
+  const span = ([a, b]: (typeof strokes)[number]) => Math.hypot(b.x - a.x, b.y - a.y);
+  const [a, b] = strokes.reduce((longest, each) => (span(each) > span(longest) ? each : longest));
+  const at = { x: a.x + (b.x - a.x) * 0.3, y: a.y + (b.y - a.y) * 0.3 };
+  const k = repeat.axisAt('folded', at, 0.03);
+  expect(k, 'the axis under the pointer on the 3D paper').toBe((repeat.view.axes ?? []).findIndex((each) => sameRepeatLine(each.sheet, axis)));
+  repeat.verbs.hoverAxis(k!);
+};
+
+/** The 2D camera the 3D pane is settled at: `foldPlacedPicks.fixtures`' frame. */
+const PANE_FRAME: FoldPaneFrame = { view: { origin: [180, 520], ex: [430, 0], ey: [0, -430] }, viewport: { width: 900, height: 640, dpr: 2 } };
+
+/** The frame the 3D pane would settle on, at the state's default view, as its GPU frame does: jsdom draws none. */
+function settledAt(scene: FoldPlacedScene): FoldPlacedSettled {
+  const built = foldPlacedMesh(scene.spatial);
+  if (!built) throw new Error('the 3D state on screen builds no mesh');
+  const home = foldHomeRotation(scene.view);
+  const pivot = foldMeshPivot(built, home);
+  const request = foldPlacedCamera(PANE_FRAME, pivot, foldOrbitView(foldStateDefaultView(scene, home), foldHomeOrient(home, built.kernel)));
+  const camera = cameraUniforms(request.view, [0, 0, 0], built.mesh.radius, request.width, request.height, request.principal);
+  return { camera, pivot, turn: Math.atan2(PANE_FRAME.view.ex[1], PANE_FRAME.view.ex[0]), mesh: built.mesh, scene, built };
+}
+
+/** The frame last settled by `settlePane`. */
+let settledFrame: FoldPlacedSettled | null = null;
+
+/** The 3D pane's frame settled on the picture it shows, as its first GPU frame settles it; null while it shows a flat one. */
+function settlePane(): FoldPlacedSettled | null {
+  const input = harness.paneInputs.at(-1) as
+    | { view: { placedShown?: boolean; placedScene?: FoldPlacedScene | null }; onSettled?: (frame: FoldPlacedSettled) => void }
+    | undefined;
+  const scene = input?.view.placedShown ? (input.view.placedScene ?? null) : null;
+  settledFrame = scene && input?.onSettled ? settledAt(scene) : null;
+  if (settledFrame) act(() => input!.onSettled!(settledFrame!));
+  return settledFrame;
+}
 
 /**
  * One recipe per tool, the catalog's every tool: a tool added without one
@@ -344,8 +450,9 @@ const RECIPES: Record<FoldToolId, Recipe> = {
     from: [DIAGONAL_PRECREASE, BOOK],
     take: (tools, document) => (tools.selectTool('unfold-to'), tools.setUnfoldTarget(document?.steps[0]?.id ?? null)),
   },
+  // Not the book: Repeat refuses its one fold across every axis it offers, so it would preview nothing.
   repeat: {
-    from: [BOOK],
+    from: [CORNER],
     take: (tools, document) => {
       tools.selectTool('repeat');
       tools.setRepeatFirst(document!.steps[0]!.id);
@@ -361,6 +468,43 @@ const RECIPES: Record<FoldToolId, Recipe> = {
 const MORE: Record<string, Recipe> = {
   // 0.12.1 (#736): Pleat taken up on the flat sheet, as it opens, snapping on.
   'pleat on the flat sheet': { take: (tools) => tools.selectTool('pleat'), clicks: [paper(0.3, 0.4), paper(0.7, 0.4), paper(0.3, 0.6), paper(0.7, 0.6)], swap: 'lands' },
+  // #740 (Repeat on 3D folded figures): every state below is one Repeat could not be taken up on before it.
+  // T1: a 3D step on screen, its preview 3D.
+  'repeat on a 3D state, landing 3D (T1)': { from: [raise(0.75, [0.9, 0.5], 90)], take: repeatAcross(X_HALF, 0) },
+  // T12, then x = ½ hovered: another preview of the corner, landing 3D on the 3D step on screen.
+  'repeat on a 3D state, another axis hovered (T12, x = ½)': {
+    from: [CORNER, raise(0.5, [0.25, 0.5], 90)],
+    take: repeatAcross(Y_HALF, 0),
+    next: { act: hoverAxis(X_HALF) },
+  },
+  // T12, then x = ½ taken by a click on the crease pattern, where no index is needed on a 3D state (`repeatAxisHit`).
+  'repeat on a 3D state, another axis clicked on the crease pattern (T12, x = ½)': {
+    from: [CORNER, raise(0.5, [0.25, 0.5], 90)],
+    take: repeatAcross(Y_HALF, 0),
+    next: { clicks: [sheet(0.5, 0.2)] },
+  },
+  // T12, then x = ½ hovered on the 3D pane: on its paper, through the settled frame's map (`repeatAxisAtPlaced`).
+  'repeat on a 3D state, another axis hovered on the 3D pane (T12, x = ½)': {
+    from: [CORNER, raise(0.5, [0.25, 0.5], 90)],
+    take: repeatAcross(Y_HALF, 0),
+    next: { settle: true, act: hoverAxisOnPaper(X_HALF) },
+  },
+  // T10 at 90°: a 3D step on screen, its preview flat and re-based (asked again with `up`).
+  'repeat on a 3D state, landing flat off the table (T10)': { from: [raise(0.5, [0.75, 0.5], 90)], take: repeatAcross(X_HALF, 0) },
+  // T5: a flat step on screen, its range through 3D.
+  'repeat through a 3D step and back flat (T5)': { from: [raise(0.75, [0.9, 0.5], 90), WING_DOWN], take: repeatAcross(X_HALF, 0, 1) },
+  // T6: a flat step on screen that a re-base laid flat, its range through 3D.
+  'repeat back flat through a re-base (T6)': { from: [raise(0.75, [0.9, 0.5], 90), REST_UP], take: repeatAcross(X_HALF, 0, 1) },
+  // T12: a flat fold repeated onto a 3D step on screen.
+  'repeat of a flat fold onto a 3D state (T12)': { from: [CORNER, raise(0.5, [0.25, 0.5], 90)], take: repeatAcross(Y_HALF, 0) },
+  // The example's two flaps standing (its own step on screen when it opens): the corner raised beside the half, repeated.
+  'repeat on the two flaps standing (raise-flap-3d)': { from: { example: 'raise-flap-3d.osf', steps: 4 }, take: repeatAcross(Y_HALF, 3) },
+  // A control: a 3D state at rest, Valley in hand. No click: jsdom's 3D pane settles no frame of its own, so no pick is made on it.
+  'valley in hand on a 3D state, at rest (control)': {
+    from: [raise(0.75, [0.9, 0.5], 90)],
+    take: (tools) => (tools.selectTool('valley'), tools.selectLineMode('axiom-2')),
+    answered: () => true,
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -492,6 +636,9 @@ describe.skipIf(!available)('every Fold tool on the canvas, over the real engine
     vi.stubGlobal('Worker', InProcessWorker);
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })));
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    // The tools are one store for every case: each starts with none in hand, not the last case's tool and its preview.
+    foldTools().store.setState(FOLD_TOOL_INITIAL, true);
+    settledFrame = null;
     await worker.clear();
     session = createFoldSession({ document: foldSessionDocumentSource(useWorkspaceStore), runtime: workerRuntime() });
     harness.session = session;
@@ -525,12 +672,28 @@ describe.skipIf(!available)('every Fold tool on the canvas, over the real engine
     const status = {
       tool,
       pending: session.store.getState().pending.status,
+      repeat: shown().preview.repeat ? { phase: shown().preview.repeat!.view.phase, states: shown().preview.repeat!.view.states } : null,
       build: (shown().preview as { build?: { status?: string; refusal?: unknown } }).build,
       picks: foldTools().store.getState().picks.length,
       reported: harness.reported,
       thrown: thrown.map(String),
     };
     expect(answered, JSON.stringify(status)).toBe(true);
+    if (recipe.next) {
+      const first = session.store.getState().pending;
+      if (recipe.next.settle) expect(settlePane(), 'the 3D pane shows a 3D picture to settle on').not.toBeNull();
+      if (recipe.next.act) act(() => recipe.next!.act!(shown()));
+      for (const each of recipe.next.clicks ?? []) await click(each);
+      const again = await until(() => session.store.getState().pending !== first && landed(shown()), 10_000);
+      expect(again, JSON.stringify({ ...status, pending: session.store.getState().pending.status, thrown: thrown.map(String), reported: harness.reported })).toBe(true);
+    }
+    // A 3D picture's frame settled, as its GPU frame settles it: its paper is read from then on, by the picks and by
+    // what is drawn on it. Repeat's, unread until then (null), is read at it.
+    const unread = shown().preview.repeat?.axisAt('folded', { x: 0, y: 0 }, 0.03) === null;
+    if (settlePane()) {
+      await tick(50);
+      if (unread) expect(shown().preview.repeat!.axisAt('folded', { x: 0, y: 0 }, 0.03), "Repeat reads the settled frame's paper").not.toBeNull();
+    }
     expectRenderChangesNothing('answered');
 
     // Swap, through the canvas's own key handler: X runs it, and the tool window's Swap button calls the same verb.

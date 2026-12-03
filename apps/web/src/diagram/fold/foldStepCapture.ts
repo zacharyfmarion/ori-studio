@@ -24,6 +24,8 @@ import { foldStateSpread } from '../../fold/document/foldStepSpread';
 import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
 import { flatSceneOf, isPlacedFoldScene } from '../../fold/engine/foldEngineWire';
 import { foldStepReady, type FoldStepReady, type FoldStepWaitRefusal } from '../../fold/io/foldSessionWaits';
+import { posesRepeatState } from '../../fold/repeat/repeatState';
+import { changedCreases, type CreaseSegment } from '../../fold/repeat/repeatVerification';
 import { foldPlacedSides } from '../../fold/sequence/foldSeenSides';
 import { foldNodeSentenceStep } from '../../fold/sequence/foldSentenceStep';
 import { foldStateFrame } from '../../fold/sequence/foldStateFrame';
@@ -51,7 +53,7 @@ import { foldStepMarkAction } from './foldStepMarkPlan';
 import { foldStepPicture, type FoldStepPictureInput } from './foldStepPicture';
 import type { FoldStateView } from './foldStep3dCamera';
 import { foldStep3dPicture, foldStepRenderFor } from './foldStep3dPicture';
-import { foldRepeatCallout } from './foldRepeatCallout';
+import { foldRepeatCallout, foldRepeatCalloutOnCreases } from './foldRepeatCallout';
 import { readFoldRunCapture } from './foldRunCapture';
 
 /** Which Fold step a picture is captured from, at which moment, in which pose. */
@@ -158,6 +160,20 @@ export function foldShownSpread(
 }
 
 /**
+ * The creases a step changed, as Repeat finds them (`changedCreases`): its
+ * two states read through the engine's poses, as Repeat reads a range that
+ * touches 3D — a 3D state has no flat scene. Null when either is not read.
+ */
+async function changedCreasesOf(session: FoldSession, ready: FoldStepReady): Promise<CreaseSegment[] | null> {
+  const [was, now] = await Promise.all([
+    session.withState(ready.parentState, (engine, id) => engine.poses(id)),
+    session.withState(ready.state, (engine, id) => engine.poses(id)),
+  ]);
+  if (was.status !== 'answered' || now.status !== 'answered') return null;
+  return changedCreases(posesRepeatState(was.value), posesRepeatState(now.value));
+}
+
+/**
  * Read what a Fold step's picture is made from — or a run's, drawn as one — or why it cannot be.
  *
  * The scenes are the session's shared answers (`FOLD_SCENE_QUERY`), as Fold's
@@ -167,7 +183,9 @@ export function foldShownSpread(
  * built once while it is drawn from (`borrowFolded3dModel` bounds how many
  * states keep their meshes and captures). Nothing that reads them may write to
  * them. The state before the step, and the fold's line and arrow, are read
- * only for a picture of that state ('before'), the one that draws them.
+ * only for a picture of that state ('before'), the one that draws them; so are
+ * the two states' poses that a Repeat from flat paper landing 3D points its
+ * callout from (`changedCreasesOf`).
  */
 export async function readFoldStepCapture(
   session: FoldSession,
@@ -235,8 +253,15 @@ export async function readFoldStepCapture(
   }
   const op = node.op ?? null;
   let repeat: FoldStepPictureInput['repeat'];
-  if (before && op?.kind === 'repeat' && parentFlat && flat) {
-    repeat = foldRepeatCallout(parentFlat, flat, parent.value.step, op.axis, t);
+  // A Repeat's callout on the flat paper it folds from; one from a 3D parent gets none (R17). One that lands 3D
+  // is pointed at the creases it changed, read through the engine's poses; unread, the step is pictured all the
+  // same, without its callout, as a mark the engine cannot give is left off: no step is left out of a pull.
+  if (before && op?.kind === 'repeat' && parentFlat) {
+    if (flat) repeat = foldRepeatCallout(parentFlat, flat, parent.value.step, op.axis, t);
+    else {
+      const changed = await changedCreasesOf(session, ready);
+      if (changed) repeat = foldRepeatCalloutOnCreases(parentFlat, changed, op, t);
+    }
   }
   return {
     status: 'ready',

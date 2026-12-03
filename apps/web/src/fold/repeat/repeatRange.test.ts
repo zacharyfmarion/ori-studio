@@ -3,7 +3,7 @@ import type { FoldRepeatOp } from '../document/foldSequenceDocument';
 import { FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
 import type { FoldPathEntry } from '../sequence/foldSequencePath';
 import type { RepeatSymmetry } from './repeatGeometry';
-import { repeatAxisIndex, repeatRange, repeatRangePlaced, sameRepeatLine } from './repeatRange';
+import { repeatAxisIndex, repeatRange, sameRepeatLine, type RepeatRange } from './repeatRange';
 
 /** A path entry, landed unless `pending`: the sheet for a null id. */
 function entry(id: string | null, pending = false): FoldPathEntry {
@@ -99,7 +99,7 @@ describe('repeatRange', () => {
   });
 });
 
-describe('a range through a 3D state (fold-3d-folds D6)', () => {
+describe('a range through a 3D state (fold-3d-repeat R1)', () => {
   /** A landed step whose state is 3D: a flap left standing. */
   const raised = (id: string): FoldPathEntry => {
     const flat = entry(id);
@@ -110,47 +110,46 @@ describe('a range through a 3D state (fold-3d-folds D6)', () => {
   const path = [entry(null), entry('s1'), raised('s2'), entry('s3'), entry('s4')];
   const ids = (list: readonly { id: string | null }[] | undefined) => list?.map((each) => each.id);
 
-  it('neither starts at a 3D step nor at one folded from it, and says why for each', () => {
+  it('starts at any landed step, a 3D one and one folded from it among them, its axes found on a 3D state', () => {
     const range = repeatRange(path, 4, null, null);
-    expect(ids(range?.starts)).toEqual(['s1', 's4']);
-    expect(range?.placedStarts.map(({ entry: each, why }) => [each.id, why])).toEqual([
-      ['s2', 'placed'],
-      ['s3', 'placed-parent'],
-    ]);
-    expect(range).toMatchObject({ first: { id: 's4' }, last: { id: 's4' }, count: 1, placedEnd: null });
-    // A start chosen among them is none chosen.
-    expect(repeatRange(path, 4, 's2', null)).toMatchObject({ first: { id: 's4' } });
-    expect(repeatRange(path, 4, 's3', null)).toMatchObject({ first: { id: 's4' } });
+    expect(ids(range?.starts)).toEqual(['s1', 's2', 's3', 's4']);
+    expect(range).toMatchObject({ first: { id: 's4' }, last: { id: 's4' }, count: 1 });
+    // The raise itself, from the flat state before it.
+    expect(repeatRange(path, 4, 's2', null)).toMatchObject({ first: { id: 's2' }, baseline: { id: 's1' }, last: { id: 's4' }, count: 3 });
+    // The step folded flat from it: the range starts on the 3D state.
+    expect(repeatRange(path, 4, 's3', null)).toMatchObject({ first: { id: 's3' }, baseline: { id: 's2' }, count: 2 });
   });
 
-  it('ends before the first 3D step after its start, which stops it, however far the step on screen is', () => {
+  it('ends at any step through the one on screen, past a 3D step or at one', () => {
     const range = repeatRange(path, 4, 's1', null);
-    expect(ids(range?.ends)).toEqual(['s1']);
-    expect(range).toMatchObject({ first: { id: 's1' }, last: { id: 's1' }, count: 1, placedEnd: { id: 's2' } });
-    // An end chosen past it is none chosen.
-    expect(repeatRange(path, 4, 's1', 's4')).toMatchObject({ last: { id: 's1' }, count: 1 });
+    expect(ids(range?.ends)).toEqual(['s1', 's2', 's3', 's4']);
+    expect(range).toMatchObject({ first: { id: 's1' }, last: { id: 's4' }, count: 4 });
+    expect(repeatRange(path, 4, 's1', 's2')).toMatchObject({ first: { id: 's1' }, last: { id: 's2' }, end: 2, count: 2 });
   });
 
-  it('starts, by default, at the last step it can start from when the step on screen folds from a 3D one', () => {
-    const range = repeatRange(path, 3, null, null);
-    expect(range).toMatchObject({ first: { id: 's1' }, last: { id: 's1' }, placedEnd: { id: 's2' } });
-    expect(repeatRangePlaced(path, 3)).toBe(false);
+  it('has a range with a 3D step on screen: the step alone, or the range a Repeat on screen repeated', () => {
+    expect(repeatRange(path, 2, null, null)).toMatchObject({ first: { id: 's2' }, last: { id: 's2' }, baseline: { id: 's1' }, count: 1 });
+    // A wall raised, then repeated across a diagonal: the Repeat on screen stands too, and offers the wall again.
+    const walls = [entry(null), entry('s1'), raised('s2'), { ...repeatOf('s3', 's2', 's2', 's2'), session: raised('s3').session }];
+    const again = repeatRange(walls, 3, null, null);
+    expect(again).toMatchObject({ first: { id: 's2' }, last: { id: 's2' }, baseline: { id: 's1' }, count: 1 });
+    expect(ids(again?.ends)).toEqual(['s2', 's3']);
   });
 
-  it('has no range with a 3D step on screen, or with every start 3D or folded from one, and says it is for that', () => {
-    expect(repeatRange(path, 2, null, null)).toBeNull();
-    expect(repeatRangePlaced(path, 2)).toBe(true);
-    const fromRaised = [entry(null), raised('s1'), entry('s2')];
-    expect(repeatRange(fromRaised, 2, null, null)).toBeNull();
-    expect(repeatRangePlaced(fromRaised, 2)).toBe(true);
-    // Flat paper, or a step still folding, is not why.
-    expect(repeatRangePlaced([entry(null), entry('s1')], 1)).toBe(false);
-    expect(repeatRangePlaced([entry(null), entry('s1'), entry('s2', true)], 2)).toBe(false);
-  });
-
-  it('leaves a flat path’s range as it was, with nothing marked', () => {
-    const flat = repeatRange([entry(null), entry('s1'), entry('s2')], 2, 's1', null);
-    expect(flat).toMatchObject({ first: { id: 's1' }, last: { id: 's2' }, count: 2, placedStarts: [], placedEnd: null });
+  it('reads no summary: a path with 3D steps has every range it would have if they lay flat', () => {
+    const flat = [entry(null), entry('s1'), entry('s2'), entry('s3'), entry('s4')];
+    const shape = (range: RepeatRange | null) =>
+      range && { ...range, starts: ids(range.starts), ends: ids(range.ends), first: range.first.id, last: range.last.id, baseline: range.baseline.id };
+    const chosen = [null, 's1', 's2', 's3', 's4', 'elsewhere'];
+    for (let cursor = 0; cursor < flat.length; cursor++) {
+      for (const first of chosen) {
+        for (const last of chosen) {
+          expect(shape(repeatRange(path, cursor, first, last)), `${cursor} ${first} ${last}`).toEqual(
+            shape(repeatRange(flat, cursor, first, last))
+          );
+        }
+      }
+    }
   });
 });
 

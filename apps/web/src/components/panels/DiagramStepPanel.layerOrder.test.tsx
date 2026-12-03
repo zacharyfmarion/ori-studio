@@ -126,7 +126,7 @@ function publishPose(
     spatial: null, connected: null, connectedPreparing: false, connectedSpread: null, setPresentation: async () => {}, onReveal: () => {},
     onCamera: () => {},
     registerLiveView: () => () => {},
-    rotateTo: () => {},
+    turn: null,
     showAs: async () => true,
     setSide: async () => true,
     setFlipCreases: async () => true,

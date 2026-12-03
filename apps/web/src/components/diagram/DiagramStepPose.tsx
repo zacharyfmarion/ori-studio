@@ -1,13 +1,15 @@
 import { SpatialSpreadAmountRow } from '../paper/SpatialSpreadAmountRow';
 import { SpreadPresentationRow } from './SpreadPresentationRow';
 import { SpreadEqualOpeningNotice } from './SpreadEqualOpeningNotice';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DiagramPoseAction } from '../../diagram/actions/diagramPoseActions';
 import type { DiagramLinkedPoseAction } from '../../diagram/actions/diagramLinkedPoseActions';
 import type { DiagramStepHeldFaceRow } from '../../diagram/actions/diagramStepHeldFaceActions';
 import type { DiagramStepLayerOrderRow } from '../../diagram/actions/diagramStepLayerOrderActions';
 import { useOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
+import { rotationStops } from '../../diagram/capture/rotationStops';
+import type { DiagramStepTurn } from '../../diagram/capture/stepTurn';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
 import { isLockedStep, spreadFailedOf, type DiagramStep } from '../../diagram/document/diagramDocument';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
@@ -18,7 +20,8 @@ import { LayerSpreadRows } from '../paper/LayerSpreadRows';
 import { DiagramAnchorRow } from './DiagramAnchorRow';
 import { DiagramWayRow } from './DiagramWayChooser';
 import type { ControlVerb } from '../../lib/controlVerb';
-import { FieldRow, NumberRow, SegmentedRow } from '../ui/fieldRows';
+import { FieldRow, SegmentedRow } from '../ui/fieldRows';
+import { DiagramStepRotationRow } from './DiagramStepRotationRow';
 import styles from './DiagramStepPose.module.css';
 
 /** A side to show, and the verb that turns the picture over to the other one. */
@@ -142,8 +145,8 @@ export function DiagramStepPose({
     const perspective=render.mode==='folded-flat'&&render.spread?.kind==='connected'&&render.presentation?.kind==='perspective';
     return section(
       <>
-        {!perspective && (render.mode === 'crease-pattern' || render.mode === 'folded-flat') && foldPose && (
-          <RotationRow turn={render.rotationDeg} disabled={foldPose.turnHeld} onCommit={foldPose.rotateTo} />
+        {!perspective && (render.mode === 'crease-pattern' || render.mode === 'folded-flat') && foldPose?.turn && (
+          <StepRotation step={step} turn={render.rotationDeg} control={foldPose.turn} preview={!main} />
         )}
         {render.mode === 'folded-flat' && !perspective &&
           sideRow({ side: render.side, turnOver: actions.find((action) => action.id === 'turn-over') })}
@@ -176,16 +179,14 @@ export function DiagramStepPose({
   const perspective=render.mode==='folded-flat'&&render.spread?.kind==='connected'&&render.presentation?.kind==='perspective';
   const linked = linkedPose.actions;
   const turn = render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : null;
-  const turnHeld = linked.find((action: DiagramLinkedPoseAction) => action.id === 'rotate-left')?.disabled ?? true;
-  const waiting = linked.some((action) => action.waiting);
   const turnOver = linked.find((action) => action.id === 'turn-over');
   const side = render.mode === 'folded-flat' || render.mode === 'folded-3d' ? render.side : null;
   if (turn === null && side === null) return null;
   return section(
     <>
-      {turn !== null && !perspective && (
-        // Held as the turn verbs are: on a diagram that cannot change, or while a capture runs.
-        <RotationRow turn={turn} disabled={turnHeld || waiting} onCommit={linkedPose.rotateTo} />
+      {turn !== null && !perspective && linkedPose.turn && (
+        // Held on a diagram that cannot change; a turn asked while a capture runs waits for it.
+        <StepRotation step={step} turn={turn} control={linkedPose.turn} preview={!main} />
       )}
       {side !== null && !perspective && sideRow({ side, turnOver })}
       {render.mode === 'folded-flat' && heldFace && !main && !perspective && (
@@ -243,33 +244,35 @@ export function DiagramStepPose({
 }
 
 /**
- * A crease pattern's or a flat fold's turn as a field (D5's angle field), a
- * linked pattern's and a Fold step's alike: any angle, to a tenth of a
- * degree (Zach, 2026-10-05) — a 22.5° design stands at 157.5°.
+ * A crease pattern's or a flat fold's turn as a slider that stops where the
+ * fold stands straight (`DiagramStepRotationRow`; Zach, 2026-11-30), a linked
+ * pattern's and a Fold step's alike, any angle still typed into its readout
+ * to a tenth of a degree (Zach, 2026-10-05) — a 22.5° design stands at
+ * 157.5°. The Pages view's inspector (`preview` false) has no picture to
+ * preview a drag in, its page packing again under every move: there the
+ * picture turns when the thumb is let go.
  */
-function RotationRow({
+function StepRotation({
+  step,
   turn,
-  disabled,
-  onCommit,
+  control,
+  preview,
 }: {
+  step: DiagramStep;
   turn: number;
-  disabled: boolean;
-  onCommit: (degrees: number) => void;
+  control: DiagramStepTurn;
+  preview: boolean;
 }) {
-  const { t } = useTranslation();
+  const stops = useMemo(() => rotationStops(step, control.measured), [step, control.measured]);
   return (
-    <NumberRow
-      // A new field for each turn the step lands on: a draft never outlives it.
-      key={turn}
-      label={t('panels:diagram.pose.rotation', 'Rotation')}
-      value={turn}
-      min={0}
-      max={359.9}
-      step={15}
-      suffix="°"
-      disabled={disabled}
-      normalize={(degrees) => ((Math.round(degrees * 10) / 10) % 360 + 360) % 360}
-      onCommit={onCommit}
+    <DiagramStepRotationRow
+      turn={turn}
+      stops={stops}
+      disabled={control.held}
+      onPreview={preview ? control.preview : undefined}
+      onCommit={control.commit}
+      onCancel={control.cancel}
+      onPrepare={control.prepare}
     />
   );
 }

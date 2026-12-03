@@ -10,11 +10,14 @@ import {
   commitDiagramImport,
 } from "../../store/workspaceStore/diagramBatchImport";
 import {
+  anchorTakesCard,
   createDiagram,
   createStep,
+  insertionIndex,
   randomDiagramId,
   uploadStepParts,
 } from "../document/diagramDocument";
+import { poseCarryAfter, poseCarryAt, type PoseCarryLookup } from "../capture/poseCarry";
 import { assetFrom, failureReason, STEP_PICTURE_EXTENSIONS, uploadOutcome } from "../upload/addStepPictures";
 import { importStepPicture } from "../upload/importStepPicture";
 import type { SanitizeNotice } from "../upload/svgSanitize";
@@ -38,6 +41,17 @@ export const STEP_IMPORT_EXTENSIONS = ["cp", "defox", ...STEP_PICTURE_EXTENSIONS
 export const supportsStepImport = (name: string) =>
   CP_FILE.test(name) || DEFOX_FILE.test(name) || PICTURE_FILE.test(name);
 class ImportBudgetError extends Error {}
+/**
+ * What the import's first step starts a flat fold from: the step it lands
+ * after, as `placeImportedSteps` places it — in an empty anchor's place, or
+ * after the anchor, or at the end. Null with no diagram yet.
+ */
+function importLanding({ diagram, anchor }: ImportTarget): PoseCarryLookup | null {
+  if (!diagram) return null;
+  const fills = anchor !== null && anchorTakesCard(diagram, { kind: "fill", stepId: anchor });
+  const at = fills ? diagram.steps.findIndex((entry) => entry.id === anchor) : insertionIndex(diagram, anchor);
+  return poseCarryAt(diagram, at);
+}
 const errorText = (e: unknown) =>
   e instanceof Error
     ? e.message
@@ -94,6 +108,13 @@ export async function runImportJob(
     groups: ImportGroup[] = [];
   const style = (target.diagram ?? createDiagram()).style;
   const cache = new Map<string, PreparedCp>();
+  // Each crease pattern's step starts where the step before it left the paper: the first, where the import lands.
+  const landing = importLanding(target);
+  const carryFrom = () => {
+    const last = groups.at(-1)?.steps.at(-1);
+    return last ? poseCarryAfter(last) : landing;
+  };
+  let carried = 0;
   /** What sanitizing changed in each staged picture, recorded once it is in the diagram. */
   const pictureNotices = new Map<string, SanitizeNotice[]>();
   let cacheBytes = 0,
@@ -271,8 +292,11 @@ export async function runImportJob(
                 signal,
                 foldSignal,
                 options.foldTimeoutMs,
+                undefined,
+                carryFrom(),
               );
           groups.push(result);
+          carried += result.carried;
           const cost =
             bytes.byteLength +
             result.geometry.segEndpoints.byteLength +
@@ -335,6 +359,7 @@ export async function runImportJob(
           : "batch",
       count: bucketCount(progress.added, COUNT_BUCKETS),
       failures: bucketCount(progress.failures.length, COUNT_BUCKETS),
+      carried: bucketCount(carried, COUNT_BUCKETS),
     });
     return progress;
   } finally {

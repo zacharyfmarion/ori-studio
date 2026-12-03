@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useKeptAtCommit } from '../../../hooks/useKeptAtCommit';
 import { useRenderLoopGuard } from '../../../hooks/useRenderLoopGuard';
 import { viewRotationFor, type CameraUniforms } from '@treemaker/origami-simulator';
 import { trackFoldViewOrbited } from '../../../analytics/trackFold';
@@ -210,12 +211,9 @@ function paneDevice(frame: FoldPaneFrame, point: Vec3): [number, number] {
 const pivotDevice = (frame: FoldPaneFrame, end: PivotEnd): readonly [number, number] =>
   'device' in end ? end.device : paneDevice(frame, end.display);
 
-/** The newest value that was not null, kept across renders where it is; `label` names it if it never settles. */
-function useLastPresent<T>(label: string, value: T | null): T | null {
-  const guard = useRenderLoopGuard(label);
-  const [kept, setKept] = useState<T | null>(value);
-  if (value !== null && value !== kept) setKept(guard(value));
-  return value ?? kept;
+/** The newest value that was not null, kept across renders where it is, as of the last commit. */
+function useLastPresent<T>(value: T | null): T | null {
+  return useKeptAtCommit<T>((last) => value ?? last);
 }
 
 /**
@@ -271,7 +269,7 @@ export function useFoldPlacedPane(options: {
 
   // 3D until the flat state's own picture is in: the last 3D picture stays up meanwhile.
   // Not for a step that can have no picture: none is coming, and the pane shows none.
-  const scene3d = useLastPresent('useFoldPlacedPane placed scene', view.placedScene ?? null);
+  const scene3d = useLastPresent(view.placedScene ?? null);
   const guardHeld = useRenderLoopGuard('useFoldPlacedPane held');
   const [held, setHeld] = useState(placed);
   if (placed && !held) setHeld(guardHeld(true));
@@ -284,7 +282,7 @@ export function useFoldPlacedPane(options: {
   const home = useMemo(() => foldHomeRotation({ flipped, rotation }), [flipped, rotation]);
   const built = useMemo(() => (on && scene3d ? foldPlacedMesh(scene3d.spatial) : null), [on, scene3d]);
   // The kernel frame is the sheet's, the same for every state of a sequence: a flat state keeps the last.
-  const kernel = useLastPresent<FoldKernelFrame>('useFoldPlacedPane kernel', built?.kernel ?? null);
+  const kernel = useLastPresent<FoldKernelFrame>(built?.kernel ?? null);
   const orient = useMemo(() => (kernel ? foldHomeOrient(home, kernel) : IDENTITY), [home, kernel]);
   const shownCursor = view.shown?.cursor ?? view.cursorId;
   const shownPreview = view.shown?.preview ?? null;
@@ -323,7 +321,7 @@ export function useFoldPlacedPane(options: {
     [scene3d, home, report]
   );
   // The last flat picture shown, for the crossfade into 3D.
-  const lastFlat = useLastPresent<PaperScene>('useFoldPlacedPane flat scene', on ? null : flatScene);
+  const lastFlat = useLastPresent<PaperScene>(on ? null : flatScene);
 
   // The layers spread as the step says (D17): the rest mesh until the spread mesh's solve is in.
   const spread = useFoldPlacedSpread(scene3d?.spatial ?? null, built, spreadAmount);
