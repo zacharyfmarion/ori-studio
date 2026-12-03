@@ -87,7 +87,7 @@ import { swivelOffered, swivelReachesNothing, type FoldSwivelReachView } from '.
 import type { FoldLineBy } from '../tools/foldToolCatalog';
 import { isFoldAltLatched } from './foldAltLatch';
 import { resolveAlongPick } from './foldAlongLine';
-import { repeatHit } from '../repeat/repeatDrawn';
+import { repeatAxisHit, repeatHit } from '../repeat/repeatDrawn';
 import { toPair, transformLine } from './foldCanvasGeometry';
 import {
   resolveFoldEdgePoint,
@@ -689,7 +689,11 @@ export function useFoldCanvasVerbs(
       if (tool.tool === 'collapse') return live.current.preview.creaseCollapse?.hitTest(pane, at, radii.line) ?? null;
       const { view: shown, picking: drawn } = live.current;
       const index = picked ?? (drawn === undefined ? shown.index : drawn);
-      if (!index) return null;
+      // While a 3D state is on screen, Repeat's axes need no index before a
+      // line is begun: none on the 3D picture, nor while the picture an axis
+      // previews is put on the pane (`repeatAxisHit`; nothing on a model flat
+      // throughout).
+      if (!index) return tool.tool === 'repeat' && tool.picks.length === 0 ? repeatAxisHit(live.current.preview.repeat ?? null, pane, at, radii) : null;
       // Repeat: its axes, drawn on both panes, and an axis of the folder's
       // own located with the line modes, while one may be taken.
       if (tool.tool === 'repeat') return repeatHit(index, pane, at, radii, tool, live.current.preview.repeat ?? null, freePointHeld());
@@ -780,6 +784,8 @@ export function useFoldCanvasVerbs(
         if (!placed) return hitIn(null, pane, at, radii);
         const tool = state();
         const hit = foldPlacedHitTest(placed, pane, at, tool.picks, radii.point, (index) => hitIn(index, pane, at, radii));
+        // Repeat's axes need no plane's landmarks: before a line is begun, one is under the pointer where no index is.
+        if (!hit && tool.tool === 'repeat' && tool.picks.length === 0) return repeatAxisHit(live.current.preview.repeat ?? null, pane, at, radii);
         // A crease taken as a fold that stands's own (Existing crease mode)
         // turns the flap it hinges alone, whichever side of it was clicked.
         const scene = live.current.view.placedScene;
@@ -798,7 +804,8 @@ export function useFoldCanvasVerbs(
         }
         if (tool.tool === 'repeat') {
           const repeat = live.current.preview.repeat;
-          if (!repeat?.view.drawing) return;
+          // The axis hovered, held while the pane cannot say what is under the pointer, is the hover's alone.
+          if (!repeat?.view.drawing || hit.held) return;
           // An axis drawn on the paper: taken.
           if (!hit.pick && hit.repeatAxis !== undefined) {
             repeat.verbs.setAxis(hit.repeatAxis);

@@ -117,10 +117,15 @@ export function faceAt(scene: FoldScene, p: SheetPoint): number {
   if (f < 0) throw new RepeatFailure('repeat_reference');
   return f;
 }
+/** The first face of a state holding sheet point `p`, or null where none does: `faceHolding` for a question, not a reference. */
+export function faceHoldingOrNull(state: RepeatState, p: SheetPoint): number | null {
+  const f = state.faces.findIndex((face) => insideConvex(face.ring, toPoint(p), REPEAT_TOL));
+  return f < 0 ? null : f;
+}
 /** The first face of a state holding sheet point `p`: `faceAt` over the rings a state holds. */
 export function faceHolding(state: RepeatState, p: SheetPoint): number {
-  const f = state.faces.findIndex((face) => insideConvex(face.ring, toPoint(p), REPEAT_TOL));
-  if (f < 0) throw new RepeatFailure('repeat_reference');
+  const f = faceHoldingOrNull(state, p);
+  if (f === null) throw new RepeatFailure('repeat_reference');
   return f;
 }
 
@@ -306,6 +311,13 @@ function mirroredFaceAt(
 export interface RepeatMaterial {
   witness: SheetPoint;
   pieces: readonly (readonly Point[])[];
+  /**
+   * Per piece, the face of the state the step was read on that it is part
+   * of, by index: where the paper was read from the step's analysis
+   * (`flapMaterial`). Whether a step is its own mirror reads which way each
+   * piece faces (`repeatPreparation.ts`, R10).
+   */
+  faces?: readonly number[];
 }
 
 /**
@@ -324,18 +336,22 @@ export function flapMaterial(before: RepeatState, analysis: FoldAnalysis, plane?
   const keep = analysis.side === 'positive' ? 1 : -1;
   return [...new Set([...analysis.picked, ...analysis.added])].map((f) => {
     const flap = analysis.flaps[f]!;
-    const pieces = flap.faces.flatMap((id) => {
+    const pieces: Point[][] = [];
+    const faces: number[] = [];
+    for (const id of flap.faces) {
       const face = position.get(id);
-      if (face === undefined) return [];
-      if (plane !== undefined && before.faces[face]!.plane !== plane) return [];
+      if (face === undefined) continue;
+      if (plane !== undefined && before.faces[face]!.plane !== plane) continue;
       const { ring, inPlane } = before.faces[face]!;
       // The fold line on this face's paper: the line, in the frame of the
       // face's plane, taken back through the face's place in that plane.
       const line = transformLine(invertIsometry(inPlane), analysis.line);
       const piece = clipConvex(ring, line, keep);
-      return polygonArea(piece) > SHARED_AREA ? [piece] : [];
-    });
-    return { witness: flap.witness, pieces };
+      if (!(polygonArea(piece) > SHARED_AREA)) continue;
+      pieces.push(piece);
+      faces.push(face);
+    }
+    return { witness: flap.witness, pieces, faces };
   });
 }
 

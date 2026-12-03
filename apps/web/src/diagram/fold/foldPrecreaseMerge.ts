@@ -48,6 +48,8 @@ export function isRepeatRun(run: readonly FoldStepNode[]): boolean {
  * The Repeats of precreases along `path` — its steps in order, turns
  * included — each with the run it repeats: the run just before it, whole,
  * and only precreases. A step is in one at most, the path's earliest first.
+ * The document cannot say which runs lie on a 3D model, which are not drawn
+ * whole: the session's states do (`foldStepMergeSession.ts`, `drawnWhole`).
  */
 export function precreaseRepeatRuns(path: readonly FoldStepNode[]): FoldMergedRun[] {
   const at = new Map(path.map((node, index) => [node.id, index]));

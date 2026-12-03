@@ -68,7 +68,8 @@ function planeAsks(map: FoldPlacedMap): PlaneAsk[] {
  * zoom; each plane's landmarks asked of the engine once per state, side of
  * the plane seen and Divide-line marks (`plane_landmarks`); and, once the
  * first pick has fixed a plane, that plane's index as the eye saw it then,
- * which the tools build the step from.
+ * which the tools build the step from. The state is the one the picture
+ * shows (`FoldStateView.shownState`), as a flat state's landmarks are.
  */
 export function useFoldPlacedPicking(input: {
   session: FoldSessionSurface;
@@ -80,7 +81,8 @@ export function useFoldPlacedPicking(input: {
 }): FoldPlacedPicks {
   const { session, view, settled, picks } = input;
   const { query, peek } = session;
-  const state = session.cursor.state;
+  // The state the picture shows: a sequence tool's landed preview (Repeat's axis is drawn on its own preview), or the step on screen.
+  const state = view.shownState ?? session.cursor.state;
   const marks = view.markPoints;
   const markSheets = useMemo(() => marks.map(({ at }) => at), [marks]);
   // The answers are the state's with these marks: a mark made or cleared asks again, as a flat state's landmarks do.

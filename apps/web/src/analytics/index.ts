@@ -78,6 +78,7 @@ export type {
   FoldVerdict,
   HeldFaceVia,
   FoldChoiceKind,
+  FoldRepeatPaper,
   FoldSpreadAction,
   FoldSpreadVia,
   FoldStepAddedOpKind,

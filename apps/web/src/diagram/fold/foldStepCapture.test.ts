@@ -28,9 +28,11 @@ import type {
   FoldModelLine,
   FoldOp,
   FoldPlainOp,
+  FoldRepeatOp,
   FoldReverseOp,
   FoldStepNode,
 } from '../../fold/document/foldSequenceDocument';
+import type { FoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import {
   foldedLineOf,
   type FoldCompoundReport,
@@ -318,17 +320,19 @@ function standingScene(): FoldPlacedScene {
   return { ...scene, spatial: { ...scene.spatial, render: HINGE, face_ids: [0, 1], edge_ids: [0, 1, 2, 3, 4] } };
 }
 
-/** A fold short of flat, which the bridge lands as a 3D state. */
-const standsOut = (op: FoldEngineOp) =>
-  (op.kind === 'valley' || op.kind === 'mountain') && op.angle !== undefined && op.angle > 0 && op.angle < 180;
+/** A fold short of flat, or a Repeat of one, which the bridge lands as a 3D state. */
+const standsOut = (op: FoldEngineOp): boolean =>
+  op.kind === 'repeat'
+    ? op.steps.some((entry) => standsOut(entry.op))
+    : (op.kind === 'valley' || op.kind === 'mountain') && op.angle !== undefined && op.angle > 0 && op.angle < 180;
 
 /**
  * A session showing `steps`, the step on screen the last, over a fake engine
  * that lands a fold short of flat as a 3D state, as the bridge does: its
  * scene a 3D state's, its summary saying so. Every other fold lands the
- * square folded on its diagonal.
+ * square folded on its diagonal. `calls` stand in for the fake's own.
  */
-async function standingSessionOf(steps: readonly FoldStepNode[]): Promise<FoldSession> {
+async function standingSessionOf(steps: readonly FoldStepNode[], calls: Partial<FoldEngineCalls> = {}): Promise<FoldSession> {
   const document = sequenceOf(steps);
   const runtime = inProcessFoldRuntime(() => {
     const fake = fakeFoldEngine();
@@ -356,6 +360,7 @@ async function standingSessionOf(steps: readonly FoldStepNode[]): Promise<FoldSe
             : squareScene(),
       summary: (state: number) => summaryOf(state, fake.summary(state)),
       stepAction: () => ({ status: 'ok' as const, action: null }),
+      ...calls,
     };
   });
   const source = memoryFoldDocument({
@@ -440,6 +445,30 @@ describe('a Fold step whose paper stands out of flat, captured for the Diagram',
     // Without a view, the render's own camera: an orbit the author made is kept.
     const kept = await captureFoldStep(session, { sequence: 'fold-a', step: 'fstep-1', moment: 'after', render: posed }, { t });
     expect(kept).toMatchObject({ status: 'captured', source: { render: posed } });
+  });
+
+  it('pictures a Repeat from flat paper that lands 3D without its callout when the creases it changed cannot be read', async () => {
+    // The square folded on its diagonal, then a Repeat that raises paper to 90°, landing 3D. The engine loses
+    // the states its poses are asked of, where the creases the Repeat changed are read (`changedCreases`).
+    const REPEAT: FoldRepeatOp = {
+      kind: 'repeat',
+      source: { first: 'fstep-1', last: 'fstep-1', revision: 'fstep-1' },
+      parentState: 'fstep-1',
+      axis: DIAGONAL,
+      steps: [{ op: RAISE, expect: 'raised', sourceStep: 'fstep-1' }],
+    };
+    const lost = () => {
+      throw { code: 'fold_state_lost', message: 'The state was let go.' };
+    };
+    const session = await standingSessionOf([step('fstep-1', null), step('fstep-2', 'fstep-1', REPEAT)], { poses: lost });
+    expect(selectFoldNode(session.store.getState(), 'fstep-2')).toMatchObject({ status: 'ok', summary: { spatial: true } });
+    const before = await read(session, { step: 'fstep-2', moment: 'before' });
+    if (before.status !== 'ready') throw new Error(`not ready: ${JSON.stringify(before)}`);
+    expect(before.input.picture.shown.spatial).toBeUndefined();
+    expect(before.input.picture.repeat).toBeUndefined();
+    // Pictured all the same, on the flat paper it folds from, as a mark the engine cannot give is left off.
+    const captured = await capture(session, { step: 'fstep-2', moment: 'before' });
+    expect(captured).toMatchObject({ status: 'captured', source: { render: FOLD_PULL_RENDER }, marks: [] });
   });
 
   it('leaves out a run of steps drawn as one when a state of the run stands out of flat', async () => {

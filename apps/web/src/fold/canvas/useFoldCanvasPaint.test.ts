@@ -3,7 +3,7 @@ import { act, createElement, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import { FOLD_SHEET_KEY } from '../document/foldStepTree';
-import type { FoldScene, FoldStateSummary } from '../engine/foldEngineWire';
+import type { FoldPlacedScene, FoldScene, FoldStateSummary } from '../engine/foldEngineWire';
 import { bookScene, flatSquareScene } from './foldCanvas.fixtures';
 import { foldPickIndex } from './foldPicking';
 import { FOLD_PANE_DISPLAY_DEFAULT, foldedDisplayOffset } from './foldPaneScenes';
@@ -123,5 +123,15 @@ describe('Rotate’s preview on the panes', () => {
       const lines = creasesOf(imported, { ...idle, landed });
       expect(lines.instruction.map((line) => line.letter)).toEqual(['valley']);
     });
+  });
+
+  it('draws the creases a Repeat that lands 3D adds as the crease pattern’s instruction, as a flat landing’s are', () => {
+    // A step whose own creases came before it: nothing to instruct until the preview lands.
+    const settled = { ...view, since: 1, imported: false } as FoldStateView;
+    expect(paintOf(idle, settled).creasePattern.lines!.instruction).toEqual([]);
+    const placed = { ...book, spatial: { render: { edge_fold_degrees: [] }, edge_ids: [] } } as unknown as FoldPlacedScene;
+    const landedPlaced = { scene: placed, summary: view.summary!, added: new Set([6]) };
+    const lines = paintOf({ ...idle, landedPlaced }, settled).creasePattern.lines!;
+    expect(lines.instruction.map((line) => line.letter)).toEqual(['valley']);
   });
 });

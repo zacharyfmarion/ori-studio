@@ -3,8 +3,10 @@ import { bookScene, flatSquareScene } from '../canvas/foldCanvas.fixtures';
 import type { FoldOverlayInks } from '../canvas/foldPaneOverlays';
 import { foldPickIndex } from '../canvas/foldPicking';
 import { landedPreviewOf } from '../canvas/useFoldToolPreview';
+import type { FoldPaperSide } from '../document/foldSequenceDocument';
 import type { FoldIsometry, FoldStateSummary } from '../engine/foldEngineWire';
-import { repeatAxisAt, repeatAxisLines, repeatOverlay, repeatPreviewCreases } from './repeatCanvas';
+import type { FoldPlacedSides } from '../sequence/foldSeenSides';
+import { repeatAxisAt, repeatOverlay, repeatPreviewCreases } from './repeatCanvas';
 
 const summary = (step: number) => ({ step }) as unknown as FoldStateSummary;
 /** x ↦ 1 − x: the paper there shown back up. */
@@ -45,6 +47,15 @@ describe("Repeat's preview on the canvas", () => {
     expect(repeatPreviewCreases(bookScene(), new Set(), flatSquareScene()).folded).toEqual([]);
   });
 
+  it('letters them, landing flat from a 3D step, by the side that step’s picture sees of the paper there', () => {
+    const added = new Set([6]);
+    const sides = (seen: FoldPaperSide | null): FoldPlacedSides => ({ faces: [{ sheet: SHEET, seen }] });
+    expect(repeatPreviewCreases(bookScene(), added, null, sides('front')).folded[0]?.letter).toBe('valley');
+    expect(repeatPreviewCreases(bookScene(), added, null, sides('back')).folded[0]?.letter).toBe('mountain');
+    // Seen edge on there: as the result shows it.
+    expect(repeatPreviewCreases(bookScene(), added, null, sides(null)).folded[0]?.letter).toBe('valley');
+  });
+
   it('draws a refused line across the sheet it was drawn on, and none on a pane it was not', () => {
     const line = { n: [1, 0] as const, d: 0.25 };
     const drawn = repeatOverlay(null, SHEET, [], -1, -1, [], { sheet: line, pane: 'crease-pattern', drawn: line }, INKS);
@@ -73,8 +84,25 @@ describe("Repeat's preview on the canvas", () => {
     const refused = repeatOverlay(index, SHEET, [VERTICAL, HORIZONTAL], -1, -1, [0], null, INKS);
     const strokes = [overlay, refused].flatMap((each) => [...each.creasePattern.strokes, ...each.folded.strokes]);
     expect(strokes.every((each) => ink(each)?.join() === '1,0.8,0.4')).toBe(true);
-    const lines = repeatAxisLines(bookScene(), SHEET, VERTICAL);
-    expect(lines.folded.every(([a, b]) => Math.abs(a.x - 0.5) < 1e-12 && Math.abs(b.x - 0.5) < 1e-12)).toBe(true);
+    // The book's fold lies along the vertical axis: both halves draw it there.
+    const along = repeatOverlay(index, SHEET, [VERTICAL], 0, -1, [], null, INKS).folded.strokes;
+    expect(along).toHaveLength(2);
+    expect(along.every(({ a, b }) => Math.abs(a.x - 0.5) < 1e-12 && Math.abs(b.x - 0.5) < 1e-12)).toBe(true);
+  });
+
+  it('draws no axis with nothing indexed on a model flat throughout, as it always has', () => {
+    const overlay = repeatOverlay(null, SHEET, [VERTICAL, HORIZONTAL], 0, -1, [], null, INKS);
+    expect(overlay.creasePattern.strokes).toEqual([]);
+    expect(overlay.folded.strokes).toEqual([]);
+  });
+
+  it('draws the axes across the crease pattern with nothing indexed while a 3D state is on screen, and none on the folded pane', () => {
+    // A 3D step on screen, its flat preview's index on its way: no 3D picture, nor a map.
+    const overlay = repeatOverlay(null, SHEET, [VERTICAL, HORIZONTAL], 0, -1, [], null, INKS, { map: null });
+    expect(overlay.creasePattern.strokes).toHaveLength(2);
+    expect(overlay.folded.strokes).toEqual([]);
+    // Its index in: the flat picture's faces draw them.
+    expect(repeatOverlay(foldPickIndex(bookScene(), null, []), SHEET, [VERTICAL], 0, -1, [], null, INKS, { map: null }).folded.strokes).toHaveLength(2);
   });
 
   it('finds the axis under the pointer: the nearest across the sheet, and on the folded pane the one on the top layer', () => {
@@ -86,5 +114,14 @@ describe("Repeat's preview on the canvas", () => {
     expect(repeatAxisAt(index, SHEET, axes, 'folded', { x: 0.45, y: 0.1 }, 0.06)).toBe(0);
     expect(repeatAxisAt(index, SHEET, axes, 'folded', { x: 0.25, y: 0.51 }, 0.05)).toBe(1);
     expect(repeatAxisAt(index, SHEET, axes, 'folded', { x: 0.2, y: 0.2 }, 0.05)).toBe(-1);
+  });
+
+  it('reads the crease pattern with no index, and finds nothing on the folded pane without one', () => {
+    const axes = [VERTICAL, HORIZONTAL];
+    expect(repeatAxisAt(null, SHEET, axes, 'crease-pattern', { x: 0.52, y: 0.9 }, 0.05)).toBe(0);
+    expect(repeatAxisAt(null, SHEET, axes, 'crease-pattern', { x: 0.2, y: 0.2 }, 0.05)).toBe(-1);
+    // Wherever the pointer is: no axis is drawn there to be under it.
+    expect(repeatAxisAt(null, SHEET, axes, 'folded', { x: 0.25, y: 0.51 }, 0.05)).toBe(-1);
+    expect(repeatAxisAt(null, SHEET, axes, 'folded', { x: 0.2, y: 0.2 }, 0.05)).toBe(-1);
   });
 });

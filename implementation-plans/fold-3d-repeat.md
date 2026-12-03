@@ -35,7 +35,11 @@ figures".
 **What a flat-only user sees: nothing new.** He gets the same axes, the same
 answers and the same files. That is proven by preparing every range and axis
 of the fixtures and the external corpus before and after, row for row
-(Validation). There are no new rows, keys or words for flat use.
+(Validation). There are no new rows or keys for flat use. Three refusals met
+on 3D paper above all get Repeat's own sentence (§5), said by their codes
+wherever they arise, flat paper included: no flat Repeat of the fixtures or
+the external corpus meets them today, while 34 would meet
+`crease_not_hinge` read through the poses (One reader, Later).
 
 **Still refused, as by hand (D6):** a compound fold, Unfold or Refold, or a
 chosen-layers precrease whose mirror would fold a 3D model. Each is refused
@@ -310,18 +314,54 @@ Distances use a nested `Math.hypot`.
 | `turn`, `rotate` | view-relative cf | read through the whole model's frame, never one face's: the range's mirror carried by the re-bases where paper confirms it, else the one frame every face reads. Only when that keeps the view axis; otherwise `repeat_view_axis`, in today's words (`repeatWords.ts:213-217`) (R13) |
 | compound op, Unfold/Refold, chosen-layers precrease onto a 3D parent | — | refused before folding: the engine's `placed_parent`, with Repeat's new reason (R12) |
 
-**A step that is its own mirror (R10).** Example: the box's wall across the
-diagonal through it.
+**A step that is its own mirror (R10).** Examples: the box's wall across the
+diagonal through it (T3), and T1's raise across y = ½, an axis that crosses
+its line at a right angle (T3b).
 
-- **What happens today.** The mirrored op equals its source op, and the
-  engine refuses it as `invalid_turn`, a zero turn (R: run on his box). Today
-  `repeat_nothing` is only caught after folding
-  (`repeatPreparation.ts:289-290`).
-- **The new rule.** A mirrored fold along a crease that equals its source op
-  and is answered `invalid_turn` changes nothing.
+- **What happened before.** The mirrored op equals its source op. Along a
+  crease the engine refuses it as `invalid_turn`, a zero turn (R: run on his
+  box), and Wave 2 left out a fold along a crease answered so. Along a free
+  line the angle is a turn, so the engine folds it again: T1's raise across
+  y = ½ was offered, and its preview folded the wing on to 180°.
+- **The rule (fixes after Wave 2, corrected after their review).** A step
+  whose mirrored op is the op itself is left out, read from the geometry
+  before folding, whatever the engine would answer for folding it again
+  (`repeatPreparation.ts`, `ownMirror`). Both ops are read in the state the
+  source step was folded from, never in the state the Repeat folds: a later
+  step can turn the paper at the mirrored `on` over, and the two `on` faces
+  then read alike there while the step and its mirror turn the paper
+  opposite ways (T3c).
+  - the same line: the source's line on the sheet is its own mirror — a free
+    line's two points, the crease it names, or the line an axiom gave on the
+    face it is read on;
+  - the same moving paper, turned the same way: each piece the source's
+    analysis moves has its mirror covered, to the area, by pieces of its
+    plane whose fronts look the way its own does, to Repeat's tolerance on
+    the sheet, as the line is read (a sliver along a piece's rim no wider
+    than 1e-6 is no paper missing). Across a mirror that turns the paper
+    over — a book's two layers across its spine, behind — a piece's mirror
+    faces the other way, so a step that moves both layers is never its own
+    mirror (T3c);
+  - the same letter, read as the way it turns the paper: on the faces both
+    ops name (`on`), in one plane, or as the viewer saw it where the source
+    names none, so a mirror that gained a face (R7) is compared, not
+    refused; and the same angle, `up`, landing and choices, to within
+    Repeat's tolerance.
+  - **Only while the paper holds it** (`stillHeld`): along each crease the
+    step changed, the state the mirror would fold holds the angles the
+    range's last state holds. A Repeat is added after the step on screen,
+    which can be later than the range: a raise laid flat again in between
+    is folded again (T3d). Left out, the model landed flat where the
+    mirrored steps folded by hand stand the wing up.
   - It is left out of the entries, and `returnTo` indices count the entries
-    kept.
-  - A range with nothing else in it is `repeat_nothing`.
+    kept. A range with nothing else in it is `repeat_nothing`.
+- **Known gap (Later).** A step undone by a later step of its own range is
+  still read as held, and left out, so the mirrored steps after it meet
+  paper the source's did not. The harness meets it once, on a flat range of
+  the external corpus read through the poses (the shadow), as a refusal.
+- **On ranges touching 3D.** All-flat ranges keep the zero-turn rule, so
+  flat rows stay identical; the harness's shadow count shows where the
+  geometric rule would answer a flat range otherwise (One reader, Later).
 - **Precreases stay as they are.** A precrease along the axis already lands
   as a no-op entry today, and that is unchanged.
 
@@ -413,6 +453,36 @@ as today.
   stands up out of flat."
 - Without it, Repeat shows the tool's headline "Needs flat paper.", with
   advice that does not fit.
+- **Added after Wave 2** (My call), three keys: Repeat's own sentence for
+  three refusals, met on 3D paper above all, whose tool headline speaks of a
+  pick or of what the tool marks on screen, which Repeat's window neither
+  asks for nor marks (`mirrorReason`). Each is said by its code wherever it
+  arises, flat paper included. Of the fixtures' and the external corpus's
+  114,979 flat Repeats none meets them; read through the poses (the
+  shadow), 34 meet `crease_not_hinge`:
+  - `not_in_plane` ("Pick again"): "A point the mirrored fold is located
+    from is not on the paper being folded." The diagonals across T1's raised
+    wing, and precreases across standing walls, meet it;
+  - `fold_paper_held` ("This part is still joined", along "the marked
+    crease"): "Paper the mirrored fold would move is still joined to paper
+    that stays, along a crease off the mirrored line.";
+  - `crease_not_hinge` ("Not this flap’s crease"): "The crease the mirrored
+    fold turns about does not join the paper it would move to paper that
+    stays."
+- **Checked and kept** (the other codes a mirror can meet on 3D):
+  - Repeat's sentences already: `nothing_stays`, `free_line_too_short`,
+    `segment_not_on_a_face`, `point_off_paper`, `segment_too_short` and
+    `crease_not_found`, `no_root`, `no_side`, `mover_stays`, the picks'
+    (`witness_not_in_face`, `seed_not_on_moving_side`, `no_moving_side`,
+    `empty_seed`), `closure_adds_flaps`, `budget_exceeded`; `placed_parent`
+    by its code;
+  - the tool's headline, a reason as it stands: `invalid_turn` ("Nothing to
+    fold", the mirrored wall already standing), `folds_past_flat`,
+    `fold_sweeps_through_paper`, `standing_paper_pierces` and
+    `edge_on_contact` ("Paper is in the way"), the tuck's two ("A tuck folds
+    flat"), paper through paper, creases that cannot meet, too close to
+    flat, `needs_up` after R8's retry, `up_not_in_face`, the engine's
+    defects, and a partial precrease's extent refusals.
 
 ### 6. The 3D pane (R14)
 
@@ -500,7 +570,7 @@ Status is the owner's words, "my call" (pending his answer), or "open" (asked).
 | R7 | A flat op mirrored onto a 3D parent | My call | It gains `on` and the letter on that face's front |
 | R8 | `up` when the source has none | My call | Keep the source's. On `needs_up`, retry once with the side the parent's default view sees (D5's rule, with the card's camera) |
 | R9 | A fold along a crease on the axis | My call | The end angle moves on by the source's turn |
-| R10 | A step that is its own mirror (zero turn) | My call | Left out. A range with nothing else in it is `repeat_nothing`, in today's words |
+| R10 | A step that is its own mirror (the same line, moving paper, letter and angle) | My call | Left out, read from the geometry before folding, whatever the engine would answer: the step and its mirror both read in the state the step was folded from, its paper piece by piece, and only while the paper the Repeat folds still holds what the step did; all-flat ranges keep the zero-turn rule. Why: T1's raise along a free line is its own mirror across y = ½, and folded again it turns the wing on to 180°, where a fold along a crease is refused as a zero turn. A range with nothing else in it is `repeat_nothing`, in today's words |
 | R11 | Re-bases (D5) | My call | Undone per step from the engine's reports. A Repeat's answer reports them composed, for the camera |
 | R12 | Ops still refused onto a 3D parent | My call | Compound folds, Unfold/Refold and chosen-layers precreases are refused before folding, in Repeat's words. They come later, with those tools on 3D |
 | R13 | Turn over and Rotate in a range touching 3D | My call | Only when the mirror keeps the view axis; otherwise `repeat_view_axis` |
@@ -529,6 +599,9 @@ Notation:
 | T1 | Raise the other wing (R) | `raise(¾, (0.9,½), 90)`; x = ½ | Ready, one entry: line x = ¼, `moving (0.1,½)`, `on` mirrored, letter kept, `matched [0]`. Its fs1 equals the same op folded by hand, and the end is symmetric, `same`. The wing at 80°, as a mountain, or at 180° → `repeat_material` |
 | T2 | Box walls: one wall, three Repeats (R) | Blintz (one valley, three Repeats), then `wall((¾,¾),(0.9,0.9))`. Repeat the wall across x + y = 1, then with the default range across x = ½ and across y = ½ | Each is ready. Four walls standing, symmetric across both center lines and both diagonals |
 | T3 | Its own mirror | T2's first wall; y = x | Offered disabled as `repeat_nothing`, before folding; no `invalid_turn` |
+| T3b | Its own mirror along a free line | T1's raise; y = ½. Then T1's raise and a corner after it, line (0,0.2)–(0.2,0), `on = moving = (0.05,0.05)`; y = ½ | The raise alone: offered disabled as `repeat_nothing`, before folding. With the corner: ready with one entry, the corner's mirror (`on` at (0.05,0.95)), the raise left out, `matched [0, 0]`; it lands, and the end is symmetric, `same` |
+| T3c | Never its own mirror behind | Book along x = ½ (offered `behind`); the strip above y = ¾, both layers, raised to 90° (`R`: line (0.1,¾)–(0.4,¾), seed all, `on = moving = (0.05,0.95)`); the top layer's corner turned over (`G`: mountain, line (0.85,1)–(1,0.85), flaps at (0.95,0.95), 180°, `on = moving` there); x = ½ | `[R, G]`: `repeat_material` at its first operation, as Wave 2 answered, though `G` turns the paper at `R`'s mirrored `on` over so the two `on` faces read alike where the Repeat folds. `[G, R]`: `repeat_material` at its second: in `R`'s own `before` the `on` faces read alike, but the strip's two layers face opposite ways |
+| T3d | Its own mirror, no longer held | T1's raise, then T3b's corner, then the crease at (¾,½) to 0, laying the wing flat; the raise and the corner across y = ½, the Repeat added after the third step | Ready with two entries, the raise folded again and the corner's mirror; it lands what the two mirrored steps folded by hand land, the wing standing |
 | T4 | A fold on a standing wall, onto the opposite wall (3D start, R) | T2's two walls on x + y = 1; the first wall's tip folded flat on it, line (0.85,1)–(1,0.85), `on = moving = (0.97,0.97)`; x + y = 1 | Ready; the opposite tip folds on its wall; symmetric. The tip folded the other way → `repeat_order` |
 | T5 | Through 3D and back flat (R) | `raise(¾,(0.9,½),90)`, then the crease at (¾,½) to 180; x = ½ | Ready, two entries; the end fs1 equals two direct valleys at x = ¾ and x = ¼ |
 | T6 | Back flat through a re-base (R) | `raise(¾,(0.9,½),90)`, then the rest folded up flat against it (crease (¾,½), 180, `on = moving = (0.3,½)`, `up: front`); x = ½ | Ready; `up` kept. Step 2 passes only with re-bases undone plus the held gauge. With `front`, the end fs1 equals the cupboard folded directly; `back` passes in the other frame. The Repeat's answer carries the composed re-base |
@@ -547,7 +620,7 @@ Notation:
 | X5 | Unfold onto a 3D parent | An Unfold in the range, repeated onto a 3D parent | `placed_parent`, before folding |
 | X6 | A Repeat inside the range | — | `repeat_unsupported`, unchanged |
 | G1 | Diagram: a 3D-parent Repeat (T2's second Repeat) | Pulled | `folded-3d`, its words, no marks |
-| G2 | Diagram: a flat-parent Repeat landing 3D (T1) | Pulled | Its callout on the flat "before" picture |
+| G2 | Diagram: a flat-parent Repeat landing 3D. Not T1, whose Repeat folds from the raised wing, a 3D parent, as G1's does: precreases at x = ¾ and x = ¼, `wall((¾,½),(0.9,½))`, that wing laid flat; the wall Repeated across x = ½ | Pulled | Its callout on the flat "before" picture |
 | G3 | Diagram: precreases on a 3D model plus their Repeat | Sent | Separate steps, none left out |
 | P1–P3 | Pane, over a stub map | — | P1: an axis across two faces, one hidden, draws one stroke. P2: hover distance in pane units under perspective. P3: a drawn line that is no axis is shown refused, face by face |
 
@@ -801,17 +874,75 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
   - T1: the list offers both center lines, and both diagonals disabled with "Stops at operation 1: Pick again." (`not_in_plane` in the fold tools' headline: `mirrorReason` has no words for it). x = ½, highlighted on hover, picked and committed, adds one Repeat whose entry is the valley to 90° along x = ¼, `moving` and `on` at (0.1, ½), and it lands. y = ½, across which the raise is its own mirror, is offered, and picked its preview is ready to commit and folds the wing on to 180°: R10 leaves out only a fold along a crease.
   - T2: Repeats across x + y = 1, x = ½ and y = ½, each committed and landing, their entries the walls at (¼, ¼), (¼, ¾) and (¾, ¼). At each, the diagonal through the first wall is offered disabled with "Every operation in the range is its own mirror across this axis, so repeating it changes nothing. Choose another axis or range.", and each axis whose wall already stands with "Stops at operation 1: Nothing to fold.". With the four walls standing, every axis is refused and the list holds only the one taken.
 
+### Fixes after Wave 2
+- [x] Repeat's own words for `not_in_plane`, `fold_paper_held` and `crease_not_hinge` (§5, My call), in 8 locales; every other code a mirror can meet on 3D checked and kept (§5)
+- [x] Own mirrors read from the geometry, before folding, on ranges read through the poses (R10, My call, §3); all-flat ranges keep the zero-turn rule. T3b added; T3 unchanged
+- [x] Checks: the Repeat suites and the suites around them (30 files, `src/fold/repeat` among them): 301 passed, 2 skipped; typecheck; eslint on the changed files; `i18n:check`
+- [x] Harness, Wave 2's integration `f5e4de54f` against this branch, each side with its own TypeScript and Fold wasm
+  - The fixtures and the external corpus: 121,689 rows on each side; every flat Repeat (114,979), relation (3,202) and replay (3,486) row identical. Of the 22 Repeats touching 3D, 6 changed, all in `fold-examples/raise-flap-3d.osf` across y = ½, where the raise along x = ½ is its own mirror. The raise alone: ready, its entry the raise itself, folding the half on to 180° → `repeat_nothing`. The raise and either fold along its crease to 180°, both their own mirrors: `nothing_stays` → `repeat_nothing`. The raise and the corner after it: `fold_sweeps_through_paper` → ready with one entry, the corner's mirror (T3b's shape). Each fold along the crease alone, from the raised half: `invalid_turn` → `repeat_nothing`; Wave 2 compared the mirror as text, and the mirror writes a seed of all paper as the flaps it moves. The 4 ready ones land their last `expect` folded as one step.
+  - The owner's five 3D files, read in place: 970 rows on each side; every flat Repeat (818), relation (32), replay (42) and error (1) row identical. Of the 77 Repeats touching 3D, 3 changed, all in the box file across y = x: its last two steps, walls folded along creases across the diagonal, each alone and both together. They were a zero turn (`invalid_turn`) twice, which Wave 2's text comparison missed because the mirror's `on` is another point, and `not_in_plane` once, at the moving point, on the wall already standing; now `repeat_nothing`, as T3 says. The 1 ready lands.
+  - The shadow (flat ranges prepared again through the poses) now reads own mirrors by the geometry: 99,603 the same, 5,487 the same answer with another recipe, 9,889 another answer, where Wave 2 had 102,222, 5,516 and 7,241; the owner's files' shadow is unchanged. Of the 3,180 that moved, 214 refused today are ready through the poses: their own mirror left out and the rest repeated, as a pinch at one edge and then a fold across the axis repeats as the pinch alone. One ready today is refused through the poses: a range whose last step unfolds the fold its first step made, that fold its own mirror. Left out, the precrease after it is refused (`free_line_too_short`). This round's rule read the step alone, never the paper its mirror would fold: a step laid flat again after the range, before the step the Repeat is added after, was left out too, and the Repeat landed another model than the mirrored steps folded by hand. The review found it (T3d), with a step read in the state its mirror lands on (T3c); both are fixed below. A step undone by a later step of its own range is still left out (Later).
+- [x] Browser: T1's axis list, on this branch's dev server in headless Chromium, the model built in a script from the Cases. x = ½ offered; y = ½ disabled with "Every operation in the range is its own mirror across this axis, so repeating it changes nothing. Choose another axis or range."; both diagonals disabled with "Stops at operation 1: A point the mirrored fold is located from is not on the paper being folded."
+
+### Fixes after their review
+- [x] Own mirrors read where the step was folded, and left out only while the paper holds them (R10, §3). The review found two ready Repeats that folded the wrong thing where Wave 2 refused (T3c) or folded right (T3d); the round had said a wrong reading could only refuse, which was wrong.
+  - The letters of the step and of its mirror read in the source step's `before`, the mirror's `on` included wherever it lies; the moving paper piece by piece, each piece's mirror covered by pieces of its plane facing its way. T3c, behind: `[R, G]` refused at its first operation (`repeat_material`), as Wave 2 refused it, where the round left the strip out; `[G, R]` at its second.
+  - Left out only where the paper the Repeat folds holds, along each crease the step changed, the angles the range's end holds (`stillHeld`). T3d: the raise, laid flat again before the step on screen, is folded again, and the Repeat lands what the mirrored steps folded by hand land, the wing standing, where the round held the corner alone and landed flat. A step undone inside its own range is still left out (Later).
+- [x] One tolerance for the line and the paper: Repeat's, along a piece's rim. T3b's line tilted by 1e-7 is `repeat_nothing`, where the round answered `repeat_extra_material`
+- [x] A mirror that gained a face (R7) compared, not refused: a flat fold along x = ¾, then the strip below y = 0.2 raised to 90°, across y = ½, is ready, the fold left out and the raise repeated
+- [x] `faceHoldingOrNull` beside `faceHolding`, at the two sites that read a face that may not be there
+- [x] The three sentences of §5 said wherever their codes arise, flat paper included (§5, the summary, `repeatWords.ts`)
+- [x] Tests in `repeat3d.wasm.test.ts`: T3 folds nothing (a counter on the engine); T3b tilted; T3c in both orders and the strip alone; T3d against the mirrored steps folded by hand; the gained face; an axiom line its own mirror across y = ½ (no fold) and not across x = ½ (ready, lands, the end symmetric). Against the round's own sources 4 fail, as the review found: T3b tilted, T3c, T3d and the gained face
+- [x] Checks: the Repeat suites and the suites around them (31 files: `src/fold/repeat`, the Diagram's fold merges, marks and Repeat callout, the pleat, the fold regressions, fold search and the sequence worker): 298 passed, 6 skipped (the opt-in timing tests); typecheck; eslint on the changed files; `i18n:check`; `git diff --check`
+- [x] Harness, Wave 2's integration `f5e4de54f` against this branch, each side with its own TypeScript and Fold wasm
+  - The fixtures and the external corpus: 121,689 rows on each side; every flat Repeat (114,979), relation (3,202) and replay (3,486) row identical. The 22 Repeats touching 3D answer as in the round: 4 ready, each landing its last `expect` folded as one step, 5 `repeat_nothing`, 4 `not_in_plane`, 4 `free_line_too_short`, 2 `nothing_stays`, 2 `folds_past_flat`, 1 `fold_sweeps_through_paper`. The harness prepares each range onto its own last state, so it never meets T3d's case: the test and the browser do. The shadow: 99,658 the same, 5,491 the same answer with another recipe, 9,830 another answer, where the round had 99,603, 5,487 and 9,889. The 76 that moved were all refused through the poses one operation after today's flat answer, a step left out as its own mirror there that the flat path folds and refuses; the stricter reading folds it too, and 59 now answer as today's (55 the same, 4 the same answer with another recipe), 17 with another refusal at the same operation. Still 228 refused today and ready through the poses, and 1 ready today and refused through the poses: the known gap. No flat Repeat meets the three worded codes; 34 shadows meet `crease_not_hinge`.
+  - The owner's five 3D files, read in place: 970 rows on each side; every flat Repeat (818), relation (32), replay (42) and error (1) row identical. Of the 77 Repeats touching 3D, 75 answer as in the round and 2 otherwise, both in the box file across x + y = 1, from its corner fold (flat, along a crease, no `on`; its own mirror there) through the steps after it: `fold_paper_held` and `not_in_plane` at the first operation, now `repeat_unsupported` at the second. The corner's mirror gained a face, is now compared and left out, and the range stops at the Repeat inside it (R18). The 1 ready lands. Shadow unchanged: 799 the same, 13 the same answer with another recipe, 6 another answer. No flat row or flat shadow there meets the three worded codes.
+- [x] Browser: this branch's dev server in headless Chromium, the models built in a script from the Cases. T1's axis list as the round read it: x = ½ offered; y = ½ disabled with `repeat_nothing`'s sentence; both diagonals disabled with "Stops at operation 1: A point the mirrored fold is located from is not on the paper being folded." T3c, the range set to the strip and the corner: x = ½ (behind) disabled with "Stops at operation 1: Repeating would change additional paper or creases. …"; y = ½ offered. T3d, the range set to the raise and the corner, the wing laid flat on screen: y = ½ offered, picked, "Repeat 2 operations on the other side, as one numbered step."; committed, the Repeat holds the raise along x = ¾ to 90° again and the corner's mirror (`on` at (0.05, 0.95)), and lands, the wing standing
+
 ### Wave 3
-- [ ] Axes face by face, where seen; hover in pane units; Locate line on the 3D pane; landmarks of the shown preview
-- [ ] Crease-pattern pane instruction for a Repeat landing 3D; parent-side letters on a flat landing from 3D
-- [ ] P1–P3
-- [ ] Diagram callout for a flat-parent Repeat landing 3D; precrease runs through 3D sent as steps; G1–G3
-- [ ] `repeat_paper` on `fold step added` and `fold refused`; `docs/analytics.md`
-- [ ] Browser screenshots: the pane, a drawn line, T6 with no camera jump, a Diagram pull
+- [x] Axes face by face, where seen; hover in pane units; Locate line on the 3D pane; landmarks of the shown preview
+  - Each axis is drawn face by face through the settled frame's map, only where the eye sees it (`repeatAxisLinesPlaced`), and hidden while the model turns. Visibility is sampled by `foldSeenRuns`, moved out of the picks' `seenStretches` and shared with them, with every other face's drawn outline as a break, so paper in front narrower than a sample gap still hides an axis. The axis under the pointer is found in pane units (`repeatAxisAtPlaced`).
+  - While the folded pane's new picture is not read yet, the axis hovered is held for the hover alone: a click takes nothing (`FoldHit.held`). Only while a 3D state is on screen: a model flat throughout answers as before.
+  - A line drawn on a 3D picture asks the axiom's roots of the first pick's plane (`on`) in the state the picture shows, and the planes' landmarks come from that shown preview.
+  - Tests: P1–P3 and a narrow flap in front, flat and in perspective, in `fold/repeat/repeatCanvasPlaced.test.ts`; `foldSeenRuns.test.ts`; the held hit, with a model flat throughout and a 3D step whose preview lands flat apart, in `useFoldCanvasVerbs.test.tsx`, `repeatDrawn.test.ts` and `repeatCanvas.test.ts`; the shown preview's landmarks in `useFoldPlacedTools.wasm.test.tsx`; the drawn line's roots in `useFoldRepeatTool.wasm.test.tsx`.
+- [x] Crease-pattern pane instruction for a Repeat landing 3D; parent-side letters on a flat landing from 3D
+  - The creases a Repeat adds are drawn on the crease pattern while its preview lands 3D, for Repeat only: another tool's 3D landing gives none (`useFoldToolPreview.test.tsx`). A flat landing from a 3D parent is lettered by the side the parent's picture sees (`repeatCanvas.test.ts`).
+- [x] P1–P3
+  - In `fold/repeat/repeatCanvasPlaced.test.ts`, over a stub map.
+- [x] Diagram callout for a flat-parent Repeat landing 3D; precrease runs through 3D sent as steps; G1–G3
+  - The callout's targets on a landing that is 3D come from the creases whose value changed, read through `poses` (`foldRepeatCalloutOnCreases`); a Repeat from a 3D parent still gets none (R17).
+  - G1–G3 in `diagram/fold/foldRepeat3d.wasm.test.ts`. G1 pins what already worked; G2 and G3 were each seen to fail without their change.
+  - The diagram corpus against the feature branch (f5e4de54f): 0 of 420 steps changed.
+  - Review fixes. A crease the Repeat changes on its own axis is its own mirror image and says no side: it pulls the callout from the paper the Repeat's steps move (each step's `moving`, else its seed's points), so it reads "Repeat on the left" at the middle of the half that moves, as a flat Repeat of the same fold does, where it read "Repeat here" on the centre line ("G2 on the axis"). A step whose poses go unanswered is pictured without its callout instead of being left out of the pull (`foldStepCapture.test.ts`).
+- [x] `repeat_paper` on `fold step added` and `fold refused`; `docs/analytics.md`
+  - Read from the states the preparation reads: the parent and the range's steps with the state before them (`fold/repeat/repeatPaper.ts`). A refused range whose only 3D state is the one before its first step reports `3d`.
+  - Tested on a 3D step it does not read and a state still landing among those it does; the Repeat tool's test checks the `repeat_paper` it sends for a flat range, T1 and a refused drawn axis.
+- [x] Browser screenshots: the pane, a drawn line, T6 with no camera jump, a Diagram pull
+  - The Diagram pull, on `claude/fold-3d-repeat-diagram`'s own dev server in headless Chromium, each Repeat made through the window and sent from Fold's menu: T2's second Repeat and T1's Repeat pictured in 3D with their words and no marks; G2 on flat paper with its callout, "Repeat on the left", at the left precrease; G3 sent as four steps, none merged or left out.
+  - After the review fixes, the same way: the right half raised about x = ½ to 60°, opened flat, and Step 1 Repeated across x = ½ read "Repeat here" on the centre line without the fix and "Repeat on the left" at (¼, ½) with it; G2's picture came out byte-identical to the one before.
+  - The integration, `claude/fold-3d-repeat-w3`, on its own dev server in headless Chromium, the models built in a script from the Cases; the only requests off the machine, to api.github.com, blocked; no uncaught error, and the console's only errors six `net::ERR_FAILED` loads, the code a blocked request fails with:
+    - T1, x = ½ taken: its axes on the 3D pane once the frame settles (622 axis pixels there; the picture steady 0.6 s after the preview was ready).
+    - A line drawn on the 3D pane with Locate line: Axiom 1 through (½, 0) and (¾, 1), picked on the paper on the table, is no axis and is shown refused on that paper, "Not a symmetry axis". Axiom 2, (½, 0) onto (½, 1), draws y = ½, a verified axis refused since the fixes as its own mirror (R10): `repeat_nothing`'s sentence, and the axis taken stays x = ½.
+    - T6 across x = ½, the raise and the rest folded up flat against it: the paper on the folded pane at 426–516 by 486–666 px at the preview and after the commit, as on the same cupboard folded directly; at 291–426 before the Repeat, as the direct fold's step 2; 30% zoom throughout.
+    - Diagram pulls: T2's second Repeat, a 3D picture with "Repeat on the other side." and no marks (G1); G2, a flat picture with its callout "Repeat on the left" at (0.25, 0.5).
+    - T1's axis list: x = ½ offered; y = ½ disabled with `repeat_nothing`'s sentence; both diagonals disabled with "Stops at operation 1: A point the mirrored fold is located from is not on the paper being folded."
+- [x] Integration: `claude/fold-3d-repeat-pane`, `claude/fold-3d-repeat-diagram` and `claude/fold-3d-repeat-fixes` merged into `claude/fold-3d-repeat-w3`
+  - One conflict, the imports of `useFoldRepeatTool.ts`, where the pane's `isPlacedFoldState` and the Diagram's `repeatPaper` met: both kept. No crate changed, so no cargo check; the Fold bridge rebuilt, bit-identical to the feature branch's.
+  - Checks on the merged tree: lint; typecheck; the full web suite (Node 22, `--ignore-scripts`), 1,572 files passed and 8 skipped, 19,960 tests passed, 30 skipped, 1 expected to fail; `i18n:check`; `git diff --check`.
+  - The diagram corpus against the feature branch (`f5e4de54f`): 0 of 420 steps changed; 9 problems already broken before. Its harness skips Fold-linked steps (`datasetCapture.ts`), so it cannot see the Repeat callout; G1–G3 and the browser do.
+  - Harness, the feature branch `f5e4de54f` against the merged tree, each side with its own TypeScript and Fold wasm. The fixtures and the external corpus: 121,689 rows on each side; every flat Repeat (114,979), relation (3,202) and replay (3,486) row identical. Of the 22 Repeats touching 3D, 6 changed, the fixes' own-mirror rows of `fold-examples/raise-flap-3d.osf` across y = ½, and nothing else: the raise alone, ready → `repeat_nothing`; the raise and either fold along its crease to 180°, `nothing_stays` → `repeat_nothing`; the raise and the corner, `fold_sweeps_through_paper` → ready with the corner's mirror alone, landing; each fold along the crease alone, `invalid_turn` → `repeat_nothing`. The 4 ready land their last `expect` folded as one step. The shadow, as the fixes left it: 99,658 the same, 5,491 the same answer with another recipe, 9,830 another answer.
+  - The owner's five 3D files, read in place: 970 rows on each side; every flat Repeat (818), relation (32), replay (42) and error (1) row identical. Of the 77 Repeats touching 3D, 5 changed, all the fixes' own-mirror rows in the box file: across y = x its last two steps, each alone and both together (`invalid_turn` twice and `not_in_plane` → `repeat_nothing`), and across x + y = 1 the two ranges from its corner fold (`fold_paper_held` and `not_in_plane` at the first operation → `repeat_unsupported` at the second). The 1 ready lands; the shadow is unchanged (799, 13, 6).
 
 ### Final
-- [ ] `main` merged in; harness and replay check on the final tree
-- [ ] `fold-3d-folds.md`'s Later item for Repeat points here
+- [x] `main` merged in; harness and replay check on the final tree
+  - `main` at `686ecf140` (#734's fix for Collapse's render loop, and the v0.12.1 release, #735) merged into `claude/fold-3d-repeat-w3` with no conflict. It changes no file under `crates/`, `fold/canvas/`, `fold/repeat/` or `diagram/`; in `Cargo.toml` and `Cargo.lock` it only bumps versions. #737 (3D view performance) is not on `main` yet.
+  - Checks on the merged tree: `cargo fmt --check`; workspace `clippy -D warnings`; `cargo test` for `oristudio-fold` and `oristudio-fold-wasm` (1,163 passed); the Fold bridge rebuilt; lint; typecheck; the full web suite (Node 22, `--ignore-scripts`), 1,573 files passed and 8 skipped, 19,962 tests passed, 30 skipped, 1 expected to fail; `i18n:check`; the production build (`build --ignore-scripts`) compiles.
+  - Harness, `main` `686ecf140` against the merged tree, each side with its own TypeScript and Fold wasm. The fixtures and the external corpus: 121,683 rows on `main`, 121,689 on the branch; every flat Repeat (114,979), relation (3,202) and replay (3,486, 94 of them over `tests/fixtures/fold-regressions`) row identical. The 22 Repeats touching 3D: 16 `repeat_placed` on `main`, which offers no axis for the other 6; on the branch 4 ready, each landing its last `expect` folded as one step, 5 `repeat_nothing`, 4 `not_in_plane`, 4 `free_line_too_short`, 2 `nothing_stays`, 2 `folds_past_flat`, 1 `fold_sweeps_through_paper`. The shadow: 99,658 the same, 5,491 the same answer with another recipe, 9,830 another answer.
+  - The owner's five 3D files, read in place: 969 rows on `main`, 970 on the branch; every flat Repeat (818), relation (32), replay (42) and error (1) row identical. 77 Repeats touch 3D: 76 `repeat_placed` on `main`; on the branch 1 ready, which lands as one step, 31 `not_in_plane`, 27 `repeat_unsupported`, 6 `fold_paper_held`, 3 `repeat_material`, 3 `repeat_nothing`, 2 `segment_not_on_a_face`, 2 `repeat_creases`, 1 `no_root`, 1 `invalid_turn`. The shadow: 799 the same, 13 the same answer with another recipe, 6 another answer.
+  - The branch's rows on both inputs against Wave 3's own (`9ca14ff08`): every row identical, the 3D Repeats and the shadows included, so merging `main` changed no answer.
+  - Timing, the opt-in probe on both sides, one run each: the same answers for all 254 Repeat ranges, 224 pleats, 14 synthetic grids (each `repeat_limit` at the same step) and 6 turn grids. In all, the Repeat ranges take 167 ms on `main` and 165 ms on the branch, the pleats 778 and 766 ms. Every synthetic grid, and every turn grid up to 16 turns, prepares faster on the branch; the 64- and 128-turn grids take 5.3 and 10.6 s on `main`, 5.4 and 12.0 s on the branch (the probe sets no budget; Wave 2 saw 4.6–12.4 s on both sides from run to run). The deep-stack synthetic: 128 faces ready in 75 ms, 256 in 120 ms.
+  - The diagram corpus against `main`: 0 of 420 steps changed; 9 problems already broken before.
+- [x] `fold-3d-folds.md`'s Later item for Repeat points here
 - [ ] Final PR into `main`; owner QA
 
 ## Later
@@ -828,7 +959,43 @@ Flat suites stay as they are: `repeat.wasm.test.ts`,
   read `poses`.
 - **One reader.** All-flat ranges would move to `poses` and sides once a
   shadow run shows no change in status, code or `matched`.
+- **A step its own mirror, undone inside its range (R10).** It is still read
+  as held and left out; reading what each later step of the range does to
+  its creases would fold it instead.
 - **Emphasis on the 3D picture.** The added creases emphasised there, and the
   crease-pattern pane's instruction for other tools' 3D previews.
 - **Keeping the last 3D map while hovering axes.** Only if axes are seen to
-  blink between previews.
+  blink between previews. **That has now been seen. Open: the owner's call.**
+  - Each new 3D picture is drawn without axes until its map is built. Measured
+    on T12 in headless Chromium, by counting the axes' teal pixels on the 3D
+    pane after each pointer move:
+    - Wave 3 review: after the taken axis's preview, none at 173 and 390 ms,
+      then all of them from 784 ms. On hover, none from 312 to 764 ms, then
+      all from 1,083 ms. On leaving, none from 309 to 394 ms, then all from
+      779 ms.
+    - The fix round: on hover, the axes are still there at about 0.3 s, none
+      from 305 to 688 ms, then all from 859 ms. On leaving, none from 303 to
+      694 ms, then all from 857 ms.
+  - So the axes go blank for about 0.4–0.55 s every time a new 3D picture is
+    put on the pane.
+  - During that gap the hovered axis stays lit, but only for the hover. A click
+    takes nothing.
+  - The question for the owner: should the last settled map stay in use, both
+    drawn and hit-tested, until the new picture is painted? Not built.
+  - A model that is flat throughout behaves as before. Without an index it
+    draws no axes and holds no hover (`repeatCanvas.ts:231-233`). Whether
+    flat models should also keep their axes is a separate question for the
+    owner (Wave 3 review).
+- **The "Preparing pose…" veil under a resting pointer.** **Open: the owner's
+  call.**
+  - When a hover's preview has to be prepared, the pane's shared veil goes up
+    under the pointer (`FoldCanvas.tsx:459`, `FoldPane.tsx:209`), and the
+    hover is dropped. For the rest of a 6 s rest, the taken axis's picture
+    stays and the axis under the pointer is not lit.
+  - T1, hovering y = ½ on the 3D pane, whose preview lands flat: the veil was
+    under the pointer from about 0.41 to 0.80 s in the Wave 3 review. In the
+    fix round it was 0.43–0.76 s on one run and 0.29–0.62 s on another.
+  - This is not new. On main `686ecf140`, a model that is flat throughout
+    does the same on the folded pane. The veil is up for 0.24–0.39 s, and the
+    final frame matches the branch's pixel for pixel.
+  - The shared veil is unchanged.
