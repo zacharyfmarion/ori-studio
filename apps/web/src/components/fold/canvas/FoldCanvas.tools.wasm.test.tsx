@@ -21,6 +21,7 @@ import {
 } from '../../../fold/session/foldSession';
 import { settle } from '../../../fold/session/foldSession.fixtures';
 import type { FoldToolId } from '../../../fold/tools/foldToolCatalog';
+import { runFoldKey } from '../../../fold/sequence/foldKeys';
 import { foldTools, type FoldTools } from '../../../fold/tools/foldToolState';
 import { parseNativeProjectFile } from '../../../lib/nativeProjectFile';
 import { foldSessionDocumentSource } from '../../../store/workspaceStore/foldSession';
@@ -31,7 +32,8 @@ import { TooltipProvider } from '../../ui/Tooltip';
  * Every Fold tool taken up on the real canvas, over the real engine, its
  * picks made as a click makes them, until the engine has answered it. Then
  * the canvas renders again with nothing changed: it must settle, and hand
- * the folded pane the same picture and view it did.
+ * the folded pane the same picture and view it did. On a tool with a side
+ * to swap, Swap is pressed and the same must hold of what it shows then.
  *
  * The canvas's hooks keep their last value by setting state while rendering
  * (`hooks/useRenderLoopGuard`), which settles only if what they are handed
@@ -227,6 +229,12 @@ interface Recipe {
   /** The tool taken up and set, as its window sets it. */
   take: (tools: FoldTools, document: FoldSequenceDocument | null) => void;
   clicks?: readonly Click[];
+  /**
+   * What Swap does once the step has landed, on a tool with a side to swap:
+   * the other side's step lands, or the tool builds none for it on this state
+   * and says why. Left out, the tool must have no side to swap.
+   */
+  swap?: 'lands' | 'refuses';
   /** The engine has answered what the tool asked: by default, the step it previews landed (a refusal shows none of the picture this tests). */
   answered?: (shown: Shown) => boolean;
 }
@@ -268,21 +276,29 @@ const freeLines = (tools: FoldTools) => {
  * on the smallest state the tool works on.
  */
 const RECIPES: Record<FoldToolId, Recipe> = {
-  valley: { take: (tools) => (tools.selectTool('valley'), tools.selectLineMode('axiom-2')), clicks: [sheet(0, 0), sheet(1, 1)] },
-  mountain: { take: (tools) => (tools.selectTool('mountain'), tools.selectLineMode('axiom-2')), clicks: [sheet(0, 0), sheet(1, 1)] },
-  precrease: { take: (tools) => (tools.selectTool('precrease'), tools.selectLineMode('axiom-2')), clicks: [sheet(0, 0), sheet(1, 1)] },
+  valley: { take: (tools) => (tools.selectTool('valley'), tools.selectLineMode('axiom-2')), clicks: [sheet(0, 0), sheet(1, 1)], swap: 'lands' },
+  mountain: { take: (tools) => (tools.selectTool('mountain'), tools.selectLineMode('axiom-2')), clicks: [sheet(0, 0), sheet(1, 1)], swap: 'lands' },
+  precrease: { take: (tools) => (tools.selectTool('precrease'), tools.selectLineMode('axiom-2')), clicks: [sheet(0, 0), sheet(1, 1)], swap: 'lands' },
   'inside-reverse': {
     from: { example: 'swivel-on-edge.osf', steps: 2 },
     take: (tools) => (tools.selectTool('inside-reverse'), tools.selectLineMode('axiom-2')),
     clicks: [sheet(1, 0), sheet(0, 0)],
+    swap: 'lands',
   },
-  crimp: { from: [BOOK], take: (tools) => (tools.selectTool('crimp'), freeLines(tools)), clicks: [folded(0.6, 0), folded(0.7, 0.5), folded(0.7, 0), folded(0.8, 0.5)] },
+  crimp: {
+    from: [BOOK],
+    take: (tools) => (tools.selectTool('crimp'), freeLines(tools)),
+    clicks: [folded(0.6, 0), folded(0.7, 0.5), folded(0.7, 0), folded(0.8, 0.5)],
+    // The other end turning, the second line crosses none of it: "The second line misses the flap".
+    swap: 'refuses',
+  },
   tuck: {
     from: { example: 'tuck-under-two-flaps.osf', steps: 2 },
     take: (tools) => (tools.selectTool('tuck'), freeLines(tools)),
     clicks: [folded(0.15, 0.64), folded(0.85, 0.64)],
+    swap: 'refuses',
   },
-  pleat: { from: [BOOK], take: (tools) => (tools.selectTool('pleat'), tools.setFreeLineSnap(false)), clicks: [folded(0.3, 0.2), folded(0.7, 0.2), folded(0.3, 0.35), folded(0.7, 0.35)] },
+  pleat: { from: [BOOK], take: (tools) => (tools.selectTool('pleat'), tools.setFreeLineSnap(false)), clicks: [folded(0.3, 0.2), folded(0.7, 0.2), folded(0.3, 0.35), folded(0.7, 0.35)], swap: 'lands' },
   // The example's own clicks (`tests/fixtures/fold-examples/README.md`), at the points its next step stores.
   squash: { from: { example: 'petal-fold.osf', steps: 2 }, take: (tools) => tools.selectTool('squash'), clicks: [paper(0.5, 0.1)] },
   petal: {
@@ -308,13 +324,14 @@ const RECIPES: Record<FoldToolId, Recipe> = {
     answered: ({ session }) => marksMadeAt(useWorkspaceStore.getState().foldSequences[0]?.document ?? null, session.store.getState().cursor).length > 0,
   },
   // The preliminary base's point sunk along a line square to it, as the sink tools' own test sinks it.
-  'open-sink': { from: { example: 'petal-fold.osf', steps: 5 }, take: (tools) => (tools.selectTool('open-sink'), freeLines(tools)), clicks: [paper(0.35, 0.35), paper(0.2, 0.5)] },
-  'closed-sink': { from: { example: 'petal-fold.osf', steps: 5 }, take: (tools) => (tools.selectTool('closed-sink'), freeLines(tools)), clicks: [paper(0.35, 0.35), paper(0.2, 0.5)] },
+  'open-sink': { from: { example: 'petal-fold.osf', steps: 5 }, take: (tools) => (tools.selectTool('open-sink'), freeLines(tools)), clicks: [paper(0.35, 0.35), paper(0.2, 0.5)], swap: 'refuses' },
+  'closed-sink': { from: { example: 'petal-fold.osf', steps: 5 }, take: (tools) => (tools.selectTool('closed-sink'), freeLines(tools)), clicks: [paper(0.35, 0.35), paper(0.2, 0.5)], swap: 'refuses' },
   unsink: {
     from: { example: 'petal-fold.osf', steps: 5, then: [OPEN_SINK] },
     take: (tools) => (tools.selectTool('unsink'), freeLines(tools)),
     // On the sink's own line, which the sink leaves where it was.
     clicks: [paper(0.485, 0.785), paper(0.215, 0.515)],
+    swap: 'refuses',
   },
   rotate: { from: [BOOK], take: (tools) => (tools.selectTool('rotate'), tools.setRotation({ amount: 'eighth', direction: 'ccw' })) },
   'adjust-order': {
@@ -343,7 +360,7 @@ const RECIPES: Record<FoldToolId, Recipe> = {
  */
 const MORE: Record<string, Recipe> = {
   // 0.12.1 (#736): Pleat taken up on the flat sheet, as it opens, snapping on.
-  'pleat on the flat sheet': { take: (tools) => tools.selectTool('pleat'), clicks: [paper(0.3, 0.4), paper(0.7, 0.4), paper(0.3, 0.6), paper(0.7, 0.6)] },
+  'pleat on the flat sheet': { take: (tools) => tools.selectTool('pleat'), clicks: [paper(0.3, 0.4), paper(0.7, 0.4), paper(0.3, 0.6), paper(0.7, 0.6)], swap: 'lands' },
 };
 
 // ---------------------------------------------------------------------------
@@ -440,6 +457,24 @@ function changed(before: unknown, after: unknown): string[] {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => a[key] !== b[key]);
 }
 
+/**
+ * The canvas rendered again with nothing changed, twice, as a parent's render,
+ * a hover or a timer renders it: nothing thrown or reported, and the folded
+ * pane handed the same inputs.
+ */
+function expectRenderChangesNothing(stage: string) {
+  act(() => root!.render(tree()));
+  act(() => root!.render(tree()));
+  const [before, after] = harness.paneInputs.slice(-2);
+  expect(thrown.map(String), stage).toEqual([]);
+  expect(harness.reported, stage).toEqual([]);
+  // The view is made afresh each render, and read by its fields: those are what must hold.
+  expect(changed(before!.view, after!.view), `${stage}: the folded pane's view: fields rebuilt by a render that changed nothing`).toEqual([]);
+  for (const key of ['flatScene', 'faceFills', 'style'] as const) {
+    expect(after![key], `${stage}: the folded pane's ${key}, rebuilt by a render that changed nothing`).toBe(before![key]);
+  }
+}
+
 function mount() {
   host = document.createElement('div');
   document.body.append(host);
@@ -496,17 +531,29 @@ describe.skipIf(!available)('every Fold tool on the canvas, over the real engine
       thrown: thrown.map(String),
     };
     expect(answered, JSON.stringify(status)).toBe(true);
+    expectRenderChangesNothing('answered');
 
-    // Rendered again with nothing changed, twice: as a parent's render, a hover or a timer renders it.
-    act(() => root!.render(tree()));
-    act(() => root!.render(tree()));
-    const [before, after] = harness.paneInputs.slice(-2);
-    expect(thrown.map(String)).toEqual([]);
-    expect(harness.reported).toEqual([]);
-    // The view is made afresh each render, and read by its fields: those are what must hold.
-    expect(changed(before!.view, after!.view), "the folded pane's view: fields rebuilt by a render that changed nothing").toEqual([]);
-    for (const key of ['flatScene', 'faceFills', 'style'] as const) {
-      expect(after![key], `the folded pane's ${key}, rebuilt by a render that changed nothing`).toBe(before![key]);
+    // Swap, through the canvas's own key handler: X runs it, and the tool window's Swap button calls the same verb.
+    const answer = session.store.getState().pending;
+    let took = false;
+    act(() => {
+      took = runFoldKey('fold.swapSide');
+    });
+    if (!recipe.swap) {
+      expect(took, `${tool} has a side to swap: say in its recipe what Swap does`).toBe(false);
+      return;
     }
+    expect(took, 'Swap took').toBe(true);
+    if (recipe.swap === 'lands') {
+      const swapped = () => session.store.getState().pending !== answer && landed(shown());
+      expect(await until(swapped, 10_000), "the other side's step landed").toBe(true);
+    } else {
+      expect(await until(() => session.store.getState().pending.status === 'idle'), 'Swap built no step').toBe(true);
+      // The other side's section is asked and answered well within this: the refusal is what stays.
+      await tick(100);
+      expect(session.store.getState().pending.status, 'Swap still built no step').toBe('idle');
+      expect(shown().preview.refused, 'Swap says why it built no step').not.toBeNull();
+    }
+    expectRenderChangesNothing('swapped');
   }, 20_000);
 });
