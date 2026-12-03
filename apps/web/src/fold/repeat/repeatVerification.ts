@@ -26,7 +26,7 @@ import {
   type RepeatSide,
   type RepeatSymmetry,
 } from './repeatGeometry';
-import { composePose, frontOf, invertPose, liftSheetMap, paperTilt, type RepeatPose } from './repeatPose';
+import { composePose, dot, frontOf, invertPose, liftSheetMap, paperTilt, type RepeatPose } from './repeatPose';
 import { creasesOf, movedState, repeatStateOf, type RepeatCrease, type RepeatState, type RepeatStateOrScene } from './repeatState';
 
 const AREA = 1e-12;
@@ -154,6 +154,8 @@ function verifyMirrored(
   const back = invertIsometry(map);
   const lifted = liftSheetMap(back);
   const changed = new Set(changedFaces(before, moved));
+  // The frame each moved face was measured in, the first of its parts': where its mirror must land.
+  const frames = new Map<number, RepeatPose>();
   for (const i of changed) {
     const ring = after.faces[i]!.ring;
     for (const old of before.faces) {
@@ -164,7 +166,9 @@ function verifyMirrored(
         const targetPart = overlap(mapped, target.ring);
         if (polygonArea(targetPart) < AREA) continue;
         const at = mappedPoint(back, toPair(polygonCentroid(targetPart)));
-        const expected = composePose(frameBetween(before, tb, map, at), composePose(moved.faces[i]!.pose, lifted));
+        const frame = frameBetween(before, tb, map, at);
+        if (!frames.has(i)) frames.set(i, frame);
+        const expected = composePose(frame, composePose(moved.faces[i]!.pose, lifted));
         for (let j = 0; j < ta.faces.length; j++) {
           const part = overlap(targetPart, ta.faces[j]!.ring);
           if (polygonArea(part) > AREA && !samePlaces(expected, landed.faces[j]!.pose, part))
@@ -187,7 +191,12 @@ function verifyMirrored(
   });
   // As the viewer sees each state, its view, the side and the gauge turn it; sides read no sign (`orderKept`).
   const flip = ((after.view.flipped === ta.view.flipped ? 1 : -1) * sideSign(side) * (gauge?.order ?? 1)) as 1 | -1;
-  if (!orderKept(after, ta, owners, flip, (a, b) => changed.has(a) || changed.has(b))) throw new RepeatFailure('repeat_order');
+  // Sides: target paper under `b`'s mirror lying the other way up from where the moved paper's frame takes `b`'s front.
+  const turned = (a: number, b: number, y: number): boolean => {
+    const frame = frames.get(a) ?? frames.get(b);
+    return frame !== undefined && dot(frontOf(landed.faces[y]!.pose), frontOf(composePose(frame, moved.faces[b]!.pose))) < 0;
+  };
+  if (!orderKept(after, ta, owners, flip, (a, b) => changed.has(a) || changed.has(b), turned)) throw new RepeatFailure('repeat_order');
   verifyCreases(before, after, tb, ta, map, creases);
 }
 

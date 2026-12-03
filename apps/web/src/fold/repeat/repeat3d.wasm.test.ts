@@ -548,6 +548,17 @@ describe('Repeat on 3D folded figures (fold-3d-repeat Cases)', () => {
     expect(offered(e, run.end, X_HALF)).toBeNull();
   });
 
+  it('reads sides against the mirror: a kite flap repeated over the other kite flap, read through the poses, is in order', async () => {
+    // The other flap lands over the first, which shows its back where the mirror of the paper the source landed
+    // on shows its front: the seen order is kept, so the side, read on the first flap's front, is reversed. The
+    // flat range read through its poses, as the harness's shadow reads it, answers as its scene does.
+    const e = await engine();
+    const kite = fold(e, sheet(e), [valley([0, 0], [1, Math.SQRT2 - 1], [0.9, 0.05])]);
+    const scene = ready(prepareRepeat(e, repeatOf(kite, Y_HALF)));
+    const poses = ready(prepareRepeat(e, repeatOf(kite, Y_HALF), { reader: 'poses' }));
+    expect(poses.steps.map(({ expect: landed }) => landed)).toEqual(scene.steps.map(({ expect: landed }) => landed));
+  });
+
   it('X6: a Repeat inside the range is unsupported', async () => {
     const e = await engine();
     const run = fold(e, sheet(e), [raise(0.75, [0.9, 0.5], 90)]);
