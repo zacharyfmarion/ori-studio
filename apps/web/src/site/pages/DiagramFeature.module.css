@@ -1,0 +1,71 @@
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 0.83fr) minmax(0, 1.52fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 72px);
+  padding-block: clamp(38px, 5vw, 72px);
+}
+.feature + .feature { border-top: 1px solid var(--border-subtle); }
+.feature:first-of-type { padding-top: 8px; }
+.feature:last-of-type { padding-bottom: 0; }
+.feature[data-reverse] { grid-template-columns: minmax(0, 1.52fr) minmax(0, 0.83fr); }
+.feature[data-reverse] .copy { grid-column: 2; grid-row: 1; }
+.feature[data-reverse] .figure { grid-column: 1; grid-row: 1; }
+
+.copy h3 {
+  margin: 0;
+  font-size: clamp(1.6rem, 3vw, 2.45rem);
+  line-height: 1.1;
+  letter-spacing: -0.044em;
+  text-wrap: balance;
+}
+.copy p { margin: 15px 0 0; color: var(--text-secondary); line-height: 1.65; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 22px; }
+.choices button {
+  padding: 8px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.choices button[aria-pressed='true'] {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-primary);
+}
+.choices button:focus-visible, .slider input:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 3px; }
+.slider { margin-top: 24px; max-width: 300px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; font-weight: 600; font-size: 0.9rem; }
+.slider input { grid-column: 1 / -1; width: 100%; height: 24px; margin: 0; accent-color: var(--accent-primary); cursor: pointer; }
+.slider output { font-variant-numeric: tabular-nums; }
+.figure { margin: 0; min-width: 0; }
+.stage {
+  display: grid;
+  place-items: stretch;
+  aspect-ratio: 1.85;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: #faf9f5;
+}
+.figure figcaption {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 20px;
+  margin-top: 11px;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.credit { white-space: nowrap; }
+.credit a { color: inherit; text-underline-offset: 3px; }
+@media (max-width: 720px) {
+  .feature, .feature[data-reverse] { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .feature[data-reverse] .copy, .feature[data-reverse] .figure { grid-column: auto; grid-row: auto; }
+  .copy p { margin-top: 10px; }
+  .choices, .slider { margin-top: 14px; }
+}

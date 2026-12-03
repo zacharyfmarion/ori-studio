@@ -816,7 +816,7 @@ export type DesktopDownloadSurface =
  * a `surface` this one does not need; it is not folded in here so its history stays
  * comparable. Kept in step with `SitePageId` by the `viewed` hook's parameter type.
  */
-export type SitePageViewedId = 'download' | 'oriedita' | 'faq';
+export type SitePageViewedId = 'download' | 'diagrams' | 'oriedita' | 'faq';
 
 /**
  * A feature slide in one of the landing carousels.
@@ -834,7 +834,12 @@ export type LandingFeatureId =
   | 'design-explori'
   | 'diagram-pages'
   | 'diagram-annotate'
-  | 'diagram-pose';
+  | 'diagram-pose'
+  | 'diagrams-spread'
+  | 'diagrams-import'
+  | 'diagrams-annotate'
+  | 'diagrams-simulate'
+  | 'diagrams-3d';
 
 /** Export target formats (the file's kind only — never its name or contents). */
 export type ExportFormat =
@@ -1990,7 +1995,7 @@ export const ANALYTICS_EVENTS = {
    * a finished diagram to look at is wanted, and how often it fails to arrive.
    */
   diagramExampleOpened: 'diagram example opened',
-  /** The empty Diagram's link to the video walkthrough followed. */
+  /** A link to the diagramming video walkthrough followed. */
   diagramTutorialOpened: 'diagram tutorial opened',
   /** A page setting changed in the Page pane: which ones are used, never their values. */
   diagramPageSetupChanged: 'diagram page setup changed',
@@ -2095,6 +2100,7 @@ export const ANALYTICS_EVENTS = {
    * whether they are: a page nobody arrives at is a page not worth translating further.
    */
   sitePageViewed: 'site page viewed',
+  diagramSampleOpened: 'diagram sample opened',
   landingSectionViewed: 'landing section viewed',
   landingFeatureOpened: 'landing feature opened',
   landingCtaClicked: 'landing cta clicked',

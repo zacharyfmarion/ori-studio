@@ -407,7 +407,7 @@ export function trackDiagramExampleOpened(outcome: DiagramExampleOutcome): void 
   track(ANALYTICS_EVENTS.diagramExampleOpened, { outcome });
 }
 
-/** The empty Diagram's video walkthrough followed. */
+/** The Diagram workspace or marketing page’s video walkthrough followed. */
 export function trackDiagramTutorialOpened(): void {
   track(ANALYTICS_EVENTS.diagramTutorialOpened);
 }

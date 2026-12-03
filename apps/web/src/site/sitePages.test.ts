@@ -25,7 +25,7 @@ describe('SITE_PAGES', () => {
   });
 
   it('lists the content pages, in nav order', () => {
-    expect(CONTENT_PAGES.map((page) => page.id)).toEqual(['download', 'oriedita', 'faq']);
+    expect(CONTENT_PAGES.map((page) => page.id)).toEqual(['download', 'diagrams', 'oriedita', 'faq']);
   });
 
   it('gives every page a distinct path', () => {

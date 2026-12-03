@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { LANDING_SECTIONS } from '../../components/landing/WelcomeLanding';
 import {
   CONTENT_PAGES,
+  DIAGRAMS_PAGE,
   LANDING_PAGE,
   PAGE_LOCALES,
   pagePath,
@@ -148,6 +150,36 @@ describe('each content page says what it is for', () => {
     expect(markup).toContain('href="https://oriedita.github.io/"');
     // A crawler-visible claim about the relationship, in so many words.
     expect(markup).toContain('not affiliated with Oriedita');
+  });
+
+  it('links the diagram editor and the three printable examples from the static copy', () => {
+    const markup = renderPageMarkup(DIAGRAMS_PAGE);
+    expect(markup).toContain('href="/diagram"');
+    const samples = Array.from(markup.matchAll(/href="(\/diagram-samples\/[^"]+\.pdf)"/g), ([, url]) => url);
+    expect(samples).toEqual(['boat', 'box', 'crane'].map((name) => '/diagram-samples/' + name + '.pdf'));
+    const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public');
+    for (const url of samples) {
+      expect(readFileSync(join(publicDir, url)).subarray(0, 5).toString(), url).toBe('%PDF-');
+    }
+  });
+
+  it('shows each feature in reading order and links the penguin attribution and tutorial', () => {
+    const markup = renderPageMarkup(DIAGRAMS_PAGE);
+    let previous = -1;
+    for (const heading of ['Pose the folded figure', 'Import folding steps', 'Annotate a step', 'Capture a simulated fold', 'Show a fold in 3D']) {
+      const index = markup.indexOf('>' + heading + '</h3>');
+      expect(index).toBeGreaterThan(previous);
+      previous = index;
+    }
+    expect(markup).toContain('href="https://www.instagram.com/theplantpsychologist"');
+    expect(markup).toContain('Brandon Wong');
+    expect(markup).toContain('href="https://www.youtube.com/watch?v=OMLFtb368is"');
+    expect(markup).toContain('earlier version of the editor');
+    expect(markup).toContain('type="range"');
+    const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public/diagram-samples/features');
+    for (const name of ['folded', 'spread', 'penguin-front', 'import', 'fold-sequence', 'fold-arrows', 'annotate', 'simulate-0', 'simulate-25', 'simulate', 'simulate-75', 'simulate-100', 'rose', 'box-walls']) {
+      expect(readFileSync(join(publicDir, name + '.webp')).subarray(8, 12).toString(), name).toBe('WEBP');
+    }
   });
 
   it('the FAQ is a list of questions, each an h2, each a real question', () => {
