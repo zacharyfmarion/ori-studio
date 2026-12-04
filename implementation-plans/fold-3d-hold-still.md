@@ -813,47 +813,47 @@ Wave 2 totals about 7 agent-days, within a range of 6–7.5.
 
 #### Branch A — engine, wire, file (≈2.5 agent-days)
 
-- [ ] Check: find where `turn` and `rotate` ops are applied for flat and 3D states (`rg -n "Rotate" crates/oristudio-fold/src crates/oristudio-fold-wasm/src`); `rotate-3d` goes beside them.
-- [ ] Check: whether `SpatialParts` is serialized anywhere; if it is, `tilt` gets `serde(default, skip_serializing_if = "Option::is_none")`.
-- [ ] Check: how `unfold-to` chooses the result's view; the tilt follows the same rule.
-- [ ] Check: who reads `FOLD_STEP_MARKER` (`fold_file.rs:115-116`).
-- [ ] `SpatialParts.tilt: Option<Pose>`.
-  - [ ] Debug prints it only when present.
-  - [ ] `from_state` sets None.
-  - [ ] PartialEq and Clone include it.
-- [ ] `SpatialState::turned_3d(turn)`.
-  - [ ] Derived facts are shared through `Arc`.
-  - [ ] An identity tilt is stored as None.
-  - [ ] It is refused on a flat parent with a typed refusal.
-- [ ] The `rotate-3d` op parses, applies and round-trips. Degrees become G = Ry(spin)·Rz(−leftRight)·Rx(frontBack), and tilt' = E⁻¹·G·E·tilt.
-- [ ] The lay-back helper is called in `to_flat`, in the 3D fold's flat landing before `landed_root`, and in `root_laid`. It is skipped when the tilt is None.
-- [ ] The fs1 `v:` key composes the tilt (`canonical.rs:152-168`).
-- [ ] The FOLD export camera composes the tilt (`fold_file.rs:343`), and the marker gains `tilt` only when present (:441-446).
-- [ ] The scene wire carries `view.tilt` only when present, in the web's model frame.
-- [ ] TS document types: `FoldTurn3d`, `FoldRotate3dOp`.
-- [ ] `OP_KEYS`, the reader and the writer. Each angle is a finite number in (−180, 180].
-- [ ] `foldHomeRotation(view)` composes the tilt; `foldUntiltedHomeRotation(view)` is added.
-- [ ] Rust tests.
-  - [ ] H' = G·H for a step.
-  - [ ] Turn over after a tilt gives F·H.
-  - [ ] Two turns compose.
-  - [ ] An identity tilt is stored as None.
-  - [ ] The step is refused on a flat parent.
-  - [ ] With a tilt of None, Debug, fs1 and the export match the same state built without the field.
-  - [ ] Lay-back near +z, near −z, edge-on (keeps `flipped`), and None (skipped).
-  - [ ] Unfold to restores the goal's tilt.
-- [ ] TS tests.
-  - [ ] File round trip.
-  - [ ] The strict reader locks bad values.
-  - [ ] A wasm test: a `rotate-3d` sequence replays and its scene view carries the tilt.
-  - [ ] `foldHomeRotation` matches the engine's `v:` rotation.
-- [ ] Validation.
-  - [ ] `cargo fmt --check`.
-  - [ ] `cargo clippy -p oristudio-fold -p oristudio-fold-wasm --all-targets -- -D warnings`.
-  - [ ] `cargo test -p oristudio-fold -p oristudio-fold-wasm`.
-  - [ ] `npm --workspace @treemaker/web run build:wasm`.
-  - [ ] Web lint and typecheck, and vitest for the touched files.
-- [ ] One review, one fix; branch pushed.
+- [x] Check: find where `turn` and `rotate` ops are applied for flat and 3D states (`rg -n "Rotate" crates/oristudio-fold/src crates/oristudio-fold-wasm/src`); `rotate-3d` goes beside them. It is applied in the bridge's `apply_placed` beside them, and a flat parent's is refused in `resolve.rs`.
+- [x] Check: whether `SpatialParts` is serialized anywhere; if it is, `tilt` gets `serde(default, skip_serializing_if = "Option::is_none")`. It is not (`Clone, PartialEq` only); the wire's `HomeView` carries the tilt with that attribute instead.
+- [x] Check: how `unfold-to` chooses the result's view; the tilt follows the same rule. It takes the goal's view, so it takes the goal's tilt (`reversal.rs`).
+- [x] Check: who reads `FOLD_STEP_MARKER` (`fold_file.rs:115-116`). Nothing reads its contents: `is_step_frame` checks the key is there, and only tests read the fields.
+- [x] `SpatialParts.tilt: Option<Pose>`.
+  - [x] Debug prints it only when present.
+  - [x] `from_state` sets None.
+  - [x] PartialEq and Clone include it.
+- [x] `SpatialState::turned_3d(turn)`.
+  - [x] Derived facts are shared through `Arc`.
+  - [x] An identity tilt is stored as None.
+  - [x] It is refused on a flat parent with a typed refusal (`SpatialRefusal::FlatParent`, `flat_parent`).
+- [x] The `rotate-3d` op parses, applies and round-trips. Degrees become G = Ry(spin)·Rz(−leftRight)·Rx(frontBack), and tilt' = E⁻¹·G·E·tilt.
+- [x] The lay-back helper is called in `to_flat`, in the 3D fold's flat landing before `landed_root`, and in `root_laid`. It is skipped when the tilt is None. Import CP after a tilted state reads the face-on view too.
+- [x] The fs1 `v:` key composes the tilt (`canonical.rs:152-168`).
+- [x] The FOLD export camera composes the tilt (`fold_file.rs:343`), and the marker gains `tilt` only when present (:441-446).
+- [x] The scene wire carries `view.tilt` only when present, in the web's model frame. The engine's model frame is the web's (sheet units, y up, z up from the table), so the tilt crosses unconverted.
+- [x] TS document types: `FoldTurn3d`, `FoldRotate3dOp`.
+- [x] `OP_KEYS`, the reader and the writer. Each angle is a finite number in (−180, 180].
+- [x] `foldHomeRotation(view)` composes the tilt; `foldUntiltedHomeRotation(view)` is added.
+- [x] Rust tests.
+  - [x] H' = G·H for a step.
+  - [x] Turn over after a tilt gives F·H.
+  - [x] Two turns compose.
+  - [x] An identity tilt is stored as None.
+  - [x] The step is refused on a flat parent.
+  - [x] With a tilt of None, Debug, fs1 and the export match the same state built without the field. Debug and the marker by unit test; fs1 and the export by the before/after replay against the base build.
+  - [x] Lay-back near +z, near −z, edge-on (keeps `flipped`), and None (skipped).
+  - [x] Unfold to restores the goal's tilt.
+- [x] TS tests.
+  - [x] File round trip.
+  - [x] The strict reader locks bad values.
+  - [x] A wasm test: a `rotate-3d` sequence replays and its scene view carries the tilt.
+  - [x] `foldHomeRotation` matches the engine's `v:` rotation.
+- [x] Validation.
+  - [x] `cargo fmt --check`.
+  - [x] `cargo clippy -p oristudio-fold -p oristudio-fold-wasm --all-targets -- -D warnings`.
+  - [x] `cargo test -p oristudio-fold -p oristudio-fold-wasm`.
+  - [x] `npm --workspace @treemaker/web run build:wasm`: `build:oristudio-fold-wasm`, the one bridge this branch changes.
+  - [x] Web lint and typecheck, and vitest for the touched files.
+- [ ] One review, one fix; branch pushed. Pushed as `claude/fold-3d-hold-still-engine`; the review is to come.
 
 #### Branch B — Facing you (≈2.5 agent-days)
 
