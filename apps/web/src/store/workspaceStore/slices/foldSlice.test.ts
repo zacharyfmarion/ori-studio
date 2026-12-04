@@ -140,9 +140,14 @@ describe('the Fold slice', () => {
   it('makes one sitting at a step’s spread one undo step, until something else is recorded', () => {
     const { a, b } = foldTwo();
     const past = state().foldHistory.past.length;
-    const amount = (value: number) => ({ kind: 'depth' as const, amount: value, toward: 'down' as const });
+    const amount = (value: number) => ({
+      kind: 'depth' as const,
+      amount: value,
+      toward: 'down' as const,
+    });
 
-    for (const value of [0.03, 0.05, 0.08]) state().setFoldStepSpread(a, amount(value), { session: 7 });
+    for (const value of [0.03, 0.05, 0.08])
+      state().setFoldStepSpread(a, amount(value), { session: 7 });
     expect(state().foldHistory.past).toHaveLength(past + 1);
     expect(shown().steps[0]).toMatchObject({ spread: amount(0.08) });
 
@@ -193,10 +198,15 @@ describe('the Fold slice', () => {
   it('makes a drag of a step’s spread one undo step, and a toggle another', () => {
     const { a, b } = foldTwo();
     const past = state().foldHistory.past.length;
-    const amount = (value: number) => ({ kind: 'depth' as const, amount: value, toward: 'down' as const });
+    const amount = (value: number) => ({
+      kind: 'depth' as const,
+      amount: value,
+      toward: 'down' as const,
+    });
 
     // A drag: every value it passes is one entry, landing on the last.
-    for (const value of [0.03, 0.05, 0.08]) state().setFoldStepSpread(b, amount(value), { session: 3 });
+    for (const value of [0.03, 0.05, 0.08])
+      state().setFoldStepSpread(b, amount(value), { session: 3 });
     expect(state().foldHistory.past).toHaveLength(past + 1);
     expect(shown().steps[1]).toMatchObject({ spread: amount(0.08) });
     // A toggle on the step before — its spread on, as Fold starts every step off — is an entry of its own,
@@ -215,8 +225,18 @@ describe('the Fold slice', () => {
 
   it('marks a step or the sheet as one undo step each, and clears them', () => {
     const { a } = foldTwo();
-    const mark: FoldMark = { id: 'fmark-1', from: [0, 0], to: [1, 0], divide: { mode: 'count', parts: 3 } };
-    const another: FoldMark = { id: 'fmark-2', from: [0, 0], to: [0, 1], divide: { mode: 'count', parts: 2 } };
+    const mark: FoldMark = {
+      id: 'fmark-1',
+      from: [0, 0],
+      to: [1, 0],
+      divide: { mode: 'count', parts: 3 },
+    };
+    const another: FoldMark = {
+      id: 'fmark-2',
+      from: [0, 0],
+      to: [0, 1],
+      divide: { mode: 'count', parts: 2 },
+    };
     const past = state().foldHistory.past.length;
 
     expect(state().setFoldMarks(null, [mark])).toBe(true);
@@ -290,12 +310,19 @@ describe('the Fold slice', () => {
     expect(state().commitFoldStep(valley(null, 0.9), { loadId })).toBeNull();
     expect(state().setFoldStepSpread(stepIds()[0], 'off', { loadId })).toBe(false);
     expect(stepIds()).toHaveLength(2);
-    expect(state().commitFoldStep(valley(null, 0.9), { loadId: state().foldLoadId })).not.toBeNull();
+    expect(
+      state().commitFoldStep(valley(null, 0.9), { loadId: state().foldLoadId })
+    ).not.toBeNull();
   });
 
   it('commits only a step the project file keeps: one along a tool’s model-frame line is refused, recording nothing', () => {
     // The tools' own form, which the document never writes: saved, the step would come back locked.
-    const op = { kind: 'valley', line: { via: 'model', line: { n: [0, 1], d: 0.5 } }, side: 'positive', seed: { scope: 'all' } };
+    const op = {
+      kind: 'valley',
+      line: { via: 'model', line: { n: [0, 1], d: 0.5 } },
+      side: 'positive',
+      seed: { scope: 'all' },
+    };
     expect(state().commitFoldStep({ parent: null, op: op as unknown as FoldOp })).toBeNull();
     expect(state().foldSequences).toEqual([]);
     expect(state().dirty).toBe(false);

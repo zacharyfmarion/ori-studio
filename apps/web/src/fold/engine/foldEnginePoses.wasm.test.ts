@@ -3,11 +3,21 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import { createFoldReplayer } from '../document/foldReplay';
-import { isLockedStep, type FoldPaper, type FoldPlainOp, type FoldSequenceDocument } from '../document/foldSequenceDocument';
+import {
+  isLockedStep,
+  type FoldPaper,
+  type FoldPlainOp,
+  type FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
 import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
 import { createFoldEnginePort, type FoldEngineSource } from './foldEnginePort';
-import type { FoldFacePose, FoldPlaneFrame, FoldStatePoses, FoldVec3 } from './foldEngineSpatialWire';
+import type {
+  FoldFacePose,
+  FoldPlaneFrame,
+  FoldStatePoses,
+  FoldVec3,
+} from './foldEngineSpatialWire';
 import { isPlacedFoldState, type FoldEngineOutcome, type FoldStateSummary } from './foldEngineWire';
 
 /**
@@ -32,7 +42,13 @@ const SQUARE: FoldPaper = { shape: { kind: 'square' }, startSide: 'front' };
 /** The book fold: x = 0.5, the right half over the left. */
 const BOOK: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
@@ -48,7 +64,10 @@ const RIGHT = 900_000_000;
 async function engine(): Promise<{ calls: FoldEngineCalls; version: number }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return { calls: createFoldEngineCalls(new wasm.FoldEngine()), version: wasm.fold_engine_version() };
+  return {
+    calls: createFoldEngineCalls(new wasm.FoldEngine()),
+    version: wasm.fold_engine_version(),
+  };
 }
 
 function sourceOf(calls: FoldEngineCalls): FoldEngineSource {
@@ -88,13 +107,24 @@ const scale = (a: FoldVec3, s: number): FoldVec3 => [a[0] * s, a[1] * s, a[2] * 
 /** A face's sheet point where its pose puts it in the model frame. */
 function posed(face: FoldFacePose, [x, y]: readonly [number, number]): FoldVec3 {
   const { r, t } = face.pose;
-  return [r[0][0] * x + r[0][1] * y + t[0], r[1][0] * x + r[1][1] * y + t[1], r[2][0] * x + r[2][1] * y + t[2]];
+  return [
+    r[0][0] * x + r[0][1] * y + t[0],
+    r[1][0] * x + r[1][1] * y + t[1],
+    r[2][0] * x + r[2][1] * y + t[2],
+  ];
 }
 
 /** A face's sheet point read in its plane, then placed by the plane's frame. */
-function planed(face: FoldFacePose, frame: FoldPlaneFrame, [x, y]: readonly [number, number]): FoldVec3 {
+function planed(
+  face: FoldFacePose,
+  frame: FoldPlaneFrame,
+  [x, y]: readonly [number, number]
+): FoldVec3 {
   const [a, b, c, d, e, f] = face.in_plane;
-  return add(frame.origin, add(scale(frame.u, a * x + b * y + c), scale(frame.v, d * x + e * y + f)));
+  return add(
+    frame.origin,
+    add(scale(frame.u, a * x + b * y + c), scale(frame.v, d * x + e * y + f))
+  );
 }
 
 /**
@@ -111,7 +141,10 @@ function checkPoses(read: FoldStatePoses, summary: FoldStateSummary, label: stri
   expect(read.view, label).toEqual(summary.view);
   expect(read.planes, label).toHaveLength(summary.open?.planes ?? 1);
   const ids = read.faces.map((face) => face.id);
-  expect([...ids].sort((a, b) => a - b), label).toEqual(ids);
+  expect(
+    [...ids].sort((a, b) => a - b),
+    label
+  ).toEqual(ids);
   expect(ids, label).toContain(read.root);
   for (const face of read.faces) {
     const frame = read.planes[face.plane];
@@ -121,7 +154,10 @@ function checkPoses(read: FoldStatePoses, summary: FoldStateSummary, label: stri
       if (!sheet) throw new Error(`${label}: face ${face.id} names no vertex ${v}`);
       const p = [sheet.x, sheet.y] as const;
       const [a, b] = [posed(face, p), planed(face, frame, p)];
-      expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), `${label}: face ${face.id}`).toBeLessThan(1e-9);
+      expect(
+        Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]),
+        `${label}: face ${face.id}`
+      ).toBeLessThan(1e-9);
     }
     const { r } = face.pose;
     for (let i = 0; i < 3; i++)
@@ -148,12 +184,22 @@ function checkPoses(read: FoldStatePoses, summary: FoldStateSummary, label: stri
     }
     // Folded: flat at 180°, or standing open short of it; valley positive.
     const turned = (crease.letter === 'mountain' ? -1 : 1) * (crease.units ?? Number.NaN);
-    expect(turned > 0 && turned <= FULL, `${label}: crease ${crease.id} at ${crease.units}`).toBe(true);
+    expect(turned > 0 && turned <= FULL, `${label}: crease ${crease.id} at ${crease.units}`).toBe(
+      true
+    );
   }
   // The ones standing open are the ones the summary counts.
-  const open = read.creases.filter((crease) => crease.kind === 'fold' && Math.abs(crease.units ?? 0) !== FULL);
-  expect(open.filter((crease) => crease.letter === 'valley'), label).toHaveLength(summary.open?.valley ?? 0);
-  expect(open.filter((crease) => crease.letter === 'mountain'), label).toHaveLength(summary.open?.mountain ?? 0);
+  const open = read.creases.filter(
+    (crease) => crease.kind === 'fold' && Math.abs(crease.units ?? 0) !== FULL
+  );
+  expect(
+    open.filter((crease) => crease.letter === 'valley'),
+    label
+  ).toHaveLength(summary.open?.valley ?? 0);
+  expect(
+    open.filter((crease) => crease.letter === 'mountain'),
+    label
+  ).toHaveLength(summary.open?.mountain ?? 0);
 }
 
 describe.skipIf(!available)('a state’s poses over the real bridge', () => {
@@ -183,8 +229,18 @@ describe.skipIf(!available)('a state’s poses over the real bridge', () => {
     // The halves are one pair: the moved half over the other.
     expect(read.sides).toHaveLength(3);
     const fold = read.creases.find((crease) => crease.kind === 'fold');
-    expect(fold).toMatchObject({ letter: 'valley', units: FULL, made_at: 1, from: { x: 0.5 }, to: { x: 0.5 } });
-    expect(read.creases.filter((crease) => crease.kind === 'border').every((crease) => crease.units === null)).toBe(true);
+    expect(fold).toMatchObject({
+      letter: 'valley',
+      units: FULL,
+      made_at: 1,
+      from: { x: 0.5 },
+      to: { x: 0.5 },
+    });
+    expect(
+      read.creases
+        .filter((crease) => crease.kind === 'border')
+        .every((crease) => crease.units === null)
+    ).toBe(true);
     expect(read.marks).toEqual([]);
     expect(read.view_transform).toEqual(calls.scene(book.state).view_transform);
   });
@@ -192,13 +248,17 @@ describe.skipIf(!available)('a state’s poses over the real bridge', () => {
   it('reads every state of raise-flap-3d.osf: each standing crease at 90°, the table exactly the model frame, and the re-based step flat again', async () => {
     const { calls, version } = await engine();
     const document = opened();
-    const replayed = await createFoldReplayer(createFoldEnginePort(sourceOf(calls), version)).run({ loadId: 1, sequence: document });
+    const replayed = await createFoldReplayer(createFoldEnginePort(sourceOf(calls), version)).run({
+      loadId: 1,
+      sequence: document,
+    });
     if (!replayed) throw new Error('the replay was superseded');
     const read = new Map<string, { poses: FoldStatePoses; summary: FoldStateSummary }>();
     for (const step of document.steps) {
       if (isLockedStep(step)) throw new Error(`${step.id} is locked`);
       const node = replayed.steps.get(step.id);
-      if (node?.status !== 'ok' || !node.state) throw new Error(`${step.id} did not land: ${JSON.stringify(node?.refusal)}`);
+      if (node?.status !== 'ok' || !node.state)
+        throw new Error(`${step.id} did not land: ${JSON.stringify(node?.refusal)}`);
       const summary = calls.summary(node.state.id);
       const poses = calls.poses(node.state.id);
       checkPoses(poses, summary, step.id);
@@ -225,7 +285,11 @@ describe.skipIf(!available)('a state’s poses over the real bridge', () => {
       t: [0, 0, 0],
     });
     const open = (poses: FoldStatePoses) =>
-      poses.creases.filter((crease) => crease.units !== null && crease.units !== 0 && Math.abs(crease.units) !== FULL).map((crease) => crease.units);
+      poses.creases
+        .filter(
+          (crease) => crease.units !== null && crease.units !== 0 && Math.abs(crease.units) !== FULL
+        )
+        .map((crease) => crease.units);
     expect(open(raised.poses)).toEqual([RIGHT]);
     expect(raised.poses.sides).toEqual([]);
 

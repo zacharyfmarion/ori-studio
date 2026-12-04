@@ -10,7 +10,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { initSync } from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
-import { decodeCpGeometryToSnapshot, type CpGeometryTransport } from '../../engine/oristudioCpGeometry';
+import {
+  decodeCpGeometryToSnapshot,
+  type CpGeometryTransport,
+} from '../../engine/oristudioCpGeometry';
 import { NO_AUX_LINES_KEY, cpAuxLinesKey } from '../../cp-workspace/folded/foldedAuxSource';
 import { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
@@ -20,7 +23,10 @@ import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
 import { resolveCpSegments } from '../../lib/creasePatternSegmentation';
 import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
 import { createBoundCpCaptureRuntime } from '../../store/workspaceStore/cpFoldRuntimeBindings';
-import { oristudioCpWorkerApi, type OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
+import {
+  oristudioCpWorkerApi,
+  type OristudioCpWorkerApi,
+} from '../../workers/oristudioCpWorkerApi';
 import type { CpCaptureRuntime, SheetPaper } from '../capture/captureFolded';
 
 let ready = false;
@@ -29,7 +35,11 @@ let ready = false;
 export function cpKernel(): OristudioCpWorkerApi {
   if (!ready) {
     // Vitest runs from apps/web.
-    initSync({ module: readFileSync(resolve(process.cwd(), 'src/generated/oristudio-cp-wasm/oristudio_cp_wasm_bg.wasm')) });
+    initSync({
+      module: readFileSync(
+        resolve(process.cwd(), 'src/generated/oristudio-cp-wasm/oristudio_cp_wasm_bg.wasm')
+      ),
+    });
     ready = true;
   }
   return oristudioCpWorkerApi;
@@ -53,14 +63,19 @@ export interface LoadedPattern {
  * were captured at its fold (no document handle), and a 3D figure's aux
  * lines asked for only when the document holds any (`auxHandle`).
  */
-function captureRuntime(kernel: OristudioCpWorkerApi, handle: number, geometry: CpGeometryTransport): CpCaptureRuntime {
+function captureRuntime(
+  kernel: OristudioCpWorkerApi,
+  handle: number,
+  geometry: CpGeometryTransport
+): CpCaptureRuntime {
   const bound = createBoundCpCaptureRuntime(kernel, handle, FOLD_RUN_NONE);
   const auxHandle = cpAuxLinesKey(geometry) === NO_AUX_LINES_KEY ? null : handle;
   return {
     ...bound,
     paperScene: (figure) => kernel.foldedFigurePaperScene(figure),
     source: (figure) => kernel.foldedFigureSource(figure),
-    aux3d: async (figure) => (auxHandle === null ? null : kernel.folded3dAuxLines(figure, auxHandle)),
+    aux3d: async (figure) =>
+      auxHandle === null ? null : kernel.folded3dAuxLines(figure, auxHandle),
   };
 }
 
@@ -70,13 +85,17 @@ async function bind(kernel: OristudioCpWorkerApi, handle: number): Promise<Loade
   const document = decodeCpGeometryToSnapshot(geometry);
   const sheets = new CpSheetIndex(await kernel.sheetIndex(handle));
   const artifacts = async (sheet: number) =>
-    sheetArtifactsFromFold(JSON.parse(await kernel.exportFoldLines(handle, [...sheets.lines(sheet)])) as FoldDocument, sheet);
+    sheetArtifactsFromFold(
+      JSON.parse(await kernel.exportFoldLines(handle, [...sheets.lines(sheet)])) as FoldDocument,
+      sheet
+    );
   return {
     handle,
     document,
     sheets,
     runtime: captureRuntime(kernel, handle, geometry),
-    sheetPaper: async (sheet: CpSheetRegion) => resolveCpSegments(await artifacts(sheet.id))[0]?.boundary ?? null,
+    sheetPaper: async (sheet: CpSheetRegion) =>
+      resolveCpSegments(await artifacts(sheet.id))[0]?.boundary ?? null,
     sheetFold: async (sheet) => (await artifacts(sheet)).fold,
   };
 }

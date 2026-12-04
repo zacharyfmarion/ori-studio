@@ -101,9 +101,7 @@ export function useVertexSolve(options: Options) {
   );
 
   const current =
-    shown?.lineSegments === lineSegments && shown?.operation === activeOperation
-      ? shown
-      : null;
+    shown?.lineSegments === lineSegments && shown?.operation === activeOperation ? shown : null;
   const review = current?.review ?? null;
   const step = useCallback(
     (delta: number) => {
@@ -128,7 +126,9 @@ export function useVertexSolve(options: Options) {
   // Scan the drawing once when review opens. Each candidate uses the same frame.
   const reviewedLines = current?.lineSegments;
   const bounds = useMemo(
-    () => reviewedLines && cpContentBounds({ lineSegments: reviewedLines, modelToSvg: (point) => point }),
+    () =>
+      reviewedLines &&
+      cpContentBounds({ lineSegments: reviewedLines, modelToSvg: (point) => point }),
     [reviewedLines]
   );
   const option = useMemo((): CpToolOptionWindow | null => {

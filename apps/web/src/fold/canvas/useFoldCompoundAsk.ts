@@ -128,7 +128,10 @@ export function useFoldCompoundOrders(
     let current = true;
     const { op, choices } = ask;
     void withCursor(async (engine, at) => {
-      const outcome = op.kind === 'crimp' ? await engine.crimp(at, op, choices) : await engine.tuck(at, op, choices);
+      const outcome =
+        op.kind === 'crimp'
+          ? await engine.crimp(at, op, choices)
+          : await engine.tuck(at, op, choices);
       if (outcome.status === 'ok') {
         const held =
           outcome.outcome === 'landed'
@@ -145,7 +148,9 @@ export function useFoldCompoundOrders(
         const outcome = reply.value;
         const orders =
           outcome.status === 'ok' && outcome.outcome === 'choose_order'
-            ? outcome.candidates.flatMap((candidate) => (candidate.stored.completion ? [candidate.stored.completion] : []))
+            ? outcome.candidates.flatMap((candidate) =>
+                candidate.stored.completion ? [candidate.stored.completion] : []
+              )
             : [];
         setAnswer({ key, orders });
       },

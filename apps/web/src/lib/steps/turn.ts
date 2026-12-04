@@ -48,8 +48,7 @@ export type TurnRotationAmount = TurnRotation['amount'];
 
 /** What a turn is, without its id: over, about an axis, or round by a part of a turn or an angle. */
 export type TurnKind =
-  | { kind: 'turn-over'; axis: TurnOverAxis }
-  | { kind: 'rotate'; rotate: TurnRotation };
+  { kind: 'turn-over'; axis: TurnOverAxis } | { kind: 'rotate'; rotate: TurnRotation };
 
 /** The numbers of the steps either side of a turn; null at an end. */
 export interface TurnBetween {
@@ -85,7 +84,10 @@ export function turnRotationDegrees(rotation: TurnRotation): number {
  * other way (270° clockwise is 90° counterclockwise). A preset's angle is
  * that preset.
  */
-export function turnRotationOfDegrees(degrees: number, direction: TurnDirection): TurnRotation | null {
+export function turnRotationOfDegrees(
+  degrees: number,
+  direction: TurnDirection
+): TurnRotation | null {
   if (!Number.isFinite(degrees)) return null;
   const other: TurnDirection = direction === 'cw' ? 'ccw' : 'cw';
   let angle = Math.round((degrees % 360) * DEGREES_PRECISION) / DEGREES_PRECISION;
@@ -100,7 +102,9 @@ export function turnRotationOfDegrees(degrees: number, direction: TurnDirection)
   }
   if (angle === 0) return null;
   const preset = TURN_ROTATION_PRESETS.find((each) => TURN_PRESET_DEGREES[each] === angle);
-  return preset ? { amount: preset, direction: way } : { amount: 'degrees', degrees: angle, direction: way };
+  return preset
+    ? { amount: preset, direction: way }
+    : { amount: 'degrees', degrees: angle, direction: way };
 }
 
 /** The same rotation by a preset's part of a turn, its direction kept. */
@@ -136,14 +140,20 @@ export const TURN_ROTATION_KEYS: ReadonlySet<string> = new Set(['amount', 'degre
  * null means — a locked step, a newer build's turn — is each reader's to say,
  * as is a key it does not know.
  */
-export function readTurnRotation(fields: { amount?: unknown; degrees?: unknown; direction?: unknown }): TurnRotation | null {
+export function readTurnRotation(fields: {
+  amount?: unknown;
+  degrees?: unknown;
+  direction?: unknown;
+}): TurnRotation | null {
   const direction = TURN_DIRECTIONS.find((known) => known === fields.direction);
   if (!direction) return null;
   const preset = TURN_ROTATION_PRESETS.find((known) => known === fields.amount);
   if (preset) return fields.degrees === undefined ? { amount: preset, direction } : null;
   if (fields.amount !== 'degrees' || typeof fields.degrees !== 'number') return null;
   const normalised = turnRotationOfDegrees(fields.degrees, direction);
-  return normalised?.amount === 'degrees' && normalised.degrees === fields.degrees && normalised.direction === direction
+  return normalised?.amount === 'degrees' &&
+    normalised.degrees === fields.degrees &&
+    normalised.direction === direction
     ? normalised
     : null;
 }
@@ -165,12 +175,18 @@ export const TURN_FRACTION: Readonly<Record<TurnRotationPreset, string>> = {
 
 /** How far a rotation turns, as its glyph prints it in its middle: "1/4", or "30°". */
 export function turnRotationGlyphText(rotation: TurnRotation): string {
-  return rotation.amount === 'degrees' ? `${formatTurnDegrees(rotation.degrees)}°` : TURN_FRACTION[rotation.amount];
+  return rotation.amount === 'degrees'
+    ? `${formatTurnDegrees(rotation.degrees)}°`
+    : TURN_FRACTION[rotation.amount];
 }
 
 /** Whether two rotations turn the model the same way, field by field. */
 export function sameTurnRotation(a: TurnRotation, b: TurnRotation): boolean {
-  return a.amount === b.amount && a.direction === b.direction && turnRotationDegrees(a) === turnRotationDegrees(b);
+  return (
+    a.amount === b.amount &&
+    a.direction === b.direction &&
+    turnRotationDegrees(a) === turnRotationDegrees(b)
+  );
 }
 
 /** Whether two turns turn the model the same way, field by field. */

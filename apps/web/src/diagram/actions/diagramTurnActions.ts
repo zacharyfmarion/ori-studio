@@ -1,5 +1,10 @@
 import type { TFunction } from 'i18next';
-import { TURN_DIRECTIONS, TURN_ROTATION_PRESETS, withTurnDirection, withTurnPreset } from '../../lib/steps/turn';
+import {
+  TURN_DIRECTIONS,
+  TURN_ROTATION_PRESETS,
+  withTurnDirection,
+  withTurnPreset,
+} from '../../lib/steps/turn';
 import { turnDegreesLabel } from '../../lib/steps/turnWords';
 import { DEFAULT_ROTATION } from '../annotate/annotationModel';
 import type { DiagramRotation, DiagramTurnKind } from '../document/diagramDocument';
@@ -84,7 +89,12 @@ export function buildDiagramTurnActions(
     'This diagram was made with a newer Ori Studio and opens read-only'
   );
   const { turn } = state;
-  const choose = (id: DiagramTurnActionId, label: string, checked: boolean, next: DiagramTurnKind): DiagramStepCommand => ({
+  const choose = (
+    id: DiagramTurnActionId,
+    label: string,
+    checked: boolean,
+    next: DiagramTurnKind
+  ): DiagramStepCommand => ({
     kind: 'command',
     id,
     label,
@@ -99,7 +109,10 @@ export function buildDiagramTurnActions(
   const how: DiagramStepAction[] =
     turn.kind === 'turn-over'
       ? (['vertical', 'horizontal'] as const).map((value) =>
-          choose(`axis-${value}`, labels.axis[value], axis === value, { kind: 'turn-over', axis: value })
+          choose(`axis-${value}`, labels.axis[value], axis === value, {
+            kind: 'turn-over',
+            axis: value,
+          })
         )
       : [
           ...TURN_ROTATION_PRESETS.map((amount) =>
@@ -111,14 +124,24 @@ export function buildDiagramTurnActions(
           // A menu takes no number: an angle of the turn's own is what it is already — listed, chosen,
           // so the menu says how far it turns — and is set in the Step pane.
           ...(isCustomRotation(rotation)
-            ? [choose('rotate-custom', turnDegreesLabel(rotation.degrees, t), true, { kind: 'rotate', rotate: rotation })]
+            ? [
+                choose('rotate-custom', turnDegreesLabel(rotation.degrees, t), true, {
+                  kind: 'rotate',
+                  rotate: rotation,
+                }),
+              ]
             : []),
           { kind: 'separator', id: 'after-amount' },
           ...TURN_DIRECTIONS.map((direction) =>
-            choose(`rotate-${direction}`, labels.direction[direction], rotation.direction === direction, {
-              kind: 'rotate',
-              rotate: withTurnDirection(rotation, direction),
-            })
+            choose(
+              `rotate-${direction}`,
+              labels.direction[direction],
+              rotation.direction === direction,
+              {
+                kind: 'rotate',
+                rotate: withTurnDirection(rotation, direction),
+              }
+            )
           ),
         ];
   const command = (
@@ -143,8 +166,14 @@ export function buildDiagramTurnActions(
     turn.unknown !== undefined
       ? []
       : [
-          choose('turn-over', labels.kind['turn-over'], turn.kind === 'turn-over', { kind: 'turn-over', axis }),
-          choose('rotate', labels.kind.rotate, turn.kind === 'rotate', { kind: 'rotate', rotate: rotation }),
+          choose('turn-over', labels.kind['turn-over'], turn.kind === 'turn-over', {
+            kind: 'turn-over',
+            axis,
+          }),
+          choose('rotate', labels.kind.rotate, turn.kind === 'rotate', {
+            kind: 'rotate',
+            rotate: rotation,
+          }),
           { kind: 'separator', id: 'after-kind' },
           ...how,
           { kind: 'separator', id: 'after-how' },

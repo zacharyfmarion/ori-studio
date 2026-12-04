@@ -6,11 +6,7 @@ import type {
   OristudioCpFolded3dAuxLines,
 } from '../../engine/oristudioCpTypes';
 import { spatialSpreadService } from '../../layer-spread/spatialService';
-import {
-  spatialAmount,
-  spatialBaseMesh,
-  spatialSource,
-} from './folded3dSpread';
+import { spatialAmount, spatialBaseMesh, spatialSource } from './folded3dSpread';
 import type { SpatialSpreadSolution } from '../../paper3d/folded3dMaterial';
 
 export function usePreparedSpatialMesh(
@@ -22,9 +18,7 @@ export function usePreparedSpatialMesh(
     model: OristudioCpFolded3dRenderModel;
     solution: SpatialSpreadSolution;
   } | null>(null);
-  const [status, setStatus] = useState<'preparing' | 'ready' | 'unavailable'>(
-    'preparing'
-  );
+  const [status, setStatus] = useState<'preparing' | 'ready' | 'unavailable'>('preparing');
   useEffect(() => {
     if (!enabled || !model) return;
     let live = true;
@@ -76,6 +70,10 @@ export function useSpatialFoldedMesh(
 ) {
   const amount = spatialAmount(figure);
   const status = useFoldedFigureSpreadStatus(figure.id);
-  const prepared = usePreparedSpatialMesh(model, aux, amount !== null && figure.folded3d?.verdict.verdict === 'folded');
+  const prepared = usePreparedSpatialMesh(
+    model,
+    aux,
+    amount !== null && figure.folded3d?.verdict.verdict === 'folded'
+  );
   return status === 'unavailable' ? null : prepared.mesh;
 }

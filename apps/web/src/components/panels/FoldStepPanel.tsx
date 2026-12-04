@@ -35,7 +35,13 @@ export function FoldStepPanel() {
           <div className={styles.notice}>
             <Notice
               tone="danger"
-              actions={[{ id: 'retry', label: t('panels:fold.sequence.retry', 'Try again'), run: session.retry }]}
+              actions={[
+                {
+                  id: 'retry',
+                  label: t('panels:fold.sequence.retry', 'Try again'),
+                  run: session.retry,
+                },
+              ]}
             >
               {t('panels:fold.sequence.replayFailed', 'The steps could not all be folded.')}
             </Notice>

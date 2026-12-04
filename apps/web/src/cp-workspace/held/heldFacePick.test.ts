@@ -47,7 +47,12 @@ vi.mock('../folded/foldedFigureVerbs', async (importOriginal) => ({
 
 const toasts = vi.hoisted(() => ({ message: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({
-  toast: Object.assign(vi.fn(), { error: toasts.error, success: vi.fn(), message: toasts.message, dismiss: vi.fn() }),
+  toast: Object.assign(vi.fn(), {
+    error: toasts.error,
+    success: vi.fn(),
+    message: toasts.message,
+    dismiss: vi.fn(),
+  }),
 }));
 
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -113,7 +118,12 @@ function scene(): OristudioCpFoldedPaperScene {
     { x: 0, y: 4 },
     { x: 2, y: 2 },
   ];
-  const face = (corners: number[]) => ({ outline: corners.map((at) => points[at]!), points: corners, front_up: true, edges: [] });
+  const face = (corners: number[]) => ({
+    outline: corners.map((at) => points[at]!),
+    points: corners,
+    front_up: true,
+    edges: [],
+  });
   return {
     schema_version: 3,
     flipped: false,
@@ -151,7 +161,11 @@ function snapshot(): OristudioCpFoldedFigureSnapshot {
   } as unknown as OristudioCpFoldedFigureSnapshot;
 }
 
-function figure(id: string, handle: number, overrides: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioCpFoldedFigureEntry {
+function figure(
+  id: string,
+  handle: number,
+  overrides: Partial<OristudioCpFoldedFigureEntry> = {}
+): OristudioCpFoldedFigureEntry {
   return {
     id,
     title: id,
@@ -310,14 +324,20 @@ describe('a click while the pick is armed', () => {
     toggleHeldFacePick('a');
     verbs.hold.mockResolvedValueOnce({ status: 'refused', reason: 'not-drawn' });
     await pickHeldFaceAt({ x: 3.5, y: 2 });
-    expect(toasts.error).toHaveBeenLastCalledWith('The model couldn’t be folded holding that face still, so nothing changed.');
+    expect(toasts.error).toHaveBeenLastCalledWith(
+      'The model couldn’t be folded holding that face still, so nothing changed.'
+    );
     expect(state().oristudioCpHeldFacePick).toEqual({ figureId: 'a', handle: 3 });
     verbs.hold.mockResolvedValueOnce({ status: 'refused', reason: 'not-ready' });
     await pickHeldFaceAt({ x: 3.5, y: 2 });
-    expect(toasts.message).toHaveBeenLastCalledWith('This folded model isn’t ready, so no face was held still.');
+    expect(toasts.message).toHaveBeenLastCalledWith(
+      'This folded model isn’t ready, so no face was held still.'
+    );
     // A fault the store reported says why itself, as an error: not again here.
     verbs.hold.mockImplementationOnce(async () => {
-      useWorkspaceStore.setState({ error: { code: 'invalid_operation', message: 'the kernel said no' } });
+      useWorkspaceStore.setState({
+        error: { code: 'invalid_operation', message: 'the kernel said no' },
+      });
       return { status: 'refused', reason: 'not-drawn' };
     });
     await pickHeldFaceAt({ x: 3.5, y: 2 });
@@ -333,15 +353,28 @@ describe('a click while the pick is armed', () => {
     expect(toasts.error).toHaveBeenLastCalledWith(
       'This model’s layer order couldn’t be kept with another face held still, so nothing changed.'
     );
-    verbs.hold.mockResolvedValueOnce({ status: 'refused', reason: 'layer-order-lost', offline: true });
+    verbs.hold.mockResolvedValueOnce({
+      status: 'refused',
+      reason: 'layer-order-lost',
+      offline: true,
+    });
     await pickHeldFaceAt({ x: 3.5, y: 2 });
     // Only a reload retries a load that failed, so the toast offers one.
-    expect(toasts.error).toHaveBeenLastCalledWith('Layer order couldn’t load, so nothing changed. Reload Ori Studio to try again.', {
-      action: expect.objectContaining({ onClick: expect.any(Function) }),
+    expect(toasts.error).toHaveBeenLastCalledWith(
+      'Layer order couldn’t load, so nothing changed. Reload Ori Studio to try again.',
+      {
+        action: expect.objectContaining({ onClick: expect.any(Function) }),
+      }
+    );
+    verbs.hold.mockResolvedValueOnce({
+      status: 'refused',
+      reason: 'layer-order-lost',
+      offline: false,
     });
-    verbs.hold.mockResolvedValueOnce({ status: 'refused', reason: 'layer-order-lost', offline: false });
     await pickHeldFaceAt({ x: 3.5, y: 2 });
-    expect(toasts.error).toHaveBeenLastCalledWith('Layer order stopped unexpectedly, so nothing changed.');
+    expect(toasts.error).toHaveBeenLastCalledWith(
+      'Layer order stopped unexpectedly, so nothing changed.'
+    );
     expect(state().oristudioCpHeldFacePick).toEqual({ figureId: 'a', handle: 3 });
   });
 
@@ -365,7 +398,9 @@ describe('the Held face row’s reset', () => {
     );
     // A fault the store reported says why itself.
     verbs.release.mockImplementationOnce(async () => {
-      useWorkspaceStore.setState({ error: { code: 'invalid_operation', message: 'the kernel said no' } });
+      useWorkspaceStore.setState({
+        error: { code: 'invalid_operation', message: 'the kernel said no' },
+      });
       return { status: 'refused', reason: 'not-drawn' };
     });
     await releaseHeldFace('a', t);
@@ -392,18 +427,41 @@ describe('what turns the pick off', () => {
     expect(heldFacePickHolds(base, pick)).toBe(true);
     expect(heldFacePickHolds({ ...base, oristudioCpActiveFoldedFigureId: null }, pick)).toBe(false);
     expect(heldFacePickHolds({ ...base, oristudioCpFoldedFigures: [] }, pick)).toBe(false);
-    expect(heldFacePickHolds({ ...base, oristudioCpFoldedFigures: [{ ...a, status: 'loading' }] }, pick)).toBe(false);
-    expect(heldFacePickHolds({ ...base, oristudioCpFoldedFigures: [{ ...a, handle: 9 }] }, pick)).toBe(false);
-    const spatial = { ...a, snapshot: null, folded3d: {} as OristudioCpFoldedFigureEntry['folded3d'] };
+    expect(
+      heldFacePickHolds({ ...base, oristudioCpFoldedFigures: [{ ...a, status: 'loading' }] }, pick)
+    ).toBe(false);
+    expect(
+      heldFacePickHolds({ ...base, oristudioCpFoldedFigures: [{ ...a, handle: 9 }] }, pick)
+    ).toBe(false);
+    const spatial = {
+      ...a,
+      snapshot: null,
+      folded3d: {} as OristudioCpFoldedFigureEntry['folded3d'],
+    };
     expect(heldFacePickHolds({ ...base, oristudioCpFoldedFigures: [spatial] }, pick)).toBe(false);
   });
 
   it('ends with the selection, a fold, a delete, an undo’s other fold, or a tool armed', () => {
     const cases: [string, () => void][] = [
       ['deselected', () => state().setOristudioCpActiveFoldedFigure(null)],
-      ['another selected', () => useWorkspaceStore.setState({ oristudioCpActiveFoldedFigureId: 'b' })],
-      ['folding', () => useWorkspaceStore.setState({ oristudioCpFoldedFigures: [figure('a', 3, { status: 'loading' }), figure('b', 5)] })],
-      ['folded again', () => useWorkspaceStore.setState({ oristudioCpFoldedFigures: [figure('a', 7), figure('b', 5)] })],
+      [
+        'another selected',
+        () => useWorkspaceStore.setState({ oristudioCpActiveFoldedFigureId: 'b' }),
+      ],
+      [
+        'folding',
+        () =>
+          useWorkspaceStore.setState({
+            oristudioCpFoldedFigures: [figure('a', 3, { status: 'loading' }), figure('b', 5)],
+          }),
+      ],
+      [
+        'folded again',
+        () =>
+          useWorkspaceStore.setState({
+            oristudioCpFoldedFigures: [figure('a', 7), figure('b', 5)],
+          }),
+      ],
       ['deleted', () => useWorkspaceStore.setState({ oristudioCpFoldedFigures: [figure('b', 5)] })],
       ['a tool armed', () => state().setOristudioCpActiveToolId('cp.action.draw-crease-free')],
     ];
@@ -419,7 +477,9 @@ describe('what turns the pick off', () => {
   it('stays through a change that leaves its figure as it was', () => {
     seed(figure('a', 3), figure('b', 5));
     toggleHeldFacePick('a');
-    useWorkspaceStore.setState({ oristudioCpFoldedFigures: [figure('a', 3), figure('b', 5, { status: 'loading' })] });
+    useWorkspaceStore.setState({
+      oristudioCpFoldedFigures: [figure('a', 3), figure('b', 5, { status: 'loading' })],
+    });
     expect(state().oristudioCpHeldFacePick).toEqual({ figureId: 'a', handle: 3 });
   });
 
@@ -445,8 +505,13 @@ describe('the Hold still command', () => {
     seed(figure('a', 3));
     useWorkspaceStore.setState({ oristudioCpActiveFoldedFigureId: null });
     await holdStillSelectedFigure(t);
-    expect(toasts.message).toHaveBeenLastCalledWith('Select a flat folded model to pick the face that holds still');
-    const spatial = figure('s', 8, { snapshot: null, folded3d: {} as OristudioCpFoldedFigureEntry['folded3d'] });
+    expect(toasts.message).toHaveBeenLastCalledWith(
+      'Select a flat folded model to pick the face that holds still'
+    );
+    const spatial = figure('s', 8, {
+      snapshot: null,
+      folded3d: {} as OristudioCpFoldedFigureEntry['folded3d'],
+    });
     seed(spatial);
     await holdStillSelectedFigure(t);
     expect(toasts.message).toHaveBeenCalledTimes(2);

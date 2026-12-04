@@ -43,7 +43,9 @@ describe('simulator tool events', () => {
 
   it('counts the phone sheet opening with only its host attached', () => {
     trackSimulatorToolPickerOpened(SIMULATE);
-    expect(runtime.track.mock.calls).toEqual([['simulator tool picker opened', { surface: 'simulate' }]]);
+    expect(runtime.track.mock.calls).toEqual([
+      ['simulator tool picker opened', { surface: 'simulate' }],
+    ]);
   });
 
   it('reports a pin gesture as enums and a bucket', () => {
@@ -75,14 +77,21 @@ describe('simulator tool events', () => {
       pinnedCount: 0,
     });
     trackSimulatorPinsCleared({ ...SIMULATE, source: 'tool-window', pinnedCount: 1 });
-    expect(runtime.track.mock.calls.map((call) => (call[1] as Record<string, unknown>).pinned_count_bucket)).toEqual([
-      '<=0',
-      '<=1',
-    ]);
+    expect(
+      runtime.track.mock.calls.map(
+        (call) => (call[1] as Record<string, unknown>).pinned_count_bucket
+      )
+    ).toEqual(['<=0', '<=1']);
   });
 
   it('reports an option as on or off', () => {
-    trackSimulatorToolOptionChanged({ ...SIMULATE, tool: 'pin', option: 'through-layers', value: false, source: 'shortcut' });
+    trackSimulatorToolOptionChanged({
+      ...SIMULATE,
+      tool: 'pin',
+      option: 'through-layers',
+      value: false,
+      source: 'shortcut',
+    });
     expect(runtime.track).toHaveBeenCalledWith('simulator tool option changed', {
       surface: 'simulate',
       tool: 'pin',
@@ -96,14 +105,29 @@ describe('simulator tool events', () => {
     trackSimulatorPinnedFoldMoved({ ...SIMULATE, direction: 'unfold', pinnedCount: 600 });
     trackSimulatorSolverRecovered({ ...SIMULATE, action: 'reset', pinned: true });
     expect(runtime.track.mock.calls).toEqual([
-      ['simulator pinned fold moved', { surface: 'simulate', direction: 'unfold', pinned_count_bucket: '>500' }],
+      [
+        'simulator pinned fold moved',
+        { surface: 'simulate', direction: 'unfold', pinned_count_bucket: '>500' },
+      ],
       ['simulator solver recovered', { surface: 'simulate', action: 'reset', pinned: 'yes' }],
     ]);
   });
 
   it('reports a pull as enums and buckets, a press let go where it was included', () => {
-    trackSimulatorModelPulled({ ...SIMULATE, outcome: 'kept', touch: false, pinnedCount: 3, movedCreases: 12 });
-    trackSimulatorModelPulled({ ...SIMULATE, outcome: 'cancelled', touch: true, pinnedCount: 1, movedCreases: 0 });
+    trackSimulatorModelPulled({
+      ...SIMULATE,
+      outcome: 'kept',
+      touch: false,
+      pinnedCount: 3,
+      movedCreases: 12,
+    });
+    trackSimulatorModelPulled({
+      ...SIMULATE,
+      outcome: 'cancelled',
+      touch: true,
+      pinnedCount: 1,
+      movedCreases: 0,
+    });
     expect(runtime.track.mock.calls).toEqual([
       [
         'simulator model pulled',
@@ -143,12 +167,31 @@ describe('simulator tool events', () => {
     const POSE = { surface: 'diagram-pose' } as const;
     trackSimulatorToolSelected({ ...POSE, tool: 'pull', source: 'shortcut' });
     trackSimulatorToolPickerOpened(POSE);
-    trackSimulatorPinsEdited({ ...POSE, gesture: 'tap', mode: 'toggle', depth: 'front', outcome: 'changed', pinnedCount: 2 });
+    trackSimulatorPinsEdited({
+      ...POSE,
+      gesture: 'tap',
+      mode: 'toggle',
+      depth: 'front',
+      outcome: 'changed',
+      pinnedCount: 2,
+    });
     trackSimulatorPinsCleared({ ...POSE, source: 'context-menu', pinnedCount: 2 });
-    trackSimulatorToolOptionChanged({ ...POSE, tool: 'pin', option: 'through-layers', value: true, source: 'tool-window' });
+    trackSimulatorToolOptionChanged({
+      ...POSE,
+      tool: 'pin',
+      option: 'through-layers',
+      value: true,
+      source: 'tool-window',
+    });
     trackSimulatorPinnedFoldMoved({ ...POSE, direction: 'fold', pinnedCount: 2 });
     trackSimulatorSolverRecovered({ ...POSE, action: 'arrest', pinned: true });
-    trackSimulatorModelPulled({ ...POSE, outcome: 'kept', touch: false, pinnedCount: 2, movedCreases: 1 });
+    trackSimulatorModelPulled({
+      ...POSE,
+      outcome: 'kept',
+      touch: false,
+      pinnedCount: 2,
+      movedCreases: 1,
+    });
     trackSimulatorPullRefused({ ...POSE, reason: 'missed' });
     trackSimulatorPoseReleased({ ...POSE, source: 'shortcut' });
 

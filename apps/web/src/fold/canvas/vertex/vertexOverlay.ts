@@ -58,10 +58,19 @@ import type { Point } from '../../../lib/geometry';
 import { joinFills, ringsFill } from '../../../cp-workspace/renderer/fillTint';
 import type { FillGeometry, Rgba } from '../../../cp-workspace/renderer/types';
 import type { FoldDirection } from '../../document/foldSequenceDocument';
-import type { FoldFanAnalysis, FoldSwivelEdgeAnalysis, FoldVertexAnalysis } from '../../engine/foldEngineSquashWire';
+import type {
+  FoldFanAnalysis,
+  FoldSwivelEdgeAnalysis,
+  FoldVertexAnalysis,
+} from '../../engine/foldEngineSquashWire';
 import type { FoldLetter, FoldModelPoint } from '../../engine/foldEngineWire';
 import { alongLine, chordOfConvex, lineThrough, pointOnLine, toPoint } from '../foldCanvasGeometry';
-import type { FoldOverlayDot, FoldOverlayInks, FoldOverlayMarks, FoldOverlayStroke } from '../foldPaneOverlays';
+import type {
+  FoldOverlayDot,
+  FoldOverlayInks,
+  FoldOverlayMarks,
+  FoldOverlayStroke,
+} from '../foldPaneOverlays';
 import type { FoldPaneCreaseLine } from '../foldPaneScenes';
 import type { FoldPickIndex } from '../foldPicking';
 
@@ -114,12 +123,13 @@ export function rayOnPaper(index: FoldPickIndex, from: Point, toward: Point): Po
   // Toward `toward`, whichever way the line's own direction runs.
   const sign = alongLine(line, toward) >= start ? 1 : -1;
   let reach = 0;
-  for (let grown = true; grown; ) {
+  for (let grown = true; grown;) {
     grown = false;
     for (const cell of index.subfaces) {
       const chord = chordOfConvex(cell.polygon, line);
       if (!chord) continue;
-      const [lo, hi] = sign > 0 ? [chord[0] - start, chord[1] - start] : [start - chord[1], start - chord[0]];
+      const [lo, hi] =
+        sign > 0 ? [chord[0] - start, chord[1] - start] : [start - chord[1], start - chord[0]];
       if (lo <= reach + 1e-9 && hi > reach + 1e-9) {
         reach = hi;
         grown = true;
@@ -130,7 +140,11 @@ export function rayOnPaper(index: FoldPickIndex, from: Point, toward: Point): Po
 }
 
 /** A ray from a model point along a model direction, to the paper's edge, in the scene frame. */
-function ray(index: FoldPickIndex, from: FoldModelPoint, direction: FoldModelPoint): [Point, Point] {
+function ray(
+  index: FoldPickIndex,
+  from: FoldModelPoint,
+  direction: FoldModelPoint
+): [Point, Point] {
   const a = index.toScene(toPoint(from));
   const b = index.toScene({ x: from[0] + direction[0], y: from[1] + direction[1] });
   return [a, rayOnPaper(index, a, b)];
@@ -147,7 +161,10 @@ function squashCreaseDirections(analysis: Extract<FoldVertexAnalysis, { kind: 's
   upper: FoldModelPoint;
 } {
   const { hinge_direction: hinge, wedge, share } = analysis;
-  return { lower: rotate(hinge, ((1 + share) * wedge) / 2), upper: rotate(hinge, ((1 - share) * wedge) / 2) };
+  return {
+    lower: rotate(hinge, ((1 + share) * wedge) / 2),
+    upper: rotate(hinge, ((1 - share) * wedge) / 2),
+  };
 }
 
 /**
@@ -232,7 +249,12 @@ export function vertexOverlayMarks(
   const dots: FoldOverlayDot[] = [];
   const strokes: FoldOverlayStroke[] = [];
   const dot = (p: FoldModelPoint) =>
-    dots.push({ at: index.toScene(toPoint(p)), radius: VERTEX_RADIUS, fill: accent, stroke: outline });
+    dots.push({
+      at: index.toScene(toPoint(p)),
+      radius: VERTEX_RADIUS,
+      fill: accent,
+      stroke: outline,
+    });
   switch (analysis.kind) {
     case 'squash': {
       const { vertex, hinge_direction: hinge, wedge, share } = analysis;
@@ -298,10 +320,13 @@ const SWIVEL_TURN_TINT = 0.36;
  */
 export function swivelRegionsTint(
   index: FoldPickIndex,
-  analysis: Pick<FoldSwivelEdgeAnalysis, 'regions' | 'fold'> & { kind?: FoldVertexAnalysis['kind'] },
+  analysis: Pick<FoldSwivelEdgeAnalysis, 'regions' | 'fold'> & {
+    kind?: FoldVertexAnalysis['kind'];
+  },
   accent: Rgba
 ): FillGeometry | null {
-  const carrier = analysis.kind === 'swivel-valley-mountain' ? 'beyond' : analysis.fold ? 'near' : 'turn';
+  const carrier =
+    analysis.kind === 'swivel-valley-mountain' ? 'beyond' : analysis.fold ? 'near' : 'turn';
   // A piece at a time, in the engine's order, each at its own strength.
   return analysis.regions.reduce<FillGeometry | null>((fill, region) => {
     const ring = region.polygon.map((p) => index.toScene(toPoint(p)));

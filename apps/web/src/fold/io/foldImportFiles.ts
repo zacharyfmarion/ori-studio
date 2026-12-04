@@ -17,13 +17,28 @@ import { naturalFileOrder } from '../../lib/naturalFileOrder';
 import { FileTooLargeError, type PickedFile } from '../../platform/fileService';
 import { foldEdgeMagnitudeUnits, partialFoldDegrees } from '../../lib/foldAngle';
 import type { ImportedCreasePatternFormat } from '../../lib/fileFormats';
-import { fitSheetThumbnail, type SheetStroke, type SheetStrokeRole, type SheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
-import { FOLD_SAMPLES, foldSampleSource, type FoldSample, type FoldSampleId } from '../engine/foldEngineIoSamples';
+import {
+  fitSheetThumbnail,
+  type SheetStroke,
+  type SheetStrokeRole,
+  type SheetThumbnail,
+} from '../../cp-workspace/sheets/sheetThumbnail';
+import {
+  FOLD_SAMPLES,
+  foldSampleSource,
+  type FoldSample,
+  type FoldSampleId,
+} from '../engine/foldEngineIoSamples';
 import type { FoldImportSource } from '../engine/foldEngineIoWire';
 import type { FoldImportRequest } from './foldImportFlow';
 
 /** The extensions the import's picker offers, in the order its filter lists them. */
-export const FOLD_IMPORT_EXTENSIONS: readonly ImportedCreasePatternFormat[] = ['cp', 'fold', 'ori', 'orh'];
+export const FOLD_IMPORT_EXTENSIONS: readonly ImportedCreasePatternFormat[] = [
+  'cp',
+  'fold',
+  'ori',
+  'orh',
+];
 
 /** A file's format, by its extension; null for one the kernel has no loader for. */
 export function foldImportFormatOf(name: string): ImportedCreasePatternFormat | null {
@@ -67,7 +82,11 @@ export async function foldImportFileRequest(file: PickedFile): Promise<FoldImpor
   const { name } = file;
   if (foldImportFormatOf(name) === null) return { kind: 'file', name, source: null };
   try {
-    return { kind: 'file', name, source: foldImportFileSource(name, await file.read(FOLD_IMPORT_MAX_BYTES)) };
+    return {
+      kind: 'file',
+      name,
+      source: foldImportFileSource(name, await file.read(FOLD_IMPORT_MAX_BYTES)),
+    };
   } catch (error) {
     return error instanceof FileTooLargeError
       ? { kind: 'file', name, source: null, tooLarge: true }
@@ -132,7 +151,9 @@ export function foldCpSummary(text: string): FoldSampleSummary {
     };
     const coords = Array.isArray(fold.vertices_coords) ? (fold.vertices_coords as number[][]) : [];
     const edges = Array.isArray(fold.edges_vertices) ? (fold.edges_vertices as number[][]) : [];
-    const assignments = Array.isArray(fold.edges_assignment) ? (fold.edges_assignment as string[]) : [];
+    const assignments = Array.isArray(fold.edges_assignment)
+      ? (fold.edges_assignment as string[])
+      : [];
     const angles = Array.isArray(fold.edges_foldAngle) ? (fold.edges_foldAngle as unknown[]) : [];
     const strokes: SheetStroke[] = [];
     edges.forEach(([a, b], index) => {
@@ -140,7 +161,10 @@ export function foldCpSummary(text: string): FoldSampleSummary {
       const to = b === undefined ? undefined : coords[b];
       if (!from || !to) return;
       const angle = angles[index];
-      const magnitude = foldEdgeMagnitudeUnits(assignments[index], typeof angle === 'number' ? angle : null);
+      const magnitude = foldEdgeMagnitudeUnits(
+        assignments[index],
+        typeof angle === 'number' ? angle : null
+      );
       strokes.push({
         x1: from[0] ?? 0,
         y1: from[1] ?? 0,

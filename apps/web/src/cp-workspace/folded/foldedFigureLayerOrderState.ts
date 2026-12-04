@@ -11,7 +11,10 @@
  */
 import type { TFunction } from 'i18next';
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
-import { withLayerOrderAttention, type LayerOrderLossCause } from '../../layer-order/host/layerOrderResolution';
+import {
+  withLayerOrderAttention,
+  type LayerOrderLossCause,
+} from '../../layer-order/host/layerOrderResolution';
 import { solutionsHeldForReview } from '../../layer-order/host/solutionCursorTable';
 import type { LayerOrderAttention, LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import { isFolded3dFigure } from './foldedFigureCapabilities';
@@ -35,7 +38,9 @@ import { foldedFigureHasLayerOrder } from './foldedFigureState';
 export type FoldedFigureLayerOrderBlock = '3d' | 'waiting' | 'undetermined' | 'newer' | 'no-source';
 
 /** Why "Layer order…" cannot open on `figure`, or null when it can. */
-export function foldedFigureLayerOrderBlock(figure: OristudioCpFoldedFigureEntry): FoldedFigureLayerOrderBlock | null {
+export function foldedFigureLayerOrderBlock(
+  figure: OristudioCpFoldedFigureEntry
+): FoldedFigureLayerOrderBlock | null {
   const awaitsFlat = foldedFigureAwaitsFlatRefold(figure);
   if (isFolded3dFigure(figure) && !awaitsFlat) return '3d';
   if (figure.status !== 'ready') return 'waiting';
@@ -58,13 +63,17 @@ export function foldedFigureLayerOrderBlock(figure: OristudioCpFoldedFigureEntry
  * dialog, and for a 3D one, whose record waits until it folds flat again
  * (D13).
  */
-export function foldedFigureLayerOrderHold(figure: OristudioCpFoldedFigureEntry): 'record' | 'newer' | null {
+export function foldedFigureLayerOrderHold(
+  figure: OristudioCpFoldedFigureEntry
+): 'record' | 'newer' | null {
   if (isFolded3dFigure(figure) && !foldedFigureAwaitsFlatRefold(figure)) return null;
   return figure.layerOrder?.kind ?? null;
 }
 
 /** The record a figure carries, when this build reads it. */
-export function foldedFigureLayerOrderRecord(figure: OristudioCpFoldedFigureEntry): LayerOrderRecord | null {
+export function foldedFigureLayerOrderRecord(
+  figure: OristudioCpFoldedFigureEntry
+): LayerOrderRecord | null {
   return figure.layerOrder?.kind === 'record' ? figure.layerOrder.record : null;
 }
 
@@ -98,7 +107,9 @@ export function foldedFigureAwaitsFlatRefold(figure: OristudioCpFoldedFigureEntr
  * record needs nothing, a figure with none, and a 3D figure whose record
  * waits for its creases to fold flat again and says so on its own row (D13).
  */
-export function foldedFigureLayerOrderAttention(figure: OristudioCpFoldedFigureEntry): LayerOrderAttention | null {
+export function foldedFigureLayerOrderAttention(
+  figure: OristudioCpFoldedFigureEntry
+): LayerOrderAttention | null {
   if (isFolded3dFigure(figure) && !foldedFigureAwaitsFlatRefold(figure)) return null;
   return foldedFigureLayerOrderRecord(figure)?.attention ?? null;
 }
@@ -109,7 +120,9 @@ export function foldedFigureLayerOrderAttention(figure: OristudioCpFoldedFigureE
  * and renames; never once the user settled it, by an Apply or Dismiss.
  * Never used to fold (`foldedFigureLayerOrders.ts`).
  */
-export function foldedFigureDetachedLayerOrder(figure: OristudioCpFoldedFigureEntry): LayerOrderRecord | null {
+export function foldedFigureDetachedLayerOrder(
+  figure: OristudioCpFoldedFigureEntry
+): LayerOrderRecord | null {
   const detached = figure.detachedLayerOrder;
   if (!detached || detached.settled || figure.layerOrder || isFolded3dFigure(figure)) return null;
   return detached.record;
@@ -123,13 +136,23 @@ export function foldedFigureDetachedLayerOrder(figure: OristudioCpFoldedFigureEn
  * order chosen with no constraint (D16).
  */
 export type FoldedFigureLayerOrderFlag =
-  | { readonly kind: 'attention'; readonly attention: LayerOrderAttention; readonly constraints: number }
+  | {
+      readonly kind: 'attention';
+      readonly attention: LayerOrderAttention;
+      readonly constraints: number;
+    }
   | { readonly kind: 'detached'; readonly constraints: number };
 
-export function foldedFigureLayerOrderFlag(figure: OristudioCpFoldedFigureEntry): FoldedFigureLayerOrderFlag | null {
+export function foldedFigureLayerOrderFlag(
+  figure: OristudioCpFoldedFigureEntry
+): FoldedFigureLayerOrderFlag | null {
   const attention = foldedFigureLayerOrderAttention(figure);
   if (attention) {
-    return { kind: 'attention', attention, constraints: foldedFigureLayerOrderRecord(figure)?.constraints.length ?? 0 };
+    return {
+      kind: 'attention',
+      attention,
+      constraints: foldedFigureLayerOrderRecord(figure)?.constraints.length ?? 0,
+    };
   }
   const detached = foldedFigureDetachedLayerOrder(figure);
   return detached ? { kind: 'detached', constraints: detached.constraints.length } : null;
@@ -140,7 +163,9 @@ export function foldedFigureLayerOrderFlag(figure: OristudioCpFoldedFigureEntry)
  * own, or one detached for review, flagged as detached so that even an
  * untouched Apply takes it up; null with neither.
  */
-export function foldedFigureLayerOrderDialogRecord(figure: OristudioCpFoldedFigureEntry): LayerOrderRecord | null {
+export function foldedFigureLayerOrderDialogRecord(
+  figure: OristudioCpFoldedFigureEntry
+): LayerOrderRecord | null {
   const own = foldedFigureLayerOrderRecord(figure);
   if (own) return own;
   const detached = foldedFigureDetachedLayerOrder(figure);
@@ -162,7 +187,10 @@ export function refoldHeldByLayerOrder(figure: OristudioCpFoldedFigureEntry): bo
 
 /** Why, in the words the toolbar shows and a refused call reports. */
 export function refoldHeldByLayerOrderReason(t: TFunction): string {
-  return t('panels:foldedFigureActions.layerOrderNewer', 'Made with a newer Ori Studio: its layer constraints can’t be changed here.');
+  return t(
+    'panels:foldedFigureActions.layerOrderNewer',
+    'Made with a newer Ori Studio: its layer constraints can’t be changed here.'
+  );
 }
 
 /**

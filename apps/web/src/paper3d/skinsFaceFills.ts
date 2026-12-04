@@ -66,7 +66,12 @@ export function skinsTintRuns(
     const to = runs.start[run + 1]!;
     if ((!tint && !clip) || to <= from) continue;
     const last = runTints.length - 1;
-    if (last >= 0 && end[last] === from && sameTint(runTints[last], tint) && sameSpatialFaceClip(runClips[last], clip)) {
+    if (
+      last >= 0 &&
+      end[last] === from &&
+      sameTint(runTints[last], tint) &&
+      sameSpatialFaceClip(runClips[last], clip)
+    ) {
       end[last] = to;
       continue;
     }
@@ -76,7 +81,12 @@ export function skinsTintRuns(
     runClips.push(clip);
   }
   if (runTints.length === 0) return null;
-  return { start: Uint32Array.from(start), end: Uint32Array.from(end), tints: runTints, ...(clips ? { clips: runClips } : {}) };
+  return {
+    start: Uint32Array.from(start),
+    end: Uint32Array.from(end),
+    tints: runTints,
+    ...(clips ? { clips: runClips } : {}),
+  };
 }
 
 /** How many kernel faces a skins mesh names: one past the largest face it draws. */
@@ -92,7 +102,10 @@ export function skinsFaceCount(faces: ArrayLike<number>): number {
  * piece clearing if the pass did, then the pass's creases alone. A pass no
  * tint touches is kept as it is, and with no runs `passes` itself is returned.
  */
-export function tintedDrawPasses(passes: Folded3dDrawPass[], runs: SkinsTintRuns | null): Folded3dDrawPass[] {
+export function tintedDrawPasses(
+  passes: Folded3dDrawPass[],
+  runs: SkinsTintRuns | null
+): Folded3dDrawPass[] {
   if (!runs) return passes;
   const out: Folded3dDrawPass[] = [];
   for (const pass of passes) {
@@ -153,7 +166,12 @@ function piecesOf(range: { start: number; count: number }, runs: SkinsTintRuns):
       const to = Math.min(end, runs.end[run]!);
       const tint = runs.tints[run];
       const tintClip = runs.clips?.[run];
-      pieces.push({ start: at, count: to - at, ...(tint ? { tint } : {}), ...(tintClip ? { tintClip } : {}) });
+      pieces.push({
+        start: at,
+        count: to - at,
+        ...(tint ? { tint } : {}),
+        ...(tintClip ? { tintClip } : {}),
+      });
       at = to;
       run += 1;
     } else {

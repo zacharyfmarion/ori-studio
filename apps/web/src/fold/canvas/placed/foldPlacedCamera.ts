@@ -39,8 +39,15 @@ import {
 } from '@treemaker/origami-simulator';
 import type { UserBounds } from '../../../cp-workspace/renderer/camera';
 import type { ViewTransform, Viewport } from '../../../cp-workspace/renderer/types';
-import { FOLDED_3D_CAMERA_DISTANCE_FACTOR, FOLDED_3D_SILHOUETTE_FACTOR } from '../../../paper3d/folded3dFrame';
-import { clampTurntablePitch, type OrbitTurntable, type SimulatorOrbitView } from '../../../paper3d/orbit/simulatorOrbit';
+import {
+  FOLDED_3D_CAMERA_DISTANCE_FACTOR,
+  FOLDED_3D_SILHOUETTE_FACTOR,
+} from '../../../paper3d/folded3dFrame';
+import {
+  clampTurntablePitch,
+  type OrbitTurntable,
+  type SimulatorOrbitView,
+} from '../../../paper3d/orbit/simulatorOrbit';
 import type { FoldView } from '../../engine/foldEngineWire';
 import type { FoldSpatialScene, FoldVec3 } from '../../engine/foldEngineSpatialWire';
 import { FOLD_USER_PER_UNIT } from '../foldCanvasGeometry';
@@ -83,9 +90,15 @@ export function rotationAbout(axis: Vec3, angle: number): Mat3 {
   const s = Math.sin(angle);
   const k = 1 - c;
   return [
-    c + x * x * k, x * y * k - z * s, x * z * k + y * s,
-    y * x * k + z * s, c + y * y * k, y * z * k - x * s,
-    z * x * k - y * s, z * y * k + x * s, c + z * z * k,
+    c + x * x * k,
+    x * y * k - z * s,
+    x * z * k + y * s,
+    y * x * k + z * s,
+    c + y * y * k,
+    y * z * k - x * s,
+    z * x * k - y * s,
+    z * y * k + x * s,
+    c + z * z * k,
   ];
 }
 
@@ -112,7 +125,9 @@ export interface FoldKernelFrame {
 }
 
 /** The kernel frame the payload is in, read from `model_to_kernel`. */
-export function foldKernelFrame(spatial: Pick<FoldSpatialScene, 'model_to_kernel'>): FoldKernelFrame {
+export function foldKernelFrame(
+  spatial: Pick<FoldSpatialScene, 'model_to_kernel'>
+): FoldKernelFrame {
   const [r0, r1, r2] = spatial.model_to_kernel;
   const raw: Mat3 = [r0[0], r0[1], r0[2], r1[0], r1[1], r1[2], r2[0], r2[1], r2[2]];
   const determinant =
@@ -129,13 +144,20 @@ export function foldKernelFrame(spatial: Pick<FoldSpatialScene, 'model_to_kernel
 
 /** A kernel point in Fold's model frame. */
 export function kernelToModel(frame: FoldKernelFrame, point: Vec3): [number, number, number] {
-  const shifted: Vec3 = [point[0] - frame.offset[0], point[1] - frame.offset[1], point[2] - frame.offset[2]];
+  const shifted: Vec3 = [
+    point[0] - frame.offset[0],
+    point[1] - frame.offset[1],
+    point[2] - frame.offset[2],
+  ];
   const back = applyMat3(transposeMat3(frame.linear), shifted);
   return [back[0] / frame.scale, back[1] / frame.scale, back[2] / frame.scale];
 }
 
 /** A kernel direction (a face's normal) in Fold's model frame, unit length kept. */
-export function kernelDirectionToModel(frame: FoldKernelFrame, direction: Vec3): [number, number, number] {
+export function kernelDirectionToModel(
+  frame: FoldKernelFrame,
+  direction: Vec3
+): [number, number, number] {
   return applyMat3(transposeMat3(frame.linear), direction);
 }
 
@@ -149,7 +171,10 @@ export function kernelDirectionToModel(frame: FoldKernelFrame, direction: Vec3):
  */
 export function foldHomeOrient(home: Mat3, kernel: FoldKernelFrame): Mat3 {
   // view = H · L̂⁻¹ · S⁻¹ · p_sim at rest, and the camera draws FACE_ON · orient · p_sim.
-  const toDisplay = multiplyMat3(home, multiplyMat3(transposeMat3(kernel.linear), transposeMat3(SIM_BASIS)));
+  const toDisplay = multiplyMat3(
+    home,
+    multiplyMat3(transposeMat3(kernel.linear), transposeMat3(SIM_BASIS))
+  );
   return multiplyMat3(transposeMat3(FACE_ON), toDisplay);
 }
 
@@ -198,7 +223,11 @@ const ROLL_TIE = 1e-9;
 
 /** Whether `angles` is a turntable view: no roll past rounding, the pitch inside the bounds. */
 export function isFoldTurntableView(angles: FoldOrbitAngles): boolean {
-  return Math.abs(angles.roll) <= ROLL_TIE && angles.pitch >= FOLD_TURNTABLE.minPitch && angles.pitch <= FOLD_TURNTABLE.maxPitch;
+  return (
+    Math.abs(angles.roll) <= ROLL_TIE &&
+    angles.pitch >= FOLD_TURNTABLE.minPitch &&
+    angles.pitch <= FOLD_TURNTABLE.maxPitch
+  );
 }
 
 function rollMatrix(roll: number): Mat3 {
@@ -212,7 +241,10 @@ function rollMatrix(roll: number): Mat3 {
  * at rest. Identity at the top view.
  */
 export function foldOrbitRotation(angles: FoldOrbitAngles): Mat3 {
-  return multiplyMat3(multiplyMat3(rollMatrix(angles.roll), viewRotation(angles.yaw, angles.pitch)), transposeMat3(FACE_ON));
+  return multiplyMat3(
+    multiplyMat3(rollMatrix(angles.roll), viewRotation(angles.yaw, angles.pitch)),
+    transposeMat3(FACE_ON)
+  );
 }
 
 /** Below this, the eye is on the yaw axis and the roll names the whole spin. */
@@ -233,7 +265,10 @@ export function foldOrbitAnglesOf(rotation: Mat3): FoldOrbitAngles {
   const pitch = Math.atan2(-flat, eye[1]);
   const base = viewRotation(yaw, pitch);
   const right: Vec3 = [camera[0], camera[1], camera[2]];
-  const roll = Math.atan2(dot(right, [base[3], base[4], base[5]]), dot(right, [base[0], base[1], base[2]]));
+  const roll = Math.atan2(
+    dot(right, [base[3], base[4], base[5]]),
+    dot(right, [base[0], base[1], base[2]])
+  );
   return { yaw, pitch, roll };
 }
 
@@ -261,8 +296,17 @@ export interface FoldPlacedPivot {
 }
 
 /** The pivot of a mesh whose centroid is `kernelCentroid`, under a home camera. */
-export function foldPlacedPivot(kernel: FoldKernelFrame, home: Mat3, kernelCentroid: Vec3, radius: number): FoldPlacedPivot {
-  return { display: applyMat3(home, kernelToModel(kernel, kernelCentroid)), kernelPerUnit: kernel.scale, radius };
+export function foldPlacedPivot(
+  kernel: FoldKernelFrame,
+  home: Mat3,
+  kernelCentroid: Vec3,
+  radius: number
+): FoldPlacedPivot {
+  return {
+    display: applyMat3(home, kernelToModel(kernel, kernelCentroid)),
+    kernelPerUnit: kernel.scale,
+    radius,
+  };
 }
 
 /** The 2D camera's frame of one paint, as `useCpSurface` reports it: the pane's frame to device px. */
@@ -334,7 +378,13 @@ export function foldPlacedCamera(
   const radius = Math.max(1e-3, pivot.radius);
   const zoom = (kernelScale * 2 * radius) / fitExtent(width, height);
   return {
-    view: { yaw: orbit.yaw, pitch: orbit.pitch, roll: (orbit.roll ?? 0) + turn, zoom, ...(orbit.orient ? { orient: orbit.orient } : {}) },
+    view: {
+      yaw: orbit.yaw,
+      pitch: orbit.pitch,
+      roll: (orbit.roll ?? 0) + turn,
+      zoom,
+      ...(orbit.orient ? { orient: orbit.orient } : {}),
+    },
     width,
     height,
     principal: [at[0] - width / 2, at[1] - height / 2],
@@ -352,7 +402,14 @@ export function foldPlacedCameraUniforms(
   request: FoldPlacedCameraRequest,
   mesh: { center: [number, number, number]; radius: number }
 ): CameraUniforms {
-  return cameraUniforms(request.view, mesh.center, mesh.radius, request.width, request.height, request.principal);
+  return cameraUniforms(
+    request.view,
+    mesh.center,
+    mesh.radius,
+    request.width,
+    request.height,
+    request.principal
+  );
 }
 
 /**
@@ -382,7 +439,11 @@ export function foldPointerInDrawnFrame(
  * camera's frame was taken from another state's mesh (`foldCameraFrame`):
  * a sphere of that radius about the pivot, seen from the eye's distance.
  */
-export function foldPlacedBounds(pivot: FoldPlacedPivot, offset: { x: number; y: number }, reach = pivot.radius): UserBounds {
+export function foldPlacedBounds(
+  pivot: FoldPlacedPivot,
+  offset: { x: number; y: number },
+  reach = pivot.radius
+): UserBounds {
   const distance = eyeDistance(pivot.radius);
   const sphere = Math.max(1e-3, reach);
   // A sphere of radius r seen from distance d draws inside r · d / √(d² − r²): the tangent cone.
@@ -397,7 +458,17 @@ export function foldPlacedBounds(pivot: FoldPlacedPivot, offset: { x: number; y:
 }
 
 /** A projective map of the plane, row-major: `[x, y, 1] ↦ [X·w, Y·w, w]`. */
-export type FoldHomography = readonly [number, number, number, number, number, number, number, number, number];
+export type FoldHomography = readonly [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
 
 /**
  * A flat state's picture under the orbit camera: the homography that carries
@@ -437,7 +508,13 @@ export function foldFlatHomography(
   // View space: v = κ · R · (d − pivot), each row affine in (qx, qy, 1).
   const rotation = foldOrbitRotation({ ...foldOrbitAnglesOfView(camera.view) });
   const row = (i: number): [number, number, number] =>
-    [0, 1, 2].map((k) => kappa * (rotation[i * 3]! * d[0][k]! + rotation[i * 3 + 1]! * d[1][k]! + rotation[i * 3 + 2]! * d[2][k]!)) as [number, number, number];
+    [0, 1, 2].map(
+      (k) =>
+        kappa *
+        (rotation[i * 3]! * d[0][k]! +
+          rotation[i * 3 + 1]! * d[1][k]! +
+          rotation[i * 3 + 2]! * d[2][k]!)
+    ) as [number, number, number];
   const vx = row(0);
   const vy = row(1);
   const vz = row(2);
@@ -450,9 +527,15 @@ export function foldFlatHomography(
   const w = [-vz[0], -vz[1], distance - vz[2]];
   const k = scale * distance;
   const h: number[] = [
-    cx * w[0]! + k * vx[0], cx * w[1]! + k * vx[1], cx * w[2]! + k * vx[2],
-    cy * w[0]! - k * vy[0], cy * w[1]! - k * vy[1], cy * w[2]! - k * vy[2],
-    w[0]!, w[1]!, w[2]!,
+    cx * w[0]! + k * vx[0],
+    cx * w[1]! + k * vx[1],
+    cx * w[2]! + k * vx[2],
+    cy * w[0]! - k * vy[0],
+    cy * w[1]! - k * vy[1],
+    cy * w[2]! - k * vy[2],
+    w[0]!,
+    w[1]!,
+    w[2]!,
   ];
   const norm = h[8]!;
   return h.map((value) => value / norm) as unknown as FoldHomography;
@@ -465,8 +548,18 @@ export function applyHomography(h: FoldHomography, x: number, y: number): [numbe
 }
 
 /** Whether a homography moves nothing more than `epsilon` px over a box: the top view's. */
-export function isIdentityHomography(h: FoldHomography, width: number, height: number, epsilon = 1e-3): boolean {
-  for (const [x, y] of [[0, 0], [width, 0], [0, height], [width, height]] as const) {
+export function isIdentityHomography(
+  h: FoldHomography,
+  width: number,
+  height: number,
+  epsilon = 1e-3
+): boolean {
+  for (const [x, y] of [
+    [0, 0],
+    [width, 0],
+    [0, height],
+    [width, height],
+  ] as const) {
     const [X, Y] = applyHomography(h, x, y);
     if (Math.abs(X - x) > epsilon || Math.abs(Y - y) > epsilon) return false;
   }
@@ -481,7 +574,17 @@ export function isIdentityHomography(h: FoldHomography, width: number, height: n
 export function foldHomographyCss(h: FoldHomography, dpr: number): string {
   // D⁻¹ · H · D, D = diag(dpr, dpr, 1).
   const m = [h[0], h[1], h[2] / dpr, h[3], h[4], h[5] / dpr, h[6] * dpr, h[7] * dpr, h[8]];
-  const [a, b, c, d, e, f, g, i, j] = m as [number, number, number, number, number, number, number, number, number];
+  const [a, b, c, d, e, f, g, i, j] = m as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
   return `matrix3d(${a}, ${d}, 0, ${g}, ${b}, ${e}, 0, ${i}, 0, 0, 1, 0, ${c}, ${f}, 0, ${j})`;
 }
 

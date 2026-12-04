@@ -12,9 +12,16 @@ import {
   type FoldStep,
   type SheetPoint,
 } from '../document/foldSequenceDocument';
-import { readFoldSequence, readFoldSequences, writeFoldSequence } from '../document/foldSequenceFile';
+import {
+  readFoldSequence,
+  readFoldSequences,
+  writeFoldSequence,
+} from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from './foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from './foldEngineCompoundCalls';
 import type { FoldCompoundReport, FoldCompoundReportOf } from './foldEngineCompoundWire';
 import { createFoldEnginePort, type FoldEngineSource } from './foldEnginePort';
 import { createFoldEngineVertexCalls, type FoldEngineVertexCalls } from './foldEngineSquashCalls';
@@ -131,7 +138,8 @@ describe.skipIf(!available)('the petal fold by its ends over the bridge', () => 
 
   /** Whether every folded crease of `ours` lies along folded creases of `theirs` with its letter. */
   function foldedAlong(ours: FoldSceneCrease[], theirs: FoldSceneCrease[]): boolean {
-    const folds = (creases: FoldSceneCrease[]) => creases.filter((crease) => crease.kind === 'fold');
+    const folds = (creases: FoldSceneCrease[]) =>
+      creases.filter((crease) => crease.kind === 'fold');
     const on = (p: { x: number; y: number }, c: FoldSceneCrease) => {
       const [dx, dy] = [c.to.x - c.from.x, c.to.y - c.from.y];
       const length = Math.hypot(dx, dy);
@@ -141,7 +149,10 @@ describe.skipIf(!available)('the petal fold by its ends over the bridge', () => 
     };
     return folds(ours).every((crease) =>
       [0.25, 0.5, 0.75].every((t) => {
-        const p = { x: crease.from.x + t * (crease.to.x - crease.from.x), y: crease.from.y + t * (crease.to.y - crease.from.y) };
+        const p = {
+          x: crease.from.x + t * (crease.to.x - crease.from.x),
+          y: crease.from.y + t * (crease.to.y - crease.from.y),
+        };
         return folds(theirs).some((other) => other.letter === crease.letter && on(p, other));
       })
     );
@@ -165,7 +176,8 @@ describe.skipIf(!available)('the petal fold by its ends over the bridge', () => 
     ]);
     // The example as saved: H by its ends, creased by the fold; the kites precreased.
     const states = [landed(engine.calls.sheet(document.paper)).state];
-    for (const step of steps) states.push(landed(engine.calls.step(states.at(-1)!, step.op, step.choices)).state);
+    for (const step of steps)
+      states.push(landed(engine.calls.step(states.at(-1)!, step.op, step.choices)).state);
     const [byEnds, byEndsBack] = [steps[7]!.op, steps[11]!.op];
     if (byEnds.kind !== 'petal' || byEndsBack.kind !== 'petal') throw new Error('no petal folds');
     expect(petalHinge(byEnds).kind).toBe('points');
@@ -180,10 +192,14 @@ describe.skipIf(!available)('the petal fold by its ends over the bridge', () => 
     expect(asked.scores_kites).toEqual([true, true]);
     // The same two ends, in whichever order each finds them, and the same corner.
     for (const end of asked.ends) {
-      const nearest = Math.min(...overKites.ends.map((other) => Math.hypot(end[0] - other[0], end[1] - other[1])));
+      const nearest = Math.min(
+        ...overKites.ends.map((other) => Math.hypot(end[0] - other[0], end[1] - other[1]))
+      );
       expect(nearest).toBeLessThan(1e-9);
     }
-    expect(Math.hypot(asked.corner[0] - overKites.corner[0], asked.corner[1] - overKites.corner[1])).toBeLessThan(1e-9);
+    expect(
+      Math.hypot(asked.corner[0] - overKites.corner[0], asked.corner[1] - overKites.corner[1])
+    ).toBeLessThan(1e-9);
 
     const front = landed(engine.calls.step(base, byEnds));
     const report = vertexOf(front.compound);
@@ -217,7 +233,10 @@ describe.skipIf(!available)('the petal fold by its ends over the bridge', () => 
       { id: 'turn-back', parent: 'petal-front', op: steps[8]!.op },
       { id: 'petal-back', parent: 'turn-back', op: byEndsBack },
     ];
-    const written = writeFoldSequence({ document: { ...document, steps: path }, readOnlyRaw: null });
+    const written = writeFoldSequence({
+      document: { ...document, steps: path },
+      readOnlyRaw: null,
+    });
     const held = readFoldSequence(JSON.parse(JSON.stringify(written)));
     if (!held) throw new Error('the path did not read back');
     expect(held.document.steps.map((node) => isLockedStep(node))).toEqual(path.map(() => false));
@@ -239,17 +258,22 @@ describe.skipIf(!available)('the petal fold by its ends over the bridge', () => 
   it('refuses ends too near the closed point with the detail that says so, and ends together as a free line’s', () => {
     const { document, steps } = example();
     let state = landed(engine.calls.sheet(document.paper)).state;
-    for (const step of steps.slice(0, 5)) state = landed(engine.calls.step(state, step.op, step.choices)).state;
+    for (const step of steps.slice(0, 5))
+      state = landed(engine.calls.step(state, step.op, step.choices)).state;
     const first = steps[7]!.op;
     if (first.kind !== 'petal') throw new Error('no petal fold');
     // The closed point, where the two folded edges meet: each edge is H
     // reflected in the kite crease at its end. Ends most of the way to it
     // put the kite creases' corner inside the flap.
     let over = state;
-    for (const step of steps.slice(5, 7)) over = landed(engine.calls.step(over, step.op, step.choices)).state;
+    for (const step of steps.slice(5, 7))
+      over = landed(engine.calls.step(over, step.op, step.choices)).state;
     const found = petalAnalysis(over, first);
     const [a, b] = found.ends;
-    const unit = (v: FoldModelPoint): FoldModelPoint => [v[0] / Math.hypot(...v), v[1] / Math.hypot(...v)];
+    const unit = (v: FoldModelPoint): FoldModelPoint => [
+      v[0] / Math.hypot(...v),
+      v[1] / Math.hypot(...v),
+    ];
     const edge = (end: FoldModelPoint, other: FoldModelPoint): FoldModelPoint => {
       const u = unit([other[0] - end[0], other[1] - end[1]]);
       const k = unit([found.corner[0] - end[0], found.corner[1] - end[1]]);
@@ -259,12 +283,25 @@ describe.skipIf(!available)('the petal fold by its ends over the bridge', () => 
     const [wa, wb] = [edge(a, b), edge(b, a)];
     const s = (wb[0] * (b[1] - a[1]) - wb[1] * (b[0] - a[0])) / (wb[0] * wa[1] - wa[0] * wb[1]);
     const closed: FoldModelPoint = [a[0] + s * wa[0], a[1] + s * wa[1]];
-    const high = (end: FoldModelPoint): FoldModelPoint => [end[0] + 0.7 * (closed[0] - end[0]), end[1] + 0.7 * (closed[1] - end[1])];
+    const high = (end: FoldModelPoint): FoldModelPoint => [
+      end[0] + 0.7 * (closed[0] - end[0]),
+      end[1] + 0.7 * (closed[1] - end[1]),
+    ];
     const near = endsOn(state, { ...found, ends: [high(a), high(b)] });
-    const refused = engine.calls.step(state, petalOp({ kind: 'points', from: near[0], to: near[1] }, first.petal, first.direction));
+    const refused = engine.calls.step(
+      state,
+      petalOp({ kind: 'points', from: near[0], to: near[1] }, first.petal, first.direction)
+    );
     if (refused.status !== 'refused') throw new Error('landed');
-    expect(refused.refusal).toMatchObject({ code: 'petal_no_flap', cause: 'no_corner', detail: { kind: 'past_corner' } });
-    const together = engine.calls.step(state, petalOp({ kind: 'points', from: near[0], to: near[0] }, first.petal, first.direction));
+    expect(refused.refusal).toMatchObject({
+      code: 'petal_no_flap',
+      cause: 'no_corner',
+      detail: { kind: 'past_corner' },
+    });
+    const together = engine.calls.step(
+      state,
+      petalOp({ kind: 'points', from: near[0], to: near[0] }, first.petal, first.direction)
+    );
     if (together.status !== 'refused') throw new Error('landed');
     expect(together.refusal.code).toBe('free_line_too_short');
   });

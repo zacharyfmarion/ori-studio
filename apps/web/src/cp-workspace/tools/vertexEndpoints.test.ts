@@ -46,7 +46,14 @@ describe('vertexEndpoints golden parity with the kernel', () => {
     expect(cases.some((c) => c.matched.length === 0)).toBe(true);
     // A crease matched on both ends — already-degenerate geometry.
     expect(
-      cases.some((c) => c.matched.some((m) => m.slot === 'a') && c.matched.some((m) => m.slot === 'b' && c.matched.some((n) => n.segment === m.segment && n.slot === 'a')))
+      cases.some(
+        (c) =>
+          c.matched.some((m) => m.slot === 'a') &&
+          c.matched.some(
+            (m) =>
+              m.slot === 'b' && c.matched.some((n) => n.segment === m.segment && n.slot === 'a')
+          )
+      )
     ).toBe(true);
   });
 });

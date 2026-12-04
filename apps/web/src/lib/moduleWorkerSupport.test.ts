@@ -56,9 +56,9 @@ describe('probeModuleWorkerSupport', () => {
 
   it('asks for a module worker and reads a module answer as supported', async () => {
     const { FakeWorker, terminate } = fakeWorker('module');
-    await expect(
-      probeModuleWorkerSupport(FakeWorker as unknown as typeof Worker)
-    ).resolves.toBe('supported');
+    await expect(probeModuleWorkerSupport(FakeWorker as unknown as typeof Worker)).resolves.toBe(
+      'supported'
+    );
     expect(FakeWorker.options).toEqual({ type: 'module' });
     expect(terminate).toHaveBeenCalledTimes(1);
     expect(revoke).toHaveBeenCalledWith('blob:probe');
@@ -66,9 +66,9 @@ describe('probeModuleWorkerSupport', () => {
 
   it('reads a classic worker starting in place of a module one as unsupported', async () => {
     const { FakeWorker } = fakeWorker('classic');
-    await expect(
-      probeModuleWorkerSupport(FakeWorker as unknown as typeof Worker)
-    ).resolves.toBe('unsupported');
+    await expect(probeModuleWorkerSupport(FakeWorker as unknown as typeof Worker)).resolves.toBe(
+      'unsupported'
+    );
   });
 
   it("treats the probe's own error as no evidence, and keeps it off window.onerror", async () => {
@@ -79,9 +79,9 @@ describe('probeModuleWorkerSupport', () => {
 
   it('treats a constructor that throws as no evidence', async () => {
     const { FakeWorker } = fakeWorker('throw');
-    await expect(
-      probeModuleWorkerSupport(FakeWorker as unknown as typeof Worker)
-    ).resolves.toBe('unknown');
+    await expect(probeModuleWorkerSupport(FakeWorker as unknown as typeof Worker)).resolves.toBe(
+      'unknown'
+    );
     expect(revoke).toHaveBeenCalledWith('blob:probe');
   });
 

@@ -63,7 +63,13 @@ export function DiagramPoseStage({
 }) {
   const { t } = useTranslation();
   return (
-    <div className={styles.view} data-full-height={fullHeight || undefined} data-status={status} data-hidden={hidden || undefined} data-final={!!finalPicture || undefined}>
+    <div
+      className={styles.view}
+      data-full-height={fullHeight || undefined}
+      data-status={status}
+      data-hidden={hidden || undefined}
+      data-final={!!finalPicture || undefined}
+    >
       {finalPicture}
       {children(styles.canvas)}
       {ghost && (
@@ -77,9 +83,16 @@ export function DiagramPoseStage({
           <g opacity={GHOST_OPACITY} dangerouslySetInnerHTML={{ __html: ghost.markup }} />
         </svg>
       )}
-      {cameraReadout && <ViewportStatusReadout>
-        <span>{t('panels:diagram.pose.cameraReadout', 'Yaw {{yaw}}° · Pitch {{pitch}}°', { yaw, pitch })}</span>
-      </ViewportStatusReadout>}
+      {cameraReadout && (
+        <ViewportStatusReadout>
+          <span>
+            {t('panels:diagram.pose.cameraReadout', 'Yaw {{yaw}}° · Pitch {{pitch}}°', {
+              yaw,
+              pitch,
+            })}
+          </span>
+        </ViewportStatusReadout>
+      )}
       <p className={styles.hint} aria-hidden="true">
         {hint ?? t('panels:diagram.pose.orbitHint', 'Drag to turn · Double-click to reset')}
       </p>

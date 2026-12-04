@@ -34,19 +34,31 @@ const setupOf = (patch: Partial<DiagramPageSetup> = {}): DiagramPageSetup => ({
   ...patch,
 });
 const DEFAULTS: TitleBlockSizes = TITLE_BLOCK_ART_SIZE_DEFAULTS;
-const geometryOf = (patch: Partial<DiagramPageSetup> = {}, sizes = DEFAULTS, head = HEADER_MM, foot = FOOTER_MM) =>
-  titleBlockGeometry(setupOf(patch), head, foot, sizes)!;
+const geometryOf = (
+  patch: Partial<DiagramPageSetup> = {},
+  sizes = DEFAULTS,
+  head = HEADER_MM,
+  foot = FOOTER_MM
+) => titleBlockGeometry(setupOf(patch), head, foot, sizes)!;
 
 const SIZES = Object.keys(PRINT_PAPER_MM) as DiagramPaperSize[];
-const EVERY_PAPER = SIZES.flatMap((size) => (['portrait', 'landscape'] as const).map((orientation) => ({ size, orientation })));
+const EVERY_PAPER = SIZES.flatMap((size) =>
+  (['portrait', 'landscape'] as const).map((orientation) => ({ size, orientation }))
+);
 const { min, max } = TITLE_BLOCK_ART_SIZE_RANGE;
-const EVERY_SIZE: TitleBlockSizes[] = [DEFAULTS, ...[min, max].flatMap((modelSize) => [min, max].map((patternSize) => ({ modelSize, patternSize })))];
+const EVERY_SIZE: TitleBlockSizes[] = [
+  DEFAULTS,
+  ...[min, max].flatMap((modelSize) =>
+    [min, max].map((patternSize) => ({ modelSize, patternSize }))
+  ),
+];
 
 const right = (box: PageBox) => box.x + box.w;
 const foot = (box: PageBox) => box.y + box.h;
 /** The area two boxes share, mm²: none where they only touch. */
 const overlap = (a: PageBox, b: PageBox) =>
-  Math.max(0, Math.min(right(a), right(b)) - Math.max(a.x, b.x)) * Math.max(0, Math.min(foot(a), foot(b)) - Math.max(a.y, b.y));
+  Math.max(0, Math.min(right(a), right(b)) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(foot(a), foot(b)) - Math.max(a.y, b.y));
 const inside = (box: PageBox, around: PageBox, label?: string) => {
   const near = 1e-9;
   expect(box.x, label).toBeGreaterThanOrEqual(around.x - near);
@@ -68,14 +80,22 @@ describe('titleBlockBand', () => {
     }
     // 74 mm on A4 portrait, 50 mm on A4 landscape at 0.27; J1b's 62.79 mm at a new diagram's 0.23.
     expect(titleBlockBand(setupOf(), HEADER_MM, FOOTER_MM)!.block.h).toBeCloseTo(73.71, 2);
-    expect(titleBlockBand(setupOf({ orientation: 'landscape' }), HEADER_MM, FOOTER_MM)!.block.h).toBeCloseTo(50.22, 2);
-    expect(titleBlockBand(setupOf({ titleBlock: DEFAULT_PAGE_SETUP.titleBlock }), HEADER_MM, FOOTER_MM)!.block.h).toBeCloseTo(62.79, 2);
+    expect(
+      titleBlockBand(setupOf({ orientation: 'landscape' }), HEADER_MM, FOOTER_MM)!.block.h
+    ).toBeCloseTo(50.22, 2);
+    expect(
+      titleBlockBand(setupOf({ titleBlock: DEFAULT_PAGE_SETUP.titleBlock }), HEADER_MM, FOOTER_MM)!
+        .block.h
+    ).toBeCloseTo(62.79, 2);
     // Read from the setup alone: neither the title's tab nor the page numbers move it.
-    expect(titleBlockBand(setupOf(), 0, 0)).toEqual(titleBlockBand(setupOf(), HEADER_MM, FOOTER_MM));
+    expect(titleBlockBand(setupOf(), 0, 0)).toEqual(
+      titleBlockBand(setupOf(), HEADER_MM, FOOTER_MM)
+    );
   });
 
   it('takes a grid’s whole rows nearest its share, and the header’s room above them, so every page keeps one cell', () => {
-    const grid = (rows: number, head = HEADER_MM) => titleBlockBand(setupOf({ layout: 'grid', columns: 3, rows }), head, FOOTER_MM)!;
+    const grid = (rows: number, head = HEADER_MM) =>
+      titleBlockBand(setupOf({ layout: 'grid', columns: 3, rows }), head, FOOTER_MM)!;
     // A4 upright, a 12 mm margin: 273 mm inside it.
     const cell = (rows: number, head = HEADER_MM) => (273 - head - FOOTER_MM) / rows;
     expect([2, 3, 4, 5, 6].map((rows) => grid(rows).rows)).toEqual([1, 1, 1, 1, 2]);
@@ -86,24 +106,46 @@ describe('titleBlockBand', () => {
   });
 
   it('is none where the block is off, or a grid of one row has no room for it', () => {
-    expect(titleBlockBand(setupOf({ titleBlock: { enabled: false, heightShare: 0.27 } }), HEADER_MM, FOOTER_MM)).toBeNull();
+    expect(
+      titleBlockBand(
+        setupOf({ titleBlock: { enabled: false, heightShare: 0.27 } }),
+        HEADER_MM,
+        FOOTER_MM
+      )
+    ).toBeNull();
     expect(titleBlockBand(setupOf({ layout: 'grid', rows: 1 }), HEADER_MM, FOOTER_MM)).toBeNull();
-    expect(titleBlockGeometry(setupOf({ layout: 'grid', rows: 1 }), HEADER_MM, FOOTER_MM, DEFAULTS)).toBeNull();
+    expect(
+      titleBlockGeometry(setupOf({ layout: 'grid', rows: 1 }), HEADER_MM, FOOTER_MM, DEFAULTS)
+    ).toBeNull();
   });
 });
 
 describe('titleBlockParts', () => {
   /** Every paper, share and grid, and the size pairs the Page pane's sliders reach, every 5% from 30% to 100%. */
-  const LAYOUTS: Partial<DiagramPageSetup>[] = [{ layout: 'flow' }, ...[2, 3, 4, 6].map((rows) => ({ layout: 'grid' as const, columns: 3, rows }))];
+  const LAYOUTS: Partial<DiagramPageSetup>[] = [
+    { layout: 'flow' },
+    ...[2, 3, 4, 6].map((rows) => ({ layout: 'grid' as const, columns: 3, rows })),
+  ];
   const STOPS = Array.from({ length: 15 }, (_, index) => Math.round(30 + 5 * index) / 100);
-  const PAIRS: TitleBlockSizes[] = STOPS.flatMap((modelSize) => STOPS.map((patternSize) => ({ modelSize, patternSize })));
-  const sweep = (each: (geometry: ReturnType<typeof geometryOf>, sizes: TitleBlockSizes, label: string) => void) => {
+  const PAIRS: TitleBlockSizes[] = STOPS.flatMap((modelSize) =>
+    STOPS.map((patternSize) => ({ modelSize, patternSize }))
+  );
+  const sweep = (
+    each: (geometry: ReturnType<typeof geometryOf>, sizes: TitleBlockSizes, label: string) => void
+  ) => {
     for (const paper of EVERY_PAPER) {
       for (const heightShare of [0.15, 0.23, 0.27, 0.5]) {
         for (const layout of LAYOUTS) {
           for (const sizes of PAIRS) {
             const label = JSON.stringify({ ...paper, heightShare, ...layout, ...sizes });
-            each(geometryOf({ ...paper, ...layout, titleBlock: { enabled: true, heightShare } }, sizes), sizes, label);
+            each(
+              geometryOf(
+                { ...paper, ...layout, titleBlock: { enabled: true, heightShare } },
+                sizes
+              ),
+              sizes,
+              label
+            );
           }
         }
       }
@@ -119,7 +161,10 @@ describe('titleBlockParts', () => {
         // drawn, unless that is wider than 0.45 of the band.
         const drawn = fittedArtSizes(sizes);
         expect(pattern.w, label).toBeCloseTo(pattern.h, 9);
-        expect(pattern.w, label).toBeCloseTo(Math.min(drawn.patternSize * block.h, 0.45 * block.w), 9);
+        expect(pattern.w, label).toBeCloseTo(
+          Math.min(drawn.patternSize * block.h, 0.45 * block.w),
+          9
+        );
         expect(pattern.y, label).toBe(block.y);
         expect(right(pattern), label).toBeCloseTo(right(block), 9);
         // The model: its share of the band tall whatever the pattern's size, at most 1.1 times as wide as tall and
@@ -139,11 +184,21 @@ describe('titleBlockParts', () => {
       const corner = { x: pattern.x, y: foot(pattern) };
       // The corner stands at `modelAlign` in the model's box, a fifth of it at least from each side, so that a
       // picture set there at any shape covers it (`modelRoom`).
-      if (!near(model.x + modelAlign.x * model.w, corner.x) || !near(model.y + modelAlign.y * model.h, corner.y)) failures.push(`align ${label}`);
+      if (
+        !near(model.x + modelAlign.x * model.w, corner.x) ||
+        !near(model.y + modelAlign.y * model.h, corner.y)
+      )
+        failures.push(`align ${label}`);
       for (const share of [modelAlign.x, modelAlign.y]) {
-        if (share < MODEL_COVER - 1e-9 || share > 1 - MODEL_COVER + 1e-9) failures.push(`cover ${share} ${label}`);
+        if (share < MODEL_COVER - 1e-9 || share > 1 - MODEL_COVER + 1e-9)
+          failures.push(`cover ${share} ${label}`);
       }
-      if (model.x < block.x - 1e-9 || model.y < block.y - 1e-9 || right(model) > right(block) + 1e-9 || foot(model) > foot(block) + 1e-9) {
+      if (
+        model.x < block.x - 1e-9 ||
+        model.y < block.y - 1e-9 ||
+        right(model) > right(block) + 1e-9 ||
+        foot(model) > foot(block) + 1e-9
+      ) {
         failures.push(`outside ${label}`);
       }
     });
@@ -154,11 +209,13 @@ describe('titleBlockParts', () => {
     const failures: string[] = [];
     const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
     sweep(({ block, column, pattern }, sizes, label) => {
-      if (column.x !== block.x || column.y !== block.y || column.h !== block.h) failures.push(`rows ${label}`);
+      if (column.x !== block.x || column.y !== block.y || column.h !== block.h)
+        failures.push(`rows ${label}`);
       // To the pattern as its size says — the pattern drawn wherever the sliders reach — less the gap.
       const side = Math.min(sizes.patternSize * block.h, 0.45 * block.w);
       if (!near(right(column), right(block) - side - HEADER_GAP_MM)) failures.push(`end ${label}`);
-      if (right(column) > pattern.x - HEADER_GAP_MM + 1e-9) failures.push(`under the pattern ${label}`);
+      if (right(column) > pattern.x - HEADER_GAP_MM + 1e-9)
+        failures.push(`under the pattern ${label}`);
       // The pattern at most 0.45 of the band: the column keeps at least half of it, less the gap.
       if (column.w < 0.55 * block.w - HEADER_GAP_MM - 1e-9) failures.push(`narrow ${label}`);
     });
@@ -166,7 +223,10 @@ describe('titleBlockParts', () => {
     // The room between the subtitle's rule and the band's top: J1b's 10 pt, at the rule's place (the subtitle's
     // capitals' middle) and the band's.
     expect((HEADER_GAP_MM * 72) / 25.4).toBeCloseTo(10, 2);
-    expect(HEADER_GAP_MM).toBeCloseTo(TITLE_BLOCK_TYPE.subtitleRowMm - (0.714 * TITLE_BLOCK_TYPE.subtitleMm) / 2, 9);
+    expect(HEADER_GAP_MM).toBeCloseTo(
+      TITLE_BLOCK_TYPE.subtitleRowMm - (0.714 * TITLE_BLOCK_TYPE.subtitleMm) / 2,
+      9
+    );
   });
 
   it('never moves the text column for the model: at every model size the column is the same, and the model may stand on it (Zach, 2026-10-15)', () => {
@@ -174,13 +234,23 @@ describe('titleBlockParts', () => {
     let over = 0;
     for (const paper of EVERY_PAPER) {
       for (const heightShare of [0.15, 0.23, 0.5]) {
-        for (const layout of [{ layout: 'flow' as const }, { layout: 'grid' as const, columns: 3, rows: 3 }]) {
+        for (const layout of [
+          { layout: 'flow' as const },
+          { layout: 'grid' as const, columns: 3, rows: 3 },
+        ]) {
           for (const patternSize of [0.3, 0.59, 0.79, 0.88, 1]) {
-            const at = (modelSize: number) => geometryOf({ ...paper, ...layout, titleBlock: { enabled: true, heightShare } }, { modelSize, patternSize });
+            const at = (modelSize: number) =>
+              geometryOf(
+                { ...paper, ...layout, titleBlock: { enabled: true, heightShare } },
+                { modelSize, patternSize }
+              );
             const { column } = at(min);
             for (let modelSize = min; modelSize <= max + 1e-9; modelSize += 0.01) {
               const geometry = at(modelSize);
-              if (JSON.stringify(geometry.column) !== JSON.stringify(column)) failures.push(JSON.stringify({ ...paper, ...layout, heightShare, patternSize, modelSize }));
+              if (JSON.stringify(geometry.column) !== JSON.stringify(column))
+                failures.push(
+                  JSON.stringify({ ...paper, ...layout, heightShare, patternSize, modelSize })
+                );
               if (overlap(geometry.model, column) > 0) over += 1;
             }
           }
@@ -201,10 +271,14 @@ describe('titleBlockParts', () => {
         modelSize: sizes.modelSize,
         patternSize: Math.min(sizes.patternSize, limits.patternSize),
       });
-      expect(fittedArtSizes(sizes).patternSize + MODEL_COVER * sizes.modelSize, label).toBeLessThanOrEqual(1 + 1e-9);
+      expect(
+        fittedArtSizes(sizes).patternSize + MODEL_COVER * sizes.modelSize,
+        label
+      ).toBeLessThanOrEqual(1 + 1e-9);
       // Each limit leaves the other's own range open: the least model and the largest pattern fit together.
       expect(limits.patternSize, label).toBeGreaterThanOrEqual(TITLE_BLOCK_ART_SIZE_RANGE.min);
-      if (sizes.patternSize <= limits.patternSize) expect(limits.modelSize, label).toBeGreaterThanOrEqual(sizes.modelSize - 1e-9);
+      if (sizes.patternSize <= limits.patternSize)
+        expect(limits.modelSize, label).toBeGreaterThanOrEqual(sizes.modelSize - 1e-9);
     }
     // With the defaults, the model goes to 100% and the pattern to 88%.
     expect(artSizeLimits(DEFAULTS).modelSize).toBe(1);
@@ -216,8 +290,11 @@ describe('titleBlockParts', () => {
     // x 390.24, y 105.00, the pattern's corner 27% across it and 66% down. The band's right end is the pattern's
     // left less the subtitle rule's 10 pt over the band (Zach, 2026-10-15), not J1b's 390.24 at the model.
     const PT = 72 / 25.4;
-    const { pattern, model, modelAlign, column } = geometryOf({ titleBlock: DEFAULT_PAGE_SETUP.titleBlock });
-    const near = (mm: number, pt: number, what: string, within = 0.5) => expect(Math.abs(mm * PT - pt) / PT, what).toBeLessThanOrEqual(within);
+    const { pattern, model, modelAlign, column } = geometryOf({
+      titleBlock: DEFAULT_PAGE_SETUP.titleBlock,
+    });
+    const near = (mm: number, pt: number, what: string, within = 0.5) =>
+      expect(Math.abs(mm * PT - pt) / PT, what).toBeLessThanOrEqual(within);
     near(pattern.x, 421.27, 'pattern x');
     near(pattern.y, 34.02, 'pattern y');
     near(pattern.w, 139.99, 'pattern side');

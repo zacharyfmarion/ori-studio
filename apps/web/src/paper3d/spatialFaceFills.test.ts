@@ -16,7 +16,10 @@ const mixed = (paper: Rgb, tint: readonly [number, number, number, number]): Rgb
 /** The flat painter's: each fill laid over in order, source-over at its alpha. */
 const overlaid = (paper: Rgb, fills: readonly SpatialFaceFill[]): Rgb =>
   fills.reduce<Rgb>(
-    (under, fill) => [0, 1, 2].map((i) => under[i]! * (1 - fill.mix) + fill.color[i]! * fill.mix) as unknown as Rgb,
+    (under, fill) =>
+      [0, 1, 2].map(
+        (i) => under[i]! * (1 - fill.mix) + fill.color[i]! * fill.mix
+      ) as unknown as Rgb,
     paper
   );
 
@@ -28,7 +31,9 @@ describe('resolving face fills to one tint per draw', () => {
     expect(resolveSpatialFaceTints(null, 4)).toBeNull();
     expect(resolveSpatialFaceTints([], 4)).toBeNull();
     expect(resolveSpatialFaceTints([{ faces: [1], color: ACCENT, mix: 0 }], 4)).toBeNull();
-    expect(resolveSpatialFaceTints([{ faces: [9, -1, 1.5], color: ACCENT, mix: 0.3 }], 4)).toBeNull();
+    expect(
+      resolveSpatialFaceTints([{ faces: [9, -1, 1.5], color: ACCENT, mix: 0.3 }], 4)
+    ).toBeNull();
   });
 
   it('tints exactly the faces named, with the fill’s own colour and mix', () => {
@@ -50,9 +55,16 @@ describe('resolving face fills to one tint per draw', () => {
       { faces: [1, 2], color: DANGER, mix: 0.32 },
     ];
     const tints = resolveSpatialFaceTints(fills, 3)!;
-    for (const paper of [[1, 1, 1], [0.2, 0.4, 0.9], [0, 0, 0]] as Rgb[]) {
+    for (const paper of [
+      [1, 1, 1],
+      [0.2, 0.4, 0.9],
+      [0, 0, 0],
+    ] as Rgb[]) {
       for (let face = 0; face < 3; face++) {
-        const expected = overlaid(paper, fills.filter((fill) => fill.faces.includes(face)));
+        const expected = overlaid(
+          paper,
+          fills.filter((fill) => fill.faces.includes(face))
+        );
         const got = mixed(paper, tints[face]!);
         for (let i = 0; i < 3; i++) expect(got[i]).toBeCloseTo(expected[i]!, 12);
       }
@@ -82,9 +94,15 @@ describe('a fill cut at a plane: a fold’s moving side', () => {
     const clips = resolveSpatialFaceClips(fills, 4)!;
     expect(clips[0]).toBeUndefined();
     expect(clips[3]).toBeUndefined();
-    for (const paper of [[1, 1, 1], [0.2, 0.4, 0.9]] as Rgb[]) {
+    for (const paper of [
+      [1, 1, 1],
+      [0.2, 0.4, 0.9],
+    ] as Rgb[]) {
       for (let face = 0; face < 4; face++) {
-        const outside = overlaid(paper, fills.filter((fill) => !fill.clip && fill.faces.includes(face)));
+        const outside = overlaid(
+          paper,
+          fills.filter((fill) => !fill.clip && fill.faces.includes(face))
+        );
         const got = mixed(paper, tints[face]!);
         for (let i = 0; i < 3; i++) expect(got[i]).toBeCloseTo(outside[i]!, 12);
       }
@@ -98,8 +116,15 @@ describe('a fill cut at a plane: a fold’s moving side', () => {
     const clips = resolveSpatialFaceClips(fills, 4)!;
     for (const face of [1, 2]) {
       expect(clips[face]!.plane).toEqual(LINE);
-      for (const paper of [[1, 1, 1], [0.2, 0.4, 0.9], [0, 0, 0]] as Rgb[]) {
-        const inside = overlaid(paper, fills.filter((fill) => fill.faces.includes(face)));
+      for (const paper of [
+        [1, 1, 1],
+        [0.2, 0.4, 0.9],
+        [0, 0, 0],
+      ] as Rgb[]) {
+        const inside = overlaid(
+          paper,
+          fills.filter((fill) => fill.faces.includes(face))
+        );
         const got = mixed(paper, clips[face]!.tint);
         for (let i = 0; i < 3; i++) expect(got[i]).toBeCloseTo(inside[i]!, 12);
       }
@@ -107,7 +132,10 @@ describe('a fill cut at a plane: a fold’s moving side', () => {
   });
 
   it('cuts a face at one plane: a later fill cut at another does not reach it', () => {
-    const clips = resolveSpatialFaceClips([MOVING, { faces: [2, 3], color: DANGER, mix: 0.5, clip: OTHER }], 4)!;
+    const clips = resolveSpatialFaceClips(
+      [MOVING, { faces: [2, 3], color: DANGER, mix: 0.5, clip: OTHER }],
+      4
+    )!;
     expect(clips[2]!.plane).toEqual(LINE);
     expect(clips[2]!.tint).toEqual(clips[1]!.tint);
     expect(clips[3]!.plane).toEqual(OTHER);

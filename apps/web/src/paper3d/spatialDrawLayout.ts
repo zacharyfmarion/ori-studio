@@ -34,10 +34,7 @@ export function spatialDrawLayout(
       for (const face of members[layer]!) {
         const range = order.ranges[face]!;
         laid.set(
-          faceIndices.subarray(
-            range.faceIndexStart,
-            range.faceIndexStart + range.faceIndexCount
-          ),
+          faceIndices.subarray(range.faceIndexStart, range.faceIndexStart + range.faceIndexCount),
           at
         );
         ranges[face]!.faceIndexStart = at;
@@ -45,7 +42,6 @@ export function spatialDrawLayout(
         at += range.faceIndexCount;
       }
   }
-  if (at !== faceIndices.length)
-    throw new Error('Spatial ranges do not cover the mesh');
+  if (at !== faceIndices.length) throw new Error('Spatial ranges do not cover the mesh');
   return { order: { ...order, ranges, triangleFaces }, faceIndices: laid };
 }

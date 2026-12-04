@@ -43,7 +43,11 @@ describe('the diagram history byte cap', () => {
   it('counts data the current diagram still holds as free, and shared data once', () => {
     const big = lockedStep('big', 5_000);
     // Every entry, and the current diagram, share the one large step.
-    const history = historyOf(diagramWith(big), diagramWith(big), diagramWith(big, lockedStep('s', 10)));
+    const history = historyOf(
+      diagramWith(big),
+      diagramWith(big),
+      diagramWith(big, lockedStep('s', 10))
+    );
 
     expect(trimDiagramHistory(history, diagramWith(big), 1_000)).toBe(history);
   });

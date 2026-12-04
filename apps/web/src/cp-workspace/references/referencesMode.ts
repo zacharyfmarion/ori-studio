@@ -76,7 +76,13 @@ export interface ReferencesSurfaces {
 export function referencesSurfaces(input: ReferencesModeInput): ReferencesSurfaces {
   const { mode, targeted, hasCreases, planned, busy } = input;
   if (!hasCreases) {
-    return { canvas: 'whole', strip: 'none', lead: { kind: 'none' }, pick: 'none', emptySheet: true };
+    return {
+      canvas: 'whole',
+      strip: 'none',
+      lead: { kind: 'none' },
+      pick: 'none',
+      emptySheet: true,
+    };
   }
   if (mode === 'find') {
     if (targeted) {
@@ -97,7 +103,13 @@ export function referencesSurfaces(input: ReferencesModeInput): ReferencesSurfac
     };
   }
   if (planned) {
-    return { canvas: 'plan', strip: 'plan', lead: { kind: 'none' }, pick: 'jump', emptySheet: false };
+    return {
+      canvas: 'plan',
+      strip: 'plan',
+      lead: { kind: 'none' },
+      pick: 'jump',
+      emptySheet: false,
+    };
   }
   return {
     canvas: 'whole',

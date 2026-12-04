@@ -72,14 +72,12 @@ export function BpPackingSymmetryMenu({ symmetry }: { symmetry: BpPackingSymmetr
             />
           </div>
           {/*
-            * Below the toggle rather than behind it: the fold and the status are
-            * facts about the design, not about whether the next node is drawn
-            * with a twin. A design keeps its pairs — and keeps mirroring their
-            * moves — after mirror draw is switched off.
-            */}
-          <div className="symmetry-menu__section-label">
-            {t('panels:bpPacking.fold', 'Fold')}
-          </div>
+           * Below the toggle rather than behind it: the fold and the status are
+           * facts about the design, not about whether the next node is drawn
+           * with a twin. A design keeps its pairs — and keeps mirroring their
+           * moves — after mirror draw is switched off.
+           */}
+          <div className="symmetry-menu__section-label">{t('panels:bpPacking.fold', 'Fold')}</div>
           <div className="bp-sheet-menu__segment">
             {SYMMETRY_FOLDS.map((fold) => {
               const unavailable = symmetry.foldUnavailable(fold);
@@ -98,10 +96,10 @@ export function BpPackingSymmetryMenu({ symmetry }: { symmetry: BpPackingSymmetr
             })}
           </div>
           {/*
-            * The one-click way from a hand-drawn or imported symmetric layout to
-            * a paired one. Nothing pairs flaps by where they sit on its own; this
-            * is where the user asks for it.
-            */}
+           * The one-click way from a hand-drawn or imported symmetric layout to
+           * a paired one. Nothing pairs flaps by where they sit on its own; this
+           * is where the user asks for it.
+           */}
           <button
             type="button"
             className="symmetry-menu__preset symmetry-menu__action"

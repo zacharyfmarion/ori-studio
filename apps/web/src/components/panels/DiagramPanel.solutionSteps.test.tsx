@@ -18,11 +18,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { NEW_LINK_HOLD } from '../../diagram/capture/stepHold';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
-import { resetFoldedFigureHandles, setFoldedFigureHandleFree } from '../../cp-workspace/folded/foldedFigureHandles';
-import { cpDocument, fakeCaptureRuntime, stepLayerOrderJson, twoSquaresIndex } from '../../diagram/capture/capture.fixtures';
+import {
+  resetFoldedFigureHandles,
+  setFoldedFigureHandleFree,
+} from '../../cp-workspace/folded/foldedFigureHandles';
+import {
+  cpDocument,
+  fakeCaptureRuntime,
+  stepLayerOrderJson,
+  twoSquaresIndex,
+} from '../../diagram/capture/capture.fixtures';
 import type { CpCaptureRuntime } from '../../diagram/capture/captureFolded';
 import { dropStepSolutionCursor } from '../../diagram/capture/stepSolutionCursor';
-import { setLinkedLayerOrder, stepById, type DiagramCpRender, type DiagramCpSource } from '../../diagram/document/diagramDocument';
+import {
+  setLinkedLayerOrder,
+  stepById,
+  type DiagramCpRender,
+  type DiagramCpSource,
+} from '../../diagram/document/diagramDocument';
 import { readDiagram, writeDiagram } from '../../diagram/document/diagramFile';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import {
@@ -95,14 +108,20 @@ beforeEach(async () => {
       disconnect() {}
     }
   );
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
     return this.hasAttribute('data-index') ? 100 : 1000;
   });
   setFoldedFigureHandleFree(() => {});
   await resetFoldedFigureHandles();
   useWorkspaceStore.setState(initialState, true);
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 1, document: cpDocument(), geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document: cpDocument(),
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
   bindings.runtime = fakeCaptureRuntime();
   // The step detail, and beside it the Step pane, each in a root of its own where a test can look for it.
@@ -191,8 +210,10 @@ const readout = () => {
   return shown.textContent?.trim() ?? '';
 };
 const toolbarButton = (name: string) => byRole(byRole(host!, 'toolbar', 'Pose'), 'button', name);
-const click = (element: Element) => act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-const layerOrderOf = (stepId: string) => (stepById(state().diagram!, stepId)!.source as DiagramCpSource).layerOrder;
+const click = (element: Element) =>
+  act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const layerOrderOf = (stepId: string) =>
+  (stepById(state().diagram!, stepId)!.source as DiagramCpSource).layerOrder;
 const idle = () => Object.keys(state().diagramCaptures).length === 0;
 
 describe('a constrained step’s ‹ › in the Step pane and Pose (H9)', () => {
@@ -219,7 +240,11 @@ describe('a constrained step’s ‹ › in the Step pane and Pose (H9)', () => 
     expect(spawned[0]!.worker.terminated).toBe(false);
     await until(() => readout() !== '', 'the pager read out where it stands');
     expect(readout()).toBe('2 of 3');
-    expect(state().diagramHistory.past.slice(entries).map((entry) => entry.label)).toEqual(['Show another solution']);
+    expect(
+      state()
+        .diagramHistory.past.slice(entries)
+        .map((entry) => entry.label)
+    ).toEqual(['Show another solution']);
 
     // Pose's toolbar's ›: the same session, the same worker. At the last, both pagers' › wait; neither wraps.
     const landed = layerOrderOf(first);
@@ -239,7 +264,11 @@ describe('a constrained step’s ‹ › in the Step pane and Pose (H9)', () => 
     await until(() => idle() && readout() === '1 of 3', 'back to the first');
     expect(pagerButton('Previous Layer Order').getAttribute('aria-disabled')).toBe('true');
     expect(spawned).toHaveLength(1);
-    expect(state().diagramHistory.past.slice(entries).map((entry) => entry.label)).toEqual([
+    expect(
+      state()
+        .diagramHistory.past.slice(entries)
+        .map((entry) => entry.label)
+    ).toEqual([
       'Show another solution',
       'Show another solution',
       'Show previous solution',

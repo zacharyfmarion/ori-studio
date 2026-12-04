@@ -43,7 +43,12 @@ describe('createUseCounter', () => {
     counter.record('command invoked', { command_id: 'edit.undo', command_group: 'edit' });
     counter.record('command invoked', { command_id: 'edit.undo', command_group: 'edit' });
 
-    expect(capture.mock.calls.map(([eventName, properties]) => [eventName, properties.operation ?? properties.command_id])).toEqual([
+    expect(
+      capture.mock.calls.map(([eventName, properties]) => [
+        eventName,
+        properties.operation ?? properties.command_id,
+      ])
+    ).toEqual([
       ['cp tool used', 'DrawCreaseFree'],
       ['cp tool used', 'LineSegmentDelete'],
       ['command invoked', 'edit.undo'],
@@ -104,7 +109,10 @@ describe('createUseCounter', () => {
     draw();
 
     expect(capture).toHaveBeenCalledTimes(1);
-    expect(capture).toHaveBeenCalledWith('cp tool used', expect.objectContaining({ counting: 'first_in_window' }));
+    expect(capture).toHaveBeenCalledWith(
+      'cp tool used',
+      expect.objectContaining({ counting: 'first_in_window' })
+    );
 
     capture.mockClear();
     counter.flush();

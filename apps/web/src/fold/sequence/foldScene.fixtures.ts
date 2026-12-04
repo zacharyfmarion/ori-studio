@@ -4,7 +4,12 @@
  * bottom-left to top-right diagonal, the top-left half valley-folded onto the
  * bottom-right; and a 3D state's (`FoldPlacedScene`), that half standing.
  */
-import type { FoldIsometry, FoldPlacedScene, FoldScene, FoldSceneCrease } from '../engine/foldEngineWire';
+import type {
+  FoldIsometry,
+  FoldPlacedScene,
+  FoldScene,
+  FoldSceneCrease,
+} from '../engine/foldEngineWire';
 
 const IDENTITY: FoldIsometry = [1, 0, 0, 0, 1, 0];
 
@@ -13,8 +18,22 @@ const ACROSS_DIAGONAL: FoldIsometry = [0, 1, 0, 1, 0, 0];
 
 const point = ([x, y]: readonly [number, number]) => ({ x, y });
 
-function crease(id: number, from: [number, number], to: [number, number], rest: Partial<FoldSceneCrease> = {}): FoldSceneCrease {
-  return { id, vertices: [0, 0], from: point(from), to: point(to), kind: 'border', letter: null, made_at: 0, ...rest };
+function crease(
+  id: number,
+  from: [number, number],
+  to: [number, number],
+  rest: Partial<FoldSceneCrease> = {}
+): FoldSceneCrease {
+  return {
+    id,
+    vertices: [0, 0],
+    from: point(from),
+    to: point(to),
+    kind: 'border',
+    letter: null,
+    made_at: 0,
+    ...rest,
+  };
 }
 
 const CORNERS: [number, number][] = [

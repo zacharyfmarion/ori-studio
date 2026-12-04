@@ -16,7 +16,9 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => {
   return {
     ...actual,
     foldSession: () =>
-      gateSession.snapshot ? ({ store: { getState: () => gateSession.snapshot } } as never) : actual.foldSession(),
+      gateSession.snapshot
+        ? ({ store: { getState: () => gateSession.snapshot } } as never)
+        : actual.foldSession(),
   };
 });
 
@@ -61,7 +63,13 @@ import type { FoldVertexPreview } from './vertex/useFoldVertexStep';
 
 const BOOK: FoldOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
 };
@@ -91,7 +99,15 @@ function preview(extra: Partial<FoldToolPreview> = {}): FoldToolPreview {
 
 function session(commitStep: FoldSessionSurface['commitStep']): FoldSessionSurface {
   return {
-    cursor: { status: 'ok', path: null, state: null, fingerprint: null, summary: null, report: null, refusal: null },
+    cursor: {
+      status: 'ok',
+      path: null,
+      state: null,
+      fingerprint: null,
+      summary: null,
+      report: null,
+      refusal: null,
+    },
     cursorId: null,
     readOnly: false,
     pending: { status: 'idle' },
@@ -113,8 +129,18 @@ let host: HTMLDivElement;
 let root: Root;
 let bound: FoldCanvasVerbBinding | null;
 
-function Harness(props: { session: FoldSessionSurface; tools: FoldTools; preview: FoldToolPreview; view?: FoldStateView }) {
-  const binding = useFoldCanvasVerbs(props.session, props.tools, props.view ?? ({} as FoldStateView), props.preview);
+function Harness(props: {
+  session: FoldSessionSurface;
+  tools: FoldTools;
+  preview: FoldToolPreview;
+  view?: FoldStateView;
+}) {
+  const binding = useFoldCanvasVerbs(
+    props.session,
+    props.tools,
+    props.view ?? ({} as FoldStateView),
+    props.preview
+  );
   useEffect(() => {
     bound = binding;
   });
@@ -135,10 +161,13 @@ afterEach(() => {
 
 describe('the Fold canvas’s commit', () => {
   it('queues Enter pressed while the preview lands, says so, and commits once it has landed', async () => {
-    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() => Promise.resolve({ status: 'stale' as const }));
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'stale' as const })
+    );
     const surface = session(commitStep);
     const tools = createFoldTools();
-    const render = (shown: FoldToolPreview) => act(() => root.render(<Harness session={surface} tools={tools} preview={shown} />));
+    const render = (shown: FoldToolPreview) =>
+      act(() => root.render(<Harness session={surface} tools={tools} preview={shown} />));
     render(preview({ landing: true }));
     // Claimed, never silently dropped: the commit waits.
     let claimed = false;
@@ -155,13 +184,25 @@ describe('the Fold canvas’s commit', () => {
 
   it('counts a fold of the default top flap as `top`, a flap the folder picked as `flaps`, and every layer as `all`', async () => {
     const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
-      Promise.resolve({ status: 'committed' as const, id: 'fstep-t', fingerprint: 'fs1:0' } as never)
+      Promise.resolve({
+        status: 'committed' as const,
+        id: 'fstep-t',
+        fingerprint: 'fs1:0',
+      } as never)
     );
     const surface = session(commitStep);
     const tools = createFoldTools();
     const topFlap: FoldOp = { ...BOOK, seed: { scope: 'flaps', at: [[0.75, 0.5]] } };
     const commitWith = async (op: FoldOp) => {
-      act(() => root.render(<Harness session={surface} tools={tools} preview={preview({ step: { op, key: JSON.stringify(op) } })} />));
+      act(() =>
+        root.render(
+          <Harness
+            session={surface}
+            tools={tools}
+            preview={preview({ step: { op, key: JSON.stringify(op) } })}
+          />
+        )
+      );
       await act(async () => void bound!.verbs.commit());
     };
     // The tools still hold the default: the flap the step names is the top flap.
@@ -178,19 +219,43 @@ describe('the Fold canvas’s commit', () => {
 
   it('counts a 3D step’s angle, bucketed, and the paper its line was picked on; a flat step says neither', async () => {
     const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
-      Promise.resolve({ status: 'committed' as const, id: 'fstep-3d', fingerprint: 'fs1:0' } as never)
+      Promise.resolve({
+        status: 'committed' as const,
+        id: 'fstep-3d',
+        fingerprint: 'fs1:0',
+      } as never)
     );
     const surface = session(commitStep);
     const tools = createFoldTools();
     const raised: FoldOp = { ...BOOK, angle: 90, on: [0.75, 0.5] } as FoldOp;
     const commitWith = async (op: FoldOp, view: FoldStateView, plane?: number) => {
-      act(() => tools.store.setState({ picks: plane === undefined ? [] : ([{ placed: { plane, on: [0.75, 0.5], seen: 'front' } }] as never) }));
-      act(() => root.render(<Harness session={surface} tools={tools} view={view} preview={preview({ step: { op, key: JSON.stringify(op) } })} />));
+      act(() =>
+        tools.store.setState({
+          picks:
+            plane === undefined
+              ? []
+              : ([{ placed: { plane, on: [0.75, 0.5], seen: 'front' } }] as never),
+        })
+      );
+      act(() =>
+        root.render(
+          <Harness
+            session={surface}
+            tools={tools}
+            view={view}
+            preview={preview({ step: { op, key: JSON.stringify(op) } })}
+          />
+        )
+      );
       await act(async () => void bound!.verbs.commit());
     };
     // Raised from flat paper: on the table.
     await commitWith(raised, {} as FoldStateView);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } });
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
+      layerScope: 'all',
+      via: 'free',
+      fold3d: { angle: 'deg90', plane: 'table' },
+    });
     // On 3D paper, the plane its line was picked on: plane 0 lies on the table, plane 1 stands at x = ½.
     const placedScene = {
       spatial: {
@@ -199,20 +264,39 @@ describe('the Fold canvas’s commit', () => {
           [0, 1, 0, 0],
           [0, 0, 1, 0],
         ],
-        render: { plane_count: 2, plane_frames: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0.5, 0, 0, 0, 1, 0, 0, 0, 1] },
+        render: {
+          plane_count: 2,
+          plane_frames: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0.5, 0, 0, 0, 1, 0, 0, 0, 1],
+        },
       },
     };
     const on3d = { placed: true, placedScene } as unknown as FoldStateView;
     await commitWith({ ...raised, angle: 37 } as FoldOp, on3d, 1);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'other', plane: 'raised' } });
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
+      layerScope: 'all',
+      via: 'free',
+      fold3d: { angle: 'other', plane: 'raised' },
+    });
     await commitWith(raised, on3d, 0);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90', plane: 'table' } });
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
+      layerScope: 'all',
+      via: 'free',
+      fold3d: { angle: 'deg90', plane: 'table' },
+    });
     // Folded flat on 3D paper, with no angle stored: still a 3D step, at 180°.
     await commitWith({ ...BOOK, on: [0.75, 0.5] } as FoldOp, on3d, 1);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'flat', plane: 'raised' } });
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
+      layerScope: 'all',
+      via: 'free',
+      fold3d: { angle: 'flat', plane: 'raised' },
+    });
     // On 3D paper with no pick to read a plane off: the plane goes unsaid.
     await commitWith(raised, on3d);
-    expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free', fold3d: { angle: 'deg90' } });
+    expect(tracked.added).toHaveBeenLastCalledWith('valley', {
+      layerScope: 'all',
+      via: 'free',
+      fold3d: { angle: 'deg90' },
+    });
     // A flat-only step: nothing new.
     await commitWith(BOOK, {} as FoldStateView);
     expect(tracked.added).toHaveBeenLastCalledWith('valley', { layerScope: 'all', via: 'free' });
@@ -228,15 +312,26 @@ describe('the Fold canvas’s commit', () => {
 
   it('applies Rotate’s turn as a step, says how far in a bucket, and puts Rotate down; Escape puts it down unapplied', async () => {
     const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
-      Promise.resolve({ status: 'committed' as const, id: 'fstep-r', fingerprint: 'fs1:0' } as never)
+      Promise.resolve({
+        status: 'committed' as const,
+        id: 'fstep-r',
+        fingerprint: 'fs1:0',
+      } as never)
     );
     const surface = session(commitStep);
     const tools = createFoldTools();
     act(() => tools.selectTool('precrease'));
     act(() => tools.selectTool('rotate'));
     act(() => tools.setRotation({ amount: 'degrees', degrees: 30, direction: 'cw' }));
-    const op: FoldOp = { kind: 'rotate', rotate: { amount: 'degrees', degrees: 30, direction: 'cw' } };
-    act(() => root.render(<Harness session={surface} tools={tools} preview={preview({ step: { op, key: 'turn' } })} />));
+    const op: FoldOp = {
+      kind: 'rotate',
+      rotate: { amount: 'degrees', degrees: 30, direction: 'cw' },
+    };
+    act(() =>
+      root.render(
+        <Harness session={surface} tools={tools} preview={preview({ step: { op, key: 'turn' } })} />
+      )
+    );
     tracked.added.mockClear();
     let applied = false;
     await act(async () => {
@@ -260,19 +355,41 @@ describe('the Fold canvas’s commit', () => {
     // A preset is counted as its preset.
     act(() => tools.selectTool('rotate'));
     const quarter: FoldOp = { kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } };
-    act(() => root.render(<Harness session={surface} tools={tools} preview={preview({ step: { op: quarter, key: 'quarter' } })} />));
+    act(() =>
+      root.render(
+        <Harness
+          session={surface}
+          tools={tools}
+          preview={preview({ step: { op: quarter, key: 'quarter' } })}
+        />
+      )
+    );
     await act(async () => void bound!.verbs.commit());
     expect(tracked.added).toHaveBeenLastCalledWith('rotate', { amount: 'quarter' });
   });
 
   it('lets a queued commit go when the preview is refused, or the tools are asked for another fold', () => {
-    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() => Promise.resolve({ status: 'stale' as const }));
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'stale' as const })
+    );
     const surface = session(commitStep);
     const tools = createFoldTools();
-    const render = (shown: FoldToolPreview) => act(() => root.render(<Harness session={surface} tools={tools} preview={shown} />));
+    const render = (shown: FoldToolPreview) =>
+      act(() => root.render(<Harness session={surface} tools={tools} preview={shown} />));
     render(preview({ landing: true }));
     act(() => void bound!.verbs.commit());
-    render(preview({ landing: false, refused: { status: 'refused', refusal: { code: 'layer_order' }, fixes: [], faces: [], vertices: [] } }));
+    render(
+      preview({
+        landing: false,
+        refused: {
+          status: 'refused',
+          refusal: { code: 'layer_order' },
+          fixes: [],
+          faces: [],
+          vertices: [],
+        },
+      })
+    );
     expect(bound!.queued).toBe(false);
     render(preview({ landing: true }));
     act(() => void bound!.verbs.commit());
@@ -310,7 +427,13 @@ describe('the Fold canvas’s commit', () => {
 
   it('decides a queued commit from the tools’ input it was asked for', () => {
     const shown = preview({ landing: true });
-    const refused = { status: 'refused' as const, refusal: { code: 'layer_order' as const }, fixes: [], faces: [], vertices: [] };
+    const refused = {
+      status: 'refused' as const,
+      refusal: { code: 'layer_order' as const },
+      fixes: [],
+      faces: [],
+      vertices: [],
+    };
     expect(queuedCommit(null, shown, false, 'in')).toBe('idle');
     expect(queuedCommit('in', shown, false, 'in')).toBe('wait');
     expect(queuedCommit('in', { ...shown, landing: false }, false, 'in')).toBe('commit');
@@ -321,17 +444,51 @@ describe('the Fold canvas’s commit', () => {
     expect(queuedCommit('in', { ...shown, step: null, landing: false }, false, 'in')).toBe('wait');
     // A fold that stands left at the angle it stands at has nothing to commit, then or later.
     const stands = { value: 90, along: 'bend' as const, reach: null, asking: false };
-    expect(queuedCommit('in', { ...shown, step: null, landing: false, angle: { ...stands, hinge: { unchanged: true, made: true } } }, false, 'in')).toBe('drop');
-    expect(queuedCommit('in', { ...shown, step: null, landing: false, angle: { ...stands, hinge: { unchanged: false, made: true } } }, false, 'in')).toBe('wait');
+    expect(
+      queuedCommit(
+        'in',
+        {
+          ...shown,
+          step: null,
+          landing: false,
+          angle: { ...stands, hinge: { unchanged: true, made: true } },
+        },
+        false,
+        'in'
+      )
+    ).toBe('drop');
+    expect(
+      queuedCommit(
+        'in',
+        {
+          ...shown,
+          step: null,
+          landing: false,
+          angle: { ...stands, hinge: { unchanged: false, made: true } },
+        },
+        false,
+        'in'
+      )
+    ).toBe('wait');
   });
 
   /** The reverse tool with a free line located (after mount, which starts the tools over). */
   function locatedReverse(surface: FoldSessionSurface) {
-    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'inside-reverse', lineMode: 'free' });
-    const render = (shown: FoldToolPreview) => act(() => root.render(<Harness session={surface} tools={tools} preview={shown} />));
+    const tools = createFoldTools({
+      ...FOLD_TOOL_INITIAL,
+      tool: 'inside-reverse',
+      lineMode: 'free',
+    });
+    const render = (shown: FoldToolPreview) =>
+      act(() => root.render(<Harness session={surface} tools={tools} preview={shown} />));
     // The tip still being asked about: no step yet.
     render(preview({ step: null, landing: false }));
-    const free = (x: number, y: number) => ({ kind: 'free' as const, pane: 'folded' as const, scene: { x, y }, sheet: [x, y] as [number, number] });
+    const free = (x: number, y: number) => ({
+      kind: 'free' as const,
+      pane: 'folded' as const,
+      scene: { x, y },
+      sheet: [x, y] as [number, number],
+    });
     act(() => {
       tools.pick(free(0.5, 0));
       tools.pick(free(0.5, 1));
@@ -341,7 +498,9 @@ describe('the Fold canvas’s commit', () => {
   }
 
   it('queues Enter pressed before a located fold’s step is built, and commits it once it is in and landed', () => {
-    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() => Promise.resolve({ status: 'stale' as const }));
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'stale' as const })
+    );
     const surface = session(commitStep);
     const { render } = locatedReverse(surface);
     let claimed = false;
@@ -358,7 +517,9 @@ describe('the Fold canvas’s commit', () => {
   });
 
   it('lets a commit queued before its step go when the tools are asked for another fold', () => {
-    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() => Promise.resolve({ status: 'stale' as const }));
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'stale' as const })
+    );
     const surface = session(commitStep);
     const { tools, render } = locatedReverse(surface);
     act(() => void bound!.verbs.commit());
@@ -371,8 +532,14 @@ describe('the Fold canvas’s commit', () => {
 
   it('does not claim Enter while nothing is located', () => {
     const surface = session(vi.fn());
-    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'inside-reverse', lineMode: 'free' });
-    act(() => root.render(<Harness session={surface} tools={tools} preview={preview({ step: null })} />));
+    const tools = createFoldTools({
+      ...FOLD_TOOL_INITIAL,
+      tool: 'inside-reverse',
+      lineMode: 'free',
+    });
+    act(() =>
+      root.render(<Harness session={surface} tools={tools} preview={preview({ step: null })} />)
+    );
     let claimed = true;
     act(() => {
       claimed = bound!.verbs.commit();
@@ -385,8 +552,16 @@ describe('the Fold canvas’s commit', () => {
 describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
   /** The session with step `a` on screen, landed 3D or flat by its summary. */
   const onStep = (spatial: boolean) => {
-    const summary = { step: 1, ...(spatial ? { spatial: true } : {}) } as unknown as FoldStateSummary;
-    const node = { ...FOLD_PENDING_NODE, status: 'ok' as const, state: { generation: 1, id: 1 }, summary };
+    const summary = {
+      step: 1,
+      ...(spatial ? { spatial: true } : {}),
+    } as unknown as FoldStateSummary;
+    const node = {
+      ...FOLD_PENDING_NODE,
+      status: 'ok' as const,
+      state: { generation: 1, id: 1 },
+      summary,
+    };
     gateSession.snapshot = {
       sequence: sequenceOf([step('a', null, valleyAt(0.5))]),
       cursor: 'a',
@@ -403,11 +578,17 @@ describe('the canvas’s selectTool on a 3D state (fold-3d-folds D6)', () => {
     const info = vi.spyOn(toast, 'info');
     onStep(true);
     const tools = createFoldTools();
-    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview({ step: null })} />));
+    act(() =>
+      root.render(
+        <Harness session={session(vi.fn())} tools={tools} preview={preview({ step: null })} />
+      )
+    );
     // A key reaches the tools through the canvas's verbs (`useFoldCanvasShortcuts`), not the rail.
     act(() => bound!.verbs.selectTool('squash'));
     expect(tools.store.getState().tool).toBe('valley');
-    expect(info).toHaveBeenCalledExactlyOnceWith('Needs flat paper. Fold or unfold every flap until the model lies flat.');
+    expect(info).toHaveBeenCalledExactlyOnceWith(
+      'Needs flat paper. Fold or unfold every flap until the model lies flat.'
+    );
     act(() => bound!.verbs.selectTool('mountain'));
     expect(tools.store.getState().tool).toBe('mountain');
     onStep(false);
@@ -428,11 +609,25 @@ describe('Repeat’s axes with no index to pick on', () => {
   const repeatOf = (placedOnScreen: boolean) => {
     const setAxis = vi.fn();
     const axisAt = vi.fn((pane: string) => (pane === 'folded' ? null : 0));
-    const repeat = { view: { drawing: true, axes: [], hovered: 1 }, verbs: { setAxis }, axisAt, placedOnScreen } as unknown as FoldToolPreview['repeat'];
+    const repeat = {
+      view: { drawing: true, axes: [], hovered: 1 },
+      verbs: { setAxis },
+      axisAt,
+      placedOnScreen,
+    } as unknown as FoldToolPreview['repeat'];
     return { repeat, setAxis, axisAt };
   };
   const render = (tools: FoldTools, view: FoldStateView, repeat: FoldToolPreview['repeat']) =>
-    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} view={view} preview={preview({ repeat })} />));
+    act(() =>
+      root.render(
+        <Harness
+          session={session(vi.fn())}
+          tools={tools}
+          view={view}
+          preview={preview({ repeat })}
+        />
+      )
+    );
 
   it('are nothing on a model flat throughout, as they always were', () => {
     const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'repeat', lineMode: 'axiom-2' });
@@ -452,7 +647,12 @@ describe('Repeat’s axes with no index to pick on', () => {
       render(tools, view, repeat);
       const folded = bound!.verbs.hitTest('folded', at, radii);
       expect(folded).toEqual(held);
-      expect(bound!.verbs.hitTest('crease-pattern', at, radii)).toEqual({ pane: 'crease-pattern', at, pick: null, repeatAxis: 0 });
+      expect(bound!.verbs.hitTest('crease-pattern', at, radii)).toEqual({
+        pane: 'crease-pattern',
+        at,
+        pick: null,
+        repeatAxis: 0,
+      });
       expect(axisAt).toHaveBeenLastCalledWith('crease-pattern', at, 0.03);
       // A click on the folded pane, wherever the pointer is, takes no axis there: none is drawn under it.
       act(() => bound!.verbs.pick(folded));
@@ -462,13 +662,18 @@ describe('Repeat’s axes with no index to pick on', () => {
       expect(setAxis).toHaveBeenCalledExactlyOnceWith(0);
     }
     // A line begun: its next pick needs an index.
-    act(() => tools.store.setState({ picks: [{ kind: 'free', pane: 'folded', scene: at }] as never }));
+    act(() =>
+      tools.store.setState({ picks: [{ kind: 'free', pane: 'folded', scene: at }] as never })
+    );
     expect(bound!.verbs.hitTest('folded', at, radii)).toBeNull();
   });
 });
 
 describe('an include fix', () => {
-  const flap = (face: number) => ({ faces: [face], witness: [0.1 * face, 0.5] as [number, number] });
+  const flap = (face: number) => ({
+    faces: [face],
+    witness: [0.1 * face, 0.5] as [number, number],
+  });
   const FLAPS = [flap(0), flap(1), flap(2)];
   /** A reverse fold's tip, refused as not free: its analysis names the flaps the seed picked. */
   const analysed = (picked: number[]): Partial<FoldToolPreview> => ({
@@ -478,15 +683,25 @@ describe('an include fix', () => {
 
   it('adds the flaps in the way to a stack picked by depth, keeping the flaps that stack grew into', () => {
     const tools = createFoldTools();
-    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview(analysed([0]))} />));
-    act(() => tools.setSeed({ scope: 'depth', at: [0.1, 0.5], scene: { x: 0.1, y: 0.5 }, choice: 2 }));
+    act(() =>
+      root.render(
+        <Harness session={session(vi.fn())} tools={tools} preview={preview(analysed([0]))} />
+      )
+    );
+    act(() =>
+      tools.setSeed({ scope: 'depth', at: [0.1, 0.5], scene: { x: 0.1, y: 0.5 }, choice: 2 })
+    );
     act(() => bound!.verbs.includeFlaps([2]));
     expect(tools.store.getState().seed).toEqual({ scope: 'flaps', flaps: [FLAPS[0], FLAPS[2]] });
   });
 
   it('adds them to the flaps picked once each, and to every flap is every layer', () => {
     const tools = createFoldTools();
-    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview(analysed([0]))} />));
+    act(() =>
+      root.render(
+        <Harness session={session(vi.fn())} tools={tools} preview={preview(analysed([0]))} />
+      )
+    );
     act(() => tools.setSeed({ scope: 'flaps', flaps: [FLAPS[0]!] }));
     act(() => bound!.verbs.includeFlaps([0, 1]));
     expect(tools.store.getState().seed).toEqual({ scope: 'flaps', flaps: [FLAPS[0], FLAPS[1]] });
@@ -499,18 +714,42 @@ describe('a near miss’s fix', () => {
   it('puts the landmark line in place of a reverse fold’s line, as of a plain fold’s', () => {
     const surface = session(vi.fn());
     const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'inside-reverse' });
-    const view = { index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []) } as unknown as FoldStateView;
+    const view = {
+      index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []),
+    } as unknown as FoldStateView;
     const reverse: FoldOp = {
       kind: 'inside-reverse',
-      line: { via: 'free', through: [[0.501, 0], [0.499, 1]] },
+      line: {
+        via: 'free',
+        through: [
+          [0.501, 0],
+          [0.499, 1],
+        ],
+      },
       moving: [0.75, 0.5],
       seed: { scope: 'all' },
     };
-    act(() => root.render(<Harness session={surface} tools={tools} preview={preview({ step: { op: reverse, key: 'near' } })} view={view} />));
-    act(() => bound!.verbs.useLine({ fix: 'use_line', line: { n: [1, 0], d: 0.5 }, side: 'positive' }));
+    act(() =>
+      root.render(
+        <Harness
+          session={surface}
+          tools={tools}
+          preview={preview({ step: { op: reverse, key: 'near' } })}
+          view={view}
+        />
+      )
+    );
+    act(() =>
+      bound!.verbs.useLine({ fix: 'use_line', line: { n: [1, 0], d: 0.5 }, side: 'positive' })
+    );
     const override = tools.store.getState().override?.op;
-    expect(override).toMatchObject({ kind: 'inside-reverse', line: { via: 'free' }, seed: { scope: 'all' } });
-    if (override?.kind !== 'inside-reverse' || override.line.via !== 'free') throw new Error('no landmark line');
+    expect(override).toMatchObject({
+      kind: 'inside-reverse',
+      line: { via: 'free' },
+      seed: { scope: 'all' },
+    });
+    if (override?.kind !== 'inside-reverse' || override.line.via !== 'free')
+      throw new Error('no landmark line');
     // On x = ½ exactly, the side x > ½ moving.
     for (const [x] of override.line.through) expect(x).toBeCloseTo(0.5, 9);
     expect(override.moving?.[0]).toBeGreaterThan(0.5);
@@ -518,11 +757,21 @@ describe('a near miss’s fix', () => {
 
   it('locates the landmark line as a free line when an axiom’s roots were refused, and there is no step to put it in', () => {
     const surface = session(vi.fn());
-    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'inside-reverse', lineMode: 'axiom-1' });
+    const tools = createFoldTools({
+      ...FOLD_TOOL_INITIAL,
+      tool: 'inside-reverse',
+      lineMode: 'axiom-1',
+    });
     const index = foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []);
     const view = { index } as unknown as FoldStateView;
-    act(() => root.render(<Harness session={surface} tools={tools} preview={preview({ step: null })} view={view} />));
-    act(() => bound!.verbs.useLine({ fix: 'use_line', line: { n: [1, 0], d: 0.5 }, side: 'positive' }));
+    act(() =>
+      root.render(
+        <Harness session={surface} tools={tools} preview={preview({ step: null })} view={view} />
+      )
+    );
+    act(() =>
+      bound!.verbs.useLine({ fix: 'use_line', line: { n: [1, 0], d: 0.5 }, side: 'positive' })
+    );
     const state = tools.store.getState();
     expect(state.tool).toBe('inside-reverse');
     expect(state.lineMode).toBe('free');
@@ -535,24 +784,48 @@ describe('a near miss’s fix', () => {
     // A reverse fold takes every layer of its point (`seedForTool`).
     expect(seedForTool(state.tool, state.seed)).toEqual({ scope: 'all' });
     const built = buildReverseStep(
-      { ...state, seed: { scope: 'all' }, candidate: null, kind: 'inside', openings: [], completion: null },
+      {
+        ...state,
+        seed: { scope: 'all' },
+        candidate: null,
+        kind: 'inside',
+        openings: [],
+        completion: null,
+      },
       index
     );
-    if (built.status !== 'built' || built.op.kind !== 'inside-reverse') throw new Error('not built');
+    if (built.status !== 'built' || built.op.kind !== 'inside-reverse')
+      throw new Error('not built');
     expect(built.op.moving?.[0]).toBeGreaterThan(0.5);
   });
 });
 
 describe('the canvas’s chooser', () => {
   it('shows the deepest choice with more than one answer: the order, the opening, then the root', () => {
-    const tools = { ...FOLD_TOOL_INITIAL, root: 1, compound: { ...FOLD_COMPOUND_CHOICES_INITIAL, opening: 5, order: 1 } };
-    const reverse = { asked: null, kind: 'inside' as const, kinds: [], ways: [], way: null, orders: [], order: null };
+    const tools = {
+      ...FOLD_TOOL_INITIAL,
+      root: 1,
+      compound: { ...FOLD_COMPOUND_CHOICES_INITIAL, opening: 5, order: 1 },
+    };
+    const reverse = {
+      asked: null,
+      kind: 'inside' as const,
+      kinds: [],
+      ways: [],
+      way: null,
+      orders: [],
+      order: null,
+    };
     const roots = [
       { root: 0, line: { n: [1, 0] as const, d: 0.5 }, side: null },
       { root: 1, line: { n: [0, 1] as const, d: 0.5 }, side: null },
     ];
     expect(foldCanvasChoice(preview(), tools)).toBeNull();
-    expect(foldCanvasChoice(preview({ candidates: roots }), tools)).toEqual({ kind: 'root', index: 1, count: 2 });
+    expect(foldCanvasChoice(preview({ candidates: roots }), tools)).toEqual({
+      kind: 'root',
+      index: 1,
+      count: 2,
+    });
     const way = { openings: [], stored: [] };
     const opening = { ...reverse, ways: [way, way, way] };
     expect(foldCanvasChoice(preview({ candidates: roots, reverse: opening }), tools)).toEqual({
@@ -561,7 +834,12 @@ describe('the canvas’s chooser', () => {
       count: 3,
     });
     const order = { faces: [], orders: [] };
-    expect(foldCanvasChoice(preview({ candidates: roots, reverse: { ...opening, orders: [order, order] } }), tools)).toEqual({
+    expect(
+      foldCanvasChoice(
+        preview({ candidates: roots, reverse: { ...opening, orders: [order, order] } }),
+        tools
+      )
+    ).toEqual({
       kind: 'order',
       index: 1,
       count: 2,
@@ -569,11 +847,27 @@ describe('the canvas’s chooser', () => {
   });
 
   it('steps a crimp’s opening and order as a reverse fold’s, and a tuck’s layer before its order', () => {
-    const tools = { ...FOLD_TOOL_INITIAL, compound: { ...FOLD_COMPOUND_CHOICES_INITIAL, opening: 1, order: 0, tuckTarget: 7 } };
+    const tools = {
+      ...FOLD_TOOL_INITIAL,
+      compound: { ...FOLD_COMPOUND_CHOICES_INITIAL, opening: 1, order: 0, tuckTarget: 7 },
+    };
     const way = { openings: [], stored: [] };
     const lines = { first: null, second: null };
-    const crimp = { asked: null, kind: 'inside' as const, kinds: [], ways: [way, way], way, orders: [], order: null, lines };
-    expect(foldCanvasChoice(preview({ crimp }), tools)).toEqual({ kind: 'opening', index: 1, count: 2 });
+    const crimp = {
+      asked: null,
+      kind: 'inside' as const,
+      kinds: [],
+      ways: [way, way],
+      way,
+      orders: [],
+      order: null,
+      lines,
+    };
+    expect(foldCanvasChoice(preview({ crimp }), tools)).toEqual({
+      kind: 'opening',
+      index: 1,
+      count: 2,
+    });
     expect(compoundListed(preview({ crimp }))).toEqual({ ways: 2, orders: 0, targets: 0 });
 
     const target = (face: number) => ({ face, at: [0.1, 0.1] as [number, number], feasible: true });
@@ -585,23 +879,55 @@ describe('the canvas’s chooser', () => {
       orders: [],
       order: null,
     };
-    expect(foldCanvasChoice(preview({ tuck }), tools)).toEqual({ kind: 'target', index: 1, count: 3 });
-    const order = { faces: [], orders: [] };
-    expect(foldCanvasChoice(preview({ tuck: { ...tuck, orders: [order, order] } }), tools)).toEqual({
-      kind: 'order',
-      index: 0,
-      count: 2,
+    expect(foldCanvasChoice(preview({ tuck }), tools)).toEqual({
+      kind: 'target',
+      index: 1,
+      count: 3,
     });
+    const order = { faces: [], orders: [] };
+    expect(foldCanvasChoice(preview({ tuck: { ...tuck, orders: [order, order] } }), tools)).toEqual(
+      {
+        kind: 'order',
+        index: 0,
+        count: 2,
+      }
+    );
     // One layer offered is no choice.
-    expect(foldCanvasChoice(preview({ tuck: { ...tuck, targets: [target(7)] } }), tools)).toBeNull();
+    expect(
+      foldCanvasChoice(preview({ tuck: { ...tuck, targets: [target(7)] } }), tools)
+    ).toBeNull();
   });
 
   it('shows a closed sink’s pockets, then its orders, over the root', () => {
-    const tools = { ...FOLD_TOOL_INITIAL, compound: { ...FOLD_COMPOUND_CHOICES_INITIAL, opening: 0, order: 4, pocket: 1 } };
-    const pocket = { upper: [], lower: [], seams: [], stored: { above: [0, 0] as [number, number], below: [0, 0] as [number, number] } };
-    const sink = { tool: 'closed-sink' as const, point: null, pockets: [pocket, pocket], pocket: 1, sunk: null, orders: 0, order: 0 };
-    expect(foldCanvasChoice(preview({ sink }), tools)).toEqual({ kind: 'pocket', index: 1, count: 2 });
-    expect(foldCanvasChoice(preview({ sink: { ...sink, orders: 3 } }), tools)).toEqual({ kind: 'order', index: 2, count: 3 });
+    const tools = {
+      ...FOLD_TOOL_INITIAL,
+      compound: { ...FOLD_COMPOUND_CHOICES_INITIAL, opening: 0, order: 4, pocket: 1 },
+    };
+    const pocket = {
+      upper: [],
+      lower: [],
+      seams: [],
+      stored: { above: [0, 0] as [number, number], below: [0, 0] as [number, number] },
+    };
+    const sink = {
+      tool: 'closed-sink' as const,
+      point: null,
+      pockets: [pocket, pocket],
+      pocket: 1,
+      sunk: null,
+      orders: 0,
+      order: 0,
+    };
+    expect(foldCanvasChoice(preview({ sink }), tools)).toEqual({
+      kind: 'pocket',
+      index: 1,
+      count: 2,
+    });
+    expect(foldCanvasChoice(preview({ sink: { ...sink, orders: 3 } }), tools)).toEqual({
+      kind: 'order',
+      index: 2,
+      count: 3,
+    });
   });
 });
 
@@ -647,14 +973,25 @@ describe('a vertex fold’s choices on the canvas', () => {
     expect(foldCanvasChoice(preview({ vertex: vertex({ fourths: [1] }) }), tools)).toBeNull();
     const order = { faces: [], orders: [] };
     const other = { faces: [], orders: [] };
-    expect(foldCanvasChoice(preview({ vertex: vertex({ orders: [order, other], order: other }) }), tools)).toEqual({
+    expect(
+      foldCanvasChoice(preview({ vertex: vertex({ orders: [order, other], order: other }) }), tools)
+    ).toEqual({
       kind: 'order',
       index: 1,
       count: 2,
     });
     // A swivel's two ridges, by name on the chooser too.
-    const swivel = { analysis: { kind: 'swivel-by-edge' }, emergents: [true, true], orders: null } as unknown as FoldVertexAnalysed;
-    expect(foldCanvasChoice(preview({ vertex: vertex({ base: swivel, answer: swivel, emergent: 0, fourths: [0, 1] }) }), tools)).toEqual({
+    const swivel = {
+      analysis: { kind: 'swivel-by-edge' },
+      emergents: [true, true],
+      orders: null,
+    } as unknown as FoldVertexAnalysed;
+    expect(
+      foldCanvasChoice(
+        preview({ vertex: vertex({ base: swivel, answer: swivel, emergent: 0, fourths: [0, 1] }) }),
+        tools
+      )
+    ).toEqual({
       kind: 'ridge',
       index: 0,
       count: 2,
@@ -675,10 +1012,15 @@ describe('a vertex fold’s choices on the canvas', () => {
   });
 
   it('commits nothing, and waits for nothing, while none of a fan’s fourth creases lands', () => {
-    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() => Promise.resolve({ status: 'stale' as const }));
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'stale' as const })
+    );
     const tools = createFoldTools();
     const stuck = { ...fan, emergents: [false, false, false] };
-    const shown = preview({ step: null, vertex: vertex({ base: stuck, answer: stuck, emergent: null, fourths: [] }) });
+    const shown = preview({
+      step: null,
+      vertex: vertex({ base: stuck, answer: stuck, emergent: null, fourths: [] }),
+    });
     act(() => root.render(<Harness session={session(commitStep)} tools={tools} preview={shown} />));
     act(() => tools.selectTool('rabbit-ear'));
     let claimed = true;
@@ -696,10 +1038,25 @@ describe('a vertex fold’s choices on the canvas', () => {
     const tools = createFoldTools();
     const index = foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []);
     const view = { index } as unknown as FoldStateView;
-    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview({ step: null })} view={view} />));
+    act(() =>
+      root.render(
+        <Harness
+          session={session(vi.fn())}
+          tools={tools}
+          preview={preview({ step: null })}
+          view={view}
+        />
+      )
+    );
     act(() => tools.selectTool('rabbit-ear'));
     const corner = (x: number, y: number) =>
-      ({ kind: 'point', provenance: 'vertex', sheet: [x, y], mark: null, scene: { x, y } }) as const;
+      ({
+        kind: 'point',
+        provenance: 'vertex',
+        sheet: [x, y],
+        mark: null,
+        scene: { x, y },
+      }) as const;
     for (const [x, y] of [
       [0, 1],
       [1, 1],
@@ -720,9 +1077,14 @@ describe('a vertex fold’s choices on the canvas', () => {
     expect(tools.store.getState().picks[3]).toMatchObject({ scene: { x: 0.3, y: 0.3 } });
     expect(tools.store.getState().compound.emergent).toBe(1);
     // In another region — here on the crease pattern — it is the paper that stays now, its fourth creases listed anew.
-    act(() => bound!.verbs.pick(bound!.verbs.hitTest('crease-pattern', { x: 0.75, y: 0.95 }, radii)));
+    act(() =>
+      bound!.verbs.pick(bound!.verbs.hitTest('crease-pattern', { x: 0.75, y: 0.95 }, radii))
+    );
     expect(tools.store.getState().picks).toHaveLength(4);
-    expect(tools.store.getState().picks[3]).toMatchObject({ pane: 'crease-pattern', sheet: [0.75, 0.95] });
+    expect(tools.store.getState().picks[3]).toMatchObject({
+      pane: 'crease-pattern',
+      sheet: [0.75, 0.95],
+    });
     expect(tools.store.getState().compound.emergent).toBeNull();
   });
 
@@ -750,12 +1112,29 @@ describe('a vertex fold’s choices on the canvas', () => {
     };
     const render = (shown: FoldToolPreview) =>
       act(() =>
-        root.render(<Harness session={surface} tools={tools} preview={shown} view={{ index } as unknown as FoldStateView} />)
+        root.render(
+          <Harness
+            session={surface}
+            tools={tools}
+            preview={shown}
+            view={{ index } as unknown as FoldStateView}
+          />
+        )
       );
     // A squash located: a click on the folded paper aims its spine from its vertex.
-    render(preview({ vertex: vertex({ base: squash, answer: squash, emergent: null, layers: 0 }) }));
+    render(
+      preview({ vertex: vertex({ base: squash, answer: squash, emergent: null, layers: 0 }) })
+    );
     act(() => tools.selectTool('squash'));
-    act(() => void tools.pick({ kind: 'free', pane: 'folded', scene: { x: 0.2, y: 0.4 }, sheet: [0.2, 0.4] }));
+    act(
+      () =>
+        void tools.pick({
+          kind: 'free',
+          pane: 'folded',
+          scene: { x: 0.2, y: 0.4 },
+          sheet: [0.2, 0.4],
+        })
+    );
     act(() => bound!.verbs.pick({ pane: 'folded', at: { x: 0.5, y: 1 }, pick: null }));
     expect(tools.store.getState().compound.squashTarget).toEqual([0, 1]);
     act(() => bound!.verbs.resetSquashTarget());
@@ -778,7 +1157,14 @@ describe('a vertex fold’s choices on the canvas', () => {
     expect(tools.store.getState().compound.fanLayers).toBeNull();
 
     // A petal fold's hinge refused: the Precrease tool through its two ends and every layer, or on the edge-to-edge axiom.
-    const end = (x: number) => ({ kind: 'point', provenance: 'free', sheet: [x, 0.5], mark: null, scene: { x, y: 0.5 } }) as const;
+    const end = (x: number) =>
+      ({
+        kind: 'point',
+        provenance: 'free',
+        sheet: [x, 0.5],
+        mark: null,
+        scene: { x, y: 0.5 },
+      }) as const;
     act(() => tools.selectTool('petal'));
     act(() => tools.setVertexDirection('mountain'));
     act(() => bound!.verbs.setVertexLineBy('points'));
@@ -794,11 +1180,22 @@ describe('a vertex fold’s choices on the canvas', () => {
       seed: { scope: 'all' },
     });
     act(() => bound!.verbs.precreaseKite());
-    expect(tools.store.getState()).toMatchObject({ tool: 'precrease', precreaseDirection: 'mountain', extent: 'whole', lineMode: 'axiom-3', picks: [] });
+    expect(tools.store.getState()).toMatchObject({
+      tool: 'precrease',
+      precreaseDirection: 'mountain',
+      extent: 'whole',
+      lineMode: 'axiom-3',
+      picks: [],
+    });
 
     // Over a hinge crease whose kite is not creased: the same hinge by its ends, the flap as clicked.
     const hinge = index.folded.segments[0]!;
-    const flap = { kind: 'free', pane: 'folded', scene: { x: 0.5, y: 0.3 }, sheet: [0.5, 0.3] } as const;
+    const flap = {
+      kind: 'free',
+      pane: 'folded',
+      scene: { x: 0.5, y: 0.3 },
+      sheet: [0.5, 0.3],
+    } as const;
     act(() => tools.selectTool('petal'));
     act(() => bound!.verbs.setVertexLineBy('crease'));
     act(() => void tools.pick({ ...hinge, segment: 'crease' }));
@@ -807,8 +1204,20 @@ describe('a vertex fold’s choices on the canvas', () => {
     const byEnds = tools.store.getState();
     expect(byEnds).toMatchObject({ tool: 'petal', petalHinge: 'points' });
     expect(byEnds.picks).toEqual([
-      { kind: 'point', provenance: 'vertex', sheet: hinge.sheet[0], mark: null, scene: hinge.scene[0] },
-      { kind: 'point', provenance: 'vertex', sheet: hinge.sheet[1], mark: null, scene: hinge.scene[1] },
+      {
+        kind: 'point',
+        provenance: 'vertex',
+        sheet: hinge.sheet[0],
+        mark: null,
+        scene: hinge.scene[0],
+      },
+      {
+        kind: 'point',
+        provenance: 'vertex',
+        sheet: hinge.sheet[1],
+        mark: null,
+        scene: hinge.scene[1],
+      },
       flap,
     ]);
   });
@@ -817,7 +1226,16 @@ describe('a vertex fold’s choices on the canvas', () => {
     const tools = createFoldTools();
     const index = foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []);
     const view = { index } as unknown as FoldStateView;
-    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview({ step: null })} view={view} />));
+    act(() =>
+      root.render(
+        <Harness
+          session={session(vi.fn())}
+          tools={tools}
+          preview={preview({ step: null })}
+          view={view}
+        />
+      )
+    );
     act(() => tools.selectTool('petal'));
     act(() => tools.setPetalHinge('points'));
     const radii = { point: 0.03, line: 0.03 };
@@ -851,19 +1269,38 @@ describe('a vertex fold’s choices on the canvas', () => {
       ...scene,
       creases: [
         ...scene.creases,
-        { id: 4, vertices: [0, 2] as [number, number], from: { x: 0, y: 0 }, to: { x: 1, y: 1 }, kind: 'flat' as const, letter: 'valley' as const, made_at: 1 },
+        {
+          id: 4,
+          vertices: [0, 2] as [number, number],
+          from: { x: 0, y: 0 },
+          to: { x: 1, y: 1 },
+          kind: 'flat' as const,
+          letter: 'valley' as const,
+          made_at: 1,
+        },
       ],
     };
     const index = foldPickIndex(precreased, flatSquareLandmarks(), []);
     const view = { index } as unknown as FoldStateView;
-    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview({ step: null })} view={view} />));
+    act(() =>
+      root.render(
+        <Harness
+          session={session(vi.fn())}
+          tools={tools}
+          preview={preview({ step: null })}
+          view={view}
+        />
+      )
+    );
     act(() => {
       tools.selectTool('swivel');
       tools.setSwivelInput('edge');
     });
     const radii = { point: 0.03, line: 0.03 };
     // The pivot: a landmark — here the top-right corner.
-    act(() => bound!.verbs.pick(bound!.verbs.hitTest('crease-pattern', { x: 0.99, y: 0.99 }, radii)));
+    act(() =>
+      bound!.verbs.pick(bound!.verbs.hitTest('crease-pattern', { x: 0.99, y: 0.99 }, radii))
+    );
     // The edge: the diagonal precrease is no edge, so a click on it picks nothing.
     expect(bound!.verbs.hitTest('crease-pattern', { x: 0.5, y: 0.5 }, radii)?.pick).toBeNull();
     const bottom = bound!.verbs.hitTest('crease-pattern', { x: 0.5, y: 0.005 }, radii);
@@ -871,7 +1308,10 @@ describe('a vertex fold’s choices on the canvas', () => {
     act(() => bound!.verbs.pick(bottom));
     // The line it lands on: the top edge runs parallel to it, so nothing; the diagonal does not.
     expect(bound!.verbs.hitTest('crease-pattern', { x: 0.5, y: 0.995 }, radii)?.pick).toBeNull();
-    expect(bound!.verbs.hitTest('crease-pattern', { x: 0.5, y: 0.5 }, radii)?.pick).toMatchObject({ kind: 'segment', segment: 'crease' });
+    expect(bound!.verbs.hitTest('crease-pattern', { x: 0.5, y: 0.5 }, radii)?.pick).toMatchObject({
+      kind: 'segment',
+      segment: 'crease',
+    });
     // Two points instead: the pivot and the edge stay.
     act(() => bound!.verbs.setVertexLineBy('points'));
     expect(tools.store.getState()).toMatchObject({ swivelTarget: 'points' });
@@ -885,7 +1325,15 @@ describe('a vertex fold’s choices on the canvas', () => {
       ...scene,
       creases: [
         ...scene.creases,
-        { id: 4, vertices: [0, 2] as [number, number], from: { x: 0, y: 0 }, to: { x: 1, y: 1 }, kind: 'flat' as const, letter: 'valley' as const, made_at: 1 },
+        {
+          id: 4,
+          vertices: [0, 2] as [number, number],
+          from: { x: 0, y: 0 },
+          to: { x: 1, y: 1 },
+          kind: 'flat' as const,
+          letter: 'valley' as const,
+          made_at: 1,
+        },
       ],
     };
     const index = foldPickIndex(precreased, flatSquareLandmarks(), []);
@@ -894,8 +1342,20 @@ describe('a vertex fold’s choices on the canvas', () => {
       edge,
       target,
       directions: [true, true],
-      op: { kind: 'swivel', via: 'edge', pivot: [1, 1], edge: [0, 0.5], target: { via: 'crease', at: [0.5, 0.5] }, seed: { scope: 'all' }, direction: 'valley' },
-      answer: { analysis: { kind: 'swivel-by-edge' }, emergents: [true], orders: null } as unknown as FoldVertexAnalysed,
+      op: {
+        kind: 'swivel',
+        via: 'edge',
+        pivot: [1, 1],
+        edge: [0, 0.5],
+        target: { via: 'crease', at: [0.5, 0.5] },
+        seed: { scope: 'all' },
+        direction: 'valley',
+      },
+      answer: {
+        analysis: { kind: 'swivel-by-edge' },
+        emergents: [true],
+        orders: null,
+      } as unknown as FoldVertexAnalysed,
     });
     const render = (reach: FoldSwivelReachView | null) =>
       act(() =>
@@ -905,7 +1365,18 @@ describe('a vertex fold’s choices on the canvas', () => {
             tools={tools}
             preview={preview({
               step: null,
-              vertex: { base: null, answer: null, emergent: null, fourths: [], elsewhere: null, direction: 'valley', orders: [], order: null, layers: 0, reach },
+              vertex: {
+                base: null,
+                answer: null,
+                emergent: null,
+                fourths: [],
+                elsewhere: null,
+                direction: 'valley',
+                orders: [],
+                order: null,
+                layers: 0,
+                reach,
+              },
             })}
             view={view}
           />
@@ -942,18 +1413,39 @@ describe('a vertex fold’s choices on the canvas', () => {
   });
 
   it('clicks a pinch along the located line, holds the commit until it is in, and steps back on Escape', () => {
-    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() => Promise.resolve({ status: 'stale' as const }));
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'stale' as const })
+    );
     const surface = session(commitStep);
     const index = foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []);
     const view = { index } as FoldStateView;
-    const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'precrease', lineMode: 'free', extent: 'pinch' });
+    const tools = createFoldTools({
+      ...FOLD_TOOL_INITIAL,
+      tool: 'precrease',
+      lineMode: 'free',
+      extent: 'pinch',
+    });
     const across = { n: [0, 1] as [number, number], d: 0.5 };
-    const along = { folded: foldAlongLine(index, across, 'folded'), creasePattern: foldAlongLine(index, across, 'crease-pattern') };
+    const along = {
+      folded: foldAlongLine(index, across, 'folded'),
+      creasePattern: foldAlongLine(index, across, 'crease-pattern'),
+    };
     const render = (shown: FoldToolPreview) =>
-      act(() => root.render(<Harness session={surface} tools={tools} preview={shown} view={view} />));
+      act(() =>
+        root.render(<Harness session={surface} tools={tools} preview={shown} view={view} />)
+      );
     render(preview({ step: null }));
-    for (const x of [0, 1]) act(() => void tools.pick({ kind: 'free', pane: 'folded', scene: { x, y: 0.5 }, sheet: [x, 0.5] }));
-    render(preview({ step: null, extent: { state: { status: 'incomplete', mode: 'pinch', picked: 0, needed: 1 }, along } }));
+    for (const x of [0, 1])
+      act(
+        () =>
+          void tools.pick({ kind: 'free', pane: 'folded', scene: { x, y: 0.5 }, sheet: [x, 0.5] })
+      );
+    render(
+      preview({
+        step: null,
+        extent: { state: { status: 'incomplete', mode: 'pinch', picked: 0, needed: 1 }, along },
+      })
+    );
     // Nothing to commit while the pinch is still to click, and nothing queued.
     let claimed = true;
     act(() => {
@@ -990,8 +1482,16 @@ describe('a vertex fold’s choices on the canvas', () => {
 
   it('turns a too-short segment into a pinch at its first point, or the whole line, or every layer', () => {
     const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'precrease', extent: 'segment' });
-    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview()} />));
-    const at = { kind: 'point' as const, provenance: 'crossing' as const, sheet: [0.5, 0.5] as [number, number], mark: null, scene: { x: 0.5, y: 0.5 } };
+    act(() =>
+      root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview()} />)
+    );
+    const at = {
+      kind: 'point' as const,
+      provenance: 'crossing' as const,
+      sheet: [0.5, 0.5] as [number, number],
+      mark: null,
+      scene: { x: 0.5, y: 0.5 },
+    };
     act(() => {
       tools.pickAlong(at);
       tools.pickAlong(at);
@@ -1007,16 +1507,28 @@ describe('a vertex fold’s choices on the canvas', () => {
 });
 
 describe('a refused line on the canvas', () => {
-  const refused: FoldEngineRefused = { status: 'refused', refusal: { code: 'fold_paper_held' }, fixes: [], faces: [], vertices: [] };
+  const refused: FoldEngineRefused = {
+    status: 'refused',
+    refusal: { code: 'fold_paper_held' },
+    fixes: [],
+    faces: [],
+    vertices: [],
+  };
 
   it('takes a point clicked in place of its last one, the first kept; picks layers off every point; Escape starts it over', () => {
     const asked = vi.fn(() => Promise.resolve({ status: 'stale' as const }));
     const surface = { ...session(vi.fn()), withCursor: asked } as unknown as FoldSessionSurface;
     const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, tool: 'precrease', lineMode: 'axiom-1' });
-    const view = { index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []) } as unknown as FoldStateView;
-    const render = (shown: FoldToolPreview) => act(() => root.render(<Harness session={surface} tools={tools} preview={shown} view={view} />));
+    const view = {
+      index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []),
+    } as unknown as FoldStateView;
+    const render = (shown: FoldToolPreview) =>
+      act(() =>
+        root.render(<Harness session={surface} tools={tools} preview={shown} view={view} />)
+      );
     const radii = { point: 0.03, line: 0.03 };
-    const at = (pane: FoldPaneId, x: number, y: number) => bound!.verbs.hitTest(pane, { x, y }, radii);
+    const at = (pane: FoldPaneId, x: number, y: number) =>
+      bound!.verbs.hitTest(pane, { x, y }, radii);
     render(preview({ step: null }));
     act(() => bound!.verbs.pick(at('crease-pattern', 0.01, 0.01)));
     act(() => bound!.verbs.pick(at('crease-pattern', 0.99, 0.01)));
@@ -1051,7 +1563,10 @@ describe('a refused line on the canvas', () => {
     expect(again?.pick).toBeNull();
     act(() => bound!.verbs.pick(again));
     expect(asked).toHaveBeenCalledTimes(2);
-    expect(tools.store.getState()).toMatchObject({ picks: [first, corner!.pick], seed: { scope: 'all' } });
+    expect(tools.store.getState()).toMatchObject({
+      picks: [first, corner!.pick],
+      seed: { scope: 'all' },
+    });
     expect(tracked.retried).toHaveBeenCalledTimes(1);
     // A refusal held over from the last seed, while this one's answer is on its way, is on show too: a point takes the last one's place.
     render(preview({ refused, held: { refused } as unknown as FoldToolPreview['held'] }));
@@ -1067,18 +1582,31 @@ describe('a refused line on the canvas', () => {
   });
 
   /** A tool on the flat square, mounted with the preview a test hands it, and a click's hit test. */
-  function onSquare(tool: Partial<FoldToolState>, commitStep: FoldSessionSurface['commitStep'] = vi.fn()) {
+  function onSquare(
+    tool: Partial<FoldToolState>,
+    commitStep: FoldSessionSurface['commitStep'] = vi.fn()
+  ) {
     const asked = vi.fn(() => Promise.resolve({ status: 'stale' as const }));
     const surface = { ...session(commitStep), withCursor: asked } as unknown as FoldSessionSurface;
     const tools = createFoldTools({ ...FOLD_TOOL_INITIAL, ...tool });
-    const view = { index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []) } as unknown as FoldStateView;
-    const render = (shown: FoldToolPreview) => act(() => root.render(<Harness session={surface} tools={tools} preview={shown} view={view} />));
-    const at = (pane: FoldPaneId, x: number, y: number) => bound!.verbs.hitTest(pane, { x, y }, { point: 0.03, line: 0.03 });
+    const view = {
+      index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []),
+    } as unknown as FoldStateView;
+    const render = (shown: FoldToolPreview) =>
+      act(() =>
+        root.render(<Harness session={surface} tools={tools} preview={shown} view={view} />)
+      );
+    const at = (pane: FoldPaneId, x: number, y: number) =>
+      bound!.verbs.hitTest(pane, { x, y }, { point: 0.03, line: 0.03 });
     return { asked, tools, render, at };
   }
 
   it('picks layers under a free line’s end clicked anywhere on the paper, and takes the last end’s place only at a point it snaps to', () => {
-    const { asked, tools, render, at } = onSquare({ tool: 'valley', lineMode: 'free', freeLineSnap: true });
+    const { asked, tools, render, at } = onSquare({
+      tool: 'valley',
+      lineMode: 'free',
+      freeLineSnap: true,
+    });
     render(preview({ step: null }));
     act(() => bound!.verbs.pick(at('folded', 0.2, 0.3)));
     act(() => bound!.verbs.pick(at('folded', 0.7, 0.8)));
@@ -1112,7 +1640,9 @@ describe('a refused line on the canvas', () => {
   });
 
   it('commits nothing under a refusal on show — its own, one held over from the last seed, or a replaced line’s — and never queues Enter there', () => {
-    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() => Promise.resolve({ status: 'stale' as const }));
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({ status: 'stale' as const })
+    );
     const { tools, render, at } = onSquare({ tool: 'precrease', lineMode: 'axiom-1' }, commitStep);
     render(preview({ step: null }));
     act(() => bound!.verbs.pick(at('crease-pattern', 0.01, 0.01)));
@@ -1133,7 +1663,9 @@ describe('a refused line on the canvas', () => {
     act(() => bound!.verbs.pick(at('crease-pattern', 0.99, 0.99)));
     expect(tools.store.getState().retakeOf).toBe(refusedLine);
     // While it is answered, the refused line's answer is held over (`retaken`): Enter neither folds nor waits to.
-    render(preview({ landing: true, retaken: { refused } as unknown as FoldToolPreview['retaken'] }));
+    render(
+      preview({ landing: true, retaken: { refused } as unknown as FoldToolPreview['retaken'] })
+    );
     expect(enter()).toBe(false);
     expect(bound!.queued).toBe(false);
     // A point clicked then takes the last one's place again, and the line on show is still the refused one, whose answer is on screen.
@@ -1154,15 +1686,46 @@ describe('a refused line on the canvas', () => {
 describe('Collapse on the canvas', () => {
   it('finds the crease under the pointer while the pick index is prepared again for the landing it previews', () => {
     const tools = createFoldTools();
-    const hit = { pane: 'crease-pattern', at: { x: 0.25, y: 0.25 }, pick: { kind: 'segment', edge: -1_000_000, segment: 'crease', sheet: [[0, 0], [0.5, 0.5]], scene: [{ x: 0, y: 0 }, { x: 0.5, y: 0.5 }] } } as const;
+    const hit = {
+      pane: 'crease-pattern',
+      at: { x: 0.25, y: 0.25 },
+      pick: {
+        kind: 'segment',
+        edge: -1_000_000,
+        segment: 'crease',
+        sheet: [
+          [0, 0],
+          [0.5, 0.5],
+        ],
+        scene: [
+          { x: 0, y: 0 },
+          { x: 0.5, y: 0.5 },
+        ],
+      },
+    } as const;
     const hitTest = vi.fn(() => hit);
     const pick = vi.fn();
-    const creaseCollapse = { hitTest, pick } as unknown as NonNullable<FoldToolPreview['creaseCollapse']>;
+    const creaseCollapse = { hitTest, pick } as unknown as NonNullable<
+      FoldToolPreview['creaseCollapse']
+    >;
     // The pick index is null while it is prepared for the scene the Collapse's landing shows.
     const view = { index: null } as unknown as FoldStateView;
-    act(() => root.render(<Harness session={session(vi.fn())} tools={tools} preview={preview({ step: null, creaseCollapse })} view={view} />));
+    act(() =>
+      root.render(
+        <Harness
+          session={session(vi.fn())}
+          tools={tools}
+          preview={preview({ step: null, creaseCollapse })}
+          view={view}
+        />
+      )
+    );
     act(() => tools.selectTool('collapse'));
-    const found = bound!.verbs.hitTest('crease-pattern', { x: 0.25, y: 0.25 }, { point: 0.02, line: 0.02 });
+    const found = bound!.verbs.hitTest(
+      'crease-pattern',
+      { x: 0.25, y: 0.25 },
+      { point: 0.02, line: 0.02 }
+    );
     expect(found).toBe(hit);
     expect(hitTest).toHaveBeenCalledWith('crease-pattern', { x: 0.25, y: 0.25 }, 0.02);
     act(() => bound!.verbs.pick(found));

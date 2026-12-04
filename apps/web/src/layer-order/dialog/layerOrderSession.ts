@@ -31,7 +31,11 @@ import {
   type LayerRefusal,
 } from '../engine/layerOrderEngine';
 import { layerOrderSceneRelations } from '../engine/layerOrderSceneRelations';
-import { openFacts, type LayerOpenFacts, type LayerSidesStacks } from '../model/layerOrderEngineFacts';
+import {
+  openFacts,
+  type LayerOpenFacts,
+  type LayerSidesStacks,
+} from '../model/layerOrderEngineFacts';
 import { layerHoldPoses } from '../panes/layerHoldPose';
 import { layerOrderHeldFace } from './layerOrderDialogInit';
 
@@ -101,7 +105,10 @@ export function requestFaceLetters(request: LayerOrderRequest): FaceLetters | nu
  * dialog draws. Resolves `ready` or `refused`; rejects when a call fails.
  */
 export async function openLayerOrderSession(
-  engine: Pick<LayerOrderEngine, 'open' | 'openShowing' | 'restore' | 'restoreRecord' | 'stacks' | 'scene' | 'order'>,
+  engine: Pick<
+    LayerOrderEngine,
+    'open' | 'openShowing' | 'restore' | 'restoreRecord' | 'stacks' | 'scene' | 'order'
+  >,
   request: LayerOrderRequest,
   limits: LayerOrderLimits,
   { sessionOpen = false }: LayerOrderOpenOptions = {}

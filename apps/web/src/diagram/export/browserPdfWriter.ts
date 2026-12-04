@@ -26,7 +26,9 @@ export const browserPdfWriter: PdfWriter = (pages, fonts, options, signal) =>
       reject(new DOMException('The export was stopped.', 'AbortError'));
       return;
     }
-    const worker = new Worker(new URL('../../workers/diagramPdfWorker.ts', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('../../workers/diagramPdfWorker.ts', import.meta.url), {
+      type: 'module',
+    });
     const onAbort = () => {
       finish();
       reject(new DOMException('The export was stopped.', 'AbortError'));

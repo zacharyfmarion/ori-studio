@@ -25,7 +25,13 @@ const GROUND_FALLBACK: Rgba = [0.07, 0.08, 0.09, 1];
 const SELECTION_FALLBACK: Rgba = [0.898, 0.753, 0.482, 1];
 
 const hex = ([r, g, b]: Rgba) =>
-  `#${[r, g, b].map((c) => Math.round(Math.min(1, Math.max(0, c)) * 255).toString(16).padStart(2, '0')).join('')}`;
+  `#${[r, g, b]
+    .map((c) =>
+      Math.round(Math.min(1, Math.max(0, c)) * 255)
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')}`;
 
 /**
  * The canvas's theme inks: the accent a theme gives what is picked and what
@@ -33,7 +39,10 @@ const hex = ([r, g, b]: Rgba) =>
  * accent of a refused fold, and the ground. DOM-resolved, so read again when
  * `themeKey` changes; null until the canvas's element is there to read them.
  */
-export function useFoldCanvasInks(element: Element | null, themeKey: string): FoldCanvasInks | null {
+export function useFoldCanvasInks(
+  element: Element | null,
+  themeKey: string
+): FoldCanvasInks | null {
   return useMemo(() => {
     if (!element) return null;
     const accent = readCssVarColor(element, '--accent-primary', ACCENT_FALLBACK);

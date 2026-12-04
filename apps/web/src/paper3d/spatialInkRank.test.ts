@@ -23,21 +23,41 @@ function fields(faceCount: number, orders: [number, number][], size = 1) {
   /** Each layer's test on `side`, by its own mask. */
   const testOf = (side: 0 | 1) =>
     Array.from({ length: faceCount }, (_, layer) => {
-      const group = schedule[0]![side === 0 ? 'front' : 'back'].groups.find((g) => g.faces.includes(layer))!;
+      const group = schedule[0]![side === 0 ? 'front' : 'back'].groups.find((g) =>
+        g.faces.includes(layer)
+      )!;
       return result.tests[0]![side]![group.mask];
     });
   return { ...result, front: testOf(0), back: testOf(1) };
 }
 
 const chain = (n: number) =>
-  Array.from({ length: n }, (_, a) => Array.from({ length: n - a - 1 }, (_, i) => [a, a + i + 1] as [number, number])).flat();
+  Array.from({ length: n }, (_, a) =>
+    Array.from({ length: n - a - 1 }, (_, i) => [a, a + i + 1] as [number, number])
+  ).flat();
 
 describe('the ink’s rank fields', () => {
   it('lets each layer of a stack test one field, from either side', () => {
     const { front, back, fields: all } = fields(3, chain(3), 2);
     expect(all).toEqual([
-      { plane: 0, draws: [{ layers: [0], value: 1 }, { layers: [1], value: 2 }, { layers: [2], value: 3 }], triangles: 6 },
-      { plane: 0, draws: [{ layers: [2], value: 1 }, { layers: [1], value: 2 }, { layers: [0], value: 3 }], triangles: 6 },
+      {
+        plane: 0,
+        draws: [
+          { layers: [0], value: 1 },
+          { layers: [1], value: 2 },
+          { layers: [2], value: 3 },
+        ],
+        triangles: 6,
+      },
+      {
+        plane: 0,
+        draws: [
+          { layers: [2], value: 1 },
+          { layers: [1], value: 2 },
+          { layers: [0], value: 3 },
+        ],
+        triangles: 6,
+      },
     ]);
     // Shown at or under the rank its blockers start from; the top has none.
     expect(front).toEqual([{ field: 0, ref: 1 }, { field: 0, ref: 2 }, null]);
@@ -62,7 +82,13 @@ describe('the ink’s rank fields', () => {
       [1, 4],
       [3, 4],
     ]);
-    expect(front).toEqual([{ field: 0, ref: 1 }, { field: 1, ref: 1 }, null, { field: 1, ref: 2 }, null]);
+    expect(front).toEqual([
+      { field: 0, ref: 1 },
+      { field: 1, ref: 1 },
+      null,
+      { field: 1, ref: 2 },
+      null,
+    ]);
     expect(all[0]!.draws.flatMap((d) => d.layers)).toEqual([0, 2]);
     expect(all[1]!.draws.flatMap((d) => d.layers)).toEqual([1, 3, 4]);
   });
@@ -92,21 +118,28 @@ describe('the ink’s rank fields', () => {
     expect(all[0]!.draws).toHaveLength(31);
     expect(all[0]!.draws.at(-1)).toEqual({ layers: [30, 31, 32, 33, 34], value: 31 });
     expect(all[0]!.triangles).toBe(35);
-    expect(all[1]!.draws).toEqual([30, 31, 32, 33, 34].map((l, i) => ({ layers: [l], value: i + 1 })));
+    expect(all[1]!.draws).toEqual(
+      [30, 31, 32, 33, 34].map((l, i) => ({ layers: [l], value: i + 1 }))
+    );
     expect(all[1]!.triangles).toBe(5);
   });
 });
 
 /** An owner on `plane` whose masks draw `masks`, one index run each, and
  * which may test `fields`. */
-const owner = (plane: number, masks: [number, number], fields: [number, number] = [-1, -1]): SpatialInkOwnerWork => ({
+const owner = (
+  plane: number,
+  masks: [number, number],
+  fields: [number, number] = [-1, -1]
+): SpatialInkOwnerWork => ({
   plane,
   masks,
   runs: [1, 1],
   fields,
 });
 /** Fields of these triangles, each drawn in one call. */
-const loads = (...triangles: number[]) => triangles.map((t) => ({ triangles: t, draws: [{ layers: [0], value: 1 }] }));
+const loads = (...triangles: number[]) =>
+  triangles.map((t) => ({ triangles: t, draws: [{ layers: [0], value: 1 }] }));
 
 describe('the ink’s schedule', () => {
   const x = owner(0, [10, 10], [0, 0]);

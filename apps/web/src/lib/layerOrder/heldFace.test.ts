@@ -4,7 +4,12 @@ import { turnClockwise, type Point } from '../geometry';
 import { faceSheetTurn, fitSheetTurn } from './heldFace';
 
 /** A similarity: `scale`, mirrored across the x axis first when `mirrored`, turned clockwise by `turnDeg`, then moved by `by`. */
-function similarity(turnDeg: number, mirrored = false, scale = 1, by: Point = { x: 0, y: 0 }): (p: Point) => Point {
+function similarity(
+  turnDeg: number,
+  mirrored = false,
+  scale = 1,
+  by: Point = { x: 0, y: 0 }
+): (p: Point) => Point {
   const turn = turnClockwise(turnDeg);
   return (p) => {
     const t = turn({ x: p.x * scale, y: (mirrored ? -p.y : p.y) * scale });
@@ -21,7 +26,10 @@ const QUAD: Point[] = [
 ];
 
 /** A scene of `rings` on the sheet, each drawn through its own map. */
-function sceneOf(rings: readonly Point[][], maps: readonly ((p: Point) => Point)[]): OristudioCpFoldedPaperScene {
+function sceneOf(
+  rings: readonly Point[][],
+  maps: readonly ((p: Point) => Point)[]
+): OristudioCpFoldedPaperScene {
   const sheet = rings.flat();
   let next = 0;
   return {
@@ -40,11 +48,14 @@ function sceneOf(rings: readonly Point[][], maps: readonly ((p: Point) => Point)
 }
 
 describe('fitSheetTurn', () => {
-  it.each([0, 90, 37, 180, 270, 359.5])('reads a turn of %s° back, scaled and moved anywhere', (turnDeg) => {
-    const fit = fitSheetTurn(QUAD, QUAD.map(similarity(turnDeg, false, 2.5, { x: -40, y: 17 })));
-    expect(fit?.mirrored).toBe(false);
-    expect(fit?.turnDeg).toBeCloseTo(turnDeg, 9);
-  });
+  it.each([0, 90, 37, 180, 270, 359.5])(
+    'reads a turn of %s° back, scaled and moved anywhere',
+    (turnDeg) => {
+      const fit = fitSheetTurn(QUAD, QUAD.map(similarity(turnDeg, false, 2.5, { x: -40, y: 17 })));
+      expect(fit?.mirrored).toBe(false);
+      expect(fit?.turnDeg).toBeCloseTo(turnDeg, 9);
+    }
+  );
 
   it.each([0, 90, 37, 180, 270])('reads a mirror then a turn of %s°', (turnDeg) => {
     const fit = fitSheetTurn(QUAD, QUAD.map(similarity(turnDeg, true, 0.3, { x: 5, y: 5 })));
@@ -53,7 +64,10 @@ describe('fitSheetTurn', () => {
   });
 
   it('a mirror across a vertical line is the x axis’s mirror turned half round', () => {
-    const fit = fitSheetTurn(QUAD, QUAD.map(({ x, y }) => ({ x: 10 - x, y })));
+    const fit = fitSheetTurn(
+      QUAD,
+      QUAD.map(({ x, y }) => ({ x: 10 - x, y }))
+    );
     expect(fit).toEqual({ mirrored: true, turnDeg: 180 });
   });
 
@@ -74,7 +88,10 @@ describe('fitSheetTurn', () => {
 
 describe('faceSheetTurn', () => {
   it('fits each face from its own points on the sheet', () => {
-    const scene = sceneOf([QUAD, QUAD.map(({ x, y }) => ({ x: x + 10, y }))], [similarity(30), similarity(120, true)]);
+    const scene = sceneOf(
+      [QUAD, QUAD.map(({ x, y }) => ({ x: x + 10, y }))],
+      [similarity(30), similarity(120, true)]
+    );
     expect(faceSheetTurn(scene, 0)?.turnDeg).toBeCloseTo(30, 9);
     expect(faceSheetTurn(scene, 1)).toMatchObject({ mirrored: true });
     expect(faceSheetTurn(scene, 1)?.turnDeg).toBeCloseTo(120, 9);
@@ -87,7 +104,9 @@ describe('faceSheetTurn', () => {
     // The kernel could not name the ring: no points.
     expect(faceSheetTurn({ ...scene, faces: [{ ...face, points: [] }] }, 0)).toBeNull();
     // An outline the points do not match corner for corner.
-    expect(faceSheetTurn({ ...scene, faces: [{ ...face, outline: face.outline.slice(1) }] }, 0)).toBeNull();
+    expect(
+      faceSheetTurn({ ...scene, faces: [{ ...face, outline: face.outline.slice(1) }] }, 0)
+    ).toBeNull();
     // A point that is not on the sheet, or an older schema's scene with no sheet points.
     expect(faceSheetTurn({ ...scene, faces: [{ ...face, points: [0, 1, 2, 9] }] }, 0)).toBeNull();
     expect(faceSheetTurn({ ...scene, sheet_points: [] }, 0)).toBeNull();
@@ -116,7 +135,9 @@ describe('faceSheetTurn', () => {
   it('reads the pleated strip’s measured maps back, face for face', () => {
     const scene = sceneOf(
       STRIP.map(({ ring }) => ring),
-      STRIP.map(({ det, angle, id }) => similarity(angle, det === -1, 1, { x: id * 13, y: -id * 7 }))
+      STRIP.map(({ det, angle, id }) =>
+        similarity(angle, det === -1, 1, { x: id * 13, y: -id * 7 })
+      )
     );
     const read = STRIP.map((_, face) => faceSheetTurn(scene, face));
     expect(read.map((fit) => (fit?.mirrored ? -1 : 1))).toEqual(STRIP.map(({ det }) => det));

@@ -19,9 +19,20 @@ interface ChipLook {
  * panes draw, in theme tokens, at the approved 24 × 20 px. A clash's carries
  * the list's dot before its letter, so it reads without hue (D20).
  */
-export function LayerOrderFaceChip({ letter, tone = 'plain', gone = false, dim = false }: ChipLook) {
+export function LayerOrderFaceChip({
+  letter,
+  tone = 'plain',
+  gone = false,
+  dim = false,
+}: ChipLook) {
   return (
-    <span className={styles.chip} data-tone={tone} data-gone={gone || undefined} data-dim={dim || undefined} aria-hidden="true">
+    <span
+      className={styles.chip}
+      data-tone={tone}
+      data-gone={gone || undefined}
+      data-dim={dim || undefined}
+      aria-hidden="true"
+    >
       {tone === 'danger' && <span className={styles.dot} />}
       {letter}
     </span>

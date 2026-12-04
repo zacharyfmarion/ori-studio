@@ -58,8 +58,7 @@ export interface ReferencesCandidateRfStep {
 
 export type ReferencesCandidateStep =
   /** One of the sheet's diagonals the answer leans on: fold corner onto corner. */
-  | { kind: 'diagonal'; diagonal: FreeDiagonal }
-  | ReferencesCandidateRfStep;
+  { kind: 'diagonal'; diagonal: FreeDiagonal } | ReferencesCandidateRfStep;
 
 /**
  * ReferenceFinder's steps grouped as it draws them, one group per diagram.
@@ -121,7 +120,10 @@ export function clampCandidateStep(solution: ExtractedSolution | null, index: nu
  * The diagram a ReferenceFinder card draws: its fold's own, or the trailing
  * standalone one for a final mark. Null when the core printed none.
  */
-export function candidateStepDiagram(raw: RawSolution, step: ReferencesCandidateRfStep): Diagram | null {
+export function candidateStepDiagram(
+  raw: RawSolution,
+  step: ReferencesCandidateRfStep
+): Diagram | null {
   if (step.diagramIndex !== null) return raw.diagrams[step.diagramIndex] ?? null;
   return finalMarkDiagram(raw);
 }

@@ -4,7 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { keyDigest } from '../../lib/keyDigest';
 import { canonicalJson, foldNodeDigest } from './foldDigest';
 import { foldHistoryOp, normalizeFoldLandingOp } from './foldLandingMigration';
-import { FOLD_DEFAULT_PAPER_STYLE, FOLD_SEQUENCE_FORMAT_VERSION, isLockedStep } from './foldSequenceDocument';
+import {
+  FOLD_DEFAULT_PAPER_STYLE,
+  FOLD_SEQUENCE_FORMAT_VERSION,
+  isLockedStep,
+} from './foldSequenceDocument';
 import { readFoldSequences, writeFoldSequences } from './foldSequenceFile';
 import { foldStepTree, pathTo } from './foldStepTree';
 
@@ -46,9 +50,12 @@ function savedFiles(dir: string): string[] {
 const FILES = FIXTURE_DIRS.flatMap(savedFiles);
 
 function savedSequences(file: string): Record<string, unknown>[] {
-  const project = JSON.parse(readFileSync(resolve(FIXTURES, file), 'utf8')) as { workspace: { foldSequences: unknown } };
+  const project = JSON.parse(readFileSync(resolve(FIXTURES, file), 'utf8')) as {
+    workspace: { foldSequences: unknown };
+  };
   const sequences = project.workspace.foldSequences;
-  if (!Array.isArray(sequences) || sequences.length === 0) throw new Error(`${file}: no Fold sequence`);
+  if (!Array.isArray(sequences) || sequences.length === 0)
+    throw new Error(`${file}: no Fold sequence`);
   return sequences as Record<string, unknown>[];
 }
 
@@ -58,12 +65,19 @@ function savedSequences(file: string): Record<string, unknown>[] {
  * where the writer puts it), and every plain fold's landing spelled.
  */
 function migrated(sequence: Record<string, unknown>): Record<string, unknown> {
-  const steps = (sequence.steps as Record<string, unknown>[]).map((node) => ({ ...node, op: normalizeFoldLandingOp(node.op) }));
+  const steps = (sequence.steps as Record<string, unknown>[]).map((node) => ({
+    ...node,
+    op: normalizeFoldLandingOp(node.op),
+  }));
   return Object.fromEntries(
     Object.entries(sequence).flatMap(([key, value]): [string, unknown][] => {
       if (key === 'formatVersion') return [[key, FOLD_SEQUENCE_FORMAT_VERSION]];
       if (key === 'steps') return [[key, steps]];
-      if (key === 'paper' && sequence.style === undefined) return [[key, value], ['style', FOLD_DEFAULT_PAPER_STYLE]];
+      if (key === 'paper' && sequence.style === undefined)
+        return [
+          [key, value],
+          ['style', FOLD_DEFAULT_PAPER_STYLE],
+        ];
       return [[key, value]];
     })
   );
@@ -75,7 +89,10 @@ function savedDigest(sequence: SavedSequence, path: readonly string[]): string {
   const keys = path.map((id) => {
     const node = byId.get(id);
     if (!node) throw new Error(`no saved node ${id}`);
-    return canonicalJson({ op: foldHistoryOp(normalizeFoldLandingOp(node.op)), choices: node.choices });
+    return canonicalJson({
+      op: foldHistoryOp(normalizeFoldLandingOp(node.op)),
+      choices: node.choices,
+    });
   });
   return keyDigest([canonicalJson(sequence.paper), ...keys], 'fh1:');
 }
@@ -89,7 +106,9 @@ describe('the Fold sequences saved under tests/fixtures', () => {
     const sequences = savedSequences(file);
     const held = readFoldSequences(sequences);
     expect(held.map(({ readOnlyRaw }) => readOnlyRaw)).toEqual(sequences.map(() => null));
-    expect(held.flatMap(({ document }) => document.steps.filter(isLockedStep).map((node) => node.id))).toEqual([]);
+    expect(
+      held.flatMap(({ document }) => document.steps.filter(isLockedStep).map((node) => node.id))
+    ).toEqual([]);
     expect(JSON.stringify(writeFoldSequences(held))).toBe(JSON.stringify(sequences.map(migrated)));
   });
 
@@ -102,7 +121,9 @@ describe('the Fold sequences saved under tests/fixtures', () => {
       const tree = foldStepTree(document.steps);
       for (const node of document.steps) {
         const path = pathTo(tree, node.id)?.map((step) => step.id) ?? [];
-        expect(foldNodeDigest(document, node.id), `${file} ${node.id}`).toBe(savedDigest(saved, path));
+        expect(foldNodeDigest(document, node.id), `${file} ${node.id}`).toBe(
+          savedDigest(saved, path)
+        );
       }
     });
   });

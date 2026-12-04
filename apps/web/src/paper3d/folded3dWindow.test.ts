@@ -67,13 +67,7 @@ describe('framing a figure inside its window', () => {
       [97, 64],
     ]) {
       const zoom = folded3dFrameFillZoom(width!, height!);
-      const camera = cameraUniforms(
-        { yaw: 0, pitch: 0, zoom },
-        [0, 0, 0],
-        1,
-        width!,
-        height!
-      );
+      const camera = cameraUniforms({ yaw: 0, pitch: 0, zoom }, [0, 0, 0], 1, width!, height!);
       // scale maps world units to pixels; a unit-radius model's silhouette is
       // `FOLDED_3D_SILHOUETTE_FACTOR` wide and spans the short edge exactly.
       expect(camera.scale * 2 * FOLDED_3D_SILHOUETTE_FACTOR).toBeCloseTo(
@@ -210,7 +204,10 @@ describe('drawing a figure in its effective paper style', () => {
     const settings = folded3dWindowRenderSettings({
       style: {
         ...STYLE,
-        auxCreases: { visible: true, pen: { width: 0.75, color: '#00ff00', dash: null, cap: 'butt' } },
+        auxCreases: {
+          visible: true,
+          pen: { width: 0.75, color: '#00ff00', dash: null, cap: 'butt' },
+        },
         erode: 0.03,
       },
       displayStyle: 'Paper5',

@@ -41,9 +41,12 @@ export type LayerOrderDialogModule = typeof LayerOrderDialogChunk;
 
 // A plain `import()`: an open must not reload the page under the user's work;
 // its failure is the `unavailable` outcome and the Reload toast below.
-const dialog = lazyModule<LayerOrderDialogModule>(() => import('../../components/layer-order/LayerOrderDialog'), {
-  reload: false,
-});
+const dialog = lazyModule<LayerOrderDialogModule>(
+  () => import('../../components/layer-order/LayerOrderDialog'),
+  {
+    reload: false,
+  }
+);
 
 const CANCELLED: LayerOrderDialogOutcome = { kind: 'cancelled' };
 
@@ -83,7 +86,8 @@ export function openLayerOrderDialog(
     // (`layerOrderLoadFailure.ts`): said once, here, so no host has to, with
     // the user's Reload, never one of ours; reported only when it is something else.
     if (!settleLayerOrderDialog(id, { kind: 'unavailable' })) return;
-    if (!isLayerOrderLoadFailure(error)) reportError(error, { surface: 'layer-order:dialog', tags: { call: 'load' } });
+    if (!isLayerOrderLoadFailure(error))
+      reportError(error, { surface: 'layer-order:dialog', tags: { call: 'load' } });
     sayLayerOrderUnavailable(i18n.t);
   });
   return begun.outcome;

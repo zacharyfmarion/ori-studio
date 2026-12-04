@@ -49,7 +49,16 @@ describe('selectFoldTool', () => {
   it('takes no tool that needs flat paper on a 3D step, saying why, and leaves the tool in hand', () => {
     onStep(true);
     const tools = createFoldTools();
-    for (const id of ['squash', 'inside-reverse', 'crimp', 'pleat', 'tuck', 'open-sink', 'adjust-order', 'collapse'] as const) {
+    for (const id of [
+      'squash',
+      'inside-reverse',
+      'crimp',
+      'pleat',
+      'tuck',
+      'open-sink',
+      'adjust-order',
+      'collapse',
+    ] as const) {
       expect(selectFoldTool(tools, id)).toBe(false);
       expect(tools.store.getState().tool).toBe('valley');
     }

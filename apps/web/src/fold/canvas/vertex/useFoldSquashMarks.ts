@@ -19,7 +19,8 @@ export interface FoldSquashMarks {
 }
 
 /** A squash the engine describes, from its answer: none for another kind's. */
-const readSquash = (analysis: FoldVertexAnalysis): FoldSquashAnalysis | null => (analysis.kind === 'squash' ? analysis : null);
+const readSquash = (analysis: FoldVertexAnalysis): FoldSquashAnalysis | null =>
+  analysis.kind === 'squash' ? analysis : null;
 
 /** The scene point a hit names on the paper: a free pick's. */
 function paperOf(hit: FoldHit | null): Point | null {
@@ -53,8 +54,14 @@ export function useFoldSquashMarks(
   const choosing = tool === 'squash' && picks.length === 0 && (!drawn || takenLine !== undefined);
   const hinge = useMemo(() => (drawn ? storedLine(takenLine) : undefined), [drawn, takenLine]);
   const sceneLine = drawn ? (takenLine?.sceneLine ?? null) : null;
-  const intent = useMemo(() => ({ direction, squashHinge: squashHinge ?? 'folded', hinge }), [direction, squashHinge, hinge]);
-  const scope = choosing && stateKey ? `${stateKey}|${hinge ? canonicalJson(hinge) : 'folded'}|${direction}` : null;
+  const intent = useMemo(
+    () => ({ direction, squashHinge: squashHinge ?? 'folded', hinge }),
+    [direction, squashHinge, hinge]
+  );
+  const scope =
+    choosing && stateKey
+      ? `${stateKey}|${hinge ? canonicalJson(hinge) : 'folded'}|${direction}`
+      : null;
   const { byKey, ask } = useFoldFlapAnswers(session, scope, readSquash, 'fold:squash-flap');
 
   const keyAt = useCallback(
@@ -85,7 +92,10 @@ export function useFoldSquashMarks(
       let at = list.findIndex((flap) => sameSquashFlap(flap.analysis, answer.analysis));
       if (at < 0) {
         at = list.length;
-        list.push({ analysis: answer.analysis, folded: squashRegionOnFolded(index, answer.analysis, drawn) });
+        list.push({
+          analysis: answer.analysis,
+          folded: squashRegionOnFolded(index, answer.analysis, drawn),
+        });
       }
       of.set(key, at);
     }
@@ -98,7 +108,10 @@ export function useFoldSquashMarks(
       const key = keyAt(hit);
       return key === null ? null : (flaps.of.get(key) ?? null);
     };
-    return { folded: { polygons: flaps.list.map((flap) => flap.folded), picked: null, at }, 'crease-pattern': NO_REGION };
+    return {
+      folded: { polygons: flaps.list.map((flap) => flap.folded), picked: null, at },
+      'crease-pattern': NO_REGION,
+    };
   }, [choosing, index, keyAt, flaps]);
 
   return { regions, onHover };

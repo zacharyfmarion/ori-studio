@@ -93,14 +93,24 @@ export type FoldSwivelAsk = (op: FoldVertexOp) => FoldEngineOutcome<FoldCompound
 /** No choice made yet: the first ridge that lands. */
 const UNCHOSEN: FoldVertexTaken = { squashTarget: null, emergent: null, order: 0 };
 
-const OTHER: Readonly<Record<FoldDirection, FoldDirection>> = { valley: 'mountain', mountain: 'valley' };
+const OTHER: Readonly<Record<FoldDirection, FoldDirection>> = {
+  valley: 'mountain',
+  mountain: 'valley',
+};
 
 function vertexAnswer(reply: FoldEngineOutcome<FoldCompoundAnalysis>): FoldVertexAnalysed | null {
-  return reply.status === 'ok' && reply.family === 'vertex' && reply.analysis.kind === 'swivel-by-edge' ? reply : null;
+  return reply.status === 'ok' &&
+    reply.family === 'vertex' &&
+    reply.analysis.kind === 'swivel-by-edge'
+    ? reply
+    : null;
 }
 
 /** One way of one pair, described: as it will be folded, whether or not it lands. */
-function describedOf(ask: FoldSwivelAsk, op: FoldVertexOp): { op: FoldVertexOp; answer: FoldVertexAnalysed; first: FoldVertexAnalysed } | null {
+function describedOf(
+  ask: FoldSwivelAsk,
+  op: FoldVertexOp
+): { op: FoldVertexOp; answer: FoldVertexAnalysed; first: FoldVertexAnalysed } | null {
   const first = vertexAnswer(ask(op));
   if (!first) return null;
   const chosen = vertexChosenOp(op, first, UNCHOSEN);
@@ -116,10 +126,18 @@ export function swivelReach(ask: FoldSwivelAsk, request: FoldSwivelReachAsk): Fo
   for (const edge of edges) {
     for (const target of targets) {
       if (target.id === edge.id) continue;
-      const base = { kind: 'swivel', via: 'edge', edge: edge.at, target: { via: 'crease', at: target.at } } as const;
+      const base = {
+        kind: 'swivel',
+        via: 'edge',
+        edge: edge.at,
+        target: { via: 'crease', at: target.at },
+      } as const;
       if ('fold' in at) {
         // On a folded edge the answer says which kinds and ways land.
-        const described = describedOf(ask, withSwivelKind({ ...base, fold: at.fold, direction }, kind));
+        const described = describedOf(
+          ask,
+          withSwivelKind({ ...base, fold: at.fold, direction }, kind)
+        );
         const ways = described ? swivelDirectionsOf(described.first, kind, kind) : null;
         const kinds = described ? swivelKindsLanding(described.first) : null;
         if (described && (kinds ?? ways)?.some(Boolean)) {
@@ -135,10 +153,16 @@ export function swivelReach(ask: FoldSwivelAsk, request: FoldSwivelReachAsk): Fo
         continue;
       }
       // At a free vertex each way is its own fold, asked on its own.
-      const op = (way: FoldDirection): FoldVertexOp => ({ ...base, pivot: at.pivot, seed: { scope: 'all' }, direction: way });
+      const op = (way: FoldDirection): FoldVertexOp => ({
+        ...base,
+        pivot: at.pivot,
+        seed: { scope: 'all' },
+        direction: way,
+      });
       const preferred = describedOf(ask, op(direction));
       const other = describedOf(ask, op(OTHER[direction]));
-      const lands = (way: typeof preferred) => way !== null && landingFourths(way.answer).length > 0;
+      const lands = (way: typeof preferred) =>
+        way !== null && landingFourths(way.answer).length > 0;
       if (!lands(preferred) && !lands(other)) continue;
       // Drawn as the folder's way when it describes; the other's picture only stands in for its geometry.
       const shown = preferred ?? other;
@@ -146,7 +170,10 @@ export function swivelReach(ask: FoldSwivelAsk, request: FoldSwivelReachAsk): Fo
       landings.push({
         edge: edge.id,
         target: target.id,
-        directions: direction === 'valley' ? [lands(preferred), lands(other)] : [lands(other), lands(preferred)],
+        directions:
+          direction === 'valley'
+            ? [lands(preferred), lands(other)]
+            : [lands(other), lands(preferred)],
         op: preferred?.op ?? op(direction),
         answer: shown.answer,
       });
@@ -169,7 +196,8 @@ export function swivelReachAsk(
   index: FoldPickIndex,
   tools: Pick<FoldToolState, 'tool' | 'swivelTarget' | 'picks' | 'vertexDirection'>
 ): FoldSwivelReachAsk | null {
-  const meet = tools.tool === 'swivel' && tools.swivelTarget === 'crease' ? tools.picks[0] : undefined;
+  const meet =
+    tools.tool === 'swivel' && tools.swivelTarget === 'crease' ? tools.picks[0] : undefined;
   if (meet?.kind !== 'point') return null;
   const edges = new Map<number, FoldSwivelReachLine>();
   const targets = new Map<number, FoldSwivelReachLine>();
@@ -200,7 +228,11 @@ export interface FoldSwivelReachView {
   targets: ReadonlyMap<number, ReadonlyMap<number, FoldSwivelLanding>>;
 }
 
-export const SWIVEL_REACH_ASKING: FoldSwivelReachView = { status: 'asking', edges: new Set(), targets: new Map() };
+export const SWIVEL_REACH_ASKING: FoldSwivelReachView = {
+  status: 'asking',
+  edges: new Set(),
+  targets: new Map(),
+};
 
 export function swivelReachView(reach: FoldSwivelReach): FoldSwivelReachView {
   const targets = new Map<number, Map<number, FoldSwivelLanding>>();
@@ -252,7 +284,9 @@ export function swivelLanding(
 /** Two model lines that are one line: their unit normals and offsets agree, either way round. */
 function sameModelLine(a: FoldModelLine, b: FoldModelLine): boolean {
   const close = (sign: 1 | -1) =>
-    Math.abs(a.n[0] - sign * b.n[0]) < SAME_LINE && Math.abs(a.n[1] - sign * b.n[1]) < SAME_LINE && Math.abs(a.d - sign * b.d) < SAME_LINE;
+    Math.abs(a.n[0] - sign * b.n[0]) < SAME_LINE &&
+    Math.abs(a.n[1] - sign * b.n[1]) < SAME_LINE &&
+    Math.abs(a.d - sign * b.d) < SAME_LINE;
   return close(1) || close(-1);
 }
 
@@ -264,7 +298,10 @@ const SAME_LINE = 1e-7;
  * several layers, say — so pointing at the edge says the whole swivel. Null
  * when it lands on lines that differ, or on none.
  */
-export function swivelImpliedLanding(reach: FoldSwivelReachView | null, edge: number): FoldSwivelLanding | null {
+export function swivelImpliedLanding(
+  reach: FoldSwivelReachView | null,
+  edge: number
+): FoldSwivelLanding | null {
   const lines = reach?.targets.get(edge);
   if (!lines) return null;
   let first: FoldSwivelLanding | null = null;
@@ -272,7 +309,10 @@ export function swivelImpliedLanding(reach: FoldSwivelReachView | null, edge: nu
     const { analysis } = landing.answer;
     if (analysis.kind !== 'swivel-by-edge') return null;
     if (!first) first = landing;
-    else if (first.answer.analysis.kind !== 'swivel-by-edge' || !sameModelLine(first.answer.analysis.target, analysis.target)) {
+    else if (
+      first.answer.analysis.kind !== 'swivel-by-edge' ||
+      !sameModelLine(first.answer.analysis.target, analysis.target)
+    ) {
       return null;
     }
   }
@@ -280,7 +320,14 @@ export function swivelImpliedLanding(reach: FoldSwivelReachView | null, edge: nu
 }
 
 /** The landing the swivel's clicks name, once its edge and target are clicked as lines. */
-export function swivelPickedLanding(reach: FoldSwivelReachView | null, picks: readonly FoldPick[]): FoldSwivelLanding | null {
+export function swivelPickedLanding(
+  reach: FoldSwivelReachView | null,
+  picks: readonly FoldPick[]
+): FoldSwivelLanding | null {
   const [, edge, target] = picks;
-  return swivelLanding(reach, edge?.kind === 'segment' ? edge.edge : null, target?.kind === 'segment' ? target.edge : null);
+  return swivelLanding(
+    reach,
+    edge?.kind === 'segment' ? edge.edge : null,
+    target?.kind === 'segment' ? target.edge : null
+  );
 }

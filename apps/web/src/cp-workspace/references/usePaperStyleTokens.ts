@@ -199,13 +199,18 @@ export function referencesCanvasPens(
   const css = (pen: Pen) => ({ pen, css: pen.width * PT_TO_CSS_PX });
   const edge = css(seen.edges);
   const lineWidth = edge.css / CP_CREASE_WIDTH_FACTOR;
-  const pens = canvasDiagramPens(lineWidth, seen.arrows.width * PT_TO_CSS_PX, css(seen.auxCreases.pen), {
-    edge,
-    mountainFolds: css(seen.mountainFolds),
-    valleyFolds: css(seen.valleyFolds),
-    mountainDiagramCreases: css(seen.mountainDiagramCreases),
-    valleyDiagramCreases: css(seen.valleyDiagramCreases),
-  });
+  const pens = canvasDiagramPens(
+    lineWidth,
+    seen.arrows.width * PT_TO_CSS_PX,
+    css(seen.auxCreases.pen),
+    {
+      edge,
+      mountainFolds: css(seen.mountainFolds),
+      valleyFolds: css(seen.valleyFolds),
+      mountainDiagramCreases: css(seen.mountainDiagramCreases),
+      valleyDiagramCreases: css(seen.valleyDiagramCreases),
+    }
+  );
   return {
     lineWidth,
     pens: withReferencesViewFloors(

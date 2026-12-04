@@ -26,7 +26,13 @@ import type { FoldShownAt } from './foldShownFrames';
 
 const valley = (angle: number): FoldPlainOp => ({
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
@@ -34,13 +40,27 @@ const valley = (angle: number): FoldPlainOp => ({
   on: [0.75, 0.5],
 });
 const at = (cursor: string | null): FoldShownAt => ({ cursor, preview: null });
-const answer = (cursor: string | null, angle: number): FoldShownAt => ({ cursor, preview: { op: valley(angle), rebase: null } });
+const answer = (cursor: string | null, angle: number): FoldShownAt => ({
+  cursor,
+  preview: { op: valley(angle), rebase: null },
+});
 
 /** s1 and s4 fold the sheet; s2 folds s1, s3 folds s2. */
-const PARENTS = new Map<string, string | null>([['s1', null], ['s2', 's1'], ['s3', 's2'], ['s4', null]]);
+const PARENTS = new Map<string, string | null>([
+  ['s1', null],
+  ['s2', 's1'],
+  ['s3', 's2'],
+  ['s4', null],
+]);
 const parentOf = (id: string) => (PARENTS.has(id) ? PARENTS.get(id) : undefined);
 
-const kernel = foldKernelFrame({ model_to_kernel: [[400, 0, 0, -200], [0, -400, 0, 200], [0, 0, 400, 0]] });
+const kernel = foldKernelFrame({
+  model_to_kernel: [
+    [400, 0, 0, -200],
+    [0, -400, 0, 200],
+    [0, 0, 400, 0],
+  ],
+});
 const frameAt = (centre: Vec3, radius: number): FoldCameraFrame => ({ kernel, centre, radius });
 
 describe('foldOneFoldApart', () => {
@@ -76,7 +96,12 @@ describe('foldOneFoldApart', () => {
 describe('foldNextFrame', () => {
   const KEPT = frameAt([0, 0, 60], 260);
   const OWN = frameAt([40, 0, 30], 300);
-  const held = (shown: FoldShownAt, frame = KEPT): FoldHeldFrame => ({ frame, sequence: 'seq', homeKey: 'false|0', shown });
+  const held = (shown: FoldShownAt, frame = KEPT): FoldHeldFrame => ({
+    frame,
+    sequence: 'seq',
+    homeKey: 'false|0',
+    shown,
+  });
   const next = (shown: FoldShownAt, overrides: Partial<FoldFrameNext> = {}): FoldFrameNext => ({
     sequence: 'seq',
     homeKey: 'false|0',
@@ -100,20 +125,31 @@ describe('foldNextFrame', () => {
   it('takes the state’s own frame coming into 3D, in another sequence, after Turn over or Rotate, and across a jump', () => {
     const own = next(answer(null, 84)).own;
     expect(foldNextFrame(null, next(answer(null, 84)))).toBe(own);
-    expect(foldNextFrame({ ...held(answer(null, 84)), sequence: 'other' }, next(answer(null, 45)))).toBe(own);
+    expect(
+      foldNextFrame({ ...held(answer(null, 84)), sequence: 'other' }, next(answer(null, 45)))
+    ).toBe(own);
     expect(foldNextFrame(held(at('s1')), next(at('s2'), { homeKey: 'true|0' }))).toBe(own);
     expect(foldNextFrame(held(at('s1')), next(at('s3')))).toBe(own);
   });
 
   it('takes the state’s own frame across a re-base, which the switch follows (D5)', () => {
-    const rebase = foldFrameMotionOf({ r: [[0, 0, -1], [0, 1, 0], [1, 0, 0]], t: [0.5, 0, 0.5] });
+    const rebase = foldFrameMotionOf({
+      r: [
+        [0, 0, -1],
+        [0, 1, 0],
+        [1, 0, 0],
+      ],
+      t: [0.5, 0, 0.5],
+    });
     const own = next(at('s2')).own;
     expect(foldNextFrame(held(at('s1')), next(at('s2'), { motion: () => rebase }))).toBe(own);
   });
 
   it('takes the state’s own frame once its paper reaches past what the kept frame draws whole', () => {
     const first = held(answer(null, 84));
-    expect(foldNextFrame(first, next(answer(null, 1), { reach: () => FOLD_FRAME_REACH * 260 }))).toBe(first.frame);
+    expect(
+      foldNextFrame(first, next(answer(null, 1), { reach: () => FOLD_FRAME_REACH * 260 }))
+    ).toBe(first.frame);
     const grown = next(answer(null, 1), { reach: () => FOLD_FRAME_REACH * 260 + 1 });
     expect(foldNextFrame(first, grown)).toBe(grown.own);
   });
@@ -121,15 +157,28 @@ describe('foldNextFrame', () => {
 
 describe('foldFramedMesh', () => {
   /** A stand-in mesh whose positions are `points` (kernel) relative to `centroid`, in the renderer's basis. */
-  function meshOf(points: Vec3[], centroid: Vec3, radius: number): { built: FoldPlacedMesh; mesh: Folded3dMesh } {
-    const positions = Float32Array.from(points.flatMap((p) => toSimBasis([p[0] - centroid[0], p[1] - centroid[1], p[2] - centroid[2]])));
+  function meshOf(
+    points: Vec3[],
+    centroid: Vec3,
+    radius: number
+  ): { built: FoldPlacedMesh; mesh: Folded3dMesh } {
+    const positions = Float32Array.from(
+      points.flatMap((p) =>
+        toSimBasis([p[0] - centroid[0], p[1] - centroid[1], p[2] - centroid[2]])
+      )
+    );
     const mesh = { positions, center: [0, 0, 0], radius } as unknown as Folded3dMesh;
     return { built: { mesh, kind: 'material', kernel, centroid }, mesh };
   }
 
   it('draws the paper two states share at the same pixels when the second is drawn in the first’s frame', () => {
     // The paper that stayed, on the table, in both; the flap that moved, in each its own way.
-    const stayed: Vec3[] = [[-200, 200, 0], [0, 200, 0], [0, -200, 0], [-200, -200, 0]];
+    const stayed: Vec3[] = [
+      [-200, 200, 0],
+      [0, 200, 0],
+      [0, -200, 0],
+      [-200, -200, 0],
+    ];
     const before = meshOf([...stayed, [0, 200, 190], [0, -200, 190]], [-60, 0, 40], 270);
     const after = meshOf([...stayed, [140, 200, 140], [140, -200, 140]], [-30, 0, 25], 250);
     const frame = foldMeshFrame(before.built);
@@ -140,7 +189,11 @@ describe('foldFramedMesh', () => {
     framed.center.forEach((v, i) => expect(v).toBeCloseTo(toSimBasis([-30, 0, 15])[i]!, 12));
     // The core's camera for each, as the worker builds it from the mesh it draws: one camera.
     const view = { yaw: -0.52, pitch: -0.7, roll: 0, zoom: 1.3 };
-    const draw = (mesh: Folded3dMesh) => projectVertices(mesh.positions, cameraUniforms(view, mesh.center, mesh.radius, 900, 640, [-40, 25])).screen;
+    const draw = (mesh: Folded3dMesh) =>
+      projectVertices(
+        mesh.positions,
+        cameraUniforms(view, mesh.center, mesh.radius, 900, 640, [-40, 25])
+      ).screen;
     const a = draw(before.mesh);
     const b = draw(framed);
     for (let k = 0; k < stayed.length * 2; k += 1) expect(b[k]).toBeCloseTo(a[k]!, 3);

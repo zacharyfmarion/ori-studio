@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { creaseFingerprint, creaseLinesFingerprint, lineContentFingerprint } from './creaseFingerprint';
+import {
+  creaseFingerprint,
+  creaseLinesFingerprint,
+  lineContentFingerprint,
+} from './creaseFingerprint';
 import type {
   OristudioCpDocumentSnapshot,
   OristudioCpLineSegment,
@@ -25,9 +29,7 @@ function snapshot(...lines: OristudioCpLineSegment[]): OristudioCpDocumentSnapsh
 
 describe('creaseFingerprint', () => {
   it('is stable for the same geometry', () => {
-    expect(creaseFingerprint(snapshot(segment()))).toEqual(
-      creaseFingerprint(snapshot(segment()))
-    );
+    expect(creaseFingerprint(snapshot(segment()))).toEqual(creaseFingerprint(snapshot(segment())));
   });
 
   it('changes when an endpoint moves', () => {
@@ -102,12 +104,18 @@ describe('creaseLinesFingerprint', () => {
     // A line added before it renumbers it: chosen under its new id, it fingerprints alike.
     expect(creaseLinesFingerprint(snapshot(other, segment()), [2])).toEqual(fingerprint);
     // Another line changed: nothing of these.
-    expect(creaseLinesFingerprint(snapshot(segment(), { ...other, color: 'Red1' }), [1])).toEqual(fingerprint);
+    expect(creaseLinesFingerprint(snapshot(segment(), { ...other, color: 'Red1' }), [1])).toEqual(
+      fingerprint
+    );
   });
 
   it('ignores a custom colour and a selection, and changes with the geometry, the kind or the magnitude', () => {
     const plain = creaseLinesFingerprint(snapshot(segment()), [1]);
-    for (const patch of [{ customized: 1 }, { customized_color: { red: 1, green: 2, blue: 3 } }, { selected: 2 }]) {
+    for (const patch of [
+      { customized: 1 },
+      { customized_color: { red: 1, green: 2, blue: 3 } },
+      { selected: 2 },
+    ]) {
       expect(creaseLinesFingerprint(snapshot(segment(patch)), [1])).toEqual(plain);
     }
     for (const patch of [{ b: { x: 100, y: 101 } }, { color: 'Blue2' }, { fold_magnitude: 90 }]) {
@@ -119,4 +127,3 @@ describe('creaseLinesFingerprint', () => {
     expect(creaseLinesFingerprint(snapshot(segment()), [2])).toBeNull();
   });
 });
-

@@ -95,7 +95,11 @@ export function DiagramStepsGrid({
   // An enlarged step's chip names the step its area is on (Revision 2), and its well's whether it changed (review fix 4).
   const enlarged = useMemo(() => enlargedChips(entries), [entries]);
   const drop: StepsGridDropTarget | null =
-    dropTarget === null ? null : dropTarget === GRID_DROP_TARGET ? { kind: 'grid' } : { kind: 'card', id: dropTarget };
+    dropTarget === null
+      ? null
+      : dropTarget === GRID_DROP_TARGET
+        ? { kind: 'grid' }
+        : { kind: 'card', id: dropTarget };
 
   return (
     <StepsGrid<DiagramStep, DiagramTurn>
@@ -106,7 +110,12 @@ export function DiagramStepsGrid({
       onSelect={onSelect}
       attributes={{ [DIAGRAM_STEPS_ATTRIBUTE]: '' }}
       dropTarget={drop}
-      insert={onInsertBefore && { label: t('panels:diagram.grid.insertHere', 'Add a step here'), onInsertBefore }}
+      insert={
+        onInsertBefore && {
+          label: t('panels:diagram.grid.insertHere', 'Add a step here'),
+          onInsertBefore,
+        }
+      }
       append={onAppend && { label: t('panels:diagram.grid.addStep', 'Add step'), onAppend }}
       renderCard={(slot, card) =>
         slot.kind === 'turn' ? (

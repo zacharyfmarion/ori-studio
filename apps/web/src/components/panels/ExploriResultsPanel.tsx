@@ -72,7 +72,8 @@ function ResultFigure({
   size: number;
   query: Query;
 }) {
-  if (mode === 'packing') return <ExploriCpFigure cp={result.packing} size={size} variant="packing" />;
+  if (mode === 'packing')
+    return <ExploriCpFigure cp={result.packing} size={size} variant="packing" />;
   if (mode === 'fold' && result.fold) return <ExploriFoldFigure fold={result.fold} size={size} />;
   if (mode === 'tree' && result.tree) {
     return (
@@ -99,7 +100,8 @@ function CardFigure({
   mode: ExploriCardMode;
   query: Query;
 }) {
-  if (mode !== 'pair') return <ResultFigure result={result} mode={mode} size={THUMB_SIZE} query={query} />;
+  if (mode !== 'pair')
+    return <ResultFigure result={result} mode={mode} size={THUMB_SIZE} query={query} />;
   return (
     <div className={styles.cardPair}>
       <ResultFigure result={result} mode="tree" size={THUMB_SIZE} query={query} />
@@ -130,12 +132,7 @@ function ExploriResultsStatus({
   busy?: boolean;
 }) {
   return (
-    <div
-      className={styles.state}
-      role="status"
-      aria-live="polite"
-      aria-busy={busy || undefined}
-    >
+    <div className={styles.state} role="status" aria-live="polite" aria-busy={busy || undefined}>
       <div className={styles.stateIcon} aria-hidden="true">
         {icon}
       </div>
@@ -311,7 +308,11 @@ export function ExploriResultsPanel() {
               <ChevronRight size={16} />
             </IconButton>
           </div>
-          <ButtonLink size="sm" variant="secondary" {...externalAnchorProps(exploriResultUrl(detail))}>
+          <ButtonLink
+            size="sm"
+            variant="secondary"
+            {...externalAnchorProps(exploriResultUrl(detail))}
+          >
             <ExternalLink size={14} />
             {t('panels:explori.openInExplori', 'Open in ExplOri')}
           </ButtonLink>
@@ -406,7 +407,9 @@ export function ExploriResultsPanel() {
                   {t('panels:explori.viewTreeAndCp', 'Tree and crease pattern')}
                 </SelectItem>
                 <SelectItem value="cp">{t('panels:explori.viewCp', 'Crease pattern')}</SelectItem>
-                <SelectItem value="packing">{t('panels:explori.viewPacking', 'Packing')}</SelectItem>
+                <SelectItem value="packing">
+                  {t('panels:explori.viewPacking', 'Packing')}
+                </SelectItem>
                 <SelectItem value="tree">{t('panels:explori.viewTree', 'Tree')}</SelectItem>
                 <SelectItem value="fold">{t('panels:explori.viewFold', 'Folded form')}</SelectItem>
               </SelectContent>
@@ -435,7 +438,10 @@ export function ExploriResultsPanel() {
                     <IconButton
                       size="sm"
                       variant="toolbar"
-                      title={t('panels:explori.quickSendToEdit', 'Send this crease pattern to Edit')}
+                      title={t(
+                        'panels:explori.quickSendToEdit',
+                        'Send this crease pattern to Edit'
+                      )}
                       onClick={() => void quickSend(result)}
                     >
                       <Send size={14} />

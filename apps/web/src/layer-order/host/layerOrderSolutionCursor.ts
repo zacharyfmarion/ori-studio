@@ -133,8 +133,14 @@ export function createLayerOrderSolutionCursor(
   record: LayerOrderRecord,
   options: LayerOrderSolutionCursorOptions = {}
 ): LayerOrderSolutionCursor {
-  const runtime = createLayerOrderRuntime({ role: 'host', ...(options.spawn ? { spawn: options.spawn } : {}) });
-  const base = options.limits ?? { restore: LAYER_ORDER_LIMITS.restore, step: LAYER_ORDER_LIMITS.step };
+  const runtime = createLayerOrderRuntime({
+    role: 'host',
+    ...(options.spawn ? { spawn: options.spawn } : {}),
+  });
+  const base = options.limits ?? {
+    restore: LAYER_ORDER_LIMITS.restore,
+    step: LAYER_ORDER_LIMITS.step,
+  };
   /** The session the record restored onto: what it kept, and whether its solutions are counted. */
   let opened: { found: LayerOrderFound; counted: boolean } | null = null;
   /**
@@ -172,12 +178,15 @@ export function createLayerOrderSolutionCursor(
     };
     signal?.addEventListener('abort', stop, { once: true });
     const { engine } = runtime;
-    const ask = <T>(call: () => Promise<T>): Promise<T> => (stopped || spent ? Promise.reject(STOPPED) : call());
+    const ask = <T>(call: () => Promise<T>): Promise<T> =>
+      stopped || spent ? Promise.reject(STOPPED) : call();
     try {
       if (!opened) {
         const limits = tried(base.restore, tries);
         const restored = await ask(() =>
-          restoring === 'record' ? engine.restoreRecord(record, limits) : engine.restore(source, record, limits)
+          restoring === 'record'
+            ? engine.restoreRecord(record, limits)
+            : engine.restore(source, record, limits)
         );
         if (restored.status === 'refused') {
           if (restored.refusal.code === 'session_timed_out') {
@@ -196,7 +205,11 @@ export function createLayerOrderSolutionCursor(
           return { outcome: 'unrestored', why: 'clash' };
         }
         opened = {
-          found: { saved_constraints: restored.saved_constraints, carried: restored.carried, opened_on: restored.opened_on },
+          found: {
+            saved_constraints: restored.saved_constraints,
+            carried: restored.carried,
+            opened_on: restored.opened_on,
+          },
           counted: layerOrderCountStarts(restored.open_pairs.length / 2),
         };
       }
@@ -220,8 +233,16 @@ export function createLayerOrderSolutionCursor(
               : { outcome: 'unrestored', why: 'refused' };
           }
           // The constraints never change in a step, so neither does what the restore found of them.
-          const kept = withLayerOrderAttention(saved.record, layerOrderAttentionOf({ outcome: 'applied', found }, record));
-          return { outcome: 'moved', applied: { record: kept, relations, source }, position: stepped.position, counted };
+          const kept = withLayerOrderAttention(
+            saved.record,
+            layerOrderAttentionOf({ outcome: 'applied', found }, record)
+          );
+          return {
+            outcome: 'moved',
+            applied: { record: kept, relations, source },
+            position: stepped.position,
+            counted,
+          };
         }
       }
     } catch (error) {

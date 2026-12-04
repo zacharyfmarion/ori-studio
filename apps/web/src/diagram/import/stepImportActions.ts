@@ -2,7 +2,10 @@ import { handleMenuAction } from '../../commands/menuActions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramImportWayId } from '../actions/diagramImportWays';
 import { fillStepFromFold, openFoldBrowser } from '../fold/foldBrowserActions';
-import { fillStepFromReferences, openReferencesBrowser } from '../references/referencesBrowserActions';
+import {
+  fillStepFromReferences,
+  openReferencesBrowser,
+} from '../references/referencesBrowserActions';
 
 /**
  * From File… on an empty step: the step import dialog, opened for that step,

@@ -10,7 +10,13 @@
  * render outside a draw batch does: the reference a batch's state copy is
  * held to.
  */
-import { MeshRenderer, type CameraUniforms, type GlCore, type MeshTopology, type RenderSettings } from '@treemaker/origami-simulator';
+import {
+  MeshRenderer,
+  type CameraUniforms,
+  type GlCore,
+  type MeshTopology,
+  type RenderSettings,
+} from '@treemaker/origami-simulator';
 import {
   createGlRaster,
   createGlStateMachine,
@@ -44,15 +50,32 @@ export interface SpatialFixture {
   radius: number;
 }
 
-function planned(name: string, positions: ArrayLike<number>, order: SpatialMeshOrder, topology: MeshTopology, radius: number): SpatialFixture {
+function planned(
+  name: string,
+  positions: ArrayLike<number>,
+  order: SpatialMeshOrder,
+  topology: MeshTopology,
+  radius: number
+): SpatialFixture {
   const laid = spatialDrawLayout(order, topology.faceIndices);
   const plan = prepareSpatialDrawPlan(laid.order);
   const ink = prepareSpatialInkPlan(laid.order, plan, topology.edgeIndices);
-  return { name, positions, topology: { ...topology, faceIndices: laid.faceIndices }, order: laid.order, plan, ink, radius };
+  return {
+    name,
+    positions,
+    topology: { ...topology, faceIndices: laid.faceIndices },
+    order: laid.order,
+    plan,
+    ink,
+    radius,
+  };
 }
 
 /** A {@link precreasedStacks} mesh as a fixture, its creases all borders. */
-export function stacksFixture(name: string, ...args: Parameters<typeof precreasedStacks>): SpatialFixture {
+export function stacksFixture(
+  name: string,
+  ...args: Parameters<typeof precreasedStacks>
+): SpatialFixture {
   const { order, mesh } = precreasedStacks(...args);
   const creases = mesh.edgeIndices.length / 2;
   return planned(
@@ -72,7 +95,8 @@ export function stacksFixture(name: string, ...args: Parameters<typeof precrease
 
 /** A material fixture (`__fixtures__/material/<name>.rendermodel.json`) at rest. */
 export async function materialFixture(name: string): Promise<SpatialFixture> {
-  const model = (await import(`./__fixtures__/material/${name}.rendermodel.json`)).default as OristudioCpFolded3dRenderModel;
+  const model = (await import(`./__fixtures__/material/${name}.rendermodel.json`))
+    .default as OristudioCpFolded3dRenderModel;
   const rest = spatialRestMesh(model, prepareSpatialMaterial(model));
   return planned(name, rest.positions, rest.spatial!, rest.topology, modelRadius(model));
 }
@@ -117,19 +141,33 @@ export function spatialGlSession(
   options: SpatialGlSessionOptions = {}
 ): SpatialGlSession {
   const { batched = true, raster = true } = options;
-  const copy = (options.maskCopy ?? true) ? spatialMaskCopy(fixture.topology.faceIndices, fixture.plan, fixture.ink) : null;
-  const topology: MeshTopology = copy?.indices.length ? { ...fixture.topology, maskIndices: copy.indices } : fixture.topology;
+  const copy =
+    (options.maskCopy ?? true)
+      ? spatialMaskCopy(fixture.topology.faceIndices, fixture.plan, fixture.ink)
+      : null;
+  const topology: MeshTopology = copy?.indices.length
+    ? { ...fixture.topology, maskIndices: copy.indices }
+    : fixture.topology;
   const faceOf = new Int32Array(topology.faceIndices.length / 3);
   fixture.order.ranges.forEach((range, face) => {
-    for (let k = 0; k < range.faceIndexCount / 3; k += 1) faceOf[range.faceIndexStart / 3 + k] = face;
+    for (let k = 0; k < range.faceIndexCount / 3; k += 1)
+      faceOf[range.faceIndexStart / 3 + k] = face;
   });
   const machine: GlStateMachine | GlRaster = raster
-    ? createGlRaster({ positions: fixture.positions, topology, faceLabel: (t) => `f${faceOf[t]}` }, size)
+    ? createGlRaster(
+        { positions: fixture.positions, topology, faceLabel: (t) => `f${faceOf[t]}` },
+        size
+      )
     : createGlStateMachine(size);
   const gl = machine.gl;
   gl.disable(gl.BLEND);
   gl.disable(gl.DEPTH_TEST);
-  const textures = new Map(['u_lastPosition', 'u_originalPosition', 'u_lastVelocity'].map((name) => [name, gl.createTexture()]));
+  const textures = new Map(
+    ['u_lastPosition', 'u_originalPosition', 'u_lastVelocity'].map((name) => [
+      name,
+      gl.createTexture(),
+    ])
+  );
   const core = { gl, getTexture: (name: string) => textures.get(name) } as unknown as GlCore;
   const mesh = new MeshRenderer(core, topology, { sheet: 1, perspectiveDepth: true });
   let before: GlState | null = null;
@@ -156,12 +194,29 @@ export function spatialGlSession(
       const firstEvent = machine.events.length;
       const callsBefore = new Map(machine.calls);
       before = after = null;
-      renderSpatialMesh(mesh, fixture.order, fixture.plan, fixture.ink, camera, settings, null, tints, clips, copy?.runs ?? null);
+      renderSpatialMesh(
+        mesh,
+        fixture.order,
+        fixture.plan,
+        fixture.ink,
+        camera,
+        settings,
+        null,
+        tints,
+        clips,
+        copy?.runs ?? null
+      );
       const shown = raster ? (machine as GlRaster).frame() : null;
       return {
-        frame: shown && { color: [...shown.color], depth: shown.depth.slice(), stencil: shown.stencil.slice() },
+        frame: shown && {
+          color: [...shown.color],
+          depth: shown.depth.slice(),
+          stencil: shown.stencil.slice(),
+        },
         events: machine.events.slice(firstEvent).map(describeGlEvent),
-        calls: new Map([...machine.calls].map(([name, n]) => [name, n - (callsBefore.get(name) ?? 0)])),
+        calls: new Map(
+          [...machine.calls].map(([name, n]) => [name, n - (callsBefore.get(name) ?? 0)])
+        ),
         before,
         after,
       };

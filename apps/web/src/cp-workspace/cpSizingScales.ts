@@ -230,7 +230,8 @@ export function cpVertexCrowding({
   const safeRatio = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
   const vertexDiameterCss = 2 * VERTEX_RADIUS_FACTOR * pointSize;
   const spacingCss = (vertexSpacingModel * modelPxPerUnit) / safeRatio;
-  const crowding = Number.isFinite(spacingCss) && spacingCss > 1e-6 ? vertexDiameterCss / spacingCss : 0;
+  const crowding =
+    Number.isFinite(spacingCss) && spacingCss > 1e-6 ? vertexDiameterCss / spacingCss : 0;
   return {
     crowding,
     pointOpacity: 1 - smoothstep(VERTEX_CROWD_FULL_AT, VERTEX_CROWD_GONE_AT, crowding),

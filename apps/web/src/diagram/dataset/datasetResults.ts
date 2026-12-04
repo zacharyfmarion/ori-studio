@@ -51,8 +51,21 @@ export interface FileRecord {
   /** Steps that read locked (a newer build's), by id. */
   locked: string[];
   /** Every asset the file holds: what the read made of it, and whether a save keeps it. */
-  assets: { id: string; kind: string; fate: 'kept' | 'carried' | 'changed' | 'dropped'; saved: boolean; bytes: number; sha256: string }[];
-  scenes: { checked: number; badKeys: string[]; unreadable: string[]; notCanonical: string[]; changedOnRead: string[] };
+  assets: {
+    id: string;
+    kind: string;
+    fate: 'kept' | 'carried' | 'changed' | 'dropped';
+    saved: boolean;
+    bytes: number;
+    sha256: string;
+  }[];
+  scenes: {
+    checked: number;
+    badKeys: string[];
+    unreadable: string[];
+    notCanonical: string[];
+    changedOnRead: string[];
+  };
   /** What the first save of the untouched file writes for its documents; `file` is it, gzipped. */
   firstSave: { sha256: string; bytes: number; file: string };
   /** Saving again what the first save wrote changes nothing. */
@@ -169,7 +182,9 @@ export function readResults(dir: string): DatasetResults {
   const results = JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8')) as DatasetResults;
   if (results.format !== RESULTS_FORMAT) throw new Error(`${dir} holds no diagram corpus results`);
   if (results.version !== RESULTS_VERSION) {
-    throw new Error(`${dir} holds results version ${results.version}; this harness writes ${RESULTS_VERSION}. Run that side again.`);
+    throw new Error(
+      `${dir} holds results version ${results.version}; this harness writes ${RESULTS_VERSION}. Run that side again.`
+    );
   }
   return results;
 }

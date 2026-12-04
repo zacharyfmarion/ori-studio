@@ -8,7 +8,12 @@ import type { FoldKind } from '../../tools/foldToolCatalog';
 import type { FoldToolSeed } from '../../tools/foldToolState';
 import type { FoldSegmentPick } from '../foldPicking';
 import type { FoldPlacedPicking } from './foldPlacedPicking';
-import { foldJudgeLine, foldJudgedLines, foldPlacedLineKey, type FoldLineJudgeAsks } from './foldPlacedRefusedLines';
+import {
+  foldJudgeLine,
+  foldJudgedLines,
+  foldPlacedLineKey,
+  type FoldLineJudgeAsks,
+} from './foldPlacedRefusedLines';
 
 /** What the lines are judged for: the tool in hand, while a click in Existing crease mode is its fold line. */
 export interface FoldPlacedLineJudge {
@@ -17,7 +22,8 @@ export interface FoldPlacedLineJudge {
 }
 
 /** A line's verdict on a plane seen from one side (the section, so the default layers, is the side's). */
-const verdictKey = (plane: number, up: boolean, line: FoldSegmentPick) => `${plane}|${up ? 'up' : 'down'}|${foldPlacedLineKey(line)}`;
+const verdictKey = (plane: number, up: boolean, line: FoldSegmentPick) =>
+  `${plane}|${up ? 'up' : 'down'}|${foldPlacedLineKey(line)}`;
 
 /**
  * The lines of a 3D state the engine refuses both ways, judged in Existing
@@ -34,7 +40,10 @@ export function useFoldPlacedRefusedLines(input: {
   const { session, picking, judge } = input;
   const { query, peek } = session;
   const state = session.cursor.state;
-  const judgeKey = judge && state ? `${state.generation}:${state.id}|${judge.tool}|${canonicalJson(judge.seed)}` : null;
+  const judgeKey =
+    judge && state
+      ? `${state.generation}:${state.id}|${judge.tool}|${canonicalJson(judge.seed)}`
+      : null;
   const [refused, setRefused] = useState<{ key: string; lines: ReadonlySet<string> } | null>(null);
   // Lines asked already for this state, tool and layers: one judged is never asked again.
   const asked = useRef<{ key: string | null; lines: Set<string> }>({ key: null, lines: new Set() });
@@ -49,7 +58,9 @@ export function useFoldPlacedRefusedLines(input: {
     };
     const asks: FoldLineJudgeAsks = {
       section: (on, line, side, seen) =>
-        ask(foldPlaneCrossSectionQuery(on, line, side, seen)).then((value) => (value ? { section: value.status === 'ok' ? value.section : null } : null)),
+        ask(foldPlaneCrossSectionQuery(on, line, side, seen)).then((value) =>
+          value ? { section: value.status === 'ok' ? value.section : null } : null
+        ),
       analyse: (op, choices) => ask(foldAnalyseQuery(op, choices)),
     };
     const { map } = picking;
@@ -61,7 +72,15 @@ export function useFoldPlacedRefusedLines(input: {
         const key = verdictKey(plane, up, line);
         if (asked.current.lines.has(key)) continue;
         asked.current.lines.add(key);
-        void foldJudgeLine({ line, index, map, plane, tool: judge.tool, seed: judge.seed, asks }).then(
+        void foldJudgeLine({
+          line,
+          index,
+          map,
+          plane,
+          tool: judge.tool,
+          seed: judge.seed,
+          asks,
+        }).then(
           (verdict) => {
             if (verdict === null) {
               // Not known: asked again the next time the lines are judged.
@@ -86,6 +105,7 @@ export function useFoldPlacedRefusedLines(input: {
   const lines = refused && refused.key === judgeKey ? refused.lines : null;
   return useMemo(() => {
     if (judgeKey === null || !picking) return null;
-    return (plane: number, line: FoldSegmentPick) => lines !== null && lines.has(verdictKey(plane, picking.map.seesUp(plane), line));
+    return (plane: number, line: FoldSegmentPick) =>
+      lines !== null && lines.has(verdictKey(plane, picking.map.seesUp(plane), line));
   }, [judgeKey, picking, lines]);
 }

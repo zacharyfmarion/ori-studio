@@ -69,8 +69,16 @@ describe('recovering the source face', () => {
 });
 
 describe('choosing runs to merge', () => {
-  const left: Point[] = [[0, 0], [10, 0], [10, 10]];
-  const right: Point[] = [[0, 0], [10, 10], [0, 10]];
+  const left: Point[] = [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+  ];
+  const right: Point[] = [
+    [0, 0],
+    [10, 10],
+    [0, 10],
+  ];
 
   it('takes consecutive pieces of one face that share an edge', () => {
     expect(coplanarRuns([piece(1, left), piece(1, right)])).toEqual([[0, 2]]);
@@ -83,7 +91,14 @@ describe('choosing runs to merge', () => {
   it('stops at a crease, which never merges', () => {
     // A crease drawn between two pieces of one face is drawn *over* the first;
     // merging across it would lift the paper above its own fold line.
-    const runs = coplanarRuns([piece(1, left), piece(-1, [[0, 0], [1, 1]]), piece(1, right)]);
+    const runs = coplanarRuns([
+      piece(1, left),
+      piece(-1, [
+        [0, 0],
+        [1, 1],
+      ]),
+      piece(1, right),
+    ]);
     expect(runs).toEqual([]);
   });
 
@@ -92,7 +107,11 @@ describe('choosing runs to merge', () => {
   });
 
   it('stops at a piece that only touches at a corner', () => {
-    const corner: Point[] = [[10, 10], [20, 10], [20, 20]];
+    const corner: Point[] = [
+      [10, 10],
+      [20, 10],
+      [20, 20],
+    ];
     expect(coplanarRuns([piece(1, left), piece(1, corner)])).toEqual([]);
   });
 
@@ -100,7 +119,10 @@ describe('choosing runs to merge', () => {
     const runs = coplanarRuns([
       piece(1, left),
       piece(1, right),
-      piece(-1, [[0, 0], [1, 1]]),
+      piece(-1, [
+        [0, 0],
+        [1, 1],
+      ]),
       piece(2, left),
       piece(2, right),
     ]);
@@ -116,8 +138,16 @@ describe('outlining a merged run', () => {
   // loop, so a simple region is a one-element list.
   it('drops the shared edge of two triangles', () => {
     const rings = outlineOf([
-      [[0, 0], [10, 0], [10, 10]],
-      [[0, 0], [10, 10], [0, 10]],
+      [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+      ],
+      [
+        [0, 0],
+        [10, 10],
+        [0, 10],
+      ],
     ]);
     expect(rings).toHaveLength(1);
     const [outline] = rings!;
@@ -132,8 +162,18 @@ describe('outlining a merged run', () => {
     // A square cut down the middle: the two halves meet along x = 5, and the
     // points at (5,0) and (5,10) are on the outline but not corners of it.
     const rings = outlineOf([
-      [[0, 0], [5, 0], [5, 10], [0, 10]],
-      [[5, 0], [10, 0], [10, 10], [5, 10]],
+      [
+        [0, 0],
+        [5, 0],
+        [5, 10],
+        [0, 10],
+      ],
+      [
+        [5, 0],
+        [10, 0],
+        [10, 10],
+        [5, 10],
+      ],
     ]);
     expect(rings).toHaveLength(1);
     expect(rings![0]).toHaveLength(4);
@@ -144,10 +184,30 @@ describe('outlining a merged run', () => {
     // and bottom bands' edges. Nothing cancels along a half-edge, so this is a
     // T-junction and not a hole the cancellation can see.
     const ring: Point[][] = [
-      [[0, 0], [30, 0], [30, 10], [0, 10]],
-      [[0, 20], [30, 20], [30, 30], [0, 30]],
-      [[0, 10], [10, 10], [10, 20], [0, 20]],
-      [[20, 10], [30, 10], [30, 20], [20, 20]],
+      [
+        [0, 0],
+        [30, 0],
+        [30, 10],
+        [0, 10],
+      ],
+      [
+        [0, 20],
+        [30, 20],
+        [30, 30],
+        [0, 30],
+      ],
+      [
+        [0, 10],
+        [10, 10],
+        [10, 20],
+        [0, 20],
+      ],
+      [
+        [20, 10],
+        [30, 10],
+        [30, 20],
+        [20, 20],
+      ],
     ];
     expect(outlineOf(ring)).toBeNull();
   });
@@ -158,10 +218,30 @@ describe('outlining a merged run', () => {
     // draws as one even-odd path. This used to be null, and the caller kept
     // the pieces.
     const ring: Point[][] = [
-      [[0, 0], [30, 0], [20, 10], [10, 10]],
-      [[30, 0], [30, 30], [20, 20], [20, 10]],
-      [[30, 30], [0, 30], [10, 20], [20, 20]],
-      [[0, 30], [0, 0], [10, 10], [10, 20]],
+      [
+        [0, 0],
+        [30, 0],
+        [20, 10],
+        [10, 10],
+      ],
+      [
+        [30, 0],
+        [30, 30],
+        [20, 20],
+        [20, 10],
+      ],
+      [
+        [30, 30],
+        [0, 30],
+        [10, 20],
+        [20, 20],
+      ],
+      [
+        [0, 30],
+        [0, 0],
+        [10, 10],
+        [10, 20],
+      ],
     ];
     const rings = outlineOf(ring)!;
     expect(rings).toHaveLength(2);
@@ -177,9 +257,24 @@ describe('outlining a merged run', () => {
     // The left piece spans the full height; the right is two stacked halves, so
     // the shared boundary has no matching partner to cancel against.
     const outline = outlineOf([
-      [[0, 0], [5, 0], [5, 10], [0, 10]],
-      [[5, 0], [10, 0], [10, 5], [5, 5]],
-      [[5, 5], [10, 5], [10, 10], [5, 10]],
+      [
+        [0, 0],
+        [5, 0],
+        [5, 10],
+        [0, 10],
+      ],
+      [
+        [5, 0],
+        [10, 0],
+        [10, 5],
+        [5, 5],
+      ],
+      [
+        [5, 5],
+        [10, 5],
+        [10, 10],
+        [5, 10],
+      ],
     ]);
     expect(outline).toBeNull();
   });
@@ -188,16 +283,34 @@ describe('outlining a merged run', () => {
     // Two squares meeting at one corner: the walk would have to choose which way
     // to leave that vertex.
     const bowtie: Point[][] = [
-      [[0, 0], [10, 0], [10, 10], [0, 10]],
-      [[10, 10], [20, 10], [20, 20], [10, 20]],
+      [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+        [0, 10],
+      ],
+      [
+        [10, 10],
+        [20, 10],
+        [20, 20],
+        [10, 20],
+      ],
     ];
     expect(outlineOf(bowtie)).toBeNull();
   });
 
   it('keeps the area it was given', () => {
     const pieces: Point[][] = [
-      [[0, 0], [10, 0], [10, 10]],
-      [[0, 0], [10, 10], [0, 10]],
+      [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+      ],
+      [
+        [0, 0],
+        [10, 10],
+        [0, 10],
+      ],
     ];
     const area = (points: readonly Point[]): number => {
       let sum = 0;

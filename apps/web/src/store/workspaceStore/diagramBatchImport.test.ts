@@ -1,30 +1,33 @@
-import { beforeEach, it, expect, vi } from "vitest";
-import { useWorkspaceStore } from "../workspaceStore";
-import {
-  createStep,
-  createDiagram,
-} from "../../diagram/document/diagramDocument";
-import { createStarterOristudioCpDocument } from "../../lib/oristudioCpStarterDocument";
-import type { OristudioCpDocumentState } from "../../engine/oristudioCpTypes";
+import { beforeEach, it, expect, vi } from 'vitest';
+import { useWorkspaceStore } from '../workspaceStore';
+import { createStep, createDiagram } from '../../diagram/document/diagramDocument';
+import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
+import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import {
   commitDiagramImport,
   importTarget,
   compoundImportTravel,
   ensureDiagramImportTarget,
-} from "./diagramBatchImport";
-import type { CpGeometryTransport } from "../../engine/oristudioCpGeometry";
-import { createTextAnnotation } from "../../cp-workspace/annotations/textAnnotation";
-import { toast } from "sonner";
-vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { message: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() }),
+} from './diagramBatchImport';
+import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
+import { createTextAnnotation } from '../../cp-workspace/annotations/textAnnotation';
+import { toast } from 'sonner';
+vi.mock('sonner', () => ({
+  toast: Object.assign(vi.fn(), {
+    message: vi.fn(),
+    error: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+  }),
 }));
 const runtime = vi.hoisted(() => ({
   getOristudioCpClient: vi.fn(),
   refreshOristudioCpDocument: vi.fn(),
   restoreOristudioCpDocumentInPlace: vi.fn(),
 }));
-vi.mock("./oristudioCpRuntime", async (original) => ({
-  ...(await original<typeof import("./oristudioCpRuntime")>()),
+vi.mock('./oristudioCpRuntime', async (original) => ({
+  ...(await original<typeof import('./oristudioCpRuntime')>()),
   ...runtime,
 }));
 const initial = useWorkspaceStore.getInitialState();
@@ -33,45 +36,43 @@ beforeEach(() => {
   vi.clearAllMocks();
   useWorkspaceStore.setState(initial, true);
 });
-it("publishes SVG-only batches in one history entry and refuses a changed target", async () => {
+it('publishes SVG-only batches in one history entry and refuses a changed target', async () => {
   const target = importTarget();
   const step = createStep();
-  expect(await commitDiagramImport([{ steps: [step] }], target, 1, 100)).toBe(
-    1,
-  );
+  expect(await commitDiagramImport([{ steps: [step] }], target, 1, 100)).toBe(1);
   expect(get().diagram?.steps[0]?.id).toBe(step.id);
   expect(get().diagramHistory.past).toHaveLength(1);
-  await expect(
-    commitDiagramImport([{ steps: [createStep()] }], target, 1, 100),
-  ).rejects.toThrow("changed while importing");
+  await expect(commitDiagramImport([{ steps: [createStep()] }], target, 1, 100)).rejects.toThrow(
+    'changed while importing'
+  );
 });
-it("undoes and redoes both histories together, but never rewinds intervening edits", async () => {
+it('undoes and redoes both histories together, but never rewinds intervening edits', async () => {
   const before = createStarterOristudioCpDocument();
-  const after = { ...before, title: "after" };
+  const after = { ...before, title: 'after' };
   const state = {
     handle: 1,
     loadSerial: 1,
     document: after,
-    source: { format: "cp", filename: "test.cp", path: null },
+    source: { format: 'cp', filename: 'test.cp', path: null },
     geometry: null,
   } as OristudioCpDocumentState;
   const diagramBefore = createDiagram(),
-    diagramAfter = { ...diagramBefore, title: "after" };
+    diagramAfter = { ...diagramBefore, title: 'after' };
   const cpEntry = {
     document: { snapshot: before },
     selection: get().oristudioCpSelection,
     annotations: [],
     foldedFigures: [],
     activeFoldedFigureId: null,
-    label: "Import steps",
-    timestamp: "now",
-    compoundId: "paired",
+    label: 'Import steps',
+    timestamp: 'now',
+    compoundId: 'paired',
   };
   const diagramEntry = {
     snapshot: diagramBefore,
-    label: "Import steps",
-    timestamp: "now",
-    compoundId: "paired",
+    label: 'Import steps',
+    timestamp: 'now',
+    compoundId: 'paired',
   };
   useWorkspaceStore.setState({
     oristudioCpDocument: state,
@@ -79,18 +80,19 @@ it("undoes and redoes both histories together, but never rewinds intervening edi
     diagram: diagramAfter,
     diagramHistory: { past: [diagramEntry], future: [] },
   });
-  runtime.restoreOristudioCpDocumentInPlace.mockImplementation(
-    async (document) => ({ ...state, document }),
-  );
-  get().setDiagramTitle("later");
-  expect(await compoundImportTravel("undo")).toBe(false);
+  runtime.restoreOristudioCpDocumentInPlace.mockImplementation(async (document) => ({
+    ...state,
+    document,
+  }));
+  get().setDiagramTitle('later');
+  expect(await compoundImportTravel('undo')).toBe(false);
   expect(runtime.restoreOristudioCpDocumentInPlace).not.toHaveBeenCalled();
   get().undoDiagram();
-  expect(await compoundImportTravel("undo")).toBe(true);
+  expect(await compoundImportTravel('undo')).toBe(true);
   expect(get().diagram).toBe(diagramBefore);
   expect(get().oristudioCpDocument?.document).toBe(before);
-  expect(await compoundImportTravel("redo")).toBe(true);
-  expect(get().diagram?.title).toBe("after");
+  expect(await compoundImportTravel('redo')).toBe(true);
+  expect(get().diagram?.title).toBe('after');
   expect(get().oristudioCpDocument?.document).toBe(after);
 });
 
@@ -98,8 +100,7 @@ function geometry(): CpGeometryTransport {
   const document = createStarterOristudioCpDocument();
   return {
     segEndpoints: new Float64Array([
-      -200, -200, 200, -200, 200, -200, 200, 200, 200, 200, -200, 200, -200,
-      200, -200, -200,
+      -200, -200, 200, -200, 200, -200, 200, 200, 200, 200, -200, 200, -200, 200, -200, -200,
     ]),
     segAttr: new Int32Array(20),
     segCustomColor: new Uint8Array(12),
@@ -118,13 +119,13 @@ function geometry(): CpGeometryTransport {
     },
   };
 }
-it("rolls the live kernel back if reading the committed batch fails, without publishing either surface", async () => {
+it('rolls the live kernel back if reading the committed batch fails, without publishing either surface', async () => {
   const document = createStarterOristudioCpDocument();
   const state = {
     handle: 1,
     loadSerial: 1,
     document,
-    source: { format: "cp", filename: "test.cp", path: null },
+    source: { format: 'cp', filename: 'test.cp', path: null },
     geometry: null,
   } as OristudioCpDocumentState;
   useWorkspaceStore.setState({ oristudioCpDocument: state });
@@ -133,30 +134,23 @@ it("rolls the live kernel back if reading the committed batch fails, without pub
     restoreDocument: vi.fn().mockResolvedValue(undefined),
   };
   runtime.getOristudioCpClient.mockResolvedValue(api);
-  runtime.refreshOristudioCpDocument.mockRejectedValue(
-    new Error("transport failed"),
-  );
+  runtime.refreshOristudioCpDocument.mockRejectedValue(new Error('transport failed'));
   await expect(
-    commitDiagramImport(
-      [{ geometry: geometry(), steps: [createStep()] }],
-      importTarget(),
-      0,
-      100,
-    ),
-  ).rejects.toThrow("transport failed");
+    commitDiagramImport([{ geometry: geometry(), steps: [createStep()] }], importTarget(), 0, 100)
+  ).rejects.toThrow('transport failed');
   expect(api.restoreDocument).toHaveBeenCalledWith(1, document);
   expect(get().diagram).toBeNull();
   expect(get().oristudioCpDocument).toBe(state);
   expect(get().oristudioCpHistoryPast).toHaveLength(0);
   expect(get().diagramImportBusy).toBe(false);
 });
-it("expires the paired redo branch when a new diagram edit replaces it", async () => {
+it('expires the paired redo branch when a new diagram edit replaces it', async () => {
   const document = createStarterOristudioCpDocument();
   const state = {
     handle: 1,
     loadSerial: 1,
     document,
-    source: { format: "cp", filename: "test.cp", path: null },
+    source: { format: 'cp', filename: 'test.cp', path: null },
     geometry: null,
   } as OristudioCpDocumentState;
   useWorkspaceStore.setState({ oristudioCpDocument: state });
@@ -169,20 +163,20 @@ it("expires the paired redo branch when a new diagram edit replaces it", async (
     [{ geometry: geometry(), steps: [createStep()] }],
     importTarget(),
     0,
-    100,
+    100
   );
-  expect(await compoundImportTravel("undo")).toBe(true);
+  expect(await compoundImportTravel('undo')).toBe(true);
   expect(get().oristudioCpHistoryFuture).toHaveLength(1);
-  get().setDiagramTitle("new branch");
+  get().setDiagramTitle('new branch');
   expect(get().oristudioCpHistoryFuture).toHaveLength(0);
 });
-it("expires the CP history prefix when diagram history reaches its retention limit", async () => {
+it('expires the CP history prefix when diagram history reaches its retention limit', async () => {
   const document = createStarterOristudioCpDocument();
   const state = {
     handle: 1,
     loadSerial: 1,
     document,
-    source: { format: "cp", filename: "test.cp", path: null },
+    source: { format: 'cp', filename: 'test.cp', path: null },
     geometry: null,
   } as OristudioCpDocumentState;
   useWorkspaceStore.setState({ oristudioCpDocument: state });
@@ -194,22 +188,22 @@ it("expires the CP history prefix when diagram history reaches its retention lim
     [{ geometry: geometry(), steps: [createStep()] }],
     importTarget(),
     0,
-    100,
+    100
   );
   for (let i = 0; i < 100; i++) get().setDiagramTitle(`edit ${i}`);
   expect(get().oristudioCpHistoryPast).toHaveLength(0);
   expect(get().diagramHistory.past).toHaveLength(100);
 });
 
-it("fills a selected empty step when importing one SVG, as the existing picture importer does", async () => {
+it('fills a selected empty step when importing one SVG, as the existing picture importer does', async () => {
   const step = createStep();
   useWorkspaceStore.setState({
     diagram: { ...createDiagram(), steps: [step] },
     diagramSelectedStepId: step.id,
   });
   const asset = {
-    id: "svg-1",
-    kind: "svg" as const,
+    id: 'svg-1',
+    kind: 'svg' as const,
     svg: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>',
     widthPx: 10,
     heightPx: 10,
@@ -222,7 +216,7 @@ it("fills a selected empty step when importing one SVG, as the existing picture 
           {
             ...createStep(),
             source: {
-              kind: "upload",
+              kind: 'upload',
               assetId: asset.id,
               rotationQuarterTurns: 0,
               mirrored: false,
@@ -234,40 +228,48 @@ it("fills a selected empty step when importing one SVG, as the existing picture 
     ],
     importTarget(),
     0,
-    100,
+    100
   );
   expect(get().diagram?.steps).toHaveLength(1);
   expect(get().diagram?.steps[0]?.id).toBe(step.id);
   expect((get().diagram?.steps[0] as typeof step)?.picture).toMatchObject({
-    kind: "asset",
+    kind: 'asset',
     assetId: asset.id,
   });
 });
 
-it("fills an empty anchor step with the first of a batch, keeping its words, the rest after it, as one undo step", async () => {
-  const empty = { ...createStep(), text: "My own words" };
+it('fills an empty anchor step with the first of a batch, keeping its words, the rest after it, as one undo step', async () => {
+  const empty = { ...createStep(), text: 'My own words' };
   const other = createStep();
   useWorkspaceStore.setState({ diagram: { ...createDiagram(), steps: [empty, other] } });
   const upload = (assetId: string) => ({
     ...createStep(),
-    source: { kind: "upload" as const, assetId, rotationQuarterTurns: 0 as const, mirrored: false },
-    text: "From the file",
+    source: { kind: 'upload' as const, assetId, rotationQuarterTurns: 0 as const, mirrored: false },
+    text: 'From the file',
   });
-  const [first, second] = [upload("asset-1"), upload("asset-2")];
+  const [first, second] = [upload('asset-1'), upload('asset-2')];
   // Named, as an empty card's From File… names it: the selection is elsewhere.
   expect(
-    await commitDiagramImport([{ steps: [first, second] }], { ...importTarget(), anchor: empty.id }, 1, 100),
+    await commitDiagramImport(
+      [{ steps: [first, second] }],
+      { ...importTarget(), anchor: empty.id },
+      1,
+      100
+    )
   ).toBe(2);
   const steps = get().diagram!.steps as (typeof empty)[];
   expect(steps.map((step) => step.id)).toEqual([empty.id, second.id, other.id]);
-  expect(steps[0]).toMatchObject({ source: first.source, text: "My own words" });
+  expect(steps[0]).toMatchObject({ source: first.source, text: 'My own words' });
   expect(get().diagramSelectedStepId).toBe(empty.id);
   get().undoDiagram();
-  expect((get().diagram!.steps as (typeof empty)[]).map((step) => step.id)).toEqual([empty.id, other.id]);
-  expect(get().diagram!.steps[0]).toMatchObject({ source: null, text: "My own words" });
+  expect((get().diagram!.steps as (typeof empty)[]).map((step) => step.id)).toEqual([
+    empty.id,
+    other.id,
+  ]);
+  expect(get().diagram!.steps[0]).toMatchObject({ source: null, text: 'My own words' });
 });
 
-it("provisions an empty Edit canvas through the existing self-provisioning action", async () => {
+it('provisions an empty Edit canvas through the existing self-provisioning action', async () => {
   const document = createStarterOristudioCpDocument();
   const state = {
     handle: 1,
@@ -287,17 +289,17 @@ it("provisions an empty Edit canvas through the existing self-provisioning actio
   expect(ensure).toHaveBeenCalledOnce();
 });
 
-it("rejects a destination replaced while the empty Edit canvas is being provisioned", async () => {
+it('rejects a destination replaced while the empty Edit canvas is being provisioned', async () => {
   const ensure = vi.fn(async () => {
     useWorkspaceStore.setState({ diagramLoadId: 99 });
   });
   useWorkspaceStore.setState({ ensureEditCreasePattern: ensure });
   await expect(ensureDiagramImportTarget(importTarget())).rejects.toThrow(
-    "changed while importing",
+    'changed while importing'
   );
 });
 
-it("places new geometry beyond existing simulation windows, including their rotation", async () => {
+it('places new geometry beyond existing simulation windows, including their rotation', async () => {
   const document = createStarterOristudioCpDocument();
   const state = {
     handle: 1,
@@ -309,7 +311,7 @@ it("places new geometry beyond existing simulation windows, including their rota
     oristudioCpDocument: state,
     oristudioCpInlineSimulations: [
       {
-        id: "simulation",
+        id: 'simulation',
         box: {
           center: { x: 1000, y: 0 },
           width: 200,
@@ -332,12 +334,10 @@ it("places new geometry beyond existing simulation windows, including their rota
     [{ geometry: geometry(), steps: [createStep()] }],
     importTarget(),
     0,
-    100,
+    100
   );
   const placed = appendDisjoint.mock.calls[0]![1][0] as CpGeometryTransport;
-  expect(
-    Math.min(...Array.from(placed.segEndpoints).filter((_, i) => i % 2 === 0)),
-  ).toBe(1300);
+  expect(Math.min(...Array.from(placed.segEndpoints).filter((_, i) => i % 2 === 0))).toBe(1300);
   expect(appendDisjoint.mock.calls[0]![2]).toBe(false);
 });
 
@@ -347,29 +347,41 @@ it("places beside an emptied canvas's annotations rather than failing on its emp
   const state = {
     handle: 1,
     loadSerial: 1,
-    document: { ...createStarterOristudioCpDocument(), crease_pattern: { ...createStarterOristudioCpDocument().crease_pattern, line_segments: [] } },
+    document: {
+      ...createStarterOristudioCpDocument(),
+      crease_pattern: { ...createStarterOristudioCpDocument().crease_pattern, line_segments: [] },
+    },
     geometry: empty,
   } as unknown as OristudioCpDocumentState;
   useWorkspaceStore.setState({
     oristudioCpDocument: state,
-    oristudioCpAnnotations: [createTextAnnotation({ center: { x: 500, y: 0 }, width: 100, height: 40 })],
+    oristudioCpAnnotations: [
+      createTextAnnotation({ center: { x: 500, y: 0 }, width: 100, height: 40 }),
+    ],
   });
   const appendDisjoint = vi.fn().mockResolvedValue([]);
   runtime.getOristudioCpClient.mockResolvedValue({ appendDisjoint });
   runtime.refreshOristudioCpDocument.mockResolvedValue(state);
-  await commitDiagramImport([{ geometry: geometry(), steps: [createStep()] }], importTarget(), 0, 100);
+  await commitDiagramImport(
+    [{ geometry: geometry(), steps: [createStep()] }],
+    importTarget(),
+    0,
+    100
+  );
   const placed = appendDisjoint.mock.calls[0]![1][0] as CpGeometryTransport;
   expect(Math.min(...Array.from(placed.segEndpoints).filter((_, i) => i % 2 === 0))).toBe(650);
 });
 
-it("keeps the foldability overlay until its check of the imported sheets lands", async () => {
+it('keeps the foldability overlay until its check of the imported sheets lands', async () => {
   const state = {
     handle: 1,
     loadSerial: 1,
     document: createStarterOristudioCpDocument(),
     geometry: null,
   } as OristudioCpDocumentState;
-  const camv = { operation: "CheckCamv" } as unknown as ReturnType<typeof get>["oristudioCpCamvResult"];
+  const camv = { operation: 'CheckCamv' } as unknown as ReturnType<
+    typeof get
+  >['oristudioCpCamvResult'];
   const scheduleOristudioCamvRefresh = vi.fn();
   useWorkspaceStore.setState({
     oristudioCpDocument: state,
@@ -379,47 +391,62 @@ it("keeps the foldability overlay until its check of the imported sheets lands",
   });
   runtime.getOristudioCpClient.mockResolvedValue({ appendDisjoint: vi.fn().mockResolvedValue([]) });
   runtime.refreshOristudioCpDocument.mockResolvedValue(state);
-  await commitDiagramImport([{ geometry: geometry(), steps: [createStep()] }], importTarget(), 0, 100);
+  await commitDiagramImport(
+    [{ geometry: geometry(), steps: [createStep()] }],
+    importTarget(),
+    0,
+    100
+  );
   expect(get().oristudioCpCamvResult).toBe(camv);
   expect(scheduleOristudioCamvRefresh).toHaveBeenCalledOnce();
 });
 
-it("says why a paired undo waits, and after one closes a detail left on a removed step", async () => {
+it('says why a paired undo waits, and after one closes a detail left on a removed step', async () => {
   const before = createStarterOristudioCpDocument();
   const state = {
     handle: 1,
     loadSerial: 1,
-    document: { ...before, title: "after" },
-    source: { format: "cp", filename: "test.cp", path: null },
+    document: { ...before, title: 'after' },
+    source: { format: 'cp', filename: 'test.cp', path: null },
     geometry: null,
   } as OristudioCpDocumentState;
   const imported = createStep();
   const diagramBefore = createDiagram();
-  const pair = { label: "Import steps", timestamp: "now", compoundId: "paired" };
+  const pair = { label: 'Import steps', timestamp: 'now', compoundId: 'paired' };
   const scheduleOristudioCamvRefresh = vi.fn();
   useWorkspaceStore.setState({
     oristudioCpDocument: state,
     oristudioCpHistoryPast: [
-      { ...pair, document: { snapshot: before }, selection: get().oristudioCpSelection, annotations: [], foldedFigures: [], activeFoldedFigureId: null },
+      {
+        ...pair,
+        document: { snapshot: before },
+        selection: get().oristudioCpSelection,
+        annotations: [],
+        foldedFigures: [],
+        activeFoldedFigureId: null,
+      },
     ],
     diagram: { ...diagramBefore, steps: [imported] },
     diagramHistory: { past: [{ ...pair, snapshot: diagramBefore }], future: [] },
     scheduleOristudioCamvRefresh,
   });
-  runtime.restoreOristudioCpDocumentInPlace.mockImplementation(async (document) => ({ ...state, document }));
-  get().setDiagramTitle("later");
-  expect(await compoundImportTravel("undo")).toBe(false);
-  expect(toast.message).toHaveBeenCalledWith(expect.stringContaining("other workspace first"));
+  runtime.restoreOristudioCpDocumentInPlace.mockImplementation(async (document) => ({
+    ...state,
+    document,
+  }));
+  get().setDiagramTitle('later');
+  expect(await compoundImportTravel('undo')).toBe(false);
+  expect(toast.message).toHaveBeenCalledWith(expect.stringContaining('other workspace first'));
   get().undoDiagram();
   get().selectDiagramStep(imported.id);
-  useWorkspaceStore.setState({ diagramDetail: "pose" });
-  expect(await compoundImportTravel("undo")).toBe(true);
+  useWorkspaceStore.setState({ diagramDetail: 'pose' });
+  expect(await compoundImportTravel('undo')).toBe(true);
   expect(get().diagramSelectedStepId).toBeNull();
   expect(get().diagramDetail).toBeNull();
   expect(scheduleOristudioCamvRefresh).toHaveBeenCalledOnce();
 });
 
-it("uses the same localized defaults as adding the first step, including undo/redo", async () => {
+it('uses the same localized defaults as adding the first step, including undo/redo', async () => {
   get().addDiagramStep();
   const expected = get().diagram!;
   useWorkspaceStore.setState(initial, true);
@@ -434,7 +461,7 @@ it("uses the same localized defaults as adding the first step, including undo/re
   expect(get().diagram!.titleBlockContent).toEqual(expected.titleBlockContent);
 });
 
-it("preserves authored fields, including intentionally blank fields, when appending", async () => {
+it('preserves authored fields, including intentionally blank fields, when appending', async () => {
   get().setDiagramTitle('My model');
   get().setDiagramTitleBlockContent({ subtitle: '' });
   const before = get().diagram!;
@@ -449,40 +476,44 @@ it("preserves authored fields, including intentionally blank fields, when append
 it('does not start publication while Edit history is being restored', async () => {
   const target = importTarget();
   useWorkspaceStore.setState({ oristudioCpHistoryBusy: true });
-  await expect(commitDiagramImport([{ steps: [createStep()] }], target, 1, 100))
-    .rejects.toThrow('changed while importing');
+  await expect(commitDiagramImport([{ steps: [createStep()] }], target, 1, 100)).rejects.toThrow(
+    'changed while importing'
+  );
   expect(get().diagram).toBeNull();
   expect(runtime.getOristudioCpClient).not.toHaveBeenCalled();
 });
 
-it.each(['undo', 'redo'] as const)('blocks ordinary Edit %s during batch publication', async (direction) => {
-  const document = createStarterOristudioCpDocument();
-  const entry = {
-    document: { snapshot: document },
-    selection: get().oristudioCpSelection,
-    annotations: [],
-    foldedFigures: [],
-    activeFoldedFigureId: null,
-    label: 'Earlier edit',
-    timestamp: 'now',
-  };
-  useWorkspaceStore.setState({
-    activeEditingContext: 'crease-pattern',
-    oristudioCpDocument: { handle: 1, loadSerial: 1, document } as OristudioCpDocumentState,
-    oristudioCpHistoryPast: [entry],
-    oristudioCpHistoryFuture: [entry],
-    diagramImportBusy: true,
-  });
-  await get()[direction]();
-  expect(runtime.restoreOristudioCpDocumentInPlace).not.toHaveBeenCalled();
-  expect(get().oristudioCpHistoryPast).toEqual([entry]);
-  expect(get().oristudioCpHistoryFuture).toEqual([entry]);
-});
+it.each(['undo', 'redo'] as const)(
+  'blocks ordinary Edit %s during batch publication',
+  async (direction) => {
+    const document = createStarterOristudioCpDocument();
+    const entry = {
+      document: { snapshot: document },
+      selection: get().oristudioCpSelection,
+      annotations: [],
+      foldedFigures: [],
+      activeFoldedFigureId: null,
+      label: 'Earlier edit',
+      timestamp: 'now',
+    };
+    useWorkspaceStore.setState({
+      activeEditingContext: 'crease-pattern',
+      oristudioCpDocument: { handle: 1, loadSerial: 1, document } as OristudioCpDocumentState,
+      oristudioCpHistoryPast: [entry],
+      oristudioCpHistoryFuture: [entry],
+      diagramImportBusy: true,
+    });
+    await get()[direction]();
+    expect(runtime.restoreOristudioCpDocumentInPlace).not.toHaveBeenCalled();
+    expect(get().oristudioCpHistoryPast).toEqual([entry]);
+    expect(get().oristudioCpHistoryFuture).toEqual([entry]);
+  }
+);
 
 // The Diagram's side of the same gate, through the project-document kit's `busy`.
-it("holds every Diagram edit, undo and redo while a batch import writes the diagram", () => {
+it('holds every Diagram edit, undo and redo while a batch import writes the diagram', () => {
   get().installDiagram({ document: createDiagram(), readOnly: false, raw: {} });
-  expect(get().setDiagramTitle("Crane")).toBe(true);
+  expect(get().setDiagramTitle('Crane')).toBe(true);
   const unchanged = () => {
     const { diagram, diagramHistory } = get();
     return () => {
@@ -493,14 +524,14 @@ it("holds every Diagram edit, undo and redo while a batch import writes the diag
 
   useWorkspaceStore.setState({ diagramImportBusy: true });
   let same = unchanged();
-  expect(get().setDiagramTitle("Swan")).toBe(false);
+  expect(get().setDiagramTitle('Swan')).toBe(false);
   expect(get().addDiagramStep()).toBeNull();
   expect(get().undoDiagram()).toBe(false);
   same();
 
   useWorkspaceStore.setState({ diagramImportBusy: false });
   expect(get().undoDiagram()).toBe(true);
-  expect(get().diagram?.title).not.toBe("Crane");
+  expect(get().diagram?.title).not.toBe('Crane');
 
   useWorkspaceStore.setState({ diagramImportBusy: true });
   same = unchanged();
@@ -509,5 +540,5 @@ it("holds every Diagram edit, undo and redo while a batch import writes the diag
 
   useWorkspaceStore.setState({ diagramImportBusy: false });
   expect(get().redoDiagram()).toBe(true);
-  expect(get().diagram?.title).toBe("Crane");
+  expect(get().diagram?.title).toBe('Crane');
 });

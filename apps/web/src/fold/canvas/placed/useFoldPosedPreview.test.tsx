@@ -22,30 +22,45 @@ import { useFoldPosedPreview, type FoldPosedPicture } from './useFoldPosedPrevie
 
 const scenes = new Map<number, FoldPlacedScene>();
 vi.mock('../../session/useFoldSession', () => ({
-  useFoldStateQuery: (state: { id: number } | null) => (state ? (scenes.get(state.id) ?? null) : null),
+  useFoldStateQuery: (state: { id: number } | null) =>
+    state ? (scenes.get(state.id) ?? null) : null,
 }));
 const reposed = vi.fn();
 vi.mock('./foldReposedScene', () => ({
-  foldReposeTurn: (_report: unknown, ask: { dragged: number; answered: { angle: number } }) => ask.dragged - ask.answered.angle,
+  foldReposeTurn: (_report: unknown, ask: { dragged: number; answered: { angle: number } }) =>
+    ask.dragged - ask.answered.angle,
   foldReposedScene: (scene: FoldPlacedScene, _report: unknown, turn: number) => {
     reposed(turn);
     return { ...scene, reposedBy: turn };
   },
 }));
 
-const sceneOf = (id: number): FoldPlacedScene => ({ id, spatial: {} }) as unknown as FoldPlacedScene;
+const sceneOf = (id: number): FoldPlacedScene =>
+  ({ id, spatial: {} }) as unknown as FoldPlacedScene;
 const spatialSummary = { spatial: true } as unknown as FoldStateSummary;
 const flatSummary = {} as unknown as FoldStateSummary;
-const report = { hinges: [{ edge: 1, from: 0, to: 900_000_000 }] } as unknown as FoldSpatialFoldReport;
+const report = {
+  hinges: [{ edge: 1, from: 0, to: 900_000_000 }],
+} as unknown as FoldSpatialFoldReport;
 const parent = { generation: 1, id: 1 };
 const op = (angle?: number): FoldPlainOp => ({
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
   ...(angle === undefined ? {} : { angle, on: [0.75, 0.5] as [number, number] }),
 });
-const landedAt = (id: number, angle: number | undefined, summary = spatialSummary): FoldPendingStep => ({
+const landedAt = (
+  id: number,
+  angle: number | undefined,
+  summary = spatialSummary
+): FoldPendingStep => ({
   status: 'landed',
   request: { op: op(angle) },
   parent,
@@ -59,15 +74,31 @@ let host: HTMLDivElement;
 let root: Root;
 const shown: { current: FoldPosedPicture | null } = { current: null };
 
-function Probe(props: { view: FoldStateView; pending: FoldPendingStep; tools: FoldToolState; preview: Pick<FoldToolPreview, 'step' | 'angle'> }) {
-  const picture = useFoldPosedPreview({ view: props.view, session: { pending: props.pending, cursor: { state: parent } as never }, tools: props.tools, preview: props.preview });
+function Probe(props: {
+  view: FoldStateView;
+  pending: FoldPendingStep;
+  tools: FoldToolState;
+  preview: Pick<FoldToolPreview, 'step' | 'angle'>;
+}) {
+  const picture = useFoldPosedPreview({
+    view: props.view,
+    session: { pending: props.pending, cursor: { state: parent } as never },
+    tools: props.tools,
+    preview: props.preview,
+  });
   useEffect(() => {
     shown.current = picture;
   });
   return null;
 }
 
-const view = { cursorId: 'step-1', placed: false, placedScene: null, flatShown: true, placedShown: false } as unknown as FoldStateView;
+const view = {
+  cursorId: 'step-1',
+  placed: false,
+  placedScene: null,
+  flatShown: true,
+  placedShown: false,
+} as unknown as FoldStateView;
 
 function located(angle: number | null = null): FoldToolState {
   const tools = createFoldTools();
@@ -82,8 +113,15 @@ const previewAt = (angle?: number): Pick<FoldToolPreview, 'step' | 'angle'> => (
   angle: { value: angle ?? 180, along: 'line', reach: null, asking: false },
 });
 
-function show(pending: FoldPendingStep, tools: FoldToolState, preview = previewAt(), shownView = view) {
-  act(() => root.render(<Probe view={shownView} pending={pending} tools={tools} preview={preview} />));
+function show(
+  pending: FoldPendingStep,
+  tools: FoldToolState,
+  preview = previewAt(),
+  shownView = view
+) {
+  act(() =>
+    root.render(<Probe view={shownView} pending={pending} tools={tools} preview={preview} />)
+  );
   if (!shown.current) throw new Error('not rendered');
   return shown.current;
 }
@@ -114,8 +152,17 @@ describe('the posed preview', () => {
     const picture = show(landedAt(2, 90), located(90), previewAt(90));
     expect(picture.posed).toBe(true);
     expect(picture.anchor).toBeNull();
-    expect(picture.view).toMatchObject({ placed: true, placedShown: true, flatShown: false, placedScene: sceneOf(2) });
-    expect(picture.view.shown).toEqual({ cursor: 'step-1', preview: { op: op(90), rebase: null }, report });
+    expect(picture.view).toMatchObject({
+      placed: true,
+      placedShown: true,
+      flatShown: false,
+      placedScene: sceneOf(2),
+    });
+    expect(picture.view.shown).toEqual({
+      cursor: 'step-1',
+      preview: { op: op(90), rebase: null },
+      report,
+    });
     // The tools' own view is another object, unchanged.
     expect(view.placed).toBe(false);
   });
@@ -140,7 +187,11 @@ describe('the posed preview', () => {
     scenes.set(2, sceneOf(2));
     show(landedAt(2, 90), located(90), previewAt(90));
     // Let go at 180°: asked, and the 90° answer is not laid flat on the paper that stays while it is.
-    const asking = show({ status: 'working', request: { op: op() }, parent }, located(180), previewAt(180));
+    const asking = show(
+      { status: 'working', request: { op: op() }, parent },
+      located(180),
+      previewAt(180)
+    );
     expect(asking).toMatchObject({ posed: false, anchor: null });
     expect(asking.view).toBe(view);
     // Its flat answer: today's preview on the state on screen, which is flat, so the pane is.
@@ -149,7 +200,11 @@ describe('the posed preview', () => {
     expect(back.view).toBe(view);
     expect(back.view.placed).toBe(false);
     // An angle short of flat typed in: the last answer for the line, re-posed while it is asked, 3D again.
-    const again = show({ status: 'working', request: { op: op(84) }, parent }, located(84), previewAt(84));
+    const again = show(
+      { status: 'working', request: { op: op(84) }, parent },
+      located(84),
+      previewAt(84)
+    );
     expect(again.posed).toBe(true);
     expect(again.view).toMatchObject({ placed: true, placedScene: { id: 2, reposedBy: -6 } });
     const idle = show({ status: 'idle' }, located());
@@ -178,7 +233,10 @@ describe('the posed preview', () => {
     expect(short).toMatchObject({ posed: true, anchor: sceneOf(2) });
     expect(short.view).toMatchObject({ placed: true, placedScene: { id: 2, reposedBy: 80 } });
     expect((await dragTo(180)).posed).toBe(false);
-    expect((await dragTo(84)).view).toMatchObject({ placed: true, placedScene: { id: 2, reposedBy: -6 } });
+    expect((await dragTo(84)).view).toMatchObject({
+      placed: true,
+      placedScene: { id: 2, reposedBy: -6 },
+    });
     // Let go at 180°, its flat answer in: dragged back short of flat, the last answer for the line turns 3D again.
     await act(async () => {
       setFoldAngleDrag(null);
@@ -192,7 +250,12 @@ describe('the posed preview', () => {
   });
 
   it('on a 3D parent shows the parent’s preview at 180°, 3D because the parent is, and re-poses nothing', async () => {
-    const parentView = { ...view, placed: true, placedShown: true, flatShown: false } as FoldStateView;
+    const parentView = {
+      ...view,
+      placed: true,
+      placedShown: true,
+      flatShown: false,
+    } as FoldStateView;
     scenes.set(2, sceneOf(2));
     show(landedAt(2, 90), located(90), previewAt(90), parentView);
     reposed.mockClear();
@@ -223,7 +286,11 @@ describe('the posed preview', () => {
     expect(released.view.placedScene).toMatchObject({ id: 2, reposedBy: -30 });
     expect(released.anchor).toEqual(sceneOf(2));
     // The engine asked for 60°: still re-posed, never back at 90° meanwhile.
-    const asking = show({ status: 'working', request: { op: op(60) }, parent }, located(60), previewAt(60));
+    const asking = show(
+      { status: 'working', request: { op: op(60) }, parent },
+      located(60),
+      previewAt(60)
+    );
     expect(asking.view.placedScene).toMatchObject({ id: 2, reposedBy: -30 });
     // Its answer lands: the engine's own scene, nothing re-posed.
     const answered = show(landedAt(3, 60), located(60), previewAt(60));

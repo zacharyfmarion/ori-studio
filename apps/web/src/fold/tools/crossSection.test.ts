@@ -41,7 +41,12 @@ const twice: FoldCrossSection = {
     { faces: [2, 3], witness: [0.2, 0.7] },
     { faces: [0, 1], witness: [0.2, 0.2] },
   ],
-  rows: [row([3], [[0, 1]], 0), row([2], [[0, 1]], 0), row([1], [[0, 1]], 1), row([0], [[0, 1]], 1)],
+  rows: [
+    row([3], [[0, 1]], 0),
+    row([2], [[0, 1]], 0),
+    row([1], [[0, 1]], 1),
+    row([0], [[0, 1]], 1),
+  ],
   intervals: [{ start: 0, end: 1, faces: [3, 2, 1, 0], rows: [0, 1, 2, 3] }],
   order: { kind: 'layered', unordered: [] },
   layers: 4,
@@ -159,7 +164,11 @@ describe('foldSectionPicker', () => {
     ]);
     // A pair the stacks leave free that is not this row and the one above it
     // says nothing of this row's place.
-    const apart = foldSectionPicker(t, { ...beside, order: { kind: 'layered', unordered: [[0, 2]] } }, seed([0]));
+    const apart = foldSectionPicker(
+      t,
+      { ...beside, order: { kind: 'layered', unordered: [[0, 2]] } },
+      seed([0])
+    );
     expect(apart.rows.map((r) => r.unordered)).toEqual([false, false]);
   });
 
@@ -222,12 +231,20 @@ describe('foldSectionPicker for a precrease through chosen layers', () => {
   const offered = [true, true, true, false];
 
   it('picks layers, reading rows by their flaps while none is chosen', () => {
-    const picker = foldSectionPicker(t, twice, { ...seed([0]), layers: { offered, chosen: new Set(), creased: new Set() } });
+    const picker = foldSectionPicker(t, twice, {
+      ...seed([0]),
+      layers: { offered, chosen: new Set(), creased: new Set() },
+    });
     expect(picker.picks).toBe('layers');
     expect(picker.rows.map((r) => r.state)).toEqual(['picked', 'picked', 'excluded', 'excluded']);
     expect(picker.rows.map((r) => r.index)).toEqual([0, 1, 2, 3]);
     // A row the line does not cross is not offered, and says why.
-    expect(picker.rows.map((r) => r.unavailableReason !== null)).toEqual([false, false, false, true]);
+    expect(picker.rows.map((r) => r.unavailableReason !== null)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
     expect(picker.rows[3]!.unavailableReason).toMatch(/doesn’t cross this layer/);
   });
 
@@ -248,18 +265,36 @@ describe('foldSectionPicker for a precrease through chosen layers', () => {
 describe('foldFlapChips', () => {
   it('is a chip per flap in their numbered order, pressed while picked, with its rows at the line', () => {
     const chips = foldFlapChips(t, twice, seed([1], [0], [0]));
-    expect(chips.map((chip) => [chip.flap, chip.name, chip.detail, chip.pressed, chip.added, chip.needed])).toEqual([
+    expect(
+      chips.map((chip) => [
+        chip.flap,
+        chip.name,
+        chip.detail,
+        chip.pressed,
+        chip.added,
+        chip.needed,
+      ])
+    ).toEqual([
       [0, 'Flap 1', '2 layers', false, true, true],
       [1, 'Flap 2', '2 layers', true, false, false],
     ]);
-    expect(chips.map((chip) => chip.label)).toEqual(['Flap 1, 2 layers, moves with the fold', 'Flap 2, 2 layers']);
+    expect(chips.map((chip) => chip.label)).toEqual([
+      'Flap 1, 2 layers, moves with the fold',
+      'Flap 2, 2 layers',
+    ]);
   });
 });
 
 describe('foldLayersSummary', () => {
   it('counts display layers on the moving side, and those whose flap moves', () => {
-    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([0, 1])))).toBe('4 of 4 layers moving');
-    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([1])))).toBe('2 of 4 layers moving');
-    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([1], [0])))).toBe('4 of 4 layers moving');
+    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([0, 1])))).toBe(
+      '4 of 4 layers moving'
+    );
+    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([1])))).toBe(
+      '2 of 4 layers moving'
+    );
+    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([1], [0])))).toBe(
+      '4 of 4 layers moving'
+    );
   });
 });

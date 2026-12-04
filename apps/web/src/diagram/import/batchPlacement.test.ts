@@ -14,7 +14,7 @@ describe('batch placement', () => {
       [square, { minX: 0, maxX: 900, minY: 0, maxY: 100 }, square],
       { minX: -100, maxX: 1000, minY: -300, maxY: 300 },
       2,
-      100,
+      100
     );
     expect(placed[0]!.bounds.minX).toBe(1100);
     expect(placed[1]!.bounds.minX).toBe(1600);

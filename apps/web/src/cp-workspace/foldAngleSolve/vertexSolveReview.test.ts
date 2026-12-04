@@ -39,7 +39,8 @@ describe('outcomeForPreview', () => {
 
   it('always reviews a crease insertion, including a single isolated answer', () => {
     expect(outcomeForPreview([4], preview({ candidate_count: 1 }), true)).toMatchObject({
-      kind: 'review', review: { count: 1, lineIds: [4] },
+      kind: 'review',
+      review: { count: 1, lineIds: [4] },
     });
   });
 

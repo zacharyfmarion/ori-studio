@@ -9,7 +9,11 @@ function boxed(box: { left: number; top: number; width: number }): Element {
 describe('overlayScreen', () => {
   it('reads the camera’s zoom and the overlay’s corner off its box on screen', () => {
     // Safari's 73% fit of a 1500 px world, the corner past the stage's top left.
-    expect(overlayScreen(boxed({ left: 148, top: -63, width: 1098 }), 1500)).toEqual({ left: 148, top: -63, scale: 0.732 });
+    expect(overlayScreen(boxed({ left: 148, top: -63, width: 1098 }), 1500)).toEqual({
+      left: 148,
+      top: -63,
+      scale: 0.732,
+    });
   });
 
   it('is null before the overlay is laid out', () => {

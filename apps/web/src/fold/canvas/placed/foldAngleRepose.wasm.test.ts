@@ -3,8 +3,15 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { FoldPaper, FoldPlainOp, SheetPoint } from '../../document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEngineCalls';
-import { createFoldEngineReachCalls, type FoldEngineReachCalls } from '../../engine/foldEngineReachCalls';
-import { isPlacedFoldScene, type FoldEngineOutcome, type FoldPlacedScene } from '../../engine/foldEngineWire';
+import {
+  createFoldEngineReachCalls,
+  type FoldEngineReachCalls,
+} from '../../engine/foldEngineReachCalls';
+import {
+  isPlacedFoldScene,
+  type FoldEngineOutcome,
+  type FoldPlacedScene,
+} from '../../engine/foldEngineWire';
 import { foldAngleReach, foldBlockerOf } from '../../tools/foldAngleReach';
 import { foldReposedScene, foldReposeTurn } from './foldReposedScene';
 
@@ -32,8 +39,26 @@ function landed<T>(outcome: FoldEngineOutcome<T>): { status: 'ok' } & T {
   return outcome;
 }
 
-function along(x: number, [low, high]: [number, number], moving: SheetPoint, extra: Partial<FoldPlainOp> = {}): FoldPlainOp {
-  return { kind: 'valley', line: { via: 'free', through: [[x, low], [x, high]] }, moving, seed: { scope: 'all' }, landing: { kind: 'outer' }, ...extra };
+function along(
+  x: number,
+  [low, high]: [number, number],
+  moving: SheetPoint,
+  extra: Partial<FoldPlainOp> = {}
+): FoldPlainOp {
+  return {
+    kind: 'valley',
+    line: {
+      via: 'free',
+      through: [
+        [x, low],
+        [x, high],
+      ],
+    },
+    moving,
+    seed: { scope: 'all' },
+    landing: { kind: 'outer' },
+    ...extra,
+  };
 }
 
 function placedScene(calls: FoldEngineCalls, state: number): FoldPlacedScene {
@@ -58,12 +83,18 @@ describe.skipIf(!available)('the posed preview over the real bridge', () => {
   it('re-posed by the client from one answer, draws what the engine answers at the dragged angle', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE)).state;
-    const at = (angle: number) => landed(calls.step(sheet, along(0.5, [0, 1], [0.75, 0.5], { angle, on: [0.75, 0.5] })));
+    const at = (angle: number) =>
+      landed(calls.step(sheet, along(0.5, [0, 1], [0.75, 0.5], { angle, on: [0.75, 0.5] })));
     const answer = at(90);
     if (!answer.spatial) throw new Error('no 3D report');
     const scene = placedScene(calls, answer.state);
     for (const dragged of [60, 135, 15]) {
-      const turn = foldReposeTurn(answer.spatial, { along: 'line', kind: 'valley', answered: { angle: 90, kind: 'valley' }, dragged });
+      const turn = foldReposeTurn(answer.spatial, {
+        along: 'line',
+        kind: 'valley',
+        answered: { angle: 90, kind: 'valley' },
+        dragged,
+      });
       expect(turn).toBe(dragged - 90);
       const reposed = foldReposedScene(scene, answer.spatial, turn ?? 0);
       if (!reposed) throw new Error('not re-posed');
@@ -86,34 +117,67 @@ describe.skipIf(!available)('the posed preview over the real bridge', () => {
     const sheet = landed(calls.sheet(SQUARE)).state;
     // The right half raised 90° and, on it, the paper beyond sheet x = 0.75 turned 135°: lifting the left
     // quarter meets that paper face on at 135° (the reach's own test case).
-    const raised = landed(calls.step(sheet, along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] }))).state;
-    const leaning = landed(calls.step(raised, along(0.75, [0.2, 0.8], [0.9, 0.5], { angle: 135, on: [0.6, 0.5] }))).state;
+    const raised = landed(
+      calls.step(sheet, along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] }))
+    ).state;
+    const leaning = landed(
+      calls.step(raised, along(0.75, [0.2, 0.8], [0.9, 0.5], { angle: 135, on: [0.6, 0.5] }))
+    ).state;
     const up = along(0.25, [0, 1], [0.4, 0.5], { on: [0.4, 0.5], angle: 90 });
     const reached = landed(calls.reach(leaning, up));
     const offer = foldAngleReach(reached, up);
-    expect(offer).toMatchObject({ range: { from: 1, to: 135 }, touch: 135, standing: null, below: null });
+    expect(offer).toMatchObject({
+      range: { from: 1, to: 135 },
+      touch: 135,
+      standing: null,
+      below: null,
+    });
     // The carried flap comes down on the quarter that stays, on the table.
     expect(offer.above?.faces).toHaveLength(2);
     expect(foldBlockerOf(offer.above, placedScene(calls, leaning))).toBe('base');
     // The left half folded toward the half standing at 90°: what it meets there stands.
-    const halfUp = landed(calls.step(sheet, along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] }))).state;
+    const halfUp = landed(
+      calls.step(sheet, along(0.5, [0, 1], [0.75, 0.5], { angle: 90, on: [0.75, 0.5] }))
+    ).state;
     const toward = along(0.5, [0, 1], [0.25, 0.5], { on: [0.25, 0.5], angle: 45 });
     const valley = landed(landed(calls.reach(halfUp, toward)).valley);
     expect(foldBlockerOf(valley.at_limit ?? null, placedScene(calls, halfUp))).toBe('standing');
     // On flat paper the whole half turn, nothing in the way.
     const flat = along(0.5, [0, 1], [0.75, 0.5], { on: [0.75, 0.5], angle: 90 });
-    expect(foldAngleReach(landed(calls.reach(sheet, flat)), flat)).toEqual({ range: { from: 1, to: 180 }, touch: null, standing: null, below: null, above: null });
+    expect(foldAngleReach(landed(calls.reach(sheet, flat)), flat)).toEqual({
+      range: { from: 1, to: 180 },
+      touch: null,
+      standing: null,
+      below: null,
+      above: null,
+    });
   });
 
   it('names the base when a standing flap leant over meets the paper on the table, and reads the crease’s angle now', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE)).state;
     const quartered = landed(calls.step(sheet, along(0.25, [0, 1], [0.1, 0.5]))).state;
-    const standing = landed(calls.step(quartered, along(0.75, [0, 1], [0.9, 0.5], { angle: 90, on: [0.9, 0.5] }))).state;
-    const edged = landed(calls.step(standing, along(0.875, [0.2, 0.8], [0.95, 0.5], { angle: 90, on: [0.8, 0.5] }))).state;
-    const flap: FoldPlainOp = { kind: 'valley', line: { via: 'crease', at: [0.75, 0.5] }, moving: [0.8, 0.5], seed: { scope: 'all' }, landing: { kind: 'outer' }, angle: 150, on: [0.8, 0.5] };
+    const standing = landed(
+      calls.step(quartered, along(0.75, [0, 1], [0.9, 0.5], { angle: 90, on: [0.9, 0.5] }))
+    ).state;
+    const edged = landed(
+      calls.step(standing, along(0.875, [0.2, 0.8], [0.95, 0.5], { angle: 90, on: [0.8, 0.5] }))
+    ).state;
+    const flap: FoldPlainOp = {
+      kind: 'valley',
+      line: { via: 'crease', at: [0.75, 0.5] },
+      moving: [0.8, 0.5],
+      seed: { scope: 'all' },
+      landing: { kind: 'outer' },
+      angle: 150,
+      on: [0.8, 0.5],
+    };
     const offer = foldAngleReach(landed(calls.reach(edged, flap)), flap);
-    expect(offer).toMatchObject({ range: { from: 0, to: 134.9999999 }, touch: 134.9999999, standing: 90 });
+    expect(offer).toMatchObject({
+      range: { from: 0, to: 134.9999999 },
+      touch: 134.9999999,
+      standing: 90,
+    });
     expect(foldBlockerOf(offer.above, placedScene(calls, edged))).toBe('base');
   });
 });

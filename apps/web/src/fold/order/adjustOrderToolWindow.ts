@@ -53,7 +53,10 @@ function unavailableNote(t: TFunction, unavailable: FoldAdjustOrderUnavailable):
     case 'not_flat':
       return t('panels:diagram.layerOrder.needsFlat', 'Layer order works on flat folds');
     case 'unreadable':
-      return t('tools:fold.adjustOrder.unreadable', 'The Layer order dialog can’t read this step’s layers.');
+      return t(
+        'tools:fold.adjustOrder.unreadable',
+        'The Layer order dialog can’t read this step’s layers.'
+      );
   }
 }
 
@@ -69,9 +72,16 @@ export function adjustOrderToolWindow(
   const notes = [
     ...(adjust.unavailable ? [unavailableNote(t, adjust.unavailable)] : []),
     ...(adjust.failed && !adjust.unavailable
-      ? [t('tools:fold.adjustOrder.failed', 'That order could not be added as a step. Open the dialog and try again.')]
+      ? [
+          t(
+            'tools:fold.adjustOrder.failed',
+            'That order could not be added as a step. Open the dialog and try again.'
+          ),
+        ]
       : []),
-    ...(host.coarse || adjust.unavailable ? [] : [t('tools:fold.adjustOrder.enter', 'Enter opens the Layer order dialog.')]),
+    ...(host.coarse || adjust.unavailable
+      ? []
+      : [t('tools:fold.adjustOrder.enter', 'Enter opens the Layer order dialog.')]),
   ];
   return {
     phase: 'preview',

@@ -27,7 +27,9 @@ describe('the tool’s overlays on a 3D state', () => {
   it('dims every face off the planes a pick may be made on toward the ground, and nothing before a pick', () => {
     const faceAttr = [0, 1, 0, 2].flatMap((plane) => [plane, 0, 0, 0]);
     expect(FOLDED_3D_FACE_ATTR_STRIDE).toBe(4);
-    const scene = { spatial: { render: { face_count: 4, face_attr: faceAttr } } } as unknown as FoldPlacedScene;
+    const scene = {
+      spatial: { render: { face_count: 4, face_attr: faceAttr } },
+    } as unknown as FoldPlacedScene;
     const fills = foldPlacedDimFills(scene, [0], '#204060')!;
     expect(fills).toHaveLength(1);
     expect(fills[0]!.faces).toEqual([1, 3]);
@@ -51,18 +53,34 @@ function stream(seed: number): () => number {
 
 describe('the moving set’s tint on the mesh: the fold line’s side, at rest', () => {
   // A kernel frame with a scale, a turn and an offset, and a centroid, as a payload's are.
-  const kernel: FoldKernelFrame = { scale: 2.5, linear: rotationAbout([0.6, 0, 0.8], 0.7), offset: [0.3, -1.2, 0.4] };
+  const kernel: FoldKernelFrame = {
+    scale: 2.5,
+    linear: rotationAbout([0.6, 0, 0.8], 0.7),
+    offset: [0.3, -1.2, 0.4],
+  };
   const centroid = [0.9, -0.4, 0.25] as const;
   // A standing plane: through (0.5, 0, 0), its frame's u up the sheet and v up out of the table.
   const frame: FoldPlaneFrame = { origin: [0.5, 0, 0], u: [0, 1, 0], v: [0, 0, 1], up: [1, 0, 0] };
   /** A model point where the mesh holds it at rest: the sim basis, about the centroid, as `foldPlacedMesh` builds it. */
   const inMesh = (model: Vec3): Vec3 => {
-    const k = applyMat3(kernel.linear, [model[0] * kernel.scale, model[1] * kernel.scale, model[2] * kernel.scale]);
-    return toSimBasis([k[0] + kernel.offset[0] - centroid[0], k[1] + kernel.offset[1] - centroid[1], k[2] + kernel.offset[2] - centroid[2]]);
+    const k = applyMat3(kernel.linear, [
+      model[0] * kernel.scale,
+      model[1] * kernel.scale,
+      model[2] * kernel.scale,
+    ]);
+    return toSimBasis([
+      k[0] + kernel.offset[0] - centroid[0],
+      k[1] + kernel.offset[1] - centroid[1],
+      k[2] + kernel.offset[2] - centroid[2],
+    ]);
   };
   /** The flat painter's side of a model point: the line's, read in the plane's frame. */
   const flatSide = (line: FoldModelLine, model: Vec3) => {
-    const rel: Vec3 = [model[0] - frame.origin[0], model[1] - frame.origin[1], model[2] - frame.origin[2]];
+    const rel: Vec3 = [
+      model[0] - frame.origin[0],
+      model[1] - frame.origin[1],
+      model[2] - frame.origin[2],
+    ];
     return line.n[0] * dot(rel, frame.u) + line.n[1] * dot(rel, frame.v) - line.d;
   };
 
@@ -89,13 +107,20 @@ describe('the moving set’s tint on the mesh: the fold line’s side, at rest',
 describe('the tool’s tint as fills on the mesh', () => {
   // Faces 0–3 by the render model, ids 10–13 by the engine; faces 0 and 1 on plane 0, 2 on plane 1, 3 on plane 2.
   const scene = {
-    spatial: { face_ids: [10, 11, 12, 13], render: { face_count: 4, face_attr: [0, 0, 1, 2].flatMap((plane) => [plane, 0, 0, 0]) } },
+    spatial: {
+      face_ids: [10, 11, 12, 13],
+      render: { face_count: 4, face_attr: [0, 0, 1, 2].flatMap((plane) => [plane, 0, 0, 0]) },
+    },
   } as unknown as FoldPlacedScene;
   const accent = [0.2, 0.5, 0.9, 0.8] as const;
   const clip = [1, 0, 0, -0.5] as const;
 
   it('cuts what moves on its plane at the line, lights paper carried off it whole, and the flap under the pointer over it', () => {
-    const fills = foldPlacedToolFills(scene, { moving: { faces: [10, 11, 12], hovered: [11, 12], plane: 0, clip }, targets: null }, accent);
+    const fills = foldPlacedToolFills(
+      scene,
+      { moving: { faces: [10, 11, 12], hovered: [11, 12], plane: 0, clip }, targets: null },
+      accent
+    );
     expect(fills).toEqual([
       { faces: [0, 1], color: [0.2, 0.5, 0.9], mix: 0.8 * TINT.moving, clip },
       { faces: [2], color: [0.2, 0.5, 0.9], mix: 0.8 * TINT.moving },
@@ -103,12 +128,20 @@ describe('the tool’s tint as fills on the mesh', () => {
       { faces: [2], color: [0.2, 0.5, 0.9], mix: 0.8 * TINT.emphasis },
     ]);
     // With no side to cut the plane's faces at, none of them is lit whole: only the paper carried off it.
-    const uncut = foldPlacedToolFills(scene, { moving: { faces: [10, 11, 12], hovered: [], plane: 0, clip: null }, targets: null }, accent);
+    const uncut = foldPlacedToolFills(
+      scene,
+      { moving: { faces: [10, 11, 12], hovered: [], plane: 0, clip: null }, targets: null },
+      accent
+    );
     expect(uncut).toEqual([{ faces: [2], color: [0.2, 0.5, 0.9], mix: 0.8 * TINT.moving }]);
   });
 
   it('lights a tuck’s targets whole under what moves, faintly and the taken brighter, and names no face the state has not', () => {
-    const fills = foldPlacedToolFills(scene, { moving: null, targets: { listed: [12, 13, 99], taken: [13] } }, accent);
+    const fills = foldPlacedToolFills(
+      scene,
+      { moving: null, targets: { listed: [12, 13, 99], taken: [13] } },
+      accent
+    );
     expect(fills).toEqual([
       { faces: [2, 3], color: [0.2, 0.5, 0.9], mix: 0.8 * TINT.faint },
       { faces: [3], color: [0.2, 0.5, 0.9], mix: 0.8 * TINT.picked },
@@ -119,14 +152,30 @@ describe('the tool’s tint as fills on the mesh', () => {
 
 describe('the located line on the paper as drawn', () => {
   // Two cells of one plane along x, each a stack of two faces (top first); every face's sheet is its plane frame.
-  const square = (x0: number): Point[] => [{ x: x0, y: 0 }, { x: x0 + 1, y: 0 }, { x: x0 + 1, y: 1 }, { x: x0, y: 1 }];
+  const square = (x0: number): Point[] => [
+    { x: x0, y: 0 },
+    { x: x0 + 1, y: 0 },
+    { x: x0 + 1, y: 1 },
+    { x: x0, y: 1 },
+  ];
   const index = {
-    scene: { face_transforms: [[1, 0, 0, 0, 1, 0], [1, 0, 0, 0, 1, 0], [1, 0, 0, 0, 1, 0], [1, 0, 0, 0, 1, 0]] },
+    scene: {
+      face_transforms: [
+        [1, 0, 0, 0, 1, 0],
+        [1, 0, 0, 0, 1, 0],
+        [1, 0, 0, 0, 1, 0],
+        [1, 0, 0, 0, 1, 0],
+      ],
+    },
     subfaces: [
       { polygon: square(0), stack: [0, 1] },
       { polygon: square(1), stack: [2, 3] },
     ],
-    placed: { plane: 0, frame: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], up: [0, 0, 1] }, toPane: (point: Point) => point },
+    placed: {
+      plane: 0,
+      frame: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], up: [0, 0, 1] },
+      toPane: (point: Point) => point,
+    },
   } as unknown as FoldPickIndex;
   /** The spread drawn: each face's paper lifted by its own amount; `seen` the faces the eye sees. */
   const mapOf = (seen: ReadonlySet<number>): FoldPlacedMap =>

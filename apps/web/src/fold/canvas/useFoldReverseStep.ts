@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { trackFoldChoiceOffered } from '../../analytics';
-import type { FoldChoices, FoldCompletionChoice, FoldReverseKind } from '../document/foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldCompletionChoice,
+  FoldReverseKind,
+} from '../document/foldSequenceDocument';
 import type { FoldReverseAsked } from '../engine/foldEngineReverseWire';
 import type { FoldAxiomCandidate, FoldEngineRefused, FoldFlap } from '../engine/foldEngineWire';
 import type { FoldSessionSurface } from '../session/useFoldSession';
@@ -53,7 +57,11 @@ export interface FoldReverseStepAnswer {
  * Both kinds answer at once, and a stored completion is never asked about,
  * so neither a kind chosen nor an order stepped through asks again.
  */
-function useReverseAsk(session: FoldSessionSurface, stateKey: string | null, ask: FoldCompoundAsk | null) {
+function useReverseAsk(
+  session: FoldSessionSurface,
+  stateKey: string | null,
+  ask: FoldCompoundAsk | null
+) {
   return useFoldCompoundAsk(session, stateKey, ask, 'reverse', 'fold:reverse');
 }
 
@@ -80,7 +88,10 @@ export function useFoldReverseStep(
   const state = session.cursor.state;
   const stateKey = state ? `${state.generation}:${state.id}` : null;
   const { lineMode, picks, swapped, seed, compound, override } = tools;
-  const fixed = override && (override.op.kind === 'inside-reverse' || override.op.kind === 'outside-reverse') ? override.op : null;
+  const fixed =
+    override && (override.op.kind === 'inside-reverse' || override.op.kind === 'outside-reverse')
+      ? override.op
+      : null;
 
   // The tip: the line, side and anchor, as either kind would fold them.
   const located = useMemo<FoldStepBuild>(() => {
@@ -99,12 +110,16 @@ export function useFoldReverseStep(
   const first = useReverseAsk(session, stateKey, tip);
   const described = first?.asked ?? null;
   const tipAnswer = useMemo<FoldReverseTip | null>(
-    () => (described ? { analysis: described.analysis, landings: described.landings ?? null } : null),
+    () =>
+      described ? { analysis: described.analysis, landings: described.landings ?? null } : null,
     [described]
   );
   // Only the ways that land as the kind asked for — either, on Automatic.
   const requested = compound.reverseKind;
-  const ways = useMemo(() => (tipAnswer ? reverseLandingWays(tipAnswer, requested) : []), [tipAnswer, requested]);
+  const ways = useMemo(
+    () => (tipAnswer ? reverseLandingWays(tipAnswer, requested) : []),
+    [tipAnswer, requested]
+  );
   const locked = useMemo(() => lockedFlaps(tipAnswer), [tipAnswer]);
   const way = chosenAt(ways, compound.opening);
   // With a flap's opening chosen, the kinds and orders are that opening's.
@@ -123,7 +138,10 @@ export function useFoldReverseStep(
   const order = chosenAt(orders, compound.order);
 
   // Each choice offered is counted once, by the tip it was offered for.
-  const offered = useRef<{ opening: string | null; order: string | null }>({ opening: null, order: null });
+  const offered = useRef<{ opening: string | null; order: string | null }>({
+    opening: null,
+    order: null,
+  });
   const tipKey = first?.key ?? null;
   useEffect(() => {
     if (tipKey === null) return;
@@ -147,7 +165,16 @@ export function useFoldReverseStep(
     // there, and its preview says the same refusal.
     if (!asked && !refusedTip) return { status: 'unlocated' };
     const built = buildReverseStep(
-      { lineMode, picks, candidate, swapped, seed, kind, openings: way?.stored ?? [], completion: order },
+      {
+        lineMode,
+        picks,
+        candidate,
+        swapped,
+        seed,
+        kind,
+        openings: way?.stored ?? [],
+        completion: order,
+      },
       index
     );
     if (!fixed || built.status !== 'built') return built;
@@ -164,7 +191,21 @@ export function useFoldReverseStep(
       ...(Object.keys(choices).length > 0 ? { choices } : {}),
       via: fixed.line.via,
     };
-  }, [located, index, asked, refusedTip, fixed, lineMode, picks, candidate, swapped, seed, kind, way, order]);
+  }, [
+    located,
+    index,
+    asked,
+    refusedTip,
+    fixed,
+    lineMode,
+    picks,
+    candidate,
+    swapped,
+    seed,
+    kind,
+    way,
+    order,
+  ]);
 
   if (!enabled) return { build: { status: 'unlocated' }, reverse: null, refused: null };
   return {

@@ -45,17 +45,27 @@ const FILES: Record<string, Uint8Array> = {
 function manifest(patch: (files: Record<string, unknown>[]) => void = () => {}) {
   const files = Object.entries(FILES).map(([file, bytes]) => {
     const [, script, style, tier] = /^NotoSans(\w\w)-(\w+)\.(\w+)\.\w+\.ttf$/.exec(file)!;
-    return { file, script: script!.toLowerCase(), weight: style === 'Bold' ? 700 : 400, tier, bytes: bytes.length, sha256: sha(bytes) };
+    return {
+      file,
+      script: script!.toLowerCase(),
+      weight: style === 'Bold' ? 700 : 400,
+      tier,
+      bytes: bytes.length,
+      sha256: sha(bytes),
+    };
   });
   patch(files);
   return { version: 1, source: {}, files };
 }
 
-function source(overrides: Partial<DiagramFontSource> = {}): DiagramFontSource & { fetched: string[] } {
+function source(
+  overrides: Partial<DiagramFontSource> = {}
+): DiagramFontSource & { fetched: string[] } {
   const fetched: string[] = [];
   return {
     fetched,
-    latin: async (weight) => bytesOf(weight === 700 ? 'NotoSans-Bold.ttf' : 'NotoSans-Regular.ttf').slice().buffer,
+    latin: async (weight) =>
+      bytesOf(weight === 700 ? 'NotoSans-Bold.ttf' : 'NotoSans-Regular.ttf').slice().buffer,
     manifest: async () => manifest(),
     file: async (name) => {
       fetched.push(name);
@@ -70,7 +80,14 @@ function source(overrides: Partial<DiagramFontSource> = {}): DiagramFontSource &
 describe('loadDiagramFonts', () => {
   it('loads Noto Sans at both weights, and nothing else for a Latin diagram', async () => {
     const files = source();
-    const fonts = await loadDiagramFonts([{ text: 'Crane', weight: 700 }, { text: 'Fold.', weight: 400 }], 'sc', files);
+    const fonts = await loadDiagramFonts(
+      [
+        { text: 'Crane', weight: 700 },
+        { text: 'Fold.', weight: 400 },
+      ],
+      'sc',
+      files
+    );
     expect(fonts.font('latin', 400)?.tier).toBe('bundled');
     expect(fonts.font('latin', 700)?.metrics.has('C'.codePointAt(0)!)).toBe(true);
     expect(fonts.font('sc', 400)).toBeNull();
@@ -89,7 +106,10 @@ describe('loadDiagramFonts', () => {
     expect(common.font('sc', 400)?.tier).toBe('common');
     const full = await loadDiagramFonts([{ text: 'Crane 千纸鹤', weight: 400 }], 'sc', files);
     expect(full.font('sc', 400)?.tier).toBe('full');
-    expect(files.fetched).toEqual(['NotoSansSC-Regular.common.0123456789ab.ttf', 'NotoSansSC-Regular.full.0123456789ab.ttf']);
+    expect(files.fetched).toEqual([
+      'NotoSansSC-Regular.common.0123456789ab.ttf',
+      'NotoSansSC-Regular.full.0123456789ab.ttf',
+    ]);
   });
 
   it('fetches the full file only for a character it has, as the manifest says', async () => {
@@ -106,7 +126,11 @@ describe('loadDiagramFonts', () => {
 
   it('loads a CJK face for a Latin text with a symbol Noto Sans lacks', async () => {
     const files = source();
-    const fonts = await loadDiagramFonts([{ text: 'Fold along ① and turn over', weight: 400 }], 'sc', files);
+    const fonts = await loadDiagramFonts(
+      [{ text: 'Fold along ① and turn over', weight: 400 }],
+      'sc',
+      files
+    );
     expect(fonts.font('sc', 400)).not.toBeNull();
     // And none for one it has, joiners included.
     const plain = source();
@@ -159,7 +183,9 @@ describe('loadDiagramFonts', () => {
       return FILES[name]!.slice().buffer;
     });
     const files = source({ file });
-    expect((await loadDiagramFonts([{ text: '아래', weight: 400 }], 'sc', files)).unavailable).toHaveLength(1);
+    expect(
+      (await loadDiagramFonts([{ text: '아래', weight: 400 }], 'sc', files)).unavailable
+    ).toHaveLength(1);
     fail = false;
     const fonts = await loadDiagramFonts([{ text: '아래', weight: 400 }], 'sc', files);
     expect(fonts.font('kr', 400)?.tier).toBe('common');
@@ -175,7 +201,10 @@ describe('readManifest', () => {
     expect(() => readManifest(manifest((files) => (files[0]!.file = '../secret.ttf')))).toThrow();
     expect(() => readManifest(manifest((files) => (files[0]!.sha256 = 'nope')))).toThrow();
     // Coverage: runs read back as written; anything else refuses the manifest.
-    expect(readManifest({ ...manifest(), coverage: { sc: encodeCoverage([3, 4, 5, 9, 0x4e00]) } }).coverage).toEqual({
+    expect(
+      readManifest({ ...manifest(), coverage: { sc: encodeCoverage([3, 4, 5, 9, 0x4e00]) } })
+        .coverage
+    ).toEqual({
       sc: [
         [3, 5],
         [9, 9],

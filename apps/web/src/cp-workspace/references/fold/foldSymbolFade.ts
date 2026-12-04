@@ -50,7 +50,10 @@ export function symbolAnchor(primitive: StepDiagramPrimitive): Point | null {
       return point(primitive.from);
     case 'divisions':
       // The middle of the line it measures.
-      return { x: (primitive.from[0] + primitive.to[0]) / 2, y: (primitive.from[1] + primitive.to[1]) / 2 };
+      return {
+        x: (primitive.from[0] + primitive.to[0]) / 2,
+        y: (primitive.from[1] + primitive.to[1]) / 2,
+      };
     case 'region': {
       const n = primitive.corners.length;
       if (n === 0) return null;

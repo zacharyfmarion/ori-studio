@@ -58,7 +58,9 @@ describe('settled view captures', () => {
   });
   it('invalidates a running capture when a newer view is offered', async () => {
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const committed: number[] = [];
     const task = settledTask<number>(async (value, current) => {
       if (value === 1) await gate;
@@ -157,7 +159,9 @@ describe('settled view captures', () => {
     const signals: AbortSignal[] = [];
     const task = settledTask<number>(async (_value, _current, signal) => {
       signals.push(signal);
-      await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
+      await new Promise<void>((resolve) =>
+        signal.addEventListener('abort', () => resolve(), { once: true })
+      );
     });
     task.offer(1);
     await vi.advanceTimersByTimeAsync(450);

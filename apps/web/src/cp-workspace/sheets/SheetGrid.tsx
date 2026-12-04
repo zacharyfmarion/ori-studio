@@ -1,4 +1,12 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import {
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useThemeStore } from '../../store/themeStore';
 import { useFoldAngleDisplay } from '../foldAngle/useFoldAngleDisplay';
@@ -128,7 +136,9 @@ function usePartialFoldInks(
   const [inks, setInks] = useState<SheetThumbnailInks | null>(null);
   useLayoutEffect(() => {
     const element = grid.current;
-    setInks(wanted && element ? readSheetThumbnailInks(element, { auxInk: 'unassigned', display }) : null);
+    setInks(
+      wanted && element ? readSheetThumbnailInks(element, { auxInk: 'unassigned', display }) : null
+    );
   }, [grid, wanted, display, theme]);
   return wanted ? inks : null;
 }
@@ -172,7 +182,9 @@ function SheetCard({ sheet, index, showAux, inks, selected, onSelect }: SheetCar
                   y1={stroke.y1}
                   x2={stroke.x2}
                   y2={stroke.y2}
-                  style={inks && isPartialFoldStroke(stroke) ? partialFoldStyle(stroke, inks) : undefined}
+                  style={
+                    inks && isPartialFoldStroke(stroke) ? partialFoldStyle(stroke, inks) : undefined
+                  }
                 />
               )
             )}

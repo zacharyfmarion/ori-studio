@@ -78,14 +78,14 @@ export const ReferencesTargetControls = memo(function ReferencesTargetControls({
             </IconButton>
             <span className="references-target__readout">
               {compact
-              ? t('panels:references.meta.solutionShort', '{{n}} / {{total}}', {
-                  n: activeCandidate + 1,
-                  total: candidateCount,
-                })
-              : t('panels:references.meta.solution', 'Solution {{n}} of {{total}}', {
-                  n: activeCandidate + 1,
-                  total: candidateCount,
-                })}
+                ? t('panels:references.meta.solutionShort', '{{n}} / {{total}}', {
+                    n: activeCandidate + 1,
+                    total: candidateCount,
+                  })
+                : t('panels:references.meta.solution', 'Solution {{n}} of {{total}}', {
+                    n: activeCandidate + 1,
+                    total: candidateCount,
+                  })}
             </span>
             <IconButton
               size="sm"
@@ -110,15 +110,15 @@ export const ReferencesTargetControls = memo(function ReferencesTargetControls({
         {/* The accent, not a quiet outline: this is the one way out of a pick,
           and it went unnoticed beside the badges it matched. */}
         <Button
-        size="sm"
-        variant="primary"
-        onClick={onClear}
-        aria-label={compact ? backLabel : undefined}
-        title={compact ? backLabel : undefined}
-      >
-        <X size={12} aria-hidden="true" />
-        {!compact && backLabel}
-      </Button>
+          size="sm"
+          variant="primary"
+          onClick={onClear}
+          aria-label={compact ? backLabel : undefined}
+          title={compact ? backLabel : undefined}
+        >
+          <X size={12} aria-hidden="true" />
+          {!compact && backLabel}
+        </Button>
       </span>
     </div>
   );

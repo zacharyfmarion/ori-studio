@@ -12,10 +12,7 @@
  *
  * Pure.
  */
-import {
-  turnRotationOfDegrees,
-  type TurnRotation,
-} from '../../../lib/steps/turn';
+import { turnRotationOfDegrees, type TurnRotation } from '../../../lib/steps/turn';
 import type { FoldRotateOp } from '../../document/foldSequenceDocument';
 
 export const FOLD_ROTATION_DEFAULT: TurnRotation = { amount: 'eighth', direction: 'cw' };

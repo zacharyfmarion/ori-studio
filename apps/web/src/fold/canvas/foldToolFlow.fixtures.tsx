@@ -15,7 +15,12 @@ import { expect } from 'vitest';
 import { useStore } from 'zustand';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
-import { isLockedStep, type FoldOp, type FoldSequenceDocument, type FoldStep } from '../document/foldSequenceDocument';
+import {
+  isLockedStep,
+  type FoldOp,
+  type FoldSequenceDocument,
+  type FoldStep,
+} from '../document/foldSequenceDocument';
 import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
 import { flatScene } from '../engine/foldFlatScenes.fixtures';
@@ -81,7 +86,8 @@ export async function foldFlowBridge() {
       ...createFoldEngineReachCalls(engine),
       // A 3D state's planes: their landmarks, sections and axiom roots, as the worker composes them.
       ...createFoldEnginePlaneCalls(engine),
-      swivelReach: (state: number, ask: FoldSwivelReachAsk) => swivelReach((op) => compound.compoundAnalysis(state, op), ask),
+      swivelReach: (state: number, ask: FoldSwivelReachAsk) =>
+        swivelReach((op) => compound.compoundAnalysis(state, op), ask),
     } as FoldEngineCalls;
   };
   return inProcessFoldRuntime(calls, wasm.fold_engine_version());
@@ -178,7 +184,14 @@ export function FoldFlowPlacedCanvas({
   const state = useStore(tools.store);
   const placed = useFoldPlacedTools({ session: surface, view, toolState: state });
   const preview = useFoldToolPreview(surface, placed.toolView, state);
-  const { verbs } = useFoldCanvasVerbs(surface, tools, placed.toolView, preview, null, placed.picking);
+  const { verbs } = useFoldCanvasVerbs(
+    surface,
+    tools,
+    placed.toolView,
+    preview,
+    null,
+    placed.picking
+  );
   useEffect(() => {
     seenRef.current = { preview, verbs, placed };
   });
@@ -186,7 +199,10 @@ export function FoldFlowPlacedCanvas({
 }
 
 /** Let the session and the hooks answer until `ready` holds. */
-export async function untilFlow<T>(ready: () => T | null | undefined | false, what: string): Promise<T> {
+export async function untilFlow<T>(
+  ready: () => T | null | undefined | false,
+  what: string
+): Promise<T> {
   for (let round = 0; round < 400; round += 1) {
     const value = ready();
     if (value) return value;
@@ -233,7 +249,9 @@ export async function commitPreviewed(
   if (!verbs) throw new Error('no canvas');
   let taken = false;
   await act(async () => {
-    taken = seen.current?.preview.orderResolution?.required ? verbs.acceptOrder?.() ?? false : verbs.commit();
+    taken = seen.current?.preview.orderResolution?.required
+      ? (verbs.acceptOrder?.() ?? false)
+      : verbs.commit();
     await settle();
   });
   expect(taken).toBe(true);

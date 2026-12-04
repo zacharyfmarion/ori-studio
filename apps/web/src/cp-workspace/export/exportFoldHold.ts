@@ -27,8 +27,11 @@ export async function exportFoldHold(
   entries: readonly HeldSpotEntry[]
 ): Promise<FoldHold> {
   // No spot picked on any sheet, the usual case: nothing to look for.
-  if (lineIds.length === 0 || !entries.some((entry) => entry.kind === 'spot')) return MIDDLE_OF_THE_PAPER;
+  if (lineIds.length === 0 || !entries.some((entry) => entry.kind === 'spot'))
+    return MIDDLE_OF_THE_PAPER;
   const index = peekCpSheetIndex(document) ?? (await ensureCpSheetIndex(document));
   const creases = index ? foldedSheetCreases(document, index, lineIds) : null;
-  return holdAt(index && creases ? heldPointOfSheet(document, index, creases.sheet.id, entries) : null);
+  return holdAt(
+    index && creases ? heldPointOfSheet(document, index, creases.sheet.id, entries) : null
+  );
 }

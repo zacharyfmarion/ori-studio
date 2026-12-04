@@ -347,7 +347,9 @@ describe('SimulatorViewport view cube', () => {
     const said = () => onOrbitGesture.mock.calls.map(([active]) => active);
     const send = (target: Element, type: string, pointerId: number, x = 200) =>
       act(() => {
-        target.dispatchEvent(new PointerEvent(type, { pointerId, clientX: x, clientY: 200, bubbles: true }));
+        target.dispatchEvent(
+          new PointerEvent(type, { pointerId, clientX: x, clientY: 200, bubbles: true })
+        );
       });
 
     // The canvas: a release lets go; a capture lost after it says nothing more.

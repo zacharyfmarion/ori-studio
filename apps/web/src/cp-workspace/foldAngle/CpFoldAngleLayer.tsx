@@ -40,10 +40,7 @@ import {
   isFoldingCrease,
 } from '../../lib/foldAngle';
 import type { ToolPreviewSegment } from '../tools/types';
-import {
-  planFoldAngleBadges,
-  type FoldAngleBadgeInput,
-} from './foldAngleBadges';
+import { planFoldAngleBadges, type FoldAngleBadgeInput } from './foldAngleBadges';
 import { FoldAngleBadgeLayer } from './FoldAngleBadgeLayer';
 
 /**
@@ -70,8 +67,7 @@ function drawnAt(
 ): ModelPoint {
   if (!move) return point;
   const movesEnd =
-    move.ids.has(lineId) ||
-    move.endpoints?.has((lineId - 1) * 2 + (slot === 'a' ? 0 : 1)) === true;
+    move.ids.has(lineId) || move.endpoints?.has((lineId - 1) * 2 + (slot === 'a' ? 0 : 1)) === true;
   if (!movesEnd) return point;
   return applyAffine(move.matrix, point.x, point.y);
 }

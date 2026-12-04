@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { step, valleyAt } from '../../fold/document/foldSequence.fixtures';
-import type { FoldOp, FoldPrecreaseOp, FoldRepeatOp, FoldStepNode } from '../../fold/document/foldSequenceDocument';
+import type {
+  FoldOp,
+  FoldPrecreaseOp,
+  FoldRepeatOp,
+  FoldStepNode,
+} from '../../fold/document/foldSequenceDocument';
 import type { FoldPullTarget } from './foldPull';
 import { isRepeatRun, mergedPullTargets, precreaseRepeatRuns } from './foldPrecreaseMerge';
 
@@ -9,14 +14,24 @@ import { isRepeatRun, mergedPullTargets, precreaseRepeatRuns } from './foldPrecr
 const precreaseAt = (x: number, extent?: FoldPrecreaseOp['extent']): FoldPrecreaseOp => ({
   kind: 'precrease',
   direction: 'valley',
-  line: { via: 'free', through: [[x, 0], [x, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [x, 0],
+      [x, 1],
+    ],
+  },
   moving: [x / 2, 0.5],
   seed: { scope: 'all' },
   ...(extent ? { extent } : {}),
 });
 
 /** A Repeat of `first`..`last` across the sheet's vertical middle, its steps `entries`. */
-const repeatOf = (first: string, last: string, entries: FoldOp[] = [precreaseAt(0.8)]): FoldRepeatOp => ({
+const repeatOf = (
+  first: string,
+  last: string,
+  entries: FoldOp[] = [precreaseAt(0.8)]
+): FoldRepeatOp => ({
   kind: 'repeat',
   source: { first, last, revision: 'fh1:range' },
   parentState: 'fs1:parent',
@@ -36,15 +51,32 @@ describe('what can merge along a path', () => {
   });
 
   it('takes a run of precreases and the Repeat of the whole run, a pinch and a segment among them', () => {
-    const pinch = precreaseAt(0.3, { kind: 'pinch', at: { kind: 'point', at: [0.3, 0.5] }, length: 0.06 });
-    const steps = path(precreaseAt(0.1), pinch, repeatOf('s1', 's2', [precreaseAt(0.9), precreaseAt(0.7)]));
+    const pinch = precreaseAt(0.3, {
+      kind: 'pinch',
+      at: { kind: 'point', at: [0.3, 0.5] },
+      length: 0.06,
+    });
+    const steps = path(
+      precreaseAt(0.1),
+      pinch,
+      repeatOf('s1', 's2', [precreaseAt(0.9), precreaseAt(0.7)])
+    );
     expect(precreaseRepeatRuns(steps)).toEqual([{ steps: ['s1', 's2', 's3'], kind: 'repeat' }]);
   });
 
   it.each([
-    ['its range holds a fold that moves paper', path(valleyAt(0.5), precreaseAt(0.2), repeatOf('s1', 's2'))],
-    ['its range is not the steps just before it', path(precreaseAt(0.2), precreaseAt(0.3), repeatOf('s1', 's1'))],
-    ['it repeats a fold, not a precrease', path(precreaseAt(0.2), repeatOf('s1', 's1', [valleyAt(0.5)]))],
+    [
+      'its range holds a fold that moves paper',
+      path(valleyAt(0.5), precreaseAt(0.2), repeatOf('s1', 's2')),
+    ],
+    [
+      'its range is not the steps just before it',
+      path(precreaseAt(0.2), precreaseAt(0.3), repeatOf('s1', 's1')),
+    ],
+    [
+      'it repeats a fold, not a precrease',
+      path(precreaseAt(0.2), repeatOf('s1', 's1', [valleyAt(0.5)])),
+    ],
     ['its range is not on the path', path(precreaseAt(0.2), repeatOf('gone', 'gone'))],
   ])('takes no Repeat when %s', (_label, steps) => {
     expect(precreaseRepeatRuns(steps)).toEqual([]);
@@ -67,7 +99,13 @@ describe('a merge as Send steps to Diagram sends it', () => {
   const before = (id: string): FoldPullTarget => ({ kind: 'step', step: id, moment: 'before' });
 
   it('makes each merge’s steps, sent one after another, one target naming the run', () => {
-    const targets: FoldPullTarget[] = [before('s1'), before('s2'), { kind: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } }, before('s3'), { kind: 'step', step: 's3', moment: 'after' }];
+    const targets: FoldPullTarget[] = [
+      before('s1'),
+      before('s2'),
+      { kind: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } },
+      before('s3'),
+      { kind: 'step', step: 's3', moment: 'after' },
+    ];
     expect(mergedPullTargets(targets, [{ steps: ['s1', 's2'], kind: 'mirror' }])).toEqual([
       { kind: 'step', step: 's1', through: 's2', moment: 'before' },
       targets[2],
@@ -79,6 +117,8 @@ describe('a merge as Send steps to Diagram sends it', () => {
   it('sends a merge only some of whose steps are sent as its steps', () => {
     const targets = [before('s1')];
     expect(mergedPullTargets(targets, [{ steps: ['s1', 's2'], kind: 'mirror' }])).toEqual(targets);
-    expect(mergedPullTargets([before('s2')], [{ steps: ['s1', 's2'], kind: 'mirror' }])).toEqual([before('s2')]);
+    expect(mergedPullTargets([before('s2')], [{ steps: ['s1', 's2'], kind: 'mirror' }])).toEqual([
+      before('s2'),
+    ]);
   });
 });

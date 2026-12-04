@@ -1,5 +1,10 @@
 import { memo, useId, type ReactNode } from 'react';
-import { annotationAreas, annotationMarks, type AnnotationDrawing, type AnnotationLine } from '../../diagram/annotate/annotationPrimitives';
+import {
+  annotationAreas,
+  annotationMarks,
+  type AnnotationDrawing,
+  type AnnotationLine,
+} from '../../diagram/annotate/annotationPrimitives';
 import type { DiagramStyle } from '../../diagram/document/diagramDocument';
 import { diagramSurfaceStyle } from '../../diagram/pictures/diagramPaperStyle';
 import { PT_TO_CSS_PX, type PaperStyle } from '../../lib/paper/paperStyle';

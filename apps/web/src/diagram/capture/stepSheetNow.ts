@@ -11,7 +11,9 @@ import type { DiagramCpSource, DiagramReferencesSource } from '../document/diagr
 import { sourceSheet } from './linkStatus';
 
 /** The step's sheet where it is now, or null: gone, or the sheet index not built yet. */
-export function stepSheetNow(source: DiagramCpSource | DiagramReferencesSource): CpSheetRegion | null {
+export function stepSheetNow(
+  source: DiagramCpSource | DiagramReferencesSource
+): CpSheetRegion | null {
   const document = useWorkspaceStore.getState().oristudioCpDocument?.document ?? null;
   return sourceSheet(source, document, peekCpSheetIndex(document));
 }

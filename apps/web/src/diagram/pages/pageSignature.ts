@@ -156,7 +156,9 @@ export function pageSignature(input: PageSignatureInput, pageIndex: number): str
       return [step.id, step.turnsBefore.length, arrowMayPrintBefore(step, index) ? 1 : 0];
     }),
     last && lastIndex !== undefined ? steps[lastIndex]!.turnsAfter.length : 0,
-    ...(titleBlock ? [['title-block', setup.titleBlock.heightShare, ...(grown === null ? [] : [grown])]] : []),
+    ...(titleBlock
+      ? [['title-block', setup.titleBlock.heightShare, ...(grown === null ? [] : [grown])]]
+      : []),
   ];
   return `${SIGNATURE_VERSION}:${digest(JSON.stringify(structure))}`;
 }
@@ -179,5 +181,9 @@ export function holdsArrangement(
   signature: string | undefined,
   stepIds: readonly string[]
 ): stored is DiagramPageArrangement {
-  return stored !== undefined && stored.signature === signature && stepIds.every((id) => Object.hasOwn(stored.steps, id));
+  return (
+    stored !== undefined &&
+    stored.signature === signature &&
+    stepIds.every((id) => Object.hasOwn(stored.steps, id))
+  );
 }

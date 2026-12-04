@@ -52,22 +52,44 @@ function skinsMapAt(r: Raised, skins: FoldPlacedMesh, angles: FoldOrbitAngles): 
 }
 
 /** Sheet points over the square, off its creases at x = ½ and y = ½. */
-const GRID: SheetPoint[] = [0.05, 0.15, 0.25, 0.35, 0.42, 0.58, 0.65, 0.75, 0.85, 0.95].flatMap((x) =>
-  [0.05, 0.2, 0.35, 0.42, 0.58, 0.65, 0.8, 0.95].map((y): SheetPoint => [x, y])
+const GRID: SheetPoint[] = [0.05, 0.15, 0.25, 0.35, 0.42, 0.58, 0.65, 0.75, 0.85, 0.95].flatMap(
+  (x) => [0.05, 0.2, 0.35, 0.42, 0.58, 0.65, 0.8, 0.95].map((y): SheetPoint => [x, y])
 );
 
-const VIEWS = (r: Raised): FoldOrbitAngles[] => [r.defaultView, FOLD_TOP_VIEW, lookingFrom([1, 0, 0.3]), lookingFrom([-0.4, -1, 0.5])];
+const VIEWS = (r: Raised): FoldOrbitAngles[] => [
+  r.defaultView,
+  FOLD_TOP_VIEW,
+  lookingFrom([1, 0, 0.3]),
+  lookingFrom([-0.4, -1, 0.5]),
+];
 
 /** The bottom half folded up over the top first: two layers on the table and on the standing half once it is raised. */
 const FOLD_UP: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0, 0.5], [1, 0.5]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.5],
+      [1, 0.5],
+    ],
+  },
   moving: [0.5, 0.25],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
 };
 /** The raise through both layers, its line by two sheet points of the top layer (the bottom's fold onto the same model points). */
-const RAISE_BOTH: FoldPlainOp = { ...RAISE, line: { via: 'free', through: [[0.5, 0.5], [0.5, 1]] }, moving: [0.75, 0.75], on: [0.75, 0.75] };
+const RAISE_BOTH: FoldPlainOp = {
+  ...RAISE,
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0.5],
+      [0.5, 1],
+    ],
+  },
+  moving: [0.75, 0.75],
+  on: [0.75, 0.75],
+};
 
 describe.skipIf(!available)('the placed map on the skins fallback', () => {
   it('is built on the skins mesh, and draws every sheet point where the material map does', async () => {
@@ -150,16 +172,27 @@ describe.skipIf(!available)('the placed map on the skins fallback', () => {
     const rule = { snap: 'point', edges: false, free: false } as const;
     const click = (map: FoldPlacedMap, sheet: SheetPoint) => {
       const pointer = map.sheet(sheet)!;
-      return foldPlacedHitTest(picking(r, map), 'folded', pointer, [], RADII.point, (index: FoldPickIndex) => ({
-        pane: 'folded',
-        at: pointer,
-        pick: resolveFoldPick(index, 'folded', pointer, RADII, rule),
-      }));
+      return foldPlacedHitTest(
+        picking(r, map),
+        'folded',
+        pointer,
+        [],
+        RADII.point,
+        (index: FoldPickIndex) => ({
+          pane: 'folded',
+          at: pointer,
+          pick: resolveFoldPick(index, 'folded', pointer, RADII, rule),
+        })
+      );
     };
     for (const angles of [r.defaultView, lookingFrom([1, 0, 0.3])]) {
       const material = r.mapAt(angles);
       const map = skinsMapAt(r, skins, angles);
-      for (const corner of [[0.985, 0.985], [0.015, 0.015], [0.985, 0.015]] as SheetPoint[]) {
+      for (const corner of [
+        [0.985, 0.985],
+        [0.015, 0.015],
+        [0.985, 0.015],
+      ] as SheetPoint[]) {
         const a = click(material, corner)?.pick ?? null;
         const b = click(map, corner)?.pick ?? null;
         // A corner nearer paper covers takes nothing on either.
@@ -170,7 +203,13 @@ describe.skipIf(!available)('the placed map on the skins fallback', () => {
         const { placed: bPlaced, ...bRest } = b!;
         expect(bRest).toEqual(aRest);
         expect(bPlaced).toMatchObject({ plane: aPlaced!.plane, seen: aPlaced!.seen });
-        expect(near({ x: bPlaced!.on[0], y: bPlaced!.on[1] }, { x: aPlaced!.on[0], y: aPlaced!.on[1] }, 1e-9)).toBe(true);
+        expect(
+          near(
+            { x: bPlaced!.on[0], y: bPlaced!.on[1] },
+            { x: aPlaced!.on[0], y: aPlaced!.on[1] },
+            1e-9
+          )
+        ).toBe(true);
       }
       // The planes a click finds before the first pick are the same.
       expect(planeOfPoint(map, STANDING_POINT)).toBe(planeOfPoint(material, STANDING_POINT));

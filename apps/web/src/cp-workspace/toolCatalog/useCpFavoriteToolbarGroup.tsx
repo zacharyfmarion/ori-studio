@@ -34,7 +34,11 @@ import type {
   OristudioCpActionId,
 } from '../../lib/oristudioCpActions';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
-import { CP_TOOLBAR_FAVORITE_LIMIT, cpFavoriteToolActions, useCpToolFavorites } from './cpToolFavorites';
+import {
+  CP_TOOLBAR_FAVORITE_LIMIT,
+  cpFavoriteToolActions,
+  useCpToolFavorites,
+} from './cpToolFavorites';
 import { CpToolGlyph } from './cpToolGlyph';
 
 export function useCpFavoriteToolbarGroup({
@@ -71,11 +75,13 @@ export function useCpFavoriteToolbarGroup({
         kind: 'action' as const,
         id: `favorite-${action.id}`,
         label: cpActionLabel(t, action),
-        icon: <CpToolGlyph
-          action={action}
-          glyphOperationId={activeActionId === action.id ? activeOperationId : null}
-          size={14}
-        />,
+        icon: (
+          <CpToolGlyph
+            action={action}
+            glyphOperationId={activeActionId === action.id ? activeOperationId : null}
+            size={14}
+          />
+        ),
         // Renders pressed inline, which is the only place a phone says which
         // tool is armed now that the rail is gone. The Tools pill says it too,
         // but that is off to the side and shows one glyph rather than a set.

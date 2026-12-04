@@ -126,11 +126,9 @@ describe('browser document saves', () => {
       failNextWrite: false,
       getFile: async () => new File([''], name),
       queryPermission: undefined as
-        | undefined
-        | ((descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>),
+        undefined | ((descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>),
       requestPermission: undefined as
-        | undefined
-        | ((descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>),
+        undefined | ((descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>),
       createWritable: vi.fn(async () => {
         if (handle.failNextWrite) throw new DOMException('denied', 'NotAllowedError');
         let buffer = '';
@@ -147,7 +145,9 @@ describe('browser document saves', () => {
     return handle;
   }
 
-  function saveOptions(overrides: Partial<Parameters<ReturnType<typeof createFileService>['saveTextFile']>[0]> = {}) {
+  function saveOptions(
+    overrides: Partial<Parameters<ReturnType<typeof createFileService>['saveTextFile']>[0]> = {}
+  ) {
     return {
       title: 'Save Ori Studio Project',
       contents: 'first',
@@ -398,9 +398,7 @@ describe('what a browser open picker accepts', () => {
       void service.openTextFile({ title: 'Open', extensions: ['osf', 'cp', 'fold'] });
     });
 
-    expect(accept.split(',')).toEqual(
-      expect.arrayContaining(['.osf', '.cp', '.fold'])
-    );
+    expect(accept.split(',')).toEqual(expect.arrayContaining(['.osf', '.cp', '.fold']));
   });
 
   it('also offers a type that matches any file, so iOS cannot grey ours out', () => {
@@ -432,9 +430,15 @@ describe('what a desktop binary picker calls its filter', () => {
   it('names it as the caller says, and a picture’s by default', async () => {
     const service = createFileService('desktop');
     await service.openBinaryFile({ title: 'Open image', extensions: ['png'] });
-    await service.openBinaryFile({ title: 'Import', extensions: ['cp', 'fold'], filterName: 'Ori Studio' });
+    await service.openBinaryFile({
+      title: 'Import',
+      extensions: ['cp', 'fold'],
+      filterName: 'Ori Studio',
+    });
     await service.openBinaryFiles({ title: 'Open images', extensions: ['png'] });
-    expect(dialog.open.mock.calls.map(([options]) => (options as { filters: unknown }).filters)).toEqual([
+    expect(
+      dialog.open.mock.calls.map(([options]) => (options as { filters: unknown }).filters)
+    ).toEqual([
       [{ name: 'Image', extensions: ['png', 'PNG'] }],
       [{ name: 'Ori Studio', extensions: ['cp', 'CP', 'fold', 'FOLD'] }],
       [{ name: 'Image', extensions: ['png', 'PNG'] }],
@@ -448,11 +452,9 @@ describe('what a desktop binary picker calls its filter', () => {
     await service.openBinaryFile({ title: 'Open Oriedita Settings Export', extensions: [] });
     await service.openBinaryFiles({ title: 'Open files', extensions: [] });
     await service.openTextFile({ title: 'Open', extensions: [] });
-    expect(dialog.open.mock.calls.map(([options]) => (options as { filters: unknown }).filters)).toEqual([
-      [],
-      [],
-      [],
-    ]);
+    expect(
+      dialog.open.mock.calls.map(([options]) => (options as { filters: unknown }).filters)
+    ).toEqual([[], [], []]);
   });
 
   // GTK 3 matches `*.jpg` case-sensitively, so a camera's `IMG_0412.JPG` hid.
@@ -460,7 +462,9 @@ describe('what a desktop binary picker calls its filter', () => {
     const service = createFileService('desktop');
     await service.openTextFile({ title: 'Open', extensions: ['osf', 'opx'] });
     await service.openBinaryFile({ title: 'Open image', extensions: ['jpg', 'JPEG'] });
-    expect(dialog.open.mock.calls.map(([options]) => (options as { filters: unknown }).filters)).toEqual([
+    expect(
+      dialog.open.mock.calls.map(([options]) => (options as { filters: unknown }).filters)
+    ).toEqual([
       [{ name: 'Ori Studio', extensions: ['osf', 'OSF', 'opx', 'OPX'] }],
       [{ name: 'Image', extensions: ['jpg', 'JPG', 'JPEG'] }],
     ]);

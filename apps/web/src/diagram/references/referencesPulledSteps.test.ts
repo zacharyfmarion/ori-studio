@@ -4,14 +4,25 @@ import type { ReferencesDiagramCard } from '../../cp-workspace/references/refere
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { cpDocument, TWO_SQUARES, twoSquaresIndex, type FixtureLine } from '../capture/capture.fixtures';
+import {
+  cpDocument,
+  TWO_SQUARES,
+  twoSquaresIndex,
+  type FixtureLine,
+} from '../capture/capture.fixtures';
 import { linkStatus } from '../capture/linkStatus';
 import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
 import { SENT_MODEL } from '../document/diagramSteps.fixtures';
 import { stepsOf, type KnownDiagramAnnotation } from '../document/diagramDocument';
 import { MAX_STEP_ANNOTATIONS } from '../annotate/annotationModel';
 import { STEP_DIAGRAM_MAX_PRIMITIVES } from '../document/stepDiagramModelFile';
-import { chooseReferencesWay, pullFromReferences, referencesCardPicture, type PulledCard, type ReferencesPull } from './referencesPulledSteps';
+import {
+  chooseReferencesWay,
+  pullFromReferences,
+  referencesCardPicture,
+  type PulledCard,
+  type ReferencesPull,
+} from './referencesPulledSteps';
 
 vi.mock('../../cp-workspace/sheets/cpSheetIndex', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../cp-workspace/sheets/cpSheetIndex')>()),
@@ -67,7 +78,12 @@ function pull(patch: Partial<ReferencesPull> = {}) {
     cards: [card(1)],
     outline: LEFT_OUTLINE,
     mode: 'sequence',
-    settings: { precreaseGrid: true, gridWhereNeeded: false, allowDanglingFolds: true, mergeSymmetricSteps: true },
+    settings: {
+      precreaseGrid: true,
+      gridWhereNeeded: false,
+      allowDanglingFolds: true,
+      mergeSymmetricSteps: true,
+    },
     plan: 'plan-left',
     anchor: { kind: 'end' },
     ...patch,
@@ -76,14 +92,20 @@ function pull(patch: Partial<ReferencesPull> = {}) {
 
 const useDocument = (document = cpDocument()) =>
   useWorkspaceStore.setState({
-    oristudioCpDocument: { handle: 1, document, geometry: null } as unknown as OristudioCpDocumentState,
+    oristudioCpDocument: {
+      handle: 1,
+      document,
+      geometry: null,
+    } as unknown as OristudioCpDocumentState,
   });
 
 /** One square's diagonal flipped: 7 is the left one, 8 the right. */
 const flipped = (index: number) =>
   cpDocument(
     TWO_SQUARES.map((line, i): FixtureLine =>
-      i === index ? ([...line.slice(0, 4), line[4] === 'Red1' ? 'Blue2' : 'Red1'] as FixtureLine) : line
+      i === index
+        ? ([...line.slice(0, 4), line[4] === 'Red1' ? 'Blue2' : 'Red1'] as FixtureLine)
+        : line
     )
   );
 
@@ -102,7 +124,12 @@ describe('pulling cards from References', () => {
     expect(step).toMatchObject({
       text: 'Fold 1.',
       // The card's paper as its picture, its marks lifted (17d), every one shown.
-      picture: { kind: 'step-diagram', model: { sheet: SENT_MODEL.sheet, primitives: [SENT_MODEL.primitives[0]] }, mirrored: false, key: `${baked.key}-marks` },
+      picture: {
+        kind: 'step-diagram',
+        model: { sheet: SENT_MODEL.sheet, primitives: [SENT_MODEL.primitives[0]] },
+        mirrored: false,
+        key: `${baked.key}-marks`,
+      },
       annotatedPictureKey: `${baked.key}-marks`,
       source: {
         kind: 'references-step',
@@ -118,7 +145,9 @@ describe('pulling cards from References', () => {
         region: { segmentIdHint: left!.id, bounds: left!.bounds },
       },
     });
-    expect(step!.annotations.map((mark) => ('kind' in mark ? [mark.kind, mark.imported] : null))).toEqual([
+    expect(
+      step!.annotations.map((mark) => ('kind' in mark ? [mark.kind, mark.imported] : null))
+    ).toEqual([
       ['valley-line', 'untouched'],
       ['fold-unfold-arrow', 'untouched'],
       ['label', 'untouched'],
@@ -126,7 +155,12 @@ describe('pulling cards from References', () => {
     expect(state().diagramHistory.past.at(-1)?.label).toBe('Add step from References');
     expect(toasts.success).toHaveBeenCalledWith('Added as step 1');
     expect(toasts.message).not.toHaveBeenCalled();
-    expect(analytics.trackDiagramStepsPulledFromReferences).toHaveBeenCalledWith('sequence', 'end', 1, SHOWN_LIFTED);
+    expect(analytics.trackDiagramStepsPulledFromReferences).toHaveBeenCalledWith(
+      'sequence',
+      'end',
+      1,
+      SHOWN_LIFTED
+    );
     expect(analytics.trackDiagramStepAdded).toHaveBeenCalledWith('references', 'references');
   });
 
@@ -134,12 +168,20 @@ describe('pulling cards from References', () => {
     await pull({ marks: { letters: false, highlights: true } });
     const [step] = steps();
     expect(step!.source).toMatchObject({ marks: { letters: false, highlights: true } });
-    expect(step!.annotations.map((mark) => ('kind' in mark ? mark.kind : null))).toEqual(['valley-line', 'fold-unfold-arrow']);
-    expect(analytics.trackDiagramStepsPulledFromReferences).toHaveBeenCalledWith('sequence', 'end', 1, {
-      letters: 'hidden',
-      reference_lines: 'shown',
-      marks: 'lifted',
-    });
+    expect(step!.annotations.map((mark) => ('kind' in mark ? mark.kind : null))).toEqual([
+      'valley-line',
+      'fold-unfold-arrow',
+    ]);
+    expect(analytics.trackDiagramStepsPulledFromReferences).toHaveBeenCalledWith(
+      'sequence',
+      'end',
+      1,
+      {
+        letters: 'hidden',
+        reference_lines: 'shown',
+        marks: 'lifted',
+      }
+    );
   });
 
   it('pulls a card whose marks are more than a step holds whole, and says so', async () => {
@@ -163,8 +205,15 @@ describe('pulling cards from References', () => {
     if (outcome.status !== 'pulled') throw new Error('pulled');
     expect(outcome.baked).toEqual(outcome.stepIds);
     expect(steps()[0]).toMatchObject({ picture, annotations: [] });
-    expect(toasts.message).toHaveBeenCalledWith('Step 1’s marks stay part of its picture: there are more than a step holds.');
-    expect(analytics.trackDiagramStepsPulledFromReferences).toHaveBeenCalledWith('sequence', 'end', 1, { ...SHOWN_LIFTED, marks: 'baked' });
+    expect(toasts.message).toHaveBeenCalledWith(
+      'Step 1’s marks stay part of its picture: there are more than a step holds.'
+    );
+    expect(analytics.trackDiagramStepsPulledFromReferences).toHaveBeenCalledWith(
+      'sequence',
+      'end',
+      1,
+      { ...SHOWN_LIFTED, marks: 'baked' }
+    );
   });
 
   it('replaces a card’s marks, edited too, keeping the author’s, and offers the edited ones back', async () => {
@@ -172,7 +221,9 @@ describe('pulling cards from References', () => {
     await pull({ anchor: { kind: 'fill', stepId: empty } });
     // The pulled fold nudged, and a mark of the author's drawn.
     state().editDiagramAnnotations(empty, 'Move annotation', (marks) => [
-      ...marks.map((mark) => (mark.kind === 'valley-line' ? { ...mark, from: [0, 0.55] as [number, number] } : mark)),
+      ...marks.map((mark) =>
+        mark.kind === 'valley-line' ? { ...mark, from: [0, 0.55] as [number, number] } : mark
+      ),
       { id: 'annotation-mine', kind: 'circle', from: [0.3, 0.3], to: [0.3, 0.3] },
     ]);
     expect(analytics.trackDiagramImportedMarkEdited).toHaveBeenCalledWith('valley_line', 'changed');
@@ -180,7 +231,9 @@ describe('pulling cards from References', () => {
     toasts.success.mockClear();
     await pull({ cards: [card(3)], anchor: { kind: 'replace', stepId: empty } });
     const [step] = steps();
-    expect(step!.annotations.map((mark) => ('kind' in mark ? [mark.kind, mark.imported] : null))).toEqual([
+    expect(
+      step!.annotations.map((mark) => ('kind' in mark ? [mark.kind, mark.imported] : null))
+    ).toEqual([
       ['valley-line', 'untouched'],
       ['fold-unfold-arrow', 'untouched'],
       ['label', 'untouched'],
@@ -194,9 +247,14 @@ describe('pulling cards from References', () => {
       action: { label: 'Undo', onClick: expect.any(Function) },
     });
     expect(toasts.message).not.toHaveBeenCalled();
-    const [, { action }] = toasts.success.mock.calls.at(-1)! as [string, { action: { onClick: () => void } }];
+    const [, { action }] = toasts.success.mock.calls.at(-1)! as [
+      string,
+      { action: { onClick: () => void } },
+    ];
     action.onClick();
-    expect(steps()[0]!.annotations.find((mark) => 'kind' in mark && mark.kind === 'valley-line')).toMatchObject({ imported: 'edited' });
+    expect(
+      steps()[0]!.annotations.find((mark) => 'kind' in mark && mark.kind === 'valley-line')
+    ).toMatchObject({ imported: 'edited' });
     // Only while the pull is still the newest edit.
     expect(state().diagramHistory.past).toHaveLength(before);
     action.onClick();
@@ -222,17 +280,27 @@ describe('pulling cards from References', () => {
         })),
       ],
     });
-    const otherModel = () => ({ ...SENT_MODEL, primitives: [...SENT_MODEL.primitives, { kind: 'point' as const, at: [1, 1] as const, style: 'normal' as const }] });
+    const otherModel = () => ({
+      ...SENT_MODEL,
+      primitives: [
+        ...SENT_MODEL.primitives,
+        { kind: 'point' as const, at: [1, 1] as const, style: 'normal' as const },
+      ],
+    });
 
     it('swaps the card’s marks, and offers back the edited ones it took', async () => {
       await pull({ cards: [card(1, false, 'way-1')] });
       const [step] = steps();
       state().editDiagramAnnotations(step!.id, 'Move annotation', (marks) =>
-        marks.map((mark) => (mark.kind === 'valley-line' ? { ...mark, from: [0, 0.55] as [number, number] } : mark))
+        marks.map((mark) =>
+          mark.kind === 'valley-line' ? { ...mark, from: [0, 0.55] as [number, number] } : mark
+        )
       );
       vi.clearAllMocks();
       expect(chooseReferencesWay(step!.id, way(otherModel()))).toBe(true);
-      expect(steps()[0]!.annotations.every((mark) => 'kind' in mark && mark.imported === 'untouched')).toBe(true);
+      expect(
+        steps()[0]!.annotations.every((mark) => 'kind' in mark && mark.imported === 'untouched')
+      ).toBe(true);
       expect(toasts.message).toHaveBeenCalledTimes(1);
       expect(toasts.message).toHaveBeenCalledWith('Replaced a mark you had edited', {
         action: { label: 'Undo', onClick: expect.any(Function) },
@@ -246,7 +314,9 @@ describe('pulling cards from References', () => {
       const crowded = way(crowdedModel());
       expect(chooseReferencesWay(step!.id, crowded)).toBe(true);
       expect(steps()[0]!.picture).toEqual(crowded.picture);
-      expect(toasts.message).toHaveBeenCalledWith('Step 1’s marks stay part of its picture: there are more than a step holds.');
+      expect(toasts.message).toHaveBeenCalledWith(
+        'Step 1’s marks stay part of its picture: there are more than a step holds.'
+      );
     });
 
     it('says so when the way’s marks would not fit beside the author’s', async () => {
@@ -265,7 +335,9 @@ describe('pulling cards from References', () => {
       const other = way(otherModel());
       expect(chooseReferencesWay(step!.id, other)).toBe(true);
       expect(steps()[0]!.picture).toEqual(other.picture);
-      expect(toasts.message).toHaveBeenCalledWith('Step 1’s marks stay part of its picture: there are more than a step holds.');
+      expect(toasts.message).toHaveBeenCalledWith(
+        'Step 1’s marks stay part of its picture: there are more than a step holds.'
+      );
     });
   });
 
@@ -274,9 +346,18 @@ describe('pulling cards from References', () => {
     const [first] = steps();
     // The step before is enlarged. A card pulled after it starts whole, as after a whole step: its fold
     // uncut, and its arrow and letter, which a frame there would have left out (17d), pulled with it.
-    const zoom = { from: 'area-x', shape: 'circle' as const, frame: { centre: [0.5, 0.5] as [number, number], radius: 0.2 } };
+    const zoom = {
+      from: 'area-x',
+      shape: 'circle' as const,
+      frame: { centre: [0.5, 0.5] as [number, number], radius: 0.2 },
+    };
     useWorkspaceStore.setState({
-      diagram: { ...state().diagram!, steps: state().diagram!.steps.map((entry) => (entry.id === first!.id ? { ...entry, zoom } : entry)) },
+      diagram: {
+        ...state().diagram!,
+        steps: state().diagram!.steps.map((entry) =>
+          entry.id === first!.id ? { ...entry, zoom } : entry
+        ),
+      },
     });
     await pull({ cards: [card(2)] });
     const [, second] = steps();
@@ -288,7 +369,11 @@ describe('pulling cards from References', () => {
         return { kind, from, to };
       });
     expect(placed(second)).toEqual(placed(first));
-    expect(placed(second).map((mark) => mark.kind)).toEqual(['valley-line', 'fold-unfold-arrow', 'label']);
+    expect(placed(second).map((mark) => mark.kind)).toEqual([
+      'valley-line',
+      'fold-unfold-arrow',
+      'label',
+    ]);
   });
 
   it('keeps no plan or way for a Find answer', async () => {
@@ -306,18 +391,30 @@ describe('pulling cards from References', () => {
     expect(linkStatus(source, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
     expect(linkStatus(source, flipped(8), sheets, NO_HELD_SPOTS)).toBe('current');
     expect(linkStatus(source, flipped(7), sheets, NO_HELD_SPOTS)).toBe('stale');
-    expect(linkStatus(source, cpDocument(), twoSquaresIndex({ left: false }), NO_HELD_SPOTS)).toBe('missing');
+    expect(linkStatus(source, cpDocument(), twoSquaresIndex({ left: false }), NO_HELD_SPOTS)).toBe(
+      'missing'
+    );
   });
 
   it('still adds a card whose sheet matches no region, which says its pattern cannot be found', async () => {
-    await pull({ outline: [[0, 0], [300, 0], [300, 300], [0, 300]] });
+    await pull({
+      outline: [
+        [0, 0],
+        [300, 0],
+        [300, 300],
+        [0, 300],
+      ],
+    });
     const source = steps()[0]!.source!;
     if (source.kind !== 'references-step') throw new Error('pulled');
     expect(source).toMatchObject({ fingerprint: null, region: { segmentIdHint: null } });
     expect(source.thumbnail.strokes).toHaveLength(4);
     expect(linkStatus(source, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('missing');
     // Nor does it say it changed if a region comes to match it: it kept no creases to compare.
-    const matched = { ...source, region: { ...source.region, boundary: [LEFT_OUTLINE.map(([x, y]) => ({ x, y }))] } };
+    const matched = {
+      ...source,
+      region: { ...source.region, boundary: [LEFT_OUTLINE.map(([x, y]) => ({ x, y }))] },
+    };
     expect(linkStatus(matched, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('unknown');
   });
 
@@ -325,7 +422,9 @@ describe('pulling cards from References', () => {
     vi.mocked(ensureCpSheetIndex).mockResolvedValueOnce(null);
     expect(await pull()).toEqual({ status: 'unknown' });
     expect(steps()).toEqual([]);
-    expect(toasts.error).toHaveBeenCalledWith('The crease pattern isn’t ready yet. Try again in a moment.');
+    expect(toasts.error).toHaveBeenCalledWith(
+      'The crease pattern isn’t ready yet. Try again in a moment.'
+    );
   });
 
   it('adds a range as consecutive steps, its turn-over a turn between them, one undo step, after the step it was opened for', async () => {
@@ -333,7 +432,10 @@ describe('pulling cards from References', () => {
     state().addDiagramStep();
     const before = state().diagramHistory.past.length;
     state().openDiagramReferencesBrowser({ kind: 'after', stepId: first });
-    const outcome = await pull({ cards: [card(1), card(null, true), card(2, true)], anchor: { kind: 'after', stepId: first } });
+    const outcome = await pull({
+      cards: [card(1), card(null, true), card(2, true)],
+      anchor: { kind: 'after', stepId: first },
+    });
     if (outcome.status !== 'pulled') throw new Error('pulled');
     // The turn-over card is a turn between the two (D22): no step, no number.
     const entries = state().diagram!.steps;
@@ -363,13 +465,20 @@ describe('pulling cards from References', () => {
     if (outcome.status !== 'pulled') throw new Error('pulled');
     expect(outcome.stepIds).toEqual([]);
     const entries = state().diagram!.steps;
-    expect(entries.map((entry) => entry.id)).toEqual([expect.any(String), outcome.turnIds[0], empty]);
+    expect(entries.map((entry) => entry.id)).toEqual([
+      expect.any(String),
+      outcome.turnIds[0],
+      empty,
+    ]);
     expect(toasts.success).toHaveBeenCalledWith('Added a turn-over');
   });
 
   it('never fills or replaces with a turn-over: the one before the card goes before the step it fills', async () => {
     const empty = state().addDiagramStep()!;
-    const outcome = await pull({ cards: [card(null), card(1)], anchor: { kind: 'fill', stepId: empty } });
+    const outcome = await pull({
+      cards: [card(null), card(1)],
+      anchor: { kind: 'fill', stepId: empty },
+    });
     if (outcome.status !== 'pulled') throw new Error('pulled');
     expect(outcome.into).toBe('fill');
     expect(state().diagram!.steps.map((entry) => entry.id)).toEqual([outcome.turnIds[0], empty]);
@@ -379,14 +488,22 @@ describe('pulling cards from References', () => {
   it('fills the empty step it was opened for, counting only the new steps as added', async () => {
     state().addDiagramStep();
     const empty = state().addDiagramStep()!;
-    const outcome = await pull({ cards: [card(1), card(2)], anchor: { kind: 'fill', stepId: empty } });
+    const outcome = await pull({
+      cards: [card(1), card(2)],
+      anchor: { kind: 'fill', stepId: empty },
+    });
     if (outcome.status !== 'pulled') throw new Error('pulled');
     expect(outcome.stepIds[0]).toBe(empty);
     expect(steps()[1]).toMatchObject({ id: empty, source: { card: 1 } });
     expect(steps()).toHaveLength(3);
     expect(toasts.success).toHaveBeenCalledWith('Added as steps 2–3');
     expect(analytics.trackDiagramStepAdded).toHaveBeenCalledTimes(1);
-    expect(analytics.trackDiagramStepsPulledFromReferences).toHaveBeenCalledWith('sequence', 'fill', 2, SHOWN_LIFTED);
+    expect(analytics.trackDiagramStepsPulledFromReferences).toHaveBeenCalledWith(
+      'sequence',
+      'fill',
+      2,
+      SHOWN_LIFTED
+    );
   });
 
   it('counts and names where the cards went: after a step that could no longer be filled, or at the end once it is gone', async () => {
@@ -395,11 +512,18 @@ describe('pulling cards from References', () => {
     // Filled now: a second fill of it puts the card after it.
     const outcome = await pull({ cards: [card(2)], anchor: { kind: 'fill', stepId: pictured } });
     expect(outcome).toMatchObject({ status: 'pulled', into: 'after' });
-    expect(analytics.trackDiagramStepsPulledFromReferences).toHaveBeenLastCalledWith('sequence', 'after', 1, SHOWN_LIFTED);
+    expect(analytics.trackDiagramStepsPulledFromReferences).toHaveBeenLastCalledWith(
+      'sequence',
+      'after',
+      1,
+      SHOWN_LIFTED
+    );
     expect(state().diagramHistory.past.at(-1)?.label).toBe('Add step from References');
     expect(toasts.success).toHaveBeenLastCalledWith('Added as step 2');
     // An anchor step that is gone: at the end.
-    expect(await pull({ anchor: { kind: 'after', stepId: 'step-gone' } })).toMatchObject({ into: 'end' });
+    expect(await pull({ anchor: { kind: 'after', stepId: 'step-gone' } })).toMatchObject({
+      into: 'end',
+    });
   });
 
   it('says the step it filled or replaced, when that is all it did', async () => {
@@ -425,9 +549,16 @@ describe('pulling cards from References', () => {
   });
 
   it('gives a card past what the file reads back no picture, so the browser cannot add it', () => {
-    const line = { kind: 'line' as const, from: [0, 0] as const, to: [1, 1] as const, style: 'crease' as const };
+    const line = {
+      kind: 'line' as const,
+      from: [0, 0] as const,
+      to: [1, 1] as const,
+      style: 'crease' as const,
+    };
     const primitives = Array.from({ length: STEP_DIAGRAM_MAX_PRIMITIVES + 1 }, () => line);
-    expect(referencesCardPicture({ ...card(1).card, model: { ...SENT_MODEL, primitives } })).toBeNull();
+    expect(
+      referencesCardPicture({ ...card(1).card, model: { ...SENT_MODEL, primitives } })
+    ).toBeNull();
   });
 
   it('drops a pull that outlived its diagram', async () => {

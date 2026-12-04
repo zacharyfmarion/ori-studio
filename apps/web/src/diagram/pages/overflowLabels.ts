@@ -19,7 +19,11 @@ export function pageUnfitSentence(page: number, t: TFunction): string {
 }
 
 /** The export notice's sentence about the pages that cannot hold their steps, by how they are captioned. */
-export function exportUnfitSentence(pages: readonly number[], t: TFunction, language: string): string {
+export function exportUnfitSentence(
+  pages: readonly number[],
+  t: TFunction,
+  language: string
+): string {
   const listed = new Intl.ListFormat(language, { type: 'conjunction' }).format(pages.map(String));
   return pages.length === 1
     ? t(

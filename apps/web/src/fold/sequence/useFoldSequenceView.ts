@@ -5,7 +5,11 @@ import { foldedLineOf, squashPocketsOf } from '../engine/foldEngineCompoundWire'
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldEngineOp, FoldReport } from '../engine/foldEngineWire';
 import { useFoldSessionState } from '../session/useFoldSession';
-import { sameFoldState, type FoldPendingStep, type FoldSessionProgress } from '../session/foldSessionState';
+import {
+  sameFoldState,
+  type FoldPendingStep,
+  type FoldSessionProgress,
+} from '../session/foldSessionState';
 import type { FoldSentenceStep } from '../stepSentence';
 import { useFoldTools } from '../tools/foldToolState';
 import { foldNodeSentenceStep, foldSentenceStepOf, repeatEarlierOf } from './foldSentenceStep';
@@ -79,7 +83,12 @@ export function useFoldSequenceView(): FoldSequenceView {
       entries.map((entry, index): FoldSentenceStep =>
         entry.node
           ? foldNodeSentenceStep(entry.node, {
-              returnStep: entry.node.op?.kind === 'unfold-to' ? entries.find((e) => entry.node?.op?.kind === 'unfold-to' && e.id === entry.node.op.target)?.number : null,
+              returnStep:
+                entry.node.op?.kind === 'unfold-to'
+                  ? entries.find(
+                      (e) => entry.node?.op?.kind === 'unfold-to' && e.id === entry.node.op.target
+                    )?.number
+                  : null,
               repeatEarlier: repeatEarlierOf(entry.node.op, entry.node.parent, entries),
               parent: frames[index - 1] ?? null,
               child: frames[index] ?? null,
@@ -103,7 +112,8 @@ export function useFoldSequenceView(): FoldSequenceView {
       status: pendingStep.status,
       op,
       words: foldSentenceStepOf(op, {
-        returnStep: op.kind === 'unfold-to' ? entries.find((e) => e.id === op.target)?.number : null,
+        returnStep:
+          op.kind === 'unfold-to' ? entries.find((e) => e.id === op.target)?.number : null,
         // A repeat is added after the step on screen, wherever its range ends.
         repeatEarlier: repeatEarlierOf(op, entries[cursor]?.id ?? null, entries),
         parent: frames[cursor] ?? null,
@@ -147,6 +157,10 @@ type AnsweredPendingStep = Extract<FoldPendingStep, { status: 'landed' | 'refuse
 export function useAnsweredPendingStep(pending: FoldPendingStep): FoldPendingStep {
   const settled = pending.status === 'landed' || pending.status === 'refused' ? pending : null;
   // Kept as of the last commit; the frame that brings a new answer shows it, as the pending step itself.
-  const answered = useKeptAtCommit<AnsweredPendingStep>((last) => settled ?? (pending.status === 'working' ? last : null));
-  return pending.status === 'working' && answered && sameFoldState(answered.parent, pending.parent) ? answered : pending;
+  const answered = useKeptAtCommit<AnsweredPendingStep>(
+    (last) => settled ?? (pending.status === 'working' ? last : null)
+  );
+  return pending.status === 'working' && answered && sameFoldState(answered.parent, pending.parent)
+    ? answered
+    : pending;
 }

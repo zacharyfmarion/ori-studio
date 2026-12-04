@@ -85,9 +85,12 @@ const snapshotOf = (): OristudioCpFoldedFigureSnapshot =>
     discovered_fold_cases: 1,
   }) as OristudioCpFoldedFigureSnapshot;
 /** The display style with the figure's own pins on top, as the canvas inks a figure. */
-const styleOf = (entry: OristudioCpFoldedFigureEntry) => effectivePaperStyle(DEFAULT_PAPER_STYLE, entry.appearance);
+const styleOf = (entry: OristudioCpFoldedFigureEntry) =>
+  effectivePaperStyle(DEFAULT_PAPER_STYLE, entry.appearance);
 
-function figure(overrides: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioCpFoldedFigureEntry {
+function figure(
+  overrides: Partial<OristudioCpFoldedFigureEntry> = {}
+): OristudioCpFoldedFigureEntry {
   return {
     id: 'f1',
     title: 'f1',
@@ -133,7 +136,8 @@ function figure(overrides: Partial<OristudioCpFoldedFigureEntry> = {}): Oristudi
 let SNAPSHOT = snapshotOf();
 let KERNEL = plainBook();
 let root: Root | null = null;
-let reader: ((figure: OristudioCpFoldedFigureEntry) => FoldedFigureSpreadPicture | null) | null = null;
+let reader: ((figure: OristudioCpFoldedFigureEntry) => FoldedFigureSpreadPicture | null) | null =
+  null;
 /** The first figure's picture as the canvas reads it: in its render, before that commit's effects. */
 let drawn: FoldedFigureSpreadPicture | null = null;
 
@@ -206,10 +210,14 @@ describe('useFoldedFlatSpread', () => {
     const first = picture(entry);
     const moved = (placement: Partial<FoldedFigurePlacement>) =>
       picture({ ...entry, placement: { ...entry.placement, ...placement } });
-    expect(moved({ offset: { x: 50, y: -20 }, scale: 3 })).toMatchObject({ geometry: (first as { geometry: unknown }).geometry });
+    expect(moved({ offset: { x: 50, y: -20 }, scale: 3 })).toMatchObject({
+      geometry: (first as { geometry: unknown }).geometry,
+    });
     const turned = moved({ rotation: 0.5 });
     expect(turned?.kind).toBe('connected');
-    expect((turned as { geometry: unknown }).geometry).not.toBe((first as { geometry: unknown }).geometry);
+    expect((turned as { geometry: unknown }).geometry).not.toBe(
+      (first as { geometry: unknown }).geometry
+    );
     expect(leases.taken).toHaveLength(1);
   });
 
@@ -252,7 +260,8 @@ describe('useFoldedFlatSpread', () => {
     mount([figure()]);
     leases.taken[0]!.resolve(solved(KERNEL));
     await settle();
-    const geometryOf = () => (drawn as Extract<FoldedFigureSpreadPicture, { kind: 'connected' }> | null)?.geometry;
+    const geometryOf = () =>
+      (drawn as Extract<FoldedFigureSpreadPicture, { kind: 'connected' }> | null)?.geometry;
     const flat = geometryOf();
     // A colour dragged in the Style menu: a run of model writes in one gesture.
     let token: ReturnType<typeof foldedFigureGesture.begin> = null;
@@ -268,7 +277,10 @@ describe('useFoldedFlatSpread', () => {
     // new snapshot of the same fold: the same picture, and its box with it.
     const written = figure({
       appearance: { 'paper.front': '#ff0000' },
-      snapshot: { ...SNAPSHOT, model: { ...SNAPSHOT.model, front_color: { red: 255, green: 0, blue: 0 } } },
+      snapshot: {
+        ...SNAPSHOT,
+        model: { ...SNAPSHOT.model, front_color: { red: 255, green: 0, blue: 0 } },
+      },
     });
     mount([written]);
     expect(drawn?.kind).toBe('connected');
@@ -345,7 +357,8 @@ describe('useFoldedFlatSpread', () => {
     const entry = figure({
       spread: { kind: 'record', spread: { kind: 'depth', amount: 0.05, toward: 'down' } },
     });
-    const sceneOf = () => (drawn as Extract<FoldedFigureSpreadPicture, { kind: 'scene' }> | null)?.scene;
+    const sceneOf = () =>
+      (drawn as Extract<FoldedFigureSpreadPicture, { kind: 'scene' }> | null)?.scene;
     mount([entry]);
     const first = sceneOf();
     expect(first).toBeDefined();
@@ -380,7 +393,11 @@ describe('useFoldedFlatSpread', () => {
     // "no layer order" for one that found none: the canvas agrees.
     const failed = figure({ status: 'error', error: 'The fold failed' });
     const unordered = figure({
-      snapshot: { outcome: 'Solved', display_style: 'Paper5', discovered_fold_cases: 0 } as OristudioCpFoldedFigureSnapshot,
+      snapshot: {
+        outcome: 'Solved',
+        display_style: 'Paper5',
+        discovered_fold_cases: 0,
+      } as OristudioCpFoldedFigureSnapshot,
     });
     for (const entry of [failed, unordered]) {
       expect(foldedFigureSpreadBlock(entry, null)).not.toBeNull();
@@ -403,7 +420,9 @@ describe('useFoldedFlatSpread', () => {
     });
     expect(token).not.toBeNull();
     // The reveal pulls the lifted corners down the page: a larger Amount reaches further.
-    const wider = figure({ spread: { kind: 'record', spread: { ...DEFAULT_CONNECTED_SPREAD, amount: 2 } } });
+    const wider = figure({
+      spread: { kind: 'record', spread: { ...DEFAULT_CONNECTED_SPREAD, amount: 2 } },
+    });
     mount([wider]);
     expect(foldedFigureSpreadReach(wider)).toEqual(settledReach);
     act(() => foldedFigureGesture.abort(token!));

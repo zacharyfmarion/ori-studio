@@ -1,8 +1,4 @@
-import {
-  spatialLayers,
-  type SpatialPlane,
-  type SpatialPlaneLayers,
-} from '@oristudio/layer-spread';
+import { spatialLayers, type SpatialPlane, type SpatialPlaneLayers } from '@oristudio/layer-spread';
 import type { SpatialMeshOrder } from './folded3dMaterial';
 import type { Folded3dRange } from './folded3dMesh';
 
@@ -58,9 +54,7 @@ export interface SpatialLayerOrder {
  * another's: keeping a component's layers together keeps every mask, which
  * is layers of one component, inside its run.
  */
-export function spatialLayerOrder(
-  upper: readonly ReadonlySet<number>[]
-): SpatialLayerOrder {
+export function spatialLayerOrder(upper: readonly ReadonlySet<number>[]): SpatialLayerOrder {
   const root = upper.map((_, layer) => layer);
   const find = (layer: number): number => {
     while (root[layer] !== layer) layer = root[layer] = root[root[layer]!]!;
@@ -131,7 +125,11 @@ export function spatialDrawSchedule(
     return {
       layers,
       order: spatialLayerOrder(layers.upper),
-      front: sideSchedule(layers, faces, layers.upper.map((ups) => [...ups])),
+      front: sideSchedule(
+        layers,
+        faces,
+        layers.upper.map((ups) => [...ups])
+      ),
       back: sideSchedule(layers, faces, lower),
     };
   });
@@ -156,8 +154,7 @@ function sideSchedule(
     }
     return mask;
   });
-  const related = (a: number, b: number) =>
-    upper[a]!.has(b) || upper[b]!.has(a);
+  const related = (a: number, b: number) => upper[a]!.has(b) || upper[b]!.has(a);
   const layerOf = new Map<number, number>();
   members.forEach((faces, layer) => faces.forEach((f) => layerOf.set(f, layer)));
 
@@ -172,8 +169,7 @@ function sideSchedule(
     if (groupLayers[group]!.has(layer)) return;
     groupLayers[group]!.add(layer);
     for (const [open, at] of latest)
-      if (at < group && (open === layer || !related(open, layer)))
-        blocked.add(open);
+      if (at < group && (open === layer || !related(open, layer))) blocked.add(open);
   };
   for (const face of order) {
     const layer = layerOf.get(face)!;
@@ -182,8 +178,7 @@ function sideSchedule(
     const own = latest.get(layer);
     let group: number;
     if (last >= 0 && groups[last]!.mask === mask) group = last;
-    else if (own !== undefined && !blocked.has(layer) && groups[own]!.mask === mask)
-      group = own;
+    else if (own !== undefined && !blocked.has(layer) && groups[own]!.mask === mask) group = own;
     else {
       group = groups.length;
       groups.push({ faces: [], mask });
@@ -210,16 +205,11 @@ function sideSchedule(
  * index runs are merged wherever they touch. */
 export function prepareSpatialDrawPlan(
   order: SpatialMeshOrder,
-  schedule: readonly SpatialPlaneSchedule[] = spatialDrawSchedule(
-    order.ranges.length,
-    order.planes
-  )
+  schedule: readonly SpatialPlaneSchedule[] = spatialDrawSchedule(order.ranges.length, order.planes)
 ): SpatialDrawPlane[] {
   return order.planes.map((plane, p) => {
     const sides = (side: SpatialSideSchedule): SpatialDrawGroup[] => {
-      const ranges = side.masks.map((mask) =>
-        mergeMaskRanges(mask.faces, order.ranges)
-      );
+      const ranges = side.masks.map((mask) => mergeMaskRanges(mask.faces, order.ranges));
       return side.groups.map(({ faces, mask }) => ({
         faces,
         blockers: side.masks[mask]!.faces,
@@ -240,10 +230,7 @@ export function prepareSpatialDrawPlan(
  * in index order and merged wherever one ends where the next starts. Never
  * bridge a gap: that would add an unrelated blocker. Painted faces keep their
  * own draws, in the schedule's order. */
-export function mergeMaskRanges(
-  blockers: readonly number[],
-  ranges: readonly Folded3dRange[]
-) {
+export function mergeMaskRanges(blockers: readonly number[], ranges: readonly Folded3dRange[]) {
   const runs = blockers
     .map((face) => ranges[face]!)
     .filter((range) => range.faceIndexCount > 0)
@@ -251,8 +238,7 @@ export function mergeMaskRanges(
   const merged: { start: number; count: number }[] = [];
   for (const { faceIndexStart: start, faceIndexCount: count } of runs) {
     const previous = merged.at(-1);
-    if (previous && previous.start + previous.count === start)
-      previous.count += count;
+    if (previous && previous.start + previous.count === start) previous.count += count;
     else merged.push({ start, count });
   }
   return merged;

@@ -44,7 +44,11 @@ import type {
   LayerOrderSolutionStepOptions,
   LayerOrderSolutionsUnrestored,
 } from './layerOrderHostEngine';
-import { LAYER_ORDER_CANCELLED, lostLayerOrder, type LayerOrderResolution } from './layerOrderResolution';
+import {
+  LAYER_ORDER_CANCELLED,
+  lostLayerOrder,
+  type LayerOrderResolution,
+} from './layerOrderResolution';
 
 export type { LayerOrderResolveBatch, LayerOrderResolveBatchOptions, LayerOrderResolveOptions };
 export type {
@@ -67,7 +71,9 @@ export type LayerOrderHostEngine = typeof HostEngine;
 // A plain `import()`: a press must not reload the page under the user's work,
 // offline or not; its failure is a `lost` engine with the cause `load`, whose
 // toast offers the user's own Reload (`layerOrderLoadFailure.ts`).
-const hostEngine = lazyModule<LayerOrderHostEngine>(() => import('./layerOrderHostEngine'), { reload: false });
+const hostEngine = lazyModule<LayerOrderHostEngine>(() => import('./layerOrderHostEngine'), {
+  reload: false,
+});
 
 /**
  * Load the host engine's code, once, whoever asks; a failed load is forgotten,
@@ -88,7 +94,9 @@ export function prefetchLayerOrderHostEngine(): void {
  * nothing; its first resolve loads the code and spawns the worker. Close it
  * when the last resolve has answered.
  */
-export function openLayerOrderResolveBatch(options: LayerOrderResolveBatchOptions = {}): LayerOrderResolveBatch {
+export function openLayerOrderResolveBatch(
+  options: LayerOrderResolveBatchOptions = {}
+): LayerOrderResolveBatch {
   let closed = false;
   let batch: LayerOrderResolveBatch | null = null;
   let opening: Promise<LayerOrderResolveBatch | null> | null = null;
@@ -193,7 +201,8 @@ export function openLayerOrderSolutionCursor(
       if (!opened) return { outcome: 'cancelled' };
       return opened.step(direction, by, more);
     },
-    place: async (by): Promise<LayerOrderSolutionPlace | null> => (cursor && !closed ? cursor.place(by) : null),
+    place: async (by): Promise<LayerOrderSolutionPlace | null> =>
+      cursor && !closed ? cursor.place(by) : null,
     alive: () => !closed && (cursor?.alive() ?? true),
     close() {
       closed = true;

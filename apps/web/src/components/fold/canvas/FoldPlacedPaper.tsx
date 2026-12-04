@@ -2,7 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { useFold3dViewShownEvent } from '../../../analytics/useFold3dViewShownEvent';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
-import { useFolded3dMeshRuntime, type Folded3dMeshStatus } from '../../../paper3d/useFolded3dMeshRuntime';
+import {
+  useFolded3dMeshRuntime,
+  type Folded3dMeshStatus,
+} from '../../../paper3d/useFolded3dMeshRuntime';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
 
 /**
@@ -52,7 +55,13 @@ export function FoldPlacedPaper({
  * A mesh the worker cannot load hands the layer to the `cpu` drawer. The
  * layer's face fills (other planes than the picks' dimmed) go to the runtime.
  */
-function FoldPlacedGpuRuntime({ layer, onStatus }: { layer: FoldPlacedLayer; onStatus: (status: Folded3dMeshStatus) => void }) {
+function FoldPlacedGpuRuntime({
+  layer,
+  onStatus,
+}: {
+  layer: FoldPlacedLayer;
+  onStatus: (status: Folded3dMeshStatus) => void;
+}) {
   const { attach, settings, paint, failed, fills, canvasRef } = layer;
   const painted = useRef(false);
   const onFrame = useCallback(
@@ -62,7 +71,9 @@ function FoldPlacedGpuRuntime({ layer, onStatus }: { layer: FoldPlacedLayer; onS
     },
     [paint]
   );
-  const { status, setCamera, invalidate, setRenderSettings, setFaceFills } = useFolded3dMeshRuntime({ mesh: layer.mesh, onFrame });
+  const { status, setCamera, invalidate, setRenderSettings, setFaceFills } = useFolded3dMeshRuntime(
+    { mesh: layer.mesh, onFrame }
+  );
   const runtime = useMemo(() => ({ setCamera, invalidate }), [setCamera, invalidate]);
   useLayoutEffect(() => {
     attach(runtime);
@@ -88,7 +99,9 @@ function FoldPlacedGpuRuntime({ layer, onStatus }: { layer: FoldPlacedLayer; onS
   }, [status, failed]);
   useEffect(() => {
     // An error is not the pane's to show: the `cpu` drawer takes over and draws it.
-    onStatus(status === 'error' ? 'loading' : status === 'loading' && painted.current ? 'ready' : status);
+    onStatus(
+      status === 'error' ? 'loading' : status === 'loading' && painted.current ? 'ready' : status
+    );
     return () => onStatus('idle');
   }, [status, onStatus]);
   return null;

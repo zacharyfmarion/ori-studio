@@ -96,7 +96,9 @@ function parseHeadersFile(text) {
 function headersFor(rules, pathname) {
   const out = {};
   for (const rule of rules) {
-    const re = new RegExp(`^${rule.pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
+    const re = new RegExp(
+      `^${rule.pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`
+    );
     if (re.test(pathname)) for (const [key, value] of rule.headers) out[key] = value;
   }
   return out;
@@ -234,7 +236,9 @@ const readIsolation = (page) =>
 
 const cacheKeys = (page) =>
   page.evaluate(async () =>
-    (await (await caches.open('oristudio-v1')).keys()).map((request) => new URL(request.url).pathname)
+    (await (await caches.open('oristudio-v1')).keys()).map(
+      (request) => new URL(request.url).pathname
+    )
   );
 
 /**
@@ -479,11 +483,14 @@ async function main() {
     const built = readdirSync(path.join(distDir, 'assets')).filter(
       (name) => name.includes('oristudio_fold_wasm_bg') || name.includes('layerOrderWorker')
     );
-    const unwarmed = afterWarm.filter((p) => p.includes('oristudio_fold_wasm_bg') || p.includes('layerOrderWorker'));
+    const unwarmed = afterWarm.filter(
+      (p) => p.includes('oristudio_fold_wasm_bg') || p.includes('layerOrderWorker')
+    );
     check(
       'the idle warm leaves the Fold engine and the layer order worker uncached',
       unwarmed.length === 0,
-      unwarmed.join(', ') || `${built.length} built (${built.join(', ')}), none of ${afterWarm.length} entries`
+      unwarmed.join(', ') ||
+        `${built.length} built (${built.join(', ')}), none of ${afterWarm.length} entries`
     );
 
     // Everything the page loaded has to be in the *worker's* cache, stated
@@ -665,7 +672,8 @@ async function main() {
       await launch.waitForSelector('canvas', { timeout: 20_000 }).catch(() => {});
       check(
         'offline start into the editor works after only reading the landing page',
-        landingOnlyOffline === '' && (await launch.evaluate(() => !!document.querySelector('canvas'))),
+        landingOnlyOffline === '' &&
+          (await launch.evaluate(() => !!document.querySelector('canvas'))),
         landingOnlyOffline
       );
     } finally {

@@ -29,7 +29,13 @@ export function sequentialIds(): FoldIdFactory {
 export function valleyAt(y: number): FoldPlainOp {
   return {
     kind: 'valley',
-    line: { via: 'free', through: [[0, y], [1, y]] },
+    line: {
+      via: 'free',
+      through: [
+        [0, y],
+        [1, y],
+      ],
+    },
     moving: [0.5, (1 + y) / 2],
     seed: { scope: 'all' },
   };
@@ -48,7 +54,12 @@ export function drawnAgain(op: FoldOp): unknown {
   return { ...op, line: { ...op.line, through } };
 }
 
-export function step(id: string, parent: string | null, op: FoldOp = valleyAt(0.5), rest: Partial<FoldStep> = {}): FoldStep {
+export function step(
+  id: string,
+  parent: string | null,
+  op: FoldOp = valleyAt(0.5),
+  rest: Partial<FoldStep> = {}
+): FoldStep {
   return { id, parent, op, ...rest };
 }
 
@@ -57,7 +68,14 @@ export function sequenceOf(
   paper: FoldPaper = SQUARE_PAPER,
   id = 'fold-a'
 ): FoldSequenceDocument {
-  return { formatVersion: FOLD_SEQUENCE_FORMAT_VERSION, id, title: 'Test', paper, style: FOLD_DEFAULT_PAPER_STYLE, steps };
+  return {
+    formatVersion: FOLD_SEQUENCE_FORMAT_VERSION,
+    id,
+    title: 'Test',
+    paper,
+    style: FOLD_DEFAULT_PAPER_STYLE,
+    steps,
+  };
 }
 
 /**
@@ -153,34 +171,68 @@ export function writtenSequence(): Record<string, unknown> {
       {
         id: 'fstep-4',
         parent: 'fstep-3',
-        op: { kind: 'refold', crease: [0.5, 0.25], direction: 'valley', moving: [0.5, 0.4], seed: { scope: 'all' } },
+        op: {
+          kind: 'refold',
+          crease: [0.5, 0.25],
+          direction: 'valley',
+          moving: [0.5, 0.4],
+          seed: { scope: 'all' },
+        },
       },
       {
         id: 'fstep-5',
         parent: 'fstep-4',
-        op: { kind: 'unfold', crease: [0.5, 0.25], direction: 'valley', seed: { scope: 'flaps', at: [[0.5, 0.4]] } },
+        op: {
+          kind: 'unfold',
+          crease: [0.5, 0.25],
+          direction: 'valley',
+          seed: { scope: 'flaps', at: [[0.5, 0.4]] },
+        },
       },
       { id: 'fstep-6', parent: 'fstep-5', op: { kind: 'turn', axis: 'vertical' } },
-      { id: 'fstep-7', parent: 'fstep-6', op: { kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } } },
+      {
+        id: 'fstep-7',
+        parent: 'fstep-6',
+        op: { kind: 'rotate', rotate: { amount: 'quarter', direction: 'ccw' } },
+      },
       {
         id: 'fstep-8',
         parent: 'fstep-7',
-        op: { kind: 'cp-jump', cpJson: '{"vertices_coords":[]}', orderJson: '[]', origin: 'sample' },
+        op: {
+          kind: 'cp-jump',
+          cpJson: '{"vertices_coords":[]}',
+          orderJson: '[]',
+          origin: 'sample',
+        },
       },
       // A branch: the import's paper with its layers in another order.
-      { id: 'fstep-8b', parent: 'fstep-8', op: { kind: 'adjust-order', orderJson: '{"faces":[],"orders":[]}' } },
+      {
+        id: 'fstep-8b',
+        parent: 'fstep-8',
+        op: { kind: 'adjust-order', orderJson: '{"faces":[],"orders":[]}' },
+      },
       // Another: the import's paper collapsed again along a crease it has.
       {
         id: 'fstep-8c',
         parent: 'fstep-8',
-        op: { kind: 'collapse', creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }], orderJson: '{"faces":[],"orders":[]}' },
+        op: {
+          kind: 'collapse',
+          creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+          orderJson: '{"faces":[],"orders":[]}',
+        },
       },
       {
         id: 'fstep-9',
         parent: 'fstep-8',
         op: {
           kind: 'valley',
-          line: { via: 'free', through: [[0, 0.25], [1, 0.25]] },
+          line: {
+            via: 'free',
+            through: [
+              [0, 0.25],
+              [1, 0.25],
+            ],
+          },
           moving: [0.5, 0.4],
           seed: { scope: 'all' },
         },
@@ -191,7 +243,13 @@ export function writtenSequence(): Record<string, unknown> {
         parent: 'fstep-9',
         op: {
           kind: 'inside-reverse',
-          line: { via: 'free', through: [[0.6, 0.1], [0.9, 0.2]] },
+          line: {
+            via: 'free',
+            through: [
+              [0.6, 0.1],
+              [0.9, 0.2],
+            ],
+          },
           moving: [0.9, 0.05],
           seed: { scope: 'all' },
         },
@@ -209,7 +267,11 @@ export function writtenSequence(): Record<string, unknown> {
       {
         id: 'fstep-11',
         parent: 'fstep-10',
-        op: { kind: 'outside-reverse', line: { via: 'crease', at: [0.5, 0.25] }, seed: { scope: 'flaps', at: [[0.4, 0.2]] } },
+        op: {
+          kind: 'outside-reverse',
+          line: { via: 'crease', at: [0.5, 0.25] },
+          seed: { scope: 'flaps', at: [[0.4, 0.2]] },
+        },
       },
       {
         id: 'fstep-12',
@@ -217,7 +279,13 @@ export function writtenSequence(): Record<string, unknown> {
         op: {
           kind: 'crimp',
           line: { via: 'crease', at: [0.3, 0.1] },
-          second: { via: 'free', through: [[0, 0.2], [1, 0.3]] },
+          second: {
+            via: 'free',
+            through: [
+              [0, 0.2],
+              [1, 0.3],
+            ],
+          },
           crimp: 'outside',
           moving: [0.8, 0.1],
           seed: { scope: 'flaps', at: [[0.8, 0.1]] },
@@ -238,7 +306,13 @@ export function writtenSequence(): Record<string, unknown> {
         parent: 'fstep-9',
         op: {
           kind: 'tuck',
-          line: { via: 'free', through: [[0, 0.3], [0.3, 0]] },
+          line: {
+            via: 'free',
+            through: [
+              [0, 0.3],
+              [0.3, 0],
+            ],
+          },
           direction: 'mountain',
           moving: [0.05, 0.05],
           seed: { scope: 'flaps', at: [[0.05, 0.05]] },
@@ -305,7 +379,13 @@ export function writtenSequence(): Record<string, unknown> {
         parent: 'fstep-8',
         op: {
           kind: 'open-sink',
-          line: { via: 'free', through: [[0.35, 0.35], [0.2, 0.5]] },
+          line: {
+            via: 'free',
+            through: [
+              [0.35, 0.35],
+              [0.2, 0.5],
+            ],
+          },
           seed: { scope: 'flaps', at: [[0.4, 0.45]] },
         },
       },
@@ -314,7 +394,13 @@ export function writtenSequence(): Record<string, unknown> {
         parent: 'fstep-8',
         op: {
           kind: 'closed-sink',
-          line: { via: 'free', through: [[0.35, 0.35], [0.2, 0.5]] },
+          line: {
+            via: 'free',
+            through: [
+              [0.35, 0.35],
+              [0.2, 0.5],
+            ],
+          },
           moving: [0.45, 0.45],
           seed: { scope: 'all' },
         },
@@ -347,7 +433,13 @@ export function writtenSequence(): Record<string, unknown> {
         parent: 'fstep-9',
         op: {
           kind: 'precrease',
-          line: { via: 'free', through: [[0.5, 0], [0.5, 0.5]] },
+          line: {
+            via: 'free',
+            through: [
+              [0.5, 0],
+              [0.5, 0.5],
+            ],
+          },
           direction: 'valley',
           moving: [0.75, 0.25],
           seed: { scope: 'all' },
@@ -392,21 +484,54 @@ export function writtenSequence(): Record<string, unknown> {
         },
       },
       {
-        id: 'fstep-24', parent: 'fstep-23',
-        op: { kind: 'unfold-to', target: null,
-          source: { path: 'fh1:source', state: 'fs1:source', targetState: 'fs1:sheet' } },
+        id: 'fstep-24',
+        parent: 'fstep-23',
+        op: {
+          kind: 'unfold-to',
+          target: null,
+          source: { path: 'fh1:source', state: 'fs1:source', targetState: 'fs1:sheet' },
+        },
       },
       {
-        id: 'fstep-26', parent: 'fstep-24',
-        op: { kind: 'pleat', line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
-          second: { via: 'free', through: [[0.75, 0], [0.75, 1]] }, moving: [0.9, 0.5], seed: { scope: 'all' },
-          resolved: [{ landing: { kind: 'outer' } }, { landing: { kind: 'outer' } }] },
+        id: 'fstep-26',
+        parent: 'fstep-24',
+        op: {
+          kind: 'pleat',
+          line: {
+            via: 'free',
+            through: [
+              [0.5, 0],
+              [0.5, 1],
+            ],
+          },
+          second: {
+            via: 'free',
+            through: [
+              [0.75, 0],
+              [0.75, 1],
+            ],
+          },
+          moving: [0.9, 0.5],
+          seed: { scope: 'all' },
+          resolved: [{ landing: { kind: 'outer' } }, { landing: { kind: 'outer' } }],
+        },
       },
       {
-        id: 'fstep-25', parent: 'fstep-24',
-        op: { kind: 'repeat', source: { first: 'fstep-24', last: 'fstep-24', revision: 'fh1:source' },
-          axis: { n: [1, 0], d: 0.5 }, parentState: 'fs1:source',
-          steps: [{ op: { kind: 'turn', axis: 'vertical' }, expect: 'fs1:result', sourceStep: 'fstep-24' }] },
+        id: 'fstep-25',
+        parent: 'fstep-24',
+        op: {
+          kind: 'repeat',
+          source: { first: 'fstep-24', last: 'fstep-24', revision: 'fh1:source' },
+          axis: { n: [1, 0], d: 0.5 },
+          parentState: 'fs1:source',
+          steps: [
+            {
+              op: { kind: 'turn', axis: 'vertical' },
+              expect: 'fs1:result',
+              sourceStep: 'fstep-24',
+            },
+          ],
+        },
       },
       // 3D steps (`implementation-plans/fold-3d-folds.md`): a flap raised to
       // 90°, a precrease on it, the fold that stands set to 22.5° along its
@@ -417,7 +542,13 @@ export function writtenSequence(): Record<string, unknown> {
         parent: 'fstep-9',
         op: {
           kind: 'valley',
-          line: { via: 'free', through: [[0, 0.75], [1, 0.75]] },
+          line: {
+            via: 'free',
+            through: [
+              [0, 0.75],
+              [1, 0.75],
+            ],
+          },
           moving: [0.5, 0.9],
           seed: { scope: 'all' },
           landing: { kind: 'outer' },
@@ -430,7 +561,13 @@ export function writtenSequence(): Record<string, unknown> {
         parent: 'fstep-27',
         op: {
           kind: 'precrease',
-          line: { via: 'free', through: [[0.5, 0.75], [0.5, 1]] },
+          line: {
+            via: 'free',
+            through: [
+              [0.5, 0.75],
+              [0.5, 1],
+            ],
+          },
           direction: 'mountain',
           moving: [0.75, 0.9],
           seed: { scope: 'all' },
@@ -467,7 +604,13 @@ export function writtenSequence(): Record<string, unknown> {
       {
         id: 'fstep-31',
         parent: 'fstep-29',
-        op: { kind: 'cp-jump', cpJson: '{"vertices_coords":[]}', orderJson: '[]', origin: 'cp', up: 'front' },
+        op: {
+          kind: 'cp-jump',
+          cpJson: '{"vertices_coords":[]}',
+          orderJson: '[]',
+          origin: 'cp',
+          up: 'front',
+        },
       },
     ],
   };

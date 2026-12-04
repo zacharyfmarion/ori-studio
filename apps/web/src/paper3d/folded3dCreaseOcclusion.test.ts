@@ -33,10 +33,7 @@ import {
   type ProjectedVertices,
 } from '@treemaker/origami-simulator';
 import { folded3dMesh, type Folded3dMesh } from './folded3dMesh';
-import {
-  FOLDED_3D_CREASE_DEPTH_BIAS,
-  folded3dFrameFillZoom,
-} from './folded3dWindow';
+import { FOLDED_3D_CREASE_DEPTH_BIAS, folded3dFrameFillZoom } from './folded3dWindow';
 import { folded3dDrawPasses } from './foldedMeshSource';
 import { UNDETERMINED_FACE_ALPHA } from './folded3dStyle';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
@@ -247,8 +244,7 @@ describe('nothing is drawn over paper in front of it', () => {
       // that it worked.
       const axis = viewDepthAxis(camera.rotation);
       const chosen = mesh.skins.filter((skin) => {
-        const depth =
-          skin.up[0] * axis[0] + skin.up[1] * axis[1] + skin.up[2] * axis[2];
+        const depth = skin.up[0] * axis[0] + skin.up[1] * axis[1] + skin.up[2] * axis[2];
         return skin.side === 1 ? depth >= 0 : depth < 0;
       });
       const buffer = new Float32Array(FRAME * FRAME).fill(Infinity);

@@ -33,7 +33,11 @@ export function useFoldVertexMarks(
   return useMemo(
     () =>
       index && analysis && inks
-        ? vertexOverlayMarks(index, { analysis, emergent, emergents, aimed: aimed && [aimed[0], aimed[1]] }, inks)
+        ? vertexOverlayMarks(
+            index,
+            { analysis, emergent, emergents, aimed: aimed && [aimed[0], aimed[1]] },
+            inks
+          )
         : null,
     [index, analysis, emergent, emergents, aimed, inks]
   );
@@ -55,6 +59,8 @@ export function useFoldVertexCreases(
   const direction = vertex?.direction ?? null;
   return useMemo(() => {
     if (!vertexing) return null;
-    return index && analysis && direction ? vertexCreaseLines(index, { analysis, emergent }, direction) : NO_CREASES;
+    return index && analysis && direction
+      ? vertexCreaseLines(index, { analysis, emergent }, direction)
+      : NO_CREASES;
   }, [vertexing, index, analysis, emergent, direction]);
 }

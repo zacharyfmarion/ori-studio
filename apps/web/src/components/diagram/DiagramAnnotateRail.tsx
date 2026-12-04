@@ -45,7 +45,8 @@ export function DiagramAnnotateRail({
       tools: group.tools.map((each) => {
         const label = annotateToolLabel(t, each);
         const shortcut = annotateToolShortcut(each);
-        const key = shortcut === undefined ? undefined : shortcutLabelForAction(shortcut, resolution);
+        const key =
+          shortcut === undefined ? undefined : shortcutLabelForAction(shortcut, resolution);
         const blocked = annotateToolBlocker(t, each, { enlarged, xray });
         return {
           id: each ?? 'select',
@@ -61,7 +62,9 @@ export function DiagramAnnotateRail({
   }));
   const lineLabel = t('panels:diagram.annotate.lineType', 'Line Type');
   tools.splice(tools.findIndex((group) => group.id === 'lines') + 1, 0, {
-    id: 'line-type', label: lineLabel, railLabel: lineLabel,
+    id: 'line-type',
+    label: lineLabel,
+    railLabel: lineLabel,
     content: { control: <DiagramLineTypeControl label={lineLabel} disabled={readOnly} /> },
   });
   return (

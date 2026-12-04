@@ -26,7 +26,10 @@ const SAVED_SHAPE_KEYS: ReadonlySet<string> = new Set(['sheet', 'state', 'settle
  * cannot put back: the step is saved without one, and Pose folds it from flat
  * at its fold % next time.
  */
-export function storedSimulatedShape(read: SimulatorShapeRead, settled: boolean): DiagramSavedShape | undefined {
+export function storedSimulatedShape(
+  read: SimulatorShapeRead,
+  settled: boolean
+): DiagramSavedShape | undefined {
   if (typeof read === 'string' || read.pins.length > 0 || read.posed) return undefined;
   const state = encodeSimulatorShapeState(read.state);
   return state ? { sheet: read.sheet, state, settled } : undefined;

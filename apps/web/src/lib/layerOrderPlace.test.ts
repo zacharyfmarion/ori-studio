@@ -10,7 +10,9 @@ import {
 } from './layerOrderPlace';
 
 const t = ((_key: string, fallback: string, values?: Record<string, unknown>) =>
-  fallback.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) => String(values?.[name]))) as unknown as TFunction;
+  fallback.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) =>
+    String(values?.[name])
+  )) as unknown as TFunction;
 
 describe('the search frontier', () => {
   it('grows with what the kernel finds, and closes when a search at its edge fails', () => {
@@ -24,14 +26,23 @@ describe('the search frontier', () => {
 
   it('keeps what it reached when a step back restarts the search', () => {
     // Back from 5 of 5: the replay to 2 has found 2 and may find more.
-    const frontier = advanceSolutionFrontier({ cases: 5, complete: true }, { discovered: 2, hasNext: true });
+    const frontier = advanceSolutionFrontier(
+      { cases: 5, complete: true },
+      { discovered: 2, hasNext: true }
+    );
     expect(frontier).toEqual({ cases: 5, complete: true });
     expect(frontierSolutions(frontier)).toEqual({ discovered: 5, hasNext: false });
   });
 
   it('takes the orders a step is known to have, which a fold opened fresh cannot know', () => {
-    expect(solutionFrontierKnowing({ cases: 1, complete: true }, 3)).toEqual({ cases: 3, complete: false });
-    expect(solutionFrontierKnowing({ cases: 4, complete: true }, 3)).toEqual({ cases: 4, complete: true });
+    expect(solutionFrontierKnowing({ cases: 1, complete: true }, 3)).toEqual({
+      cases: 3,
+      complete: false,
+    });
+    expect(solutionFrontierKnowing({ cases: 4, complete: true }, 3)).toEqual({
+      cases: 4,
+      complete: true,
+    });
   });
 
   it('says one at least before the search has reached any', () => {

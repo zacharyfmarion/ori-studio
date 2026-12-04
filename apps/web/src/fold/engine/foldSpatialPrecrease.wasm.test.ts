@@ -2,13 +2,27 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createFoldReplayer, type FoldNodeReplay } from '../document/foldReplay';
-import type { FoldPaper, FoldPlainOp, FoldPrecreaseOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
+import type {
+  FoldPaper,
+  FoldPlainOp,
+  FoldPrecreaseOp,
+  FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
 import { createFoldEnginePlaneCalls, type FoldEnginePlaneCalls } from './foldEnginePlaneCalls';
-import { createFoldEnginePort, type FoldEngineSource, type FoldEngineStateHandle } from './foldEnginePort';
-import { isPlacedFoldScene, isPlacedFoldState, type FoldEngineOutcome, type FoldEngineRefused } from './foldEngineWire';
+import {
+  createFoldEnginePort,
+  type FoldEngineSource,
+  type FoldEngineStateHandle,
+} from './foldEnginePort';
+import {
+  isPlacedFoldScene,
+  isPlacedFoldState,
+  type FoldEngineOutcome,
+  type FoldEngineRefused,
+} from './foldEngineWire';
 
 /**
  * Precrease and Divide line on a 3D parent, over the real bridge
@@ -33,7 +47,13 @@ const SQUARE: FoldPaper = { shape: { kind: 'square' }, startSide: 'front' };
 /** The square's right half raised to stand at 90°, read on the half it raises: its front faces the base. */
 const RAISE: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
@@ -44,7 +64,13 @@ const RAISE: FoldPlainOp = {
 /** A precrease across the standing half at sheet x = 0.8, its outer part moving, read on the standing half. */
 const ACROSS: FoldPrecreaseOp = {
   kind: 'precrease',
-  line: { via: 'free', through: [[0.8, 0], [0.8, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.8, 0],
+      [0.8, 1],
+    ],
+  },
   moving: [0.9, 0.5],
   seed: { scope: 'all' },
   direction: 'valley',
@@ -52,13 +78,24 @@ const ACROSS: FoldPrecreaseOp = {
 };
 
 /** The same precrease, a pinch at the middle of its line. */
-const PINCH: FoldPrecreaseOp = { ...ACROSS, extent: { kind: 'pinch', at: { kind: 'point', at: [0.8, 0.5] }, length: 0.1 } };
+const PINCH: FoldPrecreaseOp = {
+  ...ACROSS,
+  extent: { kind: 'pinch', at: { kind: 'point', at: [0.8, 0.5] }, length: 0.1 },
+};
 
-async function engine(): Promise<{ calls: FoldEngineCalls; plane: FoldEnginePlaneCalls; version: number }> {
+async function engine(): Promise<{
+  calls: FoldEngineCalls;
+  plane: FoldEnginePlaneCalls;
+  version: number;
+}> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const fold = new wasm.FoldEngine();
-  return { calls: createFoldEngineCalls(fold), plane: createFoldEnginePlaneCalls(fold), version: wasm.fold_engine_version() };
+  return {
+    calls: createFoldEngineCalls(fold),
+    plane: createFoldEnginePlaneCalls(fold),
+    version: wasm.fold_engine_version(),
+  };
 }
 
 function sourceOf(calls: FoldEngineCalls): FoldEngineSource {
@@ -99,13 +136,17 @@ function stored(document: FoldSequenceDocument): FoldSequenceDocument {
 }
 
 async function replay(calls: FoldEngineCalls, version: number, document: FoldSequenceDocument) {
-  const done = await createFoldReplayer(createFoldEnginePort(sourceOf(calls), version)).run({ loadId: 1, sequence: document });
+  const done = await createFoldReplayer(createFoldEnginePort(sourceOf(calls), version)).run({
+    loadId: 1,
+    sequence: document,
+  });
   if (!done) throw new Error('replay did not finish');
   return done.steps;
 }
 
 function stateOf(node: FoldNodeReplay<FoldEngineStateHandle> | undefined): number {
-  if (node?.status !== 'ok' || !node.state) throw new Error(`not landed: ${JSON.stringify(node?.refusal)}`);
+  if (node?.status !== 'ok' || !node.state)
+    throw new Error(`not landed: ${JSON.stringify(node?.refusal)}`);
   return node.state.id;
 }
 
@@ -113,7 +154,11 @@ describe.skipIf(!available)('Precrease on a 3D parent over the real bridge', () 
   it('replays a precrease of a standing flap, stored and read back, to the 3D state the engine lands', async () => {
     const { calls, version } = await engine();
     const document = stored(
-      sequenceOf([step('fstep-1', null, RAISE), step('fstep-2', 'fstep-1', ACROSS), step('fstep-3', 'fstep-1', PINCH)])
+      sequenceOf([
+        step('fstep-1', null, RAISE),
+        step('fstep-2', 'fstep-1', ACROSS),
+        step('fstep-3', 'fstep-1', PINCH),
+      ])
     );
     // The file holds the reference face and the extent as the steps stored them.
     expect(document.steps[1]?.op).toMatchObject({ kind: 'precrease', on: [0.75, 0.5] });
@@ -150,17 +195,24 @@ describe.skipIf(!available)('Precrease on a 3D parent over the real bridge', () 
     expect(steps.get('fstep-3')?.fingerprint).toBe(landed(calls.step(raised, PINCH)).fingerprint);
     // Not the raised state's own, nor the mountain's.
     expect(direct.fingerprint).not.toBe(steps.get('fstep-1')?.fingerprint);
-    expect(landed(calls.step(raised, { ...ACROSS, direction: 'mountain' })).fingerprint).not.toBe(direct.fingerprint);
+    expect(landed(calls.step(raised, { ...ACROSS, direction: 'mountain' })).fingerprint).not.toBe(
+      direct.fingerprint
+    );
   });
 
   it('refuses a pick off the plane, and a precrease spelled for flat paper', async () => {
     const { calls } = await engine();
     const raised = landed(calls.step(landed(calls.sheet(SQUARE)).state, RAISE)).state;
     // The moving side named on the base, off the standing half's plane.
-    expect(refused(calls.step(raised, { ...ACROSS, moving: [0.25, 0.5] })).refusal.code).toBe('not_in_plane');
+    expect(refused(calls.step(raised, { ...ACROSS, moving: [0.25, 0.5] })).refusal.code).toBe(
+      'not_in_plane'
+    );
     // Without a reference face the direction is as seen, which 3D paper has not.
     const { on: _on, ...seen } = ACROSS;
-    expect(refused(calls.step(raised, seen)).refusal).toMatchObject({ code: 'placed_parent', op: 'precrease' });
+    expect(refused(calls.step(raised, seen)).refusal).toMatchObject({
+      code: 'placed_parent',
+      op: 'precrease',
+    });
   });
 
   it('answers a plane’s landmarks with the Divide-line marks on its paper, and none of a flat state', async () => {
@@ -175,16 +227,22 @@ describe.skipIf(!available)('Precrease on a 3D parent over the real bridge', () 
     expect(found.frame.up).not.toEqual([0, 0, 1]);
     expect(found.segments).toHaveLength(4);
     expect(found.segments.filter((segment) => segment.kind === 'bend')).toHaveLength(1);
-    const marks = found.points.flatMap((point) => point.sources).filter((source) => source.kind === 'mark');
+    const marks = found.points
+      .flatMap((point) => point.sources)
+      .filter((source) => source.kind === 'mark');
     expect(marks).toEqual([expect.objectContaining({ kind: 'mark', mark: 0, sheet: [0.75, 1] })]);
     // Every segment is the standing half's paper.
     for (const segment of found.segments) {
       expect(Math.min(segment.sheet.a[0], segment.sheet.b[0])).toBeGreaterThanOrEqual(0.5 - 1e-12);
     }
     // A flat state's landmarks are `landmarks`'; today's call still has none of a 3D state.
-    expect(thrown(() => plane.planeLandmarks(sheet, [0.5, 0.5], 'front', []))).toMatchObject({ code: 'invalid_input' });
+    expect(thrown(() => plane.planeLandmarks(sheet, [0.5, 0.5], 'front', []))).toMatchObject({
+      code: 'invalid_input',
+    });
     expect(thrown(() => calls.landmarks(raised, []))).toMatchObject({ code: 'placed_parent' });
     // The boundary checks its arguments before the engine sees them.
-    expect(thrown(() => plane.planeLandmarks(raised, [0.75, 0.5], 'up' as never, []))).toMatchObject({ code: 'invalid_input' });
+    expect(
+      thrown(() => plane.planeLandmarks(raised, [0.75, 0.5], 'up' as never, []))
+    ).toMatchObject({ code: 'invalid_input' });
   });
 });

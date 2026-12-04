@@ -14,9 +14,19 @@
 import type { PaperScene } from '@treemaker/origami-simulator';
 import { DEFAULT_PAPER_PAGE } from '../../lib/paper/paperPage';
 import { pageMarginPt, pagePtPerPx, paperSceneSvgBody } from '../../lib/paper/paperSvg';
-import type { DiagramDocument, DiagramScenePicture, DiagramStep, DiagramStyle } from '../document/diagramDocument';
+import type {
+  DiagramDocument,
+  DiagramScenePicture,
+  DiagramStep,
+  DiagramStyle,
+} from '../document/diagramDocument';
 import { diagramScenePaintStyle } from '../pictures/diagramPaperStyle';
-import { paintSource, sceneMeasure, stepPictureSource, stepScenePage } from '../pictures/paintDiagramStep';
+import {
+  paintSource,
+  sceneMeasure,
+  stepPictureSource,
+  stepScenePage,
+} from '../pictures/paintDiagramStep';
 import { paintedScene } from '../pictures/storedScene';
 import { zoomedPictureFile, zoomedSource } from '../zoom/paintZoomed';
 
@@ -42,7 +52,10 @@ export function repaintStep(step: DiagramStep, diagram: DiagramDocument): Repain
 
 /** How a render is painted: a crease pattern measured by its sheet, a fold by its figure; a simulated scene's lines reordered. */
 export function paintingOf(render: string | null): { pattern: boolean; simulated: boolean } {
-  return { pattern: render === null || render === 'crease-pattern', simulated: render === 'simulated' };
+  return {
+    pattern: render === null || render === 'crease-pattern',
+    simulated: render === 'simulated',
+  };
 }
 
 function asPicture(sceneJson: string): DiagramScenePicture {
@@ -57,7 +70,9 @@ export function sideBySide(
   render: string | null
 ): [string | null, string | null] {
   const { pattern, simulated } = paintingOf(render);
-  const scenes = [before, after].map((json) => (json ? paintedScene(asPicture(json), simulated) : null));
+  const scenes = [before, after].map((json) =>
+    json ? paintedScene(asPicture(json), simulated) : null
+  );
   const reference = scenes[0] ?? scenes[1];
   if (!reference) return [null, null];
   const page = stepScenePage(EXPORT_PADDING_MM);

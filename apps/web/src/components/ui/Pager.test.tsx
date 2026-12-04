@@ -23,7 +23,8 @@ afterEach(() => {
   host = null;
 });
 
-const button = (name: string) => host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+const button = (name: string) =>
+  host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
 
 function render(node: ReactNode) {
   act(() => root?.render(<TooltipProvider>{node}</TooltipProvider>));
@@ -55,7 +56,10 @@ describe('Pager', () => {
   it('refuses a verb without taking it out of the tab order, and says why', () => {
     const previous = vi.fn();
     render(
-      <Pager label="Layer order" previous={{ label: 'Previous', disabled: true, hint: 'This is its first', run: previous }}>
+      <Pager
+        label="Layer order"
+        previous={{ label: 'Previous', disabled: true, hint: 'This is its first', run: previous }}
+      >
         1 of 5
       </Pager>
     );

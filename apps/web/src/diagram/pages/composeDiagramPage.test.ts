@@ -31,11 +31,22 @@ import {
 } from '../document/diagramSteps.fixtures';
 import { readDiagram, storedSceneJson, writeDiagram } from '../document/diagramFile';
 import { face, sceneOf } from '../../lib/paper/paperScene.fixtures';
-import { DIAGRAM_FONT_FAMILY, type DiagramFontKey, type DiagramFontWeight } from '../fonts/diagramFontFaces';
+import {
+  DIAGRAM_FONT_FAMILY,
+  type DiagramFontKey,
+  type DiagramFontWeight,
+} from '../fonts/diagramFontFaces';
 import type { DiagramFonts, LoadedDiagramFont } from '../fonts/diagramFonts';
 import { readFontMetrics } from '../fonts/fontMetrics';
 import { createFontSubsetter, type FontSubsetter } from '../fonts/fontSubset';
-import { layoutDiagramPages, MARKS_FLOOR, PAGE_NUMBER_SIZE_MM, pictureExtent, pictureFit, STEP_TEXT_SIZE_MM } from './diagramPageLayout';
+import {
+  layoutDiagramPages,
+  MARKS_FLOOR,
+  PAGE_NUMBER_SIZE_MM,
+  pictureExtent,
+  pictureFit,
+  STEP_TEXT_SIZE_MM,
+} from './diagramPageLayout';
 import { DEFAULT_PAPER_STYLE, PEN_WIDTH_RANGE } from '../../lib/paper/paperStyle';
 import { estimateTextSetter } from './estimateTextSetter';
 import { diagramFontTexts, diagramLayoutSteps, layoutDiagram, preparedPages } from './diagramPages';
@@ -60,7 +71,14 @@ const FONTS: DiagramFonts = {
     const file = FILES[`${key}-${weight}`];
     if (!file) return null;
     const bytes = new Uint8Array(readFileSync(resolve(FONT_DIR, file)));
-    return { key, weight, family: DIAGRAM_FONT_FAMILY[key], tier: 'common', bytes, metrics: readFontMetrics(bytes) };
+    return {
+      key,
+      weight,
+      family: DIAGRAM_FONT_FAMILY[key],
+      tier: 'common',
+      bytes,
+      metrics: readFontMetrics(bytes),
+    };
   },
   unavailable: [],
 };
@@ -68,7 +86,9 @@ const FONTS: DiagramFonts = {
 let subsetter: FontSubsetter;
 beforeAll(async () => {
   const require = createRequire(import.meta.url);
-  subsetter = await createFontSubsetter(readFileSync(require.resolve('harfbuzzjs/dist/harfbuzz-subset.wasm')));
+  subsetter = await createFontSubsetter(
+    readFileSync(require.resolve('harfbuzzjs/dist/harfbuzz-subset.wasm'))
+  );
 });
 
 /** An upload with its own ids, as the sanitizer leaves them: under the asset's id. */
@@ -76,7 +96,14 @@ const UPLOAD_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20">' +
   '<defs><linearGradient id="asset-up-g"><stop offset="0" stop-color="#f00"/></linearGradient></defs>' +
   '<rect id="asset-up-r" width="40" height="20" fill="url(#asset-up-g)"/><use href="#asset-up-r"/></svg>';
-const UPLOAD: KnownDiagramAsset = { id: 'asset-up', kind: 'svg', svg: UPLOAD_SVG, widthPx: 40, heightPx: 20, bytes: 1 };
+const UPLOAD: KnownDiagramAsset = {
+  id: 'asset-up',
+  kind: 'svg',
+  svg: UPLOAD_SVG,
+  widthPx: 40,
+  heightPx: 20,
+  bytes: 1,
+};
 
 /** A new diagram with no title block: but for the block's own cases, these are pages as composed before it. */
 const unblockedDiagram = (options: Parameters<typeof createDiagram>[0]) =>
@@ -100,7 +127,11 @@ function diagram(): DiagramDocument {
     { ...createStep(() => 'step-empty'), text: '将底角向上折至顶角，压实折痕后展开。' },
     { ...createStep(() => 'step-fixed'), source: null, picture: fixedPicture() },
   ];
-  const document = insertSteps(unblockedDiagram({ title: 'Crane · 千纸鹤', hanStyle: 'sc' }), steps, 0);
+  const document = insertSteps(
+    unblockedDiagram({ title: 'Crane · 千纸鹤', hanStyle: 'sc' }),
+    steps,
+    0
+  );
   return { ...document, assets: { [UPLOAD.id]: UPLOAD } };
 }
 
@@ -108,7 +139,18 @@ const parse = (svg: string) => new DOMParser().parseFromString(svg, 'image/svg+x
 
 /** A scene of the fixture's paper folded tall: 60 × 140 px at the fixture's 100 px per unit. */
 function tallSceneJson(): string {
-  return storedSceneJson(sceneOf([face([[[30, 0], [60, 70], [30, 140], [0, 70]]])]))!;
+  return storedSceneJson(
+    sceneOf([
+      face([
+        [
+          [30, 0],
+          [60, 70],
+          [30, 140],
+          [0, 70],
+        ],
+      ]),
+    ])
+  )!;
 }
 
 describe('composeDiagramPage', () => {
@@ -118,7 +160,9 @@ describe('composeDiagramPage', () => {
     const document = parse(page.svg);
     expect(document.getElementsByTagName('parsererror')).toHaveLength(0);
     expect(page.widthPt).toBeCloseTo(210 * PT_PER_MM, 6);
-    expect(document.documentElement.getAttribute('width')).toBe(`${Math.round(210 * PT_PER_MM * 1000) / 1000}pt`);
+    expect(document.documentElement.getAttribute('width')).toBe(
+      `${Math.round(210 * PT_PER_MM * 1000) / 1000}pt`
+    );
   });
 
   it('gives every id on the page once, though two cells draw one upload', () => {
@@ -127,14 +171,24 @@ describe('composeDiagramPage', () => {
     expect(ids.length).toBeGreaterThan(0);
     expect(new Set(ids).size).toBe(ids.length);
     // Every reference names an id on the page.
-    for (const [, reference] of svg.matchAll(/(?:href="#|url\(#)([^")]*)/g)) expect(ids).toContain(reference);
+    for (const [, reference] of svg.matchAll(/(?:href="#|url\(#)([^")]*)/g))
+      expect(ids).toContain(reference);
   });
 
   it('embeds each face it sets, cut to its characters, and names no other', () => {
     const svg = preparedPages(diagram(), FONTS, subsetter).compose(0).svg;
-    const faces = [...svg.matchAll(/@font-face\{font-family:'([^']*)';font-weight:(\d+);[^}]*base64,([^)]*)\)/g)];
-    const embedded = new Map(faces.map(([, family, weight, data]) => [`${family}|${weight}`, data!]));
-    expect([...embedded.keys()].sort()).toEqual(['Noto Sans SC|400', 'Noto Sans SC|700', 'Noto Sans|400', 'Noto Sans|700']);
+    const faces = [
+      ...svg.matchAll(/@font-face\{font-family:'([^']*)';font-weight:(\d+);[^}]*base64,([^)]*)\)/g),
+    ];
+    const embedded = new Map(
+      faces.map(([, family, weight, data]) => [`${family}|${weight}`, data!])
+    );
+    expect([...embedded.keys()].sort()).toEqual([
+      'Noto Sans SC|400',
+      'Noto Sans SC|700',
+      'Noto Sans|400',
+      'Noto Sans|700',
+    ]);
     const document = parse(svg);
     for (const text of document.querySelectorAll('text')) {
       const weight = text.getAttribute('font-weight');
@@ -144,7 +198,8 @@ describe('composeDiagramPage', () => {
         expect(data, `${family} ${weight}`).toBeDefined();
         const metrics = readFontMetrics(Uint8Array.from(atob(data!), (c) => c.charCodeAt(0)));
         for (const character of span.textContent ?? '') {
-          if (character !== ' ') expect(metrics.has(character.codePointAt(0)!), character).toBe(true);
+          if (character !== ' ')
+            expect(metrics.has(character.codePointAt(0)!), character).toBe(true);
         }
       }
     }
@@ -153,18 +208,34 @@ describe('composeDiagramPage', () => {
   });
 
   it('sets a callout’s words as a label’s, loading and embedding each face they need, Han in the diagram’s style', () => {
-    const callout = { id: 'c-1', kind: 'callout' as const, from: [0.2, 0.8] as [number, number], to: [0.6, 0.3] as [number, number], text: 'Repeat 将底角' };
-    const step = { ...cpStep('step-callout'), annotations: [callout], annotatedPictureKey: cpStep('step-callout').picture!.key };
+    const callout = {
+      id: 'c-1',
+      kind: 'callout' as const,
+      from: [0.2, 0.8] as [number, number],
+      to: [0.6, 0.3] as [number, number],
+      text: 'Repeat 将底角',
+    };
+    const step = {
+      ...cpStep('step-callout'),
+      annotations: [callout],
+      annotatedPictureKey: cpStep('step-callout').picture!.key,
+    };
     const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [step], 0);
     // The faces a page loads: its words' Han in the diagram's style.
     expect(diagramFontTexts(document)).toContainEqual({ text: '将底角', weight: 400, cjk: 'sc' });
     const pages = preparedPages(document, FONTS, subsetter);
     expect(pages.missing).toEqual([]);
     const svg = pages.compose(0).svg;
-    const faces = [...svg.matchAll(/@font-face\{font-family:'([^']*)';font-weight:(\d+);[^}]*base64,([^)]*)\)/g)];
-    const embedded = new Map(faces.map(([, family, weight, data]) => [`${family}|${weight}`, data!]));
+    const faces = [
+      ...svg.matchAll(/@font-face\{font-family:'([^']*)';font-weight:(\d+);[^}]*base64,([^)]*)\)/g),
+    ];
+    const embedded = new Map(
+      faces.map(([, family, weight, data]) => [`${family}|${weight}`, data!])
+    );
     const page = parse(svg);
-    const words = [...page.querySelectorAll('text')].find((text) => text.textContent === 'Repeat 将底角')!;
+    const words = [...page.querySelectorAll('text')].find(
+      (text) => text.textContent === 'Repeat 将底角'
+    )!;
     expect(words).toBeDefined();
     // In its box: the rect drawn just before its words.
     expect(words.previousElementSibling?.tagName).toBe('rect');
@@ -177,10 +248,9 @@ describe('composeDiagramPage', () => {
         if (character !== ' ') expect(metrics.has(character.codePointAt(0)!), character).toBe(true);
       }
     }
-    expect([...words.querySelectorAll('tspan')].map((span) => span.getAttribute('font-family'))).toEqual([
-      `'Noto Sans', sans-serif`,
-      `'Noto Sans SC', sans-serif`,
-    ]);
+    expect(
+      [...words.querySelectorAll('tspan')].map((span) => span.getAttribute('font-family'))
+    ).toEqual([`'Noto Sans', sans-serif`, `'Noto Sans SC', sans-serif`]);
   });
 
   it('keeps an empty step’s number and text, and draws nothing in its picture box', () => {
@@ -195,14 +265,23 @@ describe('composeDiagramPage', () => {
 
   it('places every run where the line set it, and right-aligns a right-hand page’s number by its width', () => {
     const onTheRight = diagram();
-    const pages = preparedPages({ ...onTheRight, page: { ...onTheRight.page, firstPageSide: 'right' } }, FONTS, subsetter);
+    const pages = preparedPages(
+      { ...onTheRight, page: { ...onTheRight.page, firstPageSide: 'right' } },
+      FONTS,
+      subsetter
+    );
     const { layout } = pages;
     const document = parse(pages.compose(0).svg);
     const title = document.querySelector('svg > text')!;
     const spans = [...title.querySelectorAll('tspan')];
-    expect(spans.map((span) => span.textContent)).toEqual(layout.title!.line.runs.map((run) => run.text));
+    expect(spans.map((span) => span.textContent)).toEqual(
+      layout.title!.line.runs.map((run) => run.text)
+    );
     layout.title!.line.runs.forEach((run, index) => {
-      expect(Number(spans[index]!.getAttribute('x'))).toBeCloseTo((layout.title!.textAt.x + run.xMm) * PT_PER_MM, 2);
+      expect(Number(spans[index]!.getAttribute('x'))).toBeCloseTo(
+        (layout.title!.textAt.x + run.xMm) * PT_PER_MM,
+        2
+      );
     });
     const number = [...document.querySelectorAll('svg > text')].at(-1)!;
     const at = layout.pages[0]!.pageNumberAt!;
@@ -219,7 +298,9 @@ describe('composeDiagramPage', () => {
     for (const step of stepsIn(document).slice(0, 2)) {
       expect(layoutPicture(step, document.assets, document.style)).toMatchObject({ kind: 'paper' });
     }
-    expect(layoutPicture(stepsIn(document)[2]!, document.assets, document.style)).toMatchObject({ kind: 'fit' });
+    expect(layoutPicture(stepsIn(document)[2]!, document.assets, document.style)).toMatchObject({
+      kind: 'fit',
+    });
     const pages = preparedPages(document, FONTS, subsetter);
     const [cp, sent] = pages.layout.pages[0]!.cells;
     expect(cp!.mmPerUnit).not.toBeNull();
@@ -255,13 +336,19 @@ describe('composeDiagramPage', () => {
   const reaching = () => {
     const over: DiagramStep = {
       ...cpStep('step-2'),
-      annotations: [{ id: 'a', kind: 'valley-arrow', from: [0.2, 0.004], to: [0.8, 0.004], bend: 0.05 }],
+      annotations: [
+        { id: 'a', kind: 'valley-arrow', from: [0.2, 0.004], to: [0.8, 0.004], bend: 0.05 },
+      ],
     };
     const far: DiagramStep = {
       ...cpStep('step-4'),
       annotations: [{ id: 'b', kind: 'push-arrow', from: [-0.5, 0.5], to: [0.2, 0.5] }],
     };
-    return insertSteps(unblockedDiagram({ title: 'Crane', hanStyle: 'sc' }), [cpStep('step-1'), over, cpStep('step-3'), far], 0);
+    return insertSteps(
+      unblockedDiagram({ title: 'Crane', hanStyle: 'sc' }),
+      [cpStep('step-1'), over, cpStep('step-3'), far],
+      0
+    );
   };
 
   it('fits each step, the paper one scale whatever their marks reach a little past, on any page', () => {
@@ -303,22 +390,54 @@ describe('composeDiagramPage', () => {
         { kind: 'label', at: [0.5, 1], text: 'D', style: 'normal' },
       ],
     });
-    const lettered: DiagramStep = { ...referencesStep('step-2'), picture: four, text: 'Fold the corner to the line.' };
+    const lettered: DiagramStep = {
+      ...referencesStep('step-2'),
+      picture: four,
+      text: 'Fold the corner to the line.',
+    };
     const arrowed: DiagramStep = {
       ...cpStep('step-3'),
-      annotations: [{ id: 'a', kind: 'fold-unfold-arrow', from: [0.1, 0.02], to: [0.9, 0.02], bend: 0.134 }],
+      annotations: [
+        { id: 'a', kind: 'fold-unfold-arrow', from: [0.1, 0.02], to: [0.9, 0.02], bend: 0.134 },
+      ],
     };
-    const long: DiagramStep = { ...referencesStep('step-4'), picture: four, text: Array(12).fill('Fold the corner to the line.').join(' ') };
+    const long: DiagramStep = {
+      ...referencesStep('step-4'),
+      picture: four,
+      text: Array(12).fill('Fold the corner to the line.').join(' '),
+    };
     // Captures with no paper scale, drawn by their frames: a push in from the left, an arrow over the top (review).
     const unscaled = (id: string, annotations: DiagramStep['annotations']): DiagramStep => {
       const step = cpStep(id);
-      return { ...step, picture: { ...(step.picture as Extract<DiagramStep['picture'], { kind: 'scene' }>), paperScale: null }, annotations };
+      return {
+        ...step,
+        picture: {
+          ...(step.picture as Extract<DiagramStep['picture'], { kind: 'scene' }>),
+          paperScale: null,
+        },
+        annotations,
+      };
     };
-    const pushed = unscaled('step-5', [{ id: 'p', kind: 'push-arrow', from: [-0.5, 0.5], to: [0.2, 0.5] }]);
-    const over = unscaled('step-6', [{ id: 'f', kind: 'fold-unfold-arrow', from: [0.1, 0.02], to: [0.9, 0.02], bend: 0.134 }]);
+    const pushed = unscaled('step-5', [
+      { id: 'p', kind: 'push-arrow', from: [-0.5, 0.5], to: [0.2, 0.5] },
+    ]);
+    const over = unscaled('step-6', [
+      { id: 'f', kind: 'fold-unfold-arrow', from: [0.1, 0.02], to: [0.9, 0.02], bend: 0.134 },
+    ]);
     // Enlarged steps (Revision 2), each its window: a circle cut at the sheet's edge, its marks on it, after
     // the step with its area; a rounded rectangle turned in its window, drawn whole.
-    const area = { ...cpStep('step-7'), annotations: [{ id: 'area', kind: 'zoom' as const, from: [1, 0.5] as [number, number], to: [1, 0.5] as [number, number], radius: 0.3 }] };
+    const area = {
+      ...cpStep('step-7'),
+      annotations: [
+        {
+          id: 'area',
+          kind: 'zoom' as const,
+          from: [1, 0.5] as [number, number],
+          to: [1, 0.5] as [number, number],
+          radius: 0.3,
+        },
+      ],
+    };
     const cut: DiagramStep = {
       ...cpStep('step-8'),
       zoom: { from: 'area', shape: 'circle', frame: { centre: [1, 0.5], radius: 0.3 } },
@@ -330,7 +449,11 @@ describe('composeDiagramPage', () => {
     };
     const turned: DiagramStep = {
       ...cpStep('step-9'),
-      zoom: { from: 'area', shape: 'rounded', frame: { centre: [0.5, 0.5], size: [0.5, 0.3], angle: 30 } },
+      zoom: {
+        from: 'area',
+        shape: 'rounded',
+        frame: { centre: [0.5, 0.5], size: [0.5, 0.3], angle: 30 },
+      },
     };
     const made = insertSteps(
       createDiagram({ title: 'Crane', hanStyle: 'sc' }),
@@ -345,14 +468,27 @@ describe('composeDiagramPage', () => {
       const layout = layoutDiagram(document, estimateTextSetter);
       for (const cell of layout.pages.flatMap((page) => page.cells)) {
         const step = stepsIn(document).find((each) => each.id === cell.stepId)!;
-        const picture = cellPicture(step, document.assets, document.style, cell, 'c-', { hanStyle: 'sc', runs: estimateTextSetter.runs })!;
-        const room = { x: cell.drawMm.x * PT_PER_MM, y: cell.drawMm.y * PT_PER_MM, w: cell.drawMm.w * PT_PER_MM, h: cell.drawMm.h * PT_PER_MM };
+        const picture = cellPicture(step, document.assets, document.style, cell, 'c-', {
+          hanStyle: 'sc',
+          runs: estimateTextSetter.runs,
+        })!;
+        const room = {
+          x: cell.drawMm.x * PT_PER_MM,
+          y: cell.drawMm.y * PT_PER_MM,
+          w: cell.drawMm.w * PT_PER_MM,
+          h: cell.drawMm.h * PT_PER_MM,
+        };
         const name = `${setupName(setup)} ${cell.stepId}`;
         // What the layout found the picture needs, measured at the scale it is drawn at: per pattern
         // unit, or per its frame's longer side when it has no paper.
         const at = cell.mmPerUnit ?? cell.frameMm;
         if (at === null) continue;
-        const needs = layoutPicture(step, document.assets, document.style, cell.mmPerUnit === null ? { frameMm: at } : { mmPerUnit: at })!;
+        const needs = layoutPicture(
+          step,
+          document.assets,
+          document.style,
+          cell.mmPerUnit === null ? { frameMm: at } : { mmPerUnit: at }
+        )!;
         if (cell.mmPerUnit === null) framed += 1;
         if (needs.kind === 'zoom') enlarged += 1;
         const fits =
@@ -363,8 +499,12 @@ describe('composeDiagramPage', () => {
           const hair = 0.002 * Math.max(room.w, room.h);
           expect(picture.boundsPt.x, name).toBeGreaterThanOrEqual(room.x - hair);
           expect(picture.boundsPt.y, name).toBeGreaterThanOrEqual(room.y - hair);
-          expect(picture.boundsPt.x + picture.boundsPt.width, name).toBeLessThanOrEqual(room.x + room.w + hair);
-          expect(picture.boundsPt.y + picture.boundsPt.height, name).toBeLessThanOrEqual(room.y + room.h + hair);
+          expect(picture.boundsPt.x + picture.boundsPt.width, name).toBeLessThanOrEqual(
+            room.x + room.w + hair
+          );
+          expect(picture.boundsPt.y + picture.boundsPt.height, name).toBeLessThanOrEqual(
+            room.y + room.h + hair
+          );
         } else {
           // A room its letters cannot fit: where its marks lie fits the share of it the floor leaves, and
           // the letters reach out.
@@ -372,7 +512,13 @@ describe('composeDiagramPage', () => {
           const across = needs.width * at <= cell.drawMm.w * share * (1 + 1e-3);
           const down = needs.height * at <= cell.drawMm.h * share * (1 + 1e-3);
           expect(across && down, name).toBe(true);
-          expect(Math.max(needs.width * at / (cell.drawMm.w * share), needs.height * at / (cell.drawMm.h * share)), name).toBeCloseTo(1, 2);
+          expect(
+            Math.max(
+              (needs.width * at) / (cell.drawMm.w * share),
+              (needs.height * at) / (cell.drawMm.h * share)
+            ),
+            name
+          ).toBeCloseTo(1, 2);
           floored += 1;
         }
       }
@@ -389,7 +535,10 @@ describe('composeDiagramPage', () => {
   const unsettled = (document: DiagramDocument, layout: ReturnType<typeof layoutDiagram>) => {
     const cells = layout.pages.flatMap((page) => page.cells);
     const measures = new Map(
-      cells.map((each) => [each.stepId, each.mmPerUnit !== null ? { mmPerUnit: each.mmPerUnit } : { frameMm: each.frameMm! }])
+      cells.map((each) => [
+        each.stepId,
+        each.mmPerUnit !== null ? { mmPerUnit: each.mmPerUnit } : { frameMm: each.frameMm! },
+      ])
     );
     const again = layoutDiagramPages(
       diagramLayoutSteps(document, (id) => measures.get(id) ?? null),
@@ -400,17 +549,29 @@ describe('composeDiagramPage', () => {
     return Math.max(
       0,
       ...cells.map((each, index) => {
-        const [was, now] = [each.mmPerUnit ?? each.frameMm, again[index]!.mmPerUnit ?? again[index]!.frameMm];
+        const [was, now] = [
+          each.mmPerUnit ?? each.frameMm,
+          again[index]!.mmPerUnit ?? again[index]!.frameMm,
+        ];
         return was === null || now === null ? 0 : Math.abs(now / was - 1);
       })
     );
   };
 
   /** How far a cell's picture, placed, reaches past its room above and below, in mm. */
-  const overruns = (document: DiagramDocument, cell: ReturnType<typeof layoutDiagram>['pages'][number]['cells'][number]) => {
+  const overruns = (
+    document: DiagramDocument,
+    cell: ReturnType<typeof layoutDiagram>['pages'][number]['cells'][number]
+  ) => {
     const step = stepsIn(document).find((each) => each.id === cell.stepId)!;
-    const placed = cellPicture(step, document.assets, document.style, cell, 'c-', { hanStyle: 'sc', runs: estimateTextSetter.runs })!;
-    const [top, bottom] = [placed.boundsPt.y / PT_PER_MM, (placed.boundsPt.y + placed.boundsPt.height) / PT_PER_MM];
+    const placed = cellPicture(step, document.assets, document.style, cell, 'c-', {
+      hanStyle: 'sc',
+      runs: estimateTextSetter.runs,
+    })!;
+    const [top, bottom] = [
+      placed.boundsPt.y / PT_PER_MM,
+      (placed.boundsPt.y + placed.boundsPt.height) / PT_PER_MM,
+    ];
     return { above: cell.drawMm.y - top, below: bottom - (cell.drawMm.y + cell.drawMm.h), bottom };
   };
 
@@ -420,16 +581,27 @@ describe('composeDiagramPage', () => {
     const step: DiagramStep = {
       ...cpStep('step-1'),
       text: Array(3).fill('Fold the corner to the line.').join(' '),
-      annotations: [{ id: 't', kind: 'turn-over', from: [0.5, 0.5], to: [0.5, 0.5], axis: 'horizontal' }],
+      annotations: [
+        { id: 't', kind: 'turn-over', from: [0.5, 0.5], to: [0.5, 0.5], axis: 'horizontal' },
+      ],
     };
     const made = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [step], 0);
     const document: DiagramDocument = {
       ...made,
-      page: { ...made.page, layout: 'grid', size: 'letter', orientation: 'landscape', columns: 3, rows: 7 },
+      page: {
+        ...made.page,
+        layout: 'grid',
+        size: 'letter',
+        orientation: 'landscape',
+        columns: 3,
+        rows: 7,
+      },
     };
     const layout = layoutDiagram(document, estimateTextSetter);
     const cell = layout.pages[0]!.cells[0]!;
-    const needs = layoutPicture(stepsIn(document)[0]!, document.assets, document.style, { mmPerUnit: cell.mmPerUnit! })!;
+    const needs = layoutPicture(stepsIn(document)[0]!, document.assets, document.style, {
+      mmPerUnit: cell.mmPerUnit!,
+    })!;
     expect(pictureExtent(needs, cell.mmPerUnit!).height).toBeGreaterThan(cell.drawMm.h);
     const paper = needs.frame.height * cell.mmPerUnit!;
     expect(paper).toBeLessThanOrEqual(cell.drawMm.h * (1 + 1e-6));
@@ -449,7 +621,9 @@ describe('composeDiagramPage', () => {
         {
           ...cpStep('step-1'),
           text: Array(3).fill(once).join(' '),
-          annotations: [{ id: 't', kind: 'turn-over', from: [0.5, 0.95], to: [0.5, 0.95], axis: 'horizontal' }],
+          annotations: [
+            { id: 't', kind: 'turn-over', from: [0.5, 0.95], to: [0.5, 0.95], axis: 'horizontal' },
+          ],
         },
         cpStep('step-2'),
         cpStep('step-3'),
@@ -458,7 +632,14 @@ describe('composeDiagramPage', () => {
     );
     const document: DiagramDocument = {
       ...made,
-      page: { ...made.page, layout: 'grid', size: 'a5', orientation: 'landscape', columns: 3, rows: 5 },
+      page: {
+        ...made.page,
+        layout: 'grid',
+        size: 'a5',
+        orientation: 'landscape',
+        columns: 3,
+        rows: 5,
+      },
     };
     const cell = layoutDiagram(document, estimateTextSetter).pages[0]!.cells[0]!;
     const { above, below, bottom } = overruns(document, cell);
@@ -469,7 +650,11 @@ describe('composeDiagramPage', () => {
   });
 
   it('lays out pages that hold every picture with its marks, measured at its scale, at any pen and page (review)', () => {
-    const glyph = (id: string, annotation: DiagramStep['annotations'][number], text = ''): DiagramStep => ({
+    const glyph = (
+      id: string,
+      annotation: DiagramStep['annotations'][number],
+      text = ''
+    ): DiagramStep => ({
       ...cpStep(id),
       text,
       annotations: [annotation],
@@ -477,15 +662,40 @@ describe('composeDiagramPage', () => {
     const long = Array(6).fill('Fold the corner to the line.').join(' ');
     const steps: DiagramStep[] = [
       cpStep('step-a'),
-      glyph('step-b', { id: 'r', kind: 'rotate', from: [1.3, 0.5], to: [1.3, 0.5], rotate: { amount: 'half', direction: 'cw' } }),
-      glyph('step-c', { id: 't', kind: 'turn-over', from: [0.5, 0.5], to: [0.5, 0.5], axis: 'vertical' }, long),
+      glyph('step-b', {
+        id: 'r',
+        kind: 'rotate',
+        from: [1.3, 0.5],
+        to: [1.3, 0.5],
+        rotate: { amount: 'half', direction: 'cw' },
+      }),
+      glyph(
+        'step-c',
+        { id: 't', kind: 'turn-over', from: [0.5, 0.5], to: [0.5, 0.5], axis: 'vertical' },
+        long
+      ),
       glyph('step-d', { id: 'p', kind: 'push-arrow', from: [-0.5, 0.5], to: [0.2, 0.5] }),
-      glyph('step-e', { id: 'h', kind: 'turn-over', from: [0.5, 0.5], to: [0.5, 0.5], axis: 'horizontal' }, long),
-      glyph('step-f', { id: 'f', kind: 'fold-unfold-arrow', from: [0.1, 0.02], to: [0.9, 0.02], bend: 0.134 }),
+      glyph(
+        'step-e',
+        { id: 'h', kind: 'turn-over', from: [0.5, 0.5], to: [0.5, 0.5], axis: 'horizontal' },
+        long
+      ),
+      glyph('step-f', {
+        id: 'f',
+        kind: 'fold-unfold-arrow',
+        from: [0.1, 0.02],
+        to: [0.9, 0.02],
+        bend: 0.134,
+      }),
       { ...referencesStep('step-g'), text: long },
     ];
     const made = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), steps, 0);
-    const heavy = { style: { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: PEN_WIDTH_RANGE.max } } };
+    const heavy = {
+      style: {
+        ...DEFAULT_PAPER_STYLE,
+        arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: PEN_WIDTH_RANGE.max },
+      },
+    };
     const setups: Partial<DiagramPageSetup>[] = [
       ...SETUPS,
       { layout: 'grid', size: 'letter', orientation: 'landscape', columns: 3, rows: 7 },
@@ -501,8 +711,15 @@ describe('composeDiagramPage', () => {
           if (at === null) continue;
           const step = stepsIn(document).find((each) => each.id === cell.stepId)!;
           const measure = cell.mmPerUnit !== null ? { mmPerUnit: at } : { frameMm: at };
-          const fit = pictureFit(layoutPicture(step, document.assets, document.style, measure), cell.drawMm.w, cell.drawMm.h);
-          expect(fit! / at, `${style === heavy ? 'heavy' : 'default'} ${setupName(setup)} ${cell.stepId}`).toBeGreaterThan(1 - 1e-3);
+          const fit = pictureFit(
+            layoutPicture(step, document.assets, document.style, measure),
+            cell.drawMm.w,
+            cell.drawMm.h
+          );
+          expect(
+            fit! / at,
+            `${style === heavy ? 'heavy' : 'default'} ${setupName(setup)} ${cell.stepId}`
+          ).toBeGreaterThan(1 - 1e-3);
         }
       }
     }
@@ -522,15 +739,26 @@ describe('composeDiagramPage', () => {
         const at = cell.mmPerUnit!;
         const step = stepsIn(document).find((each) => each.id === cell.stepId)!;
         const fit = (scale: number) =>
-          pictureFit(layoutPicture(step, document.assets, document.style, { mmPerUnit: scale }), cell.drawMm.w, cell.drawMm.h)!;
+          pictureFit(
+            layoutPicture(step, document.assets, document.style, { mmPerUnit: scale }),
+            cell.drawMm.w,
+            cell.drawMm.h
+          )!;
         // It holds there; drawn at its own scale — its text took its room — not a hundredth larger.
         expect(fit(at) / at, cell.stepId).toBeGreaterThan(1 - 1e-3);
         if (cell.scaleReduced) expect(fit(at * 1.01) / (at * 1.01), cell.stepId).toBeLessThan(1);
       }
     };
-    for (const at of [[0.5, 0.95], [0.5, 0.05], [0.95, 0.95]] as [number, number][]) {
+    for (const at of [
+      [0.5, 0.95],
+      [0.5, 0.05],
+      [0.95, 0.95],
+    ] as [number, number][]) {
       const made = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [turned(at)], 0);
-      largest({ ...made, page: { ...made.page, size: 'letter', orientation: 'landscape', columns: 3, rows: 6 } });
+      largest({
+        ...made,
+        page: { ...made.page, size: 'letter', orientation: 'landscape', columns: 3, rows: 6 },
+      });
     }
     // Two such pictures whose measures cycled out of step, so no pass held both: the last was returned unchecked.
     const both = insertSteps(
@@ -540,12 +768,17 @@ describe('composeDiagramPage', () => {
         {
           ...referencesStep('step-2'),
           text: 'Fold the corner to the line.',
-          annotations: [{ id: 't', kind: 'turn-over', from: [0.5, 0.95], to: [0.5, 0.95], axis: 'horizontal' }],
+          annotations: [
+            { id: 't', kind: 'turn-over', from: [0.5, 0.95], to: [0.5, 0.95], axis: 'horizontal' },
+          ],
         },
       ],
       0
     );
-    largest({ ...both, page: { ...both.page, size: 'a5', orientation: 'portrait', columns: 3, rows: 6 } });
+    largest({
+      ...both,
+      page: { ...both.page, size: 'a5', orientation: 'portrait', columns: 3, rows: 6 },
+    });
   });
 
   it('keeps a sheet in its room when its letters cannot fit there, annotated or not, every picture held (review)', () => {
@@ -563,40 +796,74 @@ describe('composeDiagramPage', () => {
     const cases: [string, DiagramStep][] = [
       [
         'a letter above, annotated',
-        { ...referencesStep('step-1'), picture: above, text: long, annotations: [{ id: 'v', kind: 'valley-line', from: [0, 0], to: [1, 1] }] },
+        {
+          ...referencesStep('step-1'),
+          picture: above,
+          text: long,
+          annotations: [{ id: 'v', kind: 'valley-line', from: [0, 0], to: [1, 1] }],
+        },
       ],
       ['a letter above', { ...referencesStep('step-1'), picture: above, text: long }],
       ['the card’s own, a letter to the left', { ...referencesStep('step-1'), text: long }],
     ];
     let floored = 0;
     for (const [what, lettered] of cases) {
-      const made = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [lettered, cpStep('step-2'), cpStep('step-3')], 0);
-      for (const setup of [...SETUPS, { layout: 'grid' as const, size: 'a5' as const, orientation: 'landscape' as const, columns: 3, rows: 5 }]) {
+      const made = insertSteps(
+        createDiagram({ title: 'Crane', hanStyle: 'sc' }),
+        [lettered, cpStep('step-2'), cpStep('step-3')],
+        0
+      );
+      for (const setup of [
+        ...SETUPS,
+        {
+          layout: 'grid' as const,
+          size: 'a5' as const,
+          orientation: 'landscape' as const,
+          columns: 3,
+          rows: 5,
+        },
+      ]) {
         const document: DiagramDocument = { ...made, page: { ...made.page, ...setup } };
         const layout = layoutDiagram(document, estimateTextSetter);
         const cell = layout.pages[0]!.cells[0]!;
         const step = stepsIn(document)[0]!;
-        const needs = layoutPicture(step, document.assets, document.style, { mmPerUnit: cell.mmPerUnit! })!;
+        const needs = layoutPicture(step, document.assets, document.style, {
+          mmPerUnit: cell.mmPerUnit!,
+        })!;
         if (pictureExtent(needs, cell.mmPerUnit!).height > cell.drawMm.h + 1e-3) floored += 1;
-        const picture = cellPicture(step, document.assets, document.style, cell, 'c-', { hanStyle: 'sc', runs: estimateTextSetter.runs })!;
+        const picture = cellPicture(step, document.assets, document.style, cell, 'c-', {
+          hanStyle: 'sc',
+          runs: estimateTextSetter.runs,
+        })!;
         // The sheet: the first face its painter draws, in the room the layout drew, never a neighbour's.
         const face = /<g stroke-linejoin="round">\s*<path d="([^"]*)"/.exec(picture.markup)![1]!;
-        const shift = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(picture.markup.slice(0, picture.markup.indexOf('<g stroke-linejoin')));
+        const shift = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(
+          picture.markup.slice(0, picture.markup.indexOf('<g stroke-linejoin'))
+        );
         const [dx, dy] = shift ? [Number(shift[1]), Number(shift[2])] : [0, 0];
         const xs = [...face.matchAll(/[ML](-?[\d.]+),/g)].map((each) => Number(each[1]) + dx);
         const ys = [...face.matchAll(/,(-?[\d.]+)/g)].map((each) => Number(each[1]) + dy);
         const name = `${what}, ${setupName(setup)}`;
         expect(Math.min(...xs), name).toBeGreaterThanOrEqual(cell.drawMm.x * PT_PER_MM - 0.05);
-        expect(Math.max(...xs), name).toBeLessThanOrEqual((cell.drawMm.x + cell.drawMm.w) * PT_PER_MM + 0.05);
+        expect(Math.max(...xs), name).toBeLessThanOrEqual(
+          (cell.drawMm.x + cell.drawMm.w) * PT_PER_MM + 0.05
+        );
         expect(Math.min(...ys), name).toBeGreaterThanOrEqual(cell.drawMm.y * PT_PER_MM - 0.05);
-        expect(Math.max(...ys), name).toBeLessThanOrEqual((cell.drawMm.y + cell.drawMm.h) * PT_PER_MM + 0.05);
+        expect(Math.max(...ys), name).toBeLessThanOrEqual(
+          (cell.drawMm.y + cell.drawMm.h) * PT_PER_MM + 0.05
+        );
         // Held: every picture, measured at the scale it is drawn at, fits the room drawn for it. (A sheet whose
         // letter takes over from its margin near its scale can leave the passes between two scales; the
         // layout keeps the one that holds.)
         for (const each of layout.pages.flatMap((page) => page.cells)) {
           const shown = stepsIn(document).find((candidate) => candidate.id === each.stepId)!;
-          const measured = layoutPicture(shown, document.assets, document.style, { mmPerUnit: each.mmPerUnit! });
-          expect(pictureFit(measured, each.drawMm.w, each.drawMm.h)! / each.mmPerUnit!, `${name} ${each.stepId}`).toBeGreaterThan(1 - 1e-3);
+          const measured = layoutPicture(shown, document.assets, document.style, {
+            mmPerUnit: each.mmPerUnit!,
+          });
+          expect(
+            pictureFit(measured, each.drawMm.w, each.drawMm.h)! / each.mmPerUnit!,
+            `${name} ${each.stepId}`
+          ).toBeGreaterThan(1 - 1e-3);
         }
       }
     }
@@ -606,8 +873,16 @@ describe('composeDiagramPage', () => {
 
   it('draws a taller model at the run’s scale, taller than its box, its instruction below it', () => {
     // The bird base after the square base, as on Zach's crane: the same paper, folded taller.
-    const tall: DiagramStep = { ...cpStep('step-2'), picture: { ...scenePicture('tall'), sceneJson: tallSceneJson() }, text: 'Petal fold.' };
-    const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [cpStep('step-1'), tall], 0);
+    const tall: DiagramStep = {
+      ...cpStep('step-2'),
+      picture: { ...scenePicture('tall'), sceneJson: tallSceneJson() },
+      text: 'Petal fold.',
+    };
+    const document = insertSteps(
+      createDiagram({ title: 'Crane', hanStyle: 'sc' }),
+      [cpStep('step-1'), tall],
+      0
+    );
     const { layout } = preparedPages(document, FONTS, subsetter);
     const [square, bird] = layout.pages[0]!.cells;
     expect(bird!.mmPerUnit).toBe(square!.mmPerUnit);
@@ -617,7 +892,11 @@ describe('composeDiagramPage', () => {
 
   it('draws a turn between two steps in the gutter, centred on its place, and numbers the steps on (D22)', () => {
     const document = diagram();
-    const turned = insertSteps(document, [createTurn({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } })], 2);
+    const turned = insertSteps(
+      document,
+      [createTurn({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } })],
+      2
+    );
     const plain = preparedPages(document, FONTS, subsetter).compose(0).svg;
     const pages = preparedPages(turned, FONTS, subsetter);
     const [turn] = pages.layout.pages[0]!.turns;
@@ -670,19 +949,27 @@ describe('composeDiagramPage', () => {
   it('draws the flow band at the page setup’s width and in its colour', () => {
     /** The page's paths in the band's ink, behind everything else. */
     const bands = (page: Partial<DiagramDocument['page']>) => {
-      const document: DiagramDocument = { ...diagram(), page: { ...DEFAULT_PAGE_SETUP, layout: 'flow', ...page } };
+      const document: DiagramDocument = {
+        ...diagram(),
+        page: { ...DEFAULT_PAGE_SETUP, layout: 'flow', ...page },
+      };
       const pages = preparedPages(document, FONTS, subsetter);
       const svg = parse(pages.compose(0).svg);
       const ink = pages.layout.bandInk;
       return {
-        paths: [...svg.querySelectorAll('path')].filter((path) => path.getAttribute('stroke') === ink),
+        paths: [...svg.querySelectorAll('path')].filter(
+          (path) => path.getAttribute('stroke') === ink
+        ),
         layout: pages.layout,
       };
     };
     const plain = bands({});
     expect(plain.layout.bandInk).toBe('#ecece8');
     expect(plain.paths).toHaveLength(1);
-    expect(Number(plain.paths[0]!.getAttribute('stroke-width'))).toBeCloseTo(plain.layout.bandWidthMm * PT_PER_MM, 2);
+    expect(Number(plain.paths[0]!.getAttribute('stroke-width'))).toBeCloseTo(
+      plain.layout.bandWidthMm * PT_PER_MM,
+      2
+    );
     const chosen = bands({ pathWidthMm: 12, pathColor: '#d6e8f5' });
     expect(chosen.paths).toHaveLength(1);
     expect(Number(chosen.paths[0]!.getAttribute('stroke-width'))).toBeCloseTo(12 * PT_PER_MM, 2);
@@ -692,7 +979,10 @@ describe('composeDiagramPage', () => {
   it('turns a turn-over side to side round on a flow row read right to left, to lead to the step after it', () => {
     // Two to a row: steps 3 and 4 are read right to left.
     const made = diagram();
-    const document: DiagramDocument = { ...made, page: { ...made.page, layout: 'flow', stepsPerPage: 6 } };
+    const document: DiagramDocument = {
+      ...made,
+      page: { ...made.page, layout: 'flow', stepsPerPage: 6 },
+    };
     const over = () => createTurn({ kind: 'turn-over', axis: 'vertical' });
     const upright = createTurn({ kind: 'turn-over', axis: 'horizontal' });
     // Before steps 2 and 4, and a turn top to bottom beside the one before step 4.
@@ -707,7 +997,9 @@ describe('composeDiagramPage', () => {
     const svg = pages.compose(0).svg;
     expect(parse(svg).querySelector('parsererror')).toBeNull();
     // One glyph mirrored, about the place it is printed at.
-    const mirrors = [...svg.matchAll(/<g transform="matrix\(-1 0 0 1 ([\d.]+) 0\)">/g)].map((match) => Number(match[1]));
+    const mirrors = [...svg.matchAll(/<g transform="matrix\(-1 0 0 1 ([\d.]+) 0\)">/g)].map(
+      (match) => Number(match[1])
+    );
     expect(mirrors).toEqual([expect.closeTo(2 * turns[1]!.at.x * PT_PER_MM, 3)]);
   });
 });
@@ -717,31 +1009,67 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
   const NOTE = 'Design: 将底角\nPaper: 15 cm';
   const TITLE = 'Crane · 千纸鹤';
   /** Nine linked steps on a flow, the block on and a note: page 1 holds seven, and the last step is Auto's model. */
-  function blockDiagram(content: DiagramTitleBlockContentPatch = {}, last: DiagramStep = cpStep('step-9')): DiagramDocument {
-    const steps = [...Array.from({ length: 8 }, (_, index) => cpStep(`step-${index + 1}`)), last].map((step) => ({ ...step, text: 'Fold in half.' }));
+  function blockDiagram(
+    content: DiagramTitleBlockContentPatch = {},
+    last: DiagramStep = cpStep('step-9')
+  ): DiagramDocument {
+    const steps = [
+      ...Array.from({ length: 8 }, (_, index) => cpStep(`step-${index + 1}`)),
+      last,
+    ].map((step) => ({ ...step, text: 'Fold in half.' }));
     const made = insertSteps(createDiagram({ title: TITLE, hanStyle: 'sc' }), steps, 0);
-    return setTitleBlockContent({ ...made, page: { ...made.page, layout: 'flow', titleBlock: ON } }, { note: NOTE, ...content });
+    return setTitleBlockContent(
+      { ...made, page: { ...made.page, layout: 'flow', titleBlock: ON } },
+      { note: NOTE, ...content }
+    );
   }
   type Box = { x: number; y: number; w: number; h: number };
   /** Each line of the page with both ends in `box`, mm: its ends, its pen, and whether it is dashed. */
   const linesIn = (svg: string, box: Box) =>
     [...parse(svg).querySelectorAll('line')].flatMap((line) => {
-      const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((name) => Number(line.getAttribute(name)) / PT_PER_MM) as [number, number, number, number];
-      const inside = (x: number, y: number) => x >= box.x - 0.01 && x <= box.x + box.w + 0.01 && y >= box.y - 0.01 && y <= box.y + box.h + 0.01;
+      const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map(
+        (name) => Number(line.getAttribute(name)) / PT_PER_MM
+      ) as [number, number, number, number];
+      const inside = (x: number, y: number) =>
+        x >= box.x - 0.01 &&
+        x <= box.x + box.w + 0.01 &&
+        y >= box.y - 0.01 &&
+        y <= box.y + box.h + 0.01;
       if (!inside(x1, y1) || !inside(x2, y2)) return [];
-      const pen = { stroke: line.getAttribute('stroke'), width: Number(line.getAttribute('stroke-width')), dashed: line.hasAttribute('stroke-dasharray') };
+      const pen = {
+        stroke: line.getAttribute('stroke'),
+        width: Number(line.getAttribute('stroke-width')),
+        dashed: line.hasAttribute('stroke-dasharray'),
+      };
       return [{ ends: [x1, y1, x2, y2], ...pen }];
     });
-  const textsOf = (svg: string) => [...parse(svg).querySelectorAll('svg > text')].map((text) => text.textContent);
+  const textsOf = (svg: string) =>
+    [...parse(svg).querySelectorAll('svg > text')].map((text) => text.textContent);
   /** The model as the block draws it into `room`. */
   /** The model drawn as the first page draws it: in its room (`modelRoom`), or in `box` from its bottom right. */
-  const modelOf = (document: DiagramDocument, room: Box | ModelRoom | null = null, pages = preparedPages(document, FONTS, subsetter)) => {
+  const modelOf = (
+    document: DiagramDocument,
+    room: Box | ModelRoom | null = null,
+    pages = preparedPages(document, FONTS, subsetter)
+  ) => {
     const { box, align } =
-      room === null ? modelRoom(pages.layout.pages[0]!.titleBlock!.geometry, pages.titleBlock!) : 'box' in room ? room : { box: room, align: { x: 1, y: 1 } };
-    return wholePicture(pages.titleBlock!.model.step!, document.assets, document.style, box, 'title-block-', {
-      hanStyle: document.hanStyle,
-      runs: pages.setter.runs,
-    }, align)!;
+      room === null
+        ? modelRoom(pages.layout.pages[0]!.titleBlock!.geometry, pages.titleBlock!)
+        : 'box' in room
+          ? room
+          : { box: room, align: { x: 1, y: 1 } };
+    return wholePicture(
+      pages.titleBlock!.model.step!,
+      document.assets,
+      document.style,
+      box,
+      'title-block-',
+      {
+        hanStyle: document.hanStyle,
+        runs: pages.setter.runs,
+      },
+      align
+    )!;
   };
 
   it('draws the pattern in its square in the style’s solid fold pens, its edge in the edge pen, and no aux line', () => {
@@ -755,17 +1083,27 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
       ],
     };
     const linked = cpStep('step-9');
-    const document = blockDiagram({ model: { kind: 'none' } }, { ...linked, source: { ...linked.source!, thumbnail } } as DiagramStep);
+    const document = blockDiagram({ model: { kind: 'none' } }, {
+      ...linked,
+      source: { ...linked.source!, thumbnail },
+    } as DiagramStep);
     const pages = preparedPages(document, FONTS, subsetter);
     const { pattern: square } = pages.layout.pages[0]!.titleBlock!.geometry;
     const pens = diagramSurfaceStyle(document.style);
     const drawn = linesIn(pages.compose(0).svg, square);
     // Fitted by its ink, as a step's picture is: half the widest pen inside the square's edges.
     const ink = Math.max(widestPenPt(pens), SEAM_STROKE_WIDTH_PT) / 2 / PT_PER_MM;
-    const at = (x: number, y: number) => [square.x + ink + (x / 100) * (square.w - 2 * ink), square.y + ink + (y / 100) * (square.h - 2 * ink)];
+    const at = (x: number, y: number) => [
+      square.x + ink + (x / 100) * (square.w - 2 * ink),
+      square.y + ink + (y / 100) * (square.h - 2 * ink),
+    ];
     const near = (ends: readonly number[]) => ends.map((value) => expect.closeTo(value, 2));
     expect(drawn.map(({ ends }) => ends)).toEqual(
-      [[...at(0, 0), ...at(100, 0)], [...at(0, 50), ...at(100, 50)], [...at(50, 0), ...at(50, 100)]].map(near)
+      [
+        [...at(0, 0), ...at(100, 0)],
+        [...at(0, 50), ...at(100, 50)],
+        [...at(50, 0), ...at(50, 100)],
+      ].map(near)
     );
     expect(drawn.map(({ stroke, width, dashed }) => [stroke, width, dashed])).toEqual([
       [pens.edges.color, pens.edges.width, false],
@@ -783,20 +1121,29 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
       { x1: 0, y1: 0, x2: 100, y2: 100, role: 'valley' as const },
     ];
     const linked = cpStep('step-9');
-    const made = blockDiagram({ model: { kind: 'none' } }, { ...linked, source: { ...linked.source!, thumbnail: { viewBox: '0 0 100 100', strokes: edges } } } as DiagramStep);
+    const made = blockDiagram({ model: { kind: 'none' } }, {
+      ...linked,
+      source: { ...linked.source!, thumbnail: { viewBox: '0 0 100 100', strokes: edges } },
+    } as DiagramStep);
     const style = DEFAULT_PAPER_STYLE;
-    const heavy = { ...made, style: { style: { ...style, edges: { ...style.edges, width: PEN_WIDTH_RANGE.max } } } };
+    const heavy = {
+      ...made,
+      style: { style: { ...style, edges: { ...style.edges, width: PEN_WIDTH_RANGE.max } } },
+    };
     for (const document of [made, heavy]) {
       const pages = preparedPages(document, FONTS, subsetter);
       const { pattern: square } = pages.layout.pages[0]!.titleBlock!.geometry;
       const drawn = linesIn(pages.compose(0).svg, square);
       expect(drawn).toHaveLength(edges.length);
-      const reach = (key: 'min' | 'max', a: number, b: number, width: number) => Math[key](a, b) + ((key === 'min' ? -1 : 1) * width) / 2 / PT_PER_MM;
+      const reach = (key: 'min' | 'max', a: number, b: number, width: number) =>
+        Math[key](a, b) + ((key === 'min' ? -1 : 1) * width) / 2 / PT_PER_MM;
       const ink = {
         left: Math.min(...drawn.map(({ ends: [x1, , x2], width }) => reach('min', x1, x2, width))),
         top: Math.min(...drawn.map(({ ends: [, y1, , y2], width }) => reach('min', y1, y2, width))),
         right: Math.max(...drawn.map(({ ends: [x1, , x2], width }) => reach('max', x1, x2, width))),
-        bottom: Math.max(...drawn.map(({ ends: [, y1, , y2], width }) => reach('max', y1, y2, width))),
+        bottom: Math.max(
+          ...drawn.map(({ ends: [, y1, , y2], width }) => reach('max', y1, y2, width))
+        ),
       };
       // To the SVG's thousandth of a pt.
       const within = 1e-3;
@@ -807,15 +1154,27 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
       // Its widest pen its edge's: the edge's ink on the square's, filling it.
       if (document === heavy) {
         expect([ink.left, ink.top, ink.right, ink.bottom]).toEqual(
-          [square.x, square.y, square.x + square.w, square.y + square.h].map((value) => expect.closeTo(value, 2))
+          [square.x, square.y, square.x + square.w, square.y + square.h].map((value) =>
+            expect.closeTo(value, 2)
+          )
         );
       }
     }
   });
 
   it('stands the model on the pattern’s lower-left corner, covering it, with none of its marks; over the pattern’s square where there is none', () => {
-    const callout = { id: 'c-1', kind: 'callout' as const, from: [0.2, 0.8] as [number, number], to: [0.6, 0.3] as [number, number], text: 'Repeat behind' };
-    const marked = { ...cpStep('step-9'), annotations: [callout], annotatedPictureKey: cpStep('step-9').picture!.key };
+    const callout = {
+      id: 'c-1',
+      kind: 'callout' as const,
+      from: [0.2, 0.8] as [number, number],
+      to: [0.6, 0.3] as [number, number],
+      text: 'Repeat behind',
+    };
+    const marked = {
+      ...cpStep('step-9'),
+      annotations: [callout],
+      annotatedPictureKey: cpStep('step-9').picture!.key,
+    };
     const document = blockDiagram({}, marked);
     const pages = preparedPages(document, FONTS, subsetter);
     const { geometry } = pages.layout.pages[0]!.titleBlock!;
@@ -827,23 +1186,36 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     // Back to front: the band and its words, the pattern, the model — on top of everything in the block, where it
     // stands on the band (Zach, 2026-10-15).
     const [patternLine] = linesIn(svg, geometry.pattern);
-    const patternAt = svg.indexOf(`x2="${Math.round(patternLine!.ends[2]! * PT_PER_MM * 1000) / 1000}"`);
+    const patternAt = svg.indexOf(
+      `x2="${Math.round(patternLine!.ends[2]! * PT_PER_MM * 1000) / 1000}"`
+    );
     expect(patternAt).toBeGreaterThan(-1);
     expect(svg.indexOf('>Crane')).toBeGreaterThan(-1);
     expect(svg.indexOf('>Crane')).toBeLessThan(patternAt);
     expect(patternAt).toBeLessThan(svg.indexOf(model.markup));
     // Over the pattern's lower-left corner: the corner as far into its drawing as into its box, but for its pens' ink.
     const corner = { x: geometry.pattern.x, y: geometry.pattern.y + geometry.pattern.h };
-    const drawn = { x: model.boundsPt.x / PT_PER_MM, y: model.boundsPt.y / PT_PER_MM, w: model.boundsPt.width / PT_PER_MM, h: model.boundsPt.height / PT_PER_MM };
+    const drawn = {
+      x: model.boundsPt.x / PT_PER_MM,
+      y: model.boundsPt.y / PT_PER_MM,
+      w: model.boundsPt.width / PT_PER_MM,
+      h: model.boundsPt.height / PT_PER_MM,
+    };
     expect((corner.x - drawn.x) / drawn.w).toBeCloseTo(geometry.modelAlign.x, 1);
     expect((corner.y - drawn.y) / drawn.h).toBeCloseTo(geometry.modelAlign.y, 1);
     // No pattern: the model at its own size in the pattern's place, on the band's right and its foot, clear of the column.
     const alone = blockDiagram({ pattern: { kind: 'none' } }, marked);
     const alonePages = preparedPages(alone, FONTS, subsetter);
-    const room = { ...geometry.model, x: geometry.block.x + geometry.block.w - geometry.model.w, y: geometry.block.y + geometry.block.h - geometry.model.h };
+    const room = {
+      ...geometry.model,
+      x: geometry.block.x + geometry.block.w - geometry.model.w,
+      y: geometry.block.y + geometry.block.h - geometry.model.h,
+    };
     const standing = modelOf(alone, room, alonePages);
     expect(alonePages.compose(0).svg).toContain(standing.markup);
-    expect(standing.boundsPt.x / PT_PER_MM).toBeGreaterThanOrEqual(geometry.column.x + geometry.column.w);
+    expect(standing.boundsPt.x / PT_PER_MM).toBeGreaterThanOrEqual(
+      geometry.column.x + geometry.column.w
+    );
   });
 
   it('draws only the words where there is neither pattern nor model, and keeps the block’s room', () => {
@@ -856,7 +1228,9 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     expect(svg).not.toContain('title-block-');
     expect(textsOf(svg).slice(0, 2)).toEqual([TITLE, 'Design: 将底角Paper: 15 cm']);
     // Every step where it is with both parts shown.
-    expect(pages.layout.pages[0]!.cells).toEqual(preparedPages(blockDiagram(), FONTS, subsetter).layout.pages[0]!.cells);
+    expect(pages.layout.pages[0]!.cells).toEqual(
+      preparedPages(blockDiagram(), FONTS, subsetter).layout.pages[0]!.cells
+    );
   });
 
   it('prints the title large and the note in the diagram’s fonts, embedded, and no title tab on the first page, but on the next', () => {
@@ -875,15 +1249,27 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
       note!.lines.flatMap((line) => line.runs.map((run) => run.text))
     );
     // Each face embedded holds every character it sets: the title's Han in bold, the note's in regular.
-    const faces = [...svg.matchAll(/@font-face\{font-family:'([^']*)';font-weight:(\d+);[^}]*base64,([^)]*)\)/g)];
+    const faces = [
+      ...svg.matchAll(/@font-face\{font-family:'([^']*)';font-weight:(\d+);[^}]*base64,([^)]*)\)/g),
+    ];
     const embedded = new Map(
-      faces.map(([, family, weight, data]) => [`${family}|${weight}`, readFontMetrics(Uint8Array.from(atob(data!), (c) => c.charCodeAt(0)))])
+      faces.map(([, family, weight, data]) => [
+        `${family}|${weight}`,
+        readFontMetrics(Uint8Array.from(atob(data!), (c) => c.charCodeAt(0))),
+      ])
     );
-    for (const [text, weight] of [[heading!, '700'], [credits!, '400']] as const) {
+    for (const [text, weight] of [
+      [heading!, '700'],
+      [credits!, '400'],
+    ] as const) {
       for (const span of text.querySelectorAll('tspan')) {
         const family = /^'([^']*)'/.exec(span.getAttribute('font-family') ?? '')![1]!;
         for (const character of span.textContent ?? '') {
-          if (character !== ' ') expect(embedded.get(`${family}|${weight}`)?.has(character.codePointAt(0)!), character).toBe(true);
+          if (character !== ' ')
+            expect(
+              embedded.get(`${family}|${weight}`)?.has(character.codePointAt(0)!),
+              character
+            ).toBe(true);
         }
       }
     }
@@ -893,15 +1279,23 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
   });
 
   it('neither loads the note’s faces nor works out what the block shows where the first page has no block', () => {
-    const off = { ...blockDiagram(), page: { ...blockDiagram().page, titleBlock: { ...ON, enabled: false } } };
+    const off = {
+      ...blockDiagram(),
+      page: { ...blockDiagram().page, titleBlock: { ...ON, enabled: false } },
+    };
     // A Chinese note left in a diagram with the block off asks for no face of its own.
     expect(diagramFontTexts(off).map(({ text }) => text)).not.toContain(NOTE);
     expect(preparedPages(off, FONTS, subsetter).titleBlock).toBeNull();
     // Nor where a grid of one row has no room for it.
-    const oneRow = { ...blockDiagram(), page: { ...blockDiagram().page, layout: 'grid' as const, rows: 1 } };
+    const oneRow = {
+      ...blockDiagram(),
+      page: { ...blockDiagram().page, layout: 'grid' as const, rows: 1 },
+    };
     expect(diagramFontTexts(oneRow).map(({ text }) => text)).not.toContain(NOTE);
     expect(preparedPages(oneRow, FONTS, subsetter).titleBlock).toBeNull();
-    expect(preparedPages(blockDiagram(), FONTS, subsetter).titleBlock?.model.step?.id).toBe('step-9');
+    expect(preparedPages(blockDiagram(), FONTS, subsetter).titleBlock?.model.step?.id).toBe(
+      'step-9'
+    );
   });
 
   it('leaves the block out of a composition of one part, and draws it in the page without one', () => {
@@ -924,11 +1318,14 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     expect(pdf[0]).toContain(model);
     expect(textsOf(pdf[1]!)).not.toContain(credits);
     const sheet = parse(diagramSheetFile(document, pages, FONTS, subsetter).svg);
-    const texts = (index: number) => [...sheet.querySelectorAll(`#page-${index} text`)].map((text) => text.textContent);
+    const texts = (index: number) =>
+      [...sheet.querySelectorAll(`#page-${index} text`)].map((text) => text.textContent);
     expect(texts(1)).toEqual(expect.arrayContaining([TITLE, credits]));
     expect(texts(2)).not.toContain(credits);
     const print = await diagramPrintRequest(document, async () => pages);
-    const printed = new TextDecoder().decode(Uint8Array.from(atob(print.pages[0]!.split(',')[1]!), (c) => c.charCodeAt(0)));
+    const printed = new TextDecoder().decode(
+      Uint8Array.from(atob(print.pages[0]!.split(',')[1]!), (c) => c.charCodeAt(0))
+    );
     expect(printed).toBe(pages.compose(0).svg);
     expect(printed).toContain(model);
   });
@@ -936,7 +1333,10 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
   it('composes the first page again when the model’s picture changes, though its step is on another page', () => {
     const before = blockDiagram();
     const after = blockDiagram({}, { ...cpStep('step-9'), picture: fixedPicture() });
-    const [one, two] = [preparedPages(before, FONTS, subsetter), preparedPages(after, FONTS, subsetter)];
+    const [one, two] = [
+      preparedPages(before, FONTS, subsetter),
+      preparedPages(after, FONTS, subsetter),
+    ];
     expect(one.layout.pages[1]!.cells.map((cell) => cell.stepId)).toContain('step-9');
     expect(composedPageUrl(two, 0)).not.toBe(composedPageUrl(one, 0));
     expect(two.compose(0).svg).toContain(modelOf(after, null, two).markup);
@@ -953,12 +1353,26 @@ describe('the title block’s header on the first page (`diagram-title-block.md`
     { label: 'Steps', value: { kind: 'step-count' as const } },
   ];
   /** Nine linked steps on a flow under J1b's header: a subtitle, three credits — one with no value — and the paper's colours. */
-  function headerDiagram(patch: Partial<DiagramDocument> = {}, credits = CREDITS, subtitle = 'Origami diagram'): DiagramDocument {
-    const steps = Array.from({ length: 9 }, (_, index) => ({ ...cpStep(`step-${index + 1}`), text: 'Fold in half.' }));
+  function headerDiagram(
+    patch: Partial<DiagramDocument> = {},
+    credits = CREDITS,
+    subtitle = 'Origami diagram'
+  ): DiagramDocument {
+    const steps = Array.from({ length: 9 }, (_, index) => ({
+      ...cpStep(`step-${index + 1}`),
+      text: 'Fold in half.',
+    }));
     const made = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), steps, 0);
-    const document = { ...made, page: { ...made.page, layout: 'flow' as const, titleBlock: ON }, ...patch };
+    const document = {
+      ...made,
+      page: { ...made.page, layout: 'flow' as const, titleBlock: ON },
+      ...patch,
+    };
     const titled = setTitleBlockContent(document, { subtitle });
-    return credits.reduce((done, credit) => setTitleBlockContent(done, { credits: { op: 'add', credit } }), titled);
+    return credits.reduce(
+      (done, credit) => setTitleBlockContent(done, { credits: { op: 'add', credit } }),
+      titled
+    );
   }
   const texts = (svg: string) =>
     [...parse(svg).querySelectorAll('svg > text')].map((text) => ({
@@ -978,18 +1392,62 @@ describe('the title block’s header on the first page (`diagram-title-block.md`
     const svg = pages.compose(0).svg;
     const { band, subtitle, credits, title } = block;
     const rect = parse(svg).querySelector(`svg > rect[fill="#d982a5"]`)!;
-    expect(['x', 'y', 'width', 'height'].map((name) => Number(rect.getAttribute(name)))).toEqual([band.x, band.y, band.w, band.h].map(pt));
+    expect(['x', 'y', 'width', 'height'].map((name) => Number(rect.getAttribute(name)))).toEqual(
+      [band.x, band.y, band.w, band.h].map(pt)
+    );
     const printed = texts(svg);
     // Back to front: the band, then the words; the subtitle and the labels in capitals, tracked; the value with none
     // not printed; the live count the last step's number.
     expect(svg.indexOf('<rect')).toBeLessThan(svg.indexOf('>ORIGAMI DIAGRAM<'));
     expect(printed.slice(0, 6)).toEqual([
-      { text: 'ORIGAMI DIAGRAM', weight: '700', fill: '#26292c', spacing: String(pt(subtitle!.trackingMm)), x: pt(band.x), y: pt(subtitle!.baseline) },
-      { text: 'Crane', weight: '700', fill: '#ffffff', spacing: null, x: pt(title!.x), y: pt(title!.baseline) },
-      { text: 'AUTHOR', weight: '700', fill: '#26292c', spacing: String(pt(credits!.trackingMm)), x: pt(band.x), y: pt(credits!.columns[0]!.labelBaseline) },
-      { text: 'Traditional', weight: '400', fill: '#26292c', spacing: null, x: pt(band.x), y: pt(credits!.columns[0]!.valueBaseline) },
-      { text: 'STEPS', weight: '700', fill: '#26292c', spacing: String(pt(credits!.trackingMm)), x: pt(credits!.columns[1]!.x), y: pt(credits!.columns[1]!.labelBaseline) },
-      { text: '9', weight: '400', fill: '#26292c', spacing: null, x: pt(credits!.columns[1]!.x), y: pt(credits!.columns[1]!.valueBaseline) },
+      {
+        text: 'ORIGAMI DIAGRAM',
+        weight: '700',
+        fill: '#26292c',
+        spacing: String(pt(subtitle!.trackingMm)),
+        x: pt(band.x),
+        y: pt(subtitle!.baseline),
+      },
+      {
+        text: 'Crane',
+        weight: '700',
+        fill: '#ffffff',
+        spacing: null,
+        x: pt(title!.x),
+        y: pt(title!.baseline),
+      },
+      {
+        text: 'AUTHOR',
+        weight: '700',
+        fill: '#26292c',
+        spacing: String(pt(credits!.trackingMm)),
+        x: pt(band.x),
+        y: pt(credits!.columns[0]!.labelBaseline),
+      },
+      {
+        text: 'Traditional',
+        weight: '400',
+        fill: '#26292c',
+        spacing: null,
+        x: pt(band.x),
+        y: pt(credits!.columns[0]!.valueBaseline),
+      },
+      {
+        text: 'STEPS',
+        weight: '700',
+        fill: '#26292c',
+        spacing: String(pt(credits!.trackingMm)),
+        x: pt(credits!.columns[1]!.x),
+        y: pt(credits!.columns[1]!.labelBaseline),
+      },
+      {
+        text: '9',
+        weight: '400',
+        fill: '#26292c',
+        spacing: null,
+        x: pt(credits!.columns[1]!.x),
+        y: pt(credits!.columns[1]!.valueBaseline),
+      },
     ]);
     expect(printed.map(({ text }) => text)).not.toContain('RECOMMENDED SIZE');
     // The rule and the one divider, in the paper's colour.
@@ -998,7 +1456,11 @@ describe('the title block’s header on the first page (`diagram-title-block.md`
     const [divider] = credits!.dividers;
     expect(rules).toEqual([
       { ends: [rule!.x1, rule!.y, rule!.x2, rule!.y].map(pt), width: 0.75, stroke: '#d982a5' },
-      { ends: [divider!.x, divider!.y1, divider!.x, divider!.y2].map(pt), width: 0.5, stroke: '#d982a5' },
+      {
+        ends: [divider!.x, divider!.y1, divider!.x, divider!.y2].map(pt),
+        width: 0.5,
+        stroke: '#d982a5',
+      },
     ]);
   });
 
@@ -1006,12 +1468,22 @@ describe('the title block’s header on the first page (`diagram-title-block.md`
     // A new diagram's Diagram style: a white front and a grey back, 2.1:1 against white.
     const document = headerDiagram();
     const svg = preparedPages(document, FONTS, subsetter).compose(0).svg;
-    expect(parse(svg).querySelector('svg > rect')!.getAttribute('fill')).toBe(diagramSurfaceStyle(document.style).paper.back);
+    expect(parse(svg).querySelector('svg > rect')!.getAttribute('fill')).toBe(
+      diagramSurfaceStyle(document.style).paper.back
+    );
     expect(texts(svg).find(({ text }) => text === 'Crane')!.fill).toBe('#16191c');
-    expect(new Set(linesOf(svg).filter(({ width }) => width === 0.75 || width === 0.5).map(({ stroke }) => stroke))).toEqual(new Set(['#16191c']));
+    expect(
+      new Set(
+        linesOf(svg)
+          .filter(({ width }) => width === 0.75 || width === 0.5)
+          .map(({ stroke }) => stroke)
+      )
+    ).toEqual(new Set(['#16191c']));
     // One step fewer: the count prints 8.
     const fewer = { ...document, steps: document.steps.slice(0, -1) };
-    expect(texts(preparedPages(fewer, FONTS, subsetter).compose(0).svg).map(({ text }) => text)).toContain('8');
+    expect(
+      texts(preparedPages(fewer, FONTS, subsetter).compose(0).svg).map(({ text }) => text)
+    ).toContain('8');
   });
 
   it('draws the band, its rule and dividers in the colour chosen for it, the title white or in ink against it, and follows the paper while none is (Zach, 2026-10-15)', () => {
@@ -1020,28 +1492,50 @@ describe('the title block’s header on the first page (`diagram-title-block.md`
       return {
         band: parse(svg).querySelector('svg > rect')!.getAttribute('fill'),
         title: texts(svg).find(({ text }) => text === 'Crane')!.fill,
-        rules: [...new Set(linesOf(svg).filter(({ width }) => width === 0.75 || width === 0.5).map(({ stroke }) => stroke))],
+        rules: [
+          ...new Set(
+            linesOf(svg)
+              .filter(({ width }) => width === 0.75 || width === 0.5)
+              .map(({ stroke }) => stroke)
+          ),
+        ],
       };
     };
     // A dark blue chosen on the pink paper: the band, the rule and the divider in it, the title white.
     const pink = headerDiagram({ style: PINK });
-    expect(fills(setTitleBlockContent(pink, { bandColor: '#2a4d8f' }))).toEqual({ band: '#2a4d8f', title: '#ffffff', rules: ['#2a4d8f'] });
+    expect(fills(setTitleBlockContent(pink, { bandColor: '#2a4d8f' }))).toEqual({
+      band: '#2a4d8f',
+      title: '#ffffff',
+      rules: ['#2a4d8f'],
+    });
     // A pale one: the title and the rules in ink, as on a pale paper — the contrast is the chosen colour's.
-    expect(fills(setTitleBlockContent(pink, { bandColor: '#f3ead2' }))).toEqual({ band: '#f3ead2', title: '#16191c', rules: ['#16191c'] });
+    expect(fills(setTitleBlockContent(pink, { bandColor: '#f3ead2' }))).toEqual({
+      band: '#f3ead2',
+      title: '#16191c',
+      rules: ['#16191c'],
+    });
     // On the pale grey Diagram preset, a dark band chosen takes the title white again.
-    expect(fills(setTitleBlockContent(headerDiagram(), { bandColor: '#2a4d8f' })).title).toBe('#ffffff');
+    expect(fills(setTitleBlockContent(headerDiagram(), { bandColor: '#2a4d8f' })).title).toBe(
+      '#ffffff'
+    );
     // None chosen: the paper's colour, which a new paper colour changes; a chosen band stays as chosen.
     expect(fills(pink).band).toBe('#d982a5');
-    const green = { style: { ...DEFAULT_PAPER_STYLE, paper: { front: '#ffffff', back: '#2f9e44' } } };
+    const green = {
+      style: { ...DEFAULT_PAPER_STYLE, paper: { front: '#ffffff', back: '#2f9e44' } },
+    };
     expect(fills({ ...pink, style: green }).band).toBe('#2f9e44');
-    expect(fills({ ...setTitleBlockContent(pink, { bandColor: '#2a4d8f' }), style: green }).band).toBe('#2a4d8f');
+    expect(
+      fills({ ...setTitleBlockContent(pink, { bandColor: '#2a4d8f' }), style: green }).band
+    ).toBe('#2a4d8f');
   });
 
   it('draws nothing in the band where the title is empty, with the flow band or without it (Zach, 2026-10-15)', () => {
     const untitled = { ...headerDiagram({ style: PINK }), title: '' };
     const titled = (svg: string) => texts(svg).filter(({ fill }) => fill === '#ffffff');
     // The title's white on the pink band, where there is one; none where there is not.
-    expect(titled(preparedPages(headerDiagram({ style: PINK }), FONTS, subsetter).compose(0).svg)).not.toEqual([]);
+    expect(
+      titled(preparedPages(headerDiagram({ style: PINK }), FONTS, subsetter).compose(0).svg)
+    ).not.toEqual([]);
     const pages = preparedPages(untitled, FONTS, subsetter);
     expect(titled(pages.compose(0).svg)).toEqual([]);
     expect(titled(pages.compose(0, { band: false }).svg)).toEqual([]);
@@ -1062,9 +1556,16 @@ describe('the title block’s header on the first page (`diagram-title-block.md`
 
   it('loads and embeds the faces the header’s Chinese subtitle, labels, values and note need', () => {
     const han = '将底角向上折至顶角';
-    const document = setTitleBlockContent(headerDiagram({ style: PINK }, [{ label: han.slice(0, 2), value: han.slice(2, 5) }], han.slice(5, 9)), {
-      note: '压实折痕后展开。',
-    });
+    const document = setTitleBlockContent(
+      headerDiagram(
+        { style: PINK },
+        [{ label: han.slice(0, 2), value: han.slice(2, 5) }],
+        han.slice(5, 9)
+      ),
+      {
+        note: '压实折痕后展开。',
+      }
+    );
     expect(diagramFontTexts(document)).toEqual(
       expect.arrayContaining([
         { text: han.slice(5, 9), weight: 700 },
@@ -1076,17 +1577,37 @@ describe('the title block’s header on the first page (`diagram-title-block.md`
     const pages = preparedPages(document, FONTS, subsetter);
     expect(pages.missing).toEqual([]);
     const svg = pages.compose(0).svg;
-    const faces = [...svg.matchAll(/@font-face\{font-family:'([^']*)';font-weight:(\d+);[^}]*base64,([^)]*)\)/g)];
-    const embedded = new Map(faces.map(([, family, weight, data]) => [`${family}|${weight}`, readFontMetrics(Uint8Array.from(atob(data!), (c) => c.charCodeAt(0)))]));
+    const faces = [
+      ...svg.matchAll(/@font-face\{font-family:'([^']*)';font-weight:(\d+);[^}]*base64,([^)]*)\)/g),
+    ];
+    const embedded = new Map(
+      faces.map(([, family, weight, data]) => [
+        `${family}|${weight}`,
+        readFontMetrics(Uint8Array.from(atob(data!), (c) => c.charCodeAt(0))),
+      ])
+    );
     for (const text of parse(svg).querySelectorAll('svg > text')) {
       for (const span of text.querySelectorAll('tspan')) {
         const family = /^'([^']*)'/.exec(span.getAttribute('font-family') ?? '')![1]!;
         for (const character of span.textContent ?? '') {
-          if (character.trim()) expect(embedded.get(`${family}|${text.getAttribute('font-weight')}`)?.has(character.codePointAt(0)!), character).toBe(true);
+          if (character.trim())
+            expect(
+              embedded
+                .get(`${family}|${text.getAttribute('font-weight')}`)
+                ?.has(character.codePointAt(0)!),
+              character
+            ).toBe(true);
         }
       }
     }
-    expect(texts(svg).map(({ text }) => text)).toEqual(expect.arrayContaining([han.slice(5, 9), han.slice(0, 2), han.slice(2, 5), '压实折痕后展开。']));
+    expect(texts(svg).map(({ text }) => text)).toEqual(
+      expect.arrayContaining([
+        han.slice(5, 9),
+        han.slice(0, 2),
+        han.slice(2, 5),
+        '压实折痕后展开。',
+      ])
+    );
   });
 });
 

@@ -117,7 +117,8 @@ export function folded3dFigureScene(
 ): PaperScene | null {
   const folded3d = figure.folded3d;
   if (!folded3d) return null;
-  if ((spatialAmount(figure) ?? 0) > 0) return capturedScene(model, captureKey(figure, { style, space, markHidden, aux }), aux);
+  if ((spatialAmount(figure) ?? 0) > 0)
+    return capturedScene(model, captureKey(figure, { style, space, markHidden, aux }), aux);
   const built = folded3dSceneMesh(model, aux);
   if (built.kind !== 'mesh') return null;
   const box = sceneBox(figure, model, space);
@@ -286,7 +287,11 @@ function scaleScene(scene: PaperScene, factor: number): PaperScene {
             : {}),
         };
       }
-      return { ...item, svg: `<g transform="scale(${factor})">${item.svg}</g>`, bounds: growBounds(item.bounds) };
+      return {
+        ...item,
+        svg: `<g transform="scale(${factor})">${item.svg}</g>`,
+        bounds: growBounds(item.bounds),
+      };
     }),
   };
 }
@@ -329,14 +334,27 @@ export function folded3dSceneMesh(
   return built;
 }
 
-
 // A small per-model cache of settled pictures, not an unbounded camera history.
-const captures = new WeakMap<OristudioCpFolded3dRenderModel, { key: string; aux: OristudioCpFolded3dAuxLines | null; scene: PaperScene }[]>();
+const captures = new WeakMap<
+  OristudioCpFolded3dRenderModel,
+  { key: string; aux: OristudioCpFolded3dAuxLines | null; scene: PaperScene }[]
+>();
 function captureKey(figure: Folded3dSceneFigure, options: Folded3dFigureSceneOptions): string {
-  return JSON.stringify([figure.camera, figure.spread, figure.frameRadius, figure.placement, options.space, options.style]);
+  return JSON.stringify([
+    figure.camera,
+    figure.spread,
+    figure.frameRadius,
+    figure.placement,
+    options.space,
+    options.style,
+  ]);
 }
-function capturedScene(model: OristudioCpFolded3dRenderModel, key: string, aux: OristudioCpFolded3dAuxLines | null): PaperScene | null {
-  const scene = captures.get(model)?.find(c => c.key === key && c.aux === aux)?.scene ?? null;
+function capturedScene(
+  model: OristudioCpFolded3dRenderModel,
+  key: string,
+  aux: OristudioCpFolded3dAuxLines | null
+): PaperScene | null {
+  const scene = captures.get(model)?.find((c) => c.key === key && c.aux === aux)?.scene ?? null;
   if (scene) drewFrom(model);
   return scene;
 }
@@ -385,17 +403,30 @@ function drewFrom(model: OristudioCpFolded3dRenderModel): void {
 
 /** Save/export wait for this boundary; live windows only move an amount uniform.
  * A stale completion can fill the cache but cannot replace a newer figure. */
-export async function settledFolded3dFigureScene(figure: Folded3dSceneFigure, model: OristudioCpFolded3dRenderModel, options: Folded3dFigureSceneOptions, signal?: AbortSignal): Promise<PaperScene | null> {
+export async function settledFolded3dFigureScene(
+  figure: Folded3dSceneFigure,
+  model: OristudioCpFolded3dRenderModel,
+  options: Folded3dFigureSceneOptions,
+  signal?: AbortSignal
+): Promise<PaperScene | null> {
   if ((spatialAmount(figure) ?? 0) <= 0) return folded3dFigureScene(figure, model, options);
-  if (figure.folded3d?.verdict.verdict !== 'folded') throw new Error('Spatial spread requires a determined, closed fold');
-  const aux = options.aux ?? null, key = captureKey(figure, options);
+  if (figure.folded3d?.verdict.verdict !== 'folded')
+    throw new Error('Spatial spread requires a determined, closed fold');
+  const aux = options.aux ?? null,
+    key = captureKey(figure, options);
   const cached = capturedScene(model, key, aux);
   if (cached) return cached;
   await ensureSpatialSpread(model, aux, signal);
-  const mesh = posedSpatialMesh(figure, model, aux), box = sceneBox(figure, model, options.space);
+  const mesh = posedSpatialMesh(figure, model, aux),
+    box = sceneBox(figure, model, options.space);
   if (!mesh || !box) throw new Error('No settled spatial geometry');
   const camera = folded3dSceneCamera(figure.camera, mesh, box.side);
-  const scene = await captureSpatialScene(mesh, camera, surfacePaperStyle(options.style, PAPER_STYLE_POLICIES['folded-3d']), signal);
+  const scene = await captureSpatialScene(
+    mesh,
+    camera,
+    surfacePaperStyle(options.style, PAPER_STYLE_POLICIES['folded-3d']),
+    signal
+  );
   const placed = box.shift ? shiftScene(scene, box.shift) : scene;
   captures.set(model, [{ key, aux, scene: placed }, ...(captures.get(model) ?? []).slice(0, 3)]);
   drewFrom(model);

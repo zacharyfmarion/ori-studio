@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleMenuAction } from '../../commands/menuActions';
 import { EDIT_PATH } from '../../diagram/annotate/annotateTools';
 import { PASTE_OFFSET } from '../../diagram/annotate/annotationClipboard';
-import { createDiagram, insertSteps, type KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
+import {
+  createDiagram,
+  insertSteps,
+  type KnownDiagramAnnotation,
+} from '../../diagram/document/diagramDocument';
 import { craneStep } from '../../diagram/zoom/zoom.fixtures';
 import { stepsIn } from '../../diagram/document/diagramSteps.fixtures';
 import { watchFrames } from '../../diagram/zoom/zoomInvariant.fixtures';
@@ -14,14 +18,31 @@ import { selectWorkspaceCapabilities } from './capabilities';
  * through the store's clipboard, which the Edit menu and ⌘C, ⌘X and ⌘V reach.
  */
 const state = () => useWorkspaceStore.getState();
-const marks = (stepId: string) => stepsIn(state().diagram!).find((step) => step.id === stepId)!.annotations as KnownDiagramAnnotation[];
-const arrow: KnownDiagramAnnotation = { id: 'arrow', kind: 'valley-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: 0.2 };
+const marks = (stepId: string) =>
+  stepsIn(state().diagram!).find((step) => step.id === stepId)!
+    .annotations as KnownDiagramAnnotation[];
+const arrow: KnownDiagramAnnotation = {
+  id: 'arrow',
+  kind: 'valley-arrow',
+  from: [0.2, 0.5],
+  to: [0.6, 0.5],
+  bend: 0.2,
+};
 
 /** Two steps with pictures, the first open in Annotate with an arrow on it, selected, and a circle tool in hand. */
 function twoSteps(): [string, string] {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
-  const picture = (id: string) => ({ id, kind: 'svg' as const, svg, widthPx: 400, heightPx: 300, bytes: svg.length });
-  const [first, second] = state().addDiagramPictures([picture('asset-1'), picture('asset-2')])!.stepIds as [string, string];
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
+  const picture = (id: string) => ({
+    id,
+    kind: 'svg' as const,
+    svg,
+    widthPx: 400,
+    heightPx: 300,
+    bytes: svg.length,
+  });
+  const [first, second] = state().addDiagramPictures([picture('asset-1'), picture('asset-2')])!
+    .stepIds as [string, string];
   useWorkspaceStore.setState({ activePanelId: 'diagram' });
   state().openDiagramStep(first, 'annotate');
   state().editDiagramAnnotations(first, 'Add annotation', () => [arrow]);
@@ -34,8 +55,14 @@ function twoSteps(): [string, string] {
 const movedBy = (annotation: KnownDiagramAnnotation, offset: number) => ({
   ...annotation,
   id: expect.any(String),
-  from: [expect.closeTo(annotation.from[0] + offset, 12), expect.closeTo(annotation.from[1] + offset, 12)],
-  to: [expect.closeTo(annotation.to[0] + offset, 12), expect.closeTo(annotation.to[1] + offset, 12)],
+  from: [
+    expect.closeTo(annotation.from[0] + offset, 12),
+    expect.closeTo(annotation.from[1] + offset, 12),
+  ],
+  to: [
+    expect.closeTo(annotation.to[0] + offset, 12),
+    expect.closeTo(annotation.to[1] + offset, 12),
+  ],
 });
 
 // Enlarged steps' frames where their imprints land, after every verb (Revision 2).
@@ -78,9 +105,17 @@ describe('copying and pasting annotations', () => {
     state().openDiagramStep(second, 'annotate');
     void state().pasteClipboard();
     const first = state().diagramPasted!;
-    expect(first).toEqual({ stepId: second, ids: [marks(second)[0]!.id], nonce: expect.any(Number) });
+    expect(first).toEqual({
+      stepId: second,
+      ids: [marks(second)[0]!.id],
+      nonce: expect.any(Number),
+    });
     void state().pasteClipboard();
-    expect(state().diagramPasted).toEqual({ stepId: second, ids: [marks(second)[1]!.id], nonce: expect.any(Number) });
+    expect(state().diagramPasted).toEqual({
+      stepId: second,
+      ids: [marks(second)[1]!.id],
+      nonce: expect.any(Number),
+    });
     expect(state().diagramPasted!.nonce).not.toBe(first.nonce);
     // Undo leaves it as it is: nothing new to show.
     const last = state().diagramPasted;
@@ -93,14 +128,20 @@ describe('copying and pasting annotations', () => {
     state().copySelection();
     void state().pasteClipboard();
     void state().pasteClipboard();
-    expect(marks(first)).toEqual([arrow, movedBy(arrow, PASTE_OFFSET), movedBy(arrow, 2 * PASTE_OFFSET)]);
+    expect(marks(first)).toEqual([
+      arrow,
+      movedBy(arrow, PASTE_OFFSET),
+      movedBy(arrow, 2 * PASTE_OFFSET),
+    ]);
   });
 
   it('keeps Edit Path in hand to shape the copy, and pastes the mark as it was copied, whatever became of it', () => {
     const [first, second] = twoSteps();
     state().setDiagramAnnotateTool(EDIT_PATH);
     state().copySelection();
-    state().editDiagramAnnotations(first, 'Flip arc', (list) => list.map((each) => ({ ...each, bend: -0.2 })));
+    state().editDiagramAnnotations(first, 'Flip arc', (list) =>
+      list.map((each) => ({ ...each, bend: -0.2 }))
+    );
     state().openDiagramStep(second, 'annotate');
     void state().pasteClipboard();
     expect(state().diagramAnnotateTool).toBe(EDIT_PATH);
@@ -118,14 +159,26 @@ describe('copying and pasting annotations', () => {
 
   it('leaves an enlarge area out of a paste, or a cut’s paste, on an enlarged step: it is enlarged or holds areas (Revision 2)', () => {
     const [first, second] = twoSteps();
-    const area: KnownDiagramAnnotation = { id: 'area', kind: 'zoom', from: [0.5, 0.4], to: [0.5, 0.4], radius: 0.2 };
+    const area: KnownDiagramAnnotation = {
+      id: 'area',
+      kind: 'zoom',
+      from: [0.5, 0.4],
+      to: [0.5, 0.4],
+      radius: 0.2,
+    };
     state().editDiagramAnnotations(first, 'Enlarge area', () => [arrow, area]);
     state().selectDiagramAnnotation('area');
-    const enlarge = { from: 'area', shape: 'circle' as const, frame: { centre: [0.5, 0.375] as [number, number], radius: 0.2 } };
+    const enlarge = {
+      from: 'area',
+      shape: 'circle' as const,
+      frame: { centre: [0.5, 0.375] as [number, number], radius: 0.2 },
+    };
     useWorkspaceStore.setState({
       diagram: {
         ...state().diagram!,
-        steps: state().diagram!.steps.map((entry) => (entry.id === second ? { ...entry, zoom: enlarge } : entry)),
+        steps: state().diagram!.steps.map((entry) =>
+          entry.id === second ? { ...entry, zoom: enlarge } : entry
+        ),
       },
     });
     state().copySelection();
@@ -149,9 +202,20 @@ describe('copying and pasting annotations', () => {
   it('fetches the faces of a flat step captured before they were kept when an x-ray is pasted on it, as laying one does (review of 18e)', async () => {
     const faced = craneStep('S.none');
     const older = { ...craneStep('S.none', { faces: false }), id: 'older' };
-    const xray: KnownDiagramAnnotation = { id: 'xray', kind: 'x-ray', from: [0.45, 0.6], to: [0.45, 0.6], radius: 0.08, depth: 2 };
+    const xray: KnownDiagramAnnotation = {
+      id: 'xray',
+      kind: 'x-ray',
+      from: [0.45, 0.6],
+      to: [0.45, 0.6],
+      radius: 0.08,
+      depth: 2,
+    };
     useWorkspaceStore.setState({
-      diagram: insertSteps(createDiagram({ title: 'Crane' }), [{ ...faced, annotations: [xray, arrow] }, older], 0),
+      diagram: insertSteps(
+        createDiagram({ title: 'Crane' }),
+        [{ ...faced, annotations: [xray, arrow] }, older],
+        0
+      ),
       activePanelId: 'diagram',
     });
     state().openDiagramStep(faced.id, 'annotate');
@@ -178,11 +242,17 @@ describe('copying and pasting annotations', () => {
     const copy = state().duplicateDiagramStep(first)!;
     // Enlarged by hand below, its arrow read in the window's units: the test's own setup, not a verb.
     frames!.allowMarksMoved(copy);
-    const enlarge = { from: 'area', shape: 'circle' as const, frame: { centre: [0.5, 0.375] as [number, number], radius: 0.2 } };
+    const enlarge = {
+      from: 'area',
+      shape: 'circle' as const,
+      frame: { centre: [0.5, 0.375] as [number, number], radius: 0.2 },
+    };
     useWorkspaceStore.setState({
       diagram: {
         ...state().diagram!,
-        steps: state().diagram!.steps.map((entry) => (entry.id === copy ? { ...entry, zoom: enlarge } : entry)),
+        steps: state().diagram!.steps.map((entry) =>
+          entry.id === copy ? { ...entry, zoom: enlarge } : entry
+        ),
       },
     });
     state().openDiagramStep(copy, 'annotate');
@@ -192,13 +262,24 @@ describe('copying and pasting annotations', () => {
     void state().pasteClipboard();
     // In the copy's window, 0.4 of the picture across from (0.3, 0.175): the arrow on the same paper, whole.
     const pasted = marks(first)[1]!;
-    expect(pasted.from).toEqual([expect.closeTo(0.3 + arrow.from[0] * 0.4, 12), expect.closeTo(0.175 + arrow.from[1] * 0.4, 12)]);
-    expect(pasted.to).toEqual([expect.closeTo(0.3 + arrow.to[0] * 0.4, 12), expect.closeTo(0.175 + arrow.to[1] * 0.4, 12)]);
+    expect(pasted.from).toEqual([
+      expect.closeTo(0.3 + arrow.from[0] * 0.4, 12),
+      expect.closeTo(0.175 + arrow.from[1] * 0.4, 12),
+    ]);
+    expect(pasted.to).toEqual([
+      expect.closeTo(0.3 + arrow.to[0] * 0.4, 12),
+      expect.closeTo(0.175 + arrow.to[1] * 0.4, 12),
+    ]);
   });
 
   describe('a mark across the model and a small frame (review of 16g)', () => {
     // Some ten windows long beside a frame a twelfth of the picture wide: past the four windows a whole picture's reach holds.
-    const line: KnownDiagramAnnotation = { id: 'line', kind: 'valley-line', from: [0.1, 0.4], to: [0.95, 0.45] };
+    const line: KnownDiagramAnnotation = {
+      id: 'line',
+      kind: 'valley-line',
+      from: [0.1, 0.4],
+      to: [0.95, 0.45],
+    };
     const frame = { centre: [0.4, 0.35] as [number, number], radius: 0.04 };
     /** Back on the picture from the frame's window: x 0.36 to 0.44, y 0.31 to 0.39, its unit 0.08. */
     const onPicture = ([u, v]: readonly number[]) => [0.36 + u! * 0.08, 0.31 + v! * 0.08];
@@ -207,7 +288,13 @@ describe('copying and pasting annotations', () => {
         diagram: {
           ...state().diagram!,
           steps: state().diagram!.steps.map((entry) =>
-            entry.id === stepId ? { ...entry, zoom: { from: 'area', shape: 'circle' as const, frame }, annotations: [] } : entry
+            entry.id === stepId
+              ? {
+                  ...entry,
+                  zoom: { from: 'area', shape: 'circle' as const, frame },
+                  annotations: [],
+                }
+              : entry
           ),
         },
       });
@@ -216,7 +303,8 @@ describe('copying and pasting annotations', () => {
       state().editDiagramAnnotations(stepId, 'Add annotation', () => [line]);
       state().selectDiagramAnnotation('line');
     };
-    const exactly = (a: readonly number[], b: readonly number[]) => a.forEach((value, index) => expect(value).toBeCloseTo(b[index]!, 9));
+    const exactly = (a: readonly number[], b: readonly number[]) =>
+      a.forEach((value, index) => expect(value).toBeCloseTo(b[index]!, 9));
 
     it('copied whole and pasted on its enlarged duplicate lands on the same paper, and a paste there a paste’s step on in the window', () => {
       const [first] = twoSteps();
@@ -273,7 +361,11 @@ describe('copying and pasting annotations', () => {
 
   it('acts on the diagram alone in the Diagram: no annotation selected copies nothing, and the tree’s clipboard pastes nothing', () => {
     const [first] = twoSteps();
-    const tree = { kind: 'tree' as const, nodes: [{ sourceId: 1, label: 'root', loc: { x: 0.5, y: 0.5 } }], edges: [] };
+    const tree = {
+      kind: 'tree' as const,
+      nodes: [{ sourceId: 1, label: 'root', loc: { x: 0.5, y: 0.5 } }],
+      edges: [],
+    };
     useWorkspaceStore.setState({ clipboard: tree });
     state().selectDiagramAnnotation(null);
     state().copySelection();
@@ -284,18 +376,40 @@ describe('copying and pasting annotations', () => {
 
   it('is in the Diagram’s Edit menu, each verb off with its reason where it has nothing to act on, and reached through it', async () => {
     const [, second] = twoSteps();
-    const capability = (id: 'edit.copy' | 'edit.cut' | 'edit.paste') => selectWorkspaceCapabilities(state())[id];
-    expect(capability('edit.copy')).toMatchObject({ enabled: true, visible: true, reason: 'Copy the selected annotation' });
-    expect(capability('edit.cut')).toMatchObject({ enabled: true, visible: true, reason: 'Cut the selected annotation' });
-    expect(capability('edit.paste')).toMatchObject({ enabled: false, visible: true, reason: 'Copy an annotation before pasting' });
+    const capability = (id: 'edit.copy' | 'edit.cut' | 'edit.paste') =>
+      selectWorkspaceCapabilities(state())[id];
+    expect(capability('edit.copy')).toMatchObject({
+      enabled: true,
+      visible: true,
+      reason: 'Copy the selected annotation',
+    });
+    expect(capability('edit.cut')).toMatchObject({
+      enabled: true,
+      visible: true,
+      reason: 'Cut the selected annotation',
+    });
+    expect(capability('edit.paste')).toMatchObject({
+      enabled: false,
+      visible: true,
+      reason: 'Copy an annotation before pasting',
+    });
     await handleMenuAction('edit.copy');
-    expect(capability('edit.paste')).toMatchObject({ enabled: true, reason: 'Paste the copied annotation' });
+    expect(capability('edit.paste')).toMatchObject({
+      enabled: true,
+      reason: 'Paste the copied annotation',
+    });
     state().openDiagramStep(second, 'annotate');
-    expect(capability('edit.copy')).toMatchObject({ enabled: false, reason: 'Select an annotation first' });
+    expect(capability('edit.copy')).toMatchObject({
+      enabled: false,
+      reason: 'Select an annotation first',
+    });
     await handleMenuAction('edit.paste');
     expect(marks(second)).toHaveLength(1);
     // Out of Annotate, the steps: nothing to paste on.
     state().closeDiagramStep();
-    expect(capability('edit.paste')).toMatchObject({ enabled: false, reason: 'Open a step in Annotate to paste on it' });
+    expect(capability('edit.paste')).toMatchObject({
+      enabled: false,
+      reason: 'Open a step in Annotate to paste on it',
+    });
   });
 });

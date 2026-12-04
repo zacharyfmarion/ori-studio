@@ -81,8 +81,15 @@ describe('boxDistanceModel', () => {
     expect(boxDistanceModel(b, at(2.75, 0))).toBeCloseTo(0.75, 12);
     expect(boxDistanceModel(b, at(0, -1.5))).toBeCloseTo(1, 12);
     expect(boxDistanceModel(b, at(3, 1.5))).toBeCloseTo(Math.hypot(1, 1), 12);
-    for (const [along, across] of [[1.9, 0.4], [2.1, 0], [0, 0.6], [-1.99, -0.49]]) {
-      expect(boxContainsModelPoint(b, at(along!, across!)), `${along} ${across}`).toBe(boxDistanceModel(b, at(along!, across!)) === 0);
+    for (const [along, across] of [
+      [1.9, 0.4],
+      [2.1, 0],
+      [0, 0.6],
+      [-1.99, -0.49],
+    ]) {
+      expect(boxContainsModelPoint(b, at(along!, across!)), `${along} ${across}`).toBe(
+        boxDistanceModel(b, at(along!, across!)) === 0
+      );
     }
   });
 });
@@ -232,7 +239,9 @@ describe('resizeAnnotationBox held to a range of sides (Diagram Revision 3, R3-3
   });
 
   it('changes nothing without it: the Edit canvas never passes it', () => {
-    expect(resizeAnnotationBox(box(), 'se', { x: 8, y: -1.1 }, false)).toEqual(resizeAnnotationBox(box(), 'se', { x: 8, y: -1.1 }, false, {}));
+    expect(resizeAnnotationBox(box(), 'se', { x: 8, y: -1.1 }, false)).toEqual(
+      resizeAnnotationBox(box(), 'se', { x: 8, y: -1.1 }, false, {})
+    );
     expect(resizeAnnotationBox(box(), 'se', { x: 8, y: 3 }, false).width).toBe(10);
   });
 });
@@ -240,9 +249,21 @@ describe('resizeAnnotationBox held to a range of sides (Diagram Revision 3, R3-3
 describe('transformHandles', () => {
   const corners = boxCornersModel(box({ width: 40, height: 20 }));
 
-  it('gives eight squares, nw round to w, at the corners and the edges\' middles', () => {
-    const { scale } = transformHandles(corners, { cornersOnly: false, rotateOffset: TRANSFORM_ROTATE_OFFSET_PX });
-    expect(scale.map((point) => point.handle)).toEqual(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']);
+  it("gives eight squares, nw round to w, at the corners and the edges' middles", () => {
+    const { scale } = transformHandles(corners, {
+      cornersOnly: false,
+      rotateOffset: TRANSFORM_ROTATE_OFFSET_PX,
+    });
+    expect(scale.map((point) => point.handle)).toEqual([
+      'nw',
+      'n',
+      'ne',
+      'e',
+      'se',
+      's',
+      'sw',
+      'w',
+    ]);
     expect(scale.map((point) => [point.at.x, point.at.y])).toEqual([
       [-20, -10],
       [0, -10],
@@ -256,15 +277,23 @@ describe('transformHandles', () => {
   });
 
   it('gives the four corners only for a box that always keeps its proportions', () => {
-    const { scale } = transformHandles(corners, { cornersOnly: true, rotateOffset: TRANSFORM_ROTATE_OFFSET_PX });
+    const { scale } = transformHandles(corners, {
+      cornersOnly: true,
+      rotateOffset: TRANSFORM_ROTATE_OFFSET_PX,
+    });
     expect(scale.map((point) => point.handle)).toEqual([...CORNER_RESIZE_HANDLES]);
     expect(scale.map((point) => point.handle)).toEqual(['nw', 'ne', 'se', 'sw']);
   });
 
   it('puts a turn handle 18 px out from each corner, along the line from the middle', () => {
     for (const rotation of [0, 0.3, -2]) {
-      const turned = boxCornersModel(box({ center: { x: 5, y: 7 }, width: 40, height: 20, rotation }));
-      const { rotate } = transformHandles(turned, { cornersOnly: false, rotateOffset: TRANSFORM_ROTATE_OFFSET_PX });
+      const turned = boxCornersModel(
+        box({ center: { x: 5, y: 7 }, width: 40, height: 20, rotation })
+      );
+      const { rotate } = transformHandles(turned, {
+        cornersOnly: false,
+        rotateOffset: TRANSFORM_ROTATE_OFFSET_PX,
+      });
       expect(rotate.map((point) => point.corner)).toEqual(['nw', 'ne', 'se', 'sw']);
       rotate.forEach(({ at }, i) => {
         const corner = turned[i]!;
@@ -278,7 +307,7 @@ describe('transformHandles', () => {
     }
   });
 
-  it('keeps the Edit canvas\'s sizes: 8 px squares, 5 px turn handles, 18 px out, 15° steps', () => {
+  it("keeps the Edit canvas's sizes: 8 px squares, 5 px turn handles, 18 px out, 15° steps", () => {
     expect(TRANSFORM_HANDLE_SIZE_PX).toBe(8);
     expect(TRANSFORM_ROTATE_HANDLE_RADIUS_PX).toBe(5);
     expect(TRANSFORM_ROTATE_OFFSET_PX).toBe(18);
@@ -298,7 +327,10 @@ describe('the handles for a mouse and for a finger (18d follow-up)', () => {
   // A 40 × 40 box about the origin: its se corner at (20, 20), the line from the middle along the diagonal.
   const corners = boxCornersModel(box({ width: 40, height: 40 }));
   const handlesFor = (coarse: boolean) =>
-    transformHandles(corners, { cornersOnly: true, rotateOffset: transformHandleSizes(coarse).rotateOffset });
+    transformHandles(corners, {
+      cornersOnly: true,
+      rotateOffset: transformHandleSizes(coarse).rotateOffset,
+    });
   /** `by` px out from the se corner, along the line from the middle. */
   const outFromSe = (by: number) => ({ x: 20 + by / Math.SQRT2, y: 20 + by / Math.SQRT2 });
 
@@ -310,12 +342,22 @@ describe('the handles for a mouse and for a finger (18d follow-up)', () => {
       rotateOffset: TRANSFORM_ROTATE_OFFSET_PX,
       target: 0,
     });
-    expect(TRANSFORM_HANDLE_SIZES.fine).toEqual({ square: 8, turnRadius: 5, rotateOffset: 18, target: 0 });
+    expect(TRANSFORM_HANDLE_SIZES.fine).toEqual({
+      square: 8,
+      turnRadius: 5,
+      rotateOffset: 18,
+      target: 0,
+    });
   });
 
   it('sizes a finger’s by the touch target: each takes a press half a target round it, and a turn handle sits a whole one out', () => {
     expect(transformHandleSizes(true)).toBe(TRANSFORM_HANDLE_SIZES.coarse);
-    expect(TRANSFORM_HANDLE_SIZES.coarse).toEqual({ square: 12, turnRadius: 7, rotateOffset: TOUCH_TARGET_PX, target: TOUCH_TARGET_PX / 2 });
+    expect(TRANSFORM_HANDLE_SIZES.coarse).toEqual({
+      square: 12,
+      turnRadius: 7,
+      rotateOffset: TOUCH_TARGET_PX,
+      target: TOUCH_TARGET_PX / 2,
+    });
     // A corner's target and its turn handle's meet, and never overlap.
     const { rotateOffset, target } = TRANSFORM_HANDLE_SIZES.coarse;
     expect(rotateOffset).toBeGreaterThanOrEqual(2 * target);
@@ -324,28 +366,47 @@ describe('the handles for a mouse and for a finger (18d follow-up)', () => {
   it('gives a press 14 px wide of a corner to the turn handle 18 px out for a mouse, and to the square for a finger', () => {
     const fine = transformHandleSizes(false);
     const coarse = transformHandleSizes(true);
-    expect(transformHandleAt(handlesFor(false), outFromSe(14), { sizes: fine, inside: false })).toEqual({ kind: 'rotate', corner: 'se' });
-    expect(transformHandleAt(handlesFor(true), outFromSe(14), { sizes: coarse, inside: false })).toEqual({ kind: 'scale', handle: 'se' });
+    expect(
+      transformHandleAt(handlesFor(false), outFromSe(14), { sizes: fine, inside: false })
+    ).toEqual({ kind: 'rotate', corner: 'se' });
+    expect(
+      transformHandleAt(handlesFor(true), outFromSe(14), { sizes: coarse, inside: false })
+    ).toEqual({ kind: 'scale', handle: 'se' });
     // Past halfway out, the turn handle; past its target, nothing.
-    expect(transformHandleAt(handlesFor(true), outFromSe(30), { sizes: coarse, inside: false })).toEqual({ kind: 'rotate', corner: 'se' });
-    expect(transformHandleAt(handlesFor(true), outFromSe(67), { sizes: coarse, inside: false })).toBeNull();
+    expect(
+      transformHandleAt(handlesFor(true), outFromSe(30), { sizes: coarse, inside: false })
+    ).toEqual({ kind: 'rotate', corner: 'se' });
+    expect(
+      transformHandleAt(handlesFor(true), outFromSe(67), { sizes: coarse, inside: false })
+    ).toBeNull();
   });
 
   it('takes only a handle as drawn inside the box, a finger’s target or not: the object is there', () => {
     const coarse = transformHandleSizes(true);
     // 8 px in from the corner: on nothing drawn (a 12 px square reaches 6 px in), though within the target.
-    expect(transformHandleAt(handlesFor(true), { x: 12, y: 12 }, { sizes: coarse, inside: true })).toBeNull();
+    expect(
+      transformHandleAt(handlesFor(true), { x: 12, y: 12 }, { sizes: coarse, inside: true })
+    ).toBeNull();
     // 5 px in, on the square as drawn.
-    expect(transformHandleAt(handlesFor(true), { x: 15, y: 15 }, { sizes: coarse, inside: true })).toEqual({ kind: 'scale', handle: 'se' });
+    expect(
+      transformHandleAt(handlesFor(true), { x: 15, y: 15 }, { sizes: coarse, inside: true })
+    ).toEqual({ kind: 'scale', handle: 'se' });
   });
 
   it('reaches as far as the pointer does where that is further than the target, a mouse’s 8 px on the Diagram', () => {
     const fine = transformHandleSizes(false);
     const beside = { x: 27, y: 20 };
     expect(transformHandleAt(handlesFor(false), beside, { sizes: fine, inside: false })).toBeNull();
-    expect(transformHandleAt(handlesFor(false), beside, { sizes: fine, inside: false, reach: 8 })).toEqual({ kind: 'scale', handle: 'se' });
+    expect(
+      transformHandleAt(handlesFor(false), beside, { sizes: fine, inside: false, reach: 8 })
+    ).toEqual({ kind: 'scale', handle: 'se' });
     // In another space: two units to the screen px, so a 7 px press is 14 units off.
-    const doubled = transformHandles(corners.map(({ x, y }) => ({ x: 2 * x, y: 2 * y })), { cornersOnly: true, rotateOffset: 2 * fine.rotateOffset });
-    expect(transformHandleAt(doubled, { x: 54, y: 40 }, { sizes: fine, inside: false, px: 2, reach: 16 })).toEqual({ kind: 'scale', handle: 'se' });
+    const doubled = transformHandles(
+      corners.map(({ x, y }) => ({ x: 2 * x, y: 2 * y })),
+      { cornersOnly: true, rotateOffset: 2 * fine.rotateOffset }
+    );
+    expect(
+      transformHandleAt(doubled, { x: 54, y: 40 }, { sizes: fine, inside: false, px: 2, reach: 16 })
+    ).toEqual({ kind: 'scale', handle: 'se' });
   });
 });

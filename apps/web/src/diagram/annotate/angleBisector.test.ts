@@ -40,7 +40,9 @@ function kernelCenter(ta: PicturePoint, tb: PicturePoint, tc: PicturePoint): Pic
 const angleAt = (vertex: PicturePoint, p: PicturePoint, q: PicturePoint) => {
   const u = [p[0] - vertex[0], p[1] - vertex[1]];
   const v = [q[0] - vertex[0], q[1] - vertex[1]];
-  return Math.acos((u[0]! * v[0]! + u[1]! * v[1]!) / (Math.hypot(u[0]!, u[1]!) * Math.hypot(v[0]!, v[1]!)));
+  return Math.acos(
+    (u[0]! * v[0]! + u[1]! * v[1]!) / (Math.hypot(u[0]!, u[1]!) * Math.hypot(v[0]!, v[1]!))
+  );
 };
 
 /** Whether `p` is on the line through `a` and `b`. */
@@ -55,9 +57,21 @@ function drawnOf(result: unknown): Bisected {
 describe('the incentre', () => {
   it('is the kernel’s `center` for any triangle', () => {
     const triangles: [PicturePoint, PicturePoint, PicturePoint][] = [
-      [[0, 0.49], [0.5, 0.98], [0.5, 0]],
-      [[0.1, 0.2], [0.7, 0.35], [0.3, 0.9]],
-      [[-1, 2], [3, -0.5], [0.25, 0.125]],
+      [
+        [0, 0.49],
+        [0.5, 0.98],
+        [0.5, 0],
+      ],
+      [
+        [0.1, 0.2],
+        [0.7, 0.35],
+        [0.3, 0.9],
+      ],
+      [
+        [-1, 2],
+        [3, -0.5],
+        [0.25, 0.125],
+      ],
     ];
     for (const [a, b, c] of triangles) {
       const ours = angleIncentre(a, b, c);
@@ -96,7 +110,9 @@ describe('the three-point way', () => {
     expect(bisectFromPoints([0, 0], [0.5, 0.5], [1, 1], upperLeft)).toBe('no-angle');
     expect(bisectFromPoints([0.5, 0.5], [0.5, 0.5], [1, 0], upperLeft)).toBe('no-angle');
     // The bisector of a right angle at the origin opening up-right runs along y = x.
-    expect(bisectFromPoints([1, 0], [0, 0], [0, 1], { a: [0.2, 0.3], b: [0.6, 0.7] })).toBe('parallel');
+    expect(bisectFromPoints([1, 0], [0, 0], [0, 1], { a: [0.2, 0.3], b: [0.6, 0.7] })).toBe(
+      'parallel'
+    );
   });
 });
 
@@ -110,8 +126,14 @@ describe('the two-line way', () => {
     expect(line.from[0]).toBeCloseTo(0.5, 12);
     expect(line.from[1]).toBeCloseTo(0.5, 12);
     // The far ends: across's left end (farther from the crossing than its right), up's top.
-    expect(angle?.arms).toEqual([[0, 0.5], [0.9, 0.1]]);
-    expect(angleAt(line.from, [0, 0.5], line.to)).toBeCloseTo(angleAt(line.from, line.to, [0.9, 0.1]), 12);
+    expect(angle?.arms).toEqual([
+      [0, 0.5],
+      [0.9, 0.1],
+    ]);
+    expect(angleAt(line.from, [0, 0.5], line.to)).toBeCloseTo(
+      angleAt(line.from, line.to, [0.9, 0.1]),
+      12
+    );
     expect(line.to[1]).toBeCloseTo(0, 12);
   });
 
@@ -133,7 +155,9 @@ describe('the parallel way', () => {
 
   it('runs halfway between the two, from one line to the other', () => {
     expect(midline.at[1]).toBeCloseTo(0.4, 12);
-    const { line, angle } = drawnOf(bisectBetween(midline, { a: [0.1, 0], b: [0.1, 1] }, { a: [0.8, 0], b: [0.8, 1] }));
+    const { line, angle } = drawnOf(
+      bisectBetween(midline, { a: [0.1, 0], b: [0.1, 1] }, { a: [0.8, 0], b: [0.8, 1] })
+    );
     expect(line.from[0]).toBeCloseTo(0.1, 12);
     expect(line.from[1]).toBeCloseTo(0.4, 12);
     expect(line.to[0]).toBeCloseTo(0.8, 12);
@@ -185,7 +209,10 @@ describe('the picks', () => {
   it('takes two parallel lines to their midline, refuses an end along it, and draws between two ends', () => {
     const lower: PickedLine = { a: [0, 0.2], b: [1, 0.2] };
     const upper: PickedLine = { a: [0, 0.6], b: [1, 0.6] };
-    let picks = bisectorPick(bisectorPick(NO_PICKS, line(lower, [0.5, 0.2])).picks, line(upper, [0.5, 0.6])).picks;
+    let picks = bisectorPick(
+      bisectorPick(NO_PICKS, line(lower, [0.5, 0.2])).picks,
+      line(upper, [0.5, 0.6])
+    ).picks;
     expect(picks.kind).toBe('parallel');
     expect(bisectorStep(picks)).toBe('parallel-first-end');
     const along = bisectorPick(picks, line({ a: [0, 0.9], b: [1, 0.9] }, [0.5, 0.9]));
@@ -199,11 +226,24 @@ describe('the picks', () => {
   });
 
   it('starts again after a refusal, and takes back one pick at a time', () => {
-    const three: BisectorPicks = { kind: 'points', points: [[0, 0], [0.5, 0.5], [1, 1]] };
+    const three: BisectorPicks = {
+      kind: 'points',
+      points: [
+        [0, 0],
+        [0.5, 0.5],
+        [1, 1],
+      ],
+    };
     const refused = bisectorPick(three, nothing([0.2, 0.9]));
     expect(refused.refused).toBe('no-angle');
     expect(refused.picks).toBe(NO_PICKS);
-    expect(bisectorUnpick(three)).toEqual({ kind: 'points', points: [[0, 0], [0.5, 0.5]] });
+    expect(bisectorUnpick(three)).toEqual({
+      kind: 'points',
+      points: [
+        [0, 0],
+        [0.5, 0.5],
+      ],
+    });
     expect(bisectorUnpick(NO_PICKS)).toBeNull();
     const across: PickedLine = { a: [0, 0.5], b: [0.6, 0.5] };
     expect(bisectorUnpick({ kind: 'lines', lines: [across] })).toBe(NO_PICKS);

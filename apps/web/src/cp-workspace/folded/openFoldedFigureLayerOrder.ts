@@ -106,7 +106,8 @@ export function editFigureView(state: WorkspaceState): EditFigureView {
     cameraRotation: state.oristudioCpCamera?.rotation ?? 0,
     lineStyle: state.oristudioCpViewport.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE,
     lineWidth: state.oristudioCpViewport.lineWidth ?? DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
-    foldAngleDisplay: state.oristudioCpViewport.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
+    foldAngleDisplay:
+      state.oristudioCpViewport.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   };
 }
 
@@ -175,7 +176,10 @@ export function foldedFigureLayerOrderRequest(
  * at. Its pose starts over (D5), at Rotation 0°: the canvas's own turn, as
  * the look turns a figure with no rotation of its own.
  */
-export function editHeldPin(spot: Point | null, view: Pick<EditFigureView, 'cameraRotation'>): LayerOrderHeld {
+export function editHeldPin(
+  spot: Point | null,
+  view: Pick<EditFigureView, 'cameraRotation'>
+): LayerOrderHeld {
   return { spot, restTurnDeg: figureTurnDeg(0, view.cameraRotation) };
 }
 
@@ -184,7 +188,10 @@ export function editHeldPin(spot: Point | null, view: Pick<EditFigureView, 'came
  * request with no Rotate (`rotate: false`) offers no pin either: a held face
  * always hands a turn back (`LayerOrderRequest.held`).
  */
-export function withHeldPin(request: LayerOrderRequest, held: LayerOrderHeld | null): LayerOrderRequest {
+export function withHeldPin(
+  request: LayerOrderRequest,
+  held: LayerOrderHeld | null
+): LayerOrderRequest {
   return held && request.rotate !== false ? { ...request, held } : request;
 }
 
@@ -193,8 +200,12 @@ export function withHeldPin(request: LayerOrderRequest, held: LayerOrderHeld | n
  * the dialog's held answer, with the Apply's turn, which is then in the new
  * fold's terms. Undefined for every other answer.
  */
-export function heldLandingOf(outcome: LayerOrderDialogOutcome): OristudioCpHeldLanding | undefined {
-  return outcome.kind === 'applied' && outcome.held ? { ...outcome.held, turnDeg: outcome.turnDeg } : undefined;
+export function heldLandingOf(
+  outcome: LayerOrderDialogOutcome
+): OristudioCpHeldLanding | undefined {
+  return outcome.kind === 'applied' && outcome.held
+    ? { ...outcome.held, turnDeg: outcome.turnDeg }
+    : undefined;
 }
 
 /**
@@ -223,7 +234,12 @@ export function foldedFigureRegion(
  */
 export function editFigureLook(
   view: EditFigureView,
-  figure: { style: PaperStyle; rotation: number; model: Pick<OristudioCpFoldedFigureModel, 'state'>; xray: boolean }
+  figure: {
+    style: PaperStyle;
+    rotation: number;
+    model: Pick<OristudioCpFoldedFigureModel, 'state'>;
+    xray: boolean;
+  }
 ): LayerOrderLook {
   return {
     style: figure.style,
@@ -318,9 +334,17 @@ export async function openFoldedFigureLayerOrder(
     }
     const shown = state.oristudioCpFoldedFigures.find((entry) => entry.id === id) ?? figure;
     const row = selectHeldFaceRow(state, id);
-    const request = foldedFigureLayerOrderRequest(shown, opening, editFigureView(state), region, row);
+    const request = foldedFigureLayerOrderRequest(
+      shown,
+      opening,
+      editFigureView(state),
+      region,
+      row
+    );
     // From the flag's Review…: the dialog opens on the rows that need attention (D14).
-    const outcome = await openLayerOrderDialog(via === 'review' ? { ...request, review: true } : request);
+    const outcome = await openLayerOrderDialog(
+      via === 'review' ? { ...request, review: true } : request
+    );
     if (outcome.kind === 'applied') {
       await applyFoldedFigureLayerOrder(id, outcome.applied, press, t, {
         refold: opening.refold,
@@ -394,7 +418,8 @@ export async function applyFoldedFigureLayerOrder(
     }
   );
   // Refused because the creases moved since the press: no fault, so a message.
-  if (done === false && foldPressMoved(press, useWorkspaceStore.getState())) sayLayerOrderPressRefusal('moved', t);
+  if (done === false && foldPressMoved(press, useWorkspaceStore.getState()))
+    sayLayerOrderPressRefusal('moved', t);
   return done === true;
 }
 
@@ -403,7 +428,12 @@ export async function applyFoldedFigureLayerOrder(
  * entry, "Rotate folded form", as the Rotation row's. Nothing, and why, when
  * the crease pattern changed or was replaced since `press`, as any Apply.
  */
-export async function turnFoldedFigureAsEntry(id: string, turnDeg: number, press: FoldPress, t: TFunction): Promise<boolean> {
+export async function turnFoldedFigureAsEntry(
+  id: string,
+  turnDeg: number,
+  press: FoldPress,
+  t: TFunction
+): Promise<boolean> {
   if (foldPressMoved(press, useWorkspaceStore.getState())) {
     sayLayerOrderPressRefusal('moved', t);
     return false;

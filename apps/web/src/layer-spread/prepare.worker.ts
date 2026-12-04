@@ -5,6 +5,9 @@ self.onmessage = ({ data }: MessageEvent<{ scene: OristudioCpFoldedPaperScene; y
   try {
     self.postMessage({ kind: 'ready', source: connectedSpreadSource(data.scene, data.yUp) });
   } catch (error) {
-    self.postMessage({ kind: 'unavailable', message: error instanceof Error ? error.message : String(error) });
+    self.postMessage({
+      kind: 'unavailable',
+      message: error instanceof Error ? error.message : String(error),
+    });
   }
 };

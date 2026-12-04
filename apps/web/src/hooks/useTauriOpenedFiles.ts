@@ -31,7 +31,9 @@ export function useTauriOpenedFiles(enabled: boolean, openPath: OpenPathHandler)
       const path = paths.find((candidate) => /\.osf$/i.test(candidate));
       if (!path || disposed) return;
       if (isShortcutBarrierOpen()) {
-        toast.message(i18n.t('toasts:fileOpen.closeDialog', 'Close the dialog to open another file'));
+        toast.message(
+          i18n.t('toasts:fileOpen.closeDialog', 'Close the dialog to open another file')
+        );
         return;
       }
       void openPath(path);

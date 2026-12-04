@@ -11,8 +11,15 @@ import { projectCpRevision } from './projectCpRevision';
 import type { FoldCpJumpOp } from '../document/foldSequenceDocument';
 import type { FoldImportFingerprinted } from '../engine/foldEngineIoWire';
 
-const { exportCp, exportRegion, sheetIndex } = vi.hoisted(() => ({ exportCp: vi.fn(async () => '{}'), exportRegion: vi.fn(async () => '{"region":true}'), sheetIndex: vi.fn() }));
-vi.mock('../../store/workspaceStore/oristudioCpRuntime', () => ({ exportOristudioCpDocumentAsFold: exportCp, exportOristudioCpCreasesAsFold: exportRegion }));
+const { exportCp, exportRegion, sheetIndex } = vi.hoisted(() => ({
+  exportCp: vi.fn(async () => '{}'),
+  exportRegion: vi.fn(async () => '{"region":true}'),
+  sheetIndex: vi.fn(),
+}));
+vi.mock('../../store/workspaceStore/oristudioCpRuntime', () => ({
+  exportOristudioCpDocumentAsFold: exportCp,
+  exportOristudioCpCreasesAsFold: exportRegion,
+}));
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { cpLinesByIds } from '../../cp-workspace/folded/foldedFigureStaleness';
 import { heldSpotFor } from '../../cp-workspace/held/heldSpots';
@@ -32,12 +39,20 @@ vi.mock('../../cp-workspace/sheets/cpSheetIndex', async (importOriginal) => ({
   ensureCpSheetIndex: sheetIndex,
 }));
 const initial = useWorkspaceStore.getState();
-afterEach(() => { useWorkspaceStore.setState(initial, true); vi.clearAllMocks(); });
+afterEach(() => {
+  useWorkspaceStore.setState(initial, true);
+  vi.clearAllMocks();
+});
 function source() {
-  return { loadSerial: 1, document: { crease_pattern: {
-    line_segments: [{ a: { x: 0, y: 0 }, b: { x: 1, y: 1 }, color: 'Red1', selected: 0 }],
-    aux_line_segments: [],
-  } } } as unknown as OristudioCpDocumentState;
+  return {
+    loadSerial: 1,
+    document: {
+      crease_pattern: {
+        line_segments: [{ a: { x: 0, y: 0 }, b: { x: 1, y: 1 }, color: 'Red1', selected: 0 }],
+        aux_line_segments: [],
+      },
+    },
+  } as unknown as OristudioCpDocumentState;
 }
 describe('project CP snapshots', () => {
   it('ignores selection and line order, but notices geometry, assignment and guide edits', () => {
@@ -49,20 +64,31 @@ describe('project CP snapshots', () => {
     selected.crease_pattern.line_segments[0]!.color = 'Blue2';
     expect(projectCpRevision(selected)).not.toBe(revision);
     selected.crease_pattern.line_segments[0]!.color = 'Red1';
-    selected.crease_pattern.line_segments[0]!.a.x = .1;
+    selected.crease_pattern.line_segments[0]!.a.x = 0.1;
     expect(projectCpRevision(selected)).not.toBe(revision);
     selected.crease_pattern.aux_line_segments.push(selected.crease_pattern.line_segments[0]!);
     expect(projectCpRevision(selected)).not.toBe(projectCpRevision(cp));
   });
   it('accepts an unchanged update without an undo edit, and rejects an outlived capture', async () => {
     const cp = source();
-    const op: FoldCpJumpOp = { kind: 'cp-jump', origin: 'project_cp', cpJson: '{}', orderJson: '[]',
-      source: { documentId: 'crease-pattern', revision: projectCpRevision(cp.document) } };
+    const op: FoldCpJumpOp = {
+      kind: 'cp-jump',
+      origin: 'project_cp',
+      cpJson: '{}',
+      orderJson: '[]',
+      source: { documentId: 'crease-pattern', revision: projectCpRevision(cp.document) },
+    };
     const document = sequenceOf([step('collapse', null, op, { expect: 'fs1:1111111111111111' })]);
-    useWorkspaceStore.setState({ oristudioCpDocument: cp, foldSequences: [{ document, readOnlyRaw: null }] });
+    useWorkspaceStore.setState({
+      oristudioCpDocument: cp,
+      foldSequences: [{ document, readOnlyRaw: null }],
+    });
     const capture = await projectCpImport('collapse');
     expect(capture?.source).toEqual({ format: 'fold', text: '{}' });
-    const landed = { op, fingerprint: 'fs1:1111111111111111' } as unknown as FoldImportFingerprinted;
+    const landed = {
+      op,
+      fingerprint: 'fs1:1111111111111111',
+    } as unknown as FoldImportFingerprinted;
     expect(capture?.replace?.(landed)).toBe(true);
     expect(useWorkspaceStore.getState().foldSequences[0]!.document).toBe(document);
     useWorkspaceStore.setState({ projectLoadId: initial.projectLoadId + 1 });
@@ -92,7 +118,10 @@ describe('one linked Edit pattern', () => {
   it('exports the selected region including auxiliary precreases and remembers it for later updates', async () => {
     const { cp, region } = regionSource();
     const capture = await projectCpImport(undefined, region);
-    expect(exportRegion).toHaveBeenCalledExactlyOnceWith(cp.document.crease_pattern, cpLinesByIds(cp.document, LEFT_LINE_IDS));
+    expect(exportRegion).toHaveBeenCalledExactlyOnceWith(
+      cp.document.crease_pattern,
+      cpLinesByIds(cp.document, LEFT_LINE_IDS)
+    );
     expect(exportCp).not.toHaveBeenCalled();
     expect(capture?.link.region).toEqual(region);
     expect(capture?.link.revision).toMatch(/^rc1:/);
@@ -102,9 +131,20 @@ describe('one linked Edit pattern', () => {
   it('updates the same sheet after it moves and never substitutes the whole document for a missing sheet', async () => {
     const { region } = regionSource();
     const capture = (await projectCpImport(undefined, region))!;
-    const op: FoldCpJumpOp = { kind: 'cp-jump', origin: 'project_cp', cpJson: '{}', orderJson: '[]', source: capture.link };
-    useWorkspaceStore.setState({ foldSequences: [{ document: sequenceOf([step('collapse', null, op)]), readOnlyRaw: null }] });
-    const moved = { loadSerial: 1, document: cpDocument(movedLines(TWO_SQUARES, 300, 40)) } as OristudioCpDocumentState;
+    const op: FoldCpJumpOp = {
+      kind: 'cp-jump',
+      origin: 'project_cp',
+      cpJson: '{}',
+      orderJson: '[]',
+      source: capture.link,
+    };
+    useWorkspaceStore.setState({
+      foldSequences: [{ document: sequenceOf([step('collapse', null, op)]), readOnlyRaw: null }],
+    });
+    const moved = {
+      loadSerial: 1,
+      document: cpDocument(movedLines(TWO_SQUARES, 300, 40)),
+    } as OristudioCpDocumentState;
     useWorkspaceStore.setState({ oristudioCpDocument: moved });
     sheetIndex.mockResolvedValue(twoSquaresIndex({ dx: 300, dy: 40 }));
     const updated = (await projectCpImport('collapse'))!;
@@ -122,7 +162,9 @@ describe('one linked Edit pattern', () => {
     expect((await projectCpImport(undefined, region))?.held).toBeUndefined();
     // The left square (0..100 both ways) picked at (25, 75), nearer its lower-left corner.
     const creases = foldedSheetCreases(cp.document, twoSquaresIndex(), LEFT_FOLD_LINE_IDS)!;
-    useWorkspaceStore.setState({ oristudioCpHeldSpots: [{ kind: 'spot', spot: heldSpotFor(creases, { x: 25, y: 75 }) }] });
+    useWorkspaceStore.setState({
+      oristudioCpHeldSpots: [{ kind: 'spot', spot: heldSpotFor(creases, { x: 25, y: 75 }) }],
+    });
     const capture = (await projectCpImport(undefined, region))!;
     expect(capture.held).toEqual([0.25, 0.75]);
     // The right square holds the middle: no spot goes with it.
@@ -130,9 +172,23 @@ describe('one linked Edit pattern', () => {
     expect((await projectCpImport(undefined, right))?.held).toBeUndefined();
 
     // Its step updated after the sheet moved: the same spot of the paper.
-    const op: FoldCpJumpOp = { kind: 'cp-jump', origin: 'project_cp', cpJson: '{}', orderJson: '[]', source: capture.link, heldAt: [0.2, 0.8] };
-    useWorkspaceStore.setState({ foldSequences: [{ document: sequenceOf([step('collapse', null, op)]), readOnlyRaw: null }] });
-    useWorkspaceStore.setState({ oristudioCpDocument: { loadSerial: 1, document: cpDocument(movedLines(TWO_SQUARES, 300, 40)) } as OristudioCpDocumentState });
+    const op: FoldCpJumpOp = {
+      kind: 'cp-jump',
+      origin: 'project_cp',
+      cpJson: '{}',
+      orderJson: '[]',
+      source: capture.link,
+      heldAt: [0.2, 0.8],
+    };
+    useWorkspaceStore.setState({
+      foldSequences: [{ document: sequenceOf([step('collapse', null, op)]), readOnlyRaw: null }],
+    });
+    useWorkspaceStore.setState({
+      oristudioCpDocument: {
+        loadSerial: 1,
+        document: cpDocument(movedLines(TWO_SQUARES, 300, 40)),
+      } as OristudioCpDocumentState,
+    });
     sheetIndex.mockResolvedValue(twoSquaresIndex({ dx: 300, dy: 40 }));
     expect((await projectCpImport('collapse'))?.held).toEqual([0.25, 0.75]);
   });
@@ -152,30 +208,54 @@ describe('one linked Edit pattern', () => {
 describe('the layer orders Edit’s 3D figures carry', () => {
   // What a 3D Send to Edit gives Edit's figure, and the figure keeps: Fold's order, so a pattern
   // with creases folded part way comes back as the state Fold sent, not as Edit's search finds it.
-  const order: OristudioCpFold3dGivenOrder = { faces: [[-100, 0], [100, 0]], orders: [[0, 1, 1]] };
+  const order: OristudioCpFold3dGivenOrder = {
+    faces: [
+      [-100, 0],
+      [100, 0],
+    ],
+    orders: [[0, 1, 1]],
+  };
   const figures = [
     { id: 'flat', folded3d: null },
     { id: 'sent', folded3d: { given_order: JSON.stringify(order) } },
   ] as unknown as OristudioCpFoldedFigureEntry[];
 
   it('go with the whole pattern, with a region of it, and with an update of a saved step', async () => {
-    useWorkspaceStore.setState({ oristudioCpDocument: source(), oristudioCpFoldedFigures: figures,
-      oristudioCpActiveFoldedFigureId: 'flat' });
-    expect((await projectCpImport())?.source).toEqual({ format: 'fold', text: '{}', orders: [order] });
+    useWorkspaceStore.setState({
+      oristudioCpDocument: source(),
+      oristudioCpFoldedFigures: figures,
+      oristudioCpActiveFoldedFigureId: 'flat',
+    });
+    expect((await projectCpImport())?.source).toEqual({
+      format: 'fold',
+      text: '{}',
+      orders: [order],
+    });
 
     const { region } = regionSource();
     useWorkspaceStore.setState({ oristudioCpFoldedFigures: figures });
     const capture = await projectCpImport(undefined, region);
     expect(capture?.source).toEqual({ format: 'fold', text: '{"region":true}', orders: [order] });
 
-    const op: FoldCpJumpOp = { kind: 'cp-jump', origin: 'project_cp', cpJson: '{}', orderJson: '[]', source: capture!.link };
-    useWorkspaceStore.setState({ foldSequences: [{ document: sequenceOf([step('collapse', null, op)]), readOnlyRaw: null }] });
+    const op: FoldCpJumpOp = {
+      kind: 'cp-jump',
+      origin: 'project_cp',
+      cpJson: '{}',
+      orderJson: '[]',
+      source: capture!.link,
+    };
+    useWorkspaceStore.setState({
+      foldSequences: [{ document: sequenceOf([step('collapse', null, op)]), readOnlyRaw: null }],
+    });
     expect((await projectCpImport('collapse'))?.source.orders).toEqual([order]);
   });
 
   it('are left out when no figure was given one', async () => {
-    useWorkspaceStore.setState({ oristudioCpDocument: source(),
-      oristudioCpFoldedFigures: [figures[0]!], oristudioCpActiveFoldedFigureId: null });
+    useWorkspaceStore.setState({
+      oristudioCpDocument: source(),
+      oristudioCpFoldedFigures: [figures[0]!],
+      oristudioCpActiveFoldedFigureId: null,
+    });
     expect((await projectCpImport())?.source).toEqual({ format: 'fold', text: '{}' });
   });
 });

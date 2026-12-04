@@ -65,11 +65,23 @@ export function perFacePlans(
     const entry: SpatialDrawPlane = {
       plane,
       cyclic: cyclic[p]!,
-      front: plane.faces.map((f) => ({ faces: [f], blockers: sorted(front[f]!), maskRanges: ranges(front[f]!) })),
-      back: plane.faces.map((f) => ({ faces: [f], blockers: sorted(back[f]!), maskRanges: ranges(back[f]!) })),
+      front: plane.faces.map((f) => ({
+        faces: [f],
+        blockers: sorted(front[f]!),
+        maskRanges: ranges(front[f]!),
+      })),
+      back: plane.faces.map((f) => ({
+        faces: [f],
+        blockers: sorted(back[f]!),
+        maskRanges: ranges(back[f]!),
+      })),
     };
     plane.faces.forEach((f, i) => {
-      owners[f] = { plane: entry, front: entry.front[i]!.maskRanges, back: entry.back[i]!.maskRanges };
+      owners[f] = {
+        plane: entry,
+        front: entry.front[i]!.maskRanges,
+        back: entry.back[i]!.maskRanges,
+      };
     });
     return entry;
   });
@@ -148,7 +160,9 @@ export function precreasedStacks(
     return at;
   });
   const stackOf = (c: number) =>
-    grids.findIndex((layers) => c >= layers[0]!.column && c < layers[0]!.column + layers[0]!.columns);
+    grids.findIndex(
+      (layers) => c >= layers[0]!.column && c < layers[0]!.column + layers[0]!.columns
+    );
   for (let r = 0; r < rows; r++)
     for (let c0 = 0; c0 < width; c0 += run) {
       const columns = Array.from({ length: Math.min(run, width - c0) }, (_, i) => c0 + i);
@@ -162,7 +176,12 @@ export function precreasedStacks(
           const face = faces.length;
           const local = c - grid.column;
           const at = (rr: number, cc: number) => grid.first + rr * (grid.columns + 1) + cc;
-          const [a, b, d, e] = [at(r, local), at(r, local + 1), at(r + 1, local + 1), at(r + 1, local)];
+          const [a, b, d, e] = [
+            at(r, local),
+            at(r, local + 1),
+            at(r + 1, local + 1),
+            at(r + 1, local),
+          ];
           ranges.push({
             faceIndexStart: faceIndices.length,
             faceIndexCount: 6,
@@ -336,8 +355,7 @@ export function emulateSpatialFrame(
     Math.min(H - 1, Math.ceil(Math.max(...ys) + pad)),
   ];
   const triangle = (a: number, b: number, c: number, value: string) => {
-    const area =
-      (vx[b]! - vx[a]!) * (vy[c]! - vy[a]!) - (vy[b]! - vy[a]!) * (vx[c]! - vx[a]!);
+    const area = (vx[b]! - vx[a]!) * (vy[c]! - vy[a]!) - (vy[b]! - vy[a]!) * (vx[c]! - vx[a]!);
     if (area === 0) return;
     const [x0, x1, y0, y1] = box([vx[a]!, vx[b]!, vx[c]!], [vy[a]!, vy[b]!, vy[c]!], 0.5);
     for (let y = y0!; y <= y1!; y++)
@@ -385,7 +403,13 @@ export function emulateSpatialFrame(
       options: MeshDrawOptions = {}
     ) => {
       calls++;
-      Object.assign(st, { color: true, stencilTest: false, write: 0xff, depthWrite: true, depthTest: true });
+      Object.assign(st, {
+        color: true,
+        stencilTest: false,
+        write: 0xff,
+        depthWrite: true,
+        depthTest: true,
+      });
       if (options.clear ?? true) {
         color.fill('');
         depth.fill(Infinity);
@@ -423,6 +447,17 @@ export function emulateSpatialFrame(
       Object.assign(st, { depthWrite: true, color: true, stencilTest: false, write: 0xff });
     },
   } as unknown as MeshRenderer;
-  renderSpatialMesh(renderer, order, plan, ink, camera, settings, null, tints, null, mesh.maskCopy?.runs ?? null);
+  renderSpatialMesh(
+    renderer,
+    order,
+    plan,
+    ink,
+    camera,
+    settings,
+    null,
+    tints,
+    null,
+    mesh.maskCopy?.runs ?? null
+  );
   return { color, depth, calls };
 }

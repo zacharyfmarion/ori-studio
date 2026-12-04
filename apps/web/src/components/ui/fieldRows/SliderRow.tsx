@@ -143,7 +143,8 @@ export function SliderRow({
   const clamp = (next: number) => Math.min(upper, Math.max(lower, next));
   const turn = upper - lower;
   // A value set at once comes round on a turn's slider: 370° is 10°, −90° is 270°.
-  const comeRound = (next: number) => (wrap && turn > 0 ? lower + ((((next - lower) % turn) + turn) % turn) : clamp(next));
+  const comeRound = (next: number) =>
+    wrap && turn > 0 ? lower + ((((next - lower) % turn) + turn) % turn) : clamp(next);
   // A drag snaps to a detent near it; a key steps past one.
   const dragging = useRef(false);
   const snap = (next: number) => {
@@ -151,7 +152,11 @@ export function SliderRow({
     const near = (max - min) / 60;
     let best: number | null = null;
     for (const detent of detents) {
-      if (Math.abs(detent.value - next) <= near && (best === null || Math.abs(detent.value - next) < Math.abs(best - next))) best = detent.value;
+      if (
+        Math.abs(detent.value - next) <= near &&
+        (best === null || Math.abs(detent.value - next) < Math.abs(best - next))
+      )
+        best = detent.value;
     }
     return best ?? next;
   };
@@ -184,7 +189,12 @@ export function SliderRow({
       return;
     }
     if (bigStep === undefined || !event.shiftKey) return;
-    const sign = event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowDown' || event.key === 'ArrowLeft' ? -1 : 0;
+    const sign =
+      event.key === 'ArrowUp' || event.key === 'ArrowRight'
+        ? 1
+        : event.key === 'ArrowDown' || event.key === 'ArrowLeft'
+          ? -1
+          : 0;
     if (sign === 0) return;
     event.preventDefault();
     handOver(shown + sign * bigStep, 'slider');
@@ -201,7 +211,9 @@ export function SliderRow({
       step={step}
       value={shown}
       disabled={disabled}
-      onChange={onCommit ? (next) => held.move(settle(next)) : (next) => (onChange ?? noop)(settle(next))}
+      onChange={
+        onCommit ? (next) => held.move(settle(next)) : (next) => (onChange ?? noop)(settle(next))
+      }
       onGestureStart={onCommit ? held.start : (onGestureStart ?? noop)}
       onGestureCommit={
         onCommit
@@ -234,13 +246,17 @@ export function SliderRow({
           <ExactReadout
             text={formatted(shown)}
             edit={fieldText(shown)}
-            widest={{ readout: formatted(exact.widest ?? max), field: fieldText(exact.widest ?? max) }}
+            widest={{
+              readout: formatted(exact.widest ?? max),
+              field: fieldText(exact.widest ?? max),
+            }}
             label={exact.label}
             title={exact.title}
             disabled={disabled}
             onSet={(typed) => handOver(typed, 'typed')}
             onClosed={(set) => {
-              if (set) sliderRef.current?.querySelector<HTMLInputElement>('input[type="range"]')?.focus();
+              if (set)
+                sliderRef.current?.querySelector<HTMLInputElement>('input[type="range"]')?.focus();
             }}
           />
         ) : (
@@ -266,12 +282,27 @@ export function SliderRow({
           <span className={styles.hairline} aria-hidden="true" />
           {upper >= lower && (
             <>
-              <span className={styles.track} data-slider-track="" aria-hidden="true" style={span(at(lower), at(upper))} />
-              <span className={styles.fill} aria-hidden="true" style={span(at(lower), at(Math.max(lower, shown)))} />
+              <span
+                className={styles.track}
+                data-slider-track=""
+                aria-hidden="true"
+                style={span(at(lower), at(upper))}
+              />
+              <span
+                className={styles.fill}
+                aria-hidden="true"
+                style={span(at(lower), at(Math.max(lower, shown)))}
+              />
             </>
           )}
           {detents
-            ?.filter((detent) => detent.value > min && detent.value < max && detent.value >= lower && detent.value <= upper)
+            ?.filter(
+              (detent) =>
+                detent.value > min &&
+                detent.value < max &&
+                detent.value >= lower &&
+                detent.value <= upper
+            )
             .map((detent) => (
               <span
                 key={detent.value}
@@ -373,7 +404,8 @@ function ExactReadout({
   const close = (set: boolean) => {
     if (closing.current) return;
     closing.current = true;
-    const typed = draft === null || draft === opened.current ? NaN : Number.parseFloat(draft.replace(',', '.'));
+    const typed =
+      draft === null || draft === opened.current ? NaN : Number.parseFloat(draft.replace(',', '.'));
     setDraft(null);
     if (set && Number.isFinite(typed)) onSet(typed);
     onClosed(set);

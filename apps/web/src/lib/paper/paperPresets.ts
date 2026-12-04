@@ -101,8 +101,7 @@ export function userPaperPresetKey(name: string): string {
 export type PaperPresetParseFailure = 'invalid-json' | 'not-a-preset';
 
 export type PaperPresetParseResult =
-  | { ok: true; preset: PaperStylePreset }
-  | { ok: false; reason: PaperPresetParseFailure };
+  { ok: true; preset: PaperStylePreset } | { ok: false; reason: PaperPresetParseFailure };
 
 /** The file extension and media type a preset is written and picked as. */
 export const PAPER_PRESET_FILE_EXTENSION = '.json';

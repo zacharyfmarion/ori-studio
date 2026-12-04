@@ -33,7 +33,10 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="site-footer__inner">
         <SiteNav label={t('site:nav.label', 'Site')} />
-        <ul className="site-footer__links" aria-label={t('site:footer.communityLabel', 'Community')}>
+        <ul
+          className="site-footer__links"
+          aria-label={t('site:footer.communityLabel', 'Community')}
+        >
           <li>
             <ExternalLink className="site-nav__link" href={REPOSITORY_URL}>
               {t('site:footer.github', 'GitHub')}

@@ -98,7 +98,10 @@ export function DiagramEmptyState({
               ? t('panels:diagram.empty.openingExample', 'Opening the example…')
               : t('panels:diagram.empty.openExample', 'Open the example crane')}
           </Button>
-          <ButtonLink variant="ghost" {...externalAnchorProps(DIAGRAM_TUTORIAL_URL, () => trackDiagramTutorialOpened())}>
+          <ButtonLink
+            variant="ghost"
+            {...externalAnchorProps(DIAGRAM_TUTORIAL_URL, () => trackDiagramTutorialOpened())}
+          >
             <CirclePlay size={15} aria-hidden="true" />
             {t('panels:diagram.empty.tutorial', 'Watch the walkthrough')}
             <ArrowUpRight size={13} aria-hidden="true" />

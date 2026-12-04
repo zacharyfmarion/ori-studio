@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { foldPickIndex, type FoldPick } from '../canvas/foldPicking';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
-import { isLockedStep, type FoldOp, type FoldSequenceDocument } from '../document/foldSequenceDocument';
+import {
+  isLockedStep,
+  type FoldOp,
+  type FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { orderResolvedStep } from '../engine/foldEnginePreview';
@@ -12,9 +16,18 @@ import type { FoldScene } from '../engine/foldEngineWire';
 import { axiomLineOfPicks } from '../tools/foldStepBuilder';
 import { lineSectionProbe } from '../tools/topFlapSeed';
 import { createFoldSession, type FoldSession, type FoldStateCall } from './foldSession';
-import { inProcessFoldRuntime, memoryFoldDocument, settle, type MemoryFoldDocument } from './foldSession.fixtures';
+import {
+  inProcessFoldRuntime,
+  memoryFoldDocument,
+  settle,
+  type MemoryFoldDocument,
+} from './foldSession.fixtures';
 import { selectFoldCursorNode } from './foldSessionState';
-import { FOLD_SCENE_QUERY, FOLD_STEP_SUMMARY_QUERY, foldCrossSectionQuery } from './foldStateQueries';
+import {
+  FOLD_SCENE_QUERY,
+  FOLD_STEP_SUMMARY_QUERY,
+  foldCrossSectionQuery,
+} from './foldStateQueries';
 
 /**
  * A tool's preview in as few round trips as its questions allow, over the
@@ -41,7 +54,10 @@ async function bridge() {
   wasm.initSync({ module: readFileSync(WASM) });
   return inProcessFoldRuntime(() => {
     const engine = new wasm.FoldEngine();
-    const calls = { ...createFoldEngineCalls(engine), ...createFoldEngineCompoundCalls(engine) } as FoldEngineCalls;
+    const calls = {
+      ...createFoldEngineCalls(engine),
+      ...createFoldEngineCompoundCalls(engine),
+    } as FoldEngineCalls;
     // Every call counted as it is made.
     return new Proxy(calls, {
       get(target, name, receiver) {
@@ -66,7 +82,13 @@ function turnedOver(): FoldSequenceDocument {
     step('fstep-2', 'fstep-1', { kind: 'turn', axis: 'vertical' }),
     step('fstep-3', 'fstep-2', {
       kind: 'valley',
-      line: { via: 'free', through: [[0, 0.25], [0.25, 0]] },
+      line: {
+        via: 'free',
+        through: [
+          [0, 0.25],
+          [0.25, 0],
+        ],
+      },
       moving: [0.05, 0.05],
       seed: { scope: 'depth', at: [0.05, 0.05], layers: 1 },
     }),
@@ -79,7 +101,13 @@ function stepOp(document: FoldSequenceDocument, id: string): FoldOp {
   return node.op;
 }
 
-const point = (x: number, y: number): FoldPick => ({ kind: 'point', provenance: 'vertex', sheet: [x, y], mark: null, scene: { x, y } });
+const point = (x: number, y: number): FoldPick => ({
+  kind: 'point',
+  provenance: 'vertex',
+  sheet: [x, y],
+  mark: null,
+  scene: { x, y },
+});
 
 describe.skipIf(!available)('a preview in one turn, over the bridge', () => {
   let session: FoldSession;
@@ -104,10 +132,18 @@ describe.skipIf(!available)('a preview in one turn, over the bridge', () => {
     runtime = await bridge();
     document = turnedOver();
     // On the turn: its scene is the model seen through a reflection.
-    source = memoryFoldDocument({ held: { document, readOnlyRaw: null }, reader: withFoldCursor(initialFoldReaderState(document.id), document, 'fstep-2') });
+    source = memoryFoldDocument({
+      held: { document, readOnlyRaw: null },
+      reader: withFoldCursor(initialFoldReaderState(document.id), document, 'fstep-2'),
+    });
     session = createFoldSession({ document: source, runtime });
     session.retain();
-    for (let round = 0; round < 20 && selectFoldCursorNode(session.store.getState()).status !== 'ok'; round += 1) await settle();
+    for (
+      let round = 0;
+      round < 20 && selectFoldCursorNode(session.store.getState()).status !== 'ok';
+      round += 1
+    )
+      await settle();
     expect(selectFoldCursorNode(session.store.getState()).status).toBe('ok');
     asked.clear();
   });
@@ -180,7 +216,10 @@ describe.skipIf(!available)('a preview in one turn, over the bridge', () => {
 
   it('brings the layers at the root a fold takes with the roots, under the line the tool asks them at', async () => {
     const state = here();
-    const scene = (await session.query(state, FOLD_SCENE_QUERY)) as { status: 'answered'; value: FoldScene };
+    const scene = (await session.query(state, FOLD_SCENE_QUERY)) as {
+      status: 'answered';
+      value: FoldScene;
+    };
     const landmarks = await session.withState(state, (engine, at) => engine.landmarks(at, []));
     if (landmarks.status !== 'answered') throw new Error('no landmarks');
     const index = foldPickIndex(scene.value, landmarks.value, []);
@@ -190,14 +229,24 @@ describe.skipIf(!available)('a preview in one turn, over the bridge', () => {
     if (!line) throw new Error('no axiom line');
     asked.clear();
     for (const swapped of [false, true]) {
-      const roots = await session.axiomRoots(line, { viewTransform: scene.value.view_transform, root: 0, swapped });
+      const roots = await session.axiomRoots(line, {
+        viewTransform: scene.value.view_transform,
+        root: 0,
+        swapped,
+      });
       if (roots.status !== 'answered' || roots.value.status !== 'ok') throw new Error('no roots');
       const candidate = roots.value.candidates[0] ?? null;
-      const probe = lineSectionProbe({ tool: 'valley', lineMode: 'axiom-2', picks, swapped, override: null }, index, candidate);
+      const probe = lineSectionProbe(
+        { tool: 'valley', lineMode: 'axiom-2', picks, swapped, override: null },
+        index,
+        candidate
+      );
       if (!probe) throw new Error('no probe');
       const held = session.peek(state, foldCrossSectionQuery(probe.line, probe.side));
       expect(held).not.toBeNull();
-      expect(held?.value).toEqual(await alone((engine, at) => engine.crossSection(at, probe.line, probe.side)));
+      expect(held?.value).toEqual(
+        await alone((engine, at) => engine.crossSection(at, probe.line, probe.side))
+      );
     }
     // One section with each ask of the roots, and the two asked alone above.
     expect(count('crossSection')).toBe(4);

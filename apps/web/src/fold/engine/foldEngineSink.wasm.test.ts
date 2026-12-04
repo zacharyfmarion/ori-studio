@@ -5,7 +5,10 @@ import { createFoldReplayer } from '../document/foldReplay';
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import type { FoldChoices, FoldSinkOp, SheetPoint } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from './foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from './foldEngineCompoundCalls';
 import {
   compoundStoredChoices,
   type FoldCompoundAnalysis,
@@ -19,7 +22,11 @@ import type { FoldImportFingerprinted } from './foldEngineIoWire';
 import { createFoldEnginePort, type FoldEngineSource } from './foldEnginePort';
 import { createFoldEngineSinkCalls, type FoldEngineSinkCalls } from './foldEngineSinkCalls';
 import { pocketChoice, sinkStoredChoices } from './foldEngineSinkWire';
-import { FOLD_REFUSAL_CODES, type FoldEngineOutcome, type FoldEngineRefused } from './foldEngineWire';
+import {
+  FOLD_REFUSAL_CODES,
+  type FoldEngineOutcome,
+  type FoldEngineRefused,
+} from './foldEngineWire';
 
 /**
  * The sinks over the real bridge, in-process: what the worker runs. The
@@ -71,7 +78,9 @@ function sinkOf(report: FoldCompoundReport | undefined): FoldCompoundReportOf<'s
 }
 
 /** The compound question's answer, which must be a sink's. */
-function sinkAsked(outcome: FoldEngineOutcome<FoldCompoundAnalysis>): FoldCompoundAnalysisOf<'sink'> {
+function sinkAsked(
+  outcome: FoldEngineOutcome<FoldCompoundAnalysis>
+): FoldCompoundAnalysisOf<'sink'> {
   const answer = landed(outcome);
   if (answer.family !== 'sink') throw new Error(`answered for ${answer.family}`);
   return answer;
@@ -95,7 +104,9 @@ function thrown(fn: () => unknown): unknown {
 function importSample({ io }: Engine, id: FoldSampleId): FoldImportFingerprinted {
   const found = FOLD_SAMPLES.find((s) => s.id === id);
   if (!found) throw new Error(`no sample ${id}`);
-  const opened = landed(io.importCp(foldSampleSource(found), { kind: 'empty', startSide: 'front' }));
+  const opened = landed(
+    io.importCp(foldSampleSource(found), { kind: 'empty', startSide: 'front' })
+  );
   return landed(io.importPick(opened.import, []));
 }
 
@@ -127,7 +138,11 @@ function sinkOp(kind: FoldSinkOp['kind'], f: number): FoldSinkOp {
 /** The unsink of a sink at depth `f`: along a ring crease, the sunk tip named by the same point. */
 function unsinkOp(f: number): FoldSinkOp {
   const [a, b] = ring(f);
-  return { kind: 'unsink', line: { via: 'crease', at: at(a, b, 0.5) }, seed: { scope: 'flaps', at: [tip(f)] } };
+  return {
+    kind: 'unsink',
+    line: { via: 'crease', at: at(a, b, 0.5) },
+    seed: { scope: 'flaps', at: [tip(f)] },
+  };
 }
 
 describe.skipIf(!available)('sinks through the built bridge', () => {
@@ -156,7 +171,9 @@ describe.skipIf(!available)('sinks through the built bridge', () => {
     // Pictured as its preview was: pushed in at the tip, seen as a mountain.
     const pictured = landed(calls.stepAction(sunk.state)).action;
     expect(pictured?.direction).toBe('mountain');
-    expect(pictured?.push).toEqual(landed(calls.action(base.state, sinkOp('open-sink', 0.3))).action.push);
+    expect(pictured?.push).toEqual(
+      landed(calls.action(base.state, sinkOp('open-sink', 0.3))).action.push
+    );
 
     const back = landed(calls.step(sunk.state, unsinkOp(0.3)));
     expect(sinkOf(back.compound).step).toBe('unsink');
@@ -193,9 +210,10 @@ describe.skipIf(!available)('sinks through the built bridge', () => {
 
     const broken = refused(calls.step(base.state, op, { pocket: [[2, 2], tip(0.3)] }));
     expect(broken.refusal).toMatchObject({ code: 'choice_broken' });
-    expect(refused(calls.step(base.state, sinkOp('open-sink', 0.3), { pocket: [tip(0.3), tip(0.3)] })).refusal).toEqual(
-      { code: 'unexpected_choice', choice: 'pocket' }
-    );
+    expect(
+      refused(calls.step(base.state, sinkOp('open-sink', 0.3), { pocket: [tip(0.3), tip(0.3)] }))
+        .refusal
+    ).toEqual({ code: 'unexpected_choice', choice: 'pocket' });
   });
 
   it('refuses a tilted open sink with the square line and the closed sink, every code a known one', async () => {
@@ -239,12 +257,20 @@ describe.skipIf(!available)('sinks through the built bridge', () => {
     });
     expect(landed(sinks.sinkPick(base.state, op, [])).completion).toBeNull();
     const valley = { ...op, kind: 'valley' } as unknown as FoldSinkOp;
-    expect(thrown(() => question.compoundAnalysis(base.state, valley))).toMatchObject({ code: 'invalid_input' });
-    expect(thrown(() => sinks.sinkOrders(base.state, valley))).toMatchObject({ code: 'invalid_input' });
+    expect(thrown(() => question.compoundAnalysis(base.state, valley))).toMatchObject({
+      code: 'invalid_input',
+    });
+    expect(thrown(() => sinks.sinkOrders(base.state, valley))).toMatchObject({
+      code: 'invalid_input',
+    });
     // An unsink has no point to analyse: the bridge's own mistake to throw.
     const sunk = landed(calls.step(base.state, op)).state;
-    expect(thrown(() => question.compoundAnalysis(sunk, unsinkOp(0.3)))).toMatchObject({ code: 'invalid_input' });
-    expect(thrown(() => sinks.sinkPick(base.state, op, [-1]))).toMatchObject({ code: 'invalid_input' });
+    expect(thrown(() => question.compoundAnalysis(sunk, unsinkOp(0.3)))).toMatchObject({
+      code: 'invalid_input',
+    });
+    expect(thrown(() => sinks.sinkPick(base.state, op, [-1]))).toMatchObject({
+      code: 'invalid_input',
+    });
     expect(thrown(() => sinks.sinkOrders(0, op))).toMatchObject({ code: 'invalid_input' });
     // The sunk points are an unsink's.
     expect(thrown(() => sinks.sunkPoints(base.state, op))).toMatchObject({ code: 'invalid_input' });
@@ -264,7 +290,9 @@ describe.skipIf(!available)('sinks through the built bridge', () => {
       expect(action.direction).toBe('mountain');
       expect(action.line).not.toBeNull();
       expect(action.push).toBeDefined();
-      expect(landed(calls.depthChoices(base.state, op, tip(0.3))).choices.length).toBeGreaterThan(0);
+      expect(landed(calls.depthChoices(base.state, op, tip(0.3))).choices.length).toBeGreaterThan(
+        0
+      );
     }
   });
 
@@ -277,7 +305,10 @@ describe.skipIf(!available)('sinks through the built bridge', () => {
     const unnamed: FoldSinkOp = { ...unsinkOp(0.3), seed: { scope: 'all' }, moving: tip(0.3) };
     const { points } = landed(sinks.sunkPoints(sunk, unnamed));
     expect(points).toHaveLength(1);
-    const named: FoldSinkOp = { ...unsinkOp(0.3), seed: { scope: 'flaps', at: points.map((point) => point.witness) } };
+    const named: FoldSinkOp = {
+      ...unsinkOp(0.3),
+      seed: { scope: 'flaps', at: points.map((point) => point.witness) },
+    };
     const { analysis } = landed(calls.analyse(sunk, named));
     expect(analysis.moving).toEqual(points[0]?.faces);
     expect(analysis.picked).toHaveLength(1);
@@ -308,7 +339,10 @@ describe.skipIf(!available)('sinks through the built bridge', () => {
       step('fstep-2', 'fstep-1', sinkOp('open-sink', 0.3), { expect: sunk.fingerprint }),
       step('fstep-3', 'fstep-2', unsinkOp(0.3)),
     ]);
-    const done = await createFoldReplayer(createFoldEnginePort(source, version)).run({ loadId: 1, sequence });
+    const done = await createFoldReplayer(createFoldEnginePort(source, version)).run({
+      loadId: 1,
+      sequence,
+    });
     expect(done?.steps.get('fstep-1')?.status).toBe('ok');
     expect(done?.steps.get('fstep-2')?.status).toBe('ok');
     expect(done?.steps.get('fstep-3')?.status).toBe('ok');

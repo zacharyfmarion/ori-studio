@@ -33,9 +33,17 @@ describe('restoredReferencesState', () => {
       // Clamped like any other setting that reaches the store.
       candidateCount: 20,
     });
-    expect(state.referencesView).toMatchObject({ mode: 'sequence', landmarksFirst: true, activeStep: 0 });
+    expect(state.referencesView).toMatchObject({
+      mode: 'sequence',
+      landmarksFirst: true,
+      activeStep: 0,
+    });
     expect(state.referencesSelectedSheet).toBeNull();
-    expect(state.referencesRestore).toEqual({ loadSerial: 3, sheet: SAVED.sheet, card: SAVED.activeCard });
+    expect(state.referencesRestore).toEqual({
+      loadSerial: 3,
+      sheet: SAVED.sheet,
+      card: SAVED.activeCard,
+    });
     expect(state.referencesCardRequest).toBeNull();
   });
 });
@@ -55,7 +63,14 @@ describe('the restore record', () => {
   const restore = () => useWorkspaceStore.getState().referencesRestore;
   /** A sheet by its outline, as the store holds one. */
   const sheet = (id: number) => ({
-    boundary: [[{ x: id, y: 0 }, { x: id + 1, y: 0 }, { x: id + 1, y: 1 }, { x: id, y: 1 }]],
+    boundary: [
+      [
+        { x: id, y: 0 },
+        { x: id + 1, y: 0 },
+        { x: id + 1, y: 1 },
+        { x: id, y: 1 },
+      ],
+    ],
     segmentIdHint: id,
   });
 

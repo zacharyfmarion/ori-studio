@@ -1,8 +1,5 @@
 import { expect, it } from 'vitest';
-import {
-  intersectInkIntervals,
-  spatialInkOwnership,
-} from './spatialInkOwnership';
+import { intersectInkIntervals, spatialInkOwnership } from './spatialInkOwnership';
 import type { SpatialMeshOrder } from './folded3dMaterial';
 import { prepareSpatialDrawPlan } from './spatialDrawPlan';
 import { prepareSpatialInkPlan } from './spatialInkPlan';
@@ -28,13 +25,7 @@ const order: SpatialMeshOrder = {
 const edges = Uint32Array.from([0, 1, 1, 0, 2, 3, 3, 2, 4, 5]);
 
 it('shares cross-plane hinge ownership, preserving coplanar outlines and independent ink', () => {
-  expect(spatialInkOwnership(order, edges)).toEqual([
-    [0],
-    [1],
-    [0, 2],
-    undefined,
-    [2],
-  ]);
+  expect(spatialInkOwnership(order, edges)).toEqual([[0], [1], [0, 2], undefined, [2]]);
   const planes = prepareSpatialDrawPlan(order);
   const plan = prepareSpatialInkPlan(order, planes, edges);
   expect(plan.map((g) => g.edges)).toEqual([

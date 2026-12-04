@@ -20,7 +20,10 @@ import {
 } from '../../diagram/annotate/annotateTools';
 import { lineKindOf, type DiagramLineType } from '../../diagram/annotate/lineTypes';
 import type { DiagramStarFill } from '../../diagram/annotate/starFill';
-import type { DiagramAnnotationKind, DiagramZoomShape } from '../../diagram/document/diagramDocument';
+import type {
+  DiagramAnnotationKind,
+  DiagramZoomShape,
+} from '../../diagram/document/diagramDocument';
 
 const SIZE = 20;
 
@@ -119,7 +122,11 @@ export function StarGlyph({ fill }: { fill: DiagramStarFill }): ReactElement {
 export function EnlargeGlyph({ shape }: { shape: DiagramZoomShape }): ReactElement {
   return (
     <Glyph>
-      {shape === 'circle' ? <circle cx={10} cy={10} r={5.2} /> : <rect x={5.5} y={5.5} width={9} height={9} rx={2} />}
+      {shape === 'circle' ? (
+        <circle cx={10} cy={10} r={5.2} />
+      ) : (
+        <rect x={5.5} y={5.5} width={9} height={9} rx={2} />
+      )}
       <path d="M4.2 4.2 L2 2 M15.8 4.2 L18 2 M15.8 15.8 L18 18 M4.2 15.8 L2 18" />
     </Glyph>
   );
@@ -132,7 +139,11 @@ export function EnlargeGlyph({ shape }: { shape: DiagramZoomShape }): ReactEleme
 export function SolidArrowGlyph(): ReactElement {
   return (
     <Glyph>
-      <path d="M2.5 7.5 L10 7.5 L10 4 L17.5 10 L10 16 L10 12.5 L2.5 12.5 Z" fill="currentColor" strokeLinejoin="miter" />
+      <path
+        d="M2.5 7.5 L10 7.5 L10 4 L17.5 10 L10 16 L10 12.5 L2.5 12.5 Z"
+        fill="currentColor"
+        strokeLinejoin="miter"
+      />
     </Glyph>
   );
 }
@@ -195,7 +206,10 @@ export function DiagramAnnotationGlyph({
     case 'push-arrow':
       return (
         <Glyph>
-          <path d="M2.5 7.5 L10 7.5 L10 4 L17.5 10 L10 16 L10 12.5 L2.5 12.5 L5 10 Z" strokeLinejoin="miter" />
+          <path
+            d="M2.5 7.5 L10 7.5 L10 4 L17.5 10 L10 16 L10 12.5 L2.5 12.5 L5 10 Z"
+            strokeLinejoin="miter"
+          />
         </Glyph>
       );
     case 'white-arrow':
@@ -281,7 +295,11 @@ export function DiagramAnnotationGlyph({
         <Glyph>
           <path d="M3 16.5 L17.5 16.5 M3 16.5 L14 4.5" strokeWidth={1} />
           <path d="M12 16.5 A9 9 0 0 0 9.1 9.9" />
-          <path d="M10.4 14.9 L13.2 14.4 M9.2 12.1 L11.5 10.5" strokeWidth={1.1} strokeLinecap="butt" />
+          <path
+            d="M10.4 14.9 L13.2 14.4 M9.2 12.1 L11.5 10.5"
+            strokeWidth={1.1}
+            strokeLinecap="butt"
+          />
         </Glyph>
       );
     case 'divisions':
@@ -291,8 +309,16 @@ export function DiagramAnnotationGlyph({
       return (
         <Glyph>
           <path d="M3 10 L17 10" strokeWidth={1} data-glyph-part="line" />
-          <path d="M3 5.5 L3 14.5 M10 5.5 L10 14.5 M17 5.5 L17 14.5" strokeLinecap="butt" data-glyph-part="dividers" />
-          <path d="M5.63 7.6 L7.37 12.4 M12.63 7.6 L14.37 12.4" strokeLinecap="butt" data-glyph-part="ticks" />
+          <path
+            d="M3 5.5 L3 14.5 M10 5.5 L10 14.5 M17 5.5 L17 14.5"
+            strokeLinecap="butt"
+            data-glyph-part="dividers"
+          />
+          <path
+            d="M5.63 7.6 L7.37 12.4 M12.63 7.6 L14.37 12.4"
+            strokeLinecap="butt"
+            data-glyph-part="ticks"
+          />
         </Glyph>
       );
     case 'callout':

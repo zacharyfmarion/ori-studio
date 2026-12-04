@@ -44,11 +44,22 @@ describe('the crease-pattern pane’s fold-angle badges', () => {
   });
 
   it('follows Edit’s switch for the badges, and draws nothing for a pattern folded flat', () => {
-    useWorkspaceStore.setState((state) => ({ oristudioCpViewport: { ...state.oristudioCpViewport, foldAngleLabelsVisible: false } }));
+    useWorkspaceStore.setState((state) => ({
+      oristudioCpViewport: { ...state.oristudioCpViewport, foldAngleLabelsVisible: false },
+    }));
     act(() => root.render(<FoldCreaseAngleBadges lines={LINES} view={VIEW} />));
     expect(badges()).toHaveLength(0);
-    useWorkspaceStore.setState((state) => ({ oristudioCpViewport: { ...state.oristudioCpViewport, foldAngleLabelsVisible: true } }));
-    act(() => root.render(<FoldCreaseAngleBadges lines={{ creases: [LINES.creases[1]!], instruction: [] }} view={VIEW} />));
+    useWorkspaceStore.setState((state) => ({
+      oristudioCpViewport: { ...state.oristudioCpViewport, foldAngleLabelsVisible: true },
+    }));
+    act(() =>
+      root.render(
+        <FoldCreaseAngleBadges
+          lines={{ creases: [LINES.creases[1]!], instruction: [] }}
+          view={VIEW}
+        />
+      )
+    );
     expect(host.querySelector('[data-fold-angle-badges]')).toBeNull();
   });
 });

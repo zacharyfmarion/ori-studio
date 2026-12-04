@@ -22,7 +22,10 @@ export interface FoldSendToEditOptions {
   filename: string;
 }
 
-export function foldSendToEditPayload(text: string, options: FoldSendToEditOptions): SendToEditPayload {
+export function foldSendToEditPayload(
+  text: string,
+  options: FoldSendToEditOptions
+): SendToEditPayload {
   return {
     text,
     format: 'fold',

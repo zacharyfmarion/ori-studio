@@ -52,7 +52,8 @@ export type LayerOrderSign = 1 | -1;
 export type LayerOrderPair = readonly [f: number, g: number, sign: LayerOrderSign];
 
 /** Why a record needs looking at, as its host shows it without the engine. */
-export type LayerOrderAttentionReason = 'conflict' | 'unresolved' | 'timeout' | 'route-3d' | 'detached';
+export type LayerOrderAttentionReason =
+  'conflict' | 'unresolved' | 'timeout' | 'route-3d' | 'detached';
 
 export const LAYER_ORDER_ATTENTION_REASONS: readonly LayerOrderAttentionReason[] = [
   'conflict',
@@ -97,9 +98,20 @@ export type LayerOrderRecordRead =
 export type LayerOrderRecordEncoding =
   | { readonly ok: true; readonly json: string }
   | { readonly ok: false; readonly reason: 'invalid'; readonly part: LayerOrderRecordPart }
-  | { readonly ok: false; readonly reason: 'over-budget'; readonly bytes: number; readonly budget: number };
+  | {
+      readonly ok: false;
+      readonly reason: 'over-budget';
+      readonly bytes: number;
+      readonly budget: number;
+    };
 
-const RECORD_KEYS: ReadonlySet<string> = new Set(['v', 'faces', 'constraints', 'order', 'attention']);
+const RECORD_KEYS: ReadonlySet<string> = new Set([
+  'v',
+  'faces',
+  'constraints',
+  'order',
+  'attention',
+]);
 const FACE_KEYS: ReadonlySet<string> = new Set(['at', 'area']);
 const ATTENTION_KEYS: ReadonlySet<string> = new Set(['reason', 'count']);
 
@@ -154,7 +166,12 @@ export function encodeLayerOrderRecord(record: LayerOrderRecord): LayerOrderReco
   if (isDamaged(checked)) return { ok: false, reason: 'invalid', part: checked.damaged };
   const json = JSON.stringify(written(checked));
   if (json.length > LAYER_ORDER_RECORD_MAX_BYTES) {
-    return { ok: false, reason: 'over-budget', bytes: json.length, budget: LAYER_ORDER_RECORD_MAX_BYTES };
+    return {
+      ok: false,
+      reason: 'over-budget',
+      bytes: json.length,
+      budget: LAYER_ORDER_RECORD_MAX_BYTES,
+    };
   }
   return { ok: true, json };
 }
@@ -166,7 +183,9 @@ function written(record: LayerOrderRecord): Record<string, unknown> {
     faces: record.faces.map((face) => ({ at: [face.at[0], face.at[1]], area: face.area })),
     constraints: record.constraints.map(pairWritten),
     order: record.order.map(pairWritten),
-    ...(record.attention ? { attention: { reason: record.attention.reason, count: record.attention.count } } : {}),
+    ...(record.attention
+      ? { attention: { reason: record.attention.reason, count: record.attention.count } }
+      : {}),
   };
 }
 
@@ -201,7 +220,8 @@ function facesOf(value: unknown): Reading<LayerOrderFace[]> {
   for (const face of value) {
     if (!isRecord(face)) return { damaged: 'faces' };
     const { at, area } = face;
-    if (!Array.isArray(at) || at.length !== 2 || !at.every(isFiniteNumber)) return { damaged: 'faces' };
+    if (!Array.isArray(at) || at.length !== 2 || !at.every(isFiniteNumber))
+      return { damaged: 'faces' };
     if (!isFiniteNumber(area) || area <= 0) return { damaged: 'faces' };
     faces.push({ at: [at[0] as number, at[1] as number], area });
   }
@@ -228,11 +248,15 @@ function attentionOf(value: unknown): Reading<LayerOrderAttention> {
   const { reason, count } = value;
   // A field or a reason this build has no name for is a newer build's.
   if (hasNewerKey(value, ATTENTION_KEYS)) return NEWER;
-  if (typeof reason === 'string' && !(LAYER_ORDER_ATTENTION_REASONS as readonly string[]).includes(reason)) {
+  if (
+    typeof reason === 'string' &&
+    !(LAYER_ORDER_ATTENTION_REASONS as readonly string[]).includes(reason)
+  ) {
     return NEWER;
   }
   if (typeof reason !== 'string') return { damaged: 'attention' };
-  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) return { damaged: 'attention' };
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0)
+    return { damaged: 'attention' };
   return { reason: reason as LayerOrderAttentionReason, count };
 }
 

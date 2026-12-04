@@ -57,7 +57,6 @@ const MOST_DIRECTIONS = 3;
  */
 export const SAME_STOP_DEG = 0.05;
 
-
 /** How far apart two directions are on the quarter circle they repeat on. */
 function apartOnQuarter(a: number, b: number): number {
   const gap = Math.abs(a - b) % 90;
@@ -95,7 +94,9 @@ export function strongestDirections(segments: Iterable<Segment>): number[] {
   }
   const heaviestFirst = [...byDirection].sort((a, b) => b[1] - a[1]);
   for (const [direction, weight] of heaviestFirst) {
-    const near = clusters.find((cluster) => apartOnQuarter(cluster.direction, direction) <= SAME_DIRECTION_DEG);
+    const near = clusters.find(
+      (cluster) => apartOnQuarter(cluster.direction, direction) <= SAME_DIRECTION_DEG
+    );
     if (near) {
       near.offsets += offsetOnQuarter(near.direction, direction) * weight;
       near.weight += weight;
@@ -128,14 +129,20 @@ function addRing(ring: readonly Point[], segments: Segment[], points: Point[] | 
     const next = ring[(index + 1) % ring.length]!;
     segments.push([point, next]);
     if (points) {
-      const along = (t: number): Point => ({ x: point.x + (next.x - point.x) * t, y: point.y + (next.y - point.y) * t });
+      const along = (t: number): Point => ({
+        x: point.x + (next.x - point.x) * t,
+        y: point.y + (next.y - point.y) * t,
+      });
       points.push(point, along(1 / 3), along(2 / 3));
     }
   });
 }
 
 function measure(segments: Segment[], points: Point[] | null, kept = 0): Measured {
-  return { directions: strongestDirections(segments), axes: points ? mirrorAxes(points, kept) : [] };
+  return {
+    directions: strongestDirections(segments),
+    axes: points ? mirrorAxes(points, kept) : [],
+  };
 }
 
 /**
@@ -144,7 +151,10 @@ function measure(segments: Segment[], points: Point[] | null, kept = 0): Measure
  * them: that extent on the paper, times the scale the longest edge is drawn
  * at. 0 where no edge says.
  */
-function keptStep(points: readonly (readonly number[])[], rings: readonly (readonly number[])[]): number {
+function keptStep(
+  points: readonly (readonly number[])[],
+  rings: readonly (readonly number[])[]
+): number {
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x = 0, y = 0] of points) {
     minX = Math.min(minX, x);
@@ -197,7 +207,12 @@ function measureScene(scene: PaperScene, flat: boolean): Measured | null {
   for (const item of scene.items) {
     if (item.hidden) continue;
     if (item.kind === 'face') {
-      for (const ring of item.rings) addRing(ring.map(([x, y]) => ({ x, y })), segments, mirrorPoints);
+      for (const ring of item.rings)
+        addRing(
+          ring.map(([x, y]) => ({ x, y })),
+          segments,
+          mirrorPoints
+        );
     } else if (item.kind === 'line' && !flat) {
       segments.push([
         { x: item.a[0], y: item.a[1] },
@@ -241,7 +256,11 @@ function measuredOf(step: DiagramStep): TurnMeasure | null {
       const unspread = render.spread ? null : storedScene(picture);
       measuredPictures.set(
         picture,
-        picture.paperFaces ? measureFaces(picture.paperFaces) : unspread ? measureScene(unspread, true) : null
+        picture.paperFaces
+          ? measureFaces(picture.paperFaces)
+          : unspread
+            ? measureScene(unspread, true)
+            : null
       );
     }
   } else if (render.mode === 'crease-pattern') {
@@ -290,7 +309,9 @@ function distinctTurns(turns: Iterable<number>): number[] {
 export function rotationStops(step: DiagramStep, held: TurnMeasure | null = null): RotationStops {
   const measured = measuredOf(step) ?? held;
   if (!measured) return NONE;
-  const straight = measured.directions.flatMap((direction) => [0, 1, 2, 3].map((k) => 90 * k - direction));
+  const straight = measured.directions.flatMap((direction) =>
+    [0, 1, 2, 3].map((k) => 90 * k - direction)
+  );
   const upright = measured.axes.flatMap((axis) => [90 - axis, 270 - axis]);
   return { straight: distinctTurns(straight), upright: distinctTurns(upright) };
 }

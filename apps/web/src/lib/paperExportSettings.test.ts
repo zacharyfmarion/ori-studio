@@ -26,9 +26,14 @@ describe('normalizePaperExportSettings', () => {
     expect(normalizePaperExportSettings(options, 'folded-figure')).toEqual(options);
     expect(normalizePaperExportSettings(options, 'step').format).toBe('svg');
     expect(normalizePaperExportSettings(options).format).toBe('svg');
-    const memory = normalizePaperExportMemory({ version: 2, kinds: {
-      simulation: options, 'folded-figure': options, step: options,
-    } });
+    const memory = normalizePaperExportMemory({
+      version: 2,
+      kinds: {
+        simulation: options,
+        'folded-figure': options,
+        step: options,
+      },
+    });
     expect(memory.simulation).toEqual(options);
     expect(memory['folded-figure']).toEqual(options);
     expect(memory.step).toMatchObject({ format: 'svg', paddingMm: 7, pngDpi: 300 });
@@ -88,14 +93,19 @@ describe('normalizePaperExportSettings', () => {
 
 describe('normalizePaperExportMarks', () => {
   it('shows every mark when options from before the marks have none', () => {
-    expect(normalizePaperExportSettings({ paddingMm: 5 }).marks).toEqual(DEFAULT_PAPER_EXPORT_MARKS);
+    expect(normalizePaperExportSettings({ paddingMm: 5 }).marks).toEqual(
+      DEFAULT_PAPER_EXPORT_MARKS
+    );
     for (const source of [null, undefined, 'letters', 3, true]) {
       expect(normalizePaperExportMarks(source)).toEqual({ letters: true, highlights: true });
     }
   });
 
   it('reads each mark on its own: a missing or non-boolean one is shown', () => {
-    expect(normalizePaperExportMarks({ letters: false })).toEqual({ letters: false, highlights: true });
+    expect(normalizePaperExportMarks({ letters: false })).toEqual({
+      letters: false,
+      highlights: true,
+    });
     // Only `false` hides a mark: a falsy value of another type is not a choice.
     expect(normalizePaperExportMarks({ letters: 0, highlights: '' })).toEqual({
       letters: true,
@@ -105,10 +115,12 @@ describe('normalizePaperExportMarks', () => {
       letters: true,
       highlights: false,
     });
-    expect(normalizePaperExportMarks({ letters: false, highlights: false, arrows: false })).toEqual({
-      letters: false,
-      highlights: false,
-    });
+    expect(normalizePaperExportMarks({ letters: false, highlights: false, arrows: false })).toEqual(
+      {
+        letters: false,
+        highlights: false,
+      }
+    );
   });
 });
 
@@ -209,7 +221,8 @@ describe('every kind’s first run', () => {
   it('opens every kind at 50 mm: a step’s sheet, a figure across its longer side', () => {
     expect(DEFAULT_PAPER_SIZE_MM).toBe(50);
     expect(DEFAULT_PAPER_EXPORT_SETTINGS.sheet).toEqual({ mm: DEFAULT_PAPER_SIZE_MM });
-    for (const kind of PAPER_EXPORT_KINDS) expect(FIRST_RUN[kind]).toEqual(DEFAULT_PAPER_EXPORT_SETTINGS);
+    for (const kind of PAPER_EXPORT_KINDS)
+      expect(FIRST_RUN[kind]).toEqual(DEFAULT_PAPER_EXPORT_SETTINGS);
   });
 });
 

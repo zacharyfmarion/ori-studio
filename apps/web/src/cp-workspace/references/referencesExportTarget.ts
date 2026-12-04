@@ -90,8 +90,7 @@ export interface StepDiagramExportCapture extends StepDiagramExportPages {
 }
 
 export interface ReferencesExportCapture
-  extends StepDiagramExportPages,
-    Pick<ReferencesStepSceneOptions, 'lineWidth' | 'showAux'> {}
+  extends StepDiagramExportPages, Pick<ReferencesStepSceneOptions, 'lineWidth' | 'showAux'> {}
 
 export function stepDiagramExportTarget(capture: StepDiagramExportCapture): PaperExportTarget {
   const { surface, steps, stepScene } = capture;
@@ -122,13 +121,7 @@ export function stepDiagramExportTarget(capture: StepDiagramExportCapture): Pape
         marks.highlights,
         referencesStepSheetCssPx(sheet),
       ].join('|'),
-    buildScene: async ({
-      page,
-      style,
-      background,
-      marks = DEFAULT_PAPER_EXPORT_MARKS,
-      sheet,
-    }) => {
+    buildScene: async ({ page, style, background, marks = DEFAULT_PAPER_EXPORT_MARKS, sheet }) => {
       const step = steps[page];
       if (!step) return null;
       return stepScene(referencesStepDiagramMarks(step.diagram, marks), {

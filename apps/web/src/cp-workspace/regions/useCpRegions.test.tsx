@@ -65,9 +65,7 @@ describe('toggledCheckClasses', () => {
   });
 
   it('removes a class', () => {
-    expect(toggledCheckClasses(['kawasaki', 'bigLittleBig'], 'kawasaki')).toEqual([
-      'bigLittleBig',
-    ]);
+    expect(toggledCheckClasses(['kawasaki', 'bigLittleBig'], 'kawasaki')).toEqual(['bigLittleBig']);
   });
 
   it('canonicalises whatever it was handed, so two equal sets stay equal arrays', () => {
@@ -259,10 +257,7 @@ describe('useCpRegions', () => {
     expect(historyLength()).toBe(1);
 
     act(() => api.toggleRegionCheckClass('r1', 'kawasaki'));
-    expect((annotations()[0] as CpSuppressionRegion).suppress).toEqual([
-      'bigLittleBig',
-      'maekawa',
-    ]);
+    expect((annotations()[0] as CpSuppressionRegion).suppress).toEqual(['bigLittleBig', 'maekawa']);
     expect(historyLength()).toBe(2);
   });
 

@@ -17,7 +17,12 @@ it('keeps the axis under the pointer on one pane while the other pane, without t
   }
   const root = createRoot(document.createElement('div'));
   act(() => root.render(<Probe />));
-  const on = (repeatAxis?: number): FoldHit => ({ pane: 'crease-pattern', at: { x: 0, y: 0 }, pick: null, ...(repeatAxis === undefined ? {} : { repeatAxis }) });
+  const on = (repeatAxis?: number): FoldHit => ({
+    pane: 'crease-pattern',
+    at: { x: 0, y: 0 },
+    pick: null,
+    ...(repeatAxis === undefined ? {} : { repeatAxis }),
+  });
   seen!.onCreaseHover(on(1));
   expect(hoverAxis).toHaveBeenLastCalledWith(1);
   // The folded pane re-reads what is under no pointer on it: the crease pattern's axis stays.

@@ -10,7 +10,9 @@ const shell = vi.hoisted(() => ({
   launchPaths: [] as string[],
 }));
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn(async (command: string) => (command === 'take_opened_files' ? shell.launchPaths.splice(0) : undefined)),
+  invoke: vi.fn(async (command: string) =>
+    command === 'take_opened_files' ? shell.launchPaths.splice(0) : undefined
+  ),
 }));
 vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(async (_event: string, handler: OpenedFilesHandler) => {

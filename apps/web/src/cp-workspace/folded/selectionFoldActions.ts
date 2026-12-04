@@ -49,7 +49,12 @@ export function selectionFoldActions(deps: SelectionFoldActionDeps): SelectionFo
       shortcutId: FOLD_WITH_LAYER_ORDER_SHORTCUT_ID,
       // A crease selection's words (the board's): "…flat figures" is a figure's.
       ...(spatial
-        ? { hint: t('panels:creasePattern.selectionToolbar.foldWithLayerOrder3d', 'Layer order works on flat folds') }
+        ? {
+            hint: t(
+              'panels:creasePattern.selectionToolbar.foldWithLayerOrder3d',
+              'Layer order works on flat folds'
+            ),
+          }
         : {}),
       run: deps.foldWithLayerOrder,
     },

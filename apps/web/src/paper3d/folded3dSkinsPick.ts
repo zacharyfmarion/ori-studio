@@ -25,7 +25,12 @@ export interface Folded3dSkinsPick {
 }
 
 /** Barycentric weights of `p` in the screen triangle `a b c`, or null when it is degenerate. */
-function weightsIn(a: readonly number[], b: readonly number[], c: readonly number[], p: readonly [number, number]) {
+function weightsIn(
+  a: readonly number[],
+  b: readonly number[],
+  c: readonly number[],
+  p: readonly [number, number]
+) {
   const det = (b[1]! - c[1]!) * (a[0]! - c[0]!) + (c[0]! - b[0]!) * (a[1]! - c[1]!);
   if (Math.abs(det) < 1e-12) return null;
   const u = ((b[1]! - c[1]!) * (p[0] - c[0]!) + (c[0]! - b[0]!) * (p[1] - c[1]!)) / det;
@@ -51,7 +56,12 @@ export function pickSkinsMesh(
   const project = (vertex: number): [number, number, number] | null => {
     const known = screen.get(vertex);
     if (known) return known;
-    const view = toViewSpace(positions[3 * vertex]!, positions[3 * vertex + 1]!, positions[3 * vertex + 2]!, camera);
+    const view = toViewSpace(
+      positions[3 * vertex]!,
+      positions[3 * vertex + 1]!,
+      positions[3 * vertex + 2]!,
+      camera
+    );
     // Behind the near plane the projection folds over; such paper is not under any point of the frame.
     if (camera.camDist - view[2] < near) return null;
     const [x, y] = projectViewPoint(view, camera);

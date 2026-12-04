@@ -42,7 +42,12 @@ export function FoldCreaseCollapseControls({ controls }: { controls: Controls })
       <p className={styles.count} data-fold-collapse-count="">
         {controls.count}
       </p>
-      <p className={styles.status} role="status" aria-live="polite" data-refused={controls.refused ? '' : undefined}>
+      <p
+        className={styles.status}
+        role="status"
+        aria-live="polite"
+        data-refused={controls.refused ? '' : undefined}
+      >
         {controls.status ?? ''}
       </p>
     </div>

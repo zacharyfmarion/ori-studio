@@ -130,9 +130,7 @@ describe('folded-figure gate on a pattern that cannot fold flat', () => {
     };
     await act(async () => root.render(<CreaseExportDialog dialog={dialog} />));
 
-    const toggles = Array.from(
-      document.querySelectorAll<HTMLElement>('.export-modal__toggle-row')
-    );
+    const toggles = Array.from(document.querySelectorAll<HTMLElement>('.export-modal__toggle-row'));
     const foldedRow = toggles.find((row) => row.textContent?.includes('folded figure'));
     expect(foldedRow).toBeDefined();
     expect(foldedRow?.querySelector('input,button')?.hasAttribute('disabled')).toBe(true);

@@ -62,9 +62,13 @@ describe('GlCore context loss', () => {
     const { canvas } = fakeCanvas();
     const request = vi.spyOn(canvas, 'getContext');
     expect(GlCore.create(canvas)).not.toBeNull();
-    expect(request).toHaveBeenCalledWith('webgl2', expect.objectContaining({
-      depth: true, stencil: true,
-    }));
+    expect(request).toHaveBeenCalledWith(
+      'webgl2',
+      expect.objectContaining({
+        depth: true,
+        stencil: true,
+      })
+    );
   });
 
   it('starts live', () => {

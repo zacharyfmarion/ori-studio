@@ -46,7 +46,10 @@ export function useHeldFaceScene(
  * a figure saved before held faces, which still holds that face. Null when
  * the scene names no ring for it.
  */
-export function ownFaceDotAt(scene: OristudioCpFoldedPaperScene, figure: OristudioCpFoldedFigureEntry): Point | null {
+export function ownFaceDotAt(
+  scene: OristudioCpFoldedPaperScene,
+  figure: OristudioCpFoldedFigureEntry
+): Point | null {
   const face =
     figure.startingFaceId !== null && figure.startingFaceId > 0
       ? figure.startingFaceId - 1
@@ -74,7 +77,11 @@ export function useHeldFaceDot(
   row: HeldFaceRow | null,
   scene: OristudioCpFoldedPaperScene | null
 ): Point | null {
-  const found = useSheetHeldFace(figure, row?.held === 'picked' || row?.held === 'middle', row?.spot ?? null);
+  const found = useSheetHeldFace(
+    figure,
+    row?.held === 'picked' || row?.held === 'middle',
+    row?.spot ?? null
+  );
   switch (row?.held) {
     case 'picked':
     case 'middle':
@@ -102,7 +109,11 @@ export function heldFaceMiddle(face: Pick<OristudioCpHeldFace, 'point' | 'ring'>
  * selection replaces; the last answer stands while the next is asked, so the
  * dot does not blink.
  */
-function useSheetHeldFace(figure: OristudioCpFoldedFigureEntry, wanted: boolean, spot: Point | null): Point | null {
+function useSheetHeldFace(
+  figure: OristudioCpFoldedFigureEntry,
+  wanted: boolean,
+  spot: Point | null
+): Point | null {
   const fingerprint = useWorkspaceStore((state) => {
     const document = state.oristudioCpDocument?.document;
     return document ? creaseFingerprint(document) : null;

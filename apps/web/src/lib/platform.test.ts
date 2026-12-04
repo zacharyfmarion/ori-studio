@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatKeyChord } from '../keyboard/shortcuts';
 import { isApplePlatform as runtimeIsApplePlatform } from '../platform/runtime';
-import { altModifierLabel, isApplePlatform, isPrimaryModifier, primaryModifierLabel } from './platform';
+import {
+  altModifierLabel,
+  isApplePlatform,
+  isPrimaryModifier,
+  primaryModifierLabel,
+} from './platform';
 
 /**
  * Override the fields `platform/runtime` reads. jsdom defines them on

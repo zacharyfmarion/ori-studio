@@ -14,7 +14,12 @@ import { FoldViewCubeCorner } from './FoldViewCubeCorner';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+const rect = (left: number, top: number, right: number, bottom: number) => ({
+  left,
+  top,
+  right,
+  bottom,
+});
 /** The folded pane at 1024 × 700, and the cube where its bottom-left placement puts it, unlifted. */
 const PANE = rect(225, 60, 633, 700);
 const CUBE = rect(255, 604, 317, 666);
@@ -57,9 +62,18 @@ describe('FoldViewCubeCorner', () => {
       ['cube', CUBE],
       ['bar', BAR_NARROW],
     ]);
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
       const box = rects.get(this.dataset.box ?? '') ?? rect(0, 0, 0, 0);
-      return { ...box, x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top, toJSON: () => ({}) } as DOMRect;
+      return {
+        ...box,
+        x: box.left,
+        y: box.top,
+        width: box.right - box.left,
+        height: box.bottom - box.top,
+        toJSON: () => ({}),
+      } as DOMRect;
     });
     act(() =>
       root?.render(

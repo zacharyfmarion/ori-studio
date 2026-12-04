@@ -10,7 +10,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
-import { stopFoldRun, withFoldInFlight, type FoldRunStore } from '../../store/workspaceStore/foldRuns';
+import {
+  stopFoldRun,
+  withFoldInFlight,
+  type FoldRunStore,
+} from '../../store/workspaceStore/foldRuns';
 import type { OristudioCpFoldRun } from '../../store/workspaceStore/types';
 import {
   FAKE_LAYER_ORDER_FIGURE,
@@ -52,7 +56,11 @@ afterEach(() => {
 const face = (k: number) => ({ at: FAKE_LAYER_ORDER_FIGURE.facePoints[k]!, area: 100 });
 
 /** "D in front of A" (faces 3 and 0), which moves D above A: a check with no nodes runs out on it. */
-const D_ABOVE_A: LayerOrderRecord = { faces: [face(3), face(0)], constraints: [[0, 1, 1]], order: [] };
+const D_ABOVE_A: LayerOrderRecord = {
+  faces: [face(3), face(0)],
+  constraints: [[0, 1, 1]],
+  order: [],
+};
 
 /** That, and a constraint on a face no longer there. */
 const WITH_A_GONE_FACE: LayerOrderRecord = {
@@ -134,7 +142,10 @@ describe('a resolve', () => {
     const { batch } = batchOverFakes();
     const resolved = await batch.resolve(FAKE_LAYER_ORDER_SOURCE, WITH_A_GONE_FACE, FAKE_LIMITS);
     expectOutcome(resolved, 'applied');
-    expect(resolved.found.saved_constraints).toEqual([{ status: 'intact' }, { status: 'gone', cause: 'face_gone' }]);
+    expect(resolved.found.saved_constraints).toEqual([
+      { status: 'intact' },
+      { status: 'gone', cause: 'face_gone' },
+    ]);
     expect(resolved.found.carried.map((row) => row.index)).toEqual([1]);
     expect(resolved.attention).toEqual({ reason: 'unresolved', count: 1 });
     // Nothing dropped: the save writes the carried row back, and the summary goes with it.
@@ -148,7 +159,10 @@ describe('a resolve', () => {
     const resolved = await batch.resolve(FAKE_LAYER_ORDER_SOURCE, CLASHING, FAKE_LIMITS);
     expectOutcome(resolved, 'clash');
     expect(resolved.clashing).toEqual([0, 1]);
-    expect(resolved.found.saved_constraints).toEqual([{ status: 'clashing' }, { status: 'clashing' }]);
+    expect(resolved.found.saved_constraints).toEqual([
+      { status: 'clashing' },
+      { status: 'clashing' },
+    ]);
     expect(resolved.attention).toEqual({ reason: 'conflict', count: 2 });
     expect(resolved.record).toEqual({ ...CLASHING, attention: { reason: 'conflict', count: 2 } });
     expect(worker().backend.calls).toEqual(['restore']);
@@ -187,7 +201,13 @@ describe('running out of time', () => {
     expectOutcome(resolved, 'applied');
     expect(resolved.found.saved_constraints).toEqual([{ status: 'intact' }]);
     // The session the first restore opened, restored again twice: no second open, no second worker.
-    expect(worker().backend.calls).toEqual(['restore', 'restoreRecord', 'restoreRecord', 'relations', 'save']);
+    expect(worker().backend.calls).toEqual([
+      'restore',
+      'restoreRecord',
+      'restoreRecord',
+      'relations',
+      'save',
+    ]);
     expect(fake.workers).toHaveLength(1);
     batch.close();
   });
@@ -196,7 +216,11 @@ describe('running out of time', () => {
     const { batch, worker } = batchOverFakes();
     const out = await batch.resolve(FAKE_LAYER_ORDER_SOURCE, D_ABOVE_A, NO_TIME);
     expectOutcome(out, 'timed_out');
-    expect(out).toMatchObject({ limit: 'deadline', found: null, attention: { reason: 'timeout', count: 1 } });
+    expect(out).toMatchObject({
+      limit: 'deadline',
+      found: null,
+      attention: { reason: 'timeout', count: 1 },
+    });
 
     const resolved = await batch.resolve(FAKE_LAYER_ORDER_SOURCE, D_ABOVE_A, NO_TIME, {
       retries: [FAKE_LIMITS, FAKE_NO_NODES],
@@ -211,7 +235,9 @@ describe('a Stop', () => {
   it('terminates a running resolve, which answers cancelled', async () => {
     const { fake, batch, worker } = batchOverFakes((backend) => backend.hold('restore'));
     const stop = new AbortController();
-    const running = batch.resolve(FAKE_LAYER_ORDER_SOURCE, D_ABOVE_A, FAKE_LIMITS, { signal: stop.signal });
+    const running = batch.resolve(FAKE_LAYER_ORDER_SOURCE, D_ABOVE_A, FAKE_LIMITS, {
+      signal: stop.signal,
+    });
     await vi.waitFor(() => expect(worker()?.backend.calls).toEqual(['restore']), { interval: 2 });
 
     stop.abort();
@@ -339,7 +365,9 @@ describe('engine loss', () => {
     expect(resolved.cause).toBe('unavailable');
     expect(resolved.record.attention).toEqual({ reason: 'timeout', count: 1 });
     expect(monitoring.reportError).toHaveBeenCalledTimes(1);
-    expect(monitoring.reportError.mock.calls[0]![0]).toMatchObject({ code: 'layer_order_engine_unavailable' });
+    expect(monitoring.reportError.mock.calls[0]![0]).toMatchObject({
+      code: 'layer_order_engine_unavailable',
+    });
     expect(monitoring.reportError.mock.calls[0]![1]).toEqual({
       surface: 'layer-order:host',
       tags: { cause: 'unavailable' },
@@ -359,7 +387,15 @@ describe('a batch', () => {
     ]);
     expect(answers.map((answer) => answer.outcome)).toEqual(['applied', 'clash', 'applied']);
     expect(fake.workers).toHaveLength(1);
-    expect(worker().backend.calls).toEqual(['restore', 'relations', 'save', 'restore', 'restore', 'relations', 'save']);
+    expect(worker().backend.calls).toEqual([
+      'restore',
+      'relations',
+      'save',
+      'restore',
+      'restore',
+      'relations',
+      'save',
+    ]);
     expect(worker().terminated).toBe(false);
 
     batch.close();

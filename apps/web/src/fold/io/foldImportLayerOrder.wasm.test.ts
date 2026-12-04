@@ -1,9 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { OristudioCpFoldedPaperScene, OristudioCpFoldSource } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedPaperScene,
+  OristudioCpFoldSource,
+} from '../../engine/oristudioCpTypes';
 import { layerOrderSceneRelations } from '../../layer-order/engine/layerOrderSceneRelations';
-import type { LayerCommitted, LayerOpenOutcome, LayerStacks } from '../../layer-order/engine/layerOrderWire';
+import type {
+  LayerCommitted,
+  LayerOpenOutcome,
+  LayerStacks,
+} from '../../layer-order/engine/layerOrderWire';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { createFoldSequence, type FoldSequenceDocument } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
@@ -65,7 +72,10 @@ async function bridge(): Promise<Wasm> {
 
 function file(relative: string) {
   const name = relative.split('/').at(-1)!;
-  const source = foldImportFileSource(name, new Uint8Array(readFileSync(resolve(FIXTURES, relative))));
+  const source = foldImportFileSource(
+    name,
+    new Uint8Array(readFileSync(resolve(FIXTURES, relative)))
+  );
   if (!source) throw new Error(`${relative}: no format`);
   return { kind: 'file' as const, name, source };
 }
@@ -99,8 +109,14 @@ function sceneSpots(scene: OristudioCpFoldedPaperScene): number[][] {
  */
 function dialogOf(wasm: Wasm, touch: boolean, turnBy?: number) {
   const engine = new wasm.FoldEngine();
-  const seen: { opened?: LayerOpenOutcome; front?: number[][]; look?: FoldImportLayerOpening['look'] } = {};
-  const choose = async ({ opening }: FoldImportLayerOrderAsk): Promise<FoldImportLayerOrderAnswer> => {
+  const seen: {
+    opened?: LayerOpenOutcome;
+    front?: number[][];
+    look?: FoldImportLayerOpening['look'];
+  } = {};
+  const choose = async ({
+    opening,
+  }: FoldImportLayerOrderAsk): Promise<FoldImportLayerOrderAnswer> => {
     const shown = layerOrderSceneRelations(opening.shown);
     const opened = engine.layer_open_showing(opening.source, shown, undefined) as LayerOpenOutcome;
     seen.opened = opened;
@@ -126,10 +142,16 @@ function dialogOf(wasm: Wasm, touch: boolean, turnBy?: number) {
       const subject = above === lo ? hi : lo;
       const object = above;
       const sign = opened.front_up[object] === 1 ? 1 : -1;
-      const committed = engine.layer_commit(opened.session, Int32Array.from([subject, object, sign]), undefined) as LayerCommitted;
+      const committed = engine.layer_commit(
+        opened.session,
+        Int32Array.from([subject, object, sign]),
+        undefined
+      ) as LayerCommitted;
       if (committed.verdict !== 'committed') continue;
       seen.front = spots(committed.stacks.front);
-      const relations = Uint32Array.from(engine.layer_oriedita_relations(opened.session) as Uint32Array);
+      const relations = Uint32Array.from(
+        engine.layer_oriedita_relations(opened.session) as Uint32Array
+      );
       return { kind: 'applied', relations, digest: opening.source.digest };
     }
     throw new Error('no open pair could be turned over');
@@ -150,7 +172,11 @@ async function importThroughDialog(wasm: Wasm, relative: string, touch: boolean,
   const session = createFoldSession({ document: source, runtime });
   sessions.push(session);
   const dialog = dialogOf(wasm, touch, turnBy);
-  const flow = createFoldImportFlow({ session, editFoldedFigure: async () => null, chooseLayerOrder: dialog.choose });
+  const flow = createFoldImportFlow({
+    session,
+    editFoldedFigure: async () => null,
+    chooseLayerOrder: dialog.choose,
+  });
   flows.push(flow);
   await flow.open(file(relative));
   const state = await settled(flow);
@@ -168,14 +194,21 @@ function choosersPick(wasm: Wasm, relative: string, front: number[][]) {
   if (opened.status !== 'ok') throw new Error(`${relative}: ${JSON.stringify(opened)}`);
   let choices: number[][] = [[]];
   for (const component of opened.components) {
-    choices = choices.flatMap((choice) => Array.from({ length: component.orders }, (_, k) => [...choice, k]));
+    choices = choices.flatMap((choice) =>
+      Array.from({ length: component.orders }, (_, k) => [...choice, k])
+    );
   }
   const matching = choices.filter((choice) => {
     const opening = io.importLayerOpening(opened.import, choice);
     if (opening.status !== 'ok') throw new Error(JSON.stringify(opening));
-    return JSON.stringify(sceneSpots((opening as FoldImportLayerOpening & { status: 'ok' }).shown)) === JSON.stringify(front);
+    return (
+      JSON.stringify(sceneSpots((opening as FoldImportLayerOpening & { status: 'ok' }).shown)) ===
+      JSON.stringify(front)
+    );
   });
-  expect(matching, `${relative}: one of ${choices.length} orders draws the dialog's`).toHaveLength(1);
+  expect(matching, `${relative}: one of ${choices.length} orders draws the dialog's`).toHaveLength(
+    1
+  );
   const picked = io.importPick(opened.import, matching[0]!);
   if (picked.status !== 'ok') throw new Error(JSON.stringify(picked));
   return { choice: matching[0]!, fingerprint: picked.fingerprint, orders: choices.length };
@@ -188,68 +221,88 @@ function committedStep(source: ReturnType<typeof memoryFoldDocument>) {
   return step && 'expect' in step ? step : null;
 }
 
-describe.skipIf(!available)('Import CP’s order chosen in the Layer order dialog, over the built bridge', () => {
-  for (const relative of ['flat-folder/kabuto.fold', 'oriedita/solution_sample_1.cp']) {
-    it(`${relative}: Apply lands one step in the order the dialog chose, stack for stack`, async () => {
-      const wasm = await bridge();
-      const { source, session, state, seen } = await importThroughDialog(wasm, relative, true);
-      expect(seen.opened).toMatchObject({ status: 'ok', opened_on: { kind: 'held', ignored: 0 } });
-      expect(state).toMatchObject({ phase: 'done', origin: relative.endsWith('.fold') ? 'fold' : 'cp' });
-      // One step: the one undo entry the import makes.
-      const step = committedStep(source);
-      expect(step?.op).toMatchObject({ kind: 'cp-jump' });
-      const node = selectFoldCursorNode(session.store.getState());
-      expect(node.status).toBe('ok');
+describe.skipIf(!available)(
+  'Import CP’s order chosen in the Layer order dialog, over the built bridge',
+  () => {
+    for (const relative of ['flat-folder/kabuto.fold', 'oriedita/solution_sample_1.cp']) {
+      it(`${relative}: Apply lands one step in the order the dialog chose, stack for stack`, async () => {
+        const wasm = await bridge();
+        const { source, session, state, seen } = await importThroughDialog(wasm, relative, true);
+        expect(seen.opened).toMatchObject({
+          status: 'ok',
+          opened_on: { kind: 'held', ignored: 0 },
+        });
+        expect(state).toMatchObject({
+          phase: 'done',
+          origin: relative.endsWith('.fold') ? 'fold' : 'cp',
+        });
+        // One step: the one undo entry the import makes.
+        const step = committedStep(source);
+        expect(step?.op).toMatchObject({ kind: 'cp-jump' });
+        const node = selectFoldCursorNode(session.store.getState());
+        expect(node.status).toBe('ok');
 
-      const chooser = choosersPick(wasm, relative, seen.front!);
-      expect(chooser.orders).toBeGreaterThan(1);
-      expect(chooser.choice.some((k) => k > 0), 'a constraint moved it off the default').toBe(true);
-      expect(step?.expect).toBe(chooser.fingerprint);
-      expect(node.fingerprint).toBe(chooser.fingerprint);
-    });
+        const chooser = choosersPick(wasm, relative, seen.front!);
+        expect(chooser.orders).toBeGreaterThan(1);
+        expect(
+          chooser.choice.some((k) => k > 0),
+          'a constraint moved it off the default'
+        ).toBe(true);
+        expect(step?.expect).toBe(chooser.fingerprint);
+        expect(node.fingerprint).toBe(chooser.fingerprint);
+      });
 
-    it(`${relative}: an Apply that changed nothing lands the default pick`, async () => {
-      const wasm = await bridge();
-      const { source, state, seen } = await importThroughDialog(wasm, relative, false);
-      expect(state).toMatchObject({ phase: 'done' });
-      const chooser = choosersPick(wasm, relative, seen.front!);
-      expect(chooser.choice.every((k) => k === 0)).toBe(true);
-      expect(committedStep(source)?.expect).toBe(chooser.fingerprint);
-    });
+      it(`${relative}: an Apply that changed nothing lands the default pick`, async () => {
+        const wasm = await bridge();
+        const { source, state, seen } = await importThroughDialog(wasm, relative, false);
+        expect(state).toMatchObject({ phase: 'done' });
+        const chooser = choosersPick(wasm, relative, seen.front!);
+        expect(chooser.choice.every((k) => k === 0)).toBe(true);
+        expect(committedStep(source)?.expect).toBe(chooser.fingerprint);
+      });
 
-    it(`${relative}: an Apply the dialog's Rotate turned stores the imported step itself at the turn`, async () => {
-      const wasm = await bridge();
-      // Rotate Left twice: 30° anticlockwise as seen.
-      const { source, state, seen } = await importThroughDialog(wasm, relative, false, -30);
-      expect(state).toMatchObject({ phase: 'done' });
-      const step = committedStep(source);
-      expect(step?.op).toMatchObject({ kind: 'cp-jump', turnDeg: -30 });
-      // The same order as the untouched pick, seen turned: only the view's key differs.
-      const chooser = choosersPick(wasm, relative, seen.front!);
-      expect(chooser.choice.every((k) => k === 0)).toBe(true);
-      expect(step?.expect).not.toBe(chooser.fingerprint);
-      // Opened again, the stored step replays to the step as it landed, turned.
-      const again = createFoldSession({ document: source, runtime: runtimeOf(wasm) });
-      sessions.push(again);
-      const release = again.retain();
-      for (let round = 0; round < 200 && selectFoldCursorNode(again.store.getState()).status === 'pending'; round += 1) {
-        await settle(1);
-      }
-      const node = selectFoldCursorNode(again.store.getState());
-      expect(node).toMatchObject({ status: 'ok', fingerprint: step?.expect });
-      release();
-    });
+      it(`${relative}: an Apply the dialog's Rotate turned stores the imported step itself at the turn`, async () => {
+        const wasm = await bridge();
+        // Rotate Left twice: 30° anticlockwise as seen.
+        const { source, state, seen } = await importThroughDialog(wasm, relative, false, -30);
+        expect(state).toMatchObject({ phase: 'done' });
+        const step = committedStep(source);
+        expect(step?.op).toMatchObject({ kind: 'cp-jump', turnDeg: -30 });
+        // The same order as the untouched pick, seen turned: only the view's key differs.
+        const chooser = choosersPick(wasm, relative, seen.front!);
+        expect(chooser.choice.every((k) => k === 0)).toBe(true);
+        expect(step?.expect).not.toBe(chooser.fingerprint);
+        // Opened again, the stored step replays to the step as it landed, turned.
+        const again = createFoldSession({ document: source, runtime: runtimeOf(wasm) });
+        sessions.push(again);
+        const release = again.retain();
+        for (
+          let round = 0;
+          round < 200 && selectFoldCursorNode(again.store.getState()).status === 'pending';
+          round += 1
+        ) {
+          await settle(1);
+        }
+        const node = selectFoldCursorNode(again.store.getState());
+        expect(node).toMatchObject({ status: 'ok', fingerprint: step?.expect });
+        release();
+      });
+    }
   }
-});
+);
 
 /**
  * A face of the opening's fold across the paper from the face it starts
  * from (it shows its back in the front pass), and a spot inside it: the
  * mean of its corners on the sheet, in the source's coordinates.
  */
-function faceAcross(opening: FoldImportLayerOpening): { face: number; spot: { x: number; y: number } } {
+function faceAcross(opening: FoldImportLayerOpening): {
+  face: number;
+  spot: { x: number; y: number };
+} {
   const face = opening.shown.faces.findIndex((candidate) => !candidate.front_up);
-  const corners = opening.shown.faces[face]?.points.map((k) => opening.shown.sheet_points[k]!) ?? [];
+  const corners =
+    opening.shown.faces[face]?.points.map((k) => opening.shown.sheet_points[k]!) ?? [];
   if (corners.length < 3) throw new Error('no face across the paper with corners on the sheet');
   const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
   return { face, spot: { x: mean(corners.map((p) => p.x)), y: mean(corners.map((p) => p.y)) } };
@@ -257,7 +310,9 @@ function faceAcross(opening: FoldImportLayerOpening): { face: number; spot: { x:
 
 /** `spot` as an import's target names one: fractions of the bounding box of the source's border. */
 function onPaper(source: OristudioCpFoldSource, spot: { x: number; y: number }): FoldHeldOnPaper {
-  const border = source.segments.filter((segment) => segment.color === 'Black0').flatMap((segment) => [segment.a, segment.b]);
+  const border = source.segments
+    .filter((segment) => segment.color === 'Black0')
+    .flatMap((segment) => [segment.a, segment.b]);
   const xs = border.map((p) => p.x);
   const ys = border.map((p) => p.y);
   const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
@@ -272,12 +327,20 @@ function onPaper(source: OristudioCpFoldSource, spot: { x: number; y: number }):
 function heldDialogOf(wasm: Wasm) {
   const engine = new wasm.FoldEngine();
   const seen: { opening?: FoldImportLayerOpening; spot?: { x: number; y: number } } = {};
-  const choose = async ({ opening }: FoldImportLayerOrderAsk): Promise<FoldImportLayerOrderAnswer> => {
+  const choose = async ({
+    opening,
+  }: FoldImportLayerOrderAsk): Promise<FoldImportLayerOrderAnswer> => {
     seen.opening = opening;
     if (!opening.held) return { kind: 'unchanged' };
-    const opened = engine.layer_open_showing(opening.source, layerOrderSceneRelations(opening.shown), undefined) as LayerOpenOutcome;
+    const opened = engine.layer_open_showing(
+      opening.source,
+      layerOrderSceneRelations(opening.shown),
+      undefined
+    ) as LayerOpenOutcome;
     if (opened.status !== 'ok') return { kind: 'cancelled' };
-    const relations = Uint32Array.from(engine.layer_oriedita_relations(opened.session) as Uint32Array);
+    const relations = Uint32Array.from(
+      engine.layer_oriedita_relations(opened.session) as Uint32Array
+    );
     const { face, spot } = faceAcross(opening);
     seen.spot = spot;
     return {
@@ -294,7 +357,11 @@ function heldDialogOf(wasm: Wasm) {
 /** An empty sequence of a square started from `startSide`, as a session reads it. */
 function emptySequence(startSide: 'front' | 'back') {
   let next = 0;
-  const document = createFoldSequence({ shape: { kind: 'square' }, startSide }, '', (prefix) => `${prefix}-${(next += 1)}`);
+  const document = createFoldSequence(
+    { shape: { kind: 'square' }, startSide },
+    '',
+    (prefix) => `${prefix}-${(next += 1)}`
+  );
   return memoryFoldDocument({
     held: { document, readOnlyRaw: null },
     reader: withFoldCursor(initialFoldReaderState(document.id), document, null),
@@ -302,13 +369,20 @@ function emptySequence(startSide: 'front' | 'back') {
 }
 
 /** Every order a fresh import of `relative` into an empty sequence holding `held` lands, by fingerprint. */
-function freshHeldPicks(wasm: Wasm, relative: string, startSide: 'front' | 'back', held: FoldHeldOnPaper) {
+function freshHeldPicks(
+  wasm: Wasm,
+  relative: string,
+  startSide: 'front' | 'back',
+  held: FoldHeldOnPaper
+) {
   const io = createFoldEngineIoCalls(new wasm.FoldEngine());
   const opened = io.importCp(file(relative).source, { kind: 'empty', startSide, held });
   if (opened.status !== 'ok') throw new Error(`${relative}: ${JSON.stringify(opened)}`);
   let choices: number[][] = [[]];
   for (const component of opened.components) {
-    choices = choices.flatMap((choice) => Array.from({ length: component.orders }, (_, k) => [...choice, k]));
+    choices = choices.flatMap((choice) =>
+      Array.from({ length: component.orders }, (_, k) => [...choice, k])
+    );
   }
   return choices.map((choice) => {
     const picked = io.importPick(opened.import, choice);
@@ -327,7 +401,12 @@ describe.skipIf(!available)('Import CP’s Hold still pin, over the built bridge
         sessions.push(session);
         const dialog = heldDialogOf(wasm);
         const changed = vi.fn();
-        const flow = createFoldImportFlow({ session, editFoldedFigure: async () => null, chooseLayerOrder: dialog.choose, onHeldFaceChanged: changed });
+        const flow = createFoldImportFlow({
+          session,
+          editFoldedFigure: async () => null,
+          chooseLayerOrder: dialog.choose,
+          onHeldFaceChanged: changed,
+        });
         flows.push(flow);
         await flow.open(file(relative));
         expect(await settled(flow)).toMatchObject({ phase: 'done' });
@@ -344,7 +423,12 @@ describe.skipIf(!available)('Import CP’s Hold still pin, over the built bridge
         const [atX, atY] = op.heldAt ?? [NaN, NaN];
 
         // The same state as one order of a fresh import holding that spot, which keeps the same point.
-        const picks = freshHeldPicks(wasm, relative, startSide, onPaper(opening.source, dialog.seen.spot!));
+        const picks = freshHeldPicks(
+          wasm,
+          relative,
+          startSide,
+          onPaper(opening.source, dialog.seen.spot!)
+        );
         expect(picks.length, `${relative}: several orders to choose from`).toBeGreaterThan(1);
         const same = picks.filter((picked) => picked.fingerprint === step?.expect);
         expect(same, `${relative}: one of ${picks.length} orders`).toHaveLength(1);
@@ -360,7 +444,11 @@ describe.skipIf(!available)('Import CP’s Hold still pin, over the built bridge
       const session = createFoldSession({ document: source, runtime: runtimeOf(wasm) });
       sessions.push(session);
       const dialog = heldDialogOf(wasm);
-      const flow = createFoldImportFlow({ session, editFoldedFigure: async () => null, chooseLayerOrder: dialog.choose });
+      const flow = createFoldImportFlow({
+        session,
+        editFoldedFigure: async () => null,
+        chooseLayerOrder: dialog.choose,
+      });
       flows.push(flow);
       // The first import lands on the sheet (the pin picked a face); the second goes after it.
       await flow.open(file(relative));

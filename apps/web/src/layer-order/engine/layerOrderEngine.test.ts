@@ -50,7 +50,9 @@ describe('constraints read from a side', () => {
           const constraint = constraintSeen(0, verb, 1, side, frontUp);
           expect(constraintVerb(constraint, side, frontUp)).toBe(verb);
           const other = side === 'front' ? 'back' : 'front';
-          expect(constraintVerb(constraint, other, frontUp)).toBe(verb === 'in_front_of' ? 'behind' : 'in_front_of');
+          expect(constraintVerb(constraint, other, frontUp)).toBe(
+            verb === 'in_front_of' ? 'behind' : 'in_front_of'
+          );
         }
       }
     }
@@ -93,7 +95,9 @@ describe('limits', () => {
 
   it('give a count slice a small budget and a short deadline: the longest a call waits behind the count', () => {
     expect(LAYER_ORDER_COUNT_SLICE).toEqual({ maxNodes: 1_000, fastNodes: 128, deadlineMs: 30 });
-    expect(LAYER_ORDER_COUNT_SLICE.deadlineMs).toBeLessThan(LAYER_ORDER_LIMITS.preview.deadlineMs / 10);
+    expect(LAYER_ORDER_COUNT_SLICE.deadlineMs).toBeLessThan(
+      LAYER_ORDER_LIMITS.preview.deadlineMs / 10
+    );
   });
 
   it('count spots from the stacks’ offsets', () => {
@@ -114,17 +118,33 @@ describe('the stepper’s ends, every pager’s', () => {
 
   it('leave ‹ at 1 until then: the index counts the solutions found so far, not their rank (E9)', () => {
     expect(layerPositionEnds(at(1, 3, false))).toEqual({ first: false, last: false, only: false });
-    expect(layerPositionEnds(at(1, 1, false), null)).toEqual({ first: false, last: false, only: false });
+    expect(layerPositionEnds(at(1, 1, false), null)).toEqual({
+      first: false,
+      last: false,
+      only: false,
+    });
     expect(layerPositionEnds(at(4, 4, false))).toEqual({ first: false, last: false, only: false });
   });
 
   it('wait each way a step proved to end, whatever the count says', () => {
     const previous = withProvedEnd(null, 'previous');
     const next = withProvedEnd(NO_PROVED_ENDS, 'next');
-    expect(layerPositionEnds(at(1, 3, false), previous)).toEqual({ first: true, last: false, only: false });
-    expect(layerPositionEnds(at(3, 3, false), next)).toEqual({ first: false, last: true, only: false });
+    expect(layerPositionEnds(at(1, 3, false), previous)).toEqual({
+      first: true,
+      last: false,
+      only: false,
+    });
+    expect(layerPositionEnds(at(3, 3, false), next)).toEqual({
+      first: false,
+      last: true,
+      only: false,
+    });
     // The last, proved, but not the only one: a solution listed before the first found may yet be.
-    expect(layerPositionEnds(at(1, 1, false), next)).toEqual({ first: false, last: true, only: false });
+    expect(layerPositionEnds(at(1, 1, false), next)).toEqual({
+      first: false,
+      last: true,
+      only: false,
+    });
   });
 
   it('keep both proved ends: the one solution there is, the count unfinished', () => {
@@ -132,9 +152,17 @@ describe('the stepper’s ends, every pager’s', () => {
     expect(both).toEqual({ previous: true, next: true });
     // Proving one way again keeps the other.
     expect(withProvedEnd(both, 'previous')).toEqual({ previous: true, next: true });
-    expect(layerPositionEnds(at(1, 1, false), both)).toEqual({ first: true, last: true, only: true });
+    expect(layerPositionEnds(at(1, 1, false), both)).toEqual({
+      first: true,
+      last: true,
+      only: true,
+    });
     // Both ends of an order the count has found others beside: no claim of one.
-    expect(layerPositionEnds(at(2, 3, false), both)).toEqual({ first: true, last: true, only: false });
+    expect(layerPositionEnds(at(2, 3, false), both)).toEqual({
+      first: true,
+      last: true,
+      only: false,
+    });
   });
 });
 
@@ -157,7 +185,9 @@ describe('the fake backend keeps the contract’s rules', () => {
   it('a preview never commits', async () => {
     const { backend, open } = await openedBackend();
     const before = await backend.stacks('front');
-    await expect(backend.preview([3, 0, 1], FAKE_LIMITS)).resolves.toMatchObject({ verdict: 'fits' });
+    await expect(backend.preview([3, 0, 1], FAKE_LIMITS)).resolves.toMatchObject({
+      verdict: 'fits',
+    });
     expect(await backend.stacks('front')).toEqual(before);
     expect(await backend.openPairs()).toEqual(open.open_pairs);
     expect(await backend.constraints()).toEqual([]);
@@ -168,7 +198,8 @@ describe('the fake backend keeps the contract’s rules', () => {
     // 3 in front of 0, 0 showing its front: 3 moves to the top.
     const preview = await backend.preview([3, 0, 1], FAKE_LIMITS);
     const commit = await backend.commit([[3, 0, 1]], FAKE_LIMITS);
-    if (preview.verdict !== 'fits' || commit.verdict !== 'committed') throw new Error('expected a fit');
+    if (preview.verdict !== 'fits' || commit.verdict !== 'committed')
+      throw new Error('expected a fit');
     expect(commit.stacks).toEqual(preview.stacks);
     expect([...commit.stacks.front.faces]).toEqual([3, 0, 1, 2]);
     expect([...commit.changed.front]).toEqual([0]);
@@ -210,14 +241,22 @@ describe('the fake backend keeps the contract’s rules', () => {
       limit: 'nodes',
       nodes: 0,
     });
-    await expect(backend.preview([0, 2, 1], FAKE_NO_NODES)).resolves.toMatchObject({ verdict: 'fits' });
-    await expect(backend.preview([1, 0, 1], FAKE_NO_NODES)).resolves.toMatchObject({ verdict: 'cant_fit' });
+    await expect(backend.preview([0, 2, 1], FAKE_NO_NODES)).resolves.toMatchObject({
+      verdict: 'fits',
+    });
+    await expect(backend.preview([1, 0, 1], FAKE_NO_NODES)).resolves.toMatchObject({
+      verdict: 'cant_fit',
+    });
   });
 
   it('a constraint that is no question throws, as the bridge does', async () => {
     const { backend } = await openedBackend();
-    await expect(backend.preview([2, 2, 1], FAKE_LIMITS)).rejects.toMatchObject({ code: 'session_bad_constraint' });
-    await expect(backend.commit([[0, 9, 1]], FAKE_LIMITS)).rejects.toMatchObject({ code: 'session_bad_constraint' });
+    await expect(backend.preview([2, 2, 1], FAKE_LIMITS)).rejects.toMatchObject({
+      code: 'session_bad_constraint',
+    });
+    await expect(backend.commit([[0, 9, 1]], FAKE_LIMITS)).rejects.toMatchObject({
+      code: 'session_bad_constraint',
+    });
   });
 
   it('draws a scene of the order on screen that letters its faces in reading order', async () => {
@@ -253,7 +292,9 @@ describe('the fake backend keeps the contract’s rules', () => {
     const { backend } = await openedBackend();
     const preview = await backend.preview([3, 0, 1], FAKE_LIMITS);
     if (preview.verdict !== 'fits') throw new Error('expected a fit');
-    await expect(backend.commitPreview(preview.token, [[3, 0, 1]], FAKE_NO_NODES)).resolves.toMatchObject({
+    await expect(
+      backend.commitPreview(preview.token, [[3, 0, 1]], FAKE_NO_NODES)
+    ).resolves.toMatchObject({
       verdict: 'committed',
       adopted: true,
       stacks: preview.stacks,
@@ -261,12 +302,18 @@ describe('the fake backend keeps the contract’s rules', () => {
 
     const next = await backend.preview([2, 3, 1], FAKE_LIMITS);
     if (next.verdict !== 'fits') throw new Error('expected a fit');
-    await expect(backend.step({ picture: 'back' }, 'previous', FAKE_LIMITS)).resolves.toMatchObject({ verdict: 'moved' });
+    await expect(backend.step({ picture: 'back' }, 'previous', FAKE_LIMITS)).resolves.toMatchObject(
+      { verdict: 'moved' }
+    );
     await expect(
-      backend.commitPreview(next.token, [
-        [3, 0, 1],
-        [2, 3, 1],
-      ], FAKE_LIMITS)
+      backend.commitPreview(
+        next.token,
+        [
+          [3, 0, 1],
+          [2, 3, 1],
+        ],
+        FAKE_LIMITS
+      )
     ).resolves.toMatchObject({ verdict: 'committed', adopted: false });
   });
 
@@ -274,14 +321,18 @@ describe('the fake backend keeps the contract’s rules', () => {
     const backend = createFakeLayerOrderBackend();
     // [3, 0, 1, 2] top first: every pair above to below.
     const shown = Uint32Array.of(3, 0, 3, 1, 3, 2, 0, 1, 0, 2, 1, 2);
-    await expect(backend.openShowing(FAKE_LAYER_ORDER_SOURCE, shown, FAKE_LIMITS)).resolves.toMatchObject({
+    await expect(
+      backend.openShowing(FAKE_LAYER_ORDER_SOURCE, shown, FAKE_LIMITS)
+    ).resolves.toMatchObject({
       status: 'ok',
       opened_on: { kind: 'held', ignored: 0 },
     });
     expect([...(await backend.stacks('front')).faces]).toEqual([3, 0, 1, 2]);
     // 1 above 0 is against the creases: the closest order that folds stands in.
     const against = Uint32Array.of(1, 0, 1, 2, 1, 3, 0, 2, 0, 3, 2, 3);
-    await expect(backend.openShowing(FAKE_LAYER_ORDER_SOURCE, against, FAKE_LIMITS)).resolves.toMatchObject({
+    await expect(
+      backend.openShowing(FAKE_LAYER_ORDER_SOURCE, against, FAKE_LIMITS)
+    ).resolves.toMatchObject({
       opened_on: { kind: 'closest' },
     });
   });
@@ -292,7 +343,10 @@ describe('the fake backend keeps the contract’s rules', () => {
     const saved = await backend.save();
     if (saved.status !== 'ok') throw new Error('expected a record');
     const [f, g, sign] = saved.record.constraints[0]!;
-    const clashing = { ...saved.record, constraints: [...saved.record.constraints, [f, g, sign === 1 ? -1 : 1] as const] };
+    const clashing = {
+      ...saved.record,
+      constraints: [...saved.record.constraints, [f, g, sign === 1 ? -1 : 1] as const],
+    };
 
     const restored = await backend.restoreRecord(clashing, FAKE_LIMITS);
     if (restored.status !== 'ok') throw new Error('expected a restore');

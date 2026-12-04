@@ -58,7 +58,10 @@ export const foldedFigureGesture = createGestureBracket<FoldedFigureSnapshot>({
       // A figure a press marked `loading` outside any bracket, as it was
       // before the press: an undo must never put back a figure that waits.
       figures: foldedFiguresAtRest(state.oristudioCpFoldedFigures),
-      activeId: foldedSelectionAtRest(state.oristudioCpActiveFoldedFigureId, state.oristudioCpFoldedFigures),
+      activeId: foldedSelectionAtRest(
+        state.oristudioCpActiveFoldedFigureId,
+        state.oristudioCpFoldedFigures
+      ),
       heldSpots: state.oristudioCpHeldSpots,
       epoch: foldedFigureHandleEpoch(),
     };

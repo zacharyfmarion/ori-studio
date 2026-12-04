@@ -116,7 +116,10 @@ export interface GlDraw {
   /** The VAO's element buffer when it drew, and that buffer's contents then. */
   readonly elements: { readonly buffer: GlBuffer; readonly data: readonly number[] | null } | null;
   /** The VAO's attributes when it drew, each with its buffer's contents then. */
-  readonly attributes: ReadonlyMap<number, GlAttribute & { readonly data: readonly number[] | null }>;
+  readonly attributes: ReadonlyMap<
+    number,
+    GlAttribute & { readonly data: readonly number[] | null }
+  >;
   readonly state: Readonly<GlFixedState>;
   readonly textures: readonly (GlTexture | null)[];
 }
@@ -126,7 +129,9 @@ export interface GlClear {
   readonly state: Readonly<GlFixedState>;
 }
 
-export type GlEvent = { readonly kind: 'draw'; readonly draw: GlDraw } | { readonly kind: 'clear'; readonly clear: GlClear };
+export type GlEvent =
+  | { readonly kind: 'draw'; readonly draw: GlDraw }
+  | { readonly kind: 'clear'; readonly clear: GlClear };
 
 export interface GlStateMachineOptions {
   width?: number;
@@ -229,7 +234,9 @@ const CAPABILITIES = new Map<number, boolean>([
   [GL_ENUMS.BLEND, false],
   [GL_ENUMS.SCISSOR_TEST, false],
 ]);
-const COMPARE_FUNCS = new Set<number>([0x0200, 0x0201, 0x0202, 0x0203, 0x0204, 0x0205, 0x0206, 0x0207]);
+const COMPARE_FUNCS = new Set<number>([
+  0x0200, 0x0201, 0x0202, 0x0203, 0x0204, 0x0205, 0x0206, 0x0207,
+]);
 const STENCIL_OPS = new Set<number>([0, 0x1e00, 0x1e01, 0x1e02, 0x1e03, 0x150a, 0x8507, 0x8508]);
 const BLEND_FACTORS = new Set<number>([0, 1, 0x0300, 0x0301, 0x0302, 0x0303, 0x0304, 0x0305]);
 
@@ -274,7 +281,8 @@ function fail(message: string): never {
 }
 
 function enumIn(set: Set<number>, value: unknown, what: string): number {
-  if (typeof value !== 'number' || !set.has(value)) fail(`${what} ${String(value)} is not one GL takes`);
+  if (typeof value !== 'number' || !set.has(value))
+    fail(`${what} ${String(value)} is not one GL takes`);
   return value;
 }
 
@@ -287,7 +295,12 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
   const fixed = initialState(width, height);
   const capabilities = new Map(CAPABILITIES);
   let nextId = 1;
-  const defaultVertexArray: GlVertexArray = { id: 0, elements: null, attributes: new Map(), enabled: new Set() };
+  const defaultVertexArray: GlVertexArray = {
+    id: 0,
+    elements: null,
+    attributes: new Map(),
+    enabled: new Set(),
+  };
   let vertexArray: GlVertexArray | null = null;
   let program: GlProgram | null = null;
   let arrayBuffer: GlBuffer | null = null;
@@ -295,7 +308,8 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
   const textures: (GlTexture | null)[] = Array.from({ length: TEXTURE_UNITS }, () => null);
   const boundVertexArray = () => vertexArray ?? defaultVertexArray;
   const setCapability = (cap: unknown, on: boolean) => {
-    if (typeof cap !== 'number' || !capabilities.has(cap)) fail(`capability ${String(cap)} is not modelled`);
+    if (typeof cap !== 'number' || !capabilities.has(cap))
+      fail(`capability ${String(cap)} is not modelled`);
     capabilities.set(cap, on);
     fixed.depthTest = capabilities.get(GL_ENUMS.DEPTH_TEST)!;
     fixed.stencilTest = capabilities.get(GL_ENUMS.STENCIL_TEST)!;
@@ -305,7 +319,8 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
   const uniform = (location: GlLocation | null, values: readonly unknown[]) => {
     if (location === null) return;
     if (!program) fail('a uniform set with no program current');
-    if (location.program !== program) fail(`uniform ${location.name} set for a program that is not current`);
+    if (location.program !== program)
+      fail(`uniform ${location.name} set for a program that is not current`);
     program.uniforms.set(location.name, values);
   };
   const locations = new Map<GlProgram, Map<string, GlLocation>>();
@@ -322,7 +337,10 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
       vertexArray: bound,
       elements: bound.elements ? { buffer: bound.elements, data: bound.elements.data } : null,
       attributes: new Map(
-        [...bound.attributes].map(([index, attribute]) => [index, { ...attribute, data: attribute.buffer?.data ?? null }])
+        [...bound.attributes].map(([index, attribute]) => [
+          index,
+          { ...attribute, data: attribute.buffer?.data ?? null },
+        ])
       ),
       state: copyFixed(fixed),
       textures: [...textures],
@@ -342,7 +360,12 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
     getShaderInfoLog: () => '',
     deleteShader: () => undefined,
     createProgram: () =>
-      ({ id: nextId++, shaders: [], uniforms: new Map(), attributes: new Map() }) satisfies GlProgram,
+      ({
+        id: nextId++,
+        shaders: [],
+        uniforms: new Map(),
+        attributes: new Map(),
+      }) satisfies GlProgram,
     attachShader: (target: GlProgram, shader: GlShader) => {
       target.shaders.push(shader);
     },
@@ -371,13 +394,19 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
     uniform1i: (location: GlLocation | null, x: number) => uniform(location, [x]),
     uniform1f: (location: GlLocation | null, x: number) => uniform(location, [x]),
     uniform2f: (location: GlLocation | null, x: number, y: number) => uniform(location, [x, y]),
-    uniform3f: (location: GlLocation | null, x: number, y: number, z: number) => uniform(location, [x, y, z]),
+    uniform3f: (location: GlLocation | null, x: number, y: number, z: number) =>
+      uniform(location, [x, y, z]),
     uniform4f: (location: GlLocation | null, x: number, y: number, z: number, w: number) =>
       uniform(location, [x, y, z, w]),
-    uniform1fv: (location: GlLocation | null, values: ArrayLike<number>) => uniform(location, Array.from(values)),
-    uniform1iv: (location: GlLocation | null, values: ArrayLike<number>) => uniform(location, Array.from(values)),
-    uniformMatrix3fv: (location: GlLocation | null, transpose: boolean, values: ArrayLike<number>) =>
-      uniform(location, [transpose, ...Array.from(values)]),
+    uniform1fv: (location: GlLocation | null, values: ArrayLike<number>) =>
+      uniform(location, Array.from(values)),
+    uniform1iv: (location: GlLocation | null, values: ArrayLike<number>) =>
+      uniform(location, Array.from(values)),
+    uniformMatrix3fv: (
+      location: GlLocation | null,
+      transpose: boolean,
+      values: ArrayLike<number>
+    ) => uniform(location, [transpose, ...Array.from(values)]),
     createBuffer: () => ({ id: nextId++, data: null, source: null }) satisfies GlBuffer,
     deleteBuffer: () => undefined,
     bindBuffer: (target: number, buffer: GlBuffer | null) => {
@@ -386,13 +415,19 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
       else fail(`buffer target ${target}`);
     },
     bufferData: (target: number, data: ArrayLike<number>) => {
-      const buffer = target === GL_ENUMS.ELEMENT_ARRAY_BUFFER ? boundVertexArray().elements : arrayBuffer;
+      const buffer =
+        target === GL_ENUMS.ELEMENT_ARRAY_BUFFER ? boundVertexArray().elements : arrayBuffer;
       if (!buffer) fail('bufferData with no buffer bound');
       buffer.data = Array.from(data);
       buffer.source = data;
     },
     createVertexArray: () =>
-      ({ id: nextId++, elements: null, attributes: new Map(), enabled: new Set() }) satisfies GlVertexArray,
+      ({
+        id: nextId++,
+        elements: null,
+        attributes: new Map(),
+        enabled: new Set(),
+      }) satisfies GlVertexArray,
     deleteVertexArray: () => undefined,
     bindVertexArray: (value: GlVertexArray | null) => {
       vertexArray = value;
@@ -400,14 +435,22 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
     enableVertexAttribArray: (index: number) => {
       boundVertexArray().enabled.add(index);
     },
-    vertexAttribPointer: (index: number, size: number, _type: number, _normalized: boolean, stride: number, offset: number) => {
+    vertexAttribPointer: (
+      index: number,
+      size: number,
+      _type: number,
+      _normalized: boolean,
+      stride: number,
+      offset: number
+    ) => {
       boundVertexArray().attributes.set(index, { buffer: arrayBuffer, size, stride, offset });
     },
     createTexture: () => ({ id: nextId++ }) satisfies GlTexture,
     deleteTexture: () => undefined,
     activeTexture: (unit: number) => {
       const index = unit - GL_ENUMS.TEXTURE0;
-      if (!Number.isInteger(index) || index < 0 || index >= TEXTURE_UNITS) fail(`texture unit ${unit}`);
+      if (!Number.isInteger(index) || index < 0 || index >= TEXTURE_UNITS)
+        fail(`texture unit ${unit}`);
       activeUnit = index;
     },
     bindTexture: (target: number, texture: GlTexture | null) => {
@@ -502,10 +545,15 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
       if (!boundVertexArray().elements?.data) fail('drawElements with no element buffer');
       draw('drawElements', mode, offset / 4, count);
     },
-    drawArrays: (mode: number, first: number, count: number) => draw('drawArrays', mode, first, count),
+    drawArrays: (mode: number, first: number, count: number) =>
+      draw('drawArrays', mode, first, count),
   };
 
-  const gl: Record<string, unknown> = { ...GL_ENUMS, drawingBufferWidth: width, drawingBufferHeight: height };
+  const gl: Record<string, unknown> = {
+    ...GL_ENUMS,
+    drawingBufferWidth: width,
+    drawingBufferHeight: height,
+  };
   for (const [name, method] of Object.entries(methods)) {
     gl[name] = (...args: unknown[]) => {
       calls.set(name, (calls.get(name) ?? 0) + 1);
@@ -554,9 +602,14 @@ export function drawReads(state: Readonly<GlFixedState>): Partial<GlFixedState> 
   };
   if (state.scissorTest) read.scissor = state.scissor;
   if (state.stencilTest) {
-    Object.assign(read, { stencilFunc: state.stencilFunc, stencilOp: state.stencilOp, stencilWriteMask: state.stencilWriteMask });
+    Object.assign(read, {
+      stencilFunc: state.stencilFunc,
+      stencilOp: state.stencilOp,
+      stencilWriteMask: state.stencilWriteMask,
+    });
   }
-  if (state.depthTest) Object.assign(read, { depthFunc: state.depthFunc, depthMask: state.depthMask });
+  if (state.depthTest)
+    Object.assign(read, { depthFunc: state.depthFunc, depthMask: state.depthMask });
   if (state.blend) read.blendFunc = state.blendFunc;
   return read;
 }
@@ -573,10 +626,15 @@ export function clearReads(mask: number, state: Readonly<GlFixedState>): Partial
     scissorTest: state.scissorTest,
     scissor: state.scissor,
   };
-  if (mask & GL_ENUMS.COLOR_BUFFER_BIT) Object.assign(read, { colorMask: state.colorMask, clearColor: state.clearColor });
-  if (mask & GL_ENUMS.DEPTH_BUFFER_BIT) Object.assign(read, { depthMask: state.depthMask, clearDepth: state.clearDepth });
+  if (mask & GL_ENUMS.COLOR_BUFFER_BIT)
+    Object.assign(read, { colorMask: state.colorMask, clearColor: state.clearColor });
+  if (mask & GL_ENUMS.DEPTH_BUFFER_BIT)
+    Object.assign(read, { depthMask: state.depthMask, clearDepth: state.clearDepth });
   if (mask & GL_ENUMS.STENCIL_BUFFER_BIT) {
-    Object.assign(read, { stencilWriteMask: state.stencilWriteMask, clearStencil: state.clearStencil });
+    Object.assign(read, {
+      stencilWriteMask: state.stencilWriteMask,
+      clearStencil: state.clearStencil,
+    });
   }
   return read;
 }
@@ -584,7 +642,8 @@ export function clearReads(mask: number, state: Readonly<GlFixedState>): Partial
 /** Framebuffers as test strings: null, or the object's id when it has one. */
 function framebufferName(value: unknown): unknown {
   if (value === null || value === undefined) return null;
-  if (typeof value === 'object' && 'id' in value) return `framebuffer ${String((value as { id: unknown }).id)}`;
+  if (typeof value === 'object' && 'id' in value)
+    return `framebuffer ${String((value as { id: unknown }).id)}`;
   return String(value);
 }
 

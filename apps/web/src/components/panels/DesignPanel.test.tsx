@@ -1,4 +1,10 @@
-import { patchTreemakerDesign, selectProject, selectSelection, singleDesignTab, singleTreemakerDesignTab } from '../../store/workspaceStore/designTabs';
+import {
+  patchTreemakerDesign,
+  selectProject,
+  selectSelection,
+  singleDesignTab,
+  singleTreemakerDesignTab,
+} from '../../store/workspaceStore/designTabs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -160,7 +166,9 @@ describe('DesignPanel', () => {
   it('anchors the empty nudge to the paper inside the zoomable SVG canvas', () => {
     renderPanel(createEmptyProject());
 
-    const emptyState = container?.querySelector<SVGForeignObjectElement>('foreignObject.design-empty-state');
+    const emptyState = container?.querySelector<SVGForeignObjectElement>(
+      'foreignObject.design-empty-state'
+    );
 
     expect(emptyState).toBeTruthy();
     expect(emptyState?.closest('svg.design-canvas')).toBeTruthy();
@@ -226,10 +234,11 @@ describe('DesignPanel', () => {
 
     act(() => {
       useWorkspaceStore.setState({
-      ...singleTreemakerDesignTab({
-        project: { ...project, scale: 1 }
-      }),
-        status: 'optimized'});
+        ...singleTreemakerDesignTab({
+          project: { ...project, scale: 1 },
+        }),
+        status: 'optimized',
+      });
     });
 
     expect(transformMocks.centerView).not.toHaveBeenCalled();
@@ -245,29 +254,35 @@ describe('DesignPanel', () => {
 
   /** Applies a `setSymmetry` update to the store, the way the engine would. */
   function stubSetSymmetry() {
-    return vi.fn(async (update: Parameters<ReturnType<typeof useWorkspaceStore.getState>['setSymmetry']>[0]) => {
-      const project = selectProject(useWorkspaceStore.getState());
-      useWorkspaceStore.setState({
-      ...singleTreemakerDesignTab({
-        project: {
-          ...project,
-          hasSymmetry: update.hasSymmetry ?? project.hasSymmetry,
-          paper: {
-            ...project.paper,
-            symAngle: update.symAngle ?? project.paper.symAngle,
-            symLoc: update.symLoc ?? project.paper.symLoc,
-          },
-        }
-      }),});
-    });
+    return vi.fn(
+      async (
+        update: Parameters<ReturnType<typeof useWorkspaceStore.getState>['setSymmetry']>[0]
+      ) => {
+        const project = selectProject(useWorkspaceStore.getState());
+        useWorkspaceStore.setState({
+          ...singleTreemakerDesignTab({
+            project: {
+              ...project,
+              hasSymmetry: update.hasSymmetry ?? project.hasSymmetry,
+              paper: {
+                ...project.paper,
+                symAngle: update.symAngle ?? project.paper.symAngle,
+                symLoc: update.symLoc ?? project.paper.symLoc,
+              },
+            },
+          }),
+        });
+      }
+    );
   }
 
   // Found by its visible label, not by an `aria-label`: the toggle used to carry
   // one that overrode the visible "Symmetry" text, which is exactly the
   // Label-in-Name failure that was removed.
   const symmetryToggle = () =>
-    [...(container?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]') ?? [])]
-      .find((button) => button.textContent?.includes('Symmetry'));
+    [...(container?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]') ?? [])].find(
+      (button) => button.textContent?.includes('Symmetry')
+    );
   const symmetryOptionsButton = () =>
     container?.querySelector<HTMLButtonElement>('button[aria-label="Symmetry options"]');
 
@@ -303,7 +318,10 @@ describe('DesignPanel', () => {
   it('mirrors node edits whenever symmetry is on, with no separate mirror mode', () => {
     const addNodeAt = vi.fn(async () => undefined);
     const addNodeWithSymmetry = vi.fn(async () => undefined);
-    renderPanel({ ...createSampleProject(), hasSymmetry: true }, { addNodeAt, addNodeWithSymmetry });
+    renderPanel(
+      { ...createSampleProject(), hasSymmetry: true },
+      { addNodeAt, addNodeWithSymmetry }
+    );
 
     // The old UI needed a second "Mirror nodes" opt-in before edits reflected.
     expect(container?.textContent).not.toContain('Mirror nodes');
@@ -338,7 +356,9 @@ describe('DesignPanel', () => {
     expect(container?.textContent).not.toContain('Enable symmetry');
     expect(container?.textContent).not.toContain('Show axis');
 
-    const angle = container?.querySelector<HTMLInputElement>('input[aria-label="Design symmetry angle"]');
+    const angle = container?.querySelector<HTMLInputElement>(
+      'input[aria-label="Design symmetry angle"]'
+    );
     expect(angle).toBeTruthy();
 
     await act(async () => {

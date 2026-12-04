@@ -32,8 +32,14 @@ import type { OristudioCpHoldOutcome } from '../../store/workspaceStore/types';
 import { heldFacePickHint } from '../folded/foldedFigureActions';
 import { isFolded3dFigure } from '../folded/foldedFigureCapabilities';
 import { refoldHeldByLayerOrderReason } from '../folded/foldedFigureLayerOrderState';
-import { holdFoldedFigureFaceAsEntry, releaseFoldedFigureFaceAsEntry } from '../folded/foldedFigureVerbs';
-import { layerOrderOffline, layerOrderReloadAction } from '../../layer-order/engine/layerOrderLoadFailure';
+import {
+  holdFoldedFigureFaceAsEntry,
+  releaseFoldedFigureFaceAsEntry,
+} from '../folded/foldedFigureVerbs';
+import {
+  layerOrderOffline,
+  layerOrderReloadAction,
+} from '../../layer-order/engine/layerOrderLoadFailure';
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../sheets/cpSheetIndex';
 import { heldFaceAt, heldFaceScene, requestHeldFaceScene } from './heldFaceScenes';
 import { heldFaceNoSheetReason, heldFaceRowOf } from './heldFaceRow';
@@ -134,7 +140,8 @@ export async function pickHeldFaceAt(point: Point | null): Promise<void> {
     holding = null;
   }
   if (outcome?.status === 'held' || outcome?.status === 'unchanged') {
-    if (useWorkspaceStore.getState().oristudioCpHeldFacePick?.figureId === figure.id) disarmHeldFacePick();
+    if (useWorkspaceStore.getState().oristudioCpHeldFacePick?.figureId === figure.id)
+      disarmHeldFacePick();
     return;
   }
   // A Stop, a figure that moved on or a busy layer says nothing; nor a click off the paper.
@@ -160,7 +167,10 @@ export async function releaseHeldFace(figureId: string, t: TFunction): Promise<v
 }
 
 /** Why no face was held still, plainly: what the figure is, or what became of it. A click off the paper says nothing. */
-function sayHoldRefused(outcome: Extract<OristudioCpHoldOutcome, { status: 'refused' }>, t: TFunction): void {
+function sayHoldRefused(
+  outcome: Extract<OristudioCpHoldOutcome, { status: 'refused' }>,
+  t: TFunction
+): void {
   switch (outcome.reason) {
     case 'off-paper':
       return;
@@ -177,16 +187,27 @@ function sayHoldRefused(outcome: Extract<OristudioCpHoldOutcome, { status: 'refu
       sayHoldLayerOrderLost(outcome.offline, t);
       return;
     case 'no-figure':
-      toast.message(t('panels:foldedFigureActions.holdStillGone', 'That folded model is gone, so no face was held still.'));
+      toast.message(
+        t(
+          'panels:foldedFigureActions.holdStillGone',
+          'That folded model is gone, so no face was held still.'
+        )
+      );
       return;
     case 'not-flat':
       toast.message(
-        t('panels:foldedFigureActions.holdStillNotFlat', 'This folded model doesn’t fold flat now, so no face can be held still.')
+        t(
+          'panels:foldedFigureActions.holdStillNotFlat',
+          'This folded model doesn’t fold flat now, so no face can be held still.'
+        )
       );
       return;
     case 'not-ready':
       toast.message(
-        t('panels:foldedFigureActions.holdStillNotReady', 'This folded model isn’t ready, so no face was held still.')
+        t(
+          'panels:foldedFigureActions.holdStillNotReady',
+          'This folded model isn’t ready, so no face was held still.'
+        )
       );
       return;
     case 'blocked':
@@ -197,7 +218,10 @@ function sayHoldRefused(outcome: Extract<OristudioCpHoldOutcome, { status: 'refu
       return;
     case 'not-drawn':
       toast.error(
-        t('panels:foldedFigureActions.holdStillNotDrawn', 'The model couldn’t be folded holding that face still, so nothing changed.')
+        t(
+          'panels:foldedFigureActions.holdStillNotDrawn',
+          'The model couldn’t be folded holding that face still, so nothing changed.'
+        )
       );
       return;
   }
@@ -211,7 +235,12 @@ function sayHoldRefused(outcome: Extract<OristudioCpHoldOutcome, { status: 'refu
  */
 function sayHoldLayerOrderLost(loadFailed: boolean, t: TFunction): void {
   if (!loadFailed) {
-    toast.error(t('panels:foldedFigureActions.holdStillLost', 'Layer order stopped unexpectedly, so nothing changed.'));
+    toast.error(
+      t(
+        'panels:foldedFigureActions.holdStillLost',
+        'Layer order stopped unexpectedly, so nothing changed.'
+      )
+    );
     return;
   }
   toast.error(
@@ -236,11 +265,16 @@ function sayHoldLayerOrderLost(loadFailed: boolean, t: TFunction): void {
  */
 export async function holdStillSelectedFigure(t: TFunction): Promise<void> {
   const state = useWorkspaceStore.getState();
-  const figure = state.oristudioCpFoldedFigures.find((candidate) => candidate.id === state.oristudioCpActiveFoldedFigureId);
+  const figure = state.oristudioCpFoldedFigures.find(
+    (candidate) => candidate.id === state.oristudioCpActiveFoldedFigureId
+  );
   const document = state.oristudioCpDocument?.document;
   if (!figure || !document || isFolded3dFigure(figure)) {
     toast.message(
-      t('panels:foldedFigureActions.holdStillNoFigure', 'Select a flat folded model to pick the face that holds still')
+      t(
+        'panels:foldedFigureActions.holdStillNoFigure',
+        'Select a flat folded model to pick the face that holds still'
+      )
     );
     return;
   }
@@ -251,10 +285,17 @@ export async function holdStillSelectedFigure(t: TFunction): Promise<void> {
   if (!peekCpSheetIndex(document)) await ensureCpSheetIndex(document);
   // Read again: the selection may have moved on while the sheets were found.
   const now = useWorkspaceStore.getState();
-  const current = now.oristudioCpFoldedFigures.find((candidate) => candidate.id === now.oristudioCpActiveFoldedFigureId);
+  const current = now.oristudioCpFoldedFigures.find(
+    (candidate) => candidate.id === now.oristudioCpActiveFoldedFigureId
+  );
   const currentDocument = now.oristudioCpDocument?.document;
   if (!current || current.id !== figure.id || !currentDocument) return;
-  const row = heldFaceRowOf(currentDocument, peekCpSheetIndex(currentDocument), now.oristudioCpHeldSpots, current);
+  const row = heldFaceRowOf(
+    currentDocument,
+    peekCpSheetIndex(currentDocument),
+    now.oristudioCpHeldSpots,
+    current
+  );
   if (row && !row.canPick) {
     toast.message(heldFacePickHint(row, current, t));
     return;

@@ -101,7 +101,8 @@ export function referencesFramesFromIndex(
     else if (component.frame) component.aux_segment_indices.push(line);
   }
   const warnings: PrecreaseWarning[] = [];
-  if (unassigned.length > 0) warnings.push({ kind: 'unassigned_segments', count: unassigned.length });
+  if (unassigned.length > 0)
+    warnings.push({ kind: 'unassigned_segments', count: unassigned.length });
   if (unplaced > 0) warnings.push({ kind: 'non_finite_segments', count: unplaced });
   return analysisOf(components, unassigned, warnings, count, tolerances);
 }

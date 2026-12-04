@@ -7,7 +7,12 @@
  * answers are the committed step's.
  */
 import { canonicalJson } from '../document/foldDigest';
-import type { FoldChoices, FoldModelLine, FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldModelLine,
+  FoldPaperSide,
+  SheetPoint,
+} from '../document/foldSequenceDocument';
 import type { FoldPlaneLandmarks } from '../engine/foldEnginePlaneCalls';
 import { foldStepSummaryAnswer } from '../engine/foldEnginePreview';
 import type { FoldReached } from '../engine/foldEngineReachWire';
@@ -28,10 +33,12 @@ import type { FoldStateCall } from './foldSession';
 import { foldStepInputKey } from './foldSessionEngine';
 
 /** The state's scene, flat or 3D: a flat surface narrows it (`flatSceneOf`). */
-export const FOLD_SCENE_QUERY: FoldStateCall<FoldStateScene> = (engine, state) => engine.scene(state);
+export const FOLD_SCENE_QUERY: FoldStateCall<FoldStateScene> = (engine, state) =>
+  engine.scene(state);
 
 /** The pinch length a partial precrease's tool offers on the state's sheet (`defaultPinchLength`). */
-export const FOLD_PINCH_LENGTH_QUERY: FoldStateCall<number> = (engine, state) => engine.defaultPinchLength(state);
+export const FOLD_PINCH_LENGTH_QUERY: FoldStateCall<number> = (engine, state) =>
+  engine.defaultPinchLength(state);
 
 /**
  * The engine's summary of the step that landed a state: its counts, its diff
@@ -86,8 +93,14 @@ const actionQueries = argumentQueries<FoldEngineOutcome<FoldActed>>();
  * asks it, and a preview's turn in the worker answers it with the orders
  * (`foldEnginePreview.ts`).
  */
-export function foldActionQuery(op: FoldEngineOp, choices?: FoldChoices): FoldStateCall<FoldEngineOutcome<FoldActed>> {
-  return actionQueries(foldStepInputKey({ op, choices }), () => (engine, state) => engine.action(state, op, choices));
+export function foldActionQuery(
+  op: FoldEngineOp,
+  choices?: FoldChoices
+): FoldStateCall<FoldEngineOutcome<FoldActed>> {
+  return actionQueries(
+    foldStepInputKey({ op, choices }),
+    () => (engine, state) => engine.action(state, op, choices)
+  );
 }
 
 const analysisQueries = argumentQueries<FoldEngineOutcome<FoldAnalysed>>();
@@ -98,8 +111,14 @@ const analysisQueries = argumentQueries<FoldEngineOutcome<FoldAnalysed>>();
  * they light (`placed/foldPlacedRefusedLines.ts`). The tool's own preview
  * asks through `FoldSession.analyse`, which keeps one line's at a time.
  */
-export function foldAnalyseQuery(op: FoldEngineOp, choices?: FoldChoices): FoldStateCall<FoldEngineOutcome<FoldAnalysed>> {
-  return analysisQueries(foldStepInputKey({ op, choices }), () => (engine, state) => engine.analyse(state, op, choices));
+export function foldAnalyseQuery(
+  op: FoldEngineOp,
+  choices?: FoldChoices
+): FoldStateCall<FoldEngineOutcome<FoldAnalysed>> {
+  return analysisQueries(
+    foldStepInputKey({ op, choices }),
+    () => (engine, state) => engine.analyse(state, op, choices)
+  );
 }
 
 const landmarkQueries = argumentQueries<FoldLandmarks | null>();
@@ -114,12 +133,16 @@ const landmarkQueries = argumentQueries<FoldLandmarks | null>();
  * `implementation-plans/fold-3d-folds.md`, Phase 2), so the engine throws
  * `placed_parent` for it, which is this answer, not a failure to report.
  */
-export function foldLandmarksQuery(marks: readonly SheetPoint[]): FoldStateCall<FoldLandmarks | null> {
-  return landmarkQueries(canonicalJson(marks), () => (engine, state) =>
-    engine.landmarks(state, marks).catch((error: unknown) => {
-      if (isFoldPlacedParent(error)) return null;
-      throw error;
-    })
+export function foldLandmarksQuery(
+  marks: readonly SheetPoint[]
+): FoldStateCall<FoldLandmarks | null> {
+  return landmarkQueries(
+    canonicalJson(marks),
+    () => (engine, state) =>
+      engine.landmarks(state, marks).catch((error: unknown) => {
+        if (isFoldPlacedParent(error)) return null;
+        throw error;
+      })
   );
 }
 
@@ -133,9 +156,18 @@ const reachQueries = argumentQueries<FoldEngineOutcome<FoldReached>>();
  * answer: moving the control asks nothing (the plan's "One run per located
  * line").
  */
-export function foldReachQuery(op: FoldEngineOp, choices?: FoldChoices): FoldStateCall<FoldEngineOutcome<FoldReached>> {
-  const located = op.kind === 'valley' || op.kind === 'mountain' ? { ...op, angle: undefined, landing: undefined } : op;
-  return reachQueries(foldStepInputKey({ op: located, choices }), () => (engine, state) => engine.reach(state, op, choices));
+export function foldReachQuery(
+  op: FoldEngineOp,
+  choices?: FoldChoices
+): FoldStateCall<FoldEngineOutcome<FoldReached>> {
+  const located =
+    op.kind === 'valley' || op.kind === 'mountain'
+      ? { ...op, angle: undefined, landing: undefined }
+      : op;
+  return reachQueries(
+    foldStepInputKey({ op: located, choices }),
+    () => (engine, state) => engine.reach(state, op, choices)
+  );
 }
 
 const planeLandmarkQueries = argumentQueries<FoldPlaneLandmarks>();
@@ -147,8 +179,15 @@ const planeLandmarkQueries = argumentQueries<FoldPlaneLandmarks>();
  * (`placed/foldPlacedPicking.ts`), once nearer paper of other planes is
  * taken away by the camera.
  */
-export function foldPlaneLandmarksQuery(on: SheetPoint, seen: FoldPaperSide, marks: readonly SheetPoint[]): FoldStateCall<FoldPlaneLandmarks> {
-  return planeLandmarkQueries(canonicalJson({ on, seen, marks }), () => (engine, state) => engine.planeLandmarks(state, on, seen, marks));
+export function foldPlaneLandmarksQuery(
+  on: SheetPoint,
+  seen: FoldPaperSide,
+  marks: readonly SheetPoint[]
+): FoldStateCall<FoldPlaneLandmarks> {
+  return planeLandmarkQueries(
+    canonicalJson({ on, seen, marks }),
+    () => (engine, state) => engine.planeLandmarks(state, on, seen, marks)
+  );
 }
 
 const sectionQueries = argumentQueries<FoldEngineOutcome<FoldSectioned>>();
@@ -166,8 +205,9 @@ export function foldPlaneCrossSectionQuery(
   side: FoldSide,
   seen: FoldPaperSide
 ): FoldStateCall<FoldEngineOutcome<FoldSectioned>> {
-  return sectionQueries(`plane|${canonicalJson({ on, line, side, seen })}`, () => (engine, state) =>
-    engine.planeCrossSection(state, on, line, side, seen)
+  return sectionQueries(
+    `plane|${canonicalJson({ on, line, side, seen })}`,
+    () => (engine, state) => engine.planeCrossSection(state, on, line, side, seen)
   );
 }
 
@@ -176,8 +216,14 @@ export function foldPlaneCrossSectionQuery(
  * a fold is located on asks it, and an axiom's roots answer it for each root
  * (`foldEngineRoots.ts`).
  */
-export function foldCrossSectionQuery(line: FoldModelLine, side: FoldSide): FoldStateCall<FoldEngineOutcome<FoldSectioned>> {
-  return sectionQueries(`${canonicalJson(line)}|${side}`, () => (engine, state) => engine.crossSection(state, line, side));
+export function foldCrossSectionQuery(
+  line: FoldModelLine,
+  side: FoldSide
+): FoldStateCall<FoldEngineOutcome<FoldSectioned>> {
+  return sectionQueries(
+    `${canonicalJson(line)}|${side}`,
+    () => (engine, state) => engine.crossSection(state, line, side)
+  );
 }
 
 const layerGroupQueries = argumentQueries<FoldEngineOutcome<FoldLayerGrouped>>();
@@ -194,5 +240,8 @@ export function foldLayerGroupsQuery(
   op: FoldEngineOp,
   choices?: FoldChoices
 ): FoldStateCall<FoldEngineOutcome<FoldLayerGrouped>> {
-  return layerGroupQueries(key, () => (engine, state) => engine.chosenLayerGroups(state, op, choices));
+  return layerGroupQueries(
+    key,
+    () => (engine, state) => engine.chosenLayerGroups(state, op, choices)
+  );
 }

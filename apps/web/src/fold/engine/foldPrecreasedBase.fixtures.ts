@@ -14,7 +14,14 @@ export const PRECREASED_BASE_STEPS: ReadonlyArray<{ op: FoldEngineOp; choices: F
   {
     op: {
       kind: 'precrease',
-      line: { via: 'axiom', axiom: 1, inputs: [{ kind: 'point', at: [0, 0] }, { kind: 'point', at: [1, 1] }] },
+      line: {
+        via: 'axiom',
+        axiom: 1,
+        inputs: [
+          { kind: 'point', at: [0, 0] },
+          { kind: 'point', at: [1, 1] },
+        ],
+      },
       direction: 'valley',
       moving: [1 / 3, 2 / 3],
       seed: { scope: 'all' },
@@ -24,7 +31,14 @@ export const PRECREASED_BASE_STEPS: ReadonlyArray<{ op: FoldEngineOp; choices: F
   {
     op: {
       kind: 'precrease',
-      line: { via: 'axiom', axiom: 1, inputs: [{ kind: 'point', at: [0, 1] }, { kind: 'point', at: [1, 0] }] },
+      line: {
+        via: 'axiom',
+        axiom: 1,
+        inputs: [
+          { kind: 'point', at: [0, 1] },
+          { kind: 'point', at: [1, 0] },
+        ],
+      },
       direction: 'valley',
       moving: [1 / 6, 0.5],
       seed: { scope: 'all' },
@@ -34,7 +48,14 @@ export const PRECREASED_BASE_STEPS: ReadonlyArray<{ op: FoldEngineOp; choices: F
   {
     op: {
       kind: 'mountain',
-      line: { via: 'axiom', axiom: 1, inputs: [{ kind: 'point', at: [0, 0.5] }, { kind: 'point', at: [1, 0.5] }] },
+      line: {
+        via: 'axiom',
+        axiom: 1,
+        inputs: [
+          { kind: 'point', at: [0, 0.5] },
+          { kind: 'point', at: [1, 0.5] },
+        ],
+      },
       moving: [0.5, 5 / 6],
       seed: { scope: 'all' },
     },
@@ -43,7 +64,14 @@ export const PRECREASED_BASE_STEPS: ReadonlyArray<{ op: FoldEngineOp; choices: F
   {
     op: {
       kind: 'inside-reverse',
-      line: { via: 'axiom', axiom: 1, inputs: [{ kind: 'point', at: [0.5, 0.5] }, { kind: 'point', at: [1, 0] }] },
+      line: {
+        via: 'axiom',
+        axiom: 1,
+        inputs: [
+          { kind: 'point', at: [0.5, 0.5] },
+          { kind: 'point', at: [1, 0] },
+        ],
+      },
       moving: [5 / 6, 1 / 3],
       seed: { scope: 'all' },
     },
@@ -52,7 +80,14 @@ export const PRECREASED_BASE_STEPS: ReadonlyArray<{ op: FoldEngineOp; choices: F
   {
     op: {
       kind: 'inside-reverse',
-      line: { via: 'axiom', axiom: 1, inputs: [{ kind: 'point', at: [0.5, 0.5] }, { kind: 'point', at: [0, 0] }] },
+      line: {
+        via: 'axiom',
+        axiom: 1,
+        inputs: [
+          { kind: 'point', at: [0.5, 0.5] },
+          { kind: 'point', at: [0, 0] },
+        ],
+      },
       moving: [1 / 6, 1 / 3],
       seed: { scope: 'all' },
     },
@@ -61,7 +96,14 @@ export const PRECREASED_BASE_STEPS: ReadonlyArray<{ op: FoldEngineOp; choices: F
   {
     op: {
       kind: 'precrease',
-      line: { via: 'axiom', axiom: 2, inputs: [{ kind: 'point', at: [0.5, 0.5] }, { kind: 'point', at: [0.5, 0] }] },
+      line: {
+        via: 'axiom',
+        axiom: 2,
+        inputs: [
+          { kind: 'point', at: [0.5, 0.5] },
+          { kind: 'point', at: [0.5, 0] },
+        ],
+      },
       direction: 'valley',
       seed: { scope: 'all' },
     },
@@ -76,7 +118,8 @@ export function precreasedBaseStates(calls: FoldEngineCalls): number[] {
   const states = [sheet.state];
   for (const { op, choices } of PRECREASED_BASE_STEPS) {
     const landed = calls.step(states[states.length - 1]!, op, choices);
-    if (landed.status !== 'ok') throw new Error(`step ${states.length} refused: ${JSON.stringify(landed.refusal)}`);
+    if (landed.status !== 'ok')
+      throw new Error(`step ${states.length} refused: ${JSON.stringify(landed.refusal)}`);
     states.push(landed.state);
   }
   return states;

@@ -2,7 +2,12 @@ import type { TFunction } from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
 import { runFoldCanvasShortcut } from '../useFoldCanvasShortcuts';
 import { registerFoldCanvasVerbs } from '../foldCanvasCommands';
-import { foldViewActions, foldViewVerbs, registerFoldViewVerbs, type FoldViewVerbs } from './foldViewVerbs';
+import {
+  foldViewActions,
+  foldViewVerbs,
+  registerFoldViewVerbs,
+  type FoldViewVerbs,
+} from './foldViewVerbs';
 
 const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction;
 

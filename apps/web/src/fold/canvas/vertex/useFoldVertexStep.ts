@@ -136,14 +136,31 @@ export function useFoldVertexStep(
 ): FoldVertexStepAnswer {
   const state = session.cursor.state;
   const stateKey = state ? `${state.generation}:${state.id}` : null;
-  const { tool, petalHinge, swivelTarget, swivelInput, squashHinge, takenLine, otherEnd, picks, vertexDirection, compound } = tools;
+  const {
+    tool,
+    petalHinge,
+    swivelTarget,
+    swivelInput,
+    squashHinge,
+    takenLine,
+    otherEnd,
+    picks,
+    vertexDirection,
+    compound,
+  } = tools;
   const { squashTarget, fanLayers, emergent: chosenEmergent, order: chosenOrder } = compound;
   const squashOpening = compound.squashOpening ?? null;
 
   // --- A swivel by its edge's reach from where its creases meet: what its
   // next clicks are offered, and which ways and kinds its edge and line land.
   // It folds the folder's way and kind whatever the reach says.
-  const reach = useFoldSwivelReach(session, stateKey, index, tools, enabled && tool === 'swivel' && swivelInput !== 'valley-mountain');
+  const reach = useFoldSwivelReach(
+    session,
+    stateKey,
+    index,
+    tools,
+    enabled && tool === 'swivel' && swivelInput !== 'valley-mountain'
+  );
   const landing = swivelPickedLanding(reach, picks);
   const direction = vertexDirection;
   const swivelKind = compound.swivelKind ?? 'open';
@@ -152,7 +169,10 @@ export function useFoldVertexStep(
   // A swivel by its valley and mountain's lines: its valley and the mountain
   // located once the valley is taken; at its other end, the first swivel's,
   // and the second's as they come in.
-  const swivelLines = useMemo(() => swivelLinesOf(otherEnd, line, swivelLocated), [otherEnd, line, swivelLocated]);
+  const swivelLines = useMemo(
+    () => swivelLinesOf(otherEnd, line, swivelLocated),
+    [otherEnd, line, swivelLocated]
+  );
 
   const intent = useMemo<FoldVertexIntent | null>(
     () =>
@@ -163,14 +183,32 @@ export function useFoldVertexStep(
             swivelTarget,
             swivelInput,
             ...(tool === 'swivel' ? swivelLines : {}),
-            ...(tool === 'squash' ? { squashHinge: squashHinge ?? 'folded', hinge: squashHinge === 'line' ? line : undefined } : {}),
+            ...(tool === 'squash'
+              ? {
+                  squashHinge: squashHinge ?? 'folded',
+                  hinge: squashHinge === 'line' ? line : undefined,
+                }
+              : {}),
             picks,
             direction,
             fanLayers,
             swivelKind,
           }
         : null,
-    [enabled, tool, petalHinge, swivelTarget, swivelInput, squashHinge, line, swivelLines, picks, direction, fanLayers, swivelKind]
+    [
+      enabled,
+      tool,
+      petalHinge,
+      swivelTarget,
+      swivelInput,
+      squashHinge,
+      line,
+      swivelLines,
+      picks,
+      direction,
+      fanLayers,
+      swivelKind,
+    ]
   );
   const taken = useMemo<FoldVertexTaken>(
     () => ({ squashTarget, squashOpening, emergent: chosenEmergent, order: chosenOrder }),
@@ -178,21 +216,42 @@ export function useFoldVertexStep(
   );
 
   // --- The geometry, asked once per base op on a state.
-  const asked = useMemo(() => (intent && index ? vertexAskedOp(intent, index) : null), [intent, index]);
+  const asked = useMemo(
+    () => (intent && index ? vertexAskedOp(intent, index) : null),
+    [intent, index]
+  );
   const initial = asked && 'kind' in asked ? asked : null;
   const told = asked && 'status' in asked ? asked : null;
-  const first = useFoldCompoundAsk(session, stateKey, initial ? { op: initial } : null, 'vertex', 'fold:vertex');
-  const needsAnchor = initial?.kind === 'rabbit-ear' && (first?.refused != null || tryOtherFanAnchor(first?.asked ?? null));
+  const first = useFoldCompoundAsk(
+    session,
+    stateKey,
+    initial ? { op: initial } : null,
+    'vertex',
+    'fold:vertex'
+  );
+  const needsAnchor =
+    initial?.kind === 'rabbit-ear' &&
+    (first?.refused != null || tryOtherFanAnchor(first?.asked ?? null));
   const alternative = useMemo(
-    () => (needsAnchor && intent && index && initial ? fanAnchorAlternative(intent, index, initial) : null),
+    () =>
+      needsAnchor && intent && index && initial
+        ? fanAnchorAlternative(intent, index, initial)
+        : null,
     [needsAnchor, intent, index, initial]
   );
-  const alternate = useFoldCompoundAsk(session, stateKey, alternative ? { op: alternative } : null, 'vertex', 'fold:vertex');
-  const useAlternate = alternative !== null && alternate?.asked != null && !fanHasNoFourth(alternate.asked);
+  const alternate = useFoldCompoundAsk(
+    session,
+    stateKey,
+    alternative ? { op: alternative } : null,
+    'vertex',
+    'fold:vertex'
+  );
+  const useAlternate =
+    alternative !== null && alternate?.asked != null && !fanHasNoFourth(alternate.asked);
   const resolvingAnchor = alternative !== null && alternate === null;
   const base = useAlternate ? alternative : initial;
   const resolved = useAlternate ? alternate : first;
-  const firstAnswer = resolvingAnchor ? null : resolved?.asked ?? null;
+  const firstAnswer = resolvingAnchor ? null : (resolved?.asked ?? null);
 
   // --- The op as it will be folded, asked again when a choice makes it another fold.
   const chosen = useMemo(
@@ -223,11 +282,13 @@ export function useFoldVertexStep(
   // Each choice offered is counted once, by what it was offered for: a fan's
   // fourth creases by the ones that land, the only ones offered — a swivel's
   // ridges likewise.
-  const offered = useRef<{ emergent: string | null; opening: string | null; order: string | null }>({
-    emergent: null,
-    opening: null,
-    order: null,
-  });
+  const offered = useRef<{ emergent: string | null; opening: string | null; order: string | null }>(
+    {
+      emergent: null,
+      opening: null,
+      order: null,
+    }
+  );
   const fourths = useMemo(() => landingFourths(firstAnswer), [firstAnswer]);
   const openings = useMemo(() => squashOpenings(firstAnswer), [firstAnswer]);
   const candidates = fourths.length;

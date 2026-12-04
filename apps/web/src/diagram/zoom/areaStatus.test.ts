@@ -19,7 +19,14 @@ import { craneStep, imprintCase, turnedCapture } from './zoom.fixtures';
 import { zoomAreas } from './zoomCapture';
 import { enlargeStep, setFrameEdge, setFrameScale, updateEnlargedSteps } from './zoomFrames';
 import { paperFacesOf, toPicture } from './zoomImprint';
-import { withZoomAnchor, withZoomEdge, withZoomOutline, withZoomScale, withZoomShape, zoomOutlineOf } from './zoomModel';
+import {
+  withZoomAnchor,
+  withZoomEdge,
+  withZoomOutline,
+  withZoomScale,
+  withZoomShape,
+  zoomOutlineOf,
+} from './zoomModel';
 
 /**
  * An enlarged step against the area it was captured from (review fix 4): the
@@ -34,7 +41,8 @@ function headArea(step: DiagramStep, id = 'area-head'): KnownDiagramAnnotation {
   return { id, kind: 'zoom', from: centre, to: centre, radius };
 }
 const named = (step: DiagramStep, id: string): DiagramStep => ({ ...step, id });
-const diagramOf = (...entries: DiagramEntry[]): DiagramDocument => insertSteps(createDiagram({ title: 'Crane' }), entries, 0);
+const diagramOf = (...entries: DiagramEntry[]): DiagramDocument =>
+  insertSteps(createDiagram({ title: 'Crane' }), entries, 0);
 
 const AREA_STEP = 'step-S.none';
 
@@ -54,13 +62,21 @@ const step = (document: DiagramDocument, id: string) => stepById(document, id)!;
 const theArea = (document: DiagramDocument) => zoomAreas(step(document, AREA_STEP))[0]!;
 
 /** The area edited by hand, as Annotate's drags and the Layers controls edit it: through its step's marks. */
-function editArea(document: DiagramDocument, edit: (area: KnownDiagramAnnotation) => KnownDiagramAnnotation): DiagramDocument {
-  return editStepAnnotations(document, AREA_STEP, (marks) => marks.map((mark) => (mark.kind === 'zoom' ? edit(mark) : mark)));
+function editArea(
+  document: DiagramDocument,
+  edit: (area: KnownDiagramAnnotation) => KnownDiagramAnnotation
+): DiagramDocument {
+  return editStepAnnotations(document, AREA_STEP, (marks) =>
+    marks.map((mark) => (mark.kind === 'zoom' ? edit(mark) : mark))
+  );
 }
 
 const nudged = (area: KnownDiagramAnnotation) => {
   const outline = zoomOutlineOf(area);
-  return withZoomOutline(area, { ...outline, centre: [outline.centre[0] + 0.03, outline.centre[1]] });
+  return withZoomOutline(area, {
+    ...outline,
+    centre: [outline.centre[0] + 0.03, outline.centre[1]],
+  });
 };
 
 const kind = (document: DiagramDocument, id = 'step-2') => areaStatus(document, id)?.kind;
@@ -69,7 +85,10 @@ describe('a capture records its area (review fix 4)', () => {
   it('records the area’s step, its outline there and a picked anchor; a step enlarged after it, the same record', () => {
     const document = enlarged();
     const area = theArea(document);
-    expect(step(document, 'step-2').zoom!.areaWas).toEqual({ stepId: AREA_STEP, outline: zoomOutlineOf(area) });
+    expect(step(document, 'step-2').zoom!.areaWas).toEqual({
+      stepId: AREA_STEP,
+      outline: zoomOutlineOf(area),
+    });
     // Step 3 took its frame from step 2's: as out of date as step 2 is, whatever happens to the area.
     expect(step(document, 'step-3').zoom!.areaWas).toEqual(step(document, 'step-2').zoom!.areaWas);
     const anchored = editArea(document, (each) => withZoomAnchor(each, [12, 34]));
@@ -80,16 +99,25 @@ describe('a capture records its area (review fix 4)', () => {
   it('records the area’s Size and Edge, which the capture copied (review of review fix 4)', () => {
     const printed = editArea(enlarged(), (each) => withZoomEdge(withZoomScale(each, 2), 'whole'));
     const again = updateEnlargedSteps(printed, 'area-head', NO_ASSETS).document;
-    expect(step(again, 'step-2').zoom).toMatchObject({ scale: 2, edge: 'whole', areaWas: { scale: 2, edge: 'whole' } });
+    expect(step(again, 'step-2').zoom).toMatchObject({
+      scale: 2,
+      edge: 'whole',
+      areaWas: { scale: 2, edge: 'whole' },
+    });
   });
 });
 
 describe('an enlarged step against its area', () => {
   it('is current as captured, and changed once the area is moved, resized, reshaped or re-anchored by hand', () => {
     const document = enlarged();
-    expect(areaStatus(document, 'step-2')).toEqual({ kind: 'current', areaStep: { id: AREA_STEP, number: 1 } });
+    expect(areaStatus(document, 'step-2')).toEqual({
+      kind: 'current',
+      areaStep: { id: AREA_STEP, number: 1 },
+    });
     expect(kind(editArea(document, nudged))).toBe('changed');
-    expect(kind(editArea(document, (area) => ({ ...area, radius: area.radius! * 1.2 })))).toBe('changed');
+    expect(kind(editArea(document, (area) => ({ ...area, radius: area.radius! * 1.2 })))).toBe(
+      'changed'
+    );
     expect(kind(editArea(document, (area) => withZoomShape(area, 'rounded')))).toBe('changed');
     expect(kind(editArea(document, (area) => withZoomAnchor(area, [1, 2])))).toBe('changed');
     // Its Size and Edge, which the capture copied: Update would print the step otherwise (review of review fix 4).
@@ -106,11 +134,19 @@ describe('an enlarged step against its area', () => {
 
   it('says the area was deleted, naming its step while that is there, and none once it is gone too', () => {
     const document = enlarged();
-    const deleted = editStepAnnotations(document, AREA_STEP, (marks) => marks.filter((mark) => mark.kind !== 'zoom'));
-    expect(areaStatus(deleted, 'step-2')).toEqual({ kind: 'deleted', areaStep: { id: AREA_STEP, number: 1 } });
+    const deleted = editStepAnnotations(document, AREA_STEP, (marks) =>
+      marks.filter((mark) => mark.kind !== 'zoom')
+    );
+    expect(areaStatus(deleted, 'step-2')).toEqual({
+      kind: 'deleted',
+      areaStep: { id: AREA_STEP, number: 1 },
+    });
     // Its frame is kept: deleting the area changes no step.
     expect(step(deleted, 'step-2').zoom).toBe(step(document, 'step-2').zoom);
-    expect(areaStatus(removeSteps(document, [AREA_STEP]), 'step-2')).toEqual({ kind: 'deleted', areaStep: null });
+    expect(areaStatus(removeSteps(document, [AREA_STEP]), 'step-2')).toEqual({
+      kind: 'deleted',
+      areaStep: null,
+    });
     expect(outOfDate(deleted, 'step-2')).toBe(false);
   });
 });
@@ -132,7 +168,9 @@ describe('a Size or Edge set on the step (review of review fix 4)', () => {
     const said = setFrameEdge(enlarged(), 'step-2', 'cut');
     const whole = editArea(said, (area) => withZoomEdge(area, 'whole'));
     expect(kind(whole)).toBe('changed');
-    expect(step(updateEnlargedSteps(whole, 'area-head', NO_ASSETS).document, 'step-2').zoom!.edge).toBe('whole');
+    expect(
+      step(updateEnlargedSteps(whole, 'area-head', NO_ASSETS).document, 'step-2').zoom!.edge
+    ).toBe('whole');
     // Said Cut on the area too, nothing changed in how it draws.
     expect(kind(editArea(said, (area) => withZoomEdge(area, 'cut')))).toBe('current');
   });
@@ -166,10 +204,16 @@ describe('a step with no record: a file’s from before records', () => {
 
   it('is not said to be out of date, nor placed by Update All, until its area is edited by hand', () => {
     const document = old();
-    expect(areaStatus(document, 'step-2')).toEqual({ kind: 'unknown', areaStep: { id: AREA_STEP, number: 1 } });
+    expect(areaStatus(document, 'step-2')).toEqual({
+      kind: 'unknown',
+      areaStep: { id: AREA_STEP, number: 1 },
+    });
     expect(outOfDate(document, 'step-2')).toBe(false);
     expect(stepsToUpdate(document, ['area-head'])).toEqual([]);
-    expect(areaStatus(removeSteps(document, [AREA_STEP]), 'step-2')).toEqual({ kind: 'unknown', areaStep: null });
+    expect(areaStatus(removeSteps(document, [AREA_STEP]), 'step-2')).toEqual({
+      kind: 'unknown',
+      areaStep: null,
+    });
     expect(areaStatus(document, AREA_STEP)).toBeNull();
     // A carry by the area's own picture records nothing: no hand edit.
     const turned = setLinkedPicture(document, AREA_STEP, {
@@ -184,12 +228,20 @@ describe('a step with no record: a file’s from before records', () => {
     const area = theArea(document);
     const moved = editArea(document, nudged);
     expect([kind(moved), kind(moved, 'step-3')]).toEqual(['changed', 'changed']);
-    expect(step(moved, 'step-2').zoom!.areaWas).toEqual({ stepId: AREA_STEP, outline: zoomOutlineOf(area) });
+    expect(step(moved, 'step-2').zoom!.areaWas).toEqual({
+      stepId: AREA_STEP,
+      outline: zoomOutlineOf(area),
+    });
     expect(stepsToUpdate(moved, ['area-head'])).toEqual(['step-2', 'step-3']);
     // Its Size, or the area deleted, too.
     expect(kind(editArea(document, (each) => withZoomScale(each, 2)))).toBe('changed');
-    const deleted = editStepAnnotations(document, AREA_STEP, (marks) => marks.filter((mark) => mark.kind !== 'zoom'));
-    expect(areaStatus(deleted, 'step-2')).toEqual({ kind: 'deleted', areaStep: { id: AREA_STEP, number: 1 } });
+    const deleted = editStepAnnotations(document, AREA_STEP, (marks) =>
+      marks.filter((mark) => mark.kind !== 'zoom')
+    );
+    expect(areaStatus(deleted, 'step-2')).toEqual({
+      kind: 'deleted',
+      areaStep: { id: AREA_STEP, number: 1 },
+    });
     // A mark other than the area edited records nothing.
     const marked = editStepAnnotations(document, AREA_STEP, (marks) => [
       ...marks,
@@ -197,7 +249,15 @@ describe('a step with no record: a file’s from before records', () => {
     ]);
     expect(step(marked, 'step-2').zoom!.areaWas).toBeUndefined();
     // A step that recorded its area keeps its record.
-    const mixed = editArea({ ...document, steps: document.steps.map((entry) => (entry.id === 'step-3' ? step(enlarged(), 'step-3') : entry)) }, nudged);
+    const mixed = editArea(
+      {
+        ...document,
+        steps: document.steps.map((entry) =>
+          entry.id === 'step-3' ? step(enlarged(), 'step-3') : entry
+        ),
+      },
+      nudged
+    );
     expect(step(mixed, 'step-3').zoom!.areaWas).toEqual(step(enlarged(), 'step-3').zoom!.areaWas);
     // Undone — the diagram before the edit — it is not known again.
     expect(kind(document)).toBe('unknown');
@@ -207,14 +267,31 @@ describe('a step with no record: a file’s from before records', () => {
 describe('one predicate for out of date (review of review fix 4)', () => {
   it('leaves out a frame that needs a Refresh first: neither the pane nor Update All offers Update for it', () => {
     const s = craneStep('S.none', { faces: false });
-    const area: KnownDiagramAnnotation = { id: 'area', kind: 'zoom', from: [0.5, 0.5], to: [0.5, 0.5], radius: 0.1 };
-    const base = diagramOf({ ...s, annotations: [area], annotatedPictureKey: s.picture!.key }, named(craneStep('C.none'), 'step-2'));
+    const area: KnownDiagramAnnotation = {
+      id: 'area',
+      kind: 'zoom',
+      from: [0.5, 0.5],
+      to: [0.5, 0.5],
+      radius: 0.1,
+    };
+    const base = diagramOf(
+      { ...s, annotations: [area], annotatedPictureKey: s.picture!.key },
+      named(craneStep('C.none'), 'step-2')
+    );
     const document = enlargeStep(base, 'step-2', NO_ASSETS).document;
     expect(outOfDate(document, 'step-2')).toBe(false);
     expect(stepsToUpdate(document, ['area'])).toEqual([]);
     // Its area's step refreshed: Update now anchors the frame, and both offer it.
-    const faced = { ...craneStep('S.none'), id: s.id, annotations: [area], annotatedPictureKey: s.picture!.key };
-    const refreshed = { ...document, steps: document.steps.map((entry) => (entry.id === s.id ? faced : entry)) };
+    const faced = {
+      ...craneStep('S.none'),
+      id: s.id,
+      annotations: [area],
+      annotatedPictureKey: s.picture!.key,
+    };
+    const refreshed = {
+      ...document,
+      steps: document.steps.map((entry) => (entry.id === s.id ? faced : entry)),
+    };
     expect(outOfDate(refreshed, 'step-2')).toBe(true);
     expect(stepsToUpdate(refreshed, ['area'])).toEqual(['step-2']);
   });
@@ -223,13 +300,18 @@ describe('one predicate for out of date (review of review fix 4)', () => {
 describe('a carry by the area’s own picture says nothing (review fix 4)', () => {
   /** The area's step's picture as a capture gives it: re-posed, or refreshed. */
   const capture = (document: DiagramDocument, next: DiagramStep) =>
-    setLinkedPicture(document, AREA_STEP, { source: next.source as DiagramCpSource, picture: next.picture });
+    setLinkedPicture(document, AREA_STEP, {
+      source: next.source as DiagramCpSource,
+      picture: next.picture,
+    });
 
   it('re-posed, the area turns with its picture, and every record that matched goes with it in the same edit', () => {
     const document = enlarged();
     const turned = capture(document, turnedCapture(step(document, AREA_STEP), 90));
     // The area went with its picture: a carry, not a hand edit.
-    expect(zoomOutlineOf(theArea(turned)).centre).not.toEqual(zoomOutlineOf(theArea(document)).centre);
+    expect(zoomOutlineOf(theArea(turned)).centre).not.toEqual(
+      zoomOutlineOf(theArea(document)).centre
+    );
     for (const id of ['step-2', 'step-3']) {
       expect(kind(turned, id)).toBe('current');
       expect(step(turned, id).zoom!.areaWas!.outline).toEqual(zoomOutlineOf(theArea(turned)));
@@ -266,9 +348,23 @@ describe('a carry by the area’s own picture says nothing (review fix 4)', () =
   });
 
   it('an upload holding the area, turned in Pose, carries it and its records', () => {
-    const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
-    const asset: KnownDiagramAsset = { id: 'asset-1', kind: 'svg', svg: SVG, widthPx: 400, heightPx: 300, bytes: SVG.length };
-    const area: KnownDiagramAnnotation = { id: 'area-up', kind: 'zoom', from: [0.3, 0.4], to: [0.3, 0.4], radius: 0.1 };
+    const SVG =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
+    const asset: KnownDiagramAsset = {
+      id: 'asset-1',
+      kind: 'svg',
+      svg: SVG,
+      widthPx: 400,
+      heightPx: 300,
+      bytes: SVG.length,
+    };
+    const area: KnownDiagramAnnotation = {
+      id: 'area-up',
+      kind: 'zoom',
+      from: [0.3, 0.4],
+      to: [0.3, 0.4],
+      radius: 0.1,
+    };
     const upload: DiagramStep = {
       ...craneStep('C.none'),
       id: 'step-u',
@@ -277,14 +373,19 @@ describe('a carry by the area’s own picture says nothing (review fix 4)', () =
       annotations: [area],
       annotatedPictureKey: 'asset:asset-1',
     };
-    const base = { ...diagramOf(upload, named(craneStep('C.none'), 'step-2')), assets: { 'asset-1': asset } };
+    const base = {
+      ...diagramOf(upload, named(craneStep('C.none'), 'step-2')),
+      assets: { 'asset-1': asset },
+    };
     const document = enlargeStep(base, 'step-2', base.assets).document;
     expect(kind(document)).toBe('current');
     const posed = setUploadPose(document, 'step-u', { rotationQuarterTurns: 1, mirrored: false });
     expect(zoomAreas(step(posed, 'step-u'))[0]!.from).not.toEqual(area.from);
     expect(kind(posed)).toBe('current');
     // Moved by hand, it is out of date.
-    const moved = editStepAnnotations(posed, 'step-u', (marks) => marks.map((mark) => (mark.kind === 'zoom' ? nudged(mark) : mark)));
+    const moved = editStepAnnotations(posed, 'step-u', (marks) =>
+      marks.map((mark) => (mark.kind === 'zoom' ? nudged(mark) : mark))
+    );
     expect(kind(moved)).toBe('changed');
   });
 });
@@ -296,10 +397,17 @@ describe('Update and Update All bring steps up to date (review fix 4)', () => {
     const one = updateEnlargedSteps(moved, 'area-head', NO_ASSETS, ['step-2']);
     expect(one.stepIds).toEqual(['step-2']);
     expect(kind(one.document)).toBe('current');
-    expect(step(one.document, 'step-2').zoom!.areaWas!.outline).toEqual(zoomOutlineOf(theArea(moved)));
+    expect(step(one.document, 'step-2').zoom!.areaWas!.outline).toEqual(
+      zoomOutlineOf(theArea(moved))
+    );
     expect(kind(one.document, 'step-3')).toBe('changed');
     expect(stepsToUpdate(one.document, ['area-head'])).toEqual(['step-3']);
-    const all = updateEnlargedSteps(one.document, 'area-head', NO_ASSETS, stepsToUpdate(one.document, ['area-head']));
+    const all = updateEnlargedSteps(
+      one.document,
+      'area-head',
+      NO_ASSETS,
+      stepsToUpdate(one.document, ['area-head'])
+    );
     expect(stepsToUpdate(all.document, ['area-head'])).toEqual([]);
     expect(kind(all.document, 'step-3')).toBe('current');
   });

@@ -32,7 +32,10 @@ describe('foldAngleCssInks', () => {
   it('spends alpha in `opacity`, exactly as Edit’s canvas does, and keeps the colour', () => {
     const inkFor = foldAngleCssInks({ display: 'opacity', anchor: FOLD_ANGLE_ANCHOR_FALLBACK });
     for (const angle of [0, 20, 90, 179]) {
-      const canvas = foldAngleInk(MOUNTAIN_RGBA, deg(angle), { display: 'opacity', anchor: FOLD_ANGLE_ANCHOR_FALLBACK });
+      const canvas = foldAngleInk(MOUNTAIN_RGBA, deg(angle), {
+        display: 'opacity',
+        anchor: FOLD_ANGLE_ANCHOR_FALLBACK,
+      });
       const css = inkFor(MOUNTAIN, deg(angle));
       expect(css.stroke).toBe(MOUNTAIN);
       expect(css.opacity).toBeCloseTo(canvas[3], 10);
@@ -42,13 +45,18 @@ describe('foldAngleCssInks', () => {
 
   it('spends hue in `color`, exactly as Edit’s canvas does, at full opacity', () => {
     const inkFor = foldAngleCssInks({ display: 'color', anchor: FOLD_ANGLE_ANCHOR_FALLBACK });
-    const canvas = foldAngleInk(MOUNTAIN_RGBA, deg(45), { display: 'color', anchor: FOLD_ANGLE_ANCHOR_FALLBACK });
+    const canvas = foldAngleInk(MOUNTAIN_RGBA, deg(45), {
+      display: 'color',
+      anchor: FOLD_ANGLE_ANCHOR_FALLBACK,
+    });
     const css = inkFor(MOUNTAIN, deg(45));
     expect(css.opacity).toBe(1);
     expect(css.stroke).not.toBe(MOUNTAIN);
     rgbaOf(css.stroke)
       .slice(0, 3)
-      .forEach((channel, k) => expect(Math.abs(channel - canvas[k]!)).toBeLessThanOrEqual(0.5 / 255 + 1e-9));
+      .forEach((channel, k) =>
+        expect(Math.abs(channel - canvas[k]!)).toBeLessThanOrEqual(0.5 / 255 + 1e-9)
+      );
   });
 
   it('still fades an ink it cannot read, rather than draw the crease as a full fold', () => {
@@ -57,7 +65,10 @@ describe('foldAngleCssInks', () => {
       const css = inkFor('oklch(60% 0.2 20)', deg(90));
       expect(css.stroke).toBe('oklch(60% 0.2 20)');
       expect(css.opacity).toBeCloseTo(
-        foldAngleInk([0, 0, 0, 1], deg(90), { display: 'opacity', anchor: FOLD_ANGLE_ANCHOR_FALLBACK })[3],
+        foldAngleInk([0, 0, 0, 1], deg(90), {
+          display: 'opacity',
+          anchor: FOLD_ANGLE_ANCHOR_FALLBACK,
+        })[3],
         10
       );
     }

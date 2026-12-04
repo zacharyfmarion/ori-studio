@@ -46,12 +46,17 @@ export function isTagged(annotation: DiagramAnnotation): annotation is CardMark 
 }
 
 /** Whether `annotation` is a mark the step's card brought (17d): tagged, on a step that shows a card. */
-export function isCardMark(step: Pick<DiagramStep, 'source' | 'picture'>, annotation: DiagramAnnotation): annotation is CardMark {
+export function isCardMark(
+  step: Pick<DiagramStep, 'source' | 'picture'>,
+  annotation: DiagramAnnotation
+): annotation is CardMark {
   return isTagged(annotation) && showsCard(step);
 }
 
 /** The author's marks: every mark but those the step's card brought, one this build cannot read among them. */
-export function authorMarksOf(step: Pick<DiagramStep, 'source' | 'picture' | 'annotations'>): DiagramAnnotation[] {
+export function authorMarksOf(
+  step: Pick<DiagramStep, 'source' | 'picture' | 'annotations'>
+): DiagramAnnotation[] {
   return step.annotations.filter((annotation) => !isCardMark(step, annotation));
 }
 
@@ -66,7 +71,10 @@ export function authorMarksChanged(
   after: Pick<DiagramStep, 'source' | 'picture' | 'annotations'>
 ): boolean {
   const [was, now] = [authorMarksOf(before), authorMarksOf(after)];
-  return was.length !== now.length || was.some((mark, index) => mark !== now[index] && !sameAnnotation(mark, now[index]));
+  return (
+    was.length !== now.length ||
+    was.some((mark, index) => mark !== now[index] && !sameAnnotation(mark, now[index]))
+  );
 }
 
 /** A mark with no tag: the author's, as one pasted where its card is not becomes. */
@@ -86,7 +94,9 @@ export function releaseCardMarks(step: DiagramStep): DiagramStep {
   if (!step.annotations.some(isTagged)) return step;
   return {
     ...step,
-    annotations: step.annotations.map((annotation) => (isTagged(annotation) ? untagged(annotation) : annotation)),
+    annotations: step.annotations.map((annotation) =>
+      isTagged(annotation) ? untagged(annotation) : annotation
+    ),
   };
 }
 
@@ -103,11 +113,18 @@ export function withEditTags(
   after: readonly KnownDiagramAnnotation[],
   normal: (annotation: KnownDiagramAnnotation) => KnownDiagramAnnotation
 ): KnownDiagramAnnotation[] {
-  const untouched = new Map(before.filter((mark) => mark.imported === 'untouched').map((mark) => [mark.id, mark]));
+  const untouched = new Map(
+    before.filter((mark) => mark.imported === 'untouched').map((mark) => [mark.id, mark])
+  );
   if (untouched.size === 0) return [...after];
   return after.map((mark) => {
     const prior = untouched.get(mark.id);
-    if (!prior || mark.imported !== 'untouched' || sameAnnotation(untagged(normal(prior)), untagged(mark))) return mark;
+    if (
+      !prior ||
+      mark.imported !== 'untouched' ||
+      sameAnnotation(untagged(normal(prior)), untagged(mark))
+    )
+      return mark;
     return { ...mark, imported: 'edited' };
   });
 }
@@ -132,7 +149,11 @@ export function cardMarkEdits(before: DiagramStep, after: DiagramStep): CardMark
     if (!isCardMark(before, mark)) continue;
     const next = now.get(mark.id);
     if (!next) edits.push({ kind: mark.kind, annotation: mark, edit: 'deleted' });
-    else if (mark.imported === 'untouched' && next.unknown === undefined && next.imported === 'edited') {
+    else if (
+      mark.imported === 'untouched' &&
+      next.unknown === undefined &&
+      next.imported === 'edited'
+    ) {
       edits.push({ kind: mark.kind, annotation: mark, edit: 'changed' });
     }
   }
@@ -147,5 +168,7 @@ export function cardMarkEdits(before: DiagramStep, after: DiagramStep): CardMark
 export function editedCardMarksGone(before: DiagramStep, after: DiagramStep): number {
   if (!showsCard(before)) return 0;
   const kept = new Set(after.annotations.map((annotation) => annotation.id));
-  return before.annotations.filter((mark) => isCardMark(before, mark) && mark.imported === 'edited' && !kept.has(mark.id)).length;
+  return before.annotations.filter(
+    (mark) => isCardMark(before, mark) && mark.imported === 'edited' && !kept.has(mark.id)
+  ).length;
 }

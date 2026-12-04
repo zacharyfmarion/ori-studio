@@ -78,7 +78,9 @@ describe('useFoldPlacedToolDrop', () => {
     // Landed 3D: the squash goes down, Valley in hand, and a toast says why.
     act(() => session.setState(snapshot(landed(true), 'b')));
     expect(tools.store.getState().tool).toBe('valley');
-    expect(toasts.info).toHaveBeenCalledExactlyOnceWith('Squash fold needs flat paper, so it was put down.');
+    expect(toasts.info).toHaveBeenCalledExactlyOnceWith(
+      'Squash fold needs flat paper, so it was put down.'
+    );
     // Flat again: nothing more is put down or said, and the rail takes it back.
     act(() => session.setState(snapshot(landed(false))));
     tools.selectTool('squash');
@@ -94,7 +96,9 @@ describe('useFoldPlacedToolDrop', () => {
     expect(toasts.info).not.toHaveBeenCalled();
     act(() => tools.selectTool('adjust-order'));
     expect(tools.store.getState().tool).toBe('valley');
-    expect(toasts.info).toHaveBeenCalledExactlyOnceWith('Adjust order needs flat paper, so it was put down.');
+    expect(toasts.info).toHaveBeenCalledExactlyOnceWith(
+      'Adjust order needs flat paper, so it was put down.'
+    );
   });
 
   it('keeps a tool that works on a 3D state, and keeps every tool on flat paper and the sheet', () => {

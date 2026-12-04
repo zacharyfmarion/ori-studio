@@ -71,7 +71,12 @@ export function buildDiagramStepHeldFaceRow(
   const pick: DiagramStepHeldFaceAction = {
     id: 'pick-held-face',
     label: t('panels:diagram.pose.heldFacePick', 'Pick'),
-    hint: gate.hint ?? t('panels:diagram.pose.heldFacePickHint', 'Choose the face that stays put, in the Layer order dialog'),
+    hint:
+      gate.hint ??
+      t(
+        'panels:diagram.pose.heldFacePickHint',
+        'Choose the face that stays put, in the Layer order dialog'
+      ),
     disabled: gate.disabled,
     waiting: gate.waiting,
     run: () => {
@@ -85,7 +90,10 @@ export function buildDiagramStepHeldFaceRow(
     id: 'reset-held-face',
     label: t('panels:diagram.pose.heldFaceReset', 'Reset'),
     hint: state.readOnly
-      ? t('panels:diagram.actions.readOnlyHint', 'This diagram was made with a newer Ori Studio and opens read-only')
+      ? t(
+          'panels:diagram.actions.readOnlyHint',
+          'This diagram was made with a newer Ori Studio and opens read-only'
+        )
       : waiting
         ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured')
         : t('panels:diagram.pose.heldFaceResetHint', 'Hold the same face as Edit again'),

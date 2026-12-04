@@ -43,7 +43,10 @@ export function SiteSection({
   wide?: boolean;
 }) {
   return (
-    <section className={wide ? 'site-section site-section--wide' : 'site-section'} aria-labelledby={`${id}-title`}>
+    <section
+      className={wide ? 'site-section site-section--wide' : 'site-section'}
+      aria-labelledby={`${id}-title`}
+    >
       <h2 className="site-heading" id={`${id}-title`}>
         {title}
       </h2>

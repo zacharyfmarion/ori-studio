@@ -16,7 +16,8 @@ vi.mock('../../analytics', async (importOriginal) => ({
 }));
 
 vi.mock('../../fold/session/useFoldSession', () => ({
-  useFoldSessionState: (selector: (snapshot: unknown) => unknown) => selector({ readOnly: false, cursor: null }),
+  useFoldSessionState: (selector: (snapshot: unknown) => unknown) =>
+    selector({ readOnly: false, cursor: null }),
   useFoldCursor: () => ({ status: 'ready' }),
 }));
 
@@ -69,7 +70,9 @@ describe('FoldToolsTrigger', () => {
     expect(sheet?.getAttribute('aria-label')).toBe('Fold tools');
     expect(analytics.opened).toHaveBeenCalledTimes(1);
     // A pick from the sheet takes the tool in hand and closes it.
-    const row = sheet?.querySelector<HTMLButtonElement>('[data-fold-tool="mountain"] [data-tool-item]');
+    const row = sheet?.querySelector<HTMLButtonElement>(
+      '[data-fold-tool="mountain"] [data-tool-item]'
+    );
     act(() => row?.click());
     expect(foldTools().store.getState().tool).toBe('mountain');
     expect(queryByRole(document.body, 'dialog', 'Fold tools')).toBeNull();

@@ -40,8 +40,9 @@ vi.mock('../../layer-spread/prepareConnected', () => ({
 vi.mock('../../layer-spread/captureConnected', async () => {
   const { connectedPaperScene } = await import('../../layer-spread/connectedScene');
   return {
-    captureConnected: async (scene: import('../../layer-spread/connectedScene').ConnectedPaperScene) =>
-      connectedPaperScene(scene.connected, scene.sheet, true),
+    captureConnected: async (
+      scene: import('../../layer-spread/connectedScene').ConnectedPaperScene
+    ) => connectedPaperScene(scene.connected, scene.sheet, true),
   };
 });
 // The hosts' solution cursor, by hand: a step is recorded, never run.
@@ -145,12 +146,15 @@ describe('the share card’s folded figure style', () => {
   let host: HTMLElement;
   let root: Root;
 
-  const styleTrigger = () => document.querySelector<HTMLButtonElement>('button[aria-label="Style"]');
+  const styleTrigger = () =>
+    document.querySelector<HTMLButtonElement>('button[aria-label="Style"]');
   const colourField = (label: 'Front color' | 'Back color') =>
     document.querySelector<HTMLInputElement>(`input[type="color"][aria-label="${label}"]`);
   const preview = () =>
     decodeURIComponent(
-      document.querySelector('img[alt="Preview of the shared crease pattern"]')?.getAttribute('src') ?? ''
+      document
+        .querySelector('img[alt="Preview of the shared crease pattern"]')
+        ?.getAttribute('src') ?? ''
     );
   const button = (name: string) =>
     Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
@@ -182,9 +186,21 @@ describe('the share card’s folded figure style', () => {
 
   /** Opens the card the way the app does: mounted first, then handed a draft. */
   async function open() {
-    await act(async () => root.render(<TooltipProvider><ShareLinkModal /></TooltipProvider>));
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <ShareLinkModal />
+        </TooltipProvider>
+      )
+    );
     useWorkspaceStore.setState({ oristudioCpShareDraft: draftFor(square()) });
-    await act(async () => root.render(<TooltipProvider><ShareLinkModal /></TooltipProvider>));
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <ShareLinkModal />
+        </TooltipProvider>
+      )
+    );
   }
 
   async function showFolded() {
@@ -271,10 +287,22 @@ describe('the share card’s folded figure style', () => {
 
   it('reads the remembered style when it opens, not when it mounted', async () => {
     // The card stays mounted between shares: a style remembered since opens it.
-    await act(async () => root.render(<TooltipProvider><ShareLinkModal /></TooltipProvider>));
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <ShareLinkModal />
+        </TooltipProvider>
+      )
+    );
     useSettingsStore.setState({ creasePatternFoldedFigureStyle: 'builtin:diagram' });
     useWorkspaceStore.setState({ oristudioCpShareDraft: draftFor(square()) });
-    await act(async () => root.render(<TooltipProvider><ShareLinkModal /></TooltipProvider>));
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <ShareLinkModal />
+        </TooltipProvider>
+      )
+    );
     await showFolded();
 
     expect(styleTrigger()?.textContent).toBe('Diagram');
@@ -284,7 +312,9 @@ describe('the share card’s folded figure style', () => {
   it('leaves Escape to the open style picker, and keys aimed inside it to the card', async () => {
     await open();
     await showFolded();
-    expect(styleTrigger()!.closest('[role="dialog"]')?.hasAttribute('data-shortcut-barrier')).toBe(true);
+    expect(styleTrigger()!.closest('[role="dialog"]')?.hasAttribute('data-shortcut-barrier')).toBe(
+      true
+    );
     await act(async () => {
       styleTrigger()?.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
@@ -292,7 +322,9 @@ describe('the share card’s folded figure style', () => {
     });
     const option = document.querySelector<HTMLElement>('[role="option"]')!;
     await act(async () => {
-      option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      option.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      );
     });
 
     expect(document.querySelector('[role="option"]')).toBeNull();
@@ -305,7 +337,10 @@ describe('the share card’s folded figure style', () => {
     await createLink();
 
     expect(publish).toHaveBeenCalledTimes(1);
-    expect(publish.mock.calls[0]?.[0]).toMatchObject({ foldedFigureStyle: null, foldedFigureLayerOrder: 'default' });
+    expect(publish.mock.calls[0]?.[0]).toMatchObject({
+      foldedFigureStyle: null,
+      foldedFigureLayerOrder: 'default',
+    });
   });
 });
 
@@ -317,22 +352,38 @@ describe('the share card’s layer order', () => {
   let orderHost: CreaseExportLayerOrderHost;
 
   /** The kernel's own order: its one face front up. */
-  const plain = (): CreaseExportFoldResult => ({ ...foldResult(), source, currentCase: 1, hasNext: false, ordered: true });
+  const plain = (): CreaseExportFoldResult => ({
+    ...foldResult(),
+    source,
+    currentCase: 1,
+    hasNext: false,
+    ordered: true,
+  });
   /** The order chosen for these creases: the same face turned over, so the card paints its back. */
   const ordered = (): CreaseExportFoldResult => {
     const result = foldResult();
     const face = { ...result.scene!.faces[0]!, front_up: false };
-    return { ...result, scene: { ...result.scene!, faces: [face] }, source, ordered: true, chosenOrder: true };
+    return {
+      ...result,
+      scene: { ...result.scene!, faces: [face] },
+      source,
+      ordered: true,
+      chosenOrder: true,
+    };
   };
   const preview = () =>
     decodeURIComponent(
-      document.querySelector('img[alt="Preview of the shared crease pattern"]')?.getAttribute('src') ?? ''
+      document
+        .querySelector('img[alt="Preview of the shared crease pattern"]')
+        ?.getAttribute('src') ?? ''
     );
   /** The Layer order row, by its label. */
   const layerOrderRow = () =>
-    Array.from(document.querySelectorAll('span')).find((element) => element.textContent === 'Layer order')
-      ?.parentElement ?? null;
-  const nextButton = () => document.querySelector<HTMLButtonElement>('button[aria-label="Next Layer Order"]');
+    Array.from(document.querySelectorAll('span')).find(
+      (element) => element.textContent === 'Layer order'
+    )?.parentElement ?? null;
+  const nextButton = () =>
+    document.querySelector<HTMLButtonElement>('button[aria-label="Next Layer Order"]');
 
   beforeEach(() => {
     publish.mockClear();
@@ -360,7 +411,14 @@ describe('the share card’s layer order', () => {
       exportLayerOrderAfter(null, {
         kind: 'applied',
         applied: {
-          record: { faces: [{ at: [0.5, 0.2], area: 0.5 }, { at: [0.2, 0.5], area: 0.5 }], constraints: [[0, 1, 1]], order: [] },
+          record: {
+            faces: [
+              { at: [0.5, 0.2], area: 0.5 },
+              { at: [0.2, 0.5], area: 0.5 },
+            ],
+            constraints: [[0, 1, 1]],
+            order: [],
+          },
           relations: new Uint32Array([0, 1]),
           source,
         },
@@ -381,9 +439,21 @@ describe('the share card’s layer order', () => {
   });
 
   async function openWithFigure(url: string | null = null) {
-    await act(async () => root.render(<TooltipProvider><ShareLinkModal /></TooltipProvider>));
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <ShareLinkModal />
+        </TooltipProvider>
+      )
+    );
     useWorkspaceStore.setState({ oristudioCpShareDraft: { ...draftFor(square()), url } });
-    await act(async () => root.render(<TooltipProvider><ShareLinkModal /></TooltipProvider>));
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <ShareLinkModal />
+        </TooltipProvider>
+      )
+    );
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[aria-label="Show folded figure"]')?.click();
     });
@@ -416,7 +486,9 @@ describe('the share card’s layer order', () => {
 
     const edit = document.querySelector('button[aria-label="Edit Layer Order…"]');
     expect(edit?.getAttribute('aria-disabled')).toBe('true');
-    expect(layerOrderRow()?.textContent).toContain('The link’s card is made. Create another link to change it.');
+    expect(layerOrderRow()?.textContent).toContain(
+      'The link’s card is made. Create another link to change it.'
+    );
 
     // › steps nothing: not through the chosen order's solutions, so the order kept for these creases stays.
     expect(nextButton()?.getAttribute('aria-disabled')).toBe('true');
@@ -450,12 +522,18 @@ describe('the share card’s layer spread', () => {
       (element) => element.textContent?.trim() === 'Create link'
     );
   const footer = () => createButton()?.closest('footer')?.textContent ?? '';
-  const spreadSwitch = () => document.querySelector<HTMLButtonElement>('[aria-label="Spread layers"]');
+  const spreadSwitch = () =>
+    document.querySelector<HTMLButtonElement>('[aria-label="Spread layers"]');
 
   /** A solve by hand for the card's one face: flat, as one layer is. */
   function solved(scene: NonNullable<CreaseExportFoldResult['scene']>): PreparedConnectedSpread {
     const source = connectedSpreadSource(scene);
-    const reference = { plane: [0, 0, 0] as Point3, center: [0, 0, 0] as Point3, samples: 1, rms: 0 };
+    const reference = {
+      plane: [0, 0, 0] as Point3,
+      center: [0, 0, 0] as Point3,
+      samples: 1,
+      rms: 0,
+    };
     const solution = {
       version: 'normalized-50-v1',
       heights: source.vertices.map(() => 0),
@@ -473,11 +551,25 @@ describe('the share card’s layer spread', () => {
     }
   }
 
-  async function openWithFigure(fold: () => Promise<CreaseExportFoldResult> = async () => foldResult()) {
+  async function openWithFigure(
+    fold: () => Promise<CreaseExportFoldResult> = async () => foldResult()
+  ) {
     useWorkspaceStore.setState({ foldOristudioCpShareFigure: vi.fn(fold) });
-    await act(async () => root.render(<TooltipProvider><ShareLinkModal /></TooltipProvider>));
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <ShareLinkModal />
+        </TooltipProvider>
+      )
+    );
     useWorkspaceStore.setState({ oristudioCpShareDraft: draftFor(square()) });
-    await act(async () => root.render(<TooltipProvider><ShareLinkModal /></TooltipProvider>));
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <ShareLinkModal />
+        </TooltipProvider>
+      )
+    );
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[aria-label="Show folded figure"]')?.click();
     });
@@ -499,7 +591,11 @@ describe('the share card’s layer spread', () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
-    useWorkspaceStore.setState({ ...original, oristudioCpShareDraft: null, oristudioCpDocument: null });
+    useWorkspaceStore.setState({
+      ...original,
+      oristudioCpShareDraft: null,
+      oristudioCpDocument: null,
+    });
     useSettingsStore.setState(useSettingsStore.getInitialState(), true);
   });
 
@@ -519,8 +615,13 @@ describe('the share card’s layer spread', () => {
 
   it('puts Spread layers after Layer order, off the first time', async () => {
     await openWithFigure();
-    const rows = Array.from(spreadSwitch()?.closest('[data-field-row]')?.parentElement?.children ?? []);
-    expect(rows.slice(-2).map((row) => row.firstElementChild?.textContent)).toEqual(['Layer order', 'Spread layers']);
+    const rows = Array.from(
+      spreadSwitch()?.closest('[data-field-row]')?.parentElement?.children ?? []
+    );
+    expect(rows.slice(-2).map((row) => row.firstElementChild?.textContent)).toEqual([
+      'Layer order',
+      'Spread layers',
+    ]);
     expect(spreadSwitch()?.getAttribute('aria-checked')).toBe('false');
     await act(async () => createButton()?.click());
     expect(publish.mock.calls[0]?.[0]).toMatchObject({ foldedFigureSpread: null });
@@ -539,7 +640,9 @@ describe('the share card’s layer spread', () => {
     expect(createButton()?.disabled).toBe(false);
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
     await act(async () => createButton()?.click());
-    expect(publish.mock.calls[0]?.[0]).toMatchObject({ foldedFigureSpread: DEFAULT_CONNECTED_SPREAD });
+    expect(publish.mock.calls[0]?.[0]).toMatchObject({
+      foldedFigureSpread: DEFAULT_CONNECTED_SPREAD,
+    });
   });
 
   it('stands Spread by and Layer order over their controls, in the card’s narrow column', async () => {
@@ -547,7 +650,8 @@ describe('the share card’s layer spread', () => {
     await openWithFigure();
     const namedBy = (name: string) =>
       Array.from(document.querySelectorAll('[role="group"]')).find(
-        (group) => document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent === name
+        (group) =>
+          document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent === name
       );
     expect(namedBy('Spread by')?.closest('[data-field-row]')).toBeNull();
     expect(namedBy('Layer order')?.closest('[data-field-row]')).toBeNull();
@@ -559,7 +663,9 @@ describe('the share card’s folded figure across shares', () => {
   let root: Root;
   const preview = () =>
     decodeURIComponent(
-      document.querySelector('img[alt="Preview of the shared crease pattern"]')?.getAttribute('src') ?? ''
+      document
+        .querySelector('img[alt="Preview of the shared crease pattern"]')
+        ?.getAttribute('src') ?? ''
     );
   /** The card's one face turned over, as an edit of its creases might leave it: the card paints its back. */
   const turnedOver = (): CreaseExportFoldResult => {
@@ -580,20 +686,32 @@ describe('the share card’s folded figure across shares', () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
-    useWorkspaceStore.setState({ ...original, oristudioCpShareDraft: null, oristudioCpDocument: null });
+    useWorkspaceStore.setState({
+      ...original,
+      oristudioCpShareDraft: null,
+      oristudioCpDocument: null,
+    });
   });
 
   /** Shares sheet 0 as `payload` encodes it, in the card that stays mounted between shares. */
   async function share(payload: string) {
     await act(async () => useWorkspaceStore.getState().dismissOristudioCpShare());
-    await act(async () => useWorkspaceStore.setState({ oristudioCpShareDraft: { ...draftFor(square()), payload } }));
+    await act(async () =>
+      useWorkspaceStore.setState({ oristudioCpShareDraft: { ...draftFor(square()), payload } })
+    );
   }
 
   it('folds a sheet shared again only when its creases changed since', async () => {
     let answer = foldResult();
     const fold = vi.fn(async () => answer);
     useWorkspaceStore.setState({ foldOristudioCpShareFigure: fold });
-    await act(async () => root.render(<TooltipProvider><ShareLinkModal /></TooltipProvider>));
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <ShareLinkModal />
+        </TooltipProvider>
+      )
+    );
     await share('T0NTMQEB');
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[aria-label="Show folded figure"]')?.click();
@@ -613,13 +731,24 @@ describe('the share card’s folded figure across shares', () => {
   it('folds a sheet shared again after a change its creases do not show, such as an aux line', async () => {
     const edited = (changeSerial: number) =>
       useWorkspaceStore.setState({
-        oristudioCpDocument: { document: {}, summary: null, loadSerial: 1, changeSerial } as unknown as OristudioCpDocumentState,
+        oristudioCpDocument: {
+          document: {},
+          summary: null,
+          loadSerial: 1,
+          changeSerial,
+        } as unknown as OristudioCpDocumentState,
       });
     edited(4);
     let answer = foldResult();
     const fold = vi.fn(async () => answer);
     useWorkspaceStore.setState({ foldOristudioCpShareFigure: fold });
-    await act(async () => root.render(<TooltipProvider><ShareLinkModal /></TooltipProvider>));
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <ShareLinkModal />
+        </TooltipProvider>
+      )
+    );
     await share('T0NTMQEB');
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[aria-label="Show folded figure"]')?.click();

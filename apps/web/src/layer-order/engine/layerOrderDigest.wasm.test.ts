@@ -78,11 +78,22 @@ describe.skipIf(!available)('the CP and Fold bridges trace the same faces', () =
     const text = readFileSync(resolve(FIXTURES, relative), 'utf8');
     const extension = extname(relative);
     const document =
-      extension === '.cp' ? cp.load_cp(text, '') : extension === '.ori' ? cp.load_ori(text, false) : cp.load_fold(text, '');
+      extension === '.cp'
+        ? cp.load_cp(text, '')
+        : extension === '.ori'
+          ? cp.load_ori(text, false)
+          : cp.load_fold(text, '');
     const summary = cp.document_summary(document) as OristudioCpDocumentSummary;
     const lines = Array.from({ length: summary.line_segments }, (_, index) => index + 1);
     const selection = cp.fold_source_of_selection(document, lines, 1) as OristudioCpFoldSource;
-    const figure = cp.folded_figure_fold_selected(document, lines, 1, 'Order5', null, 0) as OristudioCpFoldedFigureResult;
+    const figure = cp.folded_figure_fold_selected(
+      document,
+      lines,
+      1,
+      'Order5',
+      null,
+      0
+    ) as OristudioCpFoldedFigureResult;
     const figureSource = cp.folded_figure_source(figure.handle, document) as OristudioCpFoldSource;
     const figureDigest = cp.folded_figure_digest(figure.handle);
     cp.free_folded_figure(figure.handle);
@@ -109,7 +120,9 @@ describe.skipIf(!available)('the CP and Fold bridges trace the same faces', () =
         refusal: { code: 'source_digest_mismatch', expected: FORGED, actual: recorded },
       });
 
-      const opened = backend.open(source, LAYER_ORDER_LIMITS.open) as Awaited<ReturnType<typeof backend.open>>;
+      const opened = backend.open(source, LAYER_ORDER_LIMITS.open) as Awaited<
+        ReturnType<typeof backend.open>
+      >;
       opens[name] = opened.status === 'ok' ? 'ok' : opened.refusal.code;
       expect(opens[name], name).not.toBe('source_digest_mismatch');
     }
@@ -133,19 +146,29 @@ describe.skipIf(!available)('the CP and Fold bridges trace the same faces', () =
   });
 
   it('the refusal reaches the dialog’s runtime as an answer, and leaves no session open', async () => {
-    const workers = inProcessLayerOrderWorkers(() => createLayerOrderBridgeBackend(new fold.FoldEngine()));
+    const workers = inProcessLayerOrderWorkers(() =>
+      createLayerOrderBridgeBackend(new fold.FoldEngine())
+    );
     const runtime = createLayerOrderRuntime({ role: 'dialog', spawn: workers.spawn });
     const { selection } = cpDigests('flat-folder/kabuto.fold');
     const source = layerOrderSourceOf(selection, DEFAULT_FOLDED_MODEL);
 
-    await expect(runtime.engine.open({ ...source, digest: FORGED }, LAYER_ORDER_LIMITS.open)).resolves.toEqual({
+    await expect(
+      runtime.engine.open({ ...source, digest: FORGED }, LAYER_ORDER_LIMITS.open)
+    ).resolves.toEqual({
       status: 'refused',
       refusal: { code: 'source_digest_mismatch', expected: FORGED, actual: selection.digest },
     });
-    await expect(runtime.engine.openPairs()).rejects.toMatchObject({ code: 'layer_order_session_not_open' });
+    await expect(runtime.engine.openPairs()).rejects.toMatchObject({
+      code: 'layer_order_session_not_open',
+    });
     // A forged digest refuses the open on the host's order too.
     await expect(
-      runtime.engine.openShowing({ ...source, digest: FORGED }, new Uint32Array(), LAYER_ORDER_LIMITS.open)
+      runtime.engine.openShowing(
+        { ...source, digest: FORGED },
+        new Uint32Array(),
+        LAYER_ORDER_LIMITS.open
+      )
     ).resolves.toMatchObject({ status: 'refused', refusal: { code: 'source_digest_mismatch' } });
     expect(workers.workers[0]!.terminated).toBe(false);
     runtime.dispose();

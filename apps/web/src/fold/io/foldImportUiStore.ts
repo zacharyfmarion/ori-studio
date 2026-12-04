@@ -58,7 +58,8 @@ export const useFoldImportUiStore = create<FoldImportUiState>()((set) => {
     files,
     mode,
     // A request over an open dialog keeps where focus goes back to.
-    returnFocus: state.opening?.returnFocus ?? (typeof document === 'undefined' ? null : dialogOpener()),
+    returnFocus:
+      state.opening?.returnFocus ?? (typeof document === 'undefined' ? null : dialogOpener()),
   });
   return {
     opening: null,

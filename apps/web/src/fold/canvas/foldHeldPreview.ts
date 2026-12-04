@@ -7,7 +7,19 @@ import type { FoldToolPreview } from './useFoldToolPreview';
  */
 export type FoldHeldAnswer = Pick<
   FoldToolPreview,
-  'analysis' | 'section' | 'action' | 'landed' | 'landedPlaced' | 'refused' | 'moverFix' | 'seedFix' | 'reverse' | 'crimp' | 'tuck' | 'vertex' | 'sink'
+  | 'analysis'
+  | 'section'
+  | 'action'
+  | 'landed'
+  | 'landedPlaced'
+  | 'refused'
+  | 'moverFix'
+  | 'seedFix'
+  | 'reverse'
+  | 'crimp'
+  | 'tuck'
+  | 'vertex'
+  | 'sink'
 >;
 
 /** `preview` with `held`'s answers in place of every one not in yet: still landing, so nothing to commit. */

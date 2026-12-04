@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { drawBatchState, restoreRestState, type DrawStateGl } from '../src/webgl/drawBatchState.js';
-import { MeshRenderer, type MeshDrawOptions, type MeshTopology, type RenderSettings } from '../src/webgl/meshRenderer.js';
+import {
+  MeshRenderer,
+  type MeshDrawOptions,
+  type MeshTopology,
+  type RenderSettings,
+} from '../src/webgl/meshRenderer.js';
 import { GlCore } from '../src/webgl/glCore.js';
 import { cameraUniforms } from '../src/webgl/camera.js';
-import { createGlStateMachine, describeGlEvent, GL_ENUMS, type GlState, type GlStateMachine } from '../src/testingGl.js';
+import {
+  createGlStateMachine,
+  describeGlEvent,
+  GL_ENUMS,
+  type GlState,
+  type GlStateMachine,
+} from '../src/testingGl.js';
 import { createGlRaster, type GlRaster } from '../src/testingGlRaster.js';
 
 // WebGL2 does not exist in Node. These run `MeshRenderer` on a WebGL2 state
@@ -26,7 +37,9 @@ function mesh(): { positions: number[]; topology: MeshTopology } {
       faceIndices: Uint32Array.from([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10]),
       // The upper square's two triangles and the lower square's first, as one run.
       maskIndices: Uint32Array.from([4, 5, 6, 4, 6, 7, 0, 1, 2]),
-      edgeIndices: Uint32Array.from([0, 1, 1, 2, 2, 3, 3, 0, 0, 2, 4, 5, 5, 6, 6, 7, 7, 4, 8, 9, 9, 10, 10, 8]),
+      edgeIndices: Uint32Array.from([
+        0, 1, 1, 2, 2, 3, 3, 0, 0, 2, 4, 5, 5, 6, 6, 7, 7, 4, 8, 9, 9, 10, 10, 8,
+      ]),
       // Border, mountain, valley, aux, facet; then the upper square's and the triangle's.
       edgeAssignments: Uint8Array.from([0, 1, 2, 3, 4, 0, 1, 2, 0, 1, 2, 3]),
       textureDim: 4,
@@ -55,8 +68,20 @@ const OPAQUE: RenderSettings = {
 };
 const TRANSLUCENT: RenderSettings = { ...OPAQUE, faceAlpha: 0.5 };
 /** A sub-pixel mountain pen: faded, so the crease pass blends. */
-const FADED_INK: RenderSettings = { ...OPAQUE, showFaces: false, showEdges: true, mountainWidthPx: 0.5 };
-const AUX_INK: RenderSettings = { ...OPAQUE, showFaces: false, showEdges: true, showAux: true, auxWidthPx: 1, creaseWritesDepth: false };
+const FADED_INK: RenderSettings = {
+  ...OPAQUE,
+  showFaces: false,
+  showEdges: true,
+  mountainWidthPx: 0.5,
+};
+const AUX_INK: RenderSettings = {
+  ...OPAQUE,
+  showFaces: false,
+  showEdges: true,
+  showAux: true,
+  auxWidthPx: 1,
+  creaseWritesDepth: false,
+};
 
 /** A frame's draws as a spatial frame makes them: renders and stencil clears, each through `g`. */
 type Step = (mesh: MeshRenderer, g: DrawStateGl) => void;
@@ -103,7 +128,11 @@ const stroke = (g: DrawStateGl) => {
   g.stencilOp(g.KEEP, g.KEEP, g.KEEP);
 };
 /** A mask from the mask copy (its first six indices: the upper square), into bit 1: no blending. */
-const MASK = render(OPAQUE, { clear: false, maskRange: { start: 0, count: 6 }, configureDrawState: mark });
+const MASK = render(OPAQUE, {
+  clear: false,
+  maskRange: { start: 0, count: 6 },
+  configureDrawState: mark,
+});
 /** Faded creases where bit 2 is clear: blended. */
 const FADED_STROKE = render(FADED_INK, { clear: false, configureDrawState: stroke });
 
@@ -117,7 +146,12 @@ const STEPS: Step[] = [
   render(OPAQUE, { clear: true, faceRange: { start: 12, count: 3 } }),
   stencilClear(3),
   MASK,
-  render(OPAQUE, { clear: false, faceRange: { start: 0, count: 6 }, configureDrawState: survivor, tint: [1, 0, 0, 0.3] }),
+  render(OPAQUE, {
+    clear: false,
+    faceRange: { start: 0, count: 6 },
+    configureDrawState: survivor,
+    tint: [1, 0, 0, 0.3],
+  }),
   render(OPAQUE, { clear: false, faceRange: { start: 6, count: 6 }, highlight: true }),
   render(TRANSLUCENT, {
     clear: false,
@@ -146,7 +180,12 @@ function open(): Run {
   const gl = raster.gl;
   gl.disable(gl.BLEND);
   gl.disable(gl.DEPTH_TEST);
-  const textures = new Map(['u_lastPosition', 'u_originalPosition', 'u_lastVelocity'].map((name) => [name, gl.createTexture()]));
+  const textures = new Map(
+    ['u_lastPosition', 'u_originalPosition', 'u_lastVelocity'].map((name) => [
+      name,
+      gl.createTexture(),
+    ])
+  );
   const core = { gl, getTexture: (name: string) => textures.get(name) } as unknown as GlCore;
   const renderer = new MeshRenderer(core, topology, { sheet: 2, perspectiveDepth: true });
   renderer.setHighlightTriangles([2, 4]);
@@ -192,12 +231,40 @@ function expectSameFrame(got: Run, want: Run) {
 /** The pieces of state a batch's copy holds, and the VAO its draws leave bound. */
 function tracked(state: GlState) {
   const {
-    framebuffer, viewport, scissor, colorMask, depthMask, depthFunc, depthTest, stencilTest, scissorTest, blend,
-    stencilWriteMask, stencilFunc, stencilOp, clearStencil, blendFunc, vertexArray,
+    framebuffer,
+    viewport,
+    scissor,
+    colorMask,
+    depthMask,
+    depthFunc,
+    depthTest,
+    stencilTest,
+    scissorTest,
+    blend,
+    stencilWriteMask,
+    stencilFunc,
+    stencilOp,
+    clearStencil,
+    blendFunc,
+    vertexArray,
   } = state;
   return {
-    framebuffer, viewport, scissor, colorMask, depthMask, depthFunc, depthTest, stencilTest, scissorTest, blend,
-    stencilWriteMask, stencilFunc, stencilOp, clearStencil, blendFunc, vertexArray,
+    framebuffer,
+    viewport,
+    scissor,
+    colorMask,
+    depthMask,
+    depthFunc,
+    depthTest,
+    stencilTest,
+    scissorTest,
+    blend,
+    stencilWriteMask,
+    stencilFunc,
+    stencilOp,
+    clearStencil,
+    blendFunc,
+    vertexArray,
   };
 }
 
@@ -247,7 +314,14 @@ describe('a draw batch’s state copy', () => {
     expect(run.after!.vertexArray).toBe(null);
     // And leaves what has no rest value as the same calls made directly do.
     const direct = unbatched(STEPS).after!;
-    for (const piece of ['framebuffer', 'viewport', 'scissor', 'depthFunc', 'clearColor', 'clearDepth'] as const) {
+    for (const piece of [
+      'framebuffer',
+      'viewport',
+      'scissor',
+      'depthFunc',
+      'clearColor',
+      'clearDepth',
+    ] as const) {
       expect(run.after![piece]).toEqual(direct[piece]);
     }
   });
@@ -317,9 +391,15 @@ describe('a draw batch’s state copy', () => {
     const core = { gl: run.raster.gl, getTexture: () => null } as unknown as GlCore;
     const other = new MeshRenderer(core, topology);
     run.mesh.withDrawBatch(() => {
-      expect(() => other.render(CAMERA, OPAQUE, null)).toThrow('A mesh’s draw batch is open on this context');
-      expect(() => other.withDrawBatch(() => undefined)).toThrow('A mesh’s draw batch is open on this context');
-      expect(() => new MeshRenderer(core, topology)).toThrow('A mesh’s draw batch is open on this context');
+      expect(() => other.render(CAMERA, OPAQUE, null)).toThrow(
+        'A mesh’s draw batch is open on this context'
+      );
+      expect(() => other.withDrawBatch(() => undefined)).toThrow(
+        'A mesh’s draw batch is open on this context'
+      );
+      expect(() => new MeshRenderer(core, topology)).toThrow(
+        'A mesh’s draw batch is open on this context'
+      );
       expect(() => run.mesh.withDrawBatch(() => undefined)).toThrow('Nested mesh draw batch');
     });
     // Closed, the context is anyone's again.
@@ -328,7 +408,10 @@ describe('a draw batch’s state copy', () => {
 
   it('refuses the solver’s GL calls while a batch is open, before any reaches the context', () => {
     const machine = createGlStateMachine({ width: SIZE, height: SIZE });
-    const canvas = { getContext: () => machine.gl, addEventListener: () => undefined } as unknown as OffscreenCanvas;
+    const canvas = {
+      getContext: () => machine.gl,
+      addEventListener: () => undefined,
+    } as unknown as OffscreenCanvas;
     const core = GlCore.create(canvas);
     if (!core) throw new Error('GlCore refused the state machine');
     const texture = { width: 2, height: 2, data: null };
@@ -349,7 +432,8 @@ describe('a draw batch’s state copy', () => {
     const total = () => [...machine.calls.values()].reduce((a, b) => a + b, 0);
     renderer.withDrawBatch(() => {
       const before = total();
-      for (const call of solver) expect(call).toThrow('A mesh’s draw batch is open on this context');
+      for (const call of solver)
+        expect(call).toThrow('A mesh’s draw batch is open on this context');
       expect(total()).toBe(before);
     });
     // Closed, the solver has the context again.
@@ -391,7 +475,10 @@ describe('a draw batch’s state copy', () => {
 describe('the copy on its own', () => {
   function counted(machine: GlStateMachine) {
     const before = new Map(machine.calls);
-    return () => [...machine.calls].filter(([name, n]) => n !== (before.get(name) ?? 0)).map(([name, n]) => `${name} ${n - (before.get(name) ?? 0)}`);
+    return () =>
+      [...machine.calls]
+        .filter(([name, n]) => n !== (before.get(name) ?? 0))
+        .map(([name, n]) => `${name} ${n - (before.get(name) ?? 0)}`);
   }
 
   it('sends nothing until a draw or clear, then only what differs from what it sent', () => {
@@ -454,7 +541,12 @@ describe('the copy on its own', () => {
     state.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     state.flush();
     expect(sent()).toEqual(['blendFunc 1', 'blendFuncSeparate 1']);
-    expect(machine.state().blendFunc).toEqual([gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA]);
+    expect(machine.state().blendFunc).toEqual([
+      gl.SRC_ALPHA,
+      gl.ONE_MINUS_SRC_ALPHA,
+      gl.ONE,
+      gl.ONE_MINUS_SRC_ALPHA,
+    ]);
   });
 
   it('opens only on a context with no copy open, and reaches the context no more once ended', () => {
@@ -479,8 +571,12 @@ describe('the copy on its own', () => {
   it('refuses state it does not hold', () => {
     const gl = createGlStateMachine().gl;
     const state = drawBatchState(gl);
-    expect(() => state.enable(0x0b44 /* CULL_FACE */)).toThrow('A draw batch does not hold capability 2884');
-    expect(() => state.bindFramebuffer(0x8ca9 /* DRAW_FRAMEBUFFER */, null)).toThrow('A draw batch binds only FRAMEBUFFER');
+    expect(() => state.enable(0x0b44 /* CULL_FACE */)).toThrow(
+      'A draw batch does not hold capability 2884'
+    );
+    expect(() => state.bindFramebuffer(0x8ca9 /* DRAW_FRAMEBUFFER */, null)).toThrow(
+      'A draw batch binds only FRAMEBUFFER'
+    );
   });
 
   it('ends with what has no rest value as asked, and the rest at rest', () => {
@@ -507,8 +603,20 @@ describe('the copy on its own', () => {
 });
 
 const FIXED_FUNCTION = [
-  'bindFramebuffer', 'viewport', 'scissor', 'colorMask', 'depthMask', 'depthFunc', 'enable', 'disable',
-  'stencilMask', 'stencilFunc', 'stencilOp', 'clearStencil', 'blendFunc', 'blendFuncSeparate',
+  'bindFramebuffer',
+  'viewport',
+  'scissor',
+  'colorMask',
+  'depthMask',
+  'depthFunc',
+  'enable',
+  'disable',
+  'stencilMask',
+  'stencilFunc',
+  'stencilOp',
+  'clearStencil',
+  'blendFunc',
+  'blendFuncSeparate',
 ] as const;
 
 /** How many fixed-function calls made while `counting()` left the context as it was. */

@@ -2,13 +2,25 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createFoldReplayer, type FoldNodeReplay } from '../document/foldReplay';
-import type { FoldOp, FoldPaper, FoldPlainOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
+import type {
+  FoldOp,
+  FoldPaper,
+  FoldPlainOp,
+  FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
 import { sequenceOf, step } from '../document/foldSequence.fixtures';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from './foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from './foldEngineCompoundCalls';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from './foldEngineIoCalls';
-import { createFoldEnginePort, type FoldEngineSource, type FoldEngineStateHandle } from './foldEnginePort';
+import {
+  createFoldEnginePort,
+  type FoldEngineSource,
+  type FoldEngineStateHandle,
+} from './foldEnginePort';
 import { orderResolvedStep } from './foldEnginePreview';
 import {
   isPlacedFoldScene,
@@ -43,7 +55,13 @@ const SQUARE: FoldPaper = { shape: { kind: 'square' }, startSide: 'front' };
 /** The book fold: x = 0.5, the right half over the left. */
 const BOOK: FoldPlainOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
   landing: { kind: 'outer' },
@@ -57,7 +75,11 @@ const RAISE: FoldPlainOp = { ...BOOK, angle: 90, on: [0.75, 0.5] };
  * turning the flap at `on` and read on its front. Along a crease with every
  * layer the document stores the moving side too, which is that flap.
  */
-function setCrease(angle: number, on: readonly [number, number], extra: Partial<FoldPlainOp> = {}): FoldPlainOp {
+function setCrease(
+  angle: number,
+  on: readonly [number, number],
+  extra: Partial<FoldPlainOp> = {}
+): FoldPlainOp {
   return {
     kind: 'valley',
     line: { via: 'crease', at: [0.5, 0.5] },
@@ -125,23 +147,36 @@ function stored(document: FoldSequenceDocument): FoldSequenceDocument {
 }
 
 async function replay(calls: FoldEngineCalls, version: number, document: FoldSequenceDocument) {
-  const done = await createFoldReplayer(createFoldEnginePort(sourceOf(calls), version)).run({ loadId: 1, sequence: document });
+  const done = await createFoldReplayer(createFoldEnginePort(sourceOf(calls), version)).run({
+    loadId: 1,
+    sequence: document,
+  });
   if (!done) throw new Error('replay did not finish');
   return done.steps;
 }
 
 function stateOf(node: FoldNodeReplay<FoldEngineStateHandle> | undefined): number {
-  if (node?.status !== 'ok' || !node.state) throw new Error(`not landed: ${JSON.stringify(node?.refusal)}`);
+  if (node?.status !== 'ok' || !node.state)
+    throw new Error(`not landed: ${JSON.stringify(node?.refusal)}`);
   return node.state.id;
 }
 
 describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
   it('replays a valley at 90° to a 3D state, then the same crease at 180° to flat', async () => {
     const { calls, version } = await engine();
-    const document = stored(sequenceOf([step('fstep-1', null, RAISE), step('fstep-2', 'fstep-1', setCrease(180, [0.75, 0.5]))]));
+    const document = stored(
+      sequenceOf([
+        step('fstep-1', null, RAISE),
+        step('fstep-2', 'fstep-1', setCrease(180, [0.75, 0.5])),
+      ])
+    );
     // The file holds the angle and the reference face as the step stored them.
     expect(document.steps[0]?.op).toMatchObject({ angle: 90, on: [0.75, 0.5] });
-    expect(document.steps[1]?.op).toMatchObject({ angle: 180, on: [0.75, 0.5], line: { via: 'crease' } });
+    expect(document.steps[1]?.op).toMatchObject({
+      angle: 180,
+      on: [0.75, 0.5],
+      line: { via: 'crease' },
+    });
 
     const steps = await replay(calls, version, document);
     const raised = stateOf(steps.get('fstep-1'));
@@ -171,18 +206,27 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
     // The half on the table folded onto the standing half: flat, in the standing half's plane.
     const onto = (extra: Partial<FoldPlainOp>) => setCrease(180, [0.25, 0.5], extra);
     const document = stored(
-      sequenceOf([step('fstep-1', null, RAISE), step('fstep-2', 'fstep-1', onto({ up: 'front' })), step('fstep-3', 'fstep-1', onto({}))])
+      sequenceOf([
+        step('fstep-1', null, RAISE),
+        step('fstep-2', 'fstep-1', onto({ up: 'front' })),
+        step('fstep-3', 'fstep-1', onto({})),
+      ])
     );
     expect(document.steps[1]?.op).toMatchObject({ up: 'front' });
 
     const steps = await replay(calls, version, document);
     const based = stateOf(steps.get('fstep-2'));
     expect(isPlacedFoldState(calls.summary(based))).toBe(false);
-    expect(steps.get('fstep-3')).toMatchObject({ status: 'broken', refusal: { at: 'fstep-3', code: 'needs_up' } });
+    expect(steps.get('fstep-3')).toMatchObject({
+      status: 'broken',
+      refusal: { at: 'fstep-3', code: 'needs_up' },
+    });
 
     // An up with no reference face is the caller's mistake, which the engine can only say if it was handed over.
     const sheet = landed(calls.sheet(SQUARE)).state;
-    expect(thrown(() => calls.step(sheet, { ...BOOK, up: 'front' }))).toMatchObject({ code: 'invalid_input' });
+    expect(thrown(() => calls.step(sheet, { ...BOOK, up: 'front' }))).toMatchObject({
+      code: 'invalid_input',
+    });
   });
 
   it('refuses an op with a key it does not read, thrown to the calls and a broken step to replay', async () => {
@@ -191,14 +235,29 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
     const twisted = { ...BOOK, twist: 3 } as unknown as FoldEngineOp;
     expect(thrown(() => calls.step(sheet, twisted))).toMatchObject({ code: 'invalid_input' });
     // Every op is checked, not only the plain folds'.
-    expect(thrown(() => calls.step(sheet, { kind: 'turn', axis: 'vertical', on: [0.5, 0.5] } as unknown as FoldEngineOp))).toMatchObject({
+    expect(
+      thrown(() =>
+        calls.step(sheet, {
+          kind: 'turn',
+          axis: 'vertical',
+          on: [0.5, 0.5],
+        } as unknown as FoldEngineOp)
+      )
+    ).toMatchObject({
       code: 'invalid_input',
     });
     // A key spelled as undefined is no key, as JSON would never write it.
     landed(calls.step(sheet, { ...BOOK, angle: undefined }));
 
-    const steps = await replay(calls, version, sequenceOf([step('fstep-1', null, twisted as unknown as FoldOp)]));
-    expect(steps.get('fstep-1')).toMatchObject({ status: 'broken', refusal: { at: 'fstep-1', code: 'invalid_input' } });
+    const steps = await replay(
+      calls,
+      version,
+      sequenceOf([step('fstep-1', null, twisted as unknown as FoldOp)])
+    );
+    expect(steps.get('fstep-1')).toMatchObject({
+      status: 'broken',
+      refusal: { at: 'fstep-1', code: 'invalid_input' },
+    });
   });
 
   it('replays a fold that stands, set to 180°, at the tucked landing its order chooser offered', async () => {
@@ -207,7 +266,13 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
     // strip lands outside that flap or between it and the base.
     const across = (y: number, moving: [number, number]): FoldPlainOp => ({
       kind: 'valley',
-      line: { via: 'free', through: [[0, y], [1, y]] },
+      line: {
+        via: 'free',
+        through: [
+          [0, y],
+          [1, y],
+        ],
+      },
       moving,
       seed: { scope: 'all' },
       landing: { kind: 'outer' },
@@ -215,7 +280,9 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
     const { landing: _landing, kind: _kind, ...crease } = across(0.8, [0.5, 0.9]);
     const creasing: FoldOp = { ...crease, kind: 'precrease', direction: 'valley' };
     const sheet = landed(calls.sheet(SQUARE)).state;
-    const creased = landed(calls.step(landed(calls.step(sheet, across(0.35, [0.5, 0.1]))).state, creasing)).state;
+    const creased = landed(
+      calls.step(landed(calls.step(sheet, across(0.35, [0.5, 0.1]))).state, creasing)
+    ).state;
     const set: FoldPlainOp = {
       kind: 'valley',
       line: { via: 'crease', at: [0.5, 0.8] },
@@ -242,21 +309,43 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
         step('fstep-3', 'fstep-2', tucked.op, tucked.choices ? { choices: tucked.choices } : {}),
       ])
     );
-    expect(document.steps[2]?.op).toMatchObject({ angle: 180, landing: { kind: 'against' }, line: { via: 'crease' } });
+    expect(document.steps[2]?.op).toMatchObject({
+      angle: 180,
+      landing: { kind: 'against' },
+      line: { via: 'crease' },
+    });
     const steps = await replay(calls, version, document);
-    const along = landed(calls.step(creased, { ...across(0.8, [0.5, 0.9]), landing: tucked.op.landing }, tucked.choices));
+    const along = landed(
+      calls.step(
+        creased,
+        { ...across(0.8, [0.5, 0.9]), landing: tucked.op.landing },
+        tucked.choices
+      )
+    );
     expect(steps.get('fstep-3')?.fingerprint).toBe(along.fingerprint);
     // Not the outer order, which the other pick lands.
     const outer = offered.find((resolved) => resolved !== tucked);
     if (!outer) throw new Error('no outer order');
-    expect(landed(calls.step(creased, outer.op, outer.choices)).fingerprint).not.toBe(along.fingerprint);
+    expect(landed(calls.step(creased, outer.op, outer.choices)).fingerprint).not.toBe(
+      along.fingerprint
+    );
   });
 
   it('offers a crease standing at 90°, set to 180°, the orders a flat parent offers, each replayed as stored', async () => {
     const { calls, compound, version } = await engine();
-    const across = (y: number, moving: [number, number], extra: Partial<FoldPlainOp> = {}): FoldPlainOp => ({
+    const across = (
+      y: number,
+      moving: [number, number],
+      extra: Partial<FoldPlainOp> = {}
+    ): FoldPlainOp => ({
       kind: 'valley',
-      line: { via: 'free', through: [[0, y], [1, y]] },
+      line: {
+        via: 'free',
+        through: [
+          [0, y],
+          [1, y],
+        ],
+      },
       moving,
       seed: { scope: 'all' },
       landing: { kind: 'outer' },
@@ -300,10 +389,19 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
         sequenceOf([
           step('fstep-1', null, strip),
           step('fstep-2', 'fstep-1', raise),
-          step('fstep-3', 'fstep-2', offered.op, offered.choices ? { choices: offered.choices } : {}),
+          step(
+            'fstep-3',
+            'fstep-2',
+            offered.op,
+            offered.choices ? { choices: offered.choices } : {}
+          ),
         ])
       );
-      expect(document.steps[2]?.op).toMatchObject({ angle: 180, line: { via: 'crease' }, landing: { kind: offered.op.landing?.kind } });
+      expect(document.steps[2]?.op).toMatchObject({
+        angle: 180,
+        line: { via: 'crease' },
+        landing: { kind: offered.op.landing?.kind },
+      });
       const steps = await replay(calls, version, document);
       const flat = landed(calls.step(creased, onFlat.op, onFlat.choices));
       expect(steps.get('fstep-3')?.fingerprint).toBe(flat.fingerprint);
@@ -313,7 +411,9 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
     expect(fingerprints.size).toBe(2);
     // Part way, one order.
     const partial = { ...set, angle: 150 };
-    expect(landed(compound.orderSelection(standing, partial, undefined, { index: 0 })).count).toEqual({ orders: 1, exact: true });
+    expect(
+      landed(compound.orderSelection(standing, partial, undefined, { index: 0 })).count
+    ).toEqual({ orders: 1, exact: true });
   });
 
   it('imports a crease pattern after a 3D state whose root stands off the table with the up its step stores', async () => {
@@ -322,12 +422,21 @@ describe.skipIf(!available)('3D folds replayed over the real bridge', () => {
     const raised = landed(calls.step(sheet, RAISE)).state;
     // The half on the table folded part way up toward the standing half: the
     // half that stayed, which holds the root, stands off the table.
-    const lifted = landed(calls.step(raised, { ...BOOK, moving: [0.25, 0.5], angle: 45, on: [0.25, 0.5] })).state;
+    const lifted = landed(
+      calls.step(raised, { ...BOOK, moving: [0.25, 0.5], angle: 45, on: [0.25, 0.5] })
+    ).state;
     expect(isPlacedFoldState(calls.summary(lifted))).toBe(true);
     const source = { format: 'fold' as const, text: io.sendToEdit(sheet).text };
-    expect(refused(io.importCp(source, { kind: 'after', state: lifted })).refusal.code).toBe('import_needs_up');
+    expect(refused(io.importCp(source, { kind: 'after', state: lifted })).refusal.code).toBe(
+      'import_needs_up'
+    );
     const opened = landed(io.importCp(source, { kind: 'after', state: lifted, up: 'front' }));
-    const picked = landed(io.importPick(opened.import, opened.components.map(() => 0)));
+    const picked = landed(
+      io.importPick(
+        opened.import,
+        opened.components.map(() => 0)
+      )
+    );
     // The step stores its up, lands flat, and says how its root's plane came to the table (D5).
     expect(picked.op.up).toBe('front');
     expect(isPlacedFoldState(picked.summary)).toBe(false);
