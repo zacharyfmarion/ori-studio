@@ -14,6 +14,8 @@ Squash supports one two-layer flap around an existing folded hinge. The connecte
 
 The [Squash fixture](../tests/fixtures/fold-examples/squash-on-standing-paper.osf) includes table and upright landings, a held flap and a 105° base that crosses a moving wall during closing. A [native regression](../crates/oristudio-fold-wasm/tests/spatial.rs) checks that mid-fold crossing independently. The [opposite-corner fixture](../tests/fixtures/fold-examples/squash-beside-raised-corner.osf) builds the same pocket in both orders and compares every material face and its final pose.
 
+The folded viewport draws the squash’s crease rays in the same diagram pens as a flat step. The hinge, spine and vertex guides follow the selected flap through the camera and spread layers. Each visible segment is clipped to the flap’s material faces and to paper in front of it.
+
 The [canvas tests](../apps/web/src/fold/canvas/foldStandsFlow.wasm.test.tsx) exercise picks, previews and commits. The [fixture tests](../apps/web/src/fold/document/foldTechniqueFixtures.wasm.test.ts) build the examples through the worker's engine calls, and the [example replay suite](../apps/web/src/fold/document/foldExamples.wasm.test.ts) checks each saved step's fingerprint.
 
 ### Starting point at 57ee89c5c
@@ -66,5 +68,6 @@ Most work belongs in `oristudio-fold`, its WASM bridge, and the shared Fold fron
 - [x] Run the current spatial bridge tests and verify two pleat constructions.
 - [x] Deliver Pleat as a single, replayable 3D step.
 - [x] Demonstrate a free raised Squash and the held and obstructed counterexamples.
+- [x] Reproduce the opposite-corner squash in both orders and verify its projected crease and hinge guides.
 - [ ] Enable the remaining compound families with their query, replay and Repeat coverage.
 - [ ] Deliver plane-specific Adjust order and establish the supported Collapse behavior.

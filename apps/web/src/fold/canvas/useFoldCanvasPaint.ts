@@ -22,7 +22,7 @@ import {
 import type { FoldCanvasInks } from './useFoldCanvasInks';
 import type { FoldStateView } from './useFoldStateView';
 import type { FoldToolPreview } from './useFoldToolPreview';
-import { useFoldVertexCreases } from './vertex/useFoldVertexMarks';
+import { useFoldVertexCreases } from './vertex/useFoldVertexGuides';
 import { swivelRegionsTint } from './vertex/vertexOverlay';
 
 export interface FoldCanvasPaint {

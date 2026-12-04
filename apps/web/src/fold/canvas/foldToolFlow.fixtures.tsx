@@ -8,6 +8,8 @@
  * Shared by the swivel's flow test and the examples' flows: one harness, so
  * a change to how the canvas mounts its tools reaches both.
  */
+import { useFoldVertexGuides } from './vertex/useFoldVertexGuides';
+import type { FoldOverlayInks } from './foldPaneOverlays';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, useEffect, useMemo } from 'react';
@@ -158,7 +160,10 @@ export interface FoldFlowPlacedSeen extends FoldFlowSeen {
   placed: FoldPlacedTools;
   squash: FoldSquashMarks;
   located: ReturnType<typeof useFoldPlacedOverlays>['located'];
+  vertexGuides: ReturnType<typeof useFoldVertexGuides>;
 }
+
+const GUIDE_INKS: FoldOverlayInks = { accent: [0, 0.5, 1, 1], outline: [0, 0, 0, 1], mark: [0, 0, 1, 1], selection: [0, 1, 0, 1] };
 
 export type FoldFlowPlacedSeenRef = { current: FoldFlowPlacedSeen | null };
 
@@ -188,8 +193,9 @@ export function FoldFlowPlacedCanvas({
     placed: true, scene: view.placedScene ?? null, picks: placed.picks, plane: state.picks[0]?.placed?.plane ?? null,
     preview, hoveredFlap: null, squashWalls: squash.placedWalls, inks: null,
   });
+  const vertexGuides = useFoldVertexGuides(placed.toolView.index, preview.vertex, state.compound.squashTarget, GUIDE_INKS, placed.toolView.placedMap ?? null);
   useEffect(() => {
-    seenRef.current = { preview, verbs, placed, squash, located };
+    seenRef.current = { preview, verbs, placed, squash, located, vertexGuides };
   });
   return null;
 }

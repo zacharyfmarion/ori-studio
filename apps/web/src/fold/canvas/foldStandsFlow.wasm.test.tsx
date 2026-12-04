@@ -178,6 +178,30 @@ function onFoldedPane(flow: Flow, at: SheetPoint) {
   return drawn;
 }
 
+/** Read the crease the folded pane will draw back in the engine's working plane. */
+async function expectSquashGuides(flow: Flow) {
+  const guides = await untilFlow(() => {
+    const value = flow.seen.current?.vertexGuides;
+    return value && value.placedCreases.length > 0 && value;
+  }, 'the visible squash crease');
+  const { preview, placed } = flow.seen.current!;
+  const analysis = preview.vertex?.answer?.analysis ?? preview.vertex?.base?.analysis;
+  if (analysis?.kind !== 'squash') throw new Error('expected the squash analysis');
+  const { frame } = placed.toolView.index!.placed!;
+  const map = placed.picking!.map;
+  expect(guides.marks?.dots).toHaveLength(1);
+  expect(guides.marks?.strokes.length).toBeGreaterThan(0);
+  for (const { line: [a, b], letter } of guides.placedCreases) {
+    expect(letter).toBe('valley');
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1e-7);
+    for (const end of [a, b]) {
+      const point = map.toPlane(frame, end)!;
+      const { n, d } = analysis.lower_crease;
+      expect(point.x * n[0] + point.y * n[1]).toBeCloseTo(d, 5);
+    }
+  }
+}
+
 /** The step on screen's op, as the document stores it. */
 function committedOp(): FoldOp {
   const document = useWorkspaceStore.getState().foldSequences[0]?.document;
@@ -243,6 +267,7 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     const hit = await clickPane(flow.seen, at);
     expect(hit?.pick?.placed?.seen).toBe('back');
     await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the squash landing');
+    await expectSquashGuides(flow);
     const action = await untilFlow(() => flow.seen.current?.preview.action, 'the squash arrows');
     const index = flow.seen.current!.placed.toolView.index!;
     const push = action.push!;
@@ -259,6 +284,7 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     const hit = await clickPane(flow.seen, onFoldedPane(flow, [0.925, 0.833]));
     expect(hit?.pick?.placed?.seen).toBe('back');
     await untilFlow(() => flow.seen.current?.preview.landedPlaced, 'the pocket beside the raised corner');
+    await expectSquashGuides(flow);
     const step = await commitPreviewed(session, flow.seen);
     expect(step.fingerprint).toBe(exampleStep(flow.document, 6).expect);
   });
