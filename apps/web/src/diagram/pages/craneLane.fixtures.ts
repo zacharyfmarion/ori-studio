@@ -11,7 +11,7 @@ import { handoverHeight, type flowLane, type FlowPagePlan, type LanePage, type L
  * round; on page 3, 23→24 bows 0.75 mm under step 25, and 26→27 is 29.8 mm
  * round with no bow.
  */
-export const CRANE = { pageWidth: 210, margin: 12, halfWidth: 12.5, offPage: 10 } as const;
+export const CRANE = { pageWidth: 210, pageHeight: 297, margin: 12, halfWidth: 12.5, offPage: 10 } as const;
 
 /** One stop: x, y, row, read right to left, placed, and its picture's left, right, top and bottom; then its step's number. */
 type Row = [number, number, number, boolean, boolean, number, number, number, number, number];

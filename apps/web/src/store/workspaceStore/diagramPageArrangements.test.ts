@@ -42,6 +42,7 @@ function install(steps: DiagramStep[] = plain(12), readOnly = false): DiagramDoc
   const document = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
     layout: 'flow',
     stepsPerPage: 5,
+    flowContinuation: 'spread',
     titleBlock: PAGE_SETTINGS.titleBlock.legacy,
   });
   state().installDiagram({ document, readOnly, raw: {} });

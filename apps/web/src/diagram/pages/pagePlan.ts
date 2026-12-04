@@ -295,7 +295,7 @@ export function paginate(steps: readonly PaginatedStep[], setup: DiagramPageSetu
     const last = pageIndex === pages.length - 1;
     const layoutCount = last ? capacity : page.steps.length;
     // A left page handing over at its spine (`flowPagePlan`'s exit), which no row count changes.
-    const spine = flowPagePlan(pageIndex, pages.length, setup.firstPageSide, 1).exit === 'spine';
+    const spine = flowPagePlan(pageIndex, pages.length, setup, 1).exit === 'spine';
     const rows = flowRows(layoutCount, area, spine);
     const rowCounts = balancedRows(layoutCount, rows);
     return {

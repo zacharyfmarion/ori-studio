@@ -15,10 +15,6 @@
  *   added later declares its legacy value here with it: the value that
  *   reproduces how pages were drawn before it existed.
  *
- * Today every legacy value is today's default but four: the layout, the
- * steps per page, which a file without them reads from its columns and rows,
- * the title block, off, and the scale steadiness, 0.85.
- *
  * A value of the wrong type is damage, and reads as the legacy value too
  * (`normalizePageSetup`); one past this build's range is a newer build's
  * (`diagramFile.ts`). The order of the table is the order a file writes them.
@@ -70,6 +66,7 @@ export const PAGE_SETTINGS: PageSettingValues = {
   pathColor: { default: '#ecece8', legacy: '#ecece8' },
   // The left, as in every file before there was a choice.
   firstPageSide: { default: 'left', legacy: 'left' },
+  flowContinuation: { default: 'stacked', legacy: 'spread' },
   showTitle: { default: true, legacy: true },
   pageNumbers: { default: { enabled: true, first: 1 }, legacy: { enabled: true, first: 1 } },
   // Zach's packing (`diagram-flow-packing.md`, Decision 7), which every flow page was packed by before it could be chosen.

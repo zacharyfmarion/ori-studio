@@ -62,7 +62,7 @@ import { grownTitleBlockMm, hasTitleBlock, type PaginatedStep, type PlannedPage 
  *
  * An entry appended only under a setting no page was ever saved with keeps
  * the format: every signature without it is as it was, and none with it can
- * be one without. The title block's, added 2026-10-14, is the one.
+ * be one without. The title block uses such an entry. Stacked pages use `stacked` in the side slot.
  */
 export const SIGNATURE_VERSION = 'pack-3';
 
@@ -124,7 +124,7 @@ export function pageSignature(input: PageSignatureInput, pageIndex: number): str
   const page = pages[pageIndex];
   if (!page) return `${SIGNATURE_VERSION}:none`;
   const last = pageIndex === pages.length - 1;
-  const plan = flowPagePlan(pageIndex, pages.length, setup.firstPageSide, 1);
+  const plan = flowPagePlan(pageIndex, pages.length, setup, 1);
   const lastIndex = page.steps.at(-1);
   const titleBlock = pageIndex === 0 && hasTitleBlock(setup);
   const grown = titleBlock ? grownTitleBlockMm(setup, titleBlockRoomMm) : null;
@@ -134,7 +134,8 @@ export function pageSignature(input: PageSignatureInput, pageIndex: number): str
   const structure = [
     SIGNATURE_VERSION,
     pageIndex,
-    plan.side,
+    // The printed side affects packing only in a spread. Keep its historic value in that mode.
+    setup.flowContinuation === 'stacked' ? 'stacked' : plan.side,
     plan.exit === 'spine',
     last,
     page.capacity,

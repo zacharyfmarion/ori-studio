@@ -14,7 +14,7 @@
  * Pure.
  */
 import type { DiagramArrangedStep, DiagramPageArrangement, DiagramPlaceScale } from '../document/diagramDocument';
-import { roundPageArrangement } from '../document/pageArrangements';
+import { roundPageArrangement, toHundredth } from '../document/pageArrangements';
 import {
   CAPTION_TOP_MM,
   NUMBER_ROOM_MM,
@@ -98,10 +98,10 @@ export function packedArrangement(
   return roundPageArrangement({ signature, packer: PACKER_VERSION, k: packing.k, steps });
 }
 
-/** A step's box, as a rectangle. */
-export function arrangedBox(step: DiagramArrangedStep): PackRect {
+/** A packed box on the page. Reflect its position at the stored precision when the first row starts on the right. */
+export function arrangedBox(step: DiagramArrangedStep, mirrorAcrossWidth?: number): PackRect {
   const [x, y, w, h] = step.box;
-  return { x, y, w, h };
+  return { x: mirrorAcrossWidth === undefined ? x : toHundredth(mirrorAcrossWidth - x - w), y, w, h };
 }
 
 /**

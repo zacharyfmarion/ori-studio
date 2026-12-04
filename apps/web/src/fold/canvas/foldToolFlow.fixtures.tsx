@@ -190,7 +190,7 @@ export function FoldFlowPlacedCanvas({
   const { verbs } = useFoldCanvasVerbs(surface, tools, placed.toolView, preview, null, placed.picking);
   const squash = useFoldSquashMarks(surface, view.index, state, placed.picking);
   const { located } = useFoldPlacedOverlays({
-    placed: true, scene: view.placedScene ?? null, picks: placed.picks, plane: state.picks[0]?.placed?.plane ?? null,
+    placed: true, scene: view.placedScene ?? null, picks: placed.picks,
     preview, hoveredFlap: null, squashWalls: squash.placedWalls, inks: null,
   });
   const vertexGuides = useFoldVertexGuides(placed.toolView.index, preview.vertex, state.compound.squashTarget, GUIDE_INKS, placed.toolView.placedMap ?? null);

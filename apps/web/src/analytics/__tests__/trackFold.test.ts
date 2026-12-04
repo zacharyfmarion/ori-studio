@@ -14,6 +14,7 @@ vi.mock('../runtime', async (importOriginal) => {
 
 const {
   trackFoldChoiceOffered,
+  trackFoldLineRetried,
   trackFoldMarkAdded,
   trackFoldOrderResolved,
   trackFoldOrdersSearched,
@@ -49,6 +50,11 @@ describe('trackFoldRefused', () => {
     trackFoldRefused('fold_sweeps_through_paper', 'repeat', 'flat');
     expect(runtime.track).toHaveBeenLastCalledWith('fold refused', { code: 'fold_sweeps_through_paper', op_kind: 'repeat', repeat_paper: 'flat' });
   });
+});
+
+it('sends a refused line tried again as the tool in hand and the refusal’s code, nothing of where it was clicked', () => {
+  trackFoldLineRetried('inside-reverse', 'fold_paper_held');
+  expect(runtime.track).toHaveBeenCalledExactlyOnceWith('fold line retried', { tool: 'inside-reverse', code: 'fold_paper_held' });
 });
 
 it('spells a cancelled order review as every other event does', () => {

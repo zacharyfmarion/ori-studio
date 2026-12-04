@@ -3,6 +3,9 @@
  * in print the lane carries on across a spread, and the lane itself as one
  * smooth curve.
  *
+ * **Stacked pages.** Rows read down each page. The ribbon leaves through the bottom
+ * edge and enters the next top edge at the same x, turning back along the next row.
+ *
  * **Spreads.** Pages pair into spreads from the side the first one falls on
  * (`DiagramPageSetup.firstPageSide`). Across a spread the lane leaves the left
  * page at its spine edge and comes into the right page at its spine edge at
@@ -55,7 +58,7 @@
  *
  * Pure.
  */
-import type { DiagramPageSide } from '../document/diagramDocument';
+import type { DiagramPageSetup, DiagramPageSide } from '../document/diagramDocument';
 import { createSpline, solveSpline, splineCurves, splineReach, splineTightest, type Spline } from './laneSpline';
 
 /**
@@ -106,20 +109,27 @@ export interface FlowPagePlan {
   up: boolean;
   /** The page's first row reads right to left; the rows after it turn back, as every flow row does. */
   firstRightToLeft: boolean;
-  /** Where the lane comes in: over the spine from the facing page, over a page turn, or not at all on the first page. */
-  entry: 'spine' | 'turn' | 'none';
-  /** Where it goes: over the spine to the facing page, over a page turn, or nowhere after the last page. */
-  exit: 'spine' | 'turn' | 'none';
+  /** The top edge on stacked pages, the spine or a page turn in a spread, or no entry on the first page. */
+  entry: 'spine' | 'turn' | 'top' | 'none';
+  /** The bottom edge on stacked pages, the spine or a page turn in a spread, or no exit after the last page. */
+  exit: 'spine' | 'turn' | 'bottom' | 'none';
 }
 
 /** The plan of the `pageIndex`th of `pageCount` flow pages of `rows` rows. */
 export function flowPagePlan(
   pageIndex: number,
   pageCount: number,
-  firstPageSide: DiagramPageSide,
+  setup: Pick<DiagramPageSetup, 'firstPageSide' | 'flowContinuation'>,
   rows: number
 ): FlowPagePlan {
-  const side = pageSide(pageIndex, firstPageSide);
+  const side = pageSide(pageIndex, setup.firstPageSide);
+  if (setup.flowContinuation === 'stacked') {
+    return {
+      side, up: false, firstRightToLeft: false,
+      entry: pageIndex === 0 ? 'none' : 'top',
+      exit: pageIndex === pageCount - 1 ? 'none' : 'bottom',
+    };
+  }
   const entry = pageIndex === 0 ? 'none' : side === 'right' ? 'spine' : 'turn';
   const exit = pageIndex === pageCount - 1 ? 'none' : side === 'left' ? 'spine' : 'turn';
   // A left page handing over ends at its spine: its bottom row reads left to right.
@@ -191,6 +201,7 @@ export function flowLane(input: {
   stops: readonly LaneStop[];
   plan: FlowPagePlan;
   pageWidth: number;
+  pageHeight: number;
   margin: number;
   halfWidth: number;
   offPage: number;
@@ -257,6 +268,7 @@ export interface LanePage {
  * `halfWidth` is the band's, as {@link flowLane} turns through the stops.
  */
 export function handoverHeight(before: LanePage, after: LanePage, halfWidth: number): number | null {
+  if (before.plan.exit === 'bottom') return null;
   const out = laneStops(before.stops, halfWidth).at(-1);
   const into = laneStops(after.stops, halfWidth)[0];
   if (!out || !into) return null;
@@ -312,7 +324,14 @@ function lanePoints(
   const points: LanePoint[] = [];
   let [start, end, stubIn, stubOut]: (LanePoint | null)[] = [null, null, null, null];
 
-  if (plan.entry === 'spine' && input.handoverIn !== null) {
+  // Shared by both pages at the seam. Leave room for the band's width and the page number.
+  const inset = Math.min(W / 4, Math.max(W / 8, input.margin + input.halfWidth));
+  if (plan.entry === 'top') {
+    const x = plan.firstRightToLeft ? W - inset : inset;
+    stubIn = { x, y: -offPage };
+    points.push({ x, y: 0 });
+    start = { x: 0, y: 1 };
+  } else if (plan.entry === 'spine' && input.handoverIn !== null) {
     // In over the spine, at the facing page's height, level.
     const spine = outerLeft ? W : 0;
     const inward = outerLeft ? -1 : 1;
@@ -349,7 +368,12 @@ function lanePoints(
     points.push({ x: stop.x, y: stop.y });
   });
 
-  if (plan.exit === 'spine' && input.handoverOut !== null) {
+  if (plan.exit === 'bottom') {
+    const x = input.stops.at(-1)!.rightToLeft ? inset : W - inset;
+    points.push({ x, y: input.pageHeight });
+    end = { x: 0, y: 1 };
+    stubOut = { x, y: input.pageHeight + offPage };
+  } else if (plan.exit === 'spine' && input.handoverOut !== null) {
     const spine = outerLeft ? W : 0;
     const outward = outerLeft ? 1 : -1;
     points.push({ x: spine, y: input.handoverOut });

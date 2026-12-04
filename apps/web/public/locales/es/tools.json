@@ -904,6 +904,15 @@
         "title": "No es ese tipo de pliegue"
       }
     },
+    "retry": {
+      "crease": "Haz clic en otro pliegue o borde plegado para plegar por él en su lugar. {{clear}}",
+      "creaseTouch": "Toca otro pliegue o borde plegado para plegar por él en su lugar, o toca {{cancel}} para empezar de nuevo.",
+      "freeTouch": "Toca {{cancel}} para empezar de nuevo.",
+      "line": "Haz clic en otro borde o pliegue para usarlo en lugar del último. {{clear}}",
+      "lineTouch": "Toca otro borde o pliegue para usarlo en lugar del último, o toca {{cancel}} para empezar de nuevo.",
+      "point": "Haz clic en otro punto para usarlo en lugar del último. {{clear}}",
+      "pointTouch": "Toca otro punto para usarlo en lugar del último, o toca {{cancel}} para empezar de nuevo."
+    },
     "reverse": {
       "auto": "Automático",
       "bothFit": "Aquí caben los dos tipos: elige hacia dónde va la punta.",

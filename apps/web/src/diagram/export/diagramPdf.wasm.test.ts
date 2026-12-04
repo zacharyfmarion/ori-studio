@@ -91,6 +91,25 @@ describe.skipIf(!available)('a diagram as one PDF', () => {
     expect(text.match(/\/FontFile2/g)).toHaveLength(4);
   });
 
+  it('prints matching ribbon ends on consecutive PDF pages in stacked flow', async () => {
+    const document = diagram(20);
+    const page = { ...document.page, flowBands: 3 as const, titleBlock: { ...document.page.titleBlock, enabled: false } };
+    const input = diagramPdfInput({ ...document, page }, FONTS, subsetter, 'home');
+    const paths = input.pages.map((svg) => {
+      const ribbon = /<path d="([^"]+)" fill="none" stroke="#ecece8"/.exec(svg)![1]!;
+      return ribbon.split(/[MC] /).slice(1).map((segment) => segment.trim().split(' ').map(Number));
+    });
+    expect(paths).toHaveLength(3);
+    for (const [i, path] of paths.slice(0, -1).entries()) {
+      const [x, y] = path.at(-2)!.slice(-2);
+      expect(y).toBeCloseTo(297 * PT, 2);
+      expect(paths[i + 1]![1]!.slice(-2)).toEqual([x, 0]);
+      expect(x! > (210 * PT) / 2).toBe(i === 0);
+    }
+    const pdf = await write(input.pages, input.fonts, input.options);
+    expect(boxes(pdf, '/MediaBox')).toHaveLength(3);
+  });
+
   it('gives a print shop its bleed art, boxes and marks', async () => {
     const input = diagramPdfInput(diagram(), FONTS, subsetter, 'print-shop');
     // Each page is drawn past its trim by the bleed.

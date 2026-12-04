@@ -27,14 +27,14 @@ import type { FoldCrimpLines } from '../tools/crimp/crimpStep';
 import { sameFlap } from '../tools/crossSection';
 import { lineAcrossPaper } from '../tools/foldStepBuilder';
 import type { FoldPickIndex } from './foldPicking';
-import { lineModeInput } from '../tools/foldToolRegistry';
-import type { FoldPreview, FoldPreviewLayers } from '../tools/foldToolWindow';
+import { lineModeInput, nextStep } from '../tools/foldToolRegistry';
+import type { FoldPreview, FoldPreviewLayers, FoldRetryStep } from '../tools/foldToolWindow';
 import type { FoldReverseWindowView } from '../tools/reverse/reverseToolWindow';
 import { pocketNames } from '../tools/sink/sinkStep';
 import type { FoldSinkWindowView } from '../tools/sink/sinkToolWindow';
 import { isSinkRefusalCode } from '../engine/foldEngineSinkWire';
 import type { FoldTuckWindowView } from '../tools/tuck/tuckToolWindow';
-import { isLocated, locatesTakenLine, type FoldToolState } from '../tools/foldToolState';
+import { foldToolInput, isLocated, locatesTakenLine, retakesLastPick, type FoldToolState } from '../tools/foldToolState';
 import type { FoldExtentMode } from '../tools/precrease/precreaseExtent';
 import { isLineTool, isSinkTool, isVertexTool, type FoldKeyLabel } from '../tools/foldToolCatalog';
 import { SWIVEL_TARGET_FROM } from '../tools/vertex/vertexInputs';
@@ -98,6 +98,7 @@ export function foldWindowPreview(
   const locked = ((preview.reverse ?? preview.crimp)?.locked ?? [])
     .map((flap) => sectionIndex(flaps, flap))
     .filter((index) => index >= 0);
+  const retry = retryStep(tools);
   return {
     section,
     interval,
@@ -108,8 +109,11 @@ export function foldWindowPreview(
     ...(narrower.length > 0 && narrower.every((index) => index >= 0) ? { narrowerSeed: narrower } : {}),
     ...(locked.length > 0 ? { locked } : {}),
     landing: preview.landing,
-    // The last seed's answers, standing in while this one's are on their way (`foldShownPreview`).
+    // The last seed's answers, or the replaced line's, standing in while this one's are on their way
+    // (`foldShownPreview`, `foldWindowShown`).
     ...(preview.held ? { held: true } : {}),
+    ...(preview.retaken ? { retaken: true } : {}),
+    ...(retry ? { retry } : {}),
     acrossLayers: preview.build.status === 'built' && preview.build.acrossLayers === true && !tools.override,
     ...(queued ? { queued } : {}),
     ...(preview.orderResolution?.waiting && !preview.orderResolution.active ? { searching: true } : {}),
@@ -119,6 +123,22 @@ export function foldWindowPreview(
     // A precrease on a 3D state: why its picks crease whole flaps rather than chosen layers.
     ...(tools.tool === 'precrease' && !picksLayers(tools) ? { layersFlatOnly: true } : {}),
   };
+}
+
+/**
+ * The step a located line's last click made, which a refusal says how to try
+ * the line again by (`FoldPreview.retry`): a point, an edge or crease, a
+ * crease or folded edge to fold along, or a free line's end that snaps to
+ * nothing. Null while the last click is not made again (`retakesLastPick`).
+ */
+export function retryStep(tools: FoldToolState): FoldRetryStep | null {
+  if (!retakesLastPick(tools)) return null;
+  const input = foldToolInput(tools);
+  const step = input ? nextStep(input, tools.picks.length - 1) : null;
+  if (!step) return null;
+  if (step.snap === 'free') return step.snapFree && tools.freeLineSnap ? 'point' : 'free';
+  if (step.snap === 'crease-required') return step.edges ? 'line' : 'crease';
+  return 'point';
 }
 
 /**

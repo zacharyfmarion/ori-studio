@@ -35,10 +35,9 @@
  * then held as packed (`flowPacking.ts`, `flowArrangement.ts`;
  * `implementation-plans/diagram-flow-packing.md`): its bands turn back at
  * each end, a step may stand in the bend between two, and each page's bands
- * run so that the lane carries on across a printed spread
- * ({@link flowPagePlan}): a right page the lane comes into at its spine reads
- * from the bottom band up. The lane is one smooth curve through the pictures
- * ({@link flowLane}).
+ * read down stacked pages, continuing on the side where the previous page ended.
+ * On a printed spread a right page entered at its spine reads from the bottom
+ * band up. The lane is one smooth curve through the pictures ({@link flowLane}).
  *
  * A turn between two steps (D22) has no cell: its glyph prints in the gutter
  * between the two pictures — midway on a row; across a flow page's bend, on
@@ -1142,11 +1141,11 @@ export function layoutDiagramPages(
   const cuts = planned.map((page): PageCut => ({ ...(referenceCut ?? cutInto(page)), page, slots: rowSlots(page) }));
   const pagesOfSteps = planned.map((page) => page.steps.map((index) => ({ step: steps[index]!, index })));
   // Which way each page's rows run: in a grid, down and left to right; in a
-  // flow, so that the lane carries on across each spread — every page's first
-  // band from the left, as the packing reads them.
+  // flow, stacked sheets read downward and facing sheets can read upward. The packing
+  // starts at the left. Stacked pages take their actual entry side from the previous band.
   const plans: FlowPagePlan[] = planned.map((_, pageIndex) =>
     flow
-      ? flowPagePlan(pageIndex, planned.length, setup.firstPageSide, 1)
+      ? flowPagePlan(pageIndex, planned.length, setup, 1)
       : { side: pageSide(pageIndex, setup.firstPageSide), up: false, firstRightToLeft: false, entry: 'none', exit: 'none' }
   );
 
@@ -1380,7 +1379,7 @@ export function layoutDiagramPages(
             ...laneCentre(cell),
             picture: lanePicture(cell),
             row: band,
-            rightToLeft: band % 2 === 1,
+            rightToLeft: cell.rightToLeft ?? false,
             ...(cell.bend ? { bend: true } : {}),
             ...(laneFollowsPlacement(cell) ? { placed: true } : {}),
           };
@@ -1398,8 +1397,9 @@ export function layoutDiagramPages(
 
   const pages: LayoutPage[] = placedPages.map((placed, pageIndex) => {
     const number = setup.pageNumbers.first + pageIndex;
-    const plan = plans[pageIndex]!;
     const cells = cellPages[pageIndex]!;
+    const basePlan = plans[pageIndex]!;
+    const plan = basePlan.entry === 'top' ? { ...basePlan, firstRightToLeft: Boolean(cells[0]?.rightToLeft) } : basePlan;
     const cut = cuts[pageIndex]!;
     const halfWidth = bandWidthMm / 2;
     const last = cells.at(-1);
@@ -1409,6 +1409,7 @@ export function layoutDiagramPages(
             stops: stopPages[pageIndex]!,
             plan,
             pageWidth: W,
+            pageHeight: H,
             // A turn between two rows keeps its band inside the margin.
             margin: m,
             halfWidth,
@@ -1609,10 +1610,10 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
   };
 
   /** A step drawn in its place; `home`, with its frame drawn at home — sent home by a re-pack (`repackedFrames.ts`). */
-  const arrangedCell = (entry: T, place: DiagramArrangedStep, home: boolean): LayoutCell => {
+  const arrangedCell = (entry: T, place: DiagramArrangedStep, home: boolean, startOnRight: boolean): LayoutCell => {
     const { index } = entry;
     const step = home ? withFrameHome(entry.step) : entry.step;
-    const box = arrangedBox(place);
+    const box = arrangedBox(place, startOnRight ? input.paper.widthMm : undefined);
     const autoMeasure = arrangedCaptionWidth(box);
     const autoLines = setCaption(step.text, autoMeasure, setter);
     // A pinned measure sets the caption alone: its picture's room is read from the caption as its box sets it.
@@ -1680,7 +1681,7 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
       textOverflow: false,
     };
     // Placed by hand on top of its home: a frame's offset runs along its band as the band reads.
-    return placeCell(cell, step, place.band % 2 === 1, setter);
+    return placeCell(cell, step, startOnRight !== (place.band % 2 === 1), setter);
   };
 
   /**
@@ -1738,6 +1739,7 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
   };
 
   let kPrev: number | null = null;
+  let startOnRight = false;
   const cells = placedPages.map((entries, pageIndex) => {
     const page = planned[pageIndex]!;
     const first = page.firstStepId;
@@ -1780,11 +1782,15 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
     // Packed afresh — here, or by an earlier pass over the same diagram — rather than held as the document keeps
     // it: a frame moved by hand keeps its offset only where its step keeps its place (`repackedFrames.ts`).
     const asStored = holdsArrangement(input.stored[first], signatures[pageIndex], ids);
-    return entries.map((entry) => {
+    const pageCells = entries.map((entry) => {
       const place = kept.steps[entry.step.id]!;
       const moved = entry.step.place?.frame !== undefined;
-      return arrangedCell(entry, place, !asStored && moved && !keepsMovedFrame(input.stored, first, entry.step.id, kept));
+      const home = !asStored && moved && !keepsMovedFrame(input.stored, first, entry.step.id, kept);
+      return arrangedCell(entry, place, home, startOnRight);
     });
+    // Use the actual last band's direction, including when the page kept its saved packing.
+    startOnRight = setup.flowContinuation === 'stacked' && !pageCells.at(-1)!.rightToLeft;
+    return pageCells;
   });
   return { cells, packing, packed };
 }
