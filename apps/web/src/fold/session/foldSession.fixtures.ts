@@ -297,7 +297,7 @@ function workerOver(calls: FoldEngineCalls, version: number): FoldSessionWorker 
     analyse: async (state, op, choices) => calls.analyse(state, op, choices),
     apply: async (state, op, choices) => calls.apply(state, op, choices),
     previewStep: async (state, op, choices, wants) => previewStep(calls, state, op, choices, wants),
-    axiomRoots: async (state, line, hint) => axiomRootsWithSections(calls, state, line, hint),
+    axiomRoots: async (state, line, hint, on) => axiomRootsWithSections(calls, state, line, hint, on),
     resolveOrders: async (state, op, choices, query, _search, wants) => {
       const { orderSelection } = calls as Partial<FoldEngineCompoundCalls>;
       return resolveOrdersWithPreview(

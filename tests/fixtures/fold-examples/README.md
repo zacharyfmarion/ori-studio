@@ -250,3 +250,4 @@ closer to parallel.
 - `pockets-on-standing-paper.osf` has a drawn squash hinge, a four-ply opening, both single-ended and paired valley-and-mountain swivels, and a tuck under two separate flaps.
 - `sinks-on-standing-paper.osf` starts from the traditional square base. Each orientation has an open sink, its unsink, and a closed sink in each of the two available pockets. Select either 90° step to start from the unsunk point.
 - `closed-squash-on-standing-paper.osf` opens a paper hat between its third and fourth layers. A corner of its brim stands at 90°. The final two branches show the two brim orders that leave room for it.
+- `stacked-reverse-on-standing-paper.osf` has two independent, two-layer flaps with coincident tips. From the 90° step, bring the tip onto the middle with Inside reverse fold. The three branches show the upper flap alone, the lower flap alone, and both together.

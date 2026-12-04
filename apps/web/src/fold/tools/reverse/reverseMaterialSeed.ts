@@ -4,16 +4,18 @@ import { insideConvex, toPoint } from '../../canvas/foldCanvasGeometry';
 import { flapSeed, type FoldResolvedSeed, type FoldToolState } from '../foldToolState';
 
 /**
- * Axiom 2's first point names the material being moved when picked on the
- * crease pattern. The destination can be on another layer: it is only a
- * reference. Other constructions do not identify moving material this way.
+ * Axiom 2's first point names the flap. The CP picks the exact sheet point,
+ * including buried paper. The folded pane picks the visible material. In
+ * 3D the hit carries an interior point on the face under the pointer even
+ * when several material corners snap to the same landmark.
  */
 export function reverseMaterialPoint(
   tools: Pick<FoldToolState, 'tool' | 'lineMode' | 'picks' | 'swapped' | 'override'>
 ): SheetPoint | null {
   if (tools.tool !== 'inside-reverse' || tools.lineMode !== 'axiom-2' || tools.swapped || tools.override) return null;
   const source = tools.picks[0];
-  return source?.kind === 'point' && source.pane === 'crease-pattern' ? source.sheet : null;
+  if (source?.kind !== 'point' || !source.pane) return null;
+  return source.pane === 'folded' ? (source.placed?.on ?? source.sheet) : source.sheet;
 }
 
 /**

@@ -32,6 +32,7 @@ import {
   FOLD_SCENE_QUERY,
   FOLD_STEP_SUMMARY_QUERY,
   foldActionQuery,
+  foldCrossSectionQuery,
 } from '../session/foldStateQueries';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import {
@@ -311,7 +312,7 @@ export function useFoldToolPreview(
   // The session's verbs keep their identity across renders; the surface
   // object does not (its snapshot fields change with every answer), so the
   // effects below depend on the verbs alone, or each answer would ask again.
-  const { analyse, preview, cancel, withCursor, query, peek } = session;
+  const { analyse, preview, cancel, query, peek } = session;
   const state = session.cursor.state;
   const stateKey = state ? `${state.generation}:${state.id}` : null;
 
@@ -346,7 +347,7 @@ export function useFoldToolPreview(
   const candidates = (rootLine === 'second' ? secondRoots : ownRoots)?.candidates ?? null;
 
   // --- The section at the located line, and the seed resolved against it:
-  // a fold that takes the top flap or material picked on the CP has no
+  // a fold that takes the top flap or the material at a picked tip has no
   // step until the section says which flap that is. Every step below is
   // built with the resolved seed, so what is previewed is what commits.
   const lineSection = useFoldLineSection(session, index, tools, candidate, secondCandidate);
@@ -726,12 +727,18 @@ export function useFoldToolPreview(
     lineSide: string | null;
     section: FoldCrossSection;
   } | null>(null);
-  const wantedSection = analysis && stateKey ? `${stateKey}|${sectionKey(analysis)}` : null;
+  // Two planes can have the same line in their respective frames. The
+  // viewed side also matters: turning the paper over reverses the rows.
+  const sectionOp = (step ?? layersAsk)?.op;
+  const plane = (sectionOp && 'plane' in sectionOp ? sectionOp.plane : undefined) ?? picks[0]?.placed;
+  const frameKey = stateKey && [stateKey, plane?.on.join(','), plane?.seen, ''].join('|');
+  const wantedSection = analysis && frameKey ? frameKey + sectionKey(analysis) : null;
+  const sectionQuery = analysis ? foldCrossSectionQuery(analysis.line, analysis.side, plane) : null;
   const locatedSection = lineSection.section;
   useEffect(() => {
-    if (locatedSection || !analysis || wantedSection === null || section?.key === wantedSection) return undefined;
+    if (locatedSection || !state || !sectionQuery || wantedSection === null || section?.key === wantedSection) return undefined;
     let current = true;
-    void withCursor((engine, at) => engine.crossSection(at, analysis.line, analysis.side)).then(
+    void query(state, sectionQuery).then(
       (answer) => {
         if (!current || answer.status !== 'answered' || answer.value.status !== 'ok') return;
         setSection({ key: wantedSection, lineSide, section: answer.value.section });
@@ -741,7 +748,7 @@ export function useFoldToolPreview(
     return () => {
       current = false;
     };
-  }, [withCursor, analysis, wantedSection, section?.key, lineSide, locatedSection]);
+  }, [query, state, sectionQuery, wantedSection, section?.key, lineSide, locatedSection]);
   // A new seed of the same line and side is the same section: it stays on
   // show while that seed is analysed, so the picker the folder is pressing
   // (and the focus in it) is not taken away and put back under them.
@@ -750,7 +757,7 @@ export function useFoldToolPreview(
     locatedSection ??
     (section &&
     (section.key === wantedSection ||
-      (analysing && lineSide !== null && section.lineSide === lineSide && section.key.startsWith(`${stateKey}|`)))
+      (analysing && lineSide !== null && section.lineSide === lineSide && frameKey !== null && section.key.startsWith(frameKey)))
       ? section.section
       : null);
 

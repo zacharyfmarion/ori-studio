@@ -453,6 +453,25 @@ function standingHat(seq: Sequence): void {
 }
 
 const FIXTURES_BUILT: readonly Fixture[] = [
+  {
+    folder: 'fold-examples', slug: 'stacked-reverse-on-standing-paper', title: 'Reverse one of two stacked flaps',
+    build(seq) {
+      seq.add('Fold the square in half along its diagonal.', plain('valley', [1, 0], [0, 1], [0, 0]));
+      seq.add('Fold the triangle in half to stack its two tips.', plain('valley', [0.5, 0.5], [1, 1], [0.4, 0.9]));
+      const corner: Point = [1 / 32, 3 / 32];
+      const raised = seq.add('Stand the opposite corner at 90°.', {
+        ...plain('mountain', [0, 0.25], [0.125, 0.125], corner), angle: 90, on: corner,
+      });
+      const line = { via: 'axiom', axiom: 2, inputs: [{ kind: 'point', at: [1, 0] }, { kind: 'point', at: [0.5, 0.5] }] } as const;
+      const plane: FoldWorkingPlane = { on: [0.75, 0.19], seen: 'front' };
+      const choices: FoldChoices = { root: { n: [Math.SQRT1_2, -Math.SQRT1_2], d: Math.SQRT1_2 / 2 } };
+      const reverse = (note: string, seed: FoldSeed) =>
+        seq.add(note, { kind: 'inside-reverse', line, plane, seed }, { parent: raised, choices });
+      reverse('Inside-reverse the lower flap, leaving the top tip in place.', { scope: 'flaps', at: [[1 / 12, 0.75]] });
+      reverse('Inside-reverse both stacked flaps together.', ALL);
+      reverse('Inside-reverse the top flap, leaving the lower tip in place.', { scope: 'flaps', at: [[0.75, 1 / 12]] });
+    },
+  },
   { folder: 'fold-examples', slug: 'compound-folds-on-standing-paper', title: 'Compound folds on standing paper', build: standingExamples },
   { folder: 'fold-examples', slug: 'closed-squash-on-standing-paper', title: 'A closed pocket with a standing brim corner',
     paper: { shape: { kind: 'rectangle', aspect: [5 / 8, 1] }, startSide: 'front' }, build: standingHat },

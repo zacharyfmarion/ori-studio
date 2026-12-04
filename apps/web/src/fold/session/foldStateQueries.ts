@@ -7,7 +7,7 @@
  * answers are the committed step's.
  */
 import { canonicalJson } from '../document/foldDigest';
-import type { FoldChoices, FoldModelLine, FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldChoices, FoldModelLine, FoldPaperSide, FoldWorkingPlane, SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldPlaneLandmarks } from '../engine/foldEnginePlaneCalls';
 import { foldStepSummaryAnswer } from '../engine/foldEnginePreview';
 import type { FoldReached } from '../engine/foldEngineReachWire';
@@ -172,11 +172,11 @@ export function foldPlaneCrossSectionQuery(
 }
 
 /**
- * The layers along a model line on one side of it (`crossSection`): the line
- * a fold is located on asks it, and an axiom's roots answer it for each root
- * (`foldEngineRoots.ts`).
+ * The layers along a line on its moving side, in the first pick's working
+ * plane on standing paper, or the model frame on flat paper.
  */
-export function foldCrossSectionQuery(line: FoldModelLine, side: FoldSide): FoldStateCall<FoldEngineOutcome<FoldSectioned>> {
+export function foldCrossSectionQuery(line: FoldModelLine, side: FoldSide, plane?: FoldWorkingPlane | null): FoldStateCall<FoldEngineOutcome<FoldSectioned>> {
+  if (plane) return foldPlaneCrossSectionQuery(plane.on, line, side, plane.seen);
   return sectionQueries(`${canonicalJson(line)}|${side}`, () => (engine, state) => engine.crossSection(state, line, side));
 }
 

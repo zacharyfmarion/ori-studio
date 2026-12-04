@@ -222,6 +222,26 @@ describe('on a 3D state', () => {
     expect(seen?.candidates).toHaveLength(2);
   });
 
+  it('reads the layers of an analysed reverse from its working plane and viewed side', async () => {
+    // A replacement line gets its section from the analysis. Its plane can
+    // be named by a different face than the one under the original picks.
+    const reverse = (seen: 'front' | 'back'): FoldToolState => ({
+      ...FREE_LINE, tool: 'inside-reverse',
+      picks: FREE_LINE.picks.map(p => ({ ...p, placed })),
+      override: { op: { kind: 'inside-reverse', line: { via: 'free', through: [[0, 0.5], [1, 0.5]] },
+        moving: [0.5, 0.75], seed: { scope: 'all' }, plane: { on: [0.2, 0.75], seen } } },
+    });
+    for (const side of ['front', 'back'] as const) {
+      const tools = reverse(side);
+      await render(tools);
+      answer('analysed');
+      await render(tools);
+      expect(engine.planeCrossSection).toHaveBeenLastCalledWith(PARENT, [0.2, 0.75], { n: [0, 1], d: 0.5 }, 'positive', side);
+      expect(seen?.section).toBe(SECTION);
+    }
+    expect(engine.crossSection).not.toHaveBeenCalled();
+  });
+
   it('reads the layers at the line on the plane of the first pick, from the side it saw', async () => {
     await render({ ...FREE_LINE, picks: [{ ...free(0, 0.5), placed }, { ...free(1, 0.5), placed }] });
     expect(engine.planeCrossSection).toHaveBeenCalledWith(expect.anything(), placed.on, { n: [0, 1], d: 0.5 }, expect.anything(), 'back');

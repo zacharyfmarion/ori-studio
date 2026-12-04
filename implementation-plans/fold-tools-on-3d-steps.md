@@ -74,6 +74,7 @@ Most work belongs in `oristudio-fold`, its WASM bridge, and the shared Fold fron
   - [x] Route reverse, crimp, vertex and sink queries, stored choices and commits through that plane.
   - [x] Capture and persist the plane in the authoring tools and mirror it when repeating a step.
   - [x] Exercise the enabled families on standing paper and compare their geometry with flat controls.
+  - [x] Verify that a point-to-point reverse on stacked flaps starts with the picked flap, offers both flaps in Layers, and leaves the other tip in place. [Stacked-flap fixture](../tests/fixtures/fold-examples/stacked-reverse-on-standing-paper.osf)
 - [ ] Deliver plane-specific Adjust order and establish the supported Collapse behavior.
 
 The standing-paper examples cover both orientations, both reverse and crimp kinds, fan and crease-pair swivels, drawn and multi-ply squashes, the closed hat pocket, a multi-target tuck, both sink pockets and unsink. The hat has four orders on its flat patch and two that clear its standing brim corner. The order chooser tests the whole assembly before numbering those choices.

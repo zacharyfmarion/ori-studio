@@ -260,6 +260,58 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('changing a fold that stands through the r
     await untilFlow(() => cursor().fingerprint === step.fingerprint, 'redo of both legs');
   });
 
+  it('inside-reverses just the visible two-layer flap and lets the layer picker include either flap', async () => {
+    const flow = await openedAt(3, EYE, 'stacked-reverse-on-standing-paper.osf');
+    const { seen, tools } = flow;
+    act(() => {
+      tools.selectTool('inside-reverse');
+      tools.selectLineMode('axiom-2');
+      tools.setReverseKind('inside');
+    });
+    for (const point of [[1, 0], [0.5, 0.5]] as const) {
+      const drawn = onFoldedPane(flow, point);
+      await untilFlow(() => seen.current?.verbs.hitTest('folded', drawn, FOLD_FLOW_RADII)?.pick, 'a point on the stack');
+      expect((await clickPane(seen, drawn, 'folded'))?.pick?.placed).toBeDefined();
+    }
+    const ready = () => untilFlow(() => {
+      const p = seen.current?.preview;
+      return p?.landedPlaced && !p.landing && !p.orderResolution?.waiting && p;
+    }, 'the landed reverse fold');
+    const first = await ready();
+    expect(first.section?.rows).toHaveLength(4);
+    const section = first.section!;
+    expect(section.flaps).toHaveLength(2);
+    const upper = section.rows[0]!.flap;
+    const lower = section.rows[3]!.flap;
+    expect(upper).not.toBe(lower);
+    expect(first.seed).toEqual({ scope: 'flaps', flaps: [section.flaps[upper]] });
+    expect(first.reverse?.asked?.analysis.tip).toEqual(section.flaps[upper]!.faces);
+    await act(async () => { seen.current!.verbs.toggleFlap(lower); await settle(); });
+    expect((await ready()).seed).toEqual({ scope: 'all' });
+    await act(async () => { seen.current!.verbs.toggleFlap(upper); await settle(); });
+    expect((await ready()).reverse?.asked?.analysis.tip).toEqual(section.flaps[lower]!.faces);
+    await act(async () => { tools.setSeed({ scope: 'top' }); await settle(); });
+    await ready();
+    const parent = await session.withCursor((engine, at) => engine.poses(at));
+    const committed = await commitPreviewed(session, seen);
+    expect(committed.op).toMatchObject({ kind: 'inside-reverse', seed: { scope: 'flaps', at: [section.flaps[upper]!.witness] } });
+    const after = await session.withCursor((engine, at) => engine.poses(at));
+    if (parent.status !== 'answered' || after.status !== 'answered') throw new Error('missing flap poses');
+    for (const id of section.flaps[lower]!.faces) {
+      const before = parent.value.faces.find(f => f.id === id)!;
+      const still = after.value.faces.find(f => f.id === id)!;
+      expect(still.ring).toEqual(before.ring);
+      for (const [k, row] of before.pose.r.entries()) {
+        row.forEach((value, j) => expect(still.pose.r[k]![j]).toBeCloseTo(value, 9));
+        expect(still.pose.t[k]).toBeCloseTo(before.pose.t[k]!, 9);
+      }
+    }
+    act(() => { expect(useWorkspaceStore.getState().undoFold()).toBe(true); });
+    await untilFlow(() => snapshot().cursor === flow.document.steps[2]!.id, 'undo to the stacked tips');
+    act(() => { expect(useWorkspaceStore.getState().redoFold()).toBe(true); });
+    await untilFlow(() => cursor().fingerprint === committed.fingerprint, 'replay of the selected flap');
+  });
+
   it('locates both lines of a crimp beside a standing corner and commits the preview', async () => {
     const flow = await openedAt(16, EYE, 'compound-folds-on-standing-paper.osf');
     const expected = exampleStep(flow.document, 16);
