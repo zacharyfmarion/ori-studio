@@ -371,6 +371,7 @@ function settlePane(): FoldPlacedSettled | null {
     | { view: { placedShown?: boolean; placedScene?: FoldPlacedScene | null }; onSettled?: (frame: FoldPlacedSettled) => void }
     | undefined;
   const scene = input?.view.placedShown ? (input.view.placedScene ?? null) : null;
+  if (scene && input?.onSettled && settledFrame?.scene === scene) return settledFrame;
   settledFrame = scene && input?.onSettled ? settledAt(scene) : null;
   if (settledFrame) act(() => input!.onSettled!(settledFrame!));
   return settledFrame;
@@ -692,7 +693,15 @@ describe.skipIf(!available)('every Fold tool on the canvas, over the real engine
     const unread = shown().preview.repeat?.axisAt('folded', { x: 0, y: 0 }, 0.03) === null;
     if (settlePane()) {
       await tick(50);
-      if (unread) expect(shown().preview.repeat!.axisAt('folded', { x: 0, y: 0 }, 0.03), "Repeat reads the settled frame's paper").not.toBeNull();
+      if (unread) {
+        // The worker can deliver a replacement picture after the first frame.
+        // A real pane settles that scene too, then the tool can hit-test it.
+        const readable = await until(() => {
+          settlePane();
+          return shown().preview.repeat!.axisAt('folded', { x: 0, y: 0 }, 0.03) !== null;
+        });
+        expect(readable, "Repeat reads the settled frame's paper").toBe(true);
+      }
     }
     expectRenderChangesNothing('answered');
 
