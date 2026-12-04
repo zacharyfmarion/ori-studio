@@ -61,7 +61,13 @@ import type { RegionReference } from '../../cp-workspace/regions/regionReference
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import type { WasmErrorEnvelope } from '../../engine/types';
-import type { FoldCpJumpOp, FoldCpOrigin, FoldPaperShape } from '../document/foldSequenceDocument';
+import type {
+  FoldCpJumpOp,
+  FoldCpOrigin,
+  FoldPaperShape,
+  FoldPaperSide,
+} from '../document/foldSequenceDocument';
+import type { FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
 import { FOLD_POLYGON_MAX_SIDES, rectangleShape } from '../document/foldSequenceDocument';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldSampleId } from '../engine/foldEngineIoSamples';
@@ -87,6 +93,7 @@ import {
 } from './foldImportRefusal';
 import { sameFoldState, selectFoldCursorNode } from '../session/foldSessionState';
 import { foldCursorReady, type FoldCursorReady } from './foldSessionWaits';
+import { foldImportViewedSide } from './foldImportUp';
 
 /** What is imported: a file the user picked or dropped, a sample, or Edit's folded figure. */
 export type FoldImportRequest =
@@ -114,6 +121,8 @@ export interface FoldProjectCpImport {
   replace?: (landed: FoldImportFingerprinted) => boolean;
   /** The sheet's picked spot, as an import names it; absent when the sheet holds the middle of its paper. */
   held?: FoldHeldOnPaper;
+  /** The side the existing linked step landed on when updating it. */
+  up?: FoldPaperSide;
 }
 
 /** Edit's folded figure as an import takes it: the kernel's paper scene of it, and the spot it is held by. */
@@ -237,6 +246,7 @@ export interface FoldImportLandedAs {
 
 export interface FoldImportFlowOptions {
   session: FoldSession;
+  orbitOf?: (sequenceId: string) => FoldOrbitAngles | null;
   /** Edit's chosen flat folded figure as the CP kernel's paper scene, with its held spot, or null when Edit has none. */
   editFoldedFigure: () => Promise<FoldEditFigureImport | null>;
   projectCp?: (stepId?: string, region?: RegionReference) => Promise<FoldProjectCpImport | null>;
@@ -295,6 +305,8 @@ export interface FoldImportFlow {
   region(component: number): void;
   /** A refused search, asked again with a larger budget. */
   searchLonger(): Promise<void>;
+  /** Land an edge-on anchor with this paper side facing up. */
+  chooseUp(side: FoldPaperSide): Promise<void>;
   /** Back to choosing what to import; an opened import is let go. */
   reset(): void;
   /** Let the import and the engine go. */
@@ -380,6 +392,7 @@ const IDLE: FoldImportFlowState = { phase: 'idle' };
 
 export function createFoldImportFlow({
   session,
+  orbitOf,
   editFoldedFigure,
   projectCp,
   onImported,
@@ -405,6 +418,8 @@ export function createFoldImportFlow({
   let lastLimits: FoldImportLimits | undefined;
   /** The batch the last request was opened in, kept by "Search longer". */
   let lastBatch: number | undefined;
+  /** Keep the anchor's side through a longer search of the same import. */
+  let lastUp: FoldPaperSide | undefined;
   let context: { cursor: string | null; state: FoldEngineStateHandle | null } | null = null;
   /** The Layer order dialog's ask while it is open (`ordering`): aborted, it closes the dialog. */
   let asking: AbortController | null = null;
@@ -468,15 +483,11 @@ export function createFoldImportFlow({
    * Where an import after `where` lands, holding `held` when it lands on the
    * flat sheet (see the module docs): after a step the model continues.
    */
-  const targetOf = (
-    where: FoldCursorReady,
-    id: number,
-    held?: FoldHeldOnPaper
-  ): FoldImportTarget => {
+  const targetOf = (where: FoldCursorReady, held?: FoldHeldOnPaper): FoldImportTarget => {
     const holding = held && where.cursor === null ? { held } : {};
     return where.empty
       ? { kind: 'empty', startSide: where.paper.startSide, ...holding }
-      : { kind: 'after', state: id, ...holding };
+      : { kind: 'after', state: where.state.id, ...holding };
   };
 
   /**
@@ -771,7 +782,8 @@ export function createFoldImportFlow({
   const open = async (
     request: FoldImportRequest,
     limits?: FoldImportLimits,
-    batch?: number
+    batch?: number,
+    chosenUp?: FoldPaperSide
   ): Promise<void> => {
     if (disposed) return;
     const mine = ++ticket;
@@ -779,6 +791,7 @@ export function createFoldImportFlow({
     letGo();
     lastLimits = limits;
     lastBatch = batch;
+    lastUp = chosenUp;
     store.setState({ phase: 'working', request }, true);
     if (request.kind === 'file' && request.source === null) {
       store.setState(local(request, unreadFileCode(request)), true);
@@ -804,6 +817,33 @@ export function createFoldImportFlow({
         return;
       }
 
+      // Only a raised anchor needs an up. Let the engine decide, so imports
+      // on the table keep the same saved step and do no camera or pose work.
+      const atTarget = async <T>(
+        heldSpot: FoldHeldOnPaper | undefined,
+        read: (engine: FoldSessionWorker, target: FoldImportTarget) => Promise<FoldEngineOutcome<T>>
+      ) => {
+        const target = targetOf(where, heldSpot);
+        const snapshot = session.store.getState();
+        const askedAt = { cursor: snapshot.cursor, state: selectFoldCursorNode(snapshot).state };
+        const first = await ask(where.state, (engine) => read(engine, target));
+        if (
+          mine !== ticket ||
+          target.kind !== 'after' ||
+          first?.status !== 'refused' ||
+          first.refusal.code !== 'import_needs_up'
+        )
+          return first;
+        const up = chosenUp ?? project?.up ?? (await foldImportViewedSide(session, where, orbitOf));
+        if (mine !== ticket) return first;
+        if (!up) {
+          context = askedAt;
+          return first;
+        }
+        lastUp = up;
+        return ask(where.state, (engine) => read(engine, { ...target, up }));
+      };
+
       if (request.kind === 'edit-folded-figure') {
         const figure = await editFoldedFigure();
         if (mine !== ticket) return;
@@ -826,8 +866,8 @@ export function createFoldImportFlow({
           );
           return;
         }
-        const landed = await ask(where.state, (engine, id) =>
-          engine.importEditFoldedFigure(scene, targetOf(where, id, figure.held), limits)
+        const landed = await atTarget(figure.held, (engine, target) =>
+          engine.importEditFoldedFigure(scene, target, limits)
         );
         if (mine !== ticket) {
           if (landed?.status === 'ok')
@@ -867,9 +907,8 @@ export function createFoldImportFlow({
         store.setState(local(request, 'unsupported_file'), true);
         return;
       }
-      const opened: FoldEngineOutcome<FoldImportOpened> | null = await ask(
-        where.state,
-        (engine, id) => engine.importCp(source, targetOf(where, id, project?.held), limits)
+      const opened = await atTarget(project?.held, (engine, target) =>
+        engine.importCp(source, target, limits)
       );
       if (mine !== ticket || disposed) {
         if (opened?.status === 'ok') {
@@ -1028,6 +1067,26 @@ export function createFoldImportFlow({
       }
     },
 
+    async chooseUp(side) {
+      const now = store.getState();
+      if (
+        now.phase !== 'refused' ||
+        now.refusal.kind !== 'engine' ||
+        now.refusal.refused.refusal.code !== 'import_needs_up'
+      )
+        return;
+      const snapshot = session.store.getState();
+      if (
+        !context ||
+        context.cursor !== snapshot.cursor ||
+        !sameFoldState(context.state, selectFoldCursorNode(snapshot).state)
+      ) {
+        store.setState(local(now.request, 'changed'), true);
+        return;
+      }
+      await open(now.request, lastLimits, lastBatch, side);
+    },
+
     async searchLonger() {
       const now = store.getState();
       if (now.phase === 'choosing' && !now.committing && !now.opened.count.exact) {
@@ -1092,7 +1151,8 @@ export function createFoldImportFlow({
             Math.ceil(Math.max(nodes, lastLimits?.maxNodes ?? 0) * SEARCH_LONGER_FACTOR)
           ),
         },
-        lastBatch
+        lastBatch,
+        lastUp
       );
     },
 

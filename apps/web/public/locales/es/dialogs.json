@@ -384,6 +384,9 @@
         "text": "No se pudo aplicar este orden de capas. No se importó nada.",
         "title": "No se pudo aplicar este orden de capas"
       },
+      "needsUp": {
+        "text": "Un panel levantado sirve de apoyo para esta importación. Elige qué lado de ese panel debe quedar hacia arriba."
+      },
       "noFigure": {
         "text": "Pliega primero en plano el patrón en Editar y luego empieza desde su figura plegada.",
         "title": "No hay figura plegada en Editar"

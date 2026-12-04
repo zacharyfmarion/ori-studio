@@ -63,6 +63,7 @@ beforeEach(() => {
     region: vi.fn(),
     commit: vi.fn(async () => {}),
     searchLonger: vi.fn(async () => {}),
+    chooseUp: vi.fn(async () => {}),
     reset: vi.fn(),
     dispose: vi.fn(),
   };
@@ -139,6 +140,22 @@ describe('Import CP’s dialog', () => {
     expect(alert?.textContent).toContain('The search ran long');
     click(button('Search longer'));
     expect(harness.flow.searchLonger).toHaveBeenCalledOnce();
+  });
+
+  it('offers both sides when the panel that anchors an import is edge on', () => {
+    open();
+    act(() =>
+      harness.store.setState({
+        phase: 'refused',
+        request: { kind: 'project-cp' },
+        refusal: { kind: 'engine', refused: { refusal: { code: 'import_needs_up' } } },
+      })
+    );
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('raised panel');
+    click(button('Front up'));
+    click(button('Back up'));
+    expect(harness.flow.chooseUp).toHaveBeenNthCalledWith(1, 'front');
+    expect(harness.flow.chooseUp).toHaveBeenNthCalledWith(2, 'back');
   });
 
   it('hands layer-order resolution to the canvas instead of keeping a modal over the sidebar', () => {

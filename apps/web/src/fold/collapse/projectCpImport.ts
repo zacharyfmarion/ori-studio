@@ -93,6 +93,7 @@ export async function projectCpImport(
       ...(creases ? { region: regionReferenceFor(creases.sheet) } : {}),
     },
     ...(held ? { held } : {}),
+    ...(expected?.up ? { up: expected.up } : {}),
     current,
     ...(node && expected
       ? {

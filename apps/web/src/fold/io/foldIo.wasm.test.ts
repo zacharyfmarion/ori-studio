@@ -52,6 +52,7 @@ import {
   type FoldHandOffDeps,
 } from './foldHandOffs';
 import { foldStatePictureUrl } from '../canvas/foldStatePicture';
+import { lookingFrom } from '../canvas/placed/foldPlacedPicks.fixtures';
 
 /**
  * Import CP and the hand-offs over the real bridge, in-process: the flow and
@@ -281,6 +282,70 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
       });
     }
   });
+
+  it.each([
+    { eye: [-1, 0, 0], expected: 'front', edgeOn: false },
+    { eye: [1, 0, 0], expected: 'back', edgeOn: false },
+    { eye: [0, 0, 1], expected: 'back', edgeOn: true },
+  ] as const)(
+    'imports a linked square onto a raised panel viewed from $eye',
+    async ({ eye, expected, edgeOn }) => {
+      const { source, session } = await setup();
+      // Stand the right half of a square up, then lift the left half towards it.
+      // The right half now anchors the next import and its front faces left.
+      const line = {
+        via: 'free',
+        through: [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+      } as const;
+      const fold = { ...valleyAt(0.5), line, landing: { kind: 'outer' } } as const;
+      const document = sequenceOf([
+        step('raise', null, { ...fold, moving: [0.75, 0.5], on: [0.75, 0.5], angle: 90 }),
+        step('lift', 'raise', { ...fold, moving: [0.25, 0.5], on: [0.25, 0.5], angle: 45 }),
+      ]);
+      const reader = withFoldCursor(initialFoldReaderState(document.id), document, 'lift');
+      source.set({ held: { document, readOnlyRaw: null }, reader });
+      const flow = createFoldImportFlow({
+        session,
+        orbitOf: () => lookingFrom(eye),
+        editFoldedFigure: async () => null,
+        projectCp: async () => ({
+          source: {
+            format: 'cp',
+            text: '1 0 0 1 0\n1 1 0 1 1\n1 1 1 0 1\n1 0 1 0 0\n3 0 0.5 1 0.5\n',
+          },
+          link: { documentId: 'crease-pattern', revision: 'square' },
+          current: () => true,
+        }),
+      });
+      flows.push(flow);
+      await flow.open({ kind: 'project-cp' });
+      if (edgeOn) {
+        expect(flow.store.getState()).toMatchObject({
+          phase: 'refused',
+          refusal: { refused: { refusal: { code: 'import_needs_up' } } },
+        });
+        expect(source.read().held!.document.steps).toHaveLength(2);
+        await flow.chooseUp(expected);
+      }
+      expect(await settled(flow)).toMatchObject({ phase: 'done' });
+      const saved = source.read().held!;
+      const jump = saved.document.steps[2]!;
+      expect(jump).toMatchObject({
+        parent: 'lift',
+        op: { kind: 'cp-jump', origin: 'project_cp', up: expected },
+      });
+      const committed = selectFoldCursorNode(session.store.getState()).fingerprint;
+      source.set({ held: readFoldSequence(writeFoldSequence(saved))!, loadId: 2 });
+      await settle(20);
+      expect(selectFoldCursorNode(session.store.getState())).toMatchObject({
+        status: 'ok',
+        fingerprint: committed,
+      });
+    }
+  );
 
   it('imports a crease pattern file from the fixtures', async () => {
     const { flow, source } = await setup();

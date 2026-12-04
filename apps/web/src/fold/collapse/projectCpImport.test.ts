@@ -76,6 +76,7 @@ describe('project CP snapshots', () => {
       origin: 'project_cp',
       cpJson: '{}',
       orderJson: '[]',
+      up: 'back',
       source: { documentId: 'crease-pattern', revision: projectCpRevision(cp.document) },
     };
     const document = sequenceOf([step('collapse', null, op, { expect: 'fs1:1111111111111111' })]);
@@ -84,6 +85,7 @@ describe('project CP snapshots', () => {
       foldSequences: [{ document, readOnlyRaw: null }],
     });
     const capture = await projectCpImport('collapse');
+    expect(capture?.up).toBe('back');
     expect(capture?.source).toEqual({ format: 'fold', text: '{}' });
     const landed = {
       op,

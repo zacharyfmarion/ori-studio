@@ -36,6 +36,7 @@ function fakeFlow() {
     region: vi.fn(),
     commit: vi.fn(async () => {}),
     searchLonger: vi.fn(async () => {}),
+    chooseUp: vi.fn(async () => {}),
     reset: vi.fn(),
     dispose: vi.fn(),
   };
