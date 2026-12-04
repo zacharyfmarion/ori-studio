@@ -167,9 +167,9 @@ pub(crate) fn check(parts: &StateParts) -> Result<(), FoldRefusal> {
     if marks.is_empty() {
         return Ok(());
     }
+    let contains = parts.sheet.point_test(-TOL);
+    let on = |p: Point| p[0].is_finite() && p[1].is_finite() && contains(p);
     for (mark, m) in marks.iter().enumerate() {
-        // A NaN coordinate compares as inside, so finiteness comes first.
-        let on = |p: Point| p[0].is_finite() && p[1].is_finite() && parts.sheet.contains(p, -TOL);
         if !(on(m.a) && on(m.b)) {
             return Err(FoldRefusal::MarkOffSheet { mark });
         }

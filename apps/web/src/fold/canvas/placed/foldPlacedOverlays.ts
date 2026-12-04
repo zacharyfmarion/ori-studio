@@ -136,6 +136,8 @@ export function foldPlacedMovingClip(
 
 /** What the tool lights on a 3D state, faces by the engine's ids (`FoldAnalysis.moving`, a tuck's targets). */
 export interface FoldPlacedToolTint {
+  /** Material faces of a two-layer squash under the pointer. */
+  walls?: readonly number[] | null;
   /** What a located fold moves, and the flap under the pointer, cut at the fold line on the picked plane by `clip`. */
   moving: {
     faces: readonly number[];
@@ -177,6 +179,7 @@ export function foldPlacedToolFills(
     add(drawn(tint.targets.listed), TINT.faint);
     add(drawn(tint.targets.taken), TINT.picked);
   }
+  if (tint.walls) add(drawn(tint.walls), TINT.emphasis);
   const moving = tint.moving;
   if (moving) {
     const onPlane = (face: number) =>

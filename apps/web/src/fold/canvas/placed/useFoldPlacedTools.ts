@@ -4,6 +4,7 @@ import { isFoldKind } from '../../tools/foldToolCatalog';
 import {
   locatesLineAfterFirst,
   retakesLastPick,
+  takenPlanePick,
   type FoldToolState,
 } from '../../tools/foldToolState';
 import type { FoldStateView } from '../useFoldStateView';
@@ -51,13 +52,15 @@ export function useFoldPlacedTools(input: {
   const opens = locatesLineAfterFirst(toolState);
   // Once the line is located, a refusal lets its last pick be made again: the planes it could have been made on stay asked.
   const retakes = retakesLastPick(toolState);
+  const taken = takenPlanePick(toolState);
+  const fixedPicks = useMemo(() => (taken ? [taken] : toolPicks), [taken, toolPicks]);
   const picks = useFoldPlacedPicking({
     session,
     view,
     settled,
-    picks: toolPicks,
-    opens,
-    retakes,
+    picks: fixedPicks,
+    opens: !taken && opens,
+    retakes: !taken && retakes,
     judge,
   });
   const placedMap = picks.picking?.map ?? null;

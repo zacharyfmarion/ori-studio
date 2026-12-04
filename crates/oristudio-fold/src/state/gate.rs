@@ -284,27 +284,23 @@ pub(crate) fn sheet_checks(parts: &StateParts) -> Result<(Topology, usize), Fold
 /// after [`Topology::build`], which found every crease's vertices.
 fn on_the_sheet(parts: &StateParts) -> Result<(), FoldRefusal> {
     let sheet = &parts.sheet;
+    let on = sheet.point_test(-TOL);
     for (v, p) in parts.vertices.iter().enumerate() {
         // A NaN coordinate compares as inside, so finiteness comes first.
-        if !(p[0].is_finite() && p[1].is_finite() && sheet.contains(*p, -TOL)) {
+        if !(p[0].is_finite() && p[1].is_finite() && on(*p)) {
             return Err(FoldRefusal::VertexOffSheet {
                 vertex: VertexId(v as u32),
             });
         }
     }
-    let outline = sheet.outline();
-    let sides: Vec<convex::HalfPlane> = (0..outline.len())
-        .filter_map(|i| convex::HalfPlane::left_of(outline[i], outline[(i + 1) % outline.len()]))
-        .collect();
+    let on_border = sheet.border_test();
     for crease in parts
         .creases
         .iter()
         .filter(|c| c.kind == CreaseKind::Border)
     {
         let ends = crease.vertices.map(|v| parts.vertices[v.index()]);
-        let along =
-            |side: &convex::HalfPlane| ends.iter().all(|&p| side.signed_distance(p).abs() <= TOL);
-        if !sides.iter().any(along) {
+        if !on_border(ends) {
             return Err(FoldRefusal::BorderOffOutline { edge: crease.id });
         }
     }

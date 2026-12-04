@@ -1,4 +1,5 @@
 import { foldTools } from '../tools/foldToolState';
+import { foldOrbitOf } from '../canvas/placed/foldOrbitStore';
 import { useFoldImportUiStore } from './foldImportUiStore';
 import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useEffect, useState } from 'react';
@@ -48,6 +49,7 @@ const NO_FILES: readonly PickedFile[] = [];
 export function createAppFoldImportFlow(): FoldImportFlow {
   return createFoldImportFlow({
     session: foldSession(),
+    orbitOf: foldOrbitOf,
     editFoldedFigure: () =>
       foldStartingFigureImport(useWorkspaceStore.getState(), (handle) =>
         getOristudioCpFoldedFigurePaperScene(handle)

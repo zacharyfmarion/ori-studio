@@ -52,6 +52,14 @@ const EXAMPLE_FILES = [
   'chain-fish-base-outside-reverse.osf',
   'chain-tuck-turn-fold.osf',
   'raise-flap-3d.osf',
+  'pleat-on-standing-paper.osf',
+  'squash-on-standing-paper.osf',
+  'squash-beside-raised-corner.osf',
+  'compound-folds-on-standing-paper.osf',
+  'sinks-on-standing-paper.osf',
+  'stacked-reverse-on-standing-paper.osf',
+  'pockets-on-standing-paper.osf',
+  'closed-squash-on-standing-paper.osf',
 ];
 
 /**

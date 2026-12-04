@@ -14,7 +14,7 @@ export function normalizeFoldLandingOp(op: unknown): unknown {
   if (op.kind === 'valley' || op.kind === 'mountain') {
     return { ...op, landing: op.landing ?? { kind: 'outer' } };
   }
-  if (op.kind !== 'tuck') return op;
+  if (op.kind !== 'tuck' || op.plane !== undefined) return op;
   const { direction, target, additionalTargets, ...rest } = op;
   return {
     ...rest,

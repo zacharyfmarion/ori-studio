@@ -11,6 +11,7 @@ import { foldImportFileOrder, foldImportFileRequest } from '../../../fold/io/fol
 import type { FoldImportQueueState, FoldImportVia } from '../../../fold/io/foldImportQueue';
 import { foldImportNotice, type FoldImportNoticeModel } from '../../../fold/io/foldImportRefusal';
 import { foldStepIsNumbered } from '../../../fold/io/foldStepPages';
+import type { FoldPaperSide } from '../../../fold/document/foldSequenceDocument';
 import { useFoldImportUiStore, type FoldImportOpening } from '../../../fold/io/foldImportUiStore';
 import { useFoldImportFlow } from '../../../fold/io/useFoldImport';
 import { useFoldStartingSheetFlow } from '../../../fold/io/useFoldStartingSheet';
@@ -158,7 +159,10 @@ function FoldImportDialog({ opening }: { opening: FoldImportOpening }) {
     : projectCp
       ? t('dialogs:foldImport.collapseTitle', 'Collapse from CP')
       : t('dialogs:foldImport.title', 'Import crease pattern');
-  const verbs = { searchLonger: () => void flow?.searchLonger() };
+  const verbs = {
+    searchLonger: () => void flow?.searchLonger(),
+    chooseUp: (side: FoldPaperSide) => void flow?.chooseUp(side),
+  };
   // A file under way makes the last one's refusal old news, while it is read and before the flow opens it.
   const notice =
     progress.status === 'running'

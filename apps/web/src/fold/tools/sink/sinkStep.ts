@@ -28,6 +28,7 @@
  *
  * Pure: no React, no store, no engine.
  */
+import { workingPlaneFields } from '../../document/foldSequenceDocument';
 import type {
   FoldChoices,
   FoldCompletionChoice,
@@ -68,7 +69,12 @@ export function buildSinkStep(intent: FoldSinkIntent, index: FoldPickIndex): Fol
     unsink && along.seed.scope === 'all' && intent.sunk
       ? { seed: { scope: 'flaps' as const, at: [intent.sunk.witness] } }
       : along;
-  const op: FoldSinkOp = { kind: intent.tool, line, ...anchor };
+  const op: FoldSinkOp = {
+    ...workingPlaneFields(intent.picks[0]?.placed),
+    kind: intent.tool,
+    line,
+    ...anchor,
+  };
   const choices: FoldChoices = {
     ...rooted,
     ...(intent.tool === 'closed-sink' && intent.pocket

@@ -19,7 +19,7 @@ const tools = {
   picks: [source],
 };
 
-describe('reverse-fold material selected on the CP', () => {
+describe('reverse-fold material selected in either pane', () => {
   it('uses only the moving point of Axiom 2; a destination on another layer is just a reference', () => {
     expect(reverseMaterialPoint(tools)).toEqual([0, 1]);
     expect(
@@ -27,7 +27,14 @@ describe('reverse-fold material selected on the CP', () => {
     ).toEqual([0, 1]);
     expect(
       reverseMaterialPoint({ ...tools, picks: [{ ...source, pane: 'folded' }, source] })
-    ).toBeNull();
+    ).toEqual([0, 1]);
+    const placed = { plane: 1, seen: 'back' as const, on: [0.98, 0.02] as [number, number] };
+    expect(
+      reverseMaterialPoint({ ...tools, picks: [{ ...source, pane: 'folded', placed }, source] })
+    ).toEqual(placed.on);
+    expect(reverseMaterialPoint({ ...tools, picks: [{ ...source, placed }, source] })).toEqual(
+      source.sheet
+    );
     expect(reverseMaterialPoint({ ...tools, picks: [{ ...source, pane: undefined }] })).toBeNull();
     expect(reverseMaterialPoint({ ...tools, lineMode: 'axiom-1' })).toBeNull();
     expect(reverseMaterialPoint({ ...tools, tool: 'valley' })).toBeNull();

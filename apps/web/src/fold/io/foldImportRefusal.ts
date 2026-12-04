@@ -17,6 +17,7 @@ import type { TFunction } from 'i18next';
 import type { NoticeAction } from '../../components/ui/Notice';
 import type { FoldImportRefusalCode } from '../engine/foldEngineIoWire';
 import type { FoldImportRequest } from './foldImportFlow';
+import type { FoldPaperSide } from '../document/foldSequenceDocument';
 import type { FoldEngineRefused } from '../engine/foldEngineWire';
 import { foldCapOf, foldCapWords } from '../foldCaps';
 
@@ -93,6 +94,7 @@ export function unreadFileCode(
 export interface FoldImportFixVerbs {
   /** Ask the layer-order search again with a larger budget. */
   searchLonger: () => void;
+  chooseUp?: (side: FoldPaperSide) => void;
 }
 
 /** A sheet's `width : height`, longer side 1, as a person reads a ratio. */
@@ -274,6 +276,14 @@ function engineWords(
           'Edit’s folded figure does not say how every layer lies. Fold it again in Edit, then start from it.'
         ),
       };
+    case 'import_needs_up':
+      return {
+        title: t('tools:fold.refusal.needsUp.title', 'Can’t tell which side faces up'),
+        text: t(
+          'dialogs:foldImport.refusal.needsUp.text',
+          'This import is anchored to a raised panel. Choose which side of that panel should face up.'
+        ),
+      };
     case 'import_witness_not_in_face':
     case 'import_relation_one_face':
     case 'import_folds_in_3d': // Never shown: the dialog's import takes a 3D pattern.
@@ -426,6 +436,25 @@ export function foldImportNotice(
         'Fold couldn’t land this layer order. Nothing was imported.'
       ),
       actions: [],
+    };
+  }
+  const chooseUp = verbs.chooseUp;
+  if (code === 'import_needs_up' && chooseUp) {
+    return {
+      code,
+      ...engineWords(t, body),
+      actions: [
+        {
+          id: 'front-up',
+          label: t('panels:fold.paper.frontUp', 'Front up'),
+          run: () => chooseUp('front'),
+        },
+        {
+          id: 'back-up',
+          label: t('panels:fold.paper.backUp', 'Back up'),
+          run: () => chooseUp('back'),
+        },
+      ],
     };
   }
   return {

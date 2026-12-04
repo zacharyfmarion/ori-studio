@@ -7074,7 +7074,12 @@
     "tools:fold.retry.line": "af2e714dca72",
     "tools:fold.retry.lineTouch": "b40ad5af74c7",
     "tools:fold.retry.point": "a741699a68ba",
-    "tools:fold.retry.pointTouch": "7dd95dd55965"
+    "tools:fold.retry.pointTouch": "7dd95dd55965",
+    "tools:fold.refusal.squashClearance.text": "eacd6c6c1c8c",
+    "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
+    "tools:fold.refusal.squashPlane.text": "771132d5c411",
+    "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14151,7 +14156,12 @@
     "tools:fold.retry.line": "af2e714dca72",
     "tools:fold.retry.lineTouch": "b40ad5af74c7",
     "tools:fold.retry.point": "a741699a68ba",
-    "tools:fold.retry.pointTouch": "7dd95dd55965"
+    "tools:fold.retry.pointTouch": "7dd95dd55965",
+    "tools:fold.refusal.squashClearance.text": "eacd6c6c1c8c",
+    "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
+    "tools:fold.refusal.squashPlane.text": "771132d5c411",
+    "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -21230,7 +21240,12 @@
     "tools:fold.retry.line": "af2e714dca72",
     "tools:fold.retry.lineTouch": "b40ad5af74c7",
     "tools:fold.retry.point": "a741699a68ba",
-    "tools:fold.retry.pointTouch": "7dd95dd55965"
+    "tools:fold.retry.pointTouch": "7dd95dd55965",
+    "tools:fold.refusal.squashClearance.text": "eacd6c6c1c8c",
+    "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
+    "tools:fold.refusal.squashPlane.text": "771132d5c411",
+    "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -27874,7 +27889,12 @@
     "tools:fold.retry.line": "af2e714dca72",
     "tools:fold.retry.lineTouch": "b40ad5af74c7",
     "tools:fold.retry.point": "a741699a68ba",
-    "tools:fold.retry.pointTouch": "7dd95dd55965"
+    "tools:fold.retry.pointTouch": "7dd95dd55965",
+    "tools:fold.refusal.squashClearance.text": "eacd6c6c1c8c",
+    "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
+    "tools:fold.refusal.squashPlane.text": "771132d5c411",
+    "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -34518,7 +34538,12 @@
     "tools:fold.retry.line": "af2e714dca72",
     "tools:fold.retry.lineTouch": "b40ad5af74c7",
     "tools:fold.retry.point": "a741699a68ba",
-    "tools:fold.retry.pointTouch": "7dd95dd55965"
+    "tools:fold.retry.pointTouch": "7dd95dd55965",
+    "tools:fold.refusal.squashClearance.text": "eacd6c6c1c8c",
+    "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
+    "tools:fold.refusal.squashPlane.text": "771132d5c411",
+    "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -41595,7 +41620,12 @@
     "tools:fold.retry.line": "af2e714dca72",
     "tools:fold.retry.lineTouch": "b40ad5af74c7",
     "tools:fold.retry.point": "a741699a68ba",
-    "tools:fold.retry.pointTouch": "7dd95dd55965"
+    "tools:fold.retry.pointTouch": "7dd95dd55965",
+    "tools:fold.refusal.squashClearance.text": "eacd6c6c1c8c",
+    "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
+    "tools:fold.refusal.squashPlane.text": "771132d5c411",
+    "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -48672,7 +48702,12 @@
     "tools:fold.retry.line": "af2e714dca72",
     "tools:fold.retry.lineTouch": "b40ad5af74c7",
     "tools:fold.retry.point": "a741699a68ba",
-    "tools:fold.retry.pointTouch": "7dd95dd55965"
+    "tools:fold.retry.pointTouch": "7dd95dd55965",
+    "tools:fold.refusal.squashClearance.text": "eacd6c6c1c8c",
+    "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
+    "tools:fold.refusal.squashPlane.text": "771132d5c411",
+    "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -55316,6 +55351,11 @@
     "tools:fold.retry.line": "af2e714dca72",
     "tools:fold.retry.lineTouch": "b40ad5af74c7",
     "tools:fold.retry.point": "a741699a68ba",
-    "tools:fold.retry.pointTouch": "7dd95dd55965"
+    "tools:fold.retry.pointTouch": "7dd95dd55965",
+    "tools:fold.refusal.squashClearance.text": "eacd6c6c1c8c",
+    "tools:fold.refusal.squashClearance.title": "9dd96329d84c",
+    "tools:fold.refusal.squashPlane.text": "771132d5c411",
+    "tools:fold.refusal.squashPlane.title": "92cf224bbda2",
+    "dialogs:foldImport.refusal.needsUp.text": "78f94c26e776"
   }
 }

@@ -1,6 +1,8 @@
 import { useId, useMemo } from 'react';
 import type { CpOverlayView } from '../../../cp-workspace/CreasePatternWebglCanvas';
 import { referencesMarkupTokens } from '../../../cp-workspace/references/usePaperStyleTokens';
+import type { FoldPaneCreaseLine } from '../../../fold/canvas/foldPaneScenes';
+import { penSvgStroke } from '../../../lib/paper/penSvgStroke';
 import type { FoldLetteredReference } from '../../../fold/canvas/foldStepLetters';
 import type { FoldPlacedArrowPicture } from '../../../fold/canvas/placed/foldPlacedArrow';
 import type { FoldActionGeometry } from '../../../fold/engine/foldEngineWire';
@@ -56,7 +58,8 @@ export function foldActionMarks(ink: number): DiagramMarks {
  * A compound fold adds the arrows its picture carries: a push, a pleat.
  *
  * On a 3D picture the arrow is placed on the fold's plane where the picture
- * draws it (`placed`, `useFoldPlacedArrow`); this layer only draws it.
+ * draws it (`placed`, `useFoldPlacedArrow`). This layer also draws the
+ * visible crease segments supplied by a spatial squash, in its diagram pens.
  *
  * With it, the letters the step's sentence names its references by
  * (`useFoldStepLetters`), as References' cards letter theirs: a point ringed
@@ -66,6 +69,7 @@ export function foldActionMarks(ink: number): DiagramMarks {
 export function FoldActionLayer({
   action,
   placed,
+  creases,
   letters = NO_LETTERS,
   view,
   style,
@@ -79,6 +83,8 @@ export function FoldActionLayer({
    * none. Absent on a flat picture.
    */
   placed?: FoldPlacedArrowPicture | null;
+  /** Visible squash creases projected onto the 3D paper, in the pane’s frame. */
+  creases?: readonly FoldPaneCreaseLine[];
   /** The references the step's sentence names by letter, in the pane's frame. */
   letters?: readonly FoldLetteredReference[];
   /** The pane's camera: its frame → CSS px of the canvas box. */
@@ -92,10 +98,10 @@ export function FoldActionLayer({
   const id = useId();
   const seen = useMemo(() => applyPaperStylePolicy(style, PAPER_STYLE_POLICIES.fold), [style]);
   const model = useMemo(() => {
-    // On a 3D picture the arrow is the picture's own (a plain fold's: no compound fold folds a 3D state).
+    // On a 3D picture the arrow is the picture's own (projected from its working plane).
     const grip = placed === undefined ? (action?.grip ?? null) : null;
-    const push = placed === undefined ? (action?.push ?? null) : null;
-    const pleat = placed === undefined ? (action?.pleat ?? null) : null;
+    const push = placed === undefined ? action?.push : placed?.push;
+    const pleat = placed === undefined ? action?.pleat : placed?.pleat;
     if (!grip && !push && !pleat && !placed && letters.length === 0) return null;
     const hull = convexHull(placed ? placed.outline : outline);
     const centre: SheetPoint | null = hull.length
@@ -106,7 +112,7 @@ export function FoldActionLayer({
       : grip
         ? [grip.at.x, grip.at.y]
         : placed
-          ? placed.out.center
+          ? (placed.out?.center ?? null)
           : null;
     if (!centre) return null;
     const primitives: StepDiagramPrimitive[] = [];
@@ -154,31 +160,47 @@ export function FoldActionLayer({
     return { primitives, sheet: { width, height, centre }, hull };
   }, [action, placed, letters, outline]);
 
-  const context = useMemo(() => {
-    if (!model) return null;
-    // The pen every diagram stroke is measured from: the style's edge pen, as
-    // References' view measures its own.
+  const project = useMemo(() => {
     const lineWidth = (seen.edges.width * PT_TO_CSS_PX) / CP_CREASE_WIDTH_FACTOR;
     const ink = canvasDiagramInk(lineWidth);
-    const project = createOverlayProjector(
+    return createOverlayProjector(
       view,
       ink,
       canvasDiagramPens(lineWidth, seen.arrows.width * PT_TO_CSS_PX),
       foldActionMarks(ink)
     );
+  }, [view, seen]);
+  const context = useMemo(() => {
+    if (!model) return null;
     return createDiagramRenderContext(model.primitives, model.sheet, project, {
       outline: model.hull.map((p): SheetPoint => [p.x, p.y]),
       id: `fold-action-${id}`,
       back: false,
       inline: diagramInlineInk({ ...referencesMarkupTokens(seen), '--bg-primary': ground }),
     });
-  }, [model, view, seen, id, ground]);
+  }, [model, project, seen, id, ground]);
 
-  if (!model || !context) return null;
+  if (!context && !creases?.length) return null;
   return (
     // Over the canvas, under anything that takes a press.
     <svg className={styles.layer} aria-hidden="true" data-fold-action="">
-      {diagramShapes(model.primitives, context)}
+      {creases?.map(({ line: [a, b], letter }, i) => {
+        const from = project([a.x, a.y]);
+        const to = project([b.x, b.y]);
+        const pen = letter === 'valley' ? seen.valleyDiagramCreases : seen.mountainDiagramCreases;
+        return (
+          <line
+            key={i}
+            data-fold-preview-crease={letter}
+            x1={from.x}
+            y1={from.y}
+            x2={to.x}
+            y2={to.y}
+            {...penSvgStroke(pen)}
+          />
+        );
+      })}
+      {model && context && diagramShapes(model.primitives, context)}
     </svg>
   );
 }

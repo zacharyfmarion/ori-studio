@@ -5,6 +5,7 @@ import { modelCentroid } from '../../../paper3d/folded3dModelReader';
 import type { SpatialFaceFills } from '../../../paper3d/spatialFaceFills';
 import type { FoldEngineRefused, FoldPlacedScene } from '../../engine/foldEngineWire';
 import type { FoldStepBuild } from '../../tools/foldStepBuilder';
+import { lineThrough } from '../foldCanvasGeometry';
 import { foldRefusalOnShow } from '../foldHeldPreview';
 import { foldHoverEcho, foldHoverRetaken } from '../foldPaneOverlays';
 import type { FoldHit, FoldPaneId, FoldPick } from '../foldPicking';
@@ -73,8 +74,8 @@ export function useFoldPlacedOverlays(input: {
   scene: FoldPlacedScene | null;
   /** The picks on a 3D state: their plane's index and map, and the planes a pick may be made on, whose paper is not dimmed. */
   picks: FoldPlacedPicks;
-  /** The located fold as shown (`foldShownPreview`): its line, what it moves and why it is refused. */
-  preview: Pick<FoldToolPreview, 'analysis' | 'section' | 'tuck'> & {
+  /** The located fold as shown (`foldShownPreview`): its lines, what it moves and why it is refused. */
+  preview: Pick<FoldToolPreview, 'analysis' | 'section' | 'tuck' | 'pleatLines'> & {
     build: FoldStepBuild;
     /** Why the fold on the panes is refused — the last seed's held over while this one's answer is asked for; null when it is not. */
     refused: FoldEngineRefused | null;
@@ -83,9 +84,10 @@ export function useFoldPlacedOverlays(input: {
   };
   /** The flap of the section under the pointer, lit over what moves; null for none. */
   hoveredFlap: number | null;
+  squashWalls?: readonly number[] | null;
   inks: FoldCanvasInks | null;
 }): FoldPlacedOverlays {
-  const { placed, scene, picks, preview, hoveredFlap, inks } = input;
+  const { placed, scene, picks, preview, hoveredFlap, squashWalls, inks } = input;
   const { build, refused, analysis, section, tuck } = preview;
   // A refusal on show, its last pick may be made again: the planes it may be made on
   // are lit, and stay lit while a retake's answer is asked for (`foldRefusalOnShow`).
@@ -93,14 +95,21 @@ export function useFoldPlacedOverlays(input: {
   const index = placed ? picks.index : null;
   const map = placed ? (picks.picking?.map ?? null) : null;
   const sceneLine = build.status === 'built' ? build.sceneLine : null;
+  const pleatLines = preview.pleatLines;
   const located = useMemo(() => {
-    if (!index || !sceneLine) return null;
-    const pieces = map ? foldPlacedLocatedLines(index, map, sceneLine) : null;
-    if (pieces) return pieces;
-    // No face of the plane places it as drawn: across the plane at rest.
-    const line = foldPlacedLocatedLine(index, sceneLine);
-    return line ? [line] : null;
-  }, [index, map, sceneLine]);
+    if (!index) return null;
+    const lines = pleatLines
+      ? [pleatLines.first, pleatLines.second].map((span) => span && lineThrough(...span))
+      : [sceneLine];
+    const drawn = lines.flatMap((line) => {
+      if (!line) return [];
+      const pieces = map ? foldPlacedLocatedLines(index, map, line) : null;
+      if (pieces) return pieces;
+      const across = foldPlacedLocatedLine(index, line);
+      return across ? [across] : [];
+    });
+    return drawn.length ? drawn : null;
+  }, [index, map, sceneLine, pleatLines]);
   const accent = inks?.accent ?? null;
   const ground = inks?.ground ?? null;
   const danger = placed && refused && inks ? inks.danger : null;
@@ -129,6 +138,7 @@ export function useFoldPlacedOverlays(input: {
           })
         : null;
     return {
+      walls: refused ? null : squashWalls,
       moving:
         moving && pickedPlane !== null
           ? { faces: moving.faces, hovered: moving.hovered, plane: pickedPlane, clip }
@@ -143,7 +153,7 @@ export function useFoldPlacedOverlays(input: {
           }
         : null,
     };
-  }, [placed, scene, pickedPlane, frame, moving, tuck]);
+  }, [placed, scene, pickedPlane, frame, moving, tuck, squashWalls, refused]);
 
   const faceFills = useMemo(() => {
     if (!placed) return null;

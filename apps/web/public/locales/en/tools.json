@@ -822,6 +822,14 @@
         "text": "A point of the moving layers would land a hair’s breadth inside another layer’s edge.",
         "title": "A point lands just inside an edge"
       },
+      "squashClearance": {
+        "text": "The flap would cross the marked paper as it opens or closes. Move that paper out of its path.",
+        "title": "The flap needs more room"
+      },
+      "squashPlane": {
+        "text": "Use a flap with a folded hinge on one flat or raised panel.",
+        "title": "Pick a two-layer flap"
+      },
       "stackedTooDeep": {
         "fold": "This fold would stack the layers too deeply for Fold to work out their order, up to {{deepest, number}} on top of each other. Fold fewer layers.",
         "pattern": "This crease pattern stacks its layers too deeply for Fold to work out their order, up to {{deepest, number}} on top of each other. Import a simpler pattern.",

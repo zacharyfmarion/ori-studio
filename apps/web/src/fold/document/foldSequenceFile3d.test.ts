@@ -37,6 +37,22 @@ const LINE = {
   ],
 };
 const ALL = { scope: 'all' };
+const PLANE = { on: [0.1, 0.9], seen: 'back' };
+const PLEAT = {
+  kind: 'pleat',
+  line: LINE,
+  second: {
+    via: 'free',
+    through: [
+      [0, 0.75],
+      [1, 0.75],
+    ],
+  },
+  moving: [0.5, 0.65],
+  seed: ALL,
+  plane: PLANE,
+};
+const SQUASH = { kind: 'squash', flap: [0.1, 0.9], plane: PLANE, direction: 'valley' };
 
 /** A flap raised to 90° off the flat sheet, as this build writes it: every key in its written order. */
 const RAISE = {
@@ -143,6 +159,15 @@ describe('a 3D step’s fields in the file', () => {
     LINKED_JUMP,
     SPATIAL_JUMP,
     LINKED_SPATIAL_JUMP,
+    PLEAT,
+    SQUASH,
+    ...['inside-reverse', 'outside-reverse', 'open-sink', 'closed-sink', 'unsink'].map((kind) => ({
+      kind,
+      line: LINE,
+      moving: [0.5, 0.75],
+      seed: ALL,
+      plane: PLANE,
+    })),
   ];
 
   it('reads each on the ops that take it, and writes the op back byte for byte', () => {
@@ -304,6 +329,12 @@ describe('a 3D step’s fields in the file', () => {
       { ...JUMP, spatial: null },
       { ...SPATIAL_JUMP, turnDeg: 90 },
       { ...RAISE, spatial: true },
+      { ...PLEAT, plane: { seen: 'back' } },
+      { ...PLEAT, plane: { ...PLANE, on: [0.1] } },
+      { ...SQUASH, plane: null },
+      { ...SQUASH, plane: { ...PLANE, seen: 'left' } },
+      { ...SQUASH, plane: { ...PLANE, depth: 1 } },
+      { ...reverse, plane: { ...PLANE, seen: 1 } },
       { kind: 'adjust-order', orderJson: '[]', spatial: true },
       { ...refold, angle: 90 },
       { ...refold, on: [0.5, 0.75] },
@@ -376,6 +407,8 @@ describe('a 3D step in a build from before its fields', () => {
       LINKED_JUMP,
       SPATIAL_JUMP,
       LINKED_SPATIAL_JUMP,
+      PLEAT,
+      SQUASH,
     ]) {
       const raw = node('a', null, op);
       const locked: FoldLockedStep = { id: 'a', parent: null, unknown: raw };
@@ -396,6 +429,11 @@ describe('a 3D step in a build from before its fields', () => {
       { ...JUMP, up: 'front' },
       without(JUMP, 'up'),
       SPATIAL_JUMP,
+      PLEAT,
+      without(PLEAT, 'plane'),
+      { ...PLEAT, plane: { ...PLANE, seen: 'front' } },
+      SQUASH,
+      without(SQUASH, 'plane'),
     ];
     const keys = variants.map((op) => foldStepKey(readOne(op)));
     expect(new Set(keys).size).toBe(keys.length);

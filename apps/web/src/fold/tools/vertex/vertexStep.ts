@@ -57,6 +57,8 @@
  */
 import type { Point } from '../../../lib/geometry';
 import {
+  workingPlaneFields,
+  type FoldWorkingPlane,
   FOLD_SWIVEL_KINDS,
   isSwivelEdgeOp,
   isFoldedSwivelOp,
@@ -119,6 +121,7 @@ import {
 
 /** What the tools have picked for a vertex fold, and every choice made of what the engine lists. */
 export interface FoldVertexIntent {
+  plane?: FoldWorkingPlane;
   tool: FoldVertexToolId;
   /** How a petal fold's hinge is named: a precrease, or its two ends. */
   petalHinge: FoldLineBy;
@@ -326,12 +329,14 @@ export function swivelLinesOf(
 /** A squash of the flap a sheet point names, about the hinge the intent takes: the drawn one, when it is. */
 function squashOp(
   flap: SheetPoint,
-  intent: Pick<FoldVertexIntent, 'direction' | 'hinge'>
+  intent: Pick<FoldVertexIntent, 'direction' | 'hinge'>,
+  plane?: FoldWorkingPlane
 ): FoldVertexOp {
   return {
     kind: 'squash',
     flap,
     direction: intent.direction,
+    ...workingPlaneFields(plane),
     ...(intent.hinge ? { hinge: intent.hinge } : {}),
   };
 }
@@ -344,11 +349,12 @@ function squashOp(
 export function squashOpAt(
   index: FoldPickIndex,
   intent: Pick<FoldVertexIntent, 'direction' | 'squashHinge' | 'hinge'>,
-  scene: Point
+  scene: Point,
+  plane?: FoldWorkingPlane
 ): FoldVertexOp | null {
   if (intent.squashHinge === 'line' && !intent.hinge) return null;
   const flap = layerSheetPointAt(index, scene, intent.direction);
-  return flap ? squashOp(flap, intent) : null;
+  return flap ? squashOp(flap, intent, plane) : null;
 }
 
 /**
@@ -541,6 +547,16 @@ function fanAnchors(
  * the engine: a click that names no paper.
  */
 export function vertexAskedOp(
+  intent: FoldVertexIntent,
+  index: FoldPickIndex
+): FoldVertexOp | FoldEngineRefused | null {
+  const op = vertexInputsOp(intent, index);
+  return op && 'kind' in op
+    ? { ...op, ...workingPlaneFields(intent.plane ?? intent.picks[0]?.placed) }
+    : op;
+}
+
+function vertexInputsOp(
   intent: FoldVertexIntent,
   index: FoldPickIndex
 ): FoldVertexOp | FoldEngineRefused | null {

@@ -1,5 +1,10 @@
-import { applyPleat, pleatAction, pleatFirst, pleatFirstChoices } from '../tools/pleat/pleatEngine';
-import type { FoldWasmCompoundEngine } from './foldEngineCompoundCalls';
+import {
+  applyPleat,
+  pleatAction,
+  pleatFirst,
+  pleatFirstChoices,
+  type PleatEngine,
+} from '../tools/pleat/pleatEngine';
 /**
  * The Fold engine's calls, over one wasm `FoldEngine`: what
  * `workers/foldSequenceWorker.ts` exposes, kept apart from the worker so the
@@ -216,13 +221,7 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
       return result;
     }
     if (op.kind === 'pleat') {
-      const result = applyPleat(
-        engine as FoldWasmEngine & FoldWasmCompoundEngine,
-        handle,
-        op,
-        choices,
-        repeats.hold
-      );
+      const result = applyPleat(engine as PleatEngine, handle, op, choices, repeats.hold);
       if (result.status === 'ok') pleats.set(result.state, { parent: handle, op, choices });
       return result;
     }
@@ -296,8 +295,7 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
     action(state, op, choices) {
       const handle = requireHandle('state', state);
       requireObject('op', op);
-      if (op.kind === 'pleat')
-        return pleatAction(engine as FoldWasmEngine & FoldWasmCompoundEngine, handle, op, choices);
+      if (op.kind === 'pleat') return pleatAction(engine as PleatEngine, handle, op, choices);
       return engine.action(handle, op, requireChoices(choices)) as FoldEngineOutcome<FoldActed>;
     },
 
@@ -349,7 +347,7 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
       const composite = pleats.get(requireHandle('state', state));
       if (composite)
         return pleatAction(
-          engine as FoldWasmEngine & FoldWasmCompoundEngine,
+          engine as PleatEngine,
           composite.parent,
           composite.op,
           composite.choices

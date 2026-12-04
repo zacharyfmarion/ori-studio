@@ -3,8 +3,8 @@ import {
   pleatOrders,
   pleatSearchBudget,
   type PleatInput,
+  type PleatEngine,
 } from '../tools/pleat/pleatEngine';
-import type { FoldWasmEngine } from './foldEngineCalls';
 import { runFoldSearch, type FoldSearch } from './foldSearch';
 import type { FoldPleatOp } from '../document/foldSequenceDocument';
 /**
@@ -150,7 +150,7 @@ export function createFoldEngineCompoundCalls(
       requireIndex(query);
       if (op.kind === 'pleat')
         return pleatOrders(
-          engine as FoldWasmEngine & FoldWasmCompoundEngine,
+          engine as PleatEngine,
           requireHandle('state', state),
           op,
           choices,
@@ -174,7 +174,7 @@ export function createFoldEngineCompoundCalls(
       requireObject('op', op);
       return {
         search: pleatOrderSearch(
-          engine as FoldWasmEngine & FoldWasmCompoundEngine,
+          engine as PleatEngine,
           requireHandle('state', state),
           op,
           choices,
