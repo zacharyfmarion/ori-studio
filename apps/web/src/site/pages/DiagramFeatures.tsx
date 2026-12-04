@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { PenguinCredit } from '../../components/start/PenguinCredit';
 import { useSitePage } from '../useSitePage';
 import { DiagramFeature } from './DiagramFeature';
+import { DiagramPoseAnimation } from './DiagramPoseAnimation';
 import styles from './DiagramFeatures.module.css';
 
 const ART = '/diagram-samples/features/';
@@ -10,50 +11,63 @@ function picture(file: string, alt: string) {
   return <img className={styles.image} src={ART + file + '.webp'} alt={alt} loading="lazy" decoding="async" />;
 }
 
-function penguins(left: string, right: string, leftLabel: string, rightLabel: string) {
-  return (
-    <div className={styles.penguins}>
-      {[[left, leftLabel], [right, rightLabel]].map(([file, label]) => (
-        <div key={file}>
-          <img src={ART + file + '.webp'} alt="" width="560" height="490" loading="lazy" />
-          <span>{label}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
+const poseExamples = [
+  {
+    label: 'Penguin · 3D', credit: <PenguinCredit />,
+    picture: <DiagramPoseAnimation src={ART + 'pose-penguin'} alt="The penguin’s flippers lift away from its body as the view turns toward its side." />,
+    caption: 'Look under the penguin’s flipper. A little space between the layers reveals its lower edge. Turning the model shows where it joins the body.',
+  },
+  {
+    label: 'Crane · 2D',
+    picture: <DiagramPoseAnimation src={ART + 'pose-crane'} alt="The pointed layers of a flat pink crane fan apart, first to one side and then to the other." />,
+    caption: 'The crane’s two wings overlap in a flat drawing. Change the direction of the spread to bring either wing into view.',
+  },
+  {
+    label: 'Pleated fan · 2D',
+    picture: <DiagramPoseAnimation src={ART + 'pose-fan'} alt="A flat stack of pleats opens, then turns edge-on to show the zigzag folds of the fan." />,
+    caption: 'Open a stack of pleats, then turn the flat-folded fan in perspective. From the end, you can count the folds and follow their zigzag.',
+  },
+];
+
+const roseCaptions = [
+  'Start with the rose crease pattern open. Four sets of creases meet around the small center square.',
+  'The corners rise off the table as the paper starts to bend around the center.',
+  'Four ridges rise around the center. You can still trace each one back to its crease in the open sheet.',
+  'The white underside comes into view between the ridges as the corners tuck in.',
+  'The four ridges form a pinwheel around the center. The white side of the paper peeks through the openings.',
+];
+
+// Twenty-one captures from the same camera, packed in three columns so scrubbing never waits on another image.
+const roseViews = Array.from({ length: 21 }, (_, index) => {
+  const amount = index * 5;
+  return {
+    label: amount + '%',
+    caption: roseCaptions[Math.round(amount / 25)],
+    picture: (
+      <div className={styles.roseFrame}>
+        <img src={ART + 'rose-simulation.webp'} alt={'Kawasaki Rose, step 16, simulated at ' + amount + '% folded.'}
+          width="2664" height="3360" loading="lazy" decoding="async"
+          style={{ left: -(index % 3) * 100 + '%', top: -Math.floor(index / 3) * 100 + '%' }} />
+      </div>
+    ),
+  };
+});
 
 export function DiagramFeatures() {
   const { t } = useTranslation();
   const { locale } = useSitePage();
   // The new editorial copy is being reviewed in English. Keep the current localized introductions.
   const english = locale === 'en';
-  const folded = t('site:diagrams.foldedLabel', 'Layers together');
-  const spread = t('site:diagrams.spreadLabel', 'Layers spread');
-  const simAlt = t('site:diagrams.simulateAlt', 'The box partway through a simulated fold, with the fold slider set to 56%.');
-  const simulation = [
-    { amount: 0, caption: 'Start with the sheet open so the folder can locate the creases.' },
-    { amount: 25, caption: 'The side flaps begin to rise. A shallow angle shows which parts move first.' },
-    { amount: 56, caption: 'Halfway through the fold, the side flaps lift away from the center panel.' },
-    { amount: 75, caption: 'The colored underside comes into view as the flaps swing inward.' },
-    { amount: 100, caption: 'The last position gives the reader a shape to check before moving on.' },
-  ];
 
   return (
     <>
       <DiagramFeature
-        feature="diagrams-spread"
+        feature="diagrams-spread" control="slideshow"
         title={t('site:diagrams.spreadTitle', 'Pose the folded figure')}
         body={english
-          ? 'When several layers meet at a point, “lift the flap” can be hard to follow. Choose the side your reader will be holding, then spread the layers just enough to show which edge to pick up.'
+          ? 'When two flaps share an outline, which one should the folder lift? Spread the layers of a flat fold to show them separately, or turn a 3D model until the flap is easy to see.'
           : t('site:diagrams.spreadBody', 'In Pose, choose which side of the folded paper to show. Spread the layers apart to reveal a hidden flap, then adjust the spacing and direction until the next fold is clear.')}
-        credit={<PenguinCredit />}
-        views={[
-          { label: 'Layer spacing', picture: penguins('folded', 'spread', folded, spread),
-            caption: 'Look beneath the penguin’s flipper. Spreading the layers brings its lower edge into view.' },
-          { label: 'Viewing angle', picture: penguins('penguin-front', 'folded', 'Front view', 'Three-quarter view'),
-            caption: 'From the front you can see the face. Turning the same model shows how the flipper sits against the body.' },
-        ]}
+        views={poseExamples}
       />
       <DiagramFeature
         feature="diagrams-import" reverse
@@ -82,15 +96,12 @@ export function DiagramFeatures() {
         ]}
       />
       <DiagramFeature
-        feature="diagrams-simulate" reverse slider initial={2}
+        feature="diagrams-simulate" reverse control="fold-percent" initial={14}
         title={t('site:diagrams.simulateTitle', 'Capture a simulated fold')}
         body={english
-          ? 'Sometimes the missing instruction is the moment between two drawings. Scrub through the fold, turn the paper until the motion is clear, and save that position as its own step.'
+          ? 'In step 16 of the Kawasaki Rose, all four corners push inward around the center. Scrub through the collapse to see where the paper lifts. In the editor, you can turn the simulation and save the angle and fold amount as a diagram step.'
           : t('site:diagrams.simulateBody', 'Move the fold slider until the paper is halfway through a fold. Turn the view and save that moment as a diagram step.')}
-        views={simulation.map(({ amount, caption }) => ({
-          label: amount + '%', caption,
-          picture: picture(amount === 56 ? 'simulate' : 'simulate-' + amount, amount === 56 ? simAlt : 'Box simulation at ' + amount + '% folded.'),
-        }))}
+        views={roseViews}
       />
       <DiagramFeature
         feature="diagrams-3d"

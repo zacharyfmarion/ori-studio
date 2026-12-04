@@ -22,3 +22,5 @@ Lead with artwork from the crane export. Offer the boat, box and crane as printa
 - [x] Build the page, publish the example assets and connect discovery links.
 - [x] Translate the copy and verify crawlable routes, metadata and downloads.
 - [x] Review the page at desktop and phone sizes and prepare the review link.
+- [x] Record spread and camera gestures on the penguin, crane and pleated fan. Give each a slideshow caption and a still for readers who prefer reduced motion.
+- [x] Simulate step 16 of the Kawasaki Rose project and let readers scrub from the open sheet to the pinwheel in five-percent increments.

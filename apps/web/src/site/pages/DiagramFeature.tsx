@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { track, type LandingFeatureId } from '../../analytics';
 import styles from './DiagramFeature.module.css';
 
@@ -6,19 +7,19 @@ export interface DiagramFeatureView {
   label: string;
   picture: ReactNode;
   caption: string;
+  credit?: ReactNode;
 }
 
 /** Each illustration can be explored independently as the reader moves down the page. */
 export function DiagramFeature({
-  feature, title, body, views, initial = 0, slider = false, credit, reverse = false,
+  feature, title, body, views, initial = 0, control = 'choices', reverse = false,
 }: {
   feature: LandingFeatureId;
   title: string;
   body: string;
   views: readonly DiagramFeatureView[];
   initial?: number;
-  slider?: boolean;
-  credit?: ReactNode;
+  control?: 'choices' | 'slideshow' | 'fold-percent';
   reverse?: boolean;
 }) {
   const [index, setIndex] = useState(initial);
@@ -37,18 +38,32 @@ export function DiagramFeature({
   }
 
   return (
-    <section className={styles.feature} data-reverse={reverse || undefined} aria-labelledby={headingId}>
+    <section id={feature} className={styles.feature} data-reverse={reverse || undefined} aria-labelledby={headingId}>
       <div className={styles.copy}>
         <h3 id={headingId}>{title}</h3>
         <p>{body}</p>
-        {slider ? (
+        {control === 'slideshow' ? (
+          <div className={styles.slideshow} role="group" aria-label="Pose examples" lang="en">
+            <button type="button" aria-label="Previous model" aria-controls={pictureId}
+              onClick={() => select((index + views.length - 1) % views.length)}>
+              <ChevronLeft size={19} aria-hidden="true" />
+            </button>
+            <span aria-live="polite" aria-atomic="true">
+              {view.label} <small>{index + 1} / {views.length}</small>
+            </span>
+            <button type="button" aria-label="Next model" aria-controls={pictureId}
+              onClick={() => select((index + 1) % views.length)}>
+              <ChevronRight size={19} aria-hidden="true" />
+            </button>
+          </div>
+        ) : control === 'fold-percent' ? (
           <div className={styles.slider}>
             <label htmlFor={sliderId} lang="en">{'Fold amount'}</label>
             <output htmlFor={sliderId}>{view.label}</output>
             <input
-              id={sliderId} type="range" min={0} max={views.length - 1} step={1} value={index}
+              id={sliderId} type="range" min={0} max={100} step={100 / (views.length - 1)} value={100 * index / (views.length - 1)}
               aria-valuetext={view.label} aria-controls={pictureId}
-              onChange={(event) => select(Number(event.currentTarget.value))}
+              onChange={(event) => select(Math.round(event.currentTarget.valueAsNumber * (views.length - 1) / 100))}
             />
           </div>
         ) : (
@@ -65,7 +80,7 @@ export function DiagramFeature({
         <div className={styles.stage}>{view.picture}</div>
         <figcaption>
           <span lang="en">{view.caption}</span>
-          {credit && <span className={styles.credit}>{credit}</span>}
+          {view.credit && <span className={styles.credit}>{view.credit}</span>}
         </figcaption>
       </figure>
     </section>

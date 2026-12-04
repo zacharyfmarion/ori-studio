@@ -37,7 +37,22 @@
   border-color: var(--text-primary);
   color: var(--bg-primary);
 }
-.choices button:focus-visible, .slider input:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 3px; }
+.choices button:focus-visible, .slider input:focus-visible, .slideshow button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 3px; }
+.slideshow { display: inline-flex; align-items: center; gap: 14px; margin-top: 22px; }
+.slideshow button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  background: transparent;
+  cursor: pointer;
+}
+.slideshow button:hover { background: var(--bg-secondary); }
+.slideshow span { min-width: 8em; text-align: center; font-weight: 600; }
+.slideshow small { display: block; color: var(--text-secondary); font-variant-numeric: tabular-nums; font-weight: 400; }
 .slider { margin-top: 24px; max-width: 300px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; font-weight: 600; font-size: 0.9rem; }
 .slider input { grid-column: 1 / -1; width: 100%; height: 24px; margin: 0; accent-color: var(--accent-primary); cursor: pointer; }
 .slider output { font-variant-numeric: tabular-nums; }
@@ -67,5 +82,5 @@
   .feature, .feature[data-reverse] { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .feature[data-reverse] .copy, .feature[data-reverse] .figure { grid-column: auto; grid-row: auto; }
   .copy p { margin-top: 10px; }
-  .choices, .slider { margin-top: 14px; }
+  .choices, .slider, .slideshow { margin-top: 14px; }
 }

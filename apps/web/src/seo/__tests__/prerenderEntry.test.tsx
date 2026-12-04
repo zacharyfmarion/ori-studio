@@ -176,8 +176,15 @@ describe('each content page says what it is for', () => {
     expect(markup).toContain('href="https://www.youtube.com/watch?v=OMLFtb368is"');
     expect(markup).toContain('earlier version of the editor');
     expect(markup).toContain('type="range"');
+    expect(markup).toContain('aria-label="Next model"');
+    expect(markup).toContain('prefers-reduced-motion: reduce');
+    expect(markup).toContain('Kawasaki Rose, step 16');
     const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public/diagram-samples/features');
-    for (const name of ['folded', 'spread', 'penguin-front', 'import', 'fold-sequence', 'fold-arrows', 'annotate', 'simulate-0', 'simulate-25', 'simulate', 'simulate-75', 'simulate-100', 'rose', 'box-walls']) {
+    for (const name of ['pose-penguin', 'pose-crane', 'pose-fan']) {
+      expect(readFileSync(join(publicDir, name + '.gif')).subarray(0, 6).toString(), name).toBe('GIF89a');
+      expect(readFileSync(join(publicDir, name + '.webp')).subarray(8, 12).toString(), name).toBe('WEBP');
+    }
+    for (const name of ['import', 'fold-sequence', 'fold-arrows', 'annotate', 'rose-simulation', 'rose', 'box-walls']) {
       expect(readFileSync(join(publicDir, name + '.webp')).subarray(8, 12).toString(), name).toBe('WEBP');
     }
   });
